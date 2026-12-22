@@ -7,7 +7,7 @@ import { describeFailure } from "../hooks/describe-failure.ts";
 
 export interface ProfileSetupFormProps {
 	/** Called when the step finishes, whether it was filled in or skipped. */
-	onDone: () => void;
+	onDone: (savedName?: string) => void;
 	onSkip: () => void;
 	/** The current name and avatar, so a returning user sees what is already set. */
 	currentName: string;
@@ -15,6 +15,14 @@ export interface ProfileSetupFormProps {
 	handle: string;
 	/** The primary button's text; the default closes sign-up, so a flow that goes on supplies its own. */
 	submitLabel?: string | undefined;
+	/** Optional role badge / copy overrides for clearer onboarding flows. */
+	badge?: React.ReactNode;
+	title?: string | undefined;
+	subtitle?: string | undefined;
+	nameLabel?: string | undefined;
+	namePlaceholder?: string | undefined;
+	/** Advance immediately while saving in the background (avoids blocking slow networks). */
+	optimistic?: boolean | undefined;
 }
 
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -31,6 +39,12 @@ export function ProfileSetupForm({
 	currentAvatarUrl,
 	handle,
 	submitLabel,
+	badge,
+	title,
+	subtitle,
+	nameLabel,
+	namePlaceholder,
+	optimistic = false,
 }: ProfileSetupFormProps) {
 	const { t } = useTranslation();
 	// The mutation, not the raw endpoint: it writes the new name into the query cache, so the shell
@@ -73,19 +87,27 @@ export function ProfileSetupForm({
 	);
 
 	const save = useCallback(async () => {
+		const trimmed = name.trim();
 		setFailure(null);
+		if (optimistic) {
+			if (trimmed !== "" && trimmed !== currentName) {
+				void update.mutateAsync({ displayName: trimmed }).catch(() => {});
+			}
+			onDone(trimmed || currentName);
+			return;
+		}
 		setSaving(true);
 		try {
-			if (name.trim() !== "" && name.trim() !== currentName) {
-				await update.mutateAsync({ displayName: name.trim() });
+			if (trimmed !== "" && trimmed !== currentName) {
+				await update.mutateAsync({ displayName: trimmed });
 			}
-			onDone();
+			onDone(trimmed || currentName);
 		} catch (error) {
 			setFailure(describeFailure(error, t as unknown as Translate));
 		} finally {
 			setSaving(false);
 		}
-	}, [currentName, name, onDone, t, update]);
+	}, [currentName, name, onDone, optimistic, t, update]);
 
 	return (
 		<form
@@ -95,7 +117,11 @@ export function ProfileSetupForm({
 				void save();
 			}}
 		>
-			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("auth.setupProfileTitle")}</h1>
+			<div className="flex flex-col gap-[var(--spacing-2)]">
+				{badge}
+				<h1 className="text-h1 text-[var(--color-text-primary)]">{title ?? t("auth.setupProfileTitle")}</h1>
+				{subtitle ? <p className="text-caption text-[var(--color-text-secondary)]">{subtitle}</p> : null}
+			</div>
 
 			<div className="flex items-center gap-[var(--spacing-4)]">
 				<Avatar name={name} src={previewUrl} size={64} />
@@ -127,11 +153,11 @@ export function ProfileSetupForm({
 
 			<TextField
 				id="setup-name"
-				label={t("profile.name")}
+				label={nameLabel ?? t("profile.name")}
 				fieldSize="lg"
 				value={name}
 				onChange={(event) => setName(event.target.value)}
-				placeholder={t("profile.namePlaceholder")}
+				placeholder={namePlaceholder ?? t("profile.namePlaceholder")}
 				maxLength={40}
 				autoComplete="nickname"
 			/>

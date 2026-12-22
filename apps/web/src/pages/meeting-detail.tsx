@@ -1,5 +1,5 @@
 import { Button } from "@yonder/ui-components";
-import { meetingAccessLost, useMeeting } from "@yonder/ui-data";
+import { meetingAccessLost, useMeeting, useMeetingActions } from "@yonder/ui-data";
 import { type SidePanelControls, useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Mic } from "lucide-react";
@@ -9,7 +9,12 @@ import { MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.t
 import { MeetingPeople } from "./meeting-people.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
 
-export type MeetingReadingLocation = { mode?: MeetingReadingMode; source?: string; startMs?: number };
+export type MeetingReadingLocation = {
+	mode?: MeetingReadingMode;
+	source?: string;
+	startMs?: number;
+	version?: string;
+};
 
 export function openMeetingDetail(
 	side: SidePanelControls | null,
@@ -37,6 +42,7 @@ export function useOpenMeetingDetail() {
 function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLocation | undefined }) {
 	const { t } = useTranslation();
 	const query = useMeeting(id);
+	const { retry } = useMeetingActions();
 	const [location, setLocation] = useState(options);
 	const [requested, setRequested] = useState(options);
 	// An explicit original or citation should open even if this meeting is already visible.
@@ -76,6 +82,10 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 				source={location?.source ?? null}
 				anchorRequest={location}
 				onRead={(mode, source) => setLocation({ mode, ...(source ? { source } : {}) })}
+				onRetry={async (confirmUnknown) => {
+					await retry.mutateAsync({ id: query.data.id, confirmUnknown });
+				}}
+				retrying={retry.isPending}
 				action={<FullTaskLink id={id} />}
 			/>
 		</div>

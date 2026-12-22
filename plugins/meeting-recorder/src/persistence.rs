@@ -229,23 +229,34 @@ impl Store {
         }
         let mut items = Vec::new();
         for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
-            let entry = entry.map_err(|e| e.to_string())?;
-            if !entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            let Ok(entry) = entry else { continue };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_dir() {
                 continue;
             }
             let id = entry.file_name().to_string_lossy().into_owned();
-            valid_key(&id)?;
+            if valid_key(&id).is_err() {
+                continue;
+            }
             let manifest = entry.path().join("recording.json");
             if !manifest.exists() {
                 continue;
             }
-            let bytes = fs::read(manifest).map_err(|e| e.to_string())?;
-            let mut item: Recording = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            let Ok(bytes) = fs::read(&manifest) else {
+                continue;
+            };
+            let Ok(mut item) = serde_json::from_slice::<Recording>(&bytes) else {
+                continue;
+            };
             if item.owner_id != owner || item.id != id {
-                return Err("meeting_owner_mismatch".into());
+                continue;
             }
             if active_id != Some(id.as_str()) && item.state == "recording" {
-                self.recover(&entry.path(), &mut item)?;
+                if self.recover(&entry.path(), &mut item).is_err() {
+                    continue;
+                }
             }
             items.push(item);
         }

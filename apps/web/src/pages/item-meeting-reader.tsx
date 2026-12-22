@@ -14,6 +14,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskMainBotContext } from "../app/ask-main-bot.tsx";
+import { recordingSentenceHash } from "../app/product-links.ts";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
@@ -117,6 +118,7 @@ function TranscriptParagraph({
 					const selection = window.getSelection();
 					const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
 					let anchor = startMs;
+					let anchorText = sentences[0]?.text ?? text;
 					if (
 						range &&
 						!range.collapsed &&
@@ -127,12 +129,14 @@ function TranscriptParagraph({
 						for (const sentence of sentences) {
 							if (offset < sentence.text.length) {
 								anchor = sentence.startMs ?? startMs;
+								anchorText = sentence.text;
 								break;
 							}
 							offset -= sentence.text.length + 1;
 						}
 					}
-					const href = canonicalRecordingHref({ recordingId, startMs: anchor });
+					const version = anchorText.trim() ? recordingSentenceHash(anchorText) : undefined;
+					const href = canonicalRecordingHref({ recordingId, startMs: anchor, ...(version ? { version } : {}) });
 					const title = formatMeetingTime(anchor);
 					setMenu({
 						...point,
@@ -236,7 +240,9 @@ interface MeetingReadingProps {
 	source: string | null;
 	onRead: (mode: MeetingReadingMode, source?: string) => void;
 	/** An explicit request can revisit the same citation after the user scrolls elsewhere. */
-	anchorRequest?: { source?: string; startMs?: number } | undefined;
+	anchorRequest?: { source?: string; startMs?: number; version?: string } | undefined;
+	onRetry?: ((confirmUnknown: boolean) => Promise<void> | void) | undefined;
+	retrying?: boolean | undefined;
 }
 
 export function MeetingReader({
@@ -245,12 +251,16 @@ export function MeetingReader({
 	mode,
 	source,
 	onOpen,
+	onRetry,
+	retrying,
 }: {
 	meeting: MeetingRecord;
 	title: string;
 	mode: MeetingReadingMode;
 	source: string | null;
 	onOpen: (value: MeetingReadingMode | null, source?: string) => void;
+	onRetry?: ((confirmUnknown: boolean) => Promise<void> | void) | undefined;
+	retrying?: boolean | undefined;
 }) {
 	const { t } = useTranslation();
 	const dialog = useRef<HTMLDialogElement>(null);
@@ -281,6 +291,8 @@ export function MeetingReader({
 				mode={mode}
 				source={source}
 				onRead={onOpen}
+				onRetry={onRetry}
+				retrying={retrying}
 				header={
 					<>
 						<h2 id={heading} className="min-w-0 flex-1 truncate text-h3 font-semibold">
@@ -352,12 +364,16 @@ export function MeetingReading({
 	people,
 	anchorRequest,
 	action,
+	onRetry,
+	retrying = false,
 }: MeetingReadingProps & { header?: ReactNode; people?: ReactNode; action?: ReactNode }) {
 	const { t } = useTranslation();
 	const ownerId = usePerson()?.id;
 	const body = useRef<HTMLDivElement>(null);
 	const [compact, setCompact] = useState(false);
 	const [position, setPosition] = useState<number | null>(null);
+	const [retryError, setRetryError] = useState<string | null>(null);
+	const [unknownConfirmed, setUnknownConfirmed] = useState(false);
 	const audio = useRef<MeetingAudioControls>(null);
 	const [seekNonce, setSeekNonce] = useState(0);
 	const [seenAnchor, setSeenAnchor] = useState(anchorRequest);
@@ -369,19 +385,31 @@ export function MeetingReading({
 	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const { entries, fallback, showBatch, sentenceStarts } = useMemo(() => {
+	const { entries, fallback, showBatch, sentenceStarts, sentenceHashes } = useMemo(() => {
 		const entries = recordingEntries(meeting);
 		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
 		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
 		const paragraphs = batches.length ? batches.flatMap((batch) => batch.paragraphs) : fallback;
 		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
 		const sentenceStarts = new Set<number>();
+		const sentenceHashes = new Map<number, Set<string>>();
 		for (const paragraph of paragraphs) {
 			for (const sentence of paragraph.sentences) {
-				if (sentence.startMs !== null) sentenceStarts.add(sentence.startMs);
+				if (sentence.startMs !== null) {
+					sentenceStarts.add(sentence.startMs);
+					const hashes = sentenceHashes.get(sentence.startMs) ?? new Set<string>();
+					hashes.add(recordingSentenceHash(sentence.text));
+					sentenceHashes.set(sentence.startMs, hashes);
+				}
 			}
 		}
-		return { entries, fallback: batches.length ? null : fallback, showBatch: speakerBatches.size > 1, sentenceStarts };
+		return {
+			entries,
+			fallback: batches.length ? null : fallback,
+			showBatch: speakerBatches.size > 1,
+			sentenceStarts,
+			sentenceHashes,
+		};
 	}, [meeting]);
 	const audioDuration = useMemo(
 		() => meeting.segments.reduce((sum, segment) => sum + Math.max(0, segment.durationMs), 0),
@@ -391,11 +419,15 @@ export function MeetingReading({
 	const summary = cleanMeetingSummary(meeting.summary);
 	const pipeline = recordingPipelineStage(meeting, Boolean(summary));
 	const requestedStartMs = anchorRequest?.startMs;
+	const requestedVersion = anchorRequest?.version;
 	const validStartMs =
 		requestedStartMs !== undefined && Number.isSafeInteger(requestedStartMs) && requestedStartMs >= 0
 			? requestedStartMs
 			: undefined;
-	const matchedStartMs = validStartMs !== undefined && sentenceStarts.has(validStartMs);
+	const matchedStartMs =
+		validStartMs !== undefined &&
+		sentenceStarts.has(validStartMs) &&
+		(!requestedVersion || Boolean(sentenceHashes.get(validStartMs)?.has(requestedVersion)));
 	const startUnavailable =
 		requestedStartMs !== undefined &&
 		(validStartMs === undefined || !matchedStartMs || !hasAudio || audioDuration <= 0 || validStartMs > audioDuration);
@@ -459,8 +491,40 @@ export function MeetingReading({
 					<h1 className="col-span-full truncate text-h2 font-semibold">{meeting.title}</h1>
 				)}
 				{meeting.status !== "completed" && !pipeline && (
-					<div className="col-span-full">
+					<div className="col-span-full flex flex-wrap items-center justify-between gap-[var(--spacing-2)]">
 						<MeetingStageLine meeting={meeting} />
+						{onRetry && (meeting.status === "failed" || meeting.status === "unknown") ? (
+							<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
+								{meeting.status === "unknown" ? (
+									<label className="flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+										<input
+											type="checkbox"
+											checked={unknownConfirmed}
+											onChange={(event) => setUnknownConfirmed(event.target.checked)}
+										/>
+										<span>{t("meetingRecorder.confirmUnknown")}</span>
+									</label>
+								) : null}
+								<Button
+									variant="secondary"
+									size="sm"
+									disabled={retrying || (meeting.status === "unknown" && !unknownConfirmed)}
+									onClick={() => {
+										setRetryError(null);
+										void Promise.resolve(onRetry(meeting.status === "unknown")).catch((cause) => {
+											setRetryError(cause instanceof Error ? cause.message : t("meetingRecorder.processingFailed"));
+										});
+									}}
+								>
+									{t("app.retry")}
+								</Button>
+							</div>
+						) : null}
+						{retryError ? (
+							<p role="alert" className="w-full text-caption text-[var(--color-danger)]">
+								{retryError}
+							</p>
+						) : null}
 					</div>
 				)}
 				{hasAudio ? (

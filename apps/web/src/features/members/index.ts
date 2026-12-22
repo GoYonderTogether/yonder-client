@@ -5,6 +5,7 @@
  */
 
 export { BotAvatarPicker } from "./bots/bot-avatar-picker.tsx";
+export { BotAvatarSheet, type BotAvatarSheetProps, type BotAvatarSheetValue } from "./bots/bot-avatar-sheet.tsx";
 export {
 	BOT_AVATAR_COLORS,
 	BOT_AVATAR_MAX_BYTES,

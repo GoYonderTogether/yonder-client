@@ -1,12 +1,35 @@
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
 import { useState } from "react";
 import { ConnectorCard } from "./connector-card.tsx";
-import { groupConnectors } from "./connector-groups.ts";
+import { type ConnectorGroup, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorSetupProps {
 	localFiles?: LocalFilesAdapter | undefined;
+}
+
+/**
+ * Highest-value device connectors surface first during device-level onboarding so users who are
+ * happy to grant access immediately get the biggest utility (schedule -> tasks/notes -> mail ->
+ * computer files), while still being free to skip everything.
+ */
+const CONNECTOR_VALUE_PRIORITY: readonly string[] = [
+	"apple-calendar",
+	"android-calendar",
+	"apple-reminders",
+	"apple-notes",
+	"apple-mail",
+	"computer",
+	"android-notifications",
+	"apple-contacts",
+	"android-contacts",
+	"android-files",
+];
+
+function connectorPriority(group: ConnectorGroup): number {
+	const index = CONNECTOR_VALUE_PRIORITY.indexOf(group.id);
+	return index === -1 ? CONNECTOR_VALUE_PRIORITY.length : index;
 }
 
 /**
@@ -37,12 +60,14 @@ export function useSetupConnectors(localFiles?: LocalFilesAdapter) {
 	};
 }
 
-/** The same cards the connectors page draws, opened in the same panel. */
+/** The same cards the connectors page draws, sorted by highest user value first. */
 export function ConnectorSetup({ localFiles }: ConnectorSetupProps) {
 	const { device, definitions, instances } = useSetupConnectors(localFiles);
 	const [selected, setSelected] = useState<string | null>(null);
 	if (!device || definitions.length === 0) return null;
-	const groups = groupConnectors(definitions, device.platform);
+	const groups = [...groupConnectors(definitions, device.platform)].sort(
+		(a, b) => connectorPriority(a) - connectorPriority(b),
+	);
 	const group = groups.find((item) => item.id === selected);
 	return (
 		<>

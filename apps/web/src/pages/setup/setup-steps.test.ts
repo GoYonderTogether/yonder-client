@@ -2,27 +2,28 @@ import { describe, expect, test } from "vitest";
 import { isSetupStep, nextStep, previousStep, setupPath, stepsFor } from "./setup-steps.ts";
 
 describe("first-run steps", () => {
-	test("run you, bot, connect where something can be connected", () => {
-		expect(stepsFor(true)).toEqual(["you", "bot", "connect"]);
-		expect(nextStep("you", true)).toBe("bot");
+	test("run bot, connect where something can be connected on this device", () => {
+		expect(stepsFor(true)).toEqual(["bot", "connect"]);
 		expect(nextStep("bot", true)).toBe("connect");
 		expect(nextStep("connect", true)).toBeNull();
 	});
 
 	test("drop the connect step where nothing can be connected", () => {
-		expect(stepsFor(false)).toEqual(["you", "bot"]);
+		expect(stepsFor(false)).toEqual(["bot"]);
 		expect(nextStep("bot", false)).toBeNull();
 	});
 
 	test("step back to the one before, and stop at the first", () => {
 		expect(previousStep("connect", true)).toBe("bot");
-		expect(previousStep("you", true)).toBeNull();
+		expect(previousStep("bot", true)).toBeNull();
 	});
 
 	test("recognise only their own names in the address", () => {
 		expect(isSetupStep("bot")).toBe(true);
+		expect(isSetupStep("connect")).toBe(true);
+		expect(isSetupStep("you")).toBe(false);
 		expect(isSetupStep("password")).toBe(false);
 		expect(isSetupStep(undefined)).toBe(false);
-		expect(setupPath("you")).toBe("/setup/you");
+		expect(setupPath("bot")).toBe("/setup/bot");
 	});
 });

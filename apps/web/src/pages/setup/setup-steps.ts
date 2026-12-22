@@ -1,8 +1,11 @@
 /**
- * The first-run steps after an account is created (18 新用户引导): who the Bot should call you, a
- * name for your Bot, and what to connect. The last one exists only where something can be connected.
+ * First-run setup separated cleanly into two layers:
+ * 1. Account-level (`bot`): activate & name your AI assistant (zero human profile form — your
+ *    assistant gets to know you naturally in chat).
+ * 2. Device-level (`connect`): opt-in to this device's highest-value connectors, shown only where
+ *    the current device actually has connectable capabilities.
  */
-export const SETUP_STEPS = ["you", "bot", "connect"] as const;
+export const SETUP_STEPS = ["bot", "connect"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export function isSetupStep(value: string | undefined): value is SetupStep {

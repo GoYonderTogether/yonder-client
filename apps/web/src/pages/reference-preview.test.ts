@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from "vitest";
 import { readingBody } from "../app/composer-quote.tsx";
+import { recordingSentenceHash } from "../app/product-links.ts";
 import { previewText, selectedSource } from "./reference-preview.tsx";
 
 const recordingId = "mtg_0123456789ABCDEFGHJKMNPQRS";
@@ -11,12 +12,20 @@ test("recording preview requires a unique exact sentence in the named recording"
 	const sentence = "00:01:20.000–00:01:22.000 第1段说话人1：改到西门";
 	const meeting = vi.fn().mockResolvedValue({ id: recordingId, batches: [{ state: "completed", text: sentence }] });
 	const api = { meeting, messages: vi.fn() };
+	const versionedHref = `${recordingHref}?v=${recordingSentenceHash("改到西门")}`;
 	expect(await previewText(api, recordingHref)).toBe("改到西门");
+	expect(await previewText(api, versionedHref)).toBe("改到西门");
+	// Final transcript rewrite at the same timestamp must fail closed instead of showing drifted text.
+	meeting.mockResolvedValueOnce({
+		id: recordingId,
+		batches: [{ state: "completed", text: "00:01:20.000–00:01:22.000 第1段说话人1：改到南门" }],
+	});
+	expect(await previewText(api, versionedHref)).toBeNull();
 	expect(await previewText(api, recordingHref.replace("80000", "80001"))).toBeNull();
-	meeting.mockResolvedValue({ id: recordingId, batches: [], transcript: sentence + "\n" + sentence });
+	meeting.mockResolvedValue({ id: recordingId, batches: [], transcript: `${sentence}\n${sentence}` });
 	expect(await previewText(api, recordingHref)).toBeNull();
 	expect(await previewText(api, recordingHref.replace("80000", "-1"))).toBeNull();
-	expect(meeting).toHaveBeenCalledTimes(3);
+	expect(meeting).toHaveBeenCalledTimes(5);
 });
 
 test("preview never marks history read, guesses a nearby message or reveals recalled text", async () => {

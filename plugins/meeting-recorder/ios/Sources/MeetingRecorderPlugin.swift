@@ -33,6 +33,8 @@ final class MeetingRecorderPlugin: Plugin {
   private let activity = RecordingActivity()
   private var owner: String?
   private var store: RecordingStore?
+  private var cachedRecordings: [MeetingRecording]?
+  private var interruptedRecording: (ownerId: String, recordingId: String)?
   private var engine: AVAudioEngine?
   private var active: MeetingRecording?
   private var portrait = RecordingPortrait()
@@ -52,8 +54,18 @@ final class MeetingRecorderPlugin: Plugin {
     activity.end() // Remove an interrupted session after process death.
     let center = NotificationCenter.default
     observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
-      guard (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
-      self?.interrupt("audio_interrupted")
+      guard let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+            let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+      switch type {
+      case .began:
+        self?.handleInterruptionBegan()
+      case .ended:
+        let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let options = AVAudioSession.InterruptionOptions(rawValue: rawOptions)
+        self?.handleInterruptionEnded(shouldResume: options.contains(.shouldResume))
+      @unknown default:
+        break
+      }
     })
     observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] note in
       self?.queue.async {
@@ -86,7 +98,14 @@ final class MeetingRecorderPlugin: Plugin {
     guard let requested = requested else { return ["supported": true, "activeId": NSNull(), "audioLevel": 0, "recordings": []] }
     _ = try requireOwner(requested)
     try reconcileInput()
-    var records = try storage().list(owner: requested, recover: true, activeId: active?.id)
+    var records: [MeetingRecording]
+    if active != nil, let cached = cachedRecordings {
+      records = cached
+    } else {
+      let loaded = try storage().list(owner: requested, recover: true, activeId: active?.id)
+      cachedRecordings = active != nil ? loaded : nil
+      records = loaded
+    }
     if var current = active {
       current.durationMs = current.savedDurationMs + pending.count * 1000 / (current.sampleRate * 2)
       records = records.map { $0.id == current.id ? current : $0 }
@@ -113,6 +132,8 @@ final class MeetingRecorderPlugin: Plugin {
       if args.ownerId != self.owner {
         try self.finish(state: "ended", reason: nil)
         self.previewTail = nil
+        self.cachedRecordings = nil
+        self.interruptedRecording = nil
         if let next = args.ownerId { _ = try self.storage().list(owner: next, recover: true) }
         self.owner = args.ownerId
       }
@@ -322,12 +343,13 @@ final class MeetingRecorderPlugin: Plugin {
         let node = engine.inputNode
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderFailure.invalidAudio }
-        let inputRate = Int(format.sampleRate)
-        let rate = [8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000].contains(inputRate) ? inputRate : 48_000
+        let rate = 16_000
         let record = try self.storage().create(
           owner: args.ownerId, title: args.title, rate: rate,
           conversationId: args.conversationId, separateSpeakers: args.separateSpeakers == true,
           transportMode: args.transportMode, backup: args.backup)
+        self.cachedRecordings = nil
+        self.interruptedRecording = nil
         self.active = record
         self.preview = record.transportMode == "live" ? PreviewPcm(readerId: "") : nil
         self.audioLevel = 0
@@ -448,16 +470,45 @@ final class MeetingRecorderPlugin: Plugin {
       record.endedAt = RecordingStore.now
       record.error = reason
       try storage().save(record)
+      cachedRecordings = nil
     } catch {
       record.state = "interrupted"
       record.endedAt = RecordingStore.now
       record.error = "audio_storage_failed"
       try? storage().save(record)
+      cachedRecordings = nil
       throw error
     }
   }
 
-  private func interrupt(_ reason: String) { queue.async { try? self.finish(state: "interrupted", reason: reason) } }
+  private func handleInterruptionBegan() {
+    queue.async {
+      let resumable = (self.active != nil && !self.paused)
+        ? self.active.map { (ownerId: $0.ownerId, recordingId: $0.id) }
+        : nil
+      try? self.finish(state: "interrupted", reason: "audio_interrupted")
+      if let resumable = resumable {
+        self.interruptedRecording = resumable
+      }
+    }
+  }
+
+  private func handleInterruptionEnded(shouldResume: Bool) {
+    queue.async {
+      let pendingResume = self.interruptedRecording
+      self.interruptedRecording = nil
+      guard shouldResume, let pendingResume = pendingResume,
+            self.owner == pendingResume.ownerId,
+            self.active == nil, !self.inputChange.pending else { return }
+      guard let record = try? self.storage().resumable(owner: pendingResume.ownerId, id: pendingResume.recordingId) else { return }
+      let session = AVAudioSession.sharedInstance()
+      guard (try? self.activateAudio(session)) != nil else { return }
+      self.selectDefaultInput(session)
+      if (try? self.continueCapture(record)) == nil {
+        self.deactivateAudio()
+      }
+    }
+  }
 
   @objc func pause(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(StopArgs.self)
@@ -529,6 +580,8 @@ final class MeetingRecorderPlugin: Plugin {
         throw RecorderFailure.inputUnavailable
       }
       try storage().save(record)
+      cachedRecordings = nil
+      interruptedRecording = nil
       armWatchdog()
       refreshActivity()
     } catch {
@@ -570,9 +623,11 @@ final class MeetingRecorderPlugin: Plugin {
     let args = try invoke.parseArgs(StopArgs.self)
     respond(invoke) {
       _ = try self.requireOwner(args.ownerId)
+      self.interruptedRecording = nil
       if self.active == nil {
         if self.inputChange.pending { self.deactivateAudio() }
         try self.storage().conclude(owner: args.ownerId, id: args.recordingId)
+        self.cachedRecordings = nil
         return try self.state(args.ownerId)
       }
       if let active = self.active, active.id != args.recordingId { throw RecorderFailure.missingRecording }

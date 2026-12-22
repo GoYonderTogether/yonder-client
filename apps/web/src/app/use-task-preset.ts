@@ -38,9 +38,19 @@ export function useTaskPreset({
 }) {
 	const { t } = useTranslation();
 	const mainPath = MAIN_BOT_PATH;
-	const [reference, setReference] = useState<{ owner: string; chat: string; source: ReferenceDraft } | null>(null);
+	const [reference, setReference] = useState<{
+		owner: string;
+		chat: string;
+		fromPath: string;
+		source: ReferenceDraft;
+	} | null>(null);
 	useEffect(() => {
-		if (!reference || path !== mainPath || !draft.loaded) return;
+		if (!reference) return;
+		if (path !== mainPath) {
+			if (path !== reference.fromPath) setReference(null);
+			return;
+		}
+		if (!draft.loaded) return;
 		setReference(null);
 		if (
 			reference.owner !== person?.id ||
@@ -143,7 +153,7 @@ export function useTaskPreset({
 		ask: (phrase: string | ReferenceDraft, navigateToMain = false) => {
 			if (typeof phrase === "string") return navigateToMain ? openMain(phrase) : openPreset(phrase);
 			if (!person || !primary) return;
-			setReference({ owner: person.id, chat: primary.id, source: phrase });
+			setReference({ owner: person.id, chat: primary.id, fromPath: path, source: phrase });
 			openMain();
 		},
 		addGoal: () => openPreset(t("tasks.presetGoal")),

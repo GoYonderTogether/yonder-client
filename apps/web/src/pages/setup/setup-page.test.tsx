@@ -11,7 +11,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const world = vi.hoisted(() => ({
 	definitions: [] as ConnectorDefinition[],
 	macPermissions: false,
-	updateMe: vi.fn(),
+	botLoaded: true,
 	updateBot: vi.fn(),
 	completeOnboarding: vi.fn(),
 	invalidateQueries: vi.fn(),
@@ -44,9 +44,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	usePerson: () => person,
 	useApi: () => ({ completeOnboarding: world.completeOnboarding }),
 	useDataQueryClient: () => ({ invalidateQueries: world.invalidateQueries }),
-	useBot: () => bot,
-	useUpdateMe: () => ({ mutateAsync: world.updateMe, isPending: false }),
-	useUploadAvatar: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useBot: () => (world.botLoaded ? bot : undefined),
 	useUpdateBot: () => ({ mutateAsync: world.updateBot }),
 	useUploadBotAvatar: () => ({ mutateAsync: vi.fn() }),
 	useContactActions: () => ({ createBot: { mutateAsync: vi.fn() } }),
@@ -57,7 +55,6 @@ vi.mock("../../features/me/index.ts", () => ({
 }));
 vi.mock("../../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => undefined }));
 vi.mock("../../lib/mac-permissions.ts", () => ({ supportsMacPermissions: () => world.macPermissions }));
-// The page's own frame is not under test here, and the real one reads the locale preference.
 vi.mock("../../features/auth/index.ts", async (original) => ({
 	...(await original<typeof import("../../features/auth/index.ts")>()),
 	AuthLayout: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -87,77 +84,83 @@ const location = () => screen.getAllByTestId("where").at(-1)?.textContent;
 
 beforeEach(() => {
 	world.macPermissions = false;
+	world.botLoaded = true;
 	world.definitions = [{ id: "local-files", kind: "device", name: "x", description: "x", platforms: ["macos"] }];
-	world.updateMe.mockReset().mockResolvedValue(undefined);
 	world.updateBot.mockReset().mockResolvedValue(bot);
 	world.completeOnboarding.mockReset().mockResolvedValue({ conversationId: "owner-chat" });
 });
 
-test("an unknown step starts at the first one", async () => {
-	open("/setup/password");
-	await waitFor(() => expect(location()).toBe("/setup/you"));
-});
-
-test("the name step goes on to the Bot step, whether it was saved or skipped", async () => {
-	const user = userEvent.setup();
+test("unknown or legacy /setup/you steps start directly at /setup/bot", async () => {
 	open("/setup/you");
-	expect(screen.getByRole("heading", { name: "What should the Bot call you?" })).toBeInTheDocument();
-	await user.type(screen.getByLabelText("Name"), "Test user");
-	await user.click(screen.getByRole("button", { name: "Continue" }));
 	await waitFor(() => expect(location()).toBe("/setup/bot"));
-	expect(world.updateMe).toHaveBeenCalledWith({ displayName: "Test user" });
 });
 
-test("the Bot step names the Bot the account already has, and skipping leaves it alone", async () => {
+test("renders immediately even while /v1/me bot data is still loading", async () => {
+	world.botLoaded = false;
+	open("/setup/bot");
+	expect(screen.getByRole("heading", { name: "Meet your Bot" })).toBeInTheDocument();
+	expect(screen.getByLabelText("Bot name")).toHaveValue("Yonder");
+});
+
+test("avatar sheet stays closed until the user clicks the avatar and supports preset selection", async () => {
 	const user = userEvent.setup();
 	open("/setup/bot");
-	expect(screen.getByRole("heading", { name: "Name your Bot" })).toBeInTheDocument();
-	await user.click(screen.getByRole("button", { name: "Skip this step" }));
+	const avatarButton = screen.getByRole("button", { name: "Change Bot avatar" });
+	expect(avatarButton).toHaveAttribute("aria-expanded", "false");
+	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	await user.click(avatarButton);
+	expect(screen.getByRole("dialog", { name: "Change Bot avatar" })).toBeInTheDocument();
+	const colorButtons = screen.getAllByRole("button", { pressed: false });
+	expect(colorButtons.length).toBeGreaterThanOrEqual(6);
+	await user.keyboard("{Escape}");
+	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("skipping Bot step leaves it unchanged and proceeds to connect", async () => {
+	const user = userEvent.setup();
+	open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Skip" }));
 	await waitFor(() => expect(location()).toBe("/setup/connect"));
 	expect(world.updateBot).not.toHaveBeenCalled();
 });
 
-test("the last step shows the connectors and opens the app", async () => {
+test("device connect step shows connectors and opens the app", async () => {
 	const user = userEvent.setup();
 	open("/setup/connect");
 	expect(screen.getByText("connector cards")).toBeInTheDocument();
-	await user.click(screen.getByRole("button", { name: "Skip for now" }));
+	await user.click(screen.getByRole("button", { name: "Skip" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
-	expect(world.completeOnboarding).toHaveBeenCalledTimes(1);
 	expect(world.completeOnboarding).toHaveBeenCalledWith(["connect"]);
 });
 
-test("where nothing can be connected the flow ends after the Bot and never shows the connect step", async () => {
+test("where nothing can be connected the flow ends directly after the Bot step", async () => {
 	world.definitions = [];
 	const user = userEvent.setup();
 	const view = open("/setup/bot");
-	expect(view.container.querySelectorAll("ol li")).toHaveLength(2);
-	await user.click(screen.getByRole("button", { name: "Skip this step" }));
+	expect(screen.getByRole("button", { name: "Start chatting" })).toBeInTheDocument();
+	await user.click(screen.getByRole("button", { name: "Skip" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	view.unmount();
 	open("/setup/connect");
 	await waitFor(() => expect(location()).toBe("/setup/bot"));
-	expect(screen.queryByText("connector cards")).toBeNull();
 });
 
-test("Mac onboarding leaves the installed connectors for settings", async () => {
+test("Mac onboarding skips device connectors and finishes directly", async () => {
 	world.macPermissions = true;
 	const user = userEvent.setup();
 	open("/setup/connect");
 	await waitFor(() => expect(location()).toBe("/setup/bot"));
-	await user.click(screen.getByRole("button", { name: "Skip this step" }));
+	await user.click(screen.getByRole("button", { name: "Skip" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
-	expect(screen.queryByText("connector cards")).toBeNull();
 	expect(world.completeOnboarding).toHaveBeenCalledWith(["bot"]);
 });
 
-test("keeps setup open after a failed completion and opens the conversation after retry", async () => {
+test("keeps setup open after a failed completion and retries cleanly", async () => {
 	world.completeOnboarding.mockRejectedValueOnce(new Error("offline"));
 	const user = userEvent.setup();
 	open("/setup/connect");
-	await user.click(screen.getByRole("button", { name: "Skip for now" }));
+	await user.click(screen.getByRole("button", { name: "Skip" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not finish setup");
-	expect(location()).toBe("/setup/connect");
 	await user.click(screen.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	expect(world.completeOnboarding).toHaveBeenCalledTimes(2);

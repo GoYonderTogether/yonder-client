@@ -1,9 +1,16 @@
-/** First-run setup after sign-up: your name, your Bot's name, and what to connect (18 新用户引导). */
+/** First-run setup: meet your Bot + optional device-level connectors. */
 export const setupMessagesEn = {
 	progress: "Setup progress",
-	botTitle: "Name your Bot",
-	connectTitle: "Let it handle things for you",
-	start: "Start using Yonder",
+	stepBot: "Your Bot",
+	stepConnect: "This device",
+	botTitle: "Meet your Bot",
+	botNameLabel: "Bot name",
+	botAvatarEdit: "Change Bot avatar",
+	connectTitle: "Connect this device",
+	connectSkip: "Skip",
+	connectDone: "Start chatting",
+	next: "Next",
+	start: "Start chatting",
 	finishFailed: "Could not finish setup. Please try again.",
 } as const;
 

@@ -1,14 +1,14 @@
-import { Button, IconButton } from "@yonder/ui-components";
-import { keys, useApi, useBot, useDataQueryClient, usePerson } from "@yonder/ui-data";
+import { Avatar, Button, IconButton, TextField } from "@yonder/ui-components";
+import { keys, useApi, useBot, useDataQueryClient, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronLeft } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useParams } from "react-router";
-import { AuthLayout, ProfileSetupForm } from "../../features/auth/index.ts";
+import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
-import { BotForm } from "../../features/members/index.ts";
+import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
 import { useLocalFilesAdapter } from "../../lib/local-files.ts";
 import { supportsMacPermissions } from "../../lib/mac-permissions.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
@@ -22,11 +22,21 @@ import {
 	stepsFor,
 } from "./setup-steps.ts";
 
+const DEVICE_ONBOARDING_PREFIX = "yonder:device-onboarding-done:";
+
+function markDeviceOnboardingDone(deviceId: string | undefined) {
+	if (!deviceId) return;
+	try {
+		window.localStorage.setItem(`${DEVICE_ONBOARDING_PREFIX}${deviceId}`, "1");
+	} catch {
+		// Ignore storage errors.
+	}
+}
+
 /**
- * `/setup/:step`. After an account is created: who the Bot should call you, a name for your Bot,
- * and what to connect (18 新用户引导). Every step can be left for later and each stays editable in
- * 「我」. Connecting is offered only where something can be connected, and it is the last step, so
- * its button is the one that opens the app.
+ * `/setup/:step`. Minimal two-layer onboarding:
+ * 1. Account-level (`bot`): title, clickable centered Bot avatar (opens BotAvatarSheet), name field, skip/next.
+ * 2. Device-level (`connect`): optional highest-value connectors for this device.
  */
 export function SetupPage() {
 	const { step } = useParams();
@@ -38,17 +48,17 @@ export function SetupPage() {
 	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
 	const localFiles = useLocalFilesAdapter();
 	const connectable = useSetupConnectors(localFiles);
-	const canConnect = !supportsMacPermissions() && (connectable.loading || connectable.definitions.length > 0);
+	const canConnect = !supportsMacPermissions() && connectable.definitions.length > 0;
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
-	// A device that cannot connect anything never lands on that step, even from an old address.
-	if (step === "connect" && !canConnect) return <Navigate to={setupPath("bot")} replace />;
+	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
 
 	const go = (target: SetupStep) => navigate(setupPath(target), { replace: true });
 	const finish = async (skipped = skippedSteps) => {
 		setCompletion("pending");
 		try {
 			const { conversationId } = await api.completeOnboarding(skipped);
-			await Promise.all([
+			markDeviceOnboardingDone(connectable.device?.id);
+			void Promise.all([
 				client.invalidateQueries({ queryKey: keys.conversations.all() }),
 				client.invalidateQueries({ queryKey: keys.messages.latest(conversationId) }),
 			]);
@@ -58,12 +68,12 @@ export function SetupPage() {
 		}
 	};
 	const forward = (skipped: boolean) => {
-		const completedSteps = skippedSteps.filter((item) => item !== step);
-		if (skipped) completedSteps.push(step);
-		setSkippedSteps(completedSteps);
+		const nextSkipped = skippedSteps.filter((item) => item !== step);
+		if (skipped) nextSkipped.push(step);
+		setSkippedSteps(nextSkipped);
 		const next = nextStep(step, canConnect);
 		if (next) go(next);
-		else void finish(completedSteps);
+		else void finish(nextSkipped);
 	};
 	const back = previousStep(step, canConnect);
 	const steps = stepsFor(canConnect);
@@ -71,44 +81,29 @@ export function SetupPage() {
 	return (
 		<AuthLayout>
 			<div className="auth-stack">
-				<div className="flex items-center justify-between">
-					<IconButton
-						size="sm"
-						aria-label={t("app.back")}
-						onClick={() => back && go(back)}
-						className={back ? undefined : "invisible"}
-						disabled={!back || completion === "pending"}
-					>
-						<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
-					</IconButton>
-					<ol className="flex items-center gap-[var(--spacing-2)]" aria-label={t("setup.progress")}>
-						{steps.map((item, index) => (
-							<li
-								key={item}
-								aria-current={item === step ? "step" : undefined}
-								className={[
-									"h-[6px] rounded-full transition-[width,background-color] duration-[var(--duration-slow)]",
-									item === step
-										? "w-[20px] bg-[var(--color-accent)]"
-										: index < steps.indexOf(step)
-											? "w-[6px] bg-[var(--color-text-primary)]"
-											: "w-[6px] bg-[var(--color-border-strong)]",
-								].join(" ")}
-							/>
-						))}
-					</ol>
-					<span className="size-[var(--control-sm)]" aria-hidden="true" />
-				</div>
+				{back ? (
+					<div className="flex items-center">
+						<IconButton
+							size="sm"
+							aria-label={t("app.back")}
+							onClick={() => go(back)}
+							disabled={completion === "pending"}
+						>
+							<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
+						</IconButton>
+					</div>
+				) : null}
 				<fieldset disabled={completion === "pending"} className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
-					{step === "you" ? <YouStep onDone={forward} /> : null}
-					{step === "bot" ? <BotStep onDone={forward} /> : null}
+					{step === "bot" ? (
+						<BotStep onDone={forward} isLastStep={steps.length === 1} finishing={completion === "pending"} />
+					) : null}
 					{step === "connect" ? (
 						<ConnectStep onDone={forward} localFiles={localFiles} hasConnections={connectable.instances.length > 0} />
 					) : null}
 					{completion === "error" ? (
-						<div role="alert">
-							<p>{t("setup.finishFailed")}</p>
-							<Button type="button" onClick={() => void finish()}>
+						<div role="alert" className="flex items-center justify-between gap-[var(--spacing-3)]">
+							<p className="text-caption text-[var(--color-danger)]">{t("setup.finishFailed")}</p>
+							<Button type="button" variant="secondary" size="sm" onClick={() => void finish()}>
 								{t("app.retry")}
 							</Button>
 						</div>
@@ -119,41 +114,148 @@ export function SetupPage() {
 	);
 }
 
-/** Who the Bot should call you; the profile form already knows how to save a name and a picture. */
-function YouStep({ onDone }: { onDone: (skipped: boolean) => void }) {
-	const { t } = useTranslation();
-	const person = usePerson();
-	return (
-		<ProfileSetupForm
-			currentName={person?.displayName ?? ""}
-			currentAvatarUrl={person?.avatarUrl ?? null}
-			handle={person?.handle ?? ""}
-			submitLabel={t("app.continue")}
-			onDone={() => onDone(false)}
-			onSkip={() => onDone(true)}
-		/>
-	);
-}
-
-/** The Bot every account starts with, named in the Bot form's own edit mode (15 第二节第 1 条). */
-function BotStep({ onDone }: { onDone: (skipped: boolean) => void }) {
+/** Minimal Bot setup: title + clickable centered avatar + name field + skip/next. */
+function BotStep({
+	onDone,
+	isLastStep,
+	finishing,
+}: {
+	onDone: (skipped: boolean) => void;
+	isLastStep: boolean;
+	finishing: boolean;
+}) {
 	const { t } = useTranslation();
 	const bot = useBot();
-	if (!bot) return null;
+	const updateBot = useUpdateBot();
+	const uploadAvatar = useUploadBotAvatar();
+
+	const [name, setName] = useState(bot?.displayName ?? "Yonder");
+	const [editedName, setEditedName] = useState(false);
+	const [color, setColor] = useState(bot?.avatarColor ?? "");
+	const [pendingFile, setPendingFile] = useState<File | null>(null);
+	const [previewUrl, setPreviewUrl] = useState<string | null>(bot?.avatarUrl ?? null);
+	const [sheetOpen, setSheetOpen] = useState(false);
+
+	useEffect(() => {
+		if (!bot || editedName) return;
+		setName(bot.displayName);
+		setColor(bot.avatarColor ?? "");
+		setPreviewUrl(bot.avatarUrl ?? null);
+	}, [bot, editedName]);
+
+	useEffect(() => {
+		if (!pendingFile) return;
+		const url = URL.createObjectURL(pendingFile);
+		setPreviewUrl(url);
+		return () => URL.revokeObjectURL(url);
+	}, [pendingFile]);
+
+	const trimmedName = name.trim() || "Yonder";
+
+	const handleSubmit = (event: React.FormEvent) => {
+		event.preventDefault();
+		if (bot) {
+			const nextColor = pendingFile || previewUrl ? "" : color;
+			const nameChanged = trimmedName !== bot.displayName;
+			const colorChanged = nextColor !== (bot.avatarColor ?? "");
+			const avatarCleared = !pendingFile && !previewUrl && !!bot.avatarUrl;
+			if (avatarCleared) void updateBot.mutateAsync({ id: bot.id, clearAvatar: true }).catch(() => {});
+			if (nameChanged || colorChanged) {
+				void updateBot
+					.mutateAsync({
+						id: bot.id,
+						...(nameChanged ? { displayName: trimmedName } : {}),
+						...(colorChanged ? { avatarColor: nextColor } : {}),
+					})
+					.catch(() => {});
+			}
+			if (pendingFile) void uploadAvatar.mutateAsync({ id: bot.id, file: pendingFile }).catch(() => {});
+		}
+		onDone(false);
+	};
+
 	return (
 		<>
-			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("setup.botTitle")}</h1>
-			<div className="-mx-[var(--spacing-6)] -my-[var(--spacing-6)]">
-				<BotForm mode="edit" bot={bot} onSaved={() => onDone(false)} />
-			</div>
-			<Button type="button" variant="ghost" size="lg" onClick={() => onDone(true)}>
-				{t("app.skipStep")}
-			</Button>
+			<form className="flex flex-col items-center gap-[var(--spacing-6)] pt-[var(--spacing-2)]" onSubmit={handleSubmit}>
+				<h1 className="text-h1 text-center text-[var(--color-text-primary)]">{t("setup.botTitle")}</h1>
+
+				<button
+					type="button"
+					aria-label={t("setup.botAvatarEdit")}
+					aria-haspopup="dialog"
+					aria-expanded={sheetOpen}
+					onClick={() => setSheetOpen(true)}
+					className="group relative rounded-[24px] transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+				>
+					<Avatar
+						name={trimmedName}
+						src={previewUrl}
+						color={previewUrl ? undefined : color || undefined}
+						kind="bot"
+						size={80}
+					/>
+					<span
+						aria-hidden="true"
+						className="absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm transition-opacity group-hover:text-[var(--color-text-primary)]"
+					>
+						<Pencil size={12} />
+					</span>
+				</button>
+
+				<div className="w-full">
+					<TextField
+						id="setup-bot-name"
+						label=""
+						aria-label={t("setup.botNameLabel")}
+						fieldSize="lg"
+						className="text-center"
+						value={name}
+						onChange={(event) => {
+							setEditedName(true);
+							setName(event.target.value);
+						}}
+						placeholder="Yonder"
+						maxLength={BOT_NAME_MAX}
+					/>
+				</div>
+
+				<div className="flex w-full gap-[var(--spacing-2)] pt-[var(--spacing-2)]">
+					<Button
+						type="button"
+						variant="ghost"
+						size="lg"
+						className="shrink-0 whitespace-nowrap"
+						onClick={() => onDone(true)}
+					>
+						{t("setup.connectSkip")}
+					</Button>
+					<Button type="submit" variant="primary" size="lg" className="flex-1 whitespace-nowrap" loading={finishing}>
+						{isLastStep ? t("setup.start") : t("setup.next")}
+					</Button>
+				</div>
+			</form>
+
+			<BotAvatarSheet
+				open={sheetOpen}
+				onClose={() => setSheetOpen(false)}
+				name={trimmedName}
+				value={{ color, avatarUrl: previewUrl }}
+				onSelectColor={(nextColor) => {
+					setPendingFile(null);
+					setPreviewUrl(null);
+					setColor(nextColor);
+				}}
+				onSelectFile={(file) => {
+					setColor("");
+					setPendingFile(file);
+				}}
+				disabled={finishing}
+			/>
 		</>
 	);
 }
 
-/** What this device can connect, as the connectors page's own cards; the last step opens the app. */
+/** Optional device-level connectors step. */
 function ConnectStep({
 	onDone,
 	localFiles,
@@ -178,7 +280,7 @@ function ConnectStep({
 				block
 				onClick={() => onDone(!hasConnections)}
 			>
-				{hasConnections ? t("setup.start") : t("app.skip")}
+				{hasConnections ? t("setup.connectDone") : t("setup.connectSkip")}
 			</Button>
 		</>
 	);

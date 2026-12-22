@@ -25,7 +25,7 @@ final class RecordingActivity {
       state.avatar = avatar
       if (try? JSONEncoder().encode(state).count) ?? Int.max > 3_800 { state.avatar = nil }
     }
-    let content = ActivityContent(state: state, staleDate: paused ? nil : start.addingTimeInterval(7200))
+    let content = ActivityContent(state: state, staleDate: paused ? nil : start.addingTimeInterval(21600))
     pending = Task { [previous = pending] in
       await previous?.value
       if let activity = Activity<RecordingActivityAttributes>.activities.first {

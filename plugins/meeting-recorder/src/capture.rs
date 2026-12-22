@@ -61,13 +61,9 @@ fn built_in_device(host: &cpal::Host) -> Option<cpal::Device> {
     host.input_devices().ok()?.find(built_in)
 }
 
-fn recording_format(rate: u32, channels: u16) -> (u32, u16) {
-    // Keep hardware configuration independent of the speech service's WAV formats.
-    let rate = match rate {
-        8_000 | 16_000 | 22_050 | 24_000 | 32_000 | 44_100 | 48_000 => rate,
-        _ => 48_000,
-    };
-    (rate, if channels <= 2 { channels } else { 1 })
+fn recording_format(_rate: u32, _channels: u16) -> (u32, u16) {
+    // Standard speech capture format: 16 kHz mono cuts upload & storage by 67%-82% without hurting ASR.
+    (16_000, 1)
 }
 
 fn input<T>(
@@ -345,11 +341,12 @@ impl Capture {
 
 #[cfg(test)]
 #[test]
-fn speech_compatible_recording_keeps_supported_inputs_and_converts_others() {
-    assert_eq!(recording_format(24_000, 1), (24_000, 1));
-    assert_eq!(recording_format(44_100, 2), (44_100, 2));
-    assert_eq!(recording_format(96_000, 1), (48_000, 1));
-    assert_eq!(recording_format(192_000, 4), (48_000, 1));
+fn speech_compatible_recording_always_uses_16khz_mono() {
+    assert_eq!(recording_format(16_000, 1), (16_000, 1));
+    assert_eq!(recording_format(24_000, 1), (16_000, 1));
+    assert_eq!(recording_format(44_100, 2), (16_000, 1));
+    assert_eq!(recording_format(96_000, 1), (16_000, 1));
+    assert_eq!(recording_format(192_000, 4), (16_000, 1));
 }
 
 #[cfg(target_os = "macos")]

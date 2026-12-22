@@ -8,7 +8,18 @@ import { useAppNotice } from "../features/shared/notice.tsx";
 
 const RECORDING_LINK_PREFIX = "https://yonderbot.net/open/recording/";
 const RECORDING_LINK =
-	/^https:\/\/yonderbot\.net\/open\/recording\/(mtg_[0-7][0-9A-HJKMNP-TV-Z]{25})\/(0|[1-9][0-9]*)$/;
+	/^https:\/\/yonderbot\.net\/open\/recording\/(mtg_[0-7][0-9A-HJKMNP-TV-Z]{25})\/(0|[1-9][0-9]*)(?:\?v=([0-9a-f]{8}))?$/;
+
+/** Deterministic 8-hex FNV-1a fingerprint matching backend meeting-tools to detect final-transcript drift. */
+export function recordingSentenceHash(text: string): string {
+	const normalized = text.trim().replace(/\s+/gu, " ");
+	let h = 0x811c9dc5;
+	for (let i = 0; i < normalized.length; i++) {
+		h ^= normalized.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return (h >>> 0).toString(16).padStart(8, "0");
+}
 
 // Link IDs are public, not arbitrary router paths. Navigation never changes a setting.
 export function productTarget(value: string, botId?: string) {
@@ -16,10 +27,11 @@ export function productTarget(value: string, botId?: string) {
 		const recording = RECORDING_LINK.exec(value);
 		const recordingId = recording?.[1];
 		const startMsRaw = recording?.[2];
+		const version = recording?.[3];
 		if (!recordingId || !startMsRaw) return null;
 		const startMs = Number(startMsRaw);
 		if (!Number.isSafeInteger(startMs) || startMs < 0 || String(startMs) !== startMsRaw) return null;
-		return { recordingId, startMs };
+		return { recordingId, startMs, version };
 	}
 	let url: URL;
 	try {
@@ -106,6 +118,7 @@ export function useProductLinks(
 				}
 				const recordingId = target.recordingId;
 				const startMs = target.startMs;
+				const version = target.version;
 				void import("../pages/meeting-detail.tsx")
 					.then(({ openMeetingDetail }) => {
 						if (!mounted.current || latestOpen.current !== requestId) return;
@@ -113,6 +126,7 @@ export function useProductLinks(
 							!openMeetingDetail(side, recordingId, t("meetingRecorder.defaultTitle"), {
 								mode: "original",
 								startMs,
+								...(version ? { version } : {}),
 							})
 						)
 							show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });

@@ -72,11 +72,12 @@ export function App() {
 	useEffect(() => {
 		if (!needsShellBoot || !shellStorage) return;
 		let cancelled = false;
+		// Cleanup of any stale MCP bridge runs in the background so it never blocks first paint.
+		void stopDesktopBotMcp().catch(() => {});
 		void Promise.all([
 			createKeychainStorage(),
 			loadSystemDeviceName(),
 			loadStableInstallationId(shellStorage),
-			stopDesktopBotMcp().catch(() => {}),
 		]).then(async ([keychain, name]) => {
 			await keychain.ready;
 			if (!cancelled) setShell({ keychain, name });
@@ -141,6 +142,22 @@ function Localised() {
 		};
 	}, [client]);
 
+	const [backgroundReady, setBackgroundReady] = useState(false);
+
+	useEffect(() => {
+		if (!registration.isSuccess || !signedIn) {
+			setBackgroundReady(false);
+			return;
+		}
+		// Defer non-critical update & diagnostics checks so they never compete with initial boot or Onboarding on slow links.
+		const timer = window.setTimeout(() => {
+			if (!window.location.pathname.startsWith("/setup/")) {
+				setBackgroundReady(true);
+			}
+		}, 3000);
+		return () => window.clearTimeout(timer);
+	}, [registration.isSuccess, signedIn]);
+
 	useEffect(() => {
 		document.documentElement.lang = locale;
 	}, [locale]);
@@ -165,12 +182,12 @@ function Localised() {
 				{signedIn && isTauri() && !isContactWindow() ? <LanDirectRuntime /> : null}
 				<UpdateOfferProvider
 					owner={signedIn && !isContactWindow() ? personId : undefined}
-					offersEnabled={registration.isSuccess}
+					offersEnabled={backgroundReady}
 					devicePlatform={device.platform}
 					activePreview={!isTauri() && browserBeta(window.location.pathname)}
 				>
 					<UpdateProvider owner={signedIn ? personId : undefined}>
-						{signedIn && personId && registration.isSuccess && supportsDeviceDiagnostics() ? (
+						{signedIn && personId && backgroundReady && supportsDeviceDiagnostics() ? (
 							<DeviceDiagnosticsRuntime
 								key={personId}
 								personId={personId}

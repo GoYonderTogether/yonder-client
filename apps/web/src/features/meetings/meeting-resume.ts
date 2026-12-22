@@ -3,8 +3,8 @@ import type { MeetingRecording } from "./types.ts";
 
 /** An interrupted recording can be continued for this long. After that the saved audio is processed as it is. */
 export const MEETING_RESUME_WINDOW_MS = 10 * 60 * 1000;
-export const MEETING_MAX_DURATION_MS = 2 * 60 * 60 * 1000;
-export const MEETING_MAX_SEGMENTS = 1801;
+export const MEETING_MAX_DURATION_MS = 6 * 60 * 60 * 1000;
+export const MEETING_MAX_SEGMENTS = 5401;
 
 /** Storage and ownership failures leave nothing safe to append to. */
 const UNRECOVERABLE = /storage|damaged|corrupt|owner_changed|capture_start_failed/;

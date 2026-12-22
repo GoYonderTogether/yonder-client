@@ -46,8 +46,8 @@ pub struct Recording {
 
 impl Recording {
     pub(crate) fn remaining_ms(&self) -> u64 {
-        const MAX_DURATION_MS: u64 = 2 * 60 * 60 * 1000;
-        const MAX_SEGMENTS: usize = 1801;
+        const MAX_DURATION_MS: u64 = 6 * 60 * 60 * 1000;
+        const MAX_SEGMENTS: usize = 5401;
         if self.segments.len() >= MAX_SEGMENTS {
             return 0;
         }

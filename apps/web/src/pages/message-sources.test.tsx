@@ -101,7 +101,8 @@ test("groups references from loaded channels and explicit folders, keeping one r
 	const button = screen.getByRole("button", { name: "6 个来源" });
 	expect(button.title).toBe("微信 2 · 备忘录 1 · 照片 1 · 记忆 2");
 	expect(button.querySelectorAll("img")).toHaveLength(3);
-	expect(screen.getByText("+3")).toBeTruthy();
+	expect(button.querySelector(".message-sources-sep")).toBeNull();
+	expect(button.textContent).toContain("6");
 	fireEvent.click(button);
 	expect(screen.getAllByRole("listitem")).toHaveLength(6);
 	const jump = vi.fn();
@@ -124,23 +125,22 @@ test("never infers another conversation's channel from its title or a colliding 
 	expect(screen.queryByAltText("")).toBeNull();
 });
 
-test("same site uses one slot, counts other citations, and closes on outside press or Escape", () => {
+test("same type groups into a single count chip and closes on Escape", () => {
 	const screen = render(
 		view({ ...run, activity: [{ label: "", sources: [source, { ...source, url: `${source.url}/b` }] }] }),
 	);
-	const button = screen.getByRole("button");
-	expect(button.textContent).toBe("+1");
+	const button = screen.getByRole("button", { name: "2 个来源" });
+	expect(button.textContent).toContain("出处");
+	expect(button.textContent).toContain("2");
 	expect(button.querySelectorAll("img")).toHaveLength(1);
 	fireEvent.click(button);
-	fireEvent.pointerDown(document.body);
-	expect(screen.queryByRole("list")).toBeNull();
-	fireEvent.click(button);
+	expect(screen.getByRole("list")).toBeTruthy();
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(screen.queryByRole("list")).toBeNull();
 	expect(document.activeElement).toBe(button);
 });
 
-test("explicit app icons and a website take priority over generic files", () => {
+test("caps collapsed trigger to three source groups and shows overflow count", () => {
 	const memorySources = [
 		"/notes/a.md",
 		"/sources/apple-notes/b.md",
@@ -148,11 +148,47 @@ test("explicit app icons and a website take priority over generic files", () => 
 		"/sources/calendar/d.md",
 	].map((path) => ({ path, title: path }));
 	const screen = render(view({ ...run, activity: [{ label: "", sources: [source], memorySources }] }));
-	const button = screen.getByRole("button");
-	expect(button.textContent).toBe("+2");
+	const button = screen.getByRole("button", { name: "5 个来源" });
+	expect(button.querySelector(".message-sources-sep")).toBeNull();
+	expect(button.textContent).toContain("5");
 	const icons = button.querySelectorAll("img");
-	expect(icons).toHaveLength(3);
-	expect(icons[0]?.src).toContain("apple-notes.png");
-	expect(icons[1]?.src).toContain("apple-photos.png");
-	expect(icons[2]?.src).toBe("https://example.com/favicon.ico");
+	expect(icons).toHaveLength(2);
+	expect(icons[0]?.src).toBe("https://example.com/favicon.ico");
+	expect(icons[1]?.src).toContain("apple-notes.png");
+});
+
+test("shows time buckets for local sources from createdAt, dated paths, and ULID messageIds sorted newest-first", () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(new Date(2026, 11, 22, 12, 0, 0));
+	try {
+		const memorySources = [
+			{ title: "旧消息", factId: "f-old", messageId: "msg_01M81W0Y8HA5FN8W535R43XSE5", conversationId: "c1" },
+			{ path: "/sources/recordings/2026-12/19-定位复盘.md", title: "定位复盘" },
+			{ path: "/sources/recordings/2026-12/21-昨日复盘.md", title: "昨日复盘" },
+			{ title: "今天的消息", factId: "f-today", messageId: "m-today", conversationId: "c1" },
+		];
+		const messages = new Map([
+			["m-today", { conversationId: "c1", createdAt: new Date(2026, 11, 22, 9, 30, 0).toISOString() }],
+		]);
+		const screen = render(
+			<MemoryRouter>
+				<I18nextProvider i18n={createI18n("zh-CN")}>
+					<MessageSources run={{ ...run, activity: [{ label: "", memorySources }] }} messages={messages} />
+				</I18nextProvider>
+			</MemoryRouter>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "4 个来源" }));
+		const rows = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+		expect(rows[0]).toContain("今天的消息");
+		expect(rows[0]).toContain("今天");
+		expect(rows[1]).toContain("昨日复盘");
+		expect(rows[1]).toContain("昨天");
+		expect(rows[2]).toContain("定位复盘");
+		expect(rows[2]).toContain("3天前");
+		expect(rows[3]).toContain("旧消息");
+		expect(rows[3]).toContain("1个月前");
+		expect(rows[3]).not.toContain("较旧");
+	} finally {
+		vi.useRealTimers();
+	}
 });

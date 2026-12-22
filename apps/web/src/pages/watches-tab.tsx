@@ -197,7 +197,13 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 
 function watchSubtitle(row: ConnectorWatchItem, now: Date, locale: string, t: TFunction) {
 	const { status, deviceName, lastCheckedAt, lastCheckOutcome } = row;
-	if (!row.online) return [t("tasks.watchOffline"), deviceName].filter(Boolean).join(" · ");
+	if (!row.online) {
+		const checked =
+			lastCheckedAt && Number.isFinite(Date.parse(lastCheckedAt))
+				? relativeTime(lastCheckedAt, now, locale, t("memory.justNow"))
+				: null;
+		return [t("tasks.watchOffline"), deviceName, checked].filter(Boolean).join(" · ");
+	}
 	if (status === "paused") return [t("tasks.paused"), deviceName].filter(Boolean).join(" · ");
 	if (status === "idle") return t("tasks.watchIdle");
 	if (!lastCheckedAt || !Number.isFinite(Date.parse(lastCheckedAt))) return t("tasks.watchUnchecked");

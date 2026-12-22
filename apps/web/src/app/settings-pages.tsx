@@ -10,7 +10,7 @@ import {
 	useProviders,
 } from "@yonder/ui-data";
 import { locate } from "@yonder/ui-shell";
-import type { ReactNode } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import type { MeSectionPageProps } from "../features/me/index.ts";
@@ -35,7 +35,9 @@ import { useAskMainBot } from "./ask-main-bot.tsx";
 import { BotConversationActions, BotOverviewWithValues } from "./chat-bot-settings.tsx";
 import { CheckoutEntry } from "./checkout.tsx";
 import { useConnectDevice } from "./connect-device.tsx";
-import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
+const ConnectDeviceDownloads = lazy(() =>
+	import("./connect-device-downloads.tsx").then((m) => ({ default: m.ConnectDeviceDownloads })),
+);
 import { DesktopBotMcpSetting } from "./desktop-bot-mcp-setting.tsx";
 import { DesktopCloseBehavior } from "./desktop-close-behavior.tsx";
 import { DeviceDiagnosticsSetting } from "./device-diagnostics-setting.tsx";
@@ -110,7 +112,9 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	if ((section === "devices" || section === "connectors") && page === "connect" && !leaf) {
 		return (
 			<SettingsPage title={t("me.devices.add")}>
-				<ConnectDeviceDownloads />
+				<Suspense fallback={null}>
+					<ConnectDeviceDownloads />
+				</Suspense>
 			</SettingsPage>
 		);
 	}

@@ -5,7 +5,7 @@ import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AskMainBot } from "../app/ask-main-bot.tsx";
-import { productTarget } from "../app/product-links.ts";
+import { productTarget, recordingSentenceHash } from "../app/product-links.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { messagePreview } from "./message-preview.ts";
@@ -25,7 +25,9 @@ export async function previewText(api: Pick<ReturnType<typeof useApi>, "meeting"
 		const parts = record.batches.filter((b) => b.state === "completed" && b.text?.trim()).map((b) => b.text ?? "");
 		const sentences = (parts.length ? parts : [record.transcript])
 			.flatMap((text) => parseMeetingTranscript(text))
-			.filter((s) => s.startMs === target.startMs);
+			.filter(
+				(s) => s.startMs === target.startMs && (!target.version || recordingSentenceHash(s.text) === target.version),
+			);
 		return sentences.length === 1 ? sentences[0]?.text : null;
 	}
 	if (target?.conversation && target.message) {

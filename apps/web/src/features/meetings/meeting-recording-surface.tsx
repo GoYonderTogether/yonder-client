@@ -264,14 +264,15 @@ export function useMeetingRecordingSurface(
 		return true;
 	};
 	function joinEndConfirm(scene: MeetingLiveCurrent) {
-		// A secondary device stops only its own contributions. Only the primary seals the recording.
+		// Ending from a joined device seals the recording remotely so a sleeping or offline primary
+		// device cannot leave the session stuck open.
 		return (
 			<ConfirmDialog
 				open={confirmingJoinEnd}
-				title={t("meetingRecorder.backupEndTitle")}
-				body={t("meetingRecorder.backupEndBody")}
-				confirmLabel={t("meetingRecorder.backupEndTitle")}
-				cancelLabel={t("app.cancel")}
+				title={t("meetingRecorder.confirmEndTitle")}
+				body={t("meetingRecorder.confirmEndBody")}
+				confirmLabel={t("meetingRecorder.stop")}
+				cancelLabel={t("meetingRecorder.continue")}
 				closeLabel={t("app.close")}
 				backLabel={t("app.back")}
 				busy={ending}
@@ -279,11 +280,23 @@ export function useMeetingRecordingSurface(
 				onCancel={() => setConfirmingJoinEnd(false)}
 				onConfirm={() => {
 					setEnding(true);
+					setEndError(undefined);
 					void Promise.resolve()
 						.then(() => joinMediaFinish.current?.())
 						.then(() => backup?.stop(scene.meetingId))
-						.then(() => setConfirmingJoinEnd(false))
-						.catch(() => setEndError(t("meetingRecorder.errors.failed")))
+						.then(() => api.setLiveMeetingState(scene.meetingId, { state: "ended" }))
+						.then(() => {
+							setConfirmingJoinEnd(false);
+							setExpanded((current) => (current === joinScope ? undefined : current));
+							queryClient.setQueryData?.<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (current) =>
+								current?.meetingId === scene.meetingId ? null : current,
+							);
+							void queryClient.invalidateQueries?.({ queryKey: keys.meetings.liveScene() });
+							void queryClient.invalidateQueries?.({ queryKey: keys.meetings.all() });
+							void queryClient.invalidateQueries?.({ queryKey: keys.items.all() });
+							void queryClient.invalidateQueries?.({ queryKey: keys.messages.latest(scene.conversationId) });
+						})
+						.catch((cause) => setEndError(cause instanceof Error ? cause.message : t("meetingRecorder.errors.failed")))
 						.finally(() => setEnding(false));
 				}}
 			/>
@@ -371,7 +384,10 @@ export function useMeetingRecordingSurface(
 					key={joinable.meetingId}
 					scene={joinable}
 					offline={offline}
-					onEndRequest={() => setConfirmingJoinEnd(true)}
+					onEndRequest={() => {
+						setEndError(undefined);
+						setConfirmingJoinEnd(true);
+					}}
 					backup={backup}
 					onLocalMediaFinish={registerJoinMediaFinish}
 				/>

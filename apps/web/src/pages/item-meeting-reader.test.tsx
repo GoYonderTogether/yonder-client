@@ -6,6 +6,7 @@ import type { Ref } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
+import { recordingSentenceHash } from "../app/product-links.ts";
 import { MeetingReading } from "./item-meeting-reader.tsx";
 
 const audioState = vi.hoisted(() => ({
@@ -84,7 +85,10 @@ function makeMeeting(overrides: Partial<MeetingRecord> = {}): MeetingRecord {
 	};
 }
 
-function renderReading(meeting: MeetingRecord, anchorRequest?: { source?: string; startMs?: number }) {
+function renderReading(
+	meeting: MeetingRecord,
+	anchorRequest?: { source?: string; startMs?: number; version?: string },
+) {
 	return render(
 		<I18nextProvider i18n={i18n}>
 			<MeetingReading
@@ -319,8 +323,65 @@ test("quotation is contextual and uses the selected occurrence even for repeated
 	fireEvent.contextMenu(p);
 	fireEvent.click(screen.getByRole("menuitem", { name: "引用 02:10 到主聊天" }));
 	expect(ask).toHaveBeenCalledWith(
-		{ text: "西门", href: `https://yonderbot.net/open/recording/${meeting.id}/130000`, title: "02:10" },
+		{
+			text: "西门",
+			href: `https://yonderbot.net/open/recording/${meeting.id}/130000?v=${recordingSentenceHash("西门。")}`,
+			title: "02:10",
+		},
 		true,
 	);
 	window.getSelection()?.removeAllRanges();
+});
+
+test("rejects drifted recording anchor when final transcript changed content at the same timestamp", () => {
+	const meeting = makeMeeting({
+		batches: [],
+		transcript: "00:02:10.000–00:02:13.000 第1段说话人1：终稿已经改写成别的内容。",
+	});
+
+	const matched = renderReading(meeting, {
+		startMs: 130_000,
+		version: recordingSentenceHash("终稿已经改写成别的内容。"),
+	});
+	expect(audioState.seekTo).toHaveBeenCalledWith(130_000);
+	matched.unmount();
+
+	audioState.seekTo.mockClear();
+	renderReading(meeting, {
+		startMs: 130_000,
+		version: recordingSentenceHash("原来的草稿原句。"),
+	});
+	expect(screen.getByRole("status")).toHaveTextContent("在转写中找不到引用的原句");
+	expect(screen.queryByText("终稿已经改写成别的内容。")).not.toBeInTheDocument();
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test("offers manual retry on failed recording and requires confirmation checkbox on unknown recording", async () => {
+	const onRetry = vi.fn(async () => undefined);
+	const failed = makeMeeting({
+		status: "failed",
+		failedStage: "transcription",
+		errorCode: "meeting_final_asr_staging_interrupted",
+	});
+	const view = render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading meeting={failed} mode="original" source={null} onRead={vi.fn()} onRetry={onRetry} />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "重试" }));
+	expect(onRetry).toHaveBeenCalledWith(false);
+
+	onRetry.mockClear();
+	const unknown = makeMeeting({ status: "unknown" });
+	view.rerender(
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading meeting={unknown} mode="original" source={null} onRead={vi.fn()} onRetry={onRetry} />
+		</I18nextProvider>,
+	);
+	const retryButton = screen.getByRole("button", { name: "重试" });
+	expect(retryButton).toBeDisabled();
+	fireEvent.click(screen.getByRole("checkbox"));
+	expect(retryButton).not.toBeDisabled();
+	fireEvent.click(retryButton);
+	expect(onRetry).toHaveBeenCalledWith(true);
 });

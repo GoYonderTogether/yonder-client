@@ -341,7 +341,7 @@ pub(crate) async fn edge_feed<R: Runtime>(
             stream.take();
             return Err(UNAVAILABLE.into());
         }
-        if start_ms > 7200000 {
+        if start_ms > 21_600_000 {
             return Err("edge_invalid_audio".into());
         }
         let output = stream

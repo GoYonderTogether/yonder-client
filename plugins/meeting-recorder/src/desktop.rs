@@ -66,6 +66,7 @@ struct Worker {
     store: Store,
     owner: Option<String>,
     active: Option<Active>,
+    cached_recordings: Option<Vec<Recording>>,
     preview_tail: Option<(String, PreviewPcm)>,
     restart: Option<Restart>,
     on_active: Box<dyn Fn(bool) + Send>,
@@ -167,6 +168,7 @@ impl DesktopRecorder {
                     store,
                     owner: None,
                     active: None,
+                    cached_recordings: None,
                     preview_tail: None,
                     restart: None,
                     on_active: Box::new(listener),
@@ -298,17 +300,28 @@ impl Worker {
         Ok(())
     }
 
-    fn state(&self) -> Result<RecorderState, String> {
+    fn state(&mut self) -> Result<RecorderState, String> {
         let active_id = self
             .active
             .as_ref()
             .map(|active| active.recording.id.clone());
-        let mut recordings = self
-            .owner
-            .as_deref()
-            .map(|owner| self.store.list(owner, active_id.as_deref()))
-            .transpose()?
-            .unwrap_or_default();
+        let mut recordings = match (&self.active, &self.cached_recordings) {
+            (Some(_), Some(cached)) => cached.clone(),
+            _ => {
+                let loaded = self
+                    .owner
+                    .as_deref()
+                    .map(|owner| self.store.list(owner, active_id.as_deref()))
+                    .transpose()?
+                    .unwrap_or_default();
+                if self.active.is_some() {
+                    self.cached_recordings = Some(loaded.clone());
+                } else {
+                    self.cached_recordings = None;
+                }
+                loaded
+            }
+        };
         if let Some(active) = &self.active {
             if let Some(item) = recordings
                 .iter_mut()
@@ -355,6 +368,7 @@ impl Worker {
                 if self.owner != owner {
                     self.finish(None)?;
                     self.preview_tail = None;
+                    self.cached_recordings = None;
                     self.owner = owner;
                 }
             }
@@ -385,8 +399,10 @@ impl Worker {
                 )?;
                 if let Err(error) = capture.play() {
                     self.store.finish(&mut recording, Some(error.clone()))?;
+                    self.cached_recordings = None;
                     return Err(error);
                 }
+                self.cached_recordings = None;
                 let preview = (recording.transport_mode.as_deref() == Some("live")).then(|| {
                     PreviewPcm::new(String::new(), (recording.sample_rate, recording.channels))
                 });
@@ -414,6 +430,7 @@ impl Worker {
                 {
                     if self.active.is_none() {
                         self.store.conclude(&owner, &id)?;
+                        self.cached_recordings = None;
                         return self.state().map(Reply::State);
                     }
                     return Err("meeting_not_recording".into());
@@ -566,6 +583,7 @@ impl Worker {
         let mut recording = self.store.resumable(&owner, &id)?;
         recording.error = Some("meeting_app_restart_failed".into());
         self.store.save(&recording)?;
+        self.cached_recordings = None;
         if self.owner.as_deref() == Some(&owner) {
             self.resume_interrupted(&owner, &id, None)?;
         }
@@ -598,6 +616,7 @@ impl Worker {
         let recording = self
             .store
             .reopen_with_input(owner, id, Some(capture.input_id.clone()))?;
+        self.cached_recordings = None;
         let preview = (recording.transport_mode.as_deref() == Some("live"))
             .then(|| PreviewPcm::new(String::new(), format));
         capture.accept_samples();
@@ -701,10 +720,13 @@ impl Worker {
                 let _ = self
                     .store
                     .finish(&mut active.recording, Some(failure.clone()));
+                self.cached_recordings = None;
                 return Err(failure);
             }
         }
-        self.store.finish(&mut active.recording, error)
+        let result = self.store.finish(&mut active.recording, error);
+        self.cached_recordings = None;
+        result
     }
 }
 

@@ -9,7 +9,12 @@ import type { MeetingRecorderController, MeetingRecording } from "./index.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
 vi.mock("../../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
-const { liveScene } = vi.hoisted(() => ({ liveScene: { value: null as MeetingLiveCurrent | null } }));
+const { liveScene, setLiveMeetingState, setQueryData, invalidateQueries } = vi.hoisted(() => ({
+	liveScene: { value: null as MeetingLiveCurrent | null },
+	setLiveMeetingState: vi.fn(async () => ({})),
+	setQueryData: vi.fn(),
+	invalidateQueries: vi.fn(async () => undefined),
+}));
 vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();
 	return { ...actual, useMeetingLiveScene: () => liveScene.value };
@@ -17,8 +22,8 @@ vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useApi: () => ({}),
-	useDataQueryClient: () => ({}),
+	useApi: () => ({ setLiveMeetingState }),
+	useDataQueryClient: () => ({ setQueryData, invalidateQueries }),
 	useMessages: () => ({}),
 }));
 
@@ -338,4 +343,42 @@ test("network loss keeps recording, but interrupted recovery offers saved durati
 	fireEvent.click(within(recovered).getByRole("button", { name: "End recording" }));
 	expect(ended.resume).toHaveBeenCalledWith("recording");
 	expect(ended.stop).toHaveBeenCalledWith("recording");
+});
+
+test("secondary device can remotely end a live recording when the primary device is gone", async () => {
+	setLiveMeetingState.mockClear();
+	setQueryData.mockClear();
+	invalidateQueries.mockClear();
+	const recorder = controller(undefined);
+	liveScene.value = {
+		clientRecordingId: "other-device-recording",
+		meetingId: "cloud-recording-remote",
+		conversationId: "source",
+		title: "Remote Meeting",
+		startedAtMs: 1,
+		captureState: "recording",
+		pausedBy: null,
+		endedBy: null,
+		sources: [],
+		photos: [],
+		clips: [],
+		transcript: "Remote line.",
+	};
+	try {
+		render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="source" recorder={recorder} />
+			</I18nextProvider>,
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Expand recording" }));
+		const dialog = await screen.findByRole("dialog", { name: "Remote Meeting" });
+		fireEvent.click(within(dialog).getByRole("button", { name: "End recording" }));
+		const confirm = await screen.findByRole("dialog", { name: "End this recording?" });
+		fireEvent.click(within(confirm).getByRole("button", { name: "End recording" }));
+		await waitFor(() => expect(setLiveMeetingState).toHaveBeenCalledWith("cloud-recording-remote", { state: "ended" }));
+		expect(setQueryData).toHaveBeenCalled();
+		expect(invalidateQueries).toHaveBeenCalled();
+	} finally {
+		liveScene.value = null;
+	}
 });

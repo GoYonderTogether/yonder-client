@@ -187,3 +187,24 @@ fn interrupted_recording_waits_for_the_window_and_ending_it_releases_it() {
     assert!(crate::model::upload_ready(&ended, now_ms()));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn corrupt_manifest_or_stray_directory_does_not_block_other_recordings() {
+    let root = directory();
+    let store = Store::new(root.clone()).unwrap();
+    let mut valid = store.create("owner_a", "Valid", 8000, 1).unwrap();
+    store.append(&mut valid, &vec![5; 16_000]).unwrap();
+    store.finish(&mut valid, None).unwrap();
+
+    let corrupt_dir = root.join("owner_a").join("r_corrupt_1");
+    fs::create_dir_all(&corrupt_dir).unwrap();
+    fs::write(corrupt_dir.join("recording.json"), b"{not valid json").unwrap();
+
+    let stray_dir = root.join("owner_a").join(".stray folder");
+    fs::create_dir_all(&stray_dir).unwrap();
+
+    let items = store.list("owner_a", None).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, valid.id);
+    fs::remove_dir_all(root).unwrap();
+}

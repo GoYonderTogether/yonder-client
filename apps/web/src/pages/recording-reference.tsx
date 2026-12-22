@@ -16,6 +16,7 @@ const RECORDING_MARKDOWN_TOKEN = /\[([^\]\n]+)\]\(\s*(https?:\/\/[^)\s]+)\s*\)/g
 export interface RecordingRef {
 	recordingId: string;
 	startMs: number;
+	version?: string;
 	href: string;
 }
 
@@ -38,8 +39,12 @@ export function isSiteRecordingLink(href: string): boolean {
 	}
 }
 
-export function canonicalRecordingHref(target: { recordingId: string; startMs: number }): string {
-	return `${RECORDING_ORIGIN}/open/recording/${target.recordingId}/${target.startMs}`;
+export function canonicalRecordingHref(target: {
+	recordingId: string;
+	startMs: number;
+	version?: string | undefined;
+}): string {
+	return `${RECORDING_ORIGIN}/open/recording/${target.recordingId}/${target.startMs}${target.version ? `?v=${target.version}` : ""}`;
 }
 
 export function parseRecordingLink(href: string): RecordingRef | null {
@@ -48,6 +53,7 @@ export function parseRecordingLink(href: string): RecordingRef | null {
 	return {
 		recordingId: target.recordingId,
 		startMs: target.startMs,
+		...(target.version ? { version: target.version } : {}),
 		href: canonicalRecordingHref(target),
 	};
 }
@@ -55,6 +61,7 @@ export function parseRecordingLink(href: string): RecordingRef | null {
 export function isRecordingTarget(target: ProductTarget): target is ProductTarget & {
 	recordingId: string;
 	startMs: number;
+	version?: string;
 } {
 	return typeof target.recordingId === "string" && typeof target.startMs === "number";
 }
@@ -67,7 +74,11 @@ export function RecordingReference({ href, label, wrap = true }: { href: string;
 	if (!links || !parsed || !target || !isRecordingTarget(target)) {
 		return <span>{label}</span>;
 	}
-	if (target.recordingId !== parsed.recordingId || target.startMs !== parsed.startMs) {
+	if (
+		target.recordingId !== parsed.recordingId ||
+		target.startMs !== parsed.startMs ||
+		target.version !== parsed.version
+	) {
 		return <span>{label}</span>;
 	}
 	const button = (

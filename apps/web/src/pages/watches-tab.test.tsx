@@ -70,7 +70,8 @@ test("a quiet connector says when it last looked and found nothing", () => {
 test("a connector on another device names it, so the phone does not read it as its own fault", () => {
 	state.connectors = [connector({ online: false, status: "paused" })];
 	show("en");
-	expect(screen.getByText(/Device offline · MacBook Pro/)).toBeVisible();
+	expect(screen.getByText(/Device offline · MacBook Pro · 20 minutes ago/)).toBeVisible();
+	expect(screen.queryByText(/No changes/)).toBeNull();
 });
 
 test("a probe may discover new items but cannot claim they were imported", () => {

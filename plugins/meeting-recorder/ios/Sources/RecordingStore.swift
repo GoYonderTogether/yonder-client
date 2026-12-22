@@ -33,7 +33,7 @@ struct MeetingRecording: Codable {
   var error: String?
 
   var remainingMs: Int {
-    segments.count >= 1801 ? 0 : max(0, 2 * 60 * 60 * 1000 - savedDurationMs)
+    segments.count >= 5401 ? 0 : max(0, 6 * 60 * 60 * 1000 - savedDurationMs)
   }
 
   func bytesFor(ms: Int) -> Int { (sampleRate * ms + 999) / 1000 * 2 }
@@ -151,10 +151,15 @@ final class RecordingStore {
       guard UUID(uuidString: folder.lastPathComponent) != nil else { return nil }
       let manifest = folder.appendingPathComponent("recording.json")
       guard FileManager.default.fileExists(atPath: manifest.path) else { return nil }
-      var record = try JSONDecoder().decode(MeetingRecording.self, from: Data(contentsOf: manifest))
-      guard record.ownerId == owner, record.id == folder.lastPathComponent else { throw RecorderFailure.wrongOwner }
+      guard let data = try? Data(contentsOf: manifest),
+            var record = try? JSONDecoder().decode(MeetingRecording.self, from: data),
+            record.ownerId == owner, record.id == folder.lastPathComponent else {
+        return nil
+      }
       if recover && record.state == "recording" && record.id != activeId {
-        let recovered = try recoveredSegments(folder: folder, rate: record.sampleRate)
+        guard let recovered = try? recoveredSegments(folder: folder, rate: record.sampleRate) else {
+          return nil
+        }
         record.segments = recovered.segments
         record.savedDurationMs = record.segments.reduce(0) { $0 + $1.durationMs }
         record.durationMs = record.savedDurationMs
