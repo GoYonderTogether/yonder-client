@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("./agent-land.mjs", import.meta.url));
@@ -20,216 +19,203 @@ function git(cwd, ...args) {
 	return result.stdout.trim();
 }
 
-function commit(cwd, file, value, message) {
-	writeFileSync(join(cwd, file), value);
-	git(cwd, "add", "--", file);
+function writeRel(cwd, relPath, content) {
+	const abs = join(cwd, relPath);
+	mkdirSync(dirname(abs), { recursive: true });
+	writeFileSync(abs, content);
+}
+
+function commitFile(cwd, relPath, content, message) {
+	writeRel(cwd, relPath, content);
+	git(cwd, "add", "--", relPath);
 	git(cwd, "commit", "-m", message);
 	return git(cwd, "rev-parse", "HEAD");
 }
 
-function fixture(t) {
+function createRepo(t, { checkScript = "process.exit(0)" } = {}) {
 	const root = mkdtempSync(join(tmpdir(), "agent-land-test-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
-	const primary = join(root, "primary");
 	const remote = join(root, "remote.git");
+	const repo = join(root, "repo");
 	git(root, "init", "--bare", "--initial-branch=main", remote);
-	git(root, "init", "--initial-branch=main", primary);
-	git(primary, "config", "user.email", "queue@example.invalid");
-	git(primary, "config", "user.name", "Queue Fixture");
-	git(primary, "remote", "add", "origin", remote);
-	const base = commit(primary, "shared.txt", "base", "base");
-	git(primary, "push", "-u", "origin", "main");
-	const remoteHead = () => git(remote, "rev-parse", "refs/heads/main");
-	function task(name, file = "shared.txt") {
-		const cwd = join(root, name);
-		git(primary, "worktree", "add", "-b", name, cwd, base);
-		const sha = commit(cwd, file, name, name);
-		return { cwd, sha };
-	}
-	function outside(file, value = "next") {
-		const cwd = join(root, "outside");
-		git(root, "clone", remote, cwd);
-		git(cwd, "config", "user.email", "outside@example.invalid");
-		git(cwd, "config", "user.name", "Outside Fixture");
-		const sha = commit(cwd, file, value, "outside");
-		git(cwd, "push", "origin", "main");
-		return sha;
-	}
-	function restored(task) {
-		assert.equal(git(task.cwd, "rev-parse", "HEAD"), task.sha);
-		assert.equal(git(task.cwd, "status", "--porcelain"), "");
-		assert.equal(git(primary, "rev-parse", "HEAD"), base);
-		assert.match(git(primary, "status", "--porcelain"), /^\?\? owner\.txt$/);
-		assert.equal(readFileSync(join(primary, "owner.txt"), "utf8"), "owner's uncommitted work");
-		assert.doesNotMatch(git(primary, "worktree", "list", "--porcelain"), /yonder-agent-land-/);
-		assert.equal(existsSync(join(primary, ".git", "agent-land.lock")), false);
-	}
-	writeFileSync(join(primary, "owner.txt"), "owner's uncommitted work");
-	return { root, primary, remote, base, task, outside, remoteHead, restored };
+	git(root, "init", "--initial-branch=main", repo);
+	git(repo, "config", "user.email", "test@example.invalid");
+	git(repo, "config", "user.name", "Agent Land Test");
+	git(repo, "remote", "add", "origin", remote);
+	writeRel(repo, "package.json", JSON.stringify({ name: "fixture", scripts: { check: `node -e "${checkScript}"` } }));
+	writeRel(repo, "tracked.txt", "initial\n");
+	git(repo, "add", "--", "package.json", "tracked.txt");
+	git(repo, "commit", "-m", "base");
+	git(repo, "push", "-u", "origin", "main");
+	return { root, remote, repo, base: git(repo, "rev-parse", "HEAD") };
 }
 
-function land(cwd, ...gate) {
-	return spawnSync(process.execPath, [cli, "--", process.execPath, ...gate], { cwd, encoding: "utf8", env });
+function runLand(cwd, args) {
+	return spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8", env });
 }
 
-function waitForFile(path) {
-	return (async () => {
-		for (let i = 0; i < 200; i++) {
-			if (existsSync(path)) return;
-			await delay(25);
-		}
-		throw new Error(`Gate never reached ${path}`);
-	})();
-}
+const LANDING_SPACES = "apps/web/src/features/landing/views/landing-spaces.tsx";
+const LANDING_PHRASE = "apps/web/src/features/landing/views/landing-phrase.tsx";
+const LANDING_SPACES_SOURCE = [
+	'import { useState } from "react";',
+	'import { HeadingText } from "./landing-phrase.tsx";',
+	"export function SpacesSection() {",
+	'\tconst [active] = useState("portrait");',
+	"\treturn <HeadingText text={active} />;",
+	"}",
+	"",
+].join("\n");
+const LANDING_PHRASE_SOURCE =
+	"export function HeadingText({ text }: { text: string }) { return <span>{text}</span>; }\n";
 
-async function holdGate(t, cwd, root) {
-	const ready = join(root, "gate-ready");
-	const go = join(root, "gate-go");
-	const gate = join(root, "gate.cjs");
-	writeFileSync(
-		gate,
-		'const fs = require("node:fs"); fs.writeFileSync(process.argv[2], "ready"); const timer = setInterval(() => { if (fs.existsSync(process.argv[3])) clearInterval(timer); }, 25); setTimeout(() => { if (!fs.existsSync(process.argv[3])) process.exit(50); }, 8000).unref();',
-	);
-	const child = spawn(process.execPath, [cli, "--", process.execPath, gate, ready, go], {
-		cwd,
-		env,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
-	let stderr = "";
-	child.stderr.on("data", (buffer) => {
-		stderr += buffer;
-	});
-	const closed = new Promise((resolve, reject) => {
-		child.once("error", reject);
-		child.once("close", (status) => resolve({ status, stderr }));
-	});
-	t.after(async () => {
-		if (existsSync(root) && !existsSync(go)) writeFileSync(go, "go");
-		await closed;
-	});
-	await waitForFile(ready);
-	return async () => {
-		writeFileSync(go, "go");
-		return closed;
-	};
-}
+test("fails on bffc9f9461~1 fixture when landing-spaces imports untracked landing-phrase omitted from --files", (t) => {
+	const { repo } = createRepo(t);
+	writeRel(repo, LANDING_SPACES, LANDING_SPACES_SOURCE);
+	writeRel(repo, LANDING_PHRASE, LANDING_PHRASE_SOURCE);
 
-test("lands the exact checked tree on the fetched main without switching or changing either checkout", (t) => {
-	const f = fixture(t);
-	const task = f.task("task");
-	const advanced = f.outside("new.txt");
-	git(f.primary, "config", "push.followTags", "true");
-	git(f.primary, "tag", "-a", "local-only", "-m", "do not publish", f.base);
-	const proof = join(f.root, "verified");
-	const gate = [
-		'const { execFileSync } = require("node:child_process"); const fs = require("node:fs");',
-		'if (fs.readFileSync("shared.txt", "utf8") !== "task" || fs.readFileSync("new.txt", "utf8") !== "next") process.exit(3);',
-		'fs.writeFileSync(process.argv[1], execFileSync("git", ["rev-parse", "HEAD"]));',
-	].join(" ");
-	const result = land(task.cwd, "-e", gate, proof);
-	assert.equal(result.status, 0, result.stderr);
-	assert.equal(f.remoteHead(), readFileSync(proof, "utf8").trim());
-	assert.equal(git(f.remote, "rev-parse", "HEAD^"), advanced);
-	assert.equal(git(f.remote, "tag", "--list"), "");
-	f.restored(task);
-});
-
-test("a conflict leaves both original branches intact and does not run checks", (t) => {
-	const f = fixture(t);
-	const task = f.task("task");
-	const advanced = f.outside("shared.txt");
-	const result = land(task.cwd, "-e", "process.exit(99)");
+	const result = runLand(repo, ["--files", LANDING_SPACES, "--message", "feat(landing): spaces", "--no-push"]);
 	assert.equal(result.status, 1);
-	assert.match(result.stderr, /Could not apply/);
-	assert.doesNotMatch(result.stderr, /exited with 99/);
-	assert.equal(f.remoteHead(), advanced);
-	f.restored(task);
+	assert.match(result.stderr, /Import-closure preflight failed/);
+	assert.ok(result.stderr.includes(LANDING_PHRASE), `expected missing path in stderr:\n${result.stderr}`);
+	assert.equal(git(repo, "diff", "--cached", "--name-only"), "");
 });
 
-test("a failed or mutating gate refuses push and cleans only its scratch checkout", (t) => {
-	const f = fixture(t);
-	const task = f.task("task");
-	const failed = land(task.cwd, "-e", "process.exit(12)");
-	assert.equal(failed.status, 1);
-	assert.match(failed.stderr, /exited with 12/);
-	assert.equal(f.remoteHead(), f.base);
-	f.restored(task);
-	const mutated = land(task.cwd, "-e", 'require("node:fs").writeFileSync("shared.txt", "not tested");');
-	assert.equal(mutated.status, 1);
-	assert.match(mutated.stderr, /Candidate after check is dirty/);
-	assert.equal(f.remoteHead(), f.base);
-	f.restored(task);
+test("fails when a relative import target does not exist at all", (t) => {
+	const { repo } = createRepo(t);
+	writeRel(repo, LANDING_SPACES, LANDING_SPACES_SOURCE);
+
+	const result = runLand(repo, ["--files", LANDING_SPACES, "--message", "feat(landing): spaces", "--dry-run"]);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /missing import target/);
+	assert.ok(result.stderr.includes(LANDING_PHRASE), `expected missing path in stderr:\n${result.stderr}`);
 });
 
-test("queues separate linked worktrees under one lock and safely lands both", async (t) => {
-	const f = fixture(t);
-	const task = f.task("first");
-	const other = f.task("second", "other.txt");
-	const resume = await holdGate(t, task.cwd, f.root);
-	const waiting = join(f.root, "second-waiting");
-	const child = spawn(
-		process.execPath,
+test("passes when landing-phrase is included in --files", (t) => {
+	const { repo } = createRepo(t);
+	writeRel(repo, LANDING_SPACES, LANDING_SPACES_SOURCE);
+	writeRel(repo, LANDING_PHRASE, LANDING_PHRASE_SOURCE);
+
+	const result = runLand(repo, [
+		"--files",
+		LANDING_SPACES,
+		LANDING_PHRASE,
+		"--message",
+		"feat(landing): spaces and phrase",
+		"--no-push",
+	]);
+	assert.equal(result.status, 0, result.stderr);
+	const committed = git(repo, "show", "--name-only", "--format=", "HEAD").split("\n").sort();
+	assert.deepEqual(committed, [LANDING_PHRASE, LANDING_SPACES].sort());
+});
+
+test("passes when landing-phrase is already committed in HEAD", (t) => {
+	const { repo } = createRepo(t);
+	commitFile(repo, LANDING_PHRASE, LANDING_PHRASE_SOURCE, "feat(landing): phrase");
+	writeRel(repo, LANDING_SPACES, LANDING_SPACES_SOURCE);
+
+	const result = runLand(repo, ["--files", LANDING_SPACES, "--message", "feat(landing): spaces", "--dry-run"]);
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /import-closure OK for 1 file\(s\)/);
+});
+
+test("resolves extensionless, .js->.ts/.tsx, index.*, re-export, require, CSS @import, and skips deleted files", (t) => {
+	const { repo } = createRepo(t);
+	writeRel(repo, "src/util.ts", "export const u = 1;\n");
+	writeRel(repo, "src/view.tsx", "export const View = () => null;\n");
+	writeRel(repo, "src/dir/index.ts", "export const d = 2;\n");
+	writeRel(repo, "src/cjs.cjs", "module.exports = {};\n");
+	writeRel(repo, "src/base.css", "body { margin: 0; }\n");
+	writeRel(repo, "src/app.css", '/* @import "./ghost.css"; */\n@import "./base.css";\n');
+	writeRel(
+		repo,
+		"src/entry.ts",
 		[
-			cli,
-			"--",
-			process.execPath,
-			"-e",
-			'if (require("node:fs").readFileSync("shared.txt", "utf8") !== "first") process.exit(9);',
-		],
-		{ cwd: other.cwd, env, stdio: ["ignore", "pipe", "pipe"] },
+			'// import { nope } from "./does-not-exist";',
+			'export { u } from "./util";',
+			'import { View } from "./view.js";',
+			'import { d } from "./dir";',
+			'const c = require("./cjs");',
+			'const lazy = () => import("./util.js?raw");',
+			'import "./app.css";',
+			"export { View, d, c, lazy };",
+			"",
+		].join("\n"),
 	);
-	let stderr = "";
-	child.stderr.on("data", (buffer) => {
-		stderr += buffer;
-		if (stderr.includes("Waiting for integration lock")) writeFileSync(waiting, "waiting");
-	});
-	const closed = new Promise((resolve, reject) => {
-		child.once("error", reject);
-		child.once("close", (status) => resolve({ status, stderr }));
-	});
-	await waitForFile(waiting);
-	assert.equal(f.remoteHead(), f.base);
-	const result = await resume();
+
+	const files = [
+		"src/entry.ts",
+		"src/util.ts",
+		"src/view.tsx",
+		"src/dir/index.ts",
+		"src/cjs.cjs",
+		"src/base.css",
+		"src/app.css",
+		"deleted-file.ts",
+	];
+	const ok = runLand(repo, ["--files", ...files, "--message", "feat: all forms", "--dry-run"]);
+	assert.equal(ok.status, 0, ok.stderr);
+
+	const missing = runLand(repo, ["--files", "src/entry.ts", "--message", "feat: missing deps", "--dry-run"]);
+	assert.equal(missing.status, 1);
+	for (const target of ["src/util.ts", "src/view.tsx", "src/dir/index.ts", "src/cjs.cjs", "src/app.css"]) {
+		assert.ok(missing.stderr.includes(target), `expected ${target} in stderr:\n${missing.stderr}`);
+	}
+});
+
+test("--dry-run leaves unrelated dirty files and index untouched", (t) => {
+	const { repo, base } = createRepo(t);
+	writeRel(repo, "tracked.txt", "dirty modification\n");
+	writeRel(repo, "untracked.txt", "parallel work\n");
+	writeRel(repo, "staged.txt", "already staged\n");
+	git(repo, "add", "--", "staged.txt");
+	writeRel(repo, "target.ts", "export const ok = true;\n");
+
+	const beforeStatus = git(repo, "status", "--porcelain");
+	const beforeStaged = git(repo, "diff", "--cached", "--name-only");
+
+	const result = runLand(repo, ["--files", "target.ts", "--message", "feat: target", "--dry-run"]);
 	assert.equal(result.status, 0, result.stderr);
-	const next = await closed;
-	assert.equal(next.status, 0, next.stderr);
-	assert.equal(git(f.remote, "show", "main:shared.txt"), "first");
-	assert.equal(git(f.remote, "show", "main:other.txt"), "second");
-	assert.equal(git(f.remote, "rev-list", "--count", `${f.base}..main`), "2");
-	f.restored(task);
-	assert.equal(git(other.cwd, "rev-parse", "HEAD"), other.sha);
-	assert.equal(git(other.cwd, "status", "--porcelain"), "");
+	assert.equal(git(repo, "rev-parse", "HEAD"), base);
+	assert.equal(git(repo, "status", "--porcelain"), beforeStatus);
+	assert.equal(git(repo, "diff", "--cached", "--name-only"), beforeStaged);
+	assert.equal(readFileSync(join(repo, "tracked.txt"), "utf8"), "dirty modification\n");
+	assert.equal(readFileSync(join(repo, "untracked.txt"), "utf8"), "parallel work\n");
 });
 
-test("an external advance during the gate is never overwritten", async (t) => {
-	const f = fixture(t);
-	const task = f.task("task");
-	const resume = await holdGate(t, task.cwd, f.root);
-	const advanced = f.outside("outside.txt");
-	const result = await resume();
-	assert.equal(result.status, 1);
-	assert.match(result.stderr, /origin\/main advanced during integration/);
-	assert.equal(f.remoteHead(), advanced);
-	f.restored(task);
+test("refuses detached HEAD and unrelated staged files without --dry-run", (t) => {
+	const { repo, base } = createRepo(t);
+	writeRel(repo, "target.ts", "export const ok = true;\n");
+	writeRel(repo, "other.ts", "export const other = true;\n");
+	git(repo, "add", "--", "other.ts");
+
+	const staged = runLand(repo, ["--files", "target.ts", "--message", "feat: target", "--no-push"]);
+	assert.equal(staged.status, 1);
+	assert.match(staged.stderr, /Unrelated staged files present/);
+	assert.match(staged.stderr, /other\.ts/);
+
+	git(repo, "reset", "--", "other.ts");
+	git(repo, "checkout", "--detach", base);
+	const detached = runLand(repo, ["--files", "target.ts", "--message", "feat: target", "--dry-run"]);
+	assert.equal(detached.status, 1);
+	assert.match(detached.stderr, /Refusing detached HEAD/);
 });
 
-test("refuses a dirty task, multiple commits, primary checkout, or missing gate", (t) => {
-	const f = fixture(t);
-	const task = f.task("task");
-	assert.match(land(f.primary, "-e", "0").stderr, /linked task worktree/);
-	const noGate = spawnSync(process.execPath, [cli], { cwd: task.cwd, env, encoding: "utf8" });
-	assert.equal(noGate.status, 1);
-	assert.match(noGate.stderr, /Usage:/);
-	writeFileSync(join(task.cwd, "unfinished.txt"), "don't touch");
-	const dirty = land(task.cwd, "-e", "0");
-	assert.equal(dirty.status, 1);
-	assert.match(dirty.stderr, /Task worktree is dirty/);
-	assert.equal(readFileSync(join(task.cwd, "unfinished.txt"), "utf8"), "don't touch");
-	assert.equal(git(task.cwd, "rev-parse", "HEAD"), task.sha);
-	const second = commit(task.cwd, "unfinished.txt", "second commit", "second commit");
-	const extra = land(task.cwd, "-e", "0");
-	assert.equal(extra.status, 1);
-	assert.match(extra.stderr, /exactly one non-merge commit/);
-	assert.equal(f.remoteHead(), f.base);
-	f.restored({ cwd: task.cwd, sha: second });
+test("lands directly on main, pulls rebase, pushes unless --no-push, and leaves unrelated untracked files", (t) => {
+	const { root, remote, repo } = createRepo(t);
+	const peer = join(root, "peer");
+	git(root, "clone", remote, peer);
+	git(peer, "config", "user.email", "peer@example.invalid");
+	git(peer, "config", "user.name", "Peer");
+	const peerSha = commitFile(peer, "remote-only.txt", "from remote\n", "remote update");
+	git(peer, "push", "origin", "main");
+
+	writeRel(repo, "untracked-parallel.txt", "keep me\n");
+	writeRel(repo, "mine.ts", "export const mine = 1;\n");
+
+	const result = runLand(repo, ["--files", "mine.ts", "--message", "feat: mine"]);
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(git(remote, "rev-parse", "refs/heads/main"), git(repo, "rev-parse", "HEAD"));
+	assert.equal(git(remote, "rev-parse", "HEAD^"), peerSha);
+	assert.equal(git(repo, "show", "--name-only", "--format=", "HEAD"), "mine.ts");
+	assert.equal(readFileSync(join(repo, "untracked-parallel.txt"), "utf8"), "keep me\n");
 });
