@@ -83,6 +83,9 @@ test("recording cards open their note and never a menu; recording summary text g
 		const button = entry(page, note).getByRole("button", { name: /查看录音笔记/ });
 		await expect(button).toBeVisible();
 		await button.click({ button: "right" });
+		await expect(menu(page)).toBeVisible();
+		await expect(menu(page).getByRole("menuitem", { name: "删除" })).toBeVisible();
+		await page.keyboard.press("Escape");
 		await expect(menu(page)).toBeHidden();
 		await button.click();
 		await expect(page.locator("[data-recording-reader]")).toBeVisible();

@@ -57,9 +57,9 @@ test.describe("pointer", () => {
 	test.use({ viewport: { width: 1280, height: 820 } });
 	test("the menu is one list with a rule between kinds of action only", async ({ page }) => {
 		const facts = await measure(await openMenu(page, false));
-		// copy/quote/forward/select | like/dislike | delete — three groups, so two rules.
+		// copy/quote/select-text/forward/select | like/dislike | delete — three groups, so two rules.
 		expect(facts.groups).toBeLessThanOrEqual(3);
-		expect(facts.rows).toHaveLength(7);
+		expect(facts.rows).toHaveLength(8);
 		for (const height of facts.rows) expect(height).toBeLessThanOrEqual(36);
 		expect(facts.width).toBeLessThanOrEqual(200);
 	});

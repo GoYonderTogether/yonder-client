@@ -147,7 +147,7 @@ for (const mobile of [false, true]) {
 										startedAt: Date.now(),
 										endedAt: 0,
 										durationMs: 12_000,
-										savedDurationMs: 8_000,
+										savedDurationMs: 4_000,
 									});
 								}
 								if (action === "stop") {

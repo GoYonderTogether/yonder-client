@@ -71,7 +71,16 @@ test("custom quote and forward icons work across hover and a single-level menu",
 	const before = await bubble(page, long).boundingBox();
 	await bubble(page, long).hover();
 	await entry(page, long).getByRole("button", { name: "更多" }).click();
-	await expect(menu(page).getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "点赞", "点踩", "删除"]);
+	await expect(menu(page).getByRole("menuitem")).toHaveText([
+		"复制",
+		"引用",
+		"选取文字",
+		"转发",
+		"多选",
+		"点赞",
+		"点踩",
+		"删除",
+	]);
 	expect(await bubble(page, long).boundingBox()).toEqual(before);
 	await page.mouse.move(240, 650);
 	await page.screenshot({ path: info.outputPath("02-flat-menu.png") });

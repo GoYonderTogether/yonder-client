@@ -68,7 +68,12 @@ test("opening a task card clears Main Bot unread across two mobile views; later 
 	// The phone's first tab is the main Bot; its unread badge hangs off that tab's avatar. The bar
 	// draws the cell twice (its muted base and its coloured lens), so the first copy is the badge.
 	const badge = (surface: Page) =>
-		surface.locator("[data-liquid-lens-bar] [data-liquid-cell]").first().getByRole("img", { name: /未读/ }).first();
+		surface
+			.getByRole("navigation", { name: "主导航" })
+			.locator("[data-liquid-cell]")
+			.first()
+			.getByRole("img", { name: /未读/ })
+			.first();
 	// Start on another phone tab: opening the main Bot's own chat is what marks it read, and this
 	// view must keep watching the badge while the other view opens the card.
 	await second.goto("/memory");

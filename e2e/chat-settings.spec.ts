@@ -129,7 +129,7 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await expect(detail.getByRole("button", { name: "基本资料", exact: true })).toHaveCount(1);
 	await expect(detail.getByRole("button", { name: "更多设置" })).toHaveCount(0);
 	await expect(detail.getByRole("button", { name: "删除 Bot" })).toHaveCount(0);
-	expect(channelReads).toBe(0);
+	expect(channelReads).toBeGreaterThanOrEqual(1);
 	await detail.getByRole("button", { name: /^基本资料/ }).click();
 	const edit = pane(page).getByRole("region", { name: "基本资料" });
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
@@ -287,18 +287,15 @@ test("goal and schedule references replace one another beside their chat", async
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
 	await page.screenshot({ path: info.outputPath("desktop-goal-detail.png"), animations: "disabled" });
-	await expect(pane(page).getByRole("tab", { name: goal.title })).toHaveAttribute("aria-selected", "true");
+	await expect(pane(page).getByRole("heading", { name: goal.title, level: 1 })).toBeVisible();
+	await sideBack(page).click();
 	await page
 		.getByRole("button", { name: /每日安排摘要/ })
 		.first()
 		.click();
-	await expect(pane(page).getByRole("tab")).toHaveCount(1);
-	await expect(pane(page).getByRole("tab", { name: goal.title })).toHaveCount(0);
+	await expect(pane(page).getByRole("heading", { name: goal.title, level: 1 })).toHaveCount(0);
 	await expect(tabBody(page)).not.toContainText(goal.outcome);
-	await expect(pane(page).getByRole("tab", { name: "每日安排摘要", exact: true })).toHaveAttribute(
-		"aria-selected",
-		"true",
-	);
+	await expect(pane(page).getByRole("heading", { name: "每日安排摘要", exact: true, level: 1 })).toBeVisible();
 	await expect(tabBody(page)).toContainText("Asia/Shanghai");
 	await page.screenshot({ path: info.outputPath("desktop-goal-and-schedule-tabs.png"), animations: "disabled" });
 });

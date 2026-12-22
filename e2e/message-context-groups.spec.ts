@@ -42,7 +42,7 @@ async function expectMenu(page: Page, scenario: MenuCase, screenshot?: string) {
 	const menu = page.getByRole("menu", { name: "消息菜单" });
 	const groups = menu.locator("[data-message-menu-group]");
 	const expected: [name: string, actions: string[]][] = [
-		["content", ["复制", "引用", "转发", "多选"]],
+		["content", ["复制", "引用", "选取文字", "转发", "多选"]],
 		...(scenario.feedback ? [["feedback", ["点赞", "点踩"]] as [string, string[]]] : []),
 		["manage", ["删除"]],
 	];

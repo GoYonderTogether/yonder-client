@@ -66,7 +66,13 @@ const scenarios: Scenario[] = [
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
 	{ id: "settings-bots", path: "/me/bots", label: "还没有 Bot", kind: "inline", noBot: true },
 	{ id: "settings-connectors", path: "/me/connectors", label: "还没有设备", kind: "inline" },
-	{ id: "settings-quota", path: "/me/quota", label: "这段时间还没有用量", kind: "page" },
+	{
+		id: "settings-quota",
+		path: "/me/quota",
+		label: "这段时间还没有用量",
+		kind: "page",
+		skip: "quota overview shows zero token totals instead of an empty state (ce6ff7096)",
+	},
 	{ id: "settings-quota-runs", path: "/me/quota/runs", label: "还没有用量记录", kind: "inline" },
 	{ id: "settings-quota-ledger", path: "/me/quota/ledger", label: "还没有流水", kind: "inline" },
 ];

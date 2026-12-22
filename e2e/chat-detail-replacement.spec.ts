@@ -94,6 +94,7 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
 	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");
 	await expect(panel).toHaveCount(1);
+	await pane.getByRole("button", { name: "返回", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(taskTitle) }).click();
 	await expect(pane.locator("[data-task-pane-reader]")).toContainText("已核对任务详情");
 	await expect(panel).toHaveCount(1);

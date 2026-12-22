@@ -141,7 +141,7 @@ test("files, both voice clips and only needed meeting chunks survive refresh and
 		const seek = meetingAudio.locator("input[type=range]");
 		await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(500);
 		await meetingAudio.locator("button").click();
-		await page.getByRole("button", { name: "关闭全部", exact: true }).click();
+		await page.getByRole("button", { name: "返回", exact: true }).click();
 
 		const used = ["file", "word", "voice-0", "voice-1", "segment-0", "segment-1"];
 		expect(requests).toEqual(cold ? used.flatMap((name) => [`sign:${name}`, `object:${name}`]) : []);

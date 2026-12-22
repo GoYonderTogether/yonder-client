@@ -237,7 +237,11 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(page.getByRole("img", { name: "私人" })).toHaveCount(0);
 	const feed = page.getByRole("region", { name: "时间线", exact: true });
 	const pane = phone ? page.locator('[data-page-layer="side"]') : page.locator("[data-detail-pane]");
-	const closePane = () => pane.getByRole("button", { name: phone ? "返回" : "关闭全部", exact: true }).click();
+	const closePane = async () => {
+		const back = pane.getByRole("button", { name: "返回", exact: true });
+		if (phone || (await back.isVisible())) await back.click();
+		else await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	};
 	await page.getByRole("button", { name: "接下来", exact: true }).click();
 	const upcoming = page.getByRole("dialog", { name: "接下来" });
 	await expect(upcoming).toBeVisible();

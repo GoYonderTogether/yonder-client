@@ -34,7 +34,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 		test("the lens follows outside the bar and settles over the same icon", async ({ page }) => {
 			await isolateChat(page);
 			await page.goto("/ai");
-			const bar = page.locator("[data-liquid-lens-bar]");
+			const bar = page.getByRole("navigation", { name: "主导航" });
 			const lens = bar.locator("[data-liquid-lens]");
 			await expect(lens).toBeVisible();
 			const ai = await center(bar.getByRole("button", { name: "聊天", exact: true }));
@@ -91,7 +91,7 @@ test("accessible glass stays legible on a cancelled touch and accepts the next t
 	test.skip(browserName !== "chromium", "Touch cancellation and transparency emulation use CDP");
 	await isolateChat(page);
 	await page.goto("/ai");
-	const bar = page.locator("[data-liquid-lens-bar]");
+	const bar = page.getByRole("navigation", { name: "主导航" });
 	const memory = bar.getByRole("button", { name: "时间线", exact: true });
 	const lens = bar.locator("[data-liquid-lens]");
 	const ai = await center(bar.getByRole("button", { name: "聊天", exact: true }));

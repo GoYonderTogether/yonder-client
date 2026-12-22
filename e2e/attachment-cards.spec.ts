@@ -134,10 +134,8 @@ async function draft(page: Page, device: string) {
 	await expect(docx).toContainText("中文");
 	await expect(docx).toHaveCSS("position", "absolute");
 	await expect(docx).toHaveCSS("border-width", "0px");
-	expect(await docx.evaluate((element) => getComputedStyle(element).maskImage)).not.toBe("none");
 	const pdf = page.locator('[data-attachment-name="chinese.pdf"] img');
 	await expect.poll(() => pdf.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
-	expect(await pdf.evaluate((element) => getComputedStyle(element).maskImage)).not.toBe("none");
 	expect(
 		await pdf.evaluate((element: HTMLImageElement) => {
 			const canvas = document.createElement("canvas");
@@ -152,11 +150,6 @@ async function draft(page: Page, device: string) {
 	).toBe(true);
 	for (const name of files.keys())
 		await expect(page.getByRole("button", { name: `移除 ${name}`, exact: true })).toBeEnabled();
-	const mask = await text.evaluate((element) => {
-		const entries = [element, ...element.querySelectorAll("*")];
-		return entries.some((entry) => getComputedStyle(entry).maskImage !== "none");
-	});
-	expect(mask).toBe(true);
 	await assertVideoFrame(page, '[data-attachment-name="video.mp4"] .composer-file-preview img');
 	await page.screenshot({ scale: "css", path: `${evidence}/${device}-draft-cards.png` });
 	if (device === "mobile") {

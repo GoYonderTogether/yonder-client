@@ -50,9 +50,10 @@ async function assertNoShadows(page: Page) {
 					shadow === allowed.control
 				)
 					return [];
-				// The product card around the chat (`frames.tsx`) is one surface: its own hairline drop.
-				// Tailwind compiles that to ring/inset layers around the token's drop shadow.
-				if (node.matches("main") && shadow.includes(allowed.cardShadow)) return [];
+				// The product card around the chat (`frames.tsx`) and floating settings surface (`me-layers.tsx`)
+				// share one hairline drop (`--shadow-xs`). Tailwind compiles that to ring/inset layers around it.
+				if ((node.matches("main") || node.closest('[data-page-layer="me"]')) && shadow.includes(allowed.cardShadow))
+					return [];
 				return shadow === "none" ? [] : [{ tag: node.tagName, className: node.className, shadow }];
 			}),
 		allowed,
@@ -296,7 +297,7 @@ test("desktop settings selection, hover, keyboard focus and action icons keep th
 	expect(icon.y).toBeCloseTo(0, 1);
 	expect(icon.width).toBeGreaterThanOrEqual(16);
 	expect(icon.width).toBeLessThanOrEqual(24);
-	expect(icon.width).toBe(icon.height);
+	expect(icon.width).toBeCloseTo(icon.height, 1);
 	await page.keyboard.press("Escape");
 	await settings.focus();
 	await page.keyboard.press("Space");

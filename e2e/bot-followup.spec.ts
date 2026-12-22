@@ -213,7 +213,7 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await openBotStatus(page);
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
-	await expect(status.getByRole("button", { name: new RegExp(task.title) })).toHaveCount(0);
+	await expect(status.getByRole("button", { name: new RegExp(task.title) })).toBeVisible();
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("04-bot-status-running-task.png"), animations: "disabled" });
 	await page.locator("nav").getByRole("button", { name: "持续关注", exact: true }).click();

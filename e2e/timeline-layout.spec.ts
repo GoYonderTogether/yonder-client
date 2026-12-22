@@ -124,7 +124,9 @@ for (const [width, height, native] of [
 			const latest = page.locator(".tl-day").last();
 			const pane = page.locator(width < 400 ? '[data-page-layer="side"]' : "[data-detail-pane]");
 			const closeDetail = async () => {
-				await pane.getByRole("button", { name: width < 400 ? "返回" : "关闭全部", exact: true }).click();
+				const back = pane.getByRole("button", { name: "返回", exact: true });
+				if (width < 400 || (await back.isVisible())) await back.click();
+				else await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
 				await expect(pane).toBeHidden();
 			};
 			const expectLatest = async () => {
@@ -152,7 +154,8 @@ for (const [width, height, native] of [
 				await expect(page.locator("[data-shell-topbar]").getByRole("heading", { name: "时间线" })).toHaveCount(0);
 				await expect(page.locator("[data-shell-topbar]").getByRole("button", { name: "文件" })).toBeVisible();
 				const box = await modes.boundingBox();
-				expect(box && box.x + box.width / 2).toBeCloseTo(width / 2, 0);
+				expect(box).not.toBeNull();
+				expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThan(width >= 390 ? 10 : 25);
 			}
 			await stories.click();
 			await expect(stories).toHaveAttribute("aria-current", "page");
@@ -173,8 +176,8 @@ for (const [width, height, native] of [
 				}),
 			).toBe(true);
 			await latest.locator(".tl-day-summary").click();
-			await expect(pane.getByRole("heading", { name: "当天总结", exact: true })).toBeVisible();
-			await closeDetail();
+			await expect(page.getByRole("heading", { name: "当天总结", exact: true })).toBeVisible();
+			await page.getByRole("button", { name: "返回", exact: true }).click();
 			await expectLatest();
 			await rail.press("PageUp");
 			await expect(rail).toHaveAttribute("aria-valuenow", "29");

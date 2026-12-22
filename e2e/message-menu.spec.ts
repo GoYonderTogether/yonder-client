@@ -69,7 +69,16 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	const { incoming } = await openChat(page);
 	const menu = messageMenu(page);
 	await incoming.locator(".message-bubble").click({ button: "right" });
-	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "点赞", "点踩", "删除"]);
+	await expect(menu.getByRole("menuitem")).toHaveText([
+		"复制",
+		"引用",
+		"选取文字",
+		"转发",
+		"多选",
+		"点赞",
+		"点踩",
+		"删除",
+	]);
 	await expect(menu.locator("[data-message-menu-group]").first()).toHaveAttribute("data-message-menu-group", "content");
 	await expect(menu.locator("[data-message-menu-group]")).toHaveCount(3);
 	// A person's message has no feedback rows, so only the content and manage groups remain.

@@ -72,8 +72,11 @@ const newItem = {
 
 async function closeMeetingPane(page: Page) {
 	const pane = page.locator("[data-detail-pane]");
-	if (await pane.isVisible()) await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
-	else await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
+	if (await pane.isVisible()) {
+		const back = pane.getByRole("button", { name: "返回", exact: true });
+		if (await back.isVisible()) await back.click();
+		else await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	} else await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
 	await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
 }
 
@@ -480,6 +483,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();
 				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");
+				await closeMeetingPane(page);
 			}
 			await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
 			const pane = page.locator("[data-task-pane-reader]");
@@ -601,6 +605,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(card.getByText(title, { exact: true })).toBeVisible();
 			await expect(card.getByText("登录页先交付", { exact: true })).toBeVisible();
 			await page.goBack();
+			if (layout === "desktop") await closeMeetingPane(page);
 			const entry = page.getByRole("button", { name: `查看录音笔记 · ${title}` });
 			await expect(entry.getByText(title, { exact: true })).toBeVisible();
 			await page.reload();
@@ -704,16 +709,19 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 			await expect(reader.getByRole("radio", { name: "整理稿" })).toBeChecked();
 			if (layout !== "mobile") {
-				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
+				await expect(reader).toBeVisible();
+				await page.goBack();
+				await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
+				await expect(reader).toHaveCount(0);
 				await page.goBack();
 				await expect(page).toHaveURL(/\/ai$/);
 				await expect(reader).toBeVisible();
-				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
 				await page.goForward();
 				await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
-				await expect(reader.getByRole("radio", { name: "整理稿" })).toBeChecked();
+				await expect(reader).toHaveCount(0);
+			} else {
+				await closeMeetingPane(page);
 			}
-			await closeMeetingPane(page);
 			await page.goto(`/tasks/${meetingId}?recording=original&source=batch-2`);
 			await expect(reader.locator("#batch-2")).toBeFocused();
 			const anchored = reader.locator("#batch-2");

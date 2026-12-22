@@ -234,9 +234,11 @@ test("an unread chat is marked read once on open and muted conversations stay un
 	await page.mouse.up();
 	expect(await page.evaluate(() => document.getSelection()?.toString())).toContain("这一条旧消息");
 	await page.evaluate(() => document.getSelection()?.removeAllRanges());
-	const held = await scrollTop(page);
 	const oldCodeBlock = page.locator('[data-message-id="message-53"] .message-code-block');
-	await oldCodeBlock.getByRole("button", { name: "复制", exact: true }).click();
+	const copyButton = oldCodeBlock.getByRole("button", { name: "复制", exact: true });
+	await copyButton.scrollIntoViewIfNeeded();
+	const held = await scrollTop(page);
+	await copyButton.click();
 	await expect(oldCodeBlock.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
 	await expect(page.locator("body")).toHaveAttribute("data-copied-text", codeText);
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);

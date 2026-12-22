@@ -77,10 +77,11 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		// The My Bots list names the open Bot as its current row; it carries the same neutral fill.
 		await page.getByRole("button", { name: "设置", exact: true }).click();
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-		const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
+		const selectedRow = page.locator("li:has([data-open-chat]):has(> button[aria-current=true])");
+		const selected = selectedRow.locator("> button[aria-current=true]");
 		await expectSolidSurface(page.locator("ul:has([data-open-chat])").last());
 		await expect(selected).toHaveCount(1);
-		await expect(selected).toHaveCSS("background-color", neutralSelection(dark));
+		await expect(selectedRow).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(selected).toHaveCSS("color", neutralText(dark));
 		const selection = await selected.evaluate((element) => getComputedStyle(element, "::selection").backgroundColor);
 		expect(selection).toBe(neutralSelection(dark));

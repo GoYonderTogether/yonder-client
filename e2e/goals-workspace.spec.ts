@@ -56,56 +56,48 @@ async function openGoals(page: Page) {
 	await page.route("**/v1/watches", (route) =>
 		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
 	);
-	await page.goto("/tasks");
+	await page.goto("/tasks/scheduled");
 }
 
-test("a schedule opens its goal beside the watches, floating at narrow widths", async ({ page }, info) => {
+test("a goal opens its schedule beside the watches, floating at narrow widths", async ({ page }, info) => {
 	const width = 1178;
 	await page.setViewportSize({ width, height: 758 });
 	await openGoals(page);
 	const list = page.locator('[data-work-views-area="content"]');
 	const details = page.locator("[data-detail-dock]");
-	const plan = list.getByRole("button", { name: new RegExp(schedule.title) });
-	await expect(plan).toBeVisible();
+	const liveGoal = list.getByRole("button", { name: new RegExp(goal.title) });
+	await expect(liveGoal).toBeVisible();
 	await expect(list.getByText(proposal.title)).toHaveCount(0);
-	await expect(list.getByText(goal.title)).toHaveCount(0);
-	await plan.click();
-	await expect(details.getByRole("tab", { name: schedule.title })).toHaveAttribute("aria-selected", "true");
-	await expect(details).toContainText(schedule.timezone);
-	await details.getByRole("button", { name: goal.title }).click();
+	await expect(list.getByText(schedule.title)).toHaveCount(0);
+	await liveGoal.click();
+	await expect(details.getByRole("heading", { name: goal.title, level: 1 })).toBeVisible();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
-	await expect(list).toBeVisible();
-	const listBox = await list.locator("..").boundingBox();
-	const detailsBox = await details.boundingBox();
-	if (!listBox || !detailsBox) throw new Error("Both the watches and goal details must be visible");
-	expect(detailsBox.x).toBeCloseTo(listBox.x + listBox.width);
-	expect(detailsBox.x + detailsBox.width).toBeCloseTo(width);
-	await expect(details.getByRole("separator")).toHaveCount(1);
+	await details.getByRole("button", { name: new RegExp(schedule.title) }).click();
+	await expect(details).toContainText(schedule.timezone);
 	await page.screenshot({ path: info.outputPath("goal-details.png"), animations: "disabled" });
 	await details.getByRole("button", { name: "返回", exact: true }).click();
-	await expect(details).toContainText(schedule.timezone);
-	expect((await details.boundingBox())?.width).toBe(detailsBox.width);
-	await details.getByRole("button", { name: "关闭全部" }).click();
+	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
+	await details.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(details).toHaveAttribute("aria-hidden", "true");
-	await expect(plan).toBeFocused();
+	await expect(liveGoal).toBeFocused();
 	await page.setViewportSize({ width: 600, height: 758 });
-	await plan.click();
-	await details.getByRole("button", { name: goal.title }).click();
+	await liveGoal.click();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 	await expect(list.locator("xpath=ancestor::*[@inert]").first()).toBeAttached();
 	await expect(details).toHaveAttribute("data-detail-floating", "true");
 	const narrowList = await list.boundingBox();
+	if (!narrowList) throw new Error("Missing the narrow workspace");
+	await expect.poll(async () => (await details.boundingBox())?.width ?? 0).toBeGreaterThan(narrowList.width * 0.9);
 	const floating = await details.boundingBox();
-	if (!narrowList || !floating) throw new Error("Missing the narrow workspace or its floating goal");
+	if (!floating) throw new Error("Missing the floating goal");
 	// The dialog is centred over the list, leaving the navigation rail uncovered.
 	const inset = floating.x - narrowList.x;
 	expect(inset).toBeGreaterThan(0);
 	expect(floating.width + 2 * inset).toBeCloseTo(narrowList.width, 1);
-	expect(floating.width).toBeGreaterThan(narrowList.width * 0.9);
 	await page.screenshot({ path: info.outputPath("goal-details-narrow.png"), animations: "disabled" });
 });
 
-test("only a live goal can be completed and reopened through its schedule", async ({ page }) => {
+test("only a live goal can be completed and reopened", async ({ page }) => {
 	await page.setViewportSize({ width: 1178, height: 758 });
 	await openGoals(page);
 	let current = goal;
@@ -117,10 +109,9 @@ test("only a live goal can be completed and reopened through its schedule", asyn
 		current = { ...goal, state: body.action === "complete" ? "achieved" : "active" };
 		return route.fulfill({ json: { goal: current } });
 	});
-	await page.getByRole("button", { name: new RegExp(schedule.title) }).click();
+	await page.getByRole("button", { name: new RegExp(goal.title) }).click();
 	const details = page.locator("[data-detail-dock]");
 	await expect(details.getByText(proposal.title)).toHaveCount(0);
-	await details.getByRole("button", { name: goal.title }).click();
 	const more = details.getByRole("button", { name: "更多", exact: true });
 	await more.click();
 	await expect(page.getByRole("menuitem", { name: "确认目标" })).toHaveCount(0);
@@ -137,19 +128,20 @@ test.describe("phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
 
-	test("a schedule opens its goal full screen and returns through both levels", async ({ page }) => {
+	test("a goal opens its schedule full screen and returns through both levels", async ({ page }) => {
 		await openGoals(page);
-		const plan = page.getByRole("button", { name: new RegExp(schedule.title) });
-		await plan.click();
+		const liveGoal = page.getByRole("button", { name: new RegExp(goal.title) });
+		await liveGoal.click();
+		const goalPane = page.getByRole("dialog", { name: goal.title });
+		await expect(goalPane.getByText(goal.outcome, { exact: true })).toBeVisible();
+		await goalPane.getByRole("button", { name: new RegExp(schedule.title) }).click();
 		const schedulePane = page.getByRole("dialog", { name: schedule.title });
-		await schedulePane.getByRole("button", { name: goal.title }).click();
-		const details = page.getByRole("dialog", { name: goal.title });
-		await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
-		await details.getByRole("button", { name: "返回" }).click();
-		await expect(details).toBeHidden();
 		await expect(schedulePane).toContainText(schedule.timezone);
 		await schedulePane.getByRole("button", { name: "返回" }).click();
 		await expect(schedulePane).toBeHidden();
-		await expect(plan).toBeVisible();
+		await expect(goalPane.getByText(goal.outcome, { exact: true })).toBeVisible();
+		await goalPane.getByRole("button", { name: "返回" }).click();
+		await expect(goalPane).toBeHidden();
+		await expect(liveGoal).toBeVisible();
 	});
 });
