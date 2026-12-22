@@ -362,3 +362,84 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         })
         .build()
 }
+
+/// Canonical desktop notification bridge structs mirroring `@yonder/protocol/notifications/bridge.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeNotificationTarget {
+    pub notification_id: String,
+    pub conversation_id: String,
+    pub message_id: String,
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub recipient_member_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeNotificationBot {
+    pub sender_id: String,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NativeNotificationPayload {
+    pub title: String,
+    pub body: String,
+    pub target: NativeNotificationTarget,
+    pub sound: bool,
+    #[serde(default)]
+    pub bot: Option<NativeNotificationBot>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    const GOLDEN_FIXTURES: &str =
+        include_str!("../../../../packages/protocol/src/notifications/bridge.fixtures.json");
+
+    #[test]
+    fn golden_protocol_fixtures_deserialize_strictly() {
+        let fixtures: BTreeMap<String, NativeNotificationPayload> =
+            serde_json::from_str(GOLDEN_FIXTURES)
+                .expect("bridge.fixtures.json must match NativeNotificationPayload contract");
+        let full = fixtures
+            .get("desktopBotMessage")
+            .expect("desktopBotMessage fixture present");
+        assert_eq!(full.target.notification_id, "ntf_01J00000000000000000000001");
+        assert_eq!(
+            full.bot.as_ref().and_then(|b| b.avatar_url.as_deref()),
+            Some("/media/bot-avatar.png")
+        );
+        let minimal = fixtures
+            .get("desktopMinimal")
+            .expect("desktopMinimal fixture present");
+        assert!(minimal.bot.is_none());
+        assert!(!minimal.sound);
+    }
+
+    #[test]
+    fn rejects_drifted_or_renamed_fields() {
+        // Models past TS/Rust/ObjC++ drift where fields like senderAvatarUrl or taskIcon diverged.
+        let renamed_avatar = GOLDEN_FIXTURES.replace("\"avatarUrl\"", "\"senderAvatarUrl\"");
+        assert!(
+            serde_json::from_str::<BTreeMap<String, NativeNotificationPayload>>(&renamed_avatar)
+                .is_err(),
+            "renamed avatarUrl -> senderAvatarUrl must fail strict deserialization"
+        );
+
+        let extra_task_icon =
+            GOLDEN_FIXTURES.replace("\"sound\": true,", "\"sound\": true, \"taskIcon\": \"bell\",");
+        assert!(
+            serde_json::from_str::<BTreeMap<String, NativeNotificationPayload>>(&extra_task_icon)
+                .is_err(),
+            "undeclared taskIcon field must fail strict deserialization"
+        );
+    }
+}
+

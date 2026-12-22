@@ -1,19 +1,13 @@
+import type {
+	NativeNotificationBot,
+	NativeNotificationPayload,
+	NativeNotificationTarget,
+	NativePushRegistration,
+} from "@yonder/protocol";
 import { isTauri } from "./keychain.ts";
 import { isMacDesktopShell } from "./platform.ts";
 
-export interface NativeNotificationTarget {
-	notificationId: string;
-	conversationId: string;
-	messageId: string;
-	itemId?: string;
-	recipientMemberId?: string;
-}
-
-export interface NativePushRegistration {
-	provider: "apns" | "fcm";
-	token: string;
-	environment?: "sandbox" | "production";
-}
+export type { NativeNotificationBot, NativeNotificationPayload, NativeNotificationTarget, NativePushRegistration };
 
 const plugin = "yonder-notifications";
 const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);

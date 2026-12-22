@@ -1,0 +1,28 @@
+{
+	"desktopBotMessage": {
+		"title": "Yonder Assistant",
+		"body": "Your meeting summary is ready.",
+		"sound": true,
+		"target": {
+			"notificationId": "ntf_01J00000000000000000000001",
+			"conversationId": "cnv_01J00000000000000000000001",
+			"messageId": "msg_01J00000000000000000000001",
+			"itemId": "mtg_01J00000000000000000000001",
+			"recipientMemberId": "mem_01J00000000000000000000001"
+		},
+		"bot": {
+			"senderId": "bot_01J00000000000000000000001",
+			"avatarUrl": "/media/bot-avatar.png"
+		}
+	},
+	"desktopMinimal": {
+		"title": "New message",
+		"body": "Ping",
+		"sound": false,
+		"target": {
+			"notificationId": "ntf_01J00000000000000000000002",
+			"conversationId": "cnv_01J00000000000000000000002",
+			"messageId": "msg_01J00000000000000000000002"
+		}
+	}
+}
