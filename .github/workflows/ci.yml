@@ -44,6 +44,7 @@ jobs:
       - run: node tools/check-dead-code.mjs
       - run: node tools/check-public-boundary.mjs
       - run: node tools/check-ci-parity.mjs
+      - run: node tools/check-sibling-protocol.mjs
       - run: node scripts/release/changelog.mjs --check
       - run: npm run build
       - uses: actions/upload-artifact@v4
