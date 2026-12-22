@@ -10,7 +10,7 @@ import {
 } from "@yonder/chat-model";
 import { mapMessageText, parseMessage } from "@yonder/chat-presentation";
 import { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
-import { createContext, Fragment, type ReactNode, useContext, useMemo } from "react";
+import { createContext, Fragment, type ReactNode, useContext, useMemo, useState } from "react";
 import { openDeviceFile } from "../../lib/device-file-navigation";
 import { t } from "../../lib/i18n";
 
@@ -60,6 +60,36 @@ function Nodes({ nodes }: { nodes: Node[] }) {
 	);
 }
 
+function CodeBlock({ text }: { text: string }) {
+	const [wrapped, setWrapped] = useState(false);
+	const wrapLabel = wrapped ? t("取消换行", "Unwrap lines") : t("自动换行", "Wrap lines");
+	return (
+		<View className="message-code-block message-content-block">
+			<View className="message-code-actions">
+				<NativeButton
+					className={`message-code-action mini-chat-copy${wrapped ? " is-active" : ""}`}
+					ariaLabel={wrapLabel}
+					onClick={() => setWrapped((current) => !current)}
+				>
+					<View className="mini-chat-wrap-icon" />
+				</NativeButton>
+				<NativeButton
+					className="message-copy mini-chat-copy"
+					ariaLabel={t("复制代码", "Copy code")}
+					onClick={() => void Taro.setClipboardData({ data: text })}
+				>
+					<View className="mini-chat-copy-icon" />
+				</NativeButton>
+			</View>
+			<ScrollView className={`message-code-scroll${wrapped ? " is-wrapped" : ""}`} scrollX={!wrapped}>
+				<Text selectable userSelect className={`message-content-code${wrapped ? " is-wrapped" : ""}`}>
+					{text}
+				</Text>
+			</ScrollView>
+		</View>
+	);
+}
+
 function MarkdownNode({ node }: { node: Node }) {
 	const deviceFiles = useContext(DeviceFiles);
 	switch (node.type) {
@@ -100,22 +130,7 @@ function MarkdownNode({ node }: { node: Node }) {
 			);
 		}
 		case RuleType.codeBlock:
-			return (
-				<View className="message-code-block message-content-block">
-					<NativeButton
-						className="message-copy mini-chat-copy"
-						ariaLabel={t("复制代码", "Copy code")}
-						onClick={() => void Taro.setClipboardData({ data: node.text })}
-					>
-						<View className="mini-chat-copy-icon" />
-					</NativeButton>
-					<ScrollView className="message-code-scroll" scrollX>
-						<Text selectable userSelect className="message-content-code">
-							{node.text}
-						</Text>
-					</ScrollView>
-				</View>
-			);
+			return <CodeBlock text={node.text} />;
 		case RuleType.blockQuote:
 			return (
 				<View className="message-content-blockquote message-content-block">

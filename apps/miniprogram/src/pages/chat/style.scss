@@ -74,7 +74,8 @@
 .mini-chat-mic-icon,
 .mini-chat-send-icon,
 .mini-chat-close-icon,
-.mini-chat-copy-icon {
+.mini-chat-copy-icon,
+.mini-chat-wrap-icon {
 	display: block;
 	background-color: var(--color-text-primary);
 	mask-position: center;
@@ -112,6 +113,17 @@
 	height: 16px;
 	background-color: var(--color-text-secondary);
 	mask-image: url("./icons/copy.svg");
+}
+
+.mini-chat-wrap-icon {
+	width: 16px;
+	height: 16px;
+	background-color: var(--color-text-secondary);
+	mask-image: url("./icons/wrap-text.svg");
+}
+
+.mini-chat-copy.is-active .mini-chat-wrap-icon {
+	background-color: var(--color-text-primary);
 }
 
 .mini-content-chat {

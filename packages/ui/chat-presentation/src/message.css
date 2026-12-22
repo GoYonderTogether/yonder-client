@@ -166,21 +166,48 @@
 	padding-top: var(--control-sm);
 }
 
-.message-copy {
+.message-code-actions {
 	position: absolute;
 	inset-block-start: var(--spacing-1);
 	inset-inline-end: var(--spacing-1);
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	z-index: 1;
+}
+
+.message-code-action,
+.message-copy {
 	display: grid;
 	place-items: center;
 	width: var(--control-sm);
 	height: var(--control-sm);
+	border: 0;
 	border-radius: var(--radius-control-sm);
+	background: transparent;
 	color: var(--color-text-secondary);
-	transition: background-color var(--duration-fast);
+	transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 
+.message-copy {
+	position: absolute;
+	inset-block-start: var(--spacing-1);
+	inset-inline-end: var(--spacing-1);
+}
+
+.message-code-actions .message-copy {
+	position: static;
+}
+
+.message-code-action:hover,
 .message-copy:hover {
 	background: var(--color-bg-hover);
+}
+
+.message-code-action[aria-pressed="true"],
+.message-code-action.is-active {
+	background: var(--color-bg-hover);
+	color: var(--color-text-primary);
 }
 
 .message-content-strong {
@@ -248,6 +275,16 @@
 	box-sizing: border-box;
 	padding: var(--control-sm) var(--spacing-3) var(--spacing-3);
 	white-space: pre;
+}
+.message-code-scroll.is-wrapped {
+	overflow-x: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.message-content-code.is-wrapped {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-all;
 }
 .message-content-rule {
 	height: 1px;
