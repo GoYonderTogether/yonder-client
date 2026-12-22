@@ -9,6 +9,38 @@ import type { Attachment } from "../chat/chat.ts";
 /** Device readiness version that supports Yonder countdown timers and stopwatch. */
 export const APPLE_CLOCK_TOOLS_VERSION = 13;
 
+export const APPLE_OPERATIONS = {
+	"apple-alarms": ["apple_alarms_list", "apple_timers_list", "apple_stopwatch_read"],
+	"apple-alarms-write": [
+		"apple_alarms_create",
+		"apple_alarms_cancel",
+		"apple_timers_create",
+		"apple_timers_pause",
+		"apple_timers_resume",
+		"apple_timers_cancel",
+		"apple_stopwatch_start",
+		"apple_stopwatch_pause",
+		"apple_stopwatch_resume",
+		"apple_stopwatch_lap",
+		"apple_stopwatch_reset",
+	],
+	"apple-contacts": ["apple_contacts_list", "apple_contacts_read"],
+	"apple-contacts-write": ["apple_contacts_create", "apple_contacts_update", "apple_contacts_label"],
+	"apple-reminders": ["apple_reminders_list", "apple_reminders_read"],
+	"apple-reminders-write": ["apple_reminders_create", "apple_reminders_update"],
+	"apple-music": ["apple_music_read"],
+	"apple-music-write": ["apple_music_playback"],
+	"apple-mail": ["apple_mail_list", "apple_mail_read"],
+	"apple-mail-write": ["apple_mail_update", "apple_mail_reply_draft"],
+	"apple-calendar": ["apple_calendar_list", "apple_calendar_read"],
+	"apple-photos": ["apple_photos_list", "apple_photos_read"],
+	"apple-notes": ["apple_notes_list", "apple_notes_read", "apple_notes_attachment_read"],
+	"apple-notes-write": ["apple_notes_create", "apple_notes_append", "apple_notes_replace"],
+	"apple-voice-memos": ["apple_voice_memos_list", "apple_voice_memos_read", "apple_voice_memos_transcribe"],
+} as const;
+
+export type AppleConnectorId = keyof typeof APPLE_OPERATIONS;
+
 export type AppleStopwatchOperation =
 	| "apple_stopwatch_read"
 	| "apple_stopwatch_start"
@@ -17,45 +49,11 @@ export type AppleStopwatchOperation =
 	| "apple_stopwatch_lap"
 	| "apple_stopwatch_reset";
 
-export type AppleConnectorOperation =
-	| AppleStopwatchOperation
-	| "apple_timers_list"
-	| "apple_timers_create"
-	| "apple_timers_pause"
-	| "apple_timers_resume"
-	| "apple_timers_cancel"
-	| "apple_alarms_list"
-	| "apple_alarms_create"
-	| "apple_alarms_cancel"
-	| "apple_contacts_list"
-	| "apple_contacts_read"
-	| "apple_contacts_create"
-	| "apple_contacts_update"
-	| "apple_contacts_label"
-	| "apple_reminders_list"
-	| "apple_reminders_read"
-	| "apple_reminders_create"
-	| "apple_reminders_update"
-	| "apple_music_read"
-	| "apple_music_playback"
-	| "apple_mail_list"
-	| "apple_mail_read"
-	| "apple_mail_update"
-	| "apple_mail_reply_draft"
-	| "apple_calendar_list"
-	| "apple_calendar_read"
-	| "apple_photos_list"
-	| "apple_photos_read"
-	| "apple_photos_image"
-	| "apple_notes_list"
-	| "apple_notes_read"
-	| "apple_notes_create"
-	| "apple_notes_append"
-	| "apple_notes_replace"
-	| "apple_notes_attachment_read"
-	| "apple_voice_memos_list"
-	| "apple_voice_memos_read"
-	| "apple_voice_memos_transcribe";
+export type AppleConnectorOperation = (typeof APPLE_OPERATIONS)[AppleConnectorId][number] | "apple_photos_image";
+
+export function isAppleConnector(id: string): id is AppleConnectorId {
+	return Object.hasOwn(APPLE_OPERATIONS, id);
+}
 
 export interface AppleSourceIdentity {
 	globalId?: string;
@@ -230,20 +228,3 @@ export type AppleConnectorResult =
 	  }
 	| { kind: "apple_voice_memos_read"; id: string; attachment: Attachment }
 	| { kind: "apple_voice_memos_transcribe"; id: string; text: string };
-
-export type AppleConnectorId =
-	| "apple-alarms"
-	| "apple-alarms-write"
-	| "apple-contacts"
-	| "apple-contacts-write"
-	| "apple-reminders"
-	| "apple-reminders-write"
-	| "apple-music"
-	| "apple-music-write"
-	| "apple-mail"
-	| "apple-mail-write"
-	| "apple-calendar"
-	| "apple-photos"
-	| "apple-notes"
-	| "apple-notes-write"
-	| "apple-voice-memos";
