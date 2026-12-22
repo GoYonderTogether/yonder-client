@@ -157,7 +157,7 @@ export type {
 	AppleStopwatchSnapshot,
 	AppleTimerSummary,
 } from "./connectors/apple.ts";
-export { APPLE_CLOCK_TOOLS_VERSION } from "./connectors/apple.ts";
+export { APPLE_CLOCK_TOOLS_VERSION, APPLE_OPERATIONS, isAppleConnector } from "./connectors/apple.ts";
 export type {
 	BrowserActAction,
 	BrowserAdditionalOperation,
