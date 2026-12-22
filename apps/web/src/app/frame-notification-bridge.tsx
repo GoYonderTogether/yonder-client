@@ -1,0 +1,232 @@
+import { aiUnread } from "@yonder/chat-model";
+import { tabPath } from "@yonder/ui-shell";
+import { type ReactNode, Suspense, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { InviteRailButton } from "../features/me/index.ts";
+import { NotFoundPage } from "../pages/not-found-page.tsx";
+import { BotTabAvatar, BotTabWork } from "../pages/unread-badge.tsx";
+import { UpdateReadyButton } from "../updates/ready-button.tsx";
+import { useReconnectNotice } from "./app-notice.tsx";
+import { AppWorkViews } from "./app-work-views.tsx";
+import { BotDockPicker } from "./bot-dock-picker.tsx";
+import { ChunkBoundary } from "./chunk-boundary.tsx";
+import { mentionInDraft } from "./completion/mention-in-draft.ts";
+import { AI_PATH, conversationPath } from "./conversation-path.ts";
+import { FileDropZone } from "./file-drop-zone.tsx";
+import { frameTabLabels } from "./frame-chrome.tsx";
+import { FrameEffects } from "./frame-effects.tsx";
+import { frameMeStack } from "./frame-me-stack.tsx";
+import type { FrameMeetingDockState } from "./frame-meeting-dock.tsx";
+import { type FrameNavigationState, MAIN_BOT_PATH } from "./frame-navigation-provider.tsx";
+import { frameScreens } from "./frame-screens/index.tsx";
+import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
+import { useSideStack } from "./side-panel.tsx";
+import { BotChoicesProvider } from "./use-bot-choices.tsx";
+
+export function useFrameBridge(
+	nav: FrameNavigationState,
+	dock: FrameMeetingDockState,
+	botWorking: boolean,
+	setBotWorking: (working: boolean) => void,
+) {
+	const { t } = useTranslation();
+
+	function deferred(content: ReactNode): ReactNode {
+		return (
+			<ChunkBoundary resetKey={nav.path}>
+				<Suspense fallback={null}>{content}</Suspense>
+			</ChunkBoundary>
+		);
+	}
+
+	const { side, openMember, botSettings } = useSideStack({
+		layers: nav.layers,
+		settings: nav.meOpen,
+		// The workspace composer may use a Bot even when no chat is foregrounded.
+		currentConversation: nav.chatTab ? nav.conversation : undefined,
+		readingComposer: !nav.meOpen && dock.chat.allowReadingQuote,
+		history: dock.history,
+		personId: nav.person?.id,
+		defaultBot: nav.bot,
+		contacts: nav.contacts,
+		recordingCover: dock.recordingSurface.cover,
+		onRecordingCollapse: dock.recordingSurface.collapse,
+		botStatusMode: nav.desktop ? "manual" : nav.layoutMode === "wide" ? "inline" : "cover",
+		onBotDeleted: nav.removedConversation,
+		onLeftGroup: (id) => {
+			if (nav.conversation?.id === id) nav.navigation.back(AI_PATH);
+		},
+	});
+
+	const { list, content } = nav.base
+		? frameScreens(nav.tab, {
+				phone: nav.phone,
+				meOpen: nav.meOpen,
+				sideCover: nav.sideCover,
+				disconnected: nav.disconnected,
+				selection: nav.selection,
+				conversation: nav.conversation,
+				conversationsLoaded: Boolean(nav.items),
+				contacts: nav.contacts,
+				visits: { route: nav.visitsRoute, folder: nav.visitFolder },
+				taskSelection: nav.taskSelection,
+				memoryView: nav.memoryView,
+				chat: dock.chat,
+				navigation: nav.navigation,
+				tabs: nav.tabs,
+				preset: dock.preset,
+				onOpenMember: openMember,
+				botSettings,
+				onMention: dock.draft.loaded ? (id, name) => mentionInDraft(dock.draft, id, name) : undefined,
+				onMemoryDirty: nav.setMemoryDirty,
+			})
+		: { list: null, content: <NotFoundPage /> };
+
+	const me = nav.meOpen
+		? frameMeStack({
+				section: nav.section,
+				detail: nav.settingsDetail,
+				deviceOrigin: nav.settingsState?.deviceOrigin,
+				channelOrigin: nav.settingsState?.channelOriginBotId,
+				locationKey: nav.location.key,
+				closeLabel: t("app.close"),
+				onClose: () => nav.navigation.back(nav.tabLocation),
+				defer: deferred,
+				onOpen: nav.navigation.open,
+				onBack: nav.navigation.back,
+				onBotDirtyChange: nav.setBotDirty,
+				onBotDeleted: nav.removedConversation,
+				legacy: {
+					localFiles: dock.localFiles,
+					onModelDirtyChange: (dirty) => {
+						nav.modelDirty.current = dirty;
+					},
+				},
+			})
+		: undefined;
+
+	// Every signed-in page reports an outage once; the conversation pane also marks its live replies.
+	useReconnectNotice(nav.disconnected, dock.chatVisible, nav.person?.id, { page: true });
+
+	const openConversationId =
+		dock.historyVisible || (nav.chatTab && !nav.visitFolder && !nav.meOpen && !nav.sideCover && !dock.preset.drawerOpen)
+			? nav.conversation?.id
+			: undefined;
+	const activeItemId = !nav.meOpen && !nav.sideCover ? nav.taskSelection : null;
+	const watchedConversationId =
+		openConversationId ?? (activeItemId ? dock.chat.itemSession.data?.conversation.id : undefined);
+
+	const unread = useMemo(() => {
+		const label = (mark: { count: number }) =>
+			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
+		const ai = openConversationId
+			? aiUnread(
+					nav.items?.filter(({ id }) => id !== openConversationId),
+					nav.groupsContext,
+				)
+			: nav.unreadMarks.ai;
+		return {
+			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
+		};
+	}, [nav.groupsContext, nav.items, nav.unreadMarks, openConversationId, t]);
+
+	const listening = dock.recordingSurface.listeningConversationId;
+	const tabConfig = {
+		current: nav.tab,
+		onSelect: (id: typeof nav.tab) =>
+			nav.meOpen && id === nav.tab ? nav.navigation.back(nav.tabLocation) : nav.tabs.go(tabPath(id)),
+		labels: frameTabLabels(t),
+		ariaLabel: t("nav.tabs"),
+		unread,
+		mobileBot: {
+			label: t("nav.ai"),
+			active: nav.mobileBot,
+			picker:
+				nav.mobileBot && !nav.meOpen
+					? (close: () => void) => <BotDockPicker current={nav.activePeer?.memberId ?? nav.bot?.id} close={close} />
+					: undefined,
+			icon: (
+				<BotTabAvatar
+					bot={nav.activePeer?.kind === "bot" ? nav.activePeer : nav.bot}
+					listening={!!listening && listening === (nav.activePeer ? nav.conversation?.id : nav.primary?.id)}
+					working={nav.mobileBot && botWorking}
+					unreadCount={unread.ai?.count}
+					muted={unread.ai?.dot}
+				/>
+			),
+			onSelect: () => nav.tabs.go(MAIN_BOT_PATH),
+		},
+	};
+
+	const renderedContent = nav.chatTab ? (
+		<FileDropZone
+			key={nav.conversation?.id}
+			onFiles={dock.draft.addFiles}
+			disabled={
+				!nav.conversation ||
+				nav.conversation.kind === "system" ||
+				!dock.draft.loaded ||
+				dock.draft.sending ||
+				nav.meOpen ||
+				nav.composerKind === null
+			}
+		>
+			<BotTabWork value={nav.mobileBot ? setBotWorking : undefined}>{deferred(content)}</BotTabWork>
+		</FileDropZone>
+	) : (
+		content && deferred(content)
+	);
+
+	return {
+		side,
+		me,
+		list: list ? deferred(list) : null,
+		content: renderedContent,
+		hasContent: Boolean(content),
+		tabConfig,
+		updateAction: <UpdateReadyButton />,
+		inviteAction: <InviteRailButton section={nav.section} onOpen={nav.navigation.open} />,
+		workViews: (
+			<AppWorkViews
+				ownerId={nav.person?.id}
+				conversationId={nav.meOpen ? undefined : dock.chat.target?.id}
+				open={nav.layers.open}
+			/>
+		),
+		watchedConversationId,
+	};
+}
+
+export function FrameNotificationBridge({
+	nav,
+	watchedConversationId,
+	children,
+}: {
+	nav: FrameNavigationState;
+	watchedConversationId: string | undefined;
+	children: ReactNode;
+}) {
+	return (
+		<BotChoicesProvider groups={nav.groups} mode={nav.layoutMode ?? "mobile"}>
+			{children}
+			<FrameEffects conversationId={watchedConversationId ?? null} />
+			<MessageNotifications
+				key={nav.person?.id}
+				personId={nav.person?.id}
+				conversationId={watchedConversationId ?? null}
+				profileFor={(id, chatId) =>
+					nav.contacts?.find((member) => member.id === id) ??
+					nav.items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
+				}
+				onOpen={(id, itemId) => {
+					const target = nav.items?.find((entry) => entry.id === id);
+					nav.tabs.go(
+						!itemId && target
+							? conversationPath(target, nav.groupsContext)
+							: notificationDestination(id, itemId, nav.primary?.id),
+					);
+				}}
+			/>
+		</BotChoicesProvider>
+	);
+}
