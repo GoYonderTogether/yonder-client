@@ -1,8 +1,10 @@
 import { aiUnread } from "@yonder/chat-model";
 import { tabPath } from "@yonder/ui-shell";
-import { type ReactNode, Suspense, useMemo } from "react";
+import { type ReactNode, Suspense, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { InviteRailButton } from "../features/me/index.ts";
+import { isForeground, subscribeForeground } from "../lib/foreground.ts";
+import { setNativeIosBadgeCount } from "../lib/native-notifications.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { BotTabAvatar, BotTabWork } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
@@ -129,6 +131,14 @@ export function useFrameBridge(
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
 		};
 	}, [nav.groupsContext, nav.items, nav.unreadMarks, openConversationId, t]);
+	const badgeCount = unread.ai?.count ?? 0;
+	useEffect(() => {
+		if (!nav.items) return;
+		void setNativeIosBadgeCount(badgeCount);
+		return subscribeForeground(() => {
+			if (isForeground()) void setNativeIosBadgeCount(badgeCount);
+		});
+	}, [nav.items, badgeCount]);
 
 	const listening = dock.recordingSurface.listeningConversationId;
 	const tabConfig = {

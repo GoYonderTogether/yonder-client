@@ -55,6 +55,13 @@ export async function openNativeNotificationSettings(): Promise<boolean> {
 	return isTauri() && (await command<boolean>("open_settings"));
 }
 
+/** Sync the iOS home-screen icon badge with the real unread count so dropped silent pushes cannot leave it stuck. */
+export async function setNativeIosBadgeCount(count: number): Promise<void> {
+	if (!isNativeIosNotifications()) return;
+	const clamped = Math.max(0, Math.floor(count));
+	await command("set_badge_count", { count: clamped }).catch(() => undefined);
+}
+
 export async function nativePushRegistration(): Promise<NativePushRegistration | null> {
 	return isNativeMobileNotifications() ? command("push_registration") : null;
 }

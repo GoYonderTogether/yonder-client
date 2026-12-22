@@ -141,6 +141,12 @@ async fn open_settings() -> bool {
     ios::open_settings().await
 }
 
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn set_badge_count(count: u32) {
+    ios::set_badge_count(count);
+}
+
 #[tauri::command]
 async fn push_registration<R: Runtime>(app: AppHandle<R>) -> Result<Option<Value>, String> {
     #[cfg(target_os = "android")]
@@ -313,6 +319,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         request_permission,
         permission_status,
         open_settings,
+        set_badge_count,
         push_registration,
         take_open,
         prepare_place_reminder,

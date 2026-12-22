@@ -7,6 +7,21 @@
 
 extern "C" bool yonder_ios_is_place_notification(UNNotificationRequest *request);
 extern "C" void yonder_ios_install_notifications();
+extern "C" void yonder_ios_set_badge_count(int32_t count);
+static void applyBadgeCount(NSInteger count) {
+    NSInteger clamped = MAX(0, count);
+    UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+    if (@available(iOS 16.0, *)) {
+        [center setBadgeCount:clamped withCompletionHandler:^(NSError *error) {}];
+    } else {
+        UIApplication.sharedApplication.applicationIconBadgeNumber = clamped;
+    }
+}
+extern "C" void yonder_ios_set_badge_count(int32_t count) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        applyBadgeCount((NSInteger)count);
+    });
+}
 static void handleRead(NSDictionary *userInfo, void (^completion)(UIBackgroundFetchResult));
 static void didReceiveRead(id self, SEL, UIApplication *application, NSDictionary *userInfo,
                            void (^completion)(UIBackgroundFetchResult));
@@ -100,12 +115,7 @@ static void handleRead(NSDictionary *userInfo, void (^completion)(UIBackgroundFe
         if (identifiers.count > 0) [center removeDeliveredNotificationsWithIdentifiers:identifiers];
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([badge isKindOfClass:NSNumber.class]) {
-                NSInteger count = MAX(0, [badge integerValue]);
-                if (@available(iOS 16.0, *)) {
-                    [center setBadgeCount:count withCompletionHandler:^(NSError *error) {}];
-                } else {
-                    UIApplication.sharedApplication.applicationIconBadgeNumber = count;
-                }
+                applyBadgeCount([badge integerValue]);
             }
             completion(UIBackgroundFetchResultNewData);
         });

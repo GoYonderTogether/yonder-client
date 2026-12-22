@@ -14,10 +14,16 @@ static TOKEN: Mutex<Option<Value>> = Mutex::new(None);
 
 extern "C" {
     fn yonder_ios_install_notifications();
+    fn yonder_ios_set_badge_count(count: i32);
     fn yonder_ios_open_notification_settings(
         context: *mut c_void,
         callback: extern "C" fn(*mut c_void, bool),
     );
+}
+
+pub fn set_badge_count(count: u32) {
+    let clamped = i32::try_from(count).unwrap_or(i32::MAX);
+    unsafe { yonder_ios_set_badge_count(clamped) };
 }
 
 pub async fn open_settings() -> bool {
