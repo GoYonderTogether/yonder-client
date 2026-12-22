@@ -27,6 +27,8 @@ export const LONG_PASTE_FILE_THRESHOLD = 20_000;
 /** Matches the backend message body limit so long drafts convert to an attachment instead of failing with 400. */
 export const MAX_MESSAGE_TEXT_LENGTH = 64_000;
 
+const PASTED_TEXT_FILE_NAME = /^pasted-text-\d{8}-\d{6}\.txt$/;
+
 export function createPastedTextFile(text: string, now = new Date()): File {
 	const stamp = now
 		.toISOString()
@@ -34,6 +36,11 @@ export function createPastedTextFile(text: string, now = new Date()): File {
 		.replace(/\.\d+Z$/, "")
 		.replace("T", "-");
 	return new File([text], `pasted-text-${stamp}.txt`, { type: "text/plain" });
+}
+
+export function isPastedTextFile(file: { name: string; mimeType?: string; type?: string }): boolean {
+	const mime = file.mimeType ?? file.type ?? "";
+	return mime === "text/plain" && PASTED_TEXT_FILE_NAME.test(file.name);
 }
 
 export function canAttachFile(file: File, sendOriginal = false) {

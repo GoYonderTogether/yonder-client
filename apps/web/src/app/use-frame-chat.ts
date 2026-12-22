@@ -19,7 +19,7 @@ import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
-import { draftFile, outgoingFile } from "./draft-file.ts";
+import { draftFile, isPastedTextFile, outgoingFile } from "./draft-file.ts";
 import {
 	canUseLocalChatCopy,
 	findLocalFilesConnection,
@@ -129,30 +129,42 @@ export function useFrameChat({
 		const connectorsLoaded = !connectors.isError && !connectors.isLoading && Array.isArray(connectors.data?.items);
 		const localCopyConnectionId =
 			localCopyEligible && connectorsLoaded ? findLocalFilesConnection(connectors.data?.items, localContext) : null;
-		const localCopyMode = resolveLocalCopyMode({
-			guarded: localCopyGuarded,
-			eligible: localCopyEligible,
-			connectorsLoaded,
-			connectionId: localCopyConnectionId,
-			connectionOffline:
-				localCopyEligible &&
-				connectorsLoaded &&
-				!localCopyConnectionId &&
-				hasLocalFilesConnection(connectors.data?.items, localContext),
-			files: draft.files,
-		});
+		const localCandidateFiles = draft.files.filter((file) => !isPastedTextFile(file));
+		const localCopyMode = localCandidateFiles.length
+			? resolveLocalCopyMode({
+					guarded: localCopyGuarded,
+					eligible: localCopyEligible,
+					connectorsLoaded,
+					connectionId: localCopyConnectionId,
+					connectionOffline:
+						localCopyEligible &&
+						connectorsLoaded &&
+						!localCopyConnectionId &&
+						hasLocalFilesConnection(connectors.data?.items, localContext),
+					files: localCandidateFiles,
+				})
+			: undefined;
 		let createdId: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
 				if (!creating) {
+					const inputFiles = input.files ?? [];
+					const localFiles = inputFiles.filter((file) => !isPastedTextFile(file));
+					const cloudFiles = inputFiles.filter(isPastedTextFile);
 					const shouldLocalCopy =
-						localCopyMode === "ready" && input.type !== "voice" && !input.voice && Boolean(input.files?.length);
+						localCopyMode === "ready" && input.type !== "voice" && !input.voice && localFiles.length > 0;
 					const payload = shouldLocalCopy
-						? await prepareLocalCopyInput(input, {
-								context: localContext,
-								connectionId: localCopyConnectionId,
-								invoke: invokeLocalFiles,
-							})
+						? {
+								...(await prepareLocalCopyInput(
+									{ ...input, files: localFiles },
+									{
+										context: localContext,
+										connectionId: localCopyConnectionId,
+										invoke: invokeLocalFiles,
+									},
+								)),
+								...(cloudFiles.length ? { files: cloudFiles } : {}),
+							}
 						: input;
 					return send.enqueue({ ...payload, recordingId }, onDelivered);
 				}
