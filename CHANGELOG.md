@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.3.26122204] - 2026-12-22
+
+### Added
+
+- memory：preview chat sources in-place on desktop/mobile and fix mobile Back
+- notifications,tools：add typed notification bridge fixtures, Rust tests, and architecture-map check (U10-client) (#9)
+- tools：add reciprocal sibling protocol drift check (U2-client) (#8)
+- protocol：register connector-android-photos in SETTINGS_CATALOG
+- connectors：add android-photos driver (with Android 14 limited access) and iOS background sync config
+- scripts：replace worktree-only agent-land with main-native preflight (#6)
+- connectors：propagate OS limited accessMode on connector.ready
+
+### Fixed
+
+- composer：upload auto-converted pasted text files as cloud attachments
+- checks：clear HEAD violations, enforce Keychain guards and CI parity (#7)
+
 ## [0.3.26122203] - 2026-12-22
 
 ## [0.3.26122202] - 2026-12-22
