@@ -23,7 +23,7 @@ export interface BotAvatarSheetProps {
 const PRESET_COLORS = ["", ...BOT_AVATAR_COLORS] as const;
 
 const tileBase =
-	"grid aspect-square w-full place-items-center rounded-[20px] border-2 p-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]";
+	"grid aspect-square w-full place-items-center rounded-[var(--radius-card)] border-2 p-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]";
 const tileInactive = "border-transparent bg-[var(--color-bg-subtle)] hover:border-[var(--color-border-strong)]";
 const tileActive = "border-[var(--color-text-primary)] bg-[var(--color-bg-surface)]";
 
@@ -86,7 +86,7 @@ export function BotAvatarSheet({
 				role="dialog"
 				aria-modal="true"
 				aria-label={t("setup.botAvatarEdit")}
-				className="relative z-10 flex w-full max-w-[336px] flex-col items-center gap-[var(--spacing-6)] rounded-[28px] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-[var(--spacing-6)] shadow-[0_24px_60px_rgba(15,23,42,0.16)]"
+				className="relative z-10 flex w-full max-w-[336px] flex-col items-center gap-[var(--spacing-6)] rounded-[var(--radius-panel)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-[var(--spacing-6)] shadow-[0_24px_60px_rgba(15,23,42,0.16)]"
 			>
 				<div className="absolute top-4 right-4">
 					<IconButton
@@ -118,7 +118,13 @@ export function BotAvatarSheet({
 						className={cn(tileBase, hasCustomImage ? tileActive : tileInactive)}
 					>
 						{hasCustomImage ? (
-							<Avatar name={name} src={value.avatarUrl} kind="bot" size={48} className="size-full rounded-[14px]" />
+							<Avatar
+								name={name}
+								src={value.avatarUrl}
+								kind="bot"
+								size={48}
+								className="size-full rounded-[var(--radius-control)]"
+							/>
 						) : (
 							<Plus size={22} className="text-[var(--color-text-secondary)]" aria-hidden="true" />
 						)}
@@ -144,7 +150,7 @@ export function BotAvatarSheet({
 									kind="bot"
 									color={color || undefined}
 									size={48}
-									className="size-full rounded-[14px]"
+									className="size-full rounded-[var(--radius-control)]"
 								/>
 							</button>
 						);

@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { checkRustKeychainGuards, checkTsKeychainGuards } from "./check-public-boundary.mjs";
+
+const repoRoot = resolve(import.meta.dirname, "..");
+const scriptPath = join(import.meta.dirname, "check-public-boundary.mjs");
+const roots = [];
+
+afterEach(() => {
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function fixture(files) {
+	const root = mkdtempSync(join(tmpdir(), "yonder-public-boundary-"));
+	roots.push(root);
+	for (const [rel, content] of Object.entries(files)) {
+		const full = join(root, rel);
+		mkdirSync(dirname(full), { recursive: true });
+		writeFileSync(full, content);
+	}
+	return root;
+}
+
+function run(root) {
+	return spawnSync(process.execPath, [scriptPath, "--root", root], { encoding: "utf8" });
+}
+
+function gitShow(spec) {
+	return execFileSync("git", ["show", spec], { cwd: repoRoot, encoding: "utf8" });
+}
+
+test("passes on current HEAD", () => {
+	const res = run(repoRoot);
+	assert.equal(res.status, 0, res.stderr);
+	assert.match(res.stdout, /public boundary check passed/);
+});
+
+test("fails on 000aede74~1 desktop_credentials.rs (6 unguarded Keychain functions) and passes on 000aede74", () => {
+	const before = gitShow("000aede74~1:apps/desktop/src-tauri/src/desktop_credentials.rs");
+	const after = gitShow("000aede74:apps/desktop/src-tauri/src/desktop_credentials.rs");
+
+	const beforeErrors = checkRustKeychainGuards(before);
+	assert.equal(
+		beforeErrors.length,
+		7,
+		`expected missing helper + 6 unguarded functions, got: ${beforeErrors.join("\n")}`,
+	);
+	const expectedFns = [
+		"get_desktop_refresh_token",
+		"set_desktop_refresh_token",
+		"read_model_key",
+		"store_model_key",
+		"remove_model_key",
+		"chatgpt_encryption_key",
+	];
+	for (const fn of expectedFns) {
+		assert.ok(
+			beforeErrors.some((err) => err.includes(`${fn}()`)),
+			`expected error for ${fn}(), got: ${beforeErrors.join("\n")}`,
+		);
+	}
+
+	assert.deepEqual(checkRustKeychainGuards(after), []);
+});
+
+test("fails when a Keychain guard runs after the Keychain call in Rust or TS", () => {
+	const badRust = [
+		"fn use_debug_file_store() -> bool { true }",
+		"#[tauri::command]",
+		"pub fn read_token() {",
+		'    let _ = Entry::new("svc", "acct");',
+		"    if use_debug_file_store() { return; }",
+		"}",
+	].join("\n");
+	assert.equal(checkRustKeychainGuards(badRust).length, 1);
+
+	const badTs = [
+		"function isDevNoKeychainBuild() { return true; }",
+		"export async function createKeychainStorage() {",
+		"    const x = createIosSharedKeychainStorage();",
+		"    if (isDevNoKeychainBuild()) return x;",
+		"}",
+	].join("\n");
+	assert.equal(checkTsKeychainGuards(badTs).length, 1);
+});
+
+test("scans .rs, .mm, and .swift files for forbidden boundary leaks", () => {
+	const privatePath = ["Documents", "yonder", "yonder"].join("/");
+	for (const ext of ["rs", "mm", "swift"]) {
+		const root = fixture({
+			[`apps/desktop/sample.${ext}`]: `// leak: ${privatePath}/src/index.ts\n`,
+		});
+		const res = run(root);
+		assert.equal(res.status, 1, `expected failure for .${ext}`);
+		assert.match(res.stderr, new RegExp(`private-server-path.*sample\\.${ext}`));
+	}
+});
