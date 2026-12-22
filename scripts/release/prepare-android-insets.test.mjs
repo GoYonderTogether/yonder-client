@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 
-test("Android preparation restores launcher branding, camera permission, and native insets after regeneration", () => {
+test("Android preparation restores launcher branding, camera permission, native insets, and Room startup rules after regeneration", () => {
 	const root = mkdtempSync(join(tmpdir(), "yonder-android-insets-"));
 	try {
 		const desktop = join(root, "apps/desktop");
@@ -30,7 +30,7 @@ test("Android preparation restores launcher branding, camera permission, and nat
 		cpSync(resolve("apps/desktop/prepare-android.mjs"), join(desktop, "prepare-android.mjs"));
 		cpSync(resolve("apps/desktop/android"), join(desktop, "android"), { recursive: true });
 		cpSync(resolve("apps/desktop/src-tauri/icons/android"), launcher, { recursive: true });
-		writeFileSync(join(android, "app/build.gradle.kts"), "android {}\n");
+		writeFileSync(join(android, "app/build.gradle.kts"), "android {}\ndependencies {}\n");
 		writeFileSync(join(android, "build.gradle.kts"), "allprojects {}\n");
 		const manifest = join(android, "app/src/main/AndroidManifest.xml");
 		writeFileSync(
@@ -48,6 +48,10 @@ test("Android preparation restores launcher branding, camera permission, and nat
 				join(root, "absent.jks"),
 			]);
 		run();
+		const roomRule = join(android, "app/work-database.pro");
+		const rules = readFileSync(roomRule, "utf8");
+		assert.match(rules, /^-keep class androidx\.work\.impl\.WorkDatabase_Impl \{\s+public <init>\(\);\s*\}/m);
+		assert.match(readFileSync(join(android, "app/build.gradle.kts"), "utf8"), /androidx\.work:work-runtime-ktx:/);
 		const first = readFileSync(activity, "utf8");
 		assert.match(first, /WindowInsetsCompat\.Type\.systemBars\(\) or WindowInsetsCompat\.Type\.displayCutout\(\)/);
 		assert.match(first, /view\.setPadding\(0, 0, 0, ime\)/);
@@ -76,7 +80,9 @@ test("Android preparation restores launcher branding, camera permission, and nat
 			assert.equal(readFileSync(drawable, "utf8"), "<vector />");
 		};
 		assertLauncherResources();
+		rmSync(roomRule);
 		run();
+		assert.equal(readFileSync(roomRule, "utf8"), rules);
 		assert.equal(readFileSync(activity, "utf8"), first);
 		assert.equal(readFileSync(manifest, "utf8"), firstManifest);
 		assertLauncherResources();

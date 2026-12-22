@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 export function prepareAndroidResources(android, source) {
 	const app = join(android, "app");
+	copyFileSync(join(source, "work-database.pro"), join(app, "work-database.pro"));
 	for (const file of [
 		"YonderAndroidResourcesPlugin.kt",
 		"AndroidPhotoCopyUploader.kt",
