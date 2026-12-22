@@ -21,7 +21,7 @@ mod operation;
 mod reminders;
 mod source;
 mod writes;
-use source::{can_read, can_read_granted, permission_status, Source};
+use source::{can_read, can_read_granted, permission_status, read_access_mode_granted, Source};
 
 /**
  * The Apple-resource argument set this build executes. The server reads it from each `connector.ready`
@@ -66,7 +66,7 @@ impl AppleResources {
         &self,
         context: &Context,
         epoch: u64,
-        allowed_sources: &[&str],
+        allowed_sources: &[(&str, &str)],
         connections: &[Revision],
     ) -> Result<Vec<Value>, String> {
         let mut store = self.lock()?;
@@ -77,24 +77,30 @@ impl AppleResources {
         let ready: Vec<_> = store
             .grants
             .iter()
-            .filter(|grant| {
-                allowed_sources.contains(&grant.connector_id.as_str())
-                    && matches_connection(grant, context, connections)
+            .filter_map(|grant| {
+                let (_, mode) = allowed_sources
+                    .iter()
+                    .find(|(source, _)| *source == grant.connector_id.as_str())?;
+                matches_connection(grant, context, connections).then_some((grant, *mode))
             })
             .collect();
         let current = ready
             .iter()
-            .map(|grant| {
-                json!({
+            .map(|(grant, mode)| {
+                let mut entry = json!({
                     "id": grant.connection_id,
                     "revision": grant.revision,
                     "toolsVersion": tools_version(&grant.connector_id),
-                })
+                });
+                if *mode == "limited" {
+                    entry["accessMode"] = Value::String("limited".into());
+                }
+                entry
             })
             .collect();
         let allowed = ready
             .iter()
-            .map(|grant| grant.connection_id.clone())
+            .map(|(grant, _)| grant.connection_id.clone())
             .collect();
         for inactive in store.allowed.difference(&allowed) {
             store.cancel_connection(Some(inactive));
@@ -103,8 +109,8 @@ impl AppleResources {
         refresh_photo_delta(
             ready
                 .iter()
-                .find(|grant| grant.connector_id == Source::ApplePhotos.id())
-                .copied(),
+                .find(|(grant, _)| grant.connector_id == Source::ApplePhotos.id())
+                .map(|(grant, _)| *grant),
         );
         store.allowed = allowed;
         Ok(current)
@@ -349,8 +355,7 @@ async fn ready<R: Runtime>(
         // Notes and Voice Memos can restore their OS grants here without opening a permission UI.
         let allowed_sources: Vec<_> = sources
             .into_iter()
-            .filter(|source| can_read_granted(*source))
-            .map(Source::id)
+            .filter_map(|source| read_access_mode_granted(source).map(|mode| (source.id(), mode)))
             .collect();
         state.complete_ready(&context, epoch, &allowed_sources, &connections)
     })

@@ -1,4 +1,4 @@
-import type { AppleConnectorId, AppleConnectorResult, ConnectorCommand } from "@yonder/protocol";
+import type { AppleConnectorId, AppleConnectorResult, ConnectorAccessMode, ConnectorCommand } from "@yonder/protocol";
 import { isTauri } from "./keychain.ts";
 
 export type AppleResourcePermission =
@@ -83,7 +83,10 @@ export const revokeAppleResourceGrant = (context: AppleResourceContext, connecti
 	invokeAppleResource<void>("revoke", { context, connectionId });
 
 export const readyAppleResourceGrants = (context: AppleResourceContext, connections: readonly Revision[]) =>
-	invokeAppleResource<(Revision & { toolsVersion?: number })[]>("ready", { context, connections });
+	invokeAppleResource<(Revision & { toolsVersion?: number; accessMode?: ConnectorAccessMode })[]>("ready", {
+		context,
+		connections,
+	});
 
 export const executeAppleResource = (
 	context: AppleResourceContext,

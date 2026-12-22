@@ -45,6 +45,8 @@ export interface ConnectorDefinition {
 }
 
 export type ConnectorScope = "folder" | "device";
+/** OS permission scope for a granted source (e.g. PhotoKit/Contacts Selected items = `limited`). */
+export type ConnectorAccessMode = "full" | "limited";
 export interface ConnectorCapabilities {
 	fileTools: boolean;
 	/**
@@ -80,6 +82,8 @@ export interface ConnectorInstance {
 	name: string;
 	/** Online only when a valid device session reports this connection's local grant ready. */
 	status: "online" | "offline";
+	/** Present as `limited` when the OS granted only selected items (e.g. PhotoKit limited library). */
+	accessMode?: ConnectorAccessMode;
 	desktopPermissions?: DesktopPermissions;
 	currentDevice: boolean;
 	createdAt: string;

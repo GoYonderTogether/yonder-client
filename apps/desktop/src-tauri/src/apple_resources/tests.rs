@@ -36,12 +36,58 @@ fn an_older_permission_check_cannot_restore_revoked_readiness() {
         state.complete_ready(
             &context,
             earlier,
-            &[Source::AppleCalendar.id()],
+            &[(Source::AppleCalendar.id(), "full")],
             &[revision]
         ),
         Err("cancelled".into()),
     );
     assert!(state.store.lock().unwrap().allowed.is_empty());
+}
+
+#[test]
+fn limited_access_mode_is_reported_on_ready_entry() {
+    let state = AppleResources::default();
+    let context = Context {
+        owner_id: "mem_a".into(),
+        device_id: "dev_a".into(),
+        session_id: "ses_a".into(),
+    };
+    {
+        let mut store = state.store.lock().unwrap();
+        store.context = Some(context.clone());
+        for (id, source) in [("con_photos", Source::ApplePhotos), ("con_cal", Source::AppleCalendar)] {
+            store.grants.push(Grant {
+                owner_id: context.owner_id.clone(),
+                device_id: context.device_id.clone(),
+                connection_id: id.into(),
+                connector_id: source.id().into(),
+                scope: "device".into(),
+                root: PathBuf::new(),
+                capabilities: Default::default(),
+                revision: 1,
+            });
+        }
+    }
+    let epoch = state.invalidate_ready();
+    let ready = state
+        .complete_ready(
+            &context,
+            epoch,
+            &[
+                (Source::ApplePhotos.id(), "limited"),
+                (Source::AppleCalendar.id(), "full"),
+            ],
+            &[
+                Revision { id: "con_photos".into(), revision: 1 },
+                Revision { id: "con_cal".into(), revision: 1 },
+            ],
+        )
+        .unwrap();
+    assert_eq!(ready.len(), 2);
+    assert_eq!(ready[0]["id"], "con_photos");
+    assert_eq!(ready[0]["accessMode"], "limited");
+    assert_eq!(ready[1]["id"], "con_cal");
+    assert!(ready[1].get("accessMode").is_none());
 }
 
 #[test]

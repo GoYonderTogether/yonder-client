@@ -8,7 +8,12 @@ import type { Conversation, Message, Run } from "../chat/chat.ts";
 import type { Schedule } from "../chat/schedule.ts";
 import type { SubtaskSummary } from "../chat/subtask.ts";
 import type { ConnectorBrowserCapabilities } from "../connectors/browser.ts";
-import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
+import type {
+	ConnectorAccessMode,
+	ConnectorCommand,
+	ConnectorGrant,
+	ConnectorRequestView,
+} from "../connectors/connectors.ts";
 import type { CustomCallRequest, CustomCallResult, CustomEventBatch } from "../connectors/custom.ts";
 import type { DesktopPermissions } from "../connectors/desktop.ts";
 import type {
@@ -64,6 +69,7 @@ export type ClientEvent =
 				id: string;
 				revision: number;
 				toolsVersion?: number;
+				accessMode?: ConnectorAccessMode;
 				desktopPermissions?: DesktopPermissions;
 			})[];
 	  }

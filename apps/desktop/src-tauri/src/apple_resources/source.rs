@@ -262,18 +262,27 @@ pub(super) fn can_read(source: Source) -> bool {
     matches!(permission_status(source), "granted" | "limited")
 }
 
-pub(super) fn can_read_granted(source: Source) -> bool {
+pub(super) fn read_access_mode_granted(source: Source) -> Option<&'static str> {
     #[cfg(target_os = "macos")]
     if source.automation() {
-        return super::mac_automation::status(source, false, true) == 1;
+        return (super::mac_automation::status(source, false, true) == 1).then_some("full");
     }
     #[cfg(target_os = "macos")]
     if matches!(source, Source::AppleNotes | Source::AppleNotesWrite) {
-        return crate::selected_note::status_for_grant() == "granted";
+        return (crate::selected_note::status_for_grant() == "granted").then_some("full");
     }
     #[cfg(target_os = "macos")]
     if source == Source::AppleVoiceMemos {
-        return permission_name(unsafe { yonder_voice_memos_status(true) }) == "granted";
+        return (permission_name(unsafe { yonder_voice_memos_status(true) }) == "granted")
+            .then_some("full");
     }
-    can_read(source)
+    match permission_status(source) {
+        "granted" => Some("full"),
+        "limited" => Some("limited"),
+        _ => None,
+    }
+}
+
+pub(super) fn can_read_granted(source: Source) -> bool {
+    read_access_mode_granted(source).is_some()
 }
