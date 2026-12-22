@@ -11,7 +11,11 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 pub(crate) const LOCAL_DEBUG_PROFILE: bool = matches!(option_env!("YONDER_LOCAL_DEBUG_PROFILE"), Some(value) if matches!(value.as_bytes(), [b'1']));
-pub(crate) const IDENTIFIER: &str = if LOCAL_DEBUG_PROFILE {
+pub(crate) const INTERNAL: bool = option_env!("YONDER_INTERNAL_DESKTOP_ID").is_some();
+pub(crate) const FILE_ROOT: &str = if INTERNAL { "Yonder Internal" } else { "Yonder" };
+pub(crate) const IDENTIFIER: &str = if let Some(id) = option_env!("YONDER_INTERNAL_DESKTOP_ID") {
+    id
+} else if LOCAL_DEBUG_PROFILE {
     match option_env!("YONDER_DEBUG_BUNDLE_ID") {
         Some(id) => id,
         None => "dev.yonder.desktop.local-debug",
@@ -27,6 +31,9 @@ pub fn set_runtime_root(root: PathBuf) {
 }
 
 pub fn runtime_root() -> Option<PathBuf> {
+    if INTERNAL {
+        return default_runtime_root();
+    }
     if let Some(root) = std::env::var_os("YONDER_RUNTIME_ROOT").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(root));
     }
@@ -63,7 +70,9 @@ pub fn default_runtime_root() -> Option<PathBuf> {
 /// The task directory root users see: `~/Yonder` (`%USERPROFILE%\Yonder` on Windows).
 pub fn tasks_root() -> Option<PathBuf> {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    let folder = if LOCAL_DEBUG_PROFILE {
+    let folder = if INTERNAL {
+        FILE_ROOT
+    } else if LOCAL_DEBUG_PROFILE {
         "Yonder Debug"
     } else {
         "Yonder"

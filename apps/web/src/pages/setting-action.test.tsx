@@ -9,13 +9,28 @@ import { SettingAction, settingPath } from "./setting-action.tsx";
 
 const spies = vi.hoisted(() => ({
 	preview: vi.fn(),
+	create: vi.fn(),
+	authorize: vi.fn(),
 	refetch: vi.fn(),
 	storage: new Map<string, string>(),
 	locale: vi.fn(),
 	theme: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("../lib/local-files.ts", () => ({
+	useLocalFilesAdapter: () => ({ supported: true, authorize: spies.authorize }),
+}));
 vi.mock("@yonder/ui-data", () => ({
+	useDevices: () => ({
+		data: {
+			items: [
+				{ id: "here", name: "This Mac", platform: "macos", current: true, status: "online" },
+				{ id: "other", name: "Other", platform: "macos", current: false, status: "online" },
+			],
+		},
+	}),
+	useConnectors: () => ({ data: { items: [] } }),
+	useConnectorActions: () => ({ create: { mutateAsync: spies.create } }),
 	useData: () => ({
 		storage: {
 			get: (key: string) => spies.storage.get(key),
@@ -32,12 +47,13 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	spies.storage.clear();
 });
-function show(setting: SettingId, disabled = false) {
+function show(setting: SettingId, disabled = false, deviceId?: string) {
 	const applied = vi.fn();
 	render(
 		<MemoryRouter>
 			<SettingAction
 				setting={setting}
+				deviceId={deviceId}
 				disabled={disabled}
 				skip={<button type="button">skip</button>}
 				onApplied={applied}
@@ -133,4 +149,25 @@ test("panel settings downgrade to inline link pills instead of empty shell cards
 	expect(button.closest("[data-setting-inline-link]")).not.toBeNull();
 	fireEvent.click(button);
 	expect(applied).toHaveBeenCalledOnce();
+});
+
+test.each(["missing", "other"])("a connector request for %s only opens settings", (id) => {
+	show("connector-terminal", false, id);
+	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
+	fireEvent.click(screen.getByText("questionCards.openSettings"));
+	expect(spies.create).not.toHaveBeenCalled();
+	expect(spies.authorize).not.toHaveBeenCalled();
+});
+test("the current device can explicitly grant only the terminal", async () => {
+	show("connector-terminal", false, "here");
+	expect(spies.create).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByText("questionCards.allowPermission"));
+	await waitFor(() =>
+		expect(spies.create).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				deviceId: "here",
+				capabilities: { fileTools: false, terminal: true, desktop: false, browser: false },
+			}),
+		),
+	);
 });

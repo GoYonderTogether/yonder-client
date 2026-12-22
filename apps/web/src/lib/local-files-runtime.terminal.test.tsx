@@ -167,3 +167,41 @@ test("the terminal errors the runner reports reach the server as themselves", as
 	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("cmd_shell", { ok: false, error: "job_lost" }));
 	unmount();
 });
+
+test("a freshly written file-only grant never enables the terminal", async () => {
+	const { unmount } = render(<LocalFilesRuntime />);
+	setup.invoke.mockImplementation(async (name: string) =>
+		name === "local_files_ready" ? [{ id: shell.id, revision: shell.revision }] : undefined,
+	);
+	const capabilities = { ...shell.capabilities, fileTools: true, terminal: false };
+	await act(async () =>
+		setup.event({
+			type: "connector.grant.request",
+			eventId: "evt",
+			at: new Date().toISOString(),
+			requestId: "req",
+			dispatchSeq: 1,
+			grants: [
+				{
+					connectionId: shell.id,
+					connectorId: shell.connectorId,
+					scope: shell.scope,
+					revision: shell.revision,
+					capabilities,
+				},
+			],
+		}),
+	);
+	await waitFor(() =>
+		expect(setup.invoke).toHaveBeenCalledWith(
+			"local_files_authorize",
+			expect.objectContaining({ config: expect.objectContaining({ capabilities }) }),
+		),
+	);
+	dispatch(command());
+	await waitFor(() =>
+		expect(setup.submit).toHaveBeenCalledWith("cmd_shell", { ok: false, error: "permission_denied" }),
+	);
+	expect(setup.executeShell).not.toHaveBeenCalled();
+	unmount();
+});

@@ -1,3 +1,7 @@
+import { internalOrigin } from "../../../../scripts/release/internal-origin.mjs";
+
+export const internalBuild = () => import.meta.env.VITE_YONDER_ENVIRONMENT === "internal";
+
 /**
  * The version this bundle was built with. `vite.config.ts` replaces the identifier at build time,
  * so the About section and the server can be compared without asking the network.
@@ -31,6 +35,12 @@ function isPrivateLanHost(hostname: string): boolean {
 }
 
 export function apiBaseUrl(options: { shell?: boolean; dev?: boolean; configuredBase?: string } = {}): string {
+	if (internalBuild()) {
+		const target = internalOrigin(import.meta.env.VITE_API_BASE);
+		if (options.shell === false && typeof location !== "undefined" && !options.dev && location.origin !== target)
+			throw new Error("Internal Web requires the isolated API origin");
+		return target;
+	}
 	const configured = options.configuredBase ?? import.meta.env.VITE_API_BASE;
 	const allowLanHttp =
 		options.dev === true ||

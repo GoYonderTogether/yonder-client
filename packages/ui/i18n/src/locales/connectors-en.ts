@@ -1,4 +1,10 @@
 export const connectorMessagesEn = {
+	requestComputerTitle: "Permissions for {{device}}",
+	requestComputerAllow: "Allow ({{total}})",
+	requestComputerControls: "Selected actions can run without further prompts until you revoke access.",
+	requestComputerReceipt: "Permissions on {{device}}",
+	requestComputerDuration: "Selected permissions last until you revoke them.",
+	requestComputerLocal: "Confirm terminal, desktop or browser control on {{device}}.",
 	qqMail: {
 		title: "QQ Mail",
 		summary: "Check read-only access to QQ Mail on this Mac.",
@@ -26,6 +32,19 @@ export const connectorMessagesEn = {
 	requestFolderScope: "Only the selected folder is available to read.",
 	requestFolderOnMac: "Open this card in Yonder on {{device}}.",
 	requestFolderChoose: "Choose folder",
+	requestFolderIncomplete: "Folder selection not completed",
+	requestFolderSelectionCancelled: "Folder selection was cancelled",
+	requestFolderPermissionDenied:
+		"Could not access the selected folder. Check permissions in System Settings and try again.",
+	requestLoadFault: "Could not load the access request",
+	requestActionFault: "Could not submit your response",
+	requestDevicesFault: "Could not load devices",
+	requestFolderFault: "Could not read the folder",
+	requestFolderFaultHint: "Check the folder location or choose another folder.",
+	requestFolderReselect: "Choose again",
+	requestResumeFault: "Task could not resume",
+	requestResumeHint: "No new access is needed. Select “Continue task” to try again.",
+	requestAccessDenied: "Access was denied. Check permissions on the device.",
 	requestCardTitle: "Bot requests connector access",
 	requestAllow: "Allow",
 	requestDeny: "Don't allow",
@@ -116,7 +135,7 @@ export const connectorMessagesEn = {
 		customRequest: "Check the Bot’s authorization request in chat on {{device}}.",
 		select: "Select all",
 		review:
-			"This may include permissions you previously turned off. Uncheck any you do not want. Content may be sent to the cloud and your model. You can revoke access anytime.",
+			"Choose permissions to enable. Previously turned off permissions stay off unless you select them. Existing grants stay unchanged. Content may be sent to the cloud and your model. You can revoke access anytime.",
 		writeRisk: "These permissions allow the Bot to write or change data.",
 		controlRisk: "Computer control can act without asking again.",
 		skipped: "Could not authorize {{names}}. Check the system permissions for each item.",
@@ -151,6 +170,9 @@ export const connectorMessagesEn = {
 	connected: "Connected",
 	connectedOffline: "Connected · Device offline",
 	connectedNotReady: "Connected · Not ready",
+	pairedReadOnly: "This device allows reading only.",
+	pairedWriteOnly: "This device allows confirmed changes only, without read access.",
+	selectedPhotosOnly: "Selected photos only",
 	connectedPartially: "Partially connected",
 	empty: "No connectors available",
 	manage: "Manage",
@@ -161,10 +183,8 @@ export const connectorMessagesEn = {
 	usageBody:
 		"Your Bots use enabled capabilities when carrying out your requests. Retrieved content is sent to the cloud and your chosen model for processing. Disconnecting stops future access.",
 	legacyScope: "Only the previously selected folder is shared. Whole-computer access has not been enabled.",
-	fileToolsScope:
-		"Bots can create, edit and recoverably delete files across the selected device that the current OS account can access.",
-	readScope:
-		"Enabling this shares files across the selected device that the OS account can access for reading, finding and on-demand indexing.",
+	fileToolsScope: "Create, edit and recoverably delete files your system account can access.",
+	readScope: "Read, find and index all files your system account can access on demand.",
 	disconnect: "Disconnect",
 	device: "Device",
 	view: "Connector view",
@@ -192,11 +212,6 @@ export const connectorMessagesEn = {
 		scope:
 			"Your Bots can list files and read text files inside the folder you choose. Read content is sent to the cloud for processing. They cannot modify files or access anything outside that folder.",
 	},
-	computerAccess: {
-		name: "Computer access",
-		description: "Read and modify files on this computer.",
-		trial: "Tell me what file operations you can help with on “{{device}}” only. Do not change any files.",
-	},
 	computerControl: {
 		name: "Modify files",
 		description: "Create, edit, and remove files.",
@@ -204,15 +219,14 @@ export const connectorMessagesEn = {
 	},
 	terminal: {
 		name: "Terminal",
-		description:
-			"Your Bot can run any command on this device as your system user, including deleting files and using the network.",
+		description: "Run any command as your system user, including deleting files and using the network.",
 		trial: "Tell me what you can help with through the terminal on “{{device}}” only. Do not run any commands.",
 		scope:
 			"Your Bot can run any command on this device as your system user, including deleting files and using the network. After you allow it, no command asks again until you revoke it.",
 	},
 	desktop: {
 		name: "Desktop control",
-		description: "Your Bot can see the screen and operate the mouse and keyboard.",
+		description: "View the screen and control the mouse and keyboard.",
 		screenRecording: {
 			title: "Screen Recording",
 			off: "Off for Yonder",
@@ -226,7 +240,7 @@ export const connectorMessagesEn = {
 	},
 	browser: {
 		name: "Browser control",
-		description: "Your Bot can open pages, click and type in your browser.",
+		description: "Open pages, click and type in your browser.",
 		install: "Install browser control",
 		installing: "Installing…",
 		installFailed: "Could not install browser control. Try again, or install it from a terminal.",
@@ -496,6 +510,13 @@ export const connectorMessagesEn = {
 			unknown: "Could not complete the request. Please try again.",
 		},
 	},
+	capabilitySeparator: ", ",
+	enabledTrial:
+		"Explain only what these enabled capabilities on “{{device}}” allow: {{names}}. Do not perform any actions.",
+	selectedFolder: "Selected folder",
+	revokeFolder: "Revoke",
+	revokeFolderNamed: "Revoke folder access: {{name}}",
+	bulkConnect: "Connect in bulk",
 } as const;
 
 export const deviceFileMessagesEn = {

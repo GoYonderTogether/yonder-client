@@ -383,3 +383,54 @@ test("Mac communication identity is only sent for explicit full Bot messages", a
 	for (let i = 3; i <= 6; i++)
 		expect(desktop.show).not.toHaveBeenNthCalledWith(i, expect.objectContaining({ bot: expect.anything() }));
 });
+
+test("replayed Mac task alerts resolve a missing portrait once and never consult the profile for hidden previews", async () => {
+	desktop.foreground = false;
+	desktop.mac = true;
+	const profileFor = vi.fn(() => ({ avatarUrl: "/media/bot-avatar.png" }));
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />);
+	for (const [eventId, preview] of [
+		["one", "full"],
+		["replay", "full"],
+		["private", "hidden"],
+	] as const) {
+		await act(async () =>
+			desktop.listener?.({
+				type: "notification.created",
+				eventId,
+				at: "2026-12-16T00:00:00Z",
+				notification: {
+					id: preview,
+					kind: "bot_reply",
+					conversationId: "c",
+					messageId: preview,
+					senderId: "bot",
+					senderKind: "bot",
+					senderName: "Lin",
+					preview,
+					body: "Ready",
+					taskTitle: "Trip",
+					taskIconId: "travel",
+					taskSymbol: "✈️",
+					itemId: "task",
+				},
+			}),
+		);
+	}
+	expect(profileFor).toHaveBeenCalledExactlyOnceWith("bot", "c");
+	expect(desktop.show).toHaveBeenCalledTimes(2);
+	expect(desktop.show).toHaveBeenNthCalledWith(
+		1,
+		expect.objectContaining({ title: "Lin · ✈️ Trip", bot: { senderId: "bot", avatarUrl: "/media/bot-avatar.png" } }),
+	);
+	expect(desktop.show).toHaveBeenNthCalledWith(2, {
+		title: "Yonder",
+		body: "messages.newMessage",
+		sound: true,
+		notificationId: "hidden",
+		conversationId: "c",
+		messageId: "hidden",
+		recipientMemberId: "mem_owner",
+		itemId: "task",
+	});
+});

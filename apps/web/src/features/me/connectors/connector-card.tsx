@@ -3,14 +3,20 @@ import { Check, Laptop, Loader, Monitor, Plus, Smartphone, WifiOff } from "lucid
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
-import { applePairKey, type ConnectorGroup, groupKey } from "./connector-groups.ts";
+import {
+	applePairKey,
+	type ConnectorGroup,
+	groupDescriptionKey,
+	groupKey,
+	selectedPhotosOnly,
+} from "./connector-groups.ts";
 
 export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["platform"] }) {
 	const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
 	return <Icon aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]" />;
 }
 
-export type ConnectorStatus = "none" | "connected" | "waiting" | "partial";
+export type ConnectorStatus = "none" | "connected" | "waiting" | "partial" | "limited";
 
 /** Where a connector stands on one device: nothing granted, granted and ready, or granted and not ready yet. */
 export function connectorStatus(
@@ -23,6 +29,7 @@ export function connectorStatus(
 	);
 	if (!granted.length) return "none";
 	if (device.status === "online" && granted.some((item) => item.status === "offline")) return "waiting";
+	if (granted.some(selectedPhotosOnly)) return "limited";
 	return applePairKey(group.id) &&
 		group.members.some((member) => !granted.some((item) => item.connectorId === member.id))
 		? "partial"
@@ -34,6 +41,7 @@ const STATUS_LABEL = {
 	connected: "connectors.connected",
 	waiting: "connectors.connectedNotReady",
 	partial: "connectors.connectedPartially",
+	limited: "connectors.selectedPhotosOnly",
 } as const;
 
 export interface ConnectorTileProps {
@@ -128,7 +136,7 @@ export function ConnectorCard({ group, device, instances, onOpen }: ConnectorCar
 		<ConnectorTile
 			id={group.id}
 			title={name}
-			description={t(`connectors.${key}.description`)}
+			description={t(groupDescriptionKey(group, device.id, instances))}
 			statusLabel={device.status === "online" ? t(remote ? "connectors.sheet.remote" : stateKey) : undefined}
 			ariaLabel={`${t(stateKey)} · ${name}`}
 			tone={status === "connected" && device.status === "online" ? "success" : "default"}

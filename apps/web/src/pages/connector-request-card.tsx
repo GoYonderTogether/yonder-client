@@ -1,15 +1,62 @@
 import { connectorRequestReason } from "@yonder/chat-model";
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
-import { type ConnectorId, ERROR_CODES } from "@yonder/protocol";
+import {
+	type ConfirmConnectorRequest,
+	type ConnectorRequestCapability,
+	type ConnectorRequestView,
+	ERROR_CODES,
+} from "@yonder/protocol";
 import { Badge, Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
 import { ApiError, useConnectorRequest, useConnectorRequestActions, useConnectorRequestDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Check, LockKeyhole, X } from "lucide-react";
+import { Check, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
+
+const capabilityNames = {
+	readFiles: "localFiles",
+	fileTools: "computerControl",
+	terminal: "terminal",
+	desktop: "desktop",
+	browser: "browser",
+} as const;
+
+// Never downgrade a malformed subset request to the legacy all-or-nothing confirmation.
+function validCapabilities(row: ConnectorRequestView) {
+	const { requestedCapabilities: requested, selectedCapabilities: selected, dispatchSeq, connectorIds } = row;
+	if (requested === undefined) return selected === undefined;
+	if (row.selectFolder || !Number.isSafeInteger(dispatchSeq) || (dispatchSeq ?? -1) < 0) return false;
+	if (!Array.isArray(requested) || !requested.length || new Set(requested).size !== requested.length) return false;
+	if (requested.some((key) => typeof key !== "string" || !Object.hasOwn(capabilityNames, key))) return false;
+	if (connectorIds.includes("local-files") !== requested.includes("readFiles")) return false;
+	if (connectorIds.includes("computer-control") !== requested.some((key) => key !== "readFiles")) return false;
+	if (selected === undefined) return row.state !== "granted" && row.state !== "dispatched";
+	return (
+		Array.isArray(selected) &&
+		selected.length > 0 &&
+		new Set(selected).size === selected.length &&
+		selected.every((key) => requested.includes(key))
+	);
+}
+
+const nonFaults = new Set([
+	"device_offline",
+	"disconnected",
+	"device_required",
+	"request_changed",
+	"cancelled",
+	"folder_selection_cancelled",
+	"folder_permission_denied",
+	"permission_denied",
+	"forbidden",
+]);
+
+function FaultGlyph() {
+	return <TriangleAlert aria-hidden size={26} strokeWidth={ICON_STROKE.normal} />;
+}
 
 export function ConnectorRequestCard({ id }: { id: string }) {
 	const { t } = useTranslation();
@@ -17,6 +64,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const actions = useConnectorRequestActions();
 	const local = useLocalFilesContext();
 	const [selected, setSelected] = useState<string | null>();
+	const [excluded, setExcluded] = useState<ConnectorRequestCapability[]>([]);
 	const [picking, setPicking] = useState(false);
 	const deviceChoice = useId();
 	const focusPicker = useRef(false);
@@ -43,14 +91,17 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		!row ||
 		!Array.isArray(connectorIds) ||
 		connectorIds.length === 0 ||
-		connectorIds.some((id) => id !== "local-files" && id !== "computer-control")
-	)
+		connectorIds.some((id) => id !== "local-files" && id !== "computer-control") ||
+		!validCapabilities(row)
+	) {
+		const title = t(request.isPending ? "connectors.requestCardTitle" : "connectors.requestLoadFault");
 		return (
 			<InteractionCard
 				as="div"
-				title={t("connectors.requestCardTitle")}
-				label={t("connectors.requestCardTitle")}
-				glyph={<LockKeyhole aria-hidden size={ICON_SIZE.md} />}
+				title={title}
+				label={title}
+				className={request.isPending ? undefined : "interaction-card-auth interaction-card-fault"}
+				glyph={request.isPending ? <LockKeyhole aria-hidden size={ICON_SIZE.md} /> : <FaultGlyph />}
 			>
 				{request.isPending ? (
 					<LoadingRow label={t("app.loading")} />
@@ -61,11 +112,15 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				)}
 			</InteractionCard>
 		);
-
+	}
+	const { requestedCapabilities, dispatchSeq } = row;
+	const choices = row.selectedCapabilities ?? requestedCapabilities;
+	const checked = choices?.filter((key) => !excluded.includes(key));
+	const fixedDevice = row.selectFolder || (requestedCapabilities && row.deviceHintId);
 	const selectable = devices.isError
 		? []
 		: (devices.data?.items ?? []).filter(
-				(device) => device.online && device.supported && (!row.selectFolder || device.id === row.deviceHintId),
+				(device) => device.online && device.supported && (!fixedDevice || device.id === row.deviceHintId),
 			);
 	const preferred = row.deviceHintId ?? (retry ? row.deviceId : null);
 	const sameHostDevice = selectable.find((item) => item.sameHost);
@@ -74,6 +129,8 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			? (selectable.find((item) => item.id === preferred) ??
 				(!preferred ? (sameHostDevice ?? (selectable.length === 1 ? selectable[0] : undefined)) : undefined))
 			: selectable.find((item) => item.id === selected);
+	const controls = checked?.some((key) => key !== "readFiles" && key !== "fileTools");
+	const needsLocal = device && controls && (!localFilesSupported() || local?.deviceId !== device.id);
 	const mayConfirm = confirmable && (!row.selectFolder || folderOnDevice);
 	const showPicker = mayConfirm && (picking || !device);
 	const deviceName = confirmable ? device?.name : row.deviceName;
@@ -103,18 +160,63 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const canResume = row.state === "granted" && row.continuation === "failed" && !row.continuationFailure;
 	const cancellable = row.state === "pending" || row.state === "dispatched";
 	const busy = actions.confirm.isPending || actions.cancel.isPending;
-	const failure = actions.confirm.error ?? actions.cancel.error;
-	const storedFailure = row.failure;
+	const failure = !settled && (actions.confirm.error ?? actions.cancel.error);
+	const actionCode = failure instanceof ApiError ? failure.code : null;
+	const storedFailure = row.state === "failed" ? row.failure : null;
+	const continuationFault = row.state === "granted" && row.continuation === "failed";
+	const deviceFault = showPicker && devices.isError;
+	const storedFault = !failure && row.state === "failed" && !nonFaults.has(storedFailure ?? "");
+	const folderFault = row.selectFolder && storedFault;
+	const actionFault = failure && !nonFaults.has(actionCode ?? "");
+	let faultTitle: string | undefined;
+	if (continuationFault) faultTitle = t("connectors.requestResumeFault");
+	else if (deviceFault) faultTitle = t("connectors.requestDevicesFault");
+	else if (actionFault) faultTitle = t("connectors.requestActionFault");
+	else if (folderFault) faultTitle = t("connectors.requestFolderFault");
+	else if (storedFault) faultTitle = t("connectors.requestState.failed");
+
+	let statusText =
+		row.state === "expired" || row.state === "dispatched" ? t(`connectors.requestState.${row.state}`) : null;
+	let failureText: string | null = null;
+	const released = row.state === "pending" && (row.dispatchSeq ?? 0) > 0;
+	const code = failure ? actionCode : storedFailure;
+	if (continuationFault) {
+		failureText = row.continuationFailure
+			? t(`connectors.requestContinuation.${row.continuationFailure}`)
+			: t(actions.resume.error ? "connectors.requestContinueFailed" : "connectors.requestResumeHint");
+	} else if (row.selectFolder && !failure && (released || code === "permission_denied")) {
+		statusText = t("connectors.requestFolderIncomplete");
+	} else if (row.selectFolder && code === "folder_selection_cancelled") {
+		statusText = t("connectors.requestFolderSelectionCancelled");
+	} else if (code === "folder_permission_denied") {
+		failureText = t("connectors.requestFolderPermissionDenied");
+	} else if (code === "permission_denied") {
+		failureText = t("connectors.requestAccessDenied");
+	} else if (code === "device_offline" || code === "disconnected") {
+		failureText = t("connectors.requestDeviceOffline");
+	} else if (failure || row.state === "failed") {
+		if (code && (ERROR_CODES as readonly string[]).includes(code)) failureText = t(`errors.${code}`);
+		else if (folderFault) failureText = t("connectors.requestFolderFaultHint");
+		else failureText = t("connectors.requestFailed");
+	}
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 
-	function allow(deviceId: string, shownConnectors: ConnectorId[]) {
+	function allow(deviceId: string) {
+		if (!connectorIds || needsLocal || busy || checked?.length === 0) return;
+		let body: ConfirmConnectorRequest;
+		if (requestedCapabilities) {
+			if (!checked || dispatchSeq === undefined) return;
+			body = { deviceId, requestedCapabilities, selectedCapabilities: checked, dispatchSeq };
+		} else {
+			body = { connectorIds, deviceId, ...(row?.selectFolder ? { selectFolder: true as const } : {}) };
+		}
 		actions.confirm.mutate(
-			{ id, connectorIds: shownConnectors, deviceId, ...(row?.selectFolder ? { selectFolder: true } : {}) },
+			{ id, ...body },
 			{
 				onError: (error) => {
 					if (!(error instanceof ApiError)) return;
 					if (error.code === "device_offline" || error.code === "device_required") {
-						setSelected(null);
+						if (!fixedDevice) setSelected(null);
 						void devices.refetch();
 					}
 					if (error.code === "request_changed") void request.refetch();
@@ -123,32 +225,46 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		);
 	}
 
+	let capabilityTitle = t("connectors.requestCardTitle");
+	if (deviceName)
+		capabilityTitle = t(confirmable ? "connectors.requestComputerTitle" : "connectors.requestComputerReceipt", {
+			device: deviceName,
+		});
+	else if (confirmable) capabilityTitle = t("connectors.requestDevicesTitle");
+	const capabilitySummary = choices?.map((key) => t(`connectors.${capabilityNames[key]}.name`)).join(" · ");
 	const stateText = t(`connectors.requestState.${row.state}`);
-	const settledCard = settled && !canResume;
+	const settledCard = settled && !continuationFault;
+	const faultDetail = deviceName ? t("connectors.requestDetail", { reason: deviceName, scope: range }) : range;
 	const settledTitle = row.selectFolder
 		? t("connectors.requestFolderReceipt")
 		: row.deviceName
 			? t(`connectors.requestTitle.${scope}`, { device: row.deviceName })
 			: t("connectors.requestCardTitle");
+	let cardTitle = settledCard ? settledTitle : title;
+	let cardDetail = row.selectFolder || settledCard ? range : faultTitle ? faultDetail : detail;
+	if (choices) {
+		cardTitle = capabilityTitle;
+		cardDetail = confirmable ? reason : capabilitySummary;
+	}
+	let allowLabel = t(retry ? "connectors.requestRetry" : "connectors.requestAllow");
+	if (checked) allowLabel = t("connectors.requestComputerAllow", { total: checked.length });
+	if (row.selectFolder)
+		allowLabel = t(folderFault ? "connectors.requestFolderReselect" : "connectors.requestFolderChoose");
 	return (
 		<InteractionCard
 			as="div"
-			title={settledCard ? settledTitle : title}
-			className={settledCard ? "interaction-card-settled" : "interaction-card-auth"}
-			label={title}
-			detail={
-				row.selectFolder
-					? range
+			title={faultTitle ?? cardTitle}
+			className={
+				faultTitle
+					? "interaction-card-auth interaction-card-fault"
 					: settledCard
-						? range
-						: settled
-							? row.deviceName
-								? t("connectors.requestDevice", { device: row.deviceName })
-								: undefined
-							: detail
+						? "interaction-card-settled"
+						: "interaction-card-auth"
 			}
+			label={faultTitle ?? (choices ? capabilityTitle : title)}
+			detail={cardDetail}
 			marker={
-				settledCard ? (
+				settledCard || continuationFault ? (
 					<span className="interaction-card-state-badge">
 						<Glyph aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
 						{stateText}
@@ -157,7 +273,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			}
 			markerAside={settledCard}
 			glyph={
-				row.state === "dispatched" ? (
+				faultTitle ? (
+					<FaultGlyph />
+				) : row.state === "dispatched" ? (
 					<Spinner size="sm" label={t("connectors.requestState.dispatched")} />
 				) : (
 					<ConnectorArtwork
@@ -167,20 +285,13 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				)
 			}
 		>
-			{row.state === "granted" && row.continuation === "failed" ? (
-				<InlineError>{t(`connectors.requestContinuation.${row.continuationFailure ?? "failed"}`)}</InlineError>
-			) : null}
-			{retry || row.state === "dispatched" ? (
-				<p className="interaction-card-status">{t(`connectors.requestState.${row.state}`)}</p>
-			) : null}
-			{row.state === "failed" && storedFailure ? (
-				<InlineError>
-					{(ERROR_CODES as readonly string[]).includes(storedFailure) ? t(`errors.${storedFailure}`) : storedFailure}
-				</InlineError>
+			{statusText ? <p className="interaction-card-status">{statusText}</p> : null}
+			{failureText && !(showPicker && (devices.isError || (!devices.isPending && !selectable.length))) ? (
+				<InlineError>{failureText}</InlineError>
 			) : null}
 			{confirmable && row.selectFolder && !folderOnDevice ? (
 				<p className="interaction-card-status">
-					{t("connectors.requestFolderOnMac", { device: row.deviceName ?? "" })}
+					{t("connectors.requestFolderOnMac", { device: row.deviceName ?? deviceName ?? "Mac" })}
 				</p>
 			) : null}
 			{showPicker ? (
@@ -226,6 +337,52 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 					</fieldset>
 				)
 			) : null}
+			{confirmable && choices && checked ? (
+				<>
+					<fieldset disabled={busy} className="interaction-card-choices" aria-label={t("connectors.requestCardTitle")}>
+						{choices.map((key) => {
+							const name = t(`connectors.${capabilityNames[key]}.name`);
+							const description =
+								key === "readFiles"
+									? t("connectors.readScope")
+									: key === "fileTools"
+										? t("connectors.fileToolsScope")
+										: t(`connectors.${key}.description`);
+							const enabled = checked.includes(key);
+							return (
+								<label
+									key={key}
+									className={`interaction-card-choice${enabled ? " interaction-card-choice-selected" : ""}`}
+								>
+									<input
+										type="checkbox"
+										checked={enabled}
+										aria-label={name}
+										className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
+										onChange={() =>
+											setExcluded((previous) =>
+												enabled ? [...previous, key] : previous.filter((item) => item !== key),
+											)
+										}
+									/>
+									<span>
+										<span className="font-medium">{name}</span>
+										<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
+											{description}
+										</span>
+									</span>
+								</label>
+							);
+						})}
+					</fieldset>
+					<p className="interaction-card-status">
+						{t(controls ? "connectors.requestComputerControls" : "connectors.requestComputerDuration")}
+					</p>
+					{needsLocal && device ? (
+						<p className="interaction-card-status">{t("connectors.requestComputerLocal", { device: device.name })}</p>
+					) : null}
+				</>
+			) : null}
 			{cancellable || (confirmable && device) || canResume ? (
 				<InteractionCardActions as="div">
 					{confirmable && device && !showPicker && selectable.length > 1 ? (
@@ -253,16 +410,10 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						<Button
 							variant="primary"
 							loading={actions.confirm.isPending}
-							disabled={actions.cancel.isPending}
-							onClick={() => allow(device.id, connectorIds)}
+							disabled={actions.cancel.isPending || checked?.length === 0 || !!needsLocal}
+							onClick={() => allow(device.id)}
 						>
-							{t(
-								row.selectFolder
-									? "connectors.requestFolderChoose"
-									: retry
-										? "connectors.requestRetry"
-										: "connectors.requestAllow",
-							)}
+							{allowLabel}
 						</Button>
 					) : null}
 					{canResume ? (
@@ -271,12 +422,6 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						</Button>
 					) : null}
 				</InteractionCardActions>
-			) : null}
-			{canResume && actions.resume.error ? <InlineError>{t("connectors.requestContinueFailed")}</InlineError> : null}
-			{failure && !settled ? (
-				<InlineError>
-					{failure instanceof ApiError ? t(`errors.${failure.code}`) : t("connectors.requestFailed")}
-				</InlineError>
 			) : null}
 		</InteractionCard>
 	);

@@ -7,7 +7,7 @@ import type {
 	ServerEvent,
 } from "@yonder/protocol";
 import { useData, useProviders } from "@yonder/ui-data";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import {
 	chunkMessage,
 	type DeviceLocalRequest,
@@ -71,24 +71,20 @@ export function DeviceModelRuntime() {
 	const context = useLocalFilesContext();
 	const { api, realtime } = useData();
 	const providers = useProviders({ enabled: context !== null });
-	/**
-	 * Endpoint id to wire protocol: the only endpoints this account has pointed at this device. The
-	 * string form is what the effect below compares, so a re-render with the same bindings is free.
-	 */
-	const bound = useMemo(
+	const bindings = useMemo(
 		() =>
-			(providers.data?.items ?? [])
-				.filter((provider) => (provider.target?.deviceId ?? provider.deviceId) === context?.deviceId)
-				.map(
-					(provider) =>
-						[provider.target?.endpointId ?? provider.endpointId ?? "", deviceWire(provider.protocol)] as const,
-				)
-				.filter(([endpointId]) => endpointId)
-				.sort(),
+			JSON.stringify(
+				(providers.data?.items ?? [])
+					.filter((provider) => (provider.target?.deviceId ?? provider.deviceId) === context?.deviceId)
+					.map(
+						(provider) =>
+							[provider.target?.endpointId ?? provider.endpointId ?? "", deviceWire(provider.protocol)] as const,
+					)
+					.filter(([endpointId]) => endpointId)
+					.sort(),
+			),
 		[providers.data, context?.deviceId],
 	);
-	const boundKey = bound.map(([endpointId, protocol]) => `${endpointId}:${protocol}`).join("\n");
-	const protocols = useRef(new Map<string, DeviceModelProtocol>());
 
 	useEffect(() => {
 		if (!context) return;
@@ -165,11 +161,9 @@ export function DeviceModelRuntime() {
 		};
 	}, [context, api, refetchProviders]);
 
-	// `bound` is compared through `boundKey`; its array identity changes on every render.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: see above
 	useEffect(() => {
 		if (!context) return;
-		protocols.current = new Map(bound);
+		const protocols = new Map<string, DeviceModelProtocol>(JSON.parse(bindings));
 		let active = true;
 		let readiness = 0;
 		let announced = "";
@@ -190,7 +184,7 @@ export function DeviceModelRuntime() {
 			}).catch(() => []);
 			if (!active || version !== readiness) return;
 			known = entries;
-			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.current.has(endpointId));
+			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.has(endpointId));
 			const wire = JSON.stringify(endpoints);
 			if (wire === announced) return;
 			announced = wire;
@@ -201,7 +195,7 @@ export function DeviceModelRuntime() {
 			const { relayId, endpointId, expiresAt, operation, protocol } = request;
 			if (!context || !active || running.has(relayId) || realtime.status !== "open" || running.size >= 4) return;
 			const remaining = Date.parse(expiresAt) - Date.now();
-			if (remaining <= 0 || remaining > MAX_LIFETIME_MS || protocols.current.get(endpointId) !== protocol) {
+			if (remaining <= 0 || remaining > MAX_LIFETIME_MS || protocols.get(endpointId) !== protocol) {
 				send(endMessage(relayId, 0, remaining <= 0 ? "timeout" : "endpoint_unavailable"));
 				return;
 			}
@@ -314,6 +308,6 @@ export function DeviceModelRuntime() {
 			disposeStatus();
 			disposeLocal();
 		};
-	}, [context, realtime, boundKey]);
+	}, [context, realtime, bindings]);
 	return null;
 }

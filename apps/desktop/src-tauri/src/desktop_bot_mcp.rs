@@ -134,6 +134,9 @@ pub async fn desktop_bot_mcp_start(
     channel: Channel<Call>,
 ) -> Result<String, &'static str> {
     require_main(&window)?;
+    if crate::env_paths::INTERNAL {
+        return Err("local MCP disabled in internal builds");
+    }
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 45_973))
         .await
         .map_err(|_| "could not bind local MCP")?;

@@ -193,14 +193,18 @@ extern "C" bool yonder_mac_set_login_item(bool enabled) {
     return false;
 }
 
-extern "C" char *yonder_pick_read_folder(void) {
+extern "C" char *yonder_pick_read_folder(bool *cancelled) {
+    *cancelled = false;
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];
         panel.canChooseFiles = NO;
         panel.canChooseDirectories = YES;
         panel.allowsMultipleSelection = NO;
         panel.canCreateDirectories = NO;
-        if ([panel runModal] != NSModalResponseOK) return nullptr;
+        if (!panel) return nullptr;
+        NSModalResponse response = [panel runModal];
+        *cancelled = response == NSModalResponseCancel;
+        if (response != NSModalResponseOK) return nullptr;
         const char *path = panel.URL.fileSystemRepresentation;
         return path ? strdup(path) : nullptr;
     }

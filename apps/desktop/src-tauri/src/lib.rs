@@ -433,6 +433,14 @@ pub fn run() {
         .plugin(device_download::init())
         .plugin(notifications::init())
         .setup(|app| {
+            #[cfg(desktop)]
+            if (env_paths::INTERNAL || app.config().identifier.starts_with("dev.yonder.desktop.internal."))
+                && (!env_paths::INTERNAL || app.config().identifier != env_paths::IDENTIFIER
+                    || !env_paths::IDENTIFIER.starts_with("dev.yonder.desktop.internal.")
+                    || app.config().plugins.0.contains_key("updater"))
+            {
+                return Err("invalid internal desktop configuration".into());
+            }
             // Local/CI builds have no updater key. Release builds inject the real public key;
             // without it we leave the plugin unregistered rather than trust a placeholder.
             #[cfg(desktop)]

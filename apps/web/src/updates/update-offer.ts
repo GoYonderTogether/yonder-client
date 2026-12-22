@@ -1,7 +1,7 @@
 import { ApiError } from "@yonder/api-client";
 import { type ReleaseChannel, useData } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BUILD_VERSION, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
+import { BUILD_VERSION, internalBuild, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
 import { browserBeta } from "./channel-path.ts";
 import { compareVersions } from "./version.ts";
 
@@ -19,6 +19,7 @@ export type UpdateOffer = {
 };
 
 export function updateOfferChannel(platform: UpdateOfferPlatform, choice: ReleaseChannel = "stable"): Channel | null {
+	if (internalBuild()) return null;
 	if (platform !== "ios") return choice;
 	return choice === "beta" ? "testflight-internal" : null;
 }
@@ -104,7 +105,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 	const readOffer = useCallback(
 		async (signal?: AbortSignal, allowAppStore = false) => {
 			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
-			if (!owner || !selected) return null;
+			if (internalBuild() || !owner || !selected) return null;
 			const path = `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });

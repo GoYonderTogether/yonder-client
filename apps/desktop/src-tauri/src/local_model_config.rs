@@ -125,6 +125,9 @@ impl LoadError {
 }
 
 pub fn config_path() -> Option<PathBuf> {
+    if crate::env_paths::INTERNAL {
+        return Some(crate::env_paths::app_local_data_root()?.join("local-models.json"));
+    }
     Some(dirs_home()?.join(".yonder").join("local-models.json"))
 }
 

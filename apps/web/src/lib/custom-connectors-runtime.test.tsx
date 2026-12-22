@@ -95,6 +95,7 @@ const call = (overrides: Partial<CustomCallRequest> = {}): CustomCallRequest => 
 });
 
 afterEach(() => {
+	native.context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
 	native.invoke.mockReset();
 	native.send.mockClear();
 	native.connections = [];
@@ -325,4 +326,32 @@ describe("runtime", () => {
 		render(<CustomConnectorsRuntime />);
 		expect(native.invoke).not.toHaveBeenCalled();
 	});
+});
+
+test("local custom poll targets follow revisions and removal, not list identity", () => {
+	native.invoke.mockResolvedValue({ installed: [], blocked: [] });
+	native.connections = [connection()];
+	const view = render(<CustomConnectorsRuntime />);
+	try {
+		native.connections = [connection()];
+		view.rerender(<CustomConnectorsRuntime />);
+		expect(native.invoke).toHaveBeenCalledTimes(1);
+		native.connections = [connection({ revision: 4 })];
+		view.rerender(<CustomConnectorsRuntime />);
+		expect(native.invoke).toHaveBeenNthCalledWith(2, "custom_connector_poll", {
+			context: native.context,
+			connections: [{ connectionId: "con_c", revision: 4, connectorId: "custom:notes" }],
+		});
+		native.connections = [connection({ revision: 4, deviceId: "other" })];
+		view.rerender(<CustomConnectorsRuntime />);
+		expect(native.invoke).toHaveBeenNthCalledWith(3, "custom_connector_poll", {
+			context: native.context,
+			connections: [],
+		});
+		native.connections = [];
+		view.rerender(<CustomConnectorsRuntime />);
+		expect(native.invoke).toHaveBeenCalledTimes(3);
+	} finally {
+		view.unmount();
+	}
 });

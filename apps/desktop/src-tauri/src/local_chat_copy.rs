@@ -12,7 +12,7 @@ const MAX_BASE64_LEN: usize = (MAX_BYTES + 2) / 3 * 4;
 const MAX_NAME_BYTES: usize = 255;
 const MAX_DIR_ATTEMPTS: usize = 8;
 const HEX: &[u8; 16] = b"0123456789abcdef";
-const ROOT_DIR: &str = "Yonder";
+const ROOT_DIR: &str = crate::env_paths::FILE_ROOT;
 
 fn main_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == "main" {

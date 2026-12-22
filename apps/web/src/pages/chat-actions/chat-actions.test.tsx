@@ -6,7 +6,7 @@ import type { Conversation, Member } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BOT_NAMES } from "../../lib/bot-defaults.ts";
+import { BOT_NAMES } from "../../features/members/index.ts";
 import { AddContacts } from "./add-contacts.tsx";
 import { ChatMenu } from "./chat-menu.tsx";
 import { CreateBot } from "./create-bot.tsx";

@@ -5,6 +5,7 @@ export function prepareAndroidResources(android, source) {
 	const app = join(android, "app");
 	for (const file of [
 		"YonderAndroidResourcesPlugin.kt",
+		"AndroidPhotoCopyUploader.kt",
 		"AndroidResourceCalendar.kt",
 		"AndroidResourceContacts.kt",
 		"AndroidResourceData.kt",
@@ -14,6 +15,15 @@ export function prepareAndroidResources(android, source) {
 		"AndroidResourceWrite.kt",
 	]) {
 		copyFileSync(join(source, file), join(app, "src/main/java/net/yonderbot/app", file));
+	}
+	const gradle = join(app, "build.gradle.kts");
+	let build = readFileSync(gradle, "utf8");
+	if (!build.includes('implementation("androidx.work:work-runtime-ktx:')) {
+		build = build.replace(
+			"dependencies {",
+			'dependencies {\n    implementation("androidx.work:work-runtime-ktx:2.9.1")',
+		);
+		writeFileSync(gradle, build);
 	}
 	const manifest = join(app, "src/main/AndroidManifest.xml");
 	let xml = readFileSync(manifest, "utf8").replace(

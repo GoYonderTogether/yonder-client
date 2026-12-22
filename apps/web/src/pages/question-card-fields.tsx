@@ -36,7 +36,7 @@ export function QuestionFrame({
 	return (
 		<InteractionCard
 			as="div"
-			className={settled ? "interaction-card-receipt" : setting ? undefined : "interaction-card-question"}
+			className={settled ? "interaction-card-settled" : setting ? undefined : "interaction-card-question"}
 			label={question.question}
 			title={question.question}
 			detail={settled ? undefined : question.description}
@@ -176,7 +176,7 @@ export function QuestionCardAnswers({ answers }: { answers: { question: Question
 
 export function CardReceipt({ label }: { label: string }) {
 	return (
-		<div role="status" className="interaction-card-answer">
+		<div role="status" className="interaction-card-state-badge self-start">
 			<Check
 				aria-hidden
 				className="interaction-card-answer-icon"

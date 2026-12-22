@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { autoConnectKey, DeviceSetupRuntime } from "./device-setup-runtime.tsx";
+import { DeviceSetupRuntime } from "./device-setup-runtime.tsx";
 import { envSetup } from "./env.mock.ts";
 
 const context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
@@ -34,7 +34,6 @@ vi.mock("./local-files.ts", () => ({
 	createLocalFilesAdapter: () => adapter,
 }));
 
-const key = autoConnectKey(context.ownerId, context.deviceId);
 const device = { id: "dev_a", name: "This computer", platform: "macos", current: true };
 const saved = { id: "con_new", connectorId: "computer-control", revision: 1 };
 const existing = (overrides: Record<string, unknown> = {}) => ({
@@ -62,82 +61,25 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-test("the first sign-in on a desktop creates and authorizes computer-control with file tools and the terminal", async () => {
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(world.values.get(key)).toBe("1"));
-	expect(mutate.create).toHaveBeenCalledTimes(1);
-	expect(mutate.create).toHaveBeenCalledWith({
-		connectorId: "computer-control",
-		deviceId: "dev_a",
-		name: "This computer",
-		scope: "device",
-		capabilities: { fileTools: true, terminal: true, desktop: false, browser: false },
-	});
-	expect(adapter.authorize).toHaveBeenCalledWith(saved);
-});
-
-test("on Linux the connection is created without the terminal, which the connector page cannot switch there", async () => {
-	world.devices = { items: [{ ...device, platform: "linux" }] };
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(mutate.create).toHaveBeenCalledTimes(1));
-	expect(mutate.create).toHaveBeenCalledWith(
-		expect.objectContaining({ capabilities: { fileTools: true, terminal: false, desktop: false, browser: false } }),
-	);
-});
-
-test("it happens once: the mark stops a second run, even after the owner removed the connection", async () => {
-	const first = render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(world.values.get(key)).toBe("1"));
-	first.unmount();
-	api.connectors.mockClear();
-	mutate.create.mockClear();
-	render(<DeviceSetupRuntime />);
-	await new Promise((resolve) => setTimeout(resolve, 20));
-	expect(api.connectors).not.toHaveBeenCalled();
-	expect(mutate.create).not.toHaveBeenCalled();
-});
-
-test("another account or device on the same installation is a separate first time", async () => {
-	world.values.set(autoConnectKey("mem_other", "dev_a"), "1");
-	world.values.set(autoConnectKey("mem_a", "dev_other"), "1");
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(mutate.create).toHaveBeenCalledTimes(1));
-});
-
-test("an existing computer-control connection is left alone, capabilities included, and counts as done", async () => {
-	api.connectors.mockResolvedValue({ items: [existing()] });
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(world.values.get(key)).toBe("1"));
-	expect(mutate.create).not.toHaveBeenCalled();
-	expect(adapter.authorize).not.toHaveBeenCalled();
-});
-
-test("a computer-control connection on another device does not count", async () => {
-	api.connectors.mockResolvedValue({ items: [existing({ deviceId: "dev_other" })] });
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(mutate.create).toHaveBeenCalledTimes(1));
-});
-
-test("a refusal by the device takes the connection back and leaves no mark, so the next launch tries again", async () => {
-	adapter.authorize.mockRejectedValue(new Error("permission_denied"));
-	const view = render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(mutate.remove).toHaveBeenCalledWith("con_new"));
-	expect(adapter.revoke).toHaveBeenCalledWith("con_new", "computer-control");
-	expect(world.values.has(key)).toBe(false);
-	// Re-rendering inside the same launch does not loop.
-	view.rerender(<DeviceSetupRuntime />);
-	await new Promise((resolve) => setTimeout(resolve, 20));
-	expect(mutate.create).toHaveBeenCalledTimes(1);
-});
-
-test("a failed create leaves no mark", async () => {
-	mutate.create.mockRejectedValue(new Error("offline"));
-	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(mutate.create).toHaveBeenCalled());
-	await new Promise((resolve) => setTimeout(resolve, 20));
-	expect(world.values.has(key)).toBe(false);
-	expect(adapter.authorize).not.toHaveBeenCalled();
-});
+test.each(["macos", "windows", "linux"])(
+	"first and repeat sign-in on %s never create, change or remove grants",
+	async (platform) => {
+		world.devices = { items: [{ ...device, platform }] };
+		const first = render(<DeviceSetupRuntime />);
+		await waitFor(() => expect(envSetup.ensure).toHaveBeenCalledOnce());
+		first.unmount();
+		api.connectors.mockResolvedValue({ items: [existing()] });
+		world.account = { ...context, sessionId: "ses_b" };
+		render(<DeviceSetupRuntime />);
+		await waitFor(() => expect(envSetup.ensure).toHaveBeenCalledTimes(2));
+		expect(api.connectors).not.toHaveBeenCalled();
+		expect(mutate.create).not.toHaveBeenCalled();
+		expect(mutate.remove).not.toHaveBeenCalled();
+		expect(adapter.authorize).not.toHaveBeenCalled();
+		expect(adapter.revoke).not.toHaveBeenCalled();
+		expect(world.values.size).toBe(0);
+	},
+);
 
 test("nothing is created before the account, the device list or the platform is known", async () => {
 	world.account = null;

@@ -9,13 +9,12 @@ export function deviceGrantActions(
 	localFiles: LocalFilesAdapter | undefined,
 	actions: ReturnType<typeof useConnectorActions>,
 ) {
+	const localGrants = instances.filter((item) => item.deviceId === device.id && item.scope === "device");
 	return {
 		async enable(member: MemberDefinition, additional: readonly MemberDefinition[] = []) {
-			if (!localFiles) throw new Error("permission_denied");
+			if (!localFiles || !device.current || device.status !== "online") throw new Error("permission_denied");
 			const capability = computerCapability(member);
-			const existing = capability
-				? instances.find((item) => item.connectorId === "computer-control" && item.scope === "device")
-				: undefined;
+			const existing = capability ? localGrants.find((item) => item.connectorId === "computer-control") : undefined;
 			const capabilities = {
 				fileTools: false,
 				terminal: false,
@@ -65,22 +64,28 @@ export function deviceGrantActions(
 			}
 		},
 		async disable(member: MemberDefinition) {
-			const grant = memberGrant(member, instances);
-			if (!grant) return;
+			// A chat request can add a second record for the same capability.
+			const matches = localGrants.filter((grant) => memberGrant(member, [grant]));
 			const capability = computerCapability(member);
-			const remaining = capability ? { ...grant.capabilities, [capability]: false } : undefined;
-			if (remaining && Object.values(remaining).some(Boolean)) {
-				const saved = await actions.update.mutateAsync({
-					id: grant.id,
-					expectedRevision: grant.revision,
-					capabilities: remaining,
-				});
-				if (device.current && localFiles) await localFiles.authorize(saved);
-				return;
-			}
-			const local = device.current && localFiles ? localFiles.revoke(grant.id, grant.connectorId) : Promise.resolve();
-			const results = await Promise.allSettled([local, actions.remove.mutateAsync(grant.id)]);
-			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
+			const changes = await Promise.allSettled(
+				matches.map(async (grant) => {
+					const remaining = capability ? { ...grant.capabilities, [capability]: false } : undefined;
+					if (remaining && Object.values(remaining).some(Boolean)) {
+						const saved = await actions.update.mutateAsync({
+							id: grant.id,
+							expectedRevision: grant.revision,
+							capabilities: remaining,
+						});
+						if (device.current && localFiles) await localFiles.authorize(saved);
+						return;
+					}
+					const local =
+						device.current && localFiles ? localFiles.revoke(grant.id, grant.connectorId) : Promise.resolve();
+					const results = await Promise.allSettled([local, actions.remove.mutateAsync(grant.id)]);
+					if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
+				}),
+			);
+			if (changes.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 		},
 	};
 }

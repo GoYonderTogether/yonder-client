@@ -50,6 +50,29 @@ test("does not persist private content and skips legacy cached cards on restore"
 	client.clear();
 });
 
+test("excludes current and legacy meeting entry details and earlier person titles on save and restore", async () => {
+	const client = createQueryClient();
+	const scope = { meetingId: "meeting", personId: "person" };
+	for (const key of [
+		keys.memory.entry("owner", "event", scope),
+		keys.memory.entry("owner", "event"),
+		["meeting-entry", "owner", "2026-11-21", "event"],
+		["earlier-evidence", "owner", "person", "meeting", "person", "8"],
+	])
+		client.setQueryData(key, "private");
+	const schedule = ["earlier-evidence", "owner", "schedule", "schedule", "8"];
+	client.setQueryData(schedule, "runs");
+	expect(dehydrate(client, dehydrateOptions).queries.map(({ queryKey }) => queryKey)).toEqual([schedule]);
+	const storage = createMemoryStorage();
+	storage.set(
+		CACHE_STORAGE_KEY,
+		JSON.stringify({ buster: CACHE_VERSION, timestamp: Date.now(), clientState: dehydrate(client) }),
+	);
+	const restored = await createPersister(storage).restoreClient();
+	expect(restored?.clientState.queries.map(({ queryKey }) => queryKey)).toEqual([schedule]);
+	client.clear();
+});
+
 test("restores a loaded timeline page and cursor without secret entries and links", async () => {
 	const client = createQueryClient();
 	const storage = createMemoryStorage();

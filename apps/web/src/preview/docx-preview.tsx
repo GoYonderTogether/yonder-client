@@ -8,7 +8,10 @@ export { validateDocxSize } from "./docx-size.ts";
 import type { PreviewFile } from "./file-kind.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 
-export function sanitizeDocument(html: string): string {
+declare const sanitized: unique symbol;
+type DocumentHtml = string & { readonly [sanitized]: true };
+
+export function sanitizeDocument(html: string): DocumentHtml {
 	const fragment = DOMPurify.sanitize(html, {
 		ALLOWED_TAGS: [
 			"p",
@@ -63,12 +66,17 @@ export function sanitizeDocument(html: string): string {
 	}
 	const container = document.createElement("div");
 	container.append(fragment);
-	return container.innerHTML;
+	return container.innerHTML as DocumentHtml;
+}
+
+function DocumentContent({ html }: { html: DocumentHtml }) {
+	// biome-ignore lint/security/noDangerouslySetInnerHtml: only sanitizeDocument produces DocumentHtml after filtering tags and URLs.
+	return <article className="attachment-document-content" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export default function DocxPreview({ file }: { file: PreviewFile }) {
 	const t = usePreviewTranslation();
-	const [html, setHtml] = useState<string>();
+	const [html, setHtml] = useState<DocumentHtml>();
 	const [error, setError] = useState<"failed" | "tooLarge">();
 	useEffect(() => {
 		let active = true;
@@ -100,8 +108,7 @@ export default function DocxPreview({ file }: { file: PreviewFile }) {
 					{t("loading")}
 				</p>
 			) : (
-				// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitizeDocument removes unsafe markup and URLs before rendering.
-				<article className="attachment-document-content" dangerouslySetInnerHTML={{ __html: html }} />
+				<DocumentContent html={html} />
 			)}
 		</div>
 	);

@@ -17,8 +17,9 @@ import type {
 	SendMessageRequest,
 	SendMessageResponse,
 } from "@yonder/protocol";
-import { attachmentUploadTimeout, chatWrite } from "./chat-write.ts";
+import { chatWrite } from "./chat-write.ts";
 import type { ApiClient, RequestOptions } from "./client.ts";
+import { uploadFile } from "./direct-upload.ts";
 
 /**
  * The mark-unread route belongs to the server lane (REPORT-A.md was not available when this was
@@ -195,20 +196,7 @@ export function conversationEndpoints(client: ApiClient) {
 			signal?: AbortSignal,
 			options: Pick<RequestOptions, "retried"> = {},
 		): Promise<Attachment> {
-			const form = new FormData();
-			form.set("file", file);
-			form.set("clientNonce", clientNonce);
-			return chatWrite(
-				client,
-				"/v1/attachments",
-				{
-					raw: { bytes: form },
-					idempotencyKey: clientNonce,
-					...(signal ? { signal } : {}),
-					...options,
-				},
-				attachmentUploadTimeout(file.size),
-			);
+			return uploadFile(client, "/v1/attachments", file, signal, { clientNonce, ...options });
 		},
 
 		attachmentContent(id: string): Promise<Blob> {

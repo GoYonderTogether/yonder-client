@@ -43,6 +43,11 @@ import java.util.concurrent.atomic.AtomicBoolean
   Permission(strings = [READ_SMS], alias = "sms"),
 ])
 class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
+  init {
+    // Retire schedules from builds that treated photo access as copy consent.
+    AndroidPhotoCopySync.clear(host)
+  }
+
   private val prefs = host.getSharedPreferences("yonder_android_resources", Activity.MODE_PRIVATE)
   private val worker = Executors.newSingleThreadExecutor()
   private val prepared = mutableMapOf<String, Pair<Uri?, Long>>()
@@ -236,9 +241,35 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
   private fun revoke(key: String) {
     val entry = prefs.getString(key, null)?.let(::JSONObject)
     if (!prefs.edit().remove(key).commit()) throw AndroidResourceFailure("operation_failed")
+    if (entry?.optString("connector") == "photos") AndroidPhotoCopySync.clear(host)
     val uri = entry?.let(::tree) ?: return
     if (prefs.all.values.none { it is String && tree(JSONObject(it)) == uri } && hasTree(uri))
       host.contentResolver.releasePersistableUriPermission(uri, treeFlags)
+  }
+
+  @Command
+  fun configurePhotoCopySync(invoke: Invoke) = onTool(invoke) {
+    val args = invoke.getArgs()
+    val startNow = args.optBoolean("startNow", true)
+    AndroidPhotoCopySync.configure(host, args.getJSONObject("config"), startNow)
+    invoke.resolve(JSObject(AndroidPhotoCopySync.status(host).toString()))
+  }
+
+  @Command
+  fun syncPhotoCopies(invoke: Invoke) = onTool(invoke) {
+    AndroidPhotoCopySync.enqueueNow(host)
+    invoke.resolve(JSObject(AndroidPhotoCopySync.status(host).toString()))
+  }
+
+  @Command
+  fun photoCopySyncStatus(invoke: Invoke) = onTool(invoke) {
+    invoke.resolve(JSObject(AndroidPhotoCopySync.status(host).toString()))
+  }
+
+  @Command
+  fun clearPhotoCopySync(invoke: Invoke) = onTool(invoke) {
+    AndroidPhotoCopySync.clear(host)
+    invoke.resolveObject(true)
   }
 
   @Command

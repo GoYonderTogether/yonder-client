@@ -7,7 +7,9 @@ import { DeviceModelRuntime } from "./device-model-runtime.tsx";
 const fixture = vi.hoisted(() => ({
 	context: { ownerId: "owner", deviceId: "device", sessionId: "session" },
 	endpointId: "6adb6e15-c7e3-4234-8e3b-3eede765d836",
+	protocol: "openai-responses",
 	send: vi.fn(),
+	dispose: vi.fn(),
 	invoke: vi.fn(),
 	sync: vi.fn(),
 	refetch: vi.fn(),
@@ -24,22 +26,23 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@yonder/ui-data", () => ({
 	useProviders: () => ({
-		data: { items: [{ endpointId: fixture.endpointId, deviceId: "device", protocol: "openai-responses" }] },
+		data: { items: [{ endpointId: fixture.endpointId, deviceId: "device", protocol: fixture.protocol }] },
 		refetch: fixture.refetch,
 	}),
-	useData: () => ({
-		api: { syncDeviceProviders: fixture.sync },
-		realtime: {
-			status: "open",
-			send: fixture.send,
-			subscribe: () => () => {},
-			subscribeEvents: (cb: typeof fixture.receive) => {
-				fixture.receive = cb;
-				return () => {};
-			},
-		},
-	}),
+	useData: () => data,
 }));
+const data = {
+	api: { syncDeviceProviders: fixture.sync },
+	realtime: {
+		status: "open",
+		send: fixture.send,
+		subscribe: () => () => {},
+		subscribeEvents: (cb: typeof fixture.receive) => {
+			fixture.receive = cb;
+			return fixture.dispose;
+		},
+	},
+};
 
 test("file and subscription announcements replace together; malformed reads never erase either source", async () => {
 	const file = { endpointId: "file", name: "Local", models: [{ id: "one" }] };
@@ -158,4 +161,24 @@ test("Responses IPC is strictly shaped, streams before completion, and cancels b
 	);
 	finish();
 	unmount();
+});
+
+test("equivalent bindings keep the subscription and a protocol switch replaces it once", async () => {
+	fixture.invoke.mockImplementation(async (name: string) => (name === "device_model_ready" ? [] : undefined));
+	fixture.dispose.mockClear();
+	fixture.send.mockClear();
+	const view = render(<DeviceModelRuntime />);
+	try {
+		await waitFor(() => expect(fixture.send).toHaveBeenCalledTimes(1));
+		view.rerender(<DeviceModelRuntime />);
+		expect(fixture.dispose).not.toHaveBeenCalled();
+		fixture.protocol = "anthropic-messages";
+		view.rerender(<DeviceModelRuntime />);
+		expect(fixture.dispose).toHaveBeenCalledTimes(1);
+		await waitFor(() => expect(fixture.send).toHaveBeenCalledTimes(2));
+	} finally {
+		view.unmount();
+		fixture.protocol = "openai-responses";
+	}
+	expect(fixture.dispose).toHaveBeenCalledTimes(2);
 });

@@ -74,14 +74,12 @@ export function App() {
 		let cancelled = false;
 		// Cleanup of any stale MCP bridge runs in the background so it never blocks first paint.
 		void stopDesktopBotMcp().catch(() => {});
-		void Promise.all([
-			createKeychainStorage(),
-			loadSystemDeviceName(),
-			loadStableInstallationId(shellStorage),
-		]).then(async ([keychain, name]) => {
-			await keychain.ready;
-			if (!cancelled) setShell({ keychain, name });
-		});
+		void Promise.all([createKeychainStorage(), loadSystemDeviceName(), loadStableInstallationId(shellStorage)]).then(
+			async ([keychain, name]) => {
+				await keychain.ready;
+				if (!cancelled) setShell({ keychain, name });
+			},
+		);
 		return () => {
 			cancelled = true;
 		};

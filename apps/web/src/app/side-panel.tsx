@@ -73,13 +73,16 @@ export function useSideStack({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	// Popover dismissal keeps edits in memory only, scoped to this account and Bot.
+	const selected = layers.tabs.find((tab) => tab.key === layers.active);
+	const expanded = Boolean(layers.expanded && (!settings || selected?.settings));
 	const tabs = layers.tabs.flatMap((tab) => {
 		const pages: SidePage[] = [];
 		for (const { key, value } of tab.entries) {
 			// A cached chat descriptor is only eligible in its owning foreground conversation.
 			// Stop at a missing parent rather than promoting one of its children to a new root.
 			if ("conversationId" in value && value.conversationId && value.conversationId !== currentConversation?.id) break;
-			const resolved = render(tab.key, key, value);
+			const visible = expanded && selected === tab && tab.entries.at(-1)?.key === key;
+			const resolved = render(tab.key, key, value, visible);
 			if (!resolved) break;
 			pages.push({
 				...resolved,
@@ -93,7 +96,6 @@ export function useSideStack({
 		return pages[0] ? [{ key: tab.key, pages, hasParent: Boolean(tab.onReturn) }] : [];
 	});
 	const active = tabs.find((tab) => tab.key === layers.active);
-	const settingsTab = layers.tabs.find((tab) => tab.key === layers.active)?.settings;
 	const recordingActive = active?.key === RECORDING_PAGE_KEY;
 	const afterRecording = (next: () => void) => {
 		void onRecordingCollapse().then((closed) => {
@@ -103,7 +105,7 @@ export function useSideStack({
 	const side: SideStack = {
 		tabs,
 		active: active?.key ?? null,
-		expanded: Boolean(active && layers.expanded && (!settings || settingsTab)),
+		expanded: Boolean(active && expanded),
 		onActivate: layers.activate,
 		onMove: layers.move,
 		onBack: () => (recordingActive ? afterRecording(() => layers.back(RECORDING_PAGE_KEY)) : layers.back()),
@@ -209,7 +211,7 @@ export function useSideStack({
 		return member ? memberDetail(member, personId, defaultBot, contacts, currentConversation?.id) : null;
 	}
 
-	function render(tab: string, key: string, entry: SideEntry): SidePage | null {
+	function render(tab: string, key: string, entry: SideEntry, visible: boolean): SidePage | null {
 		const conversation = "conversationId" in entry && entry.conversationId ? currentConversation : undefined;
 		const peer = conversation?.kind === "direct" ? conversationPeer(conversation, personId) : undefined;
 		const preferences =
@@ -350,15 +352,19 @@ export function useSideStack({
 					preferredWidth: 400,
 					content: <MeetingPanelSlot />,
 				};
-			case "page":
+			case "page": {
+				// Recording people and entries must recheck access on Back, even when the stack keeps the page.
+				const evidence = /^meeting:(?:[^:]+:person:|entry:)/u.test(key);
 				return /^(meeting|schedule|goal|status-goal|timeline):/u.test(key)
 					? {
 							...entry.page,
 							fillWorkspace: true,
 							useComposer: readingComposer,
-							ownHeading: /^meeting:[^:]+$/u.test(key),
+							ownHeading: evidence || /^meeting:[^:]+$/u.test(key),
+							content: evidence && !visible ? null : entry.page.content,
 						}
 					: entry.page;
+			}
 		}
 	}
 }

@@ -112,3 +112,49 @@ test("deadline sends displayed text, and editing cancels a pending send", async 
 	expect(sent).toHaveLength(1);
 	expect(input.value).toBe("edited");
 });
+
+test("switching conversations cancels pending dictation and ignores its final text after reconnect", async () => {
+	const i18n = createI18n("en");
+	const send = vi.fn();
+	const changed = vi.fn();
+	const frame = (scope: string, draft: string, disconnected = false) => (
+		<I18nextProvider i18n={i18n}>
+			<Composer
+				scope={scope}
+				recipientName={null}
+				draft={draft}
+				onDraftChange={changed}
+				onSend={send}
+				disabled={false}
+				disconnected={disconnected}
+				sendOnEnter
+			/>
+		</I18nextProvider>
+	);
+	let finish!: () => void;
+	voice.finish.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	vi.useFakeTimers();
+	const view = render(frame("a", "甲"));
+	begin(screen.getByRole("textbox") as HTMLTextAreaElement, 1);
+	const beforeSend = vi.getTimerCount();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(voice.finish).toHaveBeenCalledOnce();
+	view.rerender(frame("b", "乙", true));
+	expect(voice.cancel).toHaveBeenCalledOnce();
+	expect(vi.getTimerCount()).toBe(beforeSend);
+	view.rerender(frame("b", "乙"));
+	await act(async () => {
+		voice.receive("迟到");
+		finish();
+	});
+	expect(changed).not.toHaveBeenCalled();
+	expect(send).not.toHaveBeenCalled();
+	expect(screen.getByRole("textbox")).toHaveValue("乙");
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).toHaveBeenCalledOnce();
+});

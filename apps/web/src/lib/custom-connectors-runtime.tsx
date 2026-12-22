@@ -102,28 +102,28 @@ export function CustomConnectorsRuntime(): null {
 	const connectors = useConnectors({ enabled: context !== null });
 	const connectionsRef = useRef<readonly ConnectorInstance[]>([]);
 	connectionsRef.current = connectors.data?.items ?? [];
-	// Which custom connections exist, at which revision: a change is what re-reads the poll plan.
-	const pollKey = (connectors.data?.items ?? [])
-		.filter((item) => item.connectorId.startsWith("custom:"))
-		.map((item) => `${item.id}:${item.revision}`)
-		.sort()
-		.join("\n");
 	const deviceId = context?.deviceId;
+	const pollTargets = JSON.stringify(
+		connectionsRef.current
+			.filter((item) => item.deviceId === deviceId && item.connectorId.startsWith("custom:"))
+			.map(({ connectorId, id, revision }): CustomPollTarget => ({ connectorId, connectionId: id, revision }))
+			.sort((a, b) => a.connectionId.localeCompare(b.connectionId)),
+	);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: pollKey restarts the plan on a list change
 	useEffect(() => {
 		if (!context || !deviceId) return;
 		let active = true;
 		const running = new Set<string>();
 		const timers = new Map<string, ReturnType<typeof setTimeout>>();
 		const plan = new Map<string, number | null>();
+		const targets: CustomPollTarget[] = JSON.parse(pollTargets);
 
 		const invoke = (command: string, args: Record<string, unknown>) => invokeLocalFiles(command, { context, ...args });
 
 		const collect = async (connectionId: string) => {
 			if (!active || realtime.status !== "open") return;
 			const batchId = newBatchId(connectionId);
-			const revision = connectionsRef.current.find((c) => c.id === connectionId && c.deviceId === deviceId)?.revision;
+			const revision = targets.find((c) => c.connectionId === connectionId)?.revision;
 			const report = (pollOutcome: "quiet" | "failed") => {
 				if (active && realtime.status === "open" && revision)
 					realtime.send({ type: "connector.event", connectionId, revision, batchId, events: [], pollOutcome });
@@ -152,9 +152,6 @@ export function CustomConnectorsRuntime(): null {
 		};
 
 		const sync = async () => {
-			const targets: CustomPollTarget[] = connectionsRef.current
-				.filter((item) => item.deviceId === deviceId && item.connectorId.startsWith("custom:"))
-				.map((item) => ({ connectorId: item.connectorId, connectionId: item.id, revision: item.revision }));
 			try {
 				const report = await invokeLocalFiles<CustomPollReport>("custom_connector_poll", {
 					context,
@@ -258,7 +255,7 @@ export function CustomConnectorsRuntime(): null {
 			stopBatches?.();
 			stopReady?.();
 		};
-	}, [context, deviceId, realtime, pollKey]);
+	}, [context, deviceId, realtime, pollTargets]);
 
 	return null;
 }

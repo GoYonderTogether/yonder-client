@@ -48,3 +48,28 @@ export const executeAndroidResource = (context: LocalFilesContext, command: Conn
 	androidResource<AndroidConnectorResult>("execute", { context, command: { ...command, expiresAtMs } });
 
 export const cancelAndroidResource = (id: string) => androidResource<void>("cancel", { id });
+
+export interface PhotoCopySyncConfig {
+	apiBase: string;
+	token: string;
+	connectionId: string;
+	deviceId: string;
+}
+
+export interface PhotoCopySyncStatus {
+	configured: boolean;
+	state: string;
+	scanned?: number;
+	uploaded?: number;
+	skipped?: number;
+	failed?: number;
+	queued?: number;
+	lastSyncAtMs?: number;
+	lastError?: string;
+}
+
+export const configureAndroidPhotoCopySync = (config: PhotoCopySyncConfig, startNow = true) =>
+	androidResource<PhotoCopySyncStatus>("configurePhotoCopySync", { config, startNow });
+export const syncAndroidPhotoCopies = () => androidResource<PhotoCopySyncStatus>("syncPhotoCopies");
+export const androidPhotoCopySyncStatus = () => androidResource<PhotoCopySyncStatus>("photoCopySyncStatus");
+export const clearAndroidPhotoCopySync = () => androidResource<void>("clearPhotoCopySync");

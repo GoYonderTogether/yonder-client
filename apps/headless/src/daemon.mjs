@@ -1,5 +1,6 @@
 import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
+import { activeGrant, allowedCommand } from "./permissions.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 const TOOLS_VERSION = 7;
@@ -77,10 +78,19 @@ export async function runDaemon({ log = console.log } = {}) {
 		}
 	}
 
-	async function handleCommand(command) {
+	async function currentGrants() {
+		const result = await apiRequest(serverUrl, "/v1/connectors", { token: config.accessToken });
+		return result?.items;
+	}
+
+	async function handleCommand(command, ws) {
 		let payload;
 		try {
-			if (command.operation === "shell" || command.operation === "shell_job") {
+			const grants = await currentGrants();
+			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
+			if (!allowedCommand(config, command, grants)) {
+				payload = { ok: false, error: "permission_denied" };
+			} else if (command.operation === "shell" || command.operation === "shell_job") {
 				payload = await terminal.run(command);
 			} else {
 				payload = await runFileOperation(command);
@@ -97,18 +107,26 @@ export async function runDaemon({ log = console.log } = {}) {
 		const ws = new WebSocket(realtimeUrl(serverUrl, token));
 		socket = ws;
 
-		ws.addEventListener("open", () => {
+		ws.addEventListener("open", async () => {
+			const grants = await currentGrants().catch(() => null);
+			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
+			if (!grants) {
+				ws.close();
+				return;
+			}
 			backoffMs = 1_000;
 			ws.send(
 				JSON.stringify({
 					type: "connector.ready",
-					connections: [
-						{
-							id: config.connectionId,
-							revision: config.revision || 1,
-							toolsVersion: TOOLS_VERSION,
-						},
-					],
+					connections: activeGrant(config, grants)
+						? [
+								{
+									id: config.connectionId,
+									revision: config.revision || 1,
+									toolsVersion: TOOLS_VERSION,
+								},
+							]
+						: [],
 				}),
 			);
 			log(`[yonder-headless] connected (${config.deviceName || config.deviceId}, connection=${config.connectionId})`);
@@ -126,7 +144,7 @@ export async function runDaemon({ log = console.log } = {}) {
 				return;
 			}
 			if (msg?.type === "connector.command" && msg.command) {
-				void handleCommand(msg.command);
+				void handleCommand(msg.command, ws);
 			}
 		});
 

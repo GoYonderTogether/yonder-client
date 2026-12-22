@@ -187,6 +187,7 @@ export {
 	type ConnectorBrowserCapabilities,
 } from "./connectors/browser.ts";
 export type {
+	ConfirmConnectorRequest,
 	ConnectorAccessMode,
 	ConnectorCapabilities,
 	ConnectorCatalogResponse,
@@ -206,6 +207,7 @@ export type {
 	ConnectorInstance,
 	ConnectorListResponse,
 	ConnectorOperation,
+	ConnectorRequestCapability,
 	ConnectorRequestDevice,
 	ConnectorRequestDevicesResponse,
 	ConnectorRequestState,

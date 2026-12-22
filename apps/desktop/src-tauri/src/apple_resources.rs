@@ -135,6 +135,11 @@ struct AppleGrant {
 #[cfg(target_os = "ios")]
 extern "C" {
     fn yonder_ios_photo_delta(mode: i32, scope: *const std::ffi::c_char);
+    fn yonder_ios_photo_copy_register_bg_tasks();
+    fn yonder_ios_photo_copy_configure(config_json: *const std::ffi::c_char, start_now: bool) -> bool;
+    fn yonder_ios_photo_copy_sync_now();
+    fn yonder_ios_photo_copy_status(context: *mut std::ffi::c_void, reply: commands::Reply);
+    fn yonder_ios_photo_copy_clear();
 }
 
 #[cfg(target_os = "ios")]
@@ -321,6 +326,7 @@ async fn revoke<R: Runtime>(
                 && entry.connector_id == Source::ApplePhotos.id()
         }) {
             photo_delta_lifecycle(2);
+            unsafe { yonder_ios_photo_copy_clear() };
         }
         store
             .grants
@@ -362,10 +368,64 @@ async fn ready<R: Runtime>(
     .await
 }
 
+#[tauri::command]
+async fn configure_photo_copy_sync(config: Value, start_now: Option<bool>) -> Result<Value, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let encoded = std::ffi::CString::new(config.to_string()).map_err(|_| "invalid_input")?;
+        let ok = unsafe { yonder_ios_photo_copy_configure(encoded.as_ptr(), start_now.unwrap_or(true)) };
+        if !ok {
+            return Err("invalid_input".into());
+        }
+        return photo_copy_sync_status().await;
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (config, start_now);
+        Err("unsupported".into())
+    }
+}
+
+#[tauri::command]
+async fn sync_photo_copies() -> Result<Value, String> {
+    #[cfg(target_os = "ios")]
+    {
+        unsafe { yonder_ios_photo_copy_sync_now() };
+        return photo_copy_sync_status().await;
+    }
+    #[cfg(not(target_os = "ios"))]
+    Err("unsupported".into())
+}
+
+#[tauri::command]
+async fn photo_copy_sync_status() -> Result<Value, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let (sender, mut receiver) = async_runtime::channel(1);
+        let context = Box::into_raw(Box::new(sender)).cast::<std::ffi::c_void>();
+        unsafe { yonder_ios_photo_copy_status(context, commands::result_reply) };
+        return receiver
+            .recv()
+            .await
+            .ok_or_else(|| "read_failed".to_string())?;
+    }
+    #[cfg(not(target_os = "ios"))]
+    Ok(json!({ "configured": false, "state": "unsupported" }))
+}
+
+#[tauri::command]
+async fn clear_photo_copy_sync() -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    unsafe { yonder_ios_photo_copy_clear() };
+    Ok(())
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("yonder-apple-resources")
         .setup(|app, _| {
             app.manage(AppleResources::default());
+            #[cfg(target_os = "ios")]
+            unsafe { yonder_ios_photo_copy_register_bg_tasks() };
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -380,6 +440,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::execute,
             commands::execute_attachment,
             commands::cancel,
+            configure_photo_copy_sync,
+            sync_photo_copies,
+            photo_copy_sync_status,
+            clear_photo_copy_sync,
         ])
         .build()
 }

@@ -348,6 +348,9 @@ pub async fn host_bridge_start(
     device_id: String,
 ) -> Result<BridgeStarted, &'static str> {
     require_main(&window)?;
+    if crate::env_paths::INTERNAL {
+        return Err("host bridge disabled in internal builds");
+    }
     if device_id.trim().is_empty() || device_id.len() > 128 {
         return Err("invalid device id");
     }

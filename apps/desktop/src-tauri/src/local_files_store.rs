@@ -90,13 +90,58 @@ pub struct Store {
     pub grants: Vec<Grant>,
     pub allowed: HashSet<String>,
     pub loaded: bool,
+    #[cfg(target_os = "macos")]
+    pub pickers: Vec<std::sync::Weak<FolderPicker>>,
     pub running: HashMap<String, (String, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
 }
 
 #[cfg(desktop)]
 pub type LocalFilesState = Mutex<Store>;
 
+#[cfg(target_os = "macos")]
+pub struct FolderPicker {
+    request: String,
+    connection: String,
+    cancelled: std::sync::atomic::AtomicBool,
+}
+
+#[cfg(target_os = "macos")]
+impl FolderPicker {
+    pub fn check(&self) -> Result<(), String> {
+        if self.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("cancelled".into());
+        }
+        Ok(())
+    }
+}
+
 impl Store {
+    #[cfg(target_os = "macos")]
+    pub fn begin_picker(
+        &mut self,
+        request: &str,
+        connection: &str,
+    ) -> std::sync::Arc<FolderPicker> {
+        self.pickers.retain(|weak| {
+            let Some(old) = weak.upgrade() else {
+                return false;
+            };
+            if old.request == request || old.connection == connection {
+                old.cancelled
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                return false;
+            }
+            true
+        });
+        let picker = std::sync::Arc::new(FolderPicker {
+            request: request.into(),
+            connection: connection.into(),
+            cancelled: false.into(),
+        });
+        self.pickers.push(std::sync::Arc::downgrade(&picker));
+        picker
+    }
+
     pub fn grant_for(&self, context: &Context, connection_id: &str) -> Result<Grant, String> {
         self.require(context)?;
         if !self.allowed.contains(connection_id) {
@@ -109,6 +154,14 @@ impl Store {
             .ok_or_else(|| "permission_denied".into())
     }
     pub fn cancel_connection(&self, id: Option<&str>) {
+        #[cfg(target_os = "macos")]
+        for picker in self.pickers.iter().filter_map(std::sync::Weak::upgrade) {
+            if id.map_or(true, |id| picker.connection == id) {
+                picker
+                    .cancelled
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
         for (connection, flag) in self.running.values() {
             if id.map_or(true, |id| connection == id) {
                 flag.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -177,6 +230,23 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn picker_cannot_write_after_retry_revoke_or_reset() {
+        let mut store = Store::default();
+        let first = store.begin_picker("request", "con1");
+        let next = store.begin_picker("request", "con2");
+        assert!(first.check().is_err());
+        store.cancel_connection(Some("con1"));
+        assert!(next.check().is_ok());
+        store.cancel_connection(Some("con2"));
+        assert!(next.check().is_err());
+        let third = store.begin_picker("request", "con3");
+        store.reset();
+        assert!(third.check().is_err());
+    }
+
     #[test]
     fn grants_survive_login_but_only_the_current_account_device_and_session_can_execute() {
         let file = std::env::temp_dir().join(format!("yonder-grants-{}.json", std::process::id()));

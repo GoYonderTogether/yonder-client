@@ -7,7 +7,13 @@ import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
-import { applePairKey, type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./connector-groups.ts";
+import {
+	applePairKey,
+	type ConnectorGroup,
+	groupDescriptionKey,
+	groupKey,
+	TERMINAL_MEMBER,
+} from "./connector-groups.ts";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorPanelProps {
@@ -100,7 +106,7 @@ export function ConnectorPanel({
 				<div className="flex items-center gap-[var(--spacing-3)]">
 					<ConnectorArtwork id={preview?.artwork ?? group?.id ?? "mail"} size={36} />
 					<p className="text-body text-[var(--color-text-secondary)]">
-						{preview?.description ?? t(`connectors.${key}.description`)}
+						{preview?.description ?? (group && t(groupDescriptionKey(group, devices[0]?.id, instances)))}
 					</p>
 				</div>
 				{preview ? (

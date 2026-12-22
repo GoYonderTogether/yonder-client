@@ -27,6 +27,7 @@ export function DeviceAccess({
 	const actions = useConnectorActions();
 	const [choice, setChoice] = useState<Set<string> | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [done, setDone] = useState<Set<string>>(new Set());
 	const [failed, setFailed] = useState<string[]>([]);
 	const blocked = (id: ConnectorId) => isBlockedPermissionStatus(localFiles.permissionStatus?.(id));
 	const available = groups
@@ -38,7 +39,7 @@ export function DeviceAccess({
 			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
 			return limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id;
 		});
-	const selected = available.filter((member) => choice?.has(member.id));
+	const selected = available.filter((member) => choice?.has(member.id) && !done.has(member.id));
 	if (!device.current || (!choice && (device.status !== "online" || !available.length))) return null;
 
 	async function allow() {
@@ -76,6 +77,13 @@ export function DeviceAccess({
 		} finally {
 			setBusy(false);
 			setFailed(failures);
+			setDone(
+				(previous) =>
+					new Set([
+						...previous,
+						...selected.filter((member) => !failures.includes(memberKey(member))).map((member) => member.id),
+					]),
+			);
 			if (!failures.length) setChoice(null);
 			else
 				setChoice(
@@ -83,18 +91,20 @@ export function DeviceAccess({
 				);
 		}
 	}
-	const all = () => new Set(available.map((member) => member.id));
+	const remaining = available.filter((member) => !done.has(member.id));
+	const all = () => new Set(remaining.map((member) => member.id));
 	return (
 		<>
 			<Button
 				size="sm"
 				className="shrink-0"
 				onClick={() => {
-					setChoice(all());
+					setChoice(new Set());
 					setFailed([]);
+					setDone(new Set());
 				}}
 			>
-				{t("connectors.sheet.select")}
+				{t("connectors.bulkConnect")}
 			</Button>
 			{choice && (
 				<Overlay
@@ -126,10 +136,10 @@ export function DeviceAccess({
 							<strong className="truncate">{deviceDisplayName(device)}</strong>
 							<Button
 								size="sm"
-								disabled={busy || !available.length}
-								onClick={() => setChoice(selected.length === available.length ? new Set() : all())}
+								disabled={busy || !remaining.length}
+								onClick={() => setChoice(selected.length === remaining.length ? new Set() : all())}
 							>
-								{t(selected.length === available.length ? "connectors.sheet.clear" : "connectors.sheet.all")}
+								{t(selected.length === remaining.length ? "connectors.sheet.clear" : "connectors.sheet.all")}
 							</Button>
 						</div>
 						<p className="text-caption text-[var(--color-text-secondary)]">
@@ -149,7 +159,7 @@ export function DeviceAccess({
 								{t("connectors.sheet.skipped", { names: failed.map((key) => t(`connectors.${key}.name`)).join(", ") })}
 							</p>
 						)}
-						{available.map((member) => {
+						{remaining.map((member) => {
 							const key = memberKey(member);
 							const description =
 								member.id === "local-files"

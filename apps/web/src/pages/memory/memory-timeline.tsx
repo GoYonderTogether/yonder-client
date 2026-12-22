@@ -151,7 +151,6 @@ export function BasicMemoryTimeline({
 		void refetch();
 	}, [today, refetch]);
 
-	// Load older days when the reader approaches the top.
 	useEffect(() => {
 		const element = more.current;
 		if (!byTime || !scroller || !element || !loadOlder || typeof IntersectionObserver === "undefined") return;

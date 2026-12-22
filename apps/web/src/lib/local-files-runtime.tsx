@@ -90,21 +90,22 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const eligible = (connectionId: string) =>
 			!revoked.has(connectionId) &&
 			(written.has(connectionId) || (connectionsRef.current ?? []).some((item) => item.id === connectionId));
-		const eligibleCapability = (command: ConnectorCommand, capability: "terminal" | "desktop") =>
-			files &&
-			!revoked.has(command.connectionId) &&
-			command.deviceId === context.deviceId &&
-			command.connectorId === "computer-control" &&
-			command.scope === "device" &&
-			command.capabilities[capability] === true &&
-			(written.has(command.connectionId) ||
-				(connectionsRef.current ?? []).some(
-					(item) =>
-						item.id === command.connectionId &&
-						item.revision === command.revision &&
-						item.connectorId === "computer-control" &&
-						item.capabilities[capability] === true,
-				));
+		const eligibleCapability = (command: ConnectorCommand, capability: "terminal" | "desktop") => {
+			const grant =
+				written.get(command.connectionId) ?? connectionsRef.current?.find((item) => item.id === command.connectionId);
+			return (
+				files &&
+				!revoked.has(command.connectionId) &&
+				command.deviceId === context.deviceId &&
+				command.connectorId === "computer-control" &&
+				command.scope === "device" &&
+				command.capabilities[capability] === true &&
+				grant?.revision === command.revision &&
+				grant.connectorId === command.connectorId &&
+				grant.scope === command.scope &&
+				grant.capabilities[capability] === true
+			);
+		};
 		const eligibleApple = (command: ConnectorCommand) =>
 			apple &&
 			!revoked.has(command.connectionId) &&
@@ -182,16 +183,25 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			});
 		};
 
+		// Keep completed rounds for this session too. A replay after reconnect must not prompt again.
+		const folderRounds = new Map<string, number>();
 		const grant = async (requestId: string, grants: ConnectorGrant[], dispatchSeq?: number) => {
 			if (!active) return;
 			if (!files || grants.some((item) => apple && isAppleConnector(item.connectorId))) {
 				void failRequest(requestId, "permission_denied", dispatchSeq);
 				return;
 			}
+			const folder = grants.length === 1 && grants[0]?.connectorId === "local-files" && grants[0].scope === "folder";
+			const round = dispatchSeq ?? 0;
+			if (folder) {
+				if (round <= (folderRounds.get(requestId) ?? -1)) return;
+				folderRounds.set(requestId, round);
+			}
+			const current = () => active && (!folder || folderRounds.get(requestId) === round);
 			try {
 				await invokeLocalFiles("local_files_activate", { context });
 				for (const item of grants) {
-					if (!active) return;
+					if (!current()) return;
 					if (revoked.has(item.connectionId)) throw new Error("permission_denied");
 					await invokeLocalFiles("local_files_authorize", {
 						context,
@@ -199,15 +209,19 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							id: item.connectionId,
 							connectorId: item.connectorId,
 							scope: item.scope,
-							...(item.scope === "folder" ? { selectFolder: true } : {}),
+							...(item.scope === "folder" ? { selectFolder: true, requestId } : {}),
 							capabilities: item.capabilities,
 							revision: item.revision,
 						},
 					});
+					if (!current() || revoked.has(item.connectionId)) return;
 					written.set(item.connectionId, item);
 				}
 			} catch (error) {
-				if (active) await failRequest(requestId, grantError(error), dispatchSeq);
+				if (!active) return;
+				const code = error instanceof Error ? error.message : String(error);
+				const pickerError = folder && (code === "folder_selection_cancelled" || code === "folder_permission_denied");
+				await failRequest(requestId, pickerError ? code : grantError(error), dispatchSeq);
 				return;
 			}
 			await refreshReady(requestId, dispatchSeq);

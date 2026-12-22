@@ -39,6 +39,14 @@ function run(root) {
 }
 
 describe("check-dead-code", () => {
+	test("ignores bundled copies in the local internal build output", () => {
+		const { root, put } = fixture();
+		const dir = "apps/desktop/.data/internal-test/Yonder Internal.app/Contents/Resources/artifact-scripts";
+		put(`${dir}/render.mjs`, "export const render = 1;");
+		put(`${dir}/package.json`, JSON.stringify({ dependencies: { playwright: "1" } }));
+		expect(run(root)).toMatch(/dead-code check passed/);
+	});
+
 	test("passes when all production files and dependencies are reachable", () => {
 		const { root } = fixture();
 		expect(checkDeadCode(root)).toEqual({ deadFiles: [], unusedDeps: [], staticTauriImports: [] });

@@ -1,7 +1,8 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { Button, ListSwitch } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { WifiOff } from "lucide-react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
@@ -15,17 +16,19 @@ import {
 	shouldSwallowCancel,
 } from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
-import { DeviceMasterRow } from "./connector-device-master-row.tsx";
 import {
 	applePairKey,
+	DESKTOP_MEMBER,
 	type MemberDefinition,
-	masterMember,
-	masterState,
 	memberGrant,
 	memberKey,
+	selectedPhotosOnly,
 } from "./connector-groups.ts";
+import { DeviceFolders } from "./device-folders.tsx";
+import { DeviceTrial } from "./device-trial.tsx";
 import type { BrowserStatus } from "./local-files-adapter.ts";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
 
 export interface DeviceSwitchesProps {
 	/** The catalog entries drawn as one connector; one entry means no expansion. */
@@ -38,6 +41,8 @@ export interface DeviceSwitchesProps {
 	onRetry?: (() => void) | undefined;
 	/** Draw the "连接" button when this device has nothing granted yet (the device the panel was opened from). */
 	connectButton?: boolean | undefined;
+	direct?: boolean;
+	onTry?: ((draft: string) => void) | undefined;
 }
 
 /** How long a grant may sit unready on an online device before the row says it is taking long. */
@@ -50,11 +55,6 @@ type SwitchError = {
 	retry?: readonly MemberDefinition[] | undefined;
 };
 
-/**
- * One device inside a connector: a master switch that grants or revokes every member at once, and
- * under it, opened by tapping the row anywhere but the switch, one switch per member. A connector
- * with a single member is just that switch.
- */
 export function DeviceSwitches({
 	members,
 	device,
@@ -62,19 +62,19 @@ export function DeviceSwitches({
 	localFiles,
 	onRetry,
 	connectButton,
+	direct,
+	onTry,
 }: DeviceSwitchesProps) {
 	const { t } = useTranslation();
 	const actions = useConnectorActions();
-	const panel = useId();
 	const screenRecording = device.current && device.platform === "macos" && localFiles?.screenRecording;
-	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
+	const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 	const [settingsFailure, setSettingsFailure] = useState<ConnectorId | null>(null);
 	const [error, setError] = useState<SwitchError | null>(null);
 	/** The device's own `bsk` state, read once the browser row is opened. `null` until it answers. */
 	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
 	const [installing, setInstalling] = useState(false);
-	const state = masterState(members, instances);
 	const applePair = applePairKey(members[0]?.id ?? "");
 	const grantOf = (member: MemberDefinition) => memberGrant(member, instances);
 	const canGrant = (member: MemberDefinition) =>
@@ -111,7 +111,10 @@ export function DeviceSwitches({
 	}, [device.current, hasBrowser, browserStatus]);
 
 	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
-	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
+	const waiting =
+		device.status === "online" &&
+		granted.some((item) => item.status === "offline" && (!direct || item.scope === "device"));
+	const online = instances.filter((item) => item.status === "online");
 	const needsSettings =
 		waiting && device.current && localFiles?.openPermissionSettings
 			? granted.find(
@@ -157,18 +160,20 @@ export function DeviceSwitches({
 
 	/** Remove this device's grants of the connector outright, the one close that is not a single switch. */
 	async function cancelAll() {
-		if (busy) return;
+		if (busy || direct) return;
 		setBusy("cancel");
 		setError(null);
 		try {
 			const results = await Promise.allSettled(
-				granted.map(async (grant) => {
-					const local =
-						device.current && localFiles
-							? localFiles.revoke(grant.id, grant.connectorId).catch(() => {})
-							: Promise.resolve();
-					await Promise.all([local, actions.remove.mutateAsync(grant.id)]);
-				}),
+				granted
+					.filter((item) => item.status === "offline")
+					.map(async (grant) => {
+						const local =
+							device.current && localFiles
+								? localFiles.revoke(grant.id, grant.connectorId).catch(() => {})
+								: Promise.resolve();
+						await Promise.all([local, actions.remove.mutateAsync(grant.id)]);
+					}),
 			);
 			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 		} catch {
@@ -182,6 +187,7 @@ export function DeviceSwitches({
 		if (busy) return;
 		setBusy(id);
 		setError(null);
+		setOptimistic((prev) => ({ ...prev, [id]: on }));
 		let permissionTarget: ConnectorId | undefined;
 		try {
 			if (!on) {
@@ -220,6 +226,12 @@ export function DeviceSwitches({
 						: undefined,
 			});
 		} finally {
+			setOptimistic((prev) => {
+				if (!(id in prev)) return prev;
+				const next = { ...prev };
+				delete next[id];
+				return next;
+			});
 			setBusy(null);
 		}
 	}
@@ -278,18 +290,29 @@ export function DeviceSwitches({
 		const paired = alone && applePair;
 		const id = paired || member.id;
 		const key = memberKey(member);
-		const granted = paired ? state !== "off" : Boolean(grantOf(member));
+		// A paired switch revokes any existing access, even when only one scope is present.
+		const instance = grantOf(member);
+		const granted = optimistic[id] ?? (paired ? members.some(grantOf) : Boolean(instance));
+		const subtitle =
+			instance && selectedPhotosOnly(instance)
+				? `${deviceLine} · ${t("connectors.selectedPhotosOnly")}`
+				: paired && granted && members.some((item) => !grantOf(item)) && busy !== id
+					? `${deviceLine} · ${t("connectors.connectedPartially")}`
+					: deviceLine;
 		const connectable = paired ? addable.length > 0 : canGrant(member);
+		const memberWaiting = direct && waiting && instance && !memberGrant(member, online);
 		const onDevice =
-			!granted && !connectable && device.status === "online"
+			!direct && !granted && !connectable && device.status === "online"
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
 				: undefined;
 		const hint =
 			member.id === BROWSER_MEMBER
 				? browserHint()
-				: paired && state === "mixed"
-					? `${deviceLine} · ${t("connectors.connectedPartially")}`
-					: undefined;
+				: member.id === "local-files"
+					? t("connectors.readScope")
+					: member.id === "computer-control"
+						? t("connectors.fileToolsScope")
+						: undefined;
 		return (
 			<ListSwitch
 				key={id}
@@ -298,7 +321,16 @@ export function DeviceSwitches({
 				// The terminal's, desktop control's and browser rows carry the full consequence all the time, not
 				// only while off: each is a capability that lets the Bot act on the device without asking again
 				// (TOOLS-V3 §4, desktop control design §5, browser.md §2).
-				subtitle={hint ?? onDevice ?? (alone ? deviceLine : t(`connectors.${key}.description`))}
+				subtitle={
+					<>
+						{hint ?? onDevice ?? (alone ? subtitle : t(`connectors.${key}.description`))}
+						{memberWaiting && (
+							<span className="block text-[var(--color-text-secondary)]">
+								{t(slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
+							</span>
+						)}
+					</>
+				}
 				checked={granted}
 				busy={busy === id}
 				disabled={busy !== null || (!granted && !connectable)}
@@ -359,6 +391,7 @@ export function DeviceSwitches({
 		<>
 			{device.status === "offline" ? (
 				<li className={noteClass}>
+					{direct && <WifiOff size={16} aria-hidden />}
 					<span className="min-w-0 flex-1">{t("connectors.sheet.deviceOffline")}</span>
 					{onRetry ? (
 						<Button size="sm" onClick={onRetry}>
@@ -374,7 +407,7 @@ export function DeviceSwitches({
 			!applePair ? (
 				<li className={noteClass}>{t("connectors.onDevice", { device: deviceDisplayName(device) })}</li>
 			) : null}
-			{waiting ? (
+			{waiting && !direct ? (
 				<li className={noteClass}>
 					<span className="min-w-0 flex-1">
 						{needsSettings
@@ -422,13 +455,18 @@ export function DeviceSwitches({
 					{t(error.key)}
 				</li>
 			) : null}
-			{!applePair && device.platform !== "android" && connectButton && !granted.length && addable.some(masterMember) ? (
+			{!direct &&
+			!applePair &&
+			device.platform !== "android" &&
+			connectButton &&
+			!granted.length &&
+			addable.length > 0 ? (
 				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
 					<Button
 						variant="primary"
 						loading={busy === "master"}
 						disabled={busy !== null}
-						onClick={() => void run("master", addable.filter(masterMember), true)}
+						onClick={() => void run("master", addable, true)}
 					>
 						{t("connectors.sheet.connectNow")}
 					</Button>
@@ -436,46 +474,26 @@ export function DeviceSwitches({
 			) : null}
 		</>
 	);
-	const only = applePair || members.length === 1 ? members[0] : undefined;
-	if (only)
+	if (direct)
 		return (
 			<>
-				{memberSwitch(only, true)}
+				{members.flatMap((member) => {
+					const row = memberSwitch(member);
+					if (member.id === DESKTOP_MEMBER && screenRecording)
+						return [row, <ScreenRecordingPermission key="screenRecording" access={screenRecording} />];
+					if (member.id === "local-files")
+						return [row, <DeviceFolders key="folders" device={device} instances={instances} localFiles={localFiles} />];
+					return [row];
+				})}
 				{extras}
+				{onTry && <DeviceTrial device={device} members={members} grants={granted} onTry={onTry} />}
 			</>
 		);
-
-	const on = state !== "on" && addable.some(masterMember);
-	const targets = on
-		? addable.filter(masterMember)
-		: members.filter((member) => grantOf(member) && masterMember(member));
+	const only = members[0];
 	return (
-		<DeviceMasterRow
-			device={device}
-			panel={panel}
-			open={open}
-			onToggle={() => setOpen((value) => !value)}
-			state={state}
-			busy={busy}
-			masterDisabled={state === "off" && !addable.some(masterMember)}
-			onMaster={() => void run("master", targets, on)}
-			error={
-				error?.id === "master" ? (
-					<p
-						role="alert"
-						className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
-					>
-						{errorOf("master")}
-					</p>
-				) : null
-			}
-			members={members}
-			memberSwitch={(id) => {
-				const member = members.find((item) => item.id === id);
-				return member ? memberSwitch(member) : null;
-			}}
-			screenRecording={screenRecording}
-			extras={extras}
-		/>
+		<>
+			{only && memberSwitch(only, true)}
+			{extras}
+		</>
 	);
 }

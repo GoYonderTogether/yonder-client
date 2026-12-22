@@ -89,6 +89,19 @@ export interface ConnectorInstance {
 	createdAt: string;
 }
 
+export type ConnectorRequestCapability = "readFiles" | "fileTools" | "terminal" | "desktop" | "browser";
+
+/** Capability confirmations omit connectorIds so legacy servers cannot grant a larger set. */
+export type ConfirmConnectorRequest =
+	| { deviceId: string; connectorIds: ConnectorId[]; selectFolder?: true; requestedCapabilities?: never }
+	| {
+			deviceId: string;
+			connectorIds?: never;
+			requestedCapabilities: ConnectorRequestCapability[];
+			selectedCapabilities: ConnectorRequestCapability[];
+			dispatchSeq: number;
+	  };
+
 /** `pending` → `dispatched` → `granted`; `cancelled`, `expired` and `failed` are side exits. */
 export type ConnectorRequestState = "pending" | "dispatched" | "granted" | "cancelled" | "expired" | "failed";
 
@@ -97,6 +110,9 @@ export type ConnectorRequestState = "pending" | "dispatched" | "granted" | "canc
  * connectors; `deviceId` and `connectionIds` exist only after the user allows it.
  */
 export interface ConnectorRequestView {
+	/** Present only on cards supporting an explicit subset of the requested permissions. */
+	requestedCapabilities?: ConnectorRequestCapability[];
+	selectedCapabilities?: ConnectorRequestCapability[];
 	id: string;
 	/** Any connector a card may name; wider than the file pair so a terminal grant can be asked for. */
 	connectorIds: ConnectorId[];
@@ -109,7 +125,7 @@ export interface ConnectorRequestView {
 	deviceHintId?: string | null;
 	/** The target Mac must select a folder; never an entire-device grant. */
 	selectFolder?: true;
-	/** Same order as `connectorIds`. */
+	/** Same order as the connectors selected for this dispatch. */
 	connectionIds: string[];
 	/** The real reason when `state` is `failed`. */
 	failure: string | null;

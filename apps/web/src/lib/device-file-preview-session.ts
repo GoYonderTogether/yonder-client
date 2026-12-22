@@ -8,11 +8,12 @@ import {
 	useData,
 	usePerson,
 } from "@yonder/ui-data";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { downloadAttachment } from "../preview/attachment-preview.tsx";
 import { clearDeviceFileCache, deviceFileCacheKey, deviceFileVersionKey } from "./device-file-cache.ts";
+import { startPreviewTiming } from "./file-preview-timing.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
-import { executeLocalFilePreview, prepareLocalFilePreview, validHash } from "./local-file-preview.ts";
+import { executeLocalFilePreview, parseTextPage, prepareLocalFilePreview, validHash } from "./local-file-preview.ts";
 import { localFilesSupported, onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
 
 type Original = Extract<ConnectorFileContent, { kind: "file" }>;
@@ -51,13 +52,11 @@ async function hashMatches(bytes: ArrayBuffer, sha256: string) {
 }
 
 async function verifiedPage(page: ConnectorFileTextPage, offset: number, sha256 = page.sha256) {
-	if (page.kind !== "text_page" || page.offset !== offset || !validHash(sha256) || page.sha256 !== sha256) return false;
-	if (typeof page.content !== "string") return false;
-	const bytes = new TextEncoder().encode(page.content);
+	if (page.offset !== offset || page.sha256 !== sha256) return false;
+	const parsed = parseTextPage(page);
 	return (
-		bytes.byteLength <= 64 * 1024 &&
-		(page.nextOffset === null || (bytes.byteLength > 0 && page.nextOffset === offset + bytes.byteLength)) &&
-		(await hashMatches(bytes.buffer, page.pageSha256)) &&
+		parsed !== undefined &&
+		(await hashMatches(parsed.bytes.buffer, page.pageSha256)) &&
 		(offset !== 0 || page.nextOffset !== null || page.pageSha256 === sha256)
 	);
 }
@@ -80,8 +79,16 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 	const resource = owner && deviceFileCacheKey(owner, source, path);
 	const [result, setResult] = useState<{ key: string; document?: DeviceFilePreview; progress: Progress }>();
 	const actions = useRef<{ refresh: () => void; more: () => void; download: () => void }>(undefined);
+	// The reader has committed its first document. Browser paint and media decoding can follow later.
+	const firstCommit = useRef<(() => void) | undefined>(undefined);
+	useLayoutEffect(() => {
+		if (!result?.document || result.key !== resource) return;
+		firstCommit.current?.();
+		firstCommit.current = undefined;
+	}, [result, resource]);
 	useEffect(() => {
 		if (!resource || (native && !context)) return;
+		firstCommit.current = startPreviewTiming(local ? "local-first-commit" : "remote-first-commit");
 		const key = resource;
 		const generation = chatCacheGeneration();
 		let pending: AbortController | undefined;
@@ -106,7 +113,13 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			if (local && context) await prepareLocalFilePreview(context, source, items, signal);
 		}
 		async function request(body: Omit<ConnectorFilePreviewRequest, "path">, signal: AbortSignal) {
-			if (!local || !context) return api.connectorFilePreview(source.id, { path, ...body }, signal);
+			if (!local || !context) {
+				const finish = startPreviewTiming("remote-request");
+				const response = await api.connectorFilePreview(source.id, { path, ...body }, signal);
+				finish?.();
+				return response;
+			}
+			const finish = startPreviewTiming("local-request");
 			const args = {
 				...(body.knownSha256 ? { knownSha256: body.knownSha256 } : {}),
 				...(body.delivery === "auto"
@@ -119,7 +132,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 					: {}),
 			};
 			const expiresAtMs = Date.now() + 30_000;
-			return executeLocalFilePreview(
+			const response = await executeLocalFilePreview(
 				context,
 				{
 					id: crypto.randomUUID(),
@@ -137,6 +150,8 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				},
 				signal,
 			);
+			finish?.();
+			return response;
 		}
 		async function first(knownSha256: string | undefined, signal: AbortSignal) {
 			const known = knownSha256 ? { knownSha256 } : {};
@@ -170,9 +185,11 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			if (expectedSha256 && result.sha256 !== expectedSha256) throw new Error("conflict");
 			let file: Original;
 			if (result.kind === "download") {
+				const finish = startPreviewTiming("signed-download");
 				const response = await fetch(result.url, { credentials: "omit", signal });
 				if (!response.ok) throw new Error("read_failed");
 				const bytes = await response.arrayBuffer();
+				finish?.();
 				if (bytes.byteLength !== result.size || !(await hashMatches(bytes, result.sha256)))
 					throw new Error("hash_mismatch");
 				file = {
@@ -391,6 +408,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 		});
 		return () => {
 			pending?.abort();
+			firstCommit.current = undefined;
 			actions.current = undefined;
 			stopFocus();
 			stopEvents();

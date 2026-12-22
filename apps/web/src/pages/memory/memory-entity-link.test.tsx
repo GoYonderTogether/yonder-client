@@ -77,6 +77,20 @@ test("without a profile the link's own words stay, and nothing is clickable", ()
 	expect(screen.queryByRole("button")).toBeNull();
 });
 
+test("entity links display the current canonical name after a rename", () => {
+	const id = "ent_0123456789ABCDEFGHJKMNPQRS";
+	data.profile = { id, type: "person", name: "吴冰琪", path: "/people/吴冰琪.md", avatar: { kind: "initial" } };
+	show(<EntityLink id={id} text="吴冰奇" />);
+	expect(screen.getByRole("button", { name: "Open 吴冰琪" })).toHaveTextContent("吴冰琪");
+});
+
+test("preferText preserves the original wording for verbatim quotes", () => {
+	const id = "ent_0123456789ABCDEFGHJKMNPQRS";
+	data.profile = { id, type: "person", name: "吴冰琪", path: "/people/吴冰琪.md", avatar: { kind: "initial" } };
+	show(<EntityText text="吴冰奇发了消息" entities={[{ id, name: "吴冰奇", type: "person" }]} preferText />);
+	expect(screen.getByRole("button", { name: "Open 吴冰奇" })).toHaveTextContent("吴冰奇");
+});
+
 test("inline mentions preserve wording, skip ambiguous names, substrings and URLs", () => {
 	const id = "ent_0123456789ABCDEFGHJKMNPQRS";
 	data.profile = { id, type: "person", name: "Avery", path: "/people/Avery.md", avatar: { kind: "initial" } };

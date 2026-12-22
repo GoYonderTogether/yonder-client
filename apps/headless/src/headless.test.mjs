@@ -93,3 +93,78 @@ describe("@yonder/headless file and terminal operations", () => {
 		}
 	});
 });
+
+describe("headless capability consent", () => {
+	it("login without a choice leaves the existing config untouched", async () => {
+		const { execFileSync } = await import("node:child_process");
+		const { writeFile, readFile } = await import("node:fs/promises");
+		const { fileURLToPath } = await import("node:url");
+		const dir = await mkdtemp(path.join(os.tmpdir(), "headless-login-"));
+		try {
+			const config = path.join(dir, "config.json");
+			await writeFile(config, "{}");
+			const output = execFileSync(
+				process.execPath,
+				[fileURLToPath(new URL("./cli.mjs", import.meta.url)), "login", "--server", "http://127.0.0.1:1"],
+				{ env: { YONDER_HEADLESS_CONFIG: config }, encoding: "utf8", timeout: 4000 },
+			);
+			assert.match(output, /--file-tools（文件修改）/);
+			assert.equal(await readFile(config, "utf8"), "{}");
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("flags are independent and old configs are bounded by the same live grant and revision", async () => {
+		const { loginCapabilities, allowedCommand } = await import("./permissions.mjs");
+		assert.equal(loginCapabilities({}), null);
+		assert.equal(loginCapabilities({ terminal: "false" }), null);
+		const terminal = loginCapabilities({ terminal: true });
+		const files = loginCapabilities({ "file-tools": true });
+		assert.deepEqual(terminal, { fileTools: false, terminal: true, desktop: false, browser: false });
+		assert.deepEqual(files, { ...terminal, fileTools: true, terminal: false });
+		const both = loginCapabilities({ "file-tools": true, terminal: true });
+		const old = { connectionId: "a", deviceId: "d", revision: 3 };
+		const grant = {
+			id: "a",
+			deviceId: "d",
+			revision: 3,
+			scope: "device",
+			connectorId: "computer-control",
+			capabilities: both,
+			currentDevice: true,
+		};
+		const command = {
+			...grant,
+			connectionId: "a",
+			operation: "shell",
+			expiresAt: new Date(Date.now() + 60000).toISOString(),
+		};
+		assert.equal(allowedCommand(old, command, [grant]), true);
+		assert.equal(allowedCommand(old, command, []), false);
+		assert.equal(allowedCommand(old, command, [{ ...grant, capabilities: files }]), false);
+		assert.equal(allowedCommand({ ...old, capabilities: files }, command, [grant]), false);
+		assert.equal(allowedCommand({ ...old, capabilities: terminal }, { ...command, operation: "read" }, [grant]), false);
+		for (const operation of ["create", "edit", "delete", "restore"]) {
+			assert.equal(allowedCommand({ ...old, capabilities: files }, { ...command, operation }, [grant]), true);
+		}
+		for (const operation of ["list", "read", "grep", "search", "index"]) {
+			for (const config of [old, { ...old, capabilities: files }, { ...old, capabilities: both }]) {
+				assert.equal(allowedCommand(config, { ...command, operation }, [grant]), false, operation);
+			}
+		}
+		for (const change of [
+			{ connectionId: "other" },
+			{ deviceId: "x" },
+			{ revision: 1 },
+			{ expiresAt: "invalid" },
+			{ operation: "unknown" },
+			{ capabilities: files },
+		]) {
+			assert.equal(allowedCommand(old, { ...command, ...change }, [grant]), false);
+		}
+		for (const change of [{ currentDevice: false }, { deviceId: "x" }, { revision: 2 }, { scope: "folder" }]) {
+			assert.equal(allowedCommand(old, command, [{ ...grant, ...change }]), false);
+		}
+	});
+});

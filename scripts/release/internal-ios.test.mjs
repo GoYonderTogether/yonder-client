@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { simulatorConfig } from "./internal-ios.mjs";
+import { nativePlan } from "./internal-native.mjs";
+
+const plan = nativePlan("ios", { VITE_YONDER_ENVIRONMENT: "internal", VITE_API_BASE: "https://isolated.example.test" });
+test("iOS simulator bundles only isolated Web assets and omits distribution settings", () => {
+	const config = simulatorConfig(plan);
+	assert.match(config.identifier, /^dev\.yonder\.ios\.internal\.x[a-f0-9]{16}$/);
+	assert.equal(config.build.frontendDist, "../../../dist");
+	assert.equal(config.bundle.active, false);
+	assert.doesNotMatch(JSON.stringify(config), /net\.yonderbot|notifications:|updater:|aps-environment|entitlements/);
+});
+test("iOS simulator refuses production, wrong application scope, signing or dev login", () => {
+	for (const change of [
+		{ origin: "https://yonderbot.net" },
+		{ origin: "https://second.example.test" },
+		{ signing: true },
+		{ devAutoLogin: true },
+		{ platform: "macos" },
+	]) {
+		assert.throws(() => simulatorConfig({ ...plan, ...change }));
+	}
+});

@@ -157,11 +157,7 @@ export function MessageSources({
 					{visible.map(([kind, entries], idx) => {
 						const firstWeb = kind === "web" && entries[0]?.kind === "web" ? entries[0].source.url : undefined;
 						return (
-							<span
-								key={kind}
-								className="message-sources-stack-item"
-								style={{ zIndex: visible.length - idx }}
-							>
+							<span key={kind} className="message-sources-stack-item" style={{ zIndex: visible.length - idx }}>
 								<SourceGlyph kind={kind} url={firstWeb} />
 							</span>
 						);
@@ -171,6 +167,7 @@ export function MessageSources({
 				<ChevronDown aria-hidden="true" className={`message-sources-chevron${open ? " is-open" : ""}`} />
 			</button>
 			{open ? (
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the height-limited sources list
 				<ul id={listId} aria-labelledby={id} className="message-sources-card" tabIndex={0}>
 					{webEntries.map((entry) => (
 						<li key={entry.key}>

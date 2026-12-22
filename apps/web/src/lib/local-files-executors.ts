@@ -3,6 +3,7 @@ import type { useApi } from "@yonder/ui-data";
 import { executeAppleResource, executeAppleResourceFile } from "./apple-resources.ts";
 import { executeBrowser, isBrowserCommand } from "./browser.ts";
 import { executeDesktop } from "./desktop.ts";
+import { startPreviewTiming } from "./file-preview-timing.ts";
 import { executeLocalFilePreview } from "./local-file-preview.ts";
 import { invokeLocalFiles, type LocalFilesContext } from "./local-files.ts";
 import { CONNECTOR_ERRORS } from "./local-files-errors.ts";
@@ -56,7 +57,14 @@ export async function runConnectorCommand({
 			if (!stillAllowed()) throw new Error("cancelled");
 			if (file.kind === "file") {
 				state.upload = new AbortController();
-				const attachment = await api.uploadConnectorAttachment(command.id, file.blob, state.upload.signal);
+				const finish = operation === "file_preview" && startPreviewTiming("source-upload");
+				const attachment = await api.uploadConnectorAttachment(
+					command.id,
+					file.blob,
+					state.upload.signal,
+					operation === "file_preview" ? file.sha256 : undefined,
+				);
+				if (finish) finish();
 				return {
 					ok: true,
 					result:

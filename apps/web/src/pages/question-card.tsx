@@ -194,9 +194,11 @@ export function QuestionCard({
 				card.state === "answered" && setting ? (
 					<CardReceipt
 						label={t(
-							SETTINGS_CATALOG[setting].mode === "panel"
-								? "questionCards.settingsOpened"
-								: "questionCards.settingsUpdated",
+							"connectorId" in SETTINGS_CATALOG[setting]
+								? "questionCards.permissionGranted"
+								: SETTINGS_CATALOG[setting].mode === "panel"
+									? "questionCards.settingsOpened"
+									: "questionCards.settingsUpdated",
 						)}
 					/>
 				) : card.state === "answered" ? (

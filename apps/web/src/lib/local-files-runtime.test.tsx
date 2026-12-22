@@ -286,3 +286,88 @@ test("a readiness check that throws an unknown code fails the request as operati
 	await waitFor(() => expect(setup.fail).toHaveBeenCalledWith("request", "operation_failed", undefined));
 	unmount();
 });
+
+function pick(dispatchSeq: number) {
+	setup.event({
+		type: "connector.grant.request",
+		eventId: `event_${dispatchSeq}`,
+		at: new Date().toISOString(),
+		requestId: "folder",
+		dispatchSeq,
+		grants: [{ ...grant({ connectionId: `con_${dispatchSeq}` }), scope: "folder" }],
+	});
+}
+
+test.each([
+	["folder_selection_cancelled", "folder_selection_cancelled"],
+	["folder_permission_denied", "folder_permission_denied"],
+	["permission_denied", "permission_denied"],
+	["read_failed", "read_failed"],
+	["unknown", "operation_failed"],
+])("folder picker reports %s once without opening again on reconnect or replay", async (error, expected) => {
+	let opens = 0;
+	setup.invoke.mockImplementation(async (command: string) => {
+		if (command === "local_files_authorize") {
+			opens++;
+			throw error;
+		}
+	});
+	const { unmount } = render(<LocalFilesRuntime />);
+	try {
+		await act(async () => pick(3));
+		expect(setup.fail).toHaveBeenCalledWith("folder", expected, 3);
+		await act(async () => {
+			setup.status("closed");
+			setup.status("open");
+			pick(3);
+		});
+		expect(opens).toBe(1);
+		expect(setup.fail).toHaveBeenCalledTimes(1);
+	} finally {
+		unmount();
+	}
+});
+
+test("a late folder cancellation retains its own round after a manual retry", async () => {
+	let dismiss: ((reason: string) => void) | undefined;
+	setup.invoke.mockImplementation(async (command: string) => {
+		if (command === "local_files_authorize" && !dismiss)
+			return new Promise((_, reject) => {
+				dismiss = reject;
+			});
+	});
+	const { unmount } = render(<LocalFilesRuntime />);
+	try {
+		await act(async () => pick(3));
+		await act(async () => pick(4));
+		expect(setup.invoke).toHaveBeenCalledWith("local_files_ready", {
+			context: setup.context,
+			connections: expect.arrayContaining([{ id: "con_4", revision: 2 }]),
+		});
+		await act(async () => dismiss?.("folder_selection_cancelled"));
+		expect(setup.fail).toHaveBeenCalledExactlyOnceWith("folder", "folder_selection_cancelled", 3);
+	} finally {
+		unmount();
+	}
+});
+
+test("a stale successful picker cannot add readiness after retry", async () => {
+	let finish: (() => void) | undefined;
+	setup.invoke.mockImplementation(async (command: string) => {
+		if (command === "local_files_authorize" && !finish)
+			return new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+	});
+	const { unmount } = render(<LocalFilesRuntime />);
+	try {
+		await act(async () => pick(3));
+		await act(async () => pick(4));
+		setup.invoke.mockClear();
+		await act(async () => finish?.());
+		expect(setup.invoke).not.toHaveBeenCalled();
+		expect(setup.fail).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+	}
+});

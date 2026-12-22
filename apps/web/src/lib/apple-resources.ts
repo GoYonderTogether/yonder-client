@@ -126,3 +126,28 @@ export async function executeAppleResourceFile(
 }
 
 export const cancelAppleResource = (commandId: string) => invokeAppleResource<void>("cancel", { commandId });
+
+export interface ApplePhotoCopySyncConfig {
+	apiBase: string;
+	token: string;
+	connectionId: string;
+	deviceId: string;
+}
+
+export interface ApplePhotoCopySyncStatus {
+	configured: boolean;
+	state: string;
+	scanned?: number;
+	uploaded?: number;
+	skipped?: number;
+	failed?: number;
+	queued?: number;
+	lastSyncAtMs?: number;
+	lastError?: string;
+}
+
+export const configureApplePhotoCopySync = (config: ApplePhotoCopySyncConfig, startNow = true) =>
+	invokeAppleResource<ApplePhotoCopySyncStatus>("configure_photo_copy_sync", { config, startNow });
+export const syncApplePhotoCopies = () => invokeAppleResource<ApplePhotoCopySyncStatus>("sync_photo_copies");
+export const applePhotoCopySyncStatus = () => invokeAppleResource<ApplePhotoCopySyncStatus>("photo_copy_sync_status");
+export const clearApplePhotoCopySync = () => invokeAppleResource<void>("clear_photo_copy_sync");

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 	localDevice: null as string | null,
 	devices: { items: [] as ConnectorRequestDevice[] },
 	devicesError: false,
+	confirmError: null as Error | null,
 	confirm: vi.fn(),
 	cancel: vi.fn(),
 	resume: vi.fn(),
@@ -33,7 +34,7 @@ vi.mock("@yonder/ui-data", async (original) => {
 			refetch: state.refreshDevices,
 		}),
 		useConnectorRequestActions: () => ({
-			confirm: { mutate: state.confirm, isPending: false, error: null },
+			confirm: { mutate: state.confirm, isPending: false, error: state.confirmError },
 			cancel: { mutate: state.cancel, isPending: false, error: null },
 			resume: { mutate: state.resume, isPending: false, error: null },
 		}),
@@ -56,9 +57,9 @@ function view(overrides: Partial<ConnectorRequestView> = {}): ConnectorRequestVi
 		...overrides,
 	};
 }
-function show() {
+function show(locale: "en" | "zh-CN" = "en") {
 	return render(
-		<I18nextProvider i18n={createI18n("en")}>
+		<I18nextProvider i18n={createI18n(locale)}>
 			<ConnectorRequestCard id="request" />
 		</I18nextProvider>,
 	);
@@ -82,6 +83,7 @@ beforeEach(() => {
 	state.request = view();
 	state.localDevice = null;
 	state.devicesError = false;
+	state.confirmError = null;
 	state.devices = { items: [mac] };
 	vi.resetAllMocks();
 });
@@ -194,6 +196,7 @@ test("a recoverable continuation failure continues the task without granting aga
 	state.request = view({ state: "granted", continuation: "failed" });
 	show();
 	expect(screen.getByText("Allowed")).toBeVisible();
+	expect(screen.getByRole("group", { name: "Task could not resume" })).toHaveClass("interaction-card-fault");
 	click("Continue task");
 	expect(state.resume).toHaveBeenCalledExactlyOnceWith("request");
 	expect(state.confirm).not.toHaveBeenCalled();
@@ -208,7 +211,7 @@ test.each(["expired", "failed"] as const)(
 			failure: status === "failed" ? "permission_denied" : null,
 		});
 		show();
-		if (status === "failed") expect(screen.getByRole("alert")).toHaveTextContent("permission_denied");
+		if (status === "failed") expect(screen.getByRole("alert")).toHaveTextContent("Access was denied");
 		click("Allow again");
 		expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 			{ id: "request", connectorIds: ["local-files"], deviceId: mac.id },
@@ -250,8 +253,8 @@ test("a permanent continuation failure explains why the granted task cannot rest
 	expect(screen.queryByRole("button")).toBeNull();
 });
 
-test("a folder request never offers approval away from the target Mac", () => {
-	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
+test("a released folder request identifies the target Mac but never offers approval elsewhere", () => {
+	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
 	state.localDevice = pc.id;
 	show();
 	expect(screen.getByText("Open this card in Yonder on MacBook Pro.")).toBeVisible();
@@ -264,6 +267,7 @@ test("target Mac submits a folder-only confirmation", () => {
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
 	state.localDevice = mac.id;
 	show();
+	expect(screen.queryByText("Folder selection not completed")).toBeNull();
 	click("Choose folder");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{ id: "request", deviceId: mac.id, connectorIds: ["local-files"], selectFolder: true },
@@ -284,4 +288,240 @@ test("a settled folder receipt retains the card shell without claiming whole-dev
 	expect(screen.queryByText(/all files this system account/)).not.toBeInTheDocument();
 	expect(screen.getByText("Allowed")).toBeVisible();
 	expect(choose("Allow")).not.toBeInTheDocument();
+});
+
+const folder = { selectFolder: true, deviceHintId: mac.id, deviceName: mac.name } as const;
+
+test.each([
+	["permission_denied", "未完成文件夹选择"],
+	["folder_selection_cancelled", "已取消选择文件夹"],
+])("legacy folder failure %s leaves selection open without claiming a denial", (failure, message) => {
+	state.request = view({ ...folder, state: "failed", deviceId: mac.id, failure });
+	state.localDevice = mac.id;
+	show("zh-CN");
+	expect(screen.getByText(message)).toBeVisible();
+	expect(screen.queryByText("授权失败")).toBeNull();
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(screen.queryByText(failure)).toBeNull();
+	expect(choose("选择文件夹")).toBeVisible();
+});
+
+test.each([
+	[
+		"folder_permission_denied",
+		"Could not access the selected folder. Check permissions in System Settings and try again.",
+	],
+	["legacy_picker_error", "Check the folder location or choose another folder."],
+])("folder failure %s shows an actionable error without raw codes", (failure, message) => {
+	state.request = view({ ...folder, state: "failed", deviceId: mac.id, failure });
+	state.localDevice = mac.id;
+	show();
+	expect(screen.queryByText("Authorization failed")).toBeNull();
+	expect(document.querySelector(".interaction-card-fault") !== null).toBe(failure !== "folder_permission_denied");
+	expect(screen.getByRole("alert")).toHaveTextContent(message);
+	expect(screen.queryByText(failure)).toBeNull();
+});
+
+test("a released folder request waits for manual selection even after reconnect", () => {
+	state.request = view({ ...folder, deviceName: null, dispatchSeq: 1 });
+	state.localDevice = mac.id;
+	state.devices = { items: [] };
+	const { rerender } = show();
+	expect(screen.getByText("Folder selection not completed")).toBeVisible();
+	expect(screen.getByRole("alert")).toHaveTextContent("The target device is offline.");
+	expect(choose("Choose folder")).toBeNull();
+	click("Try again");
+	expect(state.refreshDevices).toHaveBeenCalledOnce();
+
+	state.devices = { items: [mac] };
+	rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ConnectorRequestCard id="request" />
+		</I18nextProvider>,
+	);
+	expect(state.confirm).not.toHaveBeenCalled();
+	expect(state.cancel).not.toHaveBeenCalled();
+	state.confirm.mockImplementationOnce((_body, options) => {
+		options.onError(new ApiError({ code: "device_offline", status: 409, message: "device_offline" }));
+	});
+	click("Choose folder");
+	expect(state.refreshDevices).toHaveBeenCalledTimes(2);
+	click("Choose folder");
+	expect(state.confirm).toHaveBeenCalledTimes(2);
+	expect(state.confirm).toHaveBeenLastCalledWith(
+		{ id: "request", deviceId: mac.id, connectorIds: ["local-files"], selectFolder: true },
+		expect.anything(),
+	);
+});
+
+test("a folder read fault keeps scope and offers manual reselection with one alert", () => {
+	state.request = view({ ...folder, state: "failed", failure: "read_failed" });
+	state.localDevice = mac.id;
+	show("zh-CN");
+	const card = screen.getByRole("group", { name: "无法读取文件夹" });
+	expect(card).toHaveClass("interaction-card-fault");
+	expect(card.querySelector(".interaction-card-glyph svg")).toBeVisible();
+	expect(screen.getByRole("alert")).toHaveTextContent("请检查文件夹位置，或选择其他文件夹。");
+	expect(screen.getByText("只开放所选文件夹的读取权限。")).toBeVisible();
+	expect(screen.queryByText("授权失败")).toBeNull();
+	expect(state.confirm).not.toHaveBeenCalled();
+	click("重新选择");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		{ id: "request", deviceId: mac.id, connectorIds: ["local-files"], selectFolder: true },
+		expect.anything(),
+	);
+});
+
+test.each([
+	"permission_denied",
+	"folder_selection_cancelled",
+	"folder_permission_denied",
+	"device_offline",
+	"disconnected",
+])("a non-fault %s never shows system fault styling", (failure) => {
+	state.request = view({ ...folder, state: "failed", failure });
+	state.localDevice = mac.id;
+	show();
+	expect(document.querySelector(".interaction-card-fault")).toBeNull();
+	expect(screen.queryByText(failure)).toBeNull();
+});
+
+test("request actions and request loading show a fault without leaking exceptions", () => {
+	state.confirmError = new Error("secret_error");
+	const { unmount } = show();
+	expect(screen.getByRole("group")).toHaveClass("interaction-card-fault");
+	expect(screen.queryByText(/secret_error/)).toBeNull();
+	expect(screen.getByRole("alert")).toBeVisible();
+	unmount();
+	state.request = null;
+	show();
+	expect(screen.getByRole("group")).toHaveClass("interaction-card-fault");
+	click("Try again");
+	expect(state.refetch).toHaveBeenCalledOnce();
+});
+
+const dual: Partial<ConnectorRequestView> = {
+	connectorIds: ["local-files", "computer-control"],
+	requestedCapabilities: ["readFiles", "fileTools"],
+	dispatchSeq: 0,
+	deviceHintId: mac.id,
+};
+
+test("new file cards start checked, disable empty consent and submit only the chosen subset once", () => {
+	state.request = view(dual);
+	state.devices.items.push(pc);
+	show("zh-CN");
+	const read = screen.getByRole("checkbox", { name: "读取文件" });
+	const write = screen.getByRole("checkbox", { name: "修改文件" });
+	expect(read).toBeChecked();
+	expect(write).toBeChecked();
+	expect(choose("切换设备")).toBeNull();
+	expect(choose("允许 2 项")).toBeEnabled();
+	fireEvent.click(write);
+	fireEvent.click(read);
+	expect(choose("允许 0 项")).toBeDisabled();
+	expect(state.confirm).not.toHaveBeenCalled();
+	fireEvent.click(read);
+	click("允许 1 项");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		{
+			id: "request",
+			deviceId: mac.id,
+			requestedCapabilities: dual.requestedCapabilities,
+			selectedCapabilities: ["readFiles"],
+			dispatchSeq: 0,
+		},
+		expect.anything(),
+	);
+});
+
+test("only the target session can confirm sensitive permissions, files remain selectable remotely", () => {
+	state.request = view({
+		...dual,
+		requestedCapabilities: ["readFiles", "fileTools", "browser", "terminal", "desktop"],
+	});
+	state.localDevice = pc.id;
+	show();
+	expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+	for (const box of screen.getAllByRole("checkbox")) expect(box).toBeChecked();
+	for (const name of ["Browser control", "Desktop control", "Terminal"]) {
+		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeDisabled();
+		fireEvent.click(screen.getByRole("checkbox", { name }));
+	}
+	click("Allow (2)");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ selectedCapabilities: ["readFiles", "fileTools"] }),
+		expect.anything(),
+	);
+});
+
+test("a target session can choose just browser control without file changes", () => {
+	state.localDevice = mac.id;
+	state.request = view({
+		...dual,
+		connectorIds: ["computer-control"],
+		requestedCapabilities: ["fileTools", "browser"],
+	});
+	show();
+	fireEvent.click(screen.getByRole("checkbox", { name: "Modify files" }));
+	click("Allow (1)");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ selectedCapabilities: ["browser"] }),
+		expect.anything(),
+	);
+});
+
+test.each(["dispatched", "granted"] as const)("%s receipt shows only the selected permissions", (status) => {
+	state.request = view({
+		...dual,
+		state: status,
+		dispatchSeq: 1,
+		deviceId: mac.id,
+		deviceName: mac.name,
+		selectedCapabilities: ["readFiles"],
+		connectionIds: ["read"],
+	});
+	show();
+	expect(screen.getByText("Read files")).toBeVisible();
+	expect(screen.queryByText(/Modify files|read and modify/i)).toBeNull();
+	expect(screen.queryByRole("checkbox")).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Allow/ })).toBeNull();
+});
+
+test("failed partial approval can retry without reintroducing omitted capabilities", () => {
+	state.request = view({
+		...dual,
+		state: "failed",
+		dispatchSeq: 1,
+		deviceId: mac.id,
+		deviceName: mac.name,
+		selectedCapabilities: ["readFiles"],
+		failure: "operation_failed",
+	});
+	show();
+	expect(screen.getByRole("checkbox", { name: "Read files" })).toBeChecked();
+	expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+	click("Allow (1)");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		{
+			id: "request",
+			deviceId: mac.id,
+			requestedCapabilities: dual.requestedCapabilities,
+			selectedCapabilities: ["readFiles"],
+			dispatchSeq: 1,
+		},
+		expect.anything(),
+	);
+});
+
+test.each([
+	{ dispatchSeq: undefined },
+	{ selectedCapabilities: ["terminal"] },
+	{ requestedCapabilities: ["readFiles", "invalid"] },
+	{ selectedCapabilities: [] },
+])("a malformed capability card cannot fall back to legacy consent (%j)", (invalid) => {
+	state.request = { ...view(dual), ...invalid };
+	show();
+	expect(screen.queryByRole("button", { name: /^Allow/ })).toBeNull();
+	expect(screen.getByRole("alert")).toBeVisible();
 });

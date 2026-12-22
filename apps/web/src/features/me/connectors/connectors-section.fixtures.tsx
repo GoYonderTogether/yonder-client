@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import type { ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -112,10 +112,6 @@ function show(
 	const view = render(page(localFiles));
 	return (files: LocalFilesAdapter | undefined) => view.rerender(page(files));
 }
-function openCard(name: string) {
-	fireEvent.click(screen.getAllByRole("button", { name })[0] as HTMLElement);
-	return screen.getByRole("dialog", { name: "Computer access" });
-}
 beforeEach(() => {
 	state.devices = [{ ...firstDevice }];
 	state.instances = [];
@@ -126,4 +122,4 @@ beforeEach(() => {
 	state.refetch.mockReset();
 });
 
-export { adapter, base, both, firstDevice, openCard, show, state };
+export { adapter, base, both, firstDevice, show, state };

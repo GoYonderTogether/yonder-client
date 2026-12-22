@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { adapter, base, both, firstDevice, show, state } from "./connectors-section.fixtures.tsx";
 
 function bulk() {
+	fireEvent.click(screen.getByRole("button", { name: "Connect in bulk" }));
 	fireEvent.click(screen.getByRole("button", { name: "Select all" }));
 	return within(screen.getByRole("dialog", { name: "Authorize in bulk" }));
 }
@@ -77,7 +78,7 @@ test("a denied permission goes to system settings instead of a new prompt", asyn
 	const openPermissionSettings = vi.fn().mockResolvedValue(undefined);
 	state.instances = [{ ...base, connectorId: "apple-photos", status: "offline" }];
 	show({ ...native, permissionStatus: () => "denied", openPermissionSettings });
-	expect(screen.queryByRole("button", { name: "Select all" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Connect in bulk" })).toBeNull();
 	fireEvent.click(within(screen.getByRole("region", { name: "iPhone" })).getByRole("button"));
 	fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
 	expect(openPermissionSettings).toHaveBeenCalledWith("apple-photos");
@@ -111,4 +112,21 @@ test("closing all selected permissions before confirmation leaves OS and account
 	expect(native.authorize).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.update).not.toHaveBeenCalled();
+});
+
+test("when one grant fails, retry submits only the failure before the cache refreshes", async () => {
+	const native = adapter();
+	state.create.mockRejectedValueOnce(new Error("offline"));
+	show(native);
+	const dialog = bulk();
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (5)" }));
+	expect(await dialog.findByRole("alert")).toHaveTextContent("Read files");
+	expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (1)" }));
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual([
+		"local-files",
+		"computer-control",
+		"local-files",
+	]);
 });

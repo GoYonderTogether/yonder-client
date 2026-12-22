@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useApi, useMemoryActions, usePerson } from "@yonder/ui-data";
+import { keys, meetingAccessLost, useApi, useMemoryActions, usePerson } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenAttachmentDetail } from "../preview/attachment-detail.tsx";
 import { AttachmentPreview } from "../preview/attachment-preview.tsx";
@@ -12,9 +12,26 @@ import { MemoryError, MemoryLoading } from "./memory/memory-status.tsx";
 import "./memory/memory-drawer.css";
 import "./memory/memory-entry.css";
 
-export default function MeetingEntry({ date, id }: { date: string; id: string }) {
-	const api = useApi();
+type EntryProps = { id: string; source?: { meetingId: string; personId: string } };
+
+function Unavailable() {
+	const { t } = useTranslation();
+	return (
+		<p role="status" className="p-[var(--spacing-4)]">
+			{t("chat.quoteUnavailable")}
+		</p>
+	);
+}
+
+export default function MeetingEntry(props: EntryProps) {
 	const owner = usePerson()?.id;
+	if (!owner) return <Unavailable />;
+	return <OwnerEntry key={owner} owner={owner} {...props} />;
+}
+
+function OwnerEntry({ owner, id, source }: EntryProps & { owner: string }) {
+	const api = useApi();
+	const page = useId();
 	const { t } = useTranslation();
 	const side = useSidePanel();
 	const { remove } = useMemoryActions();
@@ -22,27 +39,21 @@ export default function MeetingEntry({ date, id }: { date: string; id: string })
 	const [preview, setPreview] = useState<PreviewFile>();
 	const { target } = useSourceNavigation();
 	const query = useQuery({
-		queryKey: ["meeting-entry", owner, date, id],
-		enabled: Boolean(owner),
+		queryKey: keys.memory.entry(owner, id, source),
+		queryFn: ({ signal }) => api.memoryEntry(id, source, signal),
+		staleTime: 0,
 		gcTime: 0,
-		queryFn: async () => {
-			// memoryDays uses an exclusive date cursor. Request the page ending on this date.
-			const cursor = new Date(date);
-			cursor.setUTCDate(cursor.getUTCDate() + 1);
-			const page = await api.memoryDays(cursor.toISOString().slice(0, 10), undefined, { spans: true });
-			const day = page.items.find((day) => day.date === date);
-			return (
-				day?.blocks
-					.flatMap((block) => (block.type === "entry" ? [block.entry] : [block.stay.entry, ...block.stay.entries]))
-					.find((item) => item?.id === id) ?? null
-			);
-		},
+		refetchOnWindowFocus: true,
 	});
+	if (meetingAccessLost(query.error) || meetingAccessLost(remove.error)) return <Unavailable />;
 	if (query.error) return <MemoryError error={query.error} retry={() => void query.refetch()} />;
-	if (query.isFetching && !query.isFetchedAfterMount) return <MemoryLoading />;
-	if (!owner || !query.data || !query.isFetchedAfterMount) return <p role="status">{t("chat.quoteUnavailable")}</p>;
+	if (!query.isFetchedAfterMount) return <MemoryLoading />;
+	if (query.data?.id !== id) return <Unavailable />;
 	return (
 		<>
+			<h1 className="px-[var(--spacing-4)] pt-[var(--spacing-4)] text-h1 font-semibold wrap-anywhere">
+				{query.data.title}
+			</h1>
 			<EntryDrawer
 				entry={query.data}
 				actions={{
@@ -52,9 +63,9 @@ export default function MeetingEntry({ date, id }: { date: string; id: string })
 					onToggle: () => side.back(),
 					onLink: (link) =>
 						side.push({
-							key: `timeline:${link.entryId}`,
-							title: link.label,
-							content: <MeetingEntry date={link.date} id={link.entryId} />,
+							key: `meeting:entry:${link.entryId}:${page}`,
+							title: t("meetingRecorder.relatedEntries"),
+							content: <MeetingEntry id={link.entryId} />,
 						}),
 					onPreview: (file) => {
 						if (!open(file)) setPreview(file);

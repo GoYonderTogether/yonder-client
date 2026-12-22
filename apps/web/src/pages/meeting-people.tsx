@@ -3,7 +3,7 @@ import { ListGroup, ListRow } from "@yonder/ui-components";
 import { useMeeting } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import { UserRound } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { MemoryLoading } from "./memory/memory-status.tsx";
 import { EarlierEvidence } from "./reference-history.tsx";
@@ -31,7 +31,7 @@ export function MeetingPeople({ id, people }: { id: string; people: People }) {
 					onClick={() =>
 						side.push({
 							key: `meeting:${id}:person:${person.id}`,
-							title: person.name,
+							title: t("meetingRecorder.relatedPeople"),
 							content: <RelatedEntries id={id} personId={person.id} />,
 						})
 					}
@@ -48,6 +48,7 @@ export function MeetingPeople({ id, people }: { id: string; people: People }) {
 function RelatedEntries({ id, personId }: { id: string; personId: string }) {
 	const { t } = useTranslation();
 	const side = useSidePanel();
+	const visit = useId();
 	const query = useMeeting(id);
 	const person = query.data?.relatedPeople?.find((item) => item.id === personId);
 	if (query.isError || !query.isFetchedAfterMount || !person?.entries.length)
@@ -67,10 +68,10 @@ function RelatedEntries({ id, personId }: { id: string; personId: string }) {
 				onClick={() =>
 					side.push({
 						key: `meeting:${id}:person:${personId}:entry:${item.id}`,
-						title: item.title,
+						title: t("meetingRecorder.relatedEntries"),
 						content: (
 							<Suspense fallback={<MemoryLoading />}>
-								<MeetingEntry date={item.date} id={item.id} />
+								<MeetingEntry id={item.id} source={{ meetingId: id, personId }} />
 							</Suspense>
 						),
 					})
@@ -79,11 +80,12 @@ function RelatedEntries({ id, personId }: { id: string; personId: string }) {
 		));
 	return (
 		<div className="p-[var(--spacing-4)]">
+			<h1 className="pb-[var(--spacing-4)] text-h1 font-semibold wrap-anywhere">{person.name}</h1>
 			<ListGroup title={t("meetingRecorder.relatedEntries")} appearance="plain">
 				{rows(person.entries.slice(0, 8))}
 				{person.entries.length > 8 ? (
 					<EarlierEvidence<People[number]["entries"][number]>
-						scope={["person", id, personId]}
+						scope={["person", id, personId, visit]}
 						initial="8"
 						fetch={async (api, offset) => {
 							const { items } = await api.meetingPersonEntries(id, personId, Number(offset));

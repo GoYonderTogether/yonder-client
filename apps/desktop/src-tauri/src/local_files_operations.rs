@@ -54,7 +54,7 @@ pub(crate) fn home() -> Result<PathBuf, &'static str> {
         .ok_or("not_found")
 }
 fn yonder_relative(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix("~/Yonder/")?;
+    let rest = path.strip_prefix("~/")?.strip_prefix(crate::env_paths::FILE_ROOT)?.strip_prefix('/')?;
     let (id, name) = rest.split_once('/')?;
     if id.len() != 32 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
@@ -83,7 +83,7 @@ fn resolve_yonder(relative: &str) -> Result<PathBuf, &'static str> {
     if home.as_os_str().is_empty() || !home.is_absolute() {
         return Err("not_found");
     }
-    let yonder = home.join("Yonder");
+    let yonder = home.join(crate::env_paths::FILE_ROOT);
     if text::link_at(&yonder) {
         return Err("unsupported_file");
     }
@@ -93,7 +93,7 @@ fn resolve_yonder(relative: &str) -> Result<PathBuf, &'static str> {
     let expected = home
         .canonicalize()
         .map_err(local_files_access::existing_path_error)?
-        .join("Yonder");
+        .join(crate::env_paths::FILE_ROOT);
     let matches = if cfg!(windows) {
         match (root.to_str(), expected.to_str()) {
             (Some(actual), Some(expected)) => actual.eq_ignore_ascii_case(expected),

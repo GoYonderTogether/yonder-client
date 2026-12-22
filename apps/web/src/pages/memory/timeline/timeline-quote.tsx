@@ -42,7 +42,7 @@ export function QuoteBlock({
 }) {
 	const { t, i18n } = useTranslation();
 	const [opened, setOpened] = useState(false);
-	const line = <EntityText entities={entities} text={quoteText(quote.text)} />;
+	const line = <EntityText entities={entities} text={quoteText(quote.text)} preferText />;
 	const self = metadata?.fromOwner === true;
 	const sender = self ? t("members.group.you") : typeof metadata?.sender === "string" ? metadata.sender : "";
 	const brand = brandOfQuoteSource(quote.source);
@@ -70,6 +70,7 @@ export function QuoteBlock({
 				<EntityText
 					entities={entities}
 					text={quoteText(quote.text)}
+					preferText
 					sourceUrl={metadata?.sourceUrl && /^https?:\/\//iu.test(metadata.sourceUrl) ? metadata.sourceUrl : undefined}
 				/>
 			</blockquote>

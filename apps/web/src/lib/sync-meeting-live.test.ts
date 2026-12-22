@@ -219,19 +219,19 @@ test("a missing local index does not skip audio or seal a partial meeting", asyn
 	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
 });
 
-test("a legacy native recording seals at two hours without retrying a rejected local tail", async () => {
+test("a legacy native recording seals at six hours without retrying a rejected local tail", async () => {
 	const endedAt = Date.now();
-	const segments = Array.from({ length: 1914 }, (_, index) => ({ index, durationMs: 4000, byteLength: 192044 }));
+	const segments = Array.from({ length: 5514 }, (_, index) => ({ index, durationMs: 4000, byteLength: 192044 }));
 	const f = setup({ state: "ended", endedAt, segments });
-	f.api.startLiveMeeting.mockResolvedValueOnce(f.status(1800));
+	f.api.startLiveMeeting.mockResolvedValueOnce(f.status(5400));
 	expect(await syncMeetingLive(f)).toBe(true);
 	expect(f.readAudio).not.toHaveBeenCalled();
 	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledWith(
 		"cloud-meeting",
-		{ endedAt, state: "ended", segmentCount: 1800, photoCount: 2 },
+		{ endedAt, state: "ended", segmentCount: 5400, photoCount: 2 },
 		f.signal,
 	);
-	expect(f.recording.segments).toHaveLength(1914);
+	expect(f.recording.segments).toHaveLength(5514);
 });
 
 test("turning off preview syncs the preference before the next audio upload and still seals full audio", async () => {

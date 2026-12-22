@@ -100,14 +100,15 @@ export function groupConnectors(
 	platform?: DeviceSummary["platform"],
 ): ConnectorGroup[] {
 	const computer: MemberDefinition[] = COMPUTER.flatMap((id) => definitions.filter((item) => item.id === id));
-	if (computer.length && platform) {
+	const controls = computer.some((member) => member.id === "computer-control");
+	if (controls && platform) {
 		const browser = browserMember(platform);
 		if (browser) computer.push(browser);
 	}
 	const terminal = platform ? terminalMember(platform) : null;
-	if (terminal && computer.length) computer.push(terminal);
+	if (terminal && controls) computer.push(terminal);
 	const desktop = platform ? desktopMember(platform) : null;
-	if (desktop && computer.length) computer.push(desktop);
+	if (desktop && controls) computer.push(desktop);
 	const groups = new Map<ConnectorGroup["id"], ConnectorGroup>();
 	for (const definition of definitions) {
 		const apple = applePairKey(definition.id);
@@ -164,12 +165,9 @@ export function memberKey(member: MemberDefinition) {
 }
 
 export function groupKey(group: ConnectorGroup): string {
-	if (group.id === "computer") return "computerAccess";
 	// A custom connector's copy is its own manifest's name, not this table; the card falls back to it.
 	return connectorKey(group.id) ?? "custom";
 }
-
-export type SwitchState = "on" | "off" | "mixed";
 
 export function computerCapability(member: MemberDefinition) {
 	switch (member.id) {
@@ -195,26 +193,23 @@ export function memberGrant(member: MemberDefinition, instances: readonly Connec
 	);
 }
 
-export function masterMember(member: MemberDefinition) {
-	const capability = computerCapability(member);
-	return !capability || capability === "fileTools";
+export function selectedPhotosOnly(item: ConnectorInstance) {
+	return (
+		(item.connectorId === "apple-photos" || item.connectorId === "android-photos") && item.accessMode === "limited"
+	);
 }
 
-/**
- * The master switch of one device: every member granted, none, or some of them.
- *
- * The terminal, desktop control and browser control are left out on purpose. Each is the kind of
- * capability whose card says what it allows — "run any command", "see the screen and operate the
- * mouse and keyboard", "open pages, click and type in your browser" — so it can only be granted by
- * its own switch: a master switch that swept it in would grant it without the row that explains it
- * being read.
- */
-export function masterState(
-	members: readonly MemberDefinition[],
+export function groupDescriptionKey(
+	group: ConnectorGroup,
+	deviceId: string | undefined,
 	instances: readonly ConnectorInstance[],
-): SwitchState {
-	const covered = members.filter(masterMember);
-	const granted = covered.filter((member) => memberGrant(member, instances));
-	if (!granted.length) return "off";
-	return granted.length === covered.length ? "on" : "mixed";
+) {
+	const pair = applePairKey(group.id);
+	if (pair && deviceId) {
+		const grants = instances.filter((item) => item.deviceId === deviceId && item.scope === "device");
+		const read = grants.some((item) => item.connectorId === pair);
+		const write = grants.some((item) => item.connectorId === `${pair}-write`);
+		if (read !== write) return read ? "connectors.pairedReadOnly" : "connectors.pairedWriteOnly";
+	}
+	return `connectors.${groupKey(group)}.description`;
 }

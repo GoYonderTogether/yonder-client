@@ -261,6 +261,12 @@ export class ApiClient {
 		return true;
 	}
 
+	/** Guard a multi-request operation across sign-out or account switches, allowing token renewal. */
+	captureSession(): () => void {
+		const generation = this.#generation;
+		return () => this.#assertSession(generation);
+	}
+
 	#assertSession(generation: number): void {
 		if (generation !== this.#generation) throw Object.assign(new Error("session changed"), { name: "AbortError" });
 	}

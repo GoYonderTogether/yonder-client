@@ -13,6 +13,7 @@ import {
 	saveConfig,
 } from "./config.mjs";
 import { runDaemon } from "./daemon.mjs";
+import { loginCapabilities } from "./permissions.mjs";
 
 function parseArgs(argv) {
 	const [cmd = "help", ...rest] = argv;
@@ -34,6 +35,13 @@ function parseArgs(argv) {
 }
 
 async function login(flags) {
+	const capabilities = loginCapabilities(flags);
+	if (!capabilities) {
+		console.log(
+			"未选择权限，未登录或更改配置。请明确选择 --file-tools（文件修改）或 --terminal（运行任意命令），可同时选择。",
+		);
+		return;
+	}
 	const serverUrl = typeof flags.server === "string" ? flags.server : DEFAULT_SERVER_URL;
 	const deviceName = typeof flags.name === "string" ? flags.name : os.hostname();
 	const platform = detectPlatform();
@@ -72,7 +80,7 @@ async function login(flags) {
 				deviceId: auth.device.id,
 				name: `${deviceName} (Headless)`,
 				scope: "device",
-				capabilities: { fileTools: true, terminal: true, desktop: false, browser: false },
+				capabilities,
 			},
 		});
 
@@ -84,6 +92,7 @@ async function login(flags) {
 			deviceName,
 			platform,
 			connectionId: created.id,
+			capabilities,
 			revision: created.revision || 1,
 			updatedAt: new Date().toISOString(),
 		});
@@ -145,7 +154,8 @@ function help() {
 	console.log(`yonder-headless — Yonder 跨平台无图形客户端（Linux / macOS / Windows）
 
 用法:
-  yonder-headless login [--server URL] [--name 设备名]   交互式登录并注册 computer-control 连接器
+  yonder-headless login [--server URL] [--name 设备名] [--file-tools] [--terminal]
+    必须明确选择文件修改（--file-tools）或以系统账号执行任意命令（--terminal），可同时选择。
   yonder-headless start                                  启动常驻无头守护进程
   yonder-headless status                                 查看配置与会话状态
   yonder-headless install-service                        输出系统常驻服务配置（systemd / launchd / schtasks）

@@ -543,3 +543,27 @@ test("quota stays per session and account, dedupes remounts and preserves stale 
 	show("en", "suppliers", vi.fn(), { ...adapter, scope: "quota-session-2" });
 	await waitFor(() => expect(quota).toHaveBeenCalledTimes(4));
 });
+
+test("retrying an unavailable local provider reads it again and restores the editor", async () => {
+	const read = vi.fn().mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue(null);
+	const subscribe = vi.fn(() => () => {});
+	show("en", "add-openai", vi.fn(), {
+		scope: "device",
+		read,
+		subscribe,
+		authorize: vi.fn(),
+		cancel: vi.fn(),
+		save: vi.fn(),
+		disconnect: vi.fn(),
+		test: vi.fn(),
+		models: vi.fn(),
+		remove: vi.fn(),
+		quota: vi.fn(),
+	});
+	const retry = await screen.findByRole("button", { name: /retry|try again/i });
+	expect(read).toHaveBeenCalledTimes(1);
+	await userEvent.click(retry);
+	expect(await screen.findByRole("textbox", { name: "Note" })).toBeVisible();
+	expect(read).toHaveBeenCalledTimes(2);
+	expect(subscribe).toHaveBeenCalledTimes(1);
+});

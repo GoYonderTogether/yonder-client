@@ -1,4 +1,4 @@
-import { LEGACY_API_ORIGIN, PRODUCTION_API_ORIGIN } from "./config.ts";
+import { internalBuild, LEGACY_API_ORIGIN, PRODUCTION_API_ORIGIN } from "./config.ts";
 import { isTauri } from "./keychain.ts";
 import { isDesktopExperience } from "./platform.ts";
 
@@ -13,6 +13,7 @@ const destinations = {
 } as const;
 
 export function trustedCommerceUrl(kind: keyof typeof destinations, value: string): string | undefined {
+	if (internalBuild()) return;
 	const authority = /^(?:https|weixin):\/\/([^/?#]+)/.exec(value)?.[1];
 	const fragmentStart = value.indexOf("#");
 	if (!authority || authority.includes("@") || /[\s\\]/.test(value)) return;

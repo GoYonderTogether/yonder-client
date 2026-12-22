@@ -18,7 +18,7 @@ pub fn restore_channel_update(
     expected_version: String,
     returning_to_stable: bool,
 ) -> Result<Option<UpdateMetadata>, String> {
-    if webview.label() != "main" {
+    if crate::env_paths::INTERNAL || webview.label() != "main" {
         return Err("Only the main window checks account update channels".into());
     }
     let updater = webview

@@ -40,6 +40,16 @@ export function memoryEndpoints(client: ApiClient) {
 			const search = query.join("&");
 			return client.request(`/v1/memory/days${search ? `?${search}` : ""}`);
 		},
+		memoryEntry(
+			id: string,
+			source?: { meetingId: string; personId: string },
+			signal?: AbortSignal,
+		): Promise<MemoryEntry> {
+			const query = source
+				? `?meetingId=${encodeURIComponent(source.meetingId)}&personId=${encodeURIComponent(source.personId)}`
+				: "";
+			return client.request(`/v1/memory/entries/${encodeURIComponent(id)}${query}`, signal ? { signal } : undefined);
+		},
 		updateMemory(id: string, patch: UpdateMemoryRequest): Promise<MemoryEntry> {
 			return client.request(`/v1/memory/entries/${encodeURIComponent(id)}`, { method: "PATCH", body: patch });
 		},

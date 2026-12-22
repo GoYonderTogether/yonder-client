@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { UserEditedBadge } from "./memory-edited.tsx";
 import { MemoryEditor } from "./memory-editor.tsx";
+import { EntityText } from "./memory-entity-link.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { useMinute } from "./memory-format.ts";
 import { entityFileHeader, MemoryMarkdown } from "./memory-markdown.tsx";
@@ -152,7 +153,9 @@ function FileBody({
 				<div className="flex justify-end">{menu}</div>
 			) : null}
 			<article className="memory-document flex flex-col gap-[var(--spacing-5)]">
-				<h2 className="text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">{title}</h2>
+				<h2 className="text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">
+					<EntityText text={title} />
+				</h2>
 
 				{editing && !archived ? (
 					<MemoryEditor file={file} onDone={() => setEditing(false)} onDirtyChange={onDirtyChange} />

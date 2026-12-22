@@ -9,11 +9,20 @@ export function entityIdOf(target: string): string | null {
 	return match?.[1] ?? null;
 }
 
-export function EntityLink({ id, text }: { id: string; text: string }) {
+export function EntityLink({
+	id,
+	text,
+	preferText = false,
+}: {
+	id: string;
+	text: string;
+	/** Preserve the authored wording for verbatim quotes; otherwise resolve to the entity's current canonical name. */
+	preferText?: boolean | undefined;
+}) {
 	const { t } = useTranslation();
 	const profile = useEntityProfile(id).data;
 	const openFile = useOpenMemoryFile();
-	const name = text.trim() || profile?.name || "";
+	const name = preferText ? text.trim() || profile?.name?.trim() || "" : profile?.name?.trim() || text.trim() || "";
 	if (!profile?.path) return <span>{name}</span>;
 	const path = profile.path;
 	return (
@@ -36,10 +45,13 @@ export function EntityText({
 	text,
 	entities,
 	sourceUrl,
+	preferText = false,
 }: {
 	text: string;
 	entities?: MemoryEntry["entities"];
 	sourceUrl?: string | undefined;
+	/** Preserve the authored wording for verbatim quotes; otherwise render the entity's current canonical name. */
+	preferText?: boolean | undefined;
 }) {
 	// The quote source and each person are sibling links with distinct click targets.
 	const plain = (start: number, end?: number) => {
@@ -76,7 +88,10 @@ export function EntityText({
 				(/\w$/u.test(name) && /^\w/u.test(text.slice(end))))
 		)
 			continue;
-		parts.push(plain(last, match.index), <EntityLink key={match.index} id={id} text={label ?? name ?? ""} />);
+		parts.push(
+			plain(last, match.index),
+			<EntityLink key={match.index} id={id} text={label ?? name ?? ""} preferText={preferText || Boolean(name)} />,
+		);
 		last = end;
 	}
 	return (

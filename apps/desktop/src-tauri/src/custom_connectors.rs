@@ -93,6 +93,9 @@ pub struct Package {
 /// Windows, and `$XDG_DATA_HOME`/`~/.local/share` elsewhere. The Bot writes packages here with its
 /// terminal authorization, so the path is the contract in 03 §3 and must not move silently.
 pub fn base_dir() -> Result<PathBuf, String> {
+    if crate::env_paths::INTERNAL {
+        return crate::env_paths::app_local_data_root().ok_or_else(|| "read_failed".to_string());
+    }
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     #[cfg(target_os = "macos")]
     let base = home

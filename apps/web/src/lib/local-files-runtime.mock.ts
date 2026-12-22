@@ -68,6 +68,7 @@ export const setup = {
 	realtime,
 	/** The provider memoizes the endpoint group; this stands in for that stable object. */
 	data: {
+		client: { accessToken: "fixture" },
 		api: {
 			submitConnectorResult: submit,
 			failConnectorRequest: fail,
@@ -80,6 +81,7 @@ export const setup = {
 	submit,
 	fail,
 	invoke: vi.fn(),
+	configureApple: vi.fn(async () => undefined),
 	readyApple: vi.fn(),
 	executeApple: vi.fn(),
 	executeAppleFile: vi.fn(),
@@ -128,6 +130,7 @@ vi.mock("./local-files.ts", () => ({
 	useLocalFilesContext: () => setup.account.current,
 }));
 vi.mock("./apple-resources.ts", () => ({
+	configureApplePhotoCopySync: setup.configureApple,
 	readyAppleResourceGrants: setup.readyApple,
 	executeAppleResource: setup.executeApple,
 	executeAppleResourceFile: setup.executeAppleFile,

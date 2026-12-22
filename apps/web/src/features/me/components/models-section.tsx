@@ -10,7 +10,7 @@ import {
 } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
-import { type ComponentProps, useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AdvancedModelsRow } from "../../shared/index.ts";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
@@ -132,8 +132,7 @@ function ProviderSettings({
 	const [search, setSearch] = useState("");
 	const [local, setLocal] = useState<ChatGptProvider | null>();
 	const [localError, setLocalError] = useState(false);
-	const [retry, setRetry] = useState(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Clicking Retry must start a new native read.
+	const readLocal = useRef<(() => void) | null>(null);
 	useEffect(() => {
 		if (!chatGptProvider) return;
 		let active = true;
@@ -151,16 +150,18 @@ function ProviderSettings({
 				},
 			);
 		};
+		readLocal.current = read;
 		const unsubscribe = chatGptProvider.subscribe(read);
 		read();
 		return () => {
 			active = false;
+			readLocal.current = null;
 			unsubscribe();
 		};
-	}, [chatGptProvider, retry]);
+	}, [chatGptProvider]);
 	const retryLocal = () => {
 		setLocalError(false);
-		setRetry((attempt) => attempt + 1);
+		readLocal.current?.();
 	};
 	const userProviders = providers.data?.items.filter((provider) => provider.scope === "user") ?? [];
 	if (page === "add-openai" || page === "edit-openai") {

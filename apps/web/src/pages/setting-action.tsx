@@ -1,8 +1,11 @@
 import { InteractionCardActions } from "@yonder/chat-presentation";
-import { isSettingId, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
+import { type ConnectorId, isSettingId, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
 import { Button, InlineError, ListGroup, ListOption, LoadingRow } from "@yonder/ui-components";
 import {
+	useConnectorActions,
+	useConnectors,
 	useData,
+	useDevices,
 	useLocalePreference,
 	useNotificationPreferences,
 	useTheme,
@@ -15,6 +18,14 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
 import { SoundSwitch } from "../app/notification-settings.tsx";
+import { deviceGrantActions } from "../features/me/connectors/connector-device-grants.ts";
+import { DESKTOP_MEMBER, memberGrant, TERMINAL_MEMBER } from "../features/me/connectors/connector-groups.ts";
+import {
+	BROWSER_MEMBER,
+	canConfigureConnector,
+	type MemberDefinition,
+} from "../features/me/connectors/local-files-adapter.ts";
+import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 
 type Actions = { disabled: boolean; skip: ReactNode; onApplied: () => void };
@@ -30,6 +41,109 @@ export function settingPath(setting: SettingId, botId?: string) {
 	return `/me/${target.path.replace(":bot", () => encodeURIComponent(botId ?? ""))}`;
 }
 
+function connectorMemberForSetting(setting: SettingId, connectorId: ConnectorId): MemberDefinition {
+	const id =
+		setting === "connector-browser"
+			? BROWSER_MEMBER
+			: setting === "connector-terminal"
+				? TERMINAL_MEMBER
+				: setting === "connector-desktop"
+					? DESKTOP_MEMBER
+					: connectorId;
+	return {
+		id,
+		kind: "device",
+		name: setting,
+		description: setting,
+		platforms:
+			id === BROWSER_MEMBER || id === TERMINAL_MEMBER || id === DESKTOP_MEMBER
+				? ["macos", "windows"]
+				: ["macos", "windows", "linux", "ios", "android"],
+	};
+}
+
+function ConnectorSettingAction({
+	setting,
+	connectorId,
+	deviceId,
+	openPanel,
+	...actions
+}: Actions & {
+	setting: SettingId;
+	connectorId: Exclude<ConnectorId, `custom:${string}`>;
+	deviceId?: string | undefined;
+	openPanel: () => void;
+}) {
+	const { t } = useTranslation();
+	const devices = useDevices();
+	const connections = useConnectors({ apple: true, android: true });
+	const connectorActions = useConnectorActions();
+	const localFiles = useLocalFilesAdapter();
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
+
+	const device = devices.data?.items.find((item) => (deviceId === undefined ? item.current : item.id === deviceId));
+	const instances = (connections.data?.items ?? []).filter((item) => item.deviceId === device?.id);
+	const member = connectorMemberForSetting(setting, connectorId);
+
+	const canAuthorize =
+		device &&
+		localFiles &&
+		device.status === "online" &&
+		!devices.isError &&
+		connections.data &&
+		!connections.isError &&
+		canConfigureConnector(device, member, localFiles) &&
+		!memberGrant(member, instances);
+
+	async function authorizeInline() {
+		if (actions.disabled || busy) return;
+		if (!canAuthorize || !device || !localFiles) {
+			openPanel();
+			return;
+		}
+		setBusy(true);
+		setFailed(false);
+		try {
+			const { enable } = deviceGrantActions(device, instances, localFiles, connectorActions);
+			await enable(member);
+			actions.onApplied();
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<div className="flex flex-col gap-[var(--spacing-2)]">
+			{failed ? <InlineError>{t("connectors.connectFailed")}</InlineError> : null}
+			<InteractionCardActions as="div">
+				<button
+					type="button"
+					className="me-auto inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] disabled:opacity-50"
+					disabled={actions.disabled || busy}
+					onClick={openPanel}
+				>
+					<SlidersHorizontal size={13} aria-hidden="true" />
+					{t("questionCards.openSettings")}
+				</button>
+				{actions.skip}
+				{canAuthorize ? (
+					<Button
+						variant="primary"
+						loading={busy}
+						disabled={actions.disabled || busy}
+						onClick={() => void authorizeInline()}
+					>
+						{t("questionCards.allowPermission")}
+					</Button>
+				) : null}
+			</InteractionCardActions>
+		</div>
+	);
+}
+
 export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -41,16 +155,28 @@ export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 			tabLocation: location.pathname,
 			...("connectorId" in target ? { connectorId: target.connectorId, connectorDeviceId: deviceId } : {}),
 		};
+		const openPanel = () => {
+			navigate(path, { state });
+			actions.onApplied();
+		};
+		if ("connectorId" in target) {
+			return (
+				<ConnectorSettingAction
+					setting={setting}
+					connectorId={target.connectorId}
+					deviceId={deviceId}
+					openPanel={openPanel}
+					{...actions}
+				/>
+			);
+		}
 		return (
 			<div className="flex flex-wrap items-center gap-[var(--spacing-2)]" data-setting-inline-link>
 				<button
 					type="button"
 					className="inline-flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-caption font-medium text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
 					disabled={actions.disabled}
-					onClick={() => {
-						navigate(path, { state });
-						actions.onApplied();
-					}}
+					onClick={openPanel}
 				>
 					<SlidersHorizontal size={14} aria-hidden="true" />
 					{t("questionCards.openSettings")}

@@ -14,7 +14,17 @@ import { fileURLToPath } from "node:url";
 
 const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const SCAN_EXTENSIONS = new Set([...CODE_EXTENSIONS, ".json", ".css", ".html", ".rs"]);
-const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "gen", "target", ".git", "build", "icons", "vendor"]);
+const SKIP_DIRECTORIES = new Set([
+	"node_modules",
+	"dist",
+	"gen",
+	"target",
+	".git",
+	".data",
+	"build",
+	"icons",
+	"vendor",
+]);
 const SCANNED_ROOTS = ["apps", "packages", "scripts", "tools"];
 
 const SPECIFIER_PATTERN = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(["'])([^"'\n]+)\1/g;
@@ -53,7 +63,6 @@ const PAUSED_FILES = new Set([
 	"apps/web/src/pages/qr-scanner.tsx",
 	"apps/web/src/lib/qr-target.ts",
 	"apps/web/src/lib/qr-decoder.ts",
-	"apps/web/src/lib/bot-defaults.ts",
 ]);
 
 /** Dependencies referenced indirectly (Vite polyfills, dynamic resolution, CSS tokens, etc.). */

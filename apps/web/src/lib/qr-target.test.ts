@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { BOT_AVATAR_COLORS, BOT_NAMES, randomBotName } from "./bot-defaults.ts";
+import { BOT_AVATAR_COLORS, BOT_NAMES, randomBotName } from "../features/members/index.ts";
 import { loadQrDecoder } from "./qr-decoder.ts";
 import { qrTarget } from "./qr-target.ts";
 

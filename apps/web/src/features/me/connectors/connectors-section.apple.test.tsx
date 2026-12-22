@@ -64,9 +64,12 @@ test.each([
 	const dialog = openApple("Apple Reminders", status);
 	const access = dialog.getByRole("switch", { name: /Mac/ });
 	expect(access).toBeChecked();
+	if (ids.length === 1) expect(dialog.getByText(/Partially connected/)).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 	fireEvent.click(access);
 	await waitFor(() => expect(state.remove.mock.calls).toEqual(ids.map((id) => [`con_${id}`])));
+	expect(native.prepare).not.toHaveBeenCalled();
+	expect(state.create).not.toHaveBeenCalled();
 	expect(vi.mocked(native.revoke).mock.calls).toEqual(ids.map((id) => [`con_${id}`, id]));
 });
 
@@ -134,4 +137,42 @@ test("iOS Reminders permission denial shows EventKit restart guidance and keeps 
 	rerender({ ...native, permissionStatus: () => "granted" });
 	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
 	expect(dialog.queryByRole("alert")).toBeNull();
+});
+
+test.each([
+	["apple-photos", "ios", "Apple Photos"],
+	["android-photos", "android", "Android Photos"],
+] as const)("limited %s reports only the selected photos in both views", (id, platform, name) => {
+	state.devices = [{ ...firstDevice, platform, name: "Phone" }];
+	state.catalog = [{ id, name, description: name, kind: "device", platforms: [platform] }];
+	state.instances = [{ ...base, connectorId: id, accessMode: "limited" }];
+	show({ ...adapter(), supports: () => true });
+	expect(screen.getByText("Selected photos only")).toBeVisible();
+	const dialog = openApple(name, "Selected photos only");
+	expect(dialog.getByText(/Selected photos only/)).toBeVisible();
+	expect(dialog.getByRole("switch")).toBeChecked();
+	expect(state.create).not.toHaveBeenCalled();
+});
+
+test.each([
+	["apple-reminders", "This device allows reading only."],
+	["apple-reminders-write", "This device allows confirmed changes only, without read access."],
+] as const)("the card and panel describe only %s on the selected device", (id, description) => {
+	const native = setupApple();
+	state.devices.push({ ...firstDevice, id: "dev_other", platform: "macos", name: "Other", current: false });
+	state.instances = [
+		appleGrant(id),
+		...(["apple-reminders", "apple-reminders-write"] as const).map((connectorId) => ({
+			...appleGrant(connectorId),
+			deviceId: "dev_other",
+			currentDevice: false,
+			id: `other_${connectorId}`,
+		})),
+	];
+	show(native);
+	const card = screen.getByRole("button", { name: "Partially connected · Apple Reminders" });
+	expect(within(card).getByText(description)).toBeVisible();
+	const dialog = openApple("Apple Reminders", "Partially connected");
+	expect(dialog.getByText(description)).toBeVisible();
+	expect(dialog.queryByText(/add, edit, and complete/)).toBeNull();
 });

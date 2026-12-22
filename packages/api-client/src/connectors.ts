@@ -1,12 +1,12 @@
 import type {
 	Attachment,
+	ConfirmConnectorRequest,
 	ConnectorCatalogResponse,
 	ConnectorCommandResult,
 	ConnectorFileDownload,
 	ConnectorFilePreviewRequest,
 	ConnectorFilePreviewStatus,
 	ConnectorFileTextPage,
-	ConnectorId,
 	ConnectorInstance,
 	ConnectorListResponse,
 	ConnectorRequestDevicesResponse,
@@ -17,6 +17,7 @@ import type {
 	UpdateConnectorRequest,
 } from "@yonder/protocol";
 import { type ApiClient, ApiError, type ApiResponse } from "./client.ts";
+import { uploadFile } from "./direct-upload.ts";
 
 export type ConnectorFileContent =
 	| ConnectorFilePreviewStatus
@@ -30,14 +31,7 @@ export function connectorEndpoints(client: ApiClient) {
 		connectorRequest(id: string): Promise<ConnectorRequestView> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}`);
 		},
-		/**
-		 * Any signed-in session may allow it by sending the device and connector IDs that the user confirmed.
-		 * The server refuses a missing device or a changed connector set.
-		 */
-		confirmConnectorRequest(
-			id: string,
-			body: { deviceId?: string; connectorIds?: ConnectorId[]; selectFolder?: true } = {},
-		): Promise<ConnectorRequestView> {
+		confirmConnectorRequest(id: string, body: ConfirmConnectorRequest): Promise<ConnectorRequestView> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/confirm`, { body });
 		},
 		cancelConnectorRequest(id: string): Promise<ConnectorRequestView> {
@@ -102,12 +96,14 @@ export function connectorEndpoints(client: ApiClient) {
 				{ body: { sha256 }, ...(signal ? { signal } : {}) },
 			);
 		},
-		uploadConnectorAttachment(commandId: string, file: File, signal: AbortSignal): Promise<Attachment> {
-			const form = new FormData();
-			form.set("file", file);
-			return client.request(`/v1/connector-commands/${encodeURIComponent(commandId)}/attachment`, {
-				raw: { bytes: form },
-				signal,
+		uploadConnectorAttachment(
+			commandId: string,
+			file: File,
+			signal: AbortSignal,
+			previewSha256?: string,
+		): Promise<Attachment> {
+			return uploadFile(client, `/v1/connector-commands/${encodeURIComponent(commandId)}/attachment`, file, signal, {
+				previewSha256,
 			});
 		},
 		transcribeConnectorAudio(commandId: string, file: File, signal: AbortSignal): Promise<{ text: string }> {

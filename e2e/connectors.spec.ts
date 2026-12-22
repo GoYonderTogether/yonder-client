@@ -56,8 +56,8 @@ test("system tabs list only supported systems, then adding a device", async ({ p
 	await expect(nav.getByRole("button")).toHaveText(["macOS", "连接其他设备"]);
 	await expect(nav.getByRole("button", { name: "macOS" })).toHaveAttribute("aria-current", "true");
 	const section = page.getByRole("region", { name: mac.name });
-	await expect(section.getByRole("button", { name: "连接 · 电脑接管" })).toBeVisible();
-	await expect(section.getByRole("button", { name: /读取文件|修改文件/ })).toHaveCount(0);
+	await expect(section.getByRole("switch")).toHaveCount(5);
+	await expect(section.getByRole("switch", { name: /读取文件|修改文件/ })).toHaveCount(2);
 	await expect(page.getByRole("region", { name: /Chrome|iPhone/ })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("connectors-overview.png") });
 });
@@ -74,9 +74,7 @@ test("a system tab jumps to the first device of that system on a narrow screen",
 	await page.screenshot({ path: info.outputPath("connectors-narrow-tabs.png") });
 });
 
-test("computer access: master switch per device, expandable capability switches, offline greyed", async ({
-	page,
-}, info) => {
+test("five independent capabilities per device, including offline revocation", async ({ page }, info) => {
 	let removed: string[] = [];
 	await openConnectors(
 		page,
@@ -92,21 +90,21 @@ test("computer access: master switch per device, expandable capability switches,
 		removed = [...removed, route.request().url().split("/").at(-1) ?? ""];
 		return route.fulfill({ json: { ok: true } });
 	});
-	await expect(page.getByRole("region", { name: home.name }).getByText(/离线/)).toBeVisible();
-	await expect(page.getByRole("button", { name: "已接入 · 设备离线 · 电脑接管" })).toBeVisible();
-	await page.getByRole("region", { name: mac.name }).getByRole("button", { name: "已接入 · 电脑接管" }).click();
-	const dialog = page.getByRole("dialog", { name: "电脑接管" });
-	const master = dialog.getByRole("switch", { name: mac.name, exact: true });
-	await expect(master).toHaveAttribute("aria-checked", "mixed");
-	await expect(dialog.getByRole("switch", { name: "读取文件" })).toHaveCount(0);
-	await dialog.getByRole("button", { name: new RegExp(mac.name) }).click();
-	await expect(dialog.getByRole("switch", { name: /读取文件/ })).toBeChecked();
-	await expect(dialog.getByRole("switch", { name: /修改文件/ })).not.toBeChecked();
-	await expect(dialog.getByRole("switch", { name: /修改文件/ })).toBeDisabled();
-	await expect(dialog.getByRole("switch", { name: home.name, exact: true })).toBeChecked();
-	await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+	const offline = page.getByRole("region", { name: home.name });
+	await expect(offline.getByRole("heading", { name: home.name })).toBeVisible();
+	await expect(offline.getByText(/离线/).first()).toBeVisible();
+	await expect(offline.getByRole("switch", { name: /读取文件/ })).toBeChecked();
+	await expect(offline.getByRole("switch", { name: /修改文件/ })).toBeChecked();
+	await expect(offline.getByRole("switch", { name: /终端/ })).toBeDisabled();
+	const device = page.getByRole("region", { name: mac.name });
+	await expect(device.getByRole("switch")).toHaveCount(5);
+	const read = device.getByRole("switch", { name: /读取文件/ });
+	await expect(read).toBeChecked();
+	await expect(device.getByRole("switch", { name: /修改文件/ })).not.toBeChecked();
+	await expect(device.getByRole("switch", { name: /修改文件/ })).toBeDisabled();
+	await expect(device.getByRole("checkbox")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("computer-access-sheet.png") });
-	await master.click();
+	await read.click();
 	await expect.poll(() => removed).toEqual(["con_read"]);
 });
 

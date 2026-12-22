@@ -1,5 +1,9 @@
 export const questionCardsEn = {
 	openSettings: "Open settings",
+	allowPermission: "Allow access",
+	permissionGranted: "Authorized",
+	permissionAlreadyOn: "Enabled",
+	permissionUnavailable: "Open on this device to authorize.",
 	openOnDesktop: "Open on {{device}}",
 	handoffSent: "Opened on {{device}}.",
 	useDevice: "Continue on {{device}}",
@@ -34,6 +38,10 @@ export const questionCardsEn = {
 
 export const questionCardsZhCN = {
 	openSettings: "打开设置",
+	allowPermission: "允许授权",
+	permissionGranted: "已授权",
+	permissionAlreadyOn: "已开启",
+	permissionUnavailable: "请在该设备上打开此卡片完成授权。",
 	openOnDesktop: "在 {{device}} 上打开",
 	handoffSent: "已拉起 {{device}} 窗口。",
 	useDevice: "请在 {{device}} 上操作",

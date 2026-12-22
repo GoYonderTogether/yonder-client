@@ -138,6 +138,7 @@ function applyAppleFrameworks() {
 			"CoreML",
 			"Accelerate",
 			"Network",
+			"BackgroundTasks",
 		].map((name) => ["-framework", name]),
 		// AlarmKit is available from iOS 26. The app still launches on older versions.
 		["-weak_framework", "AlarmKit"],

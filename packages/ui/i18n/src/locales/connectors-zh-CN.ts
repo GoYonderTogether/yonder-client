@@ -1,4 +1,10 @@
 export const connectorMessagesZhCN = {
+	requestComputerTitle: "授权 Bot 访问 {{device}}？",
+	requestComputerAllow: "允许 {{total}} 项",
+	requestComputerControls: "授权后可直接执行所选操作，直至你撤回。",
+	requestComputerReceipt: "{{device}} 的权限",
+	requestComputerDuration: "所选权限持续有效，直至你撤回。",
+	requestComputerLocal: "终端、桌面和浏览器控制须在 {{device}} 上确认。",
 	qqMail: {
 		title: "QQ 邮箱",
 		summary: "验证此 Mac 能否只读访问 QQ 邮箱。",
@@ -26,6 +32,18 @@ export const connectorMessagesZhCN = {
 	requestFolderScope: "只开放所选文件夹的读取权限。",
 	requestFolderOnMac: "请在 {{device}} 的 Yonder 中打开这张卡。",
 	requestFolderChoose: "选择文件夹",
+	requestFolderIncomplete: "未完成文件夹选择",
+	requestFolderSelectionCancelled: "已取消选择文件夹",
+	requestFolderPermissionDenied: "无法访问所选文件夹，请在系统设置中检查权限后重试。",
+	requestLoadFault: "无法加载授权请求",
+	requestActionFault: "无法提交授权操作",
+	requestDevicesFault: "无法加载设备列表",
+	requestFolderFault: "无法读取文件夹",
+	requestFolderFaultHint: "请检查文件夹位置，或选择其他文件夹。",
+	requestFolderReselect: "重新选择",
+	requestResumeFault: "任务未能继续",
+	requestResumeHint: "无需重新授权。点击“继续任务”再试一次。",
+	requestAccessDenied: "访问被拒绝，请检查设备权限。",
 	requestCardTitle: "Bot 请求连接器授权",
 	requestAllow: "允许",
 	requestDeny: "不允许",
@@ -114,7 +132,8 @@ export const connectorMessagesZhCN = {
 		custom: "自定义连接器",
 		customRequest: "在「{{device}}」的 Bot 对话中查看授权请求。",
 		select: "全选权限",
-		review: "可能包含你曾关闭的权限，请取消不需要的选项。读取的内容可能发送至云端和所用模型，授权后可随时撤回。",
+		review:
+			"请勾选要连接的权限。未勾选的权限不会开启，已有授权保持不变。读取的内容可能发送至云端和所用模型，授权后可随时撤回。",
 		writeRisk: "所选权限允许写入或修改数据。",
 		controlRisk: "电脑控制可免逐次确认执行操作。",
 		skipped: "未能开启 {{names}}。请逐项检查系统权限。",
@@ -148,6 +167,9 @@ export const connectorMessagesZhCN = {
 	connected: "已接入",
 	connectedOffline: "已接入 · 设备离线",
 	connectedNotReady: "已接入 · 未就绪",
+	pairedReadOnly: "这台设备仅允许读取。",
+	pairedWriteOnly: "这台设备仅允许经你确认的修改，未授权读取。",
+	selectedPhotosOnly: "仅所选照片",
 	connectedPartially: "已部分接入",
 	empty: "暂无可用连接器",
 	manage: "管理",
@@ -158,8 +180,8 @@ export const connectorMessagesZhCN = {
 	usageBody:
 		"你的 Bot 会在处理你的请求时使用已启用的能力。读取内容会发送到云端及你使用的模型进行处理，断开后停止后续访问。",
 	legacyScope: "当前仅开放之前选择的文件夹，尚未启用整台电脑读取。",
-	fileToolsScope: "Bot 可以在该设备上创建、编辑和可恢复删除此系统账号可访问的全部文件。",
-	readScope: "启用后，Bot 可以读取、查找和按需索引该设备上此系统账号可访问的全部文件。",
+	fileToolsScope: "创建、编辑和可恢复地删除系统账号可访问的文件。",
+	readScope: "读取、查找和按需索引系统账号可访问的全部文件。",
 	disconnect: "断开连接",
 	device: "设备",
 	view: "连接器视图",
@@ -187,11 +209,6 @@ export const connectorMessagesZhCN = {
 		scope:
 			"你的 Bot 可以列出所选文件夹中的文件并读取文本内容。读取的内容会发送到云端处理，不能修改文件或访问此范围之外的文件。",
 	},
-	computerAccess: {
-		name: "电脑接管",
-		description: "读取和修改这台电脑上的文件。",
-		trial: "请只针对「{{device}}」说明你能协助哪些文件操作，先不要改动任何文件。",
-	},
 	computerControl: {
 		name: "修改文件",
 		description: "创建、编辑和移除文件。",
@@ -199,13 +216,13 @@ export const connectorMessagesZhCN = {
 	},
 	terminal: {
 		name: "终端",
-		description: "Bot 可以在这台设备上以你的系统账号运行任意命令，包括删除文件和联网。",
+		description: "以你的系统账号运行任意命令，包括删除文件和联网。",
 		trial: "请只针对「{{device}}」说明你能用终端协助哪些事情，先不要运行任何命令。",
 		scope: "Bot 可以在这台设备上以你的系统账号运行任意命令，包括删除文件和联网。授权后逐条命令都不再询问，直至你撤回。",
 	},
 	desktop: {
 		name: "桌面控制",
-		description: "Bot 可以看到屏幕并操作鼠标键盘。",
+		description: "查看屏幕，操作鼠标和键盘。",
 		screenRecording: {
 			title: "屏幕录制",
 			off: "Yonder 未开启权限",
@@ -218,7 +235,7 @@ export const connectorMessagesZhCN = {
 	},
 	browser: {
 		name: "浏览器控制",
-		description: "Bot 可以在你的浏览器里打开页面、点击和输入。",
+		description: "在浏览器中打开网页、点击和输入。",
 		install: "安装浏览器控制",
 		installing: "正在安装…",
 		installFailed: "没能安装浏览器控制。请重试，或在终端里手动安装。",
@@ -475,6 +492,12 @@ export const connectorMessagesZhCN = {
 			unknown: "操作未能完成，请重试。",
 		},
 	},
+	capabilitySeparator: "、",
+	enabledTrial: "请只说明「{{device}}」上已开启的这些能力能做什么：{{names}}。不要执行任何操作。",
+	selectedFolder: "已选文件夹",
+	revokeFolder: "撤销授权",
+	revokeFolderNamed: "撤销文件夹授权：{{name}}",
+	bulkConnect: "批量连接",
 } as const;
 
 export const deviceFileMessagesZhCN = {

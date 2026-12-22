@@ -87,15 +87,11 @@ test("computer access only changes the selected device and permission", async ({
 	});
 	await page.goto("/me/connectors");
 
-	await page
-		.getByRole("region", { name: /MacBook Pro/ })
-		.getByRole("button", { name: "连接 · 电脑接管" })
-		.click();
-	const panel = page.getByRole("dialog", { name: "电脑接管" });
-	const master = panel.getByRole("switch", { name: target.name, exact: true });
-	await expect(master).toHaveAttribute("aria-checked", "false");
+	const panel = page.getByRole("region", { name: target.name });
+	const remote = page.getByRole("region", { name: work.name });
+	await expect(panel.getByRole("switch")).toHaveCount(5);
 	await expect(panel.getByRole("checkbox")).toHaveCount(0);
-	await panel.getByRole("button", { name: /MacBook Pro/ }).click();
+	await expect(remote.getByRole("switch", { name: /读取文件/ })).toBeDisabled();
 	const read = panel.getByRole("switch", { name: /读取文件/ });
 	const write = panel.getByRole("switch", { name: /修改文件/ });
 	await expect(read).toBeEnabled();
@@ -106,12 +102,12 @@ test("computer access only changes the selected device and permission", async ({
 	await expect.poll(fileCalls).toEqual(["local_files_authorize"]);
 	await expect(read).toBeChecked();
 	await expect(write).not.toBeChecked();
-	await expect(master).toHaveAttribute("aria-checked", "mixed");
+	await expect(remote.getByRole("switch", { name: /读取文件/ })).not.toBeChecked();
 	await page.screenshot({ path: info.outputPath("computer-permissions-mac.png"), animations: "disabled" });
 	await read.click();
 	await expect.poll(fileCalls).toEqual(["local_files_authorize", "local_files_revoke"]);
 	await expect(read).not.toBeChecked();
-	await expect(master).toHaveAttribute("aria-checked", "false");
+	await expect(write).not.toBeChecked();
 });
 
 test("the terminal is its own switch: a full warning, no master sweep, and a capability-only change", async ({
@@ -185,15 +181,10 @@ test("the terminal is its own switch: a full warning, no master sweep, and a cap
 		});
 	});
 	await page.goto("/me/connectors");
-	await page
-		.getByRole("region", { name: /MacBook Pro/ })
-		.getByRole("button", { name: "已接入 · 电脑接管" })
-		.click();
-	const panel = page.getByRole("dialog", { name: "电脑接管" });
-	await panel.getByRole("button", { name: /MacBook Pro/ }).click();
+	const panel = page.getByRole("region", { name: target.name });
 	const terminal = panel.getByRole("switch", { name: "终端" });
 	await expect(terminal).not.toBeChecked();
-	await expect(panel.getByText("Bot 可以在这台设备上以你的系统账号运行任意命令，包括删除文件和联网。")).toBeVisible();
+	await expect(panel.getByText("以你的系统账号运行任意命令，包括删除文件和联网。")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("terminal-member-off.png"), animations: "disabled" });
 	await terminal.click();
 	await expect

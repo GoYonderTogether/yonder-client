@@ -8,6 +8,7 @@ import { deviceDisplayName } from "../components/devices-section.tsx";
 import { AccountConnectorPanel } from "./account-connector-panel.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { ConnectorCard, ConnectorDeviceIcon, ConnectorTile } from "./connector-card.tsx";
+import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { DeviceAccess } from "./device-access.tsx";
@@ -126,11 +127,19 @@ export function ConnectorsSection({
 	// A deep link only opens the existing panel. Grants still require its device-specific switch.
 	const opened = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		if (!initialConnectorId || opened.current === initialConnectorId || loading || failed) return;
-		opened.current = initialConnectorId;
+		const route = JSON.stringify([initialConnectorId, initialConnectorDeviceId]);
+		if (!initialConnectorId || opened.current === route || loading || failed) return;
+		opened.current = route;
+		setSelected(null);
 		for (const { device, cards } of rows) {
 			if (initialConnectorDeviceId && device.id !== initialConnectorDeviceId) continue;
 			const group = cards.find((card) => card.members.some((member) => member.id === initialConnectorId));
+			if (group?.id === "computer") {
+				const section = document.getElementById(`connector-device-${device.id}`);
+				section?.scrollIntoView?.({ block: "start" });
+				section?.focus({ preventScroll: true });
+				break;
+			}
 			if (group) {
 				setSelected({ groupId: group.id, deviceId: device.id, scoped: Boolean(initialConnectorDeviceId) });
 				break;
@@ -324,6 +333,24 @@ export function ConnectorsSection({
 									/>
 								)}
 							</header>
+							{cards
+								.filter((group) => group.id === "computer")
+								.map((group) => (
+									<ListGroup key={group.id}>
+										<DeviceSwitches
+											device={device}
+											members={group.members}
+											instances={instances.filter((item) => item.deviceId === device.id)}
+											localFiles={localFiles}
+											direct
+											onTry={onTryConnector}
+											onRetry={() => {
+												void connections.refetch();
+												void devices.refetch();
+											}}
+										/>
+									</ListGroup>
+								))}
 							<div className="@container">
 								<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
 									{hasNativeQQMail() && device.current && device.platform === "macos" ? (
@@ -337,15 +364,17 @@ export function ConnectorsSection({
 											onOpen={() => setQQMailOpen(true)}
 										/>
 									) : null}
-									{cards.map((group) => (
-										<ConnectorCard
-											key={group.id}
-											group={group}
-											device={device}
-											instances={instances}
-											onOpen={() => setSelected({ groupId: group.id, deviceId: device.id })}
-										/>
-									))}
+									{cards
+										.filter((group) => group.id !== "computer")
+										.map((group) => (
+											<ConnectorCard
+												key={group.id}
+												group={group}
+												device={device}
+												instances={instances}
+												onOpen={() => setSelected({ groupId: group.id, deviceId: device.id })}
+											/>
+										))}
 									{custom.map((item) => (
 										<div
 											key={item.id}

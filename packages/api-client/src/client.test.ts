@@ -138,6 +138,22 @@ describe("errors", () => {
 	});
 });
 
+test("a missing recording-linked entry never retries without its scope", async () => {
+	const fetchImpl = vi.fn<typeof fetch>(async () => errorResponse("not_found", 404));
+	const api = createEndpoints(client(fetchImpl));
+	const { signal } = new AbortController();
+	await expect(
+		api.memoryEntry("card/#", { meetingId: "meeting?1", personId: "person&2" }, signal),
+	).rejects.toMatchObject({
+		status: 404,
+	});
+	expect(fetchImpl).toHaveBeenCalledTimes(1);
+	expect(fetchImpl).toHaveBeenCalledWith(
+		"https://api.test/v1/memory/entries/card%2F%23?meetingId=meeting%3F1&personId=person%262",
+		expect.objectContaining({ method: "GET", signal }),
+	);
+});
+
 test("memory routes use the specified HTTP methods, query parameters and bodies", async () => {
 	const fetchImpl = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }));
 	const api = createEndpoints(client(fetchImpl));
@@ -151,6 +167,7 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 	const card = "mem_01K00000000000000000000000";
 	await Promise.all([
 		api.answerMemoryQuestion(card, answer),
+		api.memoryEntry(card),
 		api.memoryDays("2026-11-18", "Asia/Singapore"),
 		api.memoryDays("2026-11-18", "Asia/Singapore", { spans: true }),
 		api.memoryFiles(),
@@ -175,6 +192,7 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 		}),
 	).toEqual([
 		["POST", `/v1/memory/entries/${card}/answer`, {}, answer],
+		["GET", `/v1/memory/entries/${card}`, {}, null],
 		["GET", "/v1/memory/days", { cursor: "2026-11-18", tz: "Asia/Singapore" }, null],
 		["GET", "/v1/memory/days", { cursor: "2026-11-18", tz: "Asia/Singapore", spans: "1" }, null],
 		["GET", "/v1/memory/files", {}, null],

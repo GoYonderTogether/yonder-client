@@ -46,7 +46,13 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 					encoding: "utf8",
 				}),
 			);
-		assert.deepEqual(backgroundModes(), ["audio", "remote-notification"]);
+		assert.deepEqual(backgroundModes(), ["audio", "remote-notification", "fetch", "processing"]);
+		const bgTaskIds = JSON.parse(
+			execFileSync("/usr/bin/plutil", ["-extract", "BGTaskSchedulerPermittedIdentifiers", "json", "-o", "-", plist], {
+				encoding: "utf8",
+			}),
+		);
+		assert.deepEqual(bgTaskIds, ["net.yonderbot.app.photo-sync.refresh", "net.yonderbot.app.photo-sync.processing"]);
 		execFileSync("/usr/bin/plutil", [
 			"-replace",
 			"UIBackgroundModes",
@@ -57,9 +63,9 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		execFileSync("/usr/bin/plutil", ["-replace", "ITSAppUsesNonExemptEncryption", "-bool", "true", plist]);
 		run();
 		assert.equal(value(), "false");
-		assert.deepEqual(backgroundModes(), ["remote-notification", "audio"]);
+		assert.deepEqual(backgroundModes(), ["remote-notification", "audio", "fetch", "processing"]);
 		const prepared = readFileSync(join(apple, "yonder-desktop.xcodeproj/project.pbxproj"), "utf8");
-		for (const flag of ["CoreML", "Accelerate", "Network", "PhotosUI", "-lc++"]) {
+		for (const flag of ["CoreML", "Accelerate", "Network", "BackgroundTasks", "PhotosUI", "-lc++"]) {
 			assert.equal(prepared.split(`"${flag}"`).length - 1, 1, flag);
 		}
 	} finally {

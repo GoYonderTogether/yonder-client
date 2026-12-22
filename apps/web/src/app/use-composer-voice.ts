@@ -1,11 +1,13 @@
 import type { RefObject } from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { TextEditRange } from "./completion/bindings.ts";
 import { useVoiceInput } from "./use-voice-input.ts";
 
 /** The span the current dictation revises; `text` is what the engine has produced so far. */
 interface VoiceSession {
+	deadline?: ReturnType<typeof setTimeout>;
+	scope: string;
 	start: number;
 	end: number;
 	text: string;
@@ -54,35 +56,25 @@ export function useComposerVoice({
 	}, [voice.isListening, onActivityChange]);
 	useLayoutEffect(() => () => onActivityChange?.(false), [onActivityChange]);
 	const session = useRef<VoiceSession | null>(null);
-	const pending = useRef(0);
-	const waitingToSend = useRef(false);
 	const latestDraft = useRef(draft);
 	const latestSend = useRef(onSend);
 	latestDraft.current = draft;
 	latestSend.current = onSend;
-	const voiceRef = useRef(voice);
-	voiceRef.current = voice;
-	// Scope changes must invalidate a session before the new editor is interactive.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: scope owns this cleanup.
+	const cancel = voice.cancel;
+	const interrupt = useCallback(() => {
+		const current = session.current;
+		if (!current) return;
+		session.current = null;
+		clearTimeout(current.deadline);
+		setActive(false);
+		cancel();
+	}, [cancel]);
 	useLayoutEffect(
 		() => () => {
-			pending.current++;
-			waitingToSend.current = false;
-			session.current = null;
-			setActive(false);
-			voiceRef.current.cancel();
+			if (session.current?.scope === scope) interrupt();
 		},
-		[scope],
+		[scope, interrupt],
 	);
-	function interrupt() {
-		pending.current++;
-		waitingToSend.current = false;
-		if (session.current) {
-			session.current = null;
-			setActive(false);
-			voice.cancel();
-		}
-	}
 	function startVoice() {
 		if (microphoneOccupied) return;
 		const target = editor.current;
@@ -90,7 +82,7 @@ export function useComposerVoice({
 		interrupt();
 		const start = target.selectionStart;
 		const end = target.selectionEnd;
-		const current = { start, end, text: "", expectedStart: start, expectedEnd: end };
+		const current = { scope, start, end, text: "", expectedStart: start, expectedEnd: end };
 		session.current = current;
 		setActive(true);
 		void voice.start((text) => {
@@ -109,35 +101,28 @@ export function useComposerVoice({
 	}
 	function pauseVoice() {
 		const current = session.current;
-		const token = pending.current;
+		if (!current || current.deadline !== undefined) return;
 		void voice.finish().finally(() => {
-			if (session.current === current && pending.current === token) {
+			if (session.current === current && current.deadline === undefined) {
 				session.current = null;
 				setActive(false);
 			}
 		});
 	}
 	function send() {
-		if (sending || waitingToSend.current || disabled || (!canSend && !session.current)) return;
+		if (sending || session.current?.deadline !== undefined || disabled || (!canSend && !session.current)) return;
 		const current = session.current;
 		if (!current) {
 			onSend();
 			editor.current?.focus({ preventScroll: true });
 			return;
 		}
-		const token = ++pending.current;
-		waitingToSend.current = true;
-		let timer: ReturnType<typeof setTimeout>;
 		const deadline = new Promise<void>((resolve) => {
-			timer = setTimeout(resolve, 2000);
+			current.deadline = setTimeout(resolve, 2000);
 		});
 		void Promise.race([voice.finish(), deadline]).then(() => {
-			clearTimeout(timer);
-			if (pending.current !== token || session.current !== current) return;
-			waitingToSend.current = false;
-			session.current = null;
-			setActive(false);
-			voice.cancel();
+			if (session.current !== current) return;
+			interrupt();
 			if (latestDraft.current.trim() || hasFiles) latestSend.current();
 			editor.current?.focus({ preventScroll: true });
 		});

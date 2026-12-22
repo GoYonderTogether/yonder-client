@@ -24,12 +24,15 @@ export const CACHE_VERSION = "4";
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const isMessageHistory = (key: readonly unknown[]) => key[0] === "messages" && key.length === 3 && key[2] === "latest";
+const isMeetingEvidence = (key: readonly unknown[]) =>
+	key[0] === "meeting-entry" || (key[0] === "earlier-evidence" && key[2] === "person");
 const isTimeline = (key: readonly unknown[]) =>
 	key[0] === "memory" && key[1] === "days" && (key.length === 2 || (key.length === 3 && key[2] === "spans"));
 
 export const dehydrateOptions: DehydrateOptions = {
 	// Persist the paged timeline only after removing secret entries. File bodies and revocable cards stay in memory.
 	shouldDehydrateQuery: (query) =>
+		!isMeetingEvidence(query.queryKey) &&
 		!(query.queryKey[0] === "items" && query.queryKey[1] === "active-subtasks") &&
 		(query.queryKey[0] !== "memory" || (isTimeline(query.queryKey) && !!timelineSnapshot(query.state.data))) &&
 		![
@@ -148,7 +151,7 @@ export function createPersister(
 				const client = JSON.parse(raw) as PersistedClient;
 				client.clientState.queries = client.clientState.queries.flatMap(safeTimeline).filter(({ queryKey, state }) => {
 					if (["member-profile", "social-library", "agent-card"].includes(String(queryKey[0]))) return false;
-					if (queryKey[0] === "memory" && !isTimeline(queryKey)) return false;
+					if (isMeetingEvidence(queryKey) || (queryKey[0] === "memory" && !isTimeline(queryKey))) return false;
 					if (queryKey[0] !== "connector-request" || queryKey.length !== 2) return true;
 					// Legacy cards held one connectorId. Reload the current scopes before offering consent.
 					const request = state.data as Partial<ConnectorRequestView> | undefined;

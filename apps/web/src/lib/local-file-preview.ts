@@ -5,6 +5,7 @@ import type {
 	ConnectorFileTextPage,
 	ConnectorInstance,
 } from "@yonder/protocol";
+import { startPreviewTiming } from "./file-preview-timing.ts";
 import { invokeLocalFiles, type LocalFilesContext } from "./local-files.ts";
 
 const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
@@ -32,7 +33,11 @@ export function decodeLocalFilePreview(buffer: ArrayBuffer): NativeFilePreview {
 		if (buffer.byteLength - offset > MAX_ORIGINAL_BYTES) throw new Error("too_large");
 		return { kind: "file", name, sha256, blob: new File([new Uint8Array(buffer, offset)], name, { type: mimeType }) };
 	}
-	if (offset === buffer.byteLength && header.kind === "text_page") return decodeTextPage(header);
+	if (offset === buffer.byteLength && header.kind === "text_page") {
+		const parsed = parseTextPage(header);
+		if (!parsed) throw new Error("read_failed");
+		return parsed.page;
+	}
 	if (offset === buffer.byteLength && header.kind === "unchanged" && validHash(header.sha256))
 		return { kind: "unchanged", sha256: header.sha256 };
 	if (offset === buffer.byteLength && header.kind === "directory" && Array.isArray(header.entries))
@@ -40,9 +45,12 @@ export function decodeLocalFilePreview(buffer: ArrayBuffer): NativeFilePreview {
 	throw new Error("read_failed");
 }
 
-function decodeTextPage(header: Record<string, unknown>): ConnectorFileTextPage {
+export function parseTextPage(
+	header: Record<string, unknown> | ConnectorFileTextPage,
+): { page: ConnectorFileTextPage; bytes: Uint8Array<ArrayBuffer> } | undefined {
 	const { name, mimeType, sha256, offset, nextOffset, content, pageSha256 } = header;
 	if (
+		header.kind !== "text_page" ||
 		typeof name !== "string" ||
 		!name ||
 		typeof mimeType !== "string" ||
@@ -52,10 +60,12 @@ function decodeTextPage(header: Record<string, unknown>): ConnectorFileTextPage 
 		typeof offset !== "number" ||
 		!Number.isSafeInteger(offset) ||
 		offset < 0 ||
-		typeof content !== "string"
+		typeof content !== "string" ||
+		content.length > MAX_PAGE_BYTES
 	)
-		throw new Error("read_failed");
-	const length = new TextEncoder().encode(content).byteLength;
+		return undefined;
+	const bytes = new TextEncoder().encode(content);
+	const length = bytes.byteLength;
 	if (
 		length > MAX_PAGE_BYTES ||
 		(nextOffset !== null &&
@@ -64,8 +74,8 @@ function decodeTextPage(header: Record<string, unknown>): ConnectorFileTextPage 
 				!length ||
 				nextOffset !== offset + length))
 	)
-		throw new Error("read_failed");
-	return { kind: "text_page", name, mimeType, sha256, offset, nextOffset, content, pageSha256 };
+		return undefined;
+	return { page: { kind: "text_page", name, mimeType, sha256, offset, nextOffset, content, pageSha256 }, bytes };
 }
 
 export function validHash(value: unknown): value is string {
@@ -106,10 +116,12 @@ export async function executeLocalFilePreview(
 	const cancel = () => void invokeLocalFiles("local_files_cancel", { commandId: command.id }).catch(() => {});
 	signal?.addEventListener("abort", cancel, { once: true });
 	try {
+		const finish = command.operation === "file_preview" && startPreviewTiming("native-read");
 		const result = await invokeLocalFiles<ArrayBuffer | number[] | ConnectorCommandResult>("local_files_execute", {
 			context,
 			command,
 		});
+		if (finish) finish();
 		signal?.throwIfAborted();
 		const decode = (bytes: ArrayBuffer) => {
 			const preview = decodeLocalFilePreview(bytes);

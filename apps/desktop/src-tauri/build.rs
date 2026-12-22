@@ -52,12 +52,14 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
         println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
         println!("cargo:rerun-if-changed=../apple/LiquidGlassIOS.mm");
+        println!("cargo:rerun-if-changed=../apple/ApplePhotoCopyUploader.mm");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=PhotosUI");
         println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rustc-link-lib=framework=ImageIO");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
+        println!("cargo:rustc-link-lib=framework=BackgroundTasks");
         cc::Build::new()
             .cpp(true)
             .flag("-fobjc-arc")
@@ -69,6 +71,7 @@ fn main() {
             .file("../apple/ChatMicrophone.mm")
             .file("../apple/IosKeychain.mm")
             .file("../apple/LiquidGlassIOS.mm")
+            .file("../apple/ApplePhotoCopyUploader.mm")
             .compile("yonder_iphone_ui");
     }
     if matches!(
@@ -121,7 +124,20 @@ fn main() {
             .plugin(
                 "yonder-android-resources",
                 tauri_build::InlinedPlugin::new()
-                    .commands(&["statuses", "prepare", "openSettings", "authorize", "revoke", "ready", "execute", "cancel"])
+                    .commands(&[
+                        "statuses",
+                        "prepare",
+                        "openSettings",
+                        "authorize",
+                        "revoke",
+                        "ready",
+                        "execute",
+                        "cancel",
+                        "configurePhotoCopySync",
+                        "syncPhotoCopies",
+                        "photoCopySyncStatus",
+                        "clearPhotoCopySync",
+                    ])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(
@@ -152,6 +168,10 @@ fn main() {
                         "execute",
                         "execute_attachment",
                         "cancel",
+                        "configure_photo_copy_sync",
+                        "sync_photo_copies",
+                        "photo_copy_sync_status",
+                        "clear_photo_copy_sync",
                     ])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )

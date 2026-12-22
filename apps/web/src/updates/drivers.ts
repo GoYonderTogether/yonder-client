@@ -1,12 +1,12 @@
 import { ApiError, NetworkError } from "@yonder/api-client";
-import { BUILD_VERSION, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
+import { BUILD_VERSION, internalBuild, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { type UpdateCandidate, type UpdateDriver, UpdateInstallError, type UpdatePlatform } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
 import { compareVersions } from "./version.ts";
 
 export function updatePlatform(): UpdatePlatform | null {
-	if (!isTauri() || typeof navigator === "undefined") return null;
+	if (internalBuild() || !isTauri() || typeof navigator === "undefined") return null;
 	const ua = navigator.userAgent;
 	if (/Android/i.test(ua)) return "android";
 	if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return null;
@@ -61,6 +61,7 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 	return {
 		platform,
 		async check() {
+			if (internalBuild()) return null;
 			const offer = readOffer ? await checkOffer(readOffer) : null;
 			if (readOffer && !offer?.manifest) return null;
 			const candidate = await (platform === "desktop" ? checkDesktop(offer) : checkAndroid(offer));

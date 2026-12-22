@@ -6,13 +6,18 @@ import { landingResources } from "@yonder/ui-i18n/landing";
 import { parse } from "postcss";
 import type { IndexHtmlTransformContext } from "vite";
 import { defineConfig, loadEnv } from "vite";
+import { internalOrigin } from "../../scripts/release/internal-origin.mjs";
 import { publicIosDownload } from "./src/features/landing/downloads.ts";
 import { defaultMessagePath } from "./src/lib/default-message-path.ts";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
 // bundle and the release all agree without a second source of truth.
 const manifest = (await import("./package.json", { with: { type: "json" } })).default as { version: string };
-const apiTarget = process.env.YONDER_API_PROXY ?? "http://127.0.0.1:8090";
+const environment = process.env.VITE_YONDER_ENVIRONMENT;
+if (environment !== undefined && environment !== "internal" && environment !== "production")
+	throw new Error("Unknown Yonder environment");
+const isolated = environment === "internal" ? internalOrigin(process.env.VITE_API_BASE) : undefined;
+const apiTarget = isolated ?? process.env.YONDER_API_PROXY ?? "http://127.0.0.1:8090";
 // HTTPS virtual hosts need their own Host header. Keep the browser's Origin and cookies as sent.
 const changeOrigin = apiTarget.startsWith("https://");
 
@@ -122,13 +127,32 @@ function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
 }
 
 export default defineConfig({
+	...(isolated ? { envDir: false } : {}),
 	plugins: [
+		{
+			name: "yonder-internal",
+			configResolved(config) {
+				if (config.env.VITE_YONDER_ENVIRONMENT === "internal" && !isolated)
+					throw new Error("Internal builds require explicit process environment");
+			},
+			transformIndexHtml(html) {
+				if (!isolated) return html;
+				const socket = isolated.replace(/^http/, "ws");
+				const policy = `connect-src 'self' ${isolated} ${socket} ipc: http://ipc.localhost https://ipc.localhost blob: data:; frame-src 'self' ${isolated}; form-action 'self' ${isolated}`;
+				const meta = /<meta http-equiv="Content-Security-Policy" [^>]+>/;
+				if (!meta.test(html)) throw new Error("Missing internal CSP");
+				return html
+					.replace(meta, `<meta http-equiv="Content-Security-Policy" content="${policy}" />`)
+					.replace("https://yonder.zethai.cn/icon-512.png", "/icon-512.png");
+			},
+		},
 		react(),
 		tailwindcss(),
 		{
 			name: "yonder-landing-intro",
 			transformIndexHtml: landingIntroHtml,
 			config(_, { mode }) {
+				if (isolated) return { define: { __YONDER_IOS_DOWNLOAD__: JSON.stringify("") } };
 				const { VITE_IOS_DOWNLOAD_URL } = loadEnv(mode, process.cwd(), "VITE_IOS_DOWNLOAD_URL");
 				return { define: { __YONDER_IOS_DOWNLOAD__: JSON.stringify(publicIosDownload(VITE_IOS_DOWNLOAD_URL) ?? "") } };
 			},
@@ -143,6 +167,14 @@ export default defineConfig({
 		],
 	},
 	define: {
+		...(isolated
+			? {
+					"import.meta.env.VITE_API_BASE": JSON.stringify(isolated),
+					"import.meta.env.VITE_YONDER_ENVIRONMENT": JSON.stringify("internal"),
+					"import.meta.env.VITE_YONDER_DEV_AUTOLOGIN": JSON.stringify("0"),
+					"import.meta.env.VITE_IOS_DOWNLOAD_URL": JSON.stringify(""),
+				}
+			: {}),
 		__YONDER_VERSION__: JSON.stringify(manifest.version),
 		__YONDER_PILOT_API_LOCAL__: JSON.stringify(
 			/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/.test(apiTarget),
