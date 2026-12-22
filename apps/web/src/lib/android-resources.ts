@@ -1,10 +1,15 @@
-import type { AndroidConnectorId, AndroidConnectorResult, ConnectorCommand } from "@yonder/protocol";
+import type {
+	AndroidConnectorId,
+	AndroidConnectorResult,
+	ConnectorAccessMode,
+	ConnectorCommand,
+} from "@yonder/protocol";
 import { isContactWindow } from "./contact-window.ts";
 import { isTauri } from "./keychain.ts";
 import type { LocalFilesContext } from "./local-files-context.ts";
 
 type Revision = { id: string; revision: number };
-export type AndroidPermission = "granted" | "undetermined" | "unsupported";
+export type AndroidPermission = "granted" | "limited" | "undetermined" | "unsupported";
 
 export function androidResourcesSupported(): boolean {
 	return isTauri() && !isContactWindow() && /Android/i.test(navigator.userAgent);
@@ -35,9 +40,10 @@ export const readyAndroidGrants = (
 	context: LocalFilesContext,
 	connections: readonly (Revision & { connectorId: AndroidConnectorId })[],
 ) =>
-	androidResource<{ connections: (Revision & { toolsVersion: number })[] }>("ready", { context, connections }).then(
-		(ready) => ready.connections,
-	);
+	androidResource<{ connections: (Revision & { toolsVersion: number; accessMode?: ConnectorAccessMode })[] }>("ready", {
+		context,
+		connections,
+	}).then((ready) => ready.connections);
 export const executeAndroidResource = (context: LocalFilesContext, command: ConnectorCommand, expiresAtMs: number) =>
 	androidResource<AndroidConnectorResult>("execute", { context, command: { ...command, expiresAtMs } });
 

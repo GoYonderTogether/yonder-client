@@ -258,6 +258,12 @@ export const connectorMessagesZhCN = {
 		description: "读取 Android 当前仍显示的通知。",
 		trial: "仅在“{{device}}”上列出当前通知。",
 	},
+	androidPhotos: {
+		name: "Android 相册",
+		description: "在授权范围内查找照片、拍摄时间与地点元数据。",
+		trial: "仅在“{{device}}”上列出最近的照片。",
+		scope: "Bot 仅在系统允许访问的照片范围内读取元数据和已授权副本。",
+	},
 	androidSms: {
 		name: "短信",
 		description: "按时间与号码查询设备上的短信。",

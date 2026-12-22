@@ -10,6 +10,7 @@ export function prepareAndroidResources(android, source) {
 		"AndroidResourceData.kt",
 		"AndroidResourceDevice.kt",
 		"AndroidResourceFiles.kt",
+		"AndroidResourcePhotos.kt",
 		"AndroidResourceWrite.kt",
 	]) {
 		copyFileSync(join(source, file), join(app, "src/main/java/net/yonderbot/app", file));
@@ -28,6 +29,9 @@ export function prepareAndroidResources(android, source) {
 		"android.permission.WRITE_CONTACTS",
 		"android.permission.ACCESS_COARSE_LOCATION",
 		"android.permission.ACCESS_FINE_LOCATION",
+		"android.permission.READ_MEDIA_IMAGES",
+		"android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+		"android.permission.ACCESS_MEDIA_LOCATION",
 		...(process.env.YONDER_ANDROID_SMS_READER === "1" ? ["android.permission.READ_SMS"] : []),
 	];
 	xml = xml.replace(
@@ -35,6 +39,7 @@ export function prepareAndroidResources(android, source) {
 		[
 			"<!-- yonder-android-resources-start -->",
 			...permissions.map((permission) => `<uses-permission android:name="${permission}" />`),
+			'<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
 			"<!-- yonder-android-resources-end -->",
 			"<application",
 		].join("\n    "),

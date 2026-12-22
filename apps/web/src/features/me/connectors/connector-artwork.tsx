@@ -44,6 +44,7 @@ const artwork = {
 	"android-files": folder,
 	"android-location": location,
 	"android-notifications": notifications,
+	"android-photos": photos,
 	"android-sms": sms,
 } satisfies Record<
 	"computer" | "imap" | Exclude<MemberDefinition["id"], `custom:${string}` | `${string}-write`>,

@@ -150,6 +150,7 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"android-files": "androidFiles",
 	"android-location": "androidLocation",
 	"android-notifications": "androidNotifications",
+	"android-photos": "androidPhotos",
 	"android-sms": "androidSms",
 };
 

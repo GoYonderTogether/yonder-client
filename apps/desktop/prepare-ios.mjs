@@ -489,4 +489,20 @@ const backgroundModes =
 if (!backgroundModes.includes("audio")) backgroundModes.push("audio");
 // The silent push that follows a read removes the delivered notification and sets the badge.
 if (!backgroundModes.includes("remote-notification")) backgroundModes.push("remote-notification");
+// Compliant iOS background sync for connector photo delta & compressed cloud copy staging.
+if (!backgroundModes.includes("fetch")) backgroundModes.push("fetch");
+if (!backgroundModes.includes("processing")) backgroundModes.push("processing");
 execFileSync("/usr/bin/plutil", ["-replace", "UIBackgroundModes", "-json", JSON.stringify(backgroundModes), infoPlist]);
+const bgTaskIds =
+	JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
+		.BGTaskSchedulerPermittedIdentifiers ?? [];
+for (const identifier of ["net.yonderbot.app.photo-sync.refresh", "net.yonderbot.app.photo-sync.processing"]) {
+	if (!bgTaskIds.includes(identifier)) bgTaskIds.push(identifier);
+}
+execFileSync("/usr/bin/plutil", [
+	"-replace",
+	"BGTaskSchedulerPermittedIdentifiers",
+	"-json",
+	JSON.stringify(bgTaskIds),
+	infoPlist,
+]);

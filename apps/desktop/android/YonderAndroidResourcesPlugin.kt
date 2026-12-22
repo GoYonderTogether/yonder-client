@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean
   Permission(strings = [READ_CONTACTS], alias = "contacts"),
   Permission(strings = [WRITE_CONTACTS], alias = "contactsWrite"),
   Permission(strings = [ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION], alias = "location"),
+  Permission(strings = [READ_MEDIA_IMAGES], alias = "photos"),
+  Permission(strings = [READ_EXTERNAL_STORAGE], alias = "photosLegacy"),
   Permission(strings = [READ_SMS], alias = "sms"),
 ])
 class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
@@ -46,7 +48,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
   private val prepared = mutableMapOf<String, Pair<Uri?, Long>>()
   private val pending = ConcurrentHashMap<String, AtomicBoolean>()
   private val writeAnswers = ConcurrentHashMap<String, CompletableFuture<Boolean>>()
-  private val ids = setOf("clock", "usage", "calendar", "contacts", "files", "location", "notifications", "sms")
+  private val ids = setOf("clock", "usage", "calendar", "contacts", "files", "location", "notifications", "photos", "sms")
   private val treeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
   private fun context(args: JSONObject): String {
@@ -78,6 +80,13 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     it.uri == uri && it.isReadPermission && it.isWritePermission
   }
 
+  private fun photosAccessMode(): String? = when {
+    Build.VERSION.SDK_INT >= 33 && permission(READ_MEDIA_IMAGES) -> "full"
+    Build.VERSION.SDK_INT >= 34 && permission(READ_MEDIA_VISUAL_USER_SELECTED) -> "limited"
+    Build.VERSION.SDK_INT < 33 && permission(READ_EXTERNAL_STORAGE) -> "full"
+    else -> null
+  }
+
   private fun granted(id: String, tree: Uri? = null): Boolean = when (id) {
     "clock" -> true
     "usage" -> host.getSystemService(AppOpsManager::class.java)
@@ -88,6 +97,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     "location" -> permission(ACCESS_COARSE_LOCATION)
     "notifications" -> Build.VERSION.SDK_INT >= 27 && host.getSystemService(NotificationManager::class.java)
       .isNotificationListenerAccessGranted(ComponentName(host, YonderResourceNotificationListener::class.java))
+    "photos" -> photosAccessMode() != null
     "sms" -> smsSupported() && permission(READ_SMS)
     else -> false
   }
@@ -113,6 +123,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     for (id in ids) out.put("android-$id", when {
       (id == "sms" && !smsSupported()) || (id == "location" && Build.VERSION.SDK_INT < 30) ||
         (id == "notifications" && Build.VERSION.SDK_INT < 27) -> "unsupported"
+      id == "photos" && photosAccessMode() == "limited" -> "limited"
       id == "files" && host.contentResolver.persistedUriPermissions.any { it.isReadPermission && it.isWritePermission } -> "granted"
       granted(id) -> "granted"
       else -> "undetermined"
@@ -135,7 +146,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
   private fun permissionSettings(id: String): Intent = when (id) {
     "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
     "notifications" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    "calendar", "contacts", "location", "sms" ->
+    "calendar", "contacts", "location", "photos", "sms" ->
       Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${host.packageName}"))
     else -> throw AndroidResourceFailure("unavailable")
   }
@@ -164,6 +175,11 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
             if (id == "sms" && !smsSupported()) throw AndroidResourceFailure("unavailable")
             requestPermissionForAlias(id, invoke, "permissionResult")
           }
+          "photos" -> requestPermissionForAlias(
+            if (Build.VERSION.SDK_INT >= 33) "photos" else "photosLegacy",
+            invoke,
+            "permissionResult",
+          )
           "usage", "notifications" -> startActivityForResult(invoke, permissionSettings(id), "settingsResult")
           "files" -> startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             treeFlags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), "treeResult")
@@ -237,8 +253,11 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
       val grant = prefs.getString(prefix + ref, null)?.let(::JSONObject) ?: continue
       val id = connector(row.getString("connectorId"))
       if (id == grant.optString("connector") && row.getInt("revision") == grant.optInt("revision") &&
-          granted(id, tree(grant)) && (id != "notifications" || YonderResourceNotificationListener.current != null))
-        out.put(JSONObject().put("id", ref).put("revision", grant.getInt("revision")).put("toolsVersion", 12))
+          granted(id, tree(grant)) && (id != "notifications" || YonderResourceNotificationListener.current != null)) {
+        val entry = JSONObject().put("id", ref).put("revision", grant.getInt("revision")).put("toolsVersion", 12)
+        if (id == "photos" && photosAccessMode() == "limited") entry.put("accessMode", "limited")
+        out.put(entry)
+      }
     }
     invoke.resolve(JSObject(record("connections" to out).toString()))
   }
@@ -334,6 +353,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
             "calendar" -> androidCalendar(host, operation, data)
             "contacts" -> androidContacts(host, operation, data)
             "files" -> androidFiles(host, tree!!, operation, data)
+            "photos" -> androidPhotos(host, operation, data)
             else -> androidDeviceResources(host, operation, data)
           }
           if (cancelled.get() || command.getLong("expiresAtMs") <= System.currentTimeMillis())

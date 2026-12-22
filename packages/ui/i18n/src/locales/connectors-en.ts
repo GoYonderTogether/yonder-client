@@ -266,6 +266,12 @@ export const connectorMessagesEn = {
 		description: "Read notifications still active on this Android device.",
 		trial: "List active notifications on “{{device}}” only.",
 	},
+	androidPhotos: {
+		name: "Android Photos",
+		description: "Find photos with capture time and location metadata within the access you grant.",
+		trial: "List recent photos on “{{device}}” only.",
+		scope: "Your Bot can read metadata and authorized copies only within the photo access you grant.",
+	},
 	androidSms: {
 		name: "SMS",
 		description: "Search device SMS by time and address.",

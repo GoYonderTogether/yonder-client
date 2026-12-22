@@ -22,6 +22,7 @@ export const ANDROID_OPERATIONS = {
 	],
 	"android-location": ["android_location_current"],
 	"android-notifications": ["android_notifications_list"],
+	"android-photos": ["android_photos_list", "android_photos_read"],
 	"android-sms": ["android_sms_list"],
 } as const;
 
