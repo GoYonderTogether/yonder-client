@@ -1,152 +1,259 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const mainRef = "refs/heads/main";
-const trackingRef = "refs/remotes/origin/main";
+const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
+const CHECKED_EXTENSIONS = new Set([...CODE_EXTENSIONS, ".css"]);
+const JS_EXT_SWAP = new Map([
+	[".js", [".ts", ".tsx", ".mts", ".cts", ".jsx"]],
+	[".jsx", [".tsx", ".ts"]],
+	[".mjs", [".mts"]],
+	[".cjs", [".cts"]],
+]);
+const JS_APPEND_EXTS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".d.ts", ".json", ".css"];
+const JS_INDEX_FILES = ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mjs", "index.cjs", "index.css"];
+const SPECIFIER_PATTERN = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(["'])([^"'\n]+)\1/g;
+const CSS_IMPORT_PATTERN =
+	/@import\s+(?:url\(\s*(?:"([^"'\n]+)"|'([^"'\n]+)'|([^\s)"']+))\s*\)|"([^"'\n]+)"|'([^"'\n]+)')/gi;
 
-function run(command, args, cwd, inherit = false) {
+const USAGE = "Usage: node scripts/agent-land.mjs --files <paths...> --message <msg> [--dry-run] [--no-push]";
+const toPosix = (value) => value.split(sep).join("/");
+
+function run(command, args, cwd, { inherit = false, allowNullTrim = true } = {}) {
 	const child = spawnSync(command, args, {
 		cwd,
 		encoding: "utf8",
 		stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"],
 	});
 	if (child.error) throw child.error;
-	if (child.status !== 0)
+	if (child.status !== 0) {
 		throw new Error(child.stderr?.trim() || `${command} ${args.join(" ")} exited with ${child.signal || child.status}`);
-	return child.stdout?.trim() ?? "";
+	}
+	const out = child.stdout ?? "";
+	return allowNullTrim ? out.trim() : out;
 }
 
 function git(cwd, ...args) {
 	return run("git", ["-C", cwd, ...args], cwd);
 }
 
-function requireClean(cwd, label) {
-	if (git(cwd, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")) {
-		throw new Error(`${label} is dirty; commit or remove its changes before landing`);
+function gitNullList(cwd, ...args) {
+	const out = run("git", ["-C", cwd, ...args], cwd, { allowNullTrim: false });
+	return out ? out.split("\0").filter(Boolean) : [];
+}
+
+function parseArgs(argv) {
+	const files = [];
+	let message;
+	let dryRun = false;
+	let noPush = false;
+
+	for (let i = 0; i < argv.length; i++) {
+		const arg = argv[i];
+		if (arg === "--files") {
+			let count = 0;
+			while (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
+				files.push(argv[++i]);
+				count++;
+			}
+			if (count === 0) throw new Error(`--files requires at least one path.\n${USAGE}`);
+		} else if (arg === "--message" || arg === "-m") {
+			if (i + 1 >= argv.length) throw new Error(`--message requires a value.\n${USAGE}`);
+			message = argv[++i];
+		} else if (arg.startsWith("--message=")) {
+			message = arg.slice("--message=".length);
+		} else if (arg === "--dry-run") {
+			dryRun = true;
+		} else if (arg === "--no-push") {
+			noPush = true;
+		} else {
+			throw new Error(`Unknown argument: ${arg}\n${USAGE}`);
+		}
 	}
+
+	if (files.length === 0) throw new Error(`Missing --files.\n${USAGE}`);
+	if (!message?.trim()) throw new Error(`Missing --message.\n${USAGE}`);
+	return { files, message, dryRun, noPush };
 }
 
-function taskHead(cwd, branch) {
-	if (git(cwd, "symbolic-ref", "--short", "HEAD") !== branch) throw new Error("Task branch changed while landing");
-	requireClean(cwd, "Task worktree");
-	return git(cwd, "rev-parse", "HEAD");
+function stripComments(source, isCss) {
+	const pattern = isCss
+		? /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\//g
+		: /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+	return source.replace(pattern, (match, literal) => (literal ? match : " "));
 }
 
-async function acquireLock(lock) {
-	const deadline = Date.now() + 15 * 60 * 1000;
-	let notified = false;
-	for (;;) {
-		try {
-			mkdirSync(lock);
-			return;
-		} catch (error) {
-			if (error.code !== "EEXIST") throw error;
-			let owner = "unknown";
-			try {
-				owner = readFileSync(join(lock, "pid"), "utf8").trim();
-			} catch {}
-			if (Date.now() >= deadline) {
-				throw new Error(
-					`Integration timed out behind PID ${owner}: ${lock}. Remove a stale lock only after verifying no integration is active.`,
+function extractRelativeSpecifiers(source, isCss) {
+	const cleaned = stripComments(source, isCss);
+	const found = [];
+	if (isCss) {
+		for (const match of cleaned.matchAll(CSS_IMPORT_PATTERN)) {
+			const spec = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5];
+			if (spec?.startsWith("./") || spec?.startsWith("../")) found.push(spec);
+		}
+		return found;
+	}
+	for (const match of cleaned.matchAll(SPECIFIER_PATTERN)) {
+		const spec = match[2];
+		if (spec.startsWith("./") || spec.startsWith("../")) found.push(spec);
+	}
+	return found;
+}
+
+function isFile(absPath) {
+	return statSync(absPath, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+function isInsideRoot(root, absPath) {
+	const rel = relative(root, absPath);
+	return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+function resolveRelativeTarget(root, importerAbs, rawSpecifier, isCss) {
+	const specPath = rawSpecifier.split(/[?#]/, 1)[0];
+	const base = resolve(dirname(importerAbs), specPath);
+	if (!isInsideRoot(root, base)) {
+		return { ok: false, reason: "outside-repo", expected: toPosix(relative(root, base)) };
+	}
+
+	const candidates = [base];
+	if (isCss) {
+		candidates.push(`${base}.css`, join(base, "index.css"));
+	} else {
+		const ext = extname(base);
+		const swaps = JS_EXT_SWAP.get(ext);
+		if (swaps) {
+			const stem = base.slice(0, -ext.length);
+			for (const nextExt of swaps) candidates.push(`${stem}${nextExt}`);
+		}
+		for (const nextExt of JS_APPEND_EXTS) candidates.push(`${base}${nextExt}`);
+		for (const indexFile of JS_INDEX_FILES) candidates.push(join(base, indexFile));
+	}
+
+	for (const candidate of candidates) {
+		if (isInsideRoot(root, candidate) && isFile(candidate)) {
+			return { ok: true, resolved: toPosix(relative(root, candidate)) };
+		}
+	}
+	return { ok: false, reason: "missing", expected: toPosix(relative(root, base)) };
+}
+
+export function checkImportClosure(root, selectedFiles, trackedInHead) {
+	const selectedSet = new Set(selectedFiles);
+	const problems = [];
+
+	for (const file of selectedFiles) {
+		const ext = extname(file);
+		if (!CHECKED_EXTENSIONS.has(ext)) continue;
+		const absPath = resolve(root, file);
+		if (!existsSync(absPath) || !isFile(absPath)) continue;
+
+		const isCss = ext === ".css";
+		const source = readFileSync(absPath, "utf8");
+		for (const specifier of extractRelativeSpecifiers(source, isCss)) {
+			const result = resolveRelativeTarget(root, absPath, specifier, isCss);
+			if (!result.ok) {
+				problems.push(
+					result.reason === "outside-repo"
+						? `import target outside repo: ${result.expected} (imported as "${specifier}" by ${file})`
+						: `missing import target: ${result.expected} (imported as "${specifier}" by ${file})`,
 				);
+				continue;
 			}
-			if (!notified) {
-				console.error(`Waiting for integration lock (PID ${owner}): ${lock}`);
-				notified = true;
+			if (!selectedSet.has(result.resolved) && !trackedInHead.has(result.resolved)) {
+				problems.push(`untracked/unselected import target: ${result.resolved} (imported as "${specifier}" by ${file})`);
 			}
-			await delay(500);
 		}
 	}
+
+	return problems;
 }
 
-async function land(check) {
-	const cwd = git(process.cwd(), "rev-parse", "--show-toplevel");
-	const envOverrides = git(cwd, "rev-parse", "--local-env-vars")
-		.split("\n")
-		.filter((name) => process.env[name] !== undefined);
-	if (envOverrides.length) throw new Error(`Unset Git repository overrides first: ${envOverrides.join(", ")}`);
-	const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
-	const gitDir = git(cwd, "rev-parse", "--absolute-git-dir");
-	if (resolve(common) === resolve(gitDir)) throw new Error("Run from a linked task worktree, not the primary checkout");
-
-	const branch = git(cwd, "symbolic-ref", "--short", "HEAD");
-	if (branch === "main") throw new Error("Run from a local task branch, not main");
-	const original = taskHead(cwd, branch);
-
-	const lock = join(common, "agent-land.lock");
-	await acquireLock(lock);
-
-	let scratchRoot;
-	let candidate;
-	let registered = false;
-	try {
-		writeFileSync(join(lock, "pid"), `${process.pid}\n`);
-		if (taskHead(cwd, branch) !== original) throw new Error("Task commit changed before integration");
-		if (git(cwd, "remote", "get-url", "--push", "--all", "origin").split("\n").length !== 1) {
-			throw new Error("origin must have exactly one push destination");
+function normalizeSelectedFiles(repoRoot, invokeCwd, rawFiles) {
+	const seen = new Set();
+	const normalized = [];
+	for (const raw of rawFiles) {
+		const abs = resolve(invokeCwd, raw);
+		if (!isInsideRoot(repoRoot, abs)) {
+			throw new Error(`Path is outside repository: ${raw}`);
 		}
-		git(cwd, "fetch", "--no-tags", "--recurse-submodules=no", "origin", `${mainRef}:${trackingRef}`);
-		const base = git(cwd, "rev-parse", trackingRef);
-		const unique = git(cwd, "rev-list", `${base}..${original}`);
-		const parents = git(cwd, "rev-list", "--parents", "-n", "1", original).split(" ");
-		if (unique !== original || parents.length !== 2) {
-			throw new Error("The task branch must contain exactly one non-merge commit not on origin/main");
+		const rel = toPosix(relative(repoRoot, abs));
+		if (!seen.has(rel)) {
+			seen.add(rel);
+			normalized.push(rel);
 		}
+	}
+	return normalized;
+}
 
-		scratchRoot = mkdtempSync(join(tmpdir(), "yonder-agent-land-"));
-		candidate = join(scratchRoot, "candidate");
-		git(cwd, "worktree", "add", "--quiet", "--detach", candidate, base);
-		registered = true;
-		try {
-			git(candidate, "cherry-pick", original);
-		} catch (error) {
-			throw new Error(
-				`Could not apply ${original} to ${base}; nothing pushed. Resolve in the task worktree and recommit before retrying.\n${error.message}`,
-			);
-		}
-		const verified = git(candidate, "rev-parse", "HEAD");
-		requireClean(candidate, "Candidate");
-		console.log(`Checking candidate ${verified} in ${candidate}`);
-		run(check[0], check.slice(1), candidate, true);
-		requireClean(candidate, "Candidate after check");
-		if (git(candidate, "rev-parse", "HEAD") !== verified)
-			throw new Error("Check changed the candidate commit; nothing pushed");
-		if (taskHead(cwd, branch) !== original) throw new Error("Task commit changed while checking; nothing pushed");
+function requireAttachedBranch(repoRoot) {
+	const result = spawnSync("git", ["-C", repoRoot, "symbolic-ref", "--short", "HEAD"], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "pipe"],
+	});
+	if (result.status !== 0) {
+		throw new Error("Refusing detached HEAD; switch to main or a branch before landing");
+	}
+	return result.stdout.trim();
+}
 
-		const [remote] = git(cwd, "ls-remote", "--exit-code", "origin", mainRef).split(/\s+/);
-		if (remote !== base)
-			throw new Error("origin/main advanced during integration; retry to check against the new base");
-		run(
-			"git",
-			["-C", candidate, "push", "--no-follow-tags", "--recurse-submodules=no", "origin", `${verified}:${mainRef}`],
-			candidate,
-			true,
+function land(argv) {
+	const { files, message, dryRun, noPush } = parseArgs(argv);
+	const invokeCwd = process.cwd();
+	const repoRoot = git(invokeCwd, "rev-parse", "--show-toplevel");
+	const branch = requireAttachedBranch(repoRoot);
+	const selectedFiles = normalizeSelectedFiles(repoRoot, invokeCwd, files);
+	const selectedSet = new Set(selectedFiles);
+
+	const trackedInHead = new Set(gitNullList(repoRoot, "ls-tree", "-r", "--name-only", "-z", "HEAD"));
+	const closureProblems = checkImportClosure(repoRoot, selectedFiles, trackedInHead);
+	if (closureProblems.length > 0) {
+		throw new Error(`Import-closure preflight failed:\n${closureProblems.map((p) => `  - ${p}`).join("\n")}`);
+	}
+
+	if (dryRun) {
+		console.log(`agent-land dry-run (${branch}): import-closure OK for ${selectedFiles.length} file(s)`);
+		for (const file of selectedFiles) console.log(`  - ${file}`);
+		return;
+	}
+
+	const stagedBefore = gitNullList(repoRoot, "diff", "--cached", "--name-only", "-z");
+	const unrelatedStaged = stagedBefore.filter((file) => !selectedSet.has(file));
+	if (unrelatedStaged.length > 0) {
+		throw new Error(
+			`Unrelated staged files present; unstage them before landing:\n${unrelatedStaged.map((f) => `  - ${f}`).join("\n")}`,
 		);
-		console.log(`Landed ${verified} on origin/main (task commit ${original})`);
-	} finally {
-		try {
-			if (registered) git(cwd, "worktree", "remove", "--force", candidate);
-			if (scratchRoot) rmSync(scratchRoot, { recursive: true, force: true });
-		} catch (error) {
-			console.error(`Scratch cleanup failed; inspect ${candidate}: ${error.message}`);
-		} finally {
-			rmSync(join(lock, "pid"), { force: true });
-			rmdirSync(lock);
-		}
 	}
+
+	run("npm", ["run", "check"], repoRoot, { inherit: true });
+
+	run("git", ["-C", repoRoot, "add", "--", ...selectedFiles], repoRoot);
+	const stagedAfter = gitNullList(repoRoot, "diff", "--cached", "--name-only", "-z");
+	const unexpected = stagedAfter.filter((file) => !selectedSet.has(file));
+	if (unexpected.length > 0) {
+		throw new Error(`Refusing to commit unexpected staged files: ${unexpected.join(", ")}`);
+	}
+	if (stagedAfter.length === 0) {
+		throw new Error("No changes staged for the selected --files");
+	}
+
+	run("git", ["-C", repoRoot, "commit", "-m", message], repoRoot, { inherit: true });
+	run("git", ["-C", repoRoot, "pull", "--rebase", "origin", "main"], repoRoot, { inherit: true });
+	if (!noPush) {
+		const target = branch === "main" ? "main" : "HEAD";
+		run("git", ["-C", repoRoot, "push", "origin", target], repoRoot, { inherit: true });
+	}
+	console.log(`agent-land: landed ${selectedFiles.length} file(s) on ${branch}${noPush ? " (no-push)" : ""}`);
 }
 
-try {
-	const [separator, ...check] = process.argv.slice(2);
-	if (separator !== "--" || !check.length)
-		throw new Error("Usage: node scripts/agent-land.mjs -- <check-command> [args...]");
-	await land(check);
-} catch (error) {
-	console.error(`agent-land: ${error.message}`);
-	process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+	try {
+		land(process.argv.slice(2));
+	} catch (error) {
+		console.error(`agent-land: ${error.message}`);
+		process.exitCode = 1;
+	}
 }
