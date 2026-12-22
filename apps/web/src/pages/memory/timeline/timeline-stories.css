@@ -2,6 +2,9 @@
 	max-width: 74rem;
 	padding-inline-end: 0;
 }
+.memory-timeline:has(.memory-stories-empty) {
+	padding-inline-end: 0;
+}
 .memory-stories-horizontal {
 	--name: clamp(7rem, 14cqw, 11rem);
 	--cell: var(--spacing-6);

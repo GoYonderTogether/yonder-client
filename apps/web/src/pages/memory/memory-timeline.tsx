@@ -386,7 +386,7 @@ export function BasicMemoryTimeline({
 					</p>
 				) : null}
 			</div>
-			{!byTime && hasNextPage && !pageError ? (
+			{!byTime && (active || stories.length > 0) && hasNextPage && !pageError ? (
 				<Button size="sm" variant="link" onClick={loadOlder} disabled={!loadOlder}>
 					{t("memory.timelineOlder")}
 				</Button>
@@ -401,7 +401,12 @@ export function BasicMemoryTimeline({
 					) : null}
 				</div>
 			) : !byTime ? (
-				<Stories stories={stories} select={select} />
+				<Stories
+					stories={stories}
+					select={select}
+					loadOlder={hasNextPage && !pageError ? loadOlder : undefined}
+					loadingOlder={query.isFetchingNextPage}
+				/>
 			) : null}
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (

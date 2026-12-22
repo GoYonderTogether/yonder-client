@@ -2,7 +2,15 @@ import { type CSSProperties, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDay } from "../memory-format.ts";
 import { storyVisual } from "./story-icon.tsx";
-import { type Point, type Story, StoryNode, type StoryProps, storyAxis, useStoryPreview } from "./timeline-stories.tsx";
+import {
+	type Point,
+	StoriesEmpty,
+	type Story,
+	StoryNode,
+	type StoryProps,
+	storyAxis,
+	useStoryPreview,
+} from "./timeline-stories.tsx";
 import "./vertical-stories.css";
 
 // The horizontal axis already places a shared event in one slot. Give that slot
@@ -27,12 +35,12 @@ function verticalAxis(stories: Story[]) {
 	return { columns, ticks, labels };
 }
 
-export function VerticalStories({ stories, select }: StoryProps) {
-	const { t, i18n } = useTranslation();
+export function VerticalStories({ stories, select, loadOlder, loadingOlder }: StoryProps) {
+	const { i18n } = useTranslation();
 	const preview = useStoryPreview();
 	const { columns, ticks, labels } = useMemo(() => verticalAxis(stories), [stories]);
 	const short = new Intl.DateTimeFormat(i18n.language, { month: "numeric", day: "numeric" });
-	if (!columns) return <p className="memory-story-dates">{t("memory.timelineStoriesEmpty")}</p>;
+	if (!columns) return <StoriesEmpty loadOlder={loadOlder} loadingOlder={loadingOlder} />;
 	return (
 		<div
 			className="memory-stories memory-stories-vertical"

@@ -371,7 +371,10 @@ export function GesturePanel({
 				const target = event.target as HTMLElement;
 				if (target.closest("[data-page-layer]") !== event.currentTarget) return;
 				const fromBackdrop = Boolean(onExpand && target.closest("[data-overlay-backdrop]"));
-				if (vertical && !fromBackdrop && !target.closest("[data-sheet-handle]")) return;
+				const fromSheetHeader =
+					Boolean(target.closest("[data-sheet-header]")) &&
+					!target.closest("button, a, input, textarea, select, [role=button]");
+				if (vertical && !fromBackdrop && !fromSheetHeader && !target.closest("[data-sheet-handle]")) return;
 				// Text fields, sliders and separators keep their own pointer. Rows and buttons do not:
 				// a gesture that starts on one still goes back, and the click it would have fired is
 				// cancelled once the finger actually moves.

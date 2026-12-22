@@ -17,7 +17,7 @@ function ProfileFile({ path }: { path: (typeof ABOUT_PATHS)[number] }) {
 	const file = useMemoryFile(path);
 	if (file.isPending) return <MemoryLoading />;
 	if (file.error) return <MemoryError error={file.error} retry={() => void file.refetch()} />;
-	return file.data.content.trim() ? (
+	return (file.data.content ?? "").trim() ? (
 		<Card>
 			<article className="memory-about-document">
 				<MemoryMarkdown file={file.data} onOpen={openFile} />

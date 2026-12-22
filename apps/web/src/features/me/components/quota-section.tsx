@@ -86,7 +86,7 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 	const reset = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(
 		new Date(quota.cycle.resetsAt),
 	);
-	const monthly = config.data?.monthly.main;
+	const monthly = config.data?.monthly?.main;
 	const others = POOL_ORDER.filter((pool) => pool !== "main" && pool !== "external" && quota.pools[pool]?.granted > 0);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">

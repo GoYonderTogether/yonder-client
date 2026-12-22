@@ -37,6 +37,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	timelineShowAll: "显示全部 {{count}} 件事",
 	timelineByStory: "人生主线",
 	timelineStoriesEmpty: "还没有整理出主线",
+	timelineStoriesEmptyBody: "随着时间线不断积累，围绕同一主题的经历会自动串联成人生主线。",
 	timelineOlder: "查看更早的记录",
 	timelineStoriesBack: "所有主线",
 	timelineImportant: "重点",

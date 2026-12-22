@@ -1,3 +1,5 @@
+import { Button, EmptyState } from "@yonder/ui-components";
+import { Compass } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -162,7 +164,31 @@ export function storyAxis(stories: Story[]) {
 	return { ticks: ticks.reverse(), labels, columns };
 }
 
-export type StoryProps = { stories: Story[]; select: SelectStory };
+export type StoryProps = {
+	stories: Story[];
+	select: SelectStory;
+	loadOlder?: (() => void) | undefined;
+	loadingOlder?: boolean | undefined;
+};
+
+export function StoriesEmpty({ loadOlder, loadingOlder }: Pick<StoryProps, "loadOlder" | "loadingOlder">) {
+	const { t } = useTranslation();
+	return (
+		<EmptyState
+			className="memory-stories-empty"
+			icon={<Compass aria-hidden />}
+			title={t("memory.timelineStoriesEmpty")}
+			body={t("memory.timelineStoriesEmptyBody")}
+			action={
+				loadOlder ? (
+					<Button size="sm" variant="secondary" onClick={loadOlder} disabled={loadingOlder}>
+						{t("memory.timelineOlder")}
+					</Button>
+				) : undefined
+			}
+		/>
+	);
+}
 export function useStoryPreview() {
 	const { i18n } = useTranslation();
 	const [preview, setPreview] = useState<{ point: Point; x: number; y: number }>();
@@ -232,8 +258,8 @@ export function StoryNode({
 	);
 }
 
-export function HorizontalStories({ stories, select }: StoryProps) {
-	const { t, i18n } = useTranslation();
+export function HorizontalStories({ stories, select, loadOlder, loadingOlder }: StoryProps) {
+	const { i18n } = useTranslation();
 	const scroller = useRef<HTMLDivElement>(null);
 	const preview = useStoryPreview();
 	const { ticks, labels, columns } = useMemo(() => storyAxis(stories), [stories]);
@@ -263,7 +289,7 @@ export function HorizontalStories({ stories, select }: StoryProps) {
 			el.removeEventListener("scroll", measure);
 		};
 	}, [columns]);
-	if (!stories.length) return <p className="memory-story-dates">{t("memory.timelineStoriesEmpty")}</p>;
+	if (!stories.length) return <StoriesEmpty loadOlder={loadOlder} loadingOlder={loadingOlder} />;
 	return (
 		<div className="memory-stories memory-stories-horizontal" ref={scroller}>
 			<div className="memory-story-grid" style={{ "--columns": columns } as CSSProperties}>

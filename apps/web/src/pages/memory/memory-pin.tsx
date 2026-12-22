@@ -76,6 +76,8 @@ export function MemoryNavigation({
 	const refresh = useRef<(() => void) | null>(null);
 	const [focus, setFocus] = useState(0);
 	const [panel, setPanel] = useState<"plans" | "dates" | null>(null);
+	const lastPanel = useRef<"plans" | "dates">("plans");
+	if (panel) lastPanel.current = panel;
 	const [calendarDay, setCalendarDay] = useState("");
 	const [month, setMonth] = useState("");
 	const latest = days.at(-1);
@@ -246,70 +248,68 @@ export function MemoryNavigation({
 				style={{ top: box.top + 18, bottom: box.bottom + 20 }}
 				scroller={scroller}
 			/>
-			{panel && (panel === "plans" || day) ? (
-				<Overlay
-					open
-					onClose={close}
-					mode={mode}
-					title={t(panel === "dates" ? "memory.jumpDay" : "memory.upNext")}
-					mobilePresentation="sheet"
-					size="small"
-					closeLabel={t("app.close")}
-				>
-					{panel === "plans" ? (
-						<UpcomingPlans plans={plans} now={now} onSelect={close} />
-					) : (
-						<div className="memory-calendar">
-							<div>
-								<strong>{formatMonth(`${month}-01`)}</strong>
-								{needsHistory && loading ? <small role="status">{t("app.loading")}</small> : null}
-								{needsHistory && retry ? (
-									<button type="button" onClick={retry}>
-										{t("app.retry")}
-									</button>
-								) : null}
-								{[-1, 1].map((delta) => {
-									const next = months[index + delta];
-									return (
-										<button
-											type="button"
-											key={delta}
-											onClick={() => next && setMonth(next)}
-											disabled={!next}
-											aria-label={next ? formatMonth(`${next}-01`) : undefined}
-										>
-											{delta < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
-										</button>
-									);
-								})}
-							</div>
-							{Array.from({ length: 7 }, (_, n) => n + 1).map((n) => (
-								<small key={n}>{new Date(2024, 0, n).toLocaleDateString(i18n.language, { weekday: "short" })}</small>
-							))}
-							{Array.from({ length: count }, (_, n) => n + 1).map((n) => {
-								const date = `${month}-${String(n).padStart(2, "0")}`;
+			<Overlay
+				open={Boolean(panel && (panel === "plans" || day))}
+				onClose={close}
+				mode={mode}
+				title={t((panel ?? lastPanel.current) === "dates" ? "memory.jumpDay" : "memory.upNext")}
+				mobilePresentation="sheet"
+				size="small"
+				closeLabel={t("app.close")}
+			>
+				{(panel ?? lastPanel.current) === "plans" ? (
+					<UpcomingPlans plans={plans} now={now} onSelect={close} />
+				) : (
+					<div className="memory-calendar">
+						<div>
+							<strong>{formatMonth(`${month}-01`)}</strong>
+							{needsHistory && loading ? <small role="status">{t("app.loading")}</small> : null}
+							{needsHistory && retry ? (
+								<button type="button" onClick={retry}>
+									{t("app.retry")}
+								</button>
+							) : null}
+							{[-1, 1].map((delta) => {
+								const next = months[index + delta];
 								return (
 									<button
 										type="button"
-										key={date}
-										aria-label={memoryFormat.date(date, i18n.language, false)}
-										data-calendar-day
-										aria-current={date === calendarDay ? "date" : undefined}
-										style={n === 1 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
-										disabled={!days.some((d) => d.date === date)}
-										onClick={() => jump(date)}
+										key={delta}
+										onClick={() => next && setMonth(next)}
+										disabled={!next}
+										aria-label={next ? formatMonth(`${next}-01`) : undefined}
 									>
-										{n}
+										{delta < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
 									</button>
 								);
 							})}
-							<button type="button" onClick={() => latest && jump(latest.date, "latest")}>
-								{t("memory.backToLatest")}
-							</button>
 						</div>
-					)}
-				</Overlay>
-			) : null}
+						{Array.from({ length: 7 }, (_, n) => n + 1).map((n) => (
+							<small key={n}>{new Date(2024, 0, n).toLocaleDateString(i18n.language, { weekday: "short" })}</small>
+						))}
+						{Array.from({ length: count }, (_, n) => n + 1).map((n) => {
+							const date = `${month}-${String(n).padStart(2, "0")}`;
+							return (
+								<button
+									type="button"
+									key={date}
+									aria-label={memoryFormat.date(date, i18n.language, false)}
+									data-calendar-day
+									aria-current={date === calendarDay ? "date" : undefined}
+									style={n === 1 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
+									disabled={!days.some((d) => d.date === date)}
+									onClick={() => jump(date)}
+								>
+									{n}
+								</button>
+							);
+						})}
+						<button type="button" onClick={() => latest && jump(latest.date, "latest")}>
+							{t("memory.backToLatest")}
+						</button>
+					</div>
+				)}
+			</Overlay>
 		</>
 	);
 }

@@ -174,10 +174,12 @@ export function Overlay({
 							{!expandable && !alert ? (
 								<div
 									ref={header}
+									data-sheet-header={sheet || undefined}
 									data-frame-header={nativeFrame || undefined}
 									className={cn(
 										"relative flex shrink-0 items-center justify-between px-[var(--spacing-5)]",
 										hideTitle ? "py-[var(--spacing-2)]" : "py-[var(--spacing-4)]",
+										sheet && "touch-none",
 									)}
 									style={
 										centered || sheet

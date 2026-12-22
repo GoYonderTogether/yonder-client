@@ -35,6 +35,8 @@ export const memoryMessagesEn = {
 	timelineShowAll: "Show all {{count}} events",
 	timelineByStory: "Life stories",
 	timelineStoriesEmpty: "No stories yet",
+	timelineStoriesEmptyBody:
+		"As your timeline grows across ongoing themes, related moments will connect into life stories here.",
 	timelineOlder: "Load earlier entries",
 	timelineStoriesBack: "All stories",
 	timelineImportant: "Important",

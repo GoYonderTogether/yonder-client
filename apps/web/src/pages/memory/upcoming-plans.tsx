@@ -30,7 +30,7 @@ export function UpcomingPlans({
 	const side = useSidePanel();
 	const [expanded, toggle] = useState(false);
 	return (
-		<div className="mt-[var(--spacing-4)]">
+		<div className="px-[var(--spacing-5)] pt-[var(--spacing-1)] pb-[var(--spacing-5)]">
 			<ListGroup title={t("tasks.watchSchedules")}>
 				{(expanded ? plans : plans.slice(0, 3)).map((plan) => (
 					<ListRow
