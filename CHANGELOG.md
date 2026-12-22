@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.3.26122205] - 2026-12-22
+
+### Fixed
+
+- ios：sync app icon badge count with real unread count on launch and foreground
+
+### Changed
+
+- web：split app-frame and add import fan-out gate (U9) (#11)
+- ui：clear raw-value baseline to zero and add inline-svg/clipboard/cjk guards (U8) (#10)
+
 ## [0.3.26122204] - 2026-12-22
 
 ### Added
