@@ -66,6 +66,27 @@ describe("countRawValues", () => {
 		});
 		expect(countRawValues(root)).toEqual({});
 	});
+
+	test("enforces inline-svg, direct-clipboard, and hardcoded-cjk with proper scope exclusions", () => {
+		const root = fixture({
+			"packages/ui/components/src/logo.tsx": "export const Logo = () => <svg viewBox='0 0 10 10' />;\n",
+			"apps/web/src/lib/clipboard.ts": "export const read = () => navigator.clipboard.readText();\n",
+			"packages/ui/features/legal/src/privacy.tsx": "export const Legal = () => <p>隐私政策</p>;\n",
+			"apps/web/src/pages/bad.tsx": [
+				"export const Bad = () => (",
+				"  <div><svg /><p>硬编码中文</p></div>",
+				");",
+				"export const copy = () => navigator.clipboard.writeText('x');",
+			].join("\n"),
+		});
+		expect(countRawValues(root)).toEqual({
+			"apps/web/src/pages/bad.tsx": {
+				"inline-svg": 1,
+				"direct-clipboard": 1,
+				"hardcoded-cjk": 1,
+			},
+		});
+	});
 });
 
 describe("compare", () => {

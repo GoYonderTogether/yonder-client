@@ -66,6 +66,27 @@ export const RULES = [
 		files: /\.tsx?$/,
 		pattern: /\b(?:window|globalThis)\.confirm\(/g,
 	},
+	{
+		id: "inline-svg",
+		what: "inline <svg> outside @yonder/ui-components; use lucide-react or a shared component",
+		files: /\.tsx$/,
+		skip: /^packages\/ui\/components\//,
+		pattern: /<svg\b/g,
+	},
+	{
+		id: "direct-clipboard",
+		what: "direct navigator.clipboard call; use copyText/readClipboardText from apps/web/src/lib/clipboard.ts",
+		files: /\.tsx?$/,
+		skip: /^apps\/web\/src\/lib\/clipboard\.ts$/,
+		pattern: /\bnavigator\.clipboard\b/g,
+	},
+	{
+		id: "hardcoded-cjk",
+		what: "hardcoded CJK text directly inside JSX; route through react-i18next t()",
+		files: /\.tsx$/,
+		skip: /\/(?:dev|legal)\//,
+		pattern: />[^<>{}\n]*[\u4e00-\u9fff][^<>{}\n]*</g,
+	},
 ];
 
 const toPosix = (path) => path.split(sep).join("/");
@@ -102,6 +123,7 @@ export function countRawValues(root) {
 		const text = readFileSync(join(root, file), "utf8");
 		for (const rule of RULES) {
 			if (!rule.files.test(file)) continue;
+			if (rule.skip?.test(file)) continue;
 			const hits = text.match(rule.pattern)?.length ?? 0;
 			if (hits === 0) continue;
 			counts[file] ??= {};

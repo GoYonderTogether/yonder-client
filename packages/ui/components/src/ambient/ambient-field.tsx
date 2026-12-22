@@ -1,3 +1,4 @@
+import { AMBIENT_SHADER_PALETTE } from "@yonder/ui-tokens";
 import { type CSSProperties, useEffect, useState } from "react";
 import { cn } from "../cn.ts";
 import "./ambient-field.css";
@@ -54,10 +55,10 @@ export function AmbientField({ veil = DEFAULT_VEIL, className }: AmbientFieldPro
 			{dark ? (
 				<StarTrails
 					className="ambient-layer"
-					skyColor="#05060a"
-					glowColor="#1b1d24"
-					horizonColor="#4a4f5c"
-					landColor="#010203"
+					skyColor={AMBIENT_SHADER_PALETTE.dark.skyColor}
+					glowColor={AMBIENT_SHADER_PALETTE.dark.glowColor}
+					horizonColor={AMBIENT_SHADER_PALETTE.dark.horizonColor}
+					landColor={AMBIENT_SHADER_PALETTE.dark.landColor}
 					stars={0.6}
 					horizon={0.2}
 					interactive
@@ -65,8 +66,8 @@ export function AmbientField({ veil = DEFAULT_VEIL, className }: AmbientFieldPro
 			) : (
 				<SunBlinds
 					className="ambient-layer"
-					wallColor="#e6e8ec"
-					lightColor="#ffffff"
+					wallColor={AMBIENT_SHADER_PALETTE.light.wallColor}
+					lightColor={AMBIENT_SHADER_PALETTE.light.lightColor}
 					dust={0.35}
 					follow={0.9}
 					interactive

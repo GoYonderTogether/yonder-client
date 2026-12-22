@@ -42,7 +42,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-size: var(--text-body);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 }
 .attachment-reader-gallery-actions {
 	display: flex;
@@ -185,7 +185,7 @@
 .attachment-document-content h2,
 .attachment-document-content h3 {
 	margin-block: var(--spacing-6) var(--spacing-3);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 }
 .attachment-document-content p {
 	margin-block: var(--spacing-3);
