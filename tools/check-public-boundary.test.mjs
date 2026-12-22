@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -29,19 +29,16 @@ function run(root) {
 	return spawnSync(process.execPath, [scriptPath, "--root", root], { encoding: "utf8" });
 }
 
-function gitShow(spec) {
-	return execFileSync("git", ["show", spec], { cwd: repoRoot, encoding: "utf8" });
-}
-
 test("passes on current HEAD", () => {
 	const res = run(repoRoot);
 	assert.equal(res.status, 0, res.stderr);
 	assert.match(res.stdout, /public boundary check passed/);
 });
 
-test("fails on 000aede74~1 desktop_credentials.rs (6 unguarded Keychain functions) and passes on 000aede74", () => {
-	const before = gitShow("000aede74~1:apps/desktop/src-tauri/src/desktop_credentials.rs");
-	const after = gitShow("000aede74:apps/desktop/src-tauri/src/desktop_credentials.rs");
+test("detects a missing helper and all six unguarded desktop Keychain entrypoints", () => {
+	const after = readFileSync(join(repoRoot, "apps/desktop/src-tauri/src/desktop_credentials.rs"), "utf8");
+	// Recreate the regression from before 000aede74 without requiring Git history in shallow CI checkouts.
+	const before = after.replaceAll("use_debug_file_store", "disabled_debug_file_store");
 
 	const beforeErrors = checkRustKeychainGuards(before);
 	assert.equal(
@@ -49,6 +46,7 @@ test("fails on 000aede74~1 desktop_credentials.rs (6 unguarded Keychain function
 		7,
 		`expected missing helper + 6 unguarded functions, got: ${beforeErrors.join("\n")}`,
 	);
+	assert.match(beforeErrors[0], /missing use_debug_file_store\(\)/);
 	const expectedFns = [
 		"get_desktop_refresh_token",
 		"set_desktop_refresh_token",
