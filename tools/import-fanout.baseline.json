@@ -1,0 +1,8 @@
+{
+	"maxImports": 30,
+	"files": {
+		"apps/web/src/app/app.tsx": 39,
+		"apps/web/src/app/settings-pages.tsx": 34,
+		"apps/web/src/pages/memory/memory-timeline.tsx": 32
+	}
+}

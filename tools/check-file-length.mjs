@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// File length: warn at 800 lines, fail at 1200 lines.
+// File length: warn at 600 lines, fail at 1200 lines.
 //
 // Applies to hand-written production source (ts, tsx, mts, cts, js, jsx, mjs, cjs, rs) in
 // packages, apps, tools and scripts, exempting test files (*.test.ts, *.test.tsx, *.test.mjs,
@@ -9,12 +9,12 @@
 // Build output, generated platform projects, vendored code and lockfiles are skipped. High-cohesion
 // deep modules are preferred over artificial splitting; split only when responsibilities diverge.
 //
-// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 800] [--fail-at 1200]
+// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 600] [--fail-at 1200]
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WARN_AT = 800;
+export const WARN_AT = 600;
 export const FAIL_AT = 1200;
 const ARCHITECTURE = "docs/architecture.md";
 const ARCHITECTURE_FAIL_AT = 180;
