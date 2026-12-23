@@ -27,6 +27,7 @@ beforeEach(() => {
 	vi.stubEnv("VITE_YONDER_DEV_AUTOLOGIN", "0");
 });
 afterEach(() => {
+	vi.clearAllMocks();
 	delete activeSession.refresh;
 	localStorage.clear();
 	sessionStorage.clear();
@@ -79,7 +80,7 @@ test("an expired administrator locks, a stale reset only reads back the current 
 test("a generation change clears only Yonder test identity, including an unfinished invitation", async () => {
 	const storage = createDefaultStorage();
 	await prepareSession(state);
-	expect(readInvite(storage)).toBe(state.invite);
+	expect(readInvite(storage)).toBeNull();
 	storage.set("locale", "zh-CN");
 	storage.set("meeting-preview.person.recording", "old");
 	localStorage.setItem("yonder:device-onboarding-done:device", "1");
@@ -118,30 +119,65 @@ test("task reminders collapse between polls and never trigger reset without a cl
 	expect(reset).toHaveBeenCalledOnce();
 });
 
-test("the +1 helper goes through the normal sign-in, invitation and new-account callback", async () => {
+async function openForm() {
 	const { SignInForm } = await import("../features/auth/views/sign-in-form.tsx");
 	await prepareSession(state);
-	activeSession.refresh = async () => ({ ...state, code: "123456" });
 	const signedIn = vi.fn();
 	render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<SignInForm device={{ name: "test", platform: "web", appVersion: "test" }} onSignedIn={signedIn} />
 		</I18nextProvider>,
 	);
-	fireEvent.click(await screen.findByText("填入测试手机号"));
-	await screen.findByText("+1");
-	expect(api.sendCode).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByText("获取验证码"));
-	fireEvent.click(await screen.findByText("填入验证码"));
-	const join = await screen.findByText("加入内测");
-	expect(api.sendCode).toHaveBeenCalledExactlyOnceWith({ target: state.target, channel: "sms", purpose: "sign_in" });
-	expect(api.signIn).toHaveBeenCalledExactlyOnceWith(
-		expect.objectContaining({ target: state.target, inviteCode: state.invite, inviteFlow: true }),
-	);
-	expect(signedIn).not.toHaveBeenCalled();
+	const phone = await screen.findByDisplayValue(state.target);
+	expect(screen.queryByText("获取验证码")).toBeNull();
+	expect(screen.queryByText("密码登录")).toBeNull();
+	return { signedIn, phone };
+}
+
+test("one click verifies the synthetic number and waits for manual invitation approval", async () => {
+	activeSession.refresh = async () => (api.sendCode.mock.calls.length ? { ...state, code: "123456" } : state);
+	const { signedIn } = await openForm();
+	fireEvent.click(screen.getByText("直接登录"));
+	const join = await screen.findByRole("button", { name: "加入内测" });
+	expect(api.signIn.mock.calls[0]?.[0]).not.toHaveProperty("inviteCode");
+	expect(screen.getByText(state.invite)).toBeVisible();
+	expect(join).toBeDisabled();
+	expect(api.redeemInvite).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByText("填入邀请码"));
+	expect(screen.getByDisplayValue(state.invite)).toBeVisible();
+	expect(api.redeemInvite).not.toHaveBeenCalled();
 	fireEvent.click(join);
 	await waitFor(() => expect(signedIn).toHaveBeenCalledExactlyOnceWith({ isNewAccount: true }));
+	expect(api.sendCode).toHaveBeenCalledExactlyOnceWith({ target: state.target, channel: "sms", purpose: "sign_in" });
+	expect(api.signIn).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ target: state.target, code: "123456", inviteFlow: true }),
+	);
 	expect(api.redeemInvite).toHaveBeenCalledExactlyOnceWith(
 		expect.objectContaining({ code: state.invite, ticket: "synthetic" }),
 	);
+});
+
+test("other numbers never trigger a challenge, an existing user can sign in without an invitation", async () => {
+	activeSession.refresh = async () => ({ generation: state.generation, target: state.target, code: "123456" });
+	const { phone, signedIn } = await openForm();
+	fireEvent.change(phone, { target: { value: "+12025550123" } });
+	fireEvent.click(screen.getByText("直接登录"));
+	await screen.findByDisplayValue(state.target);
+	expect(api.sendCode).not.toHaveBeenCalled();
+	expect(api.signIn).not.toHaveBeenCalled();
+	api.signIn.mockResolvedValueOnce({ isNewAccount: false });
+	fireEvent.change(phone, { target: { value: state.target.slice(2) } });
+	fireEvent.click(screen.getByText("直接登录"));
+	await waitFor(() => expect(signedIn).toHaveBeenCalledExactlyOnceWith({ isNewAccount: false }));
+	expect(api.sendCode).not.toHaveBeenCalled();
+	expect(api.redeemInvite).not.toHaveBeenCalled();
+});
+
+test("a reset before challenge verification prevents sign-in", async () => {
+	activeSession.refresh = async () =>
+		api.sendCode.mock.calls.length ? { ...state, generation: "new", code: "123456" } : state;
+	await openForm();
+	fireEvent.click(screen.getByText("直接登录"));
+	await screen.findByText("测试账号已变化，请重试。");
+	expect(api.signIn).not.toHaveBeenCalled();
 });

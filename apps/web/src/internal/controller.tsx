@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { apiBaseUrl } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { NativeAvatar } from "./avatar.tsx";
-import { installTransport } from "./native.ts";
+import { installTransport, NativeAccessError } from "./native.ts";
 import { Locked, Panel } from "./panel.tsx";
 import {
 	type Action,
@@ -111,13 +111,19 @@ export function mountController(root: HTMLElement) {
 				/>,
 			);
 			return state;
-		} catch {
+		} catch (error) {
 			if (current !== revision) return null;
 			stopApp();
 			reconnect = !!transport && action === "state";
 			view.render(
 				<Locked
-					error={zh ? "无法确认内测状态，请重试。" : "Unable to verify test access."}
+					error={
+						error instanceof NativeAccessError
+							? error.label(zh)
+							: zh
+								? "无法确认内测状态，请重试。"
+								: "Unable to verify test access."
+					}
 					retry={() => (action === "logout" ? void run("logout") : location.reload())}
 				/>,
 			);

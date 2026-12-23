@@ -8,6 +8,7 @@ use tauri::async_runtime;
 pub(super) enum Source {
     AppleAlarms,
     AppleAlarmsWrite,
+    AppleFiles,
     AppleCalendar,
     AppleContacts,
     AppleContactsWrite,
@@ -24,9 +25,10 @@ pub(super) enum Source {
 }
 
 impl Source {
-    pub(super) const ALL: [Self; 15] = [
+    pub(super) const ALL: [Self; 16] = [
         Self::AppleAlarms,
         Self::AppleAlarmsWrite,
+        Self::AppleFiles,
         Self::AppleCalendar,
         Self::AppleContacts,
         Self::AppleContactsWrite,
@@ -53,7 +55,10 @@ impl Source {
     pub(super) fn supported(self) -> bool {
         #[cfg(target_os = "macos")]
         {
-            !matches!(self, Self::AppleAlarms | Self::AppleAlarmsWrite)
+            !matches!(
+                self,
+                Self::AppleAlarms | Self::AppleAlarmsWrite | Self::AppleFiles
+            )
         }
         #[cfg(target_os = "ios")]
         {
@@ -77,6 +82,7 @@ impl Source {
         match self {
             Self::AppleAlarms => "apple-alarms",
             Self::AppleAlarmsWrite => "apple-alarms-write",
+            Self::AppleFiles => "apple-files",
             Self::AppleCalendar => "apple-calendar",
             Self::AppleContacts => "apple-contacts",
             Self::AppleContactsWrite => "apple-contacts-write",
@@ -143,6 +149,8 @@ pub(super) fn permission_status(source: Source) -> &'static str {
         Source::AppleAlarms | Source::AppleAlarmsWrite => {
             permission_name(unsafe { super::alarms::yonder_apple_alarms_status() })
         }
+        #[cfg(target_os = "ios")]
+        Source::AppleFiles => "undetermined",
         Source::AppleCalendar => permission_name(unsafe { yonder_apple_calendar_status() }),
         Source::AppleContacts | Source::AppleContactsWrite => {
             contacts_permission(source, unsafe { yonder_apple_contacts_status() })

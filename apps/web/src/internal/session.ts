@@ -1,4 +1,4 @@
-import { createDefaultStorage, saveInvite } from "@yonder/ui-data";
+import { clearInvite, createDefaultStorage } from "@yonder/ui-data";
 import { storeInviteVerification } from "../features/auth/hooks/invite-verification.ts";
 import { apiBaseUrl, internalBuild } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
@@ -86,7 +86,7 @@ export async function prepareSession(state: State | null) {
 		if (state) sessionStorage.setItem(generationKey, state.generation);
 		else sessionStorage.removeItem(generationKey);
 	}
-	if (state?.invite) saveInvite(storage, state.invite);
+	clearInvite(storage);
 }
 
 // A fill always rechecks the active administrator and account before touching the form.

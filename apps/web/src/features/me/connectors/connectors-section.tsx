@@ -46,8 +46,9 @@ export function ConnectorsSection({
 }: ConnectorsSectionProps) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
-	const catalog = useConnectorCatalog(true, true);
-	const connections = useConnectors({ apple: true, android: true });
+	const appleFiles = localFiles?.supports?.("apple-files") === true;
+	const catalog = useConnectorCatalog(true, true, appleFiles);
+	const connections = useConnectors({ apple: true, android: true, appleFiles });
 	const devices = useDevices();
 	const [qqMailOpen, setQQMailOpen] = useState(false);
 	const missing = snapshotUnavailable(devices.data) || snapshotUnavailable(connections.data);

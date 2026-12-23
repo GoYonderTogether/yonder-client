@@ -217,6 +217,7 @@ export function QuestionCard({
 			) : setting ? (
 				<OnDevice cardId={id} target={card.settingDevice}>
 					<SettingAction
+						settingCardId={id}
 						deviceId={card.settingDevice?.id}
 						setting={setting}
 						botId={botId}

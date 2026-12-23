@@ -20,7 +20,7 @@ import { DetailDiscardDialog } from "./side-panel.tsx";
 import { useConversationGroups } from "./use-conversation-groups.ts";
 import { useConversationRemoval } from "./use-conversation-removal.ts";
 import { useDetailTabs } from "./use-detail-tabs.ts";
-import { useFrameBack } from "./use-frame-back.ts";
+import { hasTaskOpener, useFrameBack } from "./use-frame-back.ts";
 import { useLastDesktopMessage } from "./use-last-desktop-message.ts";
 import { useMeEntry } from "./use-me-entry.ts";
 import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
@@ -154,7 +154,11 @@ export function useFrameNavigation() {
 
 	const detailOpen = tab === "ai" ? false : selection !== null;
 	const fromTimeline = Boolean(chatTab && !visitsRoute && settingsState?.fromTimeline);
-	const showContentBack = showsMemoryBack(memoryView) || visitsRoute || fromTimeline;
+	const showContentBack =
+		showsMemoryBack(memoryView) ||
+		visitsRoute ||
+		fromTimeline ||
+		(Boolean(taskSelection) && hasTaskOpener(settingsState));
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
 
 	return {

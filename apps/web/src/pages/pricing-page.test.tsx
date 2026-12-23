@@ -69,13 +69,14 @@ test.each(["zh-CN", "en"] as const)("the price page is built only from the publi
 	data.ratesError = false;
 	const { container } = show(locale);
 	const text = container.textContent ?? "";
-	// The tier table carries exactly the catalog's rows, and the baseline sentence names the baseline.
+	// The tier table carries exactly the catalog's rows, and examples use the configured grant.
 	const [table] = screen.getAllByRole("table");
 	if (!table) throw new Error("no tier table");
 	for (const item of rates.items) expect(table).toHaveTextContent(item.name);
-	expect(table).toHaveTextContent(locale === "zh-CN" ? "1 倍 Standard" : "1× Standard");
+	expect(table).toHaveTextContent("0.015%");
+	expect(table).toHaveTextContent("0.0075%");
 	// The grant figures are the catalog's, and no vendor or model id appears anywhere on the page.
-	expect(text).toMatch(/75|万|M/);
+	expect(text).toContain("20,000,000");
 	expect(text).not.toMatch(/DeepSeek|RightCode|deepseek-flash|glm-5\.3-flash|GPT|Claude/i);
 	// The tool units are listed by their display names and per-call price.
 	expect(text).toContain("联网搜索");
@@ -91,4 +92,14 @@ test("a failed catalog or rate card offers a retry instead of half a page", () =
 	const { container } = show("en");
 	expect(container.textContent).toContain("Could not load the prices.");
 	expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("published daily grants set the example denominator", () => {
+	data.config = { ...config, daily: { ...config.monthly, main: 100000 } };
+	data.rates = rates;
+	data.configError = false;
+	data.ratesError = false;
+	show("zh-CN");
+	expect(screen.getAllByRole("table")[0]).toHaveTextContent("3%");
+	expect(screen.getByText(/按基础费率估算占每日主额度.*长输入可能适用不同费率/)).toBeVisible();
 });

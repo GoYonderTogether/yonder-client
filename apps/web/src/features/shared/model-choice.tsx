@@ -86,6 +86,7 @@ export function modelChoicePresentation(
 	const deviceStatus = choice.deviceStatus === "online" ? t("models.deviceOnline") : t("models.deviceOffline");
 	const subtitle = [
 		choice.providerName,
+		choice.source === "own" && choice.usable ? t("models.ownCostHint") : undefined,
 		choice.source === "device" ? choice.deviceName : undefined,
 		choice.source === "device" ? deviceStatus : undefined,
 		deviceUnsupported ? t("models.scopeUnavailable") : undefined,
@@ -111,7 +112,9 @@ export function modelChoicePresentation(
 					</Badge>
 				) : null}
 			</span>
-		) : undefined;
+		) : (
+			<Badge>{t("models.ownBadge")}</Badge>
+		);
 	return {
 		badges,
 		subtitle: subtitle || (!choice.usable && choice.source === "own" ? t("models.disabled") : undefined),

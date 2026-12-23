@@ -556,7 +556,9 @@ for (const layout of ["desktop", "mobile"] as const) {
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await expect(input).toBeEditable();
 			const card = page.locator("[data-item-recording]");
-			await expect(card.getByText(recording.title, { exact: true })).toBeVisible();
+			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
+			await expect(card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` })).toBeVisible();
+			await expect(card.getByText(recording.title, { exact: true })).toHaveCount(0);
 			await expect(card.getByText("09:24", { exact: true })).toBeVisible();
 			await expect(card.getByText(/^.+ · 20秒$/)).toBeVisible();
 			await expect(card.getByText(recording.transcript, { exact: true })).toHaveCount(0);
@@ -602,11 +604,15 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 			await page.getByRole("link", { name: "打开完整任务" }).click();
 			const card = page.locator("[data-item-recording]");
-			await expect(card.getByText(recording.title, { exact: true })).toBeVisible();
+			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
+			await expect(card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` })).toBeVisible();
+			await expect(card.getByText(recording.title, { exact: true })).toHaveCount(0);
 			await expect.poll(api.connected).toBeTruthy();
 			const title = "新版登录页评审";
 			api.updateRecordingTitle(title);
-			await expect(card.getByText(title, { exact: true })).toBeVisible();
+			await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+			await expect(card.getByRole("button", { name: `查看录音笔记 · ${title}` })).toBeVisible();
+			await expect(card.getByText(title, { exact: true })).toHaveCount(0);
 			await expect(card.getByText("登录页先交付", { exact: true })).toBeVisible();
 			await page.goBack();
 			if (layout === "desktop") await closeMeetingPane(page);
@@ -703,7 +709,9 @@ for (const layout of ["desktop", "mobile"] as const) {
 			if (layout !== "mobile") await expect(reader).toHaveCount(0);
 			const card = page.locator("[data-item-recording]");
 			await expect(card).toContainText("登录页先交付");
-			await expect(card.getByText(recording.title, { exact: true })).toBeVisible();
+			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
+			await expect(card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` })).toBeVisible();
+			await expect(card.getByText(recording.title, { exact: true })).toHaveCount(0);
 			await expect(card.getByText("09:24", { exact: true })).toBeVisible();
 			await expect(card.getByText(/^.+ · 20秒$/)).toBeVisible();
 			await expect(card.locator("[data-recording-photos] button")).toHaveCount(2);
@@ -753,8 +761,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.getByRole("textbox", { name: "重命名事项" }).fill("  登录页  交付确认  ");
 			await page.getByRole("button", { name: "保存", exact: true }).click();
 			await expect(page.getByRole("heading", { name: "登录页 交付确认" })).toBeVisible();
-			await expect(card.getByText("登录页 交付确认", { exact: true })).toBeVisible();
-			await expect(card.getByRole("button", { name: "查看录音笔记 · 登录页 交付确认" })).toBeVisible();
+			await expect(card.getByText("登录页 交付确认", { exact: true })).toHaveCount(0);
+			await expect(card.getByRole("button", { name: "查看录音笔记 · 登录页 交付确认", exact: true })).toBeVisible();
 			expect(api.renames).toEqual(["登录页 交付确认"]);
 		});
 

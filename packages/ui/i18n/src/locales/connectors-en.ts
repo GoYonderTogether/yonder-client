@@ -1,4 +1,30 @@
 export const connectorMessagesEn = {
+	welcomeBenefits: {
+		files: "Find files by name or content",
+		browser: "Open pages and look things up",
+		terminal: "Run commands and check results",
+		desktop: "Use apps on your computer",
+		appleNotes: "Find ideas in your notes",
+		applePhotos: "Find photos by date",
+		appleCalendar: "See what’s coming up",
+		appleReminders: "Check tasks and due dates",
+		appleContacts: "Find contact details by name",
+		appleMail: "Find past emails",
+		appleVoiceMemos: "Transcribe your recordings",
+		appleMusic: "See what’s playing",
+		appleFiles: "Read files in a folder you choose",
+		appleAlarms: "Check Yonder alarms and timers",
+		appleAlarmsWrite: "Set or cancel alarms with approval",
+		androidClock: "Set alarms and timers",
+		androidUsage: "See time spent in each app",
+		androidCalendar: "Check and plan your schedule",
+		androidContacts: "Find contact details by name",
+		androidFiles: "Manage text in a chosen folder",
+		androidLocation: "Check your current location",
+		androidNotifications: "Review current notifications",
+		androidPhotos: "Find photos by date",
+		androidSms: "Find texts by number and date",
+	},
 	directory: {
 		jump: "Jump to a system",
 		apple: "Apple devices (iOS / macOS)",
@@ -346,6 +372,13 @@ export const connectorMessagesEn = {
 		name: "SMS",
 		description: "Search device SMS by time and address.",
 		trial: "Tell me how to search SMS by date on “{{device}}” only.",
+	},
+	appleFiles: {
+		name: "Files folder",
+		description: "Choose a folder on this device for your Bot to browse and read.",
+		trial: "List the files in my selected folder on “{{device}}”. If unavailable, tell me without switching devices.",
+		scope:
+			"Your Bot has read-only access to the selected folder and can upload originals to the chat. After restarting the app, disconnect and choose the folder again.",
 	},
 	appleCalendar: {
 		iosPermissionDenied:

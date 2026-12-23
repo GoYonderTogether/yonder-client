@@ -5,7 +5,7 @@
 
 import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import type { Endpoints } from "@yonder/api-client";
+import type { ApiClientOptions, Endpoints } from "@yonder/api-client";
 import { ApiClient, ApiError, createEndpoints, NetworkError } from "@yonder/api-client";
 import type { MeResponse } from "@yonder/protocol";
 import type { ReactNode, RefObject } from "react";
@@ -28,6 +28,7 @@ import {
 import { keys } from "./keys.ts";
 
 export interface DataProviderProps {
+	preview?: ApiClientOptions["preview"];
 	/** Origin of the API: `""` on the web (same origin), the server address inside a shell. */
 	baseUrl: string;
 	appVersion: string;
@@ -63,6 +64,7 @@ export interface DataContextValue {
 const DataContext = createContext<DataContextValue | null>(null);
 
 export function DataProvider({
+	preview,
 	baseUrl,
 	appVersion,
 	clientKind,
@@ -94,6 +96,7 @@ export function DataProvider({
 		});
 		if (refreshTokenStorage) tokens.withRefreshStorage(refreshTokenStorage);
 		const client = new ApiClient({
+			...(preview ? { preview } : {}),
 			baseUrl,
 			tokens,
 			clientKind,
@@ -118,6 +121,7 @@ export function DataProvider({
 			? { client, realtime, expireAccessTokenForDev: () => tokens.setAccessToken(null) }
 			: { client, realtime };
 	}, [
+		preview,
 		baseUrl,
 		clientKind,
 		appVersion,
@@ -244,7 +248,9 @@ function SessionBootstrapper({
 				storage.set(WEB_SESSION_EXPIRY, expires);
 			}
 		}
-		const known = web ? Number(expires) > Date.now() : Boolean(refreshTokenStorage?.get());
+		// A cached profile or keychain credential cannot prove preview eligibility.
+		const known =
+			!client.requiresPreviewApproval && (web ? Number(expires) > Date.now() : Boolean(refreshTokenStorage?.get()));
 		useSessionStore.setState(known ? { status: "signed-in", booting: false } : { status: "unknown", booting: true });
 		let cancelled = false;
 		const finishWaiting = () => {

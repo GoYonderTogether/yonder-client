@@ -176,7 +176,25 @@ export interface ConnectorListResponse {
 	snapshotUnavailable?: boolean;
 	items: ConnectorInstance[];
 }
+/** Only these device/source combinations support returning to the requesting chat. */
+export const APPLE_SETTING_CONTINUATIONS = {
+	"apple-photos": ["ios"],
+	"apple-calendar": ["ios"],
+	"apple-mail": ["macos"],
+	"apple-reminders": ["ios", "macos"],
+	"apple-music": ["ios", "macos"],
+} as const satisfies Partial<Record<AppleConnectorId, readonly DeviceInfo["platform"][]>>;
+export type AppleSettingContinuation = keyof typeof APPLE_SETTING_CONTINUATIONS;
+export function isAppleSettingContinuation(id: string | undefined): id is AppleSettingContinuation {
+	return !!id && Object.hasOwn(APPLE_SETTING_CONTINUATIONS, id);
+}
+export function supportsAppleSettingContinuation(id: string, platform: string | undefined): boolean {
+	return isAppleSettingContinuation(id) && APPLE_SETTING_CONTINUATIONS[id].some((target) => target === platform);
+}
+
 export interface CreateConnectorRequest {
+	/** Set only for an inline Apple grant on this exact settings message. */
+	settingCardId?: string;
 	connectorId: ConnectorDefinition["id"];
 	deviceId: string;
 	name: string;
@@ -236,6 +254,12 @@ export interface ConnectorCommandArgs {
 	/** OS-local resource id, never a filesystem path or a script. */
 	id?: string;
 	attachmentId?: string;
+	/** Within the iOS directory selected by the owner. Empty for its root. */
+	path?: string;
+	calendar?: string;
+	dueAt?: string;
+	notes?: string;
+	recurrence?: "daily" | "weekly" | "monthly" | "yearly";
 	/**
 	 * `apple_voice_memos_transcribe`: start of the next PCM transfer packet in milliseconds.
 	 * The server sends all packets to one continuous recognition session.
@@ -292,7 +316,15 @@ export interface ConnectorCommandArgs {
 	/** `shell`: the question the owner answers in the elevation dialog. Present exactly when `elevated` is true. */
 	justification?: string;
 	/** `shell_job`: list | status | log | wait | write | kill. `desktop_input`: what the operation does. `browser_session`: start | stop | list. `browser_act`: click | fill | press | select | hover | scroll | screenshot. */
-	action?: ShellJobAction | DesktopInputAction | BrowserSessionAction | BrowserActAction | BrowserTabAction;
+	action?:
+		| ShellJobAction
+		| DesktopInputAction
+		| BrowserSessionAction
+		| BrowserActAction
+		| BrowserTabAction
+		| "play"
+		| "next"
+		| "previous";
 	/** `shell_job`: which job, by full id or an unambiguous prefix. */
 	jobId?: string;
 	/**

@@ -1,14 +1,12 @@
 import type { QuotaPool, QuotaResponse, UsagePurpose } from "@yonder/protocol";
 import { Button, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
-import { useQuota, useQuotaConfig, useUsageOverview } from "@yonder/ui-data";
+import { useQuota, useUsageOverview } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
 import { ChartColumn, ChevronRight, Gift } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	formatDay,
-	formatQuota,
-	formatTokens,
 	POOL_ORDER,
 	PoolMeter,
 	QuotaChart,
@@ -24,6 +22,7 @@ import {
 	QuotaRatesSection,
 	QuotaRunList,
 } from "./quota-details.tsx";
+import { cycleTime, share } from "./quota-share.ts";
 
 // --- Chat low-quota banner ---
 
@@ -46,9 +45,7 @@ export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBan
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const pools = exhaustedPools(quota);
 	if (pools.length === 0) return null;
-	const reset = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
-		new Date(quota.cycle.resetsAt),
-	);
+	const reset = cycleTime(quota.cycle.resetsAt, locale);
 	const labels = new Intl.ListFormat(locale, { type: "conjunction" }).format(
 		pools.map((pool) => t(`me.quota.pools.${pool}`)),
 	);
@@ -81,12 +78,8 @@ export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBan
 function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: (pool: QuotaPool) => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const config = useQuotaConfig(quota.configVersion);
-	const main = quota.pools.main;
-	const reset = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(
-		new Date(quota.cycle.resetsAt),
-	);
-	const monthly = config.data?.monthly?.main;
+	const main = quota.pools.main.daily ?? quota.pools.main;
+	const reset = cycleTime(quota.cycle.resetsAt, locale);
 	const others = POOL_ORDER.filter((pool) => pool !== "main" && pool !== "external" && quota.pools[pool]?.granted > 0);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
@@ -94,44 +87,52 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 				type="button"
 				aria-label={t("me.quota.openPool", { pool: t("me.quota.pools.main") })}
 				onClick={() => onOpenPool("main")}
-				className="group flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+				className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
 			>
-				<span className="flex items-center justify-between gap-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
-					<span className="flex items-center gap-[var(--spacing-1)]">
-						{t("me.quota.pools.main")}
-						<ChevronRight size={16} aria-hidden="true" className="text-[var(--color-text-tertiary)]" />
-					</span>
-					{monthly ? <span>{t("me.quota.refill", { date: reset, amount: formatQuota(monthly, locale) })}</span> : null}
+				<span className="flex items-center justify-between text-body">
+					{t(quota.pools.main.daily ? "me.quota.todayMain" : "me.quota.mainLeft")}
+					<ChevronRight size={16} aria-hidden="true" className="text-[var(--color-text-tertiary)]" />
 				</span>
-				<span className="flex flex-wrap items-baseline gap-x-[var(--spacing-2)]">
-					<span className="text-display font-semibold text-[var(--color-text-primary)]">
-						{formatQuota(main.remaining, locale)}
+				<span className="flex flex-wrap items-baseline justify-between gap-[var(--spacing-2)]">
+					<span className="text-display font-semibold tabular-nums text-[var(--color-text-primary)]">
+						{share(main.remaining, main.granted, locale)}
 					</span>
-					<span className="text-body text-[var(--color-text-secondary)]">
-						{main.granted > 0 && t("me.quota.ofGranted", { amount: formatQuota(main.granted, locale) })}
+					<span className="text-body tabular-nums text-[var(--color-text-secondary)]">
+						{t("me.quota.usedPercent", { amount: share(main.used, main.granted, locale) })}
 					</span>
 				</span>
 				<PoolMeter pool="main" percent={remainingPercent(main)} large />
-				<span className="flex justify-end gap-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
-					<span className="tabular-nums">
-						{t("me.quota.remainingPercent", { percent: Math.round(remainingPercent(main)) })}
-					</span>
+				<span className="text-caption text-[var(--color-text-secondary)]">
+					{t("me.quota.resetsAt", { date: reset })}
 				</span>
+				{quota.pools.main.daily?.extraRemaining ? (
+					<span className="text-caption">
+						{t("me.quota.extra", { amount: share(quota.pools.main.daily.extraRemaining, main.granted, locale, 4) })}
+					</span>
+				) : null}
 			</button>
-			{others.length > 0 && (
+			{others.length ? (
 				<ListGroup title={t("me.quota.otherBalances")}>
-					{others.map((pool) => (
-						<ListRow
-							key={pool}
-							title={t(`me.quota.pools.${pool}`)}
-							aria-label={t("me.quota.openPool", { pool: t(`me.quota.pools.${pool}`) })}
-							trailing={formatQuota(quota.pools[pool].remaining, locale)}
-							chevron
-							onClick={() => onOpenPool(pool)}
-						/>
-					))}
+					{others.map((pool) => {
+						const amount = quota.pools[pool].daily ?? quota.pools[pool];
+						return (
+							<ListRow
+								key={pool}
+								title={t(`me.quota.pools.${pool}`)}
+								aria-label={t("me.quota.openPool", { pool: t(`me.quota.pools.${pool}`) })}
+								subtitle={t(`pricing.purpose.${pool}`)}
+								trailing={
+									<span className="text-[var(--color-text-primary)] tabular-nums">
+										{share(amount.remaining, amount.granted, locale)}
+									</span>
+								}
+								chevron
+								onClick={() => onOpenPool(pool)}
+							/>
+						);
+					})}
 				</ListGroup>
-			)}
+			) : null}
 		</div>
 	);
 }
@@ -254,6 +255,7 @@ export function QuotaSection({
 			<QuotaMeters quota={quota.data} onOpenPool={(pool) => open({ kind: "pool", pool })} />
 			{checkoutEntry}
 			<Overview
+				quota={quota.data}
 				range={range}
 				onRange={setRange}
 				onOpenDay={(date) => open({ kind: "day", date })}
@@ -261,6 +263,7 @@ export function QuotaSection({
 			/>
 			<ListGroup>
 				<ListRow title={t("me.quota.allRuns")} chevron onClick={() => open({ kind: "runs" })} />
+				<ListRow title={t("me.quota.rates")} chevron onClick={() => open({ kind: "rates" })} />
 				<ListRow title={t("me.quota.ledger")} chevron onClick={() => open({ kind: "ledger" })} />
 			</ListGroup>
 		</div>
@@ -268,58 +271,39 @@ export function QuotaSection({
 }
 
 function Overview({
+	quota,
 	range,
 	onRange,
 	onOpenDay,
 	onOpenPurpose,
 }: {
+	quota: QuotaResponse;
 	range: QuotaRange;
 	onRange: (range: QuotaRange) => void;
 	onOpenDay: (date: string) => void;
 	onOpenPurpose: (purpose: UsagePurpose) => void;
 }) {
-	const { t, i18n } = useTranslation();
-	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const { t } = useTranslation();
 	const overview = useUsageOverview(range);
-	const total = overview.data?.totals.cost ?? 0;
+	const main = useUsageOverview(range, "main");
 	return (
 		<>
 			<FormSection
 				title={
-					<span className="flex items-center justify-between gap-[var(--spacing-3)]">
-						{t("me.quota.chartTitle")}
+					<span className="flex items-center justify-between gap-[var(--spacing-2)]">
+						{t("me.quota.mainUsage")}
 						<RangeSwitch range={range} onRange={onRange} />
 					</span>
 				}
 			>
-				{overview.data ? (
-					<>
-						<div className="grid grid-cols-2 gap-[var(--spacing-3)]">
-							{(["input", "output"] as const).map((key) => (
-								<div key={key}>
-									<p className="text-caption text-[var(--color-text-secondary)]">{t(`me.quota.${key}`)}</p>
-									<p className="text-h2 font-semibold tabular-nums">
-										{overview.data.totals.calls > 0 &&
-										overview.data.totals.unknownUsageCalls === overview.data.totals.calls
-											? "—"
-											: formatTokens(overview.data.totals[`${key}Tokens`] ?? 0, locale)}
-									</p>
-								</div>
-							))}
-						</div>
-						{overview.data.totals.unknownUsageCalls > 0 && (
-							<p className="text-caption">{t("me.quota.missing", { count: overview.data.totals.unknownUsageCalls })}</p>
-						)}
-						{overview.data.totals.cost > 0 && <QuotaChart overview={overview.data} onOpenDay={onOpenDay} />}
-					</>
-				) : overview.isError ? (
-					<Button variant="link" onClick={() => void overview.refetch()}>
+				{main.data ? (
+					<QuotaChart overview={main.data} pool="main" quota={quota} onOpenDay={onOpenDay} />
+				) : main.isError ? (
+					<Button variant="link" onClick={() => void main.refetch()}>
 						{t("app.retry")}
 					</Button>
 				) : (
-					<p role="status" className="text-caption">
-						{t("app.loading")}
-					</p>
+					<p role="status">{t("app.loading")}</p>
 				)}
 			</FormSection>
 			{overview.data?.byPurpose.length ? (
@@ -328,20 +312,16 @@ function Overview({
 						<ListRow
 							key={entry.purpose}
 							title={t(`me.quota.purposes.${entry.purpose}`)}
-							subtitle={t("me.quota.times", { count: entry.runs })}
-							trailing={
-								<span className="tabular-nums text-[var(--color-text-primary)]">
-									{formatQuota(entry.cost, locale)}
-									<span className="ms-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]">
-										{total ? `${Math.round((entry.cost / total) * 100)}%` : ""}
-									</span>
-								</span>
-							}
+							trailing={t("me.quota.times", { count: entry.runs })}
 							chevron
 							onClick={() => onOpenPurpose(entry.purpose)}
 						/>
 					))}
 				</ListGroup>
+			) : overview.isError ? (
+				<Button variant="link" onClick={() => void overview.refetch()}>
+					{t("app.retry")}
+				</Button>
 			) : null}
 		</>
 	);

@@ -6,7 +6,7 @@ import { ConnectorDeviceIcon } from "./connector-card.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
-import { DirectoryTile, directoryStatusLabels } from "./directory-tile.tsx";
+import { DirectoryTile, directoryStatusLabels, WelcomeTile } from "./directory-tile.tsx";
 
 import { type DirectoryChoice, type DirectorySource, useDirectoryGroups } from "./use-directory-groups.ts";
 
@@ -182,24 +182,35 @@ export function ConnectorDirectory({
 						))}
 					</nav>
 				)}
-				{groups.map(([title, entries], i) => (
-					<ListGroup
-						key={title}
-						title={
-							showJumpLinks ? (
-								<span className="block scroll-mt-[var(--spacing-3)]" id={`${anchor}-${i}`} tabIndex={-1}>
-									{title}
-								</span>
-							) : (
-								title
-							)
-						}
-					>
-						{entries.map((item) => (
-							<DirectoryTile key={item.id} {...item} />
-						))}
-					</ListGroup>
-				))}
+				{groups.map(([title, entries], i) =>
+					recommendedOnly ? (
+						<div
+							key={title}
+							className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-x-[var(--spacing-3)] gap-y-[8px] sm:gap-y-[10px]"
+						>
+							{entries.map((item) => (
+								<WelcomeTile key={item.id} {...item} />
+							))}
+						</div>
+					) : (
+						<ListGroup
+							key={title}
+							title={
+								showJumpLinks ? (
+									<span className="block scroll-mt-[var(--spacing-3)]" id={`${anchor}-${i}`} tabIndex={-1}>
+										{title}
+									</span>
+								) : (
+									title
+								)
+							}
+						>
+							{entries.map((item) => (
+								<DirectoryTile key={item.id} {...item} />
+							))}
+						</ListGroup>
+					),
+				)}
 				{!failedDevices && !loadingDevices && !groups.length && (
 					<p role="status" className="text-caption text-[var(--color-text-secondary)]">
 						{t(

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { bot, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
 const collapse = (page: Page) => dock(page).getByRole("button", { name: "收起详情", exact: true });
@@ -366,6 +367,7 @@ test("a desktop web preview keeps its address and hides its native surface on co
 		});
 	});
 	await start(page, [message("review-01", "[打开项目网页](https://example.org/weekly)")]);
+	await skipDeviceWelcome(page);
 	await page.getByRole("link", { name: "打开项目网页", exact: true }).click();
 	const address = dock(page).getByRole("textbox", { name: "网址", exact: true });
 	await expect(address).toHaveValue("https://example.org/weekly");

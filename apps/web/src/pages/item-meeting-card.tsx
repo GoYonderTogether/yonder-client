@@ -1,23 +1,31 @@
 import { Button } from "@yonder/ui-components";
-import { meetingAccessLost, useMeeting, useMeetingActions } from "@yonder/ui-data";
+import { useMeeting, useMeetingActions } from "@yonder/ui-data";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { recordingDuration } from "../features/meetings/index.ts";
+import { itemUnavailable } from "./item-access.ts";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingReader, orderedPhotos } from "./item-meeting-reader.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration, recordingNoteTimeRange } from "./meeting-message-summary.ts";
 import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
+import { taskStatement } from "./task-brief.ts";
 
 export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const { t, i18n } = useTranslation();
 	const detailsId = useId();
 	const query = useMeeting(id);
 	const { retry } = useMeetingActions();
-	const meeting = meetingAccessLost(query.error) ? undefined : query.data;
+	// An item result may be an agent reply or a transcript. Only a fresh,
+	// matching recording can supply the short note and the reader links.
+	const denied = itemUnavailable(query.error) || itemUnavailable(query.failureReason);
+	const mismatch = query.data && query.data.id !== id;
+	const meeting = !denied && !mismatch && query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
+	// A paused network request or a cache-only read can stay idle indefinitely.
+	const unavailable = denied || mismatch || query.isError || query.fetchStatus !== "fetching";
 	const [params, setParams] = useSearchParams();
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -55,50 +63,53 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 		.filter(Boolean)
 		.join(" · ");
 	const time = recordingNoteTimeRange(meeting?.startedAt, meeting?.endedAt, i18n.resolvedLanguage);
-	const brief = meeting?.brief?.trim();
+	const summary =
+		meeting?.status === "completed" && meeting.summary?.trim() !== meeting.transcript?.trim()
+			? taskStatement(meeting.summary, topic)
+			: null;
+	const brief = taskStatement(meeting?.brief, topic) || summary;
+	const hasNotes = Boolean(meeting?.summary?.trim());
 	return (
 		<div
 			data-item-recording
-			className="ms-auto w-full max-w-[calc(var(--control-lg)*8)] min-w-0 rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-card)] text-[var(--color-text-primary)]"
+			className="flex min-w-0 flex-col gap-[var(--spacing-3)] pt-[var(--spacing-3)] text-[var(--color-text-primary)]"
 		>
 			{meeting ? (
-				<button
-					type="button"
-					aria-label={t("meetingRecorder.openResult", { title: topic })}
-					aria-describedby={brief || details || time ? detailsId : undefined}
-					onClick={() => read(meeting.summary?.trim() ? "notes" : "original")}
-					className="flex min-h-[var(--control-lg)] w-full items-start gap-[var(--spacing-2)] rounded-[var(--radius-card)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-				>
-					<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
-						<span className="line-clamp-2 break-words text-body font-semibold">{topic}</span>
-						{brief || details || time ? (
-							<span id={detailsId} className="flex flex-col gap-[var(--spacing-2)]">
-								{brief ? (
-									<span className="line-clamp-2 break-words text-caption text-[var(--color-text-secondary)]">
-										{brief}
-									</span>
-								) : null}
-								{details || time ? (
-									<span className="flex flex-col gap-x-[var(--spacing-3)] text-caption tabular-nums text-[var(--color-text-secondary)] sm:flex-row sm:flex-wrap sm:items-baseline">
-										{details ? <span>{details}</span> : null}
-										{time ? <span>{time}</span> : null}
-									</span>
-								) : null}
+				<>
+					{brief ? <p className="text-body [overflow-wrap:anywhere]">{brief}</p> : null}
+					<button
+						type="button"
+						aria-label={t("meetingRecorder.openResult", { title: topic })}
+						aria-describedby={details || time ? detailsId : undefined}
+						onClick={() => read(hasNotes ? "notes" : "original")}
+						className="flex min-h-[var(--control-lg)] w-full items-center gap-[var(--spacing-2)] border-y border-[var(--color-border-default)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					>
+						<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
+							<span className="font-medium">
+								{t(hasNotes ? "meetingRecorder.archiveNotes" : "tasks.recordingDetails")}
 							</span>
-						) : null}
-						<MeetingStageLine meeting={meeting} />
-					</span>
-					<ChevronRight
-						aria-hidden="true"
-						className="size-[var(--icon-md)] shrink-0 text-[var(--color-text-secondary)]"
-					/>
-				</button>
+							{details || time ? (
+								<span
+									id={detailsId}
+									className="flex flex-wrap items-baseline gap-x-[var(--spacing-3)] text-caption tabular-nums text-[var(--color-text-secondary)]"
+								>
+									{details ? <span>{details}</span> : null}
+									{time ? <span>{time}</span> : null}
+								</span>
+							) : null}
+							{meeting.status !== "completed" ? <MeetingStageLine meeting={meeting} /> : null}
+						</span>
+						<ChevronRight
+							aria-hidden="true"
+							className="size-[var(--icon-md)] shrink-0 text-[var(--color-text-secondary)]"
+						/>
+					</button>
+				</>
 			) : (
-				<div className="min-w-0 px-[var(--spacing-4)] py-[var(--spacing-3)]">
-					<span className="block truncate text-body font-medium">{topic}</span>
-					{query.isError ? (
+				<div className="min-w-0">
+					{unavailable ? (
 						<div className="flex items-center justify-between gap-[var(--spacing-2)] text-caption">
-							<span role="alert">{t("meetingRecorder.processingFailed")}</span>
+							<span role="alert">{t("tasks.recordingUnavailable")}</span>
 							<Button variant="link" size="sm" onClick={() => void query.refetch()}>
 								{t("app.retry")}
 							</Button>
@@ -111,7 +122,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 				</div>
 			)}
 			{files.length ? (
-				<div className="mb-[var(--spacing-3)] flex flex-wrap items-center gap-x-[var(--spacing-3)] px-[var(--spacing-4)] text-caption">
+				<div className="mb-[var(--spacing-3)] flex flex-wrap items-center gap-x-[var(--spacing-3)] text-caption">
 					{files.map((file) => (
 						<Link
 							key={file.path}
@@ -131,10 +142,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 				</div>
 			) : null}
 			{photos.length ? (
-				<div
-					className="mb-[var(--spacing-3)] flex flex-wrap items-center gap-[var(--spacing-2)] px-[var(--spacing-4)]"
-					data-recording-photos
-				>
+				<div className="mb-[var(--spacing-3)] flex flex-wrap items-center gap-[var(--spacing-2)]" data-recording-photos>
 					{photos.slice(0, 3).map((photo) => (
 						<button
 							key={photo.clientPhotoId}

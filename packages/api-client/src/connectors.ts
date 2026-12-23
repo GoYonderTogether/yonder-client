@@ -50,11 +50,11 @@ export function connectorEndpoints(client: ApiClient) {
 		handoffLocalConnectorRequest(id: string, body: LocalConfirmHandoffRequest): Promise<LocalConfirmHandoffResponse> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/handoff-local`, { body });
 		},
-		connectorCatalog(apple = false, android = false): Promise<ConnectorCatalogResponse> {
-			return client.request(connectorUrl("/v1/connectors/catalog", apple, android));
+		connectorCatalog(apple = false, android = false, appleFiles = false): Promise<ConnectorCatalogResponse> {
+			return client.request(connectorUrl("/v1/connectors/catalog", apple, android, appleFiles));
 		},
-		connectors(apple = false, android = false): Promise<ConnectorListResponse> {
-			return client.request(connectorUrl("/v1/connectors", apple, android));
+		connectors(apple = false, android = false, appleFiles = false): Promise<ConnectorListResponse> {
+			return client.request(connectorUrl("/v1/connectors", apple, android, appleFiles));
 		},
 		createConnector(body: CreateConnectorRequest): Promise<ConnectorInstance> {
 			return client.request("/v1/connectors", { body });
@@ -120,10 +120,11 @@ export function connectorEndpoints(client: ApiClient) {
 	};
 }
 
-function connectorUrl(path: string, apple: boolean, android: boolean): string {
+function connectorUrl(path: string, apple: boolean, android: boolean, appleFiles: boolean): string {
 	const query = new URLSearchParams();
 	if (apple) {
 		query.set("apple", "2");
+		if (appleFiles) query.set("appleFiles", "1");
 		query.set("appleContacts", "1");
 		query.set("appleContactActions", "1");
 		query.set("appleReminders", "1");

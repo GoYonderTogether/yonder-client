@@ -3,21 +3,13 @@ import { Button } from "@yonder/ui-components";
 import { useLocalePreference, useQuotaConfig, useQuotaRates } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { PublicLayout } from "../features/landing/index.ts";
+import { exampleShare, share } from "../features/me/components/quota-share.ts";
 import "./pricing-page.css";
 
 const POOL_ORDER: QuotaPool[] = ["main", "background", "coding", "external", "tools"];
 
-/** Quota in the reader's units: exact below ten thousand, a compact figure above it. */
-function quotaAmount(value: number, locale: string): string {
-	return new Intl.NumberFormat(locale, {
-		notation: Math.abs(value) >= 10_000 ? "compact" : "standard",
-		maximumFractionDigits: 1,
-	}).format(value);
-}
-
-/** One quota is one millionth of a yuan, so the same number reads as yuan per million tokens. */
-function perMillion(value: number, locale: string): string {
-	return new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value);
+function quotaAmount(value: number, locale: string) {
+	return new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(value);
 }
 
 /**
@@ -65,48 +57,53 @@ function PricingBody({
 	locale: string;
 }) {
 	const { t } = useTranslation();
+	const allowance = config.daily ?? config.monthly;
 	return (
 		<>
-			<p className="pricing-lead">{t("pricing.conversion", { quota: quotaAmount(rates.quotaPerYuan, locale) })}</p>
-
+			<p className="pricing-lead">{t("pricing.providerNote")}</p>
 			<section className="pricing-section">
 				<h2>{t("pricing.modelTitle")}</h2>
-				<p className="pricing-note">{t("pricing.modelNote", { baseline: rates.baseline })}</p>
+				<p className="pricing-note">{t(config.daily ? "pricing.dailyExample" : "pricing.monthlyExample")}</p>
 				<div className="pricing-table">
 					<table>
 						<caption className="sr-only">{t("pricing.modelTitle")}</caption>
 						<thead>
 							<tr>
 								<th scope="col">{t("pricing.tier")}</th>
-								<th scope="col">{t("pricing.input")}</th>
-								<th scope="col">{t("pricing.output")}</th>
-								<th scope="col">{t("pricing.cacheWrite")}</th>
-								<th scope="col">{t("pricing.cacheRead")}</th>
+								<th scope="col">{t("pricing.exampleCost")}</th>
 							</tr>
 						</thead>
 						<tbody>
 							{rates.items.map((item) => (
 								<tr key={item.name}>
-									<th scope="row">
-										{item.name}
-										<span className="pricing-multiple">
-											{t("pricing.multiple", {
-												multiple: perMillion(item.multiple, locale),
-												baseline: rates.baseline,
-											})}
-										</span>
-									</th>
-									<td>{perMillion(item.input, locale)}</td>
-									<td>{perMillion(item.output, locale)}</td>
-									<td>{perMillion(item.cacheWrite, locale)}</td>
-									<td>{perMillion(item.cacheRead, locale)}</td>
+									<th scope="row">{item.name}</th>
+									<td>{exampleShare(item, allowance.main, locale)}</td>
 								</tr>
 							))}
 						</tbody>
 					</table>
 				</div>
+				<details className="pricing-raw">
+					<summary>{t("pricing.details")}</summary>
+					<p className="pricing-note">{t("pricing.modelNote")}</p>
+					<div className="pricing-pools">
+						{rates.items.map((item) => (
+							<div className="pricing-pool" key={item.name}>
+								<h3>{item.name}</h3>
+								<dl>
+									{(["input", "output", "cacheWrite", "cacheRead"] as const).map((key) => (
+										<div className="contents" key={key}>
+											<dt>{t(`pricing.${key}`)}</dt>
+											<dd>{quotaAmount(item[key], locale)}</dd>
+										</div>
+									))}
+								</dl>
+							</div>
+						))}
+					</div>
+					<p className="pricing-note">{t("pricing.conversion", { quota: quotaAmount(rates.quotaPerYuan, locale) })}</p>
+				</details>
 			</section>
-
 			{Object.keys(config.toolUnits ?? {}).length ? (
 				<section className="pricing-section">
 					<h2>{t("pricing.toolsTitle")}</h2>
@@ -123,7 +120,7 @@ function PricingBody({
 								{Object.entries(config.toolUnits ?? {}).map(([key, unit]) => (
 									<tr key={key}>
 										<th scope="row">{unit.name}</th>
-										<td>{quotaAmount(unit.price, locale)}</td>
+										<td>{share(unit.price, allowance.tools, locale, 4)}</td>
 									</tr>
 								))}
 							</tbody>
@@ -139,25 +136,28 @@ function PricingBody({
 						<div className="pricing-pool" key={pool}>
 							<h3>{t(`me.quota.pools.${pool}`)}</h3>
 							<p>{t(`pricing.purpose.${pool}`)}</p>
-							<dl>
-								<dt>{t("pricing.signup")}</dt>
-								<dd>{quotaAmount(config.signup[pool], locale)}</dd>
-								<dt>{t("pricing.monthly")}</dt>
-								<dd>{quotaAmount(config.monthly[pool], locale)}</dd>
-							</dl>
-							<p className="pricing-note">{overflowSentence(config, pool, locale, t)}</p>
+							<details className="pricing-raw">
+								<summary>{t("pricing.grantDetails")}</summary>
+								<dl>
+									<dt>{t("pricing.signup")}</dt>
+									<dd>{quotaAmount(config.signup[pool], locale)}</dd>
+									<dt>{t(config.daily ? "pricing.daily" : "pricing.monthly")}</dt>
+									<dd>{quotaAmount(allowance[pool], locale)}</dd>
+								</dl>
+							</details>
+							{pool !== "main" ? <p className="pricing-note">{overflowSentence(config, pool, locale, t)}</p> : null}
 						</div>
 					))}
 				</div>
-				<p className="pricing-note">{t("pricing.monthlyNote")}</p>
+				<p className="pricing-note">{t("pricing.allowanceNote")}</p>
 			</section>
 
 			<section className="pricing-section">
 				<h2>{t("pricing.inviteTitle")}</h2>
 				<p>
 					{t("pricing.inviteRule", {
-						inviter: quotaAmount(config.invite.inviter, locale),
-						invitee: quotaAmount(config.invite.invitee, locale),
+						inviter: share(config.invite.inviter, allowance.main, locale, 4),
+						invitee: share(config.invite.invitee, allowance.main, locale, 4),
 						maxInvites: config.invite.maxInvites,
 					})}
 				</p>
@@ -176,5 +176,8 @@ function overflowSentence(
 	const rule = config.rules[pool];
 	if (!rule.overflow) return t("pricing.overflowNo");
 	if (rule.floor === null) return t("pricing.noFloor", { rate: rule.rate });
-	return t("pricing.overflowYes", { rate: rule.rate, floor: quotaAmount(rule.floor, locale) });
+	return t("pricing.overflowYes", {
+		rate: rule.rate,
+		floor: share(rule.floor, (config.daily ?? config.monthly).main, locale, 4),
+	});
 }

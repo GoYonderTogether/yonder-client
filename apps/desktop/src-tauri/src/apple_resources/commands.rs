@@ -102,7 +102,17 @@ async fn execute_source(
     args: Value,
     cancelled: Arc<AtomicBool>,
     expires_at_ms: u64,
+    selection: Option<Arc<Vec<u8>>>,
 ) -> Result<Value, String> {
+    if let Operation::Confirmed(name) = operation {
+        let bytes =
+            super::confirmed::run(source, name, args, cancelled, expires_at_ms, selection).await?;
+        let result: Value = serde_json::from_slice(&bytes).map_err(|_| "read_failed")?;
+        if result.get("kind").and_then(Value::as_str) != Some(name) {
+            return Err("read_failed".into());
+        }
+        return Ok(result);
+    }
     if let Operation::Write(name) = operation {
         let native: super::writes::NativeWrite = match source {
             #[cfg(target_os = "ios")]
@@ -185,7 +195,8 @@ async fn execute_source(
             Source::ApplePhotos => {
                 yonder_apple_photos_execute(read, args.as_ptr(), context, result_reply)
             }
-            Source::AppleNotes
+            Source::AppleFiles
+            | Source::AppleNotes
             | Source::AppleVoiceMemos
             | Source::AppleContacts
             | Source::AppleContactsWrite
@@ -201,7 +212,11 @@ async fn execute_source(
 }
 
 // The device sends one bounded attachment frame. The native buffer is valid during the callback.
-fn attachment_frame(status: i32, bytes: *const u8, length: usize) -> Result<Vec<u8>, String> {
+pub(super) fn attachment_frame(
+    status: i32,
+    bytes: *const u8,
+    length: usize,
+) -> Result<Vec<u8>, String> {
     if status == 0 && !bytes.is_null() && length <= 20 * 1024 * 1024 + 4100 {
         Ok(unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec())
     } else {
@@ -262,7 +277,14 @@ async fn export_source(
     source: Source,
     operation: Operation,
     args: Value,
+    cancelled: Arc<AtomicBool>,
+    expires_at_ms: u64,
+    selection: Option<Arc<Vec<u8>>>,
 ) -> Result<Vec<u8>, String> {
+    if let Operation::Confirmed(name) = operation {
+        return super::confirmed::run(source, name, args, cancelled, expires_at_ms, selection)
+            .await;
+    }
     if source == Source::ApplePhotos {
         return export_photo(args).await;
     }
@@ -289,7 +311,14 @@ async fn perform<R: Runtime, T, Work, ResultFuture>(
     work: Work,
 ) -> Result<T, String>
 where
-    Work: FnOnce(Source, Operation, Value, Arc<AtomicBool>, u64) -> ResultFuture,
+    Work: FnOnce(
+        Source,
+        Operation,
+        Value,
+        Arc<AtomicBool>,
+        u64,
+        Option<Arc<Vec<u8>>>,
+    ) -> ResultFuture,
     ResultFuture: std::future::Future<Output = Result<T, String>>,
 {
     let source = command.connector_id;
@@ -308,7 +337,7 @@ where
     }
     let state = app.state::<AppleResources>();
     let cancelled = Arc::new(AtomicBool::new(false));
-    {
+    let selection = {
         let mut store = state.store.lock().map_err(|_| "read_failed")?;
         let grant = store.grant_for(&context, &command.connection_id)?;
         if grant.revision != revision
@@ -317,10 +346,24 @@ where
         {
             return Err("permission_denied".into());
         }
+        #[cfg(target_os = "ios")]
+        let selection = if source == Source::AppleFiles {
+            Some(
+                state
+                    .directory()?
+                    .selection(&grant)
+                    .ok_or("permission_denied")?,
+            )
+        } else {
+            None
+        };
+        #[cfg(not(target_os = "ios"))]
+        let selection = None;
         store
             .running
             .insert(id.clone(), (grant.connection_id, cancelled.clone()));
-    }
+        selection
+    };
     let mut args = command.args;
     if matches!(source, Source::AppleAlarms | Source::AppleAlarmsWrite) {
         args["_alarmAccount"] = Value::String(context.owner_id.clone());
@@ -331,9 +374,11 @@ where
         args,
         cancelled.clone(),
         command.expires_at_ms,
+        selection,
     )
     .await;
-    let still_allowed = blocking(move || Ok(can_read(source))).await;
+    let still_allowed =
+        blocking(move || Ok(source == Source::AppleFiles || can_read(source))).await;
     let mut store = state.store.lock().map_err(|_| "read_failed")?;
     store.running.remove(&id);
     if cancelled.load(Ordering::SeqCst) || expired(command.expires_at_ms) {
@@ -341,6 +386,18 @@ where
     }
     if store.grant_for(&context, &command.connection_id)?.revision != revision || !still_allowed? {
         return Err("permission_denied".into());
+    }
+    #[cfg(target_os = "ios")]
+    if source == Source::AppleFiles
+        && result
+            .as_ref()
+            .err()
+            .is_some_and(|e| e == "permission_denied")
+    {
+        state.invalidate_ready();
+        state.directory()?.revoke(&command.connection_id);
+        store.cancel_connection(Some(&command.connection_id));
+        store.allowed.remove(&command.connection_id);
     }
     result
 }
@@ -362,15 +419,9 @@ pub(super) async fn execute_attachment<R: Runtime>(
 ) -> Result<Response, String> {
     // A picture and an audio file travel the same channel: a staged upload, then a receipt the
     // server binds to this command. macOS and iOS prompts both run the photo reader.
-    perform(
-        app,
-        context,
-        command,
-        true,
-        |source, operation, args, _, _| export_source(source, operation, args),
-    )
-    .await
-    .map(Response::new)
+    perform(app, context, command, true, export_source)
+        .await
+        .map(Response::new)
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 import { watchedSessions } from "./fixtures/task-links.ts";
 
 const secondaryBot = { ...bot, id: "scope-helper", handle: "scope-helper", displayName: "项目助手", isDefault: false };
@@ -170,6 +171,7 @@ test("a watched session is marked read only when opened and leaves the source li
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 	await expect.poll(api.connected).toBe(true);
 	const tab = page.locator("nav").getByRole("button", { name: "持续关注", exact: true });
 	await expect(tab).not.toHaveAttribute("aria-describedby");

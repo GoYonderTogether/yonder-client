@@ -42,7 +42,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 	const query = useDataQueryClient();
 	const activityLabel = useRef(t);
 	activityLabel.current = t;
-	const connectors = useConnectors({ enabled: context !== null, apple });
+	const connectors = useConnectors({ enabled: context !== null, apple, appleFiles: apple && !files });
 	// `null` means the list has not loaded yet, which is not the same as having no connections.
 	const connections = useMemo<ConnectorInstance[] | null>(
 		() =>
@@ -166,9 +166,11 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					)
 					.map(({ id, revision }) => ({ id, revision }));
 				await activateAppleConnectors(context);
-				return active && attempt === readyAttempt
-					? readyAppleResourceGrants(context, files || isForeground() ? listed : [])
-					: [];
+				if (!active || attempt !== readyAttempt) return [];
+				if (files || isForeground()) return readyAppleResourceGrants(context, listed);
+				// Suspend execution without treating a background transition as a revoked folder.
+				await readyAppleResourceGrants(context, listed, true);
+				return [];
 			};
 			const [fileResult, appleResult] = await Promise.allSettled([readyFiles(), readyApple()]);
 			if (!active) return;

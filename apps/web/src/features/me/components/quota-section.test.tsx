@@ -92,14 +92,14 @@ function show(locale: "zh-CN" | "en", onOpenPage = vi.fn()) {
 test("the first screen shows available balances and usage without pricing or the retired external pool", () => {
 	show("zh-CN");
 	const main = screen.getByRole("button", { name: "查看主额度详情" });
-	expect(main).toHaveTextContent("41.2M");
-	expect(main).toHaveTextContent("/ 本月 65M");
-	expect(screen.getByRole("button", { name: "查看执行详情" })).toHaveTextContent("0.4M");
+	expect(main).toHaveTextContent("63.4%");
+	expect(main).toHaveTextContent("已用 36.6%");
+	expect(screen.getByRole("button", { name: "查看执行详情" })).toHaveTextContent("8%");
 	expect(screen.queryByRole("button", { name: "查看对外详情" })).toBeNull();
 	expect(screen.queryByText(/额度 = ¥/)).toBeNull();
-	expect(screen.getByText("输入 Token")).toBeVisible();
-	expect(screen.getByText("共消耗 3M 额度")).toBeVisible();
-	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("67%");
+	expect(screen.queryByText("输入 Token")).toBeNull();
+	expect(main).toHaveTextContent("2026年12月1日 00:00（北京时间）");
+	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("6 次");
 	// No per-call list on the first screen; it lives behind 「全部记录」.
 	expect(screen.queryByText("模型调用")).toBeNull();
 });
@@ -107,7 +107,7 @@ test("the first screen shows available balances and usage without pricing or the
 test("every figure opens the page behind it", () => {
 	const open = show("en");
 	fireEvent.click(screen.getByRole("button", { name: "Open Background details" }));
-	fireEvent.click(screen.getByRole("button", { name: "11/18, 1.5M in total" }));
+	fireEvent.click(screen.getByRole("button", { name: "11/18, usage 5 calls" }));
 	fireEvent.click(screen.getByRole("button", { name: /Scheduled tasks/ }));
 	fireEvent.click(screen.getByRole("button", { name: "All usage" }));
 	expect(open.mock.calls.map(([page]) => page)).toEqual([
@@ -123,7 +123,27 @@ test("the chart has a table view with every number, so colour is never the only 
 	fireEvent.click(screen.getByRole("button", { name: "Table" }));
 	const table = screen.getByRole("table");
 	const rows = within(table).getAllByRole("row");
-	expect(rows[1]).toHaveTextContent("1.5M");
-	expect(rows[2]).toHaveTextContent("1M");
-	expect(rows[2]).toHaveTextContent("0.5M");
+	expect(rows[1]).toHaveTextContent("7 calls");
+	expect(rows[2]).toHaveTextContent("5 calls");
+	expect(rows[2]).not.toHaveTextContent("0.5M");
+});
+
+test("daily grants show the daily share separately from bonuses", () => {
+	const old = quota.pools.main;
+	const cycle = quota.cycle;
+	try {
+		Object.assign(quota.pools, {
+			main: { ...old, daily: { granted: 10000, used: 5000, remaining: 5000, extraRemaining: 2000 } },
+		});
+		quota.cycle = { start: "2026-11-19T00:00:00+08:00", resetsAt: "2026-11-20T01:15:00+08:00" };
+		show("zh-CN");
+		const main = screen.getByRole("button", { name: "查看主额度详情" });
+		expect(main).toHaveTextContent("今日主额度剩余50%");
+		expect(main).toHaveTextContent("已用 50%");
+		expect(main).toHaveTextContent("2026年11月20日 01:15（北京时间）");
+		expect(main).toHaveTextContent("每日额度的 20%");
+	} finally {
+		quota.pools.main = old;
+		quota.cycle = cycle;
+	}
 });

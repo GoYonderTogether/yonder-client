@@ -71,7 +71,8 @@ test("a quiet connector says when it last looked and found nothing", () => {
 	state.connectors = [connector()];
 	show("en");
 	expect(screen.getByRole("heading", { name: "Automatic imports Manage" })).toBeVisible();
-	expect(screen.getByText(/No changes · 20 minutes ago/)).toBeVisible();
+	expect(screen.getByText("No changes")).toBeVisible();
+	expect(screen.getByText("Last checked 20 minutes ago")).toBeVisible();
 	// A quiet watch never raises a dot (SPEC §3.2).
 	expect(screen.queryByText("1")).toBeNull();
 });
@@ -79,14 +80,17 @@ test("a quiet connector says when it last looked and found nothing", () => {
 test("a connector on another device names it, so the phone does not read it as its own fault", () => {
 	state.connectors = [connector({ online: false, status: "paused" })];
 	show("en");
-	expect(screen.getByText(/Device offline · MacBook Pro · 20 minutes ago/)).toBeVisible();
-	expect(screen.queryByText(/No changes/)).toBeNull();
+	expect(screen.getByText("MacBook Pro · Device offline")).toBeVisible();
+	expect(screen.getByText("Paused")).toBeVisible();
+	expect(screen.getByText("Last checked 20 minutes ago")).toBeVisible();
+	expect(screen.getByText("No changes")).toBeVisible();
 });
 
 test("a probe may discover new items but cannot claim they were imported", () => {
 	state.connectors = [connector({ lastCheckOutcome: "enqueued", lastCheckCount: 3, status: "syncing" })];
 	show("zh-CN");
-	expect(screen.getByText(/发现新内容 · 20分钟前/)).toBeVisible();
+	expect(screen.getByText("发现新内容")).toBeVisible();
+	expect(screen.getByText("最近检查 20分钟前")).toBeVisible();
 	expect(screen.queryByText(/正在整理|同步了/)).toBeNull();
 });
 
@@ -128,7 +132,7 @@ test("a paused import or failed probe does not imply the device is currently off
 		connector({ connectorId: "apple-calendar", lastCheckOutcome: "device_offline" }),
 	];
 	show("zh-CN");
-	expect(screen.getByText(/已暂停 · MacBook Pro/)).toBeVisible();
+	expect(screen.getByRole("button", { name: /已暂停.*MacBook Pro/ })).toBeVisible();
 	expect(screen.getByText(/上次未能连接/)).toBeVisible();
 	expect(screen.queryByText(/离线/)).toBeNull();
 });
@@ -160,7 +164,7 @@ test("plans precede sources and a paused plan does not promise a next run", () =
 	state.connectors = [connector()];
 	show("zh-CN");
 	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["定时", "自动整理管理"]);
-	expect(screen.getByText("已暂停 · 每天 12:00")).toBeVisible();
+	expect(screen.getByRole("button", { name: /已暂停.*每天 12:00/ })).toBeVisible();
 	expect(screen.queryByText(/下次/)).toBeNull();
 });
 
@@ -222,8 +226,10 @@ test("list keeps paused and missed states sorted after due plans while timeline 
 		.getAllByText(/^(未来较晚|未来较早|已过期|已暂停计划|已错过计划)$/)
 		.map((node) => node.textContent);
 	expect(titles).toEqual(["已过期", "未来较早", "未来较晚", "已暂停计划", "已错过计划"]);
-	expect(screen.getByText(`${i18n.t("tasks.paused")} · 每天 12:00`)).toBeVisible();
-	expect(screen.getByText(`${i18n.t("tasks.resultMissed")} · 每天 15:00`)).toBeVisible();
+	expect(screen.getByText(i18n.t("tasks.paused"))).toBeVisible();
+	expect(screen.getByText("每天 12:00")).toBeVisible();
+	expect(screen.getByText(i18n.t("tasks.resultMissed"))).toBeVisible();
+	expect(screen.getByText("每天 15:00")).toBeVisible();
 	expect(screen.queryByText("已结束计划")).toBeNull();
 	expect(screen.queryByText("已归档计划")).toBeNull();
 
@@ -253,7 +259,7 @@ test("paused goals keep their latest facts without repeating a heading or empty 
 	state.plans = [];
 	state.connectors = [];
 	show("zh-CN");
-	expect(screen.getByText("已暂停 · 地点已确认")).toBeVisible();
+	expect(screen.getByRole("button", { name: /关注会议.*已暂停.*地点已确认/ })).toBeVisible();
 	expect(screen.queryByRole("heading", { name: "持续关注" })).toBeNull();
 	expect(screen.getByText("管理")).toBeVisible();
 	state.goals = [];
@@ -441,4 +447,11 @@ test("a transient server error alone keeps the cached list available", () => {
 	expect(screen.queryByRole("alert")).toBeNull();
 	state.goals = [];
 	state.watches.error = null;
+});
+
+test("a paused import with an empty enqueue keeps its check time without claiming new items or device presence", () => {
+	state.connectors = [connector({ status: "paused", lastCheckOutcome: "enqueued", lastCheckCount: 0 })];
+	show("zh-CN");
+	expect(screen.getByRole("button", { name: /Apple 备忘录.*已暂停.*MacBook Pro.*最近检查 20分钟前/ })).toBeVisible();
+	expect(screen.queryByText(/设备在线|发现新内容|没有新变化/)).toBeNull();
 });

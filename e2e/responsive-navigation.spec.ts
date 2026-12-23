@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 import { quota } from "./fixtures/quota.ts";
 
 // These fixtures stay in the isolated browser; no real account, message, or native command is used.
@@ -342,6 +343,7 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 		});
 	});
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 	await expect(page.getByRole("region", { name: "Test Bot" })).toBeVisible();

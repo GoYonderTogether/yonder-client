@@ -246,10 +246,10 @@ fn execute(
         return Err(UNAVAILABLE);
     }
     let payload = body(&action, password, generation)?;
-    let store = session::Store::open(&window)?;
-    let previous = store.read()?;
+    let store = session::Store::open(&window).map_err(|_| "storage")?;
+    let previous = store.read().map_err(|_| "storage")?;
     if action == "logout" {
-        store.clear()?;
+        store.clear().map_err(|_| "storage")?;
     }
     if previous.is_none() && action != "login" {
         return Ok(Value::Null);
@@ -268,18 +268,30 @@ fn execute(
     if let Some(value) = &previous {
         request = request.header(COOKIE, format!("{COOKIE_NAME}={value}"));
     }
-    let response = request.send().map_err(|_| UNAVAILABLE)?;
+    // A failed connection happens before sending the password. Never replay
+    // a submitted login, reset or logout after a timeout or response error.
+    let retry = request.try_clone();
+    let response = match request.send() {
+        Err(error) if error.is_connect() && !error.is_timeout() => {
+            retry.ok_or("connection")?.send()
+        }
+        result => result,
+    }
+    .map_err(|_| "connection")?;
     match response.status().as_u16() {
         401 => {
-            store.clear()?;
+            store.clear().map_err(|_| "storage")?;
             return Ok(Value::Null);
         }
         409 if action == "reset" => return Err("conflict"),
+        429 => return Err("rate_limit"),
+        403 => return Err("access_denied"),
+        500..=599 => return Err("gateway"),
         200 => (),
         _ => return Err(UNAVAILABLE),
     }
     let secret = if action == "login" {
-        Some(login_cookie(response.headers())?)
+        Some(login_cookie(response.headers()).map_err(|_| "invalid_response")?)
     } else {
         previous
     };
@@ -287,7 +299,7 @@ fn execute(
     response
         .take(16385)
         .read_to_end(&mut bytes)
-        .map_err(|_| UNAVAILABLE)?;
+        .map_err(|_| "connection")?;
     if bytes.len() > 16384 {
         return Err(UNAVAILABLE);
     }
@@ -298,9 +310,9 @@ fn execute(
             .ok_or(UNAVAILABLE);
     }
     let value = secret.ok_or(UNAVAILABLE)?;
-    let output = state(result, &value)?;
+    let output = state(result, &value).map_err(|_| "invalid_response")?;
     if action == "login" {
-        store.save(&value)?;
+        store.save(&value).map_err(|_| "storage")?;
     }
     Ok(output)
 }

@@ -2,8 +2,16 @@ import { BOT_VISITS, BOT_VISITS_PATH, locate, type TabId, tabPath } from "@yonde
 import { useCallback, useRef } from "react";
 import { memoryDetailParent } from "../pages/memory/memory-view.ts";
 import { settingsPagePaths } from "./settings-navigation.ts";
-import type { usePageNavigation } from "./use-page-navigation.ts";
+import type { PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH, type usePhoneTabs } from "./use-phone-tabs.ts";
+
+// A task can remount the frame. The pushed entry still records the chat or watch list that opened it.
+export function hasTaskOpener(state: PageNavigationState | null) {
+	if (state?.fromBotActivity) return true;
+	const path = state?.tabLocation?.split(/[?#]/)[0];
+	const source = path ? locate(path) : null;
+	return source?.tab === "ai" || (source?.tab === "tasks" && !source.detail.length);
+}
 
 /** Back, Escape and swipe all read the current route, including from a departing layer. */
 export function useFrameBack({
@@ -28,7 +36,7 @@ export function useFrameBack({
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
 		if (live?.tab === "ai" && live.detail[0] !== BOT_VISITS && navigation.currentState()?.fromTimeline)
 			return navigation.returnToSource();
-		if (live?.tab === "tasks" && live.detail.length && navigation.currentState()?.fromBotActivity)
+		if (live?.tab === "tasks" && live.detail.length && hasTaskOpener(navigation.currentState()))
 			return navigation.returnToSource();
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {

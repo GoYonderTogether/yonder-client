@@ -49,6 +49,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleNoteText.h");
         println!("cargo:rerun-if-changed=../apple/AppleMusic.mm");
         println!("cargo:rerun-if-changed=../apple/AppleMail.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleMailAttachments.h");
         println!("cargo:rerun-if-changed=../apple/AppleMailDraftText.h");
         println!("cargo:rerun-if-changed=../apple/MacConnectorEvents.h");
         println!("cargo:rerun-if-changed=../apple/AppleVoiceMemos.mm");
@@ -71,6 +72,7 @@ fn main() {
             .file("../apple/ExternalPreview.mm")
             .file("../apple/SelectedNote.mm")
             .file("../apple/AppleMusic.mm")
+            .define("YONDER_MAIL_ATTACHMENTS", "1")
             .file("../apple/AppleMail.mm")
             .file("../apple/AppleVoiceMemos.mm")
             .file("../apple/DesktopControl.mm")
@@ -78,9 +80,15 @@ fn main() {
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
         build_alarms::build();
+        println!("cargo:rerun-if-changed=../apple/AppleSelectedDirectory.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleSelectedDirectory.h");
+        println!("cargo:rerun-if-changed=../apple/AppleResourceAttachment.h");
+        cc::Build::new().cpp(true).flag("-std=c++17").flag("-fobjc-arc")
+            .file("../apple/AppleSelectedDirectory.mm").compile("yonder_ios_directory");
         println!("cargo:rerun-if-changed=../apple/DeviceDownload.mm");
         println!("cargo:rerun-if-changed=../apple/KeyboardFollow.mm");
         println!("cargo:rerun-if-changed=../apple/AppleMusicIOS.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleMusicIdentity.h");
         println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rerun-if-changed=../apple/ChatAttachmentPicker.mm");
         println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
@@ -119,6 +127,9 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleCalendar.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContacts.mm");
         println!("cargo:rerun-if-changed=../apple/AppleReminders.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleReminderCreate.h");
+        println!("cargo:rerun-if-changed=../apple/AppleMusicLibrary.h");
+        println!("cargo:rerun-if-changed=../apple/AppleMusicLibrary.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContactWrites.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContactFields.h");
         println!("cargo:rerun-if-changed=../apple/AppleWriteConfirm.h");
@@ -144,7 +155,9 @@ fn main() {
             .file("../apple/DeviceName.mm")
             .file("../apple/AppleCalendar.mm")
             .file("../apple/AppleContacts.mm")
+            .define("YONDER_CONFIGURED_REMINDERS", "1")
             .file("../apple/AppleReminders.mm")
+            .file("../apple/AppleMusicLibrary.mm")
             .file("../apple/AppleContactWrites.mm")
             .file("../apple/ApplePhotos.mm")
             .compile("yonder_apple");

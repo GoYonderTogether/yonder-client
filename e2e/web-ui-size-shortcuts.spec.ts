@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { bodies, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 for (const width of [1440, 850]) {
 	test(`Command plus/minus changes the saved desktop percentage at ${width}px`, async ({ page }, info) => {
@@ -67,6 +68,7 @@ test("macOS shell uses the same percentage controls while keeping the chat draft
 	await simulateDesktopListHost(page);
 	await isolateChat(page);
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 	const reply = page.getByText(bodies.question, { exact: true });
 	await expect(reply).toBeVisible();
 	const fontSize = () => reply.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));

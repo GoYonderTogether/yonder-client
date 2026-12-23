@@ -56,6 +56,16 @@ import { WebPushRegistration } from "./web-push-registration.tsx";
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
  * app does more than pick a page.
  */
+const preview =
+	import.meta.env.VITE_YONDER_PREVIEW === "1"
+		? {
+				async request(action: string, body: unknown) {
+					const { invoke } = await import("@tauri-apps/api/core");
+					return invoke<{ status: number; body: unknown }>("preview_account", { action, body });
+				},
+			}
+		: undefined;
+
 export function App() {
 	const contactStorage = useMemo(() => (isContactWindow() ? createContactStorage() : undefined), []);
 	const needsShellBoot = isTauri() && !contactStorage;
@@ -85,6 +95,7 @@ export function App() {
 	const resolvedApiBase = apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV });
 	return (
 		<DataProvider
+			preview={preview}
 			baseUrl={resolvedApiBase}
 			appVersion={BUILD_VERSION}
 			clientKind={isTauri() ? "shell" : "web"}

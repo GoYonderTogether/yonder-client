@@ -1,4 +1,4 @@
-import type { Conversation, SendMessageRequest } from "./chat.ts";
+import type { ConnectorIntakeCard, Conversation, SendMessageRequest } from "./chat.ts";
 
 /** One completed desktop reply shared with the main Bot. */
 export interface LocalTaskResultRequest {
@@ -102,6 +102,10 @@ export interface ItemActivity {
 
 /** `GET /v1/items/:id`: everything the item page shows. */
 export interface ItemDetail extends ItemSummary {
+	/** Original visible intake card and first-pass window. Does not imply a current grant. */
+	connectorIntake?: ConnectorIntakeCard;
+	/** True only when this signed-in device can request a preview. Recheck access on open. */
+	photoPreviewAvailable?: boolean;
 	/** Show the result separately when the conversation has no corresponding reply. */
 	resultDisplay?: "standalone";
 	outwardRequest?: import("./outward.ts").OutwardRequestCard;

@@ -13,6 +13,9 @@ use tauri::{async_runtime, plugin::TauriPlugin, AppHandle, Manager, Runtime};
 #[cfg(target_os = "ios")]
 mod alarms;
 mod commands;
+mod confirmed;
+#[cfg(target_os = "ios")]
+mod directory;
 mod contacts;
 mod mac_automation;
 #[cfg(target_os = "macos")]
@@ -36,11 +39,15 @@ const CLOCK_TOOLS_VERSION: u64 = 13;
 struct AppleResources {
     store: Mutex<Store>,
     ready_epoch: AtomicU64,
+    #[cfg(target_os = "ios")]
+    directory: Mutex<directory::Directory>,
 }
 
 fn tools_version(connector_id: &str) -> u64 {
     if cfg!(target_os = "ios") && matches!(connector_id, "apple-alarms" | "apple-alarms-write") {
         CLOCK_TOOLS_VERSION
+    } else if confirmed::supported(connector_id) {
+        confirmed::VERSION
     } else {
         TOOLS_VERSION
     }
@@ -74,10 +81,20 @@ impl AppleResources {
         if self.ready_epoch.load(Ordering::Relaxed) != epoch {
             return Err("cancelled".into());
         }
+        #[cfg(target_os = "ios")]
+        let directory = {
+            let mut directory = self.directory()?;
+            directory.reconcile(connections);
+            directory
+        };
         let ready: Vec<_> = store
             .grants
             .iter()
             .filter_map(|grant| {
+                #[cfg(target_os = "ios")]
+                if grant.connector_id == Source::AppleFiles.id() && directory.selection(grant).is_none() {
+                    return None;
+                }
                 let (_, mode) = allowed_sources
                     .iter()
                     .find(|(source, _)| *source == grant.connector_id.as_str())?;
@@ -179,11 +196,17 @@ async fn blocking<T: Send + 'static>(
 }
 
 #[tauri::command]
-async fn statuses() -> Result<Value, String> {
-    blocking(|| {
+async fn statuses<R: Runtime>(_app: AppHandle<R>) -> Result<Value, String> {
+    blocking(move || {
+        #[cfg(target_os = "ios")]
+        let selected = _app.state::<AppleResources>().directory()?.active.is_some();
         let statuses = Source::ALL
             .into_iter()
             .map(|source| {
+                #[cfg(target_os = "ios")]
+                if source == Source::AppleFiles && selected {
+                    return (source.id().into(), Value::String("granted".into()));
+                }
                 (
                     source.id().into(),
                     Value::String(permission_status(source).into()),
@@ -196,7 +219,14 @@ async fn statuses() -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn request_permission(connector_id: Source) -> Result<&'static str, String> {
+async fn request_permission<R: Runtime>(
+    _app: AppHandle<R>,
+    connector_id: Source,
+) -> Result<&'static str, String> {
+    #[cfg(target_os = "ios")]
+    if connector_id == Source::AppleFiles {
+        return _app.state::<AppleResources>().choose().await;
+    }
     source::request_permission(connector_id).await
 }
 
@@ -220,7 +250,10 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
         if changed {
             state.invalidate_ready();
             #[cfg(target_os = "ios")]
-            photo_delta_lifecycle(if different_owner { 2 } else { 0 });
+            {
+                state.directory()?.clear();
+                photo_delta_lifecycle(if different_owner { 2 } else { 0 });
+            }
         }
         Ok(())
     })
@@ -236,7 +269,10 @@ async fn reset<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(), St
             store.reset();
             state.invalidate_ready();
             #[cfg(target_os = "ios")]
-            photo_delta_lifecycle(0);
+            {
+                state.directory()?.clear();
+                photo_delta_lifecycle(0);
+            }
         }
         Ok(())
     })
@@ -254,13 +290,23 @@ async fn authorize<R: Runtime>(
         return Err("permission_denied".into());
     }
     blocking(move || {
-        if !can_read(grant.connector_id) {
+        if !(cfg!(target_os = "ios") && grant.connector_id == Source::AppleFiles)
+            && !can_read(grant.connector_id)
+        {
             return Err("permission_denied".into());
         }
         let file = grant_file(&app)?;
         let state = app.state::<AppleResources>();
         let mut store = state.lock()?;
         store.require(&context)?;
+        #[cfg(target_os = "ios")]
+        let binding = if grant.connector_id == Source::AppleFiles {
+            let mut directory = state.directory()?;
+            let data = directory.bind_new(&id, &store.grants)?;
+            Some((directory, (id.clone(), revision, data)))
+        } else {
+            None
+        };
         let previous = store.grants.clone();
         let connector_id = grant.connector_id.id();
         #[cfg(target_os = "ios")]
@@ -294,6 +340,10 @@ async fn authorize<R: Runtime>(
         }
         state.invalidate_ready();
         #[cfg(target_os = "ios")]
+        if let Some((mut directory, active)) = binding {
+            directory.active = Some(active);
+        }
+        #[cfg(target_os = "ios")]
         if grant.connector_id == Source::ApplePhotos {
             photo_delta_lifecycle(if changed_photo_grant { 2 } else { 0 });
         }
@@ -323,6 +373,14 @@ async fn revoke<R: Runtime>(
         if store.grants.iter().any(|entry| {
             entry.matches(&context)
                 && entry.connection_id == connection_id
+                && entry.connector_id == Source::AppleFiles.id()
+        }) {
+            state.directory()?.revoke(&connection_id);
+        }
+        #[cfg(target_os = "ios")]
+        if store.grants.iter().any(|entry| {
+            entry.matches(&context)
+                && entry.connection_id == connection_id
                 && entry.connector_id == Source::ApplePhotos.id()
         }) {
             photo_delta_lifecycle(2);
@@ -341,6 +399,7 @@ async fn ready<R: Runtime>(
     app: AppHandle<R>,
     context: Context,
     connections: Vec<Revision>,
+    suspended: Option<bool>,
 ) -> Result<Vec<Value>, String> {
     blocking(move || {
         let state = app.state::<AppleResources>();
@@ -349,6 +408,7 @@ async fn ready<R: Runtime>(
             store.require(&context)?;
             let sources = Source::ALL
                 .into_iter()
+                .filter(|_| suspended != Some(true))
                 .filter(|source| {
                     store.grants.iter().any(|grant| {
                         grant.connector_id == source.id()
@@ -361,7 +421,14 @@ async fn ready<R: Runtime>(
         // Notes and Voice Memos can restore their OS grants here without opening a permission UI.
         let allowed_sources: Vec<_> = sources
             .into_iter()
-            .filter_map(|source| read_access_mode_granted(source).map(|mode| (source.id(), mode)))
+            .filter_map(|source| {
+                #[cfg(target_os = "ios")]
+                if source == Source::AppleFiles {
+                    // The exact in-memory selection is checked under the lock in complete_ready.
+                    return Some((source.id(), "full"));
+                }
+                read_access_mode_granted(source).map(|mode| (source.id(), mode))
+            })
             .collect();
         state.complete_ready(&context, epoch, &allowed_sources, &connections)
     })

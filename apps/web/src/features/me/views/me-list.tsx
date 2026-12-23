@@ -3,9 +3,13 @@ import { useMe } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_STROKE } from "@yonder/ui-tokens";
 import { ChevronRight, Info, type LucideIcon } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 import "./me-list.css";
+
+const PreviewAccounts =
+	import.meta.env.VITE_YONDER_PREVIEW === "1" ? lazy(() => import("../../preview/accounts.tsx")) : null;
 
 const ROW =
 	"flex w-full items-center gap-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]";
@@ -95,6 +99,11 @@ export function MeList({ current, onOpen }: MeListProps) {
 					</section>
 				))}
 				{row("about", t("me.sections.about"), Info)}
+				{PreviewAccounts && (
+					<Suspense fallback={null}>
+						<PreviewAccounts settings />
+					</Suspense>
+				)}
 			</nav>
 		</ListFrame>
 	);

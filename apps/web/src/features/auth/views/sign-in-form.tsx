@@ -32,7 +32,16 @@ export interface SignInFormProps {
  * The sign-in screen: one page, two ways in. There is no separate registration form — a new number
  * creates the account as it signs in (11 第七节).
  */
-export function SignInForm({
+export function SignInForm(props: SignInFormProps) {
+	if (!InternalFill) return <RegularSignInForm {...props} />;
+	return (
+		<Suspense fallback={null}>
+			<InternalFill device={props.device} onSignedIn={props.onSignedIn} />
+		</Suspense>
+	);
+}
+
+function RegularSignInForm({
 	onSignedIn,
 	device,
 	initialMode = "code",
@@ -204,27 +213,6 @@ export function SignInForm({
 					label={t("auth.phoneLabel")}
 					htmlFor="sign-in-phone"
 					error={failure?.field === "target" ? failure.text : undefined}
-					action={
-						InternalFill && mode === "code" ? (
-							<Suspense fallback={null}>
-								<InternalFill
-									stage={stage}
-									target={target}
-									disabled={sending || submitting}
-									onPhone={(number) => {
-										setFailure(null);
-										setCountryCode("+1");
-										setPhoneInput(number);
-									}}
-									onCode={(value) => {
-										setCode(value);
-										void submit(value);
-									}}
-									onError={(text) => setFailure({ text })}
-								/>
-							</Suspense>
-						) : undefined
-					}
 				>
 					<PhoneField
 						className={failure?.field === "target" ? undefined : "auth-control"}

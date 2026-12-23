@@ -9,6 +9,8 @@ test("iOS simulator bundles only isolated Web assets and omits distribution sett
 	assert.match(config.identifier, /^dev\.yonder\.ios\.internal\.x[a-f0-9]{16}$/);
 	assert.equal(config.build.frontendDist, "../../../dist");
 	assert.equal(config.bundle.active, false);
+	assert.ok(config.app.security.capabilities.includes("apple-resources"));
+	assert.ok(!config.app.security.capabilities.includes("disk-access-settings"));
 	assert.doesNotMatch(JSON.stringify(config), /net\.yonderbot|notifications:|updater:|aps-environment|entitlements/);
 });
 test("iOS simulator refuses production, wrong application scope, signing or dev login", () => {

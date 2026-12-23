@@ -6,6 +6,7 @@ pub(super) enum Operation {
     List,
     Read,
     MusicRead,
+    Confirmed(&'static str),
     ClockRead(&'static str),
     Image,
     Attachment,
@@ -15,13 +16,43 @@ pub(super) enum Operation {
 
 impl Operation {
     pub(super) fn binary(self) -> bool {
-        matches!(self, Self::Image | Self::Attachment | Self::Transcribe)
+        matches!(
+            self,
+            Self::Image
+                | Self::Attachment
+                | Self::Transcribe
+                | Self::Confirmed("apple_mail_attachment_read" | "apple_files_read")
+        )
     }
 }
 
 pub(super) fn operation_kind(source: Source, operation: &str) -> Result<Operation, String> {
     use Source::*;
     match (source, operation) {
+        #[cfg(target_os = "ios")]
+        (AppleFiles, "apple_files_read") => Ok(Operation::Confirmed("apple_files_read")),
+        #[cfg(target_os = "ios")]
+        (AppleFiles, "apple_files_list") => Ok(Operation::Confirmed("apple_files_list")),
+        (AppleRemindersWrite, "apple_reminders_create_configured") => {
+            Ok(Operation::Confirmed("apple_reminders_create_configured"))
+        }
+        (AppleMusic, "apple_music_library_current") => {
+            Ok(Operation::Confirmed("apple_music_library_current"))
+        }
+        (AppleMusic, "apple_music_library_search") => {
+            Ok(Operation::Confirmed("apple_music_library_search"))
+        }
+        (AppleMusicWrite, "apple_music_library_play") => {
+            Ok(Operation::Confirmed("apple_music_library_play"))
+        }
+        #[cfg(target_os = "macos")]
+        (AppleMail, "apple_mail_attachments_list") => {
+            Ok(Operation::Confirmed("apple_mail_attachments_list"))
+        }
+        #[cfg(target_os = "macos")]
+        (AppleMail, "apple_mail_attachment_read") => {
+            Ok(Operation::Confirmed("apple_mail_attachment_read"))
+        }
         (AppleAlarms, "apple_alarms_list") => Ok(Operation::List),
         (AppleAlarms, "apple_timers_list") => Ok(Operation::ClockRead("apple_timers_list")),
         (AppleAlarms, "apple_stopwatch_read") => Ok(Operation::ClockRead("apple_stopwatch_read")),
@@ -93,6 +124,9 @@ pub(super) fn valid_args(source: Source, operation: Operation, args: &Value) -> 
     let Some(args) = args.as_object() else {
         return false;
     };
+    if let Operation::Confirmed(name) = operation {
+        return super::confirmed::valid(source, name, args);
+    }
     if operation == Operation::MusicRead {
         return args.is_empty();
     }

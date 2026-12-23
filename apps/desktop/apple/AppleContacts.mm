@@ -23,6 +23,29 @@ extern "C" void yonder_apple_contacts_request(void *context, YonderApplePermissi
     });
 }
 
+static NSDictionary *contactDetail(CNContact *contact) {
+    NSMutableDictionary *result = [YonderContactSummary(contact) mutableCopy];
+    NSMutableArray *phones = [NSMutableArray array];
+    NSMutableArray *emails = [NSMutableArray array];
+    BOOL truncated = contact.organizationName.length > 200 ||
+        [CNContactFormatter stringFromContact:contact style:CNContactFormatterStyleFullName].length > 200;
+    for (CNLabeledValue<CNPhoneNumber *> *phone in contact.phoneNumbers) {
+        if (phones.count == 20) break;
+        if (phone.value.stringValue.length > 200) truncated = YES;
+        [phones addObject:YonderText(phone.value.stringValue, 200)];
+    }
+    for (CNLabeledValue<NSString *> *email in contact.emailAddresses) {
+        if (emails.count == 20) break;
+        if (email.value.length > 320) truncated = YES;
+        [emails addObject:YonderText(email.value, 320)];
+    }
+    result[@"version"] = YonderContactVersion(contact);
+    result[@"phones"] = phones;
+    result[@"emails"] = emails;
+    result[@"truncated"] = @(truncated || contact.phoneNumbers.count > phones.count || contact.emailAddresses.count > emails.count);
+    return result;
+}
+
 extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, void *context, YonderAppleReply reply) {
     @autoreleasepool {
         NSDictionary *args = [NSJSONSerialization JSONObjectWithData:
@@ -39,22 +62,7 @@ extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, 
         if (read) {
             CNContact *contact = [store unifiedContactWithIdentifier:args[@"id"] keysToFetch:keys error:&error];
             if (!contact) { reply(context, YonderContactError(error), nullptr, 0); return; }
-            NSMutableDictionary *result = [YonderContactSummary(contact) mutableCopy];
-            NSMutableArray *phones = [NSMutableArray array];
-            NSMutableArray *emails = [NSMutableArray array];
-            for (CNLabeledValue<CNPhoneNumber *> *phone in contact.phoneNumbers) {
-                if (phones.count == 20) break;
-                [phones addObject:YonderText(phone.value.stringValue, 200)];
-            }
-            for (CNLabeledValue<NSString *> *email in contact.emailAddresses) {
-                if (emails.count == 20) break;
-                [emails addObject:YonderText(email.value, 320)];
-            }
-            result[@"version"] = YonderContactVersion(contact);
-            result[@"phones"] = phones;
-            result[@"emails"] = emails;
-            result[@"truncated"] = @(contact.phoneNumbers.count > phones.count || contact.emailAddresses.count > emails.count);
-            YonderReplyJSON(context, reply, @{@"kind": @"apple_contacts_read", @"contact": result});
+            YonderReplyJSON(context, reply, @{@"kind": @"apple_contacts_read", @"contact": contactDetail(contact)});
             return;
         }
         CNContactFetchRequest *request = [[CNContactFetchRequest alloc] initWithKeysToFetch:keys];

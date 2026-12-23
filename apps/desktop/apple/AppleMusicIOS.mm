@@ -1,4 +1,5 @@
 #import "AppleResourceAttachment.h"
+#import "AppleMusicIdentity.h"
 #import "AppleWriteConfirm.h"
 #import <MediaPlayer/MediaPlayer.h>
 #include <cmath>
@@ -24,8 +25,7 @@ extern "C" void yonder_ios_music_request(void *context, YonderApplePermissionRep
 static NSDictionary *nowPlaying(MPMusicPlayerController *player) {
     MPMediaItem *item = player.nowPlayingItem;
     if (!item || item.title.length == 0) return nil;
-    NSString *identity = item.playbackStoreID.length ? item.playbackStoreID :
-        item.persistentID ? [@(item.persistentID) stringValue] : nil;
+    NSString *identity = YonderMusicIdentity(item.playbackStoreID, item.persistentID);
     if (!identity.length) return nil;
     double duration = item.playbackDuration;
     double position = player.currentPlaybackTime;

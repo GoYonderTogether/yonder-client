@@ -164,3 +164,15 @@ test("a shell without AbortSignal.any still sends the registration request and r
 	expect(send.mock.calls.at(-1)?.[1].signal.aborted).toBe(true);
 	transport.stop();
 });
+
+test("only safe native stage errors reach the test screen", async () => {
+	for (const code of ["storage", "connection", "rate_limit", "access_denied", "gateway", "invalid_response"]) {
+		invoke.mockRejectedValueOnce(code);
+		await expect(request("login", "synthetic")).rejects.toMatchObject({ message: code });
+	}
+	for (const detail of ["constructor", "synthetic-private-error", { message: "storage" }]) {
+		invoke.mockRejectedValueOnce(detail);
+		await expect(request("login", "synthetic")).rejects.toThrow("Internal service unavailable");
+	}
+	expect(send).not.toHaveBeenCalled();
+});

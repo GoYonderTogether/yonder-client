@@ -1,27 +1,32 @@
 use std::ffi::c_void;
 use tauri::async_runtime::{channel, Sender};
 
+#[path = "notifications_place_policy.rs"]
+mod policy;
+pub use policy::PlaceTransition;
+
 type Reply = extern "C" fn(*mut c_void, i32);
 type LocationReply = extern "C" fn(*mut c_void, i32, f64, f64, f64, i64, bool);
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocationFix {
-    latitude: f64,
-    longitude: f64,
-    horizontal_accuracy_meters: f64,
-    acquired_at_ms: i64,
-    approximate: bool,
+    pub(crate) latitude: f64,
+    pub(crate) longitude: f64,
+    pub(crate) horizontal_accuracy_meters: f64,
+    pub(crate) acquired_at_ms: i64,
+    pub(crate) approximate: bool,
 }
 
 extern "C" {
     fn yonder_ios_prepare_location(context: *mut c_void, reply: Reply);
     fn yonder_ios_current_location(context: *mut c_void, reply: LocationReply);
     fn yonder_ios_prepare_place_reminder(context: *mut c_void, reply: Reply);
-    fn yonder_ios_schedule_place_reminder(
+    fn yonder_ios_schedule_place_transition(
         latitude: f64,
         longitude: f64,
         chinese: bool,
+        on_exit: bool,
         context: *mut c_void,
         reply: Reply,
     );
@@ -40,28 +45,26 @@ async fn invoke(call: impl FnOnce(*mut c_void, Reply)) -> i32 {
     response.recv().await.unwrap_or(5)
 }
 
-fn outcome(code: i32) -> Result<(), &'static str> {
-    match code {
-        0 => Ok(()),
-        1 => Err("location_permission_required"),
-        2 => Err("notification_permission_required"),
-        3 => Err("invalid_place"),
-        4 => Err("interrupted"),
-        _ => Err("place_reminder_unavailable"),
-    }
-}
-
 pub async fn prepare() -> Result<(), &'static str> {
-    outcome(invoke(|context, reply| unsafe { yonder_ios_prepare_place_reminder(context, reply) }).await)
+    policy::outcome(invoke(|context, reply| unsafe { yonder_ios_prepare_place_reminder(context, reply) }).await)
 }
 
 pub async fn schedule(latitude: f64, longitude: f64, chinese: bool) -> Result<(), &'static str> {
+    schedule_once(latitude, longitude, chinese, PlaceTransition::Arrival).await
+}
+
+pub async fn schedule_once(
+    latitude: f64,
+    longitude: f64,
+    chinese: bool,
+    transition: PlaceTransition,
+) -> Result<(), &'static str> {
     if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
         return Err("invalid_place");
     }
-    outcome(
+    policy::outcome(
         invoke(|context, reply| unsafe {
-            yonder_ios_schedule_place_reminder(latitude, longitude, chinese, context, reply)
+            yonder_ios_schedule_place_transition(latitude, longitude, chinese, transition.on_exit(), context, reply)
         })
         .await,
     )
@@ -116,4 +119,17 @@ pub async fn current_location() -> LocationResult {
     let (sender, mut response) = channel::<LocationResult>(1);
     unsafe { yonder_ios_current_location(Box::into_raw(Box::new(sender)).cast(), receive_location) };
     response.recv().await.unwrap_or(Err("location_unavailable"))
+}
+
+// The caller supplies its authenticated local device ID and the command's target and lower bound.
+#[allow(dead_code, reason = "Not registered until the Apple device route supports location")]
+pub async fn current_location_for(
+    local_device_id: &str,
+    target_device_id: &str,
+    requested_at_ms: i64,
+) -> LocationResult {
+    policy::validate_target(local_device_id, target_device_id, requested_at_ms)?;
+    let fix = current_location().await?;
+    policy::validate_sample(requested_at_ms, fix.acquired_at_ms)?;
+    Ok(fix)
 }

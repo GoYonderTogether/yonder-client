@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { ConnectorRequestView } from "@yonder/protocol";
 import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 type Shell = "web" | "windows" | "android" | "ios";
 const { version: currentVersion } = JSON.parse(
@@ -196,6 +197,7 @@ async function prepare(
 		});
 	});
 	await page.goto("/ai");
+	if (platform === "ios") await skipDeviceWelcome(page);
 	await expect(page.getByText("好，我会按决策、待解决的问题和下一步来整理。")).toBeVisible();
 	return { post, get, socket, notice: page.getByRole("complementary", { name: "有新版本" }) };
 }

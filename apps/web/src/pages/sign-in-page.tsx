@@ -1,6 +1,6 @@
 import { AuthConsent } from "@yonder/auth-presentation";
 import { clearInvite, useData } from "@yonder/ui-data";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { WechatWebEntry } from "../app/wechat-web.tsx";
@@ -15,7 +15,20 @@ import { useDeviceInfo } from "../lib/device-info.ts";
  * `/sign-in`. One page for signing in and for creating an account: the server decides which it was
  * and says so with `isNewAccount`, and only a new account goes on to the setup steps.
  */
+const PreviewAccounts =
+	import.meta.env.VITE_YONDER_PREVIEW === "1" ? lazy(() => import("../features/preview/accounts.tsx")) : null;
 export function SignInPage() {
+	if (PreviewAccounts)
+		return (
+			<AuthLayout>
+				<Suspense fallback={null}>
+					<PreviewAccounts />
+				</Suspense>
+			</AuthLayout>
+		);
+	return <RegularSignInPage />;
+}
+function RegularSignInPage() {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();

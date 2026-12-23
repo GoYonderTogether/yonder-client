@@ -87,10 +87,14 @@ test("a pending decision remains visible exactly once with or without waitingRea
 	const pending = { state: "waiting_user", result: question, instruction: question } as const;
 	const { rerender } = render(view(pending));
 	expect(screen.getAllByText(question)).toHaveLength(1);
-	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.getByText("等你确认")).toBeVisible();
+	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
 	rerender(view({ ...pending, waitingReason: question }));
 	expect(screen.getAllByText(question)).toHaveLength(1);
-	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.queryByRole("list", { name: "进展" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /执行记录/, expanded: false }));
+	expect(screen.getByText("任务已发起")).toBeVisible();
+	expect(screen.getAllByText("等你确认")).toHaveLength(1);
 });
 
 test("short outcomes stay visible once and ordinary conversations and meetings are unaffected", () => {
@@ -101,4 +105,44 @@ test("short outcomes stay visible once and ordinary conversations and meetings a
 	expect(isReadingTask({ ...task, source: "schedule_run" })).toBe(true);
 	for (const source of ["conversation", "meeting", "visit"] as const)
 		expect(isReadingTask({ ...task, source })).toBe(false);
+});
+
+test.each(["subtask", "schedule_run"] as const)(
+	"%s shows the opening of a long report before its execution history",
+	(source) => {
+		const opening = "首批记录仅覆盖湿地。";
+		const ending = "第二天新增一项观察。";
+		const result = ["## 观察记录", opening, "林间记录仍需复核。".repeat(44), ending].join("\n\n");
+		const steps = [{ kind: "internal", at: task.startedAt, detail: { label: "查询清单", arguments: "private" } }];
+		const { rerender } = render(view({ source, result, steps }));
+		expect(screen.getByText("结果预览")).toBeVisible();
+		expect(screen.getByText(opening).closest("p")).toBeTruthy();
+		expect(screen.getByText(/^林间/).textContent).toMatch(/复核。$/u);
+		expect(screen.queryByText(/第二天|查询清单|private/)).toBeNull();
+		const expand = screen.getByRole("button", { name: "展开全文", expanded: false });
+		const history = screen.getByRole("button", { name: /执行记录/, expanded: false });
+		expect(expand.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		fireEvent.click(expand);
+		expect(screen.getByText(ending)).toBeVisible();
+		expect(screen.getAllByText(opening)).toHaveLength(1);
+		fireEvent.click(history);
+		expect(screen.getByText("查询清单")).toBeVisible();
+		expect(screen.queryByText(/private/)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "收起全文" }));
+		expect(screen.queryByText(ending)).toBeNull();
+		fireEvent.click(expand);
+		rerender(view({ id: "new", source, result, steps }));
+		expect(screen.queryByText(/第二天|查询清单/)).toBeNull();
+	},
+);
+
+test("a long single paragraph stays bounded and a pending decision wins over the report", () => {
+	const result = `${"🦢".repeat(500)}文末`;
+	const { rerender } = render(view({ result }));
+	expect(screen.getByText(/^🦢/u).textContent).toBe("🦢".repeat(168));
+	expect(screen.queryByText(/文末/)).toBeNull();
+	rerender(view({ result, state: "waiting_user", waitingReason: "需要继续吗？" }));
+	expect(screen.getByText("需要继续吗？")).toBeVisible();
+	expect(screen.queryByText(/文末|结果预览/)).toBeNull();
+	expect(screen.getByRole("button", { name: "详细结果", expanded: false })).toBeVisible();
 });

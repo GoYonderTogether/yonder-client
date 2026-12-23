@@ -75,5 +75,10 @@ test("the list holds official models and own providers, and no vendor or model i
 		"轻量",
 		"Mine",
 	]);
-	expect(screen.getAllByText("官方")).toHaveLength(2);
+	expect(screen.getAllByText("平台额度")).toHaveLength(2);
+	expect(screen.queryByText("官方")).toBeNull();
+	expect(screen.getByText("自带")).toBeInTheDocument();
+	expect(screen.getByRole("radio", { name: "Mine" })).toHaveAccessibleDescription(
+		"使用自己的供应商，推理费用自付 自带",
+	);
 });

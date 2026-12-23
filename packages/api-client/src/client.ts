@@ -22,6 +22,13 @@ export type ApiResponse = Pick<Response, "status" | "ok" | "json" | "blob"> & {
 };
 
 export interface ApiClientOptions {
+	/** Private preview builds require a fresh, server-confirmed test account on every login or rotation. */
+	preview?: {
+		request: (
+			action: "create" | "list" | "login" | "refresh",
+			body: unknown,
+		) => Promise<{ status: number; body: unknown }>;
+	};
 	baseUrl: string;
 	tokens: TokenStore;
 	/** `web` uses cookies; `shell` sends `X-Yonder-Client: shell` and keeps the refresh token itself. */
@@ -91,6 +98,18 @@ export interface RequestOptions {
 	retried?: boolean;
 }
 
+function permittedPreviewSession(value: unknown, login = false): boolean {
+	const data = value as { previewAllowed?: unknown; accessToken?: unknown; isNewAccount?: unknown } | null;
+	return (
+		data?.previewAllowed === true &&
+		typeof data.accessToken === "string" &&
+		data.accessToken.length > 0 &&
+		(login ? typeof data.isNewAccount === "boolean" : data.isNewAccount !== true)
+	);
+}
+
+const previewDenied = () => new ApiError({ code: "forbidden", status: 403, message: "Preview account required" });
+
 export class ApiClient {
 	readonly #options: ApiClientOptions;
 	#refreshing: Promise<boolean> | null = null;
@@ -102,6 +121,10 @@ export class ApiClient {
 
 	constructor(options: ApiClientOptions) {
 		this.#options = options;
+	}
+
+	get requiresPreviewApproval(): boolean {
+		return Boolean(this.#options.preview);
 	}
 
 	get baseUrl(): string {
@@ -133,6 +156,19 @@ export class ApiClient {
 				message: "the server did not return a partial attachment",
 			});
 		}
+		if (
+			this.#options.preview &&
+			["/v1/auth/preview/login", "/v1/auth/preview/create", "/v1/auth/refresh"].includes(path)
+		) {
+			const data: unknown = await response.json().catch(() => null);
+			this.#assertSession(generation);
+			if (
+				!permittedPreviewSession(data, path !== "/v1/auth/refresh") ||
+				(path === "/v1/auth/preview/login" && (data as { isNewAccount?: unknown }).isNewAccount !== false)
+			)
+				throw previewDenied();
+			return data as T;
+		}
 		if (response.status === 204) return undefined as T;
 		if (options.responseType === "response") return response as T;
 		return (options.responseType === "blob" ? await response.blob() : await response.json()) as T;
@@ -149,6 +185,28 @@ export class ApiClient {
 		if (options.range) headers.range = options.range;
 		if (this.#options.clientKind !== "web") headers["x-yonder-client"] = this.#options.clientKind;
 
+		const preview = this.#options.preview;
+		if (preview) {
+			if (path.startsWith("/v1/auth/") && path !== "/v1/auth/sign-out") {
+				const action =
+					path === "/v1/auth/preview/create"
+						? "create"
+						: path === "/v1/auth/preview/list"
+							? "list"
+							: path === "/v1/auth/preview/login"
+								? "login"
+								: path === "/v1/auth/refresh"
+									? "refresh"
+									: null;
+				if (!action || this.#options.clientKind !== "shell") throw previewDenied();
+				try {
+					const { status, body } = await preview.request(action, options.body);
+					return new Response(JSON.stringify(body), { status });
+				} catch (error) {
+					throw new NetworkError(error);
+				}
+			}
+		}
 		if (options.authenticated !== false) {
 			const token = this.accessToken;
 			if (token) headers.authorization = `Bearer ${token}`;
@@ -169,7 +227,8 @@ export class ApiClient {
 				headers,
 				body,
 				// The refresh cookie must travel, and only the refresh cookie needs to.
-				credentials: "include",
+				credentials: preview ? "omit" : "include",
+				...(preview ? { redirect: "error" as const } : {}),
 				...(options.signal ? { signal: options.signal } : {}),
 			});
 		} catch (error) {
@@ -198,6 +257,8 @@ export class ApiClient {
 	async #refresh(): Promise<boolean> {
 		const generation = this.#generation;
 		if (this.#options.refreshAccessToken) {
+			// A bare token from another window carries no preview approval.
+			if (this.#options.preview) return false;
 			try {
 				const token = await this.#options.refreshAccessToken();
 				if (generation !== this.#generation) return false;
@@ -239,13 +300,18 @@ export class ApiClient {
 				(error.code === "account_suspended" ||
 					error.code === "account_deleted" ||
 					error.code === "account_pending_deletion");
-			if (error.status !== 401 && !accountUnavailable) throw error;
+			if (error.status !== 401 && !accountUnavailable && !(this.#options.preview && error.status === 403)) throw error;
 			this.#setAccessToken(null);
 			await this.#options.tokens.setRefreshToken?.(null);
 			return false;
 		}
 		const body = (await response.json().catch(() => null)) as Partial<RefreshResponse> | null;
 		if (generation !== this.#generation) return false;
+		if (this.#options.preview && !permittedPreviewSession(body)) {
+			this.#setAccessToken(null);
+			await this.#options.tokens.setRefreshToken?.(null);
+			return false;
+		}
 		if (typeof body?.accessToken !== "string" || !body.accessToken) {
 			throw new ApiError({
 				code: "upstream_unavailable",
@@ -281,6 +347,7 @@ export class ApiClient {
 
 	/** Save the newly authenticated session after the previous account's cache is cleared. */
 	setSession(session: { accessToken: string; refreshToken?: string; expiresIn?: number }): void | Promise<void> {
+		if (this.#options.preview && !permittedPreviewSession(session, true)) throw previewDenied();
 		this.#generation += 1;
 		this.#refreshing = null;
 		this.#setAccessToken(session.accessToken, session.expiresIn);

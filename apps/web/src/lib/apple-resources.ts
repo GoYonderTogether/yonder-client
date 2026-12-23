@@ -21,24 +21,6 @@ interface Revision {
 	revision: number;
 }
 
-const EMPTY_STATUS = {
-	"apple-alarms": "unsupported",
-	"apple-alarms-write": "unsupported",
-	"apple-contacts": "unsupported",
-	"apple-contacts-write": "unsupported",
-	"apple-reminders": "unsupported",
-	"apple-reminders-write": "unsupported",
-	"apple-calendar": "unsupported",
-	"apple-photos": "unsupported",
-	"apple-notes": "unsupported",
-	"apple-notes-write": "unsupported",
-	"apple-mail": "unsupported",
-	"apple-mail-write": "unsupported",
-	"apple-music": "unsupported",
-	"apple-music-write": "unsupported",
-	"apple-voice-memos": "unsupported",
-} as const;
-
 async function invokeAppleResource<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 	const { invoke } = await import("@tauri-apps/api/core");
 	try {
@@ -53,14 +35,14 @@ async function invokeAppleResource<T>(command: string, args?: Record<string, unk
 	}
 }
 
-export async function appleResourceStatuses(): Promise<Record<AppleConnectorId, AppleResourcePermission>> {
-	if (!isTauri()) return EMPTY_STATUS;
-	try {
-		const statuses = await invokeAppleResource<Partial<Record<AppleConnectorId, AppleResourcePermission>>>("statuses");
-		return { ...EMPTY_STATUS, ...statuses };
-	} catch {
-		return EMPTY_STATUS;
-	}
+export async function appleResourceStatuses(): Promise<Partial<Record<AppleConnectorId, AppleResourcePermission>>> {
+	if (!isTauri()) return {};
+	// A missing bridge reply is a failed probe. Keep the last known statuses on refresh.
+	const statuses = await invokeAppleResource<Partial<Record<AppleConnectorId, AppleResourcePermission>> | null>(
+		"statuses",
+	);
+	if (!statuses || typeof statuses !== "object" || Array.isArray(statuses)) throw new Error("invalid_apple_statuses");
+	return statuses;
 }
 
 export const requestAppleResourcePermission = (connectorId: AppleConnectorId) =>
@@ -82,10 +64,15 @@ export const writeAppleResourceGrant = (
 export const revokeAppleResourceGrant = (context: AppleResourceContext, connectionId: string) =>
 	invokeAppleResource<void>("revoke", { context, connectionId });
 
-export const readyAppleResourceGrants = (context: AppleResourceContext, connections: readonly Revision[]) =>
+export const readyAppleResourceGrants = (
+	context: AppleResourceContext,
+	connections: readonly Revision[],
+	suspended = false,
+) =>
 	invokeAppleResource<(Revision & { toolsVersion?: number; accessMode?: ConnectorAccessMode })[]>("ready", {
 		context,
 		connections,
+		...(suspended ? { suspended } : {}),
 	});
 
 export const executeAppleResource = (

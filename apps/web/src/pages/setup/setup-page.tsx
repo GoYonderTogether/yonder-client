@@ -1,5 +1,14 @@
 import { Avatar, Button, IconButton, TextField } from "@yonder/ui-components";
-import { keys, useApi, useBot, useDataQueryClient, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-data";
+import {
+	keys,
+	useApi,
+	useBot,
+	useData,
+	useDataQueryClient,
+	usePerson,
+	useUpdateBot,
+	useUploadBotAvatar,
+} from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronLeft, Pencil } from "lucide-react";
@@ -9,8 +18,9 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
 import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
-import { useLocalFilesAdapter } from "../../lib/local-files.ts";
-import { isDesktopExperience } from "../../lib/platform.ts";
+import { appleResourcesSupported, useLocalFilesAdapter } from "../../lib/local-files.ts";
+import { currentPlatform, isDesktopExperience } from "../../lib/platform.ts";
+import { deviceWelcomeKey } from "./device-welcome-key.ts";
 import {
 	isSetupStep,
 	nextStep,
@@ -20,17 +30,6 @@ import {
 	setupPath,
 	stepsFor,
 } from "./setup-steps.ts";
-
-const DEVICE_ONBOARDING_PREFIX = "yonder:device-onboarding-done:";
-
-function markDeviceOnboardingDone(deviceId: string | undefined) {
-	if (!deviceId) return;
-	try {
-		window.localStorage.setItem(`${DEVICE_ONBOARDING_PREFIX}${deviceId}`, "1");
-	} catch {
-		// Ignore storage errors.
-	}
-}
 
 /**
  * `/setup/:step`. Minimal two-layer onboarding:
@@ -42,12 +41,15 @@ export function SetupPage() {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const api = useApi();
+	const { storage } = useData();
+	const key = deviceWelcomeKey(usePerson()?.id, storage.get("installation-id"));
 	const client = useDataQueryClient();
 	const [completion, setCompletion] = useState<"idle" | "pending" | "error">("idle");
 	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
 	const localFiles = useLocalFilesAdapter();
 	const connectable = useSetupConnectors(localFiles);
-	const canConnect = connectable.definitions.length > 0;
+	// Do not finish account setup while the native adapter or connector catalog is still starting.
+	const canConnect = connectable.definitions.length > 0 || appleResourcesSupported();
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
 	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
 
@@ -56,7 +58,7 @@ export function SetupPage() {
 		setCompletion("pending");
 		try {
 			const { conversationId } = await api.completeOnboarding(skipped);
-			markDeviceOnboardingDone(connectable.device?.id);
+			if (step === "connect" && key) storage.set(key, "1");
 			void Promise.all([
 				client.invalidateQueries({ queryKey: keys.conversations.all() }),
 				client.invalidateQueries({ queryKey: keys.messages.latest(conversationId) }),
@@ -76,37 +78,46 @@ export function SetupPage() {
 	};
 	const back = previousStep(step, canConnect);
 	const steps = stepsFor(canConnect);
+	const retry =
+		completion === "error" ? (
+			<div role="alert" className="flex items-center justify-between gap-[var(--spacing-3)]">
+				<p className="text-caption text-[var(--color-danger)]">{t("setup.finishFailed")}</p>
+				<Button type="button" variant="secondary" size="sm" onClick={() => void finish()}>
+					{t("app.retry")}
+				</Button>
+			</div>
+		) : null;
 
 	return (
-		<AuthLayout>
-			<div className="auth-stack">
-				{back ? (
-					<div className="flex items-center">
-						<IconButton
-							size="sm"
-							aria-label={t("app.back")}
-							onClick={() => go(back)}
+		<AuthLayout
+			panel={step !== "connect"}
+			footer={
+				step === "connect" ? (
+					<>
+						{retry}
+						<ConnectActions
 							disabled={completion === "pending"}
-						>
-							<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
-						</IconButton>
-					</div>
-				) : null}
+							onDone={forward}
+							hasConnections={connectable.instances.length > 0}
+						/>
+					</>
+				) : null
+			}
+			back={
+				back ? (
+					<IconButton size="sm" aria-label={t("app.back")} onClick={() => go(back)} disabled={completion === "pending"}>
+						<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
+					</IconButton>
+				) : null
+			}
+		>
+			<div className="auth-stack">
 				<fieldset disabled={completion === "pending"} className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
 					{step === "bot" ? (
 						<BotStep onDone={forward} isLastStep={steps.length === 1} finishing={completion === "pending"} />
 					) : null}
-					{step === "connect" ? (
-						<ConnectStep onDone={forward} localFiles={localFiles} hasConnections={connectable.instances.length > 0} />
-					) : null}
-					{completion === "error" ? (
-						<div role="alert" className="flex items-center justify-between gap-[var(--spacing-3)]">
-							<p className="text-caption text-[var(--color-danger)]">{t("setup.finishFailed")}</p>
-							<Button type="button" variant="secondary" size="sm" onClick={() => void finish()}>
-								{t("app.retry")}
-							</Button>
-						</div>
-					) : null}
+					{step === "connect" ? <ConnectStep localFiles={localFiles} /> : null}
+					{step === "bot" ? retry : null}
 				</fieldset>
 			</div>
 		</AuthLayout>
@@ -254,34 +265,70 @@ function BotStep({
 	);
 }
 
+/** An existing account only needs the device step. No account completion or Bot changes. */
+export function DeviceWelcome({ onDone }: { onDone: () => void }) {
+	const localFiles = useLocalFilesAdapter();
+	const { instances } = useSetupConnectors(localFiles);
+	return (
+		<AuthLayout panel={false} footer={<ConnectActions onDone={onDone} hasConnections={instances.length > 0} />}>
+			<ConnectStep returning localFiles={localFiles} />
+		</AuthLayout>
+	);
+}
+
 /** Optional device-level connectors step. */
 function ConnectStep({
-	onDone,
+	returning = false,
 	localFiles,
-	hasConnections,
 }: {
-	onDone: (skipped: boolean) => void;
+	returning?: boolean;
 	localFiles: ReturnType<typeof useLocalFilesAdapter>;
-	hasConnections: boolean;
 }) {
 	const { t } = useTranslation();
 	const chrome = useShellChrome();
+	const title = returning
+		? currentPlatform() === "ios"
+			? t("setup.connectIphoneTitle")
+			: t("setup.connectMacTitle")
+		: t("setup.connectTitle");
 	return (
-		<>
-			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("me.devices.welcome")}</h1>
-			<p className="text-body text-[var(--color-text-secondary)]">{t("me.devices.welcomeHint")}</p>
+		<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
+			<h1 className="text-h2 sm:text-h1 text-center text-balance text-[var(--color-text-primary)]">{title}</h1>
 			<ShellProvider value={{ ...chrome, desktop: isDesktopExperience() }}>
-				<ConnectorSetup localFiles={localFiles} />
+				{!localFiles && appleResourcesSupported() ? (
+					<p role="status">{t("app.loading")}</p>
+				) : (
+					<ConnectorSetup localFiles={localFiles} />
+				)}
 			</ShellProvider>
+		</div>
+	);
+}
+
+function ConnectActions({
+	onDone,
+	hasConnections,
+	disabled,
+}: {
+	onDone: (skipped: boolean) => void;
+	hasConnections: boolean;
+	disabled?: boolean;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div className="flex flex-col items-center gap-[var(--spacing-2)] text-center">
 			<Button
-				type="button"
-				variant={hasConnections ? "primary" : "secondary"}
+				variant="primary"
 				size="lg"
+				pill
 				block
+				className="max-w-[240px] bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90"
+				disabled={disabled}
 				onClick={() => onDone(!hasConnections)}
 			>
-				{hasConnections ? t("setup.connectDone") : t("setup.connectSkip")}
+				{t("setup.connectDone")}
 			</Button>
-		</>
+			<p className="text-caption text-balance text-[var(--color-text-secondary)]">{t("setup.connectPrivacy")}</p>
+		</div>
 	);
 }

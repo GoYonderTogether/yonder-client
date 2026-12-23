@@ -103,6 +103,8 @@ export async function pickIphoneAttachments({
 				issue ||= "pickFailed";
 			}
 		}
+		// The last take can settle after the originating chat released its picker.
+		if (signal.aborted) return { files: [] };
 		return issue ? { files, issue } : { files };
 	} finally {
 		signal.removeEventListener("abort", cancel);

@@ -2,7 +2,7 @@ import type { MailCloudProviderId } from "@yonder/protocol";
 import { Button, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMailAccounts, useMailProviders } from "@yonder/ui-data";
 import { AlertCircle, Check, Loader, Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountConnectorPanel } from "./account-connector-panel.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
@@ -37,15 +37,7 @@ export function connectedFirst(a: { status: ConnectorStatus }, b: { status: Conn
 	return Number(b.status.ready) - Number(a.status.ready);
 }
 
-export function DirectoryTile({
-	id,
-	brand,
-	name,
-	description,
-	status,
-	device = false,
-	onOpen,
-}: {
+interface TileProps {
 	id: string;
 	brand?: string | undefined;
 	name: string;
@@ -53,7 +45,45 @@ export function DirectoryTile({
 	status: ConnectorStatus;
 	device?: boolean;
 	onOpen: () => void;
-}) {
+}
+
+export function WelcomeTile({ id, brand, name, description, status, onOpen }: TileProps) {
+	const { t } = useTranslation();
+	const hint = useId();
+	const key = status.reason ?? status.kind;
+	const label = t(key === "offline" ? "connectors.directory.authorizedOffline" : directoryStatusLabels[key]);
+	const badge =
+		key === "available"
+			? "bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
+			: status.ready
+				? "bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] text-[var(--color-success)]"
+				: "bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]";
+	return (
+		<button
+			type="button"
+			aria-label={`${label} · ${name}`}
+			aria-describedby={hint}
+			aria-haspopup="dialog"
+			className="flex min-h-[68px] min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-card-chrome)_72%,transparent)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-left transition-colors hover:bg-[var(--color-bg-card-chrome)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] active:bg-[var(--color-bg-subtle)] sm:min-h-[72px]"
+			onClick={onOpen}
+		>
+			<ConnectorArtwork id={id} brand={brand} size={40} />
+			<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-hair)] [overflow-wrap:anywhere]">
+				<span className="text-body font-medium text-[var(--color-text-primary)]">{name}</span>
+				<span id={hint} className="text-caption text-[var(--color-text-tertiary)]">
+					{description}
+				</span>
+			</span>
+			<span
+				className={`max-w-[38%] rounded-[var(--radius-full)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-center text-caption font-medium [overflow-wrap:anywhere] ${badge}`}
+			>
+				{label}
+			</span>
+		</button>
+	);
+}
+
+export function DirectoryTile({ id, brand, name, description, status, device = false, onOpen }: TileProps) {
 	const { t } = useTranslation();
 	// At the capability level a disconnected device still retains its authorization.
 	const key = status.reason ?? status.kind;

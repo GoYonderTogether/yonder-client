@@ -104,11 +104,15 @@ export function useDetailTabs(
 		multiple,
 		settings,
 		routerState: location.state,
+		locationKey: location.key,
 		replaceChatPeers,
 	};
 	const latest = useRef(live);
 	latest.current = live;
 
+	// A desktop reader can render before React Router commits the matching PUSH.
+	// Remember its exact opener until the next location, so a fast Back still closes it.
+	const pendingReader = useRef<{ id: string; openerKey: string; scopeKey: string | null } | null>(null);
 	const writeHistory = useCallback(
 		(depth: number, key: string | null) => {
 			const live = latest.current;
@@ -117,6 +121,7 @@ export function useDetailTabs(
 			const previous = depthOf(live.routerState, id);
 			if (depth < previous) void navigate(depth - previous);
 			else if (depth > previous) {
+				if (live.multiple) pendingReader.current = { id, openerKey: live.locationKey, scopeKey: live.scopeKey };
 				void navigate(live.path, { state: { ...live.routerState, detailHistory: { id, depth } } });
 			}
 		},
@@ -202,13 +207,20 @@ export function useDetailTabs(
 	useLayoutEffect(() => {
 		const previous = previousLocation.current;
 		previousLocation.current = location;
-		if (navigationType !== "POP" || previous === location) return;
+		if (previous === location) return;
+		const pending = pendingReader.current;
+		pendingReader.current = null;
+		if (navigationType !== "POP") return;
 		const { state } = latest.current;
 		const tab = multiple ? state.tabs.find((item) => item.key === state.active) : state.tabs[0];
 		if (!tab) return;
 		const id = trailId(historyId, multiple, tab.key);
-		if (multiple && (id === historyId || !depthOf(previous.state, id) || previous.pathname !== location.pathname))
-			return;
+		if (multiple) {
+			if (id === historyId || previous.pathname !== location.pathname) return;
+			const immediateBack =
+				pending?.id === id && pending.openerKey === location.key && pending.scopeKey === latest.current.scopeKey;
+			if (!depthOf(previous.state, id) && !immediateBack) return;
+		}
 		const depth = depthOf(location.state, id);
 		if (depth === 0) remove([tab.key], false);
 		else if (depth < tab.entries.length) trim(tab, depth);

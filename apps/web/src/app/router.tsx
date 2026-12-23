@@ -18,6 +18,7 @@ import {
 } from "react-router";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { isTauri } from "../lib/keychain.ts";
+import { DeviceWelcomeGate } from "../pages/setup/device-welcome.tsx";
 import { SessionPending, Splash } from "../pages/splash.tsx";
 import { BETA_PATH, browserBeta } from "../updates/channel-path.ts";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
@@ -138,18 +139,20 @@ export function AppRoutes() {
 									path="/*"
 									element={
 										<RequireSession>
-											<Routes>
-												{/* Retired social, people, contacts and legacy message paths redirect to /ai. */}
-												{legacyRedirectRoutes()}
-												<Route path="/today/*" element={<Navigate to="/ai" replace />} />
-												<Route path="/me/memory/*" element={<Navigate to="/memory" replace />} />
-												{/* The unscoped former files entry opens the memory home; 了解 is a live page. */}
-												<Route path="/memory/files" element={<Navigate to="/memory" replace />} />
-												{/* The old chat path, from links written before the frame changed. */}
-												<Route path="/chat/*" element={<Navigate to="/ai" replace />} />
-												{/* The frame reads the URL itself: tab, then what is open inside it. */}
-												<Route path="*" element={<AppFrame />} />
-											</Routes>
+											<DeviceWelcomeGate>
+												<Routes>
+													{/* Retired social, people, contacts and legacy message paths redirect to /ai. */}
+													{legacyRedirectRoutes()}
+													<Route path="/today/*" element={<Navigate to="/ai" replace />} />
+													<Route path="/me/memory/*" element={<Navigate to="/memory" replace />} />
+													{/* The unscoped former files entry opens the memory home; 了解 is a live page. */}
+													<Route path="/memory/files" element={<Navigate to="/memory" replace />} />
+													{/* The old chat path, from links written before the frame changed. */}
+													<Route path="/chat/*" element={<Navigate to="/ai" replace />} />
+													{/* The frame reads the URL itself: tab, then what is open inside it. */}
+													<Route path="*" element={<AppFrame />} />
+												</Routes>
+											</DeviceWelcomeGate>
 										</RequireSession>
 									}
 								/>

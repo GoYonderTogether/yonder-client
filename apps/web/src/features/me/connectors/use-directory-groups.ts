@@ -101,6 +101,18 @@ const recommendedIds: Record<DeviceSummary["platform"], string[]> = {
 	miniprogram: ["qq-mail", "gmail"],
 	web: ["qq-mail", "gmail", "local-files", "apple-calendar", "android-calendar", "apple-photos", "android-photos"],
 };
+const macSetupOrder = [
+	"local-files",
+	"apple-notes",
+	"apple-calendar",
+	"apple-photos",
+	"apple-reminders",
+	"apple-contacts",
+	"apple-mail",
+	"apple-voice-memos",
+	"apple-music",
+	"computer-control:browser",
+];
 function hostPlatform(): DeviceSummary["platform"] {
 	const platform = currentPlatform();
 	if (platform !== "desktop") return platform;
@@ -202,14 +214,16 @@ export function useDirectoryGroups({
 			).filter(
 				(row) =>
 					!recommendedOnly ||
-					row.status.connected ||
 					row.group.members.some(
 						(m) =>
 							(!entry.capability || supports({ ...row.group, members: [m] }, entry.capability)) &&
 							canConfigureConnector(row.device, m, localFiles),
 					),
 			);
-			return { ...entry, choices, status: combineStatuses(choices.map((choice) => choice.status)) };
+			// A limited or partial local grant should not look like full access on the welcome card.
+			const status =
+				recommendedOnly && choices[0] ? choices[0].status : combineStatuses(choices.map((choice) => choice.status));
+			return { ...entry, choices, status };
 		})
 		.sort(connectedFirst);
 	type Item = (typeof items)[number];
@@ -236,12 +250,14 @@ export function useDirectoryGroups({
 		return {
 			id: item.id,
 			name: item.title,
-			description: scope
-				? t("connectors.directory.only", {
-						platform: t(`me.devices.platforms.${scope}`),
-						description: item.description,
-					})
-				: item.description,
+			description: recommendedOnly
+				? t(`connectors.welcomeBenefits.${item.capability ?? groupKey(item.group)}`, { defaultValue: item.description })
+				: scope
+					? t("connectors.directory.only", {
+							platform: t(`me.devices.platforms.${scope}`),
+							description: item.description,
+						})
+					: item.description,
 			status: item.status,
 			device: true,
 			brand: catalog.find((c) => c.id === item.id)?.brand,
@@ -279,6 +295,15 @@ export function useDirectoryGroups({
 		if (category === "custom")
 			return [[t("connectors.directory.custom"), deviceItems.filter((item) => item.id.startsWith("custom:"))]];
 		const priority = recommendedIds[platform];
+		if (recommendedOnly) {
+			const order = platform === "macos" ? macSetupOrder : priority;
+			const last = ["computer-control:terminal", "computer-control:desktop"];
+			const ids = [
+				...new Set([...order, ...deviceItems.map(({ id }) => id).filter((id) => !last.includes(id)), ...last]),
+			];
+			const localApps = ids.flatMap((id) => deviceItems.filter((item) => item.id === id));
+			return [["welcome", localApps.slice(0, platform === "macos" ? 12 : 10)]];
+		}
 		const suggested = priority.flatMap((id) =>
 			all.filter((item) => item.id === id && item.status.reason !== "unavailable" && item.status.kind !== "unknown"),
 		);
@@ -286,14 +311,10 @@ export function useDirectoryGroups({
 		const common = [...suggested, ...all.filter((item) => item.status.ready && !suggested.includes(item))]
 			.sort(connectedFirst)
 			.slice(0, 8);
-		const recommended = recommendedOnly
-			? [...suggested, ...all.filter((item) => !suggested.includes(item))].slice(0, 4)
-			: forThisDevice
-				? suggested.sort(connectedFirst)
-				: common;
+		const recommended = forThisDevice ? suggested.sort(connectedFirst) : common;
 		return [
 			[t(forThisDevice ? "connectors.directory.forYou" : "connectors.directory.common"), recommended],
-			[t("connectors.directory.more"), recommendedOnly ? [] : all.filter((item) => !recommended.includes(item))],
+			[t("connectors.directory.more"), all.filter((item) => !recommended.includes(item))],
 		];
 	}
 	const groups = groupResults().filter(([, entries]) => entries.length);

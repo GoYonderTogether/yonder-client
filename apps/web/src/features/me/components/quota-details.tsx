@@ -11,7 +11,7 @@ import {
 	type UsageRunFilter,
 	useConversations,
 	usePerson,
-	useQuotaConfig,
+	useQuota,
 	useQuotaLedger,
 	useQuotaRates,
 	useUsageOverview,
@@ -23,49 +23,32 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-	formatQuota,
+	formatExact,
 	formatTokens,
 	POOL_COLOR,
 	PoolMeter,
 	poolRule,
 	QuotaChart,
-	QuotaNumber,
 	type QuotaRange,
 	RangeSwitch,
 	remainingPercent,
 } from "./quota-chart.tsx";
+import { chargeShare, cycleTime, exampleShare, share } from "./quota-share.ts";
 
 // --- Rates ---
 
 export function QuotaRates({ rates }: { rates: RateCardResponse }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const format = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value);
+	const { data: quota } = useQuota();
+	const grant = quota?.pools.main.daily?.granted ?? quota?.pools.main.granted;
 	return (
-		<ListGroup title={t("me.quota.rates")} footer={t("me.quota.ratesRule", { baseline: rates.baseline })}>
-			<li className="grid grid-cols-[1fr_repeat(4,minmax(0,3.5rem))] gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]">
-				<span>{t("me.quota.rateModel")}</span>
-				<span className="text-end">{t("me.quota.rateInput")}</span>
-				<span className="text-end">{t("me.quota.rateOutput")}</span>
-				<span className="text-end">{t("me.quota.rateCacheWrite")}</span>
-				<span className="text-end">{t("me.quota.rateCacheRead")}</span>
+		<ListGroup title={t("me.quota.rates")} footer={t("pricing.providerNote")}>
+			<li className="py-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+				{t("me.quota.ratesRule")}
 			</li>
 			{rates.items.map((item) => (
-				<li
-					key={item.name}
-					className="grid grid-cols-[1fr_repeat(4,minmax(0,3.5rem))] gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-body text-[var(--color-text-primary)] last:border-0"
-				>
-					<span className="min-w-0 break-words">
-						{item.name}
-						<span className="block text-caption text-[var(--color-text-tertiary)]">
-							{t("me.quota.rateMultiple", { multiple: format(item.multiple), baseline: rates.baseline })}
-						</span>
-					</span>
-					<span className="text-end tabular-nums">{format(item.input)}</span>
-					<span className="text-end tabular-nums">{format(item.output)}</span>
-					<span className="text-end tabular-nums">{format(item.cacheWrite)}</span>
-					<span className="text-end tabular-nums">{format(item.cacheRead)}</span>
-				</li>
+				<ListValue key={item.name} title={item.name} value={exampleShare(item, grant, locale)} />
 			))}
 		</ListGroup>
 	);
@@ -95,7 +78,11 @@ export function QuotaLedger() {
 					>
 						<div className="min-w-0">
 							<p className="text-body text-[var(--color-text-primary)]">
-								{t(`me.quota.kinds.${entry.kind}`)}
+								{t(
+									entry.dailyPeriod && entry.kind === "grant_monthly"
+										? "me.quota.dailyGrant"
+										: `me.quota.kinds.${entry.kind}`,
+								)}
 								{entry.pool === "legacy" ? "" : ` · ${t(`me.quota.pools.${entry.pool}`)}`}
 							</p>
 							<time dateTime={entry.at} className="text-caption text-[var(--color-text-tertiary)]">
@@ -105,7 +92,7 @@ export function QuotaLedger() {
 							</time>
 						</div>
 						<span className="shrink-0 text-body text-[var(--color-text-primary)]">
-							<QuotaNumber value={entry.amount} locale={locale} signed />
+							{formatExact(entry.amount, locale, true)}
 						</span>
 					</li>
 				))}
@@ -147,7 +134,15 @@ function runName(run: UsageRun, conversations: Conversation[] | undefined, perso
 	return run.title || chat || t(`me.quota.purposes.${run.purpose}`);
 }
 
-export function QuotaRunList({ filter, title, empty }: { filter: UsageRunFilter; title?: string; empty?: string }) {
+export function QuotaRunList({
+	filter,
+	title,
+	empty,
+}: {
+	filter: UsageRunFilter;
+	title?: string | undefined;
+	empty?: string;
+}) {
 	const { t } = useTranslation();
 	const runs = useUsageRuns(filter);
 	const conversations = useConversations();
@@ -206,6 +201,8 @@ function RunRow({
 		hour: "numeric",
 		minute: "2-digit",
 	}).format(new Date(run.at));
+	const { data: quota } = useQuota();
+	const single = run.calls === 1;
 	const details = [
 		t(`me.quota.pools.${run.pool}`),
 		run.overflowRate !== null ? t("me.quota.callOverflow", { rate: run.overflowRate }) : null,
@@ -232,7 +229,7 @@ function RunRow({
 					</span>
 				</span>
 				<span className="shrink-0 text-body tabular-nums text-[var(--color-text-primary)]">
-					{run.usageKnown || run.cost ? formatQuota(-run.cost, locale, true) : t("me.quota.unknownUsage")}
+					{single ? chargeShare(quota, run, locale) : t("me.quota.breakdown")}
 				</span>
 				<ChevronDown
 					size={16}
@@ -249,6 +246,7 @@ function RunCalls({ run }: { run: UsageRun }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const calls = useUsageRunCalls(run.id);
+	const { data: quota } = useQuota();
 	const tokens = (value: number | null) => (value === null ? t("me.quota.unknownUsage") : formatTokens(value, locale));
 	if (calls.isError)
 		return (
@@ -265,23 +263,47 @@ function RunCalls({ run }: { run: UsageRun }) {
 				{t("me.quota.callsLoading")}
 			</p>
 		);
+	const parts = calls.data.items;
+	const whole =
+		!calls.data.hasMore &&
+		parts.length === run.calls &&
+		parts.every((c) => c.pool === run.pool && chargeShare(quota, c, locale) !== "—") &&
+		parts.reduce((sum, c) => sum + c.cost, 0) === run.cost;
 	return (
 		<ul className="mx-[var(--spacing-1)] mb-[var(--spacing-3)] flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)]">
-			{calls.data.items.map((call) => (
+			{run.calls > 1 ? (
+				<li className="text-caption font-medium">
+					{whole
+						? t("me.quota.taskShare", {
+								pool: t(`me.quota.pools.${run.pool}`),
+								amount: chargeShare(quota, run, locale),
+							})
+						: t("me.quota.separateCalls")}
+				</li>
+			) : null}
+			{parts.map((call) => (
 				<li key={call.id} className="flex items-start justify-between gap-[var(--spacing-3)] text-caption">
 					<div className="min-w-0 text-[var(--color-text-secondary)]">
 						<p className="break-words text-[var(--color-text-primary)]">
 							{call.model}
 							{call.ok ? "" : ` · ${t("me.quota.callFailed")}`}
 						</p>
-						<p>{t("me.quota.callTokens", { input: tokens(call.inputTokens), output: tokens(call.outputTokens) })}</p>
-						<p>
-							{t("me.quota.callCache", { write: tokens(call.cacheWriteTokens), read: tokens(call.cacheReadTokens) })}
-						</p>
+						<p>{t(`me.quota.pools.${call.pool}`)}</p>
+						{call.kind !== "tool" ? (
+							<>
+								<p>
+									{t("me.quota.callTokens", { input: tokens(call.inputTokens), output: tokens(call.outputTokens) })}
+								</p>
+								<p>
+									{t("me.quota.callCache", {
+										write: tokens(call.cacheWriteTokens),
+										read: tokens(call.cacheReadTokens),
+									})}
+								</p>
+							</>
+						) : null}
 					</div>
-					<span className="shrink-0 text-[var(--color-text-primary)]">
-						{call.usageKnown ? <QuotaNumber value={-call.cost} locale={locale} signed /> : t("me.quota.unknownUsage")}
-					</span>
+					<span className="shrink-0 text-[var(--color-text-primary)]">{chargeShare(quota, call, locale)}</span>
 				</li>
 			))}
 		</ul>
@@ -305,31 +327,34 @@ export function QuotaPoolPage({
 }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const balance = quota.pools[pool];
-	const config = useQuotaConfig(quota.configVersion);
+	const balance = quota.pools[pool].daily ?? quota.pools[pool];
+	const extra = quota.pools[pool].daily?.extraRemaining;
 	const overview = useUsageOverview(range, pool);
 	const conversations = useConversations();
 	const person = usePerson();
-	const rule = poolRule(pool, quota, t);
-	const monthly = config.data?.monthly[pool];
+	const rule = poolRule(pool, quota, t, locale);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-6)]">
 			<div className="flex flex-col gap-[var(--spacing-2)] px-[var(--spacing-1)]">
 				<p className="text-display font-semibold text-[var(--color-text-primary)]">
-					{formatQuota(balance.remaining, locale)}
+					{share(balance.remaining, balance.granted, locale)}
 				</p>
 				<PoolMeter pool={pool} percent={remainingPercent(balance)} large />
 				<p className="text-end text-caption tabular-nums text-[var(--color-text-tertiary)]">
-					{t("me.quota.remainingPercent", { percent: Math.round(remainingPercent(balance)) })}
+					{t("me.quota.poolRemaining")} ·{" "}
+					{t("me.quota.usedPercent", { amount: share(balance.used, balance.granted, locale) })}
 				</p>
 			</div>
-			<ListGroup title={t("me.quota.poolFacts")}>
-				<ListValue title={t("me.quota.poolGranted")} value={<QuotaNumber value={balance.granted} locale={locale} />} />
-				<ListValue title={t("me.quota.poolUsed")} value={<QuotaNumber value={balance.used} locale={locale} />} />
-				{monthly !== undefined ? (
-					<ListValue title={t("me.quota.poolRefill")} value={formatQuota(monthly, locale)} />
+			<ListGroup title={t(`pricing.purpose.${pool}`)}>
+				<li className="py-[var(--spacing-3)] text-body">
+					{t("me.quota.resetsAt", { date: cycleTime(quota.cycle.resetsAt, locale) })}
+				</li>
+				{extra ? (
+					<li className="py-[var(--spacing-2)] text-body">
+						{t("me.quota.extra", { amount: share(extra, balance.granted, locale, 4) })}
+					</li>
 				) : null}
-				{rule ? <ListValue title={t("me.quota.poolWhenEmpty")} value={rule} /> : null}
+				{rule ? <li className="py-[var(--spacing-2)] text-body">{rule}</li> : null}
 			</ListGroup>
 			<FormSection
 				title={
@@ -340,7 +365,7 @@ export function QuotaPoolPage({
 				}
 			>
 				{overview.data ? (
-					<QuotaChart overview={overview.data} pools={[pool]} onOpenDay={onOpenDay} />
+					<QuotaChart overview={overview.data} quota={quota} pool={pool} onOpenDay={onOpenDay} />
 				) : overview.isError ? (
 					<Button variant="link" onClick={() => void overview.refetch()}>
 						{t("app.retry")}
@@ -362,7 +387,7 @@ export function QuotaPoolPage({
 									person?.id,
 								) ?? t("me.quota.untitledConversation")
 							}
-							value={formatQuota(entry.cost, locale)}
+							value={t("me.quota.times", { count: entry.runs })}
 						/>
 					))}
 				</ListGroup>
@@ -378,22 +403,19 @@ export function QuotaDayPage({ date }: { date: string }) {
 }
 
 export function QuotaPurposePage({ purpose, range }: { purpose: UsagePurpose; range: QuotaRange }) {
-	const { t, i18n } = useTranslation();
-	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const { t } = useTranslation();
 	const overview = useUsageOverview(range);
 	const entry = overview.data?.byPurpose.find((item) => item.purpose === purpose);
 	return (
-		<div className="flex flex-col gap-[var(--spacing-6)]">
-			{entry ? (
-				<p className="px-[var(--spacing-1)] text-body text-[var(--color-text-secondary)]">
-					{t(range === "cycle" ? "me.quota.rangeCycle" : "me.quota.range7d")} ·{" "}
-					<span className="text-h2 font-semibold text-[var(--color-text-primary)]">
-						{formatQuota(entry.cost, locale)}
-					</span>{" "}
-					· {t("me.quota.times", { count: entry.runs })}
-				</p>
-			) : null}
-			<QuotaRunList filter={{ purpose }} />
-		</div>
+		<QuotaRunList
+			filter={{ purpose }}
+			title={
+				entry
+					? t(range === "cycle" ? "me.quota.rangeCycle" : "me.quota.range7d") +
+						" · " +
+						t("me.quota.times", { count: entry.runs })
+					: undefined
+			}
+		/>
 	);
 }

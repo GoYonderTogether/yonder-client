@@ -1,23 +1,52 @@
 // @vitest-environment jsdom
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
-import type { Conversation, ItemDetail } from "@yonder/protocol";
+import "@testing-library/jest-dom/vitest";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import type { ConnectorIntakeCard, ConnectorWatchItem, Conversation, ItemDetail } from "@yonder/protocol";
 import { ApiError, type useItemSession } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { type SidePage, SidePanelProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { ItemDetailPage } from "./items-detail.tsx";
 import { useOpenTaskDetail } from "./task-detail.tsx";
 
-const state = vi.hoisted(() => ({ item: undefined as ItemDetail | undefined, error: null as Error | null }));
+const state = vi.hoisted(() => ({
+	item: undefined as ItemDetail | undefined,
+	error: null as Error | null,
+	watches: vi.fn(),
+	connections: vi.fn(),
+	localDevice: vi.fn(),
+	iphone: vi.fn(),
+	photoAccess: vi.fn(),
+	meeting: vi.fn(),
+}));
+beforeEach(() => {
+	state.iphone.mockReturnValue(false);
+	state.localDevice.mockReturnValue(null);
+	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [] } });
+	state.connections.mockReset().mockReturnValue({ isSuccess: true, data: { items: [] } });
+});
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
+	useWatches: state.watches,
+	useMeeting: state.meeting,
+	useMeetingActions: () => ({ retry: { isPending: false } }),
+	useConnectors: state.connections,
 	useItem: () => ({ data: state.item, error: state.error, isError: !!state.error }),
 	useItemActions: () => ({
 		cancel: { isPending: false, isError: false },
 		subtask: { isPending: false, isError: false },
 	}),
+}));
+vi.mock("../lib/ios-chat-attachments.ts", async (original) => ({
+	...(await original<typeof import("../lib/ios-chat-attachments.ts")>()),
+	isIphoneAttachmentHost: state.iphone,
+	getIphonePhotoAccess: state.photoAccess,
+}));
+vi.mock("../lib/local-files.ts", async (original) => ({
+	...(await original<typeof import("../lib/local-files.ts")>()),
+	useLocalFilesContext: state.localDevice,
 }));
 vi.mock("./item-session-title.tsx", () => ({
 	ItemSessionTitle: ({ title, canRename }: { title: string; canRename: boolean }) => (
@@ -25,8 +54,16 @@ vi.mock("./item-session-title.tsx", () => ({
 	),
 }));
 vi.mock("./messages-page.tsx", () => ({
-	ConversationPage: ({ item }: { item: { intro: React.ReactNode } }) => (
-		<div data-testid="conversation">{item.intro}</div>
+	ConversationPage: ({
+		item,
+	}: {
+		item: { title: React.ReactNode; intro: React.ReactNode; action: React.ReactNode };
+	}) => (
+		<div data-testid="conversation">
+			{item.title}
+			{item.action}
+			{item.intro}
+		</div>
 	),
 }));
 
@@ -101,12 +138,17 @@ test("a pending decision shows the work and never exposes the internal reason or
 	const view = render(page());
 	expect(screen.getByRole("heading", { name: "Needs your reply" })).toBeVisible();
 	expect(screen.getByText("The two totals differ by 1,700.")).toBeVisible();
+	expect(screen.getByText("Choose the refund month.")).toBeVisible();
 	expect(screen.queryByText("internal seed")).toBeNull();
 	expect(screen.queryByText("provider-private-diagnostic")).toBeNull();
 
 	state.item = { ...state.item, result: null };
 	view.rerender(page());
 	expect(screen.getByText("Choose the refund month.")).toBeVisible();
+	state.item = { ...state.item, result: "Choose the refund month." };
+	view.rerender(page());
+	expect(screen.getAllByText("Choose the refund month.")).toHaveLength(1);
+	expect(screen.queryByText("Waiting for you")).toBeNull();
 });
 
 test("an access denial hides a cached task while a network error preserves it", () => {
@@ -204,3 +246,313 @@ test("a task preview opens with folded text, its original navigation link and th
 	expect(screen.queryByText("internal seed")).toBeNull();
 	expect(screen.getByRole("link", { name: "Open full task" })).toHaveAttribute("href", "/tasks/cnv_task");
 });
+
+const watch: ConnectorWatchItem = {
+	connectorId: "apple-photos",
+	sessionId: initial.id,
+	deviceId: "phone",
+	deviceName: "Intake phone",
+	name: "Photos",
+	status: "paused",
+	online: false,
+	lastCheckedAt: initial.startedAt,
+	lastCheckOutcome: "no_change",
+	lastCheckCount: 0,
+};
+
+function showImport() {
+	state.item = {
+		...initial,
+		state: "paused",
+		failureReason: null,
+		title: "Import",
+		pause: { reason: "device_unavailable", retryAt: initial.startedAt },
+		progress: { unit: "rows", done: 60, percent: null, total: null },
+	};
+	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [watch] } });
+	return render(<MemoryRouter initialEntries={["/tasks/cnv_task"]}>{page()}</MemoryRouter>);
+}
+
+test("a paused import reports rows read, never a guessed total, hidden instructions or a manual resume", () => {
+	state.connections.mockReturnValue({
+		isSuccess: true,
+		data: {
+			items: [
+				{ connectorId: watch.connectorId, deviceId: "other", accessMode: "full" },
+				{ connectorId: watch.connectorId, deviceId: watch.deviceId, accessMode: "limited", status: "offline" },
+			],
+		},
+	});
+	showImport();
+	const intake = screen.getByRole("region", { name: "Automatic imports" });
+	expect(intake).toHaveTextContent("Could not connect to Intake phone");
+	expect(intake).toHaveTextContent("Device offline");
+	expect(screen.getByRole("heading", { name: "Import paused" })).toBeVisible();
+	fireEvent.click(screen.getByText("Import history"));
+	expect(intake).not.toHaveTextContent("Selected photos only");
+	expect(intake).toHaveTextContent("Photo records read: 60");
+	expect(intake).toHaveTextContent("No changes");
+	expect(intake).toHaveTextContent("Scheduled retry");
+	expect(intake).not.toHaveTextContent(/Total|%|saved|internal seed|device_unavailable|Full access/);
+	expect(screen.getByRole("link", { name: "Manage connectors" })).toHaveAttribute("href", "/me/connectors");
+	expect(screen.queryByRole("button", { name: "Item actions" })).toBeNull();
+});
+
+test("a denied watch cannot keep displaying a cached device, and an ordinary conversation needs no grant query", () => {
+	const view = showImport();
+	expect(screen.getByText("Intake phone")).toBeVisible();
+	expect(screen.queryByRole("link", { name: "Manage connectors" })).toBeNull();
+	state.connections.mockClear();
+	state.watches.mockReturnValue({ isSuccess: false, isError: true, data: { connectors: [watch] } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByText(/Intake phone/)).toBeNull();
+	expect(screen.getByText("Source details unavailable")).toBeVisible();
+	expect(screen.getByText("Records read: 60")).toBeVisible();
+	expect(state.connections).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+	state.item = initial;
+	state.connections.mockClear();
+	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [{ ...watch, sessionId: "other" }] } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByRole("region", { name: "Automatic imports" })).toBeNull();
+	expect(state.connections).not.toHaveBeenCalled();
+});
+
+test("an import can show a public current label without exposing the raw tool or failure", () => {
+	const view = showImport();
+	state.item = {
+		...initial,
+		state: "running",
+		failureReason: null,
+		activity: {
+			currentLabel: "Reading the last page",
+			currentTool: "internal_tool",
+			lastError: "internal_trace",
+			at: initial.startedAt,
+		},
+	};
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByText("Reading the last page")).toBeVisible();
+	expect(screen.queryByText(/internal_tool|internal_trace|internal seed/)).toBeNull();
+});
+
+test("access scope requires a live matching grant, and session denial removes the whole intake", () => {
+	const grant = { connectorId: watch.connectorId, deviceId: watch.deviceId, accessMode: "limited", status: "online" };
+	state.connections.mockReturnValue({ isSuccess: true, data: { items: [grant] } });
+	const view = showImport();
+	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [{ ...watch, online: true }] } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByText("Selected photos only")).toBeVisible();
+	state.connections.mockReturnValue({
+		isSuccess: true,
+		data: { items: [{ ...grant, accessMode: "full", status: "offline" }] },
+	});
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByText(/Selected photos only|Full access/)).toBeNull();
+	const error = new ApiError({ status: 403, code: "forbidden", message: "denied" });
+	view.rerender(<MemoryRouter>{page({ ...session, error, isError: true } as typeof session)}</MemoryRouter>);
+	expect(screen.queryByText(/Intake phone|Records read/)).toBeNull();
+});
+
+test("a checkpoint without a watch keeps the task controls and requires a matching session", () => {
+	const view = showImport();
+	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [] } });
+	state.item = { ...initial, state: "paused", pause: { reason: "device_unavailable", retryAt: null }, pausable: true };
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByText("Source details unavailable")).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Item actions" })).toBeNull();
+	state.item = {
+		...initial,
+		state: "running",
+		progress: { unit: "rows", done: 3, total: null, percent: null },
+		cancellable: true,
+	};
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByText("Records read: 3")).toBeVisible();
+	expect(screen.getByRole("button", { name: "Item actions" })).toBeVisible();
+	state.item = { ...state.item, conversationId: "other" };
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByRole("region", { name: "Automatic imports" })).toBeNull();
+});
+
+test("the first import range is scoped to the original device and connector, independent of current access", () => {
+	const view = showImport();
+	expect(screen.getByText("Initial range unknown")).toBeVisible();
+	const card: ConnectorIntakeCard = {
+		connectorId: watch.connectorId,
+		deviceId: "phone",
+		name: "Photos",
+		deviceName: "Original name",
+		window: { pastDays: 90, futureDays: 0 },
+	};
+	function setCard(connectorIntake: ConnectorIntakeCard) {
+		state.item = { ...initial, state: "running", connectorIntake };
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	}
+	setCard(card);
+	expect(screen.getByText("past 90 days")).toBeVisible();
+	expect(screen.queryByText(/Original name|Full access|next 0 days/)).toBeNull();
+	setCard({ ...card, window: { pastDays: 0, futureDays: 0 } });
+	expect(screen.getByText("0 days back, 0 days ahead")).toBeVisible();
+	setCard({ ...card, deviceId: "other" });
+	expect(screen.getByText("Initial range unknown")).toBeVisible();
+	setCard({ ...card, connectorId: "other" });
+	expect(screen.getByText("Initial range unknown")).toBeVisible();
+});
+
+test("only the original photo task with a live grant on this device can mount a preview", async () => {
+	const view = showImport();
+	const grant = {
+		id: "connection",
+		revision: 1,
+		connectorId: watch.connectorId,
+		deviceId: "phone",
+		currentDevice: true,
+		accessMode: "full",
+		status: "online",
+	};
+	const card = {
+		connectorId: watch.connectorId,
+		deviceId: "phone",
+		deviceName: "Phone",
+		name: "Photos",
+		window: { pastDays: 90, futureDays: 0 },
+	};
+	const legacy: ItemDetail = { ...initial, state: "running", connectorIntake: card };
+	const task: ItemDetail = { ...legacy, photoPreviewAvailable: true };
+	function show(item: ItemDetail, connection = grant) {
+		state.item = item;
+		state.connections.mockReturnValue({ isSuccess: true, data: { items: [connection] } });
+		state.watches.mockReturnValue({
+			isSuccess: true,
+			data: { connectors: [{ ...watch, online: true, connectorId: connection.connectorId }] },
+		});
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+		return screen.queryByRole("button", { name: "Preview photos from the latest batch" });
+	}
+	state.localDevice.mockReturnValue({ deviceId: "phone" });
+	expect(show(task)).toBeNull();
+	expect(screen.getByText("Full access granted")).toBeVisible();
+	state.iphone.mockReturnValue(true);
+	state.photoAccess.mockResolvedValue("full");
+	expect(show(legacy)).toBeNull();
+	expect(show({ ...task, photoPreviewAvailable: false })).toBeNull();
+	expect(state.photoAccess).not.toHaveBeenCalled();
+	show(task);
+	expect(await screen.findByRole("button", { name: "Preview photos from the latest batch" })).toBeVisible();
+	expect(screen.queryByText("Full access granted")).toBeNull();
+	state.photoAccess.mockResolvedValue("denied");
+	await act(async () => {
+		window.dispatchEvent(new Event("yonder-ios-photo-library-change"));
+	});
+	expect(screen.queryByRole("button", { name: "Preview photos from the latest batch" })).toBeNull();
+	expect(screen.queryByText("Full access granted")).toBeNull();
+	await act(async () => {
+		show(task, { ...grant, accessMode: "limited" });
+	});
+	expect(screen.queryByText("Selected photos only")).toBeNull();
+	state.photoAccess.mockResolvedValue("full");
+	state.localDevice.mockReturnValue({ deviceId: "other" });
+	expect(show(task)).toBeNull();
+	state.localDevice.mockReturnValue({ deviceId: "phone" });
+	expect(show(task, { ...grant, status: "offline" })).toBeNull();
+	expect(show(task, { ...grant, deviceId: "other" })).toBeNull();
+	expect(show({ ...task, connectorIntake: { ...card, deviceId: "other" } })).toBeNull();
+	expect(show({ ...task, conversationId: "other" })).toBeNull();
+	expect(show(initial)).toBeNull();
+	expect(show({ ...task, pause: { reason: "connector_permission_denied", retryAt: null } })).toBeNull();
+	expect(
+		show(
+			{ ...task, connectorIntake: { ...card, connectorId: "apple-notes" } },
+			{ ...grant, connectorId: "apple-notes" },
+		),
+	).toBeNull();
+});
+
+test("an active session and an empty check cannot promise device readiness, a retry or new photos", () => {
+	const view = showImport();
+	state.watches.mockReturnValue({
+		isSuccess: true,
+		data: { connectors: [{ ...watch, online: true, lastCheckOutcome: "enqueued", lastCheckCount: 0 }] },
+	});
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByRole("heading", { name: "Import paused" })).toBeVisible();
+	expect(screen.getByText("Photo records read: 60")).toBeVisible();
+	expect(screen.queryByText(/Device online|New content found|Resume|Preview photos/)).toBeNull();
+	expect(screen.getByText(/Scheduled retry/)).not.toBeVisible();
+	fireEvent.click(screen.getByText("Import history"));
+	expect(screen.getByText(/Scheduled retry/)).toBeVisible();
+	expect(screen.getByText(/Last checked/)).toBeVisible();
+	expect(screen.getByText(/Started/)).toBeVisible();
+});
+
+const record = {
+	id: initial.id,
+	title: initial.title,
+	brief: "The team approved the scope.",
+	status: "completed",
+	summary: "The launch is on Friday.",
+	transcript: "Private raw transcript.",
+	audioRetained: false,
+	segments: [],
+	photos: [],
+};
+function showMeeting() {
+	state.item = { ...initial, source: "meeting", state: "completed", result: record.transcript, failureReason: null };
+	return render(<MemoryRouter>{page()}</MemoryRouter>);
+}
+test("a verified recording shows its short note once without the raw item result or playback", () => {
+	const query = { data: record, isFetchedAfterMount: true, isSuccess: true, fetchStatus: "idle" };
+	state.meeting.mockReturnValue(query);
+	const view = showMeeting();
+	expect(screen.getByText(record.brief)).toBeVisible();
+	expect(screen.queryByText(record.transcript)).toBeNull();
+	expect(screen.queryByText(record.summary)).toBeNull();
+	expect(screen.getAllByText(record.title)).toHaveLength(1);
+	expect(screen.queryByRole("button", { name: /play/i })).toBeNull();
+	state.meeting.mockReturnValue({ ...query, data: { ...record, brief: null } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getByText(record.summary)).toBeVisible();
+	state.meeting.mockReturnValue({ ...query, data: { ...record, brief: null, summary: record.transcript } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByText(record.transcript)).toBeNull();
+});
+
+test.each([401, 403, 404])("a recording access error %s hides previously visible notes and links", (status) => {
+	const query = { data: record, isFetchedAfterMount: true, isSuccess: true, fetchStatus: "idle" };
+	state.meeting.mockReturnValue(query);
+	const view = showMeeting();
+	const error = new ApiError({ status, code: "forbidden", message: "denied" });
+	state.meeting.mockReturnValue({ ...query, error, isError: true, isSuccess: false });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByText(record.brief)).toBeNull();
+	expect(screen.queryByText(record.transcript)).toBeNull();
+	expect(screen.queryByRole("button", { name: /Open recording notes/ })).toBeNull();
+	expect(screen.getByRole("alert")).toBeVisible();
+	state.meeting.mockClear();
+	view.rerender(<MemoryRouter>{page({ ...session, error, isError: true } as typeof session)}</MemoryRouter>);
+	expect(state.meeting).not.toHaveBeenCalled();
+});
+
+test.each(["paused", "idle"])(
+	"a cached but unverified %s recording offers a retry instead of loading forever",
+	(fetchStatus) => {
+		const refetch = vi.fn();
+		const query = { data: record, isFetchedAfterMount: false, fetchStatus, isSuccess: true, refetch };
+		state.meeting.mockReturnValue(query);
+		const view = showMeeting();
+		expect(screen.queryByText(record.brief)).toBeNull();
+		expect(screen.getByRole("alert")).toBeVisible();
+		fireEvent.click(screen.getByRole("button"));
+		expect(refetch).toHaveBeenCalledTimes(1);
+		state.meeting.mockReturnValue({ ...query, fetchStatus: "fetching" });
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+		expect(screen.getByRole("status")).toBeVisible();
+		state.meeting.mockReturnValue({ ...query, isFetchedAfterMount: true, data: { ...record, id: "different" } });
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+		expect(screen.queryByText(record.brief)).toBeNull();
+		expect(screen.getByRole("alert")).toBeVisible();
+		state.meeting.mockReturnValue({ ...query, isFetchedAfterMount: true, fetchStatus: "idle" });
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+		expect(screen.getByText(record.brief)).toBeVisible();
+	},
+);

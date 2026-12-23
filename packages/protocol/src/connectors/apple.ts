@@ -9,7 +9,27 @@ import type { Attachment } from "../chat/chat.ts";
 /** Device readiness version that supports Yonder countdown timers and stopwatch. */
 export const APPLE_CLOCK_TOOLS_VERSION = 13;
 
+/** These requests require an explicit target and native v15 support. Files require a scoped directory grant; other requests require per-command confirmation. */
+export const APPLE_CONFIRM_TOOLS_VERSION = 15;
+/** Same bound as the native attachment envelope, before staging. */
+export const APPLE_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+export const APPLE_CONFIRM_OPERATIONS = [
+	"apple_files_list",
+	"apple_files_read",
+	"apple_mail_attachments_list",
+	"apple_mail_attachment_read",
+	"apple_reminders_create_configured",
+	"apple_music_library_search",
+	"apple_music_library_current",
+	"apple_music_library_play",
+] as const satisfies readonly AppleConnectorOperation[];
+export type AppleConfirmedOperation = (typeof APPLE_CONFIRM_OPERATIONS)[number];
+export function isAppleConfirmedOperation(operation: string): operation is AppleConfirmedOperation {
+	return APPLE_CONFIRM_OPERATIONS.some((candidate) => candidate === operation);
+}
+
 export const APPLE_OPERATIONS = {
+	"apple-files": ["apple_files_list", "apple_files_read"],
 	"apple-alarms": ["apple_alarms_list", "apple_timers_list", "apple_stopwatch_read"],
 	"apple-alarms-write": [
 		"apple_alarms_create",
@@ -27,10 +47,10 @@ export const APPLE_OPERATIONS = {
 	"apple-contacts": ["apple_contacts_list", "apple_contacts_read"],
 	"apple-contacts-write": ["apple_contacts_create", "apple_contacts_update", "apple_contacts_label"],
 	"apple-reminders": ["apple_reminders_list", "apple_reminders_read"],
-	"apple-reminders-write": ["apple_reminders_create", "apple_reminders_update"],
-	"apple-music": ["apple_music_read"],
-	"apple-music-write": ["apple_music_playback"],
-	"apple-mail": ["apple_mail_list", "apple_mail_read"],
+	"apple-reminders-write": ["apple_reminders_create", "apple_reminders_update", "apple_reminders_create_configured"],
+	"apple-music": ["apple_music_read", "apple_music_library_search", "apple_music_library_current"],
+	"apple-music-write": ["apple_music_playback", "apple_music_library_play"],
+	"apple-mail": ["apple_mail_list", "apple_mail_read", "apple_mail_attachments_list", "apple_mail_attachment_read"],
 	"apple-mail-write": ["apple_mail_update", "apple_mail_reply_draft"],
 	"apple-calendar": ["apple_calendar_list", "apple_calendar_read"],
 	"apple-photos": ["apple_photos_list", "apple_photos_read"],
@@ -123,6 +143,39 @@ export interface AppleStopwatchSnapshot {
 }
 
 export type AppleConnectorResult =
+	| {
+			kind: "apple_files_list";
+			entries: { name: string; relativePath: string; directory: boolean; size: number }[];
+			more: boolean;
+			nextOffset: number | null;
+	  }
+	| { kind: "apple_files_read"; path: string; attachment: Attachment }
+	| {
+			kind: "apple_mail_attachments_list";
+			id: string;
+			version: string;
+			attachments: { id: string; name: string; mimeType: string; size: number; downloaded: boolean }[];
+			more: boolean;
+	  }
+	| { kind: "apple_mail_attachment_read"; id: string; attachmentId: string; attachment: Attachment }
+	| {
+			kind: "apple_music_library_search";
+			tracks: { id: string; title: string; artist: string }[];
+			more: boolean;
+			nextOffset: number;
+	  }
+	| { kind: "apple_music_library_current"; id: string }
+	| { kind: "apple_music_library_play"; id: string; action: "play" | "next" | "previous"; dispatched: true }
+	| {
+			kind: "apple_reminders_create_configured";
+			reminder: AppleReminderSummary & {
+				notes: string;
+				truncated: boolean;
+				version: string;
+				calendarId: string;
+				recurrence: "daily" | "weekly" | "monthly" | "yearly" | null;
+			};
+	  }
 	| { kind: "apple_timers_list"; timers: AppleTimerSummary[]; more: boolean }
 	| ({ kind: "apple_timers_create" | "apple_timers_pause" | "apple_timers_resume" } & AppleTimerSummary)
 	| { kind: "apple_timers_cancel"; id: string; cancelled: true }

@@ -143,6 +143,7 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"android-usage": "androidUsage",
 	"android-calendar": "androidCalendar",
 	"android-contacts": "androidContacts",
+	"apple-files": "appleFiles",
 	"android-files": "androidFiles",
 	"android-location": "androidLocation",
 	"android-notifications": "androidNotifications",

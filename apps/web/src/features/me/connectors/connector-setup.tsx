@@ -15,8 +15,13 @@ export function useSetupConnectors(localFiles?: LocalFilesAdapter) {
 	const devices = useDevices();
 	const device = devices.data?.items.find((item) => item.current);
 	const android = device?.platform === "android" && localFiles?.supports?.("android-clock") === true;
-	const catalog = useConnectorCatalog(true, android);
-	const connections = useConnectors({ apple: true, ...(android ? { android } : {}) });
+	const appleFiles = device?.platform === "ios" && localFiles?.supports?.("apple-files") === true;
+	const catalog = useConnectorCatalog(true, android, appleFiles);
+	const connections = useConnectors({
+		apple: true,
+		...(appleFiles ? { appleFiles } : {}),
+		...(android ? { android } : {}),
+	});
 	const instances = device ? (connections.data?.items.filter((item) => item.deviceId === device.id) ?? []) : [];
 	const definitions = device
 		? (catalog.data?.items.filter(

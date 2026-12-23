@@ -88,10 +88,11 @@ extern "C" void yonder_apple_mail_execute(bool read, const char *input, void *co
             if (skip) { --skip; continue; }
             if (rows.count == limit) { more = true; break; }
             NSDictionary *entry = messageFields(item, &status, false);
-            if (entry) [rows addObject:entry];
-        }
-        if (status == errAEEventNotPermitted || status == errAEEventWouldRequireUserConsent) {
-            reply(context, ApplePermissionDenied, nullptr, 0); return;
+            if (!entry) {
+                if (status != noErr && YonderAutomationError(status) == AppleNotFound) continue;
+                reply(context, status == noErr ? AppleReadFailed : YonderAutomationError(status), nullptr, 0); return;
+            }
+            [rows addObject:entry];
         }
         YonderReplyJSON(context, reply, @{@"kind": @"apple_mail_list", @"messages": rows, @"more": @(more)});
     });
@@ -214,8 +215,15 @@ extern "C" void yonder_apple_mail_write(const char *name, const char *input, voi
                     @(keyAEData): [NSAppleEventDescriptor descriptorWithBoolean:enabled],
                 }, &outcome);
                 if (outcome != noErr) { reply(context, YonderAutomationError(outcome), nullptr, 0); return; }
-                YonderReplyJSON(context, reply, @{@"kind": @"apple_mail_update", @"id": args[@"id"], @"field": args[@"field"], @"value": @(enabled)});
+                NSAppleEventDescriptor *saved = YonderEventRead(Mail, item, read ? 'isrd' : 'isfl', &outcome);
+                if (outcome != noErr) { reply(context, YonderAutomationError(outcome), nullptr, 0); return; }
+                if (!saved || saved.booleanValue != enabled) { reply(context, AppleConflict, nullptr, 0); return; }
+                YonderReplyJSON(context, reply, @{@"kind": @"apple_mail_update", @"id": args[@"id"], @"field": args[@"field"], @"value": @(saved.booleanValue)});
             });
         });
     });
 }
+
+#if defined(YONDER_MAIL_ATTACHMENTS) && YONDER_MAIL_ATTACHMENTS
+#import "AppleMailAttachments.h"
+#endif

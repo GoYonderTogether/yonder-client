@@ -7,6 +7,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { itemUnavailable } from "./item-access.ts";
+import { IntakeSubtitle, ItemIntake } from "./item-intake.tsx";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
@@ -16,6 +17,7 @@ import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { TaskOutputFiles } from "./task-detail.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
+import { useIntakeWatch } from "./watch-subtitle.ts";
 
 export function ItemDetailPage({
 	itemId,
@@ -34,6 +36,17 @@ export function ItemDetailPage({
 	const query = useItem(itemId);
 	const actions = useItemActions();
 	const item = itemUnavailable(query.error) ? undefined : query.data;
+	const conversation = itemUnavailable(session.error) ? undefined : session.data?.conversation;
+	const sameSession =
+		item?.source === "conversation" &&
+		item.id === itemId &&
+		item.id === item.conversationId &&
+		item.id === conversation?.id &&
+		!query.isError &&
+		!session.isError;
+	const watch = useIntakeWatch(sameSession ? itemId : undefined);
+	// An import checkpoint can outlive a grant. Its row count is still a fact about this task.
+	const intake = sameSession && Boolean(watch || item.progress?.unit === "rows" || item.pause);
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
 		return (
@@ -60,9 +73,12 @@ export function ItemDetailPage({
 			</PageFrame>
 		);
 
-	const conversation = itemUnavailable(session.error) ? undefined : session.data?.conversation;
 	const canRename = Boolean(conversation) && (item.source === "meeting" || item.source === "conversation");
-	const timing = <ItemTiming item={item} locale={locale} t={t} />;
+	const timing = intake ? (
+		<IntakeSubtitle item={item} watch={watch} />
+	) : (
+		<ItemTiming item={item} locale={locale} t={t} />
+	);
 	const title = (
 		<div className="flex min-w-0 flex-col gap-[calc(var(--spacing-1)/2)]">
 			<ItemSessionTitle key={item.id} id={item.id} title={item.title} canRename={canRename && !disconnected} />
@@ -70,7 +86,8 @@ export function ItemDetailPage({
 		</div>
 	);
 	const allowed = itemActions(item);
-	const subtaskAction = item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
+	const subtaskAction =
+		item.source === "subtask" && item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
 	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
 	const options: MenuItem[] = [];
 	if (subtaskAction)
@@ -79,7 +96,8 @@ export function ItemDetailPage({
 			label: t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume"),
 			disabled: busy,
 		});
-	if (allowed.cancel) options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
+	if (item.cancellable && (intake || allowed.cancel))
+		options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
 	const action = options.length ? (
 		<Menu
 			label={t("tasks.itemActions")}
@@ -107,10 +125,9 @@ export function ItemDetailPage({
 			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
 	const reason = failed?.error;
 	const waiting = item.state === "waiting_user";
-	const handIn =
-		item.source === "conversation" && item.resultDisplay === "standalone" && (waiting || item.state === "completed")
-			? item.result?.trim() || (waiting && item.waitingReason?.trim())
-			: null;
+	const standalone = item.source === "conversation" && item.resultDisplay === "standalone";
+	const handIn = standalone && (waiting || item.state === "completed") ? item.result?.trim() : undefined;
+	const decision = standalone && waiting ? item.waitingReason?.trim() : undefined;
 	const hasSeed =
 		isReadingTask(item) ||
 		Boolean(item.files?.length) ||
@@ -118,7 +135,7 @@ export function ItemDetailPage({
 			(item.source === "meeting" || item.instruction || item.outwardRequest || item.failureReason || item.result));
 	const conversationFailure = item.source === "conversation" && item.state === "failed" && item.failureReason;
 	const intro =
-		hasSeed || handIn || actionError || conversationFailure ? (
+		intake || hasSeed || handIn || decision || actionError || conversationFailure ? (
 			<>
 				{actionError ? (
 					<p role="alert" className="text-caption text-[var(--color-danger)]">
@@ -126,15 +143,17 @@ export function ItemDetailPage({
 						{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
 					</p>
 				) : null}
-				{handIn ? (
-					<section className="flex min-w-0 flex-col gap-[var(--spacing-2)] [overflow-wrap:anywhere]">
-						<h2 className="text-caption font-medium text-[var(--color-text-secondary)]">
+				{handIn || decision ? (
+					<section className="flex min-w-0 flex-col gap-[var(--spacing-3)] pt-[var(--spacing-3)] [overflow-wrap:anywhere]">
+						<h2 className="text-[length:var(--text-h2)] font-semibold">
 							{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}
 						</h2>
-						<MessageContent body={handIn} />
+						{decision ? <MessageContent body={decision} /> : null}
+						{handIn && handIn !== decision ? <MessageContent body={handIn} /> : null}
 					</section>
 				) : null}
-				{hasSeed ? (
+				{intake ? <ItemIntake item={item} watch={watch} /> : null}
+				{hasSeed && !(item.source === "meeting" && itemUnavailable(session.error)) ? (
 					<ItemIntroduction scope={conversation?.id} item={item} onOpenConversation={onOpenConversation} />
 				) : null}
 				{conversationFailure ? <ItemFailureNotice reason={conversationFailure} /> : null}
@@ -193,7 +212,12 @@ function ItemTiming({
 	const started = itemTimeLabel(item.startedAt, locale);
 	const ended = item.endedAt ? itemTimeLabel(item.endedAt, locale) : null;
 	const endDay = end && localDay(end) !== localDay(start) ? dates.format(end) : null;
-	const word = itemTrailingKey(item);
+	const word =
+		item.resultDisplay === "standalone" &&
+		item.state === "waiting_user" &&
+		(item.result?.trim() || item.waitingReason?.trim())
+			? null
+			: itemTrailingKey(item);
 	return (
 		<div className="flex min-w-0 items-center gap-[var(--spacing-1)] text-caption font-normal text-[var(--color-text-secondary)]">
 			<Status size={14} aria-hidden="true" className="shrink-0" />

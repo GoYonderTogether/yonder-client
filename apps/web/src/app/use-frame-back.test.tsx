@@ -85,3 +85,27 @@ test.each(["/me/devices/welcome", "/me/connectors/devices"])("Back from %s retur
 	expect(router.state.location.pathname).toBe("/me/devices");
 	router.dispose();
 });
+
+test.each(["/ai", "/ai/other?focus=old#anchor", "/tasks?filter=active", "/tasks/scheduled?source=legacy"])(
+	"task Back pops to the exact card or watch entry after remount from %s",
+	(source) => {
+		const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+			initialEntries: [source, { pathname: "/tasks/1", state: { tabLocation: source } }],
+		});
+		render(<RouterProvider router={router} />);
+		fireEvent.click(screen.getByRole("button"));
+		const { pathname, search, hash } = router.state.location;
+		expect(router.state.historyAction).toBe("POP");
+		expect(pathname + search + hash).toBe(source);
+		router.dispose();
+	},
+);
+
+test("a cold task deep link still returns to the task list", () => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], { initialEntries: ["/tasks/1"] });
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname).toBe("/tasks");
+	expect(router.state.historyAction).toBe("REPLACE");
+	router.dispose();
+});

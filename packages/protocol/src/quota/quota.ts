@@ -17,6 +17,8 @@ export interface QuotaPoolBalance {
 	remaining: number;
 	/** 0–100, from `remaining` against this cycle's allowance; 0 when nothing was granted. */
 	remainingPercent: number;
+	/** Base allowance only. Total remaining above also includes non-expiring credits. */
+	daily?: { granted: number; used: number; remaining: number; extraRemaining: number };
 }
 
 export interface QuotaOverflowRule {
@@ -28,11 +30,11 @@ export interface QuotaOverflowRule {
 	floor: number | null;
 }
 
-/** The current month cycle: grants land at 00:00 on the 1st, Beijing time. */
+/** Current allowance cycle in Beijing time, monthly or daily. */
 export interface QuotaCycle {
 	/** When this cycle started, ISO. */
 	start: string;
-	/** When the next monthly grant lands, ISO. */
+	/** When the next allowance lands, ISO. */
 	resetsAt: string;
 }
 
@@ -59,6 +61,7 @@ export interface QuotaConfigResponse {
 	tier: string;
 	signup: Record<QuotaPool, number>;
 	monthly: Record<QuotaPool, number>;
+	daily?: Record<QuotaPool, number>;
 	rules: Record<QuotaPool, QuotaOverflowRule>;
 	invite: { inviter: number; invitee: number; maxInvites: number };
 	/** Each metered tool: its display name and the quota one charged call takes from `tools`. */
@@ -103,6 +106,7 @@ export interface LedgerEntry {
 	amount: number;
 	/** The running balance of this row's own pool, not of every pool combined. */
 	balanceAfter: number;
+	dailyPeriod?: string;
 	note?: string;
 	relatedMemberId?: string;
 }

@@ -249,3 +249,25 @@ test("browser back follows the desktop recording trail and leaves other tabs int
 	expect(active()).toHaveTextContent("member:someone");
 	close();
 });
+
+test("immediate browser back closes a desktop recording before its history push renders", async () => {
+	const { router, close } = mount("/ai", true);
+	click("Open recording");
+	await act(() => router.navigate("/tasks/meeting"));
+	click("Open member");
+	const original = router.state.location.key;
+	await act(async () => {
+		screen.getByRole("button", { name: "Open recording" }).click();
+		expect(router.state.location.state.detailHistory.depth).toBe(1);
+		await router.navigate(-1);
+	});
+	expect(router.state.location.key).toBe(original);
+	expect(active()).toHaveTextContent("member:someone");
+	await act(() => router.navigate(-1));
+	expect(router.state.location.pathname).toBe("/ai");
+	expect(active()).toHaveTextContent("meeting:test open");
+	await act(() => router.navigate(1));
+	expect(router.state.location.key).toBe(original);
+	expect(active()).toHaveTextContent("member:someone");
+	close();
+});

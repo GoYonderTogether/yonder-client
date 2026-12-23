@@ -11,6 +11,19 @@ export function nativeLocation(page: Location) {
 	);
 }
 
+const issues = {
+	connection: ["无法连接内测服务，请检查网络后重试。", "Check your network and retry the test service."],
+	storage: ["无法访问设备的安全存储，请解锁设备后重试。", "Unlock your device and retry secure storage."],
+	rate_limit: ["尝试次数过多，请等一分钟再试。", "Too many attempts. Try again in a minute."],
+	access_denied: ["内测入口拒绝了此设备的请求。", "The test service denied this device’s request."],
+	gateway: ["内测服务暂时不可用，请稍后重试。", "The test service is temporarily unavailable."],
+	invalid_response: ["内测服务返回的授权信息不完整，请重试。", "The test service returned incomplete authorization."],
+} as const;
+export class NativeAccessError extends Error {
+	label(zh: boolean) {
+		return issues[this.message as keyof typeof issues][zh ? 0 : 1];
+	}
+}
 export async function admin(action: Action, password?: string, generation?: string) {
 	const current = epoch;
 	const { invoke } = await import("@tauri-apps/api/core").catch(() => {
@@ -23,6 +36,7 @@ export async function admin(action: Action, password?: string, generation?: stri
 			...(action === "login" ? { password } : action === "reset" ? { generation } : {}),
 		});
 	} catch (error) {
+		if (typeof error === "string" && Object.hasOwn(issues, error)) throw new NativeAccessError(error);
 		if (error === "conflict" && action === "reset") return invoke("internal_admin", { action: "state" });
 		throw Error("Internal service unavailable");
 	}

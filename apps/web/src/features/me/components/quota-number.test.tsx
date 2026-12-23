@@ -1,5 +1,7 @@
+import type { QuotaResponse } from "@yonder/protocol";
 import { expect, test } from "vitest";
 import { formatDay, formatExact, formatQuota, formatTokens, remainingPercent } from "./quota-chart.tsx";
+import { chargeShare, share } from "./quota-share.ts";
 
 test("small balances stay exact while large balances use millions", () => {
 	expect(formatQuota(41_234_567, "zh-CN")).toBe("41.2M");
@@ -12,9 +14,9 @@ test("small balances stay exact while large balances use millions", () => {
 	expect(formatExact(1_200_000, "en")).toBe("1,200,000");
 });
 
-test("tokens use the same unit once it helps, and days are Beijing days", () => {
+test("tokens stay exact, and days are Beijing days", () => {
 	expect(formatTokens(8_000, "en")).toBe("8,000");
-	expect(formatTokens(1_250_000, "en")).toBe("1.25M");
+	expect(formatTokens(1_250_000, "en")).toBe("1,250,000");
 	expect(formatDay("2026-11-19", "en")).toBe("11/19");
 	expect(formatDay("2026-11-19", "zh-CN")).toBe("11/19");
 });
@@ -23,4 +25,19 @@ test("empty grants cannot imply full availability", () => {
 	expect(remainingPercent({ granted: 0, remaining: 1 })).toBe(0);
 	expect(remainingPercent({ granted: 10, remaining: 0 })).toBe(0);
 	expect(remainingPercent({ granted: 10, remaining: 4 })).toBe(40);
+});
+
+test("pool shares preserve tiny charges and reject missing, mixed or historical denominators", () => {
+	expect(share(1, 1e8, "en", 4)).toBe("<0.0001%");
+	expect(share(99999, 100000, "en")).toBe(">99.9%");
+	expect(share(5, 0, "en")).toBe("—");
+	const quota = {
+		cycle: { start: "2026-12-01T00:00:00Z", resetsAt: "2026-12-02T00:00:00Z" },
+		pools: { main: { granted: 50000, daily: { granted: 10000 } } },
+	} as QuotaResponse;
+	const call = { pool: "main" as const, at: quota.cycle.start, cost: 5, usageKnown: true, overflowRate: null };
+	expect(chargeShare(quota, call, "en")).toBe("0.05%");
+	expect(chargeShare(quota, { ...call, at: quota.cycle.resetsAt }, "en")).toBe("—");
+	expect(chargeShare(quota, { ...call, overflowRate: 1 }, "en")).toBe("—");
+	expect(chargeShare(quota, { ...call, at: "2026-11-01T00:00:00Z" }, "en")).toBe("—");
 });

@@ -1,5 +1,15 @@
 use super::*;
 
+#[path = "calendar_write.rs"]
+mod calendar_write;
+
+#[test]
+fn read_calendar_never_dispatches_writes() {
+    for name in ["apple_calendar_create", "apple_calendar_update"] {
+        assert!(operation::operation_kind(Source::AppleCalendar, name).is_err());
+    }
+}
+
 #[test]
 fn an_older_permission_check_cannot_restore_revoked_readiness() {
     let state = AppleResources::default();

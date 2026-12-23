@@ -9,6 +9,11 @@ import { expect, test, vi } from "vitest";
 import { type AttachmentActions, AttachmentDecision, type AttachmentRequest } from "./attachment-decision.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 
+vi.mock("@yonder/ui-data", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useWatches: () => ({ isSuccess: false }),
+}));
+
 vi.mock("../preview/use-attachment-blob.ts", () => {
 	const state = { load: vi.fn(), loadPrefix: vi.fn(), loading: false, error: false, cacheError: false };
 	return { useAttachmentBlob: () => state };
@@ -461,7 +466,7 @@ test("the connector import card states the device and range, and opens its own s
 			{ onOpenMeeting },
 		),
 	);
-	expect(getByText("正在导入 Apple 语音备忘录")).toBeTruthy();
+	expect(getByText("Apple 语音备忘录")).toBeTruthy();
 	expect(getByText("Studio Mac · 近 90 天")).toBeTruthy();
 	const card = container.querySelector("[data-connector-intake-card]");
 	expect(card?.tagName).toBe("BUTTON");

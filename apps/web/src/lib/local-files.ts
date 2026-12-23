@@ -1,4 +1,4 @@
-import { type AndroidConnectorId, type AppleConnectorId, type ConnectorId, isAndroidConnector } from "@yonder/protocol";
+import { type AndroidConnectorId, type AppleConnectorId, isAndroidConnector, isAppleConnector } from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
 import type { BrowserStatus, LocalFilesAdapter } from "../features/me/index.ts";
@@ -57,24 +57,35 @@ export function appleResourcesSupported(): boolean {
 	return isTauri() && !isContactWindow() && /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
-export function isAppleConnector(id: ConnectorId): id is AppleConnectorId {
-	return (
-		id === "apple-alarms" ||
-		id === "apple-alarms-write" ||
-		id === "apple-contacts" ||
-		id === "apple-contacts-write" ||
-		id === "apple-reminders" ||
-		id === "apple-reminders-write" ||
-		id === "apple-calendar" ||
-		id === "apple-photos" ||
-		id === "apple-notes" ||
-		id === "apple-notes-write" ||
-		id === "apple-mail" ||
-		id === "apple-mail-write" ||
-		id === "apple-music" ||
-		id === "apple-music-write" ||
-		id === "apple-voice-memos"
-	);
+export { isAppleConnector };
+
+// Mirrors the built-in Apple bridges while the passive status probe is pending or failed.
+// This only offers an explicit request. Authorization still requires a native response.
+function canRequestAppleAccess(id: AppleConnectorId, status: AppleResourcePermission | undefined): boolean {
+	if (!appleResourcesSupported() || status === "unsupported") return false;
+	const mac = localFilesSupported();
+	switch (id) {
+		case "apple-files":
+		case "apple-alarms":
+		case "apple-alarms-write":
+			// These features require a positive capability probe from the iOS bridge.
+			return !mac && status !== undefined;
+		case "apple-notes":
+		case "apple-notes-write":
+		case "apple-mail":
+		case "apple-mail-write":
+		case "apple-voice-memos":
+			return mac;
+		case "apple-photos":
+		case "apple-calendar":
+		case "apple-contacts":
+		case "apple-contacts-write":
+		case "apple-reminders":
+		case "apple-reminders-write":
+		case "apple-music":
+		case "apple-music-write":
+			return true;
+	}
 }
 
 export async function activateAppleConnectors(context: LocalFilesContext): Promise<void> {
@@ -119,7 +130,7 @@ export function createLocalFilesAdapter(
 			if (isAndroidConnector(connectorId))
 				return android[connectorId] !== undefined && android[connectorId] !== "unsupported";
 			return isAppleConnector(connectorId)
-				? statuses[connectorId] !== undefined && statuses[connectorId] !== "unsupported"
+				? canRequestAppleAccess(connectorId, statuses[connectorId])
 				: localFilesSupported();
 		},
 		permissionStatus: (connectorId) =>
@@ -134,9 +145,11 @@ export function createLocalFilesAdapter(
 				return;
 			}
 			if (!isAppleConnector(connectorId)) return;
+			if (connectorId === "apple-files") await activateAppleConnectors(context);
 			const status = await requestAppleResourcePermission(connectorId);
 			notifyLocalFilesChanged();
 			if (status === "granted" || status === "limited") return status;
+			if (connectorId === "apple-files" && status === "undetermined") throw new Error("cancelled");
 			if (connectorId === "apple-voice-memos" && (status === "unavailable" || status === "unsupported"))
 				throw new Error(`voice_memos_${status}`);
 			throw new Error(

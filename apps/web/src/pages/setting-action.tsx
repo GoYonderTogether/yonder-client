@@ -1,5 +1,11 @@
 import { InteractionCardActions } from "@yonder/chat-presentation";
-import { type ConnectorId, isSettingId, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
+import {
+	type ConnectorId,
+	isSettingId,
+	SETTINGS_CATALOG,
+	type SettingId,
+	supportsAppleSettingContinuation,
+} from "@yonder/protocol";
 import { Button, InlineError, ListGroup, ListOption, LoadingRow } from "@yonder/ui-components";
 import {
 	useConnectorActions,
@@ -18,6 +24,12 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
 import { SoundSwitch } from "../app/notification-settings.tsx";
+import {
+	nativePermissionErrorKey,
+	permissionDeniedDisplayKey,
+	requiresOsPrepare,
+	shouldSwallowCancel,
+} from "../features/me/connectors/connector-descriptors.ts";
 import { deviceGrantActions } from "../features/me/connectors/connector-device-grants.ts";
 import { DESKTOP_MEMBER, memberGrant, TERMINAL_MEMBER } from "../features/me/connectors/connector-groups.ts";
 import {
@@ -29,7 +41,12 @@ import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 
 type Actions = { disabled: boolean; skip: ReactNode; onApplied: () => void };
-type Props = Actions & { setting: SettingId; botId?: string | undefined; deviceId?: string | undefined };
+type Props = Actions & {
+	settingCardId?: string | undefined;
+	setting: SettingId;
+	botId?: string | undefined;
+	deviceId?: string | undefined;
+};
 
 export function settingPath(setting: SettingId, botId?: string) {
 	if (!isSettingId(setting)) return null;
@@ -65,11 +82,13 @@ function connectorMemberForSetting(setting: SettingId, connectorId: ConnectorId)
 function ConnectorSettingAction({
 	setting,
 	connectorId,
+	settingCardId,
 	deviceId,
 	openPanel,
 	...actions
 }: Actions & {
 	setting: SettingId;
+	settingCardId?: string | undefined;
 	connectorId: Exclude<ConnectorId, `custom:${string}`>;
 	deviceId?: string | undefined;
 	openPanel: () => void;
@@ -80,7 +99,7 @@ function ConnectorSettingAction({
 	const connectorActions = useConnectorActions();
 	const localFiles = useLocalFilesAdapter();
 	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failureKey, setFailureKey] = useState<string>();
 
 	const device = devices.data?.items.find((item) => (deviceId === undefined ? item.current : item.id === deviceId));
 	const instances = (connections.data?.items ?? []).filter((item) => item.deviceId === device?.id);
@@ -103,13 +122,21 @@ function ConnectorSettingAction({
 			return;
 		}
 		setBusy(true);
-		setFailed(false);
+		setFailureKey(undefined);
 		try {
-			const { enable } = deviceGrantActions(device, instances, localFiles, connectorActions);
+			if (requiresOsPrepare(connectorId)) {
+				if (!localFiles.prepare) throw new Error("unsupported");
+				await localFiles.prepare(connectorId);
+			}
+			const inlineCard =
+				deviceId === device.id && supportsAppleSettingContinuation(connectorId, device.platform)
+					? settingCardId
+					: undefined;
+			const { enable } = deviceGrantActions(device, instances, localFiles, connectorActions, inlineCard);
 			await enable(member);
 			actions.onApplied();
-		} catch {
-			setFailed(true);
+		} catch (failure) {
+			if (!shouldSwallowCancel(connectorId, failure)) setFailureKey(nativePermissionErrorKey(failure));
 		} finally {
 			setBusy(false);
 		}
@@ -117,7 +144,21 @@ function ConnectorSettingAction({
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-2)]">
-			{failed ? <InlineError>{t("connectors.connectFailed")}</InlineError> : null}
+			{failureKey &&
+				(failureKey === "connectors.systemPermissionDenied" && device && localFiles?.openPermissionSettings ? (
+					<InlineError
+						retryLabel={t("connectors.openSystemSettings")}
+						onRetry={() => {
+							void localFiles
+								.openPermissionSettings?.(connectorId)
+								.catch(() => setFailureKey("connectors.openSystemSettingsFailed"));
+						}}
+					>
+						{t(permissionDeniedDisplayKey(device.platform, connectorId))}
+					</InlineError>
+				) : (
+					<InlineError>{t(failureKey)}</InlineError>
+				))}
 			<InteractionCardActions as="div">
 				<button
 					type="button"
@@ -157,7 +198,7 @@ export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 		};
 		const openPanel = () => {
 			navigate(path, { state });
-			actions.onApplied();
+			if (!("connectorId" in target)) actions.onApplied();
 		};
 		if ("connectorId" in target) {
 			return (

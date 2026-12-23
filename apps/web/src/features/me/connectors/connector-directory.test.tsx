@@ -261,6 +261,93 @@ test("setup recommendations only use this device and open its permission without
 	expect(state.create).not.toHaveBeenCalled();
 });
 
+test("Mac welcome recommends everyday apps first and leaves computer control last", () => {
+	systemCatalog();
+	state.devices = [{ ...firstDevice, platform: "macos" }];
+	for (const id of [
+		"apple-music",
+		"apple-voice-memos",
+		"apple-photos",
+		"apple-contacts",
+		"apple-reminders",
+		"apple-notes",
+	] as const)
+		state.catalog.push({ id, name: id, description: "", kind: "device", platforms: ["macos"] });
+	state.instances = [{ ...base, connectorId: "apple-reminders" }];
+	showDirectory({ ...adapter(), supports: () => true }, undefined, undefined, undefined, undefined, true);
+	expect(screen.queryByText("Recommended for this device")).toBeNull();
+	const cards = screen.getAllByRole("button");
+	expect(cards).toHaveLength(12);
+	expect(cards[0]).toHaveAccessibleName("Connect · Computer files");
+	expect(cards[1]).toHaveAccessibleName("Connect · Apple Notes");
+	expect(cards[4]).toHaveAccessibleName("Connected · Apple Reminders");
+	expect(cards[4]).toHaveTextContent("Connected");
+	expect(cards[10]).toHaveAccessibleName("Connect · Terminal and development");
+	expect(cards[11]).toHaveAccessibleName("Connect · Desktop control");
+	expect(screen.getAllByRole("button", { name: /Apple Mail/ })).toHaveLength(1);
+});
+
+test("iPhone welcome retains limited photo access and excludes unsupported grants and remote apps", () => {
+	state.devices = [
+		{ ...firstDevice, platform: "ios" },
+		{ ...other, platform: "macos" },
+	];
+	for (const id of [
+		"apple-music",
+		"apple-alarms",
+		"apple-contacts",
+		"apple-calendar",
+		"apple-reminders",
+		"apple-photos",
+	] as const)
+		state.catalog.push({ id, name: id, description: "", kind: "device", platforms: ["ios"] });
+	state.catalog.push({ id: "apple-notes", kind: "device", name: "Notes", description: "", platforms: ["macos"] });
+	state.instances = [
+		{ ...base, connectorId: "apple-photos", accessMode: "limited" },
+		{ ...base, id: "old", connectorId: "apple-alarms" },
+	];
+	showDirectory(
+		{ ...adapter(), supports: (id) => id !== "apple-alarms" },
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		true,
+	);
+	const cards = screen.getAllByRole("button");
+	expect(cards).toHaveLength(5);
+	expect(cards[0]).toHaveAccessibleName("Selected photos only · Apple Photos");
+	expect(cards[0]).toHaveAccessibleDescription("Find photos by date");
+	expect(cards[1]).toHaveAccessibleName("Connect · Apple Calendar");
+	expect(cards[4]).toHaveAccessibleName("Connect · Apple Music");
+	expect(screen.queryByText("Yonder alarms")).toBeNull();
+	expect(screen.queryByText("Apple Notes")).toBeNull();
+	fireEvent.click(screen.getByText("See what’s coming up"));
+	expect(screen.getByRole("dialog", { name: "Apple Calendar" })).toBeVisible();
+	expect(state.create).not.toHaveBeenCalled();
+});
+
+test("the iPhone welcome keeps a read-only alarm grant separate from setting alarms", () => {
+	state.devices = [{ ...firstDevice, platform: "ios" }];
+	state.catalog = (["apple-alarms", "apple-alarms-write"] as const).map((id) => ({
+		id,
+		name: id,
+		description: "",
+		kind: "device",
+		platforms: ["ios"],
+	}));
+	state.instances = [{ ...base, connectorId: "apple-alarms" }];
+	showDirectory({ ...adapter(), supports: () => true }, undefined, undefined, undefined, undefined, true);
+	expect(screen.getByRole("button", { name: "Connected · Yonder alarms" })).toHaveAccessibleDescription(
+		"Check Yonder alarms and timers",
+	);
+	const write = screen.getByRole("button", { name: "Connect · Set Yonder alarms" });
+	expect(write).toHaveAccessibleDescription("Set or cancel alarms with approval");
+	fireEvent.click(write);
+	expect(screen.getByRole("dialog", { name: "Set Yonder alarms" })).toBeVisible();
+	expect(state.create).not.toHaveBeenCalled();
+});
+
 test("web recommendations lead with ready apps and keep unavailable providers in the catalog", () => {
 	state.mail = true;
 	state.providerAvailable = false;

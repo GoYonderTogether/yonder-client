@@ -8,9 +8,12 @@ import { ME_SECTION_IDS } from "../features/me/views/sections.tsx";
 import { SettingAction, settingPath } from "./setting-action.tsx";
 
 const spies = vi.hoisted(() => ({
+	platform: "macos",
 	preview: vi.fn(),
 	create: vi.fn(),
 	authorize: vi.fn(),
+	prepare: vi.fn(),
+	openSettings: vi.fn(),
 	refetch: vi.fn(),
 	storage: new Map<string, string>(),
 	locale: vi.fn(),
@@ -18,13 +21,19 @@ const spies = vi.hoisted(() => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../lib/local-files.ts", () => ({
-	useLocalFilesAdapter: () => ({ supported: true, authorize: spies.authorize }),
+	useLocalFilesAdapter: () => ({
+		supported: true,
+		supports: () => true,
+		authorize: spies.authorize,
+		prepare: spies.prepare,
+		openPermissionSettings: spies.openSettings,
+	}),
 }));
 vi.mock("@yonder/ui-data", () => ({
 	useDevices: () => ({
 		data: {
 			items: [
-				{ id: "here", name: "This Mac", platform: "macos", current: true, status: "online" },
+				{ id: "here", name: "This device", platform: spies.platform, current: true, status: "online" },
 				{ id: "other", name: "Other", platform: "macos", current: false, status: "online" },
 			],
 		},
@@ -45,6 +54,7 @@ vi.mock("@yonder/ui-data", () => ({
 }));
 beforeEach(() => {
 	vi.clearAllMocks();
+	spies.platform = "macos";
 	spies.storage.clear();
 });
 function show(setting: SettingId, disabled = false, deviceId?: string) {
@@ -52,6 +62,7 @@ function show(setting: SettingId, disabled = false, deviceId?: string) {
 	render(
 		<MemoryRouter>
 			<SettingAction
+				settingCardId="msg_photo"
 				setting={setting}
 				deviceId={deviceId}
 				disabled={disabled}
@@ -152,9 +163,10 @@ test("panel settings downgrade to inline link pills instead of empty shell cards
 });
 
 test.each(["missing", "other"])("a connector request for %s only opens settings", (id) => {
-	show("connector-terminal", false, id);
+	const applied = show("connector-terminal", false, id);
 	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
 	fireEvent.click(screen.getByText("questionCards.openSettings"));
+	expect(applied).not.toHaveBeenCalled();
 	expect(spies.create).not.toHaveBeenCalled();
 	expect(spies.authorize).not.toHaveBeenCalled();
 });
@@ -170,4 +182,59 @@ test("the current device can explicitly grant only the terminal", async () => {
 			}),
 		),
 	);
+});
+
+test("Photos requests OS access before creating a grant, then acknowledges only after local authorization", async () => {
+	spies.platform = "ios";
+	const applied = show("connector-apple-photos", false, "here");
+	spies.prepare.mockRejectedValueOnce(new Error("permission_denied")).mockResolvedValueOnce("limited");
+	spies.openSettings.mockResolvedValueOnce(undefined);
+	spies.create.mockResolvedValueOnce({ id: "con_photo", connectorId: "apple-photos" });
+	const allow = screen.getByText("questionCards.allowPermission");
+	fireEvent.click(allow);
+	fireEvent.click(await screen.findByText("connectors.openSystemSettings"));
+	expect(spies.prepare).toHaveBeenCalledExactlyOnceWith("apple-photos");
+	expect(spies.openSettings).toHaveBeenCalledExactlyOnceWith("apple-photos");
+	expect(spies.create).not.toHaveBeenCalled();
+	expect(applied).not.toHaveBeenCalled();
+	fireEvent.click(allow);
+	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+	expect(spies.create).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ deviceId: "here", connectorId: "apple-photos", settingCardId: "msg_photo" }),
+	);
+	expect(spies.authorize).toHaveBeenCalledExactlyOnceWith({ id: "con_photo", connectorId: "apple-photos" });
+	expect(spies.authorize).toHaveBeenCalledBefore(applied);
+});
+
+test.each(["apple-calendar", "apple-contacts"] as const)(
+	"iPhone inline grant for %s carries the card only for a verified read source",
+	async (connectorId) => {
+		spies.platform = "ios";
+		spies.create.mockResolvedValueOnce({ id: "con_ios", connectorId });
+		const applied = show(`connector-${connectorId}`, false, "here");
+		fireEvent.click(screen.getByText("questionCards.allowPermission"));
+		await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+		expect(spies.create.mock.calls[0]?.[0].settingCardId).toBe(
+			connectorId === "apple-calendar" ? "msg_photo" : undefined,
+		);
+	},
+);
+
+test.each([
+	["apple-mail", "macos", true],
+	["apple-mail", "ios", false],
+	["apple-reminders", "ios", true],
+	["apple-reminders", "macos", true],
+	["apple-music", "ios", true],
+	["apple-music", "macos", true],
+	["apple-reminders-write", "macos", false],
+	["apple-music-write", "ios", false],
+	["apple-mail-write", "macos", false],
+] as const)("on-demand %s on %s binds only verified read cards", async (connectorId, platform, bound) => {
+	spies.platform = platform;
+	spies.create.mockResolvedValueOnce({ id: "con_apple", connectorId });
+	const applied = show(`connector-${connectorId}`, false, "here");
+	fireEvent.click(screen.getByText("questionCards.allowPermission"));
+	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+	expect(spies.create.mock.calls[0]?.[0].settingCardId).toBe(bound ? "msg_photo" : undefined);
 });

@@ -200,14 +200,14 @@ test("provider actions open outside the clipped list and return focus on Escape"
 	expect(onOpenPage).toHaveBeenCalledWith("duplicate-user");
 });
 
-test("the global picker saves the exact model and only official rows get badges", async () => {
+test("the global picker saves the exact model and distinguishes platform quota and own billing", async () => {
 	show("en", "default");
 	expect(screen.getByRole("radio", { name: "glm-5.3-flash" })).toBeChecked();
-	expect(screen.getAllByText("Official")).toHaveLength(2);
+	expect(screen.getAllByText("Platform quota")).toHaveLength(2);
 	expect(screen.getAllByText("1×")).toHaveLength(2);
 	expect(screen.queryByText(/RightCode|upstream\.example|vendor\.example/)).toBeNull();
 	const personal = screen.getByRole("radio", { name: "Personal Flash" });
-	expect(personal).toHaveAccessibleDescription("Personal provider");
+	expect(personal).toHaveAccessibleDescription("Personal provider · You pay your provider for inference. Your own");
 	await userEvent.click(personal);
 	expect(setDefault).toHaveBeenCalledWith("mdl_personal_cheap");
 });

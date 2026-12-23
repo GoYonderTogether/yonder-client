@@ -2,7 +2,7 @@ import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { DeviceInfo, SignInResponse } from "@yonder/protocol";
 import { Button, Field, TextInput } from "@yonder/ui-components";
 import { ApiError, useApi } from "@yonder/ui-data";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { readClipboardText } from "../../../lib/clipboard.ts";
 import { describeFailure, type Translate } from "../hooks/describe-failure.ts";
@@ -18,12 +18,14 @@ export function InviteActivationForm({
 	device,
 	onSignedIn,
 	onSwitchAccount,
+	renderSuggestion,
 }: {
 	ticket: string;
 	prefill: string | null;
 	device: DeviceInfo;
 	onSignedIn: (result: SignInResponse) => void;
 	onSwitchAccount: () => void;
+	renderSuggestion?: (fill: (value: string) => void, disabled: boolean) => ReactNode;
 }) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -103,6 +105,11 @@ export function InviteActivationForm({
 						}}
 					/>
 				</Field>
+				{renderSuggestion?.((value) => {
+					setCode(normalizeInviteInput(value));
+					setPasting(false);
+					setFailure(null);
+				}, busy || expired)}
 				{pasting ? (
 					<p className="text-caption text-[var(--color-text-secondary)]" role="status">
 						{t("auth.inviteActivation.pasteHint")}

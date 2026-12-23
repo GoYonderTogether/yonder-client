@@ -8,6 +8,7 @@ export function deviceGrantActions(
 	instances: readonly ConnectorInstance[],
 	localFiles: LocalFilesAdapter | undefined,
 	actions: ReturnType<typeof useConnectorActions>,
+	settingCardId?: string,
 ) {
 	let localGrants = instances.filter((item) => item.deviceId === device.id && item.scope === "device");
 	return {
@@ -60,6 +61,7 @@ export function deviceGrantActions(
 				deviceId: device.id,
 				name: device.name,
 				scope: "device",
+				...(settingCardId ? { settingCardId } : {}),
 				capabilities,
 			});
 			try {

@@ -6,7 +6,8 @@ export type ConnectorPermissionStatus = NonNullable<ReturnType<NonNullable<Local
 /** Connectors that expose an OS settings deep-link when system permission is missing. */
 export function hasPermissionSettings(id?: ConnectorId): boolean {
 	return Boolean(
-		id?.startsWith("apple-") || (id?.startsWith("android-") && id !== "android-files" && id !== "android-clock"),
+		(id?.startsWith("apple-") && id !== "apple-files") ||
+			(id?.startsWith("android-") && id !== "android-files" && id !== "android-clock"),
 	);
 }
 
@@ -23,7 +24,11 @@ export function needsSettingsWhenOffline(id: ConnectorId, status?: ConnectorPerm
 
 /** Whether a user-initiated picker cancellation should be swallowed silently. */
 export function shouldSwallowCancel(target: ConnectorId | undefined, failure: unknown): boolean {
-	return target === "android-files" && failure instanceof Error && failure.message === "cancelled";
+	return (
+		(target === "apple-files" || target === "android-files") &&
+		failure instanceof Error &&
+		failure.message === "cancelled"
+	);
 }
 
 /** Write scopes that cannot be granted when their paired read scope only received limited OS access. */

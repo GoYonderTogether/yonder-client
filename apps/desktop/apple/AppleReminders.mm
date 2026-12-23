@@ -49,6 +49,13 @@ static NSDate *reminderDue(EKReminder *reminder) {
     return due ? [(due.calendar ?: YonderLocalCalendar()) dateFromComponents:due] : nil;
 }
 
+static void setReminderDates(EKReminder *item, NSDateComponents *parts) {
+    // A start mirroring the due date moves with it. Leave an independent start alone.
+    NSDateComponents *start = item.startDateComponents;
+    if (!start || [start isEqual:item.dueDateComponents]) item.startDateComponents = parts;
+    item.dueDateComponents = parts;
+}
+
 static NSString *reminderVersion(EKReminder *reminder, NSString *due) {
     NSData *bytes = [NSJSONSerialization dataWithJSONObject:@[reminder.calendarItemIdentifier, reminder.title ?: @"",
         reminder.notes ?: @"", due ?: @"", @(reminder.completed), reminder.calendar.calendarIdentifier ?: @""]
@@ -132,6 +139,9 @@ extern "C" void yonder_apple_reminders_write(const char *name, const char *input
     NSString *operation = [NSString stringWithUTF8String:name];
     NSDictionary *args = reminderArgs(input);
     BOOL create = [operation isEqualToString:@"apple_reminders_create"];
+    if ((!create && ![operation isEqualToString:@"apple_reminders_update"]) || args[@"calendar"] || args[@"recurrence"]) {
+        reply(context, AppleInvalidInput, nullptr, 0); return;
+    }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         if (!args) { reply(context, AppleInvalidInput, nullptr, 0); return; }
         if (!allowed(context) || yonder_apple_reminders_status() != AppleGranted) {
@@ -175,8 +185,7 @@ extern "C" void yonder_apple_reminders_write(const char *name, const char *input
                         NSCalendarUnitDay | NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond |
                         NSCalendarUnitTimeZone fromDate:due];
                     parts.calendar = calendar;
-                    if (!item.startDateComponents) item.startDateComponents = parts;
-                    item.dueDateComponents = parts;
+                    setReminderDates(item, parts);
                     BOOL replaceAlarm = create;
                     for (EKAlarm *alarm in [item.alarms copy]) {
                         if (previousDue && [alarm.absoluteDate isEqualToDate:previousDue]) {
@@ -194,3 +203,91 @@ extern "C" void yonder_apple_reminders_write(const char *name, const char *input
         });
     });
 }
+
+#if defined(YONDER_CONFIGURED_REMINDERS) && YONDER_CONFIGURED_REMINDERS
+#import "AppleReminderCreate.h"
+
+static BOOL configuredReminderMatches(EKReminder *saved, NSString *itemID, NSString *calendarID,
+                                      NSDictionary *args, NSDate *due) {
+    if (!saved || ![saved.calendarItemIdentifier isEqual:itemID] ||
+        ![saved.calendar.calendarIdentifier isEqual:calendarID] || ![saved.calendar.title isEqual:args[@"calendar"]] ||
+        ![saved.title isEqual:args[@"title"]] || ![(saved.notes ?: @"") isEqual:(args[@"notes"] ?: @"")] ||
+        saved.completed || !reminderRulesMatch(saved.recurrenceRules, args[@"recurrence"])) return NO;
+    if (!due) return saved.dueDateComponents == nil;
+    if (![reminderDue(saved) isEqualToDate:due]) return NO;
+    for (EKAlarm *alarm in saved.alarms) {
+        if (!alarm.absoluteDate && alarm.relativeOffset == 0 && !alarm.structuredLocation) return YES;
+    }
+    return NO;
+}
+
+// Separate from the legacy write ABI. Never dispatch as a default-list create.
+extern "C" void yonder_apple_reminders_create_configured(const char *input, void *context,
+        YonderReminderTargetAllowed allowed, YonderAppleReply reply) {
+    NSDictionary *args = input ? reminderArgs(input) : nil;
+    if (!configuredReminderArgs(args)) { reply(context, AppleInvalidInput, nullptr, 0); return; }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (!allowed || !allowed(context, nullptr) || yonder_apple_reminders_status() != AppleGranted) {
+            reply(context, ApplePermissionDenied, nullptr, 0); return;
+        }
+        EKEventStore *store = [EKEventStore new];
+        EKCalendar *target = uniqueReminderList([store calendarsForEntityType:EKEntityTypeReminder], args[@"calendar"], nil);
+        if (!target) { reply(context, AppleConflict, nullptr, 0); return; }
+        NSString *calendarID = [target.calendarIdentifier copy];
+        if (!allowed(context, calendarID.UTF8String)) { reply(context, ApplePermissionDenied, nullptr, 0); return; }
+        NSDate *due = args[@"dueAt"] ? [[NSISO8601DateFormatter new] dateFromString:args[@"dueAt"]] : nil;
+        BOOL chinese = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
+        NSString *preview = configuredReminderPreview(args, target, due, chinese);
+        YonderConfirmWrite(chinese ? @"新建提醒事项" : @"Create reminder", preview, ^(BOOL confirmed) {
+            if (!confirmed) { reply(context, AppleCancelled, nullptr, 0); return; }
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                if (!allowed(context, calendarID.UTF8String) || yonder_apple_reminders_status() != AppleGranted) {
+                    reply(context, ApplePermissionDenied, nullptr, 0); return;
+                }
+                EKEventStore *fresh = [EKEventStore new];
+                EKCalendar *list = uniqueReminderList([fresh calendarsForEntityType:EKEntityTypeReminder],
+                    args[@"calendar"], calendarID);
+                if (!list || ![preview isEqual:configuredReminderPreview(args, list, due, chinese)]) {
+                    reply(context, AppleConflict, nullptr, 0); return;
+                }
+                EKReminder *item = [EKReminder reminderWithEventStore:fresh];
+                item.calendar = list;
+                item.title = args[@"title"];
+                item.notes = args[@"notes"];
+                if (due) {
+                    NSCalendar *calendar = YonderLocalCalendar();
+                    NSDateComponents *parts = [calendar components:NSCalendarUnitYear | NSCalendarUnitMonth |
+                        NSCalendarUnitDay | NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond |
+                        NSCalendarUnitTimeZone fromDate:due];
+                    parts.calendar = calendar;
+                    setReminderDates(item, parts);
+                    [item addAlarm:[EKAlarm alarmWithRelativeOffset:0]];
+                }
+                if (args[@"recurrence"]) {
+                    EKRecurrenceRule *rule = simpleReminderRule(args[@"recurrence"]);
+                    if (!rule) { reply(context, AppleInvalidInput, nullptr, 0); return; }
+                    [item addRecurrenceRule:rule];
+                }
+                if (!allowed(context, calendarID.UTF8String) || yonder_apple_reminders_status() != AppleGranted) {
+                    reply(context, ApplePermissionDenied, nullptr, 0); return;
+                }
+                // From save onward failure is uncertain. Verify the original before any retry.
+                if (![fresh saveReminder:item commit:YES error:nil] || !item.calendarItemIdentifier.length ||
+                    !allowed(context, calendarID.UTF8String) || yonder_apple_reminders_status() != AppleGranted) {
+                    reply(context, AppleReadFailed, nullptr, 0); return;
+                }
+                EKEventStore *check = [EKEventStore new];
+                EKReminder *saved = reminderById(check, item.calendarItemIdentifier);
+                if (!configuredReminderMatches(saved, item.calendarItemIdentifier, calendarID, args, due) ||
+                    !allowed(context, calendarID.UTF8String) || yonder_apple_reminders_status() != AppleGranted) {
+                    reply(context, AppleReadFailed, nullptr, 0); return;
+                }
+                NSMutableDictionary *result = [reminderFields(saved, true) mutableCopy];
+                result[@"calendarId"] = calendarID;
+                result[@"recurrence"] = args[@"recurrence"] ?: NSNull.null;
+                YonderReplyJSON(context, reply, @{@"kind": @"apple_reminders_create_configured", @"reminder": result});
+            });
+        });
+    });
+}
+#endif

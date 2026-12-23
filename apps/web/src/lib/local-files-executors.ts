@@ -1,4 +1,9 @@
-import type { ConnectorCommand, ConnectorCommandResult } from "@yonder/protocol";
+import {
+	APPLE_OPERATIONS,
+	type ConnectorCommand,
+	type ConnectorCommandResult,
+	isAppleConnector,
+} from "@yonder/protocol";
 import type { useApi } from "@yonder/ui-data";
 import { executeAppleResource, executeAppleResourceFile } from "./apple-resources.ts";
 import { executeBrowser, isBrowserCommand } from "./browser.ts";
@@ -11,12 +16,6 @@ import type { PendingCommand } from "./local-files-runtime-types.ts";
 import { executeShell } from "./terminal.ts";
 
 export const DESKTOP_OPERATIONS = new Set(["desktop_windows", "desktop_ax", "desktop_shot", "desktop_input"]);
-
-const APPLE_ATTACHMENT_OPERATIONS = new Set([
-	"apple_notes_attachment_read",
-	"apple_voice_memos_read",
-	"apple_voice_memos_transcribe",
-]);
 
 export function toConnectorErrorResult(error: unknown): ConnectorCommandResult {
 	const code = error instanceof Error ? error.message : String(error);
@@ -83,24 +82,28 @@ export async function runConnectorCommand({
 		return invokeLocalFiles<ConnectorCommandResult>("local_files_execute", { context, command: native });
 	}
 
-	if (APPLE_ATTACHMENT_OPERATIONS.has(operation)) {
-		const { id, attachmentId } = args ?? {};
-		if (!id || (operation === "apple_notes_attachment_read" && !attachmentId)) throw new Error("path_invalid");
+	if (!command.connectorId || !isAppleConnector(command.connectorId)) throw new Error("permission_denied");
+	if (
+		operation === "apple_photos_image"
+			? command.connectorId !== "apple-photos"
+			: !APPLE_OPERATIONS[command.connectorId].some((item) => item === operation)
+	)
+		throw new Error("permission_denied");
+
+	const identity = appleOriginalIdentity(command);
+	if (identity) {
+		if (!stillAllowed()) throw new Error("cancelled");
 		const file = await executeAppleResourceFile(context, native);
 		if (!stillAllowed()) throw new Error("cancelled");
 		state.upload = new AbortController();
-		if (operation === "apple_voice_memos_transcribe") {
+		if (identity.kind === "apple_voice_memos_transcribe") {
 			const { text } = await api.transcribeConnectorAudio(command.id, file, state.upload.signal);
-			return { ok: true, result: { kind: operation, id, text } };
+			if (!stillAllowed()) throw new Error("cancelled");
+			return { ok: true, result: { ...identity, text } };
 		}
 		const attachment = await api.uploadConnectorAttachment(command.id, file, state.upload.signal);
-		return {
-			ok: true,
-			result:
-				operation === "apple_notes_attachment_read" && attachmentId
-					? { kind: operation, id, attachmentId, attachment }
-					: { kind: "apple_voice_memos_read", id, attachment },
-		};
+		if (!stillAllowed()) throw new Error("cancelled");
+		return { ok: true, result: { ...identity, attachment } };
 	}
 
 	if (operation === "apple_photos_image") {
@@ -114,4 +117,27 @@ export async function runConnectorCommand({
 	}
 
 	return { ok: true, result: await executeAppleResource(context, native) };
+}
+
+// Validate before reading any bytes. The upload must retain its original source and identity.
+function appleOriginalIdentity({ operation, args }: ConnectorCommand) {
+	const { id, attachmentId, path, expectedHash } = args ?? {};
+	switch (operation) {
+		case "apple_files_read":
+			if (!path) throw new Error("path_invalid");
+			return { kind: operation, path } as const;
+		case "apple_mail_attachment_read":
+		case "apple_notes_attachment_read":
+			if (!id || !attachmentId || (operation === "apple_mail_attachment_read" && !expectedHash))
+				throw new Error("path_invalid");
+			return { kind: operation, id, attachmentId } as const;
+		case "apple_voice_memos_read":
+			if (!id) throw new Error("path_invalid");
+			return { kind: operation, id } as const;
+		case "apple_voice_memos_transcribe":
+			if (!id) throw new Error("path_invalid");
+			return { kind: operation, id } as const;
+		default:
+			return undefined;
+	}
 }

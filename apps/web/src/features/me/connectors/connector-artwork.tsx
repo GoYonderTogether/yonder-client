@@ -41,6 +41,7 @@ const artwork = {
 	"android-usage": usage,
 	"android-calendar": calendar,
 	"android-contacts": contacts,
+	"apple-files": folder,
 	"android-files": folder,
 	"android-location": location,
 	"android-notifications": notifications,

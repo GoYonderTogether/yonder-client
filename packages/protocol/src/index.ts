@@ -157,7 +157,24 @@ export type {
 	AppleStopwatchSnapshot,
 	AppleTimerSummary,
 } from "./connectors/apple.ts";
-export { APPLE_CLOCK_TOOLS_VERSION, APPLE_OPERATIONS, isAppleConnector } from "./connectors/apple.ts";
+export {
+	APPLE_ATTACHMENT_MAX_BYTES,
+	APPLE_CLOCK_TOOLS_VERSION,
+	APPLE_CONFIRM_OPERATIONS,
+	APPLE_CONFIRM_TOOLS_VERSION,
+	APPLE_OPERATIONS,
+	type AppleConfirmedOperation,
+	isAppleConfirmedOperation,
+	isAppleConnector,
+} from "./connectors/apple.ts";
+export type { AppleLocationResult } from "./connectors/apple-location.ts";
+export {
+	APPLE_LOCATION_OPERATIONS,
+	APPLE_LOCATION_SETTING,
+	APPLE_LOCATION_TOOLS_VERSION,
+	appleLocationTarget,
+	validateAppleLocationResult,
+} from "./connectors/apple-location.ts";
 export * from "./connectors/availability.ts";
 export type {
 	BrowserActAction,
@@ -187,6 +204,13 @@ export {
 	browserCommandFeature,
 	type ConnectorBrowserCapabilities,
 } from "./connectors/browser.ts";
+export type { CalendarWriteCommand, CalendarWriteReceipt } from "./connectors/calendar-write.ts";
+export {
+	CALENDAR_WRITE_CONNECTOR,
+	CALENDAR_WRITE_OPERATIONS,
+	parseCalendarWriteCommand,
+	parseCalendarWriteReceipt,
+} from "./connectors/calendar-write.ts";
 export type {
 	ConfirmConnectorRequest,
 	ConnectorAccessMode,
@@ -237,6 +261,12 @@ export type {
 	TerminalConnectorOperation,
 	TerminalConnectorResult,
 	UpdateConnectorRequest,
+} from "./connectors/connectors.ts";
+export {
+	APPLE_SETTING_CONTINUATIONS,
+	type AppleSettingContinuation,
+	isAppleSettingContinuation,
+	supportsAppleSettingContinuation,
 } from "./connectors/connectors.ts";
 export type {
 	CustomCallRequest,

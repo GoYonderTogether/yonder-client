@@ -3,18 +3,19 @@ import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
-import { NotebookPen } from "lucide-react";
+import { CircleAlert, NotebookPen } from "lucide-react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../app/product-links.ts";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
+import { WatchPaused } from "./connector-intake-card.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
-import { relativeTime } from "./memory/memory-who.ts";
 import { describePlan, orderPlans } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
 import { TaskIcon } from "./task-icon.tsx";
+import { watchFacts } from "./watch-subtitle.ts";
 
 type OpenItem = (id: string) => void;
 
@@ -175,13 +176,12 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 						<ListRow
 							key={goal.id}
 							leading={<TaskIcon title={goal.title} variant="soft" />}
-							title={goal.title}
+							wrapTitle
+							title={<WatchTitle title={goal.title} paused={goal.state === "paused"} />}
 							subtitle={
-								<span className="line-clamp-2 whitespace-normal wrap-anywhere">
-									{[goal.state === "paused" ? t("tasks.paused") : null, goal.progress || goal.outcome]
-										.filter(Boolean)
-										.join(" · ")}
-								</span>
+								goal.progress || goal.outcome ? (
+									<span className="line-clamp-2 whitespace-normal wrap-anywhere">{goal.progress || goal.outcome}</span>
+								) : null
 							}
 							chevron
 							data-watch-row
@@ -196,8 +196,8 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 						<ListRow
 							key={plan.id}
 							wrapTitle
-							title={<span className="line-clamp-2 wrap-anywhere">{plan.title}</span>}
-							subtitle={<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, t)}</span>}
+							title={<WatchTitle title={plan.title} paused={plan.status === "paused"} warning={planWarning(plan, t)} />}
+							subtitle={<span className="whitespace-normal wrap-anywhere">{describePlan(plan, t)}</span>}
 							leading={<TaskIcon title={plan.title} variant="soft" />}
 							chevron
 							data-watch-row
@@ -220,14 +220,29 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			>
 				{[...connectors.values()].map((row) => {
 					const source = connectorKey(row.connectorId);
+					const facts = watchFacts(row, now, locale, t);
+					const device = [row.deviceName, facts.device].filter(Boolean).join(" · ");
 					return (
 						<ListRow
 							key={row.connectorId}
-							title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
+							wrapTitle
+							title={
+								<WatchTitle
+									title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
+									paused={row.status === "paused"}
+								/>
+							}
 							leading={
 								<ConnectorArtwork id={row.connectorId} brand={row.connectorId.replace(/^custom:/, "")} size={26} />
 							}
-							subtitle={<span className="whitespace-normal wrap-anywhere">{watchSubtitle(row, now, locale, t)}</span>}
+							subtitle={
+								<span className="mt-[var(--spacing-1)] flex flex-wrap items-baseline gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)] whitespace-normal wrap-anywhere">
+									{device ? <span className="text-[var(--color-text-secondary)]">{device}</span> : null}
+									{row.status === "idle" ? <span>{facts.state}</span> : null}
+									{facts.checked ? <span>{facts.checked}</span> : null}
+									{facts.result ? <span>{facts.result}</span> : null}
+								</span>
+							}
 							chevron
 							onClick={() => onOpenItem(row.sessionId)}
 						/>
@@ -241,33 +256,24 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 	);
 }
 
-function watchSubtitle(row: ConnectorWatchItem, now: Date, locale: string, t: TFunction) {
-	const { status, deviceName, lastCheckedAt, lastCheckOutcome } = row;
-	if (!row.online) {
-		const checked =
-			lastCheckedAt && Number.isFinite(Date.parse(lastCheckedAt))
-				? relativeTime(lastCheckedAt, now, locale, t("memory.justNow"))
-				: null;
-		return [t("tasks.watchOffline"), deviceName, checked].filter(Boolean).join(" · ");
-	}
-	if (status === "paused") return [t("tasks.paused"), deviceName].filter(Boolean).join(" · ");
-	if (status === "idle") return t("tasks.watchIdle");
-	if (!lastCheckedAt || !Number.isFinite(Date.parse(lastCheckedAt))) return t("tasks.watchUnchecked");
-	if (!lastCheckOutcome) return t(row.lastCheckCount > 0 ? "tasks.watchPending" : "tasks.watchUnchecked");
-	const when = relativeTime(lastCheckedAt, now, locale, t("memory.justNow"));
-	const result = {
-		no_change: "tasks.watchQuiet",
-		error: "tasks.watchFailed",
-		enqueued: "tasks.watchEnqueued",
-		device_offline: "tasks.watchUnavailable",
-	} as const;
-	return [t(result[lastCheckOutcome]), when].join(" · ");
+function planWarning(plan: Schedule, t: TFunction) {
+	if (plan.status === "missed") return t("tasks.resultMissed");
+	if (plan.lastResult === "failed") return t("tasks.watchRunFailed");
+	return null;
 }
 
-function planSubtitle(plan: Schedule, t: TFunction) {
-	const cadence = describePlan(plan, t);
-	if (plan.status === "paused") return [t("tasks.paused"), cadence].join(" · ");
-	if (plan.status === "missed") return [t("tasks.resultMissed"), cadence].join(" · ");
-	if (plan.lastResult === "failed") return [t("tasks.watchRunFailed"), cadence].join(" · ");
-	return cadence;
+function WatchTitle({ title, paused, warning }: { title: string; paused: boolean; warning?: string | null }) {
+	return (
+		<span className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)]">
+			<span className="line-clamp-2 min-w-0 font-medium wrap-anywhere">{title}</span>
+			{paused ? (
+				<WatchPaused />
+			) : warning ? (
+				<span className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+					<CircleAlert aria-hidden className="size-[var(--icon-sm)] shrink-0" />
+					{warning}
+				</span>
+			) : null}
+		</span>
+	);
 }

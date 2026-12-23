@@ -14,6 +14,27 @@ static bool authorized(CLAuthorizationStatus status) {
     return status == kCLAuthorizationStatusAuthorizedWhenInUse || status == kCLAuthorizationStatusAuthorizedAlways;
 }
 
+// Read-only Apple resource status. Do not request a fix, permission or an accuracy upgrade.
+extern "C" int32_t yonder_ios_location_status(void) {
+    __block int32_t status = 6;
+    void (^check)(void) = ^{
+        CLLocationManager *manager = [CLLocationManager new];
+        switch (manager.authorizationStatus) {
+            case kCLAuthorizationStatusNotDetermined: status = 0; break;
+            case kCLAuthorizationStatusAuthorizedAlways:
+            case kCLAuthorizationStatusAuthorizedWhenInUse:
+                status = manager.accuracyAuthorization == CLAccuracyAuthorizationFullAccuracy ? 1 : 2;
+                break;
+            case kCLAuthorizationStatusDenied: status = 3; break;
+            case kCLAuthorizationStatusRestricted: status = 4; break;
+            default: break;
+        }
+    };
+    if (NSThread.isMainThread) check();
+    else dispatch_sync(dispatch_get_main_queue(), check);
+    return status;
+}
+
 @interface YonderPlaceAuthorization : NSObject <CLLocationManagerDelegate>
 @property(nonatomic, strong) CLLocationManager *manager;
 @property(nonatomic, copy) void (^finish)(int32_t);
@@ -184,8 +205,34 @@ static void removePlaceReminder(UNUserNotificationCenter *center) {
     [center removeDeliveredNotificationsWithIdentifiers:@[Identifier]];
 }
 
-extern "C" void yonder_ios_schedule_place_reminder(double latitude, double longitude, bool chinese, void *context,
-                                                     PlaceReply reply) {
+// The legacy pending/cancel commands address one slot. Never replace an earlier reminder.
+static void checkPlaceSlot(UNUserNotificationCenter *center, void (^finish)(int32_t)) {
+    [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *requests) {
+        for (UNNotificationRequest *request in requests) {
+            if ([request.identifier isEqualToString:Identifier]) {
+                finish(7);
+                return;
+            }
+        }
+        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+            finish(settings.authorizationStatus == UNAuthorizationStatusAuthorized ? 0 : 2);
+        }];
+    }];
+}
+
+struct PlaceTrigger {
+    bool entry, exit, repeats;
+};
+
+static constexpr PlaceTrigger placeTrigger(bool onExit) {
+    return {!onExit, onExit, false};
+}
+
+static_assert(placeTrigger(false).entry && !placeTrigger(false).exit && !placeTrigger(false).repeats, "arrival once");
+static_assert(!placeTrigger(true).entry && placeTrigger(true).exit && !placeTrigger(true).repeats, "departure once");
+
+extern "C" void yonder_ios_schedule_place_transition(double latitude, double longitude, bool chinese, bool onExit,
+                                                      void *context, PlaceReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
         CLLocationCoordinate2D coordinate = CLLocationCoordinate2DMake(latitude, longitude);
         if (!std::isfinite(latitude) || !std::isfinite(longitude) || !CLLocationCoordinate2DIsValid(coordinate)) {
@@ -199,34 +246,46 @@ extern "C" void yonder_ios_schedule_place_reminder(double latitude, double longi
         adding = true;
         cancelled = false;
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
-        [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        checkPlaceSlot(center, ^(int32_t status) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (cancelled || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
                     adding = false;
                     reply(context, 4);
                     return;
                 }
-                if (settings.authorizationStatus != UNAuthorizationStatusAuthorized) {
+                if (status) {
                     adding = false;
-                    reply(context, 2);
+                    reply(context, status);
                     return;
                 }
                 CLLocationManager *manager = [CLLocationManager new];
-                if (!authorized(manager.authorizationStatus) ||
-                    ![CLLocationManager isMonitoringAvailableForClass:CLCircularRegion.class]) {
+                if (!authorized(manager.authorizationStatus)) {
                     adding = false;
                     reply(context, 1);
                     return;
                 }
+                if (manager.accuracyAuthorization != CLAccuracyAuthorizationFullAccuracy) {
+                    adding = false;
+                    reply(context, 8);
+                    return;
+                }
+                if (![CLLocationManager isMonitoringAvailableForClass:CLCircularRegion.class]) {
+                    adding = false;
+                    reply(context, 5);
+                    return;
+                }
                 CLCircularRegion *region = [[CLCircularRegion alloc] initWithCenter:coordinate radius:Radius identifier:Identifier];
-                region.notifyOnEntry = YES;
-                region.notifyOnExit = NO;
+                const auto trigger = placeTrigger(onExit);
+                region.notifyOnEntry = trigger.entry;
+                region.notifyOnExit = trigger.exit;
                 UNMutableNotificationContent *content = [UNMutableNotificationContent new];
                 content.title = @"Yonder";
-                content.body = chinese ? @"你已到达设置提醒的地点。" : @"You’ve reached your reminder location.";
+                content.body = onExit
+                    ? (chinese ? @"这台设备已离开提醒区域。" : @"This device left the reminder area.")
+                    : (chinese ? @"这台设备已进入提醒区域。" : @"This device entered the reminder area.");
                 content.sound = UNNotificationSound.defaultSound;
                 UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:Identifier content:content
-                    trigger:[UNLocationNotificationTrigger triggerWithRegion:region repeats:NO]];
+                    trigger:[UNLocationNotificationTrigger triggerWithRegion:region repeats:trigger.repeats]];
                 [center addNotificationRequest:request withCompletionHandler:^(NSError *error) {
                     dispatch_async(dispatch_get_main_queue(), ^{
                         if (cancelled) removePlaceReminder(UNUserNotificationCenter.currentNotificationCenter);
@@ -235,7 +294,7 @@ extern "C" void yonder_ios_schedule_place_reminder(double latitude, double longi
                     });
                 }];
             });
-        }];
+        });
     });
 }
 

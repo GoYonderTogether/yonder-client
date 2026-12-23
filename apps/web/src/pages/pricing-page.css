@@ -86,8 +86,8 @@
 	font-weight: var(--font-weight-medium);
 }
 
-.pricing-multiple {
-	display: block;
+.pricing-raw {
+	margin-block-start: var(--spacing-3);
 	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-normal);
@@ -127,4 +127,14 @@
 	margin: 0;
 	font-variant-numeric: tabular-nums;
 	text-align: end;
+}
+
+.pricing-raw summary {
+	cursor: pointer;
+	color: var(--color-accent-text);
+	padding-block: var(--spacing-2);
+}
+
+.pricing-note + .pricing-table {
+	margin-block-start: var(--spacing-3);
 }

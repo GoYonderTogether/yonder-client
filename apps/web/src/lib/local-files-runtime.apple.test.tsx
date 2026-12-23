@@ -239,3 +239,34 @@ test("re-reports an existing Apple grant when native window focus restores its p
 		listen.mockReset();
 	}
 });
+
+test("backgrounding iOS suspends execution without deleting the selected directory", async () => {
+	const folder = {
+		id: "con_folder",
+		deviceId: "dev_a",
+		connectorId: "apple-files",
+		scope: "device",
+		capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
+		revision: 3,
+	} as const;
+	const listed = [{ id: folder.id, revision: folder.revision }];
+	setup.connections.set([folder]);
+	setup.readyApple.mockImplementation(async (_context, rows) => rows);
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+	const { unmount } = render(<LocalFilesRuntime apple files={false} />);
+	try {
+		await waitFor(() => expect(setup.readyApple).toHaveBeenLastCalledWith(setup.account.current, listed, true));
+		expect(setup.realtime.send).toHaveBeenLastCalledWith({ type: "connector.ready", connections: [] });
+		focus.mockReturnValue(true);
+		act(() => {
+			window.dispatchEvent(new Event("focus"));
+		});
+		await waitFor(() =>
+			expect(setup.realtime.send).toHaveBeenLastCalledWith({ type: "connector.ready", connections: listed }),
+		);
+		expect(setup.readyApple).toHaveBeenLastCalledWith(setup.account.current, listed);
+	} finally {
+		unmount();
+		focus.mockRestore();
+	}
+});
