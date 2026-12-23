@@ -85,3 +85,10 @@ test("normalizes string rejections from Tauri into Error instances", async () =>
 	invoke.mockRejectedValueOnce("permission_denied");
 	await expect(requestAppleResourcePermission("apple-reminders")).rejects.toThrow(new Error("permission_denied"));
 });
+
+test("a null passive native reply cannot overwrite the permission map", async () => {
+	invoke.mockResolvedValueOnce(null);
+	await expect(appleResourceStatuses()).rejects.toThrow("invalid_apple_statuses");
+	invoke.mockResolvedValueOnce({ "apple-alarms": "unsupported" });
+	await expect(appleResourceStatuses()).resolves.toEqual({ "apple-alarms": "unsupported" });
+});

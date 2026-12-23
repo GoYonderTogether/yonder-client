@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 async function simulateMacShell(page: Page) {
 	await page.addInitScript(() => {
@@ -23,9 +24,13 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	await simulateMacShell(page);
 	await isolateChat(page);
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 	const rail = page.locator("nav").filter({ has: page.locator("header[data-tauri-drag-region]") });
 	const dock = page.locator("[data-detail-dock]");
 	await expect(rail).toBeVisible();
+	await page.reload();
+	await expect(rail).toBeVisible();
+	await expect(page.getByRole("heading", { name: "为本机连接应用" })).toHaveCount(0);
 	const before = await rail.boundingBox();
 	if (!before) throw new Error("Expected Mac navigation rail");
 	await openBotStatus(page);

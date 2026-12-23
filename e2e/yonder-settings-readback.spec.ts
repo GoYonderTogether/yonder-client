@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Message, SettingId } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 const fixtureCard = (setting: SettingId) =>
 	({
@@ -90,6 +91,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 	return {
 		open: async () => {
 			await page.goto("/ai");
+			await skipDeviceWelcome(page);
 		},
 		reloadWithNewCard: async () => {
 			await page.evaluate(() => {

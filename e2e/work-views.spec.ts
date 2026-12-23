@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import type { TaskBrowserSession } from "../apps/web/src/lib/task-browser.ts";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 import { watchedSessions } from "./fixtures/task-links.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -212,6 +213,7 @@ test("desktop work views stay in the real app shell and open the existing native
 	);
 	const { placements } = await nativeBrowserFixture(page, sessions);
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 
 	const trigger = page.getByRole("button", { name: "查看运行中的工作视图" });
 	const composer = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/u });
@@ -293,6 +295,7 @@ test("task browser reserves the in-page control and stops the Bot effect as soon
 	};
 	const bridge = await nativeBrowserFixture(page, [session], true);
 	await page.goto("/ai");
+	await skipDeviceWelcome(page);
 	await page.getByRole("button", { name: "查看运行中的工作视图" }).click();
 	await page.getByRole("button", { name: "预览产品文档索引", exact: true }).click();
 

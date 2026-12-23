@@ -37,7 +37,12 @@ async function invokeAppleResource<T>(command: string, args?: Record<string, unk
 
 export async function appleResourceStatuses(): Promise<Partial<Record<AppleConnectorId, AppleResourcePermission>>> {
 	if (!isTauri()) return {};
-	return invokeAppleResource("statuses");
+	// A missing bridge reply is a failed probe. Keep the last known statuses on refresh.
+	const statuses = await invokeAppleResource<Partial<Record<AppleConnectorId, AppleResourcePermission>> | null>(
+		"statuses",
+	);
+	if (!statuses || typeof statuses !== "object" || Array.isArray(statuses)) throw new Error("invalid_apple_statuses");
+	return statuses;
 }
 
 export const requestAppleResourcePermission = (connectorId: AppleConnectorId) =>
