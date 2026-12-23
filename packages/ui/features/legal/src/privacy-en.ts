@@ -2,8 +2,8 @@ import type { LegalDocument } from "./types.ts";
 
 export const enPrivacy: LegalDocument = {
 	title: "Privacy Policy",
-	version: "1.2",
-	effectiveDate: "2026-11-24",
+	version: "1.3",
+	effectiveDate: "2026-12-23",
 	intro: [
 		"The Chinese version of this document is authoritative.",
 		"未至之境（武汉）科技有限公司 (Weizhizhijing (Wuhan) Technology Co., Ltd., “we” or “us”) operates Yonder at https://yonder.zethai.cn. Yonder lets you chat with your own AI assistant (Bot), which handles tasks for you. This policy applies to Yonder as we provide it in mainland China. It explains how we process your personal information and how you can exercise your rights.",
@@ -15,6 +15,7 @@ export const enPrivacy: LegalDocument = {
 			paragraphs: [
 				"**Sign-in and profile**: We use your mobile number and SMS code for registration, sign-in or password reset. If you sign in through the WeChat mini program, we store your mini program identity to recognize your account. You can also set a password, display name, avatar, public number and bio.",
 				"**Devices and sessions**: We record device type, device name and sign-in time to manage sessions. If you turn on notifications, we store the device’s push identifier to send notifications to it. When handling SMS code and password sign-in requests, we use your IP address and store its hash to protect accounts and the service.",
+				"**Feature usage**: To improve our services, we count how often certain features are used. These totals contain no account or device identifiers, message content or audio.",
 				"**Conversations and content**: We process your messages with your Bot and the images, files and voice you send, to display conversations and generate replies. Your Bot turns lasting parts of conversations into memory (impression, recent and timeline cards). You can view, edit, make public or delete this memory at any time.",
 				"**Meeting recordings**: When you use meeting recording, we process the recording, its transcript, the meeting summary, and any photos you take with the meeting camera. We keep them in your account until you delete them.",
 				"**Devices and files**: After you authorize a device, your Bot can read, organize or modify files on that device within the authorized scope. File content your Bot reads may be used as context and handled as described in “AI and model providers” below.",

@@ -160,13 +160,6 @@ export const en = {
 		visualStyle: "Visual style",
 		colorMode: "Color mode",
 		colorModeHint: "Use light or dark mode, or follow your system settings.",
-		activityPrivacy: "Privacy",
-		activityShare: "Share activity to improve Yonder",
-		activityHint:
-			"Across this account’s supported devices, Yonder staff can review sign-ins, device permissions, photo selections and retries, message sending and recording actions for testing. Includes time, order, results, device and network types. No messages, files or audio. Kept for up to 7 days. Turn off to delete these records.",
-		activityLoadError: "Could not check your setting. Retry",
-		activitySaveError: "Change not confirmed. Check again",
-		activityClear: "Stop sharing and delete records",
 		languageHint: "Choose the language for Yonder.",
 		appearance: "Appearance",
 		style: {

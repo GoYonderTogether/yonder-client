@@ -2,8 +2,6 @@ import Taro from "@tarojs/taro";
 import { ApiError, NetworkError } from "@yonder/api-client";
 import type { Attachment, Message, SendMessageRequest, SendMessageResponse } from "@yonder/protocol";
 
-import { bindProductAction, productEvent } from "./product-events";
-
 export type LocalChatFile = {
 	key: string;
 	path: string;
@@ -45,12 +43,6 @@ export function createChatOutbox(options: {
 	cache?(owner: string, message: Message): void;
 }) {
 	const listeners = new Set<(key: string, delivery: Delivery) => void>();
-	const receipts = new Map<string, ReturnType<typeof bindProductAction>>();
-	function settle(key: string, nonce: string, result: "success" | "failed") {
-		const id = JSON.stringify([key, nonce]);
-		receipts.get(id)?.(result);
-		receipts.delete(id);
-	}
 	const active = new Map<string, Promise<void>>();
 	let retry: ReturnType<typeof setTimeout> | undefined;
 	let generation = 0;
@@ -85,7 +77,6 @@ export function createChatOutbox(options: {
 			if (!row) return true;
 			options.cache?.(owner, message);
 			replace(key, message.clientNonce);
-			settle(key, message.clientNonce, "success");
 			releaseFiles(row.localFiles);
 		} catch {
 			// A saved nonce still makes a later replay safe.
@@ -139,7 +130,6 @@ export function createChatOutbox(options: {
 						const refusal = cause instanceof ApiError ? cause : undefined;
 						const message = { ...row, pending: false, sendFailed: true, deliveryError: refusal?.code };
 						replace(key, nonce, message);
-						settle(key, nonce, "failed");
 						emit(key, { message, refusal });
 					}
 				}
@@ -182,7 +172,6 @@ export function createChatOutbox(options: {
 			retry = undefined;
 			retryDelay = 1000;
 			active.clear();
-			receipts.clear();
 			try {
 				for (const key of Taro.getStorageInfoSync().keys) {
 					if (!key.startsWith(prefix)) continue;
@@ -207,15 +196,10 @@ export function createChatOutbox(options: {
 			if (!owner || owner !== row.senderId || !row.clientNonce) return;
 			const key = chatOutboxKey(owner, row.conversationId);
 			const saved: LocalChatFile[] = [];
-			const retry =
-				row.sendFailed && row.attachments.some((a) => a.kind === "image")
-					? bindProductAction("photo_retry")
-					: undefined;
 			try {
 				const rows = visible(key);
 				const previous = rows.find((entry) => entry.clientNonce === row.clientNonce);
 				if (previous?.pending) return true;
-				retry?.("started");
 				for (const file of files) {
 					const extension = file.name.match(/\.[a-z0-9]{1,12}$/i)?.[0] ?? "";
 					const path = preview() ? file.path : `${Taro.env.USER_DATA_PATH}/yonder-outbox-${file.key}${extension}`;
@@ -234,16 +218,10 @@ export function createChatOutbox(options: {
 					localFiles: saved.length ? saved : row.localFiles,
 				};
 				replace(key, row.clientNonce, message);
-				retry?.("success");
-				productEvent("message_queue", "success");
-				const ack = bindProductAction("message_ack");
-				if (ack) receipts.set(JSON.stringify([key, row.clientNonce]), ack);
 				emit(key, { message });
 				drain(key, owner);
 				return true;
 			} catch (cause) {
-				retry?.("failed");
-				productEvent("message_queue", "failed");
 				releaseFiles(saved);
 				throw cause;
 			}

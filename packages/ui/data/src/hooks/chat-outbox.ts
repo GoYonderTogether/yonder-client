@@ -1,7 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
 import { ApiError, type Endpoints, NetworkError } from "@yonder/api-client";
 import type { Attachment, MeResponse, Message, MessagePage, SendMessageRequest } from "@yonder/protocol";
-import { captureProductEvent } from "../product-events.ts";
 import { keys } from "../query/keys.ts";
 import type { CachedMessage } from "../realtime/cached-message.ts";
 import { updateMessage } from "../realtime/message-cache.ts";
@@ -134,7 +133,6 @@ class ChatOutbox {
 		if (this.owner() !== owner) throw new Error("session_changed");
 		const { attachments, files = [], replyTo: _replyTo, ...request } = input;
 		const key = outboxCacheKey(owner, conversation, request.clientNonce);
-		const queued = captureProductEvent("message_queue");
 		const existing = await readChatCache<OutboxRecord | CachedMessage>(key);
 		if (existing && "request" in existing) {
 			this.flush();
@@ -158,7 +156,6 @@ class ChatOutbox {
 		await writeChatCache(key, { message, request, files } satisfies OutboxRecord, generation);
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
 		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
-		queued("success");
 		showOutgoingMessage(this.client, message);
 		this.flush();
 	}
@@ -166,7 +163,6 @@ class ChatOutbox {
 	async retry(conversation: string, owner: string, nonce: string, onDelivered?: () => void) {
 		const key = outboxCacheKey(owner, conversation, nonce);
 		const generation = chatCacheGeneration();
-		const retried = captureProductEvent("photo_retry");
 		const record = await updateChatCache<OutboxRecord | CachedMessage>(
 			key,
 			(current) =>
@@ -182,7 +178,6 @@ class ChatOutbox {
 		if (!record || !("request" in record) || owner !== this.owner() || generation !== chatCacheGeneration())
 			return false;
 		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
-		if (record.files.some((file) => file.kind === "image")) retried("started");
 		updateMessage(this.client, record.message);
 		this.flush();
 		return true;
@@ -253,7 +248,6 @@ class ChatOutbox {
 		const key = outboxCacheKey(owner, conversationId, entry.request.clientNonce);
 		const currentSession = () => this.owner() === owner && generation === chatCacheGeneration();
 		const authorized = () => currentSession() && this.accessToken?.() === token;
-		const ack = captureProductEvent("message_ack");
 		let postingWithCachedAttachments = false;
 		try {
 			const current = await readChatCache<OutboxRecord>(key);
@@ -310,7 +304,6 @@ class ChatOutbox {
 					localBlob: blob,
 				}).catch(() => {});
 			updateMessage(this.client, { ...result.message, clientNonce: result.clientNonce });
-			ack("success");
 			this.retryDelay = MIN_RETRY_MS;
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
 			const onDelivered = this.deliveryCallbacks.get(key);
@@ -367,7 +360,6 @@ class ChatOutbox {
 				(record) => record && { ...record, message: { ...record.message, pending: false, sendFailed: true } },
 				generation,
 			).catch(() => undefined);
-			if (failed && currentSession()) ack("failed");
 			if (failed && currentSession()) updateMessage(this.client, failed.message);
 		}
 	}

@@ -91,7 +91,6 @@ export function App() {
 	return (
 		<DataProvider
 			baseUrl={resolvedApiBase}
-			productEvents={!isContactWindow()}
 			appVersion={BUILD_VERSION}
 			clientKind={isTauri() ? "shell" : "web"}
 			// iOS copies the browser's cookies into a new Home Screen app. Sign in there to get its own session.

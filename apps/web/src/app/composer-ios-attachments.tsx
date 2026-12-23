@@ -1,5 +1,4 @@
 import { Button, RecordingGlyph } from "@yonder/ui-components";
-import { captureProductEvent } from "@yonder/ui-data/product-events";
 import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,7 +56,6 @@ export function useIosComposerAttachments({
 	useLayoutEffect(() => {
 		if (!active) return;
 		const controller = new AbortController();
-		const choose = captureProductEvent("photo_choose");
 		const select = async () => {
 			if (active.mode === "album") {
 				// Only a pre-existing grant enables in-app browsing. PHPicker selects individual
@@ -88,8 +86,6 @@ export function useIosComposerAttachments({
 				if (controller.signal.aborted) return;
 				setRequest(undefined);
 				setImportedRequest(undefined);
-				if (active.mode === "photos" || (active.mode === "album" && result))
-					choose(result?.issue ? "failed" : result?.files.length ? "success" : "cancelled");
 				if (!result) return;
 				if (result.files.length && (active.mode === "album" || !direct || !result.issue)) {
 					setPanelScope(undefined);
@@ -101,7 +97,6 @@ export function useIosComposerAttachments({
 				if (controller.signal.aborted) return;
 				setRequest(undefined);
 				setImportedRequest(undefined);
-				if (active.mode === "photos" || active.mode === "album") choose("failed");
 				report("pickFailed");
 			},
 		);

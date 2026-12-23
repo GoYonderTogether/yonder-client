@@ -166,13 +166,6 @@ export const zhCN: Messages = {
 		visualStyle: "视觉风格",
 		colorMode: "颜色模式",
 		colorModeHint: "使用浅色或深色模式，或跟随系统设置",
-		activityPrivacy: "隐私",
-		activityShare: "分享操作记录，帮助改进 Yonder",
-		activityHint:
-			"开启后，工作人员可查看此账号在支持设备上的登录、设备授权、选图和重试、消息发送、录音操作，用于复现问题和测试。记录时间、顺序、结果、设备和网络类型，不含消息正文、文件或音频。最多保留 7 天，关闭后删除记录。",
-		activityLoadError: "无法读取设置，点此重试",
-		activitySaveError: "未确认更改，点此重新查看",
-		activityClear: "停止分享并删除记录",
 		languageHint: "选择 Yonder 的界面语言",
 		appearance: "外观",
 		style: {

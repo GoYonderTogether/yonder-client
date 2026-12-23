@@ -1,4 +1,3 @@
-import { captureProductEvent } from "@yonder/ui-data/product-events";
 import { useRef } from "react";
 
 /**
@@ -20,21 +19,16 @@ export function useFilePicker({
 	onFiles: (files: File[]) => void;
 	interrupt: () => void;
 }) {
-	const chosen = useRef<ReturnType<typeof captureProductEvent> | undefined>(undefined);
 	const askedBy = useRef<string | undefined>(undefined);
 	function open(input: HTMLInputElement | null) {
-		chosen.current = captureProductEvent("photo_choose");
 		askedBy.current = scope;
 		input?.click();
 	}
 	function receive(selected: File[], original: boolean) {
-		const complete = chosen.current;
-		chosen.current = undefined;
 		const requested = askedBy.current;
 		askedBy.current = undefined;
 		interrupt();
 		if (mobile && requested !== undefined && requested !== scope) return;
-		if (selected.some((file) => file.type.startsWith("image/"))) complete?.("success");
 		if (mobile && pickedFiles && requested !== undefined) {
 			pickedFiles.send(selected, original);
 			return;

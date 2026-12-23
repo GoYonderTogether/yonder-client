@@ -13,7 +13,6 @@ import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useSessionStore } from "../auth/session-store.ts";
 import { createMemoryTokenStore } from "../auth/token-store.ts";
 import { SESSION_LIFETIME_MS, WEB_SESSION_EXPIRY } from "../auth/web-session.ts";
-import { endProductSession, startProductSession, watchProductConsent } from "../product-events.ts";
 import { RealtimeConnection } from "../realtime/connection.ts";
 import { clearChatCache } from "../storage/chat-cache.ts";
 import type { Storage } from "../storage/index.ts";
@@ -32,8 +31,6 @@ export interface DataProviderProps {
 	/** Origin of the API: `""` on the web (same origin), the server address inside a shell. */
 	baseUrl: string;
 	appVersion: string;
-	/** The main product window can check account consent after authenticating. */
-	productEvents?: boolean;
 	clientKind: "web" | "shell";
 	/** A shell supplies keychain-backed storage for the refresh token. */
 	refreshTokenStorage?: { get(): string | null; set(value: string | null): void | Promise<void> };
@@ -68,7 +65,6 @@ const DataContext = createContext<DataContextValue | null>(null);
 export function DataProvider({
 	baseUrl,
 	appVersion,
-	productEvents = false,
 	clientKind,
 	refreshTokenStorage,
 	refreshAccessToken,
@@ -104,7 +100,6 @@ export function DataProvider({
 			appVersion,
 			...(refreshAccessToken ? { refreshAccessToken } : {}),
 			onSessionLost: () => {
-				endProductSession(client);
 				cancelBootstrap.current?.();
 				realtime.stop();
 				void onSessionChange?.();
@@ -121,15 +116,11 @@ export function DataProvider({
 	}, [baseUrl, clientKind, appVersion, refreshTokenStorage, refreshAccessToken, onSessionChange, queryClient, storage]);
 	const { client, realtime } = clientParts;
 	useEffect(() => {
-		if (productEvents) return watchProductConsent(client, realtime);
-	}, [client, productEvents, realtime]);
-	useEffect(() => {
 		const stop = client.startSessionRenewal();
 		const resume = () => client.renewSessionIfDue();
 		window.addEventListener("online", resume);
 		window.addEventListener("focus", resume);
 		return () => {
-			endProductSession(client);
 			stop();
 			window.removeEventListener("online", resume);
 			window.removeEventListener("focus", resume);
@@ -146,7 +137,6 @@ export function DataProvider({
 			storage,
 			flushQueryCache: persister.flush,
 			async startSession(session) {
-				endProductSession(client);
 				cancelBootstrap.current?.();
 				await onSessionChange?.();
 				await clearChatCache();
@@ -155,11 +145,9 @@ export function DataProvider({
 				await persister.removeClient();
 				storage.remove(CACHE_STORAGE_KEY);
 				await client.setSession(session);
-				if (productEvents) startProductSession(client, clientKind === "shell", true);
 				useSessionStore.setState({ status: "signed-in", booting: false });
 			},
 			signOutLocal() {
-				endProductSession(client);
 				cancelBootstrap.current?.();
 				// An explicit sign-out and the realtime revocation can arrive together.
 				pendingSignOut.current ??= Promise.resolve()
@@ -181,7 +169,7 @@ export function DataProvider({
 				return pendingSignOut.current;
 			},
 		}),
-		[clientParts, client, clientKind, productEvents, api, realtime, storage, queryClient, persister, onSessionChange],
+		[clientParts, client, clientKind, api, realtime, storage, queryClient, persister, onSessionChange],
 	);
 
 	return (
@@ -198,7 +186,6 @@ export function DataProvider({
 				<SessionBootstrapper
 					cancelBootstrap={cancelBootstrap}
 					web={clientKind === "web"}
-					productEvents={productEvents}
 					refreshTokenStorage={refreshTokenStorage}
 					restoreUnmarkedWebSession={restoreUnmarkedWebSession}
 				/>
@@ -215,13 +202,11 @@ export function DataProvider({
 function SessionBootstrapper({
 	cancelBootstrap,
 	web,
-	productEvents,
 	refreshTokenStorage,
 	restoreUnmarkedWebSession,
 }: {
 	cancelBootstrap: RefObject<(() => void) | undefined>;
 	web: boolean;
-	productEvents: boolean;
 	refreshTokenStorage: DataProviderProps["refreshTokenStorage"];
 	restoreUnmarkedWebSession: boolean;
 }) {
@@ -276,7 +261,6 @@ function SessionBootstrapper({
 			try {
 				const ok = Boolean(client.accessToken) || (await client.refreshSession({ throwOnUnavailable: true }));
 				if (cancelled || ok !== Boolean(client.accessToken)) return;
-				if (ok && productEvents) startProductSession(client, !web, false);
 				if (!ok && web) storage.set(WEB_SESSION_EXPIRY, "0");
 				useSessionStore.setState({ status: ok ? "signed-in" : "signed-out", booting: false });
 			} catch (error) {
@@ -296,17 +280,7 @@ function SessionBootstrapper({
 		cancelBootstrap.current = stop;
 		void restore();
 		return stop;
-	}, [
-		cancelBootstrap,
-		client,
-		productEvents,
-		queryClient,
-		refreshTokenStorage,
-		restoreUnmarkedWebSession,
-		restoring,
-		storage,
-		web,
-	]);
+	}, [cancelBootstrap, client, queryClient, refreshTokenStorage, restoreUnmarkedWebSession, restoring, storage, web]);
 
 	return null;
 }

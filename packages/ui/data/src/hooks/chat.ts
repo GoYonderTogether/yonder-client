@@ -1,7 +1,6 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MeResponse, Message, MessagePage } from "@yonder/protocol";
 import { useEffect } from "react";
-import { captureProductEvent } from "../product-events.ts";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import type { CachedMessage } from "../realtime/cached-message.ts";
@@ -109,7 +108,6 @@ export function useSendMessage(conversationId: string | null, personId: string |
 			api.sendMessage(conversationId ?? "", body),
 		onMutate: async (body) => {
 			if (!conversationId) return;
-			const ack = captureProductEvent("message_ack");
 			await client.cancelQueries({ queryKey: keys.messages.latest(conversationId) });
 			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) throw new Error("session_changed");
 			const message = outgoingMessage(conversationId, personId ?? "", body);
@@ -120,10 +118,6 @@ export function useSendMessage(conversationId: string | null, personId: string |
 				void writeChatCache(outboxCacheKey(personId, conversationId, body.clientNonce), message).catch(() => {});
 			}
 			updateMessage(client, message);
-			return ack;
-		},
-		onSettled: (_result, error, _body, ack) => {
-			ack?.(error ? "failed" : "success");
 		},
 		onSuccess: (result) => {
 			if (result.clientNonce) inFlightSends.delete(result.clientNonce);

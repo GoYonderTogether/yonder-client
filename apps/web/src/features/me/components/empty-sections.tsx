@@ -5,7 +5,6 @@ import { isThemeChoice, THEME_CHOICES } from "@yonder/ui-tokens";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ProductConsent } from "./product-consent.tsx";
 import { ThemePreview } from "./theme-preview.tsx";
 import "./general-settings.css";
 
@@ -62,7 +61,6 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
 					</div>
 				</li>
 			</ListGroup>
-			<ProductConsent />
 			{children}
 		</div>
 	);

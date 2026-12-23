@@ -1,6 +1,5 @@
 import type { createEndpoints } from "@yonder/api-client";
 import type { LiveMeetingCaptureState, LiveMeetingProgress } from "@yonder/protocol";
-import { beginProductAction } from "@yonder/ui-data/product-events";
 import {
 	MEETING_MAX_DURATION_MS,
 	MEETING_MAX_SEGMENTS,
@@ -256,18 +255,11 @@ export async function syncMeetingLive({
 	assertCurrent();
 	if (!finalizeReady(photoCount)) return false;
 	const label = normalizeRecordingLocality(locality);
-	const settled = beginProductAction("recording_settle");
-	try {
-		await api.finalizeLiveMeeting(
-			verifiedId,
-			{ endedAt, state, segmentCount, photoCount, ...(label ? { locality: label } : {}) },
-			signal,
-		);
-		assertCurrent();
-		settled("success");
-	} catch (error) {
-		settled(signal?.aborted ? "cancelled" : "failed");
-		throw error;
-	}
+	await api.finalizeLiveMeeting(
+		verifiedId,
+		{ endedAt, state, segmentCount, photoCount, ...(label ? { locality: label } : {}) },
+		signal,
+	);
+	assertCurrent();
 	return true;
 }

@@ -7,7 +7,6 @@ import type {
 	Conversation,
 } from "@yonder/protocol";
 import { keys, useConnectors, useData, useDataQueryClient } from "@yonder/ui-data";
-import { captureProductEvent } from "@yonder/ui-data/product-events";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cancelAppleResource, readyAppleResourceGrants } from "./apple-resources.ts";
@@ -188,9 +187,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const folderRounds = new Map<string, number>();
 		const grant = async (requestId: string, grants: ConnectorGrant[], dispatchSeq?: number) => {
 			if (!active) return;
-			const complete = captureProductEvent("device_grant");
 			if (!files || grants.some((item) => apple && isAppleConnector(item.connectorId))) {
-				complete("failed");
 				void failRequest(requestId, "permission_denied", dispatchSeq);
 				return;
 			}
@@ -224,11 +221,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (!active) return;
 				const code = error instanceof Error ? error.message : String(error);
 				const pickerError = folder && (code === "folder_selection_cancelled" || code === "folder_permission_denied");
-				complete(pickerError && code === "folder_selection_cancelled" ? "cancelled" : "failed");
 				await failRequest(requestId, pickerError ? code : grantError(error), dispatchSeq);
 				return;
 			}
-			complete("success");
 			await refreshReady(requestId, dispatchSeq);
 		};
 

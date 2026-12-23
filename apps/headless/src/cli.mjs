@@ -15,7 +15,6 @@ import {
 } from "./config.mjs";
 import { runDaemon } from "./daemon.mjs";
 import { deviceRead, loginCapabilities } from "./permissions.mjs";
-import { reportHeadlessLogin } from "./product-events.mjs";
 
 function parseArgs(argv) {
 	const [cmd = "help", ...rest] = argv;
@@ -151,7 +150,6 @@ async function login(flags) {
 		});
 		console.log(`登录并注册成功：device=${deviceId}, connection=${created.id}`);
 		console.log(`配置已保存至 ${configPath()}，运行 \`yonder-headless start\` 启动常驻守护进程。`);
-		await reportHeadlessLogin(token, serverUrl);
 	} catch (error) {
 		for (const id of rollback.reverse())
 			await apiRequest(serverUrl, `/v1/connectors/${encodeURIComponent(id)}`, { method: "DELETE", token }).catch(() =>
