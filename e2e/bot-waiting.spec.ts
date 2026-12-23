@@ -155,9 +155,17 @@ test("a private recording reply stays scoped while switching between sessions wi
 		endedAt: null,
 	};
 	const session = { ...conversation, id: "recording-session", isPrimary: false };
-	const history: Message[] = [];
+	// This is an ordinary task, not a connector intake. Link it from the recording
+	// conversation without manufacturing a watch (which would create its own progress).
+	const history: Message[] = [
+		{
+			...message("task-09", ""),
+			conversationId: session.id,
+			taskSession: { id: running.id, title: running.title },
+		},
+	];
 	const api = await isolateChat(page);
-	await watchedSessions(page, running);
+	await watchedSessions(page);
 	for (const [item, chat] of [
 		[recording, session],
 		[running, { ...session, id: running.id }],
@@ -195,7 +203,8 @@ test("a private recording reply stays scoped while switching between sessions wi
 	await expect(waiting.locator("i")).toHaveCount(3);
 	await expect(header.locator("time")).toHaveCount(2);
 	await page.screenshot({ path: testInfo.outputPath("recording-waiting.png"), scale: "css" });
-	await page.getByRole("button", { name: new RegExp(running.title) }).click();
+	await page.getByRole("button", { name: `打开任务 · ${running.title}` }).click();
+	await page.getByRole("link", { name: "打开完整任务" }).click();
 	await expect(page).toHaveURL(/\/tasks\/running-item$/);
 	const active = page
 		.locator("[data-frame-header]")
@@ -208,9 +217,10 @@ test("a private recording reply stays scoped while switching between sessions wi
 	await expect(page.getByRole("main")).not.toContainText(input.body ?? "");
 	await page.goBack();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${recording.id}$`));
+	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
 	await expect(waiting).toBeVisible();
 	const finished = { ...reply.run, status: "completed" as const };
-	history[1] = { ...reply, run: finished };
+	history[history.indexOf(reply)] = { ...reply, run: finished };
 	api.updateRun(finished);
 	await expect(waiting).toHaveCount(0);
 	await expect(header.locator("time")).toHaveCount(2);
@@ -311,4 +321,160 @@ test("terminal, background and other chats do not get dots; an active run does n
 test.describe("paused group chats", () => {
 	test.skip("a group with a matching user-initiated Bot run stays unchanged (a91a09a5c)", async () => {});
 	test.skip("a group can keep sending while a reply to an @ mention can be stopped (a91a09a5c)", async () => {});
+});
+
+test.describe("phone activity", () => {
+	const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13"];
+	test.use({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor });
+	test("a running reply shows only its own live step in the original waiting bubble", async ({ page }, info) => {
+		const input = message("ask-11", question, true);
+		const reply = waitingReply(input, 12);
+		const api = await isolateChat(page, { items: [input, reply] });
+		await page.goto("/ai");
+		await expect.poll(api.connected).toBe(true);
+		const bubble = page.getByRole("log").locator(dotsSelector);
+		const status = bubble.getByRole("status");
+		await expect(status).toHaveText("正在输入");
+		api.updateRun({ ...reply.run, current: { label: "正在核对清单" } });
+		await expect(status).toHaveText("正在核对清单");
+		await expect(status).toBeInViewport();
+		await expect(bubble.locator("i")).toHaveCount(3);
+		const lines = () =>
+			status.evaluate((node) =>
+				Math.round(node.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(node).lineHeight)),
+			);
+		expect(await lines()).toBe(1);
+		await page.screenshot({ path: info.outputPath("live-step.png"), scale: "css" });
+		const long = "正在对照这周的日程逐项核对清单中的会议时间和地点，确认各项安排是否有冲突";
+		api.updateRun({ ...reply.run, current: { label: long } });
+		await expect(status).toHaveText(long);
+		expect(await lines()).toBeGreaterThan(1);
+		expect(
+			await bubble.evaluate(
+				(node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth,
+			),
+		).toBe(true);
+		await page.screenshot({ path: info.outputPath("long-step.png"), scale: "css" });
+		api.updateRun({ ...reply.run, current: null, activity: [{ label: "已查阅日历" }] });
+		await expect(status).toHaveText("已查阅日历");
+		await expect(bubble).toHaveCount(1);
+		api.updateRun({ ...reply.run, status: "completed" });
+		await expect(bubble).toHaveCount(0);
+	});
+});
+
+test("a watched import without messages shares one bubble with live replies and clears on the next settled poll", async ({
+	page,
+}) => {
+	const id = "import-session";
+	const first = message("ask-11", question, true);
+	const input = { ...first, conversationId: id };
+	const reply = waitingReply(input, 12);
+	const api = await isolateChat(page, { items: [] });
+	const item: ItemDetail = {
+		id,
+		source: "conversation",
+		conversationId: id,
+		title: "整理日程",
+		state: "running",
+		botMemberId: bot.id,
+		startedAt: input.createdAt,
+		endedAt: null,
+		result: null,
+		instruction: null,
+		failureReason: null,
+		steps: [],
+		cancellable: false,
+		pausable: false,
+	};
+	await watchedSessions(page, item);
+	await page.route(`**/v1/items/${id}`, (route) => route.fulfill({ json: item }));
+	await page.route(`**/v1/items/${id}/session`, (route) =>
+		route.fulfill({ json: { conversation: { ...conversation, id, isPrimary: false } } }),
+	);
+	await page.route(`**/v1/conversations/${id}/messages?**`, (route) =>
+		route.fulfill({ json: { items: [], hasMore: false, nextCursor: null } }),
+	);
+	await page.goto(`/tasks/${id}`);
+	await expect.poll(api.connected).toBe(true);
+	const waiting = page.locator(dotsSelector);
+	await expect(waiting.getByRole("status")).toHaveText("正在整理");
+	await expect(page.getByText("还没有消息")).toHaveCount(0);
+	item.activity = { currentLabel: "正在核对日程", currentTool: null, lastError: null, at: input.createdAt };
+	await expect(waiting.getByRole("status")).toHaveText("正在核对日程", { timeout: 6500 });
+	api.create(input);
+	api.create({ ...reply, run: { ...reply.run, current: { label: "正在阅读记忆" } } });
+	await expect(waiting.getByRole("status")).toHaveText("正在阅读记忆");
+	await expect(waiting).toHaveCount(1);
+	api.updateRun({ ...reply.run, status: "completed" });
+	await expect(waiting.getByRole("status")).toHaveText("正在核对日程");
+	item.state = "completed";
+	item.endedAt = new Date().toISOString();
+	await expect(waiting).toHaveCount(0, { timeout: 6500 });
+});
+
+test("a same-chat subtask outlives its parent, opens the right item and disappears on settlement", async ({
+	page,
+}, info) => {
+	const input = message("ask-11", question, true);
+	const reply = waitingReply(input, 12);
+	reply.run.activity = [{ label: "安排了事项" }];
+	const api = await isolateChat(page, { items: [input, reply] });
+	const task: ItemDetail = {
+		id: "child-1",
+		source: "subtask",
+		conversationId: conversation.id,
+		botMemberId: bot.id,
+		title: "完成率分析",
+		state: "running",
+		startedAt: input.createdAt,
+		endedAt: null,
+		steps: [],
+		result: null,
+		instruction: null,
+		pausable: false,
+		cancellable: false,
+		failureReason: null,
+	};
+	const unrelated = [
+		{ ...task, id: "elsewhere", conversationId: "other", title: "其他对话" },
+		{ ...task, id: "other-bot", botMemberId: "other", title: "其他助手" },
+		{ ...task, id: "old", archived: true, title: "已归档" },
+	];
+	let running = false;
+	await page.route(
+		(url) => url.pathname === "/v1/items" && url.searchParams.has("activeSubtasks"),
+		(route) => route.fulfill({ json: { items: running ? [...unrelated, task] : unrelated, nextCursor: null } }),
+	);
+	await page.route(`**/v1/items/${task.id}`, (r) => r.fulfill({ json: task }));
+	await page.route(`**/v1/items/${task.id}/session`, (r) =>
+		r.fulfill({ json: { conversation: { ...conversation, id: "child-session", isPrimary: false } } }),
+	);
+	await page.goto("/ai");
+	await expect.poll(api.connected).toBe(true);
+	const waiting = page.locator(dotsSelector);
+	await expect(waiting.getByRole("status")).toHaveText("安排了事项");
+	const child = {
+		id: task.id,
+		title: task.title,
+		conversationId: task.conversationId,
+		parentRunId: reply.run.id,
+		createdAt: task.startedAt,
+	};
+	running = true;
+	api.updateSubtask({ ...child, status: "background" });
+	await expect(waiting.getByRole("status")).toHaveText("正在处理：完成率分析");
+	api.updateRun({ ...reply.run, status: "completed" });
+	await expect(waiting).toHaveCount(1);
+	await expect(waiting).not.toHaveAttribute("aria-haspopup");
+	await page.screenshot({ path: info.outputPath("background.png"), scale: "css" });
+	await waiting.getByRole("button", { name: /完成率分析/ }).click();
+	await expect(page).toHaveURL("/tasks/child-1");
+	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL("/ai");
+	await expect(waiting.getByRole("status")).toHaveText("正在处理：完成率分析");
+	running = false;
+	api.updateSubtask({ ...child, status: "completed" });
+	await expect(waiting).toHaveCount(0);
 });

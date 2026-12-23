@@ -48,7 +48,6 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const primaryRecordingTarget = nav.primary
 		? eligibleMeetingTarget(nav.primary, (id) => id === nav.bot?.id)
 		: undefined;
-	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
 
 	const aiDockHere = nav.composerKind === "ai" && Boolean(nav.conversation) && !chat.localTask;
@@ -91,6 +90,8 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		session: { ...meeting, recordingBot },
 		showSource: (target) => openMeetingSource(foregroundConversationId, target.id, nav.primary?.id, nav.tabs.go),
 	});
+
+	useTrayRecordingActions(primaryRecordingTarget, { ...meeting, start: recordingSurface.start });
 
 	function showHistory(focus = false) {
 		if (!pageConversation) return;

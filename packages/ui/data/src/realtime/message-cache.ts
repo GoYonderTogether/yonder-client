@@ -324,7 +324,9 @@ export function updateRun(client: QueryClient, run: Run): void {
 								...message,
 								run: {
 									...run,
-									...(run.activity ? {} : message.run?.activity ? { activity: message.run.activity } : {}),
+									...(run.activity || message.run?.id !== run.id || !message.run.activity
+										? {}
+										: { activity: message.run.activity }),
 								},
 							}
 						: message,

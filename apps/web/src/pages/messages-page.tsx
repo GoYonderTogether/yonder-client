@@ -84,6 +84,7 @@ export function ConversationPage({
 		title: ReactNode;
 		action: ReactNode;
 		intro: ReactNode;
+		waiting?: { activity?: string | undefined } | undefined;
 	};
 }) {
 	const { t } = useTranslation();
@@ -103,9 +104,11 @@ export function ConversationPage({
 	// A Bot chat titled with its owner keeps a regular top bar; its intro block scrolls with the chat.
 	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.title);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
-	const { data: subtasks } = useActiveBotSubtasks(
+	const activeTasks = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
+	const subtasks =
+		activeTasks.isSuccess && !activeTasks.isPlaceholderData && !activeTasks.isPaused ? activeTasks.data : undefined;
 	const quota = useQuota();
 	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
 	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
@@ -200,7 +203,24 @@ export function ConversationPage({
 		isTwoPartyAgentChat(conversation, person.id) &&
 		(item || ownedAgent) &&
 		findPendingBotReply(items, agent.memberId, person.id);
-	const showReplyDots = Boolean(waitingReply);
+	const live = !disconnected && !conversation.closedReason && !messages.isError && !messages.isPlaceholderData;
+	const waitingTask = live && item?.conversation.id === conversationId ? item.waiting : undefined;
+	// The header lists the Bot's work across chats. A bubble belongs only to its
+	// originating owner conversation, even after the parent reply has finished.
+	const background =
+		live && !item && person && ownedAgent && !conversation.visit && isTwoPartyAgentChat(conversation, person.id)
+			? subtasks?.find(
+					(task) =>
+						task.source === "subtask" &&
+						task.botMemberId === ownedAgent.id &&
+						task.conversationId === conversationId &&
+						task.state === "running" &&
+						!task.endedAt &&
+						!task.archived &&
+						task.title.trim(),
+				)
+			: undefined;
+	const showReplyDots = Boolean(waitingReply || waitingTask || background);
 	const stopFor = (message: CachedMessage) => {
 		const run = message.run;
 		if (
@@ -366,7 +386,7 @@ export function ConversationPage({
 						{t("app.retry")}
 					</Button>
 				) : null}
-				{!item?.intro && !messages.isLoading && !messages.isError && items?.length === 0 ? (
+				{!item?.intro && !showReplyDots && !messages.isLoading && !messages.isError && items?.length === 0 ? (
 					<div className="flex flex-1 items-center justify-center">
 						<EmptyState
 							icon={item || agent ? null : <ConversationAvatar conversation={conversation} personId={person?.id} />}
@@ -374,7 +394,7 @@ export function ConversationPage({
 						/>
 					</div>
 				) : null}
-				{item?.intro || items?.length ? (
+				{item?.intro || items?.length || showReplyDots ? (
 					<div
 						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)] [&_[data-message-highlighted]]:outline [&_[data-message-highlighted]]:outline-offset-[var(--spacing-1)] [&_[data-message-highlighted]]:outline-[var(--color-accent)]`}
 						role="log"
@@ -471,7 +491,23 @@ export function ConversationPage({
 								}
 							/>
 						) : null}
-						{waitingReply ? <BotWaitingBubble onStop={agentHeader ? undefined : stopFor(waitingReply)} /> : null}
+						{showReplyDots ? (
+							<BotWaitingBubble
+								key={background?.id ?? (waitingReply ? waitingReply.run?.id : conversationId)}
+								run={
+									!background && live && waitingReply && waitingReply.run?.conversationId === conversationId
+										? waitingReply.run
+										: undefined
+								}
+								activity={
+									background
+										? t("chat.agentStatus.processing", { titles: background.title.trim() })
+										: waitingTask?.activity
+								}
+								onOpen={background && openItem ? () => openItem(background.id) : undefined}
+								onStop={!background && waitingReply && !agentHeader ? stopFor(waitingReply) : undefined}
+							/>
+						) : null}
 						<div ref={bottom} className="h-px shrink-0" />
 					</div>
 				) : null}

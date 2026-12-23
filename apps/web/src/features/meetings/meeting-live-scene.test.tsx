@@ -207,3 +207,75 @@ test("foreground signals coalesce without waiting for a stalled lookup on the ne
 	await act(async () => finish({ live: remote }));
 	expect(result.current).toBeNull();
 });
+
+test("network recovery finds a missed start even when the socket never closed", async () => {
+	api.currentLiveMeeting.mockResolvedValueOnce({ live: null }).mockResolvedValue({ live: remote });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	expect(result.current).toBeNull();
+	await act(async () => {
+		window.dispatchEvent(new Event("online"));
+	});
+	expect(result.current?.meetingId).toBe("remote");
+});
+
+test("a slow current request still completes when it outlasts the disconnected polling interval", async () => {
+	vi.useFakeTimers();
+	try {
+		realtime.status = "closed";
+		api.currentLiveMeeting.mockImplementation(
+			() => new Promise((resolve) => setTimeout(() => resolve({ live: remote }), 3000)),
+		);
+		const { result, unmount } = renderHook(() => useMeetingLiveScene("owner"));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3100);
+		});
+		expect(result.current?.meetingId).toBe("remote");
+		expect(api.currentLiveMeeting).toHaveBeenCalledTimes(1);
+		unmount();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("an explicit start check cannot be overwritten by an earlier empty response or a previous account", async () => {
+	let finish!: (value: { live: null }) => void;
+	const check = { current: null as (() => Promise<void>) | null };
+	api.currentLiveMeeting
+		.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		)
+		.mockResolvedValueOnce({ live: remote })
+		.mockRejectedValue(new Error("offline"));
+	const { result, rerender } = renderHook((account: string) => useMeetingLiveScene(account, check), {
+		initialProps: "owner",
+	});
+	await act(async () => {
+		await check.current?.();
+	});
+	await act(async () => finish({ live: null }));
+	expect(result.current?.meetingId).toBe("remote");
+	await act(async () => rerender("second"));
+	expect(result.current).toBeNull();
+});
+
+test("a pause arriving during an explicit lookup wins over a stale recording response", async () => {
+	let finish!: (value: { live: MeetingLiveCurrent }) => void;
+	const check = { current: null as (() => Promise<void>) | null };
+	api.currentLiveMeeting.mockResolvedValueOnce({ live: remote }).mockReturnValueOnce(
+		new Promise((resolve) => {
+			finish = resolve;
+		}),
+	);
+	const { result } = renderHook(() => useMeetingLiveScene("owner", check));
+	await act(async () => undefined);
+	const checking = check.current?.();
+	await act(async () => state("paused"));
+	await act(async () => {
+		finish({ live: remote });
+		await checking;
+	});
+	expect(result.current?.captureState).toBe("paused");
+});

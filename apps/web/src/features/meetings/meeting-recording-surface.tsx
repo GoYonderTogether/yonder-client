@@ -48,6 +48,7 @@ interface LiveMeetingView {
 	previewEnabled?: boolean | undefined;
 }
 const NO_PHOTOS: MeetingPhoto[] = [];
+const START_CHECK_MS = 2000;
 
 type Session = {
 	recordingBot?: RecordingBot | undefined;
@@ -163,7 +164,8 @@ export function useMeetingRecordingSurface(
 
 	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3). It
 	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).
-	const joinScene = useMeetingLiveScene(ownerId ?? undefined);
+	const beforeStart = useRef<(() => Promise<void>) | null>(null);
+	const joinScene = useMeetingLiveScene(ownerId ?? undefined, beforeStart);
 	const ownerScene = isLive && id && joinScene?.clientRecordingId === id ? joinScene : undefined;
 	// The scene and upload cursor refresh independently. Keep the draft that covers more speech.
 	const sceneSummary = ownerScene?.liveSummary;
@@ -212,11 +214,37 @@ export function useMeetingRecordingSurface(
 		return () => window.removeEventListener("yonder-open-recording", openRecording);
 	}, [openRecording]);
 
+	// A second device opens the account's recording as a viewer. Starting its
+	// microphone remains a separate action in the joined panel.
+	const [request, setRequest] = useState<{ ownerId: string; target: Conversation; checked: boolean }>();
+	const blocked = Boolean(interrupted || recorder.busy || recorder.state.activeId);
 	function startNew(target: Conversation | undefined) {
-		if (!ownerId || !target || recorder.state.activeId || interrupted || recorder.busy) return;
-		showSource(target);
-		start(target);
+		if (!ownerId || !target || request) return;
+		if (blocked) {
+			if (joinable) openRecording();
+			return;
+		}
+		setRequest({ ownerId, target, checked: !navigator.onLine });
 	}
+	useEffect(() => {
+		if (!request || request.checked || ownerId !== request.ownerId || blocked) return;
+		const finish = () => setRequest((current) => (current === request ? { ...request, checked: true } : current));
+		const timeout = window.setTimeout(finish, START_CHECK_MS);
+		void Promise.resolve(beforeStart.current?.()).then(finish);
+		return () => window.clearTimeout(timeout);
+	}, [request, ownerId, blocked]);
+	useEffect(() => {
+		if (!request) return;
+		if (ownerId !== request.ownerId || blocked) {
+			setRequest(undefined);
+			return;
+		}
+		if (!request.checked) return;
+		setRequest(undefined);
+		if (joinable) return openRecording();
+		showSource(request.target);
+		start(request.target);
+	}, [request, ownerId, blocked, joinable, openRecording, showSource, start]);
 	useEffect(() => {
 		if (!scope) seen.current = undefined;
 		if (scope && foreground && seen.current !== scope) {
@@ -379,7 +407,7 @@ export function useMeetingRecordingSurface(
 		const joinStatus =
 			joinable && !(joinForeground && expanded === joinScope) ? (
 				<MeetingJoinCapsule
-					backupRecording={backupRecording}
+					backupDurationMs={backupRecording ? backup?.active?.durationMs : undefined}
 					scene={joinable}
 					offline={networkOffline}
 					onOpen={openRecording}
@@ -391,7 +419,7 @@ export function useMeetingRecordingSurface(
 				<MeetingJoinPanel
 					key={joinable.meetingId}
 					scene={joinable}
-					offline={offline}
+					offline={networkOffline}
 					onEndRequest={() => {
 						setEndError(undefined);
 						setConfirmingJoinEnd(true);

@@ -204,9 +204,10 @@ export function DeviceSwitches({
 
 	async function run(id: string, targets: readonly MemberDefinition[], on: boolean, mayResume = true) {
 		if (snapshotUnavailable || busy) return;
+		const needsOsPrepare = on && Boolean(localFiles?.prepare) && targets.some((member) => requiresOsPrepare(member.id));
 		setBusy(id);
 		setError(null);
-		setOptimistic((prev) => ({ ...prev, [id]: on }));
+		if (!needsOsPrepare) setOptimistic((prev) => ({ ...prev, [id]: on }));
 		let permissionTarget: ConnectorId | undefined;
 		try {
 			if (!on) {
@@ -227,6 +228,7 @@ export function DeviceSwitches({
 				}
 				prepared.push(member);
 			}
+			if (needsOsPrepare) setOptimistic((prev) => ({ ...prev, [id]: true }));
 			for (const member of prepared) await enable(member);
 		} catch (failure) {
 			if (shouldSwallowCancel(permissionTarget, failure)) return;
@@ -320,6 +322,11 @@ export function DeviceSwitches({
 					: deviceLine;
 		const connectable = paired ? addable.length > 0 : canGrant(member);
 		const memberWaiting = direct && waiting && instance && !memberGrant(member, online);
+		const awaitingOsPrompt =
+			busy === id &&
+			Boolean(localFiles?.prepare) &&
+			(paired ? members : [member]).some((item) => requiresOsPrepare(item.id)) &&
+			!granted;
 		const onDevice =
 			!snapshotUnavailable && !direct && !granted && !connectable && device.status === "online"
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
@@ -343,9 +350,9 @@ export function DeviceSwitches({
 				subtitle={
 					<>
 						{hint ?? onDevice ?? (alone ? subtitle : t(`connectors.${key}.description`))}
-						{memberWaiting && (
+						{(memberWaiting || awaitingOsPrompt) && (
 							<span className="block text-[var(--color-text-secondary)]">
-								{t(slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
+								{t(memberWaiting && slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
 							</span>
 						)}
 					</>
@@ -475,6 +482,14 @@ export function DeviceSwitches({
 					{t(error.key)}
 				</li>
 			) : null}
+			{error?.id === "master" ? (
+				<li
+					role="alert"
+					className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+				>
+					{errorOf("master")}
+				</li>
+			) : null}
 			{!direct &&
 			!applePair &&
 			device.platform !== "android" &&
@@ -482,14 +497,19 @@ export function DeviceSwitches({
 			!granted.length &&
 			addable.length > 0 ? (
 				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
-					<Button
-						variant="primary"
-						loading={busy === "master"}
-						disabled={busy !== null}
-						onClick={() => void run("master", addable, true)}
-					>
-						{t("connectors.sheet.connectNow")}
-					</Button>
+					{(() => {
+						const connectTargetId = members.length === 1 && members[0] ? members[0].id : "master";
+						return (
+							<Button
+								variant="primary"
+								loading={busy === connectTargetId}
+								disabled={busy !== null}
+								onClick={() => void run(connectTargetId, addable, true)}
+							>
+								{t("connectors.sheet.connectNow")}
+							</Button>
+						);
+					})()}
 				</li>
 			) : null}
 		</>

@@ -189,3 +189,73 @@ test("opening a card from a device filter excludes the other device's grants and
 	expect(dialog.queryByText("Other Mac")).toBeNull();
 	expect(state.remove).not.toHaveBeenCalled();
 });
+
+test("single-member Connect button surfaces permission_denied errors instead of swallowing them", async () => {
+	state.devices = [{ ...firstDevice, platform: "macos", name: "Mac" }];
+	state.catalog = [
+		{
+			id: "apple-voice-memos",
+			name: "Apple Voice Memos",
+			description: "Voice Memos",
+			kind: "device",
+			platforms: ["macos"],
+		},
+	];
+	const native = {
+		...adapter(),
+		supports: () => true,
+		prepare: vi.fn().mockRejectedValueOnce(new Error("permission_denied")),
+		openPermissionSettings: vi.fn().mockResolvedValue(undefined),
+	};
+	show(native);
+	const dialog = openApple("Apple Voice Memos");
+	fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+	expect(await dialog.findByRole("alert")).toHaveTextContent(/Allow access for Yonder in System Settings/i);
+	expect(dialog.getByRole("switch")).not.toBeChecked();
+});
+
+test("switch stays unchecked and shows waiting text while OS authorization is pending", async () => {
+	const native = setupApple();
+	const resolvers: Array<(value: "granted") => void> = [];
+	native.prepare.mockImplementation(
+		() =>
+			new Promise<"granted">((resolve) => {
+				resolvers.push(resolve);
+			}),
+	);
+	show(native);
+	const dialog = openApple("Apple Reminders");
+	const sw = dialog.getByRole("switch", { name: /Mac/ });
+	fireEvent.click(sw);
+	expect(await dialog.findByText("Waiting for authorization…")).toBeVisible();
+	expect(sw).not.toBeChecked();
+	resolvers[0]?.("granted");
+	await waitFor(() => expect(native.prepare).toHaveBeenCalledTimes(2));
+	expect(sw).not.toBeChecked();
+	resolvers[1]?.("granted");
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+});
+
+test("cancelling Voice Memos folder selection is swallowed without showing an error alert", async () => {
+	state.devices = [{ ...firstDevice, platform: "macos", name: "Mac" }];
+	state.catalog = [
+		{
+			id: "apple-voice-memos",
+			name: "Apple Voice Memos",
+			description: "Voice Memos",
+			kind: "device",
+			platforms: ["macos"],
+		},
+	];
+	const native = {
+		...adapter(),
+		supports: () => true,
+		prepare: vi.fn().mockRejectedValueOnce(new Error("cancelled")),
+	};
+	show(native);
+	const dialog = openApple("Apple Voice Memos");
+	fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+	await waitFor(() => expect(native.prepare).toHaveBeenCalledWith("apple-voice-memos"));
+	expect(dialog.queryByRole("alert")).toBeNull();
+	expect(dialog.getByRole("switch")).not.toBeChecked();
+});

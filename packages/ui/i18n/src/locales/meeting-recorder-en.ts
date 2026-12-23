@@ -42,6 +42,8 @@ export const meetingRecorderEn = {
 		left: "Disconnected",
 	},
 	liveSummary: "Live notes",
+	observerOffline: "Offline here",
+	transcriptThrough: "Transcribed to {{time}}",
 	summaryThrough: "Updated through {{time}}",
 	draftParagraphUpdated: "Updated this round",
 	currentChapter: "Current chapter",

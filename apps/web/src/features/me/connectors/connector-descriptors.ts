@@ -25,7 +25,7 @@ export function needsSettingsWhenOffline(id: ConnectorId, status?: ConnectorPerm
 /** Whether a user-initiated picker cancellation should be swallowed silently. */
 export function shouldSwallowCancel(target: ConnectorId | undefined, failure: unknown): boolean {
 	return (
-		(target === "apple-files" || target === "android-files") &&
+		(target === "apple-files" || target === "android-files" || target === "apple-voice-memos") &&
 		failure instanceof Error &&
 		failure.message === "cancelled"
 	);

@@ -44,6 +44,8 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		left: "已断开",
 	},
 	liveSummary: "实时纪要",
+	observerOffline: "本机离线",
+	transcriptThrough: "转写至 {{time}}",
 	summaryThrough: "已整理至 {{time}}",
 	draftParagraphUpdated: "本次更新",
 	currentChapter: "当前章节",

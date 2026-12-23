@@ -7,7 +7,7 @@ import type {
 	Message,
 } from "@yonder/protocol";
 import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isForeground, subscribeForeground } from "../../lib/foreground.ts";
 import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
@@ -60,7 +60,10 @@ function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: Mee
  * for a new recording reads its full scene immediately. A 2 s poll covers socket outages, and an
  * occasional read expires abandoned scenes.
  */
-export function useMeetingLiveScene(accountId: string | undefined) {
+export function useMeetingLiveScene(
+	accountId: string | undefined,
+	beforeStart?: RefObject<(() => Promise<void>) | null>,
+) {
 	const api = useApi();
 	const queryClient = useDataQueryClient();
 	const { realtime } = useData();
@@ -70,7 +73,8 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		() => "idle",
 	);
 	const [scene, setScene] = useState<MeetingLiveCurrent | null>(null);
-	const active = useRef(true);
+	const owner = useRef(accountId);
+	const pending = useRef<Promise<void> | null>(null);
 	// An end is final for this recording, including across socket reconnects.
 	const ended = useRef(new Set<string>());
 	// One stable key for the account, which the realtime writers patch; memoized so the effects below
@@ -78,11 +82,11 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 	const cacheKey = useMemo(() => keys.meetings.liveScene(), []);
 
 	useEffect(() => {
-		active.current = true;
-		if (!accountId) {
+		if (!accountId || owner.current !== accountId) {
+			owner.current = accountId;
 			ended.current.clear();
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, null);
-			return;
+			if (!accountId) return;
 		}
 		if (socketStatus !== "open") {
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) =>
@@ -91,29 +95,55 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		}
 		const controller = new AbortController();
 		let revision = 0;
-		async function refresh() {
-			const request = ++revision;
+		let stateChangedDuring = 0;
+		async function readCurrent(request: number) {
 			try {
-				const body = await api.currentLiveMeeting(controller.signal);
-				if (controller.signal.aborted || request !== revision) return;
+				const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+				const body = await api.currentLiveMeeting(signal);
+				if (signal.aborted || request !== revision) return;
 				const next = body?.live ?? null;
 				if (next && ended.current.has(next.meetingId)) return;
-				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
+				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => {
+					// Do not undo a pause/resume delivered while the snapshot was in flight.
+					if (request === stateChangedDuring && previous) {
+						if (!next) return previous;
+						if (next.meetingId === previous.meetingId) {
+							return refreshScene(previous, {
+								...next,
+								captureState: previous.captureState,
+								pausedBy: previous.pausedBy,
+							});
+						}
+					}
+					return refreshScene(previous, next);
+				});
 			} catch {
 				// Keep the last scene; the next refresh tries again.
 			}
 		}
+		function refresh() {
+			const request = ++revision;
+			pending.current = readCurrent(request).finally(() => {
+				if (!controller.signal.aborted && request === revision) pending.current = null;
+			});
+		}
+		// A tap can race a missed start, a socket reconnect or a foreground refresh.
+		// Check the cache after the newest lookup, with a short limit for offline capture.
+		if (beforeStart)
+			beforeStart.current = async () => {
+				refresh();
+				while (pending.current) await pending.current;
+			};
 		const unsubscribe = realtime.subscribeEvents((event) => {
 			if (event.type !== "meeting.live.state") return;
 			if (event.captureState === "ended") {
 				ended.current.add(event.meetingId);
 				return;
 			}
-			if (
-				!ended.current.has(event.meetingId) &&
-				queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey)?.meetingId !== event.meetingId
-			)
-				void refresh();
+			if (ended.current.has(event.meetingId)) return;
+			if (queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey)?.meetingId === event.meetingId)
+				stateChangedDuring = revision;
+			else refresh();
 		});
 		// Visibility, focus and the native resume signal can arrive together. Only
 		// coalesce that burst: a stalled response must not block a later return.
@@ -124,23 +154,32 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 			queueMicrotask(() => {
 				foregroundQueued = false;
 			});
-			void refresh();
+			refresh();
 		});
-		void refresh();
-		const timer = setInterval(() => void refresh(), socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS);
+		refresh();
+		window.addEventListener("online", refresh);
+		const timer = setInterval(
+			() => {
+				// Slow networks may take longer than the poll period. A poll must not
+				// supersede a response that has not arrived yet.
+				if (!pending.current) refresh();
+			},
+			socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS,
+		);
 		return () => {
-			active.current = false;
+			if (beforeStart) beforeStart.current = null;
+			pending.current = null;
+			window.removeEventListener("online", refresh);
 			unsubscribe();
 			unsubscribeForeground();
 			controller.abort();
 			clearInterval(timer);
 		};
-	}, [accountId, socketStatus, api, queryClient, cacheKey, realtime]);
+	}, [accountId, socketStatus, api, queryClient, cacheKey, realtime, beforeStart]);
 
 	// Mirror the cache into render state; the realtime writers update this key directly.
 	useEffect(() => {
 		const read = () => {
-			if (!active.current) return;
 			const current = queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey) ?? null;
 			setScene((previous) => (previous === current ? previous : current));
 		};
@@ -152,7 +191,7 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		});
 	}, [queryClient, cacheKey]);
 
-	return scene;
+	return owner.current === accountId ? scene : null;
 }
 
 /**

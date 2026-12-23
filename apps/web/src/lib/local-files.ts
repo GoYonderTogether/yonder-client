@@ -149,14 +149,21 @@ export function createLocalFilesAdapter(
 			const status = await requestAppleResourcePermission(connectorId);
 			notifyLocalFilesChanged();
 			if (status === "granted" || status === "limited") return status;
-			if (connectorId === "apple-files" && status === "undetermined") throw new Error("cancelled");
+			if ((connectorId === "apple-files" || connectorId === "apple-voice-memos") && status === "undetermined")
+				throw new Error("cancelled");
 			if (connectorId === "apple-voice-memos" && (status === "unavailable" || status === "unsupported"))
 				throw new Error(`voice_memos_${status}`);
-			throw new Error(
-				status === "unavailable" && (connectorId === "apple-notes" || connectorId === "apple-notes-write")
-					? "notes_unavailable"
-					: "permission_denied",
-			);
+			if (status === "unavailable" && (connectorId === "apple-notes" || connectorId === "apple-notes-write"))
+				throw new Error("notes_unavailable");
+			if (
+				status === "unavailable" &&
+				(connectorId === "apple-mail" ||
+					connectorId === "apple-mail-write" ||
+					connectorId === "apple-music" ||
+					connectorId === "apple-music-write")
+			)
+				throw new Error("connect_failed");
+			throw new Error("permission_denied");
 		},
 		async openPermissionSettings(connectorId) {
 			if (isAndroidConnector(connectorId)) await openAndroidResourceSettings(connectorId);

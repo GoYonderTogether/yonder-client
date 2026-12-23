@@ -67,14 +67,13 @@ export function MeetingRecordingPanel({
 	onClip,
 	onRecordHere,
 	onStopRecordHere,
-	observerLabel,
+	observer,
 	backupRecording,
 	backupPending = false,
 	onCamera,
 	onSendToBot,
 	onMessageOpen,
 	cameraAvailable = true,
-	ticking = false,
 	micPicker,
 }: {
 	bot?: RecordingBot | undefined;
@@ -107,7 +106,7 @@ export function MeetingRecordingPanel({
 		| undefined;
 	onRecordHere?: (() => Promise<void>) | undefined;
 	onStopRecordHere?: (() => Promise<void> | void) | undefined;
-	observerLabel?: string | undefined;
+	observer?: ReactNode;
 	backupRecording?: boolean | undefined;
 	backupPending?: boolean | undefined;
 	/** Prepares the camera source on the device's explicit camera action. */
@@ -115,8 +114,6 @@ export function MeetingRecordingPanel({
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	cameraAvailable?: boolean;
-	/** A joined device is not the recorder, so its clock comes from the server start, not the local one. */
-	ticking?: boolean;
 	/** The recording device's input picker (main's microphone switcher); absent on a joined device. */
 	micPicker?: ReactNode;
 }) {
@@ -127,12 +124,6 @@ export function MeetingRecordingPanel({
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
 	const [view, setView] = useState<"speech" | "summary">("speech");
-	const [, tick] = useState(0);
-	useEffect(() => {
-		if (!ticking) return;
-		const timer = setInterval(() => tick((value) => value + 1), 1000);
-		return () => clearInterval(timer);
-	}, [ticking]);
 	const current = sources.find((source) => source.id === currentSourceId && source.leftAt == null);
 	const localAudioRole =
 		backupRecording || (backupRecording === undefined && current?.role === "backup_audio")
@@ -193,15 +184,7 @@ export function MeetingRecordingPanel({
 					value={view}
 					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
 				/>
-				{observerLabel ? (
-					<span
-						className="meeting-capsule-caption"
-						style={{ maxWidth: "min(38vw, 14rem)", fontSize: "var(--text-caption)" }}
-						title={observerLabel}
-					>
-						{observerLabel}
-					</span>
-				) : (
+				{observer ?? (
 					<div className="meeting-recording-status" data-paused={paused || undefined}>
 						<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
 						{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}

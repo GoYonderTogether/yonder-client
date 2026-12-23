@@ -119,6 +119,8 @@ extern "C" {
     fn yonder_apple_open_resource_settings(resource: i32) -> bool;
     #[cfg(target_os = "macos")]
     fn yonder_voice_memos_status(probe: bool) -> i32;
+    #[cfg(target_os = "macos")]
+    fn yonder_voice_memos_request() -> i32;
 }
 
 fn permission_name(status: i32) -> &'static str {
@@ -199,7 +201,7 @@ pub(super) async fn request_permission(connector_id: Source) -> Result<&'static 
             return blocking(|| Ok(crate::selected_note::status(true))).await;
         }
         if connector_id == Source::AppleVoiceMemos {
-            return blocking(|| Ok(permission_name(unsafe { yonder_voice_memos_status(true) })))
+            return blocking(|| Ok(permission_name(unsafe { yonder_voice_memos_request() })))
                 .await;
         }
     }

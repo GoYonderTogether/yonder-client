@@ -15,6 +15,7 @@ import { MessageContent } from "./message-content.tsx";
 import { ConversationPage } from "./messages-page.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
+import { taskStatement } from "./task-brief.ts";
 import { TaskOutputFiles } from "./task-detail.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
 import { useIntakeWatch } from "./watch-subtitle.ts";
@@ -134,6 +135,31 @@ export function ItemDetailPage({
 		(item.source !== "conversation" &&
 			(item.source === "meeting" || item.instruction || item.outwardRequest || item.failureReason || item.result));
 	const conversationFailure = item.source === "conversation" && item.state === "failed" && item.failureReason;
+	const activity = taskStatement(item.activity?.currentLabel, item.title);
+	const isolatedSession = Boolean(conversation?.id && conversation.id !== item.conversationId);
+	const background =
+		item.source === "conversation"
+			? sameSession && Boolean(intake || activity)
+			: (item.source === "subtask" || item.source === "schedule_run") && isolatedSession;
+	const working =
+		item.id === itemId &&
+		item.state === "running" &&
+		!item.endedAt &&
+		!disconnected &&
+		!query.isError &&
+		!query.isPaused &&
+		!query.isPlaceholderData &&
+		!session.isError &&
+		!session.isPaused &&
+		!session.isPlaceholderData &&
+		background;
+	const work = working
+		? item.source === "conversation"
+			? { activity: activity ?? t("tasks.intakeState.running") }
+			: activity
+				? { activity }
+				: {}
+		: undefined;
 	const intro =
 		intake || hasSeed || handIn || decision || actionError || conversationFailure ? (
 			<>
@@ -143,16 +169,20 @@ export function ItemDetailPage({
 						{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
 					</p>
 				) : null}
-				{handIn || decision ? (
-					<section className="flex min-w-0 flex-col gap-[var(--spacing-3)] pt-[var(--spacing-3)] [overflow-wrap:anywhere]">
-						<h2 className="text-[length:var(--text-h2)] font-semibold">
-							{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}
-						</h2>
-						{decision ? <MessageContent body={decision} /> : null}
-						{handIn && handIn !== decision ? <MessageContent body={handIn} /> : null}
-					</section>
+				{intake ? (
+					<ItemIntake item={item} watch={watch} waiting={working} hasResult={Boolean(handIn || decision)} />
 				) : null}
-				{intake ? <ItemIntake item={item} watch={watch} /> : null}
+				{handIn || decision ? (
+					<MessageRun as="div" self={false}>
+						<StaticMessageBubble self={false} scope={conversation?.id} id={`${item.id}-hand-in`}>
+							<section className="flex min-w-0 flex-col gap-[var(--spacing-2)] [overflow-wrap:anywhere]">
+								<h2 className="font-medium">{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}</h2>
+								{decision ? <MessageContent body={decision} /> : null}
+								{handIn && handIn !== decision ? <MessageContent body={handIn} /> : null}
+							</section>
+						</StaticMessageBubble>
+					</MessageRun>
+				) : null}
 				{hasSeed && !(item.source === "meeting" && itemUnavailable(session.error)) ? (
 					<ItemIntroduction scope={conversation?.id} item={item} onOpenConversation={onOpenConversation} />
 				) : null}
@@ -166,7 +196,7 @@ export function ItemDetailPage({
 			conversationId={conversation.id}
 			disconnected={disconnected}
 			readActive={readActive}
-			item={{ conversation, title, action, intro }}
+			item={{ conversation, title, action, intro, waiting: work }}
 		/>
 	) : (
 		<PageFrame title={title} titleAlign="start" action={action}>

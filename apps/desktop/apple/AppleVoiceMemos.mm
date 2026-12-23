@@ -1,6 +1,7 @@
 #import "AppleResourceAttachment.h"
 #import "VoiceMemosAccess.h"
 #import <AVFoundation/AVFoundation.h>
+#import <AppKit/AppKit.h>
 #include <atomic>
 #include <cmath>
 #include <mutex>
@@ -70,6 +71,92 @@ extern "C" int32_t yonder_voice_memos_status(bool probe) {
         permission.store(current);
         return current;
     }
+}
+
+extern "C" int32_t yonder_voice_memos_request(void) {
+    int32_t current = AppleUndetermined;
+    @autoreleasepool {
+        VoiceMemosAccess access;
+        current = checkDatabase(access.url);
+    }
+    if (current == AppleGranted) {
+        permission.store(current);
+        return current;
+    }
+
+    static std::mutex requestMutex;
+    static bool requestInFlight = false;
+    {
+        std::lock_guard<std::mutex> lock(requestMutex);
+        if (requestInFlight) return AppleUndetermined;
+        requestInFlight = true;
+    }
+    struct RequestInFlightReset {
+        bool *flag;
+        std::mutex *mutex;
+        ~RequestInFlightReset() {
+            std::lock_guard<std::mutex> lock(*mutex);
+            *flag = false;
+        }
+    } reset{&requestInFlight, &requestMutex};
+
+    __block NSURL *selectedURL = nil;
+    __block int32_t panelResult = AppleUndetermined;
+
+    void (^runPanel)(void) = ^{
+        @autoreleasepool {
+            NSOpenPanel *panel = [NSOpenPanel openPanel];
+            panel.canChooseDirectories = YES;
+            panel.canChooseFiles = NO;
+            panel.allowsMultipleSelection = NO;
+
+            NSURL *folder = YonderVoiceMemosFolder();
+            if (folder) {
+                BOOL isDirectory = NO;
+                if ([[NSFileManager defaultManager] fileExistsAtPath:folder.path isDirectory:&isDirectory] && isDirectory) {
+                    panel.directoryURL = folder;
+                } else {
+                    panel.directoryURL = folder.URLByDeletingLastPathComponent;
+                }
+            }
+
+            BOOL chinese = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
+            panel.prompt = chinese ? @"允许访问" : @"Allow Access";
+            panel.message = chinese
+                ? @"请选择“语音备忘录”的 Recordings 文件夹，以便 Yonder 读取录音，无需前往系统设置。"
+                : @"Select the Voice Memos Recordings folder so Yonder can read recordings without going to System Settings.";
+
+            if (NSApp) [NSApp activateIgnoringOtherApps:YES];
+
+            NSModalResponse response = [panel runModal];
+            if (response == NSModalResponseOK && panel.URL) {
+                selectedURL = panel.URL;
+                panelResult = AppleGranted;
+            }
+        }
+    };
+
+    if ([NSThread isMainThread]) runPanel();
+    else dispatch_sync(dispatch_get_main_queue(), runPanel);
+
+    if (panelResult != AppleGranted || !selectedURL) return AppleUndetermined;
+    if (!IsVoiceMemosFolder(selectedURL)) return AppleDenied;
+
+    NSError *bookmarkError = nil;
+    NSData *bookmark = [selectedURL bookmarkDataWithOptions:(NSURLBookmarkCreationWithSecurityScope | NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess)
+                                  includingResourceValuesForKeys:nil
+                                                   relativeToURL:nil
+                                                           error:&bookmarkError];
+    if (!bookmark || bookmarkError) return AppleDenied;
+    [NSUserDefaults.standardUserDefaults setObject:bookmark forKey:VoiceMemosBookmarkKey];
+
+    int32_t status = AppleUndetermined;
+    @autoreleasepool {
+        VoiceMemosAccess updated;
+        status = checkDatabase(updated.url);
+    }
+    permission.store(status);
+    return status;
 }
 
 static NSString *columnText(sqlite3_stmt *row, int column) {

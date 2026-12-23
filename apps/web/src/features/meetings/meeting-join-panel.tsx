@@ -1,6 +1,6 @@
-import type { MeetingLiveCurrent } from "@yonder/protocol";
+import { formatMeetingTime, type MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
-import { type Ref, useEffect, useMemo, useState } from "react";
+import { type Ref, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
 import { mergeMeetingPreview } from "../../lib/meeting-preview.ts";
@@ -16,6 +16,13 @@ import {
 } from "./meeting-live-scene.ts";
 import { RecordingIndicator, recordingDuration } from "./meeting-recorder-capsule.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
+
+function observerStatus(scene: MeetingLiveCurrent, offline: boolean, disconnected: boolean) {
+	if (offline) return "meetingRecorder.observerOffline";
+	if (disconnected) return "meetingRecorder.deviceRole.left";
+	if (scene.captureState === "paused") return "meetingRecorder.timerPaused";
+	return undefined;
+}
 
 /**
  * The panel a joined device sees: the same body, with the recording's transcript, the photos and
@@ -63,14 +70,16 @@ export function MeetingJoinPanel({
 	}
 	// A photo taken on a joined device goes to the recording with this source and its server time, so
 	// the next scene read places it on the shared axis.
-	async function uploadPhoto(image: Promise<Blob>, elapsedMs: number) {
+	async function uploadPhoto(image: Promise<Blob>) {
+		// The backup can start much later than the meeting. Date the photo at the shutter, before upload.
+		const capturedAt = Date.now();
 		const blob = await image;
 		const local = await visualSource();
 		const photoId = crypto.randomUUID();
 		await api.uploadMeetingLivePhoto(
 			scene.meetingId,
 			photoId,
-			elapsedMs,
+			Math.max(0, capturedAt - local.clockOffsetMs - scene.startedAtMs),
 			blob,
 			AbortSignal.timeout(30_000),
 			local.sourceId,
@@ -124,21 +133,32 @@ export function MeetingJoinPanel({
 	);
 	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
 	const primary = scene.sources.find((source) => source.role === "primary_audio");
-	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
-	const observing =
-		activeBackup?.state !== "recording" &&
-		scene.captureState === "recording" &&
-		!offline &&
-		!source.error &&
-		!primary?.leftAt;
-	const observerLabel = primary?.deviceName
-		? t("meetingRecorder.observer", { device: primary.deviceName })
-		: t("meetingRecorder.name");
+	const deviceLeftName = primary?.leftAt != null ? primary.deviceName : undefined;
+	const status = observerStatus(scene, offline, primary?.leftAt != null);
+	const through = transcript.findLast((entry) => entry.timing)?.timing?.endMs;
+	const detail = status
+		? t(status)
+		: through !== undefined
+			? t("meetingRecorder.transcriptThrough", { time: formatMeetingTime(through) })
+			: undefined;
+	const device = primary?.deviceName;
+	const observerLabel =
+		device && !detail ? t("meetingRecorder.observer", { device }) : device || t("meetingRecorder.name");
+	const recording = activeBackup?.state === "recording";
 	return (
 		<MeetingRecordingPanel
-			observerLabel={observing ? observerLabel : undefined}
+			observer={
+				recording ? undefined : (
+					<span className="meeting-observer">
+						<span className="meeting-capsule-caption" title={observerLabel}>
+							{observerLabel}
+						</span>
+						{detail ? <span> · {detail}</span> : null}
+					</span>
+				)
+			}
 			title={scene.title?.trim() || t("meetingRecorder.panelTitle")}
-			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
+			durationMs={recording ? activeBackup.durationMs : (through ?? 0)}
 			paused={scene.captureState === "paused"}
 			sources={
 				currentSourceId && !scene.sources.some((entry) => entry.id === currentSourceId)
@@ -160,7 +180,7 @@ export function MeetingJoinPanel({
 			transcript={transcript}
 			photos={items.flatMap((item) => (item.kind === "photo" && item.photo ? [item.photo] : []))}
 			items={items.map((item) => (item.kind === "photo" ? { ...item, sentToBot: sent.has(item.id) } : item))}
-			offline={offline || Boolean(source.error)}
+			offline={offline}
 			liveSummary={scene.liveSummary}
 			liveSummaryState={scene.liveSummaryState}
 			onRemoveMedia={(kind, id) => removeRecordingMedia(api, queryClient, scene.meetingId, kind, id)}
@@ -176,7 +196,6 @@ export function MeetingJoinPanel({
 			cameraAvailable
 			onCamera={takePhotos}
 			onSendToBot={sendPhotoToBot}
-			ticking={!observing}
 		/>
 	);
 }
@@ -187,26 +206,25 @@ export function MeetingJoinCapsule({
 	offline,
 	onOpen,
 	capsuleRef,
-	backupRecording = false,
+	backupDurationMs,
 }: {
 	scene: MeetingLiveCurrent;
 	offline?: boolean;
 	onOpen: () => void;
 	capsuleRef: Ref<HTMLElement>;
-	backupRecording?: boolean;
+	backupDurationMs?: number | undefined;
 }) {
 	const { t } = useTranslation();
 	const audio = scene.sources.find((source) => source.role === "primary_audio");
 	const device = audio?.deviceName || t("meetingRecorder.name");
 	const paused = scene.captureState === "paused";
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		if (!backupRecording || paused || offline || audio?.leftAt) return;
-		const timer = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(timer);
-	}, [backupRecording, paused, offline, audio?.leftAt]);
-	if (!backupRecording && !paused && !offline && !audio?.leftAt) {
-		const label = audio?.deviceName ? t("meetingRecorder.observer", { device }) : t("meetingRecorder.name");
+	if (backupDurationMs === undefined) {
+		const status = observerStatus(scene, Boolean(offline), audio?.leftAt != null);
+		const label = status
+			? `${t(status)} · ${device}`
+			: audio?.deviceName
+				? t("meetingRecorder.observer", { device })
+				: t("meetingRecorder.name");
 		return (
 			<section
 				ref={capsuleRef}
@@ -228,10 +246,9 @@ export function MeetingJoinCapsule({
 			</section>
 		);
 	}
-	const durationMs = Math.max(0, (audio?.leftAt ?? now) - scene.startedAtMs);
 	return (
 		<RecordingIndicator
-			durationMs={durationMs}
+			durationMs={backupDurationMs}
 			paused={paused}
 			offline={Boolean(offline || audio?.leftAt)}
 			label={
@@ -241,7 +258,7 @@ export function MeetingJoinCapsule({
 						? t("meetingRecorder.otherDeviceLeft", { device })
 						: offline
 							? t("meetingRecorder.offlineLive")
-							: t("meetingRecorder.localBackup", { duration: recordingDuration(durationMs) })
+							: t("meetingRecorder.localBackup", { duration: recordingDuration(backupDurationMs) })
 			}
 			onOpen={onOpen}
 			capsuleRef={capsuleRef}

@@ -57,12 +57,13 @@ vi.mock("./messages-page.tsx", () => ({
 	ConversationPage: ({
 		item,
 	}: {
-		item: { title: React.ReactNode; intro: React.ReactNode; action: React.ReactNode };
+		item: { title: React.ReactNode; intro: React.ReactNode; action: React.ReactNode; waiting?: { activity?: string } };
 	}) => (
 		<div data-testid="conversation">
 			{item.title}
 			{item.action}
 			{item.intro}
+			{item.waiting ? <div data-testid="task-waiting">{item.waiting.activity}</div> : null}
 		</div>
 	),
 }));
@@ -98,6 +99,69 @@ const page = (currentSession = session) => (
 	</I18nextProvider>
 );
 
+const liveSource = {
+	conversation: true,
+	subtask: true,
+	schedule_run: true,
+	meeting: false,
+	visit: false,
+} satisfies Record<ItemDetail["source"], boolean>;
+const liveState = {
+	running: true,
+	waiting_user: false,
+	paused: false,
+	completed: false,
+	failed: false,
+	cancelled: false,
+} satisfies Record<ItemDetail["state"], boolean>;
+const liveCases = (Object.entries(liveSource) as [ItemDetail["source"], boolean][]).flatMap(([source, sourceLive]) =>
+	(Object.entries(liveState) as [ItemDetail["state"], boolean][]).map(
+		([itemState, stateLive]) => [source, itemState, sourceLive && stateLive] as const,
+	),
+);
+test.each(liveCases)("live task bubble for %s in %s is %s", (source, itemState, expected) => {
+	if (source === "meeting")
+		state.meeting.mockReturnValue({ isPending: true, fetchStatus: "fetching", isFetching: true });
+	state.item = {
+		...initial,
+		source,
+		state: itemState,
+		endedAt: null,
+		failureReason: null,
+		...(source === "conversation"
+			? { activity: { currentLabel: "Reviewing", currentTool: null, lastError: null, at: initial.startedAt } }
+			: {}),
+	};
+	const currentSession =
+		source === "conversation"
+			? session
+			: ({ data: { conversation: { id: "cnv_run" } as Conversation } } as ReturnType<typeof useItemSession>);
+	render(<MemoryRouter>{page(currentSession)}</MemoryRouter>);
+	if (expected) {
+		expect(screen.getByTestId("task-waiting")).toBeVisible();
+	} else {
+		expect(screen.queryByTestId("task-waiting")).toBeNull();
+	}
+});
+
+test.each([
+	["original session", session],
+	[
+		"paused run session",
+		{ data: { conversation: { id: "cnv_run" } as Conversation }, isPaused: true } as ReturnType<typeof useItemSession>,
+	],
+])("running subtask with %s does not show task-waiting", (_label, currentSession) => {
+	state.item = {
+		...initial,
+		source: "subtask",
+		state: "running",
+		endedAt: null,
+		failureReason: null,
+	};
+	render(<MemoryRouter>{page(currentSession)}</MemoryRouter>);
+	expect(screen.queryByTestId("task-waiting")).toBeNull();
+});
+
 test("an empty failed conversation task shows only a sanitized reason, not the internal task seed", () => {
 	state.item = initial;
 	const view = render(page());
@@ -119,6 +183,7 @@ test("a task hand-in appears independently of chat and updates when the task fin
 	view.rerender(page());
 	expect(screen.getByRole("heading", { name: "Task result" })).toBeVisible();
 	expect(screen.getByText("128 orders").tagName).toBe("STRONG");
+	expect(screen.getByText("128 orders").closest("[data-run-sender]")).toHaveAttribute("data-run-sender", "other");
 	expect(screen.queryByText("internal seed")).toBeNull();
 
 	// A regular chat or a legacy hand-in already has its own messages.
@@ -288,9 +353,17 @@ test("a paused import reports rows read, never a guessed total, hidden instructi
 	expect(intake).toHaveTextContent("Could not connect to Intake phone");
 	expect(intake).toHaveTextContent("Device offline");
 	expect(screen.getByRole("heading", { name: "Import paused" })).toBeVisible();
+	expect(screen.queryByTestId("task-waiting")).toBeNull();
+	expect(screen.getByText("Photo records read: 60").closest("[data-run-sender]")).toHaveAttribute(
+		"data-run-sender",
+		"self",
+	);
+	expect(screen.getByText("Import paused").closest("[data-run-sender]")).toHaveAttribute("data-run-sender", "other");
 	fireEvent.click(screen.getByText("Import history"));
 	expect(intake).not.toHaveTextContent("Selected photos only");
 	expect(intake).toHaveTextContent("Photo records read: 60");
+	expect(intake.querySelector(".interaction-card-title")).toHaveTextContent(/Apple Photos/i);
+	expect(intake.querySelector(".interaction-card-detail")).toHaveTextContent("Photo records read: 60");
 	expect(intake).toHaveTextContent("No changes");
 	expect(intake).toHaveTextContent("Scheduled retry");
 	expect(intake).not.toHaveTextContent(/Total|%|saved|internal seed|device_unavailable|Full access/);
@@ -322,6 +395,7 @@ test("an import can show a public current label without exposing the raw tool or
 	state.item = {
 		...initial,
 		state: "running",
+		endedAt: null,
 		failureReason: null,
 		activity: {
 			currentLabel: "Reading the last page",
@@ -332,6 +406,8 @@ test("an import can show a public current label without exposing the raw tool or
 	};
 	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
 	expect(screen.getByText("Reading the last page")).toBeVisible();
+	expect(screen.getByTestId("task-waiting")).toHaveTextContent("Reading the last page");
+	expect(screen.queryByText("Import in progress")).toBeNull();
 	expect(screen.queryByText(/internal_tool|internal_trace|internal seed/)).toBeNull();
 });
 
@@ -556,3 +632,50 @@ test.each(["paused", "idle"])(
 		expect(screen.getByText(record.brief)).toBeVisible();
 	},
 );
+
+test("an import hands off one live activity, then replaces it with a pause or an independent result", () => {
+	const view = showImport();
+	const running: ItemDetail = {
+		...initial,
+		state: "running",
+		endedAt: null,
+		failureReason: null,
+		progress: { unit: "rows", done: 60, total: null, percent: null },
+	};
+	const update = (item: ItemDetail) => {
+		state.item = item;
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	};
+	update(running);
+	expect(screen.getByTestId("task-waiting")).toHaveTextContent("Import in progress");
+	expect(screen.getAllByText("Photo records read: 60")).toHaveLength(1);
+	expect(screen.queryByRole("heading", { name: "Import in progress" })).toBeNull();
+	update({ ...running, state: "paused", pause: { reason: "device_unavailable", retryAt: null } });
+	expect(screen.queryByTestId("task-waiting")).toBeNull();
+	expect(screen.getByRole("heading", { name: "Import paused" })).toBeVisible();
+	update({ ...running, state: "completed", resultDisplay: "standalone", result: "The selected batch is complete." });
+	expect(screen.queryByTestId("task-waiting")).toBeNull();
+	expect(screen.queryByText("Import complete")).toBeNull();
+	expect(screen.getByText("The selected batch is complete.").closest("[data-run-sender]")).toHaveAttribute(
+		"data-run-sender",
+		"other",
+	);
+});
+
+test("a running conversation without public activity does not invent a pending reply", () => {
+	state.item = {
+		...initial,
+		state: "running",
+		endedAt: null,
+		failureReason: null,
+		activity: {
+			currentTool: "internal_tool",
+			currentLabel: "raw_tool()",
+			lastError: "internal_error",
+			at: initial.startedAt,
+		},
+	};
+	render(page());
+	expect(screen.queryByTestId("task-waiting")).toBeNull();
+	expect(screen.queryByText(/internal_tool|raw_tool|internal_error/)).toBeNull();
+});

@@ -41,6 +41,23 @@
 	border-bottom: 1px solid var(--color-border-subtle);
 	background: var(--color-bg-base);
 }
+/* Keep the tabs and the last received timestamp legible, even with a long device name. */
+.meeting-recording-header:has(.meeting-observer) {
+	grid-template-columns: max-content minmax(0, 1fr);
+}
+.meeting-observer {
+	display: flex;
+	justify-content: flex-end;
+	align-items: baseline;
+	gap: var(--spacing-1);
+	white-space: nowrap;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.meeting-observer > :last-child:not(:only-child) {
+	flex-shrink: 0;
+}
 .meeting-recording-status {
 	display: flex;
 	align-items: center;
@@ -433,6 +450,12 @@
 }
 
 @media (max-width: 40rem) {
+	[data-recording-panel] .meeting-transcript-inner {
+		padding: var(--spacing-3) var(--spacing-4);
+	}
+	[data-recording-panel] .meeting-transcript-log {
+		gap: var(--spacing-3);
+	}
 	[data-recording-panel] .meeting-recording-header {
 		padding-block: var(--spacing-2);
 	}
@@ -499,7 +522,23 @@
 	margin-bottom: var(--spacing-4);
 }
 
+/* This page has its own toolbar. The shell already reserves the top bar. */
+html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]) {
+	padding-bottom: 0;
+}
+[data-frame-scroll] > [data-recording-panel] .meeting-recording-header {
+	padding-top: var(--spacing-2);
+}
+[data-recording-panel] .meeting-recording-footer {
+	padding-bottom: max(var(--spacing-2), var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+}
 @container (max-width: 22rem) {
+	.meeting-recording-header:has(.meeting-observer) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.meeting-observer {
+		justify-content: flex-start;
+	}
 	.meeting-recording-status .meeting-level-bars {
 		display: none;
 	}

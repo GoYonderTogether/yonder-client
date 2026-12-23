@@ -125,7 +125,13 @@ for (const [layout, viewport] of Object.entries({
 			await send.click();
 			await expect(log.locator('[data-message-id="sent-12"]')).toContainText(whileWaiting);
 			finishReply(queued, "completed");
-			await expect(waiting).toHaveCount(0);
+			// Settling the reply leaves only the independently running task, with no reply stop action.
+			await identity.locator("[data-chat-agent-task]").click({ button: "right" });
+			await expect(stop).toHaveCount(0);
+			await expect(waiting).toHaveCount(1);
+			await expect(waiting.getByRole("status")).toHaveText(`正在处理：${task.title}`);
+			await expect(waiting.getByRole("button", { name: new RegExp(task.title) })).toBeVisible();
+			await expect(waiting).not.toHaveAttribute("aria-haspopup");
 
 			const running = replyFor(12, "running", firstPart);
 			addMessage(running);

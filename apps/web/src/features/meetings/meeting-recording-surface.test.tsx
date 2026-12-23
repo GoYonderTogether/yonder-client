@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { MeetingLiveCurrent } from "@yonder/protocol";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
@@ -9,15 +9,22 @@ import type { MeetingRecorderController, MeetingRecording } from "./index.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
 vi.mock("../../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
-const { liveScene, setLiveMeetingState, setQueryData, invalidateQueries } = vi.hoisted(() => ({
+const { liveScene, checkScene, setLiveMeetingState, setQueryData, invalidateQueries } = vi.hoisted(() => ({
 	liveScene: { value: null as MeetingLiveCurrent | null },
+	checkScene: vi.fn(async () => {}),
 	setLiveMeetingState: vi.fn(async () => ({})),
 	setQueryData: vi.fn(),
 	invalidateQueries: vi.fn(async () => undefined),
 }));
 vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();
-	return { ...actual, useMeetingLiveScene: () => liveScene.value };
+	return {
+		...actual,
+		useMeetingLiveScene: (_account: string, check: { current: typeof checkScene }) => {
+			check.current = checkScene;
+			return liveScene.value;
+		},
+	};
 });
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
@@ -57,12 +64,16 @@ function controller(recording: MeetingRecording | undefined): MeetingRecorderCon
 }
 
 function Harness({
+	owner = "owner",
+	start = vi.fn(),
 	source,
 	recovery,
 	offline,
 	liveSummary,
 	recorder,
 }: {
+	owner?: string;
+	start?: (target: Conversation) => void;
 	source: string;
 	recovery?: boolean;
 	offline?: boolean;
@@ -70,13 +81,13 @@ function Harness({
 	recorder: MeetingRecorderController;
 }) {
 	const surface = useMeetingRecordingSurface(
-		"owner",
+		owner,
 		source,
 		{
 			recorder,
 			active: !recovery && recorder.state.activeId ? active : undefined,
 			interrupted: recovery ? { ...active, state: "interrupted" } : undefined,
-			start: vi.fn(),
+			start,
 			live: {
 				liveSummary,
 				transcript: [
@@ -101,6 +112,9 @@ function Harness({
 	);
 	return (
 		<>
+			<button type="button" onClick={() => surface.start({ id: source } as Conversation)}>
+				Start notes
+			</button>
 			<span data-testid="listening-chat">{surface.listeningConversationId}</span>
 			{surface.status}
 			{surface.panel ? (
@@ -382,5 +396,151 @@ test("secondary device can remotely end a live recording when the primary device
 		expect(invalidateQueries).toHaveBeenCalled();
 	} finally {
 		liveScene.value = null;
+	}
+});
+
+const remoteScene: MeetingLiveCurrent = {
+	clientRecordingId: "other-device",
+	meetingId: "remote",
+	conversationId: "source",
+	title: "On phone",
+	startedAtMs: 1,
+	captureState: "recording",
+	pausedBy: null,
+	endedBy: null,
+	sources: [],
+	photos: [],
+	clips: [],
+	transcript: "From phone",
+};
+
+test("a missed remote start opens its panel once without starting the microphone and shows network loss", async () => {
+	const recorder = controller(undefined);
+	const start = vi.fn();
+	checkScene.mockClear();
+	checkScene.mockImplementationOnce(async () => {
+		liveScene.value = remoteScene;
+	});
+	try {
+		render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="source" recorder={recorder} start={start} />
+			</I18nextProvider>,
+		);
+		const button = screen.getByRole("button", { name: "Start notes" });
+		fireEvent.click(button);
+		fireEvent.click(button);
+		const dialog = await screen.findByRole("dialog", { name: "On phone" });
+		expect(checkScene).toHaveBeenCalledTimes(1);
+		expect(start).not.toHaveBeenCalled();
+		expect(recorder.start).not.toHaveBeenCalled();
+		vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		fireEvent(window, new Event("offline"));
+		expect(within(dialog).getByText("Offline. Sync will resume when connected.")).toBeVisible();
+	} finally {
+		liveScene.value = null;
+		vi.restoreAllMocks();
+	}
+});
+
+test("a stale remote scene and a local recording draining its last segment do not block the next start", async () => {
+	const recorder = controller(undefined);
+	recorder.state.recordings = [{ ...active, state: "ended" }];
+	const start = vi.fn();
+	liveScene.value = remoteScene;
+	checkScene.mockImplementationOnce(async () => {
+		liveScene.value = null;
+	});
+	checkScene.mockImplementationOnce(async () => {
+		liveScene.value = { ...remoteScene, clientRecordingId: active.id };
+	});
+	try {
+		render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="source" recorder={recorder} start={start} />
+			</I18nextProvider>,
+		);
+		for (let n = 1; n <= 2; n++) {
+			fireEvent.click(screen.getByRole("button", { name: "Start notes" }));
+			await waitFor(() => expect(start).toHaveBeenCalledTimes(n));
+		}
+	} finally {
+		liveScene.value = null;
+	}
+});
+
+test("a slow lookup cannot start after switching accounts or unmounting", async () => {
+	const start = vi.fn();
+	const recorder = controller(undefined);
+	const view = (owner: string) => (
+		<I18nextProvider i18n={i18n}>
+			<Harness owner={owner} source="source" recorder={recorder} start={start} />
+		</I18nextProvider>
+	);
+	const { rerender, unmount } = render(view("one"));
+	for (const leave of [() => rerender(view("two")), unmount]) {
+		let finish!: () => void;
+		checkScene.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Start notes" }));
+		leave();
+		await act(async () => finish());
+		expect(start).not.toHaveBeenCalled();
+	}
+});
+
+test("a stalled check falls back to the known scene or a fresh local recording", async () => {
+	vi.useFakeTimers();
+	const start = vi.fn();
+	const recorder = controller(undefined);
+	try {
+		liveScene.value = remoteScene;
+		const { rerender } = render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="source" recorder={recorder} start={start} />
+			</I18nextProvider>,
+		);
+		for (const scene of [remoteScene, null]) {
+			liveScene.value = scene;
+			rerender(
+				<I18nextProvider i18n={i18n}>
+					<Harness source="source" recorder={recorder} start={start} />
+				</I18nextProvider>,
+			);
+			checkScene.mockImplementationOnce(() => new Promise<void>(() => {}));
+			fireEvent.click(screen.getByRole("button", { name: "Start notes" }));
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(2100);
+			});
+			if (scene) {
+				expect(screen.getByRole("dialog", { name: "On phone" })).toBeVisible();
+				expect(start).not.toHaveBeenCalled();
+			} else expect(start).toHaveBeenCalledTimes(1);
+		}
+	} finally {
+		liveScene.value = null;
+		vi.useRealTimers();
+	}
+});
+
+test("offline without an existing scene starts locally without a lookup", () => {
+	const start = vi.fn();
+	checkScene.mockClear();
+	const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+	try {
+		render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="source" recorder={controller(undefined)} start={start} />
+			</I18nextProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Start notes" }));
+		expect(checkScene).not.toHaveBeenCalled();
+		expect(start).toHaveBeenCalledTimes(1);
+	} finally {
+		online.mockRestore();
 	}
 });

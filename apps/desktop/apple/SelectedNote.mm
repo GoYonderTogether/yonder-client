@@ -3,46 +3,22 @@
 #import "AppleResourceAttachment.h"
 #import "AppleNoteText.h"
 #import "AppleWriteConfirm.h"
+#import "MacConnectorEvents.h"
 
 static NSString *const NotesBundle = @"com.apple.Notes";
 static constexpr DescType NoteClass = 'note';
 static constexpr DescType AttachmentClass = 'atts';
 
-static bool notesRunning() {
-    return [NSRunningApplication runningApplicationsWithBundleIdentifier:NotesBundle].count != 0;
-}
-
-static bool ensureNotesRunning(NSURL *url) {
-    if (notesRunning()) return true;
-    // The caller is a native worker. Launch on the main queue without changing the user's focus.
-    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
-        configuration.activates = NO;
-        configuration.hides = YES;
-        configuration.promptsUserIfNeeded = NO;
-        [NSWorkspace.sharedWorkspace openApplicationAtURL:url configuration:configuration
-                                        completionHandler:^(NSRunningApplication *, NSError *) {
-            dispatch_semaphore_signal(finished);
-        }];
-    });
-    return dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0 &&
-           notesRunning();
-}
-
 extern "C" int yonder_notes_status(bool prompt, bool launchExistingGrant) {
     @autoreleasepool {
-        NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:NotesBundle];
-        if (!url) return 4;
-        if (!notesRunning() && (!(prompt || launchExistingGrant) || !ensureNotesRunning(url))) return 5;
-        NSAppleEventDescriptor *target = [NSAppleEventDescriptor descriptorWithBundleIdentifier:NotesBundle];
-        OSStatus status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt);
-        switch (status) {
-        case noErr: return 0;
-        case errAEEventWouldRequireUserConsent: return 1;
-        case errAEEventNotPermitted: return 2;
-        case procNotFound: return 5;
-        default: return 3;
+        switch (YonderAutomationStatus(NotesBundle, prompt, prompt || launchExistingGrant)) {
+            case AppleGranted: return 0;
+            case AppleUndetermined: return 1;
+            case AppleDenied: return 2;
+            case AppleRestricted: return 3;
+            case AppleUnsupported: return 4;
+            case AppleSourceUnavailable:
+            default: return 5;
         }
     }
 }

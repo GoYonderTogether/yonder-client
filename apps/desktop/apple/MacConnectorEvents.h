@@ -2,32 +2,53 @@
 #import "AppleResourceBridge.h"
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
+#import <unistd.h>
 
 static inline int32_t YonderAutomationStatus(NSString *bundleID, bool prompt, bool start) {
     NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bundleID];
     if (!url) return AppleUnsupported;
     if (![NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID].count) {
         if (!start) return AppleSourceUnavailable;
+        __block BOOL launchFailed = NO;
         dispatch_semaphore_t ready = dispatch_semaphore_create(0);
         dispatch_async(dispatch_get_main_queue(), ^{
             NSWorkspaceOpenConfiguration *config = [NSWorkspaceOpenConfiguration configuration];
             config.activates = NO;
             config.hides = YES;
             config.promptsUserIfNeeded = NO;
-            [NSWorkspace.sharedWorkspace openApplicationAtURL:url configuration:config
-                completionHandler:^(NSRunningApplication *, NSError *) { dispatch_semaphore_signal(ready); }];
+            [NSWorkspace.sharedWorkspace openApplicationAtURL:url
+                                                configuration:config
+                                            completionHandler:^(NSRunningApplication *app, NSError *error) {
+                if (error || !app) launchFailed = YES;
+                dispatch_semaphore_signal(ready);
+            }];
         });
-        if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0)
+        if (dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0 ||
+            launchFailed) {
             return AppleSourceUnavailable;
+        }
+    }
+    if (prompt) {
+        void (^activateHost)(void) = ^{
+            if (NSApp) [NSApp activateIgnoringOtherApps:YES];
+        };
+        if ([NSThread isMainThread]) activateHost();
+        else dispatch_sync(dispatch_get_main_queue(), activateHost);
     }
     NSAppleEventDescriptor *target = [NSAppleEventDescriptor descriptorWithBundleIdentifier:bundleID];
     OSStatus status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt);
+    if (status == procNotFound && ![NSThread isMainThread]) {
+        for (int attempt = 0; attempt < 10 && status == procNotFound; ++attempt) {
+            usleep(150000);
+            status = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt);
+        }
+    }
     switch (status) {
         case noErr: return AppleGranted;
         case errAEEventWouldRequireUserConsent: return AppleUndetermined;
         case errAEEventNotPermitted: return AppleDenied;
         case procNotFound: return AppleSourceUnavailable;
-        default: return AppleRestricted;
+        default: return AppleSourceUnavailable;
     }
 }
 

@@ -81,6 +81,10 @@ test("tool activity survives later streamed messages and terminal run events", (
 	updateRun(client, { ...run, status: "completed" });
 	const saved = client.getQueryData<InfiniteData<MessagePage>>(keys.messages.latest("c"))?.pages[0]?.items[0];
 	expect(saved?.run?.activity).toEqual([{ label: "看了日历" }]);
+	updateRun(client, { ...run, id: "retry" });
+	const retry = client.getQueryData<InfiniteData<MessagePage>>(keys.messages.latest("c"))?.pages[0]?.items[0];
+	expect(retry?.run?.id).toBe("retry");
+	expect(retry?.run?.activity).toBeUndefined();
 });
 
 test("an empty Bot placeholder does not hide the last visible message", () => {

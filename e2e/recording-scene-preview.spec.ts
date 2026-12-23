@@ -89,6 +89,7 @@ async function stageScene(page: Page, live: MeetingLiveCurrent | null, items: Me
 	const chat = await isolateChat(page, { items });
 	const globalRecordingRequests: string[] = [];
 	const quickNotes: AddLiveMeetingNoteRequest[] = [];
+	let currentLive = live;
 	let nextSegmentIndex = 0;
 	// Playwright matches the most recently registered route first, so the generic one is registered before it.
 	await page.route("**/v1/meetings/**", (route) => {
@@ -122,7 +123,7 @@ async function stageScene(page: Page, live: MeetingLiveCurrent | null, items: Me
 		}
 		return route.fulfill({ json: { items: [] } });
 	});
-	await page.route("**/v1/meetings/live/current", (route) => route.fulfill({ json: { live } }));
+	await page.route("**/v1/meetings/live/current", (route) => route.fulfill({ json: { live: currentLive } }));
 	await page.route("**/v1/meetings/mtg-scene/live/photos/**", (route) =>
 		route.fulfill({ body: photo, contentType: "image/jpeg" }),
 	);
@@ -147,7 +148,14 @@ async function stageScene(page: Page, live: MeetingLiveCurrent | null, items: Me
 			},
 		});
 	});
-	return { globalRecordingRequests, quickNotes, sentMessages: chat.sent };
+	return {
+		globalRecordingRequests,
+		quickNotes,
+		sentMessages: chat.sent,
+		setLive: (next: MeetingLiveCurrent | null) => {
+			currentLive = next;
+		},
+	};
 }
 
 /** Previously the recorder was needed to open the panel; a joined device now opens it from the capsule. */
@@ -298,7 +306,15 @@ for (const size of sizes) {
 			await expect(capsule.getByRole("button", { name: "展开录音" })).toHaveAccessibleDescription(
 				new RegExp(deviceName),
 			);
-			await expect(capsule).not.toContainText(deviceName);
+			const caption = capsule.locator(".meeting-capsule-caption");
+			await expect(caption).toBeVisible();
+			await expect(caption).toContainText(deviceName);
+			await expect(caption).toHaveCSS("overflow", "hidden");
+			await expect(caption).toHaveCSS("text-overflow", "ellipsis");
+			await expect(caption).toHaveCSS("white-space", "nowrap");
+			expect(await caption.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+			await expect(capsule.locator("output")).toHaveCount(0);
+			await expect(capsule.getByText("正在听", { exact: true })).toHaveCount(0);
 			const capsuleBox = await capsule.boundingBox();
 			for (const reserved of [avatar, identity, action]) {
 				await expect(reserved).toBeVisible();
@@ -317,14 +333,18 @@ for (const size of sizes) {
 			await expect(page).toHaveURL(/\/tasks/);
 			await expect(page.getByRole("heading", { name: "持续关注", exact: true }).first()).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
-			const entry = page.locator(".meeting-indicator");
-			await expect(entry.locator(".meeting-indicator-state")).toBeHidden();
-			const timer = await entry.boundingBox();
+			const entry = page.locator(".meeting-capsule");
+			await expect(entry).toBeVisible();
+			await expect(entry.getByRole("button", { name: "展开录音" })).toHaveAccessibleDescription("录音笔记 · Mac");
+			await expect(entry.locator(".meeting-capsule-caption")).toHaveText("录音笔记 · Mac");
+			await expect(entry.locator("output")).toHaveCount(0);
+			await expect(entry.getByText("正在听", { exact: true })).toHaveCount(0);
+			const capsuleBox = await entry.boundingBox();
 			const plus = await page.getByRole("button", { name: "新建", exact: true }).boundingBox();
-			if (!timer || !plus) throw Error("Missing header actions");
+			if (!capsuleBox || !plus) throw Error("Missing header actions");
 			// The follow-up page has one header on both desktop and phone.
-			expect(timer.x + timer.width).toBeLessThanOrEqual(plus.x);
-			expect(Math.abs(timer.y + timer.height / 2 - plus.y - plus.height / 2)).toBeLessThan(2);
+			expect(capsuleBox.x + capsuleBox.width).toBeLessThanOrEqual(plus.x);
+			expect(Math.abs(capsuleBox.y + capsuleBox.height / 2 - plus.y - plus.height / 2)).toBeLessThan(2);
 			await page.screenshot({
 				path: info.outputPath(`${size.name}-tasks-tab.png`),
 				animations: "disabled",
@@ -348,6 +368,87 @@ for (const size of sizes) {
 				scale: "css",
 			});
 		});
+
+		if (size.name === "1280") {
+			test("desktop joins an active iPhone recording and syncs across offline recovery, pause and end", async ({
+				context,
+				page,
+			}, info) => {
+				const iphonePrimarySources: MeetingLiveSource[] = [
+					{
+						id: "src-iphone",
+						deviceId: "device-iphone",
+						deviceName: "iPhone",
+						role: "primary_audio",
+						joinedAt: start,
+						leftAt: null,
+						clockOffsetMs: 0,
+					},
+					{
+						id: "src-web",
+						deviceId: "device-web",
+						deviceName: "网页",
+						role: "viewer",
+						joinedAt: start + 9_000,
+						leftAt: null,
+						clockOffsetMs: 0,
+					},
+				];
+				const iphoneScene = (overrides: Partial<MeetingLiveCurrent> = {}) =>
+					scene({ sources: iphonePrimarySources, ...overrides });
+				const { panel, setLive, globalRecordingRequests } = await joinFromAttachmentMenu(page, {
+					initialLive: null,
+					discoveredLive: iphoneScene(),
+					screenshotPath: info.outputPath("1280-phone-primary-joined.png"),
+				});
+				const observer = panel.locator("header .meeting-observer");
+				await expect(observer).toContainText("iPhone");
+				await expect(observer).toContainText("转写至 00:09");
+				await expect(panel.locator(".meeting-recording-status")).toHaveCount(0);
+				const offlineNotice = panel.getByText("网络已断开，联网后自动同步。", { exact: true });
+				await context.setOffline(true);
+				await expect(offlineNotice).toBeVisible();
+				const expandedTranscript = [
+					"00:00:02.000–00:00:09.000 第1段说话人1：先把手机端录音流程走一遍。",
+					"00:00:10.000–00:00:18.000 第2段说话人1：断连恢复后补上新转写内容。",
+				].join("\n");
+				setLive(iphoneScene({ transcript: expandedTranscript }));
+				const reconnectedCurrent = page.waitForResponse(
+					(response) => new URL(response.url()).pathname === "/v1/meetings/live/current",
+				);
+				await context.setOffline(false);
+				await reconnectedCurrent;
+				await expect(offlineNotice).toHaveCount(0);
+				await expect(panel.getByRole("log")).toContainText("断连恢复后补上新转写内容");
+				await expect(observer).toContainText("iPhone");
+				await expect(observer).toContainText("转写至 00:18");
+				await expect(panel.locator(".meeting-recording-status")).toHaveCount(0);
+				await page.screenshot({
+					path: info.outputPath("1280-phone-primary-recovered.png"),
+					animations: "disabled",
+					scale: "css",
+				});
+				setLive(iphoneScene({ transcript: expandedTranscript, captureState: "paused", pausedBy: "src-iphone" }));
+				const pausedCurrent = page.waitForResponse(
+					(response) => new URL(response.url()).pathname === "/v1/meetings/live/current",
+				);
+				await page.evaluate(() => window.dispatchEvent(new Event("online")));
+				await pausedCurrent;
+				await expect(observer).toContainText("iPhone");
+				await expect(observer).toContainText("已暂停");
+				await expect(panel.locator(".meeting-recording-status")).toHaveCount(0);
+				setLive(null);
+				const endedCurrent = page.waitForResponse(
+					(response) => new URL(response.url()).pathname === "/v1/meetings/live/current",
+				);
+				await page.evaluate(() => window.dispatchEvent(new Event("online")));
+				await endedCurrent;
+				await expect(panel).toHaveCount(0);
+				await expect(page.locator(".meeting-capsule")).toHaveCount(0);
+				expect(await getUserMediaCalls(page)).toBe(0);
+				expect(globalRecordingRequests).toEqual([]);
+			});
+		}
 	});
 }
 
@@ -476,6 +577,65 @@ test("live timer replaces the Bot caption without moving the avatar across deskt
 	await expect(botStatus).toBeHidden();
 });
 
+async function trackGetUserMedia(page: Page) {
+	await page.addInitScript(() => {
+		let calls = 0;
+		Object.assign(window, { __getUserMediaCalls: () => calls });
+		const mediaDevices = navigator.mediaDevices;
+		if (!mediaDevices) return;
+		const original = mediaDevices.getUserMedia?.bind(mediaDevices);
+		if (!original) return;
+		mediaDevices.getUserMedia = (constraints) => {
+			calls += 1;
+			return original(constraints);
+		};
+	});
+}
+
+function getUserMediaCalls(page: Page) {
+	return page.evaluate(
+		() => (window as unknown as { __getUserMediaCalls?: () => number }).__getUserMediaCalls?.() ?? 0,
+	);
+}
+
+async function joinFromAttachmentMenu(
+	page: Page,
+	options: {
+		initialLive: MeetingLiveCurrent | null;
+		discoveredLive?: MeetingLiveCurrent;
+		expectedTranscript?: string;
+		screenshotPath?: string;
+	},
+) {
+	await trackGetUserMedia(page);
+	const staged = await stageScene(page, options.initialLive);
+	if (options.discoveredLive) {
+		const initialCurrent = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === "/v1/meetings/live/current",
+		);
+		await page.goto(`/messages/${conversation.id}`);
+		await expect((await initialCurrent).json()).resolves.toEqual({ live: null });
+		await expect(page.getByRole("button", { name: "展开录音" })).toHaveCount(0);
+	} else {
+		await page.goto(`/messages/${conversation.id}`);
+		await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
+	}
+	await page.getByRole("button", { name: "添加附件", exact: true }).click();
+	const startRecording = page.getByRole("button", { name: "录音笔记", exact: true });
+	await expect(startRecording).toBeVisible();
+	if (options.discoveredLive) staged.setLive(options.discoveredLive);
+	await startRecording.click();
+	const panel = page.locator("[data-recording-panel]");
+	await expect(panel).toBeVisible();
+	if (options.screenshotPath)
+		await page.screenshot({ path: options.screenshotPath, animations: "disabled", scale: "css" });
+	await expect(panel.getByRole("log")).toContainText(options.expectedTranscript ?? "先把手机端录音流程走一遍");
+	await expect(panel.getByRole("button", { name: "也用这台录音", exact: true })).toBeVisible();
+	expect(await getUserMediaCalls(page)).toBe(0);
+	expect(staged.globalRecordingRequests).toEqual([]);
+	return { panel, ...staged };
+}
+
 test.describe("iPhone 13 preview", () => {
 	test.use({ ...iphone, reducedMotion: "reduce" });
 
@@ -484,13 +644,30 @@ test.describe("iPhone 13 preview", () => {
 		await page.goto(`/messages/${conversation.id}`);
 		const capsule = page.getByRole("button", { name: "展开录音" });
 		await expect(capsule).toBeVisible();
-		await expect(capsule).toHaveAccessibleDescription(/Mac 正在录音/);
+		await expect(capsule).toHaveAccessibleDescription("录音笔记 · Mac");
+		await expect(page.locator(".meeting-capsule").locator("output")).toHaveCount(0);
+		await expect(page.locator(".meeting-capsule").getByText("正在听", { exact: true })).toHaveCount(0);
 		const newest = page.getByText("已记，第 3 页");
 		await expect(newest).toBeVisible();
 		const capsuleBox = await capsule.boundingBox();
 		const newestBox = await newest.boundingBox();
 		expect(apart(capsuleBox, newestBox)).toBe(true);
 		await page.screenshot({ path: info.outputPath("iphone-join-capsule.png"), animations: "disabled", scale: "css" });
+	});
+
+	test("starting recording notes from the attachment menu joins the existing Mac session", async ({ page }, info) => {
+		await joinFromAttachmentMenu(page, {
+			initialLive: scene(),
+			screenshotPath: info.outputPath("iphone-join-existing-from-attachment.png"),
+		});
+	});
+
+	test("starting recording notes joins a remote session discovered before creation", async ({ page }, info) => {
+		await joinFromAttachmentMenu(page, {
+			initialLive: null,
+			discoveredLive: scene(),
+			screenshotPath: info.outputPath("iphone-join-discovered-from-attachment.png"),
+		});
 	});
 
 	test("three sources, synchronized notes and no separate quick-note composer", async ({ page }, info) => {
@@ -517,5 +694,94 @@ test.describe("iPhone 13 preview", () => {
 
 	test("cancelling a global stop keeps recording until a local stop on the joined device", async ({ page }, info) => {
 		await endLocalCapture(page, info.outputPath("iphone-end-confirm.png"));
+	});
+
+	test("native mobile observer keeps header, safe-area footer and spacing intact across narrow widths", async ({
+		page,
+	}, info) => {
+		const deviceName = "一台名字特别特别长的录音设备".repeat(12);
+		await page.addInitScript(() => {
+			const applyNativeMobile = () => {
+				document.documentElement.setAttribute("data-native-mobile", "true");
+				document.documentElement.style.setProperty("--native-safe-area-inset-bottom", "34px");
+			};
+			if (document.documentElement) applyNativeMobile();
+			document.addEventListener("DOMContentLoaded", applyNativeMobile, { once: true });
+		});
+		await stageScene(
+			page,
+			scene({
+				sources: sources.map((source) => (source.role === "primary_audio" ? { ...source, deviceName } : source)),
+			}),
+		);
+		for (const viewport of [
+			{ width: 320, height: 720 },
+			{ width: 402, height: 874 },
+		]) {
+			await page.setViewportSize(viewport);
+			const panel = await joinedPanel(page);
+			const header = panel.locator("header");
+			const observer = header.locator(".meeting-observer");
+			const transcriptTab = panel.getByRole("radio", { name: "实时转写" });
+			const summaryTab = panel.getByRole("radio", { name: "实时纪要" });
+			const endButton = panel.getByRole("button", { name: "结束录音", exact: true });
+			const footer = panel.locator("footer");
+			const transcript = panel.locator(".meeting-transcript");
+
+			await expect(observer).toBeVisible();
+			await expect(observer).toContainText("转写至 00:09");
+			await expect(panel.locator(".meeting-recording-status")).toHaveCount(0);
+			await expect(endButton).toBeVisible();
+
+			const overflow = await panel.evaluate((element) => ({
+				panel: element.scrollWidth - element.clientWidth,
+				document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+			}));
+			expect(overflow.panel, JSON.stringify({ viewport, overflow })).toBeLessThanOrEqual(1);
+			expect(overflow.document, JSON.stringify({ viewport, overflow })).toBeLessThanOrEqual(1);
+
+			const tabBox = async (tab: Locator) =>
+				tab.evaluate((element) => {
+					const target = element.closest("label") ?? element;
+					const { x, y, width, height } = target.getBoundingClientRect();
+					return { x, y, width, height };
+				});
+			const [headerBox, observerBox, transcriptTabBox, summaryTabBox, endBox, footerBox, transcriptBox] =
+				await Promise.all([
+					header.boundingBox(),
+					observer.boundingBox(),
+					tabBox(transcriptTab),
+					tabBox(summaryTab),
+					endButton.boundingBox(),
+					footer.boundingBox(),
+					transcript.boundingBox(),
+				]);
+			if (!headerBox || !observerBox || !endBox || !footerBox || !transcriptBox)
+				throw new Error(`Missing recording panel layout box at ${viewport.width}x${viewport.height}`);
+
+			expect(observerBox.width).toBeGreaterThan(0);
+			expect(observerBox.height).toBeGreaterThan(0);
+			expect(observerBox.x).toBeGreaterThanOrEqual(headerBox.x - 1);
+			expect(observerBox.x + observerBox.width).toBeLessThanOrEqual(headerBox.x + headerBox.width + 1);
+			expect(apart(observerBox, transcriptTabBox), JSON.stringify({ viewport, observerBox, transcriptTabBox })).toBe(
+				true,
+			);
+			expect(apart(observerBox, summaryTabBox), JSON.stringify({ viewport, observerBox, summaryTabBox })).toBe(true);
+
+			const endGapFromBottom = viewport.height - (endBox.y + endBox.height);
+			expect(endGapFromBottom, JSON.stringify({ viewport, endBox })).toBeGreaterThanOrEqual(34);
+			expect(endGapFromBottom, JSON.stringify({ viewport, endBox })).toBeLessThanOrEqual(96);
+
+			expect(headerBox.height, JSON.stringify({ viewport, headerBox })).toBeLessThan(viewport.height * 0.25);
+			expect(transcriptBox.y - (headerBox.y + headerBox.height)).toBeLessThanOrEqual(24);
+			expect(footerBox.y - (transcriptBox.y + transcriptBox.height)).toBeLessThanOrEqual(24);
+			expect(transcriptBox.height, JSON.stringify({ viewport, transcriptBox })).toBeGreaterThan(viewport.height * 0.45);
+
+			await page.screenshot({
+				path: info.outputPath(`iphone-native-${viewport.width}x${viewport.height}.png`),
+				animations: "disabled",
+				scale: "css",
+			});
+		}
 	});
 });

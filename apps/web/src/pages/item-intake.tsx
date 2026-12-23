@@ -1,12 +1,13 @@
+import { InteractionCard, MessageBubble, MessageRun } from "@yonder/chat-presentation";
 import type { ConnectorWatchItem, ItemDetail } from "@yonder/protocol";
 import { useConnectors } from "@yonder/ui-data";
-import { ChevronRight, CircleCheck, CircleX, History, Images, Pause, Settings2 } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleX, History, Pause, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
-import { selectedPhotosOnly } from "../features/me/connectors/connector-groups.ts";
+import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
+import { connectorKey, selectedPhotosOnly } from "../features/me/connectors/connector-groups.ts";
 import { isIphoneAttachmentHost } from "../lib/ios-chat-attachments.ts";
 import { ItemPhotoPreview } from "./item-photo-preview.tsx";
-import { taskStatement } from "./task-brief.ts";
 import { watchCheck } from "./watch-subtitle.ts";
 
 function pauseMessage(reason: string) {
@@ -65,7 +66,12 @@ export function IntakeSubtitle({ item, watch }: IntakeProps) {
 	);
 }
 
-export function ItemIntake({ item, watch }: IntakeProps) {
+export function ItemIntake({
+	item,
+	watch,
+	hasResult,
+	waiting,
+}: IntakeProps & { hasResult: boolean; waiting: boolean }) {
 	const { t, i18n } = useTranslation();
 	const location = useLocation();
 	const connections = useConnectors({ apple: true, android: true, enabled: Boolean(watch?.deviceId) });
@@ -94,9 +100,11 @@ export function ItemIntake({ item, watch }: IntakeProps) {
 	const ended = time(item.endedAt);
 	const check = time(watch?.lastCheckedAt);
 	const retry = time(item.pause?.retryAt);
-	const activity = taskStatement(item.activity?.currentLabel, item.title);
+
 	const progress = item.progress;
 	const photos = watch?.connectorId === "apple-photos";
+	const source = watch && connectorKey(watch.connectorId);
+	const name = source ? t(`connectors.${source}.name`) : watch?.name || t("tasks.watchConnectors");
 	const count =
 		progress &&
 		(photos && progress.unit === "rows"
@@ -107,7 +115,7 @@ export function ItemIntake({ item, watch }: IntakeProps) {
 	const paused = item.state === "paused";
 	const finished = item.state === "completed";
 	const failed = item.state === "failed" || item.state === "cancelled";
-	const status = item.state === "running" && activity ? activity : t(`tasks.intakeState.${item.state}`);
+	const status = t(`tasks.intakeState.${item.state}`);
 	const offline = watch && !watch.online ? t("tasks.watchOffline") : null;
 	const reasonKey = paused && item.pause ? pauseMessage(item.pause.reason) : null;
 	const reason =
@@ -122,70 +130,86 @@ export function ItemIntake({ item, watch }: IntakeProps) {
 				: null;
 	const lastCheck =
 		watch && check ? [t("tasks.intakeChecked", { at: check }), watchCheck(watch, t)].filter(Boolean).join(" · ") : null;
+	const progressText = progress ? [count, total, percent].filter(Boolean).join(" · ") : t("tasks.intakeNoProgress");
 	return (
-		<section aria-label={t("tasks.watchConnectors")} className="min-w-0 pt-[var(--spacing-3)] [overflow-wrap:anywhere]">
-			<div className="flex flex-col gap-[var(--spacing-2)] pb-[var(--spacing-5)]">
-				<h2 className="flex items-center gap-[var(--spacing-2)] text-[length:var(--text-h2)] font-semibold">
-					{paused ? (
-						<span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-warning-subtle)] text-[var(--color-warning)]">
-							<Pause size={14} fill="currentColor" aria-hidden />
+		<section
+			aria-label={t("tasks.watchConnectors")}
+			className="flex min-w-0 flex-col gap-[var(--spacing-4)] [overflow-wrap:anywhere]"
+		>
+			<MessageRun as="div" self>
+				<InteractionCard
+					as="div"
+					className="interaction-card-preview self-end"
+					title={name}
+					glyph={watch ? <ConnectorArtwork id={watch.connectorId} size={32} /> : null}
+					detail={
+						<span className="flex flex-wrap gap-x-[var(--spacing-2)] tabular-nums">
+							<span>{progressText}</span>
+							{offline || permission ? <span>{offline || permission}</span> : null}
 						</span>
-					) : finished ? (
-						<CircleCheck className="shrink-0 text-[var(--color-success)]" size={21} aria-hidden />
-					) : failed ? (
-						<CircleX className="shrink-0" size={21} aria-hidden />
-					) : null}
-					{status}
-				</h2>
-				{reason ? <p className="text-[var(--color-text-secondary)]">{reason}</p> : null}
-				{offline || permission ? (
-					<p className="text-caption text-[var(--color-text-secondary)]">{offline || permission}</p>
-				) : null}
-			</div>
-			<div className="divide-y divide-[var(--color-border-default)] border-y border-[var(--color-border-default)]">
-				<div className="relative flex items-start gap-[var(--spacing-3)] py-[var(--spacing-4)]">
-					{photos ? (
-						<Images aria-hidden className="mt-[2px] shrink-0 text-[var(--color-text-secondary)]" size={20} />
-					) : null}
-					<div className="min-w-0 flex-1">
-						<p className="font-medium tabular-nums">
-							{progress ? [count, total, percent].filter(Boolean).join(" · ") : t("tasks.intakeNoProgress")}
-						</p>
+					}
+					markerAside
+				>
+					<div className="relative empty:hidden">
 						<ItemPhotoPreview item={item} watch={watch} />
 					</div>
-				</div>
-				{grant ? (
-					<Link
-						className="flex items-center gap-[var(--spacing-3)] py-[var(--spacing-3)] text-[var(--color-accent-text)] hover:underline"
-						to="/me/connectors"
-						state={{
-							tabLocation: location.pathname + location.search + location.hash,
-							fromTaskSources: true,
-							connectorId: grant.connectorId,
-							connectorDeviceId: grant.deviceId,
-						}}
-					>
-						<Settings2 size={20} aria-hidden />
-						{t("tasks.manageSources")}
-						<ChevronRight size={16} className="ml-auto" aria-hidden />
-					</Link>
-				) : null}
-				{started || ended || lastCheck || (retry && paused) ? (
-					<details className="group text-[var(--color-text-secondary)]">
-						<summary className="flex cursor-pointer list-none items-center gap-[var(--spacing-3)] py-[var(--spacing-3)] [&::-webkit-details-marker]:hidden">
-							<History size={20} aria-hidden />
-							{t("tasks.intakeHistory")}
-							<ChevronRight size={16} className="ml-auto group-open:rotate-90" aria-hidden />
-						</summary>
-						<div className="flex flex-col gap-[var(--spacing-1)] pb-[var(--spacing-3)] text-caption tabular-nums">
-							{started ? <p>{t("tasks.itemStartedAt", { at: started })}</p> : null}
-							{lastCheck ? <p>{lastCheck}</p> : null}
-							{retry && paused ? <p>{t("tasks.intakeRetry", { at: retry })}</p> : null}
-							{ended && (finished || failed) ? <p>{t("tasks.itemEndedAt", { at: ended })}</p> : null}
+					{grant || started || ended || lastCheck || retry ? (
+						<div className="border-t border-[var(--color-border-subtle)] pt-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+							{grant ? (
+								<Link
+									className="float-right ml-[var(--spacing-3)] inline-flex min-h-[var(--control-sm)] items-center gap-[var(--spacing-1)] hover:underline"
+									to="/me/connectors"
+									state={{
+										tabLocation: location.pathname + location.search + location.hash,
+										fromTaskSources: true,
+										connectorId: grant.connectorId,
+										connectorDeviceId: grant.deviceId,
+									}}
+								>
+									<Settings2 size={15} aria-hidden />
+									{t("tasks.manageSources")}
+								</Link>
+							) : null}
+							{started || ended || lastCheck || (retry && paused) ? (
+								<details className="group">
+									<summary className="flex min-h-[var(--control-sm)] cursor-pointer list-none items-center gap-[var(--spacing-1)] [&::-webkit-details-marker]:hidden">
+										<History size={15} aria-hidden />
+										{t("tasks.intakeHistory")}
+										<ChevronRight size={14} className="group-open:rotate-90" aria-hidden />
+									</summary>
+									<div className="clear-both flex flex-col gap-[var(--spacing-1)] pt-[var(--spacing-2)] tabular-nums">
+										{started ? <p>{t("tasks.itemStartedAt", { at: started })}</p> : null}
+										{lastCheck ? <p>{lastCheck}</p> : null}
+										{retry && paused ? <p>{t("tasks.intakeRetry", { at: retry })}</p> : null}
+										{ended && (finished || failed) ? <p>{t("tasks.itemEndedAt", { at: ended })}</p> : null}
+									</div>
+								</details>
+							) : null}
 						</div>
-					</details>
-				) : null}
-			</div>
+					) : null}
+				</InteractionCard>
+			</MessageRun>
+			{!waiting && !hasResult ? (
+				<MessageRun as="div" self={false}>
+					<div className="flex min-w-0">
+						<MessageBubble as="div" self={false}>
+							<h2 className="flex items-center gap-[var(--spacing-2)] font-medium">
+								{paused ? (
+									<span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-warning-subtle)] text-[var(--color-warning)]">
+										<Pause size={12} fill="currentColor" aria-hidden />
+									</span>
+								) : finished ? (
+									<CircleCheck className="shrink-0 text-[var(--color-success)]" size={18} aria-hidden />
+								) : failed ? (
+									<CircleX className="shrink-0" size={18} aria-hidden />
+								) : null}
+								{status}
+							</h2>
+							{reason ? <p className="mt-[var(--spacing-1)]">{reason}</p> : null}
+						</MessageBubble>
+					</div>
+				</MessageRun>
+			) : null}
 		</section>
 	);
 }
