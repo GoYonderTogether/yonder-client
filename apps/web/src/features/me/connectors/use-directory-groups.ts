@@ -141,6 +141,7 @@ export function useDirectoryGroups({
 	const category = tabs.includes(selectedCategory) ? selectedCategory : "recommended";
 
 	const local = rows.find((r) => r.device.current);
+	const forThisDevice = Boolean(local && local.device.platform !== "miniprogram");
 	const platform = local?.device.platform ?? hostPlatform();
 	const [selection, setSelection] = useState<{
 		id: string;
@@ -220,10 +221,15 @@ export function useDirectoryGroups({
 							canConfigureConnector(row.device, m, localFiles),
 					),
 			);
-			// A limited or partial local grant should not look like full access on the welcome card.
-			const status =
-				recommendedOnly && choices[0] ? choices[0].status : combineStatuses(choices.map((choice) => choice.status));
-			return { ...entry, choices, status };
+			const localChoice = choices.find((choice) => choice.device.current);
+			// A limited or partial local grant should not look like full access on the welcome card,
+			// and device-scoped entries in the directory must reflect the current device's own state.
+			const status = recommendedOnly
+				? (choices[0]?.status ?? combineStatuses(choices.map((choice) => choice.status)))
+				: forThisDevice
+					? (localChoice?.status ?? { kind: "available" as const, connected: false, ready: false })
+					: combineStatuses(choices.map((choice) => choice.status));
+			return { ...entry, choices, localChoice, status };
 		})
 		.sort(connectedFirst);
 	type Item = (typeof items)[number];
@@ -247,6 +253,15 @@ export function useDirectoryGroups({
 	const target = current?.choices.find((row) => row.device.id === selection?.device);
 	function deviceTile(item: Item, system?: (typeof systems)[number]) {
 		const scope = system?.id === "apple" && item.platforms.length === 1 ? item.platforms[0] : undefined;
+		const defaultDevice = system
+			? item.choices.length === 1
+				? item.choices[0]?.device.id
+				: undefined
+			: forThisDevice && item.localChoice
+				? item.localChoice.device.id
+				: item.choices.length === 1
+					? item.choices[0]?.device.id
+					: undefined;
 		return {
 			id: item.id,
 			name: item.title,
@@ -266,7 +281,7 @@ export function useDirectoryGroups({
 				setSelection({
 					id: item.id,
 					system: system?.id,
-					device: item.choices.length === 1 ? item.choices[0]?.device.id : undefined,
+					device: defaultDevice,
 				}),
 		};
 	}
@@ -307,7 +322,6 @@ export function useDirectoryGroups({
 		const suggested = priority.flatMap((id) =>
 			all.filter((item) => item.id === id && item.status.reason !== "unavailable" && item.status.kind !== "unknown"),
 		);
-		const forThisDevice = local && local.device.platform !== "miniprogram";
 		const common = [...suggested, ...all.filter((item) => item.status.ready && !suggested.includes(item))]
 			.sort(connectedFirst)
 			.slice(0, 8);

@@ -53,11 +53,10 @@ test("offline write-only access is flagged in both collapsed lists, unrelated ca
 
 	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
 	const files = screen.getByRole("button", { name: /Computer files/ });
-	expect(files).toHaveAccessibleName("Read access required · Computer files");
-	expect(files).toHaveTextContent("Read access required");
-	expect(files).not.toHaveTextContent("Authorized");
+	expect(files).toHaveAccessibleName("Connect · Computer files");
 	fireEvent.click(files);
 	const dialog = within(screen.getByRole("dialog"));
+	fireEvent.click(dialog.getByRole("button", { name: "Change device" }));
 	const summary = dialog.getByText(/Offline devices/);
 	expect(summary).toHaveTextContent("Choose permissions again on 1");
 	expect(summary.closest("details")).not.toHaveAttribute("open");
@@ -91,6 +90,7 @@ test("selecting a device limits folder details to its own grants without enablin
 
 	fireEvent.click(screen.getByRole("button", { name: /Computer files/ }));
 	const dialog = within(screen.getByRole("dialog"));
+	fireEvent.click(dialog.getByRole("button", { name: "Change device" }));
 	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
 	expect(dialog.getByText("Second folder")).toBeVisible();
 	expect(dialog.queryByText("First folder")).toBeNull();
@@ -214,6 +214,8 @@ test("one read grant serves the directory while a write-only peer remains indepe
 
 	fireEvent.click(screen.getByRole("button", { name: "Connected · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByRole("combobox")).toHaveValue("read");
+	fireEvent.click(panel.getByRole("button", { name: "Change device" }));
 	expect(panel.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Connected");
 	const laptop = panel.getByRole("button", { name: /Laptop/ });
 	expect(laptop).toHaveTextContent("Read access required");
@@ -230,10 +232,12 @@ test("a limited photo grant works while the device picker retains its scope and 
 	state.instances = [{ ...base, connectorId: "apple-photos", accessMode: "limited" }];
 	showDirectory(adapter());
 
-	fireEvent.click(screen.getByRole("button", { name: /Connected · Apple Photos/ }));
+	fireEvent.click(screen.getByRole("button", { name: /Selected photos only · Apple Photos/ }));
 	const panel = within(screen.getByRole("dialog"));
-	expect(panel.getByRole("button", { name: /Phone/ })).toHaveTextContent("Selected photos only");
-	expect(panel.getByRole("button", { name: /Laptop/ })).toHaveTextContent("Not connected");
+	fireEvent.click(panel.getByRole("button", { name: "Change device" }));
+	const picker = within(screen.getByRole("dialog"));
+	expect(picker.getByRole("button", { name: /Phone/ })).toHaveTextContent("Selected photos only");
+	expect(picker.getByRole("button", { name: /Laptop/ })).toHaveTextContent("Not connected");
 });
 
 test("mail address search spans categories and clears on category selection", () => {
@@ -477,4 +481,83 @@ test("saved account identity stays read-only without a live connection indicator
 	const dialog = within(screen.getByRole("dialog"));
 	expect(dialog.getByRole("button", { name: "account@example.test" })).toBeDisabled();
 	expect(dialog.queryByText(/snapshot|status unknown|^connected$/i)).toBeNull();
+});
+
+test("connectors authorized on macOS or phone never show as connected on Windows", () => {
+	const mac = { ...firstDevice, id: "mac", name: "MacBook Pro", platform: "macos" as const, current: false };
+	const phone = { ...firstDevice, id: "phone", name: "Pixel", platform: "android" as const, current: false };
+	state.devices = [firstDevice, mac, phone];
+	state.catalog = [
+		{ id: "local-files", kind: "device", name: "Files", description: "", platforms: ["macos", "windows", "linux"] },
+		{
+			id: "computer-control",
+			kind: "device",
+			name: "Control",
+			description: "",
+			platforms: ["macos", "windows", "linux"],
+		},
+		{ id: "apple-notes", kind: "device", name: "Notes", description: "", platforms: ["macos"] },
+		{ id: "android-photos", kind: "device", name: "Photos", description: "", platforms: ["android"] },
+	];
+	state.instances = [
+		{ ...base, id: "mac-files", deviceId: mac.id, deviceName: mac.name, currentDevice: false },
+		{
+			...base,
+			id: "mac-browser",
+			deviceId: mac.id,
+			deviceName: mac.name,
+			currentDevice: false,
+			connectorId: "computer-control",
+			capabilities: { ...base.capabilities, browser: true },
+		},
+		{
+			...base,
+			id: "mac-notes",
+			deviceId: mac.id,
+			deviceName: mac.name,
+			currentDevice: false,
+			connectorId: "apple-notes",
+		},
+		{
+			...base,
+			id: "phone-photos",
+			deviceId: phone.id,
+			deviceName: phone.name,
+			currentDevice: false,
+			connectorId: "android-photos",
+		},
+		{
+			...base,
+			id: "mac-custom",
+			deviceId: mac.id,
+			deviceName: mac.name,
+			currentDevice: false,
+			connectorId: "custom:desk",
+			name: "Desk",
+		},
+	];
+	showDirectory(adapter());
+
+	expect(screen.getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Connect · Apple Notes" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Connect · Android Photos" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Connect · Desk" })).toBeVisible();
+
+	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getByText("Windows PC")).toBeVisible();
+	expect(dialog.getByRole("combobox", { name: "Computer files" })).toHaveValue("off");
+	fireEvent.click(dialog.getByRole("button", { name: "Change device" }));
+	expect(dialog.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Not connected");
+	expect(dialog.getByRole("button", { name: /MacBook Pro/ })).toHaveTextContent("Connected");
+	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "files" } });
+	expect(screen.getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	expect(system(/Windows/).getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
+	expect(system(/Apple devices/).getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
+	expect(system(/Apple devices/).getByRole("button", { name: "Connected · Apple Notes" })).toBeVisible();
+	expect(system(/Android/).getByRole("button", { name: "Connected · Android Photos" })).toBeVisible();
 });
