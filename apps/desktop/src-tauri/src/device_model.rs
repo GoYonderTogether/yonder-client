@@ -133,7 +133,7 @@ fn endpoint_id(id: &str) -> bool {
     bytes.len() == 36 && bytes.iter().enumerate().all(|(i, c)| {
         match i {
             8 | 13 | 18 | 23 => *c == b'-',
-            14 => *c == b'4',
+            14 => matches!(*c, b'4' | b'5'),
             19 => matches!(*c, b'8' | b'9' | b'a' | b'b'),
             _ => c.is_ascii_digit() || (b'a'..=b'f').contains(c),
         }
@@ -491,9 +491,15 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_explicit_v4_endpoint_ids() {
+    fn accepts_only_explicit_v4_and_v5_endpoint_ids() {
         assert!(endpoint_id("abcdefab-0123-4456-8abc-012345abcdef"));
-        for invalid in ["../../data", "abcdefab-0123-4456-7abc-012345abcdef", "abcdefab-0123-5456-8abc-012345abcdef"] {
+        assert!(endpoint_id("abcdefab-0123-5456-8abc-012345abcdef"));
+        for invalid in [
+            "../../data",
+            "abcdefab-0123-3456-8abc-012345abcdef",
+            "abcdefab-0123-6456-8abc-012345abcdef",
+            "abcdefab-0123-4456-7abc-012345abcdef",
+        ] {
             assert!(!endpoint_id(invalid));
         }
     }

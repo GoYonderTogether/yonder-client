@@ -15,7 +15,7 @@ import { beginDeviceWork } from "./device-work.ts";
 import { useLocalFilesContext } from "./local-files.ts";
 
 const REQUEST_IDS = /^[a-z0-9_-]{1,100}$/iu;
-const ENDPOINT_IDS = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
+const ENDPOINT_IDS = /^[a-f0-9]{8}-[a-f0-9]{4}-[45][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 const MAX_LIFETIME_MS = 125_000;
 const MAX_PENDING = 4;
 
