@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.26122306] - 2026-12-23
+
 ### Changed
 
 - Windows 桌面端将最小化、最大化和关闭按钮放到应用顶栏，窄窗口下给搜索和图片预览留出操作空间。
@@ -13,6 +15,9 @@
 - Windows 安装包不再要求用户先安装 Visual C++ 运行库，解决安装完成后因缺少 MSVCP140 系列文件而无法打开的问题。
 - 修复本机模型请求受系统代理干扰、手机复选框触控区遮挡和删除日程后键盘焦点丢失的问题。
 - 修复部分本机模型端点无法连接、Mac 邮件进程退出后无法重新请求授权和语音备忘录目录选择的问题。
+- desktop：ignore stale PIDs for Automation launch and accept Voice Memos container folder
+- models：accept UUIDv5 local endpoint IDs in device model runtime
+- preview：fix Windows/macOS/iOS image downloads and mobile photo viewer interactions
 
 ## [0.3.26122305] - 2026-12-23
 
