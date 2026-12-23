@@ -527,10 +527,9 @@ jobs:
         working-directory: apps/desktop
         shell: pwsh
         run: >-
-          npx --no-install tauri build
+          node ../../scripts/release/build-windows-nsis.mjs
           --config "$env:RUNNER_TEMP/yonder-updater-config.json"
           --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
-          --bundles nsis
       - name: Collect artifact
         id: artifact
         shell: pwsh
@@ -538,7 +537,7 @@ jobs:
           SIGNING_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
         run: |
           $name = "Yonder_$($env:VERSION)_x64-setup.exe"
-          $release = "apps/desktop/src-tauri/target/release"
+          $release = "apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release"
           $src = "$release/bundle/nsis/$name"
           if (-not (Test-Path $src)) { throw "missing $src" }
           if (-not (Test-Path "$release/browser-skill/bsk.exe") -or -not (Test-Path "$release/browser-skill/LICENSE")) {

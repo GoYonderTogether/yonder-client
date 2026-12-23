@@ -137,8 +137,11 @@ test.each(["goal", "status-goal", "schedule", "status-schedule"])(
 		expect(await screen.findByRole("heading", { name: "Renamed" })).toBeVisible();
 		const dialog = clickDelete();
 		expect(dialog.getByText("Renamed")).toBeVisible();
+		// The callback returns focus to the list. It must already be uncovered.
+		onDeleted.mockImplementationOnce(() => screen.queryByRole("heading", { name: "Renamed" }));
 		fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
 		await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+		expect(onDeleted).toHaveReturnedWith(null);
 		expect(remove.mock.calls[0]?.[0]).toBe("one");
 		expect(screen.queryByRole("heading")).toBeNull();
 	},

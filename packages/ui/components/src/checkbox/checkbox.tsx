@@ -58,7 +58,8 @@ export function Checkbox({ children, className, disabled, ...props }: CheckboxPr
 			htmlFor={id}
 			className={cn(
 				"group/choice inline-flex items-start gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]",
-				"relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--hit-target))/2))]",
+				// Keep the extra touch area behind the native input and any links inside the label.
+				"relative pointer-coarse:isolate pointer-coarse:after:absolute pointer-coarse:after:-z-10 pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--hit-target))/2))]",
 				disabled ? "cursor-not-allowed opacity-[var(--opacity-disabled)]" : "cursor-pointer",
 				className,
 			)}

@@ -60,16 +60,21 @@ fn main_window(window: &WebviewWindow) -> Result<(), String> {
 
 /// `scheme://host:port` of a URL, or `None` when it is not a plain http(s) URL.
 pub fn origin_of(url: &str) -> Option<String> {
+    target(url).map(|(_, origin)| origin)
+}
+
+fn target(url: &str) -> Option<(reqwest::Url, String)> {
     let parsed = reqwest::Url::parse(url).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") || !parsed.username().is_empty() || parsed.password().is_some() {
         return None;
     }
-    Some(format!(
+    let origin = format!(
         "{}://{}:{}",
         parsed.scheme(),
         parsed.host_str()?,
         parsed.port_or_known_default()?
-    ))
+    );
+    Some((parsed, origin))
 }
 
 /// Replace the set of endpoints this device may dial on a provider's behalf.
@@ -98,9 +103,23 @@ pub fn provider_relay_cancel(
     Ok(())
 }
 
-fn client() -> Result<reqwest::blocking::Client, String> {
+fn is_loopback(url: &reqwest::Url) -> bool {
+    // URL parsing already normalizes IPv6 and brackets the address. Never resolve a remote name here.
+    match url.host_str() {
+        Some("localhost" | "localhost." | "[::1]") => true,
+        Some(host) => host.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback()),
+        None => false,
+    }
+}
+
+fn client(url: &reqwest::Url) -> Result<reqwest::blocking::Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::blocking::Client::builder()
+    let mut builder = reqwest::blocking::Client::builder();
+    // A proxy's localhost is not this machine. Keep local provider credentials on this device.
+    if is_loopback(url) {
+        builder = builder.no_proxy();
+    }
+    builder
         .redirect(reqwest::redirect::Policy::none())
         // A model may think for a long time before its first token; only the connect is bounded.
         .connect_timeout(Duration::from_secs(15))
@@ -116,7 +135,7 @@ pub fn run(
     emit: &mut dyn FnMut(RelayEvent),
 ) {
     let end = |emit: &mut dyn FnMut(RelayEvent), error: &str| emit(RelayEvent::End { error: Some(error.into()) });
-    let Some(origin) = origin_of(&request.url) else {
+    let Some((url, origin)) = target(&request.url) else {
         return end(emit, "address_not_allowed");
     };
     if !allowed.contains(&origin) {
@@ -127,10 +146,10 @@ pub fn run(
         "GET" => reqwest::Method::GET,
         _ => return end(emit, "method_not_allowed"),
     };
-    let Ok(client) = client() else {
+    let Ok(client) = client(&url) else {
         return end(emit, "operation_failed");
     };
-    let mut call = client.request(method.clone(), &request.url);
+    let mut call = client.request(method.clone(), url);
     for header in &request.headers {
         // The dialer sets framing itself; a caller-supplied one would conflict.
         if header.name.eq_ignore_ascii_case("content-length") || header.name.eq_ignore_ascii_case("host") {
@@ -230,7 +249,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
     use std::net::TcpListener;
     use std::sync::atomic::AtomicBool;
 
@@ -285,6 +304,21 @@ mod tests {
         assert_eq!(origin_of("https://example.com/a").as_deref(), Some("https://example.com:443"));
         assert_eq!(origin_of("file:///etc/passwd"), None);
         assert_eq!(origin_of("http://user:pw@127.0.0.1:1/"), None);
+    }
+
+    #[test]
+    fn only_loopback_hosts_bypass_the_proxy_and_each_origin_still_needs_a_binding() {
+        for host in ["localhost", "LOCALHOST.", "127.0.0.1", "127.7.8.9", "[0:0:0:0:0:0:0:1]"] {
+            let url = format!("http://{host}:8123/v1");
+            assert!(is_loopback(&target(&url).unwrap().0));
+            let events = collect(&request(&url, "GET"), &["http://127.0.0.1:8124"]);
+            assert_eq!(events, vec!["end:address_not_allowed"]);
+        }
+        for host in ["localhost.example.org", "127.0.0.1.example.org", "192.168.1.1", "[::2]", "example.org"] {
+            assert!(!is_loopback(&target(&format!("https://{host}/")).unwrap().0));
+        }
+        let events = collect(&request("http://localhost:8123", "GET"), &["http://127.0.0.1:8123"]);
+        assert_eq!(events, vec!["end:address_not_allowed"]);
     }
 
     #[test]

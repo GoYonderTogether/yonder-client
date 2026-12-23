@@ -95,13 +95,19 @@ for (const viewport of ["desktop", "phone"] as const) {
 							const box = node.getBoundingClientRect();
 							const x = box.x + box.width / 2,
 								y = box.y + box.height / 2;
-							const edges = [
-								[-21, 0],
-								[21, 0],
-								[0, -21],
-								[0, 21],
-							] as const;
-							return edges.every(([dx, dy]) => node.contains(document.elementFromPoint(x + dx, y + dy)));
+							// Touch extends to 44px. A mouse must hit the visible icon button, not its neighbours' space.
+							const radius = matchMedia("(pointer: coarse)").matches ? 22 : box.width / 2;
+							const hit = (dx: number, dy: number) => node.contains(document.elementFromPoint(x + dx, y + dy));
+							return (
+								[
+									[1, 0],
+									[-1, 0],
+									[0, 1],
+									[0, -1],
+								] as const
+							).every(
+								([dx, dy]) => hit(dx * (radius - 1), dy * (radius - 1)) && !hit(dx * (radius + 1), dy * (radius + 1)),
+							);
 						}),
 					)
 					.toBe(true);

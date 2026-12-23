@@ -139,7 +139,7 @@ for (const dark of [false, true]) {
 			await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
 			await expect(page.getByRole("radiogroup")).toHaveCount(0);
 			// The guest split download menu uses menu items, not sticky pressed platform buttons.
-			const guest = await browser.newContext();
+			const guest = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce" });
 			try {
 				await guest.addInitScript(
 					({ dark, style }) => {
@@ -156,18 +156,22 @@ for (const dark of [false, true]) {
 				await options.press("Enter");
 				const menu = guestPage.getByRole("menu", { name: "下载选项", exact: true });
 				await expect(menu.getByRole("menuitem", { name: /Windows/ })).toBeVisible();
+				// Keep sign-in on the guest profile. The signed-in page can restore a cached session.
+				await guestPage.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+				await guestPage.goto("/sign-in");
+				for (const name of ["用户协议", "隐私政策"]) {
+					await expect(guestPage.getByRole("link", { name, exact: true })).toHaveCSS(
+						"text-decoration-line",
+						"underline",
+					);
+				}
+				await guestPage.locator('[aria-haspopup="listbox"]').first().click();
+				const option = guestPage.getByRole("option", { selected: true });
+				await expect(option).toHaveCSS("background-color", neutralSelection(dark));
+				await expect(option).toHaveCSS("color", neutralText(dark));
 			} finally {
 				await guest.close();
 			}
-			await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
-			await page.goto("/sign-in");
-			for (const name of ["用户协议", "隐私政策"]) {
-				await expect(page.getByRole("link", { name, exact: true })).toHaveCSS("text-decoration-line", "underline");
-			}
-			await page.locator('[aria-haspopup="listbox"]').first().click();
-			const option = page.getByRole("option", { selected: true });
-			await expect(option).toHaveCSS("background-color", neutralSelection(dark));
-			await expect(option).toHaveCSS("color", neutralText(dark));
 		});
 	}
 }

@@ -101,8 +101,8 @@ jobs:
         working-directory: apps/desktop
         shell: pwsh
         run: >-
-          npx --no-install tauri build --target x86_64-pc-windows-msvc
-          --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json" --bundles nsis
+          node ../../scripts/release/build-windows-nsis.mjs
+          --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
       - name: 记录安装包与随附 CLI
         id: bundle
         shell: pwsh

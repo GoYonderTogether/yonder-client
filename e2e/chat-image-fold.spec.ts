@@ -128,6 +128,10 @@ for (const mobile of [false, true]) {
 				await expect
 					.poll(() => dialog.evaluate((element) => Math.abs(element.getBoundingClientRect().left)))
 					.toBeLessThan(1);
+				// The thumbnail is already visible midway through its expansion. Start the swipe on the fitted photo.
+				await stage.locator("img").evaluate(async (image) => {
+					await Promise.all(image.getAnimations().map((animation) => animation.finished));
+				});
 				const bounds = await stage.boundingBox();
 				if (!bounds) throw new Error("Image viewer must be visible");
 				const swipe = await page.context().newCDPSession(page);
@@ -146,6 +150,7 @@ for (const mobile of [false, true]) {
 				await stage.press("ArrowRight");
 			}
 			await expect(reader.getByRole("img", { name: "山坡.jpg" })).toBeVisible();
+			await expect(reader.getByRole("button", { name: "下载原文件", exact: true })).toBeVisible();
 			await screenshot("viewer");
 			await close();
 			await expect(expand).toBeVisible();

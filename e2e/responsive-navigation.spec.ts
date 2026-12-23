@@ -361,29 +361,36 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 	expect((await back.boundingBox())?.x).toBeGreaterThanOrEqual(76);
 });
 
-test("desktop profile sections use compact capsules below the title row", async ({ page }) => {
-	for (const width of [390, 1280]) {
-		await page.setViewportSize({ width, height: 844 });
-		await page.goto("/memory/about");
-		const sections = page.getByRole("radiogroup", { name: "What AI knows about me" });
-		await expect(page.getByRole("heading", { name: "What AI knows about me" })).toBeVisible();
-		await expect(sections).toBeVisible();
-		const titleRow = await page.locator("main header").first().boundingBox();
-		const bounds = await sections.boundingBox();
-		if (!titleRow || !bounds) throw new Error("Expected the title row and capsule");
-		expect(bounds.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
-		expect(bounds.height).toBeCloseTo(44, 1);
-		const radios = await sections.getByRole("radio").all();
-		const targets = await Promise.all(radios.map((radio) => radio.boundingBox()));
-		expect(targets[0]?.width).toBeCloseTo(targets[1]?.width ?? 0, 0);
-		for (const target of targets) expect(target?.height).toBeCloseTo(44, 1);
-		expect((await sections.locator("input:checked + span").boundingBox())?.height).toBeCloseTo(40, 1);
-		for (const pill of [sections, sections.locator("input:checked + span")]) {
-			const radius = await pill.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius));
-			expect(radius).toBeGreaterThanOrEqual(26);
-		}
-	}
-});
+for (const hasTouch of [false, true]) {
+	test.describe(hasTouch ? "touch profile" : "mouse profile", () => {
+		test.use({ hasTouch });
+		test("profile sections use compact capsules below the title row", async ({ page }) => {
+			for (const width of [390, 1280]) {
+				await page.setViewportSize({ width, height: 844 });
+				await page.goto("/memory/about");
+				const sections = page.getByRole("radiogroup", { name: "What AI knows about me" });
+				await expect(page.getByRole("heading", { name: "What AI knows about me" })).toBeVisible();
+				await expect(sections).toBeVisible();
+				const titleRow = await page.locator("main header").first().boundingBox();
+				const bounds = await sections.boundingBox();
+				if (!titleRow || !bounds) throw new Error("Expected the title row and capsule");
+				expect(bounds.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
+				expect(bounds.height).toBeCloseTo(44, 1);
+				const radios = await sections.getByRole("radio").all();
+				const targets = await Promise.all(radios.map((radio) => radio.boundingBox()));
+				expect(targets[0]?.width).toBeCloseTo(targets[1]?.width ?? 0, 0);
+				for (const target of targets) expect(target?.height).toBeCloseTo(hasTouch ? 44 : 40, 1);
+				expect((await sections.locator("input:checked + span").boundingBox())?.height).toBeCloseTo(40, 1);
+				for (const pill of [sections, sections.locator("input:checked + span")]) {
+					const radius = await pill.evaluate((element) =>
+						Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+					);
+					expect(radius).toBeGreaterThanOrEqual(26);
+				}
+			}
+		});
+	});
+}
 
 test("settings keep the active form across desktop resize and guard outside clicks", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
@@ -391,7 +398,7 @@ test("settings keep the active form across desktop resize and guard outside clic
 	await page.setViewportSize({ width: 1280, height: 844 });
 	await page.goto("/me/models/suppliers");
 	await page.getByRole("button", { name: "Add provider", exact: true }).click();
-	await page.getByRole("button", { name: "Custom provider", exact: true }).click();
+	await expect(page.getByRole("radio", { name: "Custom", exact: true })).toBeChecked();
 	const name = page.getByRole("textbox", { name: "Name", exact: true });
 	await name.fill("Unsent provider");
 	const settings = page.getByRole("dialog", { name: "Me", exact: true });

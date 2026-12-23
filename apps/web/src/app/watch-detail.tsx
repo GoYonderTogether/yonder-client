@@ -1,6 +1,7 @@
 import { ApiError, type useGoals, type useSchedule } from "@yonder/ui-data";
 import { type SidePage, useSidePanel } from "@yonder/ui-shell";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 export const WatchDetail = createContext<{
@@ -49,9 +50,12 @@ export function useWatchDetail(
 	}, [page, setTitle, name]);
 	const deleted = () => {
 		if (page && current.current !== page) return;
-		if (page) side.back(page.key);
-		else side.close();
-		onDeleted?.();
+		const close = () => (page ? side.back(page.key) : side.close());
+		if (!onDeleted) return close();
+		// The list is inert until the panel closes. On a busy frame the focus
+		// callback can otherwise run before React commits the asynchronous delete.
+		flushSync(close);
+		onDeleted();
 	};
 	return { ready, deleted, error, failed, pending };
 }
