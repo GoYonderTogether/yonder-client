@@ -2,6 +2,7 @@ import { GesturePanel } from "@yonder/ui-shell";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { TapButton } from "../lib/tap-button.tsx";
 import type { PreviewFile } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
@@ -161,9 +162,9 @@ export function PhotoViewer(props: PhotoProps) {
 							</button>
 						</>
 					)}
-					<button type="button" aria-label={t("close")} title={t("close")} onClick={close}>
+					<TapButton title={t("close")} onClick={close}>
 						<X />
-					</button>
+					</TapButton>
 				</header>
 				{photo ? (
 					<ImagePreview

@@ -138,7 +138,12 @@ export function MemoryNavigation({
 			// A pending scroll from our restore can arrive after another digest reflows,
 			// before ResizeObserver. Keep the old position for that next adjustment.
 			if (anchor.current?.scroll === scroller.scrollTop) return;
-			if (selected.current) release();
+			if (selected.current) {
+				// Shorter summaries can clamp the old position to the new bottom before ResizeObserver runs.
+				const max = scroller.scrollHeight - scroller.clientHeight;
+				if (anchor.current && anchor.current.scroll > max && Math.abs(scroller.scrollTop - max) < 1) return;
+				release();
+			}
 			update();
 		};
 		scroller.addEventListener("scroll", onScroll, { passive: true });

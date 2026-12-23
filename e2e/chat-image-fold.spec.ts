@@ -78,8 +78,9 @@ for (const mobile of [false, true]) {
 				evidenceDir && page.screenshot({ path: join(evidenceDir, `${device}-${state}.png`), animations: "disabled" });
 			const activate = (button: Locator) => (mobile ? button.tap() : button.click());
 			const reader = page.locator(".photo-viewer.attachment-preview-layer");
+			const closeButton = reader.getByRole("button", { name: "关闭预览", exact: true });
 			const close = async () => {
-				await activate(reader.getByRole("button", { name: "关闭预览", exact: true }));
+				await activate(closeButton);
 				await expect(reader).toHaveCount(0);
 				await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 				await expect(page).toHaveURL(conversationUrl);
@@ -156,6 +157,31 @@ for (const mobile of [false, true]) {
 			await expect(expand).toBeVisible();
 			await expect(images).toHaveCount(1);
 			if (mobile) {
+				await test.step("cancelled or dragged touches keep the photo open, a tap alone closes it", async () => {
+					await activate(cover);
+					await expect(reader.getByRole("img", { name: "海岸.jpg" })).toBeVisible();
+					const point = await closeButton.evaluate((button) => {
+						const box = button.getBoundingClientRect();
+						return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+					});
+					const touch = await page.context().newCDPSession(page);
+					await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+					await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+					await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+					await touch.send("Input.dispatchTouchEvent", {
+						type: "touchMove",
+						touchPoints: [{ x: point.x, y: point.y + 64 }],
+					});
+					await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+					await touch.detach();
+					await expect(closeButton).toBeVisible();
+					await expect(reader).not.toHaveAttribute("data-closing", "");
+					// A drag can leave the browser suppressing the next synthetic mouse click.
+					await closeButton.evaluate((button) => {
+						button.addEventListener("touchstart", (e) => e.preventDefault(), { once: true, passive: false });
+					});
+					await close();
+				});
 				await page.setViewportSize({ width: 320, height: 720 });
 				const sentPhoto = await cover.boundingBox();
 				const sentToggle = await expand.boundingBox();

@@ -624,3 +624,30 @@ test("the calendar, rail and sticky date agree after returning to today and scro
 	});
 	await checkDate(21);
 });
+
+test("late summaries keep the chosen day until the reader scrolls away", async ({ page }, info) => {
+	const items = await seedTimeline(page, false);
+	const summaries = Promise.withResolvers<void>();
+	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [] } }));
+	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+	await page.route("**/v1/memory/files/content**", async (route) => {
+		await summaries.promise;
+		await route.fallback();
+	});
+	await page.goto("/memory");
+	const current = page.locator(".memory-rail .memory-current strong");
+	const scroll = timelineScroll(page);
+	await expect(current).toHaveText("21");
+	await page.locator("#memory-day-2026-12-21 .tl-day-calendar").click();
+	await page.locator(".memory-calendar").getByRole("button", { name: "12月20日", exact: true }).click();
+	await expect(current).toHaveText("20");
+	const before = await scroll.evaluate((el) => el.scrollTop);
+	summaries.resolve();
+	await expect(page.locator(".tl-day-summary")).toHaveCount(items.length);
+	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeLessThan(before);
+	await page.screenshot({ path: info.outputPath("after-summaries.png"), animations: "disabled" });
+	await expect(current).toHaveText("20");
+	await scroll.hover();
+	await page.mouse.wheel(0, -750);
+	await expect.poll(() => current.evaluate((el) => Number(el.textContent))).toBeLessThan(20);
+});
