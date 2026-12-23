@@ -2,9 +2,18 @@
 
 ## [Unreleased]
 
+## [0.3.26122304] - 2026-12-23
+
 ### Fixed
 
 - 统一输入框与多行文本框在 1x 屏幕下的边框对比度，隐藏 Windows WebView2 原生密码显示图标避免双眼睛，整理登录页次要操作行与输入占位提示
+- ui：unify form control borders, suppress WebView2 password reveal, and tidy sign-in actions
+- connectors：scope directory connection status to current device
+- connectors：unify macOS authorization flows and bundle pending client updates
+
+### Added
+
+- models：add collapsible Advanced custom headers for device endpoints
 
 ## [0.3.26122303] - 2026-12-23
 
