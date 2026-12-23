@@ -11,6 +11,8 @@ const spies = vi.hoisted(() => ({
 	preview: vi.fn(),
 	create: vi.fn(),
 	authorize: vi.fn(),
+	prepare: vi.fn(),
+	openSettings: vi.fn(),
 	refetch: vi.fn(),
 	storage: new Map<string, string>(),
 	locale: vi.fn(),
@@ -18,7 +20,13 @@ const spies = vi.hoisted(() => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../lib/local-files.ts", () => ({
-	useLocalFilesAdapter: () => ({ supported: true, authorize: spies.authorize }),
+	useLocalFilesAdapter: () => ({
+		supported: true,
+		supports: () => true,
+		authorize: spies.authorize,
+		prepare: spies.prepare,
+		openPermissionSettings: spies.openSettings,
+	}),
 }));
 vi.mock("@yonder/ui-data", () => ({
 	useDevices: () => ({
@@ -152,9 +160,10 @@ test("panel settings downgrade to inline link pills instead of empty shell cards
 });
 
 test.each(["missing", "other"])("a connector request for %s only opens settings", (id) => {
-	show("connector-terminal", false, id);
+	const applied = show("connector-terminal", false, id);
 	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
 	fireEvent.click(screen.getByText("questionCards.openSettings"));
+	expect(applied).not.toHaveBeenCalled();
 	expect(spies.create).not.toHaveBeenCalled();
 	expect(spies.authorize).not.toHaveBeenCalled();
 });
@@ -170,4 +179,25 @@ test("the current device can explicitly grant only the terminal", async () => {
 			}),
 		),
 	);
+});
+
+test("Photos requests OS access before creating a grant, then acknowledges only after local authorization", async () => {
+	const applied = show("connector-apple-photos", false, "here");
+	spies.prepare.mockRejectedValueOnce(new Error("permission_denied")).mockResolvedValueOnce("limited");
+	spies.openSettings.mockResolvedValueOnce(undefined);
+	spies.create.mockResolvedValueOnce({ id: "con_photo", connectorId: "apple-photos" });
+	const allow = screen.getByText("questionCards.allowPermission");
+	fireEvent.click(allow);
+	fireEvent.click(await screen.findByText("connectors.openSystemSettings"));
+	expect(spies.prepare).toHaveBeenCalledExactlyOnceWith("apple-photos");
+	expect(spies.openSettings).toHaveBeenCalledExactlyOnceWith("apple-photos");
+	expect(spies.create).not.toHaveBeenCalled();
+	expect(applied).not.toHaveBeenCalled();
+	fireEvent.click(allow);
+	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+	expect(spies.create).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ deviceId: "here", connectorId: "apple-photos" }),
+	);
+	expect(spies.authorize).toHaveBeenCalledExactlyOnceWith({ id: "con_photo", connectorId: "apple-photos" });
+	expect(spies.authorize).toHaveBeenCalledBefore(applied);
 });

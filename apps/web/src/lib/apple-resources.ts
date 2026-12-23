@@ -21,24 +21,6 @@ interface Revision {
 	revision: number;
 }
 
-const EMPTY_STATUS = {
-	"apple-alarms": "unsupported",
-	"apple-alarms-write": "unsupported",
-	"apple-contacts": "unsupported",
-	"apple-contacts-write": "unsupported",
-	"apple-reminders": "unsupported",
-	"apple-reminders-write": "unsupported",
-	"apple-calendar": "unsupported",
-	"apple-photos": "unsupported",
-	"apple-notes": "unsupported",
-	"apple-notes-write": "unsupported",
-	"apple-mail": "unsupported",
-	"apple-mail-write": "unsupported",
-	"apple-music": "unsupported",
-	"apple-music-write": "unsupported",
-	"apple-voice-memos": "unsupported",
-} as const;
-
 async function invokeAppleResource<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 	const { invoke } = await import("@tauri-apps/api/core");
 	try {
@@ -53,14 +35,9 @@ async function invokeAppleResource<T>(command: string, args?: Record<string, unk
 	}
 }
 
-export async function appleResourceStatuses(): Promise<Record<AppleConnectorId, AppleResourcePermission>> {
-	if (!isTauri()) return EMPTY_STATUS;
-	try {
-		const statuses = await invokeAppleResource<Partial<Record<AppleConnectorId, AppleResourcePermission>>>("statuses");
-		return { ...EMPTY_STATUS, ...statuses };
-	} catch {
-		return EMPTY_STATUS;
-	}
+export async function appleResourceStatuses(): Promise<Partial<Record<AppleConnectorId, AppleResourcePermission>>> {
+	if (!isTauri()) return {};
+	return invokeAppleResource("statuses");
 }
 
 export const requestAppleResourcePermission = (connectorId: AppleConnectorId) =>

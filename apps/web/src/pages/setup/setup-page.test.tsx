@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ConnectorDefinition, Member } from "@yonder/protocol";
+import { useSessionStore } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -10,6 +11,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
 	definitions: [] as ConnectorDefinition[],
+	apple: false,
+	personId: "me",
+	installation: "phone",
+	storage: new Map<string, string>(),
 
 	botLoaded: true,
 	updateBot: vi.fn(),
@@ -41,7 +46,15 @@ const bot: Member = {
 
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
-	usePerson: () => person,
+	useLocalePreference: () => ({ locale: "en", setLocale: vi.fn() }),
+	usePerson: () => ({ ...person, id: world.personId }),
+	useMe: () => ({ data: { member: { ...person, id: world.personId } } }),
+	useData: () => ({
+		storage: {
+			get: (key: string) => (key === "installation-id" ? world.installation : world.storage.get(key)),
+			set: (key: string, value: string) => world.storage.set(key, value),
+		},
+	}),
 	useApi: () => ({ completeOnboarding: world.completeOnboarding }),
 	useDataQueryClient: () => ({ invalidateQueries: world.invalidateQueries }),
 	useBot: () => (world.botLoaded ? bot : undefined),
@@ -53,13 +66,26 @@ vi.mock("../../features/me/index.ts", () => ({
 	ConnectorSetup: () => <p>connector cards</p>,
 	useSetupConnectors: () => ({ device: { id: "d" }, definitions: world.definitions, instances: [], loading: false }),
 }));
-vi.mock("../../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => undefined }));
+vi.mock("../../lib/local-files.ts", () => ({
+	appleResourcesSupported: () => world.apple,
+	useLocalFilesAdapter: () => (world.apple && world.definitions.length ? {} : undefined),
+}));
 
 vi.mock("../../features/auth/index.ts", async (original) => ({
 	...(await original<typeof import("../../features/auth/index.ts")>()),
 	AuthLayout: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
 
+vi.mock("../../lib/keychain.ts", () => ({ isTauri: () => world.apple }));
+vi.mock("../../app/local-confirm-overlay.tsx", () => ({ LocalConfirmOverlay: () => null }));
+vi.mock("../../app/tray/main-actions.tsx", () => ({ TrayMainActions: () => null }));
+vi.mock("../../dev/dev-auto-login.tsx", () => ({ DevAutoLogin: () => null }));
+vi.mock("../../dev/panel/index.tsx", () => ({ default: () => null }));
+vi.mock("../../app/lazy-tabs.ts", () => ({ preloadFrameView: vi.fn() }));
+vi.mock("../../app/app-frame.tsx", () => ({ AppFrame: () => <p>main frame</p> }));
+
+import { AppRoutes } from "../../app/router.tsx";
+import { DeviceWelcomeGate } from "./device-welcome.tsx";
 import { SetupPage } from "./setup-page.tsx";
 
 function Where() {
@@ -83,6 +109,10 @@ function open(path: string) {
 const location = () => screen.getAllByTestId("where").at(-1)?.textContent;
 
 beforeEach(() => {
+	world.apple = false;
+	world.personId = "me";
+	world.installation = "phone";
+	world.storage.clear();
 	world.botLoaded = true;
 	world.definitions = [{ id: "local-files", kind: "device", name: "x", description: "x", platforms: ["macos"] }];
 	world.updateBot.mockReset().mockResolvedValue(bot);
@@ -164,3 +194,107 @@ test("keeps setup open after a failed completion and retries cleanly", async () 
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	expect(world.completeOnboarding).toHaveBeenCalledTimes(2);
 });
+
+function home(path = "/ai") {
+	return (
+		<I18nextProvider i18n={createI18n("en")}>
+			<MemoryRouter initialEntries={[path]}>
+				<DeviceWelcomeGate>
+					<p>conversation</p>
+				</DeviceWelcomeGate>
+			</MemoryRouter>
+		</I18nextProvider>
+	);
+}
+
+test("native home offers setup once per person and installation without reopening account onboarding", async () => {
+	world.apple = true;
+	const user = userEvent.setup();
+	const first = render(home());
+	await user.click(await screen.findByRole("button", { name: "Skip" }));
+	expect(screen.getByText("conversation")).toBeVisible();
+	first.unmount();
+	const restore = render(home());
+	expect(screen.getByText("conversation")).toBeVisible();
+	world.installation = "mac";
+	restore.rerender(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+	await user.click(screen.getByRole("button", { name: "Skip" }));
+	world.personId = "other";
+	restore.rerender(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+	world.personId = "me";
+	restore.rerender(home());
+	expect(screen.getByText("conversation")).toBeVisible();
+	expect(world.completeOnboarding).not.toHaveBeenCalled();
+});
+
+test("account setup includes Apple connectors even before device registration resolves", async () => {
+	world.apple = true;
+	world.definitions = [];
+	const user = userEvent.setup();
+	const view = open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Skip" }));
+	expect(location()).toBe("/setup/connect");
+	expect(screen.queryByText("connector cards")).not.toBeInTheDocument();
+	await user.click(screen.getByRole("button", { name: "Skip" }));
+	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
+	view.unmount();
+	render(home());
+	expect(screen.getByText("conversation")).toBeVisible();
+});
+
+test("switching account while the Apple adapter loads leaves the previous welcome pending", async () => {
+	world.apple = true;
+	const definitions = world.definitions;
+	world.definitions = [];
+	const view = render(home());
+	const previous = await screen.findByRole("button", { name: "Skip" });
+	world.personId = "other";
+	view.rerender(home());
+	expect(previous).not.toBeInTheDocument();
+	world.definitions = definitions;
+	view.rerender(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+	expect(world.storage.size).toBe(0);
+	await userEvent.setup().click(screen.getByRole("button", { name: "Skip" }));
+	world.personId = "me";
+	view.rerender(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+	expect(world.storage.size).toBe(1);
+});
+
+test.each(["/ai?open=deep-link", "/messages/c", "/me/connectors"])("native entry preserves %s", (path) => {
+	world.apple = true;
+	render(home(path));
+	expect(screen.getByText("conversation")).toBeVisible();
+	expect(world.storage.size).toBe(0);
+});
+
+test("browser home never asks for native setup", () => {
+	render(home());
+	expect(screen.getByText("conversation")).toBeVisible();
+});
+
+test.each(["/", "/sign-in?next=/", "/ai"])(
+	"restored native session at %s reaches device setup then home",
+	async (path) => {
+		world.apple = true;
+		useSessionStore.setState({ booting: false, status: "signed-in" });
+		try {
+			const user = userEvent.setup();
+			render(
+				<I18nextProvider i18n={createI18n("en")}>
+					<MemoryRouter initialEntries={[path]}>
+						<AppRoutes />
+					</MemoryRouter>
+				</I18nextProvider>,
+			);
+			await user.click(await screen.findByRole("button", { name: "Skip" }, { timeout: 3500 }));
+			expect(await screen.findByText("main frame")).toBeVisible();
+			expect(world.completeOnboarding).not.toHaveBeenCalled();
+		} finally {
+			useSessionStore.setState({ booting: true, status: "unknown" });
+		}
+	},
+);

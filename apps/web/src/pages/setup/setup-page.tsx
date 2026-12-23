@@ -1,5 +1,14 @@
 import { Avatar, Button, IconButton, TextField } from "@yonder/ui-components";
-import { keys, useApi, useBot, useDataQueryClient, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-data";
+import {
+	keys,
+	useApi,
+	useBot,
+	useData,
+	useDataQueryClient,
+	usePerson,
+	useUpdateBot,
+	useUploadBotAvatar,
+} from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronLeft, Pencil } from "lucide-react";
@@ -9,8 +18,9 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
 import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
-import { useLocalFilesAdapter } from "../../lib/local-files.ts";
+import { appleResourcesSupported, useLocalFilesAdapter } from "../../lib/local-files.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
+import { deviceWelcomeKey } from "./device-welcome-key.ts";
 import {
 	isSetupStep,
 	nextStep,
@@ -20,17 +30,6 @@ import {
 	setupPath,
 	stepsFor,
 } from "./setup-steps.ts";
-
-const DEVICE_ONBOARDING_PREFIX = "yonder:device-onboarding-done:";
-
-function markDeviceOnboardingDone(deviceId: string | undefined) {
-	if (!deviceId) return;
-	try {
-		window.localStorage.setItem(`${DEVICE_ONBOARDING_PREFIX}${deviceId}`, "1");
-	} catch {
-		// Ignore storage errors.
-	}
-}
 
 /**
  * `/setup/:step`. Minimal two-layer onboarding:
@@ -42,12 +41,15 @@ export function SetupPage() {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const api = useApi();
+	const { storage } = useData();
+	const key = deviceWelcomeKey(usePerson()?.id, storage.get("installation-id"));
 	const client = useDataQueryClient();
 	const [completion, setCompletion] = useState<"idle" | "pending" | "error">("idle");
 	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
 	const localFiles = useLocalFilesAdapter();
 	const connectable = useSetupConnectors(localFiles);
-	const canConnect = connectable.definitions.length > 0;
+	// Do not finish account setup while the native adapter or connector catalog is still starting.
+	const canConnect = connectable.definitions.length > 0 || appleResourcesSupported();
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
 	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
 
@@ -56,7 +58,7 @@ export function SetupPage() {
 		setCompletion("pending");
 		try {
 			const { conversationId } = await api.completeOnboarding(skipped);
-			markDeviceOnboardingDone(connectable.device?.id);
+			if (step === "connect" && key) storage.set(key, "1");
 			void Promise.all([
 				client.invalidateQueries({ queryKey: keys.conversations.all() }),
 				client.invalidateQueries({ queryKey: keys.messages.latest(conversationId) }),
@@ -254,6 +256,19 @@ function BotStep({
 	);
 }
 
+/** An existing account only needs the device step. No account completion or Bot changes. */
+export function DeviceWelcome({ onDone }: { onDone: () => void }) {
+	const localFiles = useLocalFilesAdapter();
+	const { instances } = useSetupConnectors(localFiles);
+	return (
+		<AuthLayout>
+			<div className="auth-stack">
+				<ConnectStep onDone={onDone} localFiles={localFiles} hasConnections={instances.length > 0} />
+			</div>
+		</AuthLayout>
+	);
+}
+
 /** Optional device-level connectors step. */
 function ConnectStep({
 	onDone,
@@ -271,7 +286,11 @@ function ConnectStep({
 			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("me.devices.welcome")}</h1>
 			<p className="text-body text-[var(--color-text-secondary)]">{t("me.devices.welcomeHint")}</p>
 			<ShellProvider value={{ ...chrome, desktop: isDesktopExperience() }}>
-				<ConnectorSetup localFiles={localFiles} />
+				{!localFiles && appleResourcesSupported() ? (
+					<p role="status">{t("app.loading")}</p>
+				) : (
+					<ConnectorSetup localFiles={localFiles} />
+				)}
 			</ShellProvider>
 			<Button
 				type="button"

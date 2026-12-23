@@ -77,6 +77,34 @@ export function isAppleConnector(id: ConnectorId): id is AppleConnectorId {
 	);
 }
 
+// Mirrors the built-in Apple bridges while the passive status probe is pending or failed.
+// This only offers an explicit request. Authorization still requires a native response.
+function canRequestAppleAccess(id: AppleConnectorId, status: AppleResourcePermission | undefined): boolean {
+	if (!appleResourcesSupported() || status === "unsupported") return false;
+	const mac = localFilesSupported();
+	switch (id) {
+		case "apple-alarms":
+		case "apple-alarms-write":
+			// Only the native bridge can establish AlarmKit availability on this iOS version.
+			return !mac && status !== undefined;
+		case "apple-notes":
+		case "apple-notes-write":
+		case "apple-mail":
+		case "apple-mail-write":
+		case "apple-voice-memos":
+			return mac;
+		case "apple-photos":
+		case "apple-calendar":
+		case "apple-contacts":
+		case "apple-contacts-write":
+		case "apple-reminders":
+		case "apple-reminders-write":
+		case "apple-music":
+		case "apple-music-write":
+			return true;
+	}
+}
+
 export async function activateAppleConnectors(context: LocalFilesContext): Promise<void> {
 	appleContexts.set(appleContextKey(context), context);
 	await activateAppleResources(context);
@@ -119,7 +147,7 @@ export function createLocalFilesAdapter(
 			if (isAndroidConnector(connectorId))
 				return android[connectorId] !== undefined && android[connectorId] !== "unsupported";
 			return isAppleConnector(connectorId)
-				? statuses[connectorId] !== undefined && statuses[connectorId] !== "unsupported"
+				? canRequestAppleAccess(connectorId, statuses[connectorId])
 				: localFilesSupported();
 		},
 		permissionStatus: (connectorId) =>

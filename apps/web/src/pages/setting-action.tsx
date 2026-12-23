@@ -18,6 +18,12 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
 import { SoundSwitch } from "../app/notification-settings.tsx";
+import {
+	nativePermissionErrorKey,
+	permissionDeniedDisplayKey,
+	requiresOsPrepare,
+	shouldSwallowCancel,
+} from "../features/me/connectors/connector-descriptors.ts";
 import { deviceGrantActions } from "../features/me/connectors/connector-device-grants.ts";
 import { DESKTOP_MEMBER, memberGrant, TERMINAL_MEMBER } from "../features/me/connectors/connector-groups.ts";
 import {
@@ -80,7 +86,7 @@ function ConnectorSettingAction({
 	const connectorActions = useConnectorActions();
 	const localFiles = useLocalFilesAdapter();
 	const [busy, setBusy] = useState(false);
-	const [failed, setFailed] = useState(false);
+	const [failureKey, setFailureKey] = useState<string>();
 
 	const device = devices.data?.items.find((item) => (deviceId === undefined ? item.current : item.id === deviceId));
 	const instances = (connections.data?.items ?? []).filter((item) => item.deviceId === device?.id);
@@ -103,13 +109,17 @@ function ConnectorSettingAction({
 			return;
 		}
 		setBusy(true);
-		setFailed(false);
+		setFailureKey(undefined);
 		try {
+			if (requiresOsPrepare(connectorId)) {
+				if (!localFiles.prepare) throw new Error("unsupported");
+				await localFiles.prepare(connectorId);
+			}
 			const { enable } = deviceGrantActions(device, instances, localFiles, connectorActions);
 			await enable(member);
 			actions.onApplied();
-		} catch {
-			setFailed(true);
+		} catch (failure) {
+			if (!shouldSwallowCancel(connectorId, failure)) setFailureKey(nativePermissionErrorKey(failure));
 		} finally {
 			setBusy(false);
 		}
@@ -117,7 +127,21 @@ function ConnectorSettingAction({
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-2)]">
-			{failed ? <InlineError>{t("connectors.connectFailed")}</InlineError> : null}
+			{failureKey &&
+				(failureKey === "connectors.systemPermissionDenied" && device && localFiles?.openPermissionSettings ? (
+					<InlineError
+						retryLabel={t("connectors.openSystemSettings")}
+						onRetry={() => {
+							void localFiles
+								.openPermissionSettings?.(connectorId)
+								.catch(() => setFailureKey("connectors.openSystemSettingsFailed"));
+						}}
+					>
+						{t(permissionDeniedDisplayKey(device.platform, connectorId))}
+					</InlineError>
+				) : (
+					<InlineError>{t(failureKey)}</InlineError>
+				))}
 			<InteractionCardActions as="div">
 				<button
 					type="button"
@@ -157,7 +181,7 @@ export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 		};
 		const openPanel = () => {
 			navigate(path, { state });
-			actions.onApplied();
+			if (!("connectorId" in target)) actions.onApplied();
 		};
 		if ("connectorId" in target) {
 			return (
