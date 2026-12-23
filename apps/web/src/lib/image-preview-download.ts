@@ -8,7 +8,7 @@ export interface SavedPreviewImage {
 const plugin = "plugin:yonder-image-preview-download";
 
 export function supportsImagePreviewDownload() {
-	return isTauri() && /Macintosh|Mac OS X/i.test(navigator.userAgent) && !/iPhone|iPad|iPod/i.test(navigator.userAgent);
+	return isTauri() && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 }
 
 export async function savePreviewImage(name: string, blob: Blob): Promise<SavedPreviewImage> {

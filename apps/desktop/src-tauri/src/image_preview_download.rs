@@ -1,7 +1,6 @@
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
 };
 
@@ -27,7 +26,26 @@ fn file_name(name: &str) -> Option<&Path> {
     }
 }
 
+fn file_fingerprint(meta: &fs::Metadata) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.ino().to_string()
+    }
+    #[cfg(not(unix))]
+    {
+        let nanos = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        format!("{}:{nanos}", meta.len())
+    }
+}
+
 fn save_copy(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<SavedImage> {
+    fs::create_dir_all(dir)?;
     let name = file_name(name).unwrap_or_else(|| Path::new("image"));
     let stem = name.file_stem().unwrap_or_default().to_string_lossy();
     let extension = name
@@ -36,7 +54,7 @@ fn save_copy(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<SavedImage> {
         .unwrap_or_default();
     let mut temp = NamedTempFile::new_in(dir)?;
     temp.write_all(bytes)?;
-    let inode = temp.as_file().metadata()?.ino().to_string();
+    let inode = file_fingerprint(&temp.as_file().metadata()?);
     for index in 0.. {
         let name = if index == 0 {
             name.to_string_lossy().into_owned()
@@ -58,7 +76,7 @@ fn existing_copy(dir: &Path, image: &SavedImage) -> io::Result<Option<PathBuf>> 
     };
     let path = dir.join(name);
     match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_file() && meta.ino().to_string() == image.inode => Ok(Some(path)),
+        Ok(meta) if meta.is_file() && file_fingerprint(&meta) == image.inode => Ok(Some(path)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),

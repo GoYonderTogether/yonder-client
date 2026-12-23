@@ -3,6 +3,6 @@
 	"identifier": "image-preview-download",
 	"description": "Save chat preview images to Downloads and reveal saved copies in Finder.",
 	"windows": ["main"],
-	"platforms": ["macOS"],
+	"platforms": ["macOS", "windows", "linux"],
 	"permissions": ["yonder-image-preview-download:allow-save", "yonder-image-preview-download:allow-check"]
 }

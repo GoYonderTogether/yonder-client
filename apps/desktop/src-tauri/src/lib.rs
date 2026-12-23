@@ -5,7 +5,7 @@ mod apple_resources;
 
 mod device_download;
 mod web_navigation;
-#[cfg(target_os = "macos")]
+#[cfg(desktop)]
 mod image_preview_download;
 mod device_info;
 #[cfg(desktop)]
@@ -239,9 +239,9 @@ pub fn run() {
             lan_direct::lan_direct_probe_peers
         ]);
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .plugin(mac_permissions::init())
-        .plugin(image_preview_download::init());
+    let builder = builder.plugin(mac_permissions::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
         #[cfg(feature = "internal-admin")]

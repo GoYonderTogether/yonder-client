@@ -3,7 +3,7 @@ import { GesturePanel, SidePageActions, useShellChrome } from "@yonder/ui-shell"
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
+import { savePreviewImage, supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
 import { ImagePreviewDownload } from "./image-preview-download.tsx";
@@ -23,13 +23,39 @@ const DocxPreview = lazy(() => import("./docx-preview.tsx"));
 
 export type { PreviewFile } from "./file-kind.ts";
 
-export function downloadAttachment(file: PreviewFile) {
+function triggerBrowserDownload(file: PreviewFile) {
 	const address = URL.createObjectURL(file.blob);
 	const link = document.createElement("a");
 	link.href = address;
 	link.download = file.name;
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(address), 30_000);
+}
+
+export function downloadAttachment(file: PreviewFile) {
+	if (supportsImagePreviewDownload()) {
+		void savePreviewImage(file.name, file.blob).catch(() => triggerBrowserDownload(file));
+		return;
+	}
+	if (
+		typeof navigator !== "undefined" &&
+		typeof File !== "undefined" &&
+		/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) &&
+		typeof navigator.canShare === "function" &&
+		typeof navigator.share === "function"
+	) {
+		const shareFile = new File([file.blob], file.name, {
+			type: file.mimeType || file.blob.type || "application/octet-stream",
+		});
+		if (navigator.canShare({ files: [shareFile] })) {
+			void navigator.share({ files: [shareFile] }).catch((error: unknown) => {
+				if (error instanceof DOMException && error.name === "AbortError") return;
+				triggerBrowserDownload(file);
+			});
+			return;
+		}
+	}
+	triggerBrowserDownload(file);
 }
 
 export type ImageNavigation = {
