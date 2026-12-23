@@ -112,12 +112,7 @@ extern "C" int32_t yonder_voice_memos_request(void) {
 
             NSURL *folder = YonderVoiceMemosFolder();
             if (folder) {
-                BOOL isDirectory = NO;
-                if ([[NSFileManager defaultManager] fileExistsAtPath:folder.path isDirectory:&isDirectory] && isDirectory) {
-                    panel.directoryURL = folder;
-                } else {
-                    panel.directoryURL = folder.URLByDeletingLastPathComponent;
-                }
+                panel.directoryURL = folder;
             }
 
             BOOL chinese = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];

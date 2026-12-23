@@ -15,8 +15,12 @@ static NSURL *YonderVoiceMemosFolder() {
 }
 
 static bool IsVoiceMemosFolder(NSURL *url) {
-    return url.isFileURL &&
-        [url.URLByStandardizingPath.path isEqualToString:YonderVoiceMemosFolder().URLByStandardizingPath.path];
+    if (!url.isFileURL) return false;
+    NSString *chosen = url.URLByStandardizingPath.path;
+    NSURL *recordings = YonderVoiceMemosFolder();
+    NSString *recordingsPath = recordings.URLByStandardizingPath.path;
+    NSString *containerPath = recordings.URLByDeletingLastPathComponent.URLByStandardizingPath.path;
+    return [chosen isEqualToString:recordingsPath] || [chosen isEqualToString:containerPath];
 }
 
 class VoiceMemosAccess {

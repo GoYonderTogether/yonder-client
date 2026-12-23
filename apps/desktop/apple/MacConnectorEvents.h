@@ -2,12 +2,24 @@
 #import "AppleResourceBridge.h"
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
+#import <errno.h>
+#import <signal.h>
 #import <unistd.h>
+
+static inline BOOL YonderHasLiveApp(NSString *bundleID) {
+    for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID]) {
+        pid_t pid = app.processIdentifier;
+        if (!app.terminated && pid > 0 && (kill(pid, 0) == 0 || errno == EPERM)) {
+            return YES;
+        }
+    }
+    return NO;
+}
 
 static inline int32_t YonderAutomationStatus(NSString *bundleID, bool prompt, bool start) {
     NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bundleID];
     if (!url) return AppleUnsupported;
-    if (![NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID].count) {
+    if (!YonderHasLiveApp(bundleID)) {
         if (!start) return AppleSourceUnavailable;
         __block BOOL launchFailed = NO;
         dispatch_semaphore_t ready = dispatch_semaphore_create(0);
