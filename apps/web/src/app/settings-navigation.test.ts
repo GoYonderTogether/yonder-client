@@ -46,3 +46,12 @@ test("model settings keep the closest parent for quick back and direct links", (
 		"/me/bots/bot%2Fa/model/default",
 	]);
 });
+
+test("device app permissions and the optional local guide keep their actual parent", () => {
+	expect(settingsPagePaths(["connectors", "devices"], undefined, "/me/devices")).toEqual([
+		"/me/devices",
+		"/me/connectors/devices",
+	]);
+	expect(settingsPagePaths(["connectors", "devices"])).toEqual(["/me/connectors", "/me/connectors/devices"]);
+	expect(settingsPagePaths(["devices", "welcome"])).toEqual(["/me/devices", "/me/devices/welcome"]);
+});

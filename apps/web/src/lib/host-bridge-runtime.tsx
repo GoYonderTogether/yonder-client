@@ -1,8 +1,7 @@
 import type { HostBridgeTarget, ServerEvent } from "@yonder/protocol";
 import { useApi, useData, useSessionStore } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
-import { isContactWindow } from "./contact-window.ts";
-import { useDeviceLinksEnabled } from "./device-links-preference.ts";
+import { hostBridgeSupported, useDeviceLinksEnabled } from "./device-links-preference.ts";
 import { isTauri } from "./keychain.ts";
 import { invokeLocalFiles, localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
@@ -90,8 +89,8 @@ export async function attestSameHostTargets(
  *   probing only the cloud-advertised desktop loopback ports.
  */
 export function HostBridgeRuntime() {
-	const [enabled] = useDeviceLinksEnabled();
-	if (isContactWindow()) return null;
+	const [enabled] = useDeviceLinksEnabled("host");
+	if (!hostBridgeSupported()) return null;
 	if (localFilesSupported()) return <DesktopHostBridgeRuntime enabled={enabled} />;
 	if (!isTauri()) return <WebHostBridgeRuntime enabled={enabled} />;
 	return null;

@@ -7,6 +7,7 @@ import {
 	IconButton,
 	ListGroup,
 	ListRow,
+	ListSwitch,
 	MENU_ITEM,
 	MENU_SURFACE,
 	TextField,
@@ -16,6 +17,35 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ChevronDown, Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+import {
+	hostBridgeSupported,
+	lanDirectSupported,
+	useDeviceLinksEnabled,
+	useLanUnavailable,
+} from "../../../lib/device-links-preference.ts";
+
+function HostBridgePreference() {
+	const { t } = useTranslation();
+	const [enabled, setEnabled] = useDeviceLinksEnabled("host");
+	return <ListSwitch title={t("me.devices.links.hostToggle")} checked={enabled} onChange={setEnabled} />;
+}
+
+function DeviceLinksPreferenceGroup() {
+	const { t } = useTranslation();
+	const [enabled, setEnabled] = useDeviceLinksEnabled();
+	const unavailable = useLanUnavailable();
+	return (
+		<ListGroup>
+			<ListSwitch
+				title={t("me.devices.links.toggleTitle")}
+				subtitle={enabled && unavailable ? t("me.devices.links.unavailable") : undefined}
+				checked={enabled}
+				onChange={setEnabled}
+			/>
+		</ListGroup>
+	);
+}
 
 export function deviceDisplayName(device: DeviceSummary): string {
 	return device.remark?.trim() || device.name;
@@ -204,9 +234,13 @@ export function formatLastOnline(at: string | null | undefined, locale: string, 
 
 export function DevicesSection({
 	onAddDevice,
+	onManageApps,
+	onWelcome,
 	renderDeviceAction,
 }: {
 	onAddDevice?: (() => void) | undefined;
+	onManageApps?: ((deviceId: string) => void) | undefined;
+	onWelcome?: (() => void) | undefined;
 	renderDeviceAction?: ((device: DeviceSummary) => ReactNode) | undefined;
 } = {}) {
 	const { t, i18n } = useTranslation();
@@ -229,16 +263,22 @@ export function DevicesSection({
 			</ListGroup>
 		);
 	const items = devices.data?.items ?? [];
-	const current = items.filter((d) => d.current);
-	const currentDevice = current[0];
+	const unknown = devices.data?.snapshotUnavailable === true;
+	const native = (device: DeviceSummary) => device.platform !== "web" && device.platform !== "miniprogram";
+	const showHost = !unknown && hostBridgeSupported();
+	const currentDevice = items.find((d) => d.current);
+	const clients = items.filter((d) => d.platform !== "web");
+	const current = clients.filter((d) => d.current);
 	const currentReachablePeers = new Map(
 		(currentDevice?.topology?.lanPeers ?? [])
 			.filter((peer) => peer.reachable && Date.now() - Date.parse(peer.verifiedAt) <= 2 * 60_000)
 			.map((peer) => [peer.peerDeviceId, peer]),
 	);
-	const favorites = items.filter((d) => !d.current && d.favorite === true);
-	const other = items.filter((d) => !d.current && !d.favorite && d.platform !== "web");
-	const web = items.filter((d) => !d.current && !d.favorite && d.platform === "web");
+	const favorites = clients.filter((d) => !d.current && d.favorite === true);
+	const other = clients.filter((d) => !d.current && !d.favorite);
+	const web = items
+		.filter((d) => d.platform === "web")
+		.sort((a, b) => Number(b.current) - Number(a.current) || Number(!!b.favorite) - Number(!!a.favorite));
 	const close = () => setAction(null);
 	function row(device: DeviceSummary) {
 		const name = deviceDisplayName(device);
@@ -260,15 +300,26 @@ export function DevicesSection({
 				platform={device.platform}
 				showPlatform={false}
 				current={device.current}
-				status={device.status === "online" || time === null ? device.status : undefined}
-				topology={device.topology}
-				directPeer={currentReachablePeers.get(device.id)}
-				activityLabel={activityLabel}
+				status={!unknown && (device.status === "online" || time === null) ? device.status : undefined}
+				topology={unknown ? undefined : device.topology}
+				directPeer={unknown ? undefined : currentReachablePeers.get(device.id)}
+				activityLabel={unknown ? undefined : activityLabel}
 			>
-				{renderDeviceAction?.(device)}
+				{onManageApps && native(device) && (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="shrink-0"
+						aria-label={t("me.devices.manageAppAccess", { device: name })}
+						onClick={() => onManageApps(device.id)}
+					>
+						{t("me.devices.appAccess")}
+					</Button>
+				)}
+				{!unknown && renderDeviceAction?.(device)}
 				<DropdownMenu.Root modal={false}>
 					<DropdownMenu.Trigger asChild>
-						<IconButton size="sm" aria-label={t("me.devices.more", { device: name })}>
+						<IconButton size="sm" disabled={unknown} aria-label={t("me.devices.more", { device: name })}>
 							<MoreHorizontal size={16} aria-hidden />
 						</IconButton>
 					</DropdownMenu.Trigger>
@@ -308,25 +359,16 @@ export function DevicesSection({
 	}
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			{current.length ? <ListGroup title={t("me.devices.currentGroup")}>{current.map(row)}</ListGroup> : null}
+			{current.length ? (
+				<ListGroup title={t("me.devices.currentGroup")}>
+					{current.map(row)}
+					{onWelcome && currentDevice && native(currentDevice) && !unknown && currentDevice.status === "online" && (
+						<ListRow title={t("me.devices.welcome")} chevron onClick={onWelcome} />
+					)}
+				</ListGroup>
+			) : null}
 			{favorites.length ? <ListGroup title={t("me.devices.favoriteGroup")}>{favorites.map(row)}</ListGroup> : null}
 			{other.length ? <ListGroup title={t("me.devices.otherGroup")}>{other.map(row)}</ListGroup> : null}
-			{web.length ? (
-				<>
-					<ListGroup>
-						<ListRow
-							title={t("me.devices.otherWeb", { count: web.length })}
-							aria-expanded={openWeb}
-							aria-controls={webList}
-							trailing={<ChevronDown size={16} aria-hidden className={openWeb ? "rotate-180" : undefined} />}
-							onClick={() => setOpenWeb(!openWeb)}
-						/>
-					</ListGroup>
-					<div id={webList} hidden={!openWeb}>
-						{openWeb ? <ListGroup>{web.map(row)}</ListGroup> : null}
-					</div>
-				</>
-			) : null}
 			{favorite.isError ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t("me.devices.favoriteFailed")}
@@ -349,8 +391,30 @@ export function DevicesSection({
 					<ListRow title={t("me.devices.add")} chevron onClick={onAddDevice} />
 				</ListGroup>
 			) : null}
-			{editing ? <DeviceRemarkEditor key={editing.id} device={editing} onClose={close} /> : null}
-			{action?.kind === "sign-out" ? <DeviceSignOutDialog device={action.device} onClose={close} /> : null}
+			{!unknown && lanDirectSupported() && <DeviceLinksPreferenceGroup />}
+			{web.length || (showHost && lanDirectSupported()) ? (
+				<>
+					<ListGroup>
+						<ListRow
+							title={web.length ? t("me.devices.otherWeb", { count: web.length }) : t("me.devices.webSource")}
+							aria-expanded={openWeb}
+							aria-controls={webList}
+							trailing={<ChevronDown size={16} aria-hidden className={openWeb ? "rotate-180" : undefined} />}
+							onClick={() => setOpenWeb(!openWeb)}
+						/>
+					</ListGroup>
+					<div id={webList} hidden={!openWeb}>
+						{openWeb ? (
+							<ListGroup>
+								{showHost && <HostBridgePreference />}
+								{web.map(row)}
+							</ListGroup>
+						) : null}
+					</div>
+				</>
+			) : null}
+			{!unknown && editing ? <DeviceRemarkEditor key={editing.id} device={editing} onClose={close} /> : null}
+			{!unknown && action?.kind === "sign-out" ? <DeviceSignOutDialog device={action.device} onClose={close} /> : null}
 		</div>
 	);
 }

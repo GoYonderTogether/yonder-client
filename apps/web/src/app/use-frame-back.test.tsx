@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { expect, test } from "vitest";
+import { useFrameBack } from "./use-frame-back.ts";
+import { usePageNavigation } from "./use-page-navigation.ts";
+import { usePhoneTabs } from "./use-phone-tabs.ts";
+
+function Frame() {
+	const navigation = usePageNavigation("/tasks/1");
+	const tabs = usePhoneTabs(navigation, true, false);
+	const back = useFrameBack({ navigation, tabs, tab: "tasks", tabLocation: "/tasks/1", splitMe: false, search: "" });
+	return (
+		<button type="button" onClick={back}>
+			Back
+		</button>
+	);
+}
+
+test.each(["/tasks/1?filter=active#sources", "/me"])("connector Back returns to its entry %s", async (source) => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], { initialEntries: [source] });
+	render(<RouterProvider router={router} />);
+	await act(async () => {
+		await router.navigate("/me/connectors", { state: { tabLocation: "/tasks/1" } });
+	});
+	fireEvent.click(screen.getByRole("button"));
+	const { pathname, search, hash } = router.state.location;
+	expect(pathname + search + hash).toBe(source);
+	router.dispose();
+});
+
+test("connector Back honors task sources after the local navigation trail is lost", () => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+		initialEntries: ["/tasks?tab=watch", { pathname: "/me/connectors", state: { fromTaskSources: true } }],
+	});
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname + router.state.location.search).toBe("/tasks?tab=watch");
+	router.dispose();
+});
+
+test("Back from connector devices pops the real directory entry, preserving its task source across a remount", () => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+		initialEntries: [
+			"/tasks?tab=watch",
+			{ pathname: "/me/connectors", state: { fromTaskSources: true } },
+			{ pathname: "/me/connectors/devices", state: { fromConnectorPage: true } },
+		],
+	});
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.historyAction).toBe("POP");
+	expect(router.state.location.state).toEqual({ fromTaskSources: true });
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname + router.state.location.search).toBe("/tasks?tab=watch");
+	router.dispose();
+});
+
+test.each(["/me/devices/welcome", "/me/connectors/devices"])("Back from %s returns to My devices", (path) => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+		initialEntries: [
+			"/me/devices",
+			{ pathname: path, state: { deviceOrigin: "/me/devices", connectorDeviceId: "dev_a" } },
+		],
+	});
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname).toBe("/me/devices");
+	router.dispose();
+});

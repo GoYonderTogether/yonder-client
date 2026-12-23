@@ -21,6 +21,10 @@ type Scenario = {
 	skip?: string;
 };
 const getButton = (label: string) => (page: Page) => page.getByRole("button", { name: label, exact: true }).click();
+const openConnectorDevices = async (page: Page) => {
+	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+};
 const status = (page: Page) => page.getByRole("dialog", { name: "Bot 状态", exact: true });
 const forward = async (page: Page) => {
 	await page.locator(".message-bubble").filter({ hasText: "转发入口测试" }).click({ button: "right", timeout: 3000 });
@@ -49,7 +53,16 @@ const scenarios: Scenario[] = [
 	{ id: "tasks", path: "/tasks", label: "还没有持续关注的内容", kind: "page" },
 	{ id: "task-new", path: "/tasks/new", label: "还没有消息", kind: "page" },
 	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有持续关注的内容", kind: "page" },
-	{ id: "task-connectors", path: "/tasks", label: "还没有设备", kind: "inline", open: getButton("管理连接器") },
+	{
+		id: "task-connectors",
+		path: "/tasks",
+		label: "还没有设备",
+		kind: "inline",
+		open: async (page) => {
+			await getButton("管理连接器")(page);
+			await openConnectorDevices(page);
+		},
+	},
 	{
 		id: "forward-empty",
 		path: "/ai",
@@ -65,7 +78,13 @@ const scenarios: Scenario[] = [
 	{ id: "settings-skills", path: "/me/skills", label: "还没有技能", kind: "inline" },
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
 	{ id: "settings-bots", path: "/me/bots", label: "还没有 Bot", kind: "inline", noBot: true },
-	{ id: "settings-connectors", path: "/me/connectors", label: "还没有设备", kind: "inline" },
+	{
+		id: "settings-connectors",
+		path: "/me/connectors",
+		label: "还没有设备",
+		kind: "inline",
+		open: openConnectorDevices,
+	},
 	{
 		id: "settings-quota",
 		path: "/me/quota",

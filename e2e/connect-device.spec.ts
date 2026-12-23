@@ -87,8 +87,10 @@ test("desktop web opens the settings download subpage and Back returns to device
 	await expect(page).toHaveURL(/\/me\/devices\/connect$/);
 	await expect(page.getByRole("heading", { name: connectLabel })).toBeVisible();
 	await expect(page.getByText(deviceGuide)).toBeVisible();
-	await expect(page.getByRole("link", { name: /^下载/ })).toHaveCount(1);
-	await expect(page.getByRole("button", { name: "其他平台" })).toBeVisible();
+	await expect(page.getByRole("link", { name: /^下载 .* 版$/ }).first()).toHaveAccessibleName("下载 Windows 版");
+	await expect(page.getByRole("link", { name: "下载 Android 版" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "同系统的另一台设备" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "复制下载链接" })).toBeVisible();
 	await expect(page.getByText("支持连接器")).toHaveCount(0);
 	expect(page.context().pages()).toHaveLength(1);
 	const installer = page.getByRole("link", { name: "下载 macOS 版" });
@@ -96,7 +98,7 @@ test("desktop web opens the settings download subpage and Back returns to device
 		"href",
 		/^https:\/\/dl\.zethai\.cn\/desktop\/([\d.]+)\/Yonder_\1_aarch64\.dmg$/,
 	);
-	// The external link opens a new tab. Its first request belongs to the browser context.
+	// Keep the installer request local to the test.
 	await page
 		.context()
 		.route("https://dl.zethai.cn/desktop/**/*.dmg", (route) =>
@@ -110,6 +112,90 @@ test("desktop web opens the settings download subpage and Back returns to device
 	await page.goBack();
 	await expect(page).toHaveURL(/\/me\/devices$/);
 	await expect(page.getByRole("button", { name: connectLabel })).toBeVisible();
+});
+
+test("copy only shares the official download page and supported systems, with manual fallback", async ({ page }) => {
+	await isolate(page, "web");
+	await page.addInitScript(() => {
+		const writes: string[] = [];
+		Object.assign(window, { downloadWrites: writes });
+		Object.defineProperty(navigator, "clipboard", {
+			value: {
+				writeText: async (text: string) => {
+					writes.push(text);
+					if (writes.length > 1) throw new Error("Clipboard unavailable");
+				},
+			},
+		});
+		document.execCommand = () => false;
+	});
+	await page.goto("/me/connectors/connect?platform=windows&platform=linux&platform=windows&unrelated=discard#private");
+	const copy = page.getByRole("button", { name: "复制下载链接" });
+	const url = "https://yonderbot.net/download?connect-device=1&platform=windows";
+	await copy.click();
+	await expect(page.getByText("已复制，请在另一台设备上打开链接。")).toBeVisible();
+	expect(await page.evaluate(() => Reflect.get(window, "downloadWrites"))).toEqual([url]);
+	await copy.click();
+	await expect(page.getByRole("textbox", { name: /复制失败/ })).toHaveValue(url);
+	await expect(page.getByText("已复制，请在另一台设备上打开链接。")).toHaveCount(0);
+	await expect(page.getByRole("link", { name: "下载 Windows 版" })).toBeVisible();
+	await expect(page.getByRole("link", { name: /下载 (macOS|Android) 版|TestFlight/ })).toHaveCount(0);
+});
+
+test("logged-in native systems are grouped even when the current device is a browser", async ({ page }) => {
+	await isolate(page, "web");
+	await page.route("**/v1/devices", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: "browser",
+						name: "Browser",
+						current: true,
+						status: "online",
+						platform: "web",
+						lastSeenAt: "2026-11-19T00:00:00Z",
+						appVersion: "0.3.0",
+					},
+					{
+						id: "pc",
+						name: "PC",
+						current: false,
+						status: "offline",
+						platform: "windows",
+						lastSeenAt: "2026-11-19T00:00:00Z",
+						appVersion: "0.3.0",
+					},
+				],
+			},
+		}),
+	);
+	await page.goto("/me/devices/connect");
+	const same = page.getByRole("button", { name: "同系统的另一台设备" });
+	await expect(same).toBeVisible();
+	await expect(page.getByRole("link", { name: "下载 macOS 版" })).toBeVisible();
+	const pc = page.getByRole("link", { name: "下载 Windows 版" });
+	await expect(pc).toHaveCount(0);
+	await same.click();
+	await expect(pc).toBeVisible();
+});
+
+test("native copy keeps a sole compatible installed system visible", async ({ page }) => {
+	await isolate(page, "macos");
+	const calls = await mockNative(page, macOS);
+	await page.goto("/me/connectors/connect?platform=macos");
+	await expect(page.getByRole("button", { name: "下载 macOS 版" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "同系统的另一台设备" })).toHaveCount(0);
+	await page.getByRole("button", { name: "复制下载链接" }).click();
+	await expect
+		.poll(calls)
+		.toEqual([{ action: "copy", url: "https://yonderbot.net/download?connect-device=1&platform=macos" }]);
+	await page.goto("/me/devices/connect");
+	await page.getByRole("button", { name: "复制下载链接" }).click();
+	await expect.poll(calls).toEqual([{ action: "copy", url: "https://yonderbot.net/download?connect-device=1" }]);
+	await page.goto("/me/connectors/connect?platform=linux");
+	await expect(page.getByText("暂未提供", { exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: /复制下载链接|^下载/ })).toHaveCount(0);
 });
 
 test("Web opens each TestFlight step and keeps the original settings tab", async ({ page }, info) => {
@@ -133,6 +219,22 @@ test("Web opens each TestFlight step and keeps the original settings tab", async
 	await page.screenshot({ path: info.outputPath("web-testflight.png") });
 	await expect(page.getByRole("link", { name: /^(体验网页版|打开网页版|网页版|Web app)$/ })).toHaveCount(0);
 	expect(context.pages()).toHaveLength(1);
+});
+
+test("a copied Windows link opens the installer without an account on its target system", async ({ page }) => {
+	await page.addInitScript((ua) => Object.defineProperty(navigator, "userAgent", { value: ua }), windows);
+	const requests: string[] = [];
+	await page.route("**/v1/**", (route) => {
+		requests.push(route.request().url());
+		return route.abort();
+	});
+	await page.route("https://dl.zethai.cn/**", (route) => {
+		requests.push(route.request().url());
+		return route.fulfill({ status: 204 });
+	});
+	await page.goto("/download?connect-device=1&platform=windows", { waitUntil: "networkidle" });
+	await expect(page).toHaveURL("/?connect-device=1&platform=windows#get");
+	expect(requests).toEqual([expect.stringMatching(/^https:\/\/dl\.zethai\.cn\/desktop\/.*_x64-setup\.exe$/)]);
 });
 
 test("legacy connector download uses the homepage without a session or incompatible installer", async ({ page }) => {
@@ -185,12 +287,31 @@ test("native /download opens once and a failed handoff can be retried without le
 test.describe("mobile web", () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: iPhone });
 
+	test("task sources return through the connector directory after managing devices", async ({ page }) => {
+		await isolate(page, "web");
+		await page.goto("/tasks");
+		await page.getByRole("button", { name: "管理连接器" }).click();
+		await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+		await expect(page.getByRole("heading", { name: "设备应用权限" })).toBeVisible();
+		const back = page.getByRole("button", { name: "返回", exact: true });
+		await back.click();
+		await expect(page).toHaveURL(/\/me\/connectors$/);
+		await expect(page.getByRole("searchbox", { name: "搜索连接器" })).toBeVisible();
+		await back.click();
+		await expect(page).toHaveURL(/\/tasks$/);
+		await expect(page.getByRole("button", { name: "管理连接器" })).toBeVisible();
+	});
+
 	test("connector subpage keeps supported platforms first after reload and returns to connectors", async ({
 		page,
 	}, info) => {
 		await isolate(page, "web");
 		await page.goto("/me/connectors");
-		await page.getByRole("button", { name: new RegExp(connectLabel) }).click();
+		await page.getByRole("button", { name: "电脑文件" }).click();
+		const panel = page.getByRole("dialog", { name: "电脑文件" });
+		await expect(panel).toBeVisible();
+		await panel.getByRole("button", { name: new RegExp(connectLabel) }).click();
 		await expect(page).toHaveURL(/\/me\/connectors\/connect\?platform=windows$/);
 		await page.reload();
 		await expect(page.getByText(deviceGuide)).toBeVisible();
@@ -200,7 +321,12 @@ test.describe("mobile web", () => {
 		await page.screenshot({ path: info.outputPath("web-connector-downloads.png"), animations: "disabled" });
 		await page.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/connectors$/);
-		await expect(page.getByRole("button", { name: new RegExp(connectLabel) })).toBeVisible();
+		await expect(page.getByRole("searchbox", { name: "搜索连接器" })).toBeVisible();
+		await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+		await expect(page.getByRole("listitem").getByRole("button", { name: new RegExp(connectLabel) })).toBeVisible();
+		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/connectors$/);
 	});
 });
 
@@ -211,18 +337,36 @@ for (const [label, platform, userAgent, path, target, suffix] of [
 	["iOS", "ios", iPhone, "/me/devices", "iOS", "/join/8C5Y9KHQ"],
 	["connector", "macos", macOS, "/me/connectors", "Windows", "_x64-setup.exe"],
 ] as const) {
-	test(`simulated ${label} opens the recommended installer in the system browser`, async ({ page }, info) => {
+	test(`simulated ${label} opens the selected installer in the system browser`, async ({ page }, info) => {
 		const failure = platform === "windows";
 		await isolate(page, platform);
 		const calls = await mockNative(page, userAgent, failure ? "open" : null);
 		await page.goto(path);
-		await page
+		if (label === "connector") {
+			await page
+				.locator("[data-connector-directory]")
+				.getByRole("button", { name: "设备应用权限", exact: true })
+				.click();
+			await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+		}
+		await (label === "connector" ? page.getByRole("listitem") : page)
 			.getByRole("button", { name: new RegExp(connectLabel) })
 			.first()
 			.click();
 		await expect(page).toHaveURL(new RegExp(`${path}/connect`));
 		await expect(page.getByText(deviceGuide)).toBeVisible();
 		await expect(page.getByRole("dialog", { name: /连接其他设备|在浏览器中打开/ })).toHaveCount(0);
+		if (label !== "connector") {
+			const same = page.getByRole("button", { name: "同系统的另一台设备" });
+			await expect(same).toHaveAttribute("aria-expanded", "false");
+			await expect(
+				page.getByRole("button", { name: platform === "ios" ? "下载 TestFlight" : `下载 ${target} 版` }),
+			).toHaveCount(0);
+			await expect(
+				page.getByRole("button", { name: platform === "windows" ? "下载 macOS 版" : "下载 Windows 版" }),
+			).toBeVisible();
+			await same.click();
+		}
 		if (platform === "ios") {
 			expect(await calls()).toEqual([]);
 			await page.getByRole("button", { name: "下载 TestFlight" }).click();

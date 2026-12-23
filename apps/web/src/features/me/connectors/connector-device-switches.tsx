@@ -18,6 +18,7 @@ import {
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import {
 	applePairKey,
+	computerCapability,
 	DESKTOP_MEMBER,
 	type MemberDefinition,
 	memberGrant,
@@ -26,6 +27,7 @@ import {
 } from "./connector-groups.ts";
 import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
+import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
 import type { BrowserStatus } from "./local-files-adapter.ts";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
@@ -37,11 +39,13 @@ export interface DeviceSwitchesProps {
 	/** What this device has granted, folder grants included. */
 	instances: readonly ConnectorInstance[];
 	localFiles?: LocalFilesAdapter | undefined;
+	snapshotUnavailable?: boolean | undefined;
 	/** Refetch devices and grants; the retry mark on a dropped device calls it. */
 	onRetry?: (() => void) | undefined;
 	/** Draw the "连接" button when this device has nothing granted yet (the device the panel was opened from). */
 	connectButton?: boolean | undefined;
 	direct?: boolean;
+	capabilityFilter?: "files" | "terminal" | "browser" | "desktop";
 	onTry?: ((draft: string) => void) | undefined;
 }
 
@@ -56,10 +60,12 @@ type SwitchError = {
 };
 
 export function DeviceSwitches({
-	members,
+	members: allMembers,
+	capabilityFilter,
 	device,
 	instances,
-	localFiles,
+	localFiles: adapter,
+	snapshotUnavailable = false,
 	onRetry,
 	connectButton,
 	direct,
@@ -67,6 +73,14 @@ export function DeviceSwitches({
 }: DeviceSwitchesProps) {
 	const { t } = useTranslation();
 	const actions = useConnectorActions();
+	const localFiles = snapshotUnavailable ? undefined : adapter;
+	const members = !capabilityFilter
+		? allMembers
+		: allMembers.filter((member) =>
+				capabilityFilter === "files"
+					? member.id === "local-files" || member.id === "computer-control"
+					: computerCapability(member) === capabilityFilter,
+			);
 	const screenRecording = device.current && device.platform === "macos" && localFiles?.screenRecording;
 	const [busy, setBusy] = useState<string | null>(null);
 	const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
@@ -110,8 +124,13 @@ export function DeviceSwitches({
 		};
 	}, [device.current, hasBrowser, browserStatus]);
 
-	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
+	const granted = instances.filter((item) =>
+		members.some(
+			(member) => memberGrant(member, [item]) || (item.scope === "folder" && member.id === item.connectorId),
+		),
+	);
 	const waiting =
+		!snapshotUnavailable &&
 		device.status === "online" &&
 		granted.some((item) => item.status === "offline" && (!direct || item.scope === "device"));
 	const online = instances.filter((item) => item.status === "online");
@@ -160,7 +179,7 @@ export function DeviceSwitches({
 
 	/** Remove this device's grants of the connector outright, the one close that is not a single switch. */
 	async function cancelAll() {
-		if (busy || direct) return;
+		if (snapshotUnavailable || busy || direct) return;
 		setBusy("cancel");
 		setError(null);
 		try {
@@ -184,7 +203,7 @@ export function DeviceSwitches({
 	}
 
 	async function run(id: string, targets: readonly MemberDefinition[], on: boolean, mayResume = true) {
-		if (busy) return;
+		if (snapshotUnavailable || busy) return;
 		setBusy(id);
 		setError(null);
 		setOptimistic((prev) => ({ ...prev, [id]: on }));
@@ -246,7 +265,7 @@ export function DeviceSwitches({
 		if (!busy && (recoveredPermission === "granted" || recoveredPermission === "limited")) resume();
 	}, [busy, recoveredPermission]);
 
-	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
+	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${!snapshotUnavailable && device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
 
 	async function openSettings(id: ConnectorId) {
 		setSettingsFailure(null);
@@ -302,7 +321,7 @@ export function DeviceSwitches({
 		const connectable = paired ? addable.length > 0 : canGrant(member);
 		const memberWaiting = direct && waiting && instance && !memberGrant(member, online);
 		const onDevice =
-			!direct && !granted && !connectable && device.status === "online"
+			!snapshotUnavailable && !direct && !granted && !connectable && device.status === "online"
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
 				: undefined;
 		const hint =
@@ -333,7 +352,7 @@ export function DeviceSwitches({
 				}
 				checked={granted}
 				busy={busy === id}
-				disabled={busy !== null || (!granted && !connectable)}
+				disabled={snapshotUnavailable || busy !== null || (!granted && !connectable)}
 				error={errorOf(id)}
 				onChange={(on) => void run(id, paired ? (on ? addable : members) : [member], on)}
 			/>
@@ -348,7 +367,7 @@ export function DeviceSwitches({
 	function browserHint() {
 		const description = t("connectors.browser.description");
 		if (!browser) return description;
-		const installable = !browser.installed && Boolean(browser.install) && device.current;
+		const installable = !snapshotUnavailable && !browser.installed && Boolean(browser.install) && device.current;
 		return (
 			<>
 				{description} {browser.hint}
@@ -389,7 +408,7 @@ export function DeviceSwitches({
 		"flex items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]";
 	const extras = (
 		<>
-			{device.status === "offline" ? (
+			{!snapshotUnavailable && device.status === "offline" ? (
 				<li className={noteClass}>
 					{direct && <WifiOff size={16} aria-hidden />}
 					<span className="min-w-0 flex-1">{t("connectors.sheet.deviceOffline")}</span>
@@ -400,7 +419,8 @@ export function DeviceSwitches({
 					) : null}
 				</li>
 			) : null}
-			{!device.current &&
+			{!snapshotUnavailable &&
+			!device.current &&
 			device.status === "online" &&
 			(!granted.length || waiting) &&
 			members.length > 1 &&
@@ -474,19 +494,100 @@ export function DeviceSwitches({
 			) : null}
 		</>
 	);
+	const read = members.find((member) => member.id === "local-files");
+	const write = members.find((member) => member.id === "computer-control");
+	const hasRead = !!read && !!grantOf(read);
+	const hasWrite = !!write && !!grantOf(write);
+	const legacy = hasWrite && !hasRead;
+	const canRead = hasRead || (!!read && canGrant(read));
+	const canWrite = canRead && ((hasWrite && !legacy) || (!!write && canGrant(write)));
+	async function changeFiles(level: FileAccess) {
+		if (snapshotUnavailable || busy || (level !== "off" && !canRead) || (level === "write" && !canWrite)) return;
+		setBusy("files");
+		setError(null);
+		let granting = false;
+		try {
+			if ((legacy || level !== "write") && hasWrite && write) await disable(write);
+			if (level === "off") {
+				if (read && hasRead) await disable(read);
+				return;
+			}
+			granting = true;
+			if (!hasRead && read) await enable(read);
+			if (level === "write" && (!hasWrite || legacy) && write) await enable(write);
+		} catch {
+			setError({ id: "files", key: granting ? "connectors.connectFailed" : "connectors.disconnectFailed" });
+		} finally {
+			setBusy(null);
+		}
+	}
+	const files = (
+		<li key="files" className="flex flex-col gap-1 px-[var(--spacing-4)] py-[var(--spacing-3)]">
+			<div className="flex flex-wrap items-center gap-[var(--spacing-3)]">
+				<ConnectorArtwork id="local-files" size={28} />
+				<span className="flex-1 whitespace-nowrap text-body font-medium">{t("connectors.fileAccess.name")}</span>
+				<FileAccessSelect
+					value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
+					disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
+					canRead={canRead}
+					canWrite={canWrite}
+					onChange={(value) => void changeFiles(value)}
+				/>
+			</div>
+			<div className="text-caption text-[var(--color-text-secondary)]">
+				{t(
+					legacy
+						? "connectors.fileAccess.repair"
+						: hasWrite
+							? "connectors.fileAccess.writeHint"
+							: hasRead
+								? "connectors.fileAccess.readHint"
+								: "connectors.fileAccess.offHint",
+				)}
+				{waiting &&
+					((read && hasRead && !memberGrant(read, online)) || (write && hasWrite && !memberGrant(write, online))) && (
+						<span className="block">
+							{t(slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
+						</span>
+					)}
+			</div>
+			{error?.id === "files" && (
+				<span role="alert" className="text-caption text-[var(--color-danger)]">
+					{errorOf("files")}
+				</span>
+			)}
+		</li>
+	);
 	if (direct)
 		return (
 			<>
 				{members.flatMap((member) => {
+					if (member === write) return read ? [] : [files];
+					if (member === read)
+						return [
+							files,
+							<DeviceFolders
+								snapshotUnavailable={snapshotUnavailable}
+								key="folders"
+								device={device}
+								instances={instances}
+								localFiles={localFiles}
+							/>,
+						];
 					const row = memberSwitch(member);
 					if (member.id === DESKTOP_MEMBER && screenRecording)
 						return [row, <ScreenRecordingPermission key="screenRecording" access={screenRecording} />];
-					if (member.id === "local-files")
-						return [row, <DeviceFolders key="folders" device={device} instances={instances} localFiles={localFiles} />];
 					return [row];
 				})}
 				{extras}
-				{onTry && <DeviceTrial device={device} members={members} grants={granted} onTry={onTry} />}
+				{!snapshotUnavailable && onTry && (
+					<DeviceTrial
+						device={device}
+						members={legacy ? members.filter((member) => member !== write) : members}
+						grants={granted}
+						onTry={onTry}
+					/>
+				)}
 			</>
 		);
 	const only = members[0];

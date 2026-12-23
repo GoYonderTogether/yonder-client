@@ -10,7 +10,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
 	definitions: [] as ConnectorDefinition[],
-	macPermissions: false,
+
 	botLoaded: true,
 	updateBot: vi.fn(),
 	completeOnboarding: vi.fn(),
@@ -54,7 +54,7 @@ vi.mock("../../features/me/index.ts", () => ({
 	useSetupConnectors: () => ({ device: { id: "d" }, definitions: world.definitions, instances: [], loading: false }),
 }));
 vi.mock("../../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => undefined }));
-vi.mock("../../lib/mac-permissions.ts", () => ({ supportsMacPermissions: () => world.macPermissions }));
+
 vi.mock("../../features/auth/index.ts", async (original) => ({
 	...(await original<typeof import("../../features/auth/index.ts")>()),
 	AuthLayout: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
@@ -83,7 +83,6 @@ function open(path: string) {
 const location = () => screen.getAllByTestId("where").at(-1)?.textContent;
 
 beforeEach(() => {
-	world.macPermissions = false;
 	world.botLoaded = true;
 	world.definitions = [{ id: "local-files", kind: "device", name: "x", description: "x", platforms: ["macos"] }];
 	world.updateBot.mockReset().mockResolvedValue(bot);
@@ -145,14 +144,14 @@ test("where nothing can be connected the flow ends directly after the Bot step",
 	await waitFor(() => expect(location()).toBe("/setup/bot"));
 });
 
-test("Mac onboarding skips device connectors and finishes directly", async () => {
-	world.macPermissions = true;
+test("Mac onboarding can skip both steps without granting access", async () => {
 	const user = userEvent.setup();
-	open("/setup/connect");
-	await waitFor(() => expect(location()).toBe("/setup/bot"));
+	open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Skip" }));
+	expect(await screen.findByRole("heading", { name: "Connect apps on this device" })).toBeVisible();
 	await user.click(screen.getByRole("button", { name: "Skip" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
-	expect(world.completeOnboarding).toHaveBeenCalledWith(["bot"]);
+	expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith(["bot", "connect"]);
 });
 
 test("keeps setup open after a failed completion and retries cleanly", async () => {

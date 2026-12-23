@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -8,6 +8,12 @@ import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 const state = vi.hoisted(() => ({
 	devices: [] as DeviceSummary[],
+	mail: false,
+	providerAvailable: true,
+	snapshotUnavailable: false,
+	accounts: [] as { provider: string; enabled: boolean; status: string; email?: string }[],
+	mailError: false,
+	mailLoading: false,
 	instances: [] as ConnectorInstance[],
 	catalog: [] as ConnectorDefinition[],
 	create: vi.fn(),
@@ -31,14 +37,25 @@ vi.mock("@yonder/ui-data", () => ({
 		},
 	}),
 	useConnectors: () => ({ data: { items: state.instances }, refetch: state.refetch }),
-	useDevices: () => ({ data: { items: state.devices }, refetch: state.refetch }),
+	useDevices: () => ({
+		data: { items: state.devices, snapshotUnavailable: state.snapshotUnavailable },
+		refetch: state.refetch,
+	}),
 	useConnectorActions: () => ({
 		create: { mutateAsync: state.create },
 		update: { mutateAsync: state.update },
 		remove: { mutateAsync: state.remove },
 	}),
-	useMailProviders: () => ({ data: { items: [] }, isError: false }),
-	useMailAccounts: () => ({ data: { items: [] }, isError: false }),
+	useMailProviders: () => ({
+		data: { items: state.mail ? [{ id: "gmail", available: state.providerAvailable }] : [] },
+		isError: false,
+	}),
+	useMailAccounts: () => ({
+		data: { items: state.accounts, snapshotUnavailable: state.snapshotUnavailable },
+		isError: state.mailError,
+		isLoading: state.mailLoading,
+		refetch: state.refetch,
+	}),
 	useMailActions: () => ({
 		connect: { mutateAsync: vi.fn() },
 		update: { mutateAsync: vi.fn() },
@@ -92,16 +109,20 @@ function adapter(): LocalFilesAdapter {
 		revoke: vi.fn().mockResolvedValue(undefined),
 	};
 }
-function show(
+function showDirectory(
 	localFiles?: LocalFilesAdapter,
 	onTryConnector?: (draft: string) => void,
 	initialConnectorId?: string,
 	initialConnectorDeviceId?: string,
+	onAddDevice?: (platforms: readonly DeviceSummary["platform"][]) => void,
+	recommendedOnly = false,
 ) {
 	const i18n = createI18n("en");
 	const page = (files: LocalFilesAdapter | undefined) => (
 		<I18nextProvider i18n={i18n}>
 			<ConnectorsSection
+				recommendedOnly={recommendedOnly}
+				onAddDevice={onAddDevice}
 				initialConnectorId={initialConnectorId}
 				initialConnectorDeviceId={initialConnectorDeviceId}
 				localFiles={files}
@@ -112,14 +133,29 @@ function show(
 	const view = render(page(localFiles));
 	return (files: LocalFilesAdapter | undefined) => view.rerender(page(files));
 }
+function show(...args: Parameters<typeof showDirectory>) {
+	const rerender = showDirectory(...args);
+	if (!args[2] && !args[3]) {
+		fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
+	}
+	const offline = screen.queryByText(/^Offline devices/);
+	if (offline && state.devices.every((device) => device.status === "offline")) fireEvent.click(offline);
+	return rerender;
+}
 beforeEach(() => {
 	state.devices = [{ ...firstDevice }];
 	state.instances = [];
 	state.catalog = [];
+	state.mail = false;
+	state.providerAvailable = true;
+	state.snapshotUnavailable = false;
+	state.accounts = [];
+	state.mailError = false;
+	state.mailLoading = false;
 	state.create.mockReset().mockImplementation(async (body) => ({ ...base, ...body }));
 	state.update.mockReset();
 	state.remove.mockReset().mockResolvedValue({ ok: true });
 	state.refetch.mockReset();
 });
 
-export { adapter, base, both, firstDevice, show, state };
+export { adapter, base, both, firstDevice, show, showDirectory, state };

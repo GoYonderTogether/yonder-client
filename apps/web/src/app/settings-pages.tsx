@@ -100,7 +100,11 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		(section === "models" && (page === "default" || page === "subtask" || page?.startsWith("scene-"))) ||
 			(!!botModelPage && ((section === "models" && page === "bots") || (section === "bots" && leaf === "model"))),
 	);
-	const connectDevice = useConnectDevice(section === "connectors" ? "connectors" : "devices", props.onOpen);
+	const openConnectorPage = (target: string) => props.onOpen(target, { fromConnectorPage: true });
+	const connectDevice = useConnectDevice(
+		section === "connectors" ? "connectors" : "devices",
+		section === "connectors" ? openConnectorPage : props.onOpen,
+	);
 	if (!isMeSection(section)) return <NotFoundPage />;
 	if (section === "notifications") {
 		return page ? (
@@ -212,11 +216,20 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				<PasswordSetupForm mode={hasPassword ? "change" : "set"} onDone={onDone} onSkip={onDone} showHeading={false} />
 			)}
 			section={section}
+			onManageApps={(connectorDeviceId) =>
+				props.onOpen("/me/connectors/devices", { deviceOrigin: "/me/devices", connectorDeviceId })
+			}
 			initialConnectorDeviceId={(location.state as { connectorDeviceId?: string } | null)?.connectorDeviceId}
 			initialConnectorId={(location.state as { connectorId?: string } | null)?.connectorId}
 			page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
 			onOpenPage={(next) => {
-				if (!next) return props.onBack(`/me/${section}`);
+				if (!next)
+					return props.onBack(
+						section === "connectors" && page === "devices" && location.state?.deviceOrigin === "/me/devices"
+							? "/me/devices"
+							: `/me/${section}`,
+					);
+				if (section === "connectors" && next === "devices") return openConnectorPage("/me/connectors/devices");
 				if (section === "models") {
 					if (next === "suppliers" && page && page !== "suppliers") return props.onBack("/me/models/suppliers");
 					if (next === "suppliers" && leaf) return props.onBack("/me/models/suppliers");

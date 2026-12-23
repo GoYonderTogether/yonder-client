@@ -23,6 +23,8 @@ export interface DeviceSummary {
 }
 
 export interface DeviceListResponse {
+	/** Historical data only. Missing live facts must not be treated as offline or absent. */
+	snapshotUnavailable?: boolean;
 	items: DeviceSummary[];
 }
 

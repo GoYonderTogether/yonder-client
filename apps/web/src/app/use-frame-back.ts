@@ -27,19 +27,27 @@ export function useFrameBack({
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS && live.detail[1]) return navigation.back(BOT_VISITS_PATH);
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
 		if (live?.tab === "ai" && live.detail[0] !== BOT_VISITS && navigation.currentState()?.fromTimeline)
-			return navigation.returnToFileSource();
+			return navigation.returnToSource();
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {
-			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToFileSource();
+			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToSource();
 			return navigation.back(memoryDetailParent(live.detail));
 		}
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();
 		const parent = settingsPagePaths(live.detail, state?.channelOriginBotId, state?.deviceOrigin).at(-2);
+		// A connector child can remount the frame and lose its in-memory trail. Pop the actual
+		// opener so its source (a task, chat or Settings) and its own Back action survive.
+		if (parent === "/me/connectors" && state?.fromConnectorPage) return navigation.returnToSource();
 		if (parent === "/me/channels")
 			return navigation.back(state?.channelParentPath ?? `${parent}${search}`, state ?? undefined);
 		if (parent?.startsWith("/me/channels/")) return navigation.back(`${parent}${search}`, state ?? undefined);
 		if (parent) return navigation.back(parent);
+		if (
+			live.detail[0] === "connectors" &&
+			(state?.fromTaskSources || navigation.previous()?.split(/[?#]/)[0] === tabLocation.split(/[?#]/)[0])
+		)
+			return navigation.returnToSource();
 		if (live.detail.length && !splitMe) return navigation.back("/me");
 		return navigation.back(tabLocation);
 	};

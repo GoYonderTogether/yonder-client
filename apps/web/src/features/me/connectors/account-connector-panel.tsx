@@ -276,7 +276,8 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 					<ListGroup title={t("connectors.mail.accountsTitle")}>
 						{accounts.map((account) => {
 							const open = expandedId === account.id;
-							const needsReauth = account.status === "needs_reauth";
+							const accountStatus = account.enabled ? account.status : "disabled";
+							const needsReauth = accountStatus === "needs_reauth";
 							const subtitle = [
 								account.displayName && account.displayName.toLowerCase() !== account.email.toLowerCase()
 									? account.displayName
@@ -300,10 +301,10 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 														{splitEmail(account.email)}
 													</span>
 													<Badge
-														tone={needsReauth || account.status === "error" ? "danger" : "neutral"}
-														className={account.status === "connected" ? "text-[var(--color-success)]" : undefined}
+														tone={needsReauth || accountStatus === "error" ? "danger" : "neutral"}
+														className={accountStatus === "connected" ? "text-[var(--color-success)]" : undefined}
 													>
-														{t(`connectors.mail.status.${account.status}`)}
+														{t(`connectors.mail.status.${accountStatus}`)}
 													</Badge>
 												</span>
 												{subtitle ? (

@@ -54,6 +54,8 @@ const deviceCatalog: ConnectorDefinition[] = (["local-files", "computer-control"
 	platforms: ["macos", "windows", "linux"],
 }));
 
+deviceCatalog.push({ id: "apple-mail", name: "Apple Mail", kind: "device", description: "", platforms: ["macos"] });
+
 const macDevice: DeviceSummary = {
 	id: "mac",
 	name: "MacBook Pro",
@@ -222,7 +224,7 @@ async function setupMailPage(page: Page, initialAccounts: MailAccountView[], dev
 	return { accounts, connectPayloads };
 }
 
-test("desktop & mobile: mail services above devices, QQ paste with spaces, multi-account management", async ({
+test("desktop & mobile: unified app directory, QQ paste with spaces, multi-account management", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -239,17 +241,43 @@ test("desktop & mobile: mail services above devices, QQ paste with spaces, multi
 	]);
 
 	await page.goto("/me/connectors");
-	const mailSection = page.getByRole("region", { name: "通用" });
-	await expect(mailSection.getByRole("button", { name: "需重新授权 · QQ 邮箱" })).toBeVisible();
-	await expect(mailSection.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
-	await expect(mailSection.getByRole("button", { name: "连接 · 其他 IMAP 邮箱" })).toBeVisible();
+	const directory = page.locator("[data-connector-directory]");
+	await expect(directory.getByRole("heading", { name: "常用应用" })).toBeVisible();
+	await expect(directory.getByRole("heading", { name: "更多应用" })).toBeVisible();
+	const filters = directory.getByRole("navigation", { name: "连接器分类" });
+	const recommended = filters.getByRole("button", { name: "推荐", exact: true });
+	await expect(recommended).toHaveAttribute("aria-pressed", "true");
+	await expect(filters.getByRole("button")).toHaveText(["推荐", "邮件", "系统能力", "自定义"]);
+	await expect(directory.getByRole("button", { name: /Apple 邮件/ })).toBeVisible();
+	const files = directory.getByRole("button", { name: "连接 · 电脑文件" });
+	await expect(files).toBeVisible();
+	await filters.getByRole("button", { name: "邮件", exact: true }).click();
+	await expect(files).toHaveCount(0);
+	await expect(directory.getByRole("button", { name: /Apple 邮件/ })).toHaveCount(0);
+	await expect(directory.locator("button[data-list-row]")).toHaveCount(3);
+	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toBeVisible();
+	const search = directory.getByRole("searchbox", { name: "搜索连接器" });
+	await search.fill("Gmail");
+	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
+	await expect(files).toHaveCount(0);
+	await search.fill("电脑文件");
+	await expect(files).toBeVisible();
+	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toHaveCount(0);
+	await search.clear();
+	await recommended.click();
+	await expect(files).toBeVisible();
+	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toBeVisible();
+	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
+	await expect(directory.getByRole("button", { name: "连接 · 其他 IMAP 邮箱" })).toBeVisible();
 	await page.screenshot({ path: info.outputPath("mail-connectors-desktop.png"), animations: "disabled" });
 
 	// Open QQ Mail panel and capture multi-account view.
-	await mailSection.getByRole("button", { name: "需重新授权 · QQ 邮箱" }).click();
+	await directory.getByRole("button", { name: "已连接 · QQ 邮箱" }).click();
 	const dialog = page.getByRole("dialog", { name: "QQ 邮箱" });
 	await expect(dialog.getByText("work@qq.com")).toBeVisible();
 	await expect(dialog.getByText("personal@qq.com")).toBeVisible();
+	await expect(dialog.getByRole("button", { name: /work@qq\.com/ })).toContainText("已连接");
+	await expect(dialog.getByRole("button", { name: /personal@qq\.com/ })).toContainText("需重新授权");
 
 	// Add a third account with a spaced 16-char auth code.
 	await dialog.getByRole("button", { name: "添加另一个账号" }).click();
@@ -275,11 +303,11 @@ test("desktop & mobile: mail services above devices, QQ paste with spaces, multi
 	await expect(dialog.getByText("work@qq.com")).toBeVisible();
 
 	await dialog.getByRole("button", { name: "关闭", exact: true }).click();
-	await expect(mailSection.getByRole("button", { name: "已接入 2 个账号 · QQ 邮箱" })).toBeVisible();
+	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toBeVisible();
 
 	// Mobile 390x844 screenshot of the same /me/connectors view.
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(mailSection.getByRole("button", { name: "已接入 2 个账号 · QQ 邮箱" })).toBeVisible();
+	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toBeVisible();
 	await page.screenshot({ path: info.outputPath("mail-connectors-mobile.png"), animations: "disabled" });
 });
 
@@ -299,10 +327,10 @@ test("Gmail 1-click OAuth works on web even when no Mac/Windows device is connec
 	await setupMailPage(page, [], []);
 
 	await page.goto("/me/connectors");
-	const mailSection = page.getByRole("region", { name: "通用" });
-	await expect(mailSection.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
+	const directory = page.locator("[data-connector-directory]");
+	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
 
-	await mailSection.getByRole("button", { name: "连接 · Gmail" }).click();
+	await directory.getByRole("button", { name: "连接 · Gmail" }).click();
 	const dialog = page.getByRole("dialog", { name: "Gmail" });
 	await dialog.getByRole("button", { name: "连接 Gmail" }).click();
 
@@ -312,4 +340,52 @@ test("Gmail 1-click OAuth works on web even when no Mac/Windows device is connec
 
 	await expect(dialog.getByText("founder@gmail.com")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("mail-gmail-connected-mobile.png"), animations: "disabled" });
+});
+
+test("history-only preview keeps grants read-only without claiming mailbox or device readiness", async ({
+	page,
+}, info) => {
+	await setupMailPage(page, []);
+	const snapshot = (items: unknown[]) => ({ json: { items, snapshotUnavailable: true } });
+	await page.route("**/v1/mail/accounts", (route) => route.fulfill(snapshot([])));
+	await page.route("**/v1/devices", (route) => route.fulfill(snapshot([{ ...macDevice, status: "offline" }])));
+	await page.route(
+		(url) => url.pathname === "/v1/connectors",
+		(route) =>
+			route.fulfill(
+				snapshot([
+					{
+						id: "con_read",
+						connectorId: "local-files",
+						deviceId: macDevice.id,
+						deviceName: macDevice.name,
+						name: macDevice.name,
+						scope: "device",
+						capabilities: { fileTools: false, terminal: false, browser: false, desktop: false },
+						status: "offline",
+						revision: 1,
+						currentDevice: false,
+						createdAt: macDevice.lastSeenAt,
+					},
+				]),
+			),
+	);
+	await page.goto("/me/connectors");
+
+	const unknownMail = page.getByRole("button", { name: "Gmail", exact: true });
+	await expect(unknownMail).toBeVisible();
+	await expect(page.getByText(/快照|无法确认连接状态|状态未知/)).toHaveCount(0);
+	await expect(unknownMail.locator("[data-list-trailing] svg")).toHaveCount(0);
+	await unknownMail.click();
+	const gmail = page.getByRole("dialog", { name: "Gmail" });
+	await expect(gmail.getByRole("button", { name: "连接 Gmail" })).toHaveCount(0);
+	await expect(gmail.getByText(/快照|无法确认连接状态|状态未知/)).toHaveCount(0);
+	await expect(gmail.getByText(/搜索、归类与收发邮件/)).toBeVisible();
+	await gmail.getByRole("button", { name: "关闭", exact: true }).click();
+	await page.getByRole("button", { name: "电脑文件", exact: true }).click();
+	const files = page.getByRole("dialog", { name: "电脑文件" });
+	await expect(files.getByRole("combobox")).toHaveValue("read");
+	await expect(files.getByRole("combobox")).toBeDisabled();
+	await expect(files.getByText(/离线|重试|等待授权|快照|状态未知/)).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("history-files.png"), animations: "disabled" });
 });

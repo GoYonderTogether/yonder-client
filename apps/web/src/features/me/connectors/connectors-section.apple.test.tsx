@@ -176,3 +176,16 @@ test.each([
 	expect(dialog.getByText(description)).toBeVisible();
 	expect(dialog.queryByText(/add, edit, and complete/)).toBeNull();
 });
+
+test("opening a card from a device filter excludes the other device's grants and controls", () => {
+	const native = setupApple();
+	state.devices.push({ ...firstDevice, id: "other", name: "Other Mac", platform: "macos", current: false });
+	state.instances = [{ ...appleGrant("apple-reminders"), deviceId: "other", currentDevice: false }];
+	show(native);
+	fireEvent.click(screen.getByRole("button", { name: "Mac" }));
+	const dialog = openApple("Apple Reminders");
+	expect(dialog.getAllByRole("switch")).toHaveLength(1);
+	expect(dialog.getByRole("switch")).not.toBeChecked();
+	expect(dialog.queryByText("Other Mac")).toBeNull();
+	expect(state.remove).not.toHaveBeenCalled();
+});

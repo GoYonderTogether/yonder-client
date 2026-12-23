@@ -66,6 +66,7 @@ export function canConfigureConnector(
 	adapter?: LocalFilesAdapter,
 ): boolean {
 	const id = definition.id;
+	if (device.platform === "linux" && id === "computer-control:terminal") return false;
 	// The capability members are only offered where the native side exists; their platform list
 	// already says so, and they have no connector id to ask the adapter about.
 	const supported =

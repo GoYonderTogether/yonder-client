@@ -27,9 +27,18 @@ const state = vi.hoisted(() => ({
 		},
 	] as DeviceSummary[],
 	revoke: vi.fn(),
+	storage: new Map<string, string>(),
+	nativeCommand: vi.fn(),
+	realtime: { status: "open", send: vi.fn(), subscribe: () => () => {}, subscribeEvents: () => () => {} },
+	snapshotUnavailable: false,
 }));
 vi.mock("@yonder/ui-data", () => ({
-	useDevices: () => ({ data: { items: state.items }, isLoading: false, isError: false }),
+	useData: () => ({ storage: state.storage, realtime: state.realtime }),
+	useDevices: () => ({
+		data: { items: state.items, snapshotUnavailable: state.snapshotUnavailable },
+		isLoading: false,
+		isError: false,
+	}),
 	useSessions: () => ({
 		data: {
 			items: state.items.map((device, index) => ({
@@ -57,6 +66,12 @@ vi.mock("@yonder/ui-data", () => ({
 	NetworkError: class NetworkError extends Error {},
 }));
 
+vi.mock("../../../lib/local-files.ts", () => ({
+	invokeLocalFiles: state.nativeCommand,
+	useLocalFilesContext: () => ({ ownerId: "owner", deviceId: "dev_a" }),
+}));
+
+import { LanDirectRuntime } from "../../../lib/lan-direct-runtime.tsx";
 import { AccountSection } from "./account-section.tsx";
 import { DevicesSection, formatLastOnline } from "./devices-section.tsx";
 
@@ -102,7 +117,7 @@ test("puts the current client first and initially folds only other web clients",
 		expect(lists[0]).not.toHaveTextContent("Other PC");
 		expect(lists[1]).toHaveTextContent("Other PC");
 		expect(screen.queryByText("Browser")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: /Other web sign-ins/ }));
+		fireEvent.click(screen.getByRole("button", { name: /Web sign-ins/ }));
 		expect(screen.getByText("Browser")).toBeVisible();
 	} finally {
 		state.items = previous;
@@ -294,3 +309,182 @@ test("shows verified same-host and current-device recently-reachable badges with
 		state.items = previous;
 	}
 });
+
+test("device authorization follows the selected device ID, even for matching names or offline devices", () => {
+	const manage = vi.fn();
+	const welcome = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<DevicesSection onManageApps={manage} onWelcome={welcome} />
+		</I18nextProvider>,
+	);
+	const entries = screen.getAllByRole("button", { name: "管理 Windows PC 的应用授权" });
+	expect(entries).toHaveLength(2);
+	for (const entry of entries) fireEvent.click(entry);
+	expect(manage.mock.calls).toEqual([["dev_a"], ["dev_b"]]);
+	expect(welcome).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "为本机连接应用" }));
+	expect(welcome).toHaveBeenCalledOnce();
+});
+
+test("web sign-ins do not offer native onboarding or app authorization", () => {
+	const previous = state.items;
+	state.items = previous.map((item) => ({ ...item, platform: "web" }));
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("en")}>
+				<DevicesSection onManageApps={vi.fn()} onWelcome={vi.fn()} />
+			</I18nextProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Web sign-ins (2)" }));
+		expect(screen.queryByRole("button", { name: /app access|Connect apps/ })).toBeNull();
+	} finally {
+		state.items = previous;
+	}
+});
+
+test("a historical snapshot can open saved permissions but cannot edit or report a live status", () => {
+	const previous = state.items;
+	state.items = previous.map((device) => ({ ...device, lastOnlineAt: "2026-11-14T00:00:00Z" }));
+	state.snapshotUnavailable = true;
+	const manage = vi.fn();
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<DevicesSection onManageApps={manage} onWelcome={vi.fn()} />
+			</I18nextProvider>,
+		);
+		expect(screen.getAllByText("Windows App", { exact: true })).toHaveLength(2);
+		expect(screen.queryByText(/状态未知|在线|离线/)).toBeNull();
+		expect(screen.queryByRole("button", { name: "为本机连接应用" })).toBeNull();
+		for (const menu of screen.getAllByRole("button", { name: "管理 Windows PC" })) expect(menu).toBeDisabled();
+		for (const entry of screen.getAllByRole("button", { name: "管理 Windows PC 的应用授权" })) fireEvent.click(entry);
+		expect(manage.mock.calls).toEqual([["dev_a"], ["dev_b"]]);
+	} finally {
+		state.items = previous;
+		state.snapshotUnavailable = false;
+	}
+});
+
+test("even current and favorite web sign-ins stay folded after native clients and add device", () => {
+	const previous = state.items;
+	const [current, other] = previous;
+	if (!current || !other) throw new Error("missing test devices");
+	state.items = [
+		{ ...other, id: "dev_web", platform: "web", favorite: true, name: "Starred browser" },
+		{ ...current, platform: "web", name: "Current browser" },
+		other,
+	];
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("en")}>
+				<DevicesSection onAddDevice={vi.fn()} />
+			</I18nextProvider>,
+		);
+		const reveal = screen.getByRole("button", { name: "Web sign-ins (2)" });
+		expect(screen.getAllByRole("button").at(-1)).toBe(reveal);
+		expect(screen.queryByText(/browser/)).toBeNull();
+		expect(screen.queryByRole("switch")).toBeNull();
+		fireEvent.click(reveal);
+		expect(screen.getAllByText(/^(Current|Starred) browser$/).map((node) => node.textContent)).toEqual([
+			"Current browser",
+			"Starred browser",
+		]);
+		expect(screen.getByText("This device")).toBeVisible();
+	} finally {
+		state.items = previous;
+	}
+});
+
+test.each(["denied", "no interfaces"])(
+	"LAN preference shows a short warning for %s and stops on opt-out",
+	async (reason) => {
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		state.nativeCommand.mockImplementation(async (command) => {
+			if (command === "lan_direct_start") {
+				if (reason === "denied") throw new Error("denied");
+				return { tlsFingerprint: "test", endpoints: [] };
+			}
+		});
+		try {
+			render(
+				<I18nextProvider i18n={createI18n("zh-CN")}>
+					<LanDirectRuntime />
+					<DevicesSection />
+				</I18nextProvider>,
+			);
+			const toggle = screen.getByRole("switch", { name: "允许局域网设备发现" });
+			expect(toggle).not.toBeChecked();
+			fireEvent.click(toggle);
+			expect(await screen.findByText("局域网暂不可用")).toBeVisible();
+			expect(state.nativeCommand).toHaveBeenCalledWith("lan_direct_start", { deviceId: "dev_a" });
+			state.nativeCommand.mockClear();
+			fireEvent.click(toggle);
+			expect(toggle).not.toBeChecked();
+			expect(state.nativeCommand).toHaveBeenCalledWith("lan_direct_stop");
+			expect(screen.queryByText("局域网暂不可用")).toBeNull();
+		} finally {
+			state.storage.clear();
+			vi.unstubAllGlobals();
+		}
+	},
+);
+
+test("desktop can opt in from the folded web group without a browser record", () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<DevicesSection />
+			</I18nextProvider>,
+		);
+		const host = "允许网页与本机客户端互联";
+		expect(screen.queryByRole("switch", { name: host })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "网页登录" }));
+		const toggle = screen.getByRole("switch", { name: host });
+		const lan = screen.getByRole("switch", { name: "允许局域网设备发现" });
+		expect(toggle).not.toBeChecked();
+		fireEvent.click(toggle);
+		expect(toggle).toBeChecked();
+		expect(lan).not.toBeChecked();
+		fireEvent.click(lan);
+		fireEvent.click(toggle);
+		expect(lan).toBeChecked();
+		expect(toggle).not.toBeChecked();
+	} finally {
+		state.storage.clear();
+		vi.unstubAllGlobals();
+	}
+});
+
+test.each(["web", "mobile", "snapshot"])(
+	"the web group allows disabling a legacy bridge only on live desktop browsers: %s",
+	(mode) => {
+		const previous = state.items;
+		state.items = previous.map((item) => ({ ...item, platform: "web" }));
+		state.snapshotUnavailable = mode === "snapshot";
+		state.storage.set("yonder.device-links.opt-in.v2", "1");
+		if (mode === "mobile") vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 1 });
+		try {
+			render(
+				<I18nextProvider i18n={createI18n("zh-CN")}>
+					<DevicesSection />
+				</I18nextProvider>,
+			);
+			expect(screen.queryByRole("switch")).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: /网页登录/ }));
+			if (mode === "web") {
+				const toggle = screen.getByRole("switch", { name: "允许网页与本机客户端互联" });
+				expect(toggle).toBeChecked();
+				fireEvent.click(toggle);
+				expect(toggle).not.toBeChecked();
+				expect(state.storage.get("yonder.device-links.opt-in.v2")).toBe("lan");
+			} else expect(screen.queryByRole("switch")).toBeNull();
+		} finally {
+			state.items = previous;
+			state.snapshotUnavailable = false;
+			state.storage.clear();
+			vi.unstubAllGlobals();
+		}
+	},
+);

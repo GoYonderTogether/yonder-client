@@ -15,7 +15,7 @@ export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): Fram
 		<TasksList
 			onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 			onAddGoal={ctx.preset.addGoal}
-			onManage={() => navigation.open("/me/connectors")}
+			onManage={() => navigation.open("/me/connectors", { fromTaskSources: true })}
 		/>
 	);
 	if (!taskSelection) return ctx.phone ? { list: watches, content: null } : { list: null, content: watches };

@@ -10,10 +10,12 @@ export function DeviceFolders({
 	device,
 	instances,
 	localFiles,
+	snapshotUnavailable = false,
 }: {
 	device: DeviceSummary;
 	instances: readonly ConnectorInstance[];
 	localFiles?: LocalFilesAdapter | undefined;
+	snapshotUnavailable?: boolean | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const actions = useConnectorActions();
@@ -42,7 +44,7 @@ export function DeviceFolders({
 	});
 
 	async function revoke(folder: ConnectorInstance) {
-		if (busy) return;
+		if (snapshotUnavailable || busy) return;
 		setBusy(folder.id);
 		setFailed(undefined);
 		try {
@@ -76,7 +78,7 @@ export function DeviceFolders({
 							<div className="break-words text-body">{label}</div>
 							<div className="text-caption text-[var(--color-text-secondary)]">
 								{time ?? t("connectors.requestFolderReceipt")}
-								{device.status === "online" && folder.status === "offline"
+								{!snapshotUnavailable && device.status === "online" && folder.status === "offline"
 									? ` · ${t("connectors.sheet.waitingAuth")}`
 									: null}
 							</div>
@@ -88,7 +90,7 @@ export function DeviceFolders({
 						</div>
 						<Button
 							size="sm"
-							disabled={!!busy}
+							disabled={snapshotUnavailable || !!busy}
 							loading={busy === folder.id}
 							aria-label={t("connectors.revokeFolderNamed", { name })}
 							onClick={() => void revoke(folder)}

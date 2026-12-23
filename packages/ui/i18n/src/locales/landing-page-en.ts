@@ -1,5 +1,8 @@
 export const connectDeviceDownloadEn = {
 	deviceGuide: "Install Yonder on the device you want to connect and sign in to the same account.",
+	sameSystem: "Another device with the same operating system",
+	downloadCopied: "Link copied. Open it on the other device.",
+	manualCopy: "Copy failed. Select and copy this link.",
 	shareDownload: "Share download link",
 	shareDownloadFailed: "Could not share the download link.",
 	copyDownloadLink: "Copy download link",

@@ -158,6 +158,7 @@ export type {
 	AppleTimerSummary,
 } from "./connectors/apple.ts";
 export { APPLE_CLOCK_TOOLS_VERSION, APPLE_OPERATIONS, isAppleConnector } from "./connectors/apple.ts";
+export * from "./connectors/availability.ts";
 export type {
 	BrowserActAction,
 	BrowserAdditionalOperation,

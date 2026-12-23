@@ -86,28 +86,25 @@ test("computer access only changes the selected device and permission", async ({
 		});
 	});
 	await page.goto("/me/connectors");
+	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 
 	const panel = page.getByRole("region", { name: target.name });
 	const remote = page.getByRole("region", { name: work.name });
-	await expect(panel.getByRole("switch")).toHaveCount(5);
+	await expect(panel.getByRole("switch")).toHaveCount(3);
 	await expect(panel.getByRole("checkbox")).toHaveCount(0);
-	await expect(remote.getByRole("switch", { name: /读取文件/ })).toBeDisabled();
-	const read = panel.getByRole("switch", { name: /读取文件/ });
-	const write = panel.getByRole("switch", { name: /修改文件/ });
-	await expect(read).toBeEnabled();
-	await expect(read).not.toBeChecked();
-	await expect(write).not.toBeChecked();
-	await read.click();
+	const files = panel.getByRole("combobox", { name: "电脑文件" });
+	await expect(remote.getByRole("combobox")).toBeDisabled();
+	await expect(files).toHaveValue("off");
+	await files.selectOption("read");
 	const fileCalls = () => page.evaluate(() => Reflect.get(window, "fileCalls") as string[]);
 	await expect.poll(fileCalls).toEqual(["local_files_authorize"]);
-	await expect(read).toBeChecked();
-	await expect(write).not.toBeChecked();
-	await expect(remote.getByRole("switch", { name: /读取文件/ })).not.toBeChecked();
+	await expect(files).toHaveValue("read");
+	await expect(remote.getByRole("combobox")).toHaveValue("off");
 	await page.screenshot({ path: info.outputPath("computer-permissions-mac.png"), animations: "disabled" });
-	await read.click();
+	await files.selectOption("off");
 	await expect.poll(fileCalls).toEqual(["local_files_authorize", "local_files_revoke"]);
-	await expect(read).not.toBeChecked();
-	await expect(write).not.toBeChecked();
+	await expect(files).toHaveValue("off");
 });
 
 test("the terminal is its own switch: a full warning, no master sweep, and a capability-only change", async ({
@@ -181,6 +178,8 @@ test("the terminal is its own switch: a full warning, no master sweep, and a cap
 		});
 	});
 	await page.goto("/me/connectors");
+	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 	const panel = page.getByRole("region", { name: target.name });
 	const terminal = panel.getByRole("switch", { name: "终端" });
 	await expect(terminal).not.toBeChecked();

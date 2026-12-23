@@ -1,0 +1,393 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { adapter, base, firstDevice, showDirectory, state } from "./connectors-section.fixtures.tsx";
+
+const other = { ...firstDevice, id: "other", current: false, name: "Laptop", status: "offline" as const };
+test("the four computer capabilities exist without a device and show a compatible setup path", () => {
+	state.devices = [];
+	const onAddDevice = vi.fn();
+	showDirectory(undefined, undefined, undefined, undefined, onAddDevice);
+
+	for (const name of ["Computer files", "Terminal and development", "Browser control", "Desktop control"]) {
+		expect(screen.getByRole("button", { name: `Connect · ${name}` })).toBeVisible();
+	}
+	fireEvent.click(screen.getByRole("button", { name: /Computer files$/ }));
+	const dialog = within(screen.getByRole("dialog", { name: /Computer files$/ }));
+	expect(dialog.getByText(/Windows/)).toBeVisible();
+	fireEvent.click(dialog.getByRole("button", { name: /device/i }));
+	expect(onAddDevice).toHaveBeenCalledWith(["windows"]);
+	expect(state.create).not.toHaveBeenCalled();
+});
+test("the directory filters and searches device, cloud and custom entries without duplicates", () => {
+	state.devices.push(other);
+	state.mail = true;
+	state.instances = [base, { ...base, id: "c", connectorId: "custom:desk", name: "Desk" }];
+	showDirectory();
+	const tabs = within(screen.getByRole("navigation", { name: "Connector categories" }));
+	expect(tabs.getAllByRole("button")).toHaveLength(4);
+	expect(tabs.getByRole("button", { name: "Recommended", pressed: true })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Connect · Gmail" })).toHaveTextContent("Gmail");
+	expect(screen.getByRole("button", { name: "Device app permissions" })).toBeVisible();
+
+	expect(screen.getAllByRole("button", { name: /Desk$/ })).toHaveLength(1);
+	expect(screen.getAllByRole("button", { name: /Computer files/ })).toHaveLength(1);
+	expect(screen.queryByRole("region", { name: "General" })).toBeNull();
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BROWSER" } });
+	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
+});
+test("offline write-only access is flagged in both collapsed lists, unrelated capabilities stay quiet", () => {
+	state.devices.push(other);
+	state.instances = [
+		{
+			...base,
+			connectorId: "computer-control",
+			capabilities: { fileTools: true, terminal: false, desktop: false, browser: false },
+			deviceId: "other",
+			currentDevice: false,
+			status: "offline",
+		},
+	];
+	showDirectory(adapter());
+
+	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
+	const files = screen.getByRole("button", { name: /Computer files/ });
+	expect(files).toHaveAccessibleName("Read access required · Computer files");
+	expect(files).toHaveTextContent("Read access required");
+	expect(files).not.toHaveTextContent("Authorized");
+	fireEvent.click(files);
+	const dialog = within(screen.getByRole("dialog"));
+	const summary = dialog.getByText(/Offline devices/);
+	expect(summary).toHaveTextContent("Choose permissions again on 1");
+	expect(summary.closest("details")).not.toHaveAttribute("open");
+	fireEvent.click(summary);
+	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
+	expect(dialog.getByRole("combobox", { name: "Computer files" })).toHaveValue("legacy");
+	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
+	expect(screen.getByText(/Offline devices/)).toHaveTextContent("Choose permissions again on 1");
+	expect(state.remove).not.toHaveBeenCalled();
+});
+test("a single eligible device skips the picker and exposes only the requested permission", () => {
+	state.instances = [{ ...base, status: "offline" }];
+	showDirectory(adapter());
+
+	fireEvent.click(screen.getByRole("button", { name: /Not ready.*Computer files/ }));
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getByRole("combobox", { name: "Computer files" })).toHaveValue("read");
+	expect(dialog.queryByRole("switch")).toBeNull();
+	expect(dialog.getByText("Available on Windows")).toBeVisible();
+	expect(state.create).not.toHaveBeenCalled();
+});
+
+test("selecting a device limits folder details to its own grants without enabling whole-device access", () => {
+	state.devices.push({ ...other, status: "online" });
+	state.instances = [
+		{ ...base, scope: "folder", name: "First folder" },
+		{ ...base, scope: "folder", id: "second", deviceId: other.id, currentDevice: false, name: "Second folder" },
+	];
+	showDirectory(adapter());
+
+	fireEvent.click(screen.getByRole("button", { name: /Computer files/ }));
+	const dialog = within(screen.getByRole("dialog"));
+	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
+	expect(dialog.getByText("Second folder")).toBeVisible();
+	expect(dialog.queryByText("First folder")).toBeNull();
+	expect(dialog.getByRole("combobox", { name: "Computer files" })).toHaveValue("off");
+	expect(state.create).not.toHaveBeenCalled();
+	expect(state.remove).not.toHaveBeenCalled();
+});
+
+test("device management folds offline devices in All and reveals the chosen offline device directly", () => {
+	state.devices.push(other);
+	showDirectory(adapter());
+
+	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
+	expect(screen.getByText(/Offline devices/).closest("details")).not.toHaveAttribute("open");
+	fireEvent.click(screen.getByRole("button", { name: "Laptop" }));
+	expect(screen.getByRole("region", { name: "Laptop" })).toBeVisible();
+	expect(screen.queryByRole("region", { name: "Windows PC" })).toBeNull();
+});
+
+test.each(["snapshot", "error", "loading"])(
+	"mail %s never offers an account sign-in or guesses an empty account list",
+	(mode) => {
+		state.mail = true;
+		state.snapshotUnavailable = mode === "snapshot";
+		state.mailError = mode === "error";
+		state.mailLoading = mode === "loading";
+		showDirectory();
+
+		if (mode === "snapshot") {
+			expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
+			expect(screen.getByRole("button", { name: /Gmail/ }).querySelector("svg.lucide")).toBeNull();
+		}
+		fireEvent.click(screen.getByRole("button", { name: /Gmail/ }));
+		const dialog = within(screen.getByRole("dialog"));
+		expect(dialog.queryByRole("textbox")).toBeNull();
+		expect(dialog.queryByRole("button", { name: /sign in|connect|add account/i })).toBeNull();
+		if (mode === "snapshot") {
+			expect(dialog.getByText(/One-click sign-in/)).toBeVisible();
+			expect(dialog.queryByText(/snapshot|status unknown|retry/i)).toBeNull();
+		}
+		if (mode === "error") {
+			expect(dialog.getByText(/Unable to load mail accounts/)).toBeVisible();
+			expect(dialog.getByRole("button", { name: /retry|try again/i })).toBeVisible();
+		}
+	},
+);
+test.each(["connected", "disabled", "needs_reauth"])(
+	"a saved mail account with status %s stays among added accounts",
+	(status) => {
+		state.mail = true;
+		state.accounts = [{ provider: "gmail", enabled: status !== "disabled", status }];
+		showDirectory();
+
+		const button = screen.getByRole("button", { name: /Gmail/ });
+		expect(button.querySelector("[title]")).toHaveAttribute("title", button.getAttribute("aria-label"));
+		expect(button.querySelectorAll("svg.lucide")).toHaveLength(1);
+		expect(button).toHaveTextContent("Gmail");
+		expect(button.querySelector("svg.lucide-check") !== null).toBe(status === "connected");
+	},
+);
+test("a saved offline authorization is distinct from a ready one with an offline explanation", () => {
+	state.devices = [other];
+	state.instances = [{ ...base, deviceId: other.id, currentDevice: false, status: "offline" }];
+	const rerender = showDirectory();
+
+	expect(screen.getByRole("button", { name: "Authorized, device offline · Computer files" })).toHaveTextContent(
+		/Computer files/,
+	);
+	state.devices.push(firstDevice);
+	state.instances.push(base);
+	rerender(undefined);
+	expect(screen.getByRole("button", { name: "Connected · Computer files" })).toHaveTextContent(/Computer files/);
+});
+test("a history-only snapshot shows saved file permissions without offline recovery actions", () => {
+	state.snapshotUnavailable = true;
+	state.devices = [other];
+	state.instances = [{ ...base, deviceId: other.id, currentDevice: false, status: "offline" }];
+	showDirectory(adapter());
+
+	const button = screen.getByRole("button", { name: "Computer files" });
+	expect(button.querySelector("svg.lucide")).toBeNull();
+	expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
+	fireEvent.click(button);
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getByRole("combobox")).toHaveValue("read");
+	expect(dialog.getByRole("combobox")).toBeDisabled();
+	expect(dialog.queryByText(/offline|retry|snapshot|status unknown/i)).toBeNull();
+	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
+	expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
+	expect(screen.queryByText(/offline|retry/i)).toBeNull();
+	expect(screen.getByRole("combobox")).toBeDisabled();
+});
+
+test("a ready account wins over other paused or expired accounts and leaves a single quiet icon", () => {
+	state.mail = true;
+	state.accounts = ["disabled", "needs_reauth", "connected"].map((status) => ({
+		provider: "gmail",
+		status,
+		enabled: status !== "disabled",
+	}));
+	showDirectory();
+	const tile = screen.getByRole("button", { name: "Connected · Gmail" });
+	expect(tile).toHaveTextContent("Gmail");
+	expect(tile.querySelector("svg.lucide-check")).not.toBeNull();
+});
+test("one read grant serves the directory while a write-only peer remains independently repairable", () => {
+	state.devices.push({ ...other, status: "online" });
+	state.instances = [
+		base,
+		{
+			...base,
+			id: "legacy",
+			deviceId: other.id,
+			currentDevice: false,
+			connectorId: "computer-control",
+			capabilities: { ...base.capabilities, fileTools: true },
+		},
+	];
+	showDirectory(adapter());
+
+	fireEvent.click(screen.getByRole("button", { name: "Connected · Computer files" }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Connected");
+	const laptop = panel.getByRole("button", { name: /Laptop/ });
+	expect(laptop).toHaveTextContent("Read access required");
+	fireEvent.click(laptop);
+	expect(panel.getByRole("combobox")).toHaveValue("legacy");
+	expect(state.update).not.toHaveBeenCalled();
+});
+test("a limited photo grant works while the device picker retains its scope and shows a disconnected peer", () => {
+	state.devices = [
+		{ ...firstDevice, platform: "ios", name: "Phone" },
+		{ ...other, platform: "ios", status: "online" },
+	];
+	state.catalog = [{ id: "apple-photos", name: "Photos", description: "", kind: "device", platforms: ["ios"] }];
+	state.instances = [{ ...base, connectorId: "apple-photos", accessMode: "limited" }];
+	showDirectory(adapter());
+
+	fireEvent.click(screen.getByRole("button", { name: /Connected · Apple Photos/ }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByRole("button", { name: /Phone/ })).toHaveTextContent("Selected photos only");
+	expect(panel.getByRole("button", { name: /Laptop/ })).toHaveTextContent("Not connected");
+});
+
+test("mail address search spans categories and clears on category selection", () => {
+	state.mail = true;
+	state.accounts = [{ provider: "gmail", status: "connected", enabled: true, email: "user@example.test" }];
+	showDirectory();
+	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "USER@EXAMPLE" } });
+	expect(screen.getByRole("button", { name: "Connected · Gmail" })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+	expect(screen.getByRole("searchbox")).toHaveValue("");
+});
+test("setup recommendations only use this device and open its permission without a picker", () => {
+	state.mail = true;
+	state.devices.push({ ...other, status: "online" });
+	state.instances = [{ ...base, deviceId: other.id, currentDevice: false }];
+	showDirectory(adapter(), undefined, undefined, undefined, undefined, true);
+	expect(screen.queryByRole("searchbox")).toBeNull();
+	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByRole("combobox")).toHaveValue("off");
+	expect(panel.queryByText("Laptop")).toBeNull();
+	expect(state.create).not.toHaveBeenCalled();
+});
+
+test("web recommendations lead with ready apps and keep unavailable providers in the catalog", () => {
+	state.mail = true;
+	state.providerAvailable = false;
+	state.devices = [{ ...firstDevice, current: false }];
+	state.instances = [{ ...base, currentDevice: false }];
+	showDirectory();
+	const group = screen.getByRole("heading", { name: "Common apps" }).closest("section");
+	expect(group).not.toBeNull();
+	if (!group) return;
+	expect(within(group).getAllByRole("button")[0]).toHaveAccessibleName("Connected · Computer files");
+	expect(within(group).queryByRole("button", { name: /Gmail/ })).toBeNull();
+	expect(screen.getByRole("button", { name: /Gmail/ })).toBeVisible();
+});
+function systemCatalog() {
+	state.catalog = [
+		{ id: "local-files", kind: "device", name: "Files", description: "", platforms: ["macos", "windows", "linux"] },
+		{
+			id: "computer-control",
+			kind: "device",
+			name: "Control",
+			description: "",
+			platforms: ["macos", "windows", "linux"],
+		},
+		{ id: "apple-calendar", kind: "device", name: "Calendar", description: "", platforms: ["macos", "ios"] },
+		{ id: "apple-mail", kind: "device", name: "Mail", description: "", platforms: ["macos"] },
+		{ id: "apple-mail-write", kind: "device", name: "Send", description: "", platforms: ["macos"] },
+		{ id: "android-photos", kind: "device", name: "Photos", description: "", platforms: ["android"] },
+	];
+}
+function system(name: RegExp) {
+	const section = screen.getByRole("heading", { name }).closest("section");
+	if (!section) throw new Error("Missing system section");
+	return within(section);
+}
+test("systems list all compatible platforms without an account device, and only link to supported installers", () => {
+	state.devices = [];
+	systemCatalog();
+	const add = vi.fn();
+	showDirectory(undefined, undefined, undefined, undefined, add);
+	expect(screen.queryByRole("button", { name: "Mail" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	expect(system(/Android/).getByRole("button", { name: /Photos/ })).toBeVisible();
+	const apple = system(/Apple devices/);
+	expect(apple.getAllByRole("button", { name: /Apple Mail/ })).toHaveLength(1);
+	expect(apple.getByRole("button", { name: /Apple Mail/ })).toHaveTextContent("macOS only");
+	fireEvent.click(apple.getByRole("button", { name: /Apple Mail/ }));
+	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /device/i }));
+	expect(add).toHaveBeenLastCalledWith(["macos"]);
+	fireEvent.click(apple.getByRole("button", { name: /Calendar/ }));
+	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /device/i }));
+	expect(add).toHaveBeenLastCalledWith(["macos", "ios"]);
+	fireEvent.click(system(/Windows/).getByRole("button", { name: /Computer files/ }));
+	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /device/i }));
+	expect(add).toHaveBeenLastCalledWith(["windows"]);
+	const jumps = within(screen.getByRole("navigation", { name: "Jump to a system" }));
+	expect(jumps.getAllByRole("button").map((button) => button.textContent)).toEqual([
+		"Apple",
+		"Windows",
+		"Linux",
+		"Android",
+	]);
+	fireEvent.click(jumps.getByRole("button", { name: "Linux" }));
+	expect(screen.getByText("Linux", { selector: "h2 span" })).toHaveFocus();
+	const linux = system(/Linux/);
+	expect(linux.getAllByRole("button")).toHaveLength(2);
+	fireEvent.click(linux.getByRole("button", { name: /Terminal/ }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByText(/--terminal/)).toBeVisible();
+	expect(panel.queryByText(/--file-tools/)).toBeNull();
+	expect(panel.queryByRole("button", { name: /device/i })).toBeNull();
+	expect(add).toHaveBeenCalledTimes(3);
+});
+test("shared capabilities stay within their system when computing status and opening a device", () => {
+	systemCatalog();
+	state.devices.push({ ...other, platform: "macos", status: "online" });
+	state.instances = [base];
+	state.mail = true;
+	showDirectory(adapter());
+	fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+	expect(screen.queryByRole("button", { name: /Apple Mail/ })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	expect(system(/Windows/).getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
+	fireEvent.click(system(/Apple devices/).getByRole("button", { name: "Connect · Computer files" }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByText("Laptop")).toBeVisible();
+	expect(panel.getByRole("combobox")).toHaveValue("off");
+	expect(panel.queryByText("Windows PC")).toBeNull();
+});
+test("the custom section only drafts a Bot request and never grants permissions", () => {
+	const draft = vi.fn();
+	showDirectory(undefined, draft);
+	fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+	expect(screen.getByText("No custom connectors yet")).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Device app permissions" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Ask the Bot to create a connector" }));
+	expect(draft).toHaveBeenCalledWith(expect.stringContaining("custom connector"));
+	expect(state.create).not.toHaveBeenCalled();
+});
+test("existing Linux terminal grants can be reviewed and revoked from a different device", async () => {
+	systemCatalog();
+	state.devices = [{ ...other, platform: "linux", status: "online" }];
+	state.instances = [
+		{
+			...base,
+			deviceId: other.id,
+			currentDevice: false,
+			connectorId: "computer-control",
+			capabilities: { ...base.capabilities, terminal: true },
+		},
+	];
+	showDirectory(adapter());
+	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	fireEvent.click(system(/Linux/).getByRole("button", { name: /Connected · Terminal/ }));
+	const panel = within(screen.getByRole("dialog"));
+	expect(panel.getByRole("switch")).toBeChecked();
+	fireEvent.click(panel.getByRole("switch"));
+	await vi.waitFor(() => expect(state.remove).toHaveBeenCalledWith(base.id));
+	expect(state.create).not.toHaveBeenCalled();
+});
+
+test("saved account identity stays read-only without a live connection indicator", () => {
+	state.mail = true;
+	state.snapshotUnavailable = true;
+	state.accounts = [{ provider: "gmail", enabled: true, status: "connected", email: "account@example.test" }];
+	showDirectory();
+	fireEvent.click(screen.getByRole("button", { name: "Gmail" }));
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getByRole("button", { name: "account@example.test" })).toBeDisabled();
+	expect(dialog.queryByText(/snapshot|status unknown|^connected$/i)).toBeNull();
+});

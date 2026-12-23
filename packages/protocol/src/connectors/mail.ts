@@ -143,6 +143,8 @@ export interface MailAccountView {
 }
 
 export interface MailAccountListResponse {
+	/** Historical data only. Missing live facts must not be treated as offline or absent. */
+	snapshotUnavailable?: boolean;
 	items: MailAccountView[];
 }
 

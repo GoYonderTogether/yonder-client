@@ -1,9 +1,8 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { ListGroup, ListSwitch } from "@yonder/ui-components";
+import { Button, FormFooter } from "@yonder/ui-components";
 import { type ModelChoice, useMe } from "@yonder/ui-data";
 import { lazy, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useDeviceLinksEnabled } from "../../../lib/device-links-preference.ts";
 import { AboutSection } from "../components/about-section.tsx";
 import { AccountSection } from "../components/account-section.tsx";
 import { ChangePhoneForm } from "../components/change-phone-form.tsx";
@@ -32,6 +31,7 @@ export interface MeSectionPageProps {
 	section: Exclude<MeSectionId, "bots" | "channels" | "notifications"> | null;
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
+	onManageApps?: (deviceId: string) => void;
 	initialConnectorId?: string | undefined;
 	initialConnectorDeviceId?: string | undefined;
 	onOpenPage: (page: string | null) => void;
@@ -145,21 +145,38 @@ export function MeSectionPage(props: MeSectionPageProps) {
 			);
 
 		case "devices":
+			if (page === "welcome")
+				return frame(
+					t("me.devices.welcome"),
+					<div className="flex flex-col gap-[var(--spacing-4)]">
+						<p className="text-body text-[var(--color-text-secondary)]">{t("me.devices.welcomeHint")}</p>
+						<ConnectorsSection recommendedOnly localFiles={props.localFiles} />
+						<FormFooter>
+							<Button variant="ghost" onClick={() => onOpenPage(null)}>
+								{t("me.devices.skipWelcome")}
+							</Button>
+							<Button variant="primary" onClick={() => onOpenPage(null)}>
+								{t("me.devices.finishWelcome")}
+							</Button>
+						</FormFooter>
+					</div>,
+				);
 			return frame(
 				t("me.sections.devices"),
-				<div className="flex flex-col gap-[var(--spacing-3)]">
-					<DevicesSection
-						onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
-						renderDeviceAction={props.renderDeviceAction}
-					/>
-					<DeviceLinksPreferenceGroup />
-				</div>,
+				<DevicesSection
+					onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
+					renderDeviceAction={props.renderDeviceAction}
+					onManageApps={props.onManageApps}
+					onWelcome={() => onOpenPage("welcome")}
+				/>,
 			);
 
 		case "connectors":
 			return frame(
-				t("me.sections.connectors"),
+				t(page === "devices" ? "connectors.directory.myDevices" : "me.sections.connectors"),
 				<ConnectorsSection
+					devicePage={page === "devices"}
+					onDevicePage={(open) => onOpenPage(open ? "devices" : null)}
 					initialConnectorId={props.initialConnectorId}
 					initialConnectorDeviceId={props.initialConnectorDeviceId}
 					localFiles={props.localFiles}
@@ -181,19 +198,4 @@ export function MeSectionPage(props: MeSectionPageProps) {
 				<AboutSection appVersion={props.appVersion} onOpenLegal={props.onOpenLegal} update={props.aboutUpdate} />,
 			);
 	}
-}
-
-function DeviceLinksPreferenceGroup() {
-	const { t } = useTranslation();
-	const [enabled, setEnabled] = useDeviceLinksEnabled();
-	return (
-		<ListGroup>
-			<ListSwitch
-				title={t("me.devices.links.toggleTitle")}
-				subtitle={t("me.devices.links.toggleSubtitle")}
-				checked={enabled}
-				onChange={setEnabled}
-			/>
-		</ListGroup>
-	);
 }

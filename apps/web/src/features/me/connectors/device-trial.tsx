@@ -26,6 +26,7 @@ export function DeviceTrial({
 	return (
 		<li className="flex items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]">
 			<Button
+				className="shrink-0 whitespace-nowrap"
 				size="sm"
 				disabled={!ready}
 				onClick={() => onTry(t("connectors.enabledTrial", { device: deviceDisplayName(device), names }))}

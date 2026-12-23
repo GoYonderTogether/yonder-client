@@ -33,7 +33,7 @@ test("bulk review grants nothing until confirmed and submits only checked contro
 	expect(terminal).toBeChecked();
 	fireEvent.click(terminal);
 	expect(state.create).not.toHaveBeenCalled();
-	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (3)" }));
 	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
 	expect(state.create).toHaveBeenNthCalledWith(
 		2,
@@ -119,14 +119,15 @@ test("when one grant fails, retry submits only the failure before the cache refr
 	state.create.mockRejectedValueOnce(new Error("offline"));
 	show(native);
 	const dialog = bulk();
-	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (5)" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	expect(await dialog.findByRole("alert")).toHaveTextContent("Read files");
-	expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
-	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (1)" }));
+	expect(state.create).toHaveBeenCalledOnce();
+	expect(dialog.getByRole("combobox")).toHaveValue("write");
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual([
 		"local-files",
-		"computer-control",
 		"local-files",
+		"computer-control",
 	]);
 });

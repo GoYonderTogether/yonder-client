@@ -1,6 +1,7 @@
 import type { DeviceInfo } from "@yonder/protocol";
 import type { Storage } from "@yonder/ui-data";
 import { createContext, useContext, useMemo } from "react";
+import { initializeLanDiscovery } from "./device-links-preference.ts";
 import { isTauri } from "./keychain.ts";
 
 export const SystemDeviceName = createContext<string | null>(null);
@@ -24,10 +25,16 @@ export async function loadStableInstallationId(storage: Storage): Promise<string
 	try {
 		const legacyId = storage.get("installation-id");
 		const { invoke } = await import("@tauri-apps/api/core");
-		const id = await invoke<string | null>("plugin:yonder-device-info|installation_id", { legacyId });
+		// Native persisted IDs take precedence. Only adoption of our fresh UUID marks a new install:
+		// older versions removed the LAN preference on opt-out, so a missing key alone is ambiguous.
+		const candidate = legacyId === null ? crypto.randomUUID() : null;
+		const id = await invoke<string | null>("plugin:yonder-device-info|installation_id", {
+			legacyId: legacyId ?? candidate,
+		});
 		const normalized = typeof id === "string" ? id.trim() : "";
 		if (!normalized) return null;
 		storage.set("installation-id", normalized);
+		if (normalized === candidate && storage.get("installation-id") === normalized) initializeLanDiscovery(storage);
 		return normalized;
 	} catch {
 		return null;

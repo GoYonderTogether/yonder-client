@@ -36,8 +36,9 @@ function grant(id: string, connectorId: ConnectorInstance["connectorId"], on: De
 	};
 }
 
-async function openConnectors(page: Page, items: DeviceSummary[], grants: ConnectorInstance[] = []) {
+async function setupDirectory(page: Page, items: DeviceSummary[], grants: ConnectorInstance[] = []) {
 	await isolateChat(page);
+	await page.route("**/v1/mail/providers", (route) => route.fulfill({ json: { items: [] } }));
 	await page.route(
 		(url) => url.pathname === "/v1/connectors/catalog",
 		(route) => route.fulfill({ json: { items: catalog } }),
@@ -47,34 +48,124 @@ async function openConnectors(page: Page, items: DeviceSummary[], grants: Connec
 		(route) => route.fulfill({ json: { items: grants } }),
 	);
 	await page.route("**/v1/devices", (route) => route.fulfill({ json: { items } }));
+}
+
+async function openDirectory(page: Page, items: DeviceSummary[], grants: ConnectorInstance[] = []) {
+	await setupDirectory(page, items, grants);
 	await page.goto("/me/connectors");
 }
 
-test("system tabs list only supported systems, then adding a device", async ({ page }, info) => {
+async function openConnectors(page: Page, items: DeviceSummary[], grants: ConnectorInstance[] = []) {
+	await openDirectory(page, items, grants);
+	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+}
+
+test("system apps retain all platforms, scope shared grants and separate custom connectors", async ({ page }) => {
+	await setupDirectory(
+		page,
+		[browser, mac],
+		[grant("files", "local-files", mac), { ...grant("personal", "custom:desk", mac), name: "Desk" }],
+	);
+	const full: ConnectorDefinition[] = [
+		...catalog,
+		{ id: "apple-calendar", name: "Calendar", kind: "device", description: "", platforms: ["ios", "macos"] },
+		{ id: "apple-mail", name: "Mail", kind: "device", description: "", platforms: ["macos"] },
+		{ id: "android-photos", name: "Photos", kind: "device", description: "", platforms: ["android"] },
+	];
+	await page.route(
+		(url) => url.pathname === "/v1/connectors/catalog",
+		(route) => route.fulfill({ json: { items: full } }),
+	);
+	await page.goto("/me/connectors");
+	const directory = page.locator("[data-connector-directory]");
+	const nav = directory.getByRole("navigation", { name: "连接器分类" });
+	await expect(nav.getByRole("button")).toHaveText(["推荐", "系统能力", "自定义"]);
+	await nav.getByRole("button", { name: "自定义" }).click();
+	await expect(directory.getByRole("button", { name: /Desk$/ })).toBeVisible();
+	await expect(directory.getByRole("button", { name: /电脑文件/ })).toHaveCount(0);
+	await nav.getByRole("button", { name: "系统能力" }).click();
+	await expect(directory.getByRole("button", { name: /Desk$/ })).toHaveCount(0);
+	const group = (name: string) =>
+		directory.locator("section[data-list-group]").filter({ has: page.getByRole("heading", { name, exact: true }) });
+	const apple = group("Apple 设备（iOS / macOS）");
+	await expect(apple.getByRole("button", { name: /Apple 日历/ })).toHaveCount(1);
+	await expect(apple.getByRole("button", { name: /Apple 邮件/ })).toContainText("仅限 macOS");
+	await expect(apple.getByRole("button", { name: "已连接 · 电脑文件" })).toBeVisible();
+	await expect(group("Android").getByRole("button")).toHaveCount(1);
+	await group("Linux").getByRole("button", { name: "连接 · 终端与开发" }).click();
+	const dialog = page.getByRole("dialog").filter({ hasText: "--terminal" }).last();
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByText(/--file-tools/)).toHaveCount(0);
+	await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+	await group("Windows").getByRole("button", { name: "连接 · 电脑文件" }).click();
+	await page.getByRole("button", { name: "连接其他设备", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/connect\?platform=windows$/);
+});
+
+test("device management opens permissions for the selected computer only", async ({ page }) => {
+	await setupDirectory(page, [browser, mac, work], [grant("work_read", "local-files", work)]);
+	await page.goto("/me/devices");
+	await page.getByRole("button", { name: `管理 ${work.name} 的应用授权`, exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+	const nav = page.getByRole("navigation", { name: "设备" });
+	await expect(nav.getByRole("button", { name: work.name, pressed: true })).toBeVisible();
+	await expect(page.getByRole("region", { name: work.name }).getByRole("combobox", { name: "电脑文件" })).toHaveValue(
+		"read",
+	);
+	await expect(page.getByRole("region", { name: mac.name })).toHaveCount(0);
+});
+
+test("leaving local app recommendations preserves existing grants without writing", async ({ page }) => {
+	const local = { ...mac, current: true };
+	await setupDirectory(page, [local, work], [{ ...grant("local_read", "local-files", local), currentDevice: true }]);
+	const writes: string[] = [];
+	page.on("request", (request) => {
+		if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/v1/connectors")) {
+			writes.push(request.method());
+		}
+	});
+	await page.goto("/me/devices");
+	for (const action of ["暂时跳过", "完成"]) {
+		await page.getByRole("button", { name: "为本机连接应用", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/devices\/welcome$/);
+		await expect(page.getByRole("button", { name: "已连接 · 电脑文件" })).toBeVisible();
+		await page.getByRole("button", { name: action, exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/devices$/);
+	}
+	expect(writes).toEqual([]);
+});
+
+test("device filters list only supported devices, then adding a device", async ({ page }, info) => {
 	await openConnectors(page, [browser, phone, mac]);
 	const nav = page.getByRole("navigation", { name: "设备" });
-	await expect(nav.getByRole("button")).toHaveText(["macOS", "连接其他设备"]);
-	await expect(nav.getByRole("button", { name: "macOS" })).toHaveAttribute("aria-current", "true");
+	await expect(nav.getByRole("button")).toHaveText(["全部", mac.name, "连接其他设备"]);
+	await expect(nav.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
 	const section = page.getByRole("region", { name: mac.name });
-	await expect(section.getByRole("switch")).toHaveCount(5);
-	await expect(section.getByRole("switch", { name: /读取文件|修改文件/ })).toHaveCount(2);
+	await expect(section.getByRole("switch")).toHaveCount(3);
+	await expect(section.getByRole("combobox", { name: "电脑文件" })).toHaveValue("off");
 	await expect(page.getByRole("region", { name: /Chrome|iPhone/ })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("connectors-overview.png") });
 });
 
-test("a system tab jumps to the first device of that system on a narrow screen", async ({ page }, info) => {
+test("a narrow screen filters individual devices on the same platform", async ({ page }, info) => {
 	await page.setViewportSize({ width: 390, height: 450 });
 	await openConnectors(page, [browser, mac, work, home, phone]);
 	const nav = page.getByRole("navigation", { name: "设备" });
-	await expect(nav.getByRole("button")).toHaveText(["macOS", "Windows", "连接其他设备"]);
-	await nav.getByRole("button", { name: "Windows" }).click();
-	await expect(page.getByRole("region", { name: work.name })).toBeFocused();
-	await expect(nav.getByRole("button", { name: "Windows" })).toHaveAttribute("aria-current", "true");
-	await expect(page).toHaveURL(/\/me\/connectors$/);
+	await expect(nav.getByRole("button")).toHaveText(["全部", mac.name, work.name, home.name, "连接其他设备"]);
+	await nav.getByRole("button", { name: home.name }).click();
+	await expect(page.getByRole("region", { name: home.name })).toBeVisible();
+	await expect(page.getByRole("region", { name: work.name })).toHaveCount(0);
+	await nav.getByRole("button", { name: home.name }).press("ArrowLeft");
+	await expect(nav.getByRole("button", { name: work.name, pressed: true })).toBeFocused();
+	await expect(page.getByRole("region", { name: work.name })).toBeVisible();
+	await expect(page.getByRole("region", { name: home.name })).toHaveCount(0);
+	await expect(page.getByRole("region", { name: mac.name })).toHaveCount(0);
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 	await page.screenshot({ path: info.outputPath("connectors-narrow-tabs.png") });
 });
 
-test("five independent capabilities per device, including offline revocation", async ({ page }, info) => {
+test("file access and independent controls per device, including offline revocation", async ({ page }, info) => {
 	let removed: string[] = [];
 	await openConnectors(
 		page,
@@ -90,22 +181,27 @@ test("five independent capabilities per device, including offline revocation", a
 		removed = [...removed, route.request().url().split("/").at(-1) ?? ""];
 		return route.fulfill({ json: { ok: true } });
 	});
+	await page
+		.locator("summary")
+		.filter({ hasText: /离线设备/ })
+		.click();
 	const offline = page.getByRole("region", { name: home.name });
 	await expect(offline.getByRole("heading", { name: home.name })).toBeVisible();
 	await expect(offline.getByText(/离线/).first()).toBeVisible();
-	await expect(offline.getByRole("switch", { name: /读取文件/ })).toBeChecked();
-	await expect(offline.getByRole("switch", { name: /修改文件/ })).toBeChecked();
+	const offlineFiles = offline.getByRole("combobox", { name: "电脑文件" });
+	await expect(offlineFiles).toHaveValue("write");
 	await expect(offline.getByRole("switch", { name: /终端/ })).toBeDisabled();
 	const device = page.getByRole("region", { name: mac.name });
-	await expect(device.getByRole("switch")).toHaveCount(5);
-	const read = device.getByRole("switch", { name: /读取文件/ });
-	await expect(read).toBeChecked();
-	await expect(device.getByRole("switch", { name: /修改文件/ })).not.toBeChecked();
-	await expect(device.getByRole("switch", { name: /修改文件/ })).toBeDisabled();
+	await expect(device.getByRole("switch")).toHaveCount(3);
+	const read = device.getByRole("combobox", { name: "电脑文件" });
+	await expect(read).toHaveValue("read");
+	await expect(read.locator('option[value="write"]')).toBeDisabled();
 	await expect(device.getByRole("checkbox")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("computer-access-sheet.png") });
-	await read.click();
+	await read.selectOption("off");
 	await expect.poll(() => removed).toEqual(["con_read"]);
+	await offlineFiles.selectOption("off");
+	await expect.poll(() => removed).toEqual(["con_read", "con_home_w", "con_home"]);
 });
 
 const mergedAppleCatalog = [
@@ -313,6 +409,8 @@ for (const [platform, paired] of [
 				allowed,
 			);
 		await page.goto("/me/connectors");
+		await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 		const section = page.getByRole("region", { name: target.name });
 		await expect(section.getByText("Apple 备忘录", { exact: true })).toHaveCount(isMac ? 1 : 0);
 		if (paired) {
@@ -469,7 +567,9 @@ test("Android contacts: denied, grant from settings, focus, connect once, revoke
 	});
 	const actions = () => page.evaluate(() => (window as unknown as { androidActions: string[] }).androidActions);
 	await page.goto("/me/connectors");
-	await page.getByRole("button", { name: "连接 · 通讯录" }).click();
+	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
+	await page.getByRole("region", { name: "Pixel" }).getByRole("button", { name: "连接 · 通讯录" }).click();
 	const dialog = page.getByRole("dialog", { name: "通讯录" });
 	const toggle = dialog.getByRole("switch", { name: /Pixel/ });
 	await page.screenshot({ path: info.outputPath("initial.png"), animations: "disabled" });
@@ -569,4 +669,36 @@ test("QQ Mail consent stays in settings and the web surface does not receive a c
 		.toContainEqual({ name: "qq_mail_verify", args: { address: "sample@example.test", search: "" } });
 	await panel.getByRole("button", { name: "完成" }).click();
 	await expect(panel).toBeHidden();
+});
+
+test("one usable computer keeps the directory connected while each peer exposes its own grant", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const unavailable = device("busy", "未就绪的电脑", "windows");
+	const empty = device("empty", "备用电脑", "macos");
+	await openDirectory(
+		page,
+		[browser, mac, work, home, unavailable, empty],
+		[
+			grant("good", "local-files", mac),
+			grant("legacy", "computer-control", work),
+			grant("off", "local-files", home),
+			{ ...grant("waiting", "local-files", unavailable), status: "offline" },
+		],
+	);
+	const files = page.getByRole("button", { name: "已连接 · 电脑文件" });
+	await expect(files.getByText("电脑文件", { exact: true })).toBeVisible();
+	await files.click();
+	const dialog = page.getByRole("dialog", { name: "电脑文件" });
+	const row = (name: string) => dialog.getByRole("button", { name: new RegExp(name) });
+	await expect(row(mac.name)).toContainText("已连接");
+	await expect(row(work.name)).toContainText("需补授权");
+	await expect(row(unavailable.name)).toContainText("未就绪");
+	await expect(row(empty.name)).toContainText("未连接");
+	await dialog.getByText(/离线设备/).click();
+	await expect(row(home.name)).toContainText("离线");
+	await row(work.name).click();
+	await expect(dialog.getByRole("combobox")).toHaveValue("legacy");
+	await dialog.getByRole("button", { name: "切换设备" }).click();
+	await row(mac.name).click();
+	await expect(dialog.getByRole("combobox")).toHaveValue("read");
 });

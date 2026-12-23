@@ -1,10 +1,8 @@
 import type { DeviceLanEndpoint, DeviceLanPeerCandidate, DeviceLanPeerLink, ServerEvent } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
-import { isContactWindow } from "./contact-window.ts";
-import { useDeviceLinksEnabled } from "./device-links-preference.ts";
+import { lanDirectSupported, setLanUnavailable, useDeviceLinksEnabled } from "./device-links-preference.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
-import { isTauri } from "./keychain.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "./local-files.ts";
 
 interface LanStarted {
@@ -14,10 +12,6 @@ interface LanStarted {
 
 const REPROBE_INTERVAL_MS = 30_000;
 
-export function lanDirectSupported(): boolean {
-	return isTauri() && !isContactWindow();
-}
-
 export async function stopLanDirect(): Promise<void> {
 	if (!lanDirectSupported()) return;
 	await invokeLocalFiles("lan_direct_stop").catch(() => {});
@@ -25,7 +19,7 @@ export async function stopLanDirect(): Promise<void> {
 
 /**
  * Runs native proxy-bypassed LAN discovery & peer reachability probing on Desktop, iOS and Android.
- * Never opens LAN requests from the WebView; Rust handles direct RFC 1918 sockets and UDP beacons.
+ * Never opens LAN requests from the WebView; Rust handles direct RFC 1918 sockets for known peers.
  */
 export function LanDirectRuntime(): null {
 	const [enabled] = useDeviceLinksEnabled();
@@ -67,7 +61,14 @@ export function LanDirectRuntime(): null {
 		};
 
 		const probe = async (candidates: readonly DeviceLanPeerCandidate[]) => {
-			if (!active || probingRef.current || candidates.length === 0 || realtime.status !== "open") return;
+			if (
+				!started?.endpoints.length ||
+				!active ||
+				probingRef.current ||
+				candidates.length === 0 ||
+				realtime.status !== "open"
+			)
+				return;
 			if (mobile && !isForeground()) return;
 			probingRef.current = true;
 			try {
@@ -100,10 +101,11 @@ export function LanDirectRuntime(): null {
 					return;
 				}
 				started = result;
+				setLanUnavailable(!result.endpoints.length);
 				announce();
 				if (candidatesRef.current.length > 0) void probe(candidatesRef.current);
 			} catch {
-				// Local network permission denied or no LAN interfaces available.
+				if (isCurrent(startFgEpoch)) setLanUnavailable(true);
 			}
 		};
 
@@ -147,6 +149,7 @@ export function LanDirectRuntime(): null {
 
 		return () => {
 			active = false;
+			setLanUnavailable(false);
 			foregroundEpoch++;
 			candidatesRef.current = [];
 			clearInterval(interval);

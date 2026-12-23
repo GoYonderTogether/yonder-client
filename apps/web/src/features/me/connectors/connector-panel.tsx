@@ -18,6 +18,8 @@ import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorPanelProps {
 	group?: ConnectorGroup;
+	snapshotUnavailable?: boolean;
+	details?: ReactNode;
 	preview?: { title: string; artwork: string; description: string; content: ReactNode };
 	/** Every device that can take at least one member of the group, the one opened from first. */
 	devices?: readonly DeviceSummary[];
@@ -38,6 +40,8 @@ export interface ConnectorPanelProps {
  */
 export function ConnectorPanel({
 	group,
+	snapshotUnavailable = false,
+	details,
 	preview,
 	devices = [],
 	instances = [],
@@ -109,6 +113,7 @@ export function ConnectorPanel({
 						{preview?.description ?? (group && t(groupDescriptionKey(group, devices[0]?.id, instances)))}
 					</p>
 				</div>
+				{details}
 				{preview ? (
 					preview.content
 				) : group ? (
@@ -116,6 +121,7 @@ export function ConnectorPanel({
 						<ListGroup title={t("connectors.sheet.devices")}>
 							{devices.map((device, index) => (
 								<DeviceSwitches
+									snapshotUnavailable={snapshotUnavailable}
 									key={device.id}
 									members={
 										applePair
@@ -130,7 +136,7 @@ export function ConnectorPanel({
 								/>
 							))}
 						</ListGroup>
-						{onTry && grants.length ? (
+						{!snapshotUnavailable && onTry && grants.length ? (
 							readyDevices.length ? (
 								<div className="flex flex-col gap-[var(--spacing-2)]">
 									{readyDevices.map((device) => (
@@ -161,7 +167,7 @@ export function ConnectorPanel({
 								</div>
 							)
 						) : null}
-						{grants.length ? (
+						{!snapshotUnavailable && grants.length && devices.length > 1 ? (
 							<Button
 								variant="danger"
 								onClick={() => {

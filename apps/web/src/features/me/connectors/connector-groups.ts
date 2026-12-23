@@ -28,14 +28,7 @@ export function applePairKey(id: string): CatalogConnectorId | undefined {
 	return PAIRED_APPLE_CONNECTORS.has(readId) ? (readId as CatalogConnectorId) : undefined;
 }
 
-/**
- * Entries drawn as one computer card; the catalog and the grants stay one row per entry.
- *
- * `terminal` and `desktop` are not catalog entries: they are capabilities of `computer-control`, so
- * they are shown as removable members of the computer card. Each appears only on a macOS or Windows
- * desktop, because the native runner/backend that executes them ships in those builds and nowhere
- * else.
- */
+/** The catalog carries the grants. Its computer-control capabilities are separate settings rows. */
 const COMPUTER: readonly CatalogConnectorId[] = ["local-files", "computer-control"];
 
 /** The terminal member's id inside the computer card. It names no catalog connector or grant. */
@@ -48,19 +41,15 @@ export const DESKTOP_MEMBER = "computer-control:desktop";
  */
 export type { MemberDefinition } from "./local-files-adapter.ts";
 
-/**
- * The terminal as a member definition, built for one device's platform. `null` where it does not
- * apply (Linux is wired but not released; a phone has no terminal). The catalog never lists it:
- * adding it to the definitions is this function's job, so no server change is needed.
- */
-export function terminalMember(platform: DeviceSummary["platform"]): MemberDefinition | null {
-	if (platform !== "macos" && platform !== "windows") return null;
+/** Linux terminals are enabled by the command-line client. Settings can inspect or revoke existing grants. */
+export function terminalMember(platform: DeviceSummary["platform"], granted = false): MemberDefinition | null {
+	if (platform !== "macos" && platform !== "windows" && !(platform === "linux" && granted)) return null;
 	return {
 		id: TERMINAL_MEMBER,
 		kind: "device",
 		name: "terminal",
 		description: "terminal",
-		platforms: ["macos", "windows"],
+		platforms: ["macos", "windows", "linux"],
 	};
 }
 
@@ -98,6 +87,7 @@ export function browserMember(platform: DeviceSummary["platform"]): MemberDefini
 export function groupConnectors(
 	definitions: readonly ConnectorDefinition[],
 	platform?: DeviceSummary["platform"],
+	grants: readonly ConnectorInstance[] = [],
 ): ConnectorGroup[] {
 	const computer: MemberDefinition[] = COMPUTER.flatMap((id) => definitions.filter((item) => item.id === id));
 	const controls = computer.some((member) => member.id === "computer-control");
@@ -105,7 +95,12 @@ export function groupConnectors(
 		const browser = browserMember(platform);
 		if (browser) computer.push(browser);
 	}
-	const terminal = platform ? terminalMember(platform) : null;
+	const terminal = platform
+		? terminalMember(
+				platform,
+				grants.some((i) => i.connectorId === "computer-control" && i.scope === "device" && i.capabilities.terminal),
+			)
+		: null;
 	if (terminal && controls) computer.push(terminal);
 	const desktop = platform ? desktopMember(platform) : null;
 	if (desktop && controls) computer.push(desktop);

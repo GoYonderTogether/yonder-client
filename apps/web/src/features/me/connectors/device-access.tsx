@@ -9,6 +9,7 @@ import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { isBlockedPermissionStatus, limitedReadSkippedWrite, requiresOsPrepare } from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
+import { FileAccessSelect } from "./file-access-select.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export function DeviceAccess({
@@ -30,16 +31,28 @@ export function DeviceAccess({
 	const [done, setDone] = useState<Set<string>>(new Set());
 	const [failed, setFailed] = useState<string[]>([]);
 	const blocked = (id: ConnectorId) => isBlockedPermissionStatus(localFiles.permissionStatus?.(id));
+	const deviceGrants = instances.filter((item) => item.deviceId === device.id && item.scope === "device");
+	const hasRead = deviceGrants.some((item) => item.connectorId === "local-files");
+	const legacy =
+		!hasRead && deviceGrants.some((item) => item.connectorId === "computer-control" && item.capabilities.fileTools);
 	const available = groups
 		.flatMap((group) => group.members)
 		.filter((member) => {
+			if (legacy && member.id === "local-files") return false;
 			if (!canConfigureConnector(device, member, localFiles) || memberGrant(member, instances)) return false;
 			if (!requiresOsPrepare(member.id)) return !member.id.startsWith("custom:");
 			if (!localFiles.prepare || blocked(member.id)) return false;
 			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
 			return limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id;
 		});
-	const selected = available.filter((member) => choice?.has(member.id) && !done.has(member.id));
+	const offerRead = available.some((member) => member.id === "local-files");
+	const offerWrite = available.some((member) => member.id === "computer-control");
+	const selected = available.filter(
+		(member) =>
+			choice?.has(member.id) &&
+			!done.has(member.id) &&
+			(member.id !== "computer-control" || hasRead || choice.has("local-files") || done.has("local-files")),
+	);
 	if (!device.current || (!choice && (device.status !== "online" || !available.length))) return null;
 
 	async function allow() {
@@ -67,7 +80,14 @@ export function DeviceAccess({
 			}
 			// All four computer capabilities share one revision and must be written together.
 			const [first, ...rest] = controls;
-			if (first) {
+			if (
+				first &&
+				controls.some((member) => member.id === "computer-control") &&
+				!hasRead &&
+				(!choice?.has("local-files") || failures.includes("localFiles"))
+			) {
+				failures.push(...controls.map(memberKey));
+			} else if (first) {
 				try {
 					await enable(first, rest);
 				} catch {
@@ -91,7 +111,15 @@ export function DeviceAccess({
 				);
 		}
 	}
-	const remaining = available.filter((member) => !done.has(member.id));
+	const remaining = available.filter(
+		(member) =>
+			!done.has(member.id) && (member.id !== "computer-control" || hasRead || offerRead || done.has("local-files")),
+	);
+	const total =
+		selected.length -
+		(selected.some((item) => item.id === "local-files") && selected.some((item) => item.id === "computer-control")
+			? 1
+			: 0);
 	const all = () => new Set(remaining.map((member) => member.id));
 	return (
 		<>
@@ -121,9 +149,7 @@ export function DeviceAccess({
 							disabled={busy || !selected.length || device.status !== "online"}
 							onClick={() => void allow()}
 						>
-							{device.status === "offline"
-								? t("me.devices.offline")
-								: t("connectors.sheet.allowSelected", { total: selected.length })}
+							{device.status === "offline" ? t("me.devices.offline") : t("connectors.sheet.allowSelected", { total })}
 						</Button>
 					}
 					closeLabel={t("app.close")}
@@ -160,6 +186,36 @@ export function DeviceAccess({
 							</p>
 						)}
 						{remaining.map((member) => {
+							if (member.id === "computer-control" && !hasRead && offerRead && !done.has("local-files")) return null;
+							if (member.id === "local-files" && offerWrite)
+								return (
+									<div key={member.id} className="flex flex-col gap-1 py-2">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<span>{t("connectors.fileAccess.name")}</span>
+											<FileAccessSelect
+												disabled={busy}
+												value={choice.has("computer-control") ? "write" : choice.has("local-files") ? "read" : "off"}
+												onChange={(value) => {
+													const next = new Set(choice);
+													next.delete("computer-control");
+													next.delete("local-files");
+													if (value !== "off") next.add("local-files");
+													if (value === "write") next.add("computer-control");
+													setChoice(next);
+												}}
+											/>
+										</div>
+										<span className="text-caption text-[var(--color-text-secondary)]">
+											{t(
+												choice.has("computer-control")
+													? "connectors.fileAccess.writeHint"
+													: choice.has("local-files")
+														? "connectors.fileAccess.readHint"
+														: "connectors.fileAccess.offHint",
+											)}
+										</span>
+									</div>
+								);
 							const key = memberKey(member);
 							const description =
 								member.id === "local-files"

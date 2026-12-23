@@ -5,7 +5,10 @@ export interface PageNavigationState {
 	tabLocation?: string;
 	fromFileLink?: boolean;
 	fromTimeline?: boolean;
+	fromTaskSources?: boolean;
+	fromConnectorPage?: boolean;
 	deviceOrigin?: string;
+	connectorDeviceId?: string;
 	channelOriginBotId?: string;
 	channelParentPath?: string;
 }
@@ -42,7 +45,7 @@ export function usePageNavigation(tabLocation: string) {
 		/** The route the router is on right now, for exits triggered from a departing layer. */
 		current: () => live.current.pathname,
 		currentState: () => live.current.state,
-		returnToFileSource: () => navigate(-1),
+		returnToSource: () => navigate(-1),
 		open: (target: string, context?: Omit<PageNavigationState, "tabLocation">) => {
 			const state = { ...context, tabLocation };
 			live.current = { pathname: target.split(/[?#]/)[0] ?? target, state };

@@ -25,7 +25,14 @@ export function frameMeStack({
 	defer: (node: ReactNode) => ReactNode;
 }): MeStack {
 	return {
-		list: <MeList current={section} onOpen={(id) => page.onOpen(`/me/${id}`)} />,
+		list: (
+			<MeList
+				current={
+					section === "connectors" && detail[1] === "devices" && deviceOrigin === "/me/devices" ? "devices" : section
+				}
+				onOpen={(id) => page.onOpen(`/me/${id}`)}
+			/>
+		),
 		pages: settingsPagePaths(detail, channelOrigin, deviceOrigin).map((key) => ({
 			key,
 			content: defer(

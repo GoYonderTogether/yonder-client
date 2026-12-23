@@ -2,6 +2,9 @@ import type { LandingPageMessages } from "./landing-page-en.ts";
 
 export const connectDeviceDownloadZhCN = {
 	deviceGuide: "在要连接的设备上安装 Yonder，并登录同一账号。",
+	sameSystem: "同系统的另一台设备",
+	downloadCopied: "已复制，请在另一台设备上打开链接。",
+	manualCopy: "复制失败，请手动复制以下链接。",
 	shareDownload: "分享下载链接",
 	shareDownloadFailed: "无法分享下载链接。",
 	copyDownloadLink: "复制下载链接",

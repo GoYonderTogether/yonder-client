@@ -411,17 +411,14 @@ test("new file cards start checked, disable empty consent and submit only the ch
 	state.request = view(dual);
 	state.devices.items.push(pc);
 	show("zh-CN");
-	const read = screen.getByRole("checkbox", { name: "读取文件" });
-	const write = screen.getByRole("checkbox", { name: "修改文件" });
-	expect(read).toBeChecked();
-	expect(write).toBeChecked();
+	const files = screen.getByRole("combobox", { name: "电脑文件" });
+	expect(files).toHaveValue("write");
 	expect(choose("切换设备")).toBeNull();
-	expect(choose("允许 2 项")).toBeEnabled();
-	fireEvent.click(write);
-	fireEvent.click(read);
+	expect(choose("允许 1 项")).toBeEnabled();
+	fireEvent.change(files, { target: { value: "off" } });
 	expect(choose("允许 0 项")).toBeDisabled();
 	expect(state.confirm).not.toHaveBeenCalled();
-	fireEvent.click(read);
+	fireEvent.change(files, { target: { value: "read" } });
 	click("允许 1 项");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{
@@ -442,13 +439,14 @@ test("only the target session can confirm sensitive permissions, files remain se
 	});
 	state.localDevice = pc.id;
 	show();
-	expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+	expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+	expect(screen.getByRole("combobox")).toHaveValue("write");
 	for (const box of screen.getAllByRole("checkbox")) expect(box).toBeChecked();
 	for (const name of ["Browser control", "Desktop control", "Terminal"]) {
 		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeDisabled();
 		fireEvent.click(screen.getByRole("checkbox", { name }));
 	}
-	click("Allow (2)");
+	click("Allow (1)");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		expect.objectContaining({ selectedCapabilities: ["readFiles", "fileTools"] }),
 		expect.anything(),
@@ -463,6 +461,7 @@ test("a target session can choose just browser control without file changes", ()
 		requestedCapabilities: ["fileTools", "browser"],
 	});
 	show();
+	expect(screen.getByText(/Requires existing read access on this computer/)).toBeVisible();
 	fireEvent.click(screen.getByRole("checkbox", { name: "Modify files" }));
 	click("Allow (1)");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
@@ -517,6 +516,7 @@ test("failed partial approval can retry without reintroducing omitted capabiliti
 test.each([
 	{ dispatchSeq: undefined },
 	{ selectedCapabilities: ["terminal"] },
+	{ selectedCapabilities: ["fileTools"] },
 	{ requestedCapabilities: ["readFiles", "invalid"] },
 	{ selectedCapabilities: [] },
 ])("a malformed capability card cannot fall back to legacy consent (%j)", (invalid) => {

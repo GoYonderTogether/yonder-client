@@ -3,6 +3,8 @@ import { createMemoryStorage } from "@yonder/ui-data";
 import { afterEach, expect, test, vi } from "vitest";
 import { deviceInfo, loadStableInstallationId, loadSystemDeviceName } from "./device-info.ts";
 
+import { deviceLinksEnabled, setDeviceLinksEnabled } from "./device-links-preference.ts";
+
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
@@ -89,3 +91,51 @@ test("native installation id migrates legacy storage, syncs back into storage, a
 	expect(await loadStableInstallationId(storage)).toBeNull();
 	expect(storage.get("installation-id")).toBe("native-id-87654321");
 });
+
+test("a fresh native installation defaults only LAN discovery on and preserves an explicit off", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	const storage = createMemoryStorage();
+	invoke.mockImplementation((_command, { legacyId }) => legacyId);
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(true);
+	expect(deviceLinksEnabled(storage, "host")).toBe(false);
+	setDeviceLinksEnabled(storage, false);
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(false);
+	storage.remove("installation-id");
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(false);
+});
+
+test("missing preference after a legacy opt-out or WebView reset is not a new installation", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	const storage = createMemoryStorage();
+	storage.set("installation-id", "existing-device-id");
+	invoke.mockResolvedValue("existing-device-id");
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(false);
+	storage.clear();
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(false);
+	storage.clear();
+	invoke.mockRejectedValueOnce(new Error("native identity unavailable"));
+	await loadStableInstallationId(storage);
+	expect(deviceLinksEnabled(storage)).toBe(false);
+});
+
+test.each([null, "0", "lan", "host", "1"])(
+	"LAN and localhost toggles preserve each other for prior preference %s",
+	(prior) => {
+		for (const mode of ["host", "lan"] as const) {
+			const storage = createMemoryStorage();
+			if (prior !== null) storage.set("yonder.device-links.opt-in.v2", prior);
+			const other = mode === "lan" ? "host" : "lan";
+			const keepOther = prior === "1" || prior === other;
+			expect(deviceLinksEnabled(storage, other)).toBe(keepOther);
+			for (const next of [true, false, true]) {
+				expect(setDeviceLinksEnabled(storage, next, mode)).toBe(next);
+				expect(deviceLinksEnabled(storage, other)).toBe(keepOther);
+			}
+		}
+	},
+);

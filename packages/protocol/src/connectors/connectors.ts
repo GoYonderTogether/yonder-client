@@ -172,6 +172,8 @@ export interface ConnectorCatalogResponse {
 	items: ConnectorDefinition[];
 }
 export interface ConnectorListResponse {
+	/** Historical data only. Missing live facts must not be treated as offline or absent. */
+	snapshotUnavailable?: boolean;
 	items: ConnectorInstance[];
 }
 export interface CreateConnectorRequest {

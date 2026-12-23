@@ -1,0 +1,304 @@
+import type { ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { currentPlatform } from "../../../lib/platform.ts";
+import { type ConnectorGroup, groupConnectors, groupKey } from "./connector-groups.ts";
+import { combineStatuses, deviceStatus } from "./connector-status.ts";
+import { connectedFirst, useDirectoryMail } from "./directory-tile.tsx";
+import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+
+interface Row {
+	device: DeviceSummary;
+	name: string;
+	cards: ConnectorGroup[];
+}
+export interface DirectorySource {
+	rows: Row[];
+	catalog: ConnectorDefinition[];
+	instances: ConnectorInstance[];
+	missing: boolean;
+	loadingDevices: boolean;
+	failedDevices: boolean;
+	recommendedOnly?: boolean | undefined;
+	localFiles?: LocalFilesAdapter | undefined;
+}
+const capabilities = ["files", "terminal", "browser", "desktop"] as const;
+type Capability = (typeof capabilities)[number];
+interface Entry {
+	id: string;
+	group: ConnectorGroup;
+	capability?: Capability;
+	title: string;
+	description: string;
+	platforms: DeviceSummary["platform"][];
+}
+function supports(group: ConnectorGroup, capability: Capability) {
+	return group.members.some((m) =>
+		capability === "files"
+			? m.id === "local-files" || m.id === "computer-control"
+			: m.id === `computer-control:${capability}`,
+	);
+}
+function deviceChoices(entry: Entry, rows: Row[], instances: ConnectorInstance[], missing: boolean) {
+	return rows.flatMap((row) => {
+		const group =
+			row.cards.find((card) => card.id === entry.group.id) ?? (entry.id.startsWith("custom:") ? entry.group : null);
+		if (!group || (entry.capability && !supports(group, entry.capability))) return [];
+		const bound = instances.filter(
+			(i) => i.deviceId === row.device.id && group.members.some((m) => m.id === i.connectorId),
+		);
+		if (entry.id.startsWith("custom:") && !bound.length) return [];
+		const status = deviceStatus({
+			device: row.device,
+			bound,
+			capability: entry.capability,
+			snapshotUnavailable: missing,
+			members: group.members,
+		});
+		return [{ ...row, group, bound, status, offline: !missing && row.device.status === "offline" }];
+	});
+}
+
+const categories = ["recommended", "mail", "system", "custom"] as const;
+type Platform = DeviceSummary["platform"];
+const systems: { id: "apple" | "windows" | "linux" | "android"; platforms: Platform[] }[] = [
+	{ id: "apple", platforms: ["ios", "macos"] },
+	{ id: "windows", platforms: ["windows"] },
+	{ id: "linux", platforms: ["linux"] },
+	{ id: "android", platforms: ["android"] },
+];
+const recommendedIds: Record<DeviceSummary["platform"], string[]> = {
+	macos: [
+		"local-files",
+		"apple-notes",
+		"apple-calendar",
+		"apple-photos",
+		"qq-mail",
+		"gmail",
+		"apple-mail",
+		"computer-control:browser",
+	],
+	ios: ["apple-photos", "apple-calendar", "apple-reminders", "apple-contacts", "qq-mail", "gmail", "apple-music"],
+	android: [
+		"android-photos",
+		"android-calendar",
+		"android-files",
+		"android-contacts",
+		"qq-mail",
+		"gmail",
+		"android-notifications",
+		"android-location",
+	],
+	windows: [
+		"local-files",
+		"computer-control:browser",
+		"computer-control:desktop",
+		"computer-control:terminal",
+		"qq-mail",
+		"gmail",
+	],
+	linux: ["local-files", "computer-control:terminal", "qq-mail", "gmail"],
+	miniprogram: ["qq-mail", "gmail"],
+	web: ["qq-mail", "gmail", "local-files", "apple-calendar", "android-calendar", "apple-photos", "android-photos"],
+};
+function hostPlatform(): DeviceSummary["platform"] {
+	const platform = currentPlatform();
+	if (platform !== "desktop") return platform;
+	if (typeof navigator !== "undefined") {
+		if (/Macintosh|Mac OS X/i.test(navigator.userAgent)) return "macos";
+		if (/Windows/i.test(navigator.userAgent)) return "windows";
+	}
+	return "web";
+}
+export type DirectoryChoice = ReturnType<typeof deviceChoices>[number];
+export function useDirectoryGroups({
+	rows,
+	catalog,
+	instances,
+	missing,
+	recommendedOnly,
+	loadingDevices,
+	failedDevices,
+	localFiles,
+}: DirectorySource) {
+	const { t } = useTranslation();
+	const [query, setQuery] = useState("");
+	const [selectedCategory, setCategory] = useState<(typeof categories)[number]>("recommended");
+	const mail = useDirectoryMail(!recommendedOnly);
+	const tabs = categories.filter((id) => id !== "mail" || mail.items.length > 0);
+	const category = tabs.includes(selectedCategory) ? selectedCategory : "recommended";
+
+	const local = rows.find((r) => r.device.current);
+	const platform = local?.device.platform ?? hostPlatform();
+	const [selection, setSelection] = useState<{
+		id: string;
+		system?: string | undefined;
+		device?: string | undefined;
+	} | null>(null);
+	const close = () => setSelection(null);
+	const text = query.trim().toLowerCase();
+	const matches = (...words: string[]) => words.join(" ").toLowerCase().includes(text);
+	const entries: Entry[] = [];
+	for (const group of groupConnectors(catalog)) {
+		const platforms = [...new Set(group.members.flatMap((m) => m.platforms))];
+		if (group.id === "computer") {
+			for (const capability of capabilities) {
+				const valid =
+					capability === "files"
+						? platforms
+						: (group.members
+								.find((m) => m.id === "computer-control")
+								?.platforms.filter(
+									(platform) =>
+										platform === "macos" ||
+										platform === "windows" ||
+										(platform === "linux" && capability === "terminal"),
+								) ?? []);
+				if (!valid.length) continue;
+				entries.push({
+					id: capability === "files" ? "local-files" : `computer-control:${capability}`,
+					group,
+					capability,
+					platforms: valid,
+					title: t(`connectors.directory.${capability}`),
+					description:
+						capability === "files"
+							? t("connectors.directory.filesDescription")
+							: t(`connectors.${capability}.description`),
+				});
+			}
+		} else {
+			const custom = group.id.startsWith("custom:");
+			const definition = group.members[0];
+			entries.push({
+				id: group.id,
+				group,
+				platforms,
+				title: custom ? definition?.name || group.id : t(`connectors.${groupKey(group)}.name`),
+				description: custom
+					? definition?.description || t("connectors.sheet.custom")
+					: t(`connectors.${groupKey(group)}.description`),
+			});
+		}
+	}
+	for (const source of instances) {
+		if (!source.connectorId.startsWith("custom:") || entries.some((item) => item.id === source.connectorId)) continue;
+		const id = source.connectorId;
+		entries.push({
+			id,
+			title: source.name,
+			description: t("connectors.sheet.custom"),
+			platforms: [],
+			group: { id, members: [{ id, name: source.name, description: "", platforms: [], kind: "device" }] },
+		});
+	}
+	const items = (failedDevices || loadingDevices ? [] : entries)
+		.map((entry) => {
+			const choices = deviceChoices(
+				entry,
+				recommendedOnly ? rows.filter((r) => r.device.current) : rows,
+				instances,
+				missing,
+			).filter(
+				(row) =>
+					!recommendedOnly ||
+					row.status.connected ||
+					row.group.members.some(
+						(m) =>
+							(!entry.capability || supports({ ...row.group, members: [m] }, entry.capability)) &&
+							canConfigureConnector(row.device, m, localFiles),
+					),
+			);
+			return { ...entry, choices, status: combineStatuses(choices.map((choice) => choice.status)) };
+		})
+		.sort(connectedFirst);
+	type Item = (typeof items)[number];
+	function scoped(item: Item, system?: (typeof systems)[number]) {
+		if (!system) return item;
+		const choices = item.choices.filter((row) => system.platforms.includes(row.device.platform));
+		return {
+			...item,
+			platforms: item.platforms.filter((p) => system.platforms.includes(p)),
+			choices,
+			status: combineStatuses(choices.map((row) => row.status)),
+		};
+	}
+	const selected = items.find((item) => item.id === selection?.id);
+	const current =
+		selected &&
+		scoped(
+			selected,
+			systems.find((system) => system.id === selection?.system),
+		);
+	const target = current?.choices.find((row) => row.device.id === selection?.device);
+	function deviceTile(item: Item, system?: (typeof systems)[number]) {
+		const scope = system?.id === "apple" && item.platforms.length === 1 ? item.platforms[0] : undefined;
+		return {
+			id: item.id,
+			name: item.title,
+			description: scope
+				? t("connectors.directory.only", {
+						platform: t(`me.devices.platforms.${scope}`),
+						description: item.description,
+					})
+				: item.description,
+			status: item.status,
+			device: true,
+			brand: catalog.find((c) => c.id === item.id)?.brand,
+			keywords: [...item.platforms.map((p) => t(`me.devices.platforms.${p}`)), ...item.choices.map((row) => row.name)],
+			onOpen: () =>
+				setSelection({
+					id: item.id,
+					system: system?.id,
+					device: item.choices.length === 1 ? item.choices[0]?.device.id : undefined,
+				}),
+		};
+	}
+	const deviceItems = items
+		.filter((item) => !recommendedOnly || (!item.id.startsWith("custom:") && item.choices.length > 0))
+		.map((item) => deviceTile(item));
+	const all = [...deviceItems, ...(recommendedOnly ? [] : mail.items)].sort(connectedFirst);
+	function groupResults(): [string, typeof all][] {
+		if (text)
+			return [
+				[
+					t("connectors.directory.results"),
+					all.filter((item) => matches(item.name, item.description, item.id, ...item.keywords)),
+				],
+			];
+		if (category === "system")
+			return systems.map((system) => {
+				const title = system.id === "apple" ? t("connectors.directory.apple") : t(`me.devices.platforms.${system.id}`);
+				const supported = items.filter(
+					(item) =>
+						!item.id.startsWith("custom:") && item.platforms.some((platform) => system.platforms.includes(platform)),
+				);
+				return [title, supported.map((item) => deviceTile(scoped(item, system), system)).sort(connectedFirst)];
+			});
+		if (category === "mail") return [[t("connectors.directory.mail"), mail.items.sort(connectedFirst)]];
+		if (category === "custom")
+			return [[t("connectors.directory.custom"), deviceItems.filter((item) => item.id.startsWith("custom:"))]];
+		const priority = recommendedIds[platform];
+		const suggested = priority.flatMap((id) =>
+			all.filter((item) => item.id === id && item.status.reason !== "unavailable" && item.status.kind !== "unknown"),
+		);
+		const forThisDevice = local && local.device.platform !== "miniprogram";
+		const common = [...suggested, ...all.filter((item) => item.status.ready && !suggested.includes(item))]
+			.sort(connectedFirst)
+			.slice(0, 8);
+		const recommended = recommendedOnly
+			? [...suggested, ...all.filter((item) => !suggested.includes(item))].slice(0, 4)
+			: forThisDevice
+				? suggested.sort(connectedFirst)
+				: common;
+		return [
+			[t(forThisDevice ? "connectors.directory.forYou" : "connectors.directory.common"), recommended],
+			[t("connectors.directory.more"), recommendedOnly ? [] : all.filter((item) => !recommended.includes(item))],
+		];
+	}
+	const groups = groupResults().filter(([, entries]) => entries.length);
+	const chooseDevice = (device?: string) => {
+		if (selection) setSelection({ ...selection, device });
+	};
+	return { query, setQuery, text, category, setCategory, tabs, groups, current, target, mail, close, chooseDevice };
+}

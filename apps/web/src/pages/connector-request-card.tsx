@@ -13,6 +13,7 @@ import { Check, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
+import { FileAccessSelect } from "../features/me/connectors/file-access-select.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
@@ -38,7 +39,12 @@ function validCapabilities(row: ConnectorRequestView) {
 		Array.isArray(selected) &&
 		selected.length > 0 &&
 		new Set(selected).size === selected.length &&
-		selected.every((key) => requested.includes(key))
+		selected.every((key) => requested.includes(key)) &&
+		(!requested.includes("readFiles") ||
+			!selected.includes("fileTools") ||
+			selected.includes("readFiles") ||
+			row.state === "granted" ||
+			row.state === "dispatched")
 	);
 }
 
@@ -115,7 +121,15 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	}
 	const { requestedCapabilities, dispatchSeq } = row;
 	const choices = row.selectedCapabilities ?? requestedCapabilities;
-	const checked = choices?.filter((key) => !excluded.includes(key));
+	const pairedFiles = choices?.includes("readFiles") && choices.includes("fileTools");
+	const checked = choices?.filter(
+		(key) =>
+			!excluded.includes(key) &&
+			(key !== "fileTools" ||
+				!requestedCapabilities?.includes("readFiles") ||
+				(choices.includes("readFiles") && !excluded.includes("readFiles"))),
+	);
+	const total = (checked?.length ?? 0) - (pairedFiles && checked?.includes("fileTools") ? 1 : 0);
 	const fixedDevice = row.selectFolder || (requestedCapabilities && row.deviceHintId);
 	const selectable = devices.isError
 		? []
@@ -231,7 +245,14 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			device: deviceName,
 		});
 	else if (confirmable) capabilityTitle = t("connectors.requestDevicesTitle");
-	const capabilitySummary = choices?.map((key) => t(`connectors.${capabilityNames[key]}.name`)).join(" · ");
+	const capabilitySummary = choices
+		?.filter((key) => !pairedFiles || key !== "fileTools")
+		.map((key) =>
+			pairedFiles && key === "readFiles"
+				? t("connectors.fileAccess.write")
+				: t(`connectors.${capabilityNames[key]}.name`),
+		)
+		.join(" · ");
 	const stateText = t(`connectors.requestState.${row.state}`);
 	const settledCard = settled && !continuationFault;
 	const faultDetail = deviceName ? t("connectors.requestDetail", { reason: deviceName, scope: range }) : range;
@@ -247,7 +268,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		cardDetail = confirmable ? reason : capabilitySummary;
 	}
 	let allowLabel = t(retry ? "connectors.requestRetry" : "connectors.requestAllow");
-	if (checked) allowLabel = t("connectors.requestComputerAllow", { total: checked.length });
+	if (checked) allowLabel = t("connectors.requestComputerAllow", { total });
 	if (row.selectFolder)
 		allowLabel = t(folderFault ? "connectors.requestFolderReselect" : "connectors.requestFolderChoose");
 	return (
@@ -341,12 +362,48 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				<>
 					<fieldset disabled={busy} className="interaction-card-choices" aria-label={t("connectors.requestCardTitle")}>
 						{choices.map((key) => {
+							if (pairedFiles && key === "fileTools") return null;
+							if (pairedFiles && key === "readFiles")
+								return (
+									<div key={key} className="interaction-card-choice">
+										<div className="w-full min-w-0">
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<span className="font-medium">{t("connectors.fileAccess.name")}</span>
+												<FileAccessSelect
+													disabled={busy}
+													value={
+														checked.includes("fileTools") ? "write" : checked.includes("readFiles") ? "read" : "off"
+													}
+													onChange={(value) =>
+														setExcluded((previous) => {
+															const next: ConnectorRequestCapability[] = previous.filter(
+																(item) => item !== "readFiles" && item !== "fileTools",
+															);
+															if (value !== "write") next.push("fileTools");
+															if (value === "off") next.push("readFiles");
+															return next;
+														})
+													}
+												/>
+											</div>
+											<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
+												{t(
+													checked.includes("fileTools")
+														? "connectors.fileAccess.writeHint"
+														: checked.includes("readFiles")
+															? "connectors.fileAccess.readHint"
+															: "connectors.fileAccess.offHint",
+												)}
+											</span>
+										</div>
+									</div>
+								);
 							const name = t(`connectors.${capabilityNames[key]}.name`);
 							const description =
 								key === "readFiles"
 									? t("connectors.readScope")
 									: key === "fileTools"
-										? t("connectors.fileToolsScope")
+										? t("connectors.fileAccess.addWrite")
 										: t(`connectors.${key}.description`);
 							const enabled = checked.includes(key);
 							return (

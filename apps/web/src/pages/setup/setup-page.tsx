@@ -10,7 +10,6 @@ import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
 import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
 import { useLocalFilesAdapter } from "../../lib/local-files.ts";
-import { supportsMacPermissions } from "../../lib/mac-permissions.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
 import {
 	isSetupStep,
@@ -48,7 +47,7 @@ export function SetupPage() {
 	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
 	const localFiles = useLocalFilesAdapter();
 	const connectable = useSetupConnectors(localFiles);
-	const canConnect = !supportsMacPermissions() && connectable.definitions.length > 0;
+	const canConnect = connectable.definitions.length > 0;
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
 	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
 
@@ -269,7 +268,8 @@ function ConnectStep({
 	const chrome = useShellChrome();
 	return (
 		<>
-			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("setup.connectTitle")}</h1>
+			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("me.devices.welcome")}</h1>
+			<p className="text-body text-[var(--color-text-secondary)]">{t("me.devices.welcomeHint")}</p>
 			<ShellProvider value={{ ...chrome, desktop: isDesktopExperience() }}>
 				<ConnectorSetup localFiles={localFiles} />
 			</ShellProvider>

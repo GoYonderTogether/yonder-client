@@ -5,11 +5,11 @@ import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
 import { adapter, base, both, firstDevice, show, state } from "./connectors-section.fixtures.tsx";
 
-test("five capabilities are visible directly on the device with no master switch", () => {
+test("file access and three independent controls are visible directly on the device with no master switch", () => {
 	show(adapter());
 	const region = within(screen.getByRole("region", { name: "Windows PC" }));
-	expect(region.getAllByRole("switch")).toHaveLength(5);
-	for (const name of ["Read files", "Modify files", "Terminal", "Desktop control", "Browser control"])
+	expect(region.getAllByRole("switch")).toHaveLength(3);
+	for (const name of ["Terminal", "Desktop control", "Browser control"])
 		expect(region.getByRole("switch", { name: new RegExp(name) })).not.toBeChecked();
 	expect(screen.queryByText(/Computer access/)).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
@@ -18,7 +18,7 @@ test("five capabilities are visible directly on the device with no master switch
 test("read access does not grant file modification or another capability", async () => {
 	const native = adapter();
 	show(native);
-	fireEvent.click(screen.getByRole("switch", { name: /Read files/ }));
+	fireEvent.change(screen.getByRole("combobox"), { target: { value: "read" } });
 	await waitFor(() => expect(native.authorize).toHaveBeenCalledOnce());
 	expect(state.create).toHaveBeenCalledExactlyOnceWith(
 		expect.objectContaining({
@@ -29,12 +29,13 @@ test("read access does not grant file modification or another capability", async
 	);
 });
 
-test("switches are expanded by default and one switch grants one capability", async () => {
+test("view and modify grants read before write", async () => {
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	expect(within(dialog).getByRole("switch", { name: /Modify files/ })).toBeVisible();
-	fireEvent.click(within(dialog).getByRole("switch", { name: /Modify files/ }));
-	await waitFor(() => expect(state.create).toHaveBeenCalledOnce());
+	expect(within(dialog).getByRole("combobox", { name: "Computer files" })).toBeVisible();
+	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "write" } });
+	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
+	expect(state.create.mock.calls[0]?.[0].connectorId).toBe("local-files");
 	expect(state.create).toHaveBeenCalledWith(
 		expect.objectContaining({
 			connectorId: "computer-control",
@@ -56,23 +57,21 @@ test.each([false, true])("changing file tools from %s preserves the three other 
 	const native = adapter();
 	show(native);
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	const files = within(dialog).getByRole("switch", { name: /Modify files/ });
-	expect(files).toHaveProperty("checked", fileTools);
-	fireEvent.click(files);
+	const files = within(dialog).getByRole("combobox", { name: "Computer files" });
+	expect(files).toHaveValue(fileTools ? "write" : "read");
+	fireEvent.change(files, { target: { value: fileTools ? "read" : "write" } });
 	await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: grant.id, expectedRevision: 1, capabilities }));
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
 	expect(native.authorize).toHaveBeenCalledWith(expect.objectContaining({ capabilities }));
 });
 
-test("turning both granted switches off revokes locally and removes every grant", async () => {
+test("turning off file access revokes locally and removes every grant", async () => {
 	state.instances = both;
 	const native = adapter();
 	show(native);
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.click(within(dialog).getByRole("switch", { name: /Read files/ }));
-	await waitFor(() => expect(within(dialog).getByRole("switch", { name: /Modify files/ })).toBeEnabled());
-	fireEvent.click(within(dialog).getByRole("switch", { name: /Modify files/ }));
+	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "off" } });
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(native.revoke).toHaveBeenCalledWith("con_a", "local-files");
 	expect(native.revoke).toHaveBeenCalledWith("con_b", "computer-control");
@@ -268,7 +267,7 @@ test("turning desktop control off keeps the same grant's file tools and terminal
 test("a folder-only grant remains visible without silently expanding to all files", () => {
 	state.instances = [{ ...base, scope: "folder" }];
 	show(adapter());
-	expect(screen.getByRole("switch", { name: /Read files/ })).not.toBeChecked();
+	expect(screen.getByRole("combobox")).toHaveValue("off");
 	expect(screen.getByText(/Only the previously selected folder/)).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -303,7 +302,7 @@ test("web and unsupported devices get no section", () => {
 	];
 	show(adapter());
 	expect(screen.getAllByRole("region")).toHaveLength(1);
-	expect(within(screen.getByRole("navigation", { name: "Device" })).getAllByRole("button")).toHaveLength(1);
+	expect(within(screen.getByRole("navigation", { name: "Device" })).getAllByRole("button")).toHaveLength(2);
 });
 
 test.each([
@@ -343,7 +342,7 @@ const secondGrants: ConnectorInstance[] = both.map((item) => ({
 test("batch connection performs no writes until the owner has made a choice and confirmed", () => {
 	show(adapter());
 	fireEvent.click(screen.getByRole("button", { name: "Connect in bulk" }));
-	expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+	expect(screen.getAllByRole("checkbox")).toHaveLength(3);
 	for (const box of screen.getAllByRole("checkbox")) expect(box).not.toBeChecked();
 	expect(screen.getByRole("button", { name: /Allow selected/ })).toBeDisabled();
 	expect(state.create).not.toHaveBeenCalled();
@@ -353,7 +352,7 @@ test("an offline device shows a dropped-connection mark and a retry on the devic
 	state.devices = [{ ...firstDevice, current: false, status: "offline" }];
 	state.instances = both.map((item) => ({ ...item, status: "offline" as const, currentDevice: false }));
 	show(adapter());
-	expect(screen.getByRole("switch", { name: /Read files/ })).toBeChecked();
+	expect(screen.getByRole("combobox")).toHaveValue("write");
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
 	fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
 	expect(state.refetch).toHaveBeenCalled();
@@ -364,9 +363,7 @@ test("closing one device leaves the other device's grants alone", async () => {
 	state.instances = [...both, ...secondGrants];
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.click(within(dialog).getByRole("switch", { name: /Read files/ }));
-	await waitFor(() => expect(within(dialog).getByRole("switch", { name: /Modify files/ })).toBeEnabled());
-	fireEvent.click(within(dialog).getByRole("switch", { name: /Modify files/ }));
+	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "off" } });
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(state.remove).not.toHaveBeenCalledWith("con_a_b");
 	expect(state.remove).not.toHaveBeenCalledWith("con_b_b");
@@ -379,8 +376,8 @@ test("remote grants can be revoked without touching a local grant or allowing mo
 	show(native);
 	const other = within(screen.getByRole("region", { name: "Office PC" }));
 	expect(other.getByRole("switch", { name: /Terminal/ })).toBeDisabled();
-	fireEvent.click(other.getByRole("switch", { name: /Read files/ }));
-	await waitFor(() => expect(state.remove).toHaveBeenCalledExactlyOnceWith("con_a_b"));
+	fireEvent.change(other.getByRole("combobox"), { target: { value: "off" } });
+	await waitFor(() => expect(state.remove.mock.calls).toEqual([["con_b_b"], ["con_a_b"]]));
 	expect(native.revoke).not.toHaveBeenCalled();
 });
 
@@ -437,8 +434,8 @@ test("a device-bound deep link focuses only that device without granting access"
 	show(native, undefined, "computer-control", firstDevice.id);
 	const dialog = await screen.findByRole("region", { name: "Windows PC" });
 	expect(dialog).toHaveFocus();
-	expect(within(dialog).getByRole("switch", { name: /Modify files/ })).toBeVisible();
-	expect(within(dialog).queryByText(/Another PC/)).toBeNull();
+	expect(within(dialog).getByRole("combobox", { name: "Computer files" })).toBeVisible();
+	expect(screen.queryByRole("region", { name: "Another PC" })).toBeNull();
 	expect(native.authorize).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
@@ -463,4 +460,28 @@ test("trial describes just the enabled terminal and does not request execution",
 	expect(tried).toHaveBeenCalledExactlyOnceWith(
 		"Explain only what these enabled capabilities on “Windows PC” allow: Terminal. Do not perform any actions.",
 	);
+});
+
+test("device management lists this device first and falls back when a device disappears", () => {
+	state.devices = [secondDevice, firstDevice];
+	state.mail = true;
+	const rerender = show();
+	const nav = within(screen.getByRole("navigation", { name: "Device" }));
+	expect(nav.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "Windows PC", "Office PC"]);
+	fireEvent.keyDown(nav.getByRole("button", { name: "All" }), { key: "End" });
+	expect(nav.getByRole("button", { name: "Office PC", pressed: true })).toHaveFocus();
+	expect(screen.getAllByRole("region")).toEqual([screen.getByRole("region", { name: "Office PC" })]);
+	state.devices = [firstDevice];
+	rerender(undefined);
+	expect(nav.getByRole("button", { name: "All", pressed: true })).toBeVisible();
+	expect(screen.getAllByRole("region")).toHaveLength(1);
+	expect(state.create).not.toHaveBeenCalled();
+});
+test("same-name devices stay distinct by id when a shortcut targets the second device", () => {
+	state.devices = [firstDevice, { ...secondDevice, remark: firstDevice.name }];
+	show(undefined, undefined, "local-files", secondDevice.id);
+	expect(screen.getByRole("button", { name: "Windows PC · 2", pressed: true })).toBeVisible();
+	expect(screen.getByRole("region")).toHaveAttribute("id", "connector-device-dev_b");
+	fireEvent.click(screen.getByRole("button", { name: "Windows PC · 1" }));
+	expect(screen.getByRole("region")).toHaveAttribute("id", "connector-device-dev_a");
 });

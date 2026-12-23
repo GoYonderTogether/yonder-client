@@ -16,6 +16,8 @@ export function channelsSettingsPath(botId: string, page?: MessageChannel | "ext
 /** Keep the parent pages mounted under their child, including a Bot's shortcut to Channels. */
 export function settingsPagePaths(detail: readonly string[], channelOriginBotId?: string, deviceOrigin?: string) {
 	const section = detail[0];
+	if (section === "connectors" && detail[1] === "devices" && deviceOrigin === "/me/devices")
+		return [deviceOrigin, "/me/connectors/devices"];
 	if (section === "models" || (section === "bots" && detail[2] === "model")) {
 		const pages = detail.map((_, index) => settingsPath(detail.slice(0, index + 1)));
 		// Keep the list and nearest parent mounted alongside the current settings page.

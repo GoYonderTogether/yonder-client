@@ -60,9 +60,11 @@ test.each(["wide", "mobile"])("%s keeps deep links, keyboard activation and Back
 	models.focus();
 	await userEvent.keyboard("{Enter}");
 	expect(open).toHaveBeenCalledWith("models");
+	navigate("devices");
+	expect(button("My devices")).toHaveAttribute("aria-current", "page");
 	navigate("connectors");
 	expect(models).not.toHaveAttribute("aria-current");
-	expect(button("Connectors")).toHaveAttribute("aria-current", "page");
+	expect(button("Connect apps")).toHaveAttribute("aria-current", "page");
 	navigate(null);
 	expect(screen.queryByRole("button", { current: "page" })).toBeNull();
 	button("About").focus();
