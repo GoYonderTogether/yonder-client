@@ -1,6 +1,7 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 export const DEFAULT_SERVER_URL = "https://yonderbot.net";
 export const SHELL_CLIENT_HEADER = { "x-yonder-client": "shell" };
@@ -38,17 +39,53 @@ export async function loadConfig() {
 	}
 }
 
-export async function saveConfig(config) {
+// Only serialize the local commit, never a network call. Logout can remove the
+// session while refresh is waiting, and the late refresh must not recreate it.
+async function changeConfig(change) {
 	const target = configPath();
 	await mkdir(path.dirname(target), { recursive: true });
-	const tmp = `${target}.${process.pid}.tmp`;
-	await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-	await rename(tmp, target);
-	if (process.platform !== "win32") await chmod(target, 0o600).catch(() => {});
+	const lock = `${target}.lock`;
+	for (let i = 0; ; i++) {
+		try {
+			await mkdir(lock);
+			break;
+		} catch (error) {
+			if (error.code !== "EEXIST" || i >= 100) throw error;
+			await delay(10);
+		}
+	}
+	try {
+		return await change(target);
+	} finally {
+		await rm(lock, { recursive: true, force: true });
+	}
 }
 
-export async function clearConfig() {
-	await rm(configPath(), { force: true });
+export function saveConfig(config, previous) {
+	return changeConfig(async (target) => {
+		const current = await loadConfig();
+		if (
+			previous
+				? current?.connectionId !== previous.connectionId || current?.refreshToken !== previous.refreshToken
+				: current
+		)
+			throw new Error("登录配置已改变，请重新检查。");
+		const tmp = `${target}.${process.pid}.tmp`;
+		try {
+			await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+			await rename(tmp, target);
+		} finally {
+			await rm(tmp, { force: true });
+		}
+	});
+}
+
+export function clearConfig() {
+	return changeConfig(async (target) => {
+		const current = await loadConfig();
+		await rm(target, { force: true });
+		return current;
+	});
 }
 
 export async function apiRequest(serverUrl, endpoint, { method = "GET", token, body, shell = false } = {}) {
@@ -80,13 +117,14 @@ export async function refreshSession(config) {
 		body: { refreshToken: config.refreshToken },
 		shell: true,
 	});
+	if (!data?.accessToken) throw new Error("刷新没有返回有效会话。");
 	const updated = {
 		...config,
 		accessToken: data.accessToken,
 		refreshToken: data.refreshToken || config.refreshToken,
 		updatedAt: new Date().toISOString(),
 	};
-	await saveConfig(updated);
+	await saveConfig(updated, config);
 	return updated;
 }
 

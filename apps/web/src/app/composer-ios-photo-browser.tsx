@@ -1,4 +1,5 @@
 import { Button } from "@yonder/ui-components";
+import { beginProductAction } from "@yonder/ui-data/product-events";
 import { Overlay } from "@yonder/ui-shell";
 import { ChevronDown, ChevronLeft, ChevronRight, Image } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -63,6 +64,7 @@ export function IosComposerPhotoBrowser({
 			refreshQueued.current = true;
 			return;
 		}
+		const finish = action === "retry" ? beginProductAction("photo_retry") : undefined;
 		const epoch = ++accessEpoch.current;
 		if (action) {
 			permissionAction.current = true;
@@ -74,13 +76,17 @@ export function IosComposerPhotoBrowser({
 			const permitted = permission === "full" || permission === "limited";
 			const available = permitted ? await listIphonePhotoAlbums().catch(() => []) : [];
 			if (epoch !== accessEpoch.current) return;
+			finish?.(permitted ? "success" : "failed");
 			setAccess(permission);
 			setAlbums(available ?? []);
 			setAlbumId((current) => (available?.some((album) => album.id === current) ? current : null));
 			if (!permitted) setSelected([]);
 			setRefreshCount((current) => current + 1);
 		} catch {
-			if (epoch === accessEpoch.current) setAccess("failed");
+			if (epoch === accessEpoch.current) {
+				finish?.("failed");
+				setAccess("failed");
+			}
 		} finally {
 			if (action) {
 				permissionAction.current = false;
@@ -112,8 +118,9 @@ export function IosComposerPhotoBrowser({
 	}, [refresh]);
 
 	const permitted = access === "full" || access === "limited";
-	const loadPage = useCallback(async (id: string | null, offset: number) => {
+	const loadPage = useCallback(async (id: string | null, offset: number, retry = false) => {
 		if (paging.current) return;
+		const finish = retry ? beginProductAction("photo_retry") : undefined;
 		const epoch = pageEpoch.current;
 		paging.current = true;
 		setPageBusy(true);
@@ -126,10 +133,14 @@ export function IosComposerPhotoBrowser({
 				const ids = new Set(previous.map((photo) => photo.id));
 				return [...previous, ...page.assets.filter((photo) => !ids.has(photo.id))];
 			});
+			finish?.("success");
 			setNextOffset(offset + page.assets.length);
 			setMore(page.more && page.assets.length > 0);
 		} catch {
-			if (pageEpoch.current === epoch) setPageFailed(true);
+			if (pageEpoch.current === epoch) {
+				finish?.("failed");
+				setPageFailed(true);
+			}
 		} finally {
 			if (pageEpoch.current === epoch) {
 				paging.current = false;
@@ -186,7 +197,7 @@ export function IosComposerPhotoBrowser({
 		access === "failed"
 			? { label: t("app.retry"), run: () => void refresh("retry") }
 			: pageFailed
-				? { label: t("app.retry"), run: () => void loadPage(albumId, photos.length ? nextOffset : 0) }
+				? { label: t("app.retry"), run: () => void loadPage(albumId, photos.length ? nextOffset : 0, true) }
 				: access === "limited"
 					? { label: t("composerAttachments.manageRecentPhotos"), run: () => void refresh("manage") }
 					: access === "undetermined" || access === "denied" || access === "restricted"

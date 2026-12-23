@@ -20,6 +20,7 @@ export function activeGrant(config, items) {
 			["fileTools", "terminal"].some(
 				(key) =>
 					grant.capabilities?.[key] === true &&
+					(key !== "fileTools" || deviceRead(config.deviceId, items)) &&
 					(config.capabilities === undefined || config.capabilities?.[key] === true),
 			),
 	);
@@ -45,8 +46,22 @@ export function allowedCommand(config, command, items) {
 				: null;
 	return (
 		!!key &&
+		(key !== "fileTools" || deviceRead(config.deviceId, items)) &&
 		grant.capabilities[key] === true &&
 		command.capabilities?.[key] === true &&
 		(config.capabilities === undefined || config.capabilities?.[key] === true)
+	);
+}
+
+export function deviceRead(deviceId, items) {
+	return (
+		Array.isArray(items) &&
+		items.some(
+			(item) =>
+				item.deviceId === deviceId &&
+				item.currentDevice === true &&
+				item.scope === "device" &&
+				item.connectorId === "local-files",
+		)
 	);
 }

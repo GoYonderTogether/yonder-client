@@ -1,5 +1,6 @@
 import { type AndroidConnectorId, type AppleConnectorId, type ConnectorId, isAndroidConnector } from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
+import { beginProductAction } from "@yonder/ui-data/product-events";
 import { useEffect, useMemo, useState } from "react";
 import type { BrowserStatus, LocalFilesAdapter } from "../features/me/index.ts";
 import {
@@ -150,18 +151,29 @@ export function createLocalFilesAdapter(
 			else if (isAppleConnector(connectorId)) await openAppleResourceSettings(connectorId);
 		},
 		async authorize(config) {
-			if (isAndroidConnector(config.connectorId)) {
-				await writeAndroidGrant(context, { id: config.id, connectorId: config.connectorId, revision: config.revision });
-			} else if (isAppleConnector(config.connectorId)) {
-				await activateAppleConnectors(context);
-				await writeAppleResourceGrant(context, {
-					id: config.id,
-					connectorId: config.connectorId,
-					revision: config.revision,
-				});
-			} else {
-				await invokeLocalFiles("local_files_activate", { context });
-				await invokeLocalFiles("local_files_authorize", { context, config });
+			const finish = beginProductAction("device_grant");
+			try {
+				if (isAndroidConnector(config.connectorId)) {
+					await writeAndroidGrant(context, {
+						id: config.id,
+						connectorId: config.connectorId,
+						revision: config.revision,
+					});
+				} else if (isAppleConnector(config.connectorId)) {
+					await activateAppleConnectors(context);
+					await writeAppleResourceGrant(context, {
+						id: config.id,
+						connectorId: config.connectorId,
+						revision: config.revision,
+					});
+				} else {
+					await invokeLocalFiles("local_files_activate", { context });
+					await invokeLocalFiles("local_files_authorize", { context, config });
+				}
+				finish("success");
+			} catch (error) {
+				finish("failed");
+				throw error;
 			}
 			notifyLocalFilesChanged();
 		},

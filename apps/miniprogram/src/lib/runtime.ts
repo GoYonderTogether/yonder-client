@@ -17,6 +17,7 @@ import {
 	updateMetadataForEvent,
 	writeSnapshot,
 } from "./metadata-cache";
+import { endProductSession, productNetwork, startProductSession } from "./product-events";
 import {
 	configureRealtime,
 	resumeRealtime as connectRealtime,
@@ -63,7 +64,8 @@ function publish(next: typeof session): void {
 	for (const listener of [...listeners]) listener();
 }
 
-function publishMe(me: MeResponse): void {
+function publishMe(me: MeResponse, login = false): void {
+	if (login || session.me?.member.id !== me.member.id) void startProductSession(client, login);
 	if (savedMemberId !== me.member.id) {
 		savedMemberId = me.member.id;
 		purgeSecretTimelineSnapshots(savedMemberId, invalidateAttachmentMedia);
@@ -79,6 +81,7 @@ function publishMe(me: MeResponse): void {
 }
 
 function clearLocal(): void {
+	endProductSession();
 	generation += 1;
 	suspendRealtime();
 	chatOutbox.clear();
@@ -166,7 +169,8 @@ export const chatOutbox = createChatOutbox({
 	},
 });
 
-Taro.onNetworkStatusChange?.(({ isConnected }) => {
+Taro.onNetworkStatusChange?.(({ isConnected, networkType }) => {
+	productNetwork(isConnected ? networkType : "none");
 	if (isConnected) {
 		chatOutbox.resume();
 		void resumeRealtime();
@@ -241,10 +245,13 @@ export async function resumeRealtime(): Promise<void> {
 }
 
 export async function refreshMe(): Promise<void> {
+	return loadMe(false);
+}
+async function loadMe(login: boolean): Promise<void> {
 	const expected = generation;
 	const me = await api.me();
 	assertCurrent(expected);
-	publishMe(me);
+	publishMe(me, login);
 }
 
 export async function startSession(value: {
@@ -255,8 +262,8 @@ export async function startSession(value: {
 }): Promise<void> {
 	clearLocal();
 	client.setSession(value);
-	if (value.me) publishMe(value.me);
-	else await refreshMe();
+	if (value.me) publishMe(value.me, true);
+	else await loadMe(true);
 	await api.registerDevice(deviceInfo()).catch(() => {});
 	await connectRealtime();
 	invalidateRealtime();
@@ -285,6 +292,7 @@ export function bootstrapSession(): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+	endProductSession();
 	// The local sign-in must go even when the server cannot be reached: a person who chose to sign
 	// out is not left signed in because the network failed or the session was already revoked.
 	try {

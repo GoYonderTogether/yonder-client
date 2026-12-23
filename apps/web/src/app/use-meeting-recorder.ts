@@ -1,3 +1,4 @@
+import { beginProductAction } from "@yonder/ui-data/product-events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	MeetingRecorderController,
@@ -141,6 +142,12 @@ export function useMeetingRecorder(
 		if (!supported || !ownerId || actionPending.current) return false;
 		const version = ++actionVersion.current;
 		const isCurrent = () => owner.current === ownerId && actionVersion.current === version;
+		const complete =
+			command === "stop"
+				? beginProductAction("recording_stop")
+				: command === "start"
+					? beginProductAction("recording_start")
+					: undefined;
 		actionPending.current = true;
 		setBusy(true);
 		try {
@@ -155,9 +162,11 @@ export function useMeetingRecorder(
 			}
 			const next = recorderState(await invokeMeetingRecorder<unknown>(command, { ownerId, ...args }));
 			if (!isCurrent()) return false;
+			complete?.("success");
 			setState(next);
 			return true;
 		} catch (cause) {
+			if (isCurrent()) complete?.("failed");
 			if (isCurrent() && command !== "set_input") onActionError?.(errorCode(cause));
 			return false;
 		} finally {

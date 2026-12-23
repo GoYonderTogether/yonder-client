@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { LocalChatFile } from "../../lib/chat-outbox";
 import { currentLocale, t } from "../../lib/i18n";
 import { fitLocalImage } from "../../lib/local-image";
+import { bindProductAction } from "../../lib/product-events";
 import { api, chatOutbox, newNonce } from "../../lib/runtime";
 
 export function useChatUploads(ownerId: string | undefined, conversationId: string) {
@@ -70,6 +71,8 @@ export function useChatUploads(ownerId: string | undefined, conversationId: stri
 		setError("");
 		if (quotaRequest.current?.scope !== scope) void refreshQuota();
 		const maxBytes = quota?.maxBytes ?? ATTACHMENT_MAX_BYTES;
+		const photo = kind === "image" ? bindProductAction("photo_choose") : undefined;
+		photo?.("started");
 		try {
 			const files =
 				kind === "image"
@@ -107,7 +110,9 @@ export function useChatUploads(ownerId: string | undefined, conversationId: stri
 			}
 			const additions: LocalChatFile[] = accepted.map((file) => ({ ...file, key: newNonce(), kind }));
 			change([...values.current, ...additions]);
+			photo?.(additions.length ? "success" : "failed");
 		} catch (e) {
+			photo?.((e as { errMsg?: string })?.errMsg?.includes("cancel") ? "cancelled" : "failed");
 			if (
 				!(e as { errMsg?: string })?.errMsg?.includes("cancel") &&
 				active.current &&

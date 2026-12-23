@@ -5,17 +5,21 @@
 ## 功能
 
 - **永久在线**：连接 `/v1/realtime` 长连接，自动心跳、断线重连与刷新令牌轮换（`x-yonder-client: shell`）。
-- **修改文件**（`--file-tools`）允许创建、编辑、可恢复删除和还原。该授权不包含独立的文件读取和搜索。
+- **修改文件**（`--file-tools`）允许创建、编辑、可恢复删除和还原。服务端要求同一设备已有整机文件读取授权。无图形客户端本身不提供独立的读取和搜索工具。
 - **终端工具**：完整支持 `shell`（前台/后台、超时、工作目录）与 `shell_job`（`list`/`status`/`log`/`wait`/`write`/`kill`）。
 
 ## 快速使用
 
-登录时只选择需要的能力。以下示例仅开启修改文件。若需要以系统账号执行任意命令，可换成 `--terminal`。两项都需要时同时传入两个参数。省略两项会在登录前退出，保留原配置。
+首次为文件修改登记设备时，同时传入 `--read-files` 和 `--file-tools`。缺少整机读取授权时，只有在提示中输入 `YES` 才会新增这项授权。仅传 `--file-tools` 不会补授读取权限。
 
 ```bash
-node apps/headless/src/cli.mjs login --server https://yonderbot.net --name my-linux-box --file-tools
+node apps/headless/src/cli.mjs login --server https://yonderbot.net --name my-linux-box --read-files --file-tools
 node apps/headless/src/cli.mjs start
 ```
+
+只需终端时，将示例中的两个文件参数换成 `--terminal`。它允许以当前系统账号运行任意命令，命令本身也能访问该账号可用的文件。
+
+按提示输入密码，或留空选择短信登录。短信登录需先确认同意条款，才会请求验证码。已有配置时先用 `node apps/headless/src/cli.mjs logout` 退出当前会话。
 
 查看状态或生成 `systemd` / `launchd` / Windows 任务计划配置：
 

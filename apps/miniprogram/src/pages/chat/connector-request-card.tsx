@@ -6,6 +6,7 @@ import type { ConnectorRequestDevice, ConnectorRequestView } from "@yonder/proto
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui";
 import { t } from "../../lib/i18n";
+import { bindProductAction } from "../../lib/product-events";
 import { api, subscribeEvents, useRealtimeRevision } from "../../lib/runtime";
 import { ChatView } from "./host";
 
@@ -149,6 +150,8 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		setBusy(true);
 		setActionError("");
 		const ticket = ++reading.current;
+		const grant = action === "allow" ? bindProductAction("device_grant") : undefined;
+		grant?.("started");
 		try {
 			const updated =
 				action === "allow" && selected
@@ -156,9 +159,12 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 					: action === "deny"
 						? await api.cancelConnectorRequest(id)
 						: await api.continueConnectorRequest(id);
+			if (updated.state === "granted") grant?.("success");
+			else if (updated.state === "failed") grant?.("failed");
 			if (reading.current === ticket) setRow(updated);
 			else retry();
 		} catch (error) {
+			grant?.("failed");
 			if (error instanceof ApiError && ["request_changed", "device_required", "device_offline"].includes(error.code)) {
 				setDevices(undefined);
 				setSelection(undefined);

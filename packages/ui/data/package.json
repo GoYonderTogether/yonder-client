@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./product-events": "./src/product-events.ts",
 		"./web-session": "./src/auth/web-session.ts"
 	},
 	"dependencies": {

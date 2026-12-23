@@ -53,7 +53,23 @@ export async function runDaemon({ log = console.log } = {}) {
 		},
 	});
 
+	async function stillSignedIn() {
+		const saved = await loadConfig();
+		if (
+			!saved ||
+			saved.connectionId !== config.connectionId ||
+			saved.deviceId !== config.deviceId ||
+			saved.serverUrl !== config.serverUrl
+		) {
+			shutdown();
+			return false;
+		}
+		config = saved;
+		return true;
+	}
+
 	async function ensureFreshToken() {
+		if (!(await stillSignedIn())) return;
 		if (!config.refreshToken) return config.accessToken;
 		try {
 			config = await refreshSession(config);
@@ -87,6 +103,7 @@ export async function runDaemon({ log = console.log } = {}) {
 		let payload;
 		try {
 			const grants = await currentGrants();
+			if (!(await stillSignedIn())) return;
 			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
 			if (!allowedCommand(config, command, grants)) {
 				payload = { ok: false, error: "permission_denied" };
@@ -104,11 +121,13 @@ export async function runDaemon({ log = console.log } = {}) {
 	async function connect() {
 		if (stopped) return;
 		const token = await ensureFreshToken();
+		if (!token || stopped) return;
 		const ws = new WebSocket(realtimeUrl(serverUrl, token));
 		socket = ws;
 
 		ws.addEventListener("open", async () => {
 			const grants = await currentGrants().catch(() => null);
+			if (!(await stillSignedIn())) return;
 			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
 			if (!grants) {
 				ws.close();

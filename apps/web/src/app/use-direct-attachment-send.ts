@@ -7,6 +7,7 @@ import {
 	updateChatCache,
 	writeChatCache,
 } from "@yonder/ui-data";
+import { beginProductAction } from "@yonder/ui-data/product-events";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
 import { CHAT_ATTACHMENT_LIMIT, canAttachFile, type DraftFile, draftFile, outgoingFile } from "./draft-file.ts";
@@ -79,6 +80,10 @@ export function useDirectAttachmentSend({
 
 	async function run(upload: Upload) {
 		if (!key || visibleKey.current !== key || inFlight.current) return;
+		const finish =
+			upload === uploadToRetry && upload.files.some((file) => file.mimeType.startsWith("image/"))
+				? beginProductAction("photo_retry")
+				: undefined;
 		const generation = chatCacheGeneration();
 		const visible = () => visibleKey.current === key && generation === chatCacheGeneration();
 		inFlight.current = upload.nonce;
@@ -91,6 +96,7 @@ export function useDirectAttachmentSend({
 				recordingId: upload.recordingId ?? null,
 				files: upload.files.map(outgoingFile),
 			});
+			finish?.("success");
 			if (visible()) {
 				onSent?.();
 				if (upload.quote) onQuotedSend?.(upload.quote.replyTo.id);
@@ -98,6 +104,7 @@ export function useDirectAttachmentSend({
 			}
 			void removeUpload(key, upload.nonce, generation).catch(() => {});
 		} catch {
+			finish?.("failed");
 			if (generation === chatCacheGeneration()) {
 				void writeChatCache(key, upload, generation).catch(() => {});
 				if (visible()) setFailed({ key, upload });

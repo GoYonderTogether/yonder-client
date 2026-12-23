@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
 import {
 	apiRequest,
 	clearConfig,
@@ -13,7 +14,8 @@ import {
 	saveConfig,
 } from "./config.mjs";
 import { runDaemon } from "./daemon.mjs";
-import { loginCapabilities } from "./permissions.mjs";
+import { deviceRead, loginCapabilities } from "./permissions.mjs";
+import { reportHeadlessLogin } from "./product-events.mjs";
 
 function parseArgs(argv) {
 	const [cmd = "help", ...rest] = argv;
@@ -45,62 +47,136 @@ async function login(flags) {
 	const serverUrl = typeof flags.server === "string" ? flags.server : DEFAULT_SERVER_URL;
 	const deviceName = typeof flags.name === "string" ? flags.name : os.hostname();
 	const platform = detectPlatform();
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
+	if (flags["read-files"] && !capabilities.fileTools) throw new Error("--read-files 仅可配合 --file-tools 使用。");
+	if (await loadConfig()) throw new Error("已有登录配置，请先 logout。");
+	const rl = createInterface({
+		input: process.stdin,
+		terminal: Boolean(process.stdin.isTTY),
+		output: new Writable({
+			write(_chunk, _encoding, done) {
+				done();
+			},
+		}),
+	});
+	const lines = rl[Symbol.asyncIterator]();
+	async function ask(prompt) {
+		process.stdout.write(prompt);
+		const answer = await lines.next();
+		if (process.stdin.isTTY) process.stdout.write("\n");
+		if (answer.done) throw new Error("输入已结束，未完成登录。");
+		return answer.value;
+	}
+	let token;
+	const rollback = [];
 	try {
-		const phone = (await rl.question("手机号（含区号如 +86138... 或 11 位手机号）: ")).trim();
-		const password = (await rl.question("密码（留空则使用短信验证码登录）: ")).trim();
-		const device = {
-			installationId: randomUUID(),
-			name: deviceName,
-			platform,
-			appVersion: "0.3.26121005",
-		};
+		const target = (await ask("手机号（含区号如 +86138... 或 11 位手机号）: ")).trim();
+		const password = await ask("密码（留空则使用短信验证码登录）: ");
+		const device = { installationId: randomUUID(), name: deviceName, platform, appVersion: "0.3.26121005" };
+		const post = (endpoint, body) => apiRequest(serverUrl, endpoint, { method: "POST", body, shell: true, token });
 		let auth;
 		if (password) {
-			auth = await apiRequest(serverUrl, "/v1/auth/password/login", {
-				method: "POST",
-				body: { phone, password, device },
-				shell: true,
-			});
+			auth = await post("/v1/auth/password", { target, password, device });
 		} else {
-			await apiRequest(serverUrl, "/v1/auth/sms/send", { method: "POST", body: { phone, purpose: "login" } });
-			const code = (await rl.question("请输入短信验证码: ")).trim();
-			auth = await apiRequest(serverUrl, "/v1/auth/sms/verify", {
-				method: "POST",
-				body: { phone, code, device },
-				shell: true,
-			});
+			if (
+				(await ask(
+					`已阅读并同意用户协议 ${serverUrl}/terms 和隐私政策 ${serverUrl}/privacy？输入 YES 发送短信验证码: `,
+				)) !== "YES"
+			)
+				throw new Error("未同意，未发送短信。");
+			const sent = await post("/v1/auth/code", { channel: "sms", target, purpose: "sign_in" });
+			if (sent?.sent !== true) throw new Error("未收到短信发送确认。");
+			const code = (await ask("请输入短信验证码: ")).trim();
+			auth = await post("/v1/auth/sign-in", { channel: "sms", target, code, agreeTerms: true, device });
 		}
-
-		const created = await apiRequest(serverUrl, "/v1/connectors", {
-			method: "POST",
-			token: auth.accessToken,
-			body: {
-				connectorId: "computer-control",
-				deviceId: auth.device.id,
+		if (auth?.status === "invite_required") throw new Error("此账号需要邀请码，请在应用内完成注册后重试。");
+		if (!auth?.accessToken || !auth.refreshToken) throw new Error("登录未返回完整会话。");
+		token = auth.accessToken;
+		const current = (await apiRequest(serverUrl, "/v1/devices", { token })).items.filter(
+			(item) => item.current === true,
+		);
+		if (current.length !== 1 || !current[0].id) throw new Error("无法确认当前设备。");
+		const deviceId = current[0].id;
+		async function create(connectorId, requested) {
+			const grant = await post("/v1/connectors", {
+				connectorId,
+				deviceId,
 				name: `${deviceName} (Headless)`,
 				scope: "device",
-				capabilities,
-			},
-		});
-
+				capabilities: requested,
+			});
+			if (
+				!grant?.id ||
+				grant.deviceId !== deviceId ||
+				grant.currentDevice !== true ||
+				grant.connectorId !== connectorId ||
+				grant.scope !== "device"
+			)
+				throw new Error("无法核对当前设备的授权回执。");
+			rollback.push(grant.id);
+			if (
+				!Number.isInteger(grant.revision) ||
+				grant.revision < 1 ||
+				Object.keys(requested).some((key) => grant.capabilities?.[key] !== requested[key])
+			)
+				throw new Error("授权与所选权限不一致。");
+			return grant;
+		}
+		if (capabilities.fileTools) {
+			const { items } = await apiRequest(serverUrl, "/v1/connectors", { token });
+			if (!Array.isArray(items)) throw new Error("无法核对本机读取授权。");
+			if (!deviceRead(deviceId, items)) {
+				if (flags["read-files"] !== true)
+					throw new Error("文件修改需要整机读取授权。确认需要时同时使用 --read-files 和 --file-tools。");
+				if (
+					(await ask(
+						"文件修改需新增整机读取授权（本账号可访问的全部文件）。此客户端不提供独立读取或搜索。确认授权请输入 YES: ",
+					)) !== "YES"
+				)
+					throw new Error("未授权整机读取。");
+				await create("local-files", { fileTools: false, terminal: false, desktop: false, browser: false });
+			}
+		}
+		const created = await create("computer-control", capabilities);
 		await saveConfig({
 			serverUrl,
-			accessToken: auth.accessToken,
+			accessToken: token,
 			refreshToken: auth.refreshToken,
-			deviceId: auth.device.id,
+			deviceId,
 			deviceName,
 			platform,
 			connectionId: created.id,
 			capabilities,
-			revision: created.revision || 1,
+			revision: created.revision,
 			updatedAt: new Date().toISOString(),
 		});
-		console.log(`登录并注册成功：device=${auth.device.id}, connection=${created.id}`);
+		console.log(`登录并注册成功：device=${deviceId}, connection=${created.id}`);
 		console.log(`配置已保存至 ${configPath()}，运行 \`yonder-headless start\` 启动常驻守护进程。`);
+		await reportHeadlessLogin(token, serverUrl);
+	} catch (error) {
+		for (const id of rollback.reverse())
+			await apiRequest(serverUrl, `/v1/connectors/${encodeURIComponent(id)}`, { method: "DELETE", token }).catch(() =>
+				console.error("本次授权未能撤销，请在设备设置核对。"),
+			);
+		if (token)
+			await apiRequest(serverUrl, "/v1/auth/sign-out", { method: "POST", token }).catch(() =>
+				console.error("未确认远端会话退出。"),
+			);
+		throw error;
 	} finally {
 		rl.close();
 	}
+}
+
+async function logout() {
+	const config = await clearConfig();
+	if (config?.accessToken)
+		await apiRequest(config.serverUrl || DEFAULT_SERVER_URL, "/v1/auth/sign-out", {
+			method: "POST",
+			token: config.accessToken,
+		}).catch(() => {
+			throw new Error("本地配置已清除，未确认远端退出，请在设备设置核对。");
+		});
+	console.log("已清除本地配置。");
 }
 
 async function status() {
@@ -154,7 +230,7 @@ function help() {
 	console.log(`yonder-headless — Yonder 跨平台无图形客户端（Linux / macOS / Windows）
 
 用法:
-  yonder-headless login [--server URL] [--name 设备名] [--file-tools] [--terminal]
+  yonder-headless login [--server URL] [--name 设备名] [--file-tools [--read-files]] [--terminal]
     必须明确选择文件修改（--file-tools）或以系统账号执行任意命令（--terminal），可同时选择。
   yonder-headless start                                  启动常驻无头守护进程
   yonder-headless status                                 查看配置与会话状态
@@ -163,23 +239,27 @@ function help() {
 }
 
 const { cmd, flags } = parseArgs(process.argv.slice(2));
-switch (cmd) {
-	case "login":
-		await login(flags);
-		break;
-	case "start":
-		await runDaemon();
-		break;
-	case "status":
-		await status();
-		break;
-	case "install-service":
-		printServiceGuide();
-		break;
-	case "logout":
-		await clearConfig();
-		console.log("已清除本地配置。");
-		break;
-	default:
-		help();
+try {
+	switch (cmd) {
+		case "login":
+			await login(flags);
+			break;
+		case "start":
+			await runDaemon();
+			break;
+		case "status":
+			await status();
+			break;
+		case "install-service":
+			printServiceGuide();
+			break;
+		case "logout":
+			await logout();
+			break;
+		default:
+			help();
+	}
+} catch (error) {
+	console.error(error.status ? `请求失败 (HTTP ${error.status})` : error.message);
+	process.exitCode = 1;
 }

@@ -146,7 +146,11 @@ describe("headless capability consent", () => {
 		assert.equal(allowedCommand({ ...old, capabilities: files }, command, [grant]), false);
 		assert.equal(allowedCommand({ ...old, capabilities: terminal }, { ...command, operation: "read" }, [grant]), false);
 		for (const operation of ["create", "edit", "delete", "restore"]) {
-			assert.equal(allowedCommand({ ...old, capabilities: files }, { ...command, operation }, [grant]), true);
+			const read = { ...grant, id: "read", connectorId: "local-files" };
+			assert.equal(allowedCommand({ ...old, capabilities: files }, { ...command, operation }, [grant, read]), true);
+			assert.equal(allowedCommand(old, { ...command, operation }, [grant]), false);
+			assert.equal(allowedCommand(old, { ...command, operation }, [grant, { ...read, scope: "folder" }]), false);
+			assert.equal(allowedCommand(old, { ...command, operation }, [grant, { ...read, deviceId: "other" }]), false);
 		}
 		for (const operation of ["list", "read", "grep", "search", "index"]) {
 			for (const config of [old, { ...old, capabilities: files }, { ...old, capabilities: both }]) {
@@ -166,5 +170,184 @@ describe("headless capability consent", () => {
 		for (const change of [{ currentDevice: false }, { deviceId: "x" }, { revision: 2 }, { scope: "folder" }]) {
 			assert.equal(allowedCommand(old, command, [{ ...grant, ...change }]), false);
 		}
+	});
+});
+
+describe("headless loopback gateway", () => {
+	async function fixture(t) {
+		const { createServer } = await import("node:http");
+		const { spawn } = await import("node:child_process");
+		const { fileURLToPath } = await import("node:url");
+		const { readFile } = await import("node:fs/promises");
+		const dir = await mkdtemp(path.join(os.tmpdir(), "headless-loopback-"));
+		const config = path.join(dir, "login.json");
+		const calls = [];
+		const mock = { grants: [], refuse: false };
+		const server = createServer(async (req, res) => {
+			let input = "";
+			for await (const part of req) input += part;
+			const body = input ? JSON.parse(input) : {};
+			const route = `${req.method} ${req.url}`;
+			calls.push({ route, body });
+			const send = (data, code = 200) => {
+				res.writeHead(code, { "content-type": "application/json" });
+				res.end(JSON.stringify(data));
+			};
+			if (route === "POST /v1/auth/refresh") {
+				mock.started();
+				await mock.gate;
+				return send({ accessToken: "late", refreshToken: "rotated" });
+			}
+			if (route === "POST /v1/auth/code") return send({ sent: true });
+			if (route === "POST /v1/auth/password" || route === "POST /v1/auth/sign-in") {
+				if (req.headers["x-yonder-client"] !== "shell" || !body.device?.installationId || !body.target)
+					return send({}, 400);
+				return send({ accessToken: "synthetic", refreshToken: "fixture", me: {} });
+			}
+			if (req.headers.authorization !== "Bearer synthetic") return send({}, 401);
+			if (route === "GET /v1/devices")
+				return send({
+					items: [
+						{ id: "other", current: false },
+						{ id: "here", current: true },
+					],
+				});
+			if (route === "GET /v1/connectors") return send({ items: mock.grants });
+			if (route === "POST /v1/connectors") {
+				if (mock.refuse && body.connectorId === "computer-control") return send({}, 403);
+				return send({ ...body, id: `${body.connectorId}-test`, revision: 3, currentDevice: true });
+			}
+			if (route === "POST /v1/auth/sign-out" || route === "DELETE /v1/connectors/local-files-test")
+				return send({ ok: true });
+			send({}, 404);
+		});
+		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+		t.after(async () => {
+			server.close();
+			await rm(dir, { recursive: true, force: true });
+		});
+		const run = (args, lines = []) =>
+			new Promise((resolve, reject) => {
+				const proc = spawn(
+					process.execPath,
+					[
+						fileURLToPath(new URL("./cli.mjs", import.meta.url)),
+						...args,
+						"--server",
+						`http://127.0.0.1:${server.address().port}`,
+						"--name",
+						"test",
+					],
+					{ env: { HOME: dir, YONDER_HEADLESS_CONFIG: config }, timeout: 4000 },
+				);
+				proc.on("error", reject);
+				proc.stdin.on("error", () => {});
+				let output = "";
+				proc.stdout.on("data", (chunk) => {
+					output += chunk;
+				});
+				proc.stderr.on("data", (chunk) => {
+					output += chunk;
+				});
+				proc.on("close", (code) => resolve({ code, output }));
+				proc.stdin.end(`${lines.join("\n")}\n`);
+			});
+		return {
+			mock,
+			calls,
+			run,
+			config: () =>
+				readFile(config, "utf8")
+					.then(JSON.parse)
+					.catch(() => null),
+		};
+	}
+
+	it("uses password and current device, registers only terminal and signs out", async (t) => {
+		const h = await fixture(t);
+		const result = await h.run(["login", "--terminal"], ["test-target", "test-secret"]);
+		assert.equal(h.calls[0]?.route, "POST /v1/auth/password");
+		assert.equal(result.code, 0);
+		assert.equal(result.output.includes("test-secret"), false);
+		const saved = await h.config();
+		assert.equal(saved.deviceId, "here");
+		assert.equal(saved.revision, 3);
+		assert.deepEqual(saved.capabilities, { terminal: true, fileTools: false, browser: false, desktop: false });
+		assert.equal(h.calls.filter((c) => c.route === "POST /v1/connectors").length, 1);
+		await h.run(["logout"]);
+		assert.equal(h.calls.at(-1).route, "POST /v1/auth/sign-out");
+		assert.equal(await h.config(), null);
+	});
+	it("only sends SMS after consent and requires separate consent for a new read grant", async (t) => {
+		const h = await fixture(t);
+		await h.run(["login", "--terminal"], ["test-target", "", "NO"]);
+		assert.equal(h.calls.length, 0);
+		const result = await h.run(["login", "--file-tools", "--read-files"], ["test-target", "", "YES", "000000", "YES"]);
+		assert.equal(result.code, 0);
+		assert.equal(h.calls[0].route, "POST /v1/auth/code");
+		assert.equal(h.calls[0].body.purpose, "sign_in");
+		assert.equal(h.calls[1].route, "POST /v1/auth/sign-in");
+		assert.equal(h.calls[1].body.agreeTerms, true);
+		assert.deepEqual(
+			h.calls.filter((c) => c.route === "POST /v1/connectors").map((c) => c.body.connectorId),
+			["local-files", "computer-control"],
+		);
+		assert.equal((await h.config()).capabilities.terminal, false);
+	});
+	it("does not silently add read access; rolls back only its new grant on failure", async (t) => {
+		const h = await fixture(t);
+		const flags = ["login", "--file-tools"];
+		await h.run(flags, ["test-target", "test-secret"]);
+		await h.run([...flags, "--read-files"], ["test-target", "test-secret", "NO"]);
+		assert.equal(
+			h.calls.some((c) => c.route === "POST /v1/connectors"),
+			false,
+		);
+		h.mock.refuse = true;
+		await h.run([...flags, "--read-files"], ["test-target", "test-secret", "YES"]);
+		assert.equal(
+			h.calls.some((c) => c.route === "DELETE /v1/connectors/local-files-test"),
+			true,
+		);
+		assert.equal(await h.config(), null);
+	});
+	it("logout wins even if a concurrent status refresh completes later", async (t) => {
+		const h = await fixture(t);
+		await h.run(["login", "--terminal"], ["test-target", "test-secret"]);
+		const started = Promise.withResolvers();
+		const gate = Promise.withResolvers();
+		h.mock.started = started.resolve;
+		h.mock.gate = gate.promise;
+		const status = h.run(["status"]);
+		await Promise.race([
+			started.promise,
+			status.then(() => {
+				throw new Error("missing refresh");
+			}),
+		]);
+		try {
+			await h.run(["logout"]);
+		} finally {
+			gate.resolve();
+		}
+		await status;
+		assert.equal(await h.config(), null);
+	});
+	it("never rolls back an existing read grant", async (t) => {
+		const h = await fixture(t);
+		h.mock.grants = [
+			{ id: "prior", deviceId: "here", currentDevice: true, connectorId: "local-files", scope: "device" },
+		];
+		h.mock.refuse = true;
+		await h.run(["login", "--file-tools"], ["test-target", "test-secret"]);
+		assert.deepEqual(
+			h.calls.filter((c) => c.route === "POST /v1/connectors").map((c) => c.body.connectorId),
+			["computer-control"],
+		);
+		assert.equal(
+			h.calls.some((c) => c.route.startsWith("DELETE ")),
+			false,
+		);
+		assert.equal(await h.config(), null);
 	});
 });

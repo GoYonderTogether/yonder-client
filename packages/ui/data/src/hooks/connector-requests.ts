@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ConfirmConnectorRequest, ConnectorRequestView, LocalConfirmHandoffRequest } from "@yonder/protocol";
+import { beginProductAction, captureProductEvent } from "../product-events.ts";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
@@ -36,11 +37,29 @@ export function useConnectorRequestActions() {
 	return {
 		confirm: useMutation({
 			...actions,
-			mutationFn: ({ id, ...body }: ConfirmConnectorRequest & { id: string }) => api.confirmConnectorRequest(id, body),
+			mutationFn: async ({ id, ...body }: ConfirmConnectorRequest & { id: string }) => {
+				const finish = beginProductAction("device_grant");
+				try {
+					const view = await api.confirmConnectorRequest(id, body);
+					// Dispatch is a handoff, not a grant. The destination records the local outcome.
+					if (view.state === "failed" || view.state === "expired") finish("failed");
+					else if (view.state === "cancelled") finish("cancelled");
+					else if (view.state === "granted") finish("success");
+					return view;
+				} catch (error) {
+					finish("failed");
+					throw error;
+				}
+			},
 		}),
 		cancel: useMutation({
 			...actions,
-			mutationFn: (id: string) => api.cancelConnectorRequest(id),
+			mutationFn: async (id: string) => {
+				const finish = captureProductEvent("device_grant");
+				const view = await api.cancelConnectorRequest(id);
+				if (view.state === "cancelled") finish("cancelled");
+				return view;
+			},
 		}),
 		resume: useMutation({
 			...actions,
