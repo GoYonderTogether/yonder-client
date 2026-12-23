@@ -21,13 +21,18 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
 						<p>{t("common.colorModeHint")}</p>
 					</div>
 					<Segmented
+						size="tiles"
 						className="theme-choices"
 						aria-label={t("common.appearance")}
 						value={theme.choice}
 						options={THEME_CHOICES.map((value) => ({
 							value,
 							label: (
-								<span className="theme-tile" title={t(`common.theme.${value}`)}>
+								<span
+									className="theme-tile"
+									data-selected={theme.choice === value || undefined}
+									title={t(`common.theme.${value}`)}
+								>
 									<ThemePreview choice={value} />
 									<span className="sr-only">{t(`common.theme.${value}`)}</span>
 								</span>

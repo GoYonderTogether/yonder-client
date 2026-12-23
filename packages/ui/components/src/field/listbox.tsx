@@ -5,6 +5,18 @@ import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../cn.ts";
 import { MENU_SURFACE, MenuSurface } from "../menu/menu.tsx";
 
+export function PickerChevron({ open }: { open: boolean }) {
+	return (
+		<ChevronDown
+			aria-hidden="true"
+			className={cn(
+				"size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+				open && "rotate-180",
+			)}
+		/>
+	);
+}
+
 export interface ListboxOption {
 	value: string;
 	label: string;
@@ -20,6 +32,7 @@ export function Popover({ children, side = "bottom" }: { children: ReactNode; si
 }
 
 export interface ListboxProps {
+	inline?: boolean | undefined;
 	label: string;
 	value: string;
 	options: readonly ListboxOption[];
@@ -36,6 +49,7 @@ export interface ListboxProps {
 
 /** A small anchored picker. The opened list owns focus; Escape returns it to the trigger. */
 export function Listbox({
+	inline,
 	side = "bottom",
 	label,
 	value,
@@ -162,14 +176,18 @@ export function Listbox({
 				onClick={() => (open ? close() : show())}
 				onKeyDown={onKeyDown}
 				className={cn(
-					"inline-flex h-full min-w-0 max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] text-body text-[var(--color-text-primary)]",
-					"focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed",
+					"inline-flex h-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] text-body text-[var(--color-text-primary)]",
+					"enabled:cursor-pointer disabled:cursor-not-allowed transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+					"focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]",
+					inline
+						? "w-[calc(100%+2*var(--spacing-1))] justify-between px-[var(--spacing-1)] -mx-[var(--spacing-1)] enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]"
+						: "max-w-full enabled:hover:bg-[var(--color-bg-subtle)]",
 					"[[data-input-frame]_&]:focus-visible:outline-none",
 					triggerClassName,
 				)}
 			>
 				{children ?? <span className="min-w-0 truncate text-start">{selected?.label ?? value}</span>}
-				<ChevronDown aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
+				<PickerChevron open={open} />
 			</button>
 			{open && !disabled ? (
 				<div
@@ -190,7 +208,7 @@ export function Listbox({
 								tabIndex={index === active ? 0 : -1}
 								onClick={() => select(index)}
 								onFocus={() => setActive(index)}
-								className="block w-full [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-left text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+								className="block w-full cursor-pointer transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:bg-[var(--color-bg-active)] [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
 							>
 								{option.label}
 							</button>

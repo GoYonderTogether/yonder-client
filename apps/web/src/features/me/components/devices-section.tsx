@@ -3,6 +3,7 @@ import type { DeviceSummary, DeviceTopologySummary } from "@yonder/protocol";
 import {
 	Badge,
 	Button,
+	Disclosure,
 	EmptyState,
 	IconButton,
 	ListGroup,
@@ -14,7 +15,7 @@ import {
 } from "@yonder/ui-components";
 import { useDevices, useSignOutDevice, useUpdateDeviceFavorite, useUpdateDeviceRemark } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { ChevronDown, Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
+import { Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -395,12 +396,12 @@ export function DevicesSection({
 			{web.length || (showHost && lanDirectSupported()) ? (
 				<>
 					<ListGroup>
-						<ListRow
-							title={web.length ? t("me.devices.otherWeb", { count: web.length }) : t("me.devices.webSource")}
-							aria-expanded={openWeb}
-							aria-controls={webList}
-							trailing={<ChevronDown size={16} aria-hidden className={openWeb ? "rotate-180" : undefined} />}
-							onClick={() => setOpenWeb(!openWeb)}
+						<Disclosure
+							variant="list"
+							label={web.length ? t("me.devices.otherWeb", { count: web.length }) : t("me.devices.webSource")}
+							expanded={openWeb}
+							controls={webList}
+							onToggle={() => setOpenWeb(!openWeb)}
 						/>
 					</ListGroup>
 					<div id={webList} hidden={!openWeb}>

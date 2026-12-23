@@ -14,6 +14,8 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 	block?: boolean;
 	/** Capsule corners, for the action row of a dialog or a small window (FLOATING-LAYER 7.2). */
 	pill?: boolean;
+	/** @internal IconButton supplies an accessible name, a square frame and a larger touch target. */
+	iconOnly?: boolean;
 	children?: ReactNode;
 }
 
@@ -22,22 +24,30 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
  * filled grey that darkens on hover, so a screen full of buttons stays quiet.
  */
 const VARIANTS: Record<ButtonVariant, string> = {
-	primary: "bg-[var(--color-accent)] text-[var(--color-text-inverse)] enabled:hover:bg-[var(--color-accent-hover)]",
+	primary:
+		"bg-[var(--color-accent)] text-[var(--color-on-accent)] enabled:hover:bg-[var(--color-accent-hover)] enabled:active:bg-[var(--color-accent-hover)]",
 	secondary:
-		"bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-bg-subtle-hover)]",
-	ghost: "bg-transparent text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-bg-hover)]",
+		"bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-bg-subtle-hover)] enabled:active:bg-[var(--color-bg-active)]",
+	ghost:
+		"bg-transparent text-[var(--color-text-primary)] enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]",
 	danger:
-		"bg-[var(--color-danger-subtle)] text-[var(--color-danger)] enabled:hover:bg-[var(--color-danger)] enabled:hover:text-[var(--color-danger-inverse)]",
+		"bg-[var(--color-danger-subtle)] text-[var(--color-danger)] enabled:hover:bg-[var(--color-danger)] enabled:hover:text-[var(--color-danger-inverse)] enabled:active:bg-[var(--color-danger-hover)] enabled:active:text-[var(--color-danger-inverse)]",
 	/* The button that commits an irreversible action inside a confirmation: solid, so it reads as the weighty choice. */
 	destructive:
-		"bg-[var(--color-danger)] text-[var(--color-danger-inverse)] enabled:hover:brightness-90 enabled:active:brightness-90",
+		"bg-[var(--color-danger)] text-[var(--color-danger-inverse)] enabled:hover:bg-[var(--color-danger-hover)] enabled:active:bg-[var(--color-danger-hover)]",
 	link: "bg-transparent text-[var(--color-accent-text)] enabled:hover:text-[var(--color-accent-hover)] enabled:hover:underline",
 };
 
 const SIZES: Record<ButtonSize, string> = {
-	sm: "h-[var(--control-sm)] px-[var(--spacing-3)] text-caption rounded-[var(--radius-control-sm)]",
-	md: "h-[var(--control-md)] px-[var(--spacing-4)] text-body rounded-[var(--radius-control)]",
-	lg: "h-[var(--control-lg)] px-[var(--spacing-5)] text-body rounded-[var(--radius-control)]",
+	sm: "h-[var(--control-sm)] text-caption",
+	md: "h-[var(--control-md)] text-body",
+	lg: "h-[var(--control-lg)] text-body",
+};
+
+const INSETS: Record<ButtonSize, string> = {
+	sm: "px-[var(--spacing-3)]",
+	md: "px-[var(--spacing-4)]",
+	lg: "px-[var(--spacing-5)]",
 };
 
 /**
@@ -50,12 +60,14 @@ export function Button({
 	loading = false,
 	block = false,
 	pill = false,
+	iconOnly = false,
 	className,
 	disabled,
 	children,
 	type = "button",
 	...rest
 }: ButtonProps) {
+	const extendTouchTarget = !iconOnly && (size === "sm" || variant === "link");
 	return (
 		<button
 			type={type}
@@ -66,12 +78,21 @@ export function Button({
 				"transition-[background-color,color,transform,scale,opacity] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 				"motion-safe:enabled:active:scale-[0.97]",
 				"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
-				"disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]",
+				"enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]",
 				VARIANTS[variant],
 				"aria-pressed:bg-[var(--color-bg-selected)] aria-pressed:text-[var(--color-text-primary)] aria-pressed:enabled:hover:bg-[var(--color-bg-selected)]",
 				SIZES[size],
-				pill && "rounded-[var(--radius-full)]!",
-				variant === "link" && "px-0!",
+				extendTouchTarget &&
+					"pointer-coarse:after:absolute pointer-coarse:after:inset-y-[min(0px,calc((100%_-_var(--hit-target))/2))]",
+				// Adjacent links each take half the spacing-2 gap. IconButton owns its square target.
+				extendTouchTarget &&
+					(variant === "link" ? "pointer-coarse:after:-inset-x-[var(--spacing-1)]" : "pointer-coarse:after:inset-x-0"),
+				pill
+					? "rounded-[var(--radius-full)]"
+					: size === "sm"
+						? "rounded-[var(--radius-control-sm)]"
+						: "rounded-[var(--radius-control)]",
+				variant === "link" || iconOnly ? "px-0" : INSETS[size],
 				block && "w-full",
 				className,
 			)}

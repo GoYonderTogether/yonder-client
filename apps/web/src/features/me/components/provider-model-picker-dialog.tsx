@@ -1,17 +1,12 @@
 import type { ProviderModelMetadata } from "@yonder/protocol";
-import { Button, Checkbox, EmptyState, SearchInput } from "@yonder/ui-components";
-import { Overlay } from "@yonder/ui-shell";
+import { Button, Checkbox, EmptyState, ListGroup, ListOption, SearchInput } from "@yonder/ui-components";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ModelSlot } from "./provider-model-slots.ts";
 import { completeSlots, discoveredSlot } from "./provider-model-slots.ts";
 
-/**
- * The model picker, laid out the way CC Switch does it: a search field, select-all and select-none,
- * a selected count and "only selected", then one row per model with a checkbox, the id, and a
- * read-only summary (`256K · 推理 · 图片`). Models the endpoint returned come first; a model the
- * person added by hand that the endpoint does not list sits in its own group.
- */
+/** Keep manually added models available even when the provider does not list them. */
 export function ModelPickerDialog({
 	open,
 	onClose,
@@ -30,8 +25,10 @@ export function ModelPickerDialog({
 	onApply: (slots: ModelSlot[]) => void;
 }) {
 	const { t } = useTranslation();
+	const { mode } = useShellChrome();
 	const chosen = new Set(slots.map((slot) => slot.id.trim()).filter(Boolean));
-	const extra = [...chosen].filter((id) => !available.includes(id));
+	const listed = new Set(available);
+	const extra = [...chosen].filter((id) => !listed.has(id));
 	const allIds = [...extra, ...available];
 	const [draft, setDraft] = useState<Set<string>>(() => new Set(chosen));
 	const [query, setQuery] = useState("");
@@ -40,8 +37,6 @@ export function ModelPickerDialog({
 	const matches = (id: string) =>
 		(!onlySelected || draft.has(id)) && (!query.trim() || id.toLowerCase().includes(query.trim().toLowerCase()));
 	const visible = allIds.filter(matches);
-	const visibleExtra = extra.filter(matches);
-	const visibleFetched = available.filter(matches);
 	const selectedCount = allIds.filter((id) => draft.has(id)).length;
 
 	const toggle = (id: string, on: boolean) =>
@@ -75,7 +70,7 @@ export function ModelPickerDialog({
 			open={open}
 			onClose={onClose}
 			title={t("models.picker.title")}
-			mode="wide"
+			mode={mode}
 			closeLabel={t("app.close")}
 			mobileBackLabel={t("app.back")}
 			mobilePresentation="tall-sheet"
@@ -90,35 +85,36 @@ export function ModelPickerDialog({
 				</>
 			}
 		>
-			<div className="flex flex-col gap-[var(--spacing-3)] p-[var(--spacing-5)]">
-				<div className="flex items-center gap-[var(--spacing-2)]">
+			<div className="flex min-h-0 flex-col gap-[var(--spacing-3)] px-[var(--spacing-5)] py-[var(--spacing-1)]">
+				<div className="flex flex-wrap items-center gap-x-[var(--spacing-4)] gap-y-[var(--spacing-1)]">
 					<SearchInput
-						className="min-w-0 flex-1"
+						className="flex-[1_1_10rem]"
 						placeholder={t("models.picker.search")}
-						aria-label={t("models.picker.search")}
 						value={query}
 						onChange={(event) => setQuery(event.target.value)}
 					/>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						disabled={!visible.length}
-						onClick={() => setAll(visible, true)}
-					>
-						{t("models.picker.selectAll")}
-					</Button>
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						disabled={!visible.length}
-						onClick={() => setAll(visible, false)}
-					>
-						{t("models.picker.selectNone")}
-					</Button>
+					<div className="ms-auto flex items-center gap-[var(--spacing-4)]">
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							disabled={!visible.length}
+							onClick={() => setAll(visible, true)}
+						>
+							{t("models.picker.selectAll")}
+						</Button>
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							disabled={!visible.length}
+							onClick={() => setAll(visible, false)}
+						>
+							{t("models.picker.selectNone")}
+						</Button>
+					</div>
 				</div>
-				<div className="flex items-center justify-between gap-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+				<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] text-caption tabular-nums text-[var(--color-text-secondary)]">
 					<span role="status">
 						{t("models.picker.selectedCount", { selected: selectedCount, total: allIds.length })}
 					</span>
@@ -126,35 +122,25 @@ export function ModelPickerDialog({
 						{t("models.picker.onlySelected")}
 					</Checkbox>
 				</div>
-				<div className="max-h-[45vh] min-h-0 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border-subtle)]">
+				<div className="max-h-[45dvh] min-h-0 overflow-y-auto overscroll-contain">
 					{visible.length === 0 ? (
 						<EmptyState variant="inline" title={t("models.picker.empty")} />
 					) : (
-						<ul className="flex flex-col">
-							{visibleExtra.length ? (
-								<li className="bg-[var(--color-bg-subtle)] px-[var(--spacing-4)] py-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
-									{t("models.picker.notInProvider")}
-								</li>
-							) : null}
-							{visibleExtra.map((id) => (
-								<PickerRow
+						<ListGroup>
+							{visible.map((id) => (
+								<ListOption
 									key={id}
-									id={id}
+									type="checkbox"
+									name="models"
+									value={id}
+									title={id}
+									subtitle={listed.has(id) ? undefined : t("models.picker.notInProvider")}
+									trailing={summaryOf(metadata[id], t)}
 									checked={draft.has(id)}
-									summary={summaryOf(id, metadata[id], t)}
-									onChange={(on) => toggle(id, on)}
+									onSelect={() => toggle(id, !draft.has(id))}
 								/>
 							))}
-							{visibleFetched.map((id) => (
-								<PickerRow
-									key={id}
-									id={id}
-									checked={draft.has(id)}
-									summary={summaryOf(id, metadata[id], t)}
-									onChange={(on) => toggle(id, on)}
-								/>
-							))}
-						</ul>
+						</ListGroup>
 					)}
 				</div>
 			</div>
@@ -162,34 +148,7 @@ export function ModelPickerDialog({
 	);
 }
 
-function PickerRow({
-	id,
-	checked,
-	summary,
-	onChange,
-}: {
-	id: string;
-	checked: boolean;
-	summary: string;
-	onChange: (on: boolean) => void;
-}) {
-	return (
-		<li className="border-t border-[var(--color-border-subtle)] first:border-t-0">
-			<div className="flex items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
-				<Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} aria-label={id} />
-				<span className="min-w-0 flex-1 truncate text-body text-[var(--color-text-primary)]" title={id}>
-					{id}
-				</span>
-				{summary ? (
-					<span className="shrink-0 text-caption tabular-nums text-[var(--color-text-tertiary)]">{summary}</span>
-				) : null}
-			</div>
-		</li>
-	);
-}
-
-/** `256K · 推理 · 图片`, the same read-only summary CC Switch shows per row. */
-function summaryOf(_id: string, declared: ProviderModelMetadata | undefined, t: (key: string) => string): string {
+function summaryOf(declared: ProviderModelMetadata | undefined, t: (key: string) => string): string {
 	const parts: string[] = [];
 	if (declared?.contextLength) parts.push(formatTokens(declared.contextLength));
 	if (declared?.efforts?.length) parts.push(t("models.picker.reasoning"));

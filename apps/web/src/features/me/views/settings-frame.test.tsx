@@ -6,7 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test } from "vitest";
 import { SettingsFrame } from "./settings-frame.tsx";
 
-test.each(["wide", "mobile"] as const)("%s keeps one title and the shell controls when opening a subpage", (mode) => {
+test.each(["wide", "medium", "compact", "mobile"] as const)("%s keeps the surface and shell controls", (mode) => {
 	const i18n = createI18n("en");
 	const page = (nested: boolean) => (
 		<I18nextProvider i18n={i18n}>
@@ -18,9 +18,22 @@ test.each(["wide", "mobile"] as const)("%s keeps one title and the shell control
 		</I18nextProvider>
 	);
 	const view = render(page(false));
+	const checkSurface = (section: string) => {
+		const detail = screen.getByText("Content").closest("[data-settings-detail]");
+		expect(detail).toHaveAttribute("data-settings-detail", section);
+		if (mode === "wide") {
+			expect(detail).toHaveAttribute("data-settings-wide", "true");
+			expect(detail).not.toHaveAttribute("data-surface");
+		} else {
+			expect(detail).not.toHaveAttribute("data-settings-wide");
+			expect(detail).toHaveAttribute("data-surface", "chrome");
+		}
+	};
+	checkSurface("account");
 	expect(screen.getByRole("heading")).toHaveTextContent("Account");
 	expect(Boolean(screen.queryByText(i18n.t("settingsDetail.account")))).toBe(mode === "wide");
 	view.rerender(page(true));
+	checkSurface("subpage");
 	expect(screen.getByRole("heading")).toHaveTextContent("Password");
 	expect(
 		screen.getByRole("heading").closest(mode === "wide" ? "[data-frame-scroll]" : "[data-frame-header]"),

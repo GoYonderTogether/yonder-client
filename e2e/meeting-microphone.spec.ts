@@ -224,8 +224,11 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "Attach", exact: true }).click();
 	await page.getByRole("button", { name: "Recording notes", exact: true }).click();
-	const dialog = page.getByRole("dialog", { name: "Recording notes", exact: true });
-	await expect(page.getByRole("tab", { name: "Recording note", exact: true })).toBeVisible();
+	// A narrow screen opens the recording as a page instead of a desktop tab.
+	const panel = page.getByRole("region", { name: "Recording note", exact: true });
+	await expect(panel).toBeVisible();
+	const dialog = panel.getByRole("dialog", { name: "Recording notes", exact: true });
+	await expect(dialog.getByRole("radio", { name: "Live transcript", exact: true })).toBeChecked();
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
 
 	await page.evaluate(() => window.dispatchEvent(new Event("connect-test-headset")));

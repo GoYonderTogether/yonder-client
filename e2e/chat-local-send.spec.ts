@@ -184,12 +184,12 @@ test("a rejected message stays in the conversation and can retry with its origin
 		.getByRole("log")
 		.locator("article[data-message-id]")
 		.filter({ hasText: first })
-		.getByRole("alert");
-	await expect(failed).toContainText("消息没有发出");
+		.getByRole("button", { name: "重试", exact: true });
+	await expect(failed).toHaveAccessibleDescription("消息没有发出");
 	await expect(outgoing).toHaveText([first]);
 	await expect(input).toHaveValue("");
 	await page.reload();
-	await expect(failed).toContainText("消息没有发出");
+	await expect(failed).toHaveAccessibleDescription("消息没有发出");
 	await expect(outgoing).toHaveText([first]);
 	await expect(input).toHaveValue("");
 	await page.screenshot({
@@ -197,7 +197,7 @@ test("a rejected message stays in the conversation and can retry with its origin
 		animations: "disabled",
 		scale: "css",
 	});
-	await failed.getByRole("button", { name: "重试", exact: true }).click();
+	await failed.click();
 	await expect(page.locator('[data-message-id="sent-11"]')).toContainText(first);
 	await expect(outgoing).toHaveText([first]);
 	await expect(failed).toHaveCount(0);

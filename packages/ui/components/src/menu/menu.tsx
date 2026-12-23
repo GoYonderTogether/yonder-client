@@ -6,8 +6,16 @@ export const MENU_SURFACE = "glass-sheet rounded-[var(--radius-control)] p-[var(
 const PANEL_FRAME = "glass-sheet rounded-[var(--radius-panel)] p-[var(--spacing-3)]";
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
-export const MENU_ITEM =
-	"icons-sm flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]";
+// Native buttons use :disabled, Radix menu items expose data-disabled on a div.
+export const MENU_ITEM = cn(
+	"icons-sm flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body",
+	"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+	"cursor-pointer focus-visible:outline-none",
+	"not-disabled:not-data-[disabled]:hover:bg-[var(--color-bg-hover)] not-disabled:not-data-[disabled]:active:bg-[var(--color-bg-active)]",
+	"not-disabled:not-data-[disabled]:focus-visible:bg-[var(--color-bg-hover)]",
+	"disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-[var(--opacity-disabled)]",
+	"data-[disabled]:cursor-not-allowed data-[disabled]:bg-transparent data-[disabled]:opacity-[var(--opacity-disabled)]",
+);
 
 export interface MenuSurfaceProps {
 	children: ReactNode;

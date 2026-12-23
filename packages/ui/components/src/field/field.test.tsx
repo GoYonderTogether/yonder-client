@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { CodeField } from "./code-field.tsx";
-import { Field, TextArea } from "./field.tsx";
+import { Field, TextArea, TextAreaField, TextField, TextInput } from "./field.tsx";
 import { PasswordField } from "./password-field.tsx";
 import { PhoneField } from "./phone-field.tsx";
 import { SearchInput } from "./search-input.tsx";
@@ -111,18 +111,41 @@ test("SelectField shares picker keyboard behaviour and error association", async
 	);
 	const trigger = screen.getByRole("button", { name: /Language/ });
 	expect(trigger).toHaveAccessibleDescription("Required");
+	expect(trigger).toHaveClass(
+		"enabled:cursor-pointer",
+		"transition-colors",
+		"enabled:hover:bg-[var(--color-bg-subtle)]",
+	);
 	await user.click(trigger);
 	const list = screen.getByRole("listbox", { name: "Language" });
-	expect(within(list).getByRole("option", { name: "English" })).toHaveFocus();
+	const option = within(list).getByRole("option", { name: "English" });
+	expect(option).toHaveFocus();
+	expect(option).toHaveClass("cursor-pointer", "active:bg-[var(--color-bg-active)]");
 	await user.keyboard("{End}{Enter}");
 	expect(change).toHaveBeenCalledWith("zh");
 	expect(trigger).toHaveFocus();
+});
+
+test("inline selects extend their hover area without indenting the value", () => {
+	render(
+		<SelectField inline label="Language" value="en" onChange={vi.fn()} options={[{ value: "en", label: "English" }]} />,
+	);
+	expect(screen.getByRole("button", { name: /Language/ })).toHaveClass(
+		"enabled:cursor-pointer",
+		"enabled:hover:bg-[var(--color-bg-hover)]",
+		"enabled:active:bg-[var(--color-bg-active)]",
+		"justify-between",
+		"w-[calc(100%+2*var(--spacing-1))]",
+		"px-[var(--spacing-1)]",
+		"-mx-[var(--spacing-1)]",
+	);
 });
 
 test("SearchInput places its decorative icon before a named native search field and forwards input props", async () => {
 	const change = vi.fn();
 	const view = render(<SearchInput placeholder="Search contacts" name="q" maxLength={40} onChange={change} />);
 	const search = screen.getByRole("searchbox", { name: "Search contacts" });
+	expect(search.closest("[data-input-frame]")).toHaveClass("rounded-[var(--radius-full)]", "focus-within:ring-2");
 	expect(search).toHaveAttribute("placeholder", "Search contacts");
 	expect(search).toHaveAttribute("name", "q");
 	expect(search).toHaveAttribute("maxlength", "40");
@@ -159,6 +182,64 @@ test("a long selected label keeps its full accessible name and complete selectab
 	expect(trigger).toHaveFocus();
 });
 
+test.each(["boxed", "inline"] as const)("inputs share the %s surface without important overrides", (appearance) => {
+	render(
+		<>
+			<TextInput aria-label="Name" appearance={appearance} />
+			<PasswordField aria-label="Password" showLabel="Show" hideLabel="Hide" appearance={appearance} />
+			<TextArea aria-label="Notes" appearance={appearance} />
+		</>,
+	);
+	for (const label of ["Name", "Password", "Notes"]) {
+		const input = screen.getByLabelText(label);
+		expect(input).not.toHaveAttribute("appearance");
+		const surface = input.closest("[data-input-frame]") ?? input;
+		expect(surface.className).not.toContain("!");
+		if (appearance === "boxed") {
+			expect(surface).toHaveClass("border", "border-[var(--color-border-control)]", "bg-[var(--color-bg-surface)]");
+			expect(surface).not.toHaveClass("border-0");
+		} else {
+			expect(surface).toHaveClass("border-0", "rounded-none", "bg-transparent", "px-0");
+			expect(surface).not.toHaveClass("border");
+			expect(surface).toHaveClass("hover:shadow-[inset_0_-1px_var(--color-border-strong)]");
+			expect(surface).toHaveClass("focus-within:shadow-[inset_0_-1px_var(--color-accent)]");
+		}
+	}
+});
+
+test("inline notes grow beside a first-line label and boxed notes stay resizable", async () => {
+	render(
+		<>
+			<Field inline label="Notes" htmlFor="notes">
+				<TextArea id="notes" appearance="inline" rows={2} />
+			</Field>
+			<TextAreaField label="Bio" />
+		</>,
+	);
+	const notes = screen.getByRole("textbox", { name: "Notes" });
+	expect(screen.getByText("Notes").parentElement).toHaveClass("self-start");
+	expect(notes).toHaveClass("resize-none", "field-sizing-content");
+	expect(screen.getByRole("textbox", { name: "Bio" })).toHaveClass("resize-y");
+	await userEvent.type(notes, "one{Enter}two");
+	expect(notes).toHaveValue("one\ntwo");
+});
+
+test("inline fields keep errors and disabled states independent of hover", () => {
+	render(
+		<>
+			<TextField inline appearance="boxed" label="Name" disabled />
+			<TextAreaField appearance="inline" label="Notes" error="Required" />
+		</>,
+	);
+	const frame = screen.getByLabelText("Name").closest("[data-input-frame]");
+	expect(frame).toHaveClass("border-0", "cursor-not-allowed", "opacity-[var(--opacity-disabled)]");
+	expect(frame?.className).not.toMatch(/!|hover:/);
+	const notes = screen.getByLabelText("Notes");
+	expect(notes).toHaveAccessibleDescription("Required");
+	expect(notes).toHaveClass("border-0", "shadow-[inset_0_-1px_var(--color-danger)]");
+	expect(notes.className).not.toMatch(/hover:|focus-within:/);
+});
+
 test("InputFrame applies explicit borders in normal and invalid states", () => {
 	const view = render(
 		<Field label="Password" htmlFor="border-test">
@@ -180,6 +261,7 @@ test("InputFrame applies explicit borders in normal and invalid states", () => {
 test("TextArea applies explicit borders in normal and invalid states", () => {
 	const view = render(<TextArea aria-label="Notes" />);
 	const normalArea = screen.getByRole("textbox", { name: "Notes" });
+	expect(normalArea).not.toHaveAttribute("aria-describedby");
 	expect(normalArea).toHaveClass("border", "border-[var(--color-border-control)]");
 
 	view.rerender(<TextArea aria-label="Notes" invalid />);

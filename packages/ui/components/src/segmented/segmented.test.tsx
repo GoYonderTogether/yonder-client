@@ -5,11 +5,12 @@ import { useState } from "react";
 import { expect, test } from "vitest";
 import { Segmented } from "./segmented.tsx";
 
-function Example() {
+function Example({ tiles = false }: { tiles?: boolean }) {
 	const [value, setValue] = useState("a");
 	return (
 		<Segmented
 			aria-label="View"
+			size={tiles ? "tiles" : "sm"}
 			value={value}
 			onChange={setValue}
 			options={[
@@ -36,6 +37,23 @@ test("arrow keys select and focus enabled segments, including wraparound", async
 	await user.keyboard("{End}");
 	expect(last).toHaveFocus();
 	expect(last).toBeChecked();
+});
+
+test.each([false, true])("the active surface follows the selection with separators=%s", async (raised) => {
+	const user = userEvent.setup();
+	const options = [
+		{ value: "a", label: "A" },
+		{ value: "b", label: "B" },
+	];
+	const view = render(<Segmented aria-label="View" raised={raised} value="a" onChange={() => {}} options={options} />);
+	const active = ["bg-[var(--color-segment-active)]", "shadow-[var(--shadow-segment)]"];
+	expect(screen.getByText("A").parentElement).toHaveClass(...active);
+	expect(screen.getByText("B").parentElement).not.toHaveClass(...active);
+	view.rerender(<Segmented aria-label="View" raised={raised} value="b" onChange={() => {}} options={options} />);
+	await user.tab();
+	expect(screen.getByRole("radio", { name: "B" })).toHaveFocus();
+	expect(screen.getByText("B").parentElement).toHaveClass(...active);
+	expect(screen.getByText("A").parentElement).not.toHaveClass(...active);
 });
 
 test("the lg size is a full-width capsule at the segmented-lg height", () => {
@@ -76,5 +94,19 @@ test("page capsules span their row and use the normal control height without shr
 	const group = screen.getByRole("radiogroup", { name: "People" });
 	expect(group.className).toContain("w-full");
 	expect(group.className).toContain("--control-md");
-	expect(screen.getByRole("radio", { name: "Chats" }).className).toContain("--hit-target");
+	const radio = screen.getByRole("radio", { name: "Chats" });
+	expect(radio).toHaveClass("h-full", "pointer-coarse:min-h-[var(--hit-target)]");
+	expect(radio).not.toHaveClass("min-h-[var(--hit-target)]");
+});
+
+test("preview tiles keep native radio navigation without a track or selected capsule", async () => {
+	const user = userEvent.setup();
+	render(<Example tiles />);
+	expect(screen.getByRole("radiogroup")).not.toHaveClass("bg-[var(--color-segment-track)]");
+	await user.tab();
+	await user.keyboard("{ArrowRight}");
+	const next = screen.getByRole("radio", { name: "C" });
+	expect(next).toBeChecked();
+	expect(next).toHaveFocus();
+	expect(next.nextElementSibling).not.toHaveClass("bg-[var(--color-segment-active)]");
 });

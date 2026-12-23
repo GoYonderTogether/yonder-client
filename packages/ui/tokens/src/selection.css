@@ -73,12 +73,11 @@
 	}
 }
 
-/* Chrome keeps a text cursor where it used to; a touch press is the bar's own feedback. */
+/* Only interactive labels opt in to a pointer, in the component that owns their enabled state. */
 @media (pointer: fine) {
 	:where(
 		button,
 		a,
-		label,
 		summary,
 		[role="button"],
 		[role="menuitem"],
@@ -89,7 +88,7 @@
 		[role="checkbox"],
 		[role="radio"],
 		[role="link"]
-	) {
+	):not(:disabled, [aria-disabled="true"], [data-disabled]) {
 		cursor: pointer;
 	}
 }

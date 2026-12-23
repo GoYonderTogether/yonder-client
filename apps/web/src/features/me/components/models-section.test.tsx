@@ -31,6 +31,7 @@ const providerData = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useProviderActivity: () => ({}),
+	useProviderTest: () => ({ mutateAsync: vi.fn() }),
 	useProviders: () => ({
 		data: {
 			// A stale response from an older server must not expose platform details either.
@@ -79,38 +80,12 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	}),
 	useSceneModels: () => ({
 		data: {
-			scenes: [
-				{
-					scene: "chat",
-					choice: null,
-					payer: "platform",
-					effective: { providerId: "p", model: "标准", payer: "platform" },
-				},
-				{
-					scene: "task",
-					choice: null,
-					payer: "platform",
-					effective: { providerId: "p", model: "标准", payer: "platform" },
-				},
-				{
-					scene: "schedule",
-					choice: null,
-					payer: "platform",
-					effective: { providerId: "p", model: "标准", payer: "platform" },
-				},
-				{
-					scene: "memory",
-					choice: null,
-					payer: "platform",
-					effective: { providerId: "p", model: "标准", payer: "platform" },
-				},
-				{
-					scene: "proactive",
-					choice: null,
-					payer: "platform",
-					effective: { providerId: "p", model: "标准", payer: "platform" },
-				},
-			],
+			scenes: ["chat", "task", "schedule", "memory", "proactive"].map((scene) => ({
+				scene,
+				choice: null,
+				payer: "platform",
+				effective: { providerId: "p", model: "Standard", payer: "platform" },
+			})),
 		},
 		isError: false,
 	}),
@@ -131,14 +106,12 @@ function show(
 	);
 }
 
-test.each([
-	["zh-CN", "全局默认模型", "场景", "供应商"],
-	["en", "Global default model", "Scenes", "Providers"],
-] as const)("the model home is a set of navigation rows in %s", (locale, global, scenes, providers) => {
+test.each(["zh-CN", "en"] as const)("the model home is a set of navigation rows in %s", (locale) => {
 	show(locale);
-	expect(screen.getByRole("button", { name: new RegExp(global) })).toBeVisible();
-	expect(screen.getByRole("heading", { name: scenes })).toBeVisible();
-	expect(screen.getByRole("button", { name: providers })).toBeVisible();
+	const { t } = createI18n(locale);
+	expect(screen.getByRole("button", { name: new RegExp(t("models.fallbackTitle")) })).toBeVisible();
+	expect(screen.getByRole("heading", { name: t("models.scenesTitle") })).toBeVisible();
+	expect(screen.getByRole("button", { name: t("models.suppliers") })).toBeVisible();
 	expect(screen.queryByRole("searchbox")).toBeNull();
 	expect(screen.queryByRole("radio")).toBeNull();
 });
@@ -152,7 +125,9 @@ test("searches the person's own providers, without searching hidden vendor metad
 	const row = screen.getByText("Personal provider").closest("li");
 	if (!row) throw new Error("provider row missing");
 	expect(within(row).getByText("personal-model-cheap")).toBeVisible();
-	expect(within(row).getByRole("button", { name: "Edit provider" })).toBeVisible();
+	const edit = within(row).getByRole("button", { name: "Edit provider", description: "Personal provider" });
+	expect(edit).toHaveAttribute("data-list-row");
+	expect(within(row).getByRole("button", { name: "More actions" }).parentElement).toBe(edit.parentElement);
 	expect(within(row).queryByText("https://personal.example.net")).toBeNull();
 	await user.clear(search);
 	await user.type(search, "RightCode");
@@ -238,13 +213,66 @@ test("deleting asks first, then a 409 lists the places still using the provider"
 	expect(remove).not.toHaveBeenCalled();
 	await user.click(within(confirm).getByRole("button", { name: "Delete" }));
 	expect(remove).toHaveBeenCalledWith("user", expect.anything());
-	expect(await screen.findByText("Cannot delete: these still use it.")).toBeVisible();
-	expect(screen.getByText("Bot · Alpha")).toBeVisible();
+	const conflict = await screen.findByRole("dialog", { name: "Personal provider" });
+	expect(within(conflict).getByRole("alert")).toHaveTextContent("Cannot delete: these still use it.");
+	expect(within(conflict).getByText("Bot · Alpha")).toBeVisible();
+	await user.click(within(conflict).getByRole("button", { name: "Close" }));
+	expect(conflict).not.toBeInTheDocument();
 });
 
-test("only offers ChatGPT when a desktop adapter is present", () => {
-	show("en", "add");
-	expect(screen.queryByRole("button", { name: "OpenAI" })).toBeNull();
+test("only offers ChatGPT in the providers list with a desktop adapter", async () => {
+	const adapter: ChatGptProviderAdapter = {
+		scope: "device",
+		read: vi.fn().mockResolvedValue(null),
+		subscribe: () => () => {},
+		authorize: vi.fn(),
+		cancel: vi.fn(),
+		save: vi.fn(),
+		disconnect: vi.fn(),
+		test: vi.fn(),
+		models: vi.fn(),
+		remove: vi.fn(),
+		quota: vi.fn(),
+	};
+	const onOpenPage = vi.fn();
+	const connect = { name: /^Connect ChatGPT/ };
+	const home = show("en", null, onOpenPage, adapter);
+	expect(screen.queryByRole("button", connect)).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "Providers" }));
+	expect(onOpenPage).toHaveBeenCalledWith("suppliers");
+	home.unmount();
+	const web = show("en", "suppliers");
+	expect(screen.queryByRole("button", connect)).toBeNull();
+	web.unmount();
+	show("en", "suppliers", onOpenPage, adapter);
+	await userEvent.click(await screen.findByRole("button", connect));
+	expect(onOpenPage).toHaveBeenLastCalledWith("add-openai");
+	await userEvent.type(screen.getByRole("searchbox"), "personal");
+	expect(screen.queryByRole("button", connect)).toBeNull();
+});
+
+test("add opens an empty editor directly and applies presets in place", async () => {
+	const onOpenPage = vi.fn();
+	show("en", "add", onOpenPage);
+	expect(screen.queryByRole("heading", { name: "Choose provider" })).toBeNull();
+	expect(screen.getByRole("radio", { name: "Custom" })).toBeChecked();
+	expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("");
+	await userEvent.click(screen.getByRole("radio", { name: "DeepSeek" }));
+	expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("DeepSeek");
+	expect(screen.getByRole("textbox", { name: "Request URL" })).toHaveValue("https://api.deepseek.com");
+	expect(screen.getByRole("textbox", { name: "Request model" })).toHaveValue("deepseek-flash");
+	expect(screen.getByRole("link", { name: "Get API key" })).toHaveAttribute(
+		"href",
+		"https://platform.deepseek.com/api_keys",
+	);
+	expect(onOpenPage).not.toHaveBeenCalled();
+});
+
+test("duplicating keeps the original provider's models without offering presets", () => {
+	show("en", "duplicate-user");
+	expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Personal provider copy");
+	expect(screen.getAllByRole("textbox", { name: "Request model" })).toHaveLength(2);
+	expect(screen.queryByRole("radiogroup", { name: "Provider preset" })).toBeNull();
 });
 
 test("saves ChatGPT on authorization, loads models, and persists account choices without a save button", async () => {
@@ -521,8 +549,12 @@ test("quota stays per session and account, dedupes remounts and preserves stale 
 		remove: vi.fn(),
 		quota,
 	};
-	const list = show("en", "suppliers", vi.fn(), adapter);
+	const onOpenPage = vi.fn();
+	const list = show("en", "suppliers", onOpenPage, adapter);
 	await screen.findByText("80%");
+	expect(screen.queryByRole("button", { name: /^Connect ChatGPT/ })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "Edit provider", description: "OpenAI" }));
+	expect(onOpenPage).toHaveBeenCalledWith("edit-openai");
 	expect(quota).toHaveBeenCalledTimes(1);
 	list.unmount();
 	const editor = show("en", "edit-openai", vi.fn(), adapter);

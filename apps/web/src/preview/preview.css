@@ -269,6 +269,9 @@
 	inset: 0;
 }
 
+body:has(:is(.photo-viewer, .video-viewer)) [data-window-controls] {
+	color: var(--color-on-media);
+}
 body:has(:is(.photo-viewer, .video-viewer)) {
 	overflow: hidden;
 }
@@ -291,6 +294,8 @@ body:has(:is(.photo-viewer, .video-viewer)) {
 	z-index: 1;
 	pointer-events: none;
 	inset-inline: 0;
+	padding-inline-end: calc(max(var(--spacing-4), env(safe-area-inset-right, 0px)) + var(--window-controls-end, 0px));
+	padding-top: max(calc(var(--spacing-3) + env(safe-area-inset-top, 0px)), var(--window-controls-top, 0px));
 	border: 0;
 	background: linear-gradient(to bottom, var(--color-media-scrim), transparent);
 }

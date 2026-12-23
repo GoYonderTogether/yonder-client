@@ -110,7 +110,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	await expect(page.getByRole("radio", { name: "DeepSeek Flash", exact: true })).toBeChecked();
 	const globalRelay = page.getByRole("radio", { name: "Qwen", exact: true });
 	await expect(globalRelay).toBeDisabled();
-	await expect(globalRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 在线 · 当前设置不可用");
+	await expect(globalRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 在线 · 当前设置不可用 自带");
 	await page.getByRole("radio", { name: "Claude Sonnet", exact: true }).click();
 	await expect.poll(() => defaults).toEqual(["mdl_claude"]);
 	await expect(page.getByRole("radio", { name: "Claude Sonnet" })).toBeChecked();
@@ -136,7 +136,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	relayOnline = false;
 	await expect(offlineRelay).toBeDisabled({ timeout: 20_000 });
 	await expect(offlineRelay).toBeChecked();
-	await expect(offlineRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 离线");
+	await expect(offlineRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 离线 自带");
 	await page.screenshot({ path: testInfo.outputPath("scene-offline-device.png") });
 	await back("/me/models/scene-task");
 

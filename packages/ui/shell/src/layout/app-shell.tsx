@@ -175,6 +175,7 @@ function AppShellBody(props: AppShellProps) {
 						>
 							<main
 								data-work-views-area="content"
+								data-window-edge-end={!(layout.inlineSide && layout.sideOpen) || undefined}
 								data-mobile-root-surface={(layout.rootDock && layout.mainBotOpen) || undefined}
 								className={cn(
 									"relative flex min-h-0 flex-1 flex-col",

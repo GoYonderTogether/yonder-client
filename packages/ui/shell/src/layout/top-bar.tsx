@@ -56,7 +56,7 @@ export function TopBar({
 			<div
 				data-tauri-drag-region
 				className={cn(
-					"grid h-[var(--titlebar-height)] items-center ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--spacing-3)]",
+					"grid h-[var(--titlebar-height)] items-center ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--topbar-padding-end,var(--spacing-3))]",
 					headerStatusHost && !start
 						? "grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] gap-[var(--spacing-2)]"
 						: start

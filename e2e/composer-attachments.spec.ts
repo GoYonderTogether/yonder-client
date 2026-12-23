@@ -95,7 +95,7 @@ test("a reloaded attachment draft enters the conversation before upload and pres
 		kind: "image",
 		name: "yonder-tile-ink-1024.png",
 		mimeType: "image/png",
-		size: 100,
+		size: 0,
 	};
 	const attachmentReads: string[] = [];
 	page.on("request", (request) => {
@@ -105,6 +105,16 @@ test("a reloaded attachment draft enters the conversation before upload and pres
 	const uploadStarted = Promise.withResolvers<void>();
 	const uploadResponse = Promise.withResolvers<void>();
 	await page.route("**/v1/attachments", async (route) => {
+		// Preview reuse validates the receipt against the actual bytes uploaded after preparation.
+		const request = route.request();
+		const form = await new Request(request.url(), {
+			method: "POST",
+			headers: { "content-type": request.headers()["content-type"] ?? "" },
+			body: new Uint8Array(request.postDataBuffer() ?? []),
+		}).formData();
+		const file = form.get("file");
+		if (!(file instanceof File)) throw new Error("Missing attachment upload");
+		Object.assign(attachment, { size: file.size, name: file.name, mimeType: file.type });
 		uploadStarted.resolve();
 		await uploadResponse.promise;
 		return route.fulfill({ json: attachment });

@@ -150,7 +150,7 @@ export function QuotaChart({
 							.filter((d) => d.value > 0)
 							.reverse()
 							.map((d) => (
-								<tr key={d.date} className="border-t border-dashed border-[var(--color-border)]">
+								<tr key={d.date} className="border-t border-[var(--color-border-subtle)]">
 									<th scope="row" className="py-[var(--spacing-2)] text-start font-normal">
 										<button
 											type="button"

@@ -1,23 +1,16 @@
-import { Check, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
+import { InlineCard } from "../card/card.tsx";
+import { SelectionMark } from "../checkbox/checkbox.tsx";
 import { cn } from "../cn.ts";
 import { Switch } from "../switch/switch.tsx";
 import { type RowAction, RowActionItem } from "./row-action-item.tsx";
 
-/**
- * Settings sections (docs/settings-forms.md): a semibold title, a solid hairline under it, rows
- * split by dashed lines, the footer explaining the whole section. A section is a card, so its fill
- * follows the surface under it — grey on a white page, white on a grey column — and sections stand
- * apart by the gap between cards. A section that follows another one adds a top margin on top of
- * its column's gap, so two sections always stand at least 32px apart whatever column they sit in.
- */
+/** ListGroup owns the card and dividers, including for custom rows such as drag handles. */
 const SECTION = "flex min-w-0 flex-col gap-[var(--spacing-2)] [section+&]:mt-[var(--spacing-4)]";
-/** The group's name above its card, the way a grouped list labels a block (iOS, WeChat). */
-const SECTION_TITLE = "px-[var(--spacing-2)] text-caption font-medium text-[var(--color-text-tertiary)]";
-const SECTION_FOOTER = "px-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]";
-/** The dashed line between rows; `last:` drops it after the final row. */
-const ROW_LINE = "border-b border-dashed border-[var(--color-border)] last:border-b-0";
+const SECTION_TITLE = "px-[var(--spacing-4)] text-caption font-medium text-[var(--color-text-secondary)]";
+const SECTION_FOOTER = "px-[var(--spacing-4)] text-caption text-[var(--color-text-tertiary)]";
 
 export function ListGroup({
 	title,
@@ -34,7 +27,7 @@ export function ListGroup({
 	separate?: boolean;
 	/** Plain groups sit directly on an enclosing surface instead of stacking another card. */
 	appearance?: "card" | "plain";
-	/** @deprecated Ignored: every section is a card. Kept until the last caller drops it. */
+	/** @deprecated Ignored: use appearance for the surface. Kept until the last caller drops it. */
 	variant?: "settings" | "card";
 }) {
 	return (
@@ -48,8 +41,8 @@ export function ListGroup({
 					appearance === "plain" && "[&>li]:border-0",
 					appearance === "card" &&
 						(separate
-							? "gap-[var(--spacing-3)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
-							: "bg-[var(--color-bg-card)]"),
+							? "gap-[var(--spacing-3)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)] [&>li]:overflow-hidden"
+							: "bg-[var(--color-bg-card)] [&>li:not(:last-child)]:border-b [&>li:not(:last-child)]:border-solid [&>li:not(:last-child)]:border-[var(--color-border-subtle)]"),
 				)}
 			>
 				{children}
@@ -59,24 +52,31 @@ export function ListGroup({
 	);
 }
 
-/** A section of form fields: the same title, rule and footer as a list section, with free content. */
+/** A section of form fields: the same title and footer as a list section, with free content. */
 export function FormSection({
 	title,
 	footer,
 	children,
 	className,
+	inline = false,
 }: {
 	title?: ReactNode;
 	footer?: ReactNode;
 	children: ReactNode;
 	className?: string;
+	/** Stack inline fields with inset dividers, retaining the section heading and footer. */
+	inline?: boolean;
 }) {
 	return (
 		<section data-form-section className={cn(SECTION, className)}>
 			{title ? <h2 className={SECTION_TITLE}>{title}</h2> : null}
-			<div className="flex flex-col gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
-				{children}
-			</div>
+			{inline ? (
+				<InlineCard>{children}</InlineCard>
+			) : (
+				<div className="flex flex-col gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
+					{children}
+				</div>
+			)}
 			{footer ? <p className={SECTION_FOOTER}>{footer}</p> : null}
 		</section>
 	);
@@ -101,7 +101,14 @@ export interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const ROW_BODY =
-	"flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-start";
+	"flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-start";
+
+const ROW_COPY = "flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]";
+const ROW_TITLE = "text-body font-medium";
+const ROW_SUBTITLE = "text-caption text-[var(--color-text-tertiary)] [overflow-wrap:anywhere]";
+const WITH_ACTION = "flex items-center pe-[var(--spacing-4)]";
+const ROW_INTERACTION =
+	"cursor-pointer transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-active)]";
 
 export function ListRow({
 	leading,
@@ -127,22 +134,22 @@ export function ListRow({
 				ROW_BODY,
 				Boolean(endAction) && "min-w-0 flex-1",
 				"transition-colors duration-[var(--duration-fast)]",
-				"disabled:cursor-default",
-				!endAction && "enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]",
-				"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
+				"enabled:cursor-pointer disabled:cursor-default",
 				!endAction &&
-					selected &&
-					"bg-[var(--color-bg-selected)] aria-[current=true]:enabled:hover:bg-[var(--color-bg-selected)]",
+					!selected &&
+					"enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]",
+				"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
+				!endAction && selected && "bg-[var(--color-bg-selected)]",
 				className,
 			)}
 			{...rest}
 		>
 			{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
-			<span data-list-copy className="flex min-w-0 flex-1 flex-col">
+			<span data-list-copy className={ROW_COPY}>
 				<span
 					className={cn(
-						"text-body",
-						!wrapTitle && "truncate",
+						ROW_TITLE,
+						wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
 						tone === "danger"
 							? "text-[var(--color-danger)]"
 							: tone === "accent"
@@ -152,7 +159,7 @@ export function ListRow({
 				>
 					{title}
 				</span>
-				{subtitle ? <span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
+				{subtitle ? <span className={ROW_SUBTITLE}>{subtitle}</span> : null}
 			</span>
 			{trailing ? (
 				<span
@@ -171,14 +178,17 @@ export function ListRow({
 		<RowActionItem
 			actions={actions}
 			endAction={endAction}
-			className={cn(
-				ROW_LINE,
-				Boolean(endAction) && "flex items-center pe-[var(--spacing-3)]",
-				Boolean(endAction) && selected && "bg-[var(--color-bg-selected)]!",
-				Boolean(endAction) &&
-					!selected &&
-					"has-[[data-list-row]:enabled:hover]:bg-[var(--color-bg-hover)]! has-[[data-list-row]:enabled:active]:bg-[var(--color-bg-active)]!",
-			)}
+			className={
+				endAction
+					? cn(
+							WITH_ACTION,
+							"transition-colors duration-[var(--duration-fast)]",
+							selected
+								? "has-[[data-list-row][aria-current]]:bg-[var(--color-bg-selected)]"
+								: "has-[[data-list-row]:enabled]:hover:bg-[var(--color-bg-hover)] has-[[data-list-row]:enabled:active]:bg-[var(--color-bg-active)]",
+						)
+					: undefined
+			}
 		>
 			{button}
 		</RowActionItem>
@@ -189,31 +199,39 @@ export function ListRow({
 export function ListValue({
 	title,
 	value,
+	leading,
+	endAction,
 	tone = "default",
 }: {
-	title: string;
+	title: ReactNode;
 	value: ReactNode;
+	leading?: ReactNode;
+	endAction?: ReactNode;
 	tone?: "default" | "success" | "danger";
 }) {
 	return (
-		<li className={ROW_LINE}>
-			<div data-list-row className={ROW_BODY}>
-				<span data-list-title className="min-w-0 flex-1 truncate text-body text-[var(--color-text-primary)]">
+		<li className={endAction ? WITH_ACTION : undefined}>
+			<div data-list-row className={cn(ROW_BODY, Boolean(endAction) && "min-w-0 flex-1")}>
+				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
+				<span data-list-title className={cn(ROW_TITLE, "min-w-0 flex-1 truncate text-[var(--color-text-primary)]")}>
 					{title}
 				</span>
-				<span
-					className={cn(
-						"max-w-[60%] shrink-0 truncate text-body",
-						tone === "success"
-							? "text-[var(--color-success)]"
-							: tone === "danger"
-								? "text-[var(--color-danger)]"
-								: "text-[var(--color-text-tertiary)]",
-					)}
-				>
-					{value}
-				</span>
+				{value != null && (
+					<span
+						className={cn(
+							"max-w-[55%] shrink-0 truncate text-body",
+							tone === "success"
+								? "text-[var(--color-success)]"
+								: tone === "danger"
+									? "text-[var(--color-danger)]"
+									: "text-[var(--color-text-tertiary)]",
+						)}
+					>
+						{value}
+					</span>
+				)}
 			</div>
+			{endAction}
 		</li>
 	);
 }
@@ -253,20 +271,12 @@ export function ListSwitch({
 }) {
 	const id = useId();
 	return (
-		<li className={ROW_LINE}>
-			<label
-				data-list-row
-				htmlFor={id}
-				className={cn(
-					ROW_BODY,
-					"cursor-pointer hover:bg-[var(--color-bg-hover)]",
-					(disabled || busy) && "cursor-default hover:bg-transparent",
-				)}
-			>
+		<li>
+			<label data-list-row htmlFor={id} className={cn(ROW_BODY, disabled || busy ? "cursor-default" : ROW_INTERACTION)}>
 				{leading}
-				<span data-list-copy className="flex min-w-0 flex-1 flex-col">
-					<span className="text-body text-[var(--color-text-primary)]">{title}</span>
-					{subtitle ? <span className="text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
+				<span data-list-copy className={ROW_COPY}>
+					<span className={cn(ROW_TITLE, "text-[var(--color-text-primary)]")}>{title}</span>
+					{subtitle ? <span className={ROW_SUBTITLE}>{subtitle}</span> : null}
 				</span>
 				<Switch
 					id={id}
@@ -277,7 +287,7 @@ export function ListSwitch({
 				/>
 			</label>
 			{error ? (
-				<p role="alert" className="px-[var(--spacing-1)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]">
+				<p role="alert" className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]">
 					{error}
 				</p>
 			) : null}
@@ -285,7 +295,7 @@ export function ListSwitch({
 	);
 }
 
-/** A radio or checkbox row with a check mark for selection. */
+/** A native radio or checkbox with the whole row as its label. */
 export function ListOption({
 	name,
 	value,
@@ -315,47 +325,44 @@ export function ListOption({
 		[subtitle ? `${id}-subtitle` : undefined, trailing ? `${id}-trailing` : undefined].filter(Boolean).join(" ") ||
 		undefined;
 	return (
-		<li className={ROW_LINE}>
+		<li>
 			<label
 				data-list-row
-				className={cn(ROW_BODY, "cursor-pointer hover:bg-[var(--color-bg-hover)]", disabled && "cursor-default")}
+				htmlFor={id}
+				className={cn(
+					ROW_BODY,
+					"group/choice has-focus-visible:outline-2 has-focus-visible:outline-offset-[-2px] has-focus-visible:outline-[var(--color-accent)]",
+					disabled ? "cursor-default opacity-[var(--opacity-disabled)]" : ROW_INTERACTION,
+				)}
 			>
 				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
-				<span data-list-copy className="flex min-w-0 flex-1 flex-col">
-					<span className="truncate text-body text-[var(--color-text-primary)]">{title}</span>
+				<span data-list-copy className={ROW_COPY}>
+					<span className={cn(ROW_TITLE, "[overflow-wrap:anywhere] text-[var(--color-text-primary)]")}>{title}</span>
 					{subtitle ? (
-						<span id={`${id}-subtitle`} className="truncate text-caption text-[var(--color-text-tertiary)]">
+						<span id={`${id}-subtitle`} className={ROW_SUBTITLE}>
 							{subtitle}
 						</span>
 					) : null}
 				</span>
 				{trailing ? (
-					<span id={`${id}-trailing`} className="icons-sm shrink-0 text-caption text-[var(--color-text-tertiary)]">
+					<span
+						id={`${id}-trailing`}
+						className="icons-sm max-w-[45%] shrink-0 truncate text-caption text-[var(--color-text-tertiary)]"
+					>
 						{trailing}
 					</span>
 				) : null}
-				<span className="relative flex size-[var(--spacing-6)] shrink-0 items-center justify-center">
-					<input
-						type={type}
-						name={name}
-						value={value}
-						aria-label={title}
-						aria-describedby={description}
-						checked={checked}
-						disabled={disabled}
-						onChange={onSelect}
-						className={cn(
-							"peer absolute inset-0 m-0 cursor-pointer appearance-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default",
-							type === "checkbox"
-								? "inset-0.5 rounded-[var(--radius-xs)] border border-[var(--color-border-strong)]"
-								: "rounded-[var(--radius-full)]",
-						)}
-					/>
-					<Check
-						aria-hidden="true"
-						className="pointer-events-none size-[var(--icon-md)] stroke-[length:var(--icon-stroke-selected)] text-[var(--color-accent)] opacity-0 peer-checked:opacity-100"
-					/>
-				</span>
+				<SelectionMark
+					id={id}
+					type={type}
+					name={name}
+					value={value}
+					aria-label={title}
+					aria-describedby={description}
+					checked={checked}
+					disabled={disabled}
+					onChange={onSelect}
+				/>
 			</label>
 		</li>
 	);

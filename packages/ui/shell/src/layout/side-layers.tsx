@@ -218,7 +218,7 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 					data-shell-topbar
 					data-tauri-drag-region
 					className={cn(
-						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] pe-[var(--spacing-3)]",
+						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] pe-[var(--topbar-padding-end,var(--spacing-3))]",
 						backInHeader || imageHeader ? "justify-between ps-[var(--spacing-3)]" : "justify-end",
 					)}
 				>
@@ -246,7 +246,7 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 					data-shell-topbar
 					data-tauri-drag-region
 					className={cn(
-						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] ps-[var(--spacing-2)] pe-[var(--spacing-3)]",
+						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] ps-[var(--spacing-2)] pe-[var(--topbar-padding-end,var(--spacing-3))]",
 						browserTabs ? "bg-[var(--color-bg-chrome)]" : "border-b border-[var(--color-border-subtle)]",
 					)}
 				>

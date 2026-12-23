@@ -1,10 +1,10 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useState } from "react";
 import { MENU_ITEM, MENU_SURFACE } from "../menu/menu.tsx";
 import { Field, type FieldSize, InputFrame } from "./field.tsx";
-import { Listbox, type ListboxOption } from "./listbox.tsx";
+import { Listbox, type ListboxOption, PickerChevron } from "./listbox.tsx";
 
 export interface SelectFieldProps {
 	inline?: boolean;
@@ -39,6 +39,7 @@ export function SelectField({
 	const fieldId = id ?? generated;
 	const picker = (
 		<Listbox
+			inline={inline}
 			side={side}
 			id={fieldId}
 			label={label}
@@ -48,10 +49,8 @@ export function SelectField({
 			disabled={disabled}
 			invalid={Boolean(error)}
 			describedBy={hint || error ? `${fieldId}-hint` : undefined}
-			className={inline ? "h-[var(--control-md)] max-w-full justify-self-start" : "h-full flex-1"}
-			triggerClassName={
-				inline ? "w-full disabled:cursor-default! disabled:[&>svg]:hidden" : "w-full px-[var(--spacing-4)]"
-			}
+			className={inline ? "h-[var(--control-md)] w-full" : "h-full flex-1"}
+			triggerClassName={inline ? "disabled:[&>svg]:hidden" : "w-full px-[var(--spacing-4)]"}
 		/>
 	);
 	return (
@@ -96,14 +95,14 @@ export function MultiSelectField<Value extends string>({
 						disabled={disabled}
 						aria-label={label}
 						aria-describedby={selected.length ? chosenId : undefined}
-						className="flex min-h-[var(--control-md)] w-full min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-1)] text-body text-[var(--color-text-primary)] outline-none disabled:cursor-not-allowed"
+						className="flex min-h-[var(--control-md)] w-full min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-1)] text-body text-[var(--color-text-primary)] outline-none enabled:cursor-pointer disabled:cursor-not-allowed"
 					>
-						<span id={chosenId} className="flex min-w-0 flex-wrap items-center gap-[var(--spacing-1)]">
+						<span id={chosenId} className="flex min-w-0 flex-1 flex-wrap items-center gap-[var(--spacing-1)]">
 							{selected.length ? (
 								selected.map((option) => (
 									<span
 										key={option}
-										className="rounded-[var(--radius-control-sm)] bg-[var(--color-bg-selected)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-caption"
+										className="max-w-full [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] bg-[var(--color-bg-selected)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-caption"
 									>
 										{option}
 									</span>
@@ -114,7 +113,7 @@ export function MultiSelectField<Value extends string>({
 								</span>
 							)}
 						</span>
-						<ChevronDown size={16} aria-hidden="true" className="shrink-0" />
+						<PickerChevron open={open} />
 					</DropdownMenu.Trigger>
 				</InputFrame>
 				<DropdownMenu.Portal>
@@ -138,11 +137,14 @@ export function MultiSelectField<Value extends string>({
 								onCheckedChange={(checked) =>
 									onChange(options.filter((each) => (each === option ? checked : selected.includes(each))))
 								}
-								className={`${MENU_ITEM} text-[var(--color-text-primary)] data-[highlighted]:bg-[var(--color-bg-hover)]`}
+								className={`${MENU_ITEM} text-[var(--color-text-primary)] data-[highlighted]:bg-[var(--color-bg-hover)] data-[highlighted]:active:bg-[var(--color-bg-active)]`}
 							>
 								<span aria-hidden="true" className="grid size-[var(--icon-sm)] shrink-0 place-items-center">
 									<DropdownMenu.ItemIndicator>
-										<Check size={16} />
+										<Check
+											strokeWidth="var(--icon-stroke-selected)"
+											className="size-[var(--icon-sm)] text-[var(--color-accent-text)]"
+										/>
 									</DropdownMenu.ItemIndicator>
 								</span>
 								{option}

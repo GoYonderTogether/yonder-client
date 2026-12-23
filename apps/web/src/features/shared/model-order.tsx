@@ -1,5 +1,5 @@
-import { Button, cn, IconButton, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
-import { ChevronDown, GripVertical, Plus, X } from "lucide-react";
+import { Button, cn, Disclosure, IconButton, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
+import { GripVertical, Plus, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ModelOption, modelChoicePresentation } from "./model-choice.tsx";
@@ -14,14 +14,7 @@ interface Drag {
 
 export function AdvancedModelsRow({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
 	const { t } = useTranslation();
-	return (
-		<ListRow
-			title={t("models.advanced")}
-			aria-expanded={expanded}
-			onClick={toggle}
-			trailing={<ChevronDown size={16} className={expanded ? "rotate-180" : ""} aria-hidden="true" />}
-		/>
-	);
+	return <Disclosure variant="list" label={t("models.advanced")} expanded={expanded} onToggle={toggle} />;
 }
 
 /** An ordered model list and the remaining catalog. Only committed moves reach the server. */
@@ -193,7 +186,7 @@ export function ModelOrderList({
 							id={rowId(id)}
 							tabIndex={-1}
 							className={cn(
-								"relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-2)] border-b border-dashed border-[var(--color-border)] px-[var(--spacing-4)] py-[var(--spacing-2)] last:border-b-0",
+								"relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-3)]",
 								moving &&
 									"z-10 rounded-[var(--radius-control-sm)] bg-[var(--color-bg-raised)] shadow-[var(--shadow-lg)]",
 								target && "outline-2 outline-offset-[-2px] outline-[var(--color-accent)]",
@@ -204,7 +197,7 @@ export function ModelOrderList({
 								<IconButton
 									size="sm"
 									data-model-grip=""
-									className="shrink-0 cursor-grab touch-none! active:cursor-grabbing"
+									style={{ touchAction: "none", cursor: busy ? "not-allowed" : moving ? "grabbing" : "grab" }}
 									aria-label={t("models.order.move", { name: label })}
 									aria-keyshortcuts="ArrowUp ArrowDown Home End"
 									aria-disabled={busy}
@@ -231,8 +224,8 @@ export function ModelOrderList({
 									<GripVertical size={16} aria-hidden="true" />
 								</IconButton>
 							) : null}
-							<div className="flex min-w-0 flex-1 flex-col">
-								<span className="truncate text-body text-[var(--color-text-primary)]">{label}</span>
+							<div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
+								<span className="truncate text-body font-medium text-[var(--color-text-primary)]">{label}</span>
 								{subtitle ? (
 									<span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span>
 								) : null}

@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import type { InputHTMLAttributes, ReactNode, Ref } from "react";
+import { type InputHTMLAttributes, type ReactNode, type Ref, useId } from "react";
 import { cn } from "../cn.ts";
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "children"> {
@@ -7,29 +7,64 @@ export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement
 	ref?: Ref<HTMLInputElement>;
 }
 
-/** The real input carries the state, accessible name, and focus. */
-export function Checkbox({ children, className, disabled, ref, ...props }: CheckboxProps) {
+/** Both list and standalone labels wrap the same focusable, form-associated control. */
+export function SelectionMark({
+	type,
+	ref,
+	disabled,
+	...props
+}: Omit<CheckboxProps, "children" | "className"> & {
+	type: "checkbox" | "radio";
+}) {
+	const glyph =
+		"pointer-events-none absolute opacity-0 transition-opacity duration-[var(--duration-fast)] peer-checked:opacity-100 forced-colors:hidden";
 	return (
-		<label
-			className={cn(
-				"inline-flex items-start gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]",
-				disabled && "opacity-[var(--opacity-disabled)]",
-				className,
-			)}
-		>
-			<span className="relative flex size-[var(--icon-md)] shrink-0 items-center justify-center">
-				<input
-					{...props}
-					ref={ref}
-					type="checkbox"
-					disabled={disabled}
-					className="peer size-full appearance-none rounded-[var(--radius-xs)] border-2 border-[var(--color-text-tertiary)] bg-[var(--color-bg-subtle)] checked:border-[var(--color-text-primary)] checked:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed"
-				/>
+		<span className="relative inline-flex size-[var(--icon-md)] shrink-0 items-center justify-center">
+			<input
+				{...props}
+				ref={ref}
+				type={type}
+				disabled={disabled}
+				className={cn(
+					"peer m-0 size-full appearance-none border border-[var(--color-border-control)] bg-[var(--color-bg-surface)] forced-colors:appearance-auto",
+					type === "checkbox" ? "rounded-[var(--radius-xs)]" : "rounded-[var(--radius-full)]",
+					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+					"checked:border-[var(--color-accent)] checked:bg-[var(--color-accent)]",
+					"enabled:group-hover/choice:border-[var(--color-border-control-hover)] enabled:checked:group-hover/choice:border-[var(--color-accent-hover)] enabled:checked:group-hover/choice:bg-[var(--color-accent-hover)]",
+					disabled ? "cursor-inherit" : "cursor-pointer",
+				)}
+			/>
+			{type === "checkbox" ? (
 				<Check
 					aria-hidden
 					strokeWidth="var(--icon-stroke-selected)"
-					className="pointer-events-none absolute size-[var(--icon-sm)] text-[var(--color-text-primary)] opacity-0 peer-checked:opacity-100"
+					className={cn(glyph, "size-[var(--icon-sm)] text-[var(--color-on-accent)]")}
 				/>
+			) : (
+				<span
+					aria-hidden
+					className={cn(glyph, "size-[var(--spacing-2)] rounded-[var(--radius-full)] bg-[var(--color-on-accent)]")}
+				/>
+			)}
+		</span>
+	);
+}
+
+export function Checkbox({ children, className, disabled, ...props }: CheckboxProps) {
+	const generatedId = useId();
+	const id = props.id ?? generatedId;
+	return (
+		<label
+			htmlFor={id}
+			className={cn(
+				"group/choice inline-flex items-start gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]",
+				"relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--hit-target))/2))]",
+				disabled ? "cursor-not-allowed opacity-[var(--opacity-disabled)]" : "cursor-pointer",
+				className,
+			)}
+		>
+			<span className="inline-flex h-[1lh] shrink-0 items-center rounded-[var(--radius-xs)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--color-accent)]">
+				<SelectionMark {...props} id={id} type="checkbox" disabled={disabled} />
 			</span>
 			{children ? <span>{children}</span> : null}
 		</label>

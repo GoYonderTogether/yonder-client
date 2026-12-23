@@ -2,10 +2,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Windows 桌面端将最小化、最大化和关闭按钮放到应用顶栏，窄窗口下给搜索和图片预览留出操作空间。
+- 添加供应商时可直接填写配置，在表单内选择预设。切换预设前会提醒保留未保存的修改，同一站点下调整新供应商的请求路径会保留已填密钥。
+- 统一模型列表、复选框和开关的选中与悬浮反馈，扩大触屏按钮可点击的范围。
+
+### Fixed
+
+- 修复部分本机模型端点无法连接、Mac 邮件进程退出后无法重新请求授权和语音备忘录目录选择的问题。
+
+## [0.3.26122305] - 2026-12-23
+
+### Fixed
+
+- preview：fix Windows/macOS/iOS image downloads and mobile photo viewer interactions
+
+## [0.3.26122304] - 2026-12-23
+
 ### Fixed
 
 - 修复 Windows、macOS、iOS 图片与附件下载链路（启用跨桌面端原生保存与目录定位、补齐 ACL 能力声明、放行同源 `blob:` 下载导航、移动端调用系统分享保存），优化手机端图片展开动画与长按显示（去掉图片背后的文件灰底卡并禁用 iOS 系统长按浮层）
 - 统一输入框与多行文本框在 1x 屏幕下的边框对比度，隐藏 Windows WebView2 原生密码显示图标避免双眼睛，整理登录页次要操作行与输入占位提示
+- ui：unify form control borders, suppress WebView2 password reveal, and tidy sign-in actions
+- connectors：scope directory connection status to current device
+- connectors：unify macOS authorization flows and bundle pending client updates
+
+### Added
+
+- models：add collapsible Advanced custom headers for device endpoints
 
 ## [0.3.26122303] - 2026-12-23
 

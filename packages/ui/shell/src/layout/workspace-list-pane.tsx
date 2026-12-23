@@ -42,6 +42,7 @@ export function WorkspaceListPane({
 			aria-hidden={blocked || folded || undefined}
 			data-surface="chrome"
 			data-work-views-area="list"
+			data-window-edge-end={fillWidth || undefined}
 			data-mobile-root-surface={mobileRoot || undefined}
 			className={cn(
 				"relative flex h-full shrink-0 flex-col",

@@ -1,13 +1,14 @@
 import {
 	Button,
-	IconButton,
+	Disclosure,
+	InlineCard,
 	MultiSelectField,
 	Switch,
 	TextAreaField,
 	TextField,
 	TextInput,
 } from "@yonder/ui-components";
-import { ChevronDown, Download, ListChecks, Plus, Trash2 } from "lucide-react";
+import { Download, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +19,7 @@ type SlotResult = { ok: boolean; message: string } | undefined;
 /** Keep common edits on one line. The parent owns every field, so folding never loses a draft. */
 function ModelSlotRow({
 	slot,
+	dirty,
 	disabled,
 	removable,
 	busy,
@@ -28,6 +30,7 @@ function ModelSlotRow({
 	onTest,
 }: {
 	slot: ModelSlot;
+	dirty: boolean;
 	disabled: boolean;
 	removable: boolean;
 	busy: boolean;
@@ -44,13 +47,11 @@ function ModelSlotRow({
 	const model = slot.id.trim();
 	const name = slot.name.trim() || model;
 	return (
-		<fieldset
-			className="min-w-0 border-t border-[var(--color-border-subtle)]"
-			aria-label={name || t("models.slotModelId")}
-		>
+		<fieldset className="min-w-0" aria-label={name || t("models.slotModelId")}>
 			<div className="flex min-h-[var(--control-md)] min-w-0 items-center gap-[var(--spacing-2)]">
 				<TextInput
-					className="flex-1 rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]"
+					appearance="inline"
+					className="flex-1"
 					aria-label={t("models.slotModelId")}
 					placeholder={t("models.slotModelId")}
 					title={model || t("models.slotModelIdHint")}
@@ -69,16 +70,13 @@ function ModelSlotRow({
 					disabled={disabled}
 					onChange={(event) => onChange({ enabled: event.target.checked })}
 				/>
-				<IconButton
-					size="sm"
-					aria-label={t("models.advanced")}
-					title={t("models.advanced")}
-					aria-expanded={expanded}
-					aria-controls={expanded ? panel : undefined}
-					onClick={() => setExpanded(!expanded)}
-				>
-					<ChevronDown size={16} aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
-				</IconButton>
+				<Disclosure
+					variant="icon"
+					label={t("models.advanced")}
+					expanded={expanded}
+					controls={panel}
+					onToggle={() => setExpanded(!expanded)}
+				/>
 			</div>
 			{result ? (
 				<span
@@ -89,7 +87,7 @@ function ModelSlotRow({
 				</span>
 			) : null}
 			{expanded ? (
-				<div id={panel} className="@container flex min-w-0 flex-col gap-[var(--spacing-3)] py-[var(--spacing-3)]">
+				<div id={panel} className="flex min-w-0 flex-col gap-[var(--spacing-3)] py-[var(--spacing-3)]">
 					<div className="flex items-center justify-between gap-[var(--spacing-2)]">
 						<Button
 							type="button"
@@ -97,6 +95,7 @@ function ModelSlotRow({
 							variant="secondary"
 							loading={loading}
 							disabled={disabled || busy || !model}
+							title={dirty ? t("models.testSaveFirst") : undefined}
 							onClick={onTest}
 						>
 							{t("models.testSlot")}
@@ -105,7 +104,7 @@ function ModelSlotRow({
 							<Button
 								size="sm"
 								variant="ghost"
-								className="text-[var(--color-danger)]!"
+								className="enabled:text-[var(--color-danger)]"
 								disabled={disabled}
 								onClick={onRemove}
 							>
@@ -114,8 +113,9 @@ function ModelSlotRow({
 							</Button>
 						) : null}
 					</div>
-					<div className="grid min-w-0 gap-[var(--spacing-2)] @md:grid-cols-3">
+					<div className="min-w-0 divide-y divide-[var(--color-border-subtle)]">
 						<TextField
+							inline
 							label={t("models.slotName")}
 							value={slot.name}
 							onChange={(event) => onChange({ name: event.target.value })}
@@ -123,6 +123,7 @@ function ModelSlotRow({
 							disabled={disabled}
 						/>
 						<TextField
+							inline
 							label={t("models.slotContext")}
 							inputMode="text"
 							value={slot.contextLength}
@@ -131,6 +132,7 @@ function ModelSlotRow({
 							disabled={disabled}
 						/>
 						<TextField
+							inline
 							label={t("models.slotMaxOutput")}
 							inputMode="text"
 							value={slot.maxOutput}
@@ -147,6 +149,7 @@ function ModelSlotRow({
 						onChange={(efforts) => onChange({ efforts })}
 					/>
 					<TextAreaField
+						appearance="inline"
 						label={t("models.slotNote")}
 						value={slot.note}
 						onChange={(event) => onChange({ note: event.target.value })}
@@ -163,6 +166,7 @@ function ModelSlotRow({
 export function ProviderModelSlots({
 	slots,
 	available,
+	dirty,
 	disabled,
 	errorOf,
 	onChange,
@@ -175,6 +179,7 @@ export function ProviderModelSlots({
 }: {
 	slots: readonly ModelSlot[];
 	available: readonly string[];
+	dirty: boolean;
 	disabled: boolean;
 	errorOf: (key: string) => SlotResult;
 	onChange: (slots: ModelSlot[]) => void;
@@ -188,7 +193,7 @@ export function ProviderModelSlots({
 	const { t } = useTranslation();
 	const hasModels = available.length > 0;
 	return (
-		<div className="min-w-0">
+		<InlineCard>
 			<div className="flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-2)]">
 				<Button
 					type="button"
@@ -216,6 +221,7 @@ export function ProviderModelSlots({
 				<ModelSlotRow
 					key={slot.key}
 					slot={slot}
+					dirty={dirty}
 					disabled={disabled}
 					removable={slots.length > 1}
 					busy={testing !== null}
@@ -226,6 +232,6 @@ export function ProviderModelSlots({
 					onTest={() => onTest(slot)}
 				/>
 			))}
-		</div>
+		</InlineCard>
 	);
 }

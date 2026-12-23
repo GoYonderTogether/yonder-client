@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { IconButton, Listbox, MENU_SURFACE, Menu } from "@yonder/ui-components";
+import { IconButton, Listbox, MENU_ITEM, MENU_SURFACE, Menu } from "@yonder/ui-components";
 import { describe, expect, test, vi } from "vitest";
 
 function Example({ onSelect = vi.fn() }: { onSelect?: (id: string) => void }) {
@@ -24,6 +24,14 @@ function Example({ onSelect = vi.fn() }: { onSelect?: (id: string) => void }) {
 }
 
 describe("Menu", () => {
+	test("hover and press exclude disabled buttons and Radix items without requiring :enabled on a div", () => {
+		const feedback = MENU_ITEM.split(" ").filter((rule) => /(?:hover|active):bg-/.test(rule));
+		expect(feedback).toEqual([
+			"not-disabled:not-data-[disabled]:hover:bg-[var(--color-bg-hover)]",
+			"not-disabled:not-data-[disabled]:active:bg-[var(--color-bg-active)]",
+		]);
+	});
+
 	test("opens from its trigger, focuses the first item, and skips disabled items", async () => {
 		const user = userEvent.setup();
 		render(<Example />);

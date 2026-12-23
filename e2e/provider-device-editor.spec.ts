@@ -120,14 +120,113 @@ const discoveredModel = (page: Page) => page.getByRole("textbox", { name: "请�
 const discover = (page: Page) => page.getByRole("button", { name: "获取模型列表", exact: true });
 async function start(page: Page) {
 	await page.goto("/me/models/add");
-	await page.getByRole("button", { name: "自定义供应商", exact: true }).click();
 	await expect(name(page)).toBeVisible();
 }
+async function openAdvanced(page: Page) {
+	const button = page.getByRole("button", { name: /^高级设置/ });
+	if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+}
+
+test("a preset waits for permission to replace a draft and a key stays on its own origin", async ({ page }) => {
+	await setup(page);
+	await start(page);
+	const custom = page.getByRole("radio", { name: "自定义", exact: true });
+	const deepSeek = page.getByRole("radio", { name: "DeepSeek", exact: true });
+	const key = page.getByLabel("API Key");
+	const dialog = page.getByRole("dialog", { name: "放弃更改", exact: true });
+	await url(page).fill("https://models.example.test");
+	await key.fill("fixture");
+	await url(page).selectText();
+	await url(page).press("ArrowRight");
+	await url(page).pressSequentially("/v1");
+	await expect(key).toHaveValue("fixture");
+	await deepSeek.click();
+	await dialog.getByRole("button", { name: "取消" }).click();
+	await expect(custom).toBeChecked();
+	await expect(custom).toBeFocused();
+	await expect(url(page)).toHaveValue("https://models.example.test/v1");
+	await expect(key).toHaveValue("fixture");
+	await url(page).clear();
+	await url(page).fill("https://other.example.test");
+	await expect(key).toHaveValue("");
+	await custom.press("ArrowRight");
+	await dialog.getByRole("button", { name: "放弃更改" }).click();
+	await expect(deepSeek).toBeChecked();
+	await expect(deepSeek).toBeFocused();
+	await expect(name(page)).toHaveValue("DeepSeek");
+});
+
+test("desktop hover follows the visible controls and stays on the row over More", async ({ page }) => {
+	await setup(page, { configured: true });
+	await page.goto("/me/models/suppliers");
+	const row = page.getByRole("listitem").filter({ hasText: savedCloud.name });
+	const more = row.getByRole("button", { name: "更多操作" });
+	const background = () => row.evaluate((element) => getComputedStyle(element).backgroundColor);
+	await expect(more).toBeVisible();
+	const rest = await background();
+	await row.getByRole("button", { name: "编辑供应商" }).hover();
+	await expect.poll(background).not.toBe(rest);
+	await more.hover();
+	await expect.poll(background).not.toBe(rest);
+	const box = await more.boundingBox();
+	if (!box) throw new Error("Missing More button");
+	await page.mouse.move(box.x - 2, box.y + box.height / 2);
+	expect(await more.evaluate((element) => element.matches(":hover"))).toBe(false);
+	await page.getByRole("button", { name: "添加供应商" }).click();
+	await expect(name(page)).toBeVisible();
+	const preset = page.getByRole("radio", { name: "DeepSeek", exact: true });
+	const capsule = preset.locator("..");
+	const segment = await capsule.boundingBox();
+	if (!segment) throw new Error("Missing preset");
+	await page.mouse.move(segment.x + segment.width / 2, segment.y - 3);
+	expect(await capsule.evaluate((element) => element.matches(":hover"))).toBe(false);
+	const advanced = page.getByRole("button", { name: /^高级设置/ });
+	const text = await advanced.evaluate((element) => getComputedStyle(element).color);
+	const surface = await advanced.evaluate((element) => getComputedStyle(element).backgroundColor);
+	await advanced.hover();
+	await expect(advanced).not.toHaveCSS("background-color", surface);
+	await expect(advanced).toHaveCSS("color", text);
+});
+
+test.describe("touch targets", () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	test("the edge of a compact control operates it without toggling its neighbour", async ({ page }) => {
+		await setup(page);
+		await start(page);
+		const toggle = page.getByRole("switch");
+		const arrow = page.getByRole("button", { name: "高级", exact: true });
+		async function tapTopEdge(control: typeof toggle) {
+			const rect = await control.boundingBox();
+			if (!rect) throw new Error("Missing touch target");
+			await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2 - 21);
+		}
+		await expect(toggle).toBeChecked();
+		await tapTopEdge(toggle);
+		await expect(toggle).not.toBeChecked();
+		await expect(arrow).toHaveAttribute("aria-expanded", "false");
+		await tapTopEdge(arrow);
+		await expect(arrow).toHaveAttribute("aria-expanded", "true");
+		await expect(toggle).not.toBeChecked();
+		await arrow.tap();
+		await url(page).fill("https://models.example.test");
+		await page.getByLabel("API Key").fill("fixture");
+		await discover(page).tap();
+		const all = page.getByRole("button", { name: "全选", exact: true });
+		await expect(all).toBeVisible();
+		await tapTopEdge(all);
+		await expect(page.getByRole("checkbox", { name: "fixture-model" })).toBeChecked();
+		const filter = page.getByRole("checkbox", { name: "只看已选" });
+		await tapTopEdge(filter);
+		await expect(filter).toBeChecked();
+	});
+});
+
 test("one editor selects Cloud or an approved Desktop, and Web sends only the exact opaque target", async ({
 	page,
 }) => {
 	const requests = await setup(page);
 	await start(page);
+	await openAdvanced(page);
 	await expect(location(page)).toHaveText("云端");
 	await expect(name(page).locator("xpath=../..").locator("label > span")).toHaveText("*");
 	// The note is a labelled multi-line field now, so it is found by its label rather than by the
@@ -187,6 +286,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	await expect(location(page)).toHaveText("工作 Mac · 在线");
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await start(page);
+	await openAdvanced(page);
 	await location(page).click();
 	await page.getByRole("option", { name: /工作 Mac.*在线/ }).click();
 	await page.getByRole("button", { name: /^请求地址:/ }).click();
@@ -298,7 +398,6 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 		return route.fulfill({ json: { items: [{ ...device, current: true, modelEndpoints }] } });
 	});
 	await page.goto("/me/models/add");
-	await page.getByRole("button", { name: "自定义供应商", exact: true }).click();
 	await expect(location(page)).toHaveText("工作 Mac · 在线");
 	await expect(page.getByRole("button", { name: /^请求地址:/ })).toHaveCount(0);
 	await expect(url(page)).toHaveCount(1);
@@ -347,7 +446,10 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	};
 	expect(registrations).toEqual([registerLocal]);
 	await expect(keyField).toHaveValue("synthetic-local-key");
-	await page.getByRole("button", { name: "高级", exact: true }).last().click();
+	await page
+		.getByRole("group", { name: "fixture-model", exact: true })
+		.getByRole("button", { name: "高级", exact: true })
+		.click();
 	const effort = page.getByRole("button", { name: "思考档位", exact: true }).first();
 	await effort.click();
 	const menu = page.getByRole("menu", { name: "思考档位" });
@@ -392,7 +494,10 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	await expect(protocol).toHaveText("Anthropic Messages");
 	await expect(url(page)).toHaveCount(0);
 	await expect(keyField).toHaveValue("");
-	await page.getByRole("button", { name: "高级", exact: true }).last().click();
+	await page
+		.getByRole("group", { name: "fixture-model", exact: true })
+		.getByRole("button", { name: "高级", exact: true })
+		.click();
 	await expect(effort).toContainText("low");
 	await expect(effort).toContainText("high");
 	await capture(page, "provider-canonical-desktop-bound-edit");
@@ -501,7 +606,6 @@ for (const width of [1280, 390]) {
 			page.locator(`[data-page-layer="${path}"]`).getByRole("button", { name: "返回", exact: true });
 		const open = async () => {
 			await page.getByRole("button", { name: "添加供应商", exact: true }).click();
-			await page.getByRole("button", { name: "自定义供应商", exact: true }).click();
 		};
 		const modal = page.getByRole("dialog", { name: "放弃更改", exact: true }).and(page.locator('[aria-modal="true"]'));
 		await open();
@@ -531,11 +635,10 @@ for (const width of [1280, 390]) {
 			return document.elementFromPoint(x + width / 2, y + height / 2) === element;
 		});
 		expect(editable).toBe(true);
-		const changePreset = page.getByRole("button", { name: "更换预设", exact: true });
-		await changePreset.click();
-		await modal.getByRole("button", { name: "取消", exact: true }).click();
-		await expect(changePreset).toBeFocused();
-		await expect(name(page)).toHaveValue("浏览器测试");
+		const customPreset = page.getByRole("radio", { name: "自定义", exact: true });
+		const deepSeekPreset = page.getByRole("radio", { name: "DeepSeek", exact: true });
+		await expect(customPreset).toBeChecked();
+		await expect(deepSeekPreset).not.toBeChecked();
 		if (width === 1280) {
 			const close = page.getByRole("button", { name: "关闭", exact: true });
 			await close.click();

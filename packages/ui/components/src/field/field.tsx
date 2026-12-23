@@ -3,6 +3,7 @@ import { useId } from "react";
 import { cn } from "../cn.ts";
 
 export type FieldSize = "sm" | "md" | "lg";
+export type InputAppearance = "boxed" | "inline";
 
 export interface FieldProps {
 	inline?: boolean | undefined;
@@ -24,7 +25,12 @@ export function Field({ inline, label, hint, error, htmlFor, children, action, r
 					: "flex flex-col gap-[var(--spacing-2)]"
 			}
 		>
-			<div className="flex items-center justify-between gap-[var(--spacing-3)]">
+			<div
+				className={cn(
+					"flex items-center justify-between gap-[var(--spacing-3)]",
+					inline && "min-h-[var(--control-md)] self-start",
+				)}
+			>
 				<label htmlFor={htmlFor} className="text-caption font-medium text-[var(--color-text-secondary)]">
 					{label}
 					{requiredMark ? (
@@ -50,8 +56,10 @@ export function Field({ inline, label, hint, error, htmlFor, children, action, r
 }
 
 export interface InputFrameProps {
+	appearance?: InputAppearance | undefined;
 	/** Pickers own the entire hit area, including the horizontal inset. */
 	picker?: boolean;
+	search?: boolean;
 	multiline?: boolean;
 	children: ReactNode;
 	fieldSize?: FieldSize | undefined;
@@ -62,43 +70,77 @@ export interface InputFrameProps {
 	className?: string | undefined;
 }
 
-const FRAME_SIZES: Record<FieldSize, string> = {
-	sm: "h-[var(--control-sm)] rounded-[var(--radius-control-sm)]",
-	md: "h-[var(--control-md)] rounded-[var(--radius-control)]",
-	lg: "h-[var(--control-lg)] rounded-[var(--radius-control)]",
+const FRAME_HEIGHTS: Record<FieldSize, string> = {
+	sm: "h-[var(--control-sm)]",
+	md: "h-[var(--control-md)]",
+	lg: "h-[var(--control-lg)]",
 };
+
+type SurfaceState = Pick<InputFrameProps, "disabled" | "invalid" | "focused">;
+
+const SURFACE_TRANSITION =
+	"transition-[background-color,border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]";
+
+// :focus-within covers both a frame with a focused child and a standalone textarea.
+function boxedSurface({ disabled, invalid, focused }: SurfaceState) {
+	if (disabled) {
+		return "border cursor-not-allowed border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] opacity-[var(--opacity-disabled)]";
+	}
+	if (invalid) {
+		return "border border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus-within:ring-2 focus-within:ring-[var(--color-danger)]";
+	}
+	return cn(
+		"border bg-[var(--color-bg-surface)]",
+		focused
+			? "border-[var(--color-accent)] ring-2 ring-[var(--color-accent-subtle)]"
+			: "border-[var(--color-border-control)] not-focus-within:hover:border-[var(--color-border-control-hover)] focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-accent-subtle)]",
+	);
+}
+
+function inlineSurface({ disabled, invalid, focused }: SurfaceState) {
+	return cn(
+		"rounded-none border-0 bg-transparent px-0",
+		disabled && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
+		invalid && "shadow-[inset_0_-1px_var(--color-danger)]",
+		!disabled &&
+			!invalid &&
+			(focused
+				? "shadow-[inset_0_-1px_var(--color-accent)]"
+				: "hover:shadow-[inset_0_-1px_var(--color-border-strong)] focus-within:shadow-[inset_0_-1px_var(--color-accent)] focus-within:hover:shadow-[inset_0_-1px_var(--color-accent)]"),
+	);
+}
 
 /** The shared surface and focus treatment for every single-line input. */
 export function InputFrame({
+	appearance = "boxed",
 	picker,
+	search,
 	multiline,
 	children,
 	fieldSize = "md",
 	invalid,
 	disabled,
-	focused,
+	focused = false,
 	className,
 }: InputFrameProps) {
 	return (
 		<div
 			data-input-frame
 			className={cn(
-				"flex min-w-0 items-center gap-[var(--spacing-2)] border",
-				!picker && "px-[var(--spacing-4)]",
-				"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-				!disabled &&
-					!invalid &&
-					"border-[var(--color-border-control)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-control-hover)] focus-within:border-[var(--color-accent)] focus-within:outline-1 focus-within:outline-offset-[-1px] focus-within:outline-[var(--color-accent)]",
-				focused &&
-					!disabled &&
-					!invalid &&
-					"border-[var(--color-accent)] outline-1 outline-offset-[-1px] outline-[var(--color-accent)]",
-				invalid &&
-					"border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus-within:border-[var(--color-danger)] focus-within:outline-1 focus-within:outline-offset-[-1px] focus-within:outline-[var(--color-danger)]",
-				disabled &&
-					"cursor-not-allowed border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] opacity-[var(--opacity-disabled)]",
-				FRAME_SIZES[fieldSize],
-				multiline && "h-auto! min-h-[var(--control-md)]",
+				"flex min-w-0 items-center gap-[var(--spacing-2)]",
+				SURFACE_TRANSITION,
+				multiline ? "h-auto min-h-[var(--control-md)]" : FRAME_HEIGHTS[fieldSize],
+				appearance === "inline"
+					? inlineSurface({ disabled, invalid, focused })
+					: cn(
+							boxedSurface({ disabled, invalid, focused }),
+							search
+								? "rounded-[var(--radius-full)]"
+								: fieldSize === "sm"
+									? "rounded-[var(--radius-control-sm)]"
+									: "rounded-[var(--radius-control)]",
+							!picker && "px-[var(--spacing-4)]",
+						),
 				className,
 			)}
 		>
@@ -111,6 +153,7 @@ export const INPUT_CLASS =
 	"min-w-0 w-full flex-1 bg-transparent text-body text-[var(--color-text-primary)] outline-none focus-visible:outline-none placeholder:text-[var(--color-text-tertiary)] disabled:cursor-not-allowed";
 
 export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
+	appearance?: InputAppearance | undefined;
 	invalid?: boolean;
 	fieldSize?: FieldSize;
 	leading?: ReactNode;
@@ -119,6 +162,7 @@ export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 /** Backwards-compatible unlabelled field, for callers that provide a Field wrapper. */
 export function TextInput({
+	appearance,
 	invalid = false,
 	leading,
 	trailing,
@@ -131,7 +175,14 @@ export function TextInput({
 	const generated = useId();
 	const inputId = id ?? generated;
 	return (
-		<InputFrame invalid={invalid} disabled={disabled} fieldSize={fieldSize} className={className}>
+		<InputFrame
+			appearance={appearance}
+			search={rest.type === "search"}
+			invalid={invalid}
+			disabled={disabled}
+			fieldSize={fieldSize}
+			className={className}
+		>
 			{leading}
 			<input
 				id={inputId}
@@ -157,7 +208,7 @@ export interface TextFieldProps extends TextInputProps {
 
 export function TextField({
 	inline,
-	className,
+	appearance: propAppearance,
 	label,
 	requiredMark,
 	hint,
@@ -170,6 +221,7 @@ export function TextField({
 }: TextFieldProps) {
 	const generated = useId();
 	const inputId = id ?? generated;
+	const appearance = inline ? "inline" : (propAppearance ?? "boxed");
 	return (
 		<Field
 			inline={inline}
@@ -181,11 +233,7 @@ export function TextField({
 			requiredMark={requiredMark ?? rest.required}
 		>
 			<TextInput
-				className={cn(
-					inline &&
-						"rounded-none! border-0! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]",
-					className,
-				)}
+				appearance={appearance}
 				id={inputId}
 				invalid={invalid || Boolean(error)}
 				aria-describedby={describedBy ?? (hint || error ? `${inputId}-hint` : undefined)}
@@ -196,10 +244,11 @@ export function TextField({
 }
 
 export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+	appearance?: InputAppearance | undefined;
 	invalid?: boolean;
 }
 
-export interface TextAreaFieldProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "maxLength"> {
+export interface TextAreaFieldProps extends Omit<TextAreaProps, "maxLength"> {
 	label: string;
 	requiredMark?: boolean;
 	hint?: ReactNode;
@@ -208,7 +257,6 @@ export interface TextAreaFieldProps extends Omit<TextareaHTMLAttributes<HTMLText
 	maxLength?: number;
 	action?: ReactNode;
 	id?: string;
-	invalid?: boolean;
 }
 
 /**
@@ -268,22 +316,26 @@ export function TextAreaField({
 	);
 }
 
-export function TextArea({ invalid = false, className, id, ...rest }: TextAreaProps) {
+export function TextArea({ appearance = "boxed", invalid = false, disabled, className, id, ...rest }: TextAreaProps) {
 	const generated = useId();
 	const areaId = id ?? generated;
 	return (
 		<textarea
 			id={areaId}
 			aria-invalid={invalid || undefined}
-			aria-describedby={`${areaId}-hint`}
+			disabled={disabled}
 			className={cn(
-				"min-h-[calc(4*var(--text-body--line-height))] w-full resize-y rounded-[var(--radius-control)] border",
-				"px-[var(--spacing-4)] py-[var(--spacing-3)] text-body text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-tertiary)]",
-				"transition-colors duration-[var(--duration-fast)] focus-visible:outline-none",
-				invalid
-					? "border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus:border-[var(--color-danger)] focus:outline-1 focus:outline-offset-[-1px] focus:outline-[var(--color-danger)]"
-					: "border-[var(--color-border-control)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-control-hover)] focus:border-[var(--color-accent)] focus:outline-1 focus:outline-offset-[-1px] focus:outline-[var(--color-accent)]",
-				"disabled:cursor-not-allowed disabled:border-[var(--color-border-default)] disabled:bg-[var(--color-bg-subtle)] disabled:opacity-[var(--opacity-disabled)]",
+				"w-full text-body text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]",
+				SURFACE_TRANSITION,
+				appearance === "inline"
+					? cn(
+							"min-h-[var(--control-md)] max-h-[calc(8*var(--text-body--line-height))] resize-none field-sizing-content py-[calc((var(--control-md)-var(--text-body--line-height))/2)] outline-none",
+							inlineSurface({ disabled, invalid }),
+						)
+					: cn(
+							"min-h-[calc(4*var(--text-body--line-height))] resize-y rounded-[var(--radius-control)] px-[var(--spacing-4)] py-[var(--spacing-3)]",
+							boxedSurface({ disabled, invalid }),
+						),
 				className,
 			)}
 			{...rest}

@@ -14,10 +14,10 @@ export interface SegmentedProps {
 	value: string;
 	onChange: (value: string) => void;
 	disabled?: boolean;
-	/** Inline, full-width, or a roomier first-level page switcher. All keep a 44px hit target. */
-	size?: "sm" | "lg" | "page";
+	/** Inline, full-width, page switcher, or custom preview tiles. All keep a 44px touch target. */
+	size?: "sm" | "lg" | "page" | "tiles";
 	className?: string;
-	/** Inset raised segment and rules between adjacent unselected segments. */
+	/** Add rules between adjacent unselected segments. The active segment is always raised. */
 	raised?: boolean;
 }
 
@@ -32,6 +32,7 @@ export function Segmented({
 	raised = false,
 	...props
 }: SegmentedProps) {
+	const tiles = size === "tiles";
 	const fullWidth = size !== "sm";
 	const name = useId();
 	const enabled = options.filter((option) => !option.disabled);
@@ -73,7 +74,9 @@ export function Segmented({
 			aria-disabled={disabled || undefined}
 			onKeyDown={onKeyDown}
 			className={cn(
-				"items-stretch gap-[var(--spacing-hair)] rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] p-[var(--spacing-hair)]",
+				tiles
+					? "flex gap-[var(--spacing-3)]"
+					: "items-stretch gap-[var(--spacing-hair)] rounded-[var(--radius-full)] bg-[var(--color-segment-track)] p-[var(--spacing-hair)]",
 				size === "page" && "flex h-[var(--control-md)] w-full",
 				size === "lg" && "flex h-[var(--segmented-lg)] w-full",
 				size === "sm" && "inline-flex h-[var(--segmented-sm)]",
@@ -84,12 +87,14 @@ export function Segmented({
 				<label
 					key={option.value}
 					className={cn(
-						"relative inline-flex cursor-pointer items-stretch text-[var(--color-text-secondary)] transition-[transform,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-						"rounded-[var(--radius-full)]",
+						"relative inline-flex items-stretch font-medium text-[var(--color-text-secondary)] transition-[color,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+						tiles ? "rounded-[var(--radius-control)]" : "rounded-[var(--radius-full)]",
 						fullWidth ? "min-w-0 flex-1 text-body" : "text-caption",
-						!disabled && !option.disabled && "hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97]",
-						(disabled || option.disabled) && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
-						raised &&
+						disabled || option.disabled
+							? "cursor-not-allowed opacity-[var(--opacity-disabled)]"
+							: "cursor-pointer hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97]",
+						!tiles &&
+							raised &&
 							index > 0 &&
 							value !== option.value &&
 							value !== options[index - 1]?.value &&
@@ -109,17 +114,18 @@ export function Segmented({
 						}
 						disabled={disabled || option.disabled}
 						onChange={() => onChange(option.value)}
-						className="peer absolute inset-x-0 top-1/2 m-0 h-full min-h-[var(--hit-target)] w-full -translate-y-1/2 cursor-inherit opacity-0"
+						className="peer absolute inset-x-0 top-1/2 m-0 h-full pointer-coarse:min-h-[var(--hit-target)] w-full -translate-y-1/2 cursor-pointer disabled:cursor-not-allowed opacity-0"
 					/>
 					<span
 						className={cn(
-							"flex items-center px-[var(--spacing-3)] transition-colors duration-[var(--duration-fast)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)] peer-focus-visible:shadow-[var(--focus-ring)]",
-							"rounded-[var(--radius-full)]",
+							"flex items-center peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)]",
+							tiles
+								? "rounded-[var(--radius-control)] peer-focus-visible:outline-offset-2"
+								: "rounded-[var(--radius-full)] px-[var(--spacing-3)] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 							fullWidth && "min-w-0 w-full justify-center",
-							value === option.value &&
-								(raised
-									? "bg-[var(--color-bg-raised)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"
-									: "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"),
+							!tiles &&
+								value === option.value &&
+								"bg-[var(--color-segment-active)] text-[var(--color-text-primary)] shadow-[var(--shadow-segment)]",
 						)}
 					>
 						{typeof option.label === "string" ? (

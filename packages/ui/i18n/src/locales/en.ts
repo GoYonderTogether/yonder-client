@@ -389,6 +389,13 @@ export const en = {
 		request_changed: "This request changed. Please confirm it again.",
 	},
 
+	windowControls: {
+		minimize: "Minimize",
+		maximize: "Maximize",
+		restore: "Restore",
+		close: "Close",
+	},
+
 	notFound: {
 		title: "This page does not exist",
 		body: "The link may be old, or the address may have a typo.",

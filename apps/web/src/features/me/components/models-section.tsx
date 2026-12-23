@@ -1,3 +1,4 @@
+import type { Provider } from "@yonder/protocol";
 import { Button, EmptyState, IconButton, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
@@ -22,23 +23,10 @@ import {
 	isLegacyDeviceProvider,
 	localProviderBinding,
 	type ProviderAddFailure,
-	type ProviderPreset,
 	type RegisterLocalProviderEndpoint,
 } from "./provider-helpers.ts";
 import { ProviderItem, ProviderRow } from "./provider-row.tsx";
 import { FallbackModelSection, parseScenePage, SceneModelPage, ScenesSection } from "./scenes-section.tsx";
-
-const PRESETS: ProviderPreset[] = [
-	{ id: "custom", name: "", baseUrl: "", models: "", keyUrl: null },
-	{
-		id: "deepseek",
-		name: "DeepSeek",
-		baseUrl: "https://api.deepseek.com",
-		models: "deepseek-flash",
-		keyUrl: "https://platform.deepseek.com/api_keys",
-		website: "https://www.deepseek.com",
-	},
-];
 
 type ModelsSectionProps = {
 	page: string | null;
@@ -56,17 +44,10 @@ export function ModelsSection(props: ModelsSectionProps) {
 	if (scene) return <SceneModelPage key={scene} scene={scene} localModels={localModels} />;
 	if (page === "default" || page === "subtask")
 		return <FallbackModelSection key={page} subtask={page === "subtask"} localModels={localModels} />;
-	return page ? (
-		<ProviderSettings {...props} />
-	) : (
-		<ModelSettingsHome chatGptProvider={props.chatGptProvider} onOpenPage={onOpenPage} />
-	);
+	return page ? <ProviderSettings {...props} /> : <ModelSettingsHome onOpenPage={onOpenPage} />;
 }
 
-function ModelSettingsHome({
-	onOpenPage,
-	chatGptProvider,
-}: Pick<ModelsSectionProps, "onOpenPage" | "chatGptProvider">) {
+function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
 	const { t } = useTranslation();
 	// Refresh on mount so reopened settings reflect saved order & online status; avoid aggressive 15s polling.
 	const providers = useProviders({ liveDevices: true });
@@ -77,7 +58,7 @@ function ModelSettingsHome({
 	const current = findModelChoice(choices, defaultChoiceId(list));
 	const subtask = findModelChoice(choices, list?.subtaskModelOrder?.[0] ?? list?.baselineChoice);
 	return (
-		<div>
+		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<ListGroup>
 				<ListRow
 					title={t(roles ? "models.primaryTitle" : "models.fallbackTitle")}
@@ -96,14 +77,6 @@ function ModelSettingsHome({
 			</ListGroup>
 			{list && !roles && <ScenesSection onOpenPage={onOpenPage} />}
 			<ListGroup>
-				{chatGptProvider ? (
-					<ListRow
-						title={t("models.chatGpt.connect")}
-						subtitle={t("models.chatGpt.intro")}
-						chevron
-						onClick={() => onOpenPage("add-openai")}
-					/>
-				) : null}
 				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
 				{roles && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
 			</ListGroup>
@@ -125,10 +98,9 @@ function ProviderSettings({
 	const location = { devices: devices.data?.items, registerEndpoint };
 	const providers = useProviders({ liveDevices: page === "suppliers" });
 	const actions = useProviderActions();
-	const [preset, setPreset] = useState<ProviderPreset | null>(null);
 	const [notice, setNotice] = useState<{ id: string; ok: boolean } | null>(null);
-	const [deleting, setDeleting] = useState<string | null>(null);
-	const [deleteConflict, setDeleteConflict] = useState<{ id: string; lines: string[] } | null>(null);
+	const [deleting, setDeleting] = useState<Provider | null>(null);
+	const [deleteConflict, setDeleteConflict] = useState<{ provider: Provider; lines: string[] } | null>(null);
 	const [search, setSearch] = useState("");
 	const [local, setLocal] = useState<ChatGptProvider | null>();
 	const [localError, setLocalError] = useState(false);
@@ -185,33 +157,10 @@ function ProviderSettings({
 		);
 	}
 	if (page === "add" || page?.startsWith("edit-") || page?.startsWith("duplicate-")) {
-		let editor: Pick<ComponentProps<typeof ProviderEditor>, "preset" | "provider" | "onAddFailure" | "onChangePreset">;
+		let editor: Pick<ComponentProps<typeof ProviderEditor>, "preset" | "provider" | "onAddFailure">;
 		if (page === "add") {
-			if (!preset)
-				return (
-					<ListGroup title={t("models.choose")}>
-						{chatGptProvider ? (
-							<ListRow
-								title={t("models.chatGpt.title")}
-								subtitle={t("models.chatGpt.intro")}
-								chevron
-								onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")}
-							/>
-						) : null}
-						{PRESETS.map((entry) => (
-							<ListRow
-								key={entry.id}
-								title={entry.id === "custom" ? t("models.custom") : entry.name}
-								subtitle={entry.baseUrl || undefined}
-								chevron
-								onClick={() => setPreset(entry)}
-							/>
-						))}
-					</ListGroup>
-				);
-
 			if (registerEndpoint && devices.isLoading) return <p role="status">{t("app.loading")}</p>;
-			editor = { preset, onAddFailure, onChangePreset: () => setPreset(null) };
+			editor = { onAddFailure };
 		} else {
 			const id = page.slice(page.indexOf("-") + 1);
 			const provider = userProviders.find((item) => item.id === id);
@@ -236,12 +185,11 @@ function ProviderSettings({
 		return (
 			<ProviderEditor
 				{...location}
-				key={page === "add" ? `add-${preset?.id}` : page}
+				key={page}
 				{...editor}
 				onDirtyChange={onDirtyChange}
 				onDone={() => {
 					onDirtyChange?.(false);
-					if (page === "add") setPreset(null);
 					onOpenPage("suppliers");
 				}}
 			/>
@@ -271,21 +219,17 @@ function ProviderSettings({
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<div className="flex items-center gap-[var(--spacing-2)]">
-				<div className="min-w-0 flex-1">
-					<SearchInput
-						placeholder={t("models.search")}
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-					/>
-				</div>
+				<SearchInput
+					className="min-w-0 flex-1"
+					placeholder={t("models.search")}
+					value={search}
+					onChange={(event) => setSearch(event.target.value)}
+				/>
 				<IconButton
 					variant="primary"
 					aria-label={t("models.add")}
 					title={t("models.add")}
-					onClick={() => {
-						setPreset(null);
-						onOpenPage("add");
-					}}
+					onClick={() => onOpenPage("add")}
 				>
 					<Plus size={18} aria-hidden="true" />
 				</IconButton>
@@ -353,7 +297,7 @@ function ProviderSettings({
 							}}
 							onDelete={() => {
 								setDeleteConflict(null);
-								setDeleting(provider.id);
+								setDeleting(provider);
 							}}
 						/>
 					))}
@@ -362,7 +306,7 @@ function ProviderSettings({
 			{deleting ? (
 				<ConfirmDialog
 					open
-					title={t("models.deleteConfirm", { name: userProviders.find((item) => item.id === deleting)?.name ?? "" })}
+					title={t("models.deleteConfirm", { name: deleting.name })}
 					body={t("models.deleteBody")}
 					compact
 					confirmLabel={t("models.deleteAction")}
@@ -372,13 +316,13 @@ function ProviderSettings({
 					{...(actions.remove.isError ? { error: deleteErrorMessage(actions.remove.error, t) } : {})}
 					onCancel={() => setDeleting(null)}
 					onConfirm={() => {
-						actions.remove.mutate(deleting, {
+						actions.remove.mutate(deleting.id, {
 							onSuccess: () => setDeleting(null),
 							onError: (cause) => {
 								// A refused delete lists where the provider is still used, as the server said. Any
 								// other failure stays in the dialog with its own sentence, so nothing is swallowed.
 								if (deleteErrorMessage(cause, t) === t("models.deleteBlocked")) {
-									setDeleteConflict({ id: deleting, lines: conflictLines(cause, t) });
+									setDeleteConflict({ provider: deleting, lines: conflictLines(cause, t) });
 									setDeleting(null);
 								}
 							},
@@ -386,13 +330,7 @@ function ProviderSettings({
 					}}
 				/>
 			) : null}
-			{deleteConflict ? (
-				<ProviderDeleteConflict
-					provider={userProviders.find((item) => item.id === deleteConflict.id) as (typeof userProviders)[number]}
-					lines={deleteConflict.lines}
-					onClose={() => setDeleteConflict(null)}
-				/>
-			) : null}
+			{deleteConflict ? <ProviderDeleteConflict {...deleteConflict} onClose={() => setDeleteConflict(null)} /> : null}
 		</div>
 	);
 }

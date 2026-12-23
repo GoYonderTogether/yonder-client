@@ -26,11 +26,13 @@ export { BrandIcon } from "./brand-icon/brand-icon.tsx";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./button/button.tsx";
 export { Button } from "./button/button.tsx";
 export type { CardProps } from "./card/card.tsx";
-export { Card, CardBody, CardFooter, CardHeader } from "./card/card.tsx";
+export { Card, CardBody, CardFooter, CardHeader, InlineCard } from "./card/card.tsx";
 export type { CheckboxProps } from "./checkbox/checkbox.tsx";
 export { Checkbox } from "./checkbox/checkbox.tsx";
 export type { ClassValue } from "./cn.ts";
 export { cn } from "./cn.ts";
+export type { DisclosureProps } from "./disclosure/disclosure.tsx";
+export { Disclosure } from "./disclosure/disclosure.tsx";
 export type { EmptyStateProps } from "./empty-state/empty-state.tsx";
 export { EmptyState } from "./empty-state/empty-state.tsx";
 export type { BannerProps, BannerTone } from "./feedback/banner.tsx";
@@ -44,6 +46,7 @@ export { CodeField } from "./field/code-field.tsx";
 export type {
 	FieldProps,
 	FieldSize,
+	InputAppearance,
 	InputFrameProps,
 	TextAreaFieldProps,
 	TextAreaProps,

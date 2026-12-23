@@ -1,7 +1,8 @@
 import type { Provider } from "@yonder/protocol";
-import { IconButton } from "@yonder/ui-components";
+import { Disclosure, IconButton } from "@yonder/ui-components";
 import { useProviderActivity } from "@yonder/ui-data";
 import { ArrowRightLeft, Check, Cloud, Monitor, RefreshCw, X } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function NetworkIcon({ channels, deviceName }: { channels: string[]; deviceName?: string | null | undefined }) {
@@ -36,7 +37,7 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 	const scene = (name: string) => t(`models.scene.${name}`, { defaultValue: name });
 	const fallback = data?.activeFallback;
 	return (
-		<div className="grid min-w-0 gap-[var(--spacing-3)] p-[var(--spacing-4)] text-body tabular-nums [overflow-wrap:anywhere]">
+		<div className="grid min-w-0 gap-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-4)] text-body tabular-nums [overflow-wrap:anywhere]">
 			<div>
 				<div className="flex items-center gap-[var(--spacing-2)]">
 					{data ? (
@@ -132,8 +133,7 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 				</section>
 			) : null}
 			{data?.references.length ? (
-				<details>
-					<summary className="cursor-pointer">{t("models.configReferences")}</summary>
+				<ActivitySection label={t("models.configReferences")}>
 					{data.references.map((r, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: Different Bots can have the same name and model. No IDs are exposed.
 						<div key={r.kind + r.name + i} className={line}>
@@ -142,11 +142,10 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 							<span className={detail}>{r.model}</span>
 						</div>
 					))}
-				</details>
+				</ActivitySection>
 			) : null}
 			{data?.expected.length ? (
-				<details>
-					<summary className="cursor-pointer">{t("models.predicted")}</summary>
+				<ActivitySection label={t("models.predicted")}>
 					{data.expected.map((e) => (
 						<div key={e.scene + e.position} className={line}>
 							<span className={detail}>{scene(e.scene)}</span>
@@ -155,8 +154,19 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 							<NetworkIcon channels={[e.transport]} />
 						</div>
 					))}
-				</details>
+				</ActivitySection>
 			) : null}
 		</div>
+	);
+}
+
+function ActivitySection({ label, children }: { label: string; children: ReactNode }) {
+	const [expanded, setExpanded] = useState(false);
+	const panel = useId();
+	return (
+		<section className="border-t border-[var(--color-border-subtle)]">
+			<Disclosure label={label} expanded={expanded} controls={panel} onToggle={() => setExpanded(!expanded)} />
+			{expanded && <div id={panel}>{children}</div>}
+		</section>
 	);
 }

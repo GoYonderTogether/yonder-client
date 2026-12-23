@@ -160,12 +160,13 @@ test("web sessions start collapsed and can be expanded without changing session 
 				<AccountSection onChangePassword={() => {}} onChangePhone={() => {}} onSignedOut={() => {}} />
 			</I18nextProvider>,
 		);
-		const web = screen.getByText("Web", { selector: "summary" });
+		const web = screen.getByRole("button", { name: "Web", expanded: false });
 		expect(screen.getByText("Windows PC")).toBeVisible();
-		expect(screen.getByText("Current browser")).not.toBeVisible();
-		expect(screen.getByText("Other browser")).not.toBeVisible();
+		expect(screen.queryByText("Current browser")).toBeNull();
+		expect(screen.queryByText("Other browser")).toBeNull();
 
 		fireEvent.click(web);
+		expect(web).toHaveAttribute("aria-expanded", "true");
 		const currentBrowser = screen.getByText("Current browser").closest("li");
 		const otherBrowser = screen.getByText("Other browser").closest("li");
 		if (!currentBrowser || !otherBrowser) throw new Error("missing web session rows");
@@ -175,7 +176,7 @@ test("web sessions start collapsed and can be expanded without changing session 
 		expect(state.revoke).toHaveBeenLastCalledWith("ses_2");
 
 		fireEvent.click(web);
-		expect(otherBrowser).not.toBeVisible();
+		expect(screen.queryByText("Other browser")).toBeNull();
 	} finally {
 		state.items = previous;
 	}

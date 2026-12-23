@@ -249,6 +249,7 @@ export function ChatGptProviderEditor({
 			}}
 		>
 			<FormSection
+				inline
 				footer={
 					saveError ? (
 						<span role="alert" className="text-[var(--color-danger)]">
@@ -262,24 +263,24 @@ export function ChatGptProviderEditor({
 					) : undefined
 				}
 			>
-				<div className="grid gap-[var(--spacing-2)] sm:grid-cols-2">
-					<TextField
-						label={t("models.name")}
-						value={draft.name}
-						onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-						onBlur={() => void persist(draft)}
-						required
-						requiredMark
-						disabled={busy}
-					/>
-					<TextField
-						label={t("models.note")}
-						value={draft.note ?? ""}
-						onChange={(event) => setDraft({ ...draft, note: event.target.value || null })}
-						onBlur={() => void persist(draft)}
-						disabled={busy}
-					/>
-				</div>
+				<TextField
+					inline
+					label={t("models.name")}
+					value={draft.name}
+					onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+					onBlur={() => void persist(draft)}
+					required
+					requiredMark
+					disabled={busy}
+				/>
+				<TextField
+					inline
+					label={t("models.note")}
+					value={draft.note ?? ""}
+					onChange={(event) => setDraft({ ...draft, note: event.target.value || null })}
+					onBlur={() => void persist(draft)}
+					disabled={busy}
+				/>
 			</FormSection>
 			{!accounts.length ? <p className="text-body">{t("models.chatGpt.intro")}</p> : null}
 			<ListGroup title={`${t("models.chatGpt.title")} · ${t("models.chatGpt.local")}`}>
@@ -290,7 +291,6 @@ export function ChatGptProviderEditor({
 							selected={selected?.id === account.id}
 							endAction={refresh}
 							wrapTitle
-							className="gap-1 pe-2! [&>[data-list-trailing]]:w-52"
 							title={
 								<span
 									className="line-clamp-2 whitespace-normal text-start [overflow-wrap:anywhere]"
@@ -301,7 +301,7 @@ export function ChatGptProviderEditor({
 							}
 							subtitle={
 								account.status !== "connected" || account.botModel ? (
-									<span className="flex gap-2">
+									<span className="flex gap-[var(--spacing-2)]">
 										{account.status !== "connected" ? (
 											<span>{t(`models.chatGpt.status.${account.status}`)}</span>
 										) : null}
@@ -314,12 +314,14 @@ export function ChatGptProviderEditor({
 								) : undefined
 							}
 							trailing={
-								<span className="flex items-center gap-1">
+								<span
+									className={cn("flex items-center gap-[var(--spacing-1)]", !!summary && "w-28 max-w-full sm:w-52")}
+								>
 									{account.status === "connected" ? (
 										<span className="sr-only">{t("models.chatGpt.status.connected")}</span>
 									) : null}
 									<Check
-										className={cn("shrink-0", selected?.id !== account.id && "invisible")}
+										className={cn("shrink-0 text-[var(--color-accent)]", selected?.id !== account.id && "invisible")}
 										size={16}
 										aria-hidden="true"
 									/>
@@ -372,71 +374,75 @@ export function ChatGptProviderEditor({
 			</ListGroup>
 			{selected && selected.status !== "needs_reauth" ? (
 				<FormSection
+					inline
 					title={selected.models.length ? undefined : t("models.modelsTitle")}
 					footer={progress || testResult ? <span role="status">{progress ?? testResult}</span> : undefined}
 				>
 					{loadingModels ? (
-						<span role="status">{t("models.chatGpt.loading")}</span>
+						<span
+							role="status"
+							className="flex min-h-[var(--control-md)] items-center text-caption text-[var(--color-text-secondary)]"
+						>
+							{t("models.chatGpt.loading")}
+						</span>
 					) : selected.models.length && !catalogError ? (
-						<div className="flex items-center justify-between">
+						<div className="flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 							<span role="status">{t("models.chatGpt.loaded", { count: selected.models.length })}</span>
 							<Button variant="link" size="sm" disabled={busy} onClick={() => refreshModels(selected.id)}>
 								{t("models.chatGpt.refresh")}
 							</Button>
 						</div>
 					) : null}
-					<div
-						className={cn(
-							"grid items-end gap-x-[var(--spacing-4)] gap-y-[var(--spacing-3)]",
-							setEffort && efforts.length ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]",
-						)}
-					>
-						{selected.models.length > 0 ? (
-							<SelectField
-								side="top"
-								label={t("models.modelsTitle")}
-								value={draft.selectedModel ?? ""}
-								options={selected.models.map(({ id, label }) => ({ value: id, label }))}
-								disabled={busy}
-								onChange={(model) => {
-									void persist({ ...draft, selectedModel: model });
-									setTestResult(null);
-								}}
-							/>
-						) : null}
-						{setEffort && catalogModel && efforts.length > 0 ? (
-							<SelectField
-								side="top"
-								label={t("models.chatGpt.effort")}
-								value={effort && efforts.includes(effort) ? effort : ""}
-								options={[
-									{ value: "", label: t("models.chatGpt.auto") },
-									...efforts.map((value) => ({ value, label: value })),
-								]}
-								disabled={busy}
-								onChange={(level) =>
-									void run("effort", () => setEffort(selected.id, catalogModel.id, level || null), accept)
-								}
-							/>
-						) : null}
-						{adapter.share && (selected.botModel || draft.selectedModel) ? (
-							<label
-								htmlFor={shareId}
-								className="flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-3)] text-body"
-							>
-								{t("models.chatGpt.share")}
-								<Switch
-									id={shareId}
-									checked={!!selected.botModel}
-									busy={pending === "share"}
-									disabled={busy || (!selected.botModel && !draft.selectedModel)}
-									onChange={(event) => share(event.currentTarget.checked ? draft.selectedModel : null)}
-								/>
-							</label>
-						) : null}
-					</div>
 					{selected.models.length > 0 ? (
-						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)]">
+						<SelectField
+							inline
+							side="top"
+							label={t("models.modelsTitle")}
+							value={draft.selectedModel ?? ""}
+							options={selected.models.map(({ id, label }) => ({ value: id, label }))}
+							disabled={busy}
+							onChange={(model) => {
+								void persist({ ...draft, selectedModel: model });
+								setTestResult(null);
+							}}
+						/>
+					) : null}
+					{setEffort && catalogModel && efforts.length > 0 ? (
+						<SelectField
+							inline
+							side="top"
+							label={t("models.chatGpt.effort")}
+							value={effort && efforts.includes(effort) ? effort : ""}
+							options={[
+								{ value: "", label: t("models.chatGpt.auto") },
+								...efforts.map((value) => ({ value, label: value })),
+							]}
+							disabled={busy}
+							onChange={(level) =>
+								void run("effort", () => setEffort(selected.id, catalogModel.id, level || null), accept)
+							}
+						/>
+					) : null}
+					{adapter.share && (selected.botModel || draft.selectedModel) ? (
+						<label
+							htmlFor={shareId}
+							className={cn(
+								"flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-3)] text-caption font-medium text-[var(--color-text-secondary)]",
+								busy ? "cursor-not-allowed" : "cursor-pointer",
+							)}
+						>
+							{t("models.chatGpt.share")}
+							<Switch
+								id={shareId}
+								checked={!!selected.botModel}
+								busy={pending === "share"}
+								disabled={busy}
+								onChange={(event) => share(event.currentTarget.checked ? draft.selectedModel : null)}
+							/>
+						</label>
+					) : null}
+					{selected.models.length > 0 ? (
+						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] py-[var(--spacing-3)]">
 							<Button
 								variant="secondary"
 								size="sm"
@@ -472,7 +478,7 @@ export function ChatGptProviderEditor({
 					) : null}
 					{catalogError || !selected.models.length ? (
 						loadingModels ? null : (
-							<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
+							<div className="flex min-h-[var(--control-md)] flex-wrap items-center gap-[var(--spacing-2)]">
 								<span role={catalogError ? "alert" : "status"}>{catalogError ?? t("models.noModels")}</span>
 								<Button variant="link" size="sm" disabled={busy} onClick={() => refreshModels(selected.id)}>
 									{t("app.retry")}

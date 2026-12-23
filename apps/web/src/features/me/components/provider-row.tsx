@@ -1,6 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { Provider } from "@yonder/protocol";
-import { cn, IconButton, MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
+import { cn, IconButton, ListRow, ListValue, MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { MoreHorizontal } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
@@ -96,7 +96,7 @@ export function ProviderRow({
 									onSelect={action.run}
 									className={cn(
 										MENU_ITEM,
-										"cursor-pointer outline-none data-[highlighted]:bg-[var(--color-bg-hover)] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-[var(--opacity-disabled)]",
+										"outline-none data-[highlighted]:bg-[var(--color-bg-hover)]",
 										action.danger && "text-[var(--color-danger)]",
 									)}
 								>
@@ -163,57 +163,47 @@ export function ProviderItem({
 }) {
 	const { t } = useTranslation();
 	const label = useId();
+	const leading = <NetworkIcon channels={channels} deviceName={deviceName} />;
 	const title = (
-		<>
-			<NetworkIcon channels={channels} deviceName={deviceName} />
-			<span className="min-w-0 flex-1">
-				<span id={label} className="block truncate text-body" title={name}>
-					{name}
-				</span>
-				{stackModel && model ? (
-					<span className="block truncate text-caption text-[var(--color-text-tertiary)]" title={model}>
+		<span id={label} title={name}>
+			{name}
+		</span>
+	);
+	const trailing =
+		notice !== null || status || (!stackModel && model) ? (
+			<span className="flex min-w-0 flex-col items-end text-caption">
+				{notice !== null ? (
+					<span role="status" className={notice ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}>
+						{t(notice ? "models.testPassed" : "models.testFailed")}
+					</span>
+				) : status ? (
+					<span className="text-[var(--color-text-secondary)]">{status}</span>
+				) : null}
+				{!stackModel && model ? (
+					<span className="max-w-full truncate text-[var(--color-text-tertiary)]" title={model}>
 						{model}
 					</span>
 				) : null}
 			</span>
-			{notice !== null ? (
-				<span
-					role="status"
-					className={cn("text-caption", notice ? "text-[var(--color-success)]" : "text-[var(--color-danger)]")}
-				>
-					{t(notice ? "models.testPassed" : "models.testFailed")}
-				</span>
-			) : status ? (
-				<span className="text-caption text-[var(--color-text-secondary)]">{status}</span>
-			) : null}
-			{!stackModel && model ? (
-				<span className="max-w-[42%] truncate text-caption text-[var(--color-text-tertiary)]" title={model}>
-					{model}
-				</span>
-			) : null}
-		</>
-	);
-	const row =
-		"flex min-w-0 flex-1 items-center gap-[var(--spacing-2)] min-h-[var(--row-height)] py-[var(--spacing-2)] text-start";
-	return (
-		<li className="flex flex-wrap items-center gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] ps-[var(--spacing-4)] pe-[var(--spacing-2)] last:border-b-0">
-			{onEdit ? (
-				<button
-					type="button"
-					aria-label={t("models.editAction")}
-					aria-describedby={label}
-					className={cn(
-						row,
-						"rounded-[var(--radius-control)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]",
-					)}
-					onClick={onEdit}
-				>
-					{title}
-				</button>
-			) : (
-				<div className={row}>{title}</div>
-			)}
-			{children}
-		</li>
-	);
+		) : null;
+	if (onEdit)
+		return (
+			<ListRow
+				aria-label={t("models.editAction")}
+				aria-describedby={label}
+				leading={leading}
+				title={title}
+				subtitle={
+					stackModel && model ? (
+						<span className="block truncate text-caption" title={model}>
+							{model}
+						</span>
+					) : null
+				}
+				trailing={trailing}
+				endAction={children}
+				onClick={onEdit}
+			/>
+		);
+	return <ListValue leading={leading} title={title} value={trailing} endAction={children} />;
 }

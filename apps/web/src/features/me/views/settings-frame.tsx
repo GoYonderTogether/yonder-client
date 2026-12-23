@@ -25,6 +25,7 @@ export function SettingsFrame({
 			<div
 				data-settings-detail={section ?? "subpage"}
 				data-settings-wide={wide || undefined}
+				data-surface={wide ? undefined : "chrome"}
 				className="flex min-w-0 flex-1 flex-col motion-safe:animate-fade-in"
 			>
 				{wide && (

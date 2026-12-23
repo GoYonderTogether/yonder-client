@@ -1,16 +1,7 @@
-import { Button, EmptyState, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, Disclosure, EmptyState, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
 import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
-import {
-	ChevronRight,
-	Globe,
-	KeyRound,
-	LogOut,
-	MessageCircle,
-	MonitorSmartphone,
-	Smartphone,
-	Trash2,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Globe, KeyRound, LogOut, MessageCircle, MonitorSmartphone, Smartphone, Trash2 } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeleteAccountFlow } from "./delete-account-flow.tsx";
 import { DeviceRow, deviceDisplayName } from "./devices-section.tsx";
@@ -91,6 +82,8 @@ export function AccountSection({
 	const revoke = useRevokeSession();
 	const signOut = useSignOut();
 
+	const webPanel = useId();
+	const [openWeb, setOpenWeb] = useState(false);
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
 	const sessionItems = sessions.data?.items ?? [];
@@ -151,20 +144,21 @@ export function AccountSection({
 					<>
 						{otherSessions.map(renderSession)}
 						{webSessions.length > 0 ? (
-							<li>
-								<details className="group">
-									<summary className="flex min-h-[var(--row-height)] cursor-pointer list-none items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
-										<Globe className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
-										{t("me.devices.platforms.web")}
-										<ChevronRight
-											size={14}
-											className="ms-auto shrink-0 text-[var(--color-text-tertiary)] group-open:rotate-90"
-											aria-hidden
-										/>
-									</summary>
-									<ul>{webSessions.map(renderSession)}</ul>
-								</details>
-							</li>
+							<>
+								<Disclosure
+									variant="list"
+									leading={<Globe className="text-[var(--color-text-tertiary)]" aria-hidden />}
+									label={t("me.devices.platforms.web")}
+									expanded={openWeb}
+									controls={webPanel}
+									onToggle={() => setOpenWeb(!openWeb)}
+								/>
+								{openWeb && (
+									<li id={webPanel}>
+										<ListGroup>{webSessions.map(renderSession)}</ListGroup>
+									</li>
+								)}
+							</>
 						) : null}
 					</>
 				) : (

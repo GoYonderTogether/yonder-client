@@ -99,6 +99,7 @@ test("editing a model clears its previous result and keeps unsaved changes out o
 	expect(await screen.findByRole("status")).toHaveTextContent("Connection succeeded");
 	fireEvent.change(screen.getByRole("textbox", { name: "Request model" }), { target: { value: "new" } });
 	expect(screen.queryByRole("status")).toBeNull();
+	expect(button).toHaveAttribute("title", "Save your changes before testing.");
 	await userEvent.click(button);
 	expect(await screen.findByRole("alert")).toHaveTextContent("Save your changes before testing.");
 	expect(state.probe).toHaveBeenCalledTimes(1);

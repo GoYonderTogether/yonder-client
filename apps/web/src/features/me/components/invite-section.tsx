@@ -66,13 +66,12 @@ export function InviteSection() {
 			setFailure("share");
 		}
 	}
-	const pill = "!rounded-[var(--radius-full)] whitespace-nowrap px-[var(--spacing-2)]!";
 	return (
 		<>
 			<div className="mx-auto w-full min-w-0 max-w-[36rem]">
 				<section className="relative flex flex-col gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
 					<div className="absolute end-[var(--spacing-3)] top-[var(--spacing-3)] z-10">
-						<Button size="sm" variant="ghost" onClick={() => setDialog("rules")} className={pill}>
+						<Button size="sm" variant="ghost" onClick={() => setDialog("rules")} pill className="whitespace-nowrap">
 							{t("inviteExperience.rules")}
 						</Button>
 					</div>
@@ -115,21 +114,27 @@ export function InviteSection() {
 									{code}
 								</span>
 							</span>
-							<Button size="sm" disabled={full} onClick={() => void copy(code, "code")} className={pill}>
+							<Button
+								size="sm"
+								disabled={full}
+								onClick={() => void copy(code, "code")}
+								pill
+								className="whitespace-nowrap"
+							>
 								<Copy aria-hidden="true" />
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
 						<div className="flex flex-wrap gap-[var(--spacing-2)] [&>button]:min-w-max [&>button]:flex-auto">
-							<Button disabled={full} onClick={() => void copy(link, "link")} className={pill}>
+							<Button disabled={full} onClick={() => void copy(link, "link")} pill className="whitespace-nowrap">
 								<Link2 aria-hidden="true" />
 								{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
 							</Button>
-							<Button disabled={full} onClick={() => setDialog("card")} className={pill}>
+							<Button disabled={full} onClick={() => setDialog("card")} pill className="whitespace-nowrap">
 								<QrCode aria-hidden="true" />
 								{t("inviteExperience.shareCard")}
 							</Button>
-							<Button disabled={full} variant="primary" onClick={() => void share()} className={pill}>
+							<Button disabled={full} variant="primary" onClick={() => void share()} pill className="whitespace-nowrap">
 								<Share2 aria-hidden="true" />
 								{t("inviteExperience.shareNow")}
 							</Button>

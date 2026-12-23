@@ -10,44 +10,4 @@
    Wide pages keep the white canvas and the default tinted cards. */
 [data-shell-frame]:has([data-settings-detail]:not([data-settings-wide])) {
 	background-color: var(--color-bg-chrome);
-	--color-bg-card: var(--color-bg-card-chrome);
-}
-
-[data-settings-detail]:not([data-settings-wide]):has([data-connector-devices]) {
-	--color-bg-page: var(--color-bg-chrome);
-}
-
-[data-settings-detail] [data-list-group] > h2 {
-	padding-inline: var(--spacing-3);
-	color: var(--color-text-secondary);
-}
-
-[data-settings-detail] [data-list-group] > ul > li:not(:last-child) {
-	border-bottom-color: var(--color-border-subtle);
-	border-bottom-style: solid;
-}
-
-[data-settings-detail] [data-list-row] {
-	min-height: calc(var(--spacing-12) + var(--spacing-1));
-	padding: var(--spacing-3) var(--spacing-4);
-}
-[data-settings-detail] [data-list-copy] {
-	gap: var(--spacing-1);
-}
-[data-settings-detail] [data-list-copy] > span,
-[data-settings-detail] [data-list-title] {
-	font-size: calc((var(--text-caption) + var(--text-body)) / 2);
-	line-height: var(--text-caption--line-height);
-}
-[data-settings-detail] [data-list-copy] > span:first-child,
-[data-settings-detail] [data-list-title] {
-	font-weight: var(--font-weight-medium);
-}
-[data-settings-detail] [data-list-copy] > span + span {
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-
-[data-settings-detail] [data-list-group] > ul > li:not(:has([data-list-row])) {
-	padding-inline: var(--spacing-4);
 }

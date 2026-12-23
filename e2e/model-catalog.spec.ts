@@ -84,8 +84,8 @@ for (const locale of ["zh-CN", "en"] as const) {
 		await page.goto("/me/models");
 		const labels =
 			locale === "zh-CN"
-				? { default: "全局默认模型", official: "官方", suppliers: "供应商" }
-				: { default: "Global default model", official: "Official", suppliers: "Providers" };
+				? { default: "全局默认模型", platformQuota: "平台额度", suppliers: "供应商" }
+				: { default: "Global default model", platformQuota: "Platform quota", suppliers: "Providers" };
 		const global = page.getByRole("button", { name: new RegExp(labels.default) });
 		await expect(global).toBeVisible();
 		await expect(page.getByRole("radio")).toHaveCount(0);
@@ -95,7 +95,7 @@ for (const locale of ["zh-CN", "en"] as const) {
 		await expect(page).toHaveURL(/\/me\/models\/default$/);
 		await expect(page.getByRole("radio", { name: "glm-5.3-flash", exact: true })).toBeChecked();
 		await expect(page.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017", exact: true })).toBeVisible();
-		await expect(page.getByText(labels.official, { exact: true })).toHaveCount(2);
+		await expect(page.getByText(labels.platformQuota, { exact: true })).toHaveCount(2);
 		await expect(page.getByText("1×", { exact: true })).toHaveCount(2);
 		await expect(page.getByText(/RightCode|private-upstream|平台供应商|Platform provider/)).toHaveCount(0);
 		await page.screenshot({ path: testInfo.outputPath(`model-picker-${locale}.png`), fullPage: true });

@@ -143,11 +143,15 @@ test("default image compression, minimal preview and text thumbnails survive ref
 	await composer.screenshot({ path: testInfo.outputPath("original-and-text-thumbnail.png"), animations: "disabled" });
 	const send = page.getByRole("button", { name: "发送", exact: true });
 	await send.click();
-	const failed = page.getByRole("log").getByRole("alert");
-	await expect(failed).toContainText("消息没有发出");
+	const failed = page.getByRole("log").getByRole("button", { name: "重试", exact: true });
+	await expect(failed).toHaveAccessibleDescription("消息没有发出");
 	await expect(composer.locator(".composer-file")).toHaveCount(0);
 	expect(uploads[0]?.bytes.length).toBeLessThan(original.length);
-	await failed.getByRole("button", { name: "重试", exact: true }).click();
+	await failed.click();
+	const confirm = page.getByRole("dialog", { name: "重新发送消息？" });
+	await expect(confirm).toBeVisible();
+	expect(uploads).toHaveLength(1);
+	await confirm.getByRole("button", { name: "重发", exact: true }).click();
 	await expect.poll(() => api.sent.length).toBe(1);
 	const [initialUpload, retriedUpload] = uploads.filter((upload) => upload.name === photo.name);
 	expect(retriedUpload?.bytes).toEqual(initialUpload?.bytes);

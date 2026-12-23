@@ -19,9 +19,10 @@ export function LegalPage({ kind }: { kind: "terms" | "privacy" }) {
 		<main data-native-legal className="min-h-dvh bg-[var(--color-bg-base)] text-[var(--color-text-primary)]">
 			<header
 				data-native-legal-header
-				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[var(--safe-area-top,env(safe-area-inset-top))]"}`}
+				data-tauri-drag-region
+				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] pe-[var(--window-controls-end,0px)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[var(--safe-area-top,env(safe-area-inset-top))]"}`}
 			>
-				<div className="mx-auto w-full max-w-3xl px-[var(--spacing-6)] py-[var(--spacing-2)]">
+				<div data-tauri-drag-region className="mx-auto w-full max-w-3xl px-[var(--spacing-6)] py-[var(--spacing-2)]">
 					<IconButton aria-label={t("app.back")} onClick={back} autoFocus>
 						<ChevronLeft className="size-[var(--icon-lg)]" aria-hidden="true" />
 					</IconButton>

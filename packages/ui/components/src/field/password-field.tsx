@@ -23,7 +23,7 @@ export function PasswordField({ showLabel, hideLabel, disabled, ...props }: Pass
 					disabled={disabled}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={() => setVisible(!visible)}
-					className="shrink-0 text-[var(--color-text-secondary)]! enabled:hover:text-[var(--color-text-primary)]!"
+					className="shrink-0"
 				>
 					<Icon className="size-[var(--icon-sm)]" aria-hidden />
 				</IconButton>

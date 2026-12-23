@@ -3,33 +3,23 @@
 	align-items: center;
 	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: 12px;
-	padding-block: var(--spacing-3);
-	font-size: calc((var(--text-caption) + var(--text-body)) / 2);
-	line-height: var(--text-caption--line-height);
+	gap: var(--spacing-3);
+	padding: var(--spacing-3) var(--spacing-4);
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
 }
 .general-setting h3 {
 	font-weight: var(--font-weight-medium);
 }
 .general-setting p {
 	color: var(--color-text-tertiary);
-	margin-top: 4px;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	margin-top: var(--spacing-1);
 }
-.general-setting .theme-choices {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+.theme-choices {
 	width: min(100%, 300px);
-	height: auto;
-	padding: 0;
 	column-gap: 6%;
-	background: transparent;
-}
-.theme-choices label > span {
-	width: 100%;
-	padding: 0;
-	border-radius: var(--radius-control);
-	background: transparent;
-	box-shadow: none;
 }
 .theme-tile {
 	display: block;
@@ -46,7 +36,7 @@
 	border: 1px solid var(--color-border-subtle);
 	border-radius: inherit;
 }
-.theme-choices input:checked + span .theme-tile::after {
+.theme-tile[data-selected]::after {
 	border: 2px solid var(--color-accent);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -57,7 +47,7 @@
 		transition: border-color var(--duration-fast) var(--ease-standard);
 	}
 	@media (hover: hover) {
-		.theme-choices label:hover .theme-tile {
+		.theme-tile:hover {
 			transform: translateY(-2px);
 		}
 	}
@@ -67,16 +57,28 @@
 }
 .language-choice select {
 	appearance: none;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-control);
 	background: var(--color-bg-surface);
-	padding: 5px 34px 5px 16px;
+	padding-block: var(--spacing-1);
+	padding-inline: var(--spacing-4) calc(var(--spacing-4) + var(--icon-sm));
+	min-height: var(--control-sm);
+	transition: border-color var(--duration-fast) var(--ease-standard);
 	border-radius: var(--radius-full);
 	cursor: pointer;
 	min-width: 100px;
 }
+.language-choice select:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+@media (hover: hover) {
+	.language-choice select:hover {
+		border-color: var(--color-border-control-hover);
+	}
+}
 .language-choice svg {
 	position: absolute;
-	inset-inline-end: 10px;
+	inset-inline-end: var(--spacing-3);
 	top: 50%;
 	transform: translateY(-50%);
 	color: var(--color-text-tertiary);

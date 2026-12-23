@@ -8,8 +8,7 @@ import {
 	useRealtimeSync,
 	useSessionStore,
 } from "@yonder/ui-data";
-import type { Locale } from "@yonder/ui-i18n";
-import { createI18n } from "@yonder/ui-i18n";
+import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
@@ -51,6 +50,7 @@ import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
 import { WebPushRegistration } from "./web-push-registration.tsx";
+import { WindowsWindowControls } from "./windows-window-controls.tsx";
 
 /**
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
@@ -164,6 +164,7 @@ function Localised() {
 	return (
 		<I18nextProvider i18n={i18n}>
 			<DesktopUiSizeShortcuts />
+			<WindowsWindowControls />
 			<AppNoticeProvider scope={signedIn ? personId : undefined}>
 				{signedIn && personId && !isContactWindow() ? <ConnectorContinuationNotices key={personId} /> : null}
 				{registration.isSuccess && isNativeMobileNotifications() ? <NativePushRegistration /> : null}

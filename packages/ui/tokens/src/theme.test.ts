@@ -47,19 +47,37 @@ describe("theme", () => {
 		expect(isStyleChoice("unknown")).toBe(false);
 	});
 
-	test("control border maintains at least 3:1 contrast against surface in both themes", () => {
+	describe.each(["light", "dark"])("%s theme contrast", (theme) => {
 		const tokensCss = readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8");
-		const lightStart = tokensCss.indexOf(':root,\n[data-theme="light"]');
-		const darkStart = tokensCss.indexOf('[data-theme="dark"]', lightStart + 1);
-		const lightBlock = tokensCss.slice(lightStart, darkStart);
-		const darkBlock = tokensCss.slice(darkStart);
+		const block = tokensCss.split(`[data-theme="${theme}"] {`)[1]?.split("}")[0] ?? "";
 
-		expect(
-			contrastRatio(readToken(lightBlock, "--color-border-control"), readToken(lightBlock, "--color-bg-surface")),
-		).toBeGreaterThanOrEqual(3);
-		expect(
-			contrastRatio(readToken(darkBlock, "--color-border-control"), readToken(darkBlock, "--color-bg-surface")),
-		).toBeGreaterThanOrEqual(3);
+		test.each(["--color-bg-surface", "--color-bg-chrome", "--color-bg-raised"])(
+			"selection and field edges maintain 3:1 contrast on %s",
+			(background) => {
+				for (const edge of ["--color-border-control", "--color-border-control-hover", "--color-accent"]) {
+					expect(contrastRatio(readToken(block, edge), readToken(block, background)), edge).toBeGreaterThanOrEqual(3);
+				}
+			},
+		);
+
+		test.each(["--color-border-control", "--color-border-control-hover"])(
+			"off switch thumb stands out on %s",
+			(track) => {
+				expect(contrastRatio(readToken(block, "--color-switch-thumb"), readToken(block, track))).toBeGreaterThanOrEqual(
+					3,
+				);
+			},
+		);
+
+		test.each(["--color-accent", "--color-accent-hover"])("checks and button text stand out on %s", (fill) => {
+			expect(contrastRatio(readToken(block, "--color-on-accent"), readToken(block, fill))).toBeGreaterThanOrEqual(4.5);
+		});
+
+		test("destructive button text maintains at least 4.5:1 contrast on hover", () => {
+			expect(
+				contrastRatio(readToken(block, "--color-danger-inverse"), readToken(block, "--color-danger-hover")),
+			).toBeGreaterThanOrEqual(4.5);
+		});
 	});
 
 	test("controls.css suppresses Edge/WebView2 native password reveal and clear icons", () => {

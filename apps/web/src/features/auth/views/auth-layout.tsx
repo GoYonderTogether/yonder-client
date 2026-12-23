@@ -30,10 +30,13 @@ export function AuthLayout({
 	);
 	if (!panel) {
 		return (
-			<main className="relative isolate flex h-dvh flex-col pt-[max(var(--spacing-2),var(--safe-area-top,env(safe-area-inset-top)))] pb-[max(var(--spacing-3),var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
+			<main className="relative isolate flex h-dvh flex-col pt-[max(var(--spacing-2),var(--safe-area-top,env(safe-area-inset-top)),var(--window-controls-top,0px))] pb-[max(var(--spacing-3),var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
 				<AmbientField />
-				<div className="relative flex shrink-0 items-center justify-end px-[var(--spacing-4)]">
-					<div className="absolute left-1/2 -translate-x-1/2">
+				<div
+					data-tauri-drag-region
+					className="relative flex shrink-0 items-center justify-end ps-[var(--spacing-4)] pe-[calc(var(--spacing-4)+var(--window-controls-end,0px))]"
+				>
+					<div className="absolute start-[calc((100%-var(--window-controls-end,0px))/2)] -translate-x-1/2">
 						<Logo size={28} />
 					</div>
 					{back ? (
@@ -53,6 +56,7 @@ export function AuthLayout({
 	return (
 		<main>
 			<AmbientField />
+			<div data-tauri-drag-region className="absolute inset-x-0 top-0 h-[var(--window-control-height,0px)]" />
 			<AuthFrame
 				as="div"
 				locale={language}

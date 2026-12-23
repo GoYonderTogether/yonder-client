@@ -44,7 +44,7 @@ export function QuotaRates({ rates }: { rates: RateCardResponse }) {
 	const grant = quota?.pools.main.daily?.granted ?? quota?.pools.main.granted;
 	return (
 		<ListGroup title={t("me.quota.rates")} footer={t("pricing.providerNote")}>
-			<li className="py-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+			<li className="px-[var(--spacing-4)] py-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
 				{t("me.quota.ratesRule")}
 			</li>
 			{rates.items.map((item) => (
@@ -74,7 +74,7 @@ export function QuotaLedger() {
 				{entries.map((entry) => (
 					<li
 						key={entry.id}
-						className="flex items-center justify-between gap-[var(--spacing-3)] border-b border-dashed border-[var(--color-border)] px-[var(--spacing-1)] py-[var(--spacing-3)] last:border-b-0"
+						className="flex items-center justify-between gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-3)]"
 					>
 						<div className="min-w-0">
 							<p className="text-body text-[var(--color-text-primary)]">
@@ -98,7 +98,7 @@ export function QuotaLedger() {
 				))}
 				{ledger.isLoading ? <li className="p-[var(--spacing-4)] text-caption">{t("app.loading")}</li> : null}
 				{ledger.isError ? (
-					<li className="px-[var(--spacing-1)]">
+					<li className="px-[var(--spacing-4)]">
 						<Button variant="link" onClick={() => void ledger.refetch()}>
 							{t("app.retry")}
 						</Button>
@@ -163,7 +163,7 @@ export function QuotaRunList({
 				))}
 				{runs.isLoading ? <li className="p-[var(--spacing-4)] text-caption">{t("app.loading")}</li> : null}
 				{runs.isError ? (
-					<li className="px-[var(--spacing-1)]">
+					<li className="px-[var(--spacing-4)]">
 						<Button variant="link" onClick={() => void runs.refetch()}>
 							{t("app.retry")}
 						</Button>
@@ -210,12 +210,12 @@ function RunRow({
 		run.ok ? null : t("me.quota.callFailed"),
 	].filter(Boolean);
 	return (
-		<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
+		<li>
 			<button
 				type="button"
 				aria-expanded={expanded}
 				onClick={onToggle}
-				className="flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+				className="flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] cursor-pointer px-[var(--spacing-4)] py-[var(--spacing-3)] text-start transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
 			>
 				<span
 					aria-hidden="true"
@@ -270,7 +270,7 @@ function RunCalls({ run }: { run: UsageRun }) {
 		parts.every((c) => c.pool === run.pool && chargeShare(quota, c, locale) !== "—") &&
 		parts.reduce((sum, c) => sum + c.cost, 0) === run.cost;
 	return (
-		<ul className="mx-[var(--spacing-1)] mb-[var(--spacing-3)] flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)]">
+		<ul className="mx-[var(--spacing-4)] mb-[var(--spacing-3)] flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)]">
 			{run.calls > 1 ? (
 				<li className="text-caption font-medium">
 					{whole
@@ -346,15 +346,15 @@ export function QuotaPoolPage({
 				</p>
 			</div>
 			<ListGroup title={t(`pricing.purpose.${pool}`)}>
-				<li className="py-[var(--spacing-3)] text-body">
+				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)] text-body">
 					{t("me.quota.resetsAt", { date: cycleTime(quota.cycle.resetsAt, locale) })}
 				</li>
 				{extra ? (
-					<li className="py-[var(--spacing-2)] text-body">
+					<li className="px-[var(--spacing-4)] py-[var(--spacing-2)] text-body">
 						{t("me.quota.extra", { amount: share(extra, balance.granted, locale, 4) })}
 					</li>
 				) : null}
-				{rule ? <li className="py-[var(--spacing-2)] text-body">{rule}</li> : null}
+				{rule ? <li className="px-[var(--spacing-4)] py-[var(--spacing-2)] text-body">{rule}</li> : null}
 			</ListGroup>
 			<FormSection
 				title={

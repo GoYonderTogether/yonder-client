@@ -16,13 +16,27 @@ export function Card({ variant = "plain", className, children, ...rest }: CardPr
 				"p-[var(--card-padding)]",
 				variant === "raised" && "shadow-[var(--shadow-sm)]",
 				variant === "interactive" &&
-					"cursor-pointer transition-[scale,box-shadow] duration-[var(--duration-base)] ease-[var(--ease-standard)] hover:shadow-[var(--shadow-sm)] motion-safe:active:scale-[0.99]",
+					"cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] transition-[background-color,scale,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--color-bg-hover)] hover:shadow-[var(--shadow-sm)] active:bg-[var(--color-bg-active)] motion-safe:active:scale-[0.99]",
 				className,
 			)}
 			{...rest}
 		>
 			{children}
 		</div>
+	);
+}
+
+/** Flush inline fields share an inset rule and align to the same gutter as ListRow. */
+export function InlineCard({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+	return (
+		<div
+			role={props["aria-label"] || props["aria-labelledby"] ? "region" : undefined}
+			className={cn(
+				"min-w-0 divide-y divide-[var(--color-border-subtle)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-4)]",
+				className,
+			)}
+			{...props}
+		/>
 	);
 }
 

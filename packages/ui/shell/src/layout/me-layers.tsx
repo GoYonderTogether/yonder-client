@@ -84,6 +84,8 @@ export function MeLayers({
 					!wide &&
 					titlebarInset &&
 					"[--topbar-padding-start:max(92px,calc(var(--spacing-3)+var(--rail-width)))]",
+				// A compact window is filled edge to edge, so its top-right corner is the caption controls'.
+				!wide && "[--topbar-padding-end:calc(var(--spacing-3)+var(--window-controls-end,0px))]",
 			)}
 		>
 			<div

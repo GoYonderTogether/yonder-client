@@ -396,6 +396,13 @@ export const zhCN: Messages = {
 		request_changed: "卡片内容有变，请重新确认。",
 	},
 
+	windowControls: {
+		minimize: "最小化",
+		maximize: "最大化",
+		restore: "还原",
+		close: "关闭",
+	},
+
 	notFound: {
 		title: "这个页面不存在",
 		body: "链接可能过期了，或者地址打错了。",

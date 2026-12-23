@@ -1,6 +1,7 @@
 @import "./memoir.css";
 @import "./controls.css";
-@import "./selection.css";
+/* Let disabled controls override the default pointer cursor. */
+@import "./selection.css" layer(base);
 /*
  * Design tokens: the only place a colour, a size, or a duration is written down.
  * Components read `var(--color-text-primary)`; they never contain `#`, `rgb(` or `hsl(`.
@@ -147,7 +148,7 @@
 [data-theme="light"] {
 	--color-bg-base: #ffffff; /* Semi bg-0 */
 	/* Semi fill-0 composited over bg-0, opaque so nested chrome does not accumulate alpha. */
-	--color-bg-chrome: color-mix(in srgb, #2e3238 5%, #ffffff);
+	--color-bg-chrome: #f5f5f5;
 	--color-bg-chrome-image: none;
 	--color-bg-subtle: rgba(46, 50, 56, 0.05); /* fill-0 */
 	--color-bg-subtle-hover: rgba(46, 50, 56, 0.09); /* fill-1 */
@@ -159,7 +160,7 @@
 	   either column comes out right. `--color-bg-page` is the colour of the surface a subtree is
 	   painted on, for the few places that must punch a hole in a card (a timeline's node ring). */
 	--color-bg-page: var(--color-bg-base);
-	--color-bg-card: color-mix(in srgb, #2e3238 5%, #ffffff);
+	--color-bg-card: var(--color-bg-chrome);
 	--color-bg-card-chrome: #ffffff;
 	--color-bg-dock: var(--color-bg-base);
 	--color-bg-overlay: rgba(22, 22, 26, 0.6); /* overlay-bg */
@@ -176,7 +177,7 @@
 	--color-border-subtle: rgba(28, 31, 35, 0.08); /* border */
 	--color-border-default: #e6e8ea; /* grey-1 */
 	--color-border-strong: #c6cacd; /* grey-2 */
-	--color-border-control: #8a9096; /* grey-5: >= 3:1 against bg-surface on 1x displays */
+	--color-border-control: #888e94; /* >= 3:1 on the surface and tinted cards */
 	--color-border-control-hover: #6b727a;
 	--color-border: var(--color-border-default);
 
@@ -186,14 +187,17 @@
 	--color-warning: #a84a00; /* orange-7 */
 	--color-warning-subtle: #fff8ea; /* orange-0 */
 	--color-danger: #d52515; /* red-6 */
+	--color-danger-hover: #b2140c; /* red-7 */
 	--color-danger-subtle: #fef2ed; /* danger-light-default = red-0 */
 	--color-danger-inverse: #ffffff;
+	--color-window-close-hover: #e81123;
+	--color-window-close-hover-fg: #ffffff;
 
 	--color-accent: #0064fa; /* primary = blue-5 */
 	--color-accent-hover: #0062d6; /* primary-hover = blue-6 */
 	--color-accent-subtle: #eaf5ff; /* primary-light-default */
 	--color-accent-text: #0064fa; /* link */
-	/* A switch's knob stays white in both themes, like the system switch it imitates. */
+	/* The switch knob contrasts with both the neutral track and the accent. */
 	--color-switch-thumb: #ffffff;
 
 	/* Avatar fallback tints: stable per name, muted so they never compete with the accent. */
@@ -262,6 +266,9 @@
 	--color-on-media: #ffffff;
 	--color-media-scrim: rgba(0, 0, 0, 0.42);
 
+	--color-segment-track: rgba(46, 50, 56, 0.08);
+	--color-segment-active: var(--color-bg-raised);
+	--shadow-segment: 0 0 0 1px rgba(28, 31, 35, 0.05), 0 1px 3px rgba(28, 31, 35, 0.14);
 	--shadow-xs: 0 1px 2px rgba(24, 24, 22, 0.04);
 	--shadow-sm: 0 2px 8px rgba(24, 24, 22, 0.05);
 	--shadow-floating-card: 0 0 0 1px var(--color-border-default), var(--shadow-sm);
@@ -299,22 +306,25 @@
 	--color-border-subtle: rgba(255, 255, 255, 0.08);
 	--color-border-default: #41464c; /* grey-2 */
 	--color-border-strong: #555b61; /* grey-3 */
-	--color-border-control: #686e75; /* >= 3:1 against dark bg-surface */
-	--color-border-control-hover: #8a9096;
+	--color-border-control: #7c8289; /* >= 3:1 even on raised cards */
+	--color-border-control-hover: #a0a6ad;
 
 	--color-success: #5dc264; /* green-5 */
 	--color-bot-star: #ffcf56;
 	--color-warning: #ffae43; /* orange-5 */
 	--color-warning-subtle: rgba(255, 174, 67, 0.2);
 	--color-danger: #fc725a; /* red-5 */
+	--color-danger-hover: #fd9079;
 	--color-danger-subtle: rgba(252, 114, 90, 0.2);
 	--color-danger-inverse: #1c1f23;
+	--color-window-close-hover: #e81123;
+	--color-window-close-hover-fg: #ffffff;
 
 	--color-accent: #54a9ff; /* blue-5 */
 	--color-accent-hover: #7fc1ff; /* blue-6 */
 	--color-accent-subtle: rgba(84, 169, 255, 0.2);
 	--color-accent-text: #54a9ff;
-	--color-switch-thumb: #ffffff;
+	--color-switch-thumb: #1c1f23;
 
 	--color-avatar-1-bg: #053170; /* blue-0 / blue-7 */
 	--color-avatar-1-fg: #a9d7ff;
@@ -372,6 +382,9 @@
 	--color-on-media: #ffffff;
 	--color-media-scrim: rgba(0, 0, 0, 0.42);
 
+	--color-segment-track: #303136;
+	--color-segment-active: #565861;
+	--shadow-segment: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 3px rgba(0, 0, 0, 0.28);
 	--shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
 	--shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
 	--shadow-floating-card: 0 0 0 1px var(--color-border-default), var(--shadow-sm);
@@ -385,6 +398,11 @@
 [data-surface="chrome"] {
 	--color-bg-page: var(--color-bg-chrome);
 	--color-bg-card: var(--color-bg-card-chrome);
+}
+
+/* In dark mode, sheets and dialogs already occupy the first elevated surface. */
+[data-theme="dark"] [data-overlay-body] {
+	--color-bg-card: var(--color-bg-raised);
 }
 
 /* Motion: durations and curves live here so every transition speaks the same language. */
@@ -466,11 +484,6 @@
 	--spring-panel-damping: 46;
 	--spring-pane-stiffness: 1200;
 	--spring-pane-damping: 80;
-}
-
-:root,
-[data-theme] {
-	--focus-ring: none;
 }
 
 [data-density="compact"] {

@@ -4,8 +4,20 @@
  * loading state, and the empty state's structure.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Avatar, BOT_FACE_IDS, Button, botFaceFor, EmptyState, Logo } from "@yonder/ui-components";
-import { describe, expect, test } from "vitest";
+import {
+	Avatar,
+	BOT_FACE_IDS,
+	Button,
+	botFaceFor,
+	EmptyState,
+	ListGroup,
+	ListOption,
+	ListRow,
+	ListSwitch,
+	ListValue,
+	Logo,
+} from "@yonder/ui-components";
+import { describe, expect, test, vi } from "vitest";
 
 describe("Avatar", () => {
 	test("shows the first character of the name when there is no image", () => {
@@ -96,6 +108,18 @@ describe("Logo", () => {
 });
 
 describe("Button", () => {
+	test("uses the themed destructive colour for hover and press", () => {
+		render(<Button variant="destructive">Delete</Button>);
+		const button = screen.getByRole("button", { name: "Delete" });
+		expect(button).toHaveClass(
+			"enabled:cursor-pointer",
+			"disabled:cursor-not-allowed",
+			"enabled:hover:bg-[var(--color-danger-hover)]",
+			"enabled:active:bg-[var(--color-danger-hover)]",
+		);
+		expect(button.className).not.toContain("brightness-90");
+	});
+
 	test("is disabled and busy while loading", () => {
 		render(<Button loading>Save</Button>);
 		const button = screen.getByRole("button", { name: /Save/ });
@@ -107,6 +131,94 @@ describe("Button", () => {
 		const { container } = render(<Button loading>Save</Button>);
 		// The spinner and the label: the label stays in the layout rather than being replaced.
 		expect(container.querySelectorAll("span")).toHaveLength(2);
+	});
+});
+
+describe("List controls", () => {
+	test("the group owns solid rules across custom, static and actionable rows", () => {
+		const view = render(
+			<ListGroup>
+				<ListValue title={<span>Legacy</span>} value="Online" endAction={<Button>More</Button>} />
+				<li>Custom</li>
+				<ListRow title="Provider" endAction={<Button>Actions</Button>} selected />
+			</ListGroup>,
+		);
+		const group = screen.getByRole("list");
+		expect(group).toHaveClass(
+			"[&>li:not(:last-child)]:border-solid",
+			"[&>li:not(:last-child)]:border-[var(--color-border-subtle)]",
+		);
+		expect(screen.getByText("Legacy").closest("button")).toBeNull();
+		expect(screen.getByText("Legacy").closest("li")).toContainElement(screen.getByRole("button", { name: "More" }));
+		const edit = screen.getByRole("button", { name: "Provider" });
+		expect(edit).toHaveAttribute("aria-current", "true");
+		expect(edit.parentElement).toBe(screen.getByRole("button", { name: "Actions" }).parentElement);
+		expect(edit.parentElement?.className).not.toContain("!");
+		view.rerender(
+			<ListGroup separate>
+				<ListRow title="Provider" />
+			</ListGroup>,
+		);
+		expect(group).toHaveAttribute("data-list-separate");
+		expect(group).not.toHaveClass("[&>li:not(:last-child)]:border-solid");
+	});
+
+	test("the whole row stays highlighted over its end action, but only the primary button presses it", () => {
+		render(
+			<ul>
+				<ListRow title="Provider" endAction={<Button>More</Button>} />
+			</ul>,
+		);
+		const row = screen.getByRole("listitem");
+		expect(row).toHaveClass(
+			"has-[[data-list-row]:enabled]:hover:bg-[var(--color-bg-hover)]",
+			"has-[[data-list-row]:enabled:active]:bg-[var(--color-bg-active)]",
+		);
+		expect(row.querySelector("[data-list-row]:enabled")).toBe(screen.getByRole("button", { name: "Provider" }));
+		expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("data-list-row");
+	});
+
+	test("enabled rows show pointer and press feedback", () => {
+		render(
+			<ul>
+				<ListRow title="Account" />
+				<ListSwitch title="Messages" checked onChange={vi.fn()} />
+				<ListOption title="All" name="filter" value="all" checked onSelect={vi.fn()} />
+			</ul>,
+		);
+		expect(screen.getByRole("button", { name: "Account" })).toHaveClass(
+			"enabled:cursor-pointer",
+			"disabled:cursor-default",
+			"enabled:hover:bg-[var(--color-bg-hover)]",
+			"enabled:active:bg-[var(--color-bg-active)]",
+		);
+		for (const role of ["switch", "radio"]) {
+			const input = screen.getByRole(role);
+			expect(input).toHaveClass("cursor-pointer");
+			expect(input.closest("label")).toHaveClass(
+				"cursor-pointer",
+				"hover:bg-[var(--color-bg-hover)]",
+				"active:bg-[var(--color-bg-active)]",
+			);
+		}
+	});
+
+	test("disabled options and busy switches suppress row hover and press feedback", () => {
+		render(
+			<ul>
+				<ListOption title="All" name="filter" value="all" checked onSelect={vi.fn()} disabled />
+				<ListSwitch title="Messages" checked onChange={vi.fn()} busy />
+			</ul>,
+		);
+		for (const role of ["switch", "radio"]) {
+			const input = screen.getByRole(role);
+			expect(input).toBeDisabled();
+			const row = input.closest("label");
+			expect(row).toHaveClass("cursor-default");
+			expect(row).not.toHaveClass("hover:bg-[var(--color-bg-hover)]");
+			expect(row).not.toHaveClass("active:bg-[var(--color-bg-active)]");
+		}
+		expect(screen.getByRole("radio")).not.toHaveClass("cursor-pointer");
 	});
 });
 

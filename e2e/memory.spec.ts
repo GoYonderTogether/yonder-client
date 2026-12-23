@@ -333,9 +333,11 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 
 	await metadata.getByRole("button", { name: "可见级别: 私人" }).click();
 	await metadata.getByRole("menuitemradio", { name: "公开" }).click();
-	await expect(metadata.getByText("公开后，别人通过你的 Bot 能读到这份内容。")).toBeVisible();
+	const publish = page.getByRole("dialog", { name: "公开", exact: true });
+	await expect(publish.getByText("公开后，别人通过你的 Bot 能读到这份内容。")).toBeVisible();
 	expect(api.writes).toHaveLength(1);
-	await metadata.getByRole("button", { name: "公开", exact: true }).click();
+	await publish.getByRole("button", { name: "公开", exact: true }).click();
+	await expect(publish).toHaveCount(0);
 	await expect(metadata.getByRole("button", { name: "可见级别: 公开" })).toBeVisible();
 	expect(api.writes.at(-1)).toEqual({ method: "PATCH", body: { path: notePath, visibility: "public" } });
 

@@ -1,6 +1,7 @@
 import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
 import type { ConnectorCommand, ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { isolateChat } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 const catalog: ConnectorDefinition[] = (["local-files", "computer-control"] as const).map((id) => ({
 	id,
@@ -117,8 +118,16 @@ test("device management opens permissions for the selected computer only", async
 });
 
 test("leaving local app recommendations preserves existing grants without writing", async ({ page }) => {
+	// The welcome page only offers connectors the current native host can configure.
+	await simulateDesktopListHost(page);
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+	});
 	const local = { ...mac, current: true };
 	await setupDirectory(page, [local, work], [{ ...grant("local_read", "local-files", local), currentDevice: true }]);
+	await page.route("**/v1/me/sessions", (route) =>
+		route.fulfill({ json: { items: [{ id: "ses_mac", deviceId: local.id, current: true }] } }),
+	);
 	const writes: string[] = [];
 	page.on("request", (request) => {
 		if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/v1/connectors")) {

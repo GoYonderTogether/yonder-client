@@ -1,6 +1,7 @@
 import type { Provider, ProviderReference, ProviderReferencesResponse } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, ListValue } from "@yonder/ui-components";
+import { EmptyState, ListGroup, ListValue } from "@yonder/ui-components";
 import { ApiError, useProviderReferences } from "@yonder/ui-data";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
@@ -114,23 +115,28 @@ export function ProviderDeleteConflict({
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
+	const { mode } = useShellChrome();
 	return (
-		<div role="alert" className="flex flex-col gap-[var(--spacing-2)]">
-			<p className="text-caption text-[var(--color-danger)]">{t("models.deleteBlocked")}</p>
-			{lines.length ? (
-				<ListGroup>
-					{lines.map((line) => (
-						<ListValue key={line} title={line} value={t("models.inUse")} />
-					))}
-				</ListGroup>
-			) : (
-				<ConflictReferences provider={provider} />
-			)}
-			<div>
-				<Button variant="secondary" size="sm" onClick={onClose}>
-					{t("app.close")}
-				</Button>
+		<Overlay
+			open
+			onClose={onClose}
+			title={provider.name}
+			mode={mode}
+			mobilePresentation="sheet"
+			closeLabel={t("app.close")}
+		>
+			<div role="alert" className="flex flex-col gap-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-5)]">
+				<p className="text-caption text-[var(--color-danger)]">{t("models.deleteBlocked")}</p>
+				{lines.length ? (
+					<ListGroup>
+						{lines.map((line) => (
+							<ListValue key={line} title={line} value={t("models.inUse")} />
+						))}
+					</ListGroup>
+				) : (
+					<ConflictReferences provider={provider} />
+				)}
 			</div>
-		</div>
+		</Overlay>
 	);
 }

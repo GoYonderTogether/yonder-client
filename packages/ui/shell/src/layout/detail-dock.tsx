@@ -28,6 +28,7 @@ export function DetailDock({ side, desktop, layout }: { side: SideStack; desktop
 	return (
 		<div
 			data-detail-dock
+			data-window-edge-end={sideOpen || undefined}
 			inert={desktop && !sideOpen}
 			aria-hidden={(desktop && !sideOpen) || undefined}
 			className={cn(

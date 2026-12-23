@@ -3,6 +3,31 @@
  * and tab animations shared across desktop, mobile web, iOS, and Android hosts.
  */
 
+/* --- Windows caption controls: the top-right corner belongs to the window buttons --- */
+html:has([data-window-controls]) {
+	--window-control-width: 46px;
+	--window-control-height: 32px;
+	--window-controls-end: calc(var(--window-control-width) * 3);
+}
+
+html:has([data-window-controls]) [data-window-edge-end] {
+	--topbar-padding-end: calc(var(--spacing-3) + var(--window-controls-end));
+}
+
+/* At minimum window width the header cannot fit the rail, identity, search and caption together. */
+@media (width < 640px) {
+	[data-window-controls] {
+		inset-inline-start: 0;
+	}
+	html:has([data-window-controls]) {
+		--window-controls-end: 0px;
+		--window-controls-top: var(--window-control-height);
+	}
+	html:has([data-window-controls]) [data-window-layout] {
+		padding-top: var(--window-controls-top);
+	}
+}
+
 /* --- Native mobile safe-area & viewport transitions --- */
 html[data-native-mobile="true"] {
 	--safe-area-top: var(--native-safe-area-inset-top, env(safe-area-inset-top));
@@ -80,7 +105,7 @@ html[data-native-mobile="true"] [data-frame-header],
 	position: absolute;
 	z-index: var(--z-popover);
 	top: var(--floating-controls-top);
-	inset-inline: var(--spacing-3);
+	inset-inline: var(--spacing-3) var(--topbar-padding-end, var(--spacing-3));
 }
 
 /* Keep both controls on the avatar's centre line as the status below it changes. */

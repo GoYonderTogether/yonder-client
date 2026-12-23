@@ -287,7 +287,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 								.filter(Boolean)
 								.join(" · ");
 							return (
-								<li key={account.id} className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
+								<li key={account.id}>
 									<div className="flex items-center gap-[var(--spacing-2)] pe-[var(--spacing-3)]">
 										<button
 											type="button"
@@ -333,8 +333,8 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 										) : null}
 									</div>
 									{open ? (
-										<div className="border-t border-dashed border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-[var(--spacing-2)]">
-											<ul className="overflow-hidden rounded-[var(--radius-control)] bg-[var(--color-bg-card)]">
+										<div className="border-t border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] p-[var(--spacing-2)]">
+											<ListGroup>
 												<ListSwitch
 													title={t("connectors.mail.enabledSwitch")}
 													checked={account.enabled}
@@ -350,7 +350,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 														onChange={(v) => void updateAccount(account, { permissions: { [perm]: v } })}
 													/>
 												))}
-											</ul>
+											</ListGroup>
 											<div className="mt-[var(--spacing-2)] flex flex-wrap gap-[var(--spacing-2)] px-[var(--spacing-1)]">
 												<Button
 													size="sm"

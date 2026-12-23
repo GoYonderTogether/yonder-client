@@ -43,6 +43,14 @@ export function isMacDesktopShell(): boolean {
 	return /Macintosh|Mac OS X/i.test(navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
 }
 
+/**
+ * Only the Windows desktop host can replace the native caption with app controls.
+ */
+export function isWindowsDesktopShell(): boolean {
+	if (!isTauri() || typeof navigator === "undefined") return false;
+	return /Windows/i.test(navigator.userAgent);
+}
+
 export type PlatformKind = "ios" | "android" | "desktop";
 export type GlassVariant = "web" | "native-tabbar" | "native-regular" | "native-clear";
 

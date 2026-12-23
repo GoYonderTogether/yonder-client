@@ -126,7 +126,7 @@ for (const dark of [false, true]) {
 				.getByRole("radiogroup", { name: "Bot 状态" })
 				.getByRole("radio", { checked: true })
 				.locator("+ span");
-			await expect(segment).toHaveCSS("background-color", neutralSelection(dark));
+			await expect(segment).toHaveCSS("background-color", dark ? "rgb(86, 88, 97)" : "rgb(255, 255, 255)");
 			await expect(segment).toHaveCSS("color", neutralText(dark));
 			await page.keyboard.press("Escape");
 			const follow = page

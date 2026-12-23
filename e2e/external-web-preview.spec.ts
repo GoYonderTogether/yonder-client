@@ -35,6 +35,7 @@ async function desktopBrowserBridge(page: Page) {
 		const events = new Map<number, string>();
 		let callbackId = 0;
 		let opens = 0;
+		let maximized = false;
 		let sessions: TaskBrowserSession[] = [];
 		const emit = (type: string, payload: unknown) => {
 			for (const [id, event] of events) if (type === event) callbacks.get(id)?.({ id, event, payload });
@@ -59,6 +60,15 @@ async function desktopBrowserBridge(page: Page) {
 					if (command === "plugin:event|listen") {
 						events.set(args.handler, args.event);
 						return args.handler;
+					}
+					if (command.startsWith("plugin:window|")) {
+						calls.push({ command, ...args });
+						if (command === "plugin:window|is_maximized") return maximized;
+						if (command === "plugin:window|toggle_maximize") {
+							maximized = !maximized;
+							emit("tauri://resize", { width: innerWidth, height: innerHeight });
+						}
+						return null;
 					}
 					if (command.startsWith("task_browser_")) {
 						calls.push({ command, ...args });
@@ -108,7 +118,7 @@ async function desktopBrowserBridge(page: Page) {
 						if (command === "open_external_preview" && ++opens > 1) {
 							emit("desktop:external-preview-status", {
 								requestId: args.requestId,
-								url: redirected,
+								url: opens === 2 ? redirected : args.url,
 								status: "ready",
 							});
 						}
@@ -250,7 +260,9 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 			url,
 		);
 	}, imageUrl);
-	await expect(pane.getByRole("tab", { name: "example.net" })).toBeVisible();
+	// Compact widths navigate into a single page, with a Back button instead of dock tabs.
+	await expect(pane.getByRole("region", { name: "example.net" })).toBeVisible();
+	await expect(pane.getByRole("textbox", { name: "Web address" })).toHaveValue(imageUrl);
 	await expect.poll(async () => (await commands("open_external_preview")).at(-1)?.url).toBe(imageUrl);
 	await expect
 		.poll(async () => {
@@ -258,7 +270,7 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 			return Boolean(bounds && bounds.x + bounds.width <= narrow.width && bounds.y + bounds.height <= narrow.height);
 		})
 		.toBe(true);
-	await pane.getByRole("button", { name: "Close all details", exact: true }).click();
+	await pane.getByRole("button", { name: "Back", exact: true }).click();
 	await expect(link).toBeVisible();
 	// The main Bot's chat is the AI tab root, so its legacy direct path lands on `/ai`.
 	await expect(page).toHaveURL(/\/ai$/);
@@ -525,3 +537,50 @@ for (const desktop of [true, false]) {
 		expect(api.sent).toHaveLength(0);
 	});
 }
+
+test("Windows caption leaves search and the photo viewer usable at the minimum desktop width and in wide windows", async ({
+	page,
+}) => {
+	const { commands } = await desktopBrowserBridge(page);
+	const photo = { kind: "image" as const, id: "diagram", mimeType: "image/svg+xml", name: "diagram.svg", size: 120 };
+	await isolateChat(page, { locale: "en", items: [{ ...message("message-05", null, true), attachments: [photo] }] });
+	await page.route("**/v1/attachments/diagram/content", (route) =>
+		route.fulfill({
+			contentType: photo.mimeType,
+			body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><rect width="240" height="160" fill="teal"/></svg>',
+		}),
+	);
+	await page.goto("/ai");
+	const caption = page.locator("[data-window-controls]");
+	await expect(caption.getByRole("button")).toHaveCount(3);
+	await expect.poll(() => commands("plugin:window|set_decorations")).toMatchObject([{ value: false, label: "main" }]);
+	const close = caption.getByRole("button", { name: "Close", exact: true });
+	for (const width of [1180, 640, 480, 360]) {
+		await page.setViewportSize({ width, height: 760 });
+		const search = page.getByRole("button", { name: "Find in conversation" });
+		await expect(search).toBeVisible();
+		const clear = async (target: typeof close) => {
+			const button = await target.boundingBox();
+			if (!button) throw new Error("No button");
+			expect(button.y >= 32 || button.x + button.width <= width - 138).toBe(true);
+		};
+		await clear(search);
+		await search.click({ trial: true });
+		await page.getByRole("button", { name: "Open diagram.svg", exact: true }).click();
+		const exit = page.locator(".photo-viewer .attachment-reader-header button").last();
+		await expect(exit).toBeVisible();
+		await clear(exit);
+		await close.hover();
+		await expect(close).toHaveCSS("background-color", "rgb(232, 17, 35)");
+		await exit.click();
+		await expect(page.locator(".photo-viewer")).toHaveCount(0);
+	}
+	await caption.getByRole("button", { name: "Minimize" }).click();
+	await caption.getByRole("button", { name: "Maximize" }).click();
+	await caption.getByRole("button", { name: "Restore" }).click();
+	await expect(caption.getByRole("button", { name: "Maximize" })).toBeVisible();
+	await close.click();
+	expect(await commands("plugin:window|minimize")).toHaveLength(1);
+	expect(await commands("plugin:window|toggle_maximize")).toHaveLength(2);
+	expect(await commands("plugin:window|close")).toHaveLength(1);
+});

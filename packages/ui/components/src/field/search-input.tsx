@@ -12,7 +12,9 @@ export function SearchInput({ placeholder, "aria-label": label = placeholder, ..
 			type="search"
 			placeholder={placeholder}
 			aria-label={label}
-			leading={<Search size={16} aria-hidden="true" className="shrink-0 text-[var(--color-text-tertiary)]" />}
+			leading={
+				<Search aria-hidden="true" className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
+			}
 		/>
 	);
 }
