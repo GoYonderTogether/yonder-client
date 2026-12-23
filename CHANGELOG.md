@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122305] - 2026-12-23
+
+### Fixed
+
+- preview：fix Windows/macOS/iOS image downloads and mobile photo viewer interactions
+
 ## [0.3.26122304] - 2026-12-23
 
 ### Fixed
