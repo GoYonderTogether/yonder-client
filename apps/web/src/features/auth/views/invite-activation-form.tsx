@@ -91,7 +91,7 @@ export function InviteActivationForm({
 				>
 					<TextInput
 						id="beta-invite-code"
-						className="auth-control font-mono uppercase tracking-[0.14em]"
+						className="font-mono uppercase tracking-[0.14em]"
 						fieldSize="lg"
 						autoComplete="off"
 						autoCapitalize="characters"

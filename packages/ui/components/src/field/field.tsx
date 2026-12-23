@@ -83,15 +83,20 @@ export function InputFrame({
 		<div
 			data-input-frame
 			className={cn(
-				"flex min-w-0 items-center gap-[var(--spacing-2)]",
+				"flex min-w-0 items-center gap-[var(--spacing-2)] border",
 				!picker && "px-[var(--spacing-4)]",
 				"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 				!disabled &&
 					!invalid &&
-					"focus-within:outline-1 focus-within:outline-offset-[-1px] focus-within:outline-[var(--color-accent)]",
-				focused && !disabled && !invalid && "outline-1 outline-offset-[-1px] outline-[var(--color-accent)]",
-				invalid ? "bg-[var(--color-danger-subtle)]" : "bg-[var(--color-bg-subtle)]",
-				disabled && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
+					"border-[var(--color-border-control)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-control-hover)] focus-within:border-[var(--color-accent)] focus-within:outline-1 focus-within:outline-offset-[-1px] focus-within:outline-[var(--color-accent)]",
+				focused &&
+					!disabled &&
+					!invalid &&
+					"border-[var(--color-accent)] outline-1 outline-offset-[-1px] outline-[var(--color-accent)]",
+				invalid &&
+					"border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus-within:border-[var(--color-danger)] focus-within:outline-1 focus-within:outline-offset-[-1px] focus-within:outline-[var(--color-danger)]",
+				disabled &&
+					"cursor-not-allowed border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] opacity-[var(--opacity-disabled)]",
 				FRAME_SIZES[fieldSize],
 				multiline && "h-auto! min-h-[var(--control-md)]",
 				className,
@@ -178,7 +183,7 @@ export function TextField({
 			<TextInput
 				className={cn(
 					inline &&
-						"rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]",
+						"rounded-none! border-0! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]",
 					className,
 				)}
 				id={inputId}
@@ -272,10 +277,13 @@ export function TextArea({ invalid = false, className, id, ...rest }: TextAreaPr
 			aria-invalid={invalid || undefined}
 			aria-describedby={`${areaId}-hint`}
 			className={cn(
-				"min-h-[calc(4*var(--text-body--line-height))] w-full resize-y rounded-[var(--radius-control)]",
+				"min-h-[calc(4*var(--text-body--line-height))] w-full resize-y rounded-[var(--radius-control)] border",
 				"px-[var(--spacing-4)] py-[var(--spacing-3)] text-body text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-tertiary)]",
 				"transition-colors duration-[var(--duration-fast)] focus-visible:outline-none",
-				invalid ? "bg-[var(--color-danger-subtle)]" : "bg-[var(--color-bg-subtle)] focus:bg-[var(--color-bg-card)]",
+				invalid
+					? "border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus:border-[var(--color-danger)] focus:outline-1 focus:outline-offset-[-1px] focus:outline-[var(--color-danger)]"
+					: "border-[var(--color-border-control)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-control-hover)] focus:border-[var(--color-accent)] focus:outline-1 focus:outline-offset-[-1px] focus:outline-[var(--color-accent)]",
+				"disabled:cursor-not-allowed disabled:border-[var(--color-border-default)] disabled:bg-[var(--color-bg-subtle)] disabled:opacity-[var(--opacity-disabled)]",
 				className,
 			)}
 			{...rest}

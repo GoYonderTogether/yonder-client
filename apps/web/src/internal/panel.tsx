@@ -44,7 +44,6 @@ export function Locked({
 						{login && (
 							<Field label={zh ? "管理员密码" : "Administrator password"} htmlFor="admin-password">
 								<TextInput
-									className="auth-control"
 									name="password"
 									id="admin-password"
 									type="password"

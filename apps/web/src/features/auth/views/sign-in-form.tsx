@@ -1,6 +1,6 @@
 import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { DeviceInfo } from "@yonder/protocol";
-import { Button, cn, Field, PasswordField, PhoneField } from "@yonder/ui-components";
+import { Button, Field, PasswordField, PhoneField } from "@yonder/ui-components";
 import { clearInvite, readInvite, useApi, useData } from "@yonder/ui-data";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +23,7 @@ export interface SignInFormProps {
 	device: DeviceInfo;
 	initialMode?: AuthMode;
 	onOpenLegal?: (document: "terms" | "privacy", trigger: HTMLAnchorElement) => void;
+	onForgotPassword?: (() => void) | undefined;
 	renderAlternative?: (options: { disabled: boolean }) => ReactNode;
 	/** Dev/test-only: when provided and phone is empty, clicking the primary button signs straight in. */
 	onDevOneTapSignIn?: (() => Promise<void> | void) | undefined;
@@ -45,6 +46,7 @@ function RegularSignInForm({
 	onSignedIn,
 	device,
 	initialMode = "code",
+	onForgotPassword,
 	renderAlternative,
 	onDevOneTapSignIn,
 }: SignInFormProps) {
@@ -198,7 +200,6 @@ function RegularSignInForm({
 
 	return (
 		<form
-			className={cn("[&+button]:text-start", mode === "code" && "[&+button]:hidden")}
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (mode === "password") void submitPassword();
@@ -215,11 +216,11 @@ function RegularSignInForm({
 					error={failure?.field === "target" ? failure.text : undefined}
 				>
 					<PhoneField
-						className={failure?.field === "target" ? undefined : "auth-control"}
 						id="sign-in-phone"
 						type="tel"
 						inputMode="tel"
 						autoComplete="tel-national"
+						placeholder={t("auth.phonePlaceholder")}
 						value={stage === "phone" ? formatNational(phoneInput) : maskedTarget}
 						onChange={(event) => setPhoneInput(event.target.value)}
 						countryCode={countryCode}
@@ -246,6 +247,7 @@ function RegularSignInForm({
 							id="sign-in-password"
 							showLabel={t("auth.showPassword")}
 							hideLabel={t("auth.hidePassword")}
+							placeholder={t("auth.passwordPlaceholder")}
 							fieldSize="lg"
 							autoComplete="current-password"
 							value={password}
@@ -312,17 +314,29 @@ function RegularSignInForm({
 						</Button>
 					)}
 				</AuthActions>
-				<Button
-					variant="link"
-					className="self-start"
-					onClick={() => {
-						setMode(mode === "code" ? "password" : "code");
-						setFailure(null);
-						setStage("phone");
-					}}
-				>
-					{mode === "code" ? t("auth.usePassword") : t("auth.useCode")}
-				</Button>
+				<div className="flex items-center justify-between gap-[var(--spacing-3)]">
+					<Button
+						variant="link"
+						size="sm"
+						onClick={() => {
+							setMode(mode === "code" ? "password" : "code");
+							setFailure(null);
+							setStage("phone");
+						}}
+					>
+						{mode === "code" ? t("auth.usePassword") : t("auth.useCode")}
+					</Button>
+					{mode === "password" && onForgotPassword ? (
+						<Button
+							variant="link"
+							size="sm"
+							className="text-[var(--color-text-secondary)]! enabled:hover:text-[var(--color-text-primary)]!"
+							onClick={onForgotPassword}
+						>
+							{t("auth.forgotPassword")}
+						</Button>
+					) : null}
+				</div>
 				{renderAlternative?.({ disabled: sending || submitting })}
 			</AuthStack>
 		</form>

@@ -117,7 +117,6 @@ export default function InternalFill({ device, onSignedIn }: Pick<SignInFormProp
 	return (
 		<form
 			ref={form}
-			className="[&+button]:hidden"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void login();
@@ -131,7 +130,6 @@ export default function InternalFill({ device, onSignedIn }: Pick<SignInFormProp
 						type="tel"
 						inputMode="tel"
 						autoComplete="off"
-						className="auth-control"
 						fieldSize="lg"
 						value={phone}
 						disabled={busy}

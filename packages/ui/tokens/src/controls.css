@@ -30,3 +30,19 @@
 		align-self: center;
 	}
 }
+
+/* Cross-engine native form control normalization (Edge WebView2 reveal icons, Chromium autofill). */
+@layer base {
+	input[type="password"]::-ms-reveal,
+	input[type="password"]::-ms-clear {
+		display: none;
+	}
+
+	input:-webkit-autofill,
+	input:-webkit-autofill:hover,
+	input:-webkit-autofill:focus {
+		-webkit-text-fill-color: var(--color-text-primary);
+		box-shadow: 0 0 0 1000px transparent inset;
+		transition: background-color 9999s ease-out 0s;
+	}
+}

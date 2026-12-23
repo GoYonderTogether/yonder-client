@@ -415,6 +415,7 @@ export const accountMessagesEn = {
 			},
 		},
 		phoneLabel: "Phone number",
+		phonePlaceholder: "Enter phone number",
 		countryLabel: "Country code",
 		countries: {
 			"+86": "China",
@@ -439,6 +440,7 @@ export const accountMessagesEn = {
 		usePassword: "Sign in with a password",
 		useCode: "Sign in with a code",
 		passwordLabel: "Password",
+		passwordPlaceholder: "Enter password",
 		showPassword: "Show password",
 		hidePassword: "Hide password",
 		forgotPassword: "Forgot your password?",

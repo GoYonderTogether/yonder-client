@@ -104,3 +104,19 @@ test("holds the verified user at the invite form, normalizes code to uppercase a
 	expect(api.redeemInvite).toHaveBeenLastCalledWith({ ticket: "proof", code: "AB12CD", device });
 	expect(api.sendCode).toHaveBeenCalledTimes(1);
 });
+
+test("forgot password action is hidden in code mode and invokes callback in password mode", () => {
+	const onForgotPassword = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<SignInForm device={device} onSignedIn={vi.fn()} onForgotPassword={onForgotPassword} />
+		</I18nextProvider>,
+	);
+	expect(screen.queryByRole("button", { name: "忘记密码？" })).not.toBeInTheDocument();
+
+	fireEvent.click(screen.getByRole("button", { name: "用密码登录" }));
+	const forgotButton = screen.getByRole("button", { name: "忘记密码？" });
+	expect(forgotButton).toBeVisible();
+	fireEvent.click(forgotButton);
+	expect(onForgotPassword).toHaveBeenCalledTimes(1);
+});

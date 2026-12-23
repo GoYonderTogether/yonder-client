@@ -1,7 +1,6 @@
 import { AuthConsent } from "@yonder/auth-presentation";
 import { clearInvite, useData } from "@yonder/ui-data";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { WechatWebEntry } from "../app/wechat-web.tsx";
 import { AuthLayout, ForgotPasswordForm, SignInForm } from "../features/auth/index.ts";
@@ -29,7 +28,6 @@ export function SignInPage() {
 	return <RegularSignInPage />;
 }
 function RegularSignInPage() {
-	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [params] = useSearchParams();
@@ -103,35 +101,27 @@ function RegularSignInPage() {
 					}}
 				/>
 			) : (
-				<>
-					<SignInForm
-						onOpenLegal={(document, trigger) => {
-							legalTrigger.current = trigger;
-							navigate(`/${document}`, { state: { backgroundLocation: location } });
-						}}
-						device={device}
-						onSignedIn={(result) => void onSignedIn(result)}
-						onDevOneTapSignIn={devOneTapEnabled ? onDevOneTapSignIn : undefined}
-						renderAlternative={(options) => (
-							<WechatWebEntry
-								mode="sign-in"
-								device={device}
-								{...options}
-								onSignedIn={(result) => {
-									clearInvite(storage);
-									return onSignedIn(result);
-								}}
-							/>
-						)}
-					/>
-					<button
-						type="button"
-						onClick={() => setForgot(true)}
-						className="mt-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)] underline underline-offset-2"
-					>
-						{t("auth.forgotPassword")}
-					</button>
-				</>
+				<SignInForm
+					onOpenLegal={(document, trigger) => {
+						legalTrigger.current = trigger;
+						navigate(`/${document}`, { state: { backgroundLocation: location } });
+					}}
+					onForgotPassword={() => setForgot(true)}
+					device={device}
+					onSignedIn={(result) => void onSignedIn(result)}
+					onDevOneTapSignIn={devOneTapEnabled ? onDevOneTapSignIn : undefined}
+					renderAlternative={(options) => (
+						<WechatWebEntry
+							mode="sign-in"
+							device={device}
+							{...options}
+							onSignedIn={(result) => {
+								clearInvite(storage);
+								return onSignedIn(result);
+							}}
+						/>
+					)}
+				/>
 			)}
 		</AuthLayout>
 	);

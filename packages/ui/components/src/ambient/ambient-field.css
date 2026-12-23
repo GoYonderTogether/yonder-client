@@ -39,8 +39,3 @@
 	background: var(--color-bg-surface);
 	box-shadow: var(--shadow-floating-card);
 }
-
-.ambient-field ~ .auth-frame .auth-control {
-	background: var(--color-bg-surface);
-	box-shadow: inset 0 0 0 1px var(--color-border-default);
-}

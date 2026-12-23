@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { CodeField } from "./code-field.tsx";
-import { Field } from "./field.tsx";
+import { Field, TextArea } from "./field.tsx";
 import { PasswordField } from "./password-field.tsx";
 import { PhoneField } from "./phone-field.tsx";
 import { SearchInput } from "./search-input.tsx";
@@ -157,4 +157,32 @@ test("a long selected label keeps its full accessible name and complete selectab
 	await user.click(screen.getByRole("option", { name: `${label} B` }));
 	expect(change).toHaveBeenCalledWith("device-b");
 	expect(trigger).toHaveFocus();
+});
+
+test("InputFrame applies explicit borders in normal and invalid states", () => {
+	const view = render(
+		<Field label="Password" htmlFor="border-test">
+			<PasswordField id="border-test" showLabel="Show" hideLabel="Hide" />
+		</Field>,
+	);
+	const normalFrame = screen.getByLabelText("Password").closest("[data-input-frame]");
+	expect(normalFrame).toHaveClass("border", "border-[var(--color-border-control)]");
+
+	view.rerender(
+		<Field label="Password" htmlFor="border-test">
+			<PasswordField id="border-test" showLabel="Show" hideLabel="Hide" invalid />
+		</Field>,
+	);
+	const invalidFrame = screen.getByLabelText("Password").closest("[data-input-frame]");
+	expect(invalidFrame).toHaveClass("border", "border-[var(--color-danger)]");
+});
+
+test("TextArea applies explicit borders in normal and invalid states", () => {
+	const view = render(<TextArea aria-label="Notes" />);
+	const normalArea = screen.getByRole("textbox", { name: "Notes" });
+	expect(normalArea).toHaveClass("border", "border-[var(--color-border-control)]");
+
+	view.rerender(<TextArea aria-label="Notes" invalid />);
+	const invalidArea = screen.getByRole("textbox", { name: "Notes" });
+	expect(invalidArea).toHaveClass("border", "border-[var(--color-danger)]");
 });

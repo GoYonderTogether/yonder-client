@@ -411,6 +411,7 @@ export const accountMessagesZhCN = {
 			},
 		},
 		phoneLabel: "手机号",
+		phonePlaceholder: "请输入手机号",
 		countryLabel: "国家代码",
 		countries: {
 			"+86": "中国",
@@ -435,6 +436,7 @@ export const accountMessagesZhCN = {
 		usePassword: "用密码登录",
 		useCode: "用验证码登录",
 		passwordLabel: "密码",
+		passwordPlaceholder: "请输入密码",
 		showPassword: "显示密码",
 		hidePassword: "隐藏密码",
 		forgotPassword: "忘记密码？",

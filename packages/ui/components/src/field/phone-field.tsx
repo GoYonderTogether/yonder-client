@@ -38,7 +38,7 @@ export function PhoneField({
 			>
 				{countryCode}
 			</Listbox>
-			<span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--color-border-default)]" />
+			<span aria-hidden="true" className="h-5 w-px shrink-0 bg-[var(--color-border-control)]" />
 			<input
 				id={inputId}
 				type="tel"
