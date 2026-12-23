@@ -1,6 +1,7 @@
-use reqwest::{header::{HeaderValue, AUTHORIZATION}, redirect::Policy, Client, RequestBuilder, Response, Url};
+use reqwest::{header::{HeaderName, HeaderValue, AUTHORIZATION}, redirect::Policy, Client, RequestBuilder, Response, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -157,9 +158,72 @@ pub fn validate_key(key: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn authorize(mut request: RequestBuilder, protocol: Protocol, key: Option<&str>) -> Result<RequestBuilder, Error> {
+const MAX_CUSTOM_HEADERS: usize = 16;
+
+fn is_header_token(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'!' | b'#' | b'$' | b'%' | b'&' | b'\'' | b'*' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
+        )
+}
+
+fn is_reserved_header(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "authorization"
+            | "x-api-key"
+            | "x-goog-api-key"
+            | "host"
+            | "content-length"
+            | "content-type"
+            | "transfer-encoding"
+            | "connection"
+            | "accept"
+            | "anthropic-version"
+            | "proxy-authorization"
+    )
+}
+
+pub fn validate_headers(headers: &BTreeMap<String, String>) -> Result<(), Error> {
+    if headers.len() > MAX_CUSTOM_HEADERS {
+        return Err("upstream_rejected");
+    }
+    let mut seen = std::collections::HashSet::new();
+    for (name, value) in headers {
+        if !(1..=64).contains(&name.len())
+            || !name.bytes().all(is_header_token)
+            || is_reserved_header(name)
+            || !seen.insert(name.to_ascii_lowercase())
+        {
+            return Err("upstream_rejected");
+        }
+        let trimmed = value.trim();
+        if !(1..=1024).contains(&trimmed.len())
+            || !trimmed.bytes().all(|byte| (0x20..=0x7e).contains(&byte))
+            || HeaderName::from_bytes(name.as_bytes()).is_err()
+            || HeaderValue::from_str(trimmed).is_err()
+        {
+            return Err("upstream_rejected");
+        }
+    }
+    Ok(())
+}
+
+fn authorize(
+    mut request: RequestBuilder,
+    protocol: Protocol,
+    key: Option<&str>,
+    headers: &BTreeMap<String, String>,
+) -> Result<RequestBuilder, Error> {
     if protocol == Protocol::AnthropicMessages {
         request = request.header("anthropic-version", "2023-06-01");
+    }
+    validate_headers(headers)?;
+    for (name, value) in headers {
+        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| "upstream_rejected")?;
+        let header_value = HeaderValue::from_str(value.trim()).map_err(|_| "upstream_rejected")?;
+        request = request.header(header_name, header_value);
     }
     let Some(key) = key else { return Ok(request); };
     validate_key(key)?;
@@ -183,9 +247,15 @@ pub(crate) fn contains_credential(value: &Value, key: &str) -> bool {
     }
 }
 
-pub async fn discover(base: Url, timeout: Duration, protocol: Protocol, key: Option<&str>) -> Result<Vec<String>, Error> {
+pub async fn discover(
+    base: Url,
+    timeout: Duration,
+    protocol: Protocol,
+    key: Option<&str>,
+    headers: &BTreeMap<String, String>,
+) -> Result<Vec<String>, Error> {
     let request = base.join("models").map_err(|_| "endpoint_unavailable")?;
-    let mut res = accepted(authorize(client(timeout)?.get(request), protocol, key)?.send().await.map_err(request_error)?).await?;
+    let mut res = accepted(authorize(client(timeout)?.get(request), protocol, key, headers)?.send().await.map_err(request_error)?).await?;
     if !json_content(res.headers().get("content-type")) { return Err("invalid_response"); }
     let mut bytes = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(request_error)? {
@@ -345,6 +415,7 @@ pub async fn chat(
     timeout: Duration,
     protocol: Protocol,
     key: Option<&str>,
+    headers: &BTreeMap<String, String>,
     body: Value,
     mut emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
@@ -362,7 +433,7 @@ pub async fn chat(
         }
     };
     let request = base.join(route).map_err(|_| "endpoint_unavailable")?;
-    let mut res = accepted(authorize(client(timeout)?.post(request), protocol, key)?
+    let mut res = accepted(authorize(client(timeout)?.post(request), protocol, key, headers)?
         .header("content-type", "application/json")
         .header("accept", "text/event-stream")
         .body(serde_json::to_vec(&body).map_err(|_| "upstream_rejected")?)

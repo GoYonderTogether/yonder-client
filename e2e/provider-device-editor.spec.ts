@@ -347,7 +347,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	};
 	expect(registrations).toEqual([registerLocal]);
 	await expect(keyField).toHaveValue("synthetic-local-key");
-	await page.getByRole("button", { name: "高级", exact: true }).first().click();
+	await page.getByRole("button", { name: "高级", exact: true }).last().click();
 	const effort = page.getByRole("button", { name: "思考档位", exact: true }).first();
 	await effort.click();
 	const menu = page.getByRole("menu", { name: "思考档位" });
@@ -392,7 +392,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	await expect(protocol).toHaveText("Anthropic Messages");
 	await expect(url(page)).toHaveCount(0);
 	await expect(keyField).toHaveValue("");
-	await page.getByRole("button", { name: "高级", exact: true }).first().click();
+	await page.getByRole("button", { name: "高级", exact: true }).last().click();
 	await expect(effort).toContainText("low");
 	await expect(effort).toContainText("high");
 	await capture(page, "provider-canonical-desktop-bound-edit");

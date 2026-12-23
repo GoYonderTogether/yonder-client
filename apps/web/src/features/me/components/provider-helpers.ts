@@ -69,8 +69,21 @@ export function formatTokens(value: number): string {
 
 export type RegisterLocalProviderEndpoint = (
 	input: // A device endpoint advertises one of the two device wires, not the four upstream names.
-		| { deviceId: string; baseUrl: string; protocol?: DeviceModelProtocol; label?: string; apiKey?: string }
-		| { deviceId: string; endpointId: string; protocol?: DeviceModelProtocol; apiKey: string },
+		| {
+				deviceId: string;
+				baseUrl: string;
+				protocol?: DeviceModelProtocol;
+				label?: string;
+				apiKey?: string;
+				headers?: Record<string, string>;
+		  }
+		| {
+				deviceId: string;
+				endpointId: string;
+				protocol?: DeviceModelProtocol;
+				apiKey?: string;
+				headers?: Record<string, string>;
+		  },
 ) => Promise<Omit<DeviceModelEndpoint, "protocol"> & { protocol?: DeviceModelProtocol }>;
 
 export interface NativeProviderBinding {
@@ -190,6 +203,7 @@ export function useDeviceBinding(options: {
 	endpointId: string;
 	localUrl: string;
 	localKey: string;
+	localHeaders?: Record<string, string> | undefined;
 	deviceProtocol: ProviderProtocol;
 	canRegister: boolean;
 	canSetLocalKey: boolean;
@@ -211,8 +225,10 @@ export function useDeviceBinding(options: {
 		const { deviceId, endpointId, canRegister, registerEndpoint } = options;
 		const deviceProtocol: DeviceModelProtocol = options.deviceProtocol;
 		const key = options.canSetLocalKey ? options.localKey.trim() : "";
+		const headers =
+			options.localHeaders && Object.keys(options.localHeaders).length > 0 ? options.localHeaders : undefined;
 		const current = options.device?.modelEndpoints?.find((item) => item.endpointId === endpointId);
-		if (current && !key) return { deviceId, endpointId: current.endpointId };
+		if (current && !key && !headers) return { deviceId, endpointId: current.endpointId };
 		if (!registerEndpoint || !canRegister || (!current && (!addEndpoint || !isDeviceProviderAddress(options.localUrl))))
 			throw new Error("Unapproved local endpoint");
 		const address = normaliseUrl(options.localUrl);
@@ -220,12 +236,17 @@ export function useDeviceBinding(options: {
 		let target =
 			!current && previous?.baseUrl === address && previous.target.deviceId === deviceId ? previous.target : undefined;
 		let revision = target ? previous?.revision : undefined;
-		if (!target || key) {
+		if (!target || key || headers) {
 			const local = { deviceId, baseUrl: address, protocol: deviceProtocol, label: t("models.localEndpoint") } as const;
 			const result = await registerEndpoint(
 				current
-					? { deviceId, endpointId: current.endpointId, apiKey: key }
-					: { ...local, ...(key ? { apiKey: key } : {}) },
+					? {
+							deviceId,
+							endpointId: current.endpointId,
+							...(key ? { apiKey: key } : {}),
+							...(headers ? { headers } : {}),
+						}
+					: { ...local, ...(key ? { apiKey: key } : {}), ...(headers ? { headers } : {}) },
 			);
 			if (
 				(current && result.endpointId !== current.endpointId) ||

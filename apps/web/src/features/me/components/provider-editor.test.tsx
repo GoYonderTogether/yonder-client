@@ -400,3 +400,37 @@ test("existing device-first routes keep their order, switches and private model 
 	});
 	expect(actions.save.mock.calls[0]?.[1]).not.toHaveProperty("apiKey");
 });
+
+test("device endpoint custom headers stay collapsed under Advanced, pass X-Realm on registration, and block reserved headers", async () => {
+	const invoke = startLocal({ native: true });
+	const toggle = screen.getAllByRole("button", { name: "Advanced" })[0] as HTMLElement;
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(screen.queryByText("Custom headers")).toBeNull();
+
+	fireEvent.click(toggle);
+	expect(toggle).toHaveAttribute("aria-expanded", "true");
+	expect(screen.getByText("Custom headers")).toBeVisible();
+
+	fireEvent.change(screen.getByRole("textbox", { name: "Request URL" }), {
+		target: { value: "http://127.0.0.1:8788/v1" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Add header" }));
+	fireEvent.change(screen.getByRole("textbox", { name: "Header name" }), { target: { value: "Authorization" } });
+	fireEvent.change(screen.getByRole("textbox", { name: "Header value" }), { target: { value: "Bearer nope" } });
+	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
+	expect(screen.getByRole("alert")).toHaveTextContent(/Invalid header or reserved name/);
+	expect(invoke).not.toHaveBeenCalled();
+
+	fireEvent.change(screen.getByRole("textbox", { name: "Header name" }), { target: { value: "X-Realm" } });
+	fireEvent.change(screen.getByRole("textbox", { name: "Header value" }), { target: { value: "intl" } });
+	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
+	await waitFor(() =>
+		expect(invoke).toHaveBeenCalledExactlyOnceWith({
+			deviceId: myDevice.id,
+			baseUrl: "http://127.0.0.1:8788/v1",
+			label: "Local model",
+			protocol: "openai-chat",
+			headers: { "X-Realm": "intl" },
+		}),
+	);
+});

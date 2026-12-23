@@ -2,7 +2,7 @@ use crate::{desktop_credentials as credentials, device_model_http::{self as http
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     future::{poll_fn, Future},
     io::ErrorKind,
@@ -39,6 +39,8 @@ struct Profile {
     uses_api_key: bool,
     #[serde(default)]
     protocol: http::Protocol,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    headers: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -264,6 +266,7 @@ pub fn device_model_ready(
 pub fn device_model_register(
     window: WebviewWindow, app: AppHandle, state: State<'_, DeviceModelState>, context: Context,
     id: String, base_url: String, label: String, api_key: Option<String>, protocol: Option<http::Protocol>,
+    headers: Option<BTreeMap<String, String>>,
 ) -> Result<Ready, Error> {
     main_window(&window)?;
     let active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
@@ -276,10 +279,21 @@ pub fn device_model_register(
     {
         return Err("endpoint_unavailable");
     }
+    let validated_headers = match headers {
+        Some(h) => {
+            http::validate_headers(&h)?;
+            Some(h)
+        }
+        None => None,
+    };
     let mut profiles = profiles(&app)?;
     if let Some(index) = profiles.iter().position(|p| p.owned(&context) && p.base_url == base_url && p.protocol == protocol) {
         if let Some(key) = api_key.as_deref() {
             save_profile_key(&app, &mut profiles, index, key)?;
+        }
+        if let Some(h) = validated_headers {
+            profiles[index].headers = h;
+            save_profiles(&app, &profiles, protocol)?;
         }
         return Ok(profiles.swap_remove(index).ready());
     }
@@ -293,6 +307,7 @@ pub fn device_model_register(
     profiles.push(Profile {
         owner_id: context.owner_id, device_id: context.device_id,
         endpoint_id: id, revision: 1, label: label.to_owned(), base_url, uses_api_key: false, protocol,
+        headers: validated_headers.unwrap_or_default(),
     });
     if let Some(key) = api_key.as_deref() {
         save_profile_key(&app, &mut profiles, index, key)?;
@@ -305,15 +320,29 @@ pub fn device_model_register(
 #[tauri::command]
 pub fn device_model_set_key(
     window: WebviewWindow, app: AppHandle, state: State<'_, DeviceModelState>, context: Context,
-    endpoint_id: String, api_key: String,
+    endpoint_id: String, api_key: Option<String>, headers: Option<BTreeMap<String, String>>,
 ) -> Result<Ready, Error> {
     main_window(&window)?;
     let active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
     scope(&active, &context)?;
+    let validated_headers = match headers {
+        Some(h) => {
+            http::validate_headers(&h)?;
+            Some(h)
+        }
+        None => None,
+    };
     let mut profiles = profiles(&app)?;
     let index = profiles.iter().position(|p| p.owned(&context) && p.endpoint_id == endpoint_id)
         .ok_or("endpoint_unavailable")?;
-    save_profile_key(&app, &mut profiles, index, &api_key)?;
+    if let Some(key) = api_key.as_deref() {
+        save_profile_key(&app, &mut profiles, index, key)?;
+    }
+    if let Some(h) = validated_headers {
+        let protocol = profiles[index].protocol;
+        profiles[index].headers = h;
+        save_profiles(&app, &profiles, protocol)?;
+    }
     Ok(profiles.swap_remove(index).ready())
 }
 
@@ -373,7 +402,7 @@ pub async fn device_model_execute(
                     Some(credentials::read_model_key(&profile.owner_id, &profile.device_id, &profile.endpoint_id)?
                         .ok_or("endpoint_unavailable")?)
                 } else { None };
-                Some((base,key))
+                Some((base, key, profile.headers))
             }
             None if request.protocol == http::Protocol::OpenaiResponses && matches!(request.operation, Operation::Chat) => None,
             None => return Err("endpoint_unavailable"),
@@ -389,15 +418,15 @@ pub async fn device_model_execute(
         let mut cancel = pin!(cancel);
         let mut work = pin!(async {
             match (local, request.operation) {
-                (Some((base,key)),Operation::Discover) if request.body.is_none() => {
-                    let models = http::discover(base, deadline.min(Duration::from_secs(30)), request.protocol, key.as_deref()).await?;
+                (Some((base, key, headers)), Operation::Discover) if request.body.is_none() => {
+                    let models = http::discover(base, deadline.min(Duration::from_secs(30)), request.protocol, key.as_deref(), &headers).await?;
                     Ok(ResultData { models: Some(models) })
                 }
                 (target, Operation::Chat) => {
                     let emit = |data| channel.send(NativeFrame::Data { data }).map_err(|_| "cancelled");
                     let body = request.body.ok_or("upstream_rejected")?;
-                    if let Some((base,key)) = target {
-                        http::chat(base, deadline.min(Duration::from_secs(120)), request.protocol, key.as_deref(), body, emit).await?;
+                    if let Some((base, key, headers)) = target {
+                        http::chat(base, deadline.min(Duration::from_secs(120)), request.protocol, key.as_deref(), &headers, body, emit).await?;
                     } else {
                         let provider = app.state::<crate::chatgpt_provider_store::ProviderState>();
                         tokio::time::timeout(deadline, crate::chatgpt_relay::run(&app,&state,&provider,&context,generation,

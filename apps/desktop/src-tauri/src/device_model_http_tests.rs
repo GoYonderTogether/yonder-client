@@ -101,7 +101,7 @@ fn real_http_on_isolated_loopback_uses_only_the_expected_routes() {
         Protocol::OpenaiChat,
         Some(FIXTURE_KEY),
     );
-    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY))).unwrap();
+    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY), &BTreeMap::new())).unwrap();
     assert_eq!(models.as_slice(), ["my-local-model"]);
     assert_eq!(worker.join().unwrap(), "GET /v1/models HTTP/1.1\r\n");
 
@@ -113,7 +113,7 @@ fn real_http_on_isolated_loopback_uses_only_the_expected_routes() {
     let mut data = vec![];
     let body = serde_json::json!({"model":"my-local-model","messages":[{"role":"user","content":"sample"}],
         "stream":true,"max_tokens":128});
-    tauri::async_runtime::block_on(chat(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY), body, |frame| {
+    tauri::async_runtime::block_on(chat(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY), &BTreeMap::new(), body, |frame| {
         data.push(frame);
         Ok(())
     })).unwrap();
@@ -128,7 +128,7 @@ fn no_key_does_not_send_an_authorization_header() {
         Protocol::OpenaiChat,
         None,
     );
-    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None)).unwrap();
+    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None, &BTreeMap::new())).unwrap();
     assert!(models.is_empty());
     assert_eq!(worker.join().unwrap(), "GET /v1/models HTTP/1.1\r\n");
 }
@@ -144,7 +144,7 @@ fn relay_reports_only_verified_error_conditions() {
         ("HTTP/1.1 504 Timeout\r\nConnection: close\r\n\r\n", "timeout"),
     ] {
         let (base, worker) = synthetic_upstream(reply, Protocol::OpenaiChat, None);
-        let result = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None));
+        let result = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None, &BTreeMap::new()));
         assert_eq!(result, Err(expected));
         worker.join().unwrap();
     }
@@ -158,7 +158,7 @@ fn redirects_are_refused_instead_of_followed() {
         Protocol::OpenaiChat,
         Some(FIXTURE_KEY),
     );
-    assert_eq!(tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY))), Err("upstream_rejected"));
+    assert_eq!(tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, Some(FIXTURE_KEY), &BTreeMap::new())), Err("upstream_rejected"));
     assert_eq!(worker.join().unwrap(), "GET /v1/models HTTP/1.1\r\n");
 }
 
@@ -187,7 +187,7 @@ fn native_anthropic_uses_exact_routes_and_credential_scheme() {
             r#"{"data":[{"id":"local-claude"}]}"#),
         Protocol::AnthropicMessages, Some(KEY),
     );
-    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::AnthropicMessages, Some(KEY))).unwrap();
+    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::AnthropicMessages, Some(KEY), &BTreeMap::new())).unwrap();
     assert_eq!(models.as_slice(), ["local-claude"]);
     assert_eq!(worker.join().unwrap(), "GET /v1/models HTTP/1.1\r\n");
 
@@ -199,7 +199,7 @@ fn native_anthropic_uses_exact_routes_and_credential_scheme() {
     let body = serde_json::json!({"model":"local-claude","system":"","max_tokens":32,"stream":true,
         "messages":[{"role":"user","content":[{"type":"text","text":"sample"}]}]});
     let mut seen = Vec::new();
-    tauri::async_runtime::block_on(chat(base, Duration::from_secs(3), Protocol::AnthropicMessages, Some(KEY), body.clone(), |frame| {
+    tauri::async_runtime::block_on(chat(base, Duration::from_secs(3), Protocol::AnthropicMessages, Some(KEY), &BTreeMap::new(), body.clone(), |frame| {
         seen.push(frame);
         Ok(())
     })).unwrap();
@@ -236,11 +236,52 @@ fn responses_preserves_typed_tools_and_requires_native_completion() {
         "data: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{}\"}\n\n",
         "data: {\"type\":\"response.completed\"}\n\n"), Protocol::OpenaiResponses,None);
     let mut frames=vec![];
-    tauri::async_runtime::block_on(chat(base,Duration::from_secs(3),Protocol::OpenaiResponses,None,body,|value|{
+    tauri::async_runtime::block_on(chat(base,Duration::from_secs(3),Protocol::OpenaiResponses,None,&BTreeMap::new(),body,|value|{
         frames.push(value);Ok(())
     })).unwrap();
     assert_eq!(worker.join().unwrap(),"POST /v1/responses HTTP/1.1\r\n");
     assert_eq!(frames.len(),3);
     assert!(frames[1].contains("function_call_arguments.delta"));
     assert!(frames[2].contains("response.completed"));
+}
+
+#[test]
+fn custom_headers_are_validated_and_sent_on_discover_and_chat() {
+    use std::io::{BufRead, BufReader, Write};
+    let mut good = BTreeMap::new();
+    good.insert("X-Realm".to_string(), "intl".to_string());
+    assert!(validate_headers(&good).is_ok());
+
+    for bad_name in ["Authorization", "authorization", "Host", "Content-Type", "x-api-key", "Bad Header", ""] {
+        let mut bad = BTreeMap::new();
+        bad.insert(bad_name.to_string(), "value".to_string());
+        assert!(validate_headers(&bad).is_err(), "expected reject for {bad_name}");
+    }
+    let mut bad_val = BTreeMap::new();
+    bad_val.insert("X-Realm".to_string(), "intl\r\nInjected: 1".to_string());
+    assert!(validate_headers(&bad_val).is_err());
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = local_base(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+    let worker = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let mut stream = BufReader::new(stream);
+        let mut seen_realm = None;
+        loop {
+            let mut line = String::new();
+            stream.read_line(&mut line).unwrap();
+            if line.trim().is_empty() { break; }
+            if let Some((name, value)) = line.split_once(':') {
+                if name.eq_ignore_ascii_case("x-realm") {
+                    seen_realm = Some(value.trim().to_string());
+                }
+            }
+        }
+        stream.get_mut().write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"data\":[]}").unwrap();
+        seen_realm
+    });
+    let models = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None, &good)).unwrap();
+    assert!(models.is_empty());
+    assert_eq!(worker.join().unwrap().as_deref(), Some("intl"));
 }

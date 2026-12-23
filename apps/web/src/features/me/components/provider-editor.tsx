@@ -19,6 +19,7 @@ import { DiscardChangesDialog } from "@yonder/ui-shell";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { type CustomHeaderRow, ProviderCustomHeaders, parseCustomHeaders } from "./provider-custom-headers.tsx";
 import {
 	CLOUD_PROVIDER,
 	isDeviceProviderAddress,
@@ -107,6 +108,8 @@ export function ProviderEditor({
 		Boolean(provider?.transports?.includes("device") && provider.transports.includes("cloud")),
 	);
 	const [localKey, setLocalKey] = useState("");
+	const [headerRows, setHeaderRows] = useState<CustomHeaderRow[]>([]);
+	const parsedHeaders = parseCustomHeaders(headerRows);
 	const [protocol, setProtocol] = useState<ProviderProtocol>(
 		presetProtocol(provider?.protocol) ?? presetProtocol(preset?.protocol) ?? "openai-chat",
 	);
@@ -156,6 +159,7 @@ export function ProviderEditor({
 		endpointId: selectedEndpointId,
 		localUrl: deviceAddress,
 		localKey,
+		localHeaders: parsedHeaders.headers,
 		deviceProtocol,
 		canRegister,
 		canSetLocalKey: canRegister,
@@ -194,7 +198,7 @@ export function ProviderEditor({
 		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud, cloudFirst }),
 	);
 	const dirty =
-		Boolean(apiKey || localKey) ||
+		Boolean(apiKey || localKey || headerRows.some((row) => row.name.trim() || row.value.trim())) ||
 		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud, cloudFirst }) !==
 			original.current;
 	useEffect(() => {
@@ -236,6 +240,7 @@ export function ProviderEditor({
 			setBaseUrl("");
 		}
 		setLocalKey("");
+		setHeaderRows([]);
 		setApiKey("");
 		setAlsoCloud(false);
 		setDeviceId(value);
@@ -244,6 +249,10 @@ export function ProviderEditor({
 	}
 
 	async function startDiscover() {
+		if (discoverOnDevice && parsedHeaders.invalid) {
+			setError(t("models.invalidHeader"));
+			return;
+		}
 		if (discoverOnDevice ? !targetReady || device?.status !== "online" : !isHttpsAddress(baseUrl)) {
 			setError(
 				t(
@@ -278,6 +287,10 @@ export function ProviderEditor({
 		}
 		if (onDevice && !targetReady) {
 			setError(t("models.deviceUnavailable"));
+			return;
+		}
+		if (onDevice && parsedHeaders.invalid) {
+			setError(t("models.invalidHeader"));
 			return;
 		}
 		if ((!onDevice || dual) && !isHttpsAddress(baseUrl)) {
@@ -519,6 +532,16 @@ export function ProviderEditor({
 				/>
 
 				{!onDevice ? keySetting("cloud") : canSetLocalKey ? keySetting("device") : null}
+				{onDevice && canRegister ? (
+					<ProviderCustomHeaders
+						rows={headerRows}
+						disabled={saving}
+						onChange={(next) => {
+							setHeaderRows(next);
+							resetDiscovery();
+						}}
+					/>
+				) : null}
 			</div>
 
 			<div className="min-w-0 rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-3)]">

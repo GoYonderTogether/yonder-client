@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{hash_map::DefaultHasher, BTreeMap},
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -53,6 +53,8 @@ pub struct Endpoint {
     /// A public address must say so; a loopback or private one needs no flag.
     #[serde(default)]
     pub allow_remote: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
     #[serde(default)]
     pub models: Vec<Model>,
 }
@@ -194,6 +196,9 @@ fn validate(config: &Config, path: &Path) -> Result<(), LoadError> {
             return Err(invalid(&format!("endpoint {:?} declares more than {MAX_MODELS} models", endpoint.id)));
         }
         base_url(&endpoint.base_url, endpoint.allow_remote).map_err(|reason| invalid(&format!("endpoint {:?}: {reason}", endpoint.id)))?;
+        if !endpoint.headers.is_empty() && crate::device_model_http::validate_headers(&endpoint.headers).is_err() {
+            return Err(invalid(&format!("endpoint {:?} has invalid custom headers", endpoint.id)));
+        }
         if endpoint.api_key.is_some() {
             // A key in a file other users can read is refused before it is ever loaded.
             #[cfg(unix)]
