@@ -8,7 +8,11 @@ edition = "2021"
 name = "yonder_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+internal-admin = ["dep:reqwest", "dep:rustls", "dep:keyring", "dep:webpki-roots", "dep:sha2"]
+
 [build-dependencies]
+sha2 = { version = "=0.10.9", optional = true }
 cc = "=1.10.0"
 tauri-build = { version = "=2.7.4", features = [] }
 
@@ -29,6 +33,11 @@ tempfile = "=3.27.0"
 # Taps, the keyboard rising and recording play the system haptics (apps/web/src/lib/haptics.ts).
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-haptics = "=2.4.2"
+reqwest = { version = "=0.13.5", optional = true, default-features = false, features = ["blocking", "rustls-no-provider"] }
+rustls = { version = "=0.23.46", optional = true, default-features = false, features = ["ring", "std"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-roots = { version = "=1.0.9", optional = true }
 
 # Desktop session and local-model secrets use the platform credential store, with the same
 # keyring backends previously used by the Tauri keyring plugin.
@@ -82,6 +91,7 @@ wry = { version = "=0.57.1", default-features = false }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSButton", "NSView"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+keyring = { version = "=3.6.3", optional = true, features = ["apple-native"] }
 sha2 = "=0.10.9"
 
 # Windows job objects: a command's whole tree is terminated with `kill` (TOOLS-V3 §4). `Win32_UI_Shell`

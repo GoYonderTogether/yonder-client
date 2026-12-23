@@ -25,6 +25,7 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
 import { MessageMenu, type MessageMenuTarget } from "./message-menu.tsx";
 import { canonicalRecordingHref, parseRecordingLink } from "./recording-reference.tsx";
+import { legacyPrimary, recordingSentence, recordingSentences } from "./recording-sentence.ts";
 import { selectedSource } from "./reference-preview.tsx";
 import { useLongPress } from "./use-long-press.ts";
 import "./item-meeting-reader.css";
@@ -385,30 +386,16 @@ export function MeetingReading({
 	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const { entries, fallback, showBatch, sentenceStarts, sentenceHashes } = useMemo(() => {
+	const { entries, fallback, showBatch } = useMemo(() => {
 		const entries = recordingEntries(meeting);
 		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
 		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
 		const paragraphs = batches.length ? batches.flatMap((batch) => batch.paragraphs) : fallback;
 		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
-		const sentenceStarts = new Set<number>();
-		const sentenceHashes = new Map<number, Set<string>>();
-		for (const paragraph of paragraphs) {
-			for (const sentence of paragraph.sentences) {
-				if (sentence.startMs !== null) {
-					sentenceStarts.add(sentence.startMs);
-					const hashes = sentenceHashes.get(sentence.startMs) ?? new Set<string>();
-					hashes.add(recordingSentenceHash(sentence.text));
-					sentenceHashes.set(sentence.startMs, hashes);
-				}
-			}
-		}
 		return {
 			entries,
 			fallback: batches.length ? null : fallback,
 			showBatch: speakerBatches.size > 1,
-			sentenceStarts,
-			sentenceHashes,
 		};
 	}, [meeting]);
 	const audioDuration = useMemo(
@@ -424,25 +411,38 @@ export function MeetingReading({
 		requestedStartMs !== undefined && Number.isSafeInteger(requestedStartMs) && requestedStartMs >= 0
 			? requestedStartMs
 			: undefined;
-	const matchedStartMs =
-		validStartMs !== undefined &&
-		sentenceStarts.has(validStartMs) &&
-		(!requestedVersion || Boolean(sentenceHashes.get(validStartMs)?.has(requestedVersion)));
-	const startUnavailable =
-		requestedStartMs !== undefined &&
-		(validStartMs === undefined || !matchedStartMs || !hasAudio || audioDuration <= 0 || validStartMs > audioDuration);
-	const shown = validStartMs !== undefined ? "original" : mode === "notes" && summary ? "notes" : "original";
+	const sentence = useMemo(
+		() =>
+			validStartMs === undefined
+				? undefined
+				: recordingSentence(recordingSentences(meeting), validStartMs, requestedVersion),
+		[meeting, validStartMs, requestedVersion],
+	);
+	// A time alone cannot connect a merged sentence to the primary playback track.
 	const targetEntryId = useMemo(() => {
-		if (!matchedStartMs || validStartMs === undefined) return null;
+		if (!sentence) return null;
 		for (const entry of entries) {
 			if (
 				entry.kind === "batch" &&
-				entry.paragraphs.some((paragraph) => paragraph.sentences.some((sentence) => sentence.startMs === validStartMs))
+				entry.paragraphs.some((paragraph) =>
+					paragraph.sentences.some((s) => s.startMs === sentence.startMs && s.text === sentence.text),
+				)
 			)
 				return entryId(entry);
 		}
 		return null;
-	}, [entries, matchedStartMs, validStartMs]);
+	}, [entries, sentence]);
+	const textOnly = sentence && !targetEntryId && !legacyPrimary(meeting, sentence);
+	const startUnavailable =
+		requestedStartMs !== undefined &&
+		(validStartMs === undefined ||
+			!sentence ||
+			textOnly ||
+			meeting.audioRetained === false ||
+			!hasAudio ||
+			audioDuration <= 0 ||
+			validStartMs > audioDuration);
+	const shown = validStartMs !== undefined ? "original" : mode === "notes" && summary ? "notes" : "original";
 	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
 	useLayoutEffect(() => {
@@ -478,7 +478,11 @@ export function MeetingReading({
 			<>
 				{header ? <header className="recording-reader-header">{header}</header> : null}
 				<div role="status" className="recording-reader-body text-[var(--color-text-secondary)]">
-					<p>{t(matchedStartMs ? "meetingRecorder.archiveAudioUnavailable" : "meetingRecorder.sentenceUnavailable")}</p>
+					<p>
+						{textOnly
+							? sentence.text
+							: t(sentence ? "meetingRecorder.archiveAudioUnavailable" : "meetingRecorder.sentenceUnavailable")}
+					</p>
 				</div>
 			</>
 		);

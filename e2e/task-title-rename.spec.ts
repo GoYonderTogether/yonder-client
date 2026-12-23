@@ -50,12 +50,13 @@ for (const [width, locale] of [
 
 			await page.goto(`/tasks/${task.id}`);
 			const title = page.getByRole("heading", { name: original });
-			const pencil = page.getByRole("button", { name: renameLabel });
+			const trigger = title.getByRole("button", { name: renameLabel });
 			const input = page.getByRole("textbox", { name: renameLabel });
 			const save = page.getByRole("button", { name: saveLabel, exact: true });
 			const cancel = page.getByRole("button", { name: cancelLabel, exact: true });
 			await expect(title).toBeVisible();
-			await pencil.click();
+			await expect(trigger).toHaveText(original);
+			await title.getByText(original, { exact: true }).click();
 			await expect(title).toHaveCount(0);
 			await expect(input).toBeFocused();
 			await expect(input).toHaveValue(original);
@@ -74,7 +75,12 @@ for (const [width, locale] of [
 			await input.fill("放弃的标题");
 			await cancel.click();
 			await expect(title).toBeVisible();
-			await pencil.click();
+			await expect(trigger).toBeFocused();
+			await trigger.press("Enter");
+			await input.fill("临时标题");
+			await input.press("Escape");
+			await expect(trigger).toBeFocused();
+			await trigger.press("Space");
 			await expect(input).toHaveValue(original);
 			await input.fill("现场问答纪要");
 			await save.click();

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolatedUpdaterKey, releaseOrigin } from "./internal-desktop-key.mjs";
 import { internalOrigin } from "./internal-origin.mjs";
 import { internalFiles } from "./internal-verify.mjs";
 
@@ -86,6 +87,18 @@ export function nativePlan(platform, env) {
 
 export function buildEnvironment(plan, source) {
 	const env = {};
+	// Only the dedicated signing drivers opt in. A temporary build never inherits a key by itself.
+	if (Object.hasOwn(hosts, plan.platform) && (plan.pubkey || source.TAURI_YONDER_INTERNAL_RELEASE === "desktop")) {
+		const pin = plan.pubkey ?? source.TAURI_YONDER_INTERNAL_UPDATER_PUBKEY;
+		const pubkey = isolatedUpdaterKey({
+			YONDER_INTERNAL_UPDATER_PUBKEY: plan.pubkey ? source.YONDER_INTERNAL_UPDATER_PUBKEY : pin,
+			TAURI_UPDATER_PUBKEY: source.TAURI_UPDATER_PUBKEY,
+		});
+		if (pin !== pubkey || createHash("sha256").update(plan.origin).digest("hex") !== releaseOrigin)
+			throw new Error("Wrong shared desktop scope");
+		env.TAURI_YONDER_INTERNAL_UPDATER_PUBKEY = pubkey;
+		env.VITE_YONDER_INTERNAL_UPDATES = "desktop";
+	}
 	for (const name of [
 		"PATH",
 		"HOME",
@@ -111,6 +124,8 @@ export function buildEnvironment(plan, source) {
 		CARGO_TARGET_DIR: target,
 		CARGO_NET_OFFLINE: "true",
 		YONDER_INTERNAL_DESKTOP_ID: plan.config.identifier,
+		TAURI_YONDER_INTERNAL_ORIGIN: plan.origin,
+		TAURI_YONDER_INTERNAL_ID: plan.config.identifier,
 		VITE_YONDER_ENVIRONMENT: "internal",
 		VITE_API_BASE: plan.origin,
 		VITE_YONDER_DEV_AUTOLOGIN: "0",
@@ -141,6 +156,7 @@ function build(plan) {
 			join(desktop, "node_modules/@tauri-apps/cli/tauri.js"),
 			"build",
 			"--no-sign",
+			...(plan.origin.startsWith("https:") ? ["--features", "internal-admin"] : []),
 			...(plan.platform === "windows" ? ["--no-bundle"] : []),
 			"--config",
 			JSON.stringify(config),

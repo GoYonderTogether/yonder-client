@@ -13,7 +13,7 @@ export function installWindowDrag(root: HTMLElement) {
 		if (
 			!shell ||
 			target.closest(
-				'button,a,input,textarea,select,[contenteditable],[role="button"],[role="tab"],[role="menu"],[role="menuitem"],[role="separator"],[draggable="true"],[data-overlay-backdrop],[data-detail-backdrop]',
+				'button,a,input,textarea,select,[contenteditable],[role="button"],[role="tab"],[role="menu"],[role="menuitem"],[role="separator"],[draggable="true"],[data-overlay-backdrop]',
 			)
 		)
 			return;

@@ -393,3 +393,57 @@ test.each(["preparing", "uploading"] as const)(
 		expect(onRemoveFile).toHaveBeenCalledWith("zip");
 	},
 );
+
+test("failed direct photos keep local previews and a single retry, separately from the editing draft", async () => {
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:failed-original";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	const pickedFiles = {
+		send: vi.fn(),
+		retry: vi.fn(),
+		discard: vi.fn(),
+		failed: true,
+		files: ["a", "b"].map((id) => ({
+			id,
+			name: `${id}.jpg`,
+			blob: new Blob([id], { type: "image/jpeg" }),
+			mimeType: "image/jpeg",
+			status: "preparing" as const,
+		})),
+	};
+	const onDraftChange = vi.fn();
+	const { onSend } = renderIphone(17, { pickedFiles, onDraftChange, onSendVoice: vi.fn(), sendOnEnter: true });
+	const editor = screen.getByDisplayValue("Unsent text");
+	fireEvent.change(editor, { target: { value: "edited" } });
+	expect(onDraftChange).toHaveBeenCalled();
+	fireEvent.keyDown(editor, { key: "Enter" });
+	const send = screen.getByRole("button", { name: "Send" });
+	fireEvent.click(send);
+	expect(onSend).not.toHaveBeenCalled();
+	expect(send).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Voice input" })).toBeDisabled();
+	const preview = screen.getByRole("button", { name: "Preview b.jpg" });
+	expect(await within(preview).findByRole("img")).toHaveAttribute("src", "blob:failed-original");
+	expect(screen.queryByText("Could not upload attachments.")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Remove b.jpg" })).toBeNull();
+	fireEvent.click(preview);
+	const header = screen.getByRole("heading", { name: "b.jpg" }).closest("header");
+	if (!header) throw new Error("Missing photo viewer header");
+	fireEvent.click(within(header).getByRole("button", { name: "Close preview" }));
+	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+	expect(pickedFiles.retry).toHaveBeenCalledOnce();
+	expect(onSend).not.toHaveBeenCalled();
+	expect(screen.getByDisplayValue("edited")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Discard send" }));
+	expect(pickedFiles.discard).not.toHaveBeenCalled();
+	const dialog = await screen.findByRole("dialog");
+	expect(dialog).toHaveTextContent("a.jpg, b.jpg");
+	fireEvent.click(within(dialog).getByRole("button", { name: "Discard send" }));
+	expect(pickedFiles.discard).toHaveBeenCalledOnce();
+});

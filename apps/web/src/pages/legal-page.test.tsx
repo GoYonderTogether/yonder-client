@@ -45,12 +45,12 @@ test.each([
 		privacy: {
 			"zh-CN": [
 				"AI 与模型服务商",
-				"我们不会使用可以识别你的对话、记忆、附件、录音和文件内容，训练面向公众的基础模型",
-				"密钥会加密存储",
+				"我们不会用可识别你的对话、记忆、附件、录音或文件内容训练面向公众的基础模型。",
+				"我们加密保存密钥",
 			],
 			en: [
 				"AI and model providers",
-				"We will not use your identifiable conversations, memory, attachments, recordings or file content to train foundation models offered to the public",
+				"We will not use your identifiable conversations, memory, attachments, recordings or file content to train foundation models offered to the public.",
 				"The key is stored encrypted.",
 			],
 		},
@@ -72,5 +72,7 @@ test.each([
 			</MemoryRouter>
 		</I18nextProvider>,
 	);
-	expect(getByRole("link", { name: "https://yonder.zethai.cn" })).toHaveAttribute("href", "https://yonder.zethai.cn");
+	const website = "https://yonder.zethai.cn";
+	const name = kind === "privacy" && locale === "zh-CN" ? "Yonder" : website;
+	expect(getByRole("link", { name })).toHaveAttribute("href", website);
 });

@@ -191,6 +191,11 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "goals.changed":
 		case "schedule.changed": {
+			// Invalidation alone reuses a first fetch with no cached data, even if it predates the change.
+			if (event.type === "schedule.changed") {
+				for (const queryKey of [keys.schedules.detail(event.schedule.id), keys.schedules.list(), keys.watches()])
+					void queryClient.cancelQueries({ queryKey, exact: true });
+			}
 			void queryClient.invalidateQueries({ queryKey: keys.goals() });
 			// The plan list carries next times and recent results, so it is refetched rather than patched.
 			void queryClient.invalidateQueries({ queryKey: keys.schedules.all() });

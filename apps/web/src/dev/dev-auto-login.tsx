@@ -1,6 +1,8 @@
 import { Button } from "@yonder/ui-components";
 import { useData, useSessionStore } from "@yonder/ui-data";
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { isTauri } from "../lib/keychain.ts";
 
 const SKIP_KEY = "yonder.dev.skipAutoLogin";
@@ -89,25 +91,46 @@ export async function createDevSession(baseUrl = "", accountId?: string): Promis
  * and Mobile. Automatically signs into a dev test account when the backend exposes `/v1/dev/*`;
  * silently stands down when connected to an online server without dev routes.
  */
-export function DevAutoLogin({ baseUrl = "" }: { baseUrl?: string }) {
+export function DevAutoLogin() {
 	const status = useSessionStore((state) => state.status);
 	const booting = useSessionStore((state) => state.booting);
-	const { startSession, realtime } = useData();
-	const attempted = useRef(false);
+	const { client, startSession, realtime } = useData();
+	const baseUrl = client.baseUrl;
+	const navigate = useNavigate();
+	const location = useLocation();
+	const request = useRef<Promise<DevSessionResult | null> | null | undefined>(undefined);
+	const started = useRef(false);
+
+	useEffect(() => {
+		if (status !== "signed-in") return;
+		request.current = null;
+		if (!started.current) return;
+		started.current = false;
+		if (location.pathname !== "/sign-in") return;
+		const next = new URLSearchParams(location.search).get("next");
+		const target =
+			next?.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : defaultMessagePath();
+		void navigate(target, { replace: true });
+	}, [location, navigate, status]);
 
 	useEffect(() => {
 		if (!isDevAutoLoginBuild()) return;
-		if (booting || status !== "signed-out" || attempted.current) return;
+		if (booting || status !== "signed-out" || request.current === null) return;
 		if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(SKIP_KEY) === "1") return;
-		attempted.current = true;
+		// StrictMode can replay this effect while the same session request is still pending.
+		request.current ??= createDevSession(baseUrl);
 		let cancelled = false;
-		void createDevSession(baseUrl)
+		void request.current
 			.then(async (session) => {
-				if (cancelled || !session) return;
+				if (cancelled || !session || request.current === null) return;
+				// Consume once so signing out later cannot restore this session.
+				request.current = null;
+				started.current = true;
 				await startSession(session);
 				realtime.connect();
 			})
 			.catch(() => {
+				if (!cancelled) started.current = false;
 				// Online server without /v1/dev/* endpoints: leave normal sign-in flow untouched.
 			});
 		return () => {

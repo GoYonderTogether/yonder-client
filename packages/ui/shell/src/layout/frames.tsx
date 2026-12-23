@@ -144,7 +144,12 @@ export function PageFrame({
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
 	return (
-		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
+		<div
+			data-shell-frame
+			inert={contentCovered}
+			aria-hidden={contentCovered || undefined}
+			className={cn("relative flex min-h-0 flex-1 flex-col", contentCovered && "invisible")}
+		>
 			{hideHeader ? null : (
 				<div
 					ref={header}
@@ -214,8 +219,6 @@ export function PageFrame({
 			<div
 				data-frame-scroll={!hideHeader || undefined}
 				data-conversation-scroll={conversationHeader || undefined}
-				inert={contentCovered}
-				aria-hidden={contentCovered || undefined}
 				className={cn("flex min-h-0 flex-1 flex-col", scroll && "overflow-y-auto overscroll-contain")}
 			>
 				<div

@@ -14,7 +14,7 @@ vi.mock("../preview/use-attachment-blob.ts", () => ({
 }));
 vi.mock("../lib/use-video-poster.ts", () => ({ useVideoPoster: () => undefined }));
 vi.mock("../preview/preview-i18n.ts", () => ({
-	usePreviewTranslation: () => (_key: string, values: { name: string }) => `Open ${values.name}`,
+	usePreviewTranslation: () => (key: string, values?: { name: string }) => (values ? `Open ${values.name}` : key),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../preview/attachment-preview.tsx", () => ({

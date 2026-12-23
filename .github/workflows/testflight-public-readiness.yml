@@ -1,0 +1,76 @@
+name: TestFlight public readiness
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-public-readiness
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && vars.YONDER_TESTFLIGHT_PUBLIC_READY == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Resolve latest stable release and upload receipt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq 'select(.draft==false and .prerelease==false) | .tag_name')
+          [[ $tag =~ ^v0\.3\.[0-9]{8}$ ]]
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          gh release download "$tag" --pattern testflight-upload.json --dir "$RUNNER_TEMP"
+          printf 'TAG=%s\nEXPECTED_COMMIT=%s\nMARKETING_VERSION=%s\nBUILD_NUMBER=%s.1\n' "$tag" "$sha" "${tag#v}" "${tag#v0.3.}" >> "$GITHUB_ENV"
+      - name: Verify public availability
+        id: check
+        env:
+          BUNDLE_ID: net.yonderbot.app
+          KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          if node scripts/release/testflight-public-readiness.mjs "$RUNNER_TEMP/testflight-upload.json" > "$RUNNER_TEMP/receipt"; then
+            echo "operation=testflight-public" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            [[ $status == 2 ]] || exit 1
+            echo "operation=testflight-public-clear" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Recheck latest and send only the verified decision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPERATION: ${{ steps.check.outputs.operation }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) == "$TAG" ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha) == "$EXPECTED_COMMIT" ]]
+          umask 077
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy
+          printf '%s %s\n' "$DEPLOY_HOST" "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          case "$OPERATION" in
+            testflight-public) [[ $(wc -l < "$RUNNER_TEMP/receipt") == 1 ]] ;;
+            testflight-public-clear) [[ ! -s "$RUNNER_TEMP/receipt" ]] ;;
+            *) exit 1 ;;
+          esac
+          { printf '%s\n' "$OPERATION"; cat "$RUNNER_TEMP/receipt"; } |
+            ssh -T -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "root@$DEPLOY_HOST" >/dev/null 2>&1

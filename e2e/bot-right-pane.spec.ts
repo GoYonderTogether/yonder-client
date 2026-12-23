@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { bot, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
-import { expectPrivacyCover } from "./fixtures/surface.ts";
 
 const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
 const collapse = (page: Page) => dock(page).getByRole("button", { name: "收起详情", exact: true });
 const reveal = (page: Page) => page.locator("[data-detail-reveal]");
 const back = (page: Page) => dock(page).getByRole("button", { name: "返回", exact: true });
 const buttons = (page: Page, label: RegExp) => dock(page).getByRole("button", { name: label });
-const closeReader = (panel: Locator, image = false) =>
-	panel.getByRole("button", { name: image ? "关闭" : "关闭全部", exact: true });
+const closeReader = (panel: Locator) => panel.getByRole("button", { name: "关闭全部", exact: true });
 async function start(page: Page, items = [message("review-01", "帮我整理本周的项目进度。", true)]) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page, { items });
@@ -135,24 +133,29 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await enter(/^QQ/, "QQ", "11-qq.png");
 });
 
-test("a narrow floating profile can be collapsed and resumed", async ({ page }, info) => {
-	await page.setViewportSize({ width: 680, height: 830 });
+test("a narrow profile returns to Bot settings and preserves edits across resizing", async ({ page }, info) => {
+	await page.setViewportSize({ width: 600, height: 830 });
 	await start(page);
 	await openBotProfile(page);
-
-	await inSettings(page);
-	await expect(back(page)).toBeVisible();
-	await expect(collapse(page)).toBeInViewport();
-	await expect(collapse(page)).toBeEnabled();
+	const name = dock(page).getByRole("textbox", { name: "名字", exact: true });
+	await expect(name).toHaveValue(bot.displayName);
+	await name.fill("草稿名称");
+	const field = await name.elementHandle();
+	for (const width of [1440, 600]) {
+		await page.setViewportSize({ width, height: 830 });
+		await expect(collapse(page)).toHaveCount(width === 600 ? 0 : 1);
+		await expect(back(page)).toBeInViewport();
+		await expect(name).toHaveValue("草稿名称");
+		expect(await field.evaluate((node) => node.isConnected)).toBe(true);
+	}
 	await page.screenshot({ path: info.outputPath("12-narrow-basic-profile.png"), animations: "disabled" });
-	await collapse(page).click();
-	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(dock(page)).toHaveCount(0);
-	await reveal(page).click();
-	await expect(back(page)).toBeVisible();
-	await dock(page).getByRole("textbox", { name: "名字", exact: true }).press("Escape");
-	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(reveal(page)).toBeFocused();
+	await back(page).click();
+	await page.getByRole("dialog", { name: "放弃更改" }).getByRole("button", { name: "放弃更改" }).click();
+	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await expect(status.getByRole("radio", { name: "设定" })).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();
+	await expect(reveal(page)).toHaveCount(0);
 });
 
 test("Bot activity and conversation search are separate; returning to the chat keeps the draft", async ({ page }) => {
@@ -187,7 +190,12 @@ test("Bot activity and conversation search are separate; returning to the chat k
 test("file and image readers can be closed independently of the chat", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	const files = {
-		"项目进度.md": { bytes: Buffer.from("# 项目进度\n\n- 完成首页回归\n- 周五汇总验收结果"), mime: "text/markdown" },
+		"项目进度.md": {
+			bytes: Buffer.from(
+				`# 项目进度\n\n${Array.from({ length: 60 }, (_, index) => `- 回归记录 ${index + 1}`).join("\n")}`,
+			),
+			mime: "text/markdown",
+		},
 		"Yonder.png": { bytes: readFileSync("brand/assets/png/yonder-tile-ink-1024.png"), mime: "image/png" },
 	};
 	const attachments = Object.entries(files).map(([name, { bytes, mime }]) => ({
@@ -210,74 +218,111 @@ test("file and image readers can be closed independently of the chat", async ({ 
 	await editor.fill("保留这条草稿");
 	const trigger = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设置", exact: true });
 	const startPosition = await trigger.boundingBox();
+	const image = page.getByRole("button", { name: "打开 Yonder.png", exact: true });
+	const layer = page.locator(".attachment-preview-layer.photo-viewer");
 	for (const { name } of attachments) {
-		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
 		const reader = dock(page).locator("[data-attachment-pane-reader]");
+		if (name.endsWith(".png")) {
+			await page.setViewportSize({ width: 600, height: 875 });
+			await image.click();
+			await expect(layer.locator(".attachment-image-area img")).toBeVisible();
+			await expect(reader).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath(`narrow-${name}.png`), animations: "disabled" });
+			await page.keyboard.press("Escape");
+			await expect(layer).toHaveCount(0);
+			await expect(editor).toHaveValue("保留这条草稿");
+			await page.setViewportSize({ width: 1440, height: 875 });
+			continue;
+		}
+		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
 		await expect(reader).toBeVisible();
 		await expect(dock(page).getByRole("button", { name: "下载原文件", exact: true })).toBeVisible();
-		if (name.endsWith(".png")) {
-			await expect(dock(page).locator(".attachment-image-area img")).toBeVisible();
-		} else {
-			await expect(dock(page).getByRole("heading", { name: "项目进度" })).toBeVisible();
+		await expect(dock(page).getByRole("heading", { name: "项目进度" })).toBeVisible();
+		const original = await reader.elementHandle();
+		const scroll = reader.locator(".attachment-document-scroll");
+		if (name.endsWith(".md")) {
+			await scroll.evaluate((node) => {
+				node.scrollTop = 240;
+			});
+			await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBe(240);
 		}
-		const panel = page.locator("[data-detail-dock]");
-		for (const width of [1440, 1024, 1023, 840, 820, 639]) {
+		// Chat needs 560px and detail needs 300px, measured after the scaled rail.
+		const rail = page.getByRole("navigation", { name: "主导航" });
+		const split = Math.ceil(await rail.evaluate((node) => node.getBoundingClientRect().right)) + 560 + 300;
+		for (const width of [1440, 1024, 1023, split, split - 1, 600, split - 1, split, 1440]) {
 			await page.setViewportSize({ width, height: 875 });
-			if (width <= 840) {
-				await expect(panel).toHaveAttribute("data-detail-floating", "true");
-				await expect(page.locator("[data-conversation-scroll]")).toHaveAttribute("inert", "");
-				await expect(page.locator('[data-conversation-scroll][inert] [role="log"]')).toHaveCount(1);
-				expect(
-					await page
-						.locator("[data-conversation-scroll] button")
-						.first()
-						.evaluate((button) => {
-							button.focus();
-							return document.activeElement === button;
-						}),
-				).toBe(false);
-				const paneBox = await dock(page).boundingBox();
-				const headerBox = await page.locator("[data-chat-agent-identity]").boundingBox();
-				const composerBox = await editor.boundingBox();
-				if (!paneBox || !headerBox || !composerBox) throw new Error("Missing chat controls");
-				expect(paneBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
-				expect(paneBox.y + paneBox.height).toBeLessThanOrEqual(composerBox.y);
-			} else await expect(panel).not.toHaveAttribute("data-detail-floating");
-			await expect(page.locator('[data-sidebar-toggle="right"]:visible')).toHaveCount(1);
-			await expect(reader).toBeVisible();
+			await expect(rail).toBeVisible();
+			await expect(reader).toBeInViewport();
 			await expect(editor).toHaveValue("保留这条草稿");
+			await expect(editor).toBeInViewport({ ratio: 1 });
+			await editor.click({ trial: true });
+			await expect(collapse(page)).toHaveCount(width < split ? 0 : 1);
+			if (width < split) {
+				await expect(back(page)).toBeInViewport();
+				await expect(page.getByRole("log")).toHaveCount(0);
+				await expect(page.locator("[data-conversation-scroll] [role=log]")).toHaveCount(1);
+				await expect(page.getByRole("dialog")).toHaveCount(0);
+				const pane = await dock(page).boundingBox();
+				const input = await editor.boundingBox();
+				if (!pane || !input) throw new Error("Missing detail or composer");
+				expect(pane.y + pane.height).toBeLessThanOrEqual(input.y);
+				if (width === 600)
+					await page.screenshot({ path: info.outputPath(`narrow-${name}.png`), animations: "disabled" });
+			} else {
+				await expect(page.getByRole("log")).toBeInViewport();
+				const pane = await dock(page).boundingBox();
+				const main = await page.locator("[data-conversation-scroll]").boundingBox();
+				if (!pane || !main) throw new Error("Missing parallel panes");
+				expect(pane.x).toBeGreaterThanOrEqual(main.x + main.width);
+			}
+			expect(await original.evaluate((node) => node.isConnected)).toBe(true);
+			if (name.endsWith(".md")) await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBe(240);
 		}
-		const resume = page.locator("[data-detail-reveal]");
+		const resume = reveal(page);
 		await page.locator("[data-chat-agent-identity]").click();
 		await expect(page.getByRole("dialog", { name: "Bot 状态" })).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(reader).toBeVisible();
-		await editor.click();
-		await expect(editor).toBeFocused();
-		await page.keyboard.press("Escape");
-		await expect(page.getByRole("log")).toBeVisible();
-		await expect(editor).toHaveValue("保留这条草稿");
+		await collapse(page).click();
 		await expect(resume).toHaveText(name);
 		await expect(resume).toBeFocused();
 		await resume.click();
 		await expect(reader).toBeVisible();
-		const cover = page.locator("[data-detail-backdrop]");
-		await expectPrivacyCover(cover);
-		await cover.click({ position: { x: 5, y: 80 } });
-		await expect(resume).toBeVisible();
-		await resume.click();
-		await page.setViewportSize({ width: 1440, height: 875 });
 		await expect.poll(() => trigger.boundingBox()).toEqual(startPosition);
-		const close = closeReader(dock(page), name.endsWith(".png"));
+		const close = closeReader(dock(page));
 		await expect(close).toBeVisible();
 		await page.mouse.move(60, 545);
 		await page.screenshot({
-			path: info.outputPath(name.endsWith(".png") ? "14-image-reader.png" : "13-file-reader.png"),
+			path: info.outputPath("13-file-reader.png"),
 			animations: "disabled",
 		});
+		const documentReader = await reader.elementHandle();
+		await image.click();
+		await expect(layer.locator(".attachment-image-area img")).toBeVisible();
+		await expect(layer.getByRole("button", { name: "下载原文件", exact: true })).toBeVisible();
+		await expect(reader).toHaveCount(1);
+		await expect(reader).toContainText("项目进度");
+		await expect(editor).toHaveValue("保留这条草稿");
+		await page.screenshot({ path: info.outputPath("14-image-reader.png"), animations: "disabled" });
+		await layer.getByRole("button", { name: "关闭预览", exact: true }).click();
+		await expect(layer).toHaveCount(0);
+		expect(await documentReader.evaluate((node) => node.isConnected)).toBe(true);
+		await expect(reader).toBeVisible();
+		await expect(editor).toHaveValue("保留这条草稿");
 		await close.click();
 		await expect(page.locator("[data-detail-reveal]")).toHaveCount(0);
 		await expect(reader).toHaveCount(0);
+		await page.setViewportSize({ width: 600, height: 875 });
+		const opener = page.getByRole("button", { name: `打开 ${name}`, exact: true });
+		await opener.click();
+		await expect(reader).toBeInViewport();
+		await editor.click();
+		await expect(editor).toBeFocused();
+		await back(page).click();
+		await expect(reader).toHaveCount(0);
+		await expect(opener).toBeFocused();
+		await expect(editor).toHaveValue("保留这条草稿");
+		await page.setViewportSize({ width: 1440, height: 875 });
 	}
 });
 

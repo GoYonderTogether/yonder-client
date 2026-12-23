@@ -38,7 +38,13 @@ export interface ComposerProps {
 	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;
-	pickedFiles?: Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "failed"> | undefined;
+	pickedFiles?:
+		| (Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "failed"> & {
+				files?: DraftFile[] | undefined;
+				busy?: boolean;
+				ready?: boolean;
+		  })
+		| undefined;
 	onRemoveFile?: (id: string) => void;
 	mobilePicker?: boolean;
 	onAttachmentPanelChange?: ((open: boolean) => void) | undefined;

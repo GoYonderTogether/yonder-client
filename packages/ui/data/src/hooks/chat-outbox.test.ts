@@ -1,11 +1,13 @@
 import { QueryClient } from "@tanstack/react-query";
-import { ApiClient, ApiError, createEndpoints, type Endpoints } from "@yonder/api-client";
+import { ApiClient, ApiError, createEndpoints, type Endpoints, NetworkError } from "@yonder/api-client";
 import { beforeEach, expect, test, vi } from "vitest";
 import { keys } from "../query/keys.ts";
+import { updateMessage } from "../realtime/message-cache.ts";
 import { outboxCacheKey } from "../storage/chat-cache.ts";
 import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput } from "./chat-outbox.ts";
 
 const records = vi.hoisted(() => new Map<string, unknown>());
+const deleting = vi.hoisted(() => vi.fn());
 const cacheMedia = vi.hoisted(() => vi.fn());
 vi.mock("../storage/media-cache.ts", () => ({ loadMedia: cacheMedia }));
 vi.mock("../storage/chat-cache.ts", async (original) => ({
@@ -16,8 +18,10 @@ vi.mock("../storage/chat-cache.ts", async (original) => ({
 	writeChatCache: async (key: string, record: unknown) => records.set(key, record),
 	updateChatCache: async (key: string, apply: (value: unknown) => unknown) => {
 		const value = apply(records.get(key));
-		if (value === undefined) records.delete(key);
-		else records.set(key, value);
+		if (value === undefined) {
+			deleting(key);
+			records.delete(key);
+		} else records.set(key, value);
 		return value;
 	},
 	removeChatCache: async (key: string) => records.delete(key),
@@ -33,6 +37,7 @@ function query() {
 
 beforeEach(() => {
 	records.clear();
+	deleting.mockReset();
 	cacheMedia.mockReset().mockResolvedValue(undefined);
 });
 
@@ -91,7 +96,12 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 		clientNonce: request.clientNonce,
 	}));
 	const uploadAttachment = vi.fn().mockResolvedValue({ id: "uploaded" });
-	const api = { me: async () => alice, sendMessage, uploadAttachment } as unknown as Endpoints;
+	const api = {
+		me: async () => alice,
+		messages: async () => ({ items: [] }),
+		sendMessage,
+		uploadAttachment,
+	} as unknown as Endpoints;
 	const firstOutbox = chatOutbox(query(), api);
 	const stop = firstOutbox.start(
 		() => "alice-token",
@@ -196,7 +206,11 @@ test("a stalled final upload retries the same image batch and sends it even when
 			const message = JSON.parse(String(init.body)) as SendInput;
 			messages.push(message);
 			return Response.json({
-				message: { ...outgoingMessage("one", "alice", message), id: "posted" },
+				message: {
+					...outgoingMessage("one", "alice", message),
+					id: "posted",
+					attachments: message.attachmentIds?.map((id) => ({ id })),
+				},
 				clientNonce: message.clientNonce,
 			});
 		},
@@ -252,7 +266,12 @@ test("a saved upload receipt rejected by the server is refreshed with the same b
 		mimeType: "image/heic",
 		blob: new Blob(["bytes"]),
 	} as const;
-	const outbox = chatOutbox(query(), { me: async () => alice, sendMessage, uploadAttachment } as unknown as Endpoints);
+	const outbox = chatOutbox(query(), {
+		me: async () => alice,
+		messages: async () => ({ items: [] }),
+		sendMessage,
+		uploadAttachment,
+	} as unknown as Endpoints);
 	records.set(key, {
 		request,
 		message: outgoingMessage("one", "alice", request),
@@ -271,6 +290,451 @@ test("a saved upload receipt rejected by the server is refreshed with the same b
 			["one", { ...request, attachmentIds: ["expired"] }, { retried: true }],
 			["one", { ...request, attachmentIds: ["fresh"] }, { retried: true }],
 		]);
+	} finally {
+		stop();
+	}
+});
+
+function confirmation(owner: string, request: SendInput = first) {
+	return { ...outgoingMessage("one", owner, request), pending: false, version: 1, id: "posted" };
+}
+
+const uploaded = { id: "attachment", kind: "file", name: "a", mimeType: "text/plain", size: 5 } as const;
+
+test("a realtime receipt before lost HTTP settles the attachment and callback once", async () => {
+	const client = query();
+	const sendMessage = vi.fn(async () => {
+		updateMessage(client, { ...confirmation("alice"), attachments: [uploaded] });
+		throw new NetworkError(new Error("lost"));
+	});
+	const onDelivered = vi.fn();
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		const blob = new Blob(["bytes"]);
+		await outbox.enqueue(
+			"one",
+			"alice",
+			{
+				...first,
+				files: [
+					{
+						nonce: "file",
+						name: "a",
+						mimeType: "text/plain",
+						kind: "file",
+						blob,
+						uploaded: { id: "attachment", kind: "file", name: "a", mimeType: "text/plain", size: blob.size },
+					},
+				],
+			},
+			onDelivered,
+		);
+		await vi.waitFor(() => expect(onDelivered).toHaveBeenCalledOnce());
+		expect(cacheMedia).toHaveBeenCalledWith(
+			"alice",
+			{ attachmentId: "attachment" },
+			"original",
+			expect.objectContaining({ localBlob: blob }),
+		);
+		expect(records.size).toBe(0);
+		outbox.resume();
+		expect(sendMessage).toHaveBeenCalledOnce();
+	} finally {
+		stop();
+	}
+});
+
+test("restart skips legacy answers and confirmed messages on older pages but delivers a different sender's nonce", async () => {
+	const client = query();
+	const sendMessage = vi.fn(async () => ({ message: confirmation("alice"), clientNonce: first.clientNonce }));
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	const confirmed = { ...first, clientNonce: "settled" };
+	const old = { ...first, clientNonce: "option:old" };
+	for (const request of [confirmed, old, first]) {
+		records.set(outboxCacheKey("alice", "one", request.clientNonce), {
+			request,
+			message: outgoingMessage("one", "alice", request),
+			files: [],
+		});
+	}
+	client.setQueryData(keys.messages.latest("one"), {
+		pages: [
+			{ items: [{ ...confirmation("bob"), id: "other" }] },
+			{ items: [{ ...confirmation("alice", confirmed), id: "prior" }] },
+		],
+		pageParams: [undefined, "prior"],
+	});
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await vi.waitFor(() => expect(records.size).toBe(1));
+		expect(sendMessage).toHaveBeenCalledExactlyOnceWith("one", first, { retried: true });
+		await expect(outbox.retry("one", "alice", old.clientNonce)).resolves.toBe(false);
+		await expect(outbox.enqueue("one", "alice", old)).rejects.toThrow("immediate_answer_required");
+	} finally {
+		stop();
+	}
+});
+
+test("a blocked local delete retries cleanup only, even if history is evicted", async () => {
+	const client = query();
+	const sendMessage = vi.fn(async () => ({ message: confirmation("alice"), clientNonce: first.clientNonce }));
+	const onDelivered = vi.fn();
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	deleting.mockImplementation(() => {
+		throw new Error("blocked");
+	});
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", first, onDelivered);
+		await vi.waitFor(() => expect(onDelivered).toHaveBeenCalledOnce());
+		expect(deleting.mock.calls.length).toBeLessThanOrEqual(2);
+		client.removeQueries({ queryKey: keys.messages.latest("one") });
+		deleting.mockReset();
+		outbox.resume();
+		await vi.waitFor(() => expect(records.size).toBe(0));
+		expect(sendMessage).toHaveBeenCalledOnce();
+		expect(onDelivered).toHaveBeenCalledOnce();
+	} finally {
+		stop();
+	}
+});
+
+const localFile = {
+	nonce: "upload",
+	kind: "file",
+	name: "a",
+	mimeType: "text/plain",
+	blob: new Blob(["first"]),
+	uploaded,
+} as const;
+
+test("publish only after registering matching local bytes, without waiting for cache writes", async () => {
+	const client = query();
+	const second = { ...localFile, blob: new Blob(["other"]), nonce: "second", uploaded: { ...uploaded, id: "second" } };
+	const third = { ...localFile, nonce: "third", uploaded: { ...uploaded, id: "stale" } };
+	const attachments = [second.uploaded, { ...uploaded, id: "from-another-device" }, uploaded];
+	const sendMessage = vi.fn(async () => ({
+		message: { ...confirmation("alice"), attachments },
+		clientNonce: first.clientNonce,
+	}));
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	cacheMedia
+		.mockImplementationOnce(() => {
+			throw new Error("cache_unavailable");
+		})
+		.mockImplementationOnce(() => new Promise(() => {}));
+	const events: unknown[] = [];
+	const unsubscribe = client.getQueryCache().subscribe((event) => {
+		if (
+			event.type === "updated" &&
+			event.query.queryKey[0] === keys.messages.latest("one")[0] &&
+			event.query.state.data?.pages[0]?.items.some((item: { id: string }) => item.id === "posted")
+		) {
+			events.push(cacheMedia.mock.calls.map(([, resource, , download]) => [resource.attachmentId, download.localBlob]));
+		}
+	});
+	const onDelivered = vi.fn();
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: [localFile, second, third] }, onDelivered);
+		await vi.waitFor(() => expect(onDelivered).toHaveBeenCalledOnce());
+		expect(events[0]).toEqual([
+			["second", second.blob],
+			["attachment", localFile.blob],
+		]);
+		expect(cacheMedia.mock.calls[0]?.[3].localBlob).toBe(second.blob);
+		expect(cacheMedia.mock.calls[1]?.[3].localBlob).toBe(localFile.blob);
+		expect(records.size).toBe(0);
+		expect(sendMessage).toHaveBeenCalledOnce();
+	} finally {
+		unsubscribe();
+		stop();
+	}
+});
+
+test("a failed attachment blocks only its conversation until a successful manual retry, including after restart", async () => {
+	const requests: string[] = [];
+	const sendMessage = vi.fn(async (id: string, request: SendInput) => {
+		requests.push(request.clientNonce);
+		if (request.clientNonce === "text-failure")
+			throw new ApiError({ status: 400, code: "invalid_request", message: "failed" });
+		return {
+			message: {
+				...confirmation("alice", request),
+				id: `posted-${request.clientNonce}`,
+				conversationId: id,
+				attachments: request.attachmentIds?.length ? [uploaded] : [],
+			},
+			clientNonce: request.clientNonce,
+		};
+	});
+	const uploadAttachment = vi
+		.fn()
+		.mockRejectedValueOnce(new ApiError({ status: 413, code: "invalid_request", message: "failed" }))
+		.mockResolvedValue(uploaded);
+	const api = {
+		me: async () => alice,
+		messages: async () => ({ items: [] }),
+		sendMessage,
+		uploadAttachment,
+	} as unknown as Endpoints;
+	const outbox = chatOutbox(query(), api);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	const key = outboxCacheKey("alice", "one", first.clientNonce);
+	try {
+		const { uploaded: _uploaded, ...file } = localFile;
+		await outbox.enqueue("one", "alice", { ...first, files: [file] });
+		await vi.waitFor(() => expect(records.get(key)).toMatchObject({ message: { sendFailed: true } }));
+		await outbox.enqueue("one", "alice", { ...first, clientNonce: "next" });
+		await outbox.enqueue("one", "alice", { ...first, clientNonce: "last" });
+		await outbox.enqueue("two", "alice", { ...first, clientNonce: "text-failure" });
+		await outbox.enqueue("two", "alice", { ...first, clientNonce: "unblocked" });
+		await vi.waitFor(() => expect(requests).toEqual(["text-failure", "unblocked"]));
+		expect(records.get(outboxCacheKey("alice", "one", "next"))).toMatchObject({ message: { pending: true } });
+	} finally {
+		stop();
+	}
+	const restarted = chatOutbox(query(), api);
+	const stopAgain = restarted.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await restarted.enqueue("two", "alice", { ...first, clientNonce: "after-restart" });
+		await vi.waitFor(() => expect(requests).toEqual(["text-failure", "unblocked", "after-restart"]));
+		expect(uploadAttachment).toHaveBeenCalledOnce();
+		expect(await restarted.retry("one", "alice", first.clientNonce)).toBe(true);
+		await vi.waitFor(() => expect(requests.slice(3)).toEqual(["first", "next", "last"]));
+		expect(uploadAttachment).toHaveBeenCalledTimes(2);
+		expect(records.size).toBe(1);
+	} finally {
+		stopAgain();
+	}
+});
+
+test("a late matching receipt clears a failed attachment barrier even when its local deletion fails", async () => {
+	const client = query();
+	const key = outboxCacheKey("alice", "one", first.clientNonce);
+	records.set(key, {
+		request: first,
+		message: {
+			...outgoingMessage("one", "alice", first),
+			pending: false,
+			sendFailed: true,
+			createdAt: "2025-01-01T00:00:00Z",
+		},
+		files: [localFile],
+	} satisfies OutboxRecord);
+	deleting.mockImplementation((target: string) => {
+		if (target === key) throw new Error("blocked");
+	});
+	const sendMessage = vi.fn(async (id: string, request: SendInput) => ({
+		message: { ...confirmation("alice", request), conversationId: id, id: request.clientNonce },
+		clientNonce: request.clientNonce,
+	}));
+	client.setQueryData(keys.messages.latest("one"), {
+		pages: [{ items: [confirmation("bob")] }],
+		pageParams: [undefined],
+	});
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, clientNonce: "waiting" });
+		await outbox.enqueue("two", "alice", { ...first, clientNonce: "other" });
+		await vi.waitFor(() => expect(sendMessage.mock.calls.map(([, req]) => req.clientNonce)).toEqual(["other"]));
+		client.setQueryData(keys.messages.latest("one"), {
+			pages: [{ items: [{ ...confirmation("alice"), attachments: [uploaded] }] }],
+			pageParams: [undefined],
+		});
+		outbox.resume();
+		await vi.waitFor(() =>
+			expect(sendMessage.mock.calls.map(([, req]) => req.clientNonce)).toEqual(["other", "waiting"]),
+		);
+		expect(cacheMedia).toHaveBeenCalledOnce();
+		expect(records.has(key)).toBe(true);
+		client.removeQueries({ queryKey: keys.messages.latest("one") });
+		deleting.mockReset();
+		outbox.resume();
+		await vi.waitFor(() => expect(records.size).toBe(0));
+		expect(sendMessage).toHaveBeenCalledTimes(2);
+	} finally {
+		stop();
+	}
+});
+
+test("a delayed HTTP response never registers a preview after a recall", async () => {
+	const client = query();
+	const message = { ...confirmation("alice"), attachments: [uploaded] };
+	const sendMessage = vi.fn(async () => {
+		updateMessage(client, {
+			...message,
+			version: 2,
+			attachments: [],
+			recalled: { at: "2025-01-01T00:00:00Z", by: "sender" },
+		});
+		return { message, clientNonce: first.clientNonce };
+	});
+	const outbox = chatOutbox(client, { me: async () => alice, sendMessage } as unknown as Endpoints);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: [localFile] });
+		await vi.waitFor(() => expect(records.size).toBe(0));
+		expect(cacheMedia).not.toHaveBeenCalled();
+		expect(sendMessage).toHaveBeenCalledOnce();
+	} finally {
+		stop();
+	}
+});
+
+test("a persistent second upload rejection offers a scoped choice after restart, without sending later text", async () => {
+	const { uploaded: _uploaded, ...file } = localFile;
+	const uploadAttachment = vi
+		.fn()
+		.mockResolvedValueOnce(uploaded)
+		.mockRejectedValue(new ApiError({ status: 413, code: "invalid_request", message: "rejected" }));
+	const sendMessage = vi.fn();
+	const api = { me: async () => alice, uploadAttachment, sendMessage } as unknown as Endpoints;
+	const outbox = chatOutbox(query(), api);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: [file, { ...file, nonce: "second" }] });
+		await vi.waitFor(() =>
+			expect(records.get(outboxCacheKey("alice", "one", "first"))).toMatchObject({ message: { sendFailed: true } }),
+		);
+		await outbox.enqueue("one", "alice", { ...first, clientNonce: "next" });
+	} finally {
+		stop();
+	}
+	const client = query();
+	const restarted = chatOutbox(client, api);
+	const end = restarted.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		const choice = await restarted.review("one", "alice", "first");
+		expect(choice?.following).toHaveLength(1);
+		expect(choice?.canDiscardAll).toBe(true);
+		expect(await restarted.review("other", "alice", "first")).toBeUndefined();
+		expect(await restarted.review("one", "bob", "first")).toBeUndefined();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(uploadAttachment).toHaveBeenCalledTimes(2);
+	} finally {
+		end();
+	}
+});
+
+test("unknown POST after restart checks the original person's receipt before retrying, including an older record", async () => {
+	const client = query();
+	const key = outboxCacheKey("alice", "one", "first");
+	const own = { ...confirmation("alice"), attachments: [uploaded] };
+	const messages = vi.fn(async () => ({
+		items: [
+			{ ...own, senderKind: "bot", id: "bot" },
+			{ ...own, senderId: "other", id: "other" },
+			{ ...own, conversationId: "two", id: "elsewhere" },
+			own,
+		],
+	}));
+	const sendMessage = vi.fn();
+	const api = { me: async () => alice, sendMessage, messages } as unknown as Endpoints;
+	records.set(key, {
+		request: first,
+		files: [localFile],
+		message: { ...outgoingMessage("one", "alice", first), pending: false, sendFailed: true, attachments: [uploaded] },
+	});
+	client.setQueryData(keys.messages.latest("one"), {
+		pages: [{ items: [(records.get(key) as OutboxRecord).message] }],
+	});
+	const outbox = chatOutbox(client, api);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		const choice = vi.fn();
+		await outbox.retry("one", "alice", "first", undefined, choice);
+		await vi.waitFor(() => expect(records.has(key)).toBe(false));
+		expect(messages).toHaveBeenCalledWith("one", undefined, { markRead: false });
+		expect(choice).not.toHaveBeenCalled();
+		expect(sendMessage).not.toHaveBeenCalled();
+		expect(client.getQueryData(keys.messages.latest("one"))).toMatchObject({ pages: [{ items: [{ id: "posted" }] }] });
+	} finally {
+		stop();
+	}
+});
+
+test("neither a changed owner nor a matching late receipt can apply an open discard choice", async () => {
+	const client = query();
+	const outbox = chatOutbox(client, {} as Endpoints);
+	const key = outboxCacheKey("alice", "one", "first");
+	const { uploaded: _saved, ...file } = localFile;
+	records.set(key, {
+		message: { ...outgoingMessage("one", "alice", first), pending: false, sendFailed: true },
+		files: [file],
+		request: first,
+	});
+	const choice = await outbox.review("one", "alice", "first");
+	if (!choice) throw new Error("legacy upload should remain recoverable");
+	client.setQueryData(keys.me(), { member: { id: "bob" } });
+	expect(await outbox.resolve(choice, "continue")).toBe(false);
+	client.setQueryData(keys.me(), alice);
+	client.setQueryData(keys.messages.latest("one"), {
+		pages: [{ items: [{ ...confirmation("alice"), senderKind: "bot" }] }],
+	});
+	expect(await outbox.review("one", "alice", "first")).toBeDefined();
+	client.setQueryData(keys.messages.latest("one"), { pages: [{ items: [confirmation("alice")] }] });
+	expect(await outbox.resolve(choice, "discard")).toBe(false);
+	expect(await outbox.review("one", "alice", "first")).toBeUndefined();
+	expect(records.has(key)).toBe(true);
+});
+
+test("a prior unknown attachment submission stays non-discardable if later recovery fails", async () => {
+	const client = query();
+	const key = outboxCacheKey("alice", "one", "first");
+	const api = {
+		me: async () => alice,
+		messages: async () => ({ items: [] }),
+		sendMessage: vi
+			.fn()
+			.mockRejectedValue(new ApiError({ status: 408, code: "invalid_request", message: "timed out" })),
+	} as unknown as Endpoints;
+	const outbox = chatOutbox(client, api);
+	const stop = outbox.start(
+		() => "token",
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: [localFile] });
+		await vi.waitFor(() =>
+			expect(records.get(key)).toMatchObject({ stage: "submitted", message: { sendFailed: true } }),
+		);
+		expect(await outbox.review("one", "alice", "first")).toBeUndefined();
 	} finally {
 		stop();
 	}

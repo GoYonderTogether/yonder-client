@@ -134,6 +134,7 @@ function TopNotice({
 	updater: Updater | null;
 }) {
 	const { t } = useTranslation();
+	const refresh = useOfferedUpdate()?.refresh;
 	const focused = useForeground();
 	const latest = useRef(guard);
 	latest.current = guard;
@@ -203,6 +204,19 @@ function TopNotice({
 				if (browserBeta(window.location.pathname) === (channel === "beta")) window.location.reload();
 				else window.location.assign(releasePath(channel, window.location));
 			} else if (offer.platform === "ios" && offer.url) {
+				if (offer.channel === "testflight-public") {
+					const current = await refresh?.();
+					if (
+						!mounted.current ||
+						blocked(latest.current) ||
+						current?.channel !== offer.channel ||
+						current.id !== offer.id ||
+						current.build !== offer.build ||
+						current.version !== offer.version ||
+						current.url !== offer.url
+					)
+						return;
+				}
 				await openTestFlight(offer.url);
 				if (mounted.current) dismiss(offer.id);
 			} else if (offer.platform === "android") {

@@ -1,14 +1,15 @@
-import { formatMeetingTime, parseMeetingTranscript } from "@yonder/protocol";
+import { formatMeetingTime } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useApi } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AskMainBot } from "../app/ask-main-bot.tsx";
-import { productTarget, recordingSentenceHash } from "../app/product-links.ts";
+import { productTarget } from "../app/product-links.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { messagePreview } from "./message-preview.ts";
+import { recordingSentence, recordingSentences } from "./recording-sentence.ts";
 
 export function selectedSource(element: HTMLElement | null, source: string) {
 	const selection = window.getSelection();
@@ -22,13 +23,7 @@ export async function previewText(api: Pick<ReturnType<typeof useApi>, "meeting"
 	if (target?.recordingId && target.startMs !== undefined) {
 		const record = await api.meeting(target.recordingId);
 		if (record.id !== target.recordingId) return null;
-		const parts = record.batches.filter((b) => b.state === "completed" && b.text?.trim()).map((b) => b.text ?? "");
-		const sentences = (parts.length ? parts : [record.transcript])
-			.flatMap((text) => parseMeetingTranscript(text))
-			.filter(
-				(s) => s.startMs === target.startMs && (!target.version || recordingSentenceHash(s.text) === target.version),
-			);
-		return sentences.length === 1 ? sentences[0]?.text : null;
+		return recordingSentence(recordingSentences(record), target.startMs, target.version)?.text ?? null;
 	}
 	if (target?.conversation && target.message) {
 		let cursor: string | undefined;

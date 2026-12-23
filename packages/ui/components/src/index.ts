@@ -15,7 +15,7 @@ export {
 export type { AmbientFieldProps } from "./ambient/ambient-field.tsx";
 export { AmbientField, DEFAULT_VEIL } from "./ambient/ambient-field.tsx";
 export type { AvatarProps, AvatarSize } from "./avatar/avatar.tsx";
-export { Avatar } from "./avatar/avatar.tsx";
+export { Avatar, AvatarImage } from "./avatar/avatar.tsx";
 export type { BotFaceId } from "./avatar/bot-face.tsx";
 export { BOT_FACE_IDS, BotFace, botFaceFor } from "./avatar/bot-face.tsx";
 export type { BadgeProps, BadgeTone } from "./badge/badge.tsx";

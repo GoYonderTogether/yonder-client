@@ -8,10 +8,17 @@ import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";
 import { useOpenAttachmentDetail } from "../preview/attachment-detail.tsx";
-import { AttachmentPreview, downloadAttachment, type ImageNavigation } from "../preview/attachment-preview.tsx";
+import {
+	AttachmentPreview,
+	DownloadAttachment,
+	downloadAttachment,
+	type ImageNavigation,
+} from "../preview/attachment-preview.tsx";
 import { type PreviewFile, previewKind } from "../preview/file-kind.ts";
+import { MediaPreview } from "../preview/media-preview.tsx";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
+import { useAttachmentRevoked } from "../preview/use-media-blob.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import "./message-attachments.css";
 
@@ -31,17 +38,53 @@ export function getAttachmentDownloadItem(target: EventTarget | null): Attachmen
 
 type LoadAttachment = ReturnType<typeof useAttachmentBlob>["load"];
 
+type Tile = { load: LoadAttachment; element: HTMLElement; thumbnail: Blob | undefined };
+type Selection = Omit<PreviewFile, "blob"> & {
+	id: string;
+	blob?: Blob;
+	thumbnail?: Blob | undefined;
+	failed?: boolean;
+};
+
+// Only the expanded inline card registers a closer, including across message rows.
+let collapseInline: (() => void) | undefined;
+
+function InlineFile({ file, onClose, pending }: { file: Selection; onClose: () => void; pending: React.ReactNode }) {
+	const labels = usePreviewTranslation();
+	const revoked = useAttachmentRevoked(file.id);
+	useLayoutEffect(() => {
+		collapseInline = onClose;
+		return () => {
+			if (collapseInline === onClose) collapseInline = undefined;
+		};
+	}, [onClose]);
+	useEffect(() => {
+		if (revoked) onClose();
+	}, [revoked, onClose]);
+	if (revoked) return null;
+	if (!file.blob) return pending;
+	const ready = { ...file, blob: file.blob };
+	return (
+		<div className="message-inline-file">
+			{previewKind(file) === "audio" ? <MediaPreview file={ready} kind="audio" /> : <p>{labels("unsupported")}</p>}
+			<DownloadAttachment file={ready} compact />
+		</div>
+	);
+}
+
 function MessageAttachment({
 	attachment,
 	hidden = false,
 	pending = false,
 	loaders,
+	inline,
 	onOpen,
 }: {
 	attachment: Attachment;
 	hidden?: boolean;
 	pending?: boolean;
-	loaders: Map<string, LoadAttachment>;
+	loaders: Map<string, Tile>;
+	inline?: React.ReactNode;
 	onOpen: (attachment: Attachment) => void;
 }) {
 	const { t } = useTranslation();
@@ -64,7 +107,7 @@ function MessageAttachment({
 	useLayoutEffect(() => {
 		const tile = card.current;
 		if (!tile) return;
-		loaders.set(attachment.id, load);
+		loaders.set(attachment.id, { load, element: tile, thumbnail: display });
 		downloadItems.set(tile, {
 			id: "download",
 			label: downloadLabel,
@@ -78,7 +121,7 @@ function MessageAttachment({
 			loaders.delete(attachment.id);
 			downloadItems.delete(tile);
 		};
-	}, [attachment, downloadLabel, load, loaders]);
+	}, [attachment, downloadLabel, load, loaders, display]);
 	useEffect(() => {
 		if (hidden) return setVisible(false);
 		if (typeof IntersectionObserver === "undefined") return setVisible(true);
@@ -111,6 +154,7 @@ function MessageAttachment({
 				type="button"
 				className={`message-attachment-open ${media ? "message-attachment-media" : "message-attachment-file"}${pending ? " message-attachment-pending" : ""}`}
 				aria-busy={pending || undefined}
+				aria-expanded={kind === "audio" || kind === "unsupported" ? Boolean(inline) : undefined}
 				onClick={() => onOpen(attachment)}
 				aria-label={labels("open", { name: attachment.name })}
 			>
@@ -174,24 +218,29 @@ function MessageAttachment({
 					</span>
 				) : null}
 			</button>
+			{inline}
 		</AttachmentTile>
 	);
 }
 
-export function MessageAttachments({
-	attachments,
-	self = false,
-	pending = false,
-}: {
+type MessageAttachmentsProps = {
 	attachments: Attachment[];
 	self?: boolean;
 	pending?: boolean;
-}) {
+};
+
+export function MessageAttachments({ attachments, self = false, pending = false }: MessageAttachmentsProps) {
 	const { t } = useTranslation();
-	const loaders = useRef(new Map<string, LoadAttachment>());
-	const request = useRef(0);
+	const labels = usePreviewTranslation();
+	const loaders = useRef(new Map<string, Tile>());
 	const openDetail = useOpenAttachmentDetail();
-	const [selected, setSelected] = useState<PreviewFile>();
+	const [selection, setSelected] = useState<Selection>();
+	const selected = attachments.some((item) => item.id === selection?.id) ? selection : undefined;
+	const kind = selected && previewKind(selected);
+	const inline = kind === "audio" || kind === "unsupported";
+	useLayoutEffect(() => {
+		if (selection && !selected) setSelected(undefined);
+	}, [selection, selected]);
 	const [expanded, setExpanded] = useState(false);
 	const images = attachments.filter((attachment) => previewKind(attachment) === "image");
 	const cover = images.length >= 3 ? images[0] : undefined;
@@ -211,16 +260,48 @@ export function MessageAttachments({
 		};
 	}
 
-	async function open(attachment: Attachment, available = new Map(loaders.current)) {
-		const load = available.get(attachment.id);
-		if (!load) return;
-		const imageIndex = images.findIndex((image) => image.id === attachment.id);
-		const navigation = galleryAt(imageIndex, (next) => void open(next, available));
-		if (openDetail({ ...attachment, load }, navigation)) return;
-		const current = ++request.current;
-		const blob = await load();
-		if (blob && current === request.current) setSelected({ ...attachment, blob });
+	function close() {
+		setSelected(undefined);
 	}
+
+	function open(attachment: Attachment, retry = false) {
+		collapseInline?.();
+		if (!retry && inline && selected?.id === attachment.id) return;
+		const tile = loaders.current.get(attachment.id);
+		if (!tile) return;
+		const kind = previewKind(attachment);
+		if (kind !== "audio" && kind !== "unsupported" && openDetail({ ...attachment, load: tile.load })) return;
+		const origin = !tile.element.closest("[hidden]") && tile.element.querySelector("img.message-attachment-image");
+		const next: Selection = {
+			...attachment,
+			...(origin instanceof HTMLElement ? { origin } : {}),
+			thumbnail: tile.thumbnail,
+		};
+		setSelected(next);
+		// A close, swipe, retry or revoked attachment invalidates this exact selection.
+		void tile.load().then((blob) => {
+			setSelected((current) => (current === next ? (blob ? { ...next, blob } : { ...next, failed: true }) : current));
+		});
+	}
+
+	const notice =
+		selected &&
+		!selected.blob &&
+		(selected.failed ? (
+			<button
+				type="button"
+				onClick={() => {
+					const item = attachments.find((item) => item.id === selected.id);
+					if (item) open(item, true);
+				}}
+			>
+				{t("app.retry")}
+			</button>
+		) : !selected.thumbnail ? (
+			<p role="status" className="attachment-reader-notice">
+				{labels("loading")}
+			</p>
+		) : null);
 
 	return attachments.length ? (
 		<>
@@ -234,7 +315,12 @@ export function MessageAttachments({
 							hidden={Boolean(foldedMember) && !expanded}
 							pending={pending}
 							loaders={loaders.current}
-							onOpen={(file) => void open(file)}
+							onOpen={open}
+							inline={
+								inline && selected?.id === attachment.id ? (
+									<InlineFile file={selected} onClose={close} pending={notice} />
+								) : null
+							}
 						/>
 					);
 					if (attachment === cover) {
@@ -261,14 +347,13 @@ export function MessageAttachments({
 					);
 				})}
 			</MessageAttachmentsFrame>
-			{selected ? (
+			{selected && !inline ? (
 				<AttachmentPreview
 					file={selected}
+					thumbnail={selected.thumbnail}
+					pending={notice}
 					imageNavigation={galleryAt(index, (next) => void open(next))}
-					onClose={() => {
-						request.current++;
-						setSelected(undefined);
-					}}
+					onClose={close}
 				/>
 			) : null}
 		</>

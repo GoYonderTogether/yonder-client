@@ -11,7 +11,7 @@ import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { VoiceRetry } from "../app/voice-retry.tsx";
+import { SendRetry } from "../app/voice-retry.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
@@ -34,7 +34,7 @@ import { useLongPress } from "./use-long-press.ts";
 import { VoiceMessage } from "./voice-message.tsx";
 
 // Legacy options send text on tap. Fixed actions in AgentCardMessage must only send action IDs.
-function WrittenReply({ send }: { send: ((body: string) => void) | undefined }) {
+export function WrittenReply({ send }: { send: ((body: string) => void) | undefined }) {
 	const { t } = useTranslation();
 	const [answer, change] = useState(emptyQuestionDraftAnswer);
 	const body = answer.text.trim();
@@ -67,7 +67,7 @@ export interface MessageEntryProps {
 	disconnected: boolean;
 	onRetry?: (id: string) => void;
 	retrying?: boolean;
-	onResend: (message: CachedMessage) => void;
+	onResend: ((message: CachedMessage) => void) | undefined;
 	onOpenMeeting?: (id: string) => void;
 	onChooseOption?: ((body: string, cardId: string) => void) | undefined;
 	optionReply?: CachedMessage | undefined;
@@ -101,6 +101,8 @@ export function MessageEntry({
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
+	const failed = self && message.sendFailed && message.senderKind === "person" && personId === message.senderId;
+	const resend = failed && message.clientNonce?.trim() && onResend ? () => onResend(message) : undefined;
 	const question = message.questionCard;
 	const selected = optionReply && !optionReply.pending && !optionReply.sendFailed ? optionReply.body : null;
 	const choose =
@@ -153,8 +155,13 @@ export function MessageEntry({
 			aria-haspopup={menuEnabled ? "menu" : undefined}
 			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
-			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${self ? "items-end" : "items-start"}`}
+			className={`group min-w-0 ${resend ? "grid grid-cols-[auto_minmax(0,auto)] justify-end justify-items-end [&>:not(:first-child)]:col-start-2 [&>.message-bubble]:max-w-full!" : "flex flex-col"} gap-y-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${self ? "items-end" : "items-start"}`}
 		>
+			{resend ? (
+				<div className="self-center">
+					<SendRetry retry={resend} voice={Boolean(voice)} />
+				</div>
+			) : null}
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
 			{question ? (
 				<QuestionCard
@@ -178,9 +185,11 @@ export function MessageEntry({
 				</MessageOptions>
 			) : voice && attachment && !(voice.transcription === "completed" && message.body?.trim()) ? (
 				<div className="flex items-center gap-[var(--spacing-2)]">
-					{self && message.sendFailed ? (
-						<VoiceRetry retry={() => onResend(message)} />
-					) : self && voice.transcription === "failed" && onRetry && message.run?.canRetry !== false ? (
+					{self &&
+					!message.sendFailed &&
+					voice.transcription === "failed" &&
+					onRetry &&
+					message.run?.canRetry !== false ? (
 						<Button variant="link" size="sm" loading={!!retrying} onClick={() => onRetry(message.id)}>
 							{t("chat.retryVoiceTranscription")}
 						</Button>
@@ -242,6 +251,7 @@ export function MessageEntry({
 			) : null}
 			{voice ? null : (
 				<MessageAttachments
+					key={personId}
 					attachments={ordinaryAttachments}
 					self={self}
 					pending={Boolean(message.pending && !message.sendFailed)}
@@ -287,17 +297,8 @@ export function MessageEntry({
 					{...(onOpenMeeting ? { onOpen: onOpenMeeting } : {})}
 				/>
 			) : null}
-			{message.sendFailed && !voice ? (
-				<SystemNotice
-					as="div"
-					tone="quiet"
-					role="alert"
-					action={
-						<Button variant="link" size="sm" onClick={() => onResend(message)}>
-							{t("app.retry")}
-						</Button>
-					}
-				>
+			{failed && !resend ? (
+				<SystemNotice as="div" tone="quiet" role="alert">
 					{t("chat.sendFailed")}
 				</SystemNotice>
 			) : null}

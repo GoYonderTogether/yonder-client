@@ -108,37 +108,6 @@ html[data-native-mobile="true"] [data-frame-header],
 	pointer-events: auto;
 }
 
-/* Float between the measured chat controls. Header menus stay above the reader. */
-[data-chat-overlay] [data-floating-frame-header] {
-	anchor-name: --chat-top;
-	z-index: var(--z-popover);
-}
-
-[data-chat-overlay] [data-native-composer] {
-	anchor-name: --chat-bottom;
-}
-
-[data-chat-overlay] > :is([data-detail-dock], [data-detail-backdrop]) {
-	top: calc(2 * var(--control-md) + var(--spacing-6));
-	bottom: calc(var(--control-md) + var(--spacing-6));
-}
-@supports (top: anchor(bottom)) {
-	[data-chat-overlay] > :is([data-detail-dock], [data-detail-backdrop]) {
-		top: anchor(--chat-top bottom, calc(2 * var(--control-md) + var(--spacing-6)));
-		bottom: anchor(--chat-bottom top, calc(var(--control-md) + var(--spacing-6)));
-	}
-}
-
-/* A floating reader needs a shield against double dismissal. With no reader the composer stays tappable. */
-[data-chat-overlay]:has(> [data-detail-backdrop]):has(
-	[data-floating-frame-header] :is([role="menu"], [role="dialog"])
-)::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: calc(var(--z-popover) - 1);
-}
-
 /* Use up to 6px of a tall home-indicator inset, leaving at least 24px.
    Short insets and the keyboard keep their clearance. */
 [data-mobile-dock-floating="true"] {

@@ -9,7 +9,10 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
 
 const download = location.pathname === "/download" || location.pathname === "/download/";
-if ((location.pathname === "/" || download) && !isTauri() && !isIosHomeScreenWebApp()) {
+if (import.meta.env.VITE_YONDER_ENVIRONMENT === "internal") {
+	root.replaceChildren();
+	void import("./internal/controller.tsx").then(({ mountController }) => mountController(root));
+} else if ((location.pathname === "/" || download) && !isTauri() && !isIosHomeScreenWebApp()) {
 	const { href } = resolveDownload(BUILD_VERSION, __YONDER_IOS_DOWNLOAD__);
 	for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-intro-download]")) link.href = href;
 	void import("./app/mount-landing.tsx").then(({ mountLanding }) => mountLanding(root, download));
@@ -19,6 +22,7 @@ if ((location.pathname === "/" || download) && !isTauri() && !isIosHomeScreenWeb
 
 if (
 	import.meta.env.PROD &&
+	import.meta.env.VITE_YONDER_ENVIRONMENT !== "internal" &&
 	!isTauri() &&
 	!browserBeta(window.location.pathname) &&
 	window.isSecureContext &&

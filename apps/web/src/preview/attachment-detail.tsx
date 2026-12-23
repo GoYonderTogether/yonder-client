@@ -2,10 +2,10 @@ import type { Attachment } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { FileText, Film, Image, Music } from "lucide-react";
+import { FileText, Music } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AttachmentReader, type ImageNavigation } from "./attachment-preview.tsx";
+import { AttachmentReader } from "./attachment-preview.tsx";
 import { attachmentReadingPosition, type ReadingPosition } from "./attachment-reading-position.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
@@ -14,22 +14,23 @@ type FetchableAttachment = Attachment & { load: () => Promise<Blob | undefined> 
 
 export function useOpenAttachmentDetail() {
 	const side = useOptionalSidePanel();
-	return (file: PreviewFile | FetchableAttachment, imageNavigation?: ImageNavigation): boolean => {
+	return (file: PreviewFile | FetchableAttachment): boolean => {
 		if (!side || !file.id) return false;
-		const image = previewKind(file) === "image";
-		if (image && "origin" in file && file.origin) return false;
+		const kind = previewKind(file);
+		if (kind === "image" || kind === "video") return false;
 		side.open({
-			key: imageNavigation ? `image-gallery:${imageNavigation.galleryId}` : `attachment:${file.id}`,
+			key: `attachment:${file.id}`,
 			title: file.name,
-			...(image ? { desktopHeader: "image" } : {}),
-			icon: <AttachmentIcon file={file} />,
+			icon:
+				kind === "audio" ? (
+					<Music size={ICON_SIZE.sm} aria-hidden="true" />
+				) : (
+					<FileText size={ICON_SIZE.sm} aria-hidden="true" />
+				),
 			content: (
 				<AttachmentDetail
 					file={file}
-					imageNavigation={imageNavigation}
-					readingPosition={
-						previewKind(file) === "pdf" ? attachmentReadingPosition(side.resourceScope, file.id) : undefined
-					}
+					readingPosition={kind === "pdf" ? attachmentReadingPosition(side.resourceScope, file.id) : undefined}
 				/>
 			),
 		});
@@ -37,19 +38,11 @@ export function useOpenAttachmentDetail() {
 	};
 }
 
-function AttachmentIcon({ file }: { file: PreviewFile | FetchableAttachment }) {
-	const kind = previewKind({ name: file.name, mimeType: file.mimeType });
-	const Icon = kind === "image" ? Image : kind === "video" ? Film : kind === "audio" ? Music : FileText;
-	return <Icon size={ICON_SIZE.sm} aria-hidden="true" />;
-}
-
 function AttachmentDetail({
 	file,
-	imageNavigation,
 	readingPosition,
 }: {
 	file: PreviewFile | FetchableAttachment;
-	imageNavigation?: ImageNavigation | undefined;
 	readingPosition?: ReadingPosition | undefined;
 }) {
 	const { t } = useTranslation();
@@ -81,7 +74,6 @@ function AttachmentDetail({
 	return (
 		<AttachmentReader
 			file={{ ...file, blob }}
-			imageNavigation={imageNavigation}
 			readingPosition={readingPosition}
 			pending={
 				<div className="attachment-reader-notice" role="status">

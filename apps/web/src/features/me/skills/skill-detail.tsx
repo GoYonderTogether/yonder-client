@@ -69,15 +69,18 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 					</Button>
 					<ConfirmDialog
 						open={confirmDelete}
-						title={t("skills.delete")}
-						body={t("skills.deleteConfirm", { name: entry.name })}
+						title={t("skills.deleteConfirm", { name: entry.name })}
 						confirmLabel={t("skills.delete")}
 						cancelLabel={t("app.cancel")}
 						closeLabel={t("app.close")}
 						backLabel={t("app.back")}
 						busy={actions.remove.isPending}
+						error={actions.remove.isError ? t("chatActions.failed") : null}
 						onCancel={() => {
-							if (!actions.remove.isPending) setConfirmDelete(false);
+							if (!actions.remove.isPending) {
+								actions.remove.reset();
+								setConfirmDelete(false);
+							}
 						}}
 						onConfirm={() => {
 							actions.remove.mutate(id, {
@@ -90,7 +93,7 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 					/>
 				</div>
 			) : null}
-			{actions.update.isError || actions.remove.isError ? (
+			{actions.update.isError ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t("skills.actionFailed")}
 				</p>

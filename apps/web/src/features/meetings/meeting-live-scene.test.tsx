@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { MeetingLiveCurrent, ServerEvent } from "@yonder/protocol";
 import { applyServerEvent } from "@yonder/ui-data";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { useMeetingLiveScene } from "./meeting-live-scene.ts";
 
 const query = new QueryClient();
@@ -25,12 +25,12 @@ vi.mock("@yonder/ui-data", async (load) => ({
 	useData: () => ({ realtime }),
 }));
 
-function state(captureState: MeetingLiveCurrent["captureState"]) {
+function state(captureState: MeetingLiveCurrent["captureState"], meetingId = "remote") {
 	const event = {
 		type: "meeting.live.state",
 		eventId: captureState,
 		at: "now",
-		meetingId: "remote",
+		meetingId,
 		captureState,
 		pausedBy: null,
 		endedBy: null,
@@ -39,20 +39,27 @@ function state(captureState: MeetingLiveCurrent["captureState"]) {
 	for (const listener of listeners) listener(event);
 }
 
+const remote: MeetingLiveCurrent = {
+	meetingId: "remote",
+	conversationId: "chat",
+	title: "Recording",
+	startedAtMs: 1,
+	captureState: "recording",
+	pausedBy: null,
+	endedBy: null,
+	sources: [],
+	photos: [],
+	clips: [],
+	transcript: "",
+};
+afterEach(() => {
+	query.clear();
+	api.currentLiveMeeting.mockReset();
+	realtime.status = "open";
+	vi.restoreAllMocks();
+});
+
 test("a different device starting a recording replaces a cached empty scene without waiting for the poll", async () => {
-	const remote: MeetingLiveCurrent = {
-		meetingId: "remote",
-		conversationId: "chat",
-		title: "Recording",
-		startedAtMs: 1,
-		captureState: "recording",
-		pausedBy: null,
-		endedBy: null,
-		sources: [],
-		photos: [],
-		clips: [],
-		transcript: "",
-	};
 	api.currentLiveMeeting.mockResolvedValueOnce({ live: null }).mockResolvedValueOnce({ live: remote });
 	const { result, unmount } = renderHook(() => useMeetingLiveScene("owner"));
 	try {
@@ -69,4 +76,134 @@ test("a different device starting a recording replaces a cached empty scene with
 		query.clear();
 		api.currentLiveMeeting.mockReset();
 	}
+});
+
+test("returning to the app reconciles a missed end even with an open socket", async () => {
+	vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	api.currentLiveMeeting.mockResolvedValueOnce({ live: remote }).mockResolvedValue({ live: null });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	expect(result.current?.meetingId).toBe("remote");
+	await act(async () => {
+		window.dispatchEvent(new Event("yonder-foreground"));
+	});
+	expect(result.current).toBeNull();
+});
+
+test("reconnect cannot restore an ended scene and the next recording still opens", async () => {
+	const next = { ...remote, meetingId: "new", startedAtMs: 2 };
+	api.currentLiveMeeting.mockResolvedValue({ live: remote });
+	const { result, rerender } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	await act(async () => state("ended"));
+	expect(result.current).toBeNull();
+	realtime.status = "closed";
+	await act(async () => rerender());
+	realtime.status = "open";
+	await act(async () => rerender());
+	expect(result.current).toBeNull();
+	api.currentLiveMeeting.mockResolvedValue({ live: next });
+	await act(async () => state("recording", "new"));
+	await act(async () => state("ended"));
+	expect(result.current?.meetingId).toBe("new");
+});
+
+test("an older response cannot restore the scene after foreground reconciliation", async () => {
+	vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	let resolve!: (value: { live: MeetingLiveCurrent }) => void;
+	api.currentLiveMeeting
+		.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		)
+		.mockResolvedValue({ live: null });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => {
+		document.dispatchEvent(new Event("visibilitychange"));
+	});
+	await act(async () => resolve({ live: remote }));
+	expect(result.current).toBeNull();
+});
+
+test("a late empty response and a previous recording's end cannot clear the new scene", async () => {
+	let resolve!: (value: { live: null }) => void;
+	const next = { ...remote, meetingId: "new", startedAtMs: 2 };
+	api.currentLiveMeeting
+		.mockReturnValueOnce(
+			new Promise((done) => {
+				resolve = done;
+			}),
+		)
+		.mockResolvedValue({ live: next });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => state("recording", "new"));
+	expect(result.current?.meetingId).toBe("new");
+	await act(async () => resolve({ live: null }));
+	await act(async () => state("ended", "remote"));
+	expect(result.current?.meetingId).toBe("new");
+	await act(async () => state("ended", "new"));
+	expect(result.current).toBeNull();
+});
+
+test("a late start from a finished recording cannot trigger a lookup that hides the next one", async () => {
+	const next = { ...remote, meetingId: "new", startedAtMs: 2 };
+	api.currentLiveMeeting
+		.mockResolvedValueOnce({ live: remote })
+		.mockResolvedValueOnce({ live: next })
+		.mockResolvedValue({ live: null });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	await act(async () => state("ended"));
+	await act(async () => state("recording", "new"));
+	await act(async () => state("recording", "remote"));
+	expect(result.current?.meetingId).toBe("new");
+	expect(api.currentLiveMeeting).toHaveBeenCalledTimes(2);
+});
+
+test("a reconnect fetches current state after an end was lost while offline", async () => {
+	api.currentLiveMeeting
+		.mockResolvedValueOnce({ live: remote })
+		.mockRejectedValueOnce(new Error("offline"))
+		.mockResolvedValueOnce({ live: null });
+	const { result, rerender } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	realtime.status = "closed";
+	await act(async () => rerender());
+	expect(result.current?.meetingId).toBe("remote");
+	realtime.status = "open";
+	await act(async () => rerender());
+	expect(result.current).toBeNull();
+});
+
+test("foreground signals coalesce without waiting for a stalled lookup on the next return", async () => {
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	let finish!: (value: { live: MeetingLiveCurrent }) => void;
+	api.currentLiveMeeting
+		.mockResolvedValueOnce({ live: remote })
+		.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		)
+		.mockResolvedValue({ live: null });
+	const { result } = renderHook(() => useMeetingLiveScene("owner"));
+	await act(async () => undefined);
+	await act(async () => {
+		document.dispatchEvent(new Event("visibilitychange"));
+		window.dispatchEvent(new Event("focus"));
+		window.dispatchEvent(new Event("yonder-foreground"));
+	});
+	expect(api.currentLiveMeeting).toHaveBeenCalledTimes(2);
+	expect(result.current?.meetingId).toBe("remote");
+	focus.mockReturnValue(false);
+	window.dispatchEvent(new Event("blur"));
+	focus.mockReturnValue(true);
+	await act(async () => {
+		window.dispatchEvent(new Event("focus"));
+	});
+	expect(api.currentLiveMeeting).toHaveBeenCalledTimes(3);
+	expect(result.current).toBeNull();
+	await act(async () => finish({ live: remote }));
+	expect(result.current).toBeNull();
 });

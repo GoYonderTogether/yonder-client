@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import type { Conversation, Member } from "@yonder/protocol";
-import type { CachedMessage } from "@yonder/ui-data";
+import { type CachedMessage, chatCacheGeneration } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import { type AttachmentActions, AttachmentDecision, type AttachmentRequest } from "./attachment-decision.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 
 vi.mock("../preview/use-attachment-blob.ts", () => {
@@ -90,7 +92,10 @@ const props = {
 	onOpenMeeting: vi.fn(),
 	retrying: false,
 };
-function view(items: CachedMessage[], overrides: Partial<typeof props> = {}) {
+function view(
+	items: CachedMessage[],
+	overrides: Partial<typeof props> & { attachmentActions?: AttachmentActions } = {},
+) {
 	return (
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<ConversationMessages {...props} {...overrides} items={items} />
@@ -585,4 +590,215 @@ test.each(["group", "visitor", "host"] as const)("only exposes visible same-conv
 	);
 	const links = container.querySelectorAll('a[href^="https://yonderbot.net/"]');
 	expect(Array.from(links, (a) => a.textContent)).toEqual(["allowed"]);
+});
+
+test("an old option retry can only send its own answer while the original card remains open", () => {
+	const onResend = vi.fn(),
+		onChooseOption = vi.fn();
+	const question = message("q1", "bot", { options: ["周五", "周六"] });
+	const failed = message("temp_reply", "self", { sendFailed: true, clientNonce: "option:q1", body: "周五" });
+	const show = (items: CachedMessage[], disconnected = false) => (
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<ConversationMessages
+				{...props}
+				items={items}
+				disconnected={disconnected}
+				onResend={onResend}
+				onChooseOption={onChooseOption}
+			/>
+		</I18nextProvider>
+	);
+	const { getByRole, queryByRole, rerender } = render(show([question, failed]));
+	const retry = { name: "重试" };
+	fireEvent.click(getByRole("button", retry));
+	expect(onResend).toHaveBeenCalledExactlyOnceWith(failed);
+	expect(onChooseOption).not.toHaveBeenCalled();
+	for (const items of [
+		[question, failed, { ...question, id: "q2" }],
+		[question, failed, { ...failed, id: "saved", sendFailed: false }],
+		[question, { ...failed, senderId: "alice" }],
+		[question, { ...failed, conversationId: "other" }],
+		[failed],
+	]) {
+		rerender(show(items));
+		expect(queryByRole("button", retry)).toBeNull();
+	}
+	rerender(show([question, failed], true));
+	expect(queryByRole("button", retry)).toBeNull();
+});
+
+test("my failed send has one retry beside its original content, never on another sender or without a nonce", () => {
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	try {
+		const onResend = vi.fn();
+		const attachment = { id: "local", kind: "file" as const, name: "plan.pdf", mimeType: "application/pdf", size: 10 };
+		const failed = message("temp_own", person.id, {
+			sendFailed: true,
+			queuedLocally: true,
+			clientNonce: "own",
+			attachments: [attachment, { ...attachment, id: "local2" }],
+		});
+		const screen = render(view([failed], { onResend }));
+		for (const body of ["", "正文"]) {
+			const item = { ...failed, body };
+			screen.rerender(view([item], { onResend }));
+			const retry = screen.getByRole("button", { name: "重试" });
+			expect(retry.querySelector("svg")).toBeTruthy();
+			expect(retry.textContent).toBe("");
+			expect(screen.queryByText("消息没有发出")).toBeNull();
+			expect(screen.container.querySelector(".message-attachments")).toBeVisible();
+			fireEvent.click(retry);
+			expect(onResend).toHaveBeenLastCalledWith(item);
+		}
+		for (const invalid of [{ senderId: "alice" }, { senderKind: "bot" as const }, { clientNonce: "" }]) {
+			screen.rerender(view([{ ...failed, ...invalid }], { onResend }));
+			expect(screen.queryByRole("button", { name: "重试" })).toBeNull();
+		}
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test("voice handoff retry remains separate from transcription and from a completed transcript", () => {
+	const onRetry = vi.fn();
+	const onResend = vi.fn();
+	const failed = message("temp_clip", person.id, {
+		body: "",
+		voice: { durationMs: 1400, transcription: "failed" },
+		attachments: [{ id: "a", kind: "audio", name: "voice.wav", size: 50, mimeType: "audio/wav" }],
+		clientNonce: "clip",
+		sendFailed: true,
+	});
+	const screen = render(view([failed], { onRetry, onResend }));
+	expect(screen.queryByRole("button", { name: "重试转写" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "语音未发送，点击重试" }));
+	expect(onResend).toHaveBeenCalledExactlyOnceWith(failed);
+	expect(onRetry).not.toHaveBeenCalled();
+	const transcript = { ...failed, body: "正文", voice: { durationMs: 1400, transcription: "completed" as const } };
+	screen.rerender(view([transcript], { onRetry, onResend }));
+	expect(screen.getByText("正文")).toBeVisible();
+	expect(screen.getByRole("button", { name: "语音未发送，点击重试" })).toBeVisible();
+	screen.rerender(view([{ ...transcript, sendFailed: false }], { onRetry, onResend }));
+	expect(screen.queryByRole("button", { name: /重试/ })).toBeNull();
+});
+
+const photo = { id: "photo", kind: "image" as const, name: "a.png", mimeType: "image/png", size: 10 };
+const failedPhoto = message("temp_picture", "self", {
+	clientNonce: "picture",
+	queuedLocally: true,
+	sendFailed: true,
+	body: "",
+	attachments: [photo],
+});
+const choice = {
+	generation: chatCacheGeneration(),
+	owner: "self",
+	conversation: "group",
+	nonce: "picture",
+	createdAt: failedPhoto.createdAt,
+	following: [] as string[],
+	canDiscardAll: true,
+	label: "a.png",
+	nextLabel: "",
+};
+
+test("opening a failed attachment is read-only and deletion requires a verified isolated refusal", async () => {
+	const remove = vi.fn(),
+		onResend = vi.fn();
+	for (const review of [undefined, { ...choice, following: ["next"] }, { ...choice, owner: "alice" }, choice]) {
+		const reviewQueued = vi.fn(async () => review);
+		const screen = render(view([failedPhoto], { onResend, attachmentActions: { reviewQueued, remove } }));
+		const tile = screen.getByRole("button", { name: /a\.png/ });
+		await act(async () => {
+			fireEvent.contextMenu(tile);
+		});
+		expect(reviewQueued).toHaveBeenCalledExactlyOnceWith("picture");
+		expect(screen.getByRole("menuitem", { name: "查看图片" })).toBeVisible();
+		const resend = screen.getByRole("menuitem", { name: "重新发送" });
+		expect(onResend).not.toHaveBeenCalled();
+		const del = screen.queryByRole("menuitem", { name: "删除" });
+		if (review === choice) {
+			fireEvent.click(screen.getByRole("menuitem", { name: "删除" }));
+			expect(remove).toHaveBeenCalledExactlyOnceWith(failedPhoto, choice);
+		} else {
+			expect(del).toBeNull();
+			fireEvent.click(resend);
+			expect(onResend).toHaveBeenCalledExactlyOnceWith(failedPhoto);
+			onResend.mockClear();
+		}
+		screen.unmount();
+	}
+});
+
+test("resend confirms the actual message scope and never names an individual file or position", async () => {
+	const send = { retryQueued: vi.fn(async () => true), resolveQueued: vi.fn(async () => true) };
+	const close = vi.fn();
+	const decision = (request: AttachmentRequest) => (
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<AttachmentDecision request={request} send={send} close={close} onDelivered={undefined} />
+		</I18nextProvider>
+	);
+	for (const [item, title] of [
+		[failedPhoto, "重新发送图片？"],
+		[{ ...failedPhoto, attachments: [photo, { ...photo, id: "b" }] }, "重新发送 2 张图片？"],
+		[{ ...failedPhoto, body: "文字" }, "重新发送消息？"],
+	] satisfies [CachedMessage, string][]) {
+		const screen = render(decision({ message: item, generation: choice.generation }));
+		expect(screen.getByRole("dialog", { name: title })).toBeVisible();
+		expect(screen.queryByText(photo.name)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "取消" }));
+		expect(send.retryQueued).not.toHaveBeenCalled();
+		screen.unmount();
+	}
+	const screen = render(decision({ message: failedPhoto, generation: choice.generation }));
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "重发" }));
+	});
+	expect(send.retryQueued).toHaveBeenCalledExactlyOnceWith("picture", undefined);
+	expect(send.resolveQueued).not.toHaveBeenCalled();
+	screen.unmount();
+	for (const discard of [{ ...choice, following: ["next"] }, choice]) {
+		const dialog = render(decision({ message: failedPhoto, generation: choice.generation, discard }));
+		expect(dialog.getByRole("dialog", { name: "删除消息？" })).toBeVisible();
+		await act(async () => {
+			fireEvent.click(dialog.getByRole("button", { name: "删除" }));
+		});
+		if (discard === choice) expect(send.resolveQueued).toHaveBeenCalledExactlyOnceWith(choice, "discard");
+		else expect(send.resolveQueued).not.toHaveBeenCalled();
+		dialog.unmount();
+	}
+});
+
+test("touch holds keep failed attachment actions, then a receipt invalidates the open menu", async () => {
+	vi.useFakeTimers();
+	try {
+		const attachmentActions = { reviewQueued: vi.fn(async () => choice), remove: vi.fn() };
+		const screen = render(view([failedPhoto], { attachmentActions }));
+		const tile = screen.getByRole("button", { name: /a\.png/ });
+		fireEvent.pointerDown(tile, {
+			pointerType: "touch",
+			pointerId: 1,
+			isPrimary: true,
+			button: 0,
+			clientX: 20,
+			clientY: 240,
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(480);
+		});
+		expect(screen.getByRole("menuitem", { name: "查看图片" })).toBeVisible();
+		expect(screen.getByRole("menuitem", { name: "重新发送" })).toBeVisible();
+		expect(screen.getByRole("menuitem", { name: "删除" })).toBeVisible();
+		screen.rerender(view([{ ...failedPhoto, id: "delivered", sendFailed: false }], { attachmentActions }));
+		expect(screen.queryByRole("menu")).toBeNull();
+		expect(attachmentActions.remove).not.toHaveBeenCalled();
+	} finally {
+		vi.useRealTimers();
+	}
 });

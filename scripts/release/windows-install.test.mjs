@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const desktop = fileURLToPath(new URL("../../apps/desktop/src-tauri/", import.meta.url));
+const hook = JSON.parse(readFileSync(join(desktop, "tauri.conf.json"))).bundle.windows.nsis.installerHooks;
+
+test("both Windows installer configurations use the same post-install check", () => {
+	assert.equal(hook, "nsis/verify-install.nsh");
+	assert.match(
+		readFileSync(join(desktop, "nsis/verify-authenticode.nsh"), "utf8"),
+		/!include ".*\/verify-install\.nsh"/,
+	);
+});
+
+const compiler = process.env.MAKENSIS || "makensis";
+const skip = spawnSync(compiler, ["-VERSION"]).error?.code === "ENOENT" && "requires makensis";
+test("NSIS stops before success on stale or missing installation files", { skip }, (t) => {
+	const cwd = mkdtempSync(join(tmpdir(), "yonder-nsis-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	function compile(name, patch, body) {
+		writeFileSync(
+			join(cwd, "test.nsi"),
+			`RequestExecutionLevel user
+SilentInstall silent
+Name "Yonder"
+OutFile "${name}.exe"
+VIProductVersion "0.3.${patch}.0"
+VIAddVersionKey "FileVersion" "0.3.${patch}"
+VIAddVersionKey "FileDescription" "Yonder"
+VIAddVersionKey "LegalCopyright" "Yonder"
+!include "${join(desktop, hook)}"
+!define MAINBINARYSRCPATH "current.exe"
+!define MAINBINARYNAME "Yonder"
+Section
+StrCpy $INSTDIR "$EXEDIR"
+${body}
+SetErrorLevel 0
+SectionEnd
+`,
+		);
+		execFileSync(compiler, ["-V2", "test.nsi"], { cwd });
+	}
+	compile("current", 38873, "");
+	compile("old", 38872, "");
+	compile("check", 38874, "!insertmacro NSIS_HOOK_POSTINSTALL");
+	if (process.platform !== "win32") return t.diagnostic("Compiled only. Execution requires Windows.");
+	const check = () => spawnSync(join(cwd, "check.exe"), [], { cwd, timeout: 10000 }).status;
+	copyFileSync(join(cwd, "current.exe"), join(cwd, "Yonder.exe"));
+	assert.equal(check(), 2);
+	writeFileSync(join(cwd, "uninstall.exe"), "partial");
+	assert.equal(check(), 2);
+	copyFileSync(join(cwd, "old.exe"), join(cwd, "uninstall.exe"));
+	assert.equal(check(), 2);
+	copyFileSync(join(cwd, "check.exe"), join(cwd, "uninstall.exe"));
+	assert.equal(check(), 0);
+	copyFileSync(join(cwd, "check.exe"), join(cwd, "Yonder.exe"));
+	assert.equal(check(), 2);
+});

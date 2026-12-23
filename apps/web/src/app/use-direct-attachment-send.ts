@@ -43,6 +43,7 @@ export function useDirectAttachmentSend({
 	const [loadedKey, setLoadedKey] = useState("");
 	const [failed, setFailed] = useState<Failure>();
 	const [error, setError] = useState<{ key: string; message: string }>();
+	const [busyKey, setBusyKey] = useState<string>();
 	const inFlight = useRef<string | undefined>(undefined);
 
 	useLayoutEffect(() => {
@@ -65,23 +66,32 @@ export function useDirectAttachmentSend({
 		})();
 		return () => {
 			active = false;
+			setFailed(undefined);
 			setLoadedKey("");
 		};
 	}, [conversation, key, owner]);
 
-	const uploadToRetry = failed?.key === key ? failed.upload : undefined;
+	const uploadToRetry = loadedKey === key && failed?.key === key ? failed.upload : undefined;
 	const postedNonce = uploadToRetry && knownNonce(uploadToRetry.nonce) ? uploadToRetry.nonce : undefined;
+	const currentFailure = useRef<Failure | undefined>(undefined);
+	useLayoutEffect(() => {
+		currentFailure.current = uploadToRetry && !postedNonce ? failed : undefined;
+		return () => {
+			currentFailure.current = undefined;
+		};
+	}, [failed, uploadToRetry, postedNonce]);
 	useEffect(() => {
 		if (!postedNonce) return;
-		setFailed((previous) => (previous?.upload.nonce === postedNonce ? undefined : previous));
+		setFailed((previous) => (previous === failed ? undefined : previous));
 		void removeUpload(key, postedNonce).catch(() => {});
-	}, [postedNonce, key]);
+	}, [postedNonce, key, failed]);
 
 	async function run(upload: Upload) {
 		if (!key || visibleKey.current !== key || inFlight.current) return;
 		const generation = chatCacheGeneration();
 		const visible = () => visibleKey.current === key && generation === chatCacheGeneration();
-		inFlight.current = upload.nonce;
+		inFlight.current = key;
+		setBusyKey(key);
 		setError(undefined);
 		try {
 			await send({
@@ -99,11 +109,14 @@ export function useDirectAttachmentSend({
 			void removeUpload(key, upload.nonce, generation).catch(() => {});
 		} catch {
 			if (generation === chatCacheGeneration()) {
-				void writeChatCache(key, upload, generation).catch(() => {});
 				if (visible()) setFailed({ key, upload });
+				await writeChatCache(key, upload, generation).catch(() => {
+					if (visible()) setError({ key, message: "chat.cacheFailed" });
+				});
 			}
 		} finally {
 			inFlight.current = undefined;
+			setBusyKey(undefined);
 		}
 	}
 
@@ -111,6 +124,14 @@ export function useDirectAttachmentSend({
 		enabled: Boolean(key),
 		ready: !key || loadedKey === key,
 		failed: Boolean(uploadToRetry && !postedNonce),
+		files: postedNonce ? undefined : uploadToRetry?.files,
+		busy: busyKey === key,
+		// Voice recognition can finish through a callback captured before the handoff failed.
+		blocksSubmission: () =>
+			visibleKey.current !== key ||
+			loadedKey !== key ||
+			inFlight.current === key ||
+			currentFailure.current?.key === key,
 		error: error?.key === key ? error.message : "",
 		send: (files: File[], sendOriginal: boolean) => {
 			if (!files.length || uploadToRetry || visibleKey.current !== key) return;
@@ -126,18 +147,24 @@ export function useDirectAttachmentSend({
 			});
 		},
 		retry: () => {
-			if (uploadToRetry && !postedNonce) void run(uploadToRetry);
+			if (uploadToRetry && currentFailure.current === failed) void run(uploadToRetry);
 		},
 		discard: () => {
-			if (!uploadToRetry || inFlight.current || visibleKey.current !== key) return;
+			if (!uploadToRetry || currentFailure.current !== failed || inFlight.current || visibleKey.current !== key) return;
+			inFlight.current = key;
+			setBusyKey(key);
 			void removeUpload(key, uploadToRetry.nonce).then(
 				() => {
-					if (visibleKey.current !== key) return;
+					inFlight.current = undefined;
+					setBusyKey(undefined);
+					if (currentFailure.current !== failed) return;
 					setFailed(undefined);
 					setError(undefined);
 				},
 				() => {
-					if (visibleKey.current === key) setError({ key, message: "chat.cacheFailed" });
+					inFlight.current = undefined;
+					setBusyKey(undefined);
+					if (currentFailure.current === failed) setError({ key, message: "chat.cacheFailed" });
 				},
 			);
 		},

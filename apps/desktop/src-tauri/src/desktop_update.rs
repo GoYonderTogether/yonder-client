@@ -11,13 +11,21 @@ pub struct UpdateMetadata {
     raw_json: serde_json::Value,
 }
 
+#[cfg(feature = "internal-admin")]
+#[path = "internal_desktop_update.rs"]
+mod internal;
+
 #[tauri::command]
-pub fn restore_channel_update(
+pub async fn restore_channel_update(
     webview: Webview,
     manifest: serde_json::Value,
     expected_version: String,
     returning_to_stable: bool,
 ) -> Result<Option<UpdateMetadata>, String> {
+    #[cfg(feature = "internal-admin")]
+    if crate::env_paths::INTERNAL {
+        return internal::restore(webview, manifest, expected_version, returning_to_stable).await;
+    }
     if crate::env_paths::INTERNAL || webview.label() != "main" {
         return Err("Only the main window checks account update channels".into());
     }

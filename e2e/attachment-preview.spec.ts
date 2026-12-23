@@ -59,6 +59,19 @@ async function setup(page: Page) {
 }
 async function open(page: Page, name: string) {
 	await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
+	if (name.endsWith(".wav")) {
+		await expect(page.locator(".attachment-media-reader audio")).toBeVisible();
+		await expect(page.locator(".attachment-preview-layer, [data-attachment-pane-reader]")).toHaveCount(0);
+		return;
+	}
+	if (/\.(svg|heic|mp4)$/.test(name)) {
+		const layer = page.locator(name.endsWith(".mp4") ? ".video-viewer" : ".photo-viewer");
+		await expect(layer).toBeVisible();
+		await expect(layer.locator(".attachment-reader-header")).toBeVisible();
+		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
+		await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview)).toBeTruthy();
+		return;
+	}
 	await expect(page.locator("[data-attachment-pane-reader]:visible")).toBeVisible();
 	if ((await page.locator("[data-layout-mode]").getAttribute("data-layout-mode")) === "mobile") {
 		const dialog = page.getByRole("dialog", { name, exact: true });
@@ -75,16 +88,16 @@ async function open(page: Page, name: string) {
 async function close(page: Page) {
 	const overlay = page.locator(".attachment-preview-layer");
 	if (await overlay.count()) {
-		await overlay.getByRole("button", { name: "关闭预览", exact: true }).click();
+		await overlay.locator(".attachment-reader-header").getByRole("button", { name: "关闭预览", exact: true }).click();
 		await expect(overlay).toHaveCount(0);
 		await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 		return;
 	}
 	const desktop = page.locator("[data-detail-pane]");
 	if (await desktop.isVisible()) {
-		// Collapsing keeps the reader (and its PDF worker) alive; closing it retires both. The chat
-		// header can only collapse, so the reader's own close action is what this helper must press.
-		await desktop.getByRole("button", { name: /^(关闭|关闭全部)$/ }).click();
+		// Both exits retire the reader and its PDF worker. Collapsing a split pane keeps them alive.
+		const split = await desktop.getByRole("button", { name: "收起详情", exact: true }).isVisible();
+		await desktop.getByRole("button", { name: split ? /^(关闭|关闭全部)$/ : "返回", exact: true }).click();
 		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
 		return;
 	}
@@ -119,14 +132,23 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await expect.poll(layoutWidth).toBe(240);
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("button", { name: "适应窗口" })).toHaveCount(0);
+	await page.locator(".attachment-image-area").press("Enter");
+	await expect.poll(layoutWidth).toBe(480);
+	await page.mouse.move(10, 100);
+	await page.mouse.down();
+	await page.mouse.move(90, 100);
+	await page.mouse.up();
+	await expect(image).toBeVisible();
 	await page.locator(".attachment-image-area").click({ position: { x: 10, y: 10 } });
-	await expect(page.locator("[data-attachment-pane-reader]")).toBeVisible();
+	await expect(page.locator(".photo-viewer")).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 	await open(page, "diagram.svg");
-	await expect.poll(() => page.evaluate(() => history.length)).toBe(before);
-	// A single tab doesn't need a picker, even when its title is clipped.
-	await expect(page.locator("[data-detail-pane] select")).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => history.length)).toBe(before + 1);
+	await expect(image).toBeVisible();
 	await page.screenshot({ path: `${evidence}/desktop-single-image-preview.png`, animations: "disabled" });
-	await close(page);
+	await page.mouse.click(8, 12);
+	await expect(page.locator(".photo-viewer")).toHaveCount(0);
+	await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 	await expect(page).toHaveURL(/\/ai$/);
 });
 
@@ -179,12 +201,12 @@ for (const viewport of [
 		await page.setViewportSize(viewport);
 		await setup(page);
 		await open(page, "diagram.svg");
-		const reader = page.locator("[data-attachment-pane-reader]:visible");
+		const reader = page.locator(".photo-viewer.attachment-preview-layer");
 		const previous = page.getByRole("button", { name: "上一张", exact: true });
 		const next = page.getByRole("button", { name: "下一张", exact: true });
 		const assertGallery = async (name: string) => {
 			await expect(reader.getByRole("img", { name })).toBeVisible();
-			await expect(page.locator("[data-detail-pane] [role=tablist]")).toHaveCount(0);
+			await expect(page.locator("[data-detail-pane] .attachment-image-reader")).toHaveCount(0);
 			await expect(page.getByText(/第 \d+ 张 \/ 共 \d+ 张/)).toHaveCount(0);
 		};
 		await assertGallery("diagram.svg");
@@ -195,13 +217,11 @@ for (const viewport of [
 		await expect(previous).toHaveAttribute("aria-disabled", "true");
 		await expect(next).toBeEnabled();
 		if (viewport.width === 1440) {
-			const header = page.locator("[data-detail-pane] [data-shell-topbar]");
-			await expect(header.getByRole("button")).toHaveCount(5);
-			await expect(header.getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
+			const header = reader.locator(".attachment-reader-header");
 			await expect(header.getByRole("button", { name: "下载原文件" })).toBeVisible();
-			await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+			await expect(header.getByRole("button", { name: "关闭预览", exact: true })).toBeVisible();
 			await page.mouse.move(775, 100);
-			await page.locator("[data-detail-pane]").screenshot({
+			await page.locator(".photo-viewer").screenshot({
 				path: `${evidence}/image-gallery-desktop.png`,
 				animations: "disabled",
 			});
@@ -224,6 +244,7 @@ test("desktop pinch changes the actual image size before release, without swappi
 	const area = page.locator(".attachment-image-area");
 	const image = area.locator("img");
 	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBeGreaterThan(0);
+	await image.evaluate(async (el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
 	const initial = await image.evaluate((img: HTMLImageElement) => ({
 		width: img.offsetWidth,
 		source: img.currentSrc,
@@ -280,7 +301,7 @@ test("desktop pinch changes the actual image size before release, without swappi
 			style: ".attachment-reader-toolbar { visibility: hidden !important }",
 		});
 	const duringPixels = await capture();
-	await page.locator("[data-detail-pane]").screenshot({
+	await page.locator(".photo-viewer").screenshot({
 		path: `${evidence}/image-gallery-during-pinch.png`,
 		animations: "disabled",
 	});
@@ -425,9 +446,7 @@ test("real PCM audio and H264 video play; closing pauses media and invalid codec
 	}
 	await open(page, "broken.mp4");
 	// The Bot chat header keeps its own status line; the codec notice belongs to the reader.
-	await expect(page.locator("[data-attachment-pane-reader]:visible").getByRole("status")).toContainText(
-		"当前设备无法播放",
-	);
+	await expect(page.locator(".video-viewer").getByRole("status")).toContainText("当前设备无法播放");
 	await expect(page.getByRole("button", { name: "下载原文件" })).toBeVisible();
 });
 
@@ -511,6 +530,7 @@ test.describe("phone attachment readers", () => {
 			await open(page, "diagram.svg");
 			const image = page.locator(".attachment-image-area img");
 			await expect(image).toBeVisible();
+			await image.evaluate(async (el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
 			const box = await image.boundingBox();
 			if (!box) throw new Error("No image");
 			const x = box.x + box.width / 2,
@@ -538,7 +558,7 @@ test.describe("phone attachment readers", () => {
 				.toBeGreaterThan(100);
 			await page.screenshot({ path: `${evidence}/mobile-touch-image.png` });
 			await page.goBack();
-			await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
+			await expect(page.locator(".photo-viewer")).toHaveCount(0);
 			await expect(page).toHaveURL(/\/ai$/);
 		} finally {
 			await context.close();

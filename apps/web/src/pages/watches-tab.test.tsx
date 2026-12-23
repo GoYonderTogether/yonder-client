@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
+import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -13,6 +14,9 @@ import { WatchesTab } from "./watches-tab.tsx";
 
 const state = vi.hoisted(() => ({
 	open: vi.fn(),
+	watches: { refetch: vi.fn(), error: null as ApiError | null },
+	tracked: { refetch: vi.fn(), error: null as ApiError | null, data: undefined as { items: Goal[] } | undefined },
+	schedules: { refetch: vi.fn(), error: null as ApiError | null, data: undefined as { items: Schedule[] } | undefined },
 	goals: [] as Goal[],
 	connectors: [] as ConnectorWatchItem[] | undefined,
 	plans: [] as Schedule[],
@@ -21,13 +25,14 @@ const state = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useData: () => ({ realtime: { subscribeEvents: () => () => {} } }),
-	useSchedules: () => ({}),
-	useGoals: () => ({}),
+	useSchedules: () => ({ ...state.schedules, isSuccess: !state.schedules.error }),
+	useGoals: () => ({ ...state.tracked, isSuccess: !state.tracked.error }),
 	useWatches: () => ({
 		data: { connectors: state.connectors, schedules: state.plans, goals: state.goals },
 		isLoading: false,
-		isError: false,
-		refetch: async () => {},
+		...state.watches,
+		isError: !!state.watches.error,
+		isSuccess: !state.watches.error,
 	}),
 }));
 
@@ -36,12 +41,16 @@ vi.mock("@yonder/ui-shell", async (importOriginal) => ({
 	useSidePanel: () => ({ open: state.open, push: vi.fn(), back: vi.fn(), close: vi.fn() }),
 }));
 
-function show(locale: "en" | "zh-CN", onOpenItem = vi.fn()) {
-	return render(
+function watchList(locale: "en" | "zh-CN", onOpenItem = vi.fn()) {
+	return (
 		<I18nextProvider i18n={createI18n(locale)}>
 			<WatchesTab onManage={vi.fn()} onOpenItem={onOpenItem} />
-		</I18nextProvider>,
+		</I18nextProvider>
 	);
+}
+
+function show(locale: "en" | "zh-CN", onOpenItem = vi.fn()) {
+	return render(watchList(locale, onOpenItem));
 }
 
 const connector = (overrides: Partial<ConnectorWatchItem> = {}): ConnectorWatchItem => ({
@@ -313,4 +322,123 @@ test("meeting watches and schedules use the same soft calendar topic in the list
 	}
 	state.goals = [];
 	state.plans = [];
+});
+
+test.each(["goal", "schedule"] as const)(
+	"deleting a %s focuses the remaining watch without scrolling",
+	async (kind) => {
+		state.goals = [{ id: "g", title: "Goal", state: "active" }] as Goal[];
+		state.plans = [{ id: "p", title: "Plan", status: "active", kind: "daily", at: "10:00" }] as Schedule[];
+		const { rerender } = show("en");
+		const goal = screen.getByRole("button", { name: /Goal/ });
+		const plan = screen.getByRole("button", { name: /Plan/ });
+		const [target, remaining] = kind === "goal" ? [goal, plan] : [plan, goal];
+		const focus = vi.spyOn(remaining, "focus");
+		target.focus();
+		fireEvent.click(target);
+		state.goals = kind === "goal" ? [] : state.goals;
+		state.plans = kind === "schedule" ? [] : state.plans;
+		state.open.mock.lastCall?.[0].content.props.onDeleted();
+		rerender(
+			<I18nextProvider i18n={createI18n("en")}>
+				<WatchesTab onManage={vi.fn()} onOpenItem={vi.fn()} />
+			</I18nextProvider>,
+		);
+		await new Promise<number>(requestAnimationFrame);
+		expect(remaining).toHaveFocus();
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		state.goals = [];
+		state.plans = [];
+	},
+);
+
+test.each([false, true])("last watch deletion respects moved focus (%s)", async (moved) => {
+	state.goals = [{ id: "g", title: "Goal", state: "active" }] as Goal[];
+	state.plans = [];
+	const { rerender } = show("en");
+	fireEvent.click(screen.getByText("Goal"));
+	state.goals = [];
+	rerender(watchList("en"));
+	state.open.mock.lastCall?.[0].content.props.onDeleted();
+	const manage = screen.getByText("Manage").closest("button");
+	if (moved) manage?.focus();
+	await new Promise<number>(requestAnimationFrame);
+	expect(moved ? manage : screen.getByText("Automatic imports")).toHaveFocus();
+});
+
+test("a late deletion cannot focus the replacement page", async () => {
+	state.goals = [{ id: "g", title: "Goal", state: "active" }] as Goal[];
+	state.plans = [];
+	const { unmount } = show("en");
+	fireEvent.click(screen.getByText("Goal"));
+	state.open.mock.lastCall?.[0].content.props.onDeleted();
+	unmount();
+	state.goals = [];
+	show("en");
+	await new Promise<number>(requestAnimationFrame);
+	expect(document.body).toHaveFocus();
+});
+
+test.each([
+	["watches", 403, "goal"],
+	["tracked", 401, "goal"],
+	["schedules", 404, "schedule"],
+] as const)(
+	"%s denial hides stale watch data and prevents restoration until retry succeeds",
+	(source, status, kind) => {
+		state.open.mockClear();
+		state.goals = [{ id: "g", title: "Old goal", progress: "Old progress", state: "active" }] as Goal[];
+		state.plans = [{ id: "p", title: "Old plan", status: "active", kind: "daily", at: "10:00" }] as Schedule[];
+		state.connectors = [connector()];
+		state.tracked.data = { items: state.goals };
+		state.schedules.data = { items: state.plans };
+		const view = (restore = false) => (
+			<ProductLinkContext
+				value={{
+					resolve: () => null,
+					open: vi.fn(),
+					restoreWatch: restore ? { kind, id: kind === "goal" ? "g" : "p" } : undefined,
+				}}
+			>
+				{watchList("en")}
+			</ProductLinkContext>
+		);
+		const { rerender } = render(view());
+		const hidden = kind === "goal" ? /Old goal|Old progress/ : /Old plan/;
+		expect(screen.getAllByText(hidden).length).toBeGreaterThan(0);
+		const query = state[source];
+		query.refetch.mockClear();
+		query.error = new ApiError({ status, code: "forbidden", message: "Forbidden" });
+		rerender(view(true));
+		expect(screen.queryAllByText(hidden)).toHaveLength(0);
+		if (source === "watches") {
+			expect(screen.queryByText("Old plan")).toBeNull();
+			expect(screen.queryByText(/No changes/)).toBeNull();
+		}
+		fireEvent.click(within(screen.getByRole("alert")).getByRole("button"));
+		expect(query.refetch).toHaveBeenCalledOnce();
+		query.error = new ApiError({ status: 500, code: "internal", message: "Unavailable" });
+		state.tracked.data = undefined;
+		state.schedules.data = undefined;
+		rerender(view(true));
+		expect(screen.queryAllByText(hidden)).toHaveLength(0);
+		expect(state.open).not.toHaveBeenCalled();
+		query.error = null;
+		rerender(view(true));
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(state.open).toHaveBeenCalledOnce();
+		state.goals = [];
+		state.plans = [];
+		state.connectors = [];
+	},
+);
+
+test("a transient server error alone keeps the cached list available", () => {
+	state.goals = [{ id: "g", title: "Cached goal", state: "active" }] as Goal[];
+	state.watches.error = new ApiError({ status: 500, code: "internal", message: "Unavailable" });
+	show("en");
+	expect(screen.getByText("Cached goal")).toBeVisible();
+	expect(screen.queryByRole("alert")).toBeNull();
+	state.goals = [];
+	state.watches.error = null;
 });

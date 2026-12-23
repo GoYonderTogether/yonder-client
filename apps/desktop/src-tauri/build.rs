@@ -1,6 +1,42 @@
 mod build_alarms;
 
+#[cfg(feature = "internal-admin")]
+fn internal_admin() {
+    use sha2::{Digest, Sha256};
+    use std::env::var;
+    for key in ["TAURI_YONDER_INTERNAL_ORIGIN", "TAURI_YONDER_INTERNAL_ID", "YONDER_INTERNAL_DESKTOP_ID"] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    let origin = var("TAURI_YONDER_INTERNAL_ORIGIN").expect("missing isolated origin");
+    let authority = origin.strip_prefix("https://").expect("HTTPS required");
+    let (host, port) = authority.split_once(':').unwrap_or((authority, "443"));
+    assert!(port.parse::<u16>().is_ok_and(|p| p > 0));
+    assert!(host.contains('.') && host.bytes().any(|b| b.is_ascii_lowercase()));
+    assert!(host.split('.').all(|part| !part.is_empty() &&
+        part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')));
+    for domain in ["yonderbot.net", "zethai.cn"] {
+        assert!(host != domain && !host.ends_with(&format!(".{domain}")));
+    }
+    let platform = var("CARGO_CFG_TARGET_OS").unwrap();
+    let prefix = match platform.as_str() {
+        "android" => "net.yonderbot.app",
+        "ios" => "dev.yonder.ios",
+        "macos" | "windows" => "dev.yonder.desktop",
+        _ => panic!("unsupported internal platform"),
+    };
+    let scope = format!("{:x}", Sha256::digest(origin.as_bytes()));
+    let id = format!("{prefix}.internal.x{}", &scope[..16]);
+    assert_eq!(var("TAURI_YONDER_INTERNAL_ID").as_deref(), Ok(id.as_str()));
+    if platform != "android" {
+        assert_eq!(var("YONDER_INTERNAL_DESKTOP_ID").as_deref(), Ok(id.as_str()));
+    }
+    println!("cargo:rustc-env=INTERNAL_APP_ID={id}");
+    println!("cargo:rustc-env=INTERNAL_API_ORIGIN={origin}");
+}
+
 fn main() {
+    #[cfg(feature = "internal-admin")]
+    internal_admin();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         // Fail at link time instead of crashing when Android loads the app library.
         println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");

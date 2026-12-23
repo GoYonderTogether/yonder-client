@@ -374,9 +374,17 @@ export function useMeetingRecordingSurface(
 			interrupted.conversationId === foregroundConversationId ? (
 				<MeetingRecovery recorder={recorder} recording={interrupted} />
 			) : null;
+		const backupRecording =
+			backup?.active?.state === "recording" && backup.active.backup.meetingId === joinable?.meetingId;
 		const joinStatus =
 			joinable && !(joinForeground && expanded === joinScope) ? (
-				<MeetingJoinCapsule scene={joinable} offline={networkOffline} onOpen={openRecording} capsuleRef={capsule} />
+				<MeetingJoinCapsule
+					backupRecording={backupRecording}
+					scene={joinable}
+					offline={networkOffline}
+					onOpen={openRecording}
+					capsuleRef={capsule}
+				/>
 			) : null;
 		const joinPanel =
 			joinable && joinForeground && expanded === joinScope ? (
@@ -399,6 +407,7 @@ export function useMeetingRecordingSurface(
 			recordingPresent: Boolean(joinable && !recovery),
 			listeningConversationId:
 				!recovery &&
+				backupRecording &&
 				!networkOffline &&
 				joinable?.captureState === "recording" &&
 				joinable.sources.some((source) => source.role === "primary_audio" && source.leftAt === null)

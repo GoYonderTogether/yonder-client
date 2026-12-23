@@ -2,7 +2,7 @@ import { useUpdateChannel } from "@yonder/ui-data";
 import { createContext, type Dispatch, type ReactNode, useContext, useMemo, useState } from "react";
 import { NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
 import type { RestartItem } from "./device-update.ts";
-import { updateDriver, updatePlatform } from "./drivers.ts";
+import { updateDriver, updatePlatform, updaterPlatform } from "./drivers.ts";
 import { createUpdater, type Updater } from "./state.ts";
 import { useUpdateOffer } from "./update-offer.ts";
 
@@ -29,7 +29,7 @@ export function UpdateProvider({ children, owner }: { children: ReactNode; owner
 	const channel = settings?.state.data?.channel;
 	const remote = NATIVE_BUILD_CHANNEL === "beta" || channel === "beta" ? readOffer : undefined;
 	const updater = useMemo(() => {
-		const platform = updatePlatform();
+		const platform = import.meta.env.VITE_YONDER_ENVIRONMENT === "internal" ? updaterPlatform() : updatePlatform();
 		return platform ? createUpdater(updateDriver(platform, remote)) : null;
 	}, [remote]);
 	if (restart && (restart.updater !== updater || restart.owner !== owner)) setRestart(undefined);
@@ -51,10 +51,11 @@ export function UpdateOfferProvider({
 	offersEnabled?: boolean;
 }) {
 	const preview = activePreview || NATIVE_BUILD_CHANNEL === "beta";
-	const settings = useUpdateChannel(owner, preview);
+	const channelOwner = import.meta.env.VITE_YONDER_ENVIRONMENT === "internal" ? undefined : owner;
+	const settings = useUpdateChannel(channelOwner, preview);
 	const channel = settings.state.data?.channel;
 	const offer = useUpdateOffer(
-		offersEnabled && (!preview || channel) ? owner : undefined,
+		offersEnabled && (!preview || channel) ? channelOwner : undefined,
 		devicePlatform,
 		channel ?? "stable",
 	);

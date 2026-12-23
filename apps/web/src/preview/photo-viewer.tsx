@@ -1,6 +1,6 @@
 import { GesturePanel } from "@yonder/ui-shell";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { PreviewFile } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
@@ -18,12 +18,42 @@ type PhotoProps = {
 	actions?: ReactNode;
 } & ({ src: string } | { file: PreviewFile | undefined; pending?: ReactNode });
 
+// A virtualized row may reuse its thumbnail while the gallery is open.
+function trackThumbnail(origin: HTMLElement | null | undefined) {
+	const thumb = origin instanceof HTMLImageElement ? origin : origin?.querySelector("img");
+	const src = thumb?.src;
+	return () => {
+		if (!thumb?.isConnected || !origin?.contains(thumb) || thumb.src !== src || !thumb.naturalWidth) return;
+		const rect = thumb.getBoundingClientRect();
+		if (
+			!rect.width ||
+			!rect.height ||
+			rect.left < 0 ||
+			rect.top < 0 ||
+			rect.right > innerWidth ||
+			rect.bottom > innerHeight
+		)
+			return;
+		return thumb;
+	};
+}
+
+function canAnimate(image: HTMLImageElement) {
+	return typeof image.animate === "function" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 // Animate a center crop of the fitted photo so the thumbnail never stretches.
-function transition(image: HTMLImageElement, origin: HTMLElement | null | undefined, closing: boolean) {
-	if (!origin?.isConnected || !image.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-	const rect = origin.getBoundingClientRect();
+function transition(image: HTMLImageElement, thumb: HTMLImageElement | undefined, closing: boolean) {
+	if (!canAnimate(image)) return;
 	const box = image.getBoundingClientRect();
-	if (!box.width || !box.height || !rect.width || !rect.height || rect.bottom <= 0 || rect.top >= innerHeight) return;
+	if (!box.width || !box.height) return;
+	if (!thumb || image.style.transform) {
+		return image.animate(
+			{ opacity: closing ? [1, 0] : [0, 1] },
+			{ duration: 160, fill: closing ? "forwards" : "none" },
+		);
+	}
+	const rect = thumb.getBoundingClientRect();
 	const ratio = Math.max(rect.width / box.width, rect.height / box.height);
 	const x = rect.left + rect.width / 2 - box.left - box.width / 2;
 	const y = rect.top + rect.height / 2 - box.top - box.height / 2;
@@ -34,11 +64,16 @@ function transition(image: HTMLImageElement, origin: HTMLElement | null | undefi
 		clipPath: `inset(${insetY}px ${insetX}px round var(--radius-card))`,
 	};
 	const full = { transform: getComputedStyle(image).transform, clipPath: "inset(0px 0px round 0px)" };
-	return image.animate(closing ? [full, small] : [small, full], {
+	const animation = image.animate(closing ? [full, small] : [small, full], {
 		duration: closing ? 240 : 370,
 		easing: "cubic-bezier(.22,.75,.2,1)",
 		fill: closing ? "forwards" : "none",
 	});
+	// Keep layout and focus intact. Cancellation and unmount restore the thumbnail too.
+	const mask = thumb.animate({ opacity: [0, 0] }, { duration: 1, fill: "both" });
+	const restore = () => mask.cancel();
+	animation.finished.then(restore, restore);
+	return animation;
 }
 
 export function PhotoViewer(props: PhotoProps) {
@@ -47,15 +82,32 @@ export function PhotoViewer(props: PhotoProps) {
 	const photo = "src" in props ? { name: alt, src: props.src } : props.file;
 	const layer = useRef<HTMLDivElement>(null);
 	const entered = useRef(false);
+	const thumbnail = useRef<ReturnType<typeof trackThumbnail>>(undefined);
+	const motion = useRef<Animation | undefined>(undefined);
+	useLayoutEffect(() => {
+		thumbnail.current = trackThumbnail(origin);
+		return () => motion.current?.cancel();
+	}, [origin]);
 	const closing = useRef(false);
 	function close() {
 		if (closing.current) return;
 		const image = layer.current?.querySelector<HTMLImageElement>(".attachment-image-area img");
-		const animation = image && transition(image, origin, true);
-		if (!animation) return onClose();
 		closing.current = true;
+		const target = thumbnail.current?.();
+		let animation = motion.current;
+		if (image && target && canAnimate(image) && animation?.playState === "running") {
+			animation.reverse();
+		} else {
+			animation?.cancel();
+			animation = image ? transition(image, target, true) : undefined;
+		}
+		if (!animation) return onClose();
+		motion.current = animation;
 		layer.current?.setAttribute("data-closing", "");
-		animation.finished.then(onClose, onClose);
+		const finish = () => {
+			if (layer.current) onClose();
+		};
+		animation.finished.then(finish, finish);
 	}
 	usePreviewHistory(close);
 	function move(direction: -1 | 1) {
@@ -75,6 +127,7 @@ export function PhotoViewer(props: PhotoProps) {
 		>
 			<GesturePanel
 				open
+				stationary
 				initial={false}
 				layerKey="attachment-preview"
 				modal
@@ -120,9 +173,9 @@ export function PhotoViewer(props: PhotoProps) {
 						onSwipe={onSwipe ? move : undefined}
 						canRotate
 						onReady={(image) => {
-							if (entered.current) return;
+							if (entered.current || closing.current) return;
 							entered.current = true;
-							transition(image, origin, false);
+							motion.current = transition(image, thumbnail.current?.(), false);
 						}}
 					/>
 				) : "pending" in props ? (

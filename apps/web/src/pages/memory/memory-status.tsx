@@ -2,15 +2,13 @@ import { Button } from "@yonder/ui-components";
 import { ApiError } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
-/**
- * The real reason for a failure, in the reader's language (22: real errors, never a softened line).
- * A coded API failure reads its sentence from `errors.*`; a code with no sentence yet, or a failure
- * that never reached the server, shows the message it came with rather than a stand-in.
- */
+/** Only translated causes belong in the UI. */
 export function useErrorText() {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	return (error: Error): string =>
-		error instanceof ApiError && i18n.exists(error.messageKey) ? t(error.messageKey) : error.message;
+		error instanceof ApiError
+			? t(error.messageKey, { defaultValue: t("chatActions.failed") })
+			: t("chatActions.failed");
 }
 
 export function MemoryError({ error, retry, title }: { error: Error; retry?: () => void; title?: string }) {

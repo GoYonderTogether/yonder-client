@@ -372,6 +372,8 @@ test("secondary device can remotely end a live recording when the primary device
 		);
 		fireEvent.click(await screen.findByRole("button", { name: "Expand recording" }));
 		const dialog = await screen.findByRole("dialog", { name: "Remote Meeting" });
+		expect(within(dialog).getByText("Recording notes")).toBeVisible();
+		expect(dialog.querySelector(".meeting-recording-clock")).toBeNull();
 		fireEvent.click(within(dialog).getByRole("button", { name: "End recording" }));
 		const confirm = await screen.findByRole("dialog", { name: "End this recording?" });
 		fireEvent.click(within(confirm).getByRole("button", { name: "End recording" }));

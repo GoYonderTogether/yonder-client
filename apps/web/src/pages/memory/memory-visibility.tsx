@@ -1,5 +1,6 @@
 import type { MemoryVisibility as Visibility } from "@yonder/protocol";
-import { Button, cn } from "@yonder/ui-components";
+import { cn } from "@yonder/ui-components";
+import { ConfirmDialog, useDismiss } from "@yonder/ui-shell";
 import { ChevronDown, Globe, Lock, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,36 +48,55 @@ export function VisibilityControl({
 	const [open, setOpen] = useState(false);
 	const [asking, setAsking] = useState<"public" | "secret" | null>(null);
 	const root = useRef<HTMLDivElement>(null);
+	const triggerRef = useRef<HTMLButtonElement>(null);
+	const previous = useRef(visibility);
+	useEffect(() => {
+		if (busy || disabled || previous.current !== visibility) {
+			setOpen(false);
+			setAsking(null);
+		}
+		previous.current = visibility;
+	}, [visibility, disabled, busy]);
 	useEffect(() => {
 		if (!open) return;
 		const outside = (event: Event) => {
 			if (!root.current?.contains(event.target as Node)) setOpen(false);
 		};
 		document.addEventListener("pointerdown", outside);
-		return () => document.removeEventListener("pointerdown", outside);
+		return () => {
+			document.removeEventListener("pointerdown", outside);
+		};
 	}, [open]);
+	useDismiss(
+		open,
+		() => {
+			setOpen(false);
+			triggerRef.current?.focus();
+		},
+		30,
+	);
 	const { Icon, label } = VISIBILITY[visibility];
 	const pick = (level: Visibility) => {
 		setOpen(false);
-		if (level === visibility) return;
+		if (disabled || busy || level === visibility) return;
 		if (level === "private") onChange(level);
-		else setAsking(level);
+		else {
+			triggerRef.current?.focus();
+			setAsking(level);
+		}
 	};
 	return (
 		<div ref={root} className="relative flex flex-col gap-[var(--spacing-2)]">
 			<button
+				ref={triggerRef}
 				type="button"
 				aria-haspopup="menu"
 				aria-expanded={open}
 				aria-label={`${t("memory.visibility")}: ${t(label)}`}
 				disabled={disabled || busy}
-				onClick={() => setOpen(!open)}
-				onKeyDown={(event) => {
-					if (event.key === "Escape" && open) {
-						event.preventDefault();
-						event.stopPropagation();
-						setOpen(false);
-					}
+				onClick={() => {
+					if (disabled || busy) return;
+					setOpen((prev) => !prev);
 				}}
 				className={cn(
 					"inline-flex h-[var(--control-sm)] w-fit items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-3)] text-caption",
@@ -102,6 +122,7 @@ export function VisibilityControl({
 								type="button"
 								role="menuitemradio"
 								aria-checked={level === visibility}
+								disabled={disabled || busy}
 								onClick={() => pick(level)}
 								className="flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-checked:font-medium"
 							>
@@ -113,31 +134,28 @@ export function VisibilityControl({
 				</div>
 			) : null}
 			{asking ? (
-				<div
-					role="alertdialog"
-					aria-label={t(asking === "public" ? "memory.makePublic" : "memory.makeSecret")}
-					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]"
-				>
-					<p className="text-body text-[var(--color-text-primary)]">
-						{t(asking === "public" ? "memory.makePublicQuestion" : "memory.makeSecretQuestion")}
-					</p>
-					<div className="flex justify-end gap-[var(--spacing-2)]">
-						<Button size="sm" disabled={busy} onClick={() => setAsking(null)}>
-							{t("app.cancel")}
-						</Button>
-						<Button
-							size="sm"
-							variant="primary"
-							loading={busy}
-							onClick={() => {
-								onChange(asking);
-								setAsking(null);
-							}}
-						>
-							{t(asking === "public" ? "memory.makePublic" : "memory.makeSecret")}
-						</Button>
-					</div>
-				</div>
+				<ConfirmDialog
+					open
+					title={t(asking === "public" ? "memory.makePublic" : "memory.makeSecret")}
+					body={t(asking === "public" ? "memory.makePublicQuestion" : "memory.makeSecretQuestion")}
+					confirmLabel={t(asking === "public" ? "memory.makePublic" : "memory.makeSecret")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					tone="primary"
+					busy={busy}
+					onCancel={() => {
+						if (!busy) setAsking(null);
+					}}
+					onConfirm={() => {
+						if (busy) return;
+						if (disabled || asking === visibility) {
+							setAsking(null);
+							return;
+						}
+						onChange(asking);
+						setAsking(null);
+					}}
+				/>
 			) : null}
 		</div>
 	);

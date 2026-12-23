@@ -261,13 +261,13 @@ test("a failed delete shows the reason, in the reader's language, inline", () =>
 	expect(alert).not.toHaveTextContent("missing");
 });
 
-test("a failure with no sentence for its code shows the message it came with", () => {
+test("a failed delete without an error code shows the localized fallback and hides technical details", () => {
 	data.state = { isPending: false, error: new Error("network down"), variables: "plan" };
 	show();
 	fireEvent.click(screen.getByRole("button", { name: /Rewrote the timeline plan/ }));
-	expect(within(document.getElementById("memory-drawer-plan") as HTMLElement).getByRole("alert")).toHaveTextContent(
-		"network down",
-	);
+	const alert = within(document.getElementById("memory-drawer-plan") as HTMLElement).getByRole("alert");
+	expect(alert).toHaveTextContent("Could not complete. Try again.");
+	expect(alert).not.toHaveTextContent("network down");
 });
 
 test("a link inside an opened entry jumps to the entry it continues and opens it", () => {

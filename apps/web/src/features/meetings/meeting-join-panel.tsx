@@ -125,8 +125,18 @@ export function MeetingJoinPanel({
 	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
 	const primary = scene.sources.find((source) => source.role === "primary_audio");
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
+	const observing =
+		activeBackup?.state !== "recording" &&
+		scene.captureState === "recording" &&
+		!offline &&
+		!source.error &&
+		!primary?.leftAt;
+	const observerLabel = primary?.deviceName
+		? t("meetingRecorder.observer", { device: primary.deviceName })
+		: t("meetingRecorder.name");
 	return (
 		<MeetingRecordingPanel
+			observerLabel={observing ? observerLabel : undefined}
 			title={scene.title?.trim() || t("meetingRecorder.panelTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}
@@ -166,27 +176,24 @@ export function MeetingJoinPanel({
 			cameraAvailable
 			onCamera={takePhotos}
 			onSendToBot={sendPhotoToBot}
-			ticking
+			ticking={!observing}
 		/>
 	);
 }
 
-/**
- * A device that is not recording joins the recording another device started (DESIGN 3.3): the
- * capsule sits where this device's own capsule would, names the recorder and its duration, and
- * opens the same panel with the default role of watching and chatting. Nothing here turns on this
- * device's microphone.
- */
+// A remote live scene may outlast the microphone while its final segment uploads.
 export function MeetingJoinCapsule({
 	scene,
 	offline,
 	onOpen,
 	capsuleRef,
+	backupRecording = false,
 }: {
 	scene: MeetingLiveCurrent;
 	offline?: boolean;
 	onOpen: () => void;
 	capsuleRef: Ref<HTMLElement>;
+	backupRecording?: boolean;
 }) {
 	const { t } = useTranslation();
 	const audio = scene.sources.find((source) => source.role === "primary_audio");
@@ -194,10 +201,33 @@ export function MeetingJoinCapsule({
 	const paused = scene.captureState === "paused";
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
-		if (paused || offline || audio?.leftAt) return;
+		if (!backupRecording || paused || offline || audio?.leftAt) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, [paused, offline, audio?.leftAt]);
+	}, [backupRecording, paused, offline, audio?.leftAt]);
+	if (!backupRecording && !paused && !offline && !audio?.leftAt) {
+		const label = audio?.deviceName ? t("meetingRecorder.observer", { device }) : t("meetingRecorder.name");
+		return (
+			<section
+				ref={capsuleRef}
+				className="meeting-capsule"
+				style={{ width: "max-content", maxWidth: "min(46vw, 18rem)", minWidth: 0 }}
+				aria-label={label}
+			>
+				<button
+					type="button"
+					className="meeting-capsule-expand"
+					aria-label={t("meetingRecorder.expand")}
+					aria-description={label}
+					aria-haspopup="dialog"
+					title={label}
+					onClick={onOpen}
+				>
+					<span className="meeting-capsule-caption">{label}</span>
+				</button>
+			</section>
+		);
+	}
 	const durationMs = Math.max(0, (audio?.leftAt ?? now) - scene.startedAtMs);
 	return (
 		<RecordingIndicator
@@ -211,7 +241,7 @@ export function MeetingJoinCapsule({
 						? t("meetingRecorder.otherDeviceLeft", { device })
 						: offline
 							? t("meetingRecorder.offlineLive")
-							: t("meetingRecorder.joinRecording", { device, duration: recordingDuration(durationMs) })
+							: t("meetingRecorder.localBackup", { duration: recordingDuration(durationMs) })
 			}
 			onOpen={onOpen}
 			capsuleRef={capsuleRef}

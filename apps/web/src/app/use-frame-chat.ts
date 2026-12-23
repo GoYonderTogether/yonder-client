@@ -102,7 +102,16 @@ export function useFrameChat({
 		quote: draft.quote,
 		onQuotedSend: (id) => draft.setQuote(undefined, id),
 		knownNonce: (nonce) =>
-			history.data?.pages.some((page) => page.items.some((message) => message.clientNonce === nonce)) ?? false,
+			history.data?.pages.some((page) =>
+				page.items.some(
+					(message) =>
+						message.clientNonce === nonce &&
+						message.conversationId === target?.id &&
+						message.senderKind === "person" &&
+						message.senderId === personId &&
+						!message.id.startsWith("temp_"),
+				),
+			) ?? false,
 	});
 	const create = useCreateItem(personId);
 	const model = useNewTaskModel(creating, personId, localContext);
@@ -124,6 +133,7 @@ export function useFrameChat({
 	const connectors = useConnectors({ enabled: localCopyEligible });
 
 	async function submit() {
+		if (directAttachments.enabled && directAttachments.blocksSubmission()) return;
 		if (!creating && !target) return;
 		if (creating && !model.accepts(!draft.files.length && !draft.bindings?.length)) return;
 		const connectorsLoaded = !connectors.isError && !connectors.isLoading && Array.isArray(connectors.data?.items);
@@ -226,6 +236,7 @@ export function useFrameChat({
 		return () => voiceFlight.current?.abort();
 	}, [personId, scope]);
 	const submitVoice: NonNullable<ComposerProps["onSendVoice"]> = async (spoken, signal) => {
+		if (directAttachments.enabled && directAttachments.blocksSubmission()) return;
 		const unsent = draft.unsentVoice;
 		const isRetry = Boolean(unsent && unsent.spoken.nonce === spoken.nonce);
 		if (voiceFlight.current || signal.aborted || (unsent && !isRetry)) return;

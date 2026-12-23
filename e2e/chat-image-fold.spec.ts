@@ -77,18 +77,18 @@ for (const mobile of [false, true]) {
 			const screenshot = (state: string) =>
 				evidenceDir && page.screenshot({ path: join(evidenceDir, `${device}-${state}.png`), animations: "disabled" });
 			const activate = (button: Locator) => (mobile ? button.tap() : button.click());
-			const reader = page.locator("[data-attachment-pane-reader]:visible");
+			const reader = page.locator(".photo-viewer.attachment-preview-layer");
 			const close = async () => {
-				await page
-					.getByRole("button", { name: mobile ? "返回" : "关闭", exact: true })
-					.last()
-					.click();
+				await activate(reader.getByRole("button", { name: "关闭预览", exact: true }));
 				await expect(reader).toHaveCount(0);
+				await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
+				await expect(page).toHaveURL(conversationUrl);
 			};
 			await expect(expand).toBeVisible();
 			await expect(expand.locator("svg")).toHaveCount(0);
 			await expect(images).toHaveCount(1);
 			await waitForPhoto(cover);
+			const conversationUrl = page.url();
 			expect(signed).toEqual(["photo-1/thumb"]);
 			await screenshot("collapsed");
 
@@ -124,7 +124,7 @@ for (const mobile of [false, true]) {
 			await expect(page.getByRole("button", { name: "上一张", exact: true })).toBeDisabled();
 			const stage = reader.locator(".attachment-image-area");
 			if (mobile) {
-				const dialog = page.getByRole("dialog", { name: "海岸.jpg", exact: true });
+				const dialog = reader.getByRole("dialog", { name: "预览 海岸.jpg", exact: true });
 				await expect
 					.poll(() => dialog.evaluate((element) => Math.abs(element.getBoundingClientRect().left)))
 					.toBeLessThan(1);

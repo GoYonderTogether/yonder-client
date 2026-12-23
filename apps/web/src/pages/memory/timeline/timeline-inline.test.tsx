@@ -20,7 +20,14 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	usePerson: () => ({ id: "owner" }),
 	useMeeting: () => ({
-		data: { segments: [{ durationMs: 4000 }], transcript: "00:00:01.550–00:00:02.500 归属待确认：Keep the opening." },
+		isFetchedAfterMount: true,
+		isError: false,
+		data: {
+			segments: [{ durationMs: 4000 }],
+			batches: [],
+			audioRetained: true,
+			transcript: "00:00:01.550–00:00:02.500 归属待确认：Keep the opening.",
+		},
 	}),
 }));
 
@@ -61,6 +68,9 @@ test("the inline recording opens the original and the detail seeks to a supplied
 		</I18nextProvider>,
 	);
 	expect(screen.queryByText("Robin")).toBeNull();
-	fireEvent.click(screen.getByText("Keep the opening."));
+	const excerpt = screen.getByRole("button", { name: /Keep the opening\./ });
+	expect(excerpt).toBeEnabled();
+	fireEvent.click(excerpt);
+	expect(seekTo).toHaveBeenCalledTimes(1);
 	expect(seekTo).toHaveBeenCalledWith(1550);
 });

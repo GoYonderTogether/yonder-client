@@ -87,7 +87,7 @@ export function createQueryClient(): QueryClient {
 /** A persister over a key-value store, so the web (localStorage) and a shell (its own store) share one shape. */
 export function createPersister(
 	store: KeyValueStore,
-): Persister & { activate(): void; dispose(): void; flush(): void } {
+): Persister & { activate(): void; dispose(pending?: "flush" | "discard"): void; flush(): void } {
 	let pending: PersistedClient | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let active = true;
@@ -175,9 +175,10 @@ export function createPersister(
 		activate: () => {
 			active = true;
 		},
-		dispose: () => {
+		dispose: (pending = "flush") => {
 			active = false;
-			flush();
+			if (pending === "discard") cancel();
+			else flush();
 		},
 	};
 }

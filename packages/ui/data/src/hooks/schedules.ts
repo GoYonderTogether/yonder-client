@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@yonder/api-client";
+import type { ScheduleListResponse, WatchesResponse } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
@@ -31,6 +33,22 @@ export function useScheduleActions() {
 	};
 }
 
+function discardMissingSchedule(client: QueryClient, id: string) {
+	const plans = keys.schedules.list();
+	const watches = keys.watches();
+	// Cancel reads that started before the 404, including a first load without cached data.
+	for (const queryKey of [plans, watches]) void client.cancelQueries({ queryKey, exact: true });
+	client.setQueryData<ScheduleListResponse>(
+		plans,
+		(data) => data && { ...data, items: data.items.filter((item) => item.id !== id) },
+	);
+	client.setQueryData<WatchesResponse>(
+		watches,
+		(data) => data && { ...data, schedules: data.schedules.filter((item) => item.id !== id) },
+	);
+	for (const queryKey of [plans, watches]) void client.invalidateQueries({ queryKey, exact: true });
+}
+
 export function useSchedule(id: string) {
 	const api = useApi();
 	const client = useQueryClient();
@@ -40,7 +58,14 @@ export function useSchedule(id: string) {
 			?.items.find((item) => item.id === id);
 	return useQuery({
 		queryKey: keys.schedules.detail(id),
-		queryFn: () => api.schedule(id),
+		queryFn: async ({ signal }) => {
+			try {
+				return await api.schedule(id);
+			} catch (error) {
+				if (!signal.aborted && error instanceof ApiError && error.status === 404) discardMissingSchedule(client, id);
+				throw error;
+			}
+		},
 		placeholderData: fromList,
 	});
 }

@@ -193,6 +193,8 @@ mod selected_note;
 #[cfg(target_os = "android")]
 mod android_update;
 
+#[cfg(feature = "internal-admin")]
+mod internal_admin;
 #[cfg(target_os = "ios")]
 mod ios_keychain;
 #[cfg(target_os = "ios")]
@@ -227,6 +229,8 @@ pub fn run() {
         .plugin(ios_keychain::init())
         .plugin(ios_liquid_glass::init())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(feature = "internal-admin")]
+            internal_admin::internal_admin,
             web_navigation::open_external_preview_in_browser,
             ios_chat_microphone::prepare_chat_microphone,
             ios_chat_microphone::chat_recording_haptics,
@@ -240,6 +244,8 @@ pub fn run() {
         .plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        #[cfg(feature = "internal-admin")]
+        internal_admin::internal_admin,
         web_navigation::open_external_preview_in_browser,
         lan_direct::lan_direct_start,
         lan_direct::lan_direct_stop,
@@ -275,6 +281,8 @@ pub fn run() {
         })
         .manage(desktop_tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(feature = "internal-admin")]
+            internal_admin::internal_admin,
             #[cfg(target_os = "macos")]
             qq_mail_macos::qq_mail_field_place,
             #[cfg(target_os = "macos")]

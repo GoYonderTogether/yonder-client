@@ -6,7 +6,17 @@ import type { UpdateOffer } from "./update-offer.ts";
 import { compareVersions } from "./version.ts";
 
 export function updatePlatform(): UpdatePlatform | null {
-	if (internalBuild() || !isTauri() || typeof navigator === "undefined") return null;
+	return internalBuild() ? null : shellPlatform();
+}
+
+// Keep update push enrollment separate from the isolated, manually invoked updater.
+export function updaterPlatform(): UpdatePlatform | null {
+	const platform = shellPlatform();
+	return internalBuild() && import.meta.env.VITE_YONDER_INTERNAL_UPDATES === platform ? platform : null;
+}
+
+function shellPlatform(): UpdatePlatform | null {
+	if (!isTauri() || typeof navigator === "undefined") return null;
 	const ua = navigator.userAgent;
 	if (/Android/i.test(ua)) return "android";
 	if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return null;
@@ -61,7 +71,11 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 	return {
 		platform,
 		async check() {
-			if (internalBuild()) return null;
+			if (import.meta.env.VITE_YONDER_ENVIRONMENT === "internal") {
+				if (updaterPlatform() !== platform) return null;
+				const { checkInternal } = await import("./internal-driver.ts");
+				return checkInternal(platform);
+			}
 			const offer = readOffer ? await checkOffer(readOffer) : null;
 			if (readOffer && !offer?.manifest) return null;
 			const candidate = await (platform === "desktop" ? checkDesktop(offer) : checkAndroid(offer));

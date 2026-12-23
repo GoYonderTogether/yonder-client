@@ -6,6 +6,7 @@ import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 
 const desktop = vi.hoisted(() => ({
+	refresh: vi.fn(),
 	foreground: true,
 	mac: false,
 	listener: undefined as ((event: ServerEvent) => void) | undefined,
@@ -16,6 +17,7 @@ const desktop = vi.hoisted(() => ({
 	open: undefined as ((target: Record<string, string>) => void) | undefined,
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useConversations: () => ({ refetch: desktop.refresh }),
 	useData: () => ({
 		api: { item: desktop.item },
 		storage: { get: () => null, set: () => {}, remove: () => {}, clear: () => {} },
@@ -52,10 +54,14 @@ vi.mock("../lib/web-push.ts", () => ({
 }));
 
 beforeEach(() => {
+	desktop.refresh
+		.mockReset()
+		.mockResolvedValue({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } });
 	desktop.foreground = true;
 	desktop.mac = false;
 	desktop.item.mockReset();
 	desktop.show.mockClear();
+	desktop.dismiss.mockClear();
 	desktop.soundEnabled = true;
 });
 
@@ -135,17 +141,83 @@ test("a tap with nobody signed in opens nothing", async () => {
 	expect(onOpen).not.toHaveBeenCalled();
 });
 
-test("a read conversation has its desktop notification taken down", async () => {
-	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+test("a pin keeps the foreground banner and reading the last message removes it", async () => {
+	const view = render(
+		<AppNoticeProvider scope="mem_owner">
+			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />
+		</AppNoticeProvider>,
+	);
+	const at = "2026-11-19T00:00:00Z";
+	const conversationId = "cnv_read";
+	const change = (eventId: string) =>
+		desktop.listener?.({ type: "conversation.state_changed", at, eventId, conversationId });
 	await act(async () =>
+		desktop.listener?.({
+			type: "notification.created",
+			eventId: "one",
+			at,
+			notification: {
+				kind: "message",
+				id: "one",
+				conversationId,
+				messageId: "msg_one",
+				senderName: "Friend",
+				senderKind: "person",
+				body: "Hello",
+			},
+		}),
+	);
+	desktop.refresh.mockResolvedValueOnce({
+		isSuccess: true,
+		data: { items: [{ id: conversationId, pinned: true, unreadCount: 1 }] },
+	});
+	await act(async () => change("pin"));
+	expect(view.queryByText("Friend")).not.toBeNull();
+	await act(async () => change("read"));
+	expect(view.queryByText("Friend")).toBeNull();
+});
+
+test("only a confirmed zero unread count withdraws the desktop conversation", async () => {
+	const changed = () =>
 		desktop.listener?.({
 			type: "conversation.state_changed",
 			at: "2026-11-19T00:00:00Z",
 			eventId: "state",
 			conversationId: "cnv_read",
+		});
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	desktop.refresh
+		.mockResolvedValueOnce({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 1 }] } })
+		.mockResolvedValueOnce({ isSuccess: true, data: { items: [] } })
+		.mockResolvedValueOnce({ isSuccess: false, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } });
+	for (let i = 0; i < 3; i++) await act(async () => changed());
+	expect(desktop.dismiss).not.toHaveBeenCalled();
+	await act(async () => changed());
+	expect(desktop.dismiss).toHaveBeenCalledExactlyOnceWith("cnv_read");
+});
+
+test("a previous account's read result cannot dismiss the new account's conversation", async () => {
+	const chat = (personId: string) => (
+		<MessageNotifications personId={personId} conversationId={null} onOpen={vi.fn()} />
+	);
+	let resolveRead: (value: unknown) => void;
+	desktop.refresh.mockReturnValueOnce(
+		new Promise((resolve) => {
+			resolveRead = resolve;
 		}),
 	);
-	expect(desktop.dismiss).toHaveBeenCalledWith("cnv_read");
+	const view = render(chat("A"));
+	await act(async () => {
+		desktop.listener?.({
+			type: "conversation.state_changed",
+			at: "2026-11-19T00:00:00Z",
+			eventId: "read",
+			conversationId: "cnv_read",
+		});
+	});
+	view.rerender(chat("B"));
+	await act(async () => resolveRead({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } }));
+	expect(desktop.dismiss).not.toHaveBeenCalled();
 });
 
 test("a completed Task chat reply uses the normal notification and opens the item's route", async () => {

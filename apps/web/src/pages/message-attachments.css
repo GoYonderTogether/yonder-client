@@ -144,3 +144,17 @@
 		background: var(--color-bg-hover);
 	}
 }
+
+.message-inline-file {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	width: min(280px, 70vw);
+	max-width: 100%;
+	font-size: var(--text-caption);
+}
+.message-inline-file .attachment-media-reader {
+	min-width: 0;
+	padding: 0;
+	background: transparent;
+}

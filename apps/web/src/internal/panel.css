@@ -1,0 +1,65 @@
+.internal-lock {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-toast);
+	overflow: auto;
+	background: var(--color-bg-base);
+}
+
+.internal-panel {
+	position: fixed;
+	z-index: var(--z-toast);
+	top: max(var(--spacing-4), env(safe-area-inset-top));
+	left: max(var(--spacing-4), env(safe-area-inset-left));
+	background: var(--color-bg-raised);
+	border: 1px solid var(--color-border-default);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-md);
+	max-height: 46dvh;
+	max-width: min(22rem, 100vw - 2 * var(--spacing-4));
+	overflow: auto;
+	overscroll-behavior: contain;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+}
+
+.internal-panel[data-right="true"] {
+	left: auto;
+	right: max(var(--spacing-4), env(safe-area-inset-right));
+}
+
+.internal-panel[data-bottom="true"] {
+	top: auto;
+	bottom: max(var(--spacing-4), env(safe-area-inset-bottom));
+}
+
+.internal-panel > button {
+	touch-action: none;
+	cursor: grab;
+	position: sticky;
+	top: 0;
+	width: 100%;
+	justify-content: start;
+	background: var(--color-bg-raised);
+	color: var(--color-accent-text);
+	z-index: 1;
+}
+
+.internal-panel dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: var(--spacing-2) var(--spacing-3);
+	padding: var(--spacing-1) var(--spacing-4) var(--spacing-3);
+}
+
+.internal-panel dt {
+	color: var(--color-text-secondary);
+}
+
+.internal-actions {
+	padding: var(--spacing-2);
+	border-top: 1px solid var(--color-border-default);
+	display: flex;
+	justify-content: space-between;
+	gap: var(--spacing-2);
+}

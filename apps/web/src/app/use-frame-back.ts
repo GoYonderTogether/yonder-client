@@ -28,6 +28,8 @@ export function useFrameBack({
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
 		if (live?.tab === "ai" && live.detail[0] !== BOT_VISITS && navigation.currentState()?.fromTimeline)
 			return navigation.returnToSource();
+		if (live?.tab === "tasks" && live.detail.length && navigation.currentState()?.fromBotActivity)
+			return navigation.returnToSource();
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {
 			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToSource();

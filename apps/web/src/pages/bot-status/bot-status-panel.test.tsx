@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { BotStatusEntry, BotStatusHistory, Conversation, ItemSummary } from "@yonder/protocol";
+import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import { ActivityDetail } from "./activity-detail.tsx";
 import { BotStatusPanel } from "./bot-status-panel.tsx";
 
-const { navigate, push, status } = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn(), status: vi.fn() }));
+const { navigate, push, status, close, item, shell } = vi.hoisted(() => ({
+	navigate: vi.fn(),
+	push: vi.fn(),
+	status: vi.fn(),
+	close: vi.fn(),
+	item: vi.fn((): object => ({})),
+	shell: vi.fn(() => ({ mode: "wide", desktop: true })),
+}));
 
 vi.mock("react-router", async (original) => ({
 	...(await original<typeof import("react-router")>()),
@@ -14,15 +23,15 @@ vi.mock("react-router", async (original) => ({
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<typeof import("@yonder/ui-shell")>()),
-	useSidePanel: () => ({ push, close: vi.fn() }),
-	useShellChrome: () => ({ mode: "wide", desktop: true }),
+	useSidePanel: () => ({ push, close }),
+	useShellChrome: shell,
 }));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useBotStatus: status,
 	useGoals: () => ({}),
 	useItems: () => ({}),
-	useItem: () => ({}),
+	useItem: item,
 	useMessages: () => ({}),
 	useSchedules: () => ({}),
 }));
@@ -253,4 +262,60 @@ test("activity and the schedule heading share the meeting calendar icon without 
 	expect(button.querySelector("img")).toHaveAttribute("data-task-icon", "calendar");
 	fireEvent.click(button);
 	expect(push.mock.lastCall?.[0].icon.props.iconId).toBe("calendar");
+});
+
+function showActivity() {
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ActivityDetail summary={{ ...task, result: "Old result" }} quote={false} />
+		</I18nextProvider>,
+	);
+}
+
+test.each([false, true])("full task replaces only a mobile activity entry, desktop=%s", (desktop) => {
+	shell.mockReturnValueOnce({ desktop, mode: desktop ? "wide" : "mobile" });
+	close.mockClear();
+	showActivity();
+	fireEvent.click(screen.getByRole("button", { name: "Open full task" }));
+	expect(close).toHaveBeenCalledTimes(desktop ? 1 : 0);
+	if (desktop) expect(navigate).toHaveBeenLastCalledWith("/tasks/waiting");
+	else expect(navigate).toHaveBeenLastCalledWith("/tasks/waiting", { replace: true, state: { fromBotActivity: true } });
+});
+
+test("a removed activity never falls back to its old summary or cached steps", () => {
+	const refetch = vi.fn();
+	item.mockReturnValueOnce({
+		data: { ...task, result: "Cached result" },
+		isError: true,
+		error: new ApiError({ status: 404, code: "not_found", message: "missing" }),
+		refetch,
+	});
+	showActivity();
+	expect(screen.queryByText(/Old result|Cached result|Open full task/)).toBeNull();
+	fireEvent.click(screen.getByRole("button"));
+	expect(refetch).toHaveBeenCalledOnce();
+});
+
+test("activity shows no flattened report while loading, then one timeline and separate disclosures", () => {
+	const completed = { ...task, state: "completed" as const, result: "## Draft\n\n- Outdated row" };
+	const activity = (
+		<I18nextProvider i18n={createI18n("en")}>
+			<ActivityDetail summary={completed} quote />
+		</I18nextProvider>
+	);
+	const view = render(activity);
+	expect(screen.queryByText(/Outdated row/)).toBeNull();
+	item.mockReturnValueOnce({
+		data: { ...completed, instruction: "Collect receipts", result: "## Report\n\n- Latest row", steps: [] },
+	});
+	view.rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ActivityDetail summary={completed} quote />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("list", { name: "Progress" })).toBeVisible();
+	expect(view.container.querySelector("[data-quote-host]")).not.toBeNull();
+	expect(screen.queryByText(/Latest row|Outdated row|Collect receipts/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
+	expect(screen.getByText("Latest row")).toBeVisible();
 });

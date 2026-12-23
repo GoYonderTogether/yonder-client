@@ -143,13 +143,17 @@ fn dmg(_: &Path, _: &Path) -> Result<(), String> {
     Err("a .dmg can only be unpacked on macOS".into())
 }
 
+#[cfg(any(windows, test))]
+fn msi_command(archive: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new("msiexec");
+    command.arg("/a").arg(archive).args(["/qn", "/norestart"]);
+    command
+}
+
 #[cfg(windows)]
 fn msi(archive: &Path, dest: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let status = std::process::Command::new("msiexec")
-        .arg("/a")
-        .arg(archive)
-        .arg("/qn")
+    let status = msi_command(archive)
         // `raw_arg`: msiexec wants TARGETDIR="path with spaces" as one token with the quotes.
         .raw_arg(format!("TARGETDIR=\"{}\"", dest.display()))
         .status()

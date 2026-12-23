@@ -8,19 +8,31 @@ import { compareVersions } from "./version.ts";
 const PATH = "/v1/devices/update";
 const PLATFORMS = ["web", "macos", "windows", "android", "ios"] as const;
 export type UpdateOfferPlatform = (typeof PLATFORMS)[number];
-type Channel = ReleaseChannel | "testflight-internal";
+type Channel = ReleaseChannel | "testflight-internal" | "testflight-public";
 export type UpdateOffer = {
 	id: string;
 	version: string;
+	build?: string;
 	platform: UpdateOfferPlatform;
 	channel: Channel;
 	url?: string;
 	manifest?: Record<string, unknown>;
 };
 
+const publicInvitation = "https://testflight.apple.com/join/8C5Y9KHQ";
+
+function publicBuild(version: string) {
+	const suffix = /^0\.\d+\.(\d{8})$/.exec(version)?.[1];
+	return suffix ? `${suffix}.1` : undefined;
+}
+
 export function updateOfferChannel(platform: UpdateOfferPlatform, choice: ReleaseChannel = "stable"): Channel | null {
 	if (internalBuild()) return null;
 	if (platform !== "ios") return choice;
+	if (import.meta.env.VITE_YONDER_UPDATE_CHANNEL === "testflight-public") {
+		const build = publicBuild(BUILD_VERSION);
+		return build && build === import.meta.env.VITE_YONDER_TESTFLIGHT_BUILD ? "testflight-public" : null;
+	}
 	return choice === "beta" ? "testflight-internal" : null;
 }
 
@@ -65,6 +77,18 @@ export function readUpdateOffer(
 		!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/.test(data.version)
 	)
 		return null;
+	if (channel === "testflight-public") {
+		const installed = publicBuild(current);
+		if (
+			platform !== "ios" ||
+			data.url !== publicInvitation ||
+			!installed ||
+			!data.build ||
+			data.build !== publicBuild(data.version) ||
+			data.build <= installed
+		)
+			return null;
+	}
 	try {
 		const order = compareVersions(data.version, current);
 		const returning =
@@ -90,6 +114,7 @@ export function readUpdateOffer(
 		platform: data.platform,
 		channel: data.channel,
 		...(url ? { url } : {}),
+		...(channel === "testflight-public" && data.build ? { build: data.build } : {}),
 		...(manifest ? { manifest } : {}),
 	};
 }
@@ -106,7 +131,10 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		async (signal?: AbortSignal, allowAppStore = false) => {
 			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
 			if (internalBuild() || !owner || !selected) return null;
-			const path = `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
+			const path =
+				selected === "testflight-public"
+					? `${PATH}?channel=${selected}&build=${import.meta.env.VITE_YONDER_TESTFLIGHT_BUILD}`
+					: `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });
 				return readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel);

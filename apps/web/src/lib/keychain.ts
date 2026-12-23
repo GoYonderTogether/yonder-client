@@ -27,6 +27,8 @@ function isDevNoKeychainBuild(): boolean {
 }
 
 export async function createKeychainStorage(): Promise<KeychainStorage> {
+	if (import.meta.env.VITE_YONDER_ENVIRONMENT === "internal")
+		return (await import("../internal/native.ts")).businessStorage();
 	if (isDevNoKeychainBuild()) return sandboxStorage();
 	if (isIosMobileShell()) return createIosSharedKeychainStorage();
 	if (isMobileShell()) return sandboxStorage();

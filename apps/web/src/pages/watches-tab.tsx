@@ -4,7 +4,7 @@ import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
 import { NotebookPen } from "lucide-react";
-import { useCallback, useContext, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../app/product-links.ts";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
@@ -17,6 +17,18 @@ import { SchedulePanel } from "./schedule-panel.tsx";
 import { TaskIcon } from "./task-icon.tsx";
 
 type OpenItem = (id: string) => void;
+
+// A failed retry must not bring back the cached response that was just denied.
+function useDenied(query: { error: unknown; isSuccess: boolean; isPlaceholderData: boolean }, scope?: string) {
+	const [blocked, setBlocked] = useState<{ scope: string | undefined; error: ApiError }>();
+	const denied =
+		query.error instanceof ApiError && [401, 403, 404].includes(query.error.status) ? query.error : undefined;
+	if (denied && (blocked?.error.status !== denied.status || blocked.scope !== scope))
+		setBlocked({ scope, error: denied });
+	const reset = blocked?.scope !== scope || (query.isSuccess && !query.isPlaceholderData);
+	if (blocked && !denied && reset) setBlocked(undefined);
+	return denied ?? (reset ? undefined : blocked?.error);
+}
 
 // Older responses also contain ordinary grants, one per device. Only an intake
 // session has a history to open. Prefer a dated check over a bare grant.
@@ -42,28 +54,58 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 	const tracked = useGoals();
 	const schedules = useSchedules();
 	const side = useSidePanel();
+	const list = useRef<HTMLDivElement>(null);
+	const imports = useRef<HTMLSpanElement>(null);
+	const afterDeletion = useCallback((opener?: HTMLButtonElement) => {
+		const parent = list.current;
+		const rows = Array.from(parent?.querySelectorAll<HTMLButtonElement>("[data-watch-row]") ?? []);
+		const index = opener ? rows.indexOf(opener) : -1;
+		const next = index >= 0 ? rows[index + 1] : null;
+		const previous = rows[index - 1];
+		return () => {
+			// Let the shell close the panel and try its normal opener restoration first.
+			requestAnimationFrame(() => {
+				if (!parent?.isConnected || parent.closest("[inert], [hidden], [aria-hidden=true]")) return;
+				if (document.activeElement !== document.body && document.activeElement !== opener) return;
+				const target = next?.isConnected ? next : previous?.isConnected ? previous : imports.current;
+				target?.focus({ preventScroll: true });
+			});
+		};
+	}, []);
 	const openPlan = useCallback(
-		(plan: Schedule) =>
+		(plan: Schedule, opener?: HTMLButtonElement) =>
 			side.open({
 				key: `schedule:${plan.id}`,
 				title: plan.title,
 				fillWorkspace: true,
 				icon: <TaskIcon title={plan.title} variant="soft" />,
-				content: <SchedulePanel scheduleId={plan.id} />,
+				content: <SchedulePanel scheduleId={plan.id} onDeleted={afterDeletion(opener)} />,
 			}),
-		[side],
+		[side, afterDeletion],
 	);
 	const openGoal = useCallback(
-		(goal: Goal) =>
+		(goal: Goal, opener?: HTMLButtonElement) =>
 			side.open({
 				key: `status-goal:${goal.id}`,
 				title: goal.title,
 				icon: <TaskIcon title={goal.title} variant="soft" />,
 				fillWorkspace: true,
-				content: <GoalPanel goalId={goal.id} />,
+				content: <GoalPanel goalId={goal.id} onDeleted={afterDeletion(opener)} />,
 			}),
-		[side],
+		[side, afterDeletion],
 	);
+	const watchesDenied = useDenied(watches, side.resourceScope);
+	const goalsDenied = useDenied(tracked, side.resourceScope);
+	const plansDenied = useDenied(schedules, side.resourceScope);
+	const denied = watchesDenied ?? goalsDenied ?? plansDenied;
+	const snapshot = watchesDenied || watches.isPlaceholderData ? undefined : watches.data;
+	const goalRows =
+		watchesDenied || goalsDenied || tracked.isPlaceholderData ? undefined : (tracked.data?.items ?? snapshot?.goals);
+	const availablePlans =
+		watchesDenied || plansDenied || schedules.isPlaceholderData
+			? undefined
+			: (schedules.data?.items ?? snapshot?.schedules);
+	const planRows = goalsDenied ? availablePlans?.filter((plan) => !plan.goalId) : availablePlans;
 	const origin = useContext(ProductLinkContext)?.restoreWatch;
 	const restored = useRef<string | undefined>(undefined);
 	useEffect(() => {
@@ -74,52 +116,52 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 		const key = `${origin.kind}:${origin.id}`;
 		if (restored.current === key) return;
 		if (origin.kind === "goal") {
-			const goal = (tracked.data?.items ?? watches.data?.goals)?.find(
-				(item) => item.id === origin.id && !item.system && item.state !== "proposed",
-			);
+			const goal = goalRows?.find((item) => item.id === origin.id && !item.system && item.state !== "proposed");
 			if (!goal) return;
 			restored.current = key;
 			openGoal(goal);
 		} else if (origin.kind === "schedule") {
-			const plan = (schedules.data?.items ?? watches.data?.schedules)?.find((item) => item.id === origin.id);
+			const plan = planRows?.find((item) => item.id === origin.id);
 			if (!plan) return;
 			restored.current = key;
 			openPlan(plan);
 		}
-	}, [origin, tracked.data, schedules.data, watches.data, openPlan, openGoal]);
+	}, [origin, goalRows, planRows, openPlan, openGoal]);
 	const now = useMinute();
 	if (
-		(watches.isLoading && !watches.data) ||
-		(schedules.isLoading && !schedules.data && !watches.data?.schedules?.length)
+		!denied &&
+		((watches.isLoading && !watches.data) || (schedules.isLoading && !schedules.data && !snapshot?.schedules?.length))
 	)
 		return (
 			<ListGroup>
 				<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">{t("app.loading")}</li>
 			</ListGroup>
 		);
-	const failed = (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
-	const connectors = watchedSources(watches.data?.connectors);
-	const goals =
-		(tracked.data?.items ?? watches.data?.goals)?.filter(
-			(g) => !g.system && (g.state === "active" || g.state === "paused"),
-		) ?? [];
-	const plans = orderPlans(schedules.data?.items ?? watches.data?.schedules ?? [], { mode: "list" }).filter(
+	const failed = !!denied || (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
+	const connectors = watchedSources(snapshot?.connectors);
+	const goals = goalRows?.filter((g) => !g.system && (g.state === "active" || g.state === "paused")) ?? [];
+	const plans = orderPlans(planRows ?? [], { mode: "list" }).filter(
 		({ plan }) => !goals.some((g) => g.id === plan.goalId),
 	);
 
 	return (
-		<div className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
+		<div ref={list} key={side.resourceScope} className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
 			{failed ? (
 				<p
 					role="alert"
 					className="flex items-center gap-[var(--spacing-2)] px-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
 				>
-					{watches.error instanceof ApiError ? t(watches.error.messageKey) : t("app.loadFailed")}
+					{denied
+						? t(denied.messageKey)
+						: watches.error instanceof ApiError
+							? t(watches.error.messageKey)
+							: t("app.loadFailed")}
 					<Button
 						variant="link"
 						size="sm"
 						onClick={() => {
 							void watches.refetch();
+							if (denied) void tracked.refetch();
 							void schedules.refetch();
 						}}
 					>
@@ -142,7 +184,8 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 								</span>
 							}
 							chevron
-							onClick={() => openGoal(goal)}
+							data-watch-row
+							onClick={(event) => openGoal(goal, event.currentTarget)}
 						/>
 					))}
 				</ListGroup>
@@ -157,7 +200,8 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 							subtitle={<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, t)}</span>}
 							leading={<TaskIcon title={plan.title} variant="soft" />}
 							chevron
-							onClick={() => openPlan(plan)}
+							data-watch-row
+							onClick={(event) => openPlan(plan, event.currentTarget)}
 						/>
 					))}
 				</ListGroup>
@@ -165,7 +209,9 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			<ListGroup
 				title={
 					<span className="flex items-center justify-between">
-						<span>{t("tasks.watchConnectors")}</span>
+						<span ref={imports} tabIndex={-1}>
+							{t("tasks.watchConnectors")}
+						</span>
 						<Button size="sm" variant="link" onClick={onManage} aria-label={t("tasks.manageSources")}>
 							{t("connectors.manage")}
 						</Button>

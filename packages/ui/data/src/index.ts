@@ -124,6 +124,7 @@ export {
 export { useSchedule, useScheduleActions, useSchedules } from "./hooks/schedules.ts";
 export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";
 export { type ReleaseChannel, type UpdateChannel, useUpdateChannel } from "./hooks/update-channel.ts";
+export { useReviewQueuedAttachment } from "./hooks/use-review-queued-attachment.ts";
 export { useOutwardActions, useStartBotChat, useVisitActions } from "./hooks/visits.ts";
 export { useWatches } from "./hooks/watches.ts";
 export {

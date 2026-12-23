@@ -74,7 +74,7 @@ function ImageNavigationButtons({ navigation }: { navigation: ImageNavigation })
 	);
 }
 
-function DownloadAttachment({ file, compact = false }: { file: PreviewFile; compact?: boolean }) {
+export function DownloadAttachment({ file, compact = false }: { file: PreviewFile; compact?: boolean }) {
 	const t = usePreviewTranslation();
 	return (
 		<IconButton
@@ -204,17 +204,24 @@ export function AttachmentReader({
 
 export function AttachmentPreview({
 	file,
+	thumbnail,
+	pending,
 	actions,
 	onClose,
 	imageNavigation,
 }: {
-	file: PreviewFile;
+	file: Omit<PreviewFile, "blob"> & { blob?: Blob | undefined };
+	thumbnail?: Blob | undefined;
+	pending?: ReactNode;
 	actions?: ReactNode;
 	onClose: () => void;
 	imageNavigation?: ImageNavigation | undefined;
 }) {
 	const t = usePreviewTranslation();
-	const image = previewKind(file) === "image";
+	const { desktop } = useShellChrome();
+	const kind = previewKind(file);
+	const image = kind === "image";
+	const ready = file.blob ? { ...file, blob: file.blob } : undefined;
 	usePreviewHistory(onClose, !image);
 	const revoked = useAttachmentRevoked(file.id);
 	useEffect(() => {
@@ -224,7 +231,8 @@ export function AttachmentPreview({
 	if (image)
 		return (
 			<PhotoViewer
-				file={file}
+				file={ready ?? (thumbnail ? { ...file, blob: thumbnail } : undefined)}
+				pending={pending}
 				alt={file.name}
 				origin={file.origin}
 				onClose={onClose}
@@ -234,7 +242,13 @@ export function AttachmentPreview({
 				actions={
 					<>
 						{actions}
-						<DownloadAttachment file={file} />
+						{ready &&
+							(file.id && desktop && supportsImagePreviewDownload() ? (
+								<ImagePreviewDownload key={file.id} file={{ ...ready, id: file.id }} />
+							) : (
+								<DownloadAttachment file={ready} />
+							))}
+						{!ready && thumbnail ? pending : null}
 					</>
 				}
 			/>
@@ -242,7 +256,15 @@ export function AttachmentPreview({
 	return createPortal(
 		// biome-ignore lint/a11y/noStaticElementInteractions: Delegate the gallery shortcuts from inside the dialog.
 		<div
-			className="attachment-preview-layer"
+			className={kind === "video" ? "attachment-preview-layer video-viewer" : "attachment-preview-layer"}
+			onClick={
+				kind === "video"
+					? (event) => {
+							if (event.target instanceof Element && !event.target.closest("video, button, a, [role=status]"))
+								onClose();
+						}
+					: undefined
+			}
 			onKeyDown={imageNavigation ? (event) => imageKeys(event, imageNavigation) : undefined}
 		>
 			<GesturePanel
@@ -259,12 +281,18 @@ export function AttachmentPreview({
 					<h2 title={file.name}>{file.name}</h2>
 					{actions}
 					{imageNavigation ? <ImageNavigationButtons navigation={imageNavigation} /> : null}
-					<DownloadAttachment file={file} />
+					{ready && <DownloadAttachment file={ready} />}
 					<button type="button" onClick={onClose} aria-label={t("close")} title={t("close")}>
 						<X size={22} aria-hidden="true" />
 					</button>
 				</header>
-				<AttachmentReader file={file} onClose={onClose} display="overlay" imageNavigation={imageNavigation} />
+				<AttachmentReader
+					file={file}
+					pending={pending}
+					onClose={onClose}
+					display="overlay"
+					imageNavigation={imageNavigation}
+				/>
 			</GesturePanel>
 		</div>,
 		document.body,

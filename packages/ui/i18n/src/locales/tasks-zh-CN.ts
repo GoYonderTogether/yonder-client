@@ -85,6 +85,8 @@ export const tasksMessagesZhCN = {
 	itemStartedAt: "开始于 {{at}}",
 	itemEndedAt: "结束于 {{at}}",
 	itemNoResult: "还没有结果",
+	taskInstructions: "任务说明",
+	detailedResult: "详细结果",
 	itemResult: "任务结果",
 	itemCancel: "停止这件事",
 	itemCancelFailed: "没能停止这件事。",

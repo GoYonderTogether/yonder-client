@@ -34,7 +34,13 @@ export function useDeleteMessage(conversationId: string | null) {
 			const removed = removeMessage(client, conversationId, messageId);
 			flushQueryCache();
 			const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
-			if (owner && removed?.clientNonce)
+			if (
+				owner &&
+				removed?.clientNonce &&
+				removed.senderId === owner &&
+				removed.senderKind === "person" &&
+				removed.conversationId === conversationId
+			)
 				void removeChatCache(outboxCacheKey(owner, conversationId, removed.clientNonce)).catch(() => {});
 			void client.invalidateQueries({ queryKey: keys.conversations.list() });
 		},

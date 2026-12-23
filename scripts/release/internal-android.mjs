@@ -80,8 +80,8 @@ function edit(file, transform) {
 	writeFileSync(file, transform(readFileSync(file, "utf8")));
 }
 
-export function internalAndroid(source, planOnly) {
-	const plan = androidPlan(source);
+export function internalAndroid(source, planOnly, shared) {
+	const plan = shared?.plan ?? androidPlan(source);
 	if (planOnly) {
 		console.log(JSON.stringify(plan));
 		return;
@@ -141,6 +141,9 @@ export function internalAndroid(source, planOnly) {
 			npm_config_offline: "true",
 			VITE_YONDER_ENVIRONMENT: "internal",
 			VITE_API_BASE: plan.origin,
+			...(shared && { VITE_YONDER_INTERNAL_UPDATES: "android" }),
+			TAURI_YONDER_INTERNAL_ORIGIN: plan.origin,
+			TAURI_YONDER_INTERNAL_ID: plan.applicationId,
 			VITE_YONDER_DEV_AUTOLOGIN: "0",
 		};
 		const run = (command, args, cwd = desktop, capture = false) =>
@@ -248,6 +251,7 @@ class ${name}(activity: Activity) : Plugin(activity)
 `,
 				);
 			}
+			shared?.stage(app);
 			edit(join(android, "gradlew"), (s) =>
 				s.replace("#!/bin/sh", '#!/bin/sh\nset -- --offline --no-daemon --no-configuration-cache "$@"'),
 			);
@@ -256,7 +260,16 @@ class ${name}(activity: Activity) : Plugin(activity)
 				[join(root, "node_modules/vite/bin/vite.js"), "build", "--outDir", join(work, "apps/web/dist")],
 				join(root, "apps/web"),
 			);
-			run(process.execPath, [cli, "android", "build", "--apk", "--target", plan.target]);
+			run(process.execPath, [
+				cli,
+				"android",
+				"build",
+				"--apk",
+				"--target",
+				plan.target,
+				"--features",
+				"internal-admin",
+			]);
 			const dir = join(app, "build/outputs/apk");
 			const apks = readdirSync(dir, { recursive: true }).filter((s) => s.endsWith("-release.apk"));
 			if (apks.length !== 1) throw new Error("Expected one signed APK");
@@ -264,7 +277,8 @@ class ${name}(activity: Activity) : Plugin(activity)
 			const tools = join(sdk, "build-tools/36.0.0");
 			run(join(tools, "apksigner"), ["verify", apk]);
 			const info = run(join(tools, "aapt"), ["dump", "badging", apk], desktop, true);
-			if (!info.includes(`package: name='${plan.applicationId}'`) || info.includes("REQUEST_INSTALL_PACKAGES"))
+			const install = info.includes("REQUEST_INSTALL_PACKAGES");
+			if (!info.startsWith(`package: name='${plan.applicationId}'`) || install !== plan.updates)
 				throw new Error("Unsafe APK");
 			const output = mkdtempSync(join(base, "internal-android-"));
 			copyFileSync(apk, join(output, "internal.apk"));
@@ -276,7 +290,7 @@ class ${name}(activity: Activity) : Plugin(activity)
 					2,
 				),
 			);
-			console.log(output);
+			return shared ? output : console.log(output);
 		} finally {
 			rmSync(work, { recursive: true, force: true });
 		}

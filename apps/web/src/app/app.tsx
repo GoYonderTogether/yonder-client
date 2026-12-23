@@ -10,7 +10,7 @@ import {
 } from "@yonder/ui-data";
 import type { Locale } from "@yonder/ui-i18n";
 import { createI18n } from "@yonder/ui-i18n";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { androidResourcesSupported } from "../lib/android-resources.ts";
@@ -51,11 +51,6 @@ import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
 import { WebPushRegistration } from "./web-push-registration.tsx";
-
-const devAutoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1";
-const DevAutoLogin = devAutoLoginEnabled
-	? lazy(() => import("../dev/dev-auto-login.tsx").then((m) => ({ default: m.DevAutoLogin })))
-	: null;
 
 /**
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
@@ -101,11 +96,6 @@ export function App() {
 				? { storage: contactStorage }
 				: { ...(shellStorage ? { storage: shellStorage } : {}), onSessionChange: changeSession })}
 		>
-			{DevAutoLogin ? (
-				<Suspense fallback={null}>
-					<DevAutoLogin baseUrl={resolvedApiBase} />
-				</Suspense>
-			) : null}
 			<SystemDeviceName value={shell?.name ?? null}>
 				<Localised />
 			</SystemDeviceName>

@@ -1,7 +1,8 @@
+import { AvatarImage } from "@yonder/ui-components";
 import { setShellHaptics } from "@yonder/ui-shell";
 import { ICON_STROKE } from "@yonder/ui-tokens";
 import { LucideProvider } from "lucide-react";
-import { StrictMode } from "react";
+import { type ContextType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { preventUnhandledDropNavigation } from "../lib/document-navigation.ts";
 import { haptic } from "../lib/haptics.ts";
@@ -32,7 +33,7 @@ function installContextMenuFallback() {
 	});
 }
 
-export function mountApp(root: HTMLElement) {
+export function mountApp(root: HTMLElement, image: ContextType<typeof AvatarImage> = "img") {
 	if (
 		(import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1") &&
 		typeof localStorage !== "undefined" &&
@@ -47,9 +48,13 @@ export function mountApp(root: HTMLElement) {
 	setShellHaptics(haptic);
 	const tray = isTrayPanel();
 	if (!tray) preloadPublicEntry(location.pathname);
-	createRoot(root).render(
+	const app = createRoot(root);
+	app.render(
 		<StrictMode>
-			<LucideProvider strokeWidth={ICON_STROKE.normal}>{tray ? <TrayPanel /> : <App />}</LucideProvider>
+			<AvatarImage.Provider value={image}>
+				<LucideProvider strokeWidth={ICON_STROKE.normal}>{tray ? <TrayPanel /> : <App />}</LucideProvider>
+			</AvatarImage.Provider>
 		</StrictMode>,
 	);
+	return () => app.unmount();
 }

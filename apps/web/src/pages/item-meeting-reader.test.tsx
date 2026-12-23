@@ -385,3 +385,43 @@ test("offers manual retry on failed recording and requires confirmation checkbox
 	fireEvent.click(retryButton);
 	expect(onRetry).toHaveBeenCalledWith(true);
 });
+
+test("same-time tracks never seek the primary audio for ambiguous or secondary references", () => {
+	const meeting = makeMeeting();
+	meeting.transcript += "\n00:02:10.000–00:02:13.000 第1段说话人2：[Aux] 乙";
+	const startMs = 130_000;
+	const legacy = renderReading(meeting, { startMs });
+	expect.soft(legacy.container).toHaveTextContent("在转写中找不到引用的原句");
+	legacy.unmount();
+	const auxiliary = renderReading(meeting, { startMs, version: recordingSentenceHash("[Aux] 乙") });
+	expect.soft(auxiliary.container).toHaveTextContent("[Aux] 乙");
+	expect(auxiliary.container).not.toHaveTextContent("确认下周上线。");
+	auxiliary.unmount();
+	expect(audioState.mounts).toBe(0);
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+	expect(scrolledSources).toEqual([]);
+	renderReading(meeting, { startMs, version: recordingSentenceHash("确认下周上线。") });
+	expect(audioState.seekTo).toHaveBeenCalledWith(startMs);
+	expect(scrolledSources).toEqual(["batch-0"]);
+});
+
+test("a stale primary batch cannot restore a superseded sentence", () => {
+	const meeting = makeMeeting();
+	meeting.transcript = meeting.transcript.replace("确认下周上线。", "改到下月。");
+	const view = renderReading(meeting, { startMs: 130_000, version: recordingSentenceHash("确认下周上线。") });
+	expect(view.container).toHaveTextContent("在转写中找不到引用的原句");
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test("a transcript-only device-labelled sentence has no known primary audio", () => {
+	const meeting = makeMeeting({ batches: [], transcript: "00:02:10.000–00:02:13.000 归属待确认：[Aux] 乙" });
+	const view = renderReading(meeting, { startMs: 130_000 });
+	expect(view.container).toHaveTextContent("[Aux] 乙");
+	expect(audioState.mounts).toBe(0);
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test("expired audio does not seek from a sentence link", () => {
+	renderReading(makeMeeting({ audioRetained: false }), { startMs: 130_000 });
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+});

@@ -58,3 +58,34 @@ test("only selected text inside the preview can be quoted", () => {
 	window.getSelection()?.removeAllRanges();
 	p.remove();
 });
+
+test("merged transcript decides uniqueness and supersedes stale batches", async () => {
+	const line = "00:01:20.000–00:01:22.000 第1段说话人1：";
+	const record = {
+		id: recordingId,
+		batches: [{ state: "completed", text: `${line}甲` }],
+		transcript: `${line}甲\n${line}[Aux] 乙`,
+	};
+	const api = { meeting: vi.fn().mockResolvedValue(record), messages: vi.fn() };
+	const versioned = (text: string) => `${recordingHref}?v=${recordingSentenceHash(text)}`;
+	expect.soft(await previewText(api, recordingHref)).toBeNull();
+	expect.soft(await previewText(api, versioned("[Aux] 乙"))).toBe("[Aux] 乙");
+	expect(await previewText(api, versioned("甲"))).toBe("甲");
+	record.transcript = `${line}丙`;
+	expect(await previewText(api, versioned("甲"))).toBeNull();
+});
+
+test("a recording re-read never reuses the previous result after access loss or deletion", async () => {
+	const meeting = vi.fn().mockResolvedValueOnce({
+		id: recordingId,
+		batches: [],
+		transcript: "00:01:20.000–00:01:22.000 归属待确认：[Aux] 乙",
+	});
+	const api = { meeting, messages: vi.fn() };
+	expect(await previewText(api, recordingHref)).toBe("[Aux] 乙");
+	for (const status of [403, 404]) {
+		meeting.mockRejectedValueOnce({ status });
+		await expect(previewText(api, recordingHref)).rejects.toMatchObject({ status });
+	}
+	expect(meeting).toHaveBeenCalledTimes(3);
+});

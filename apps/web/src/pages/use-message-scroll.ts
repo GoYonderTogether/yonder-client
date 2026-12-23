@@ -49,6 +49,8 @@ export function useMessageScroll(
 	const follow = useRef(true);
 	const rows = useRef<NodeListOf<HTMLElement> | null>(null);
 	const scrollPosition = useRef(0);
+	const requestedAtTop = useRef<{ height: number; logHeight: number } | null>(null);
+	const lastWheel = useRef(-Infinity);
 	const retainedSpace = useRef(0);
 	const previous = useRef<{
 		conversationId: string | null;
@@ -114,6 +116,7 @@ export function useMessageScroll(
 	}, [measure, scrollToEnd, viewport]);
 
 	useLayoutEffect(() => {
+		requestedAtTop.current = null;
 		if (!conversationId || !hasItems) return;
 		const scroll = viewport();
 		if (!scroll) return;
@@ -270,15 +273,55 @@ export function useMessageScroll(
 
 	useLayoutEffect(() => {
 		const scroll = viewport();
-		if (!conversationId || !hasItems || !loadEarlier || !scroll) return;
+		if (!conversationId || !hasItems || !scroll) return;
 		const loadAtTop = () => {
-			if (scroll.clientHeight > 0 && scroll.scrollTop <= 2 && !scroll.closest("[inert], [hidden], [aria-hidden=true]"))
-				loadEarlier();
+			if (scroll.scrollTop > 2) {
+				requestedAtTop.current = null;
+				return;
+			}
+			if (!loadEarlier || !scroll.clientHeight || scroll.closest("[inert], [hidden], [aria-hidden=true]")) return;
+			// A response can advance the cursor without adding visible rows. Re-enabling pagination
+			// while still pinned must not count as another trip to the top.
+			const last = requestedAtTop.current;
+			const height = scroll.scrollHeight;
+			const logHeight = bottom.current?.parentElement?.offsetHeight ?? 0;
+			if (last && height <= last.height && logHeight <= last.logHeight) return;
+			requestedAtTop.current = { height, logHeight };
+			loadEarlier();
+		};
+		// A short page cannot scroll away to re-arm. Allow a fresh upward gesture, once per
+		// touch or wheel burst, even if the previous page contained only hidden messages.
+		const retryShortPage = () => {
+			if (!loadEarlier || !requestedAtTop.current || scroll.scrollHeight > scroll.clientHeight + 2) return;
+			requestedAtTop.current = null;
+			loadAtTop();
+		};
+		const onWheel = (event: WheelEvent) => {
+			const fresh = event.timeStamp - lastWheel.current > 200;
+			lastWheel.current = event.timeStamp;
+			if (fresh && event.deltaY < 0) retryShortPage();
+		};
+		let touchStart: number | undefined;
+		const onTouchStart = (event: TouchEvent) => {
+			touchStart = event.touches[0]?.clientY;
+		};
+		const onTouchMove = (event: TouchEvent) => {
+			if (touchStart !== undefined && (event.touches[0]?.clientY ?? 0) > touchStart) {
+				touchStart = undefined;
+				retryShortPage();
+			}
 		};
 		scroll.addEventListener("scroll", loadAtTop, { passive: true });
-		// A short page can leave the viewport at the top without a scroll event.
+		scroll.addEventListener("wheel", onWheel, { passive: true });
+		scroll.addEventListener("touchstart", onTouchStart, { passive: true });
+		scroll.addEventListener("touchmove", onTouchMove, { passive: true });
 		loadAtTop();
-		return () => scroll.removeEventListener("scroll", loadAtTop);
+		return () => {
+			scroll.removeEventListener("scroll", loadAtTop);
+			scroll.removeEventListener("wheel", onWheel);
+			scroll.removeEventListener("touchstart", onTouchStart);
+			scroll.removeEventListener("touchmove", onTouchMove);
+		};
 	}, [conversationId, hasItems, loadEarlier, viewport]);
 
 	return {

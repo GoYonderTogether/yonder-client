@@ -88,7 +88,17 @@ export function FrameComposer({
 		<>
 			{unsent ? (
 				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
-					<VoiceRetry retry={chat.retryVoice} disabled={savingModel || chat.blocked || disconnected} />
+					<VoiceRetry
+						retry={chat.retryVoice}
+						disabled={
+							savingModel ||
+							chat.blocked ||
+							disconnected ||
+							chat.directAttachments.failed ||
+							chat.directAttachments.busy ||
+							chat.directAttachments.ready === false
+						}
+					/>
 					<span className="message-bubble message-bubble-outgoing truncate">
 						{"text" in unsent ? unsent.text : `${t("chat.voiceMessage")} · ${Math.ceil(voiceDuration(unsent) / 1000)}″`}
 					</span>

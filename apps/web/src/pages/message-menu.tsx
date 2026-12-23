@@ -19,7 +19,10 @@ import "./message-menu.css";
  */
 const MENU_GROUPS = [
 	{ id: "control", actions: ["stop"] },
-	{ id: "content", actions: ["open", "download", "copy", "quote", "text", "forward", "select", "mention", "profile"] },
+	{
+		id: "content",
+		actions: ["open", "resend", "download", "copy", "quote", "text", "forward", "select", "mention", "profile"],
+	},
 	{ id: "feedback", actions: ["like", "dislike"] },
 	{ id: "manage", actions: ["recall", "delete"] },
 ] as const;
@@ -102,7 +105,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			icon: <MessageActionIcon name="copy" />,
 			run: () => void copyText(code.textContent ?? ""),
 		});
-	} else if (attachment) {
+	} else if (attachment && !target.items.some((item) => item.id === "resend")) {
 		items.push(
 			...target.items.filter(({ id }) => id === "download" || id === "forward" || id === "select" || id === "quote"),
 		);

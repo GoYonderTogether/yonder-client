@@ -174,7 +174,8 @@ jobs:
       # 根 workspace 提供 apps/web 的构建；apps/desktop 单独装它自己的 Tauri CLI。
       - name: 安装依赖
         env:
-          VITE_YONDER_UPDATE_CHANNEL: ${{ env.TESTFLIGHT_INTERNAL == 'true' && 'testflight-internal' || '' }}
+          VITE_YONDER_TESTFLIGHT_BUILD: ${{ inputs.stable_testflight && env.BUILD_NUMBER || '' }}
+          VITE_YONDER_UPDATE_CHANNEL: ${{ inputs.stable_testflight && 'testflight-public' || env.TESTFLIGHT_INTERNAL == 'true' && 'testflight-internal' || '' }}
           VITE_YONDER_BUILD_CHANNEL: ${{ env.TESTFLIGHT_INTERNAL == 'true' && 'beta' || '' }}
         run: |
           npm ci

@@ -257,18 +257,18 @@ describe("ConfirmDialog", () => {
 		onCancel: () => {},
 	};
 
-	test("danger is the default: alert icon circle and a solid destructive confirm", () => {
+	test("danger is the default: no decorative icon and a solid destructive confirm", () => {
 		render(<ConfirmDialog {...base} />);
 		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
-		expect(dialog.querySelector(".lucide-triangle-exclamation-point")).not.toBeNull();
+		expect(dialog.querySelector("svg")).toBeNull();
 		expect(dialog.querySelector("[data-overlay-footer] button:last-child")).toHaveClass("bg-[var(--color-danger)]");
 		expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("bg-[var(--color-bg-subtle)]");
 	});
 
-	test("primary tone swaps the icon and the confirm to the accent", () => {
+	test("primary tone swaps the confirm to the accent without a decorative icon", () => {
 		render(<ConfirmDialog {...base} tone="primary" confirmLabel="Restart" />);
 		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
-		expect(dialog.querySelector(".lucide-info")).not.toBeNull();
+		expect(dialog.querySelector("svg")).toBeNull();
 		expect(dialog.querySelector("[data-overlay-footer] button:last-child")).toHaveClass("bg-[var(--color-accent)]");
 	});
 
@@ -276,23 +276,42 @@ describe("ConfirmDialog", () => {
 		render(<ConfirmDialog {...base} />);
 		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
 		const footer = dialog.querySelector("[data-overlay-footer]") as HTMLElement;
-		expect(footer.querySelector("[class*='grid-cols-2']")).not.toBeNull();
+		expect(
+			within(footer)
+				.getAllByRole("button")
+				.map((button) => button.textContent),
+		).toEqual(["Cancel", "Delete"]);
 		expect(dialog.querySelector("[data-frame-header]")).toBeNull();
 		expect(within(dialog).queryByRole("button", { name: "close" })).not.toBeInTheDocument();
 	});
 
-	test("a phone opens it as a bottom sheet", () => {
+	test("body is optional", () => {
+		const { body: _body, ...withoutBody } = base;
+		render(<ConfirmDialog {...withoutBody} />);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		expect(dialog).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+	});
+
+	test("a phone keeps it centered without a sheet handle and both buttons work", () => {
+		const onConfirm = vi.fn();
+		const onCancel = vi.fn();
 		render(
 			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
-				<ConfirmDialog {...base} />
+				<ConfirmDialog {...base} onConfirm={onConfirm} onCancel={onCancel} />
 			</ShellProvider>,
 		);
 		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
-		expect(dialog).toHaveAttribute("data-page-side", "bottom");
-		expect(dialog.querySelector("[data-sheet-handle]")).not.toBeNull();
+		expect(dialog).not.toHaveAttribute("data-page-side", "bottom");
+		expect(dialog.querySelector("[data-sheet-handle]")).toBeNull();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+		expect(onCancel).toHaveBeenCalledTimes(1);
+		expect(onConfirm).toHaveBeenCalledTimes(1);
 	});
 
-	test("Escape still closes the phone sheet", () => {
+	test("Escape still cancels on a phone", () => {
 		const onCancel = vi.fn();
 		render(
 			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
@@ -303,5 +322,44 @@ describe("ConfirmDialog", () => {
 			fireEvent.keyDown(window, { key: "Escape" });
 		});
 		expect(onCancel).toHaveBeenCalledTimes(1);
+	});
+
+	test("busy blocks Escape, backdrop close, and both buttons", () => {
+		const onConfirm = vi.fn();
+		const onCancel = vi.fn();
+		render(<ConfirmDialog {...base} busy onConfirm={onConfirm} onCancel={onCancel} />);
+		act(() => {
+			fireEvent.keyDown(window, { key: "Escape" });
+		});
+		const backdrop = document.querySelector('button[aria-label="close"]');
+		expect(backdrop).not.toBeNull();
+		fireEvent.click(backdrop as HTMLElement);
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+		expect(onCancel).not.toHaveBeenCalled();
+		expect(onConfirm).not.toHaveBeenCalled();
+	});
+});
+
+describe("Overlay", () => {
+	test("size='alert' with mobilePresentation='sheet' still opens at the bottom on mobile", () => {
+		render(
+			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
+				<Overlay
+					open
+					title="Sheet alert"
+					closeLabel="close"
+					mode="mobile"
+					size="alert"
+					mobilePresentation="sheet"
+					onClose={() => {}}
+				>
+					<p>Body</p>
+				</Overlay>
+			</ShellProvider>,
+		);
+		const dialog = screen.getByRole("dialog", { name: "Sheet alert" });
+		expect(dialog).toHaveAttribute("data-page-side", "bottom");
+		expect(dialog.querySelector("[data-sheet-handle]")).not.toBeNull();
 	});
 });

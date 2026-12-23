@@ -6,6 +6,7 @@ import { PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { itemUnavailable } from "./item-access.ts";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
@@ -14,6 +15,7 @@ import { ConversationPage } from "./messages-page.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { TaskOutputFiles } from "./task-detail.tsx";
+import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
 export function ItemDetailPage({
 	itemId,
@@ -31,7 +33,7 @@ export function ItemDetailPage({
 	const { t, i18n } = useTranslation();
 	const query = useItem(itemId);
 	const actions = useItemActions();
-	const item = query.data;
+	const item = itemUnavailable(query.error) ? undefined : query.data;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
 		return (
@@ -58,7 +60,8 @@ export function ItemDetailPage({
 			</PageFrame>
 		);
 
-	const canRename = Boolean(session.data) && (item.source === "meeting" || item.source === "conversation");
+	const conversation = itemUnavailable(session.error) ? undefined : session.data?.conversation;
+	const canRename = Boolean(conversation) && (item.source === "meeting" || item.source === "conversation");
 	const timing = <ItemTiming item={item} locale={locale} t={t} />;
 	const title = (
 		<div className="flex min-w-0 flex-col gap-[calc(var(--spacing-1)/2)]">
@@ -109,6 +112,7 @@ export function ItemDetailPage({
 			? item.result?.trim() || (waiting && item.waitingReason?.trim())
 			: null;
 	const hasSeed =
+		isReadingTask(item) ||
 		Boolean(item.files?.length) ||
 		(item.source !== "conversation" &&
 			(item.source === "meeting" || item.instruction || item.outwardRequest || item.failureReason || item.result));
@@ -131,12 +135,11 @@ export function ItemDetailPage({
 					</section>
 				) : null}
 				{hasSeed ? (
-					<ItemIntroduction scope={session.data?.conversation.id} item={item} onOpenConversation={onOpenConversation} />
+					<ItemIntroduction scope={conversation?.id} item={item} onOpenConversation={onOpenConversation} />
 				) : null}
 				{conversationFailure ? <ItemFailureNotice reason={conversationFailure} /> : null}
 			</>
 		) : null;
-	const conversation = session.data?.conversation;
 
 	return conversation ? (
 		<ConversationPage
@@ -231,7 +234,7 @@ function ItemIntroduction({
 		<>
 			{item.source === "meeting" ? (
 				<ItemMeetingCard id={item.id} title={item.title} />
-			) : item.source !== "conversation" && item.instruction ? (
+			) : item.source === "visit" && item.instruction ? (
 				<MessageRun as="div" self>
 					<StaticMessageBubble self scope={scope} id={`${item.id}-instruction`}>
 						<MessageContent body={item.instruction} fromPerson />
@@ -250,7 +253,9 @@ function ItemIntroduction({
 				/>
 			) : null}
 			{item.source !== "conversation" && item.failureReason ? <ItemFailureNotice reason={item.failureReason} /> : null}
-			{item.source !== "meeting" && item.source !== "conversation" && item.result ? (
+			{isReadingTask(item) ? (
+				<TaskReading item={item} />
+			) : item.source === "visit" && item.result ? (
 				<MessageRun as="div" self={false}>
 					<StaticMessageBubble self={false} scope={scope} id={`${item.id}-result`}>
 						<MessageContent body={item.result} />

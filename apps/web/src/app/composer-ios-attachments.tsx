@@ -1,5 +1,6 @@
-import { Button, RecordingGlyph } from "@yonder/ui-components";
-import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
+import { IconButton, RecordingGlyph, Spinner } from "@yonder/ui-components";
+import { ConfirmDialog } from "@yonder/ui-shell";
+import { Camera, CornerUpRight, FileText, Images, X } from "lucide-react";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -8,9 +9,11 @@ import {
 	isIphoneAttachmentHost,
 	pickIphoneAttachments,
 } from "../lib/ios-chat-attachments.ts";
+import { ComposerFiles } from "./composer-files.tsx";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import type { VisitRelayAction } from "./visit-relay.tsx";
+import { SendRetry } from "./voice-retry.tsx";
 
 type PickerMode = "album" | "photos" | "camera" | "documents";
 type PickerRequest = { scope: string; mode: PickerMode; photoIds?: string[]; limit: number; sendOriginal: boolean };
@@ -253,19 +256,61 @@ export function IosAttachmentSendStatus({
 				{t("composerAttachments.preparingAttachments")}
 			</p>
 		);
-	if (!pickedFiles?.failed) return null;
+	if (!pickedFiles?.failed || !pickedFiles.files?.length) return null;
+	return (
+		<FailedAttachments
+			key={pickedFiles.files[0]?.id}
+			pickedFiles={pickedFiles}
+			files={pickedFiles.files}
+			disabled={disabled}
+		/>
+	);
+}
+
+function FailedAttachments({
+	pickedFiles,
+	files,
+	disabled,
+}: {
+	pickedFiles: NonNullable<ComposerProps["pickedFiles"]>;
+	files: NonNullable<ComposerProps["files"]>;
+	disabled: boolean;
+}) {
+	const { t } = useTranslation();
+	const [confirming, setConfirming] = useState(false);
+	const discard = t("composerAttachments.discardSend");
 	return (
 		<div
-			role="alert"
-			className="flex flex-wrap items-center gap-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+			className={`flex min-w-0 items-center justify-end gap-[var(--spacing-1)] ${files.length === 2 ? "[&_.composer-file]:min-w-0 [&_.composer-file]:shrink!" : ""}`}
+			aria-busy={pickedFiles.busy}
 		>
-			{t("composerAttachments.directUploadFailed")}
-			<Button type="button" size="sm" variant="link" disabled={disabled} onClick={pickedFiles.retry}>
-				{t("app.retry")}
-			</Button>
-			<Button type="button" size="sm" variant="link" onClick={pickedFiles.discard}>
-				{t("composerAttachments.discardSend")}
-			</Button>
+			{pickedFiles.busy ? (
+				<span className="grid size-[var(--control-md)] shrink-0 place-items-center">
+					<Spinner size="sm" label={t("app.loading")} />
+				</span>
+			) : (
+				<SendRetry disabled={disabled} retry={pickedFiles.retry} />
+			)}
+			<ComposerFiles files={files} disabled sending={false} />
+			<IconButton aria-label={discard} disabled={pickedFiles.busy} onClick={() => setConfirming(true)}>
+				<X size={16} aria-hidden />
+			</IconButton>
+			{confirming ? (
+				<ConfirmDialog
+					open
+					compact
+					title={discard}
+					body={files.map((file) => file.name).join(", ")}
+					confirmLabel={discard}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					onCancel={() => setConfirming(false)}
+					onConfirm={() => {
+						setConfirming(false);
+						pickedFiles.discard();
+					}}
+				/>
+			) : null}
 		</div>
 	);
 }

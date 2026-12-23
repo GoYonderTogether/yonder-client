@@ -1,15 +1,25 @@
-/** Drafts and binary attachments survive a restart; only an explicit account change clears them. */
+/** String prefixes belong to application records. Legacy databases have no session key. */
 const DATABASE = "yonder-chat";
-let connection: Promise<IDBDatabase> | undefined;
+const SESSION_KEY = 0;
+type Connection = { db: IDBDatabase; session: string | undefined };
+let connection: Promise<Connection> | undefined;
 let generation = 0;
 export const chatCacheGeneration = () => generation;
 
-export function openChatCache(): Promise<IDBDatabase> {
+function connect(): Promise<Connection> {
 	if (!globalThis.indexedDB) return Promise.reject(new Error("local_storage_unavailable"));
-	connection ??= new Promise<IDBDatabase>((resolve, reject) => {
+	connection ??= new Promise<Connection>((resolve, reject) => {
 		const request = indexedDB.open(DATABASE, 1);
 		request.onupgradeneeded = () => request.result.createObjectStore("records");
-		request.onsuccess = () => resolve(request.result);
+		request.onsuccess = () => {
+			const db = request.result;
+			const read = db.transaction("records").objectStore("records").get(SESSION_KEY);
+			read.onsuccess = () => resolve({ db, session: read.result });
+			read.onerror = () => {
+				db.close();
+				reject(read.error);
+			};
+		};
 		request.onerror = () => reject(request.error);
 		request.onblocked = () => reject(new Error("local_storage_blocked"));
 	}).catch((error) => {
@@ -17,6 +27,22 @@ export function openChatCache(): Promise<IDBDatabase> {
 		throw error;
 	});
 	return connection;
+}
+
+/** Pin this document to its original session, including callers that open their own transactions. */
+export async function openChatCache(): Promise<Pick<IDBDatabase, "transaction">> {
+	const { db, session } = await connect();
+	return {
+		transaction(...args) {
+			const tx = db.transaction(...args);
+			// IndexedDB delivers requests in order. Abort before any caller can observe or change a newer session.
+			const check = tx.objectStore("records").get(SESSION_KEY);
+			check.onsuccess = () => {
+				if (check.result !== session) tx.abort();
+			};
+			return tx;
+		},
+	};
 }
 
 export async function readChatCache<T>(key: string): Promise<T | undefined> {
@@ -35,8 +61,7 @@ export async function writeChatCache(key: string, value: unknown, current = gene
 		const transaction = db.transaction("records", "readwrite");
 		transaction.objectStore("records").put(value, key);
 		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
-		transaction.onabort = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error ?? new Error("session_changed"));
 	});
 }
 
@@ -59,8 +84,7 @@ export async function updateChatCache<T>(
 			else store.put(value, key);
 		};
 		transaction.oncomplete = () => resolve(value);
-		transaction.onerror = () => reject(transaction.error);
-		transaction.onabort = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error ?? new Error("session_changed"));
 	});
 }
 
@@ -70,7 +94,7 @@ export async function removeChatCache(key: string): Promise<void> {
 		const transaction = db.transaction("records", "readwrite");
 		transaction.objectStore("records").delete(key);
 		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error ?? new Error("session_changed"));
 	});
 }
 
@@ -98,15 +122,27 @@ export async function chatCacheKeys(prefix: string): Promise<string[]> {
 	});
 }
 
-export async function clearChatCache(): Promise<void> {
+/** False means another document has already replaced this session. Leave its offline profile alone. */
+export async function clearChatCache(reason: "logout" | "login" = "logout"): Promise<boolean> {
 	generation++;
-	if (!globalThis.indexedDB) return;
-	const db = await openChatCache();
-	await new Promise<void>((resolve, reject) => {
+	if (!globalThis.indexedDB) return true;
+	const { db, session } = await connect();
+	const next = crypto.randomUUID();
+	return new Promise<boolean>((resolve, reject) => {
 		const transaction = db.transaction("records", "readwrite");
-		transaction.objectStore("records").clear();
-		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
+		const store = transaction.objectStore("records");
+		const check = store.get(SESSION_KEY);
+		check.onsuccess = () => {
+			// A delayed logout in another tab must not erase a later login.
+			if (reason === "logout" && check.result !== session) return;
+			store.clear();
+			store.put(next, SESSION_KEY);
+		};
+		transaction.oncomplete = () => {
+			if (reason === "login") connection = Promise.resolve({ db, session: next });
+			resolve(reason === "login" || check.result === session);
+		};
+		transaction.onabort = () => reject(transaction.error ?? new Error("local_storage_unavailable"));
 	});
 }
 
@@ -141,7 +177,6 @@ export async function discardOutgoingDraftRecords(owner: string, conversation: s
 			cursor.continue();
 		};
 		transaction.oncomplete = () => resolve();
-		transaction.onerror = () => reject(transaction.error);
-		transaction.onabort = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error ?? new Error("session_changed"));
 	});
 }

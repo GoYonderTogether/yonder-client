@@ -16,7 +16,7 @@ export function useMeetingBackup(
 	recorder: MeetingRecorderController,
 	shortVoiceActive: boolean,
 ) {
-	const { api, storage } = useData();
+	const { api, storage, realtime } = useData();
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const owner = useRef(ownerId);
@@ -25,24 +25,37 @@ export function useMeetingBackup(
 	latest.current = recorder;
 	const [starting, setStarting] = useState<string | null>(null);
 	const lock = useRef<string | null>(null);
-	const stopInFlight = useRef<Promise<void> | null>(null);
+	const stopInFlight = useRef<{ key: string; promise: Promise<void> } | null>(null);
 	const recording = recorder.state.recordings.find(({ id }) => id === recorder.state.activeId);
 	const active = recording && isBackup(recording) ? recording : undefined;
 	const key = (recording: MeetingRecording) => `meeting-backup.${recording.ownerId}.${recording.id}`;
 
 	function stop(recording: MeetingRecording): Promise<void> {
-		if (stopInFlight.current) return stopInFlight.current;
+		const id = key(recording);
+		if (stopInFlight.current?.key === id) return stopInFlight.current.promise;
 		const stopped = (async () => {
 			if (owner.current !== recording.ownerId || latest.current.state.activeId !== recording.id) return;
 			if (!(await latest.current.stop(recording.id))) throw new Error("backup_stop_failed");
 		})();
 		const release = () => {
-			if (stopInFlight.current === stopped) stopInFlight.current = null;
+			if (stopInFlight.current?.promise === stopped) stopInFlight.current = null;
 		};
 		void stopped.then(release, release);
-		stopInFlight.current = stopped;
+		stopInFlight.current = { key: id, promise: stopped };
 		return stopped;
 	}
+
+	// A cursor request or upload may still be pending when another device seals the meeting.
+	const onEnded = useEffectEvent((meetingId: string) => {
+		if (active?.state === "recording" && active.backup.meetingId === meetingId) void stop(active).catch(() => {}); // The cursor loop retries and drains remaining segments.
+	});
+	useEffect(() => {
+		if (!ownerId) return;
+		return realtime.subscribeEvents((event) => {
+			if (owner.current === ownerId && event.type === "meeting.live.state" && event.captureState === "ended")
+				onEnded(event.meetingId);
+		});
+	}, [realtime, ownerId]);
 
 	async function start(
 		meetingId: string,

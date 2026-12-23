@@ -22,14 +22,15 @@ function DraftFileTile({
 	file: DraftFile;
 	disabled: boolean;
 	sending: boolean;
-	onRemove: () => void;
+	onRemove: (() => void) | undefined;
 	onPreview: () => void;
 }) {
 	const { t } = useTranslation();
 	const selected = selectedDraftFile(file);
 	const thumbnail = file.optimized ?? selected;
 	const image = isImageFile(file.name, file.mimeType);
-	const busy = sending || file.status === "preparing" || file.status === "uploading";
+	const editable = Boolean(onRemove);
+	const busy = sending || (editable && (file.status === "preparing" || file.status === "uploading"));
 	const [display, setDisplay] = useState<Blob>();
 	const [text, setText] = useState("");
 	const kind = previewKind(file);
@@ -41,7 +42,7 @@ function DraftFileTile({
 		const controller = new AbortController();
 		setDisplay(undefined);
 		setText("");
-		if (image && file.imagePrepared && !file.imageError)
+		if (image && (!editable || file.imagePrepared) && !file.imageError)
 			void ensureDisplayBlob(thumbnail.blob, thumbnail.name)
 				.then((blob) => {
 					if (active) setDisplay(blob);
@@ -61,6 +62,7 @@ function DraftFileTile({
 			controller.abort();
 		};
 	}, [
+		editable,
 		video,
 		image,
 		file.imagePrepared,
@@ -118,15 +120,17 @@ function DraftFileTile({
 					<TriangleAlert size={14} role="img" aria-label={t("chat.uploadFailed")} />
 				</span>
 			) : null}
-			<button
-				type="button"
-				className="composer-file-remove"
-				aria-label={t("chat.removeFile", { name: file.name })}
-				onClick={onRemove}
-				disabled={disabled}
-			>
-				<X size={14} aria-hidden="true" />
-			</button>
+			{onRemove ? (
+				<button
+					type="button"
+					className="composer-file-remove"
+					aria-label={t("chat.removeFile", { name: file.name })}
+					onClick={onRemove}
+					disabled={disabled}
+				>
+					<X size={14} aria-hidden="true" />
+				</button>
+			) : null}
 		</UploadTile>
 	);
 }
@@ -140,7 +144,7 @@ export function ComposerFiles({
 	files: DraftFile[];
 	disabled: boolean;
 	sending: boolean;
-	onRemove: (id: string) => void;
+	onRemove?: (id: string) => void;
 }) {
 	const [previewId, setPreviewId] = useState<string | null>(null);
 	const preview = files.find((file) => file.id === previewId);
@@ -153,7 +157,7 @@ export function ComposerFiles({
 						file={file}
 						disabled={disabled}
 						sending={sending}
-						onRemove={() => onRemove(file.id)}
+						onRemove={onRemove ? () => onRemove(file.id) : undefined}
 						onPreview={() => setPreviewId(file.id)}
 					/>
 				))}

@@ -24,3 +24,18 @@ export function optionCardAttachments(message: Message) {
 	);
 	return { images, attachments: message.attachments.filter((file) => !images.includes(file)) };
 }
+
+/** A legacy tap has no server-side card version. Check the same ordered history at render and just before sending. */
+export function openLegacyOptionId<T extends Message & { pending?: boolean; sendFailed?: boolean }>(
+	items: readonly T[],
+	personId: string | undefined,
+	conversationId: string,
+	state = optionCardState(items, personId),
+) {
+	if (!personId || !state.openId) return;
+	const index = items.findIndex((item) => item.id === state.openId);
+	const source = items[index];
+	if (!source || source.recalled || source.conversationId !== conversationId) return;
+	if (items.slice(index).some((item) => item.questionCard)) return;
+	return source.id;
+}

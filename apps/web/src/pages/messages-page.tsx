@@ -17,6 +17,7 @@ import {
 	useMessages,
 	usePerson,
 	useQuota,
+	useReviewQueuedAttachment,
 	useRunActions,
 	useSendMessage,
 	useStopReply,
@@ -31,6 +32,7 @@ import { PendingRecordingsContext, withPendingRecordings } from "../features/mee
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
+import { AttachmentDecision, type AttachmentRequest, failedAttachment } from "./attachment-decision.tsx";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import {
 	ConversationAgentHeader,
@@ -113,6 +115,8 @@ export function ConversationPage({
 	const stopReply = useStopReply();
 	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
+	const reviewQueued = useReviewQueuedAttachment(conversationId, person?.id);
+	const [review, setReview] = useState<AttachmentRequest>();
 	const { recordings: pendingRecordings, confirm: confirmRecording } = useContext(PendingRecordingsContext);
 	const serverItems = useMemo(
 		() =>
@@ -406,17 +410,42 @@ export function ConversationPage({
 								onJumpToQuote={jumpToQuote}
 								{...(!agentHeader ? { onStopFor: stopFor } : {})}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
+								attachmentActions={{
+									reviewQueued,
+									remove: (message, discard) => setReview({ message, discard, generation: discard.generation }),
+								}}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
+									if (
+										!nonce?.trim() ||
+										!person ||
+										message.senderId !== person.id ||
+										message.conversationId !== conversationId ||
+										!message.sendFailed
+									)
+										return;
+									const option = nonce.startsWith("option:");
+									if (option && (disconnected || send.isPending)) return;
 									const onDelivered = notificationSendCallback(person?.id);
-									const generation = onDelivered ? chatCacheGeneration() : undefined;
-									if (nonce && (await send.retryQueued(nonce, onDelivered).catch(() => true))) return;
-									if (message.queuedLocally) return;
+									const generation = chatCacheGeneration();
+									if (failedAttachment(message, person.id, conversationId ?? undefined)) {
+										setReview({ message, generation });
+										return;
+									}
+									if (!option) {
+										try {
+											if (await send.retryQueued(nonce, onDelivered)) return;
+										} catch {
+											notify({ key: "attachment-queue", text: t("chat.cacheFailed"), tone: "error" });
+											return;
+										}
+									}
+									if (message.queuedLocally || generation !== chatCacheGeneration()) return;
 									send.mutate(
 										{
 											type: message.sendType ?? "text",
 											body: message.body ?? "",
-											clientNonce: message.clientNonce ?? "",
+											clientNonce: nonce,
 											attachmentIds: message.attachments.map((attachment) => attachment.id),
 											attachments: message.attachments,
 											...(message.replyToId ? { replyToId: message.replyToId } : {}),
@@ -436,7 +465,7 @@ export function ConversationPage({
 								}}
 								onRetry={(id) => actions.retry.mutate(id)}
 								onChooseOption={
-									send.isPending
+									send.isPending || !person
 										? undefined
 										: (body, id) => send.mutate({ type: "text", body, clientNonce: `option:${id}` })
 								}
@@ -447,6 +476,18 @@ export function ConversationPage({
 					</div>
 				) : null}
 			</PageFrame>
+			{review &&
+			review.generation === chatCacheGeneration() &&
+			failedAttachment(review.message, person?.id, conversationId ?? undefined) &&
+			serverItems?.includes(review.message) ? (
+				<AttachmentDecision
+					key={review.message.id}
+					request={review}
+					send={send}
+					close={() => setReview(undefined)}
+					onDelivered={notificationSendCallback(person?.id)}
+				/>
+			) : null}
 			<div
 				ref={setSelectionSlot}
 				className="mx-auto w-full max-w-[var(--width-reading)] shrink-0 px-[var(--spacing-2)] empty:hidden"

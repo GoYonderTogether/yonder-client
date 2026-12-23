@@ -11,7 +11,7 @@ import {
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "../features/meetings/meeting-recording-host.tsx";
@@ -19,9 +19,11 @@ import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
+import { TaskIcon } from "../pages/task-icon.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
+import { WatchDetail } from "./watch-detail.tsx";
 import type { ChatPopoverContent } from "./web-chat-popover.tsx";
 
 function memberDetail(
@@ -72,7 +74,17 @@ export function useSideStack({
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
-	// Popover dismissal keeps edits in memory only, scoped to this account and Bot.
+	// Key by the actual opening, not a resource ID shared between tabs or accounts.
+	const [titles, setTitles] = useState(() => new Map<SidePage, string>());
+	const setTitle = useCallback((page: SidePage, title?: string) => {
+		setTitles((old) => {
+			if (old.get(page) === title) return old;
+			const next = new Map(old);
+			if (title) next.set(page, title);
+			else next.delete(page);
+			return next;
+		});
+	}, []);
 	const selected = layers.tabs.find((tab) => tab.key === layers.active);
 	const expanded = Boolean(layers.expanded && (!settings || selected?.settings));
 	const tabs = layers.tabs.flatMap((tab) => {
@@ -348,14 +360,24 @@ export function useSideStack({
 					title: t("meetingRecorder.panelTitle"),
 					icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
 					cover: recordingCover,
-					preserveOnResize: true,
 					preferredWidth: 400,
 					content: <MeetingPanelSlot />,
 				};
 			case "page": {
+				if (/^(status-)?(goal|schedule):/u.test(key)) {
+					const page = entry.page;
+					const title = titles.get(page);
+					return {
+						...page,
+						...(!key.startsWith("status-schedule:") ? { fillWorkspace: true, useComposer: readingComposer } : {}),
+						title: title ?? t(key.includes("goal:") ? "tasks.goalsTracking" : "tasks.scheduleDetails"),
+						icon: title ? <TaskIcon title={title} variant="soft" /> : null,
+						content: <WatchDetail value={{ page, visible, setTitle }}>{page.content}</WatchDetail>,
+					};
+				}
 				// Recording people and entries must recheck access on Back, even when the stack keeps the page.
 				const evidence = /^meeting:(?:[^:]+:person:|entry:)/u.test(key);
-				return /^(meeting|schedule|goal|status-goal|timeline):/u.test(key)
+				return /^(meeting|timeline):/u.test(key)
 					? {
 							...entry.page,
 							fillWorkspace: true,

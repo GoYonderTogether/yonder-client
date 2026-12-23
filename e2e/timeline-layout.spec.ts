@@ -206,15 +206,13 @@ for (const [width, height, native] of [
 			const initial = await heading.evaluate((el) => el.getBoundingClientRect().top);
 			expect(initial - top).toBeGreaterThanOrEqual(0);
 			expect(initial - top).toBeLessThan(28);
-			await scroll.evaluate((el) => {
-				el.scrollTop += 48;
-			});
+			// Wheel input releases the calendar anchor before a resize can restore the selected day.
+			await scroll.hover();
+			await page.mouse.wheel(0, 48);
 			await expect.poll(() => heading.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
 			const next = page.locator(".tl-day").nth(1);
 			const untilNext = (await next.evaluate((el) => el.getBoundingClientRect().top)) - top;
-			await scroll.evaluate((el, distance) => {
-				el.scrollTop += distance;
-			}, untilNext + 32);
+			await page.mouse.wheel(0, untilNext + 32);
 			await expect
 				.poll(() => next.locator(".tl-day-head").evaluate((el) => el.getBoundingClientRect().top))
 				.toBeCloseTo(top, 0);

@@ -1,20 +1,29 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Attachment } from "@yonder/protocol";
+import { SidePanelProvider } from "@yonder/ui-shell";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { MessageEntry } from "../pages/conversation-message-entry.tsx";
 import { getAttachmentDownloadItem, MessageAttachments } from "../pages/message-attachments.tsx";
 import { AttachmentReader } from "./attachment-preview.tsx";
 
-const { cached, fetchContent } = vi.hoisted(() => ({
+const { cached, fetchContent, session, listeners } = vi.hoisted(() => ({
 	cached: new Map<string, Blob>(),
+	session: { id: "me" },
+	listeners: new Set<() => void>(),
 	fetchContent: vi.fn(),
 }));
 
 vi.mock("@yonder/ui-data", () => ({
 	useApi: () => api,
-	usePerson: () => ({ id: "me" }),
+	usePerson: () => session,
 	chatCacheGeneration: () => 0,
-	onMediaInvalidated: () => () => {},
+	onMediaInvalidated: (_owner: string, _resource: unknown, _variant: string, callback: () => void) => {
+		listeners.add(callback);
+		return () => {
+			listeners.delete(callback);
+		};
+	},
 	loadMedia: async (
 		_owner: string,
 		{ attachmentId }: { attachmentId: string },
@@ -49,6 +58,7 @@ const download = vi.fn<(name: string, url: string) => void>();
 
 beforeEach(() => {
 	cached.clear();
+	session.id = "me";
 	fetchContent.mockReset();
 	api.attachmentDownload.mockClear();
 	download.mockClear();
@@ -172,7 +182,7 @@ test("swipe and arrow keys switch images in the same reader and history entry", 
 	await waitFor(() => expect(dialog).not.toBeInTheDocument());
 });
 
-test("a folded group withholds other thumbnails and still opens all originals in order", async () => {
+function visibleTiles() {
 	vi.stubGlobal(
 		"IntersectionObserver",
 		class {
@@ -186,6 +196,10 @@ test("a folded group withholds other thumbnails and still opens all originals in
 			disconnect() {}
 		},
 	);
+}
+
+test("a folded group withholds other thumbnails and still opens all originals in order", async () => {
+	visibleTiles();
 	const third = { ...first, id: "third", name: "third.png" };
 	cached.set(`original:${second.id}`, new Blob(["cached image"]));
 	fetchContent.mockResolvedValue(new Blob(["fetched image"]));
@@ -279,4 +293,149 @@ test("image toolbar stays collapsed by default and collapses on Escape or clicki
 	expect(screen.getByRole("button", { name: "Fit to window" })).toBeInTheDocument();
 	fireEvent.pointerDown(img);
 	expect(screen.queryByRole("button", { name: "Fit to window" })).toBeNull();
+});
+
+const side = { open: vi.fn(), push: vi.fn(), close: vi.fn(), back: vi.fn() };
+
+test("with a side panel, a pending image opens immediately without an anchor and a document still opens alongside", async () => {
+	side.open.mockClear();
+	let finish!: (value: Blob) => void;
+	fetchContent.mockReturnValue(
+		new Promise<Blob>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	render(
+		<SidePanelProvider value={side}>
+			<MessageAttachments attachments={[first, file]} pending />
+		</SidePanelProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Open first.png" }));
+	const dialog = screen.getByRole("dialog");
+	expect(dialog.closest(".photo-viewer")).not.toBeNull();
+	expect(side.open).not.toHaveBeenCalled();
+	fireEvent.click(within(dialog).getByTitle("Close preview"));
+	await act(async () => finish(new Blob(["late"])));
+	expect(screen.queryByRole("dialog")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Open report.txt" }));
+	expect(side.open).toHaveBeenCalledWith(expect.objectContaining({ key: "attachment:report" }));
+});
+
+test.each(["revoke", "account"])("a delayed original cannot reopen a photo after %s", async (reason) => {
+	let finish!: (value: Blob) => void;
+	fetchContent.mockReturnValue(
+		new Promise<Blob>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	const entry = () => (
+		<MessageEntry
+			personId={session.id}
+			self={false}
+			onResend={vi.fn()}
+			disconnected={false}
+			message={{
+				id: "image-message",
+				conversationId: "chat",
+				senderId: "sender",
+				senderKind: "person",
+				type: "text",
+				body: "",
+				streaming: false,
+				attachments: [first],
+				replyToId: null,
+				createdAt: "2026-11-15T00:00:00Z",
+				editedAt: null,
+				version: 1,
+			}}
+		/>
+	);
+	const { rerender } = render(entry());
+	fireEvent.click(screen.getByRole("button", { name: "Open first.png" }));
+	await waitFor(() => expect(fetchContent).toHaveBeenCalled());
+	expect(screen.getByRole("dialog")).toBeInTheDocument();
+	if (reason === "account") {
+		session.id = "other";
+		rerender(entry());
+	} else
+		act(() => {
+			for (const cb of [...listeners]) cb();
+		});
+	expect(screen.queryByRole("dialog")).toBeNull();
+	await act(async () => finish(new Blob(["late"])));
+	expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("only one audio card expands across rows, video opens paused and closes on blank space", async () => {
+	const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+	const audio = { ...file, id: "a", name: "a.mp3", mimeType: "audio/mpeg" };
+	const other = { ...audio, id: "b", name: "b.mp3" };
+	const video = { ...file, id: "v", name: "v.mp4", mimeType: "video/mp4" };
+	fetchContent.mockResolvedValue(new Blob(["media"]));
+	side.open.mockClear();
+	render(
+		<SidePanelProvider value={side}>
+			<MessageAttachments attachments={[audio]} />
+			<MessageAttachments attachments={[other, video]} />
+		</SidePanelProvider>,
+	);
+	for (const item of [audio, other]) {
+		fireEvent.click(screen.getByRole("button", { name: `Open ${item.name}` }));
+		await waitFor(() => expect(document.querySelectorAll(".attachment-media-reader audio[src]")).toHaveLength(1));
+		expect(document.querySelector("audio")?.closest("[data-attachment-id]")).toHaveAttribute(
+			"data-attachment-id",
+			item.id,
+		);
+		expect(screen.queryByRole("dialog")).toBeNull();
+	}
+	expect(pause).toHaveBeenCalledTimes(1);
+	fireEvent.click(screen.getByRole("button", { name: "Open v.mp4" }));
+	expect(document.querySelector("audio")).toBeNull();
+	const dialog = screen.getByRole("dialog");
+	await waitFor(() => expect(dialog.querySelector("video[src]")).not.toBeNull());
+	const player = dialog.querySelector("video");
+	if (!player?.parentElement) throw new Error("Missing video player");
+	expect(player.controls).toBe(true);
+	expect(player.autoplay).toBe(false);
+	fireEvent.click(player);
+	expect(dialog).toBeInTheDocument();
+	fireEvent.click(player.parentElement);
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(pause).toHaveBeenCalledTimes(3);
+	expect(side.open).not.toHaveBeenCalled();
+});
+
+test("unknown files offer the original on the card without a blank reader", async () => {
+	const archive = { ...file, id: "z", name: "z.zip", mimeType: "application/zip" };
+	fetchContent.mockResolvedValue(new Blob(["data"]));
+	render(<MessageAttachments attachments={[archive]} />);
+	fireEvent.click(screen.getByRole("button", { name: "Open z.zip" }));
+	fireEvent.click(await screen.findByTitle("Download original"));
+	expect(download).toHaveBeenCalledWith(archive.name, "blob:original-4");
+	expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a slow original upgrades a visible thumbnail and only the original can be downloaded", async () => {
+	visibleTiles();
+	cached.set("thumb:first", new Blob(["mini"]));
+	let finish!: (value: Blob) => void;
+	fetchContent.mockReturnValue(
+		new Promise<Blob>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	render(<MessageAttachments attachments={[first]} />);
+	const tile = screen.getByRole("button", { name: "Open first.png" });
+	await within(tile).findByRole("img", { name: first.name });
+	fireEvent.click(tile);
+	const dialog = screen.getByRole("dialog");
+	expect(await within(dialog).findByRole("img", { name: first.name })).toHaveAttribute("src", "blob:original-4");
+	expect(within(dialog).queryByTitle("Download original")).toBeNull();
+	await act(async () => finish(new Blob(["original"])));
+	await waitFor(() =>
+		expect(within(dialog).getByRole("img", { name: first.name })).toHaveAttribute("src", "blob:original-8"),
+	);
+	fireEvent.click(within(dialog).getByTitle("Download original"));
+	expect(download).toHaveBeenCalledExactlyOnceWith(first.name, "blob:original-8");
 });

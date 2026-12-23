@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell.tsx";
 import { ListFrame, PageFrame } from "./frames.tsx";
@@ -148,22 +148,54 @@ test("no pages means no panel", () => {
 	expect(screen.queryByRole("tablist", { name: "Details" })).toBeNull();
 });
 
-test.each([390, 1360])("reading detail uses a single wrapping heading and one return action at %s", (width) => {
+test.each([390, 600, 840, 1178, 1360])("independent detail owns the workspace and returns one level at %i", (width) => {
+	const desktop = width !== 390;
 	const side = stack(["Meeting"]);
 	const page = side.tabs[0]?.pages[0];
 	if (!page) throw Error("Missing test page");
 	page.fillWorkspace = true;
-	const { container } = render(shell(width, side));
-	expect(screen.getByRole("heading", { name: "Meeting", level: 1 })).toBeVisible();
+	const { container } = render(shell(width, side, vi.fn(), desktop));
+	const heading = screen.getByRole("heading", { name: "Meeting", level: 1 });
+	expect(heading).toBeVisible();
 	expect(screen.queryByRole("tab", { name: "Meeting" })).toBeNull();
-	if (width > 640) expect(container.querySelector("[data-work-views-area=list]")).toHaveClass("hidden");
-	const back = screen
-		.getByRole("heading", { name: "Meeting" })
-		.closest("[data-shell-frame]")
-		?.querySelector<HTMLButtonElement>("header button");
-	if (!back) throw Error("Missing back action");
-	fireEvent.click(back);
+	if (desktop) {
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(screen.getByRole("navigation", { name: "Tabs" })).toBeVisible();
+		expect(container.querySelector("[data-work-views-area=list]")).toHaveClass("hidden");
+		expect(container.querySelector("[data-page-layer=detail]")).toHaveAttribute("inert");
+		expect(screen.queryByRole("separator", { name: "Resize details" })).toBeNull();
+	}
+	const frame = heading.closest<HTMLElement>("[data-shell-frame]");
+	if (!frame) throw Error("Missing reader frame");
+	fireEvent.click(within(frame).getByRole("button", { name: "Back" }));
 	expect(side.onBack).toHaveBeenCalledTimes(1);
+	expect(side.onCloseAll).not.toHaveBeenCalled();
+});
+
+test("a narrow desktop returns from a nested plan to its goal and then to the original workspace", () => {
+	const back = vi.fn();
+	const outerBack = vi.fn();
+	const nested = stack(["Goal", "Plan"], back);
+	const { container, rerender } = render(shell(600, nested, outerBack, true));
+	const dock = container.querySelector<HTMLElement>("[data-detail-dock]");
+	if (!dock) throw Error("Missing reader");
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(dock).not.toHaveFocus();
+	expect(screen.getByRole("region", { name: "Plan" })).toHaveTextContent("Plan body");
+	expect(screen.queryByRole("region", { name: "Goal" })).toBeNull();
+	expect(screen.queryByRole("separator", { name: "Resize details" })).toBeNull();
+	fireEvent.click(within(dock).getByRole("button", { name: "Back" }));
+	expect(back).toHaveBeenCalledTimes(1);
+	expect(nested.onCloseAll).not.toHaveBeenCalled();
+	rerender(shell(600, stack(["Goal"], back), outerBack, true));
+	expect(screen.getByRole("region", { name: "Goal" })).toHaveTextContent("Goal body");
+	expect(within(dock).getByRole("button", { name: "Back" })).toBeVisible();
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(back).toHaveBeenCalledTimes(2);
+	expect(outerBack).not.toHaveBeenCalled();
+	rerender(shell(600, stack([]), outerBack, true));
+	expect(container.querySelector("[data-page-layer=detail]")).not.toHaveAttribute("inert");
+	expect(screen.queryByText("Goal body")).toBeNull();
 });
 
 test.each(["status-goal:1", "goal:2", "schedule:3", "status-schedule:4", "status-item:5", "meeting:6"])(

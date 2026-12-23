@@ -15,6 +15,7 @@ import { cleanSummary, itemFailure, itemGroup, itemGroupKey, itemTimeLabel, loca
 import { useMinute } from "../memory/memory-format.ts";
 import { messagePreview } from "../message-preview.ts";
 import { resultWord } from "../schedule-format.ts";
+import { taskBrief } from "../task-brief.ts";
 import { TaskIcon } from "../task-icon.tsx";
 import { activityIcon, activityState, activitySummary } from "./activity-item.ts";
 
@@ -27,6 +28,17 @@ type CardEntry = {
 	label?: string | undefined;
 	open?: (() => void) | undefined;
 };
+
+function taskDescription(item: ItemSummary, locale: string) {
+	if (
+		(item.source === "subtask" || item.source === "schedule_run") &&
+		item.state !== "failed" &&
+		item.state !== "waiting_user"
+	)
+		return taskBrief(item) ?? undefined;
+	const detail = activitySummary(item, locale);
+	return detail && detail !== item.title ? cleanSummary(detail, 140) : undefined;
+}
 
 export function ActivityList({
 	items,
@@ -109,14 +121,13 @@ export function ActivityList({
 			continue;
 		const state = activityState(item);
 		if (!state) continue;
-		const detail = activitySummary(item, locale);
 		const title = messagePreview(item.title) || t("tasks.itemHeading");
 		cards.push({
 			id,
 			at: item.endedAt ?? item.startedAt,
 			title,
 			iconId: activityIcon({ ...item, title }),
-			detail: detail && detail !== item.title ? cleanSummary(detail, 140) : undefined,
+			detail: taskDescription(item, locale),
 			label: [name(item.botMemberId), t(state)].filter(Boolean).join(" · "),
 			open: () => openItem({ ...item, title }),
 		});

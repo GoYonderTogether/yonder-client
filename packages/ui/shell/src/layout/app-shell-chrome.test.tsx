@@ -312,6 +312,7 @@ test("the phone's 「我」 root closes with a round button at the trailing edge
 
 test.each([
 	[840, undefined, false, 300],
+	[943, undefined, false, 300],
 	[944, undefined, true, 300],
 	[1024, undefined, true, 320],
 	[1080, undefined, true, 332],
@@ -374,12 +375,12 @@ test("desktop wide settings keep the sidebar toggle on the left and the window c
 	expect(close).toHaveBeenCalledTimes(1);
 });
 
-test.each([320, 1360])("only an authorized reader gets the single composer at %i px", (width) => {
+test.each([320, 600, 840, 1360])("only an authorized reader gets the single composer at %i px", (width) => {
 	viewport(width);
 	const reader = (useComposer: boolean) => (
 		<AppShell
 			{...props}
-			desktop={width > 960}
+			desktop={width !== 320}
 			side={{
 				...attachmentSide,
 				tabs: [
@@ -396,5 +397,111 @@ test.each([320, 1360])("only an authorized reader gets the single composer at %i
 	expect(detail?.querySelector("textarea")).toBeNull();
 	rerender(reader(true));
 	expect(detail).toContainElement(screen.getByRole("textbox", { name: "Message" }));
-	if (width < 960) expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+	expect(screen.getAllByRole("textbox", { name: "Message" })).toHaveLength(1);
+	if (width === 320) expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+	else expect(screen.getByRole("navigation", { name: "Tabs" })).toBeVisible();
+});
+
+test.each([600, 1178])("opening an auxiliary chat detail preserves one editable draft at %i px", (width) => {
+	viewport(width);
+	const chat = { ...props, desktop: true, tab: { ...props.tab, current: "ai" as const }, list: null, detailOpen: true };
+	const { rerender } = render(<AppShell {...chat} />);
+	const editor = screen.getByRole("textbox", { name: "Message" });
+	const conversation = screen.getByText("Conversation content");
+	fireEvent.change(editor, { target: { value: "unfinished" } });
+	editor.focus();
+	rerender(<AppShell {...chat} side={attachmentSide} />);
+	expect(screen.getByText("Preview")).toBeVisible();
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.getByRole("textbox", { name: "Message" })).toBe(editor);
+	expect(editor).toHaveFocus();
+	expect(editor.closest("[inert]")).toBeNull();
+	if (width === 1178) {
+		expect(conversation.closest("[inert]")).toBeNull();
+		expect(screen.getByRole("separator", { name: "Resize" })).toBeVisible();
+		expect(screen.getByRole("tab", { name: "Attachment" })).toHaveAttribute("aria-selected", "true");
+	} else {
+		expect(conversation.closest("[inert]")).toHaveAttribute("aria-hidden", "true");
+		expect(screen.queryByRole("separator", { name: "Resize" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
+	}
+	fireEvent.change(editor, { target: { value: "unfinished draft" } });
+	rerender(<AppShell {...chat} />);
+	expect(screen.getByText("Conversation content")).toBe(conversation);
+	expect(conversation.closest("[inert]")).toBeNull();
+	expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("unfinished draft");
+});
+
+test.each([
+	[390, true],
+	[820, true],
+	[820, false],
+	[1280, true],
+] as const)("tab roots change without a departing composer or Back at %spx desktop=%s", (width, desktop) => {
+	viewport(width);
+	const back = vi.fn();
+	const root = (current: AppShellProps["tab"]["current"]) => (
+		<AppShell
+			{...props}
+			tab={{ ...props.tab, current }}
+			desktop={desktop}
+			list={current === "memory" ? props.list : null}
+			locationKey={`/${current}`}
+			onBack={back}
+		/>
+	);
+	const { container, rerender } = render(root("ai"));
+	for (const tab of ["memory", "tasks", "ai", "tasks", "memory", "ai"] as const) {
+		rerender(root(tab));
+		expect(container.querySelectorAll("textarea")).toHaveLength(1);
+		expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+		if (tab !== "memory") expect(container.querySelector("[data-page-layer=detail]")).not.toHaveClass("slide-page");
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(back).not.toHaveBeenCalled();
+	}
+});
+
+test.each([390, 820])("only a chat opened from the timeline takes an edge swipe at %spx", (width) => {
+	viewport(width);
+	const back = vi.fn();
+	const bot = mainBot();
+	const chat = (fromTimeline: boolean) => (
+		<AppShell
+			{...bot}
+			tab={{ ...bot.tab, current: "ai" }}
+			detailOpen={false}
+			onBack={back}
+			showContentBack={fromTimeline}
+			locationKey="/ai"
+		/>
+	);
+	const { rerender } = render(chat(false));
+	for (const fromTimeline of [false, true]) {
+		rerender(chat(fromTimeline));
+		const panel = screen.getByRole("main").parentElement;
+		if (!panel) throw new Error("Missing chat panel");
+		Object.assign(panel, { setPointerCapture: vi.fn(), releasePointerCapture: vi.fn(), hasPointerCapture: () => true });
+		for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+			const event = new MouseEvent(type, { bubbles: true, clientX: type === "pointerdown" ? 1 : width - 10 });
+			Object.defineProperties(event, { pointerId: { value: 1 }, isPrimary: { value: true } });
+			fireEvent(panel, event);
+		}
+		expect(back).toHaveBeenCalledTimes(fromTimeline ? 1 : 0);
+	}
+});
+
+test("returning from a timeline detail keeps its exiting panel but releases Back immediately", () => {
+	viewport(820);
+	const back = vi.fn();
+	const root = <AppShell {...props} onBack={back} />;
+	const { rerender } = render(root);
+	rerender(<AppShell {...props} detailOpen onBack={back} />);
+	const detail = screen.getByRole("region", { name: "Back" });
+	expect(detail).toHaveClass("slide-page");
+	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	rerender(root);
+	expect(detail).toBeInTheDocument();
+	expect(detail).toHaveAttribute("inert");
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(back).toHaveBeenCalledTimes(1);
 });

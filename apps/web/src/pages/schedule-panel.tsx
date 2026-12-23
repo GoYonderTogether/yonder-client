@@ -3,10 +3,11 @@ import { IconButton, ListGroup, ListRow, Menu } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedule, useScheduleActions } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
+import { useWatchDetail, WatchUnavailable } from "../app/watch-detail.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { itemFailure } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
@@ -21,7 +22,15 @@ import { WatchSource } from "./watch-origin.tsx";
  * the draft) or deletes it; pausing and resuming are the Bot's own tools. A plan the system stopped
  * says so in one word, with no control.
  */
-export function SchedulePanel({ scheduleId, fromGoal = false }: { scheduleId: string; fromGoal?: boolean }) {
+export function SchedulePanel({
+	scheduleId,
+	fromGoal = false,
+	onDeleted,
+}: {
+	scheduleId: string;
+	fromGoal?: boolean;
+	onDeleted?: () => void;
+}) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const side = useSidePanel();
@@ -32,12 +41,19 @@ export function SchedulePanel({ scheduleId, fromGoal = false }: { scheduleId: st
 	const location = useLocation();
 	const actions = useScheduleActions();
 	const [deleting, setDeleting] = useState(false);
-	const schedule = schedules.data;
-	if (!schedule)
+	const schedule = schedules.data?.id === scheduleId ? schedules.data : undefined;
+	const detail = useWatchDetail(schedules, schedule?.title, actions.remove.error, onDeleted);
+	useLayoutEffect(() => {
+		if (!detail.ready || !schedule) setDeleting(false);
+	}, [detail.ready, schedule]);
+	if (!detail.ready || !schedule)
 		return (
-			<p className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-				{schedules.isError ? t("app.loadFailed") : t("app.loading")}
-			</p>
+			<WatchUnavailable
+				detail={detail}
+				retry={() => {
+					void schedules.refetch().then(() => actions.remove.reset());
+				}}
+			/>
 		);
 	const status = planStatusKey(schedule.status);
 	const goal =
@@ -112,7 +128,7 @@ export function SchedulePanel({ scheduleId, fromGoal = false }: { scheduleId: st
 					<p className="text-caption text-[var(--color-text-secondary)]">
 						<span>{t(status ?? "tasks.scheduleActive")}</span> · {describePlan(schedule, t)}
 					</p>
-					{failure ? (
+					{failure && !deleting ? (
 						<p role="alert" className="text-caption text-[var(--color-danger)]">
 							{failure}
 						</p>
@@ -201,10 +217,20 @@ export function SchedulePanel({ scheduleId, fromGoal = false }: { scheduleId: st
 					closeLabel={t("app.close")}
 					backLabel={t("app.back")}
 					busy={actions.remove.isPending}
-					onCancel={() => setDeleting(false)}
-					onConfirm={() => {
-						actions.remove.mutate(schedule.id, { onSuccess: () => void side.close() });
+					error={actions.remove.error ? failure : null}
+					onCancel={() => {
+						if (actions.remove.isPending) return;
+						actions.remove.reset();
 						setDeleting(false);
+					}}
+					onConfirm={() => {
+						if (actions.remove.isPending) return;
+						actions.remove.mutate(schedule.id, {
+							onSuccess: () => {
+								setDeleting(false);
+								detail.deleted();
+							},
+						});
 					}}
 				/>
 			</div>

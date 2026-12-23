@@ -79,10 +79,7 @@ function AppShellBody(props: AppShellProps) {
 			{composer}
 		</WorkspaceComposer>
 	) : null;
-	const panesClass = cn(
-		"flex min-h-0 min-w-0 flex-1",
-		(layout.fillWorkspace || layout.keepChatRail || layout.floating) && "relative",
-	);
+	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (layout.fillWorkspace || layout.keepChatRail) && "relative");
 
 	return (
 		<div
@@ -132,7 +129,7 @@ function AppShellBody(props: AppShellProps) {
 						/>
 					</div>
 				) : null}
-				<div ref={layout.pane.panes} className={panesClass} data-chat-overlay={layout.chatOverlay || undefined}>
+				<div ref={layout.pane.panes} className={panesClass}>
 					<div className={layout.fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<WorkspaceListPane
@@ -156,18 +153,20 @@ function AppShellBody(props: AppShellProps) {
 							</WorkspaceListPane>
 						) : null}
 						<GesturePanel
-							key={layout.mainBotOpen ? "main-bot-tab" : "detail"}
+							// A root must never be retained as the exiting detail above another tab's list.
+							key={layout.contentRoot ? "tab-root" : "detail"}
 							open={detailOpen || !list}
-							inline={layout.wide || layout.mainBotOpen || (desktop && !list)}
+							inline={layout.wide || layout.contentRoot}
 							active={
 								!meOpen &&
-								(!layout.sideCover || layout.chatOverlay) &&
-								(layout.wide ? !layout.listCollapsed && !layout.fillWorkspace : detailOpen || !list)
+								!layout.fillWorkspace &&
+								(!layout.sideCover || layout.keepChatComposer) &&
+								(layout.wide ? !layout.listCollapsed : detailOpen || !list)
 							}
 							layerKey="detail"
 							recedeBackground={!desktop}
 							onBack={onBack}
-							label={backLabel}
+							label={layout.contentRoot ? tab.labels[tab.current] : backLabel}
 							className={cn(
 								(!desktop || Boolean(list)) && "z-10",
 								(layout.listCollapsed || layout.fillWorkspace) && "hidden",

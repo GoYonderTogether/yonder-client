@@ -2,7 +2,7 @@ import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { DeviceInfo } from "@yonder/protocol";
 import { Button, cn, Field, PasswordField, PhoneField } from "@yonder/ui-components";
 import { clearInvite, readInvite, useApi, useData } from "@yonder/ui-data";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FailureMessage, Translate } from "../hooks/describe-failure.ts";
 import { describeFailure } from "../hooks/describe-failure.ts";
@@ -12,6 +12,9 @@ import { InviteActivationForm } from "./invite-activation-form.tsx";
 import { SignInCodeField } from "./sign-in-code-field.tsx";
 
 export type AuthMode = "code" | "password";
+
+const InternalFill =
+	import.meta.env.VITE_YONDER_ENVIRONMENT === "internal" ? lazy(() => import("../../../internal/fill.tsx")) : null;
 
 export interface SignInFormProps {
 	/** Called after a successful sign-in. `isNewAccount` decides which setup steps follow. */
@@ -201,6 +204,27 @@ export function SignInForm({
 					label={t("auth.phoneLabel")}
 					htmlFor="sign-in-phone"
 					error={failure?.field === "target" ? failure.text : undefined}
+					action={
+						InternalFill && mode === "code" ? (
+							<Suspense fallback={null}>
+								<InternalFill
+									stage={stage}
+									target={target}
+									disabled={sending || submitting}
+									onPhone={(number) => {
+										setFailure(null);
+										setCountryCode("+1");
+										setPhoneInput(number);
+									}}
+									onCode={(value) => {
+										setCode(value);
+										void submit(value);
+									}}
+									onError={(text) => setFailure({ text })}
+								/>
+							</Suspense>
+						) : undefined
+					}
 				>
 					<PhoneField
 						className={failure?.field === "target" ? undefined : "auth-control"}

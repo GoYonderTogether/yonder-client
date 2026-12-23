@@ -9,14 +9,20 @@ import type {
 	MessagePage,
 	Run,
 } from "@yonder/protocol";
+import type { OutboxRecord } from "../hooks/chat-outbox.ts";
 import { keys } from "../query/keys.ts";
 import { discardOutgoingDraftRecords } from "../storage/chat-cache.ts";
 import { discardMedia, type MediaResource } from "../storage/media-cache.ts";
 import type { CachedMessage } from "./cached-message.ts";
+import { stageSentPreviews } from "./sent-previews.ts";
 
 type ConversationList = { items: Conversation[] };
 // Scope deleted ids to the cached history's lifetime so delayed events cannot restore the row.
 const deletedMessages = new WeakMap<Query, Set<string>>();
+
+export function deletedMessageIds(query: Query): ReadonlySet<string> | undefined {
+	return deletedMessages.get(query);
+}
 
 export function discardMessageMedia(
 	client: QueryClient,
@@ -66,7 +72,7 @@ export function editCachedMessage(
 	return previous;
 }
 
-function markUnavailableReply(message: Message, sourceId: string, kind: "recalled" | "missing"): Message {
+export function markUnavailableReply(message: Message, sourceId: string, kind: "recalled" | "missing"): Message {
 	const reply = message.replyTo;
 	if (!reply || reply.id !== sourceId) return message;
 	return { ...message, replyTo: { id: reply.id, senderId: reply.senderId, snippet: "", [kind]: true } };
@@ -188,8 +194,21 @@ export function applyChatHistoryClear(client: QueryClient, id: string, cutoff: C
 	void client.invalidateQueries({ queryKey: historyKey });
 }
 
+/** A nonce links a local row to its own receipt. Persisted rows have independent server ids. */
+export function isReceiptFor(receipt: Message, local: Message): boolean {
+	return (
+		!!receipt.clientNonce &&
+		receipt.clientNonce === local.clientNonce &&
+		receipt.conversationId === local.conversationId &&
+		receipt.senderKind === local.senderKind &&
+		receipt.senderId === local.senderId &&
+		local.id.startsWith("temp_") &&
+		!receipt.id.startsWith("temp_")
+	);
+}
+
 /** Keep one message per server id (or client nonce while a send is being confirmed). */
-export function updateMessage(client: QueryClient, message: CachedMessage): void {
+export function updateMessage(client: QueryClient, message: CachedMessage, submitted?: OutboxRecord): void {
 	const queryKey = keys.messages.latest(message.conversationId);
 	const query = client.getQueryCache().find({ queryKey, exact: true });
 	if (query && deletedMessages.get(query)?.has(message.id)) return;
@@ -198,7 +217,6 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 		.find((page) => page.items.some((item) => item.id === message.id))
 		?.items.find((item) => item.id === message.id);
 	if (previous && (previous.version > message.version || (previous.recalled && !message.recalled))) return;
-	if (previous && message.recalled && !previous.recalled) discardMessageMedia(client, [previous]);
 	const cutoff = history?.pages[0]?.historyClearedThrough;
 	const listedCutoff = cachedConversation(client, message.conversationId)?.historyClearedThrough;
 	const latest = listedCutoff && isNewChatHistoryCutoff(listedCutoff, cutoff) ? listedCutoff : cutoff;
@@ -212,9 +230,7 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 						...current,
 						pages: current.pages.map((page) => ({
 							...page,
-							items: page.items.filter(
-								(item) => !item.id.startsWith("temp_") || item.clientNonce !== message.clientNonce,
-							),
+							items: page.items.filter((item) => !isReceiptFor(message, item)),
 						})),
 					},
 			);
@@ -224,6 +240,15 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 		}
 		if (time <= 0) return;
 	}
+	if (
+		message.clientNonce &&
+		message.attachments.length &&
+		!message.id.startsWith("temp_") &&
+		(submitted || !previous)
+	) {
+		const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
+		if (owner) stageSentPreviews(owner, message, submitted);
+	}
 	client.setQueryData<InfiniteData<MessagePage>>(queryKey, (current) => {
 		// Do not create an incomplete history cache for a conversation that is not open.
 		if (!current) return current;
@@ -232,7 +257,11 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 		const next = pages.map((page) => ({
 			...page,
 			items: page.items.map((old) => {
-				if (old.id !== message.id && (!message.clientNonce || old.clientNonce !== message.clientNonce))
+				if (isReceiptFor(old, message)) {
+					found = true;
+					return old;
+				}
+				if (old.id !== message.id && !isReceiptFor(message, old))
 					return message.recalled ? markUnavailableReply(old, message.id, "recalled") : old;
 				found = true;
 				return mergeMessage(old, message);
@@ -242,6 +271,7 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 		return { pages: next, pageParams: current.pageParams };
 	});
 
+	if (previous && message.recalled && !previous.recalled) discardMessageMedia(client, [previous]);
 	if (message.pending || message.sendFailed) return;
 	// A group lifecycle message has no body but still belongs in the list preview: the row renders it
 	// from `system` in the reader's language (19 第三节).

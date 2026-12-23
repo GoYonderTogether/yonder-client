@@ -34,6 +34,7 @@ function Harness({
 	offset,
 	dockHeight,
 	selfId = me,
+	loadEarlier,
 }: {
 	children?: ReactNode;
 	conversationId?: string;
@@ -41,8 +42,9 @@ function Harness({
 	offset?: (id: string) => number;
 	dockHeight?: () => number;
 	selfId?: string;
+	loadEarlier?: () => void;
 }) {
-	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(conversationId, items, undefined, selfId);
+	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(conversationId, items, loadEarlier, selfId);
 	return (
 		<main>
 			<div className="overflow-y-auto" data-testid="scroll">
@@ -362,4 +364,61 @@ test("a width clamp before ResizeObserver never turns reading history into follo
 	box.height = 1000;
 	act(() => resize?.());
 	expect(box.top).toBe(500);
+});
+
+test("staying at the top without growth does not drain history, leaving and returning loads again", () => {
+	const load = vi.fn();
+	const items = [theirs("a")];
+	const ui = render(<Harness items={items} loadEarlier={load} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll);
+	box.top = 800;
+	fireEvent.scroll(scroll);
+	box.top = 0;
+	for (let i = 0; i < 60; i++) fireEvent.scroll(scroll);
+	for (let i = 0; i < 5; i++) {
+		ui.rerender(<Harness items={items} />);
+		ui.rerender(<Harness items={[...items]} loadEarlier={load} />);
+	}
+	expect(load).toHaveBeenCalledTimes(1);
+	box.top = 80;
+	fireEvent.scroll(scroll);
+	box.top = 0;
+	fireEvent.scroll(scroll);
+	expect(load).toHaveBeenCalledTimes(2);
+});
+
+test("short pages keep filling as visible content grows, and reset for a different chat", () => {
+	const load = vi.fn();
+	const items = [theirs("a")];
+	const ui = render(<Harness items={items} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll, 80);
+	ui.rerender(<Harness items={items} loadEarlier={load} />);
+	ui.rerender(<Harness items={items} />);
+	box.height = 140;
+	ui.rerender(<Harness items={[theirs("b"), ...items]} loadEarlier={load} />);
+	expect(load).toHaveBeenCalledTimes(2);
+	ui.rerender(<Harness conversationId="b" items={items} loadEarlier={load} />);
+	expect(load).toHaveBeenCalledTimes(3);
+});
+
+test("a stalled short page accepts another explicit upward wheel burst or pull", () => {
+	const load = vi.fn();
+	const items = [theirs("a")];
+	const ui = render(<Harness items={items} />);
+	const scroll = screen.getByTestId("scroll");
+	scrollBox(scroll, 200);
+	ui.rerender(<Harness items={items} loadEarlier={load} />);
+	ui.rerender(<Harness items={items} />);
+	ui.rerender(<Harness items={items} loadEarlier={load} />);
+	expect(load).toHaveBeenCalledTimes(1);
+	for (let i = 0; i < 5; i++) fireEvent.wheel(scroll, { deltaY: -20 });
+	expect(load).toHaveBeenCalledTimes(2);
+	fireEvent.touchStart(scroll, { touches: [{ clientY: 40 }] });
+	fireEvent.touchMove(scroll, { touches: [{ clientY: 20 }] });
+	expect(load).toHaveBeenCalledTimes(2);
+	fireEvent.touchMove(scroll, { touches: [{ clientY: 60 }] });
+	fireEvent.touchMove(scroll, { touches: [{ clientY: 80 }] });
+	expect(load).toHaveBeenCalledTimes(3);
 });

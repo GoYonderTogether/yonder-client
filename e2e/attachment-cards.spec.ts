@@ -49,12 +49,24 @@ async function warmVideo(page: Page, requests: string[]) {
 	expect(requests).not.toContain("video.mp4");
 	expect(requests).not.toContain("note.txt");
 	await page.getByRole("button", { name: "打开 video.mp4", exact: true }).click();
-	await expect(page.locator("[data-attachment-pane-reader]:visible")).toBeVisible();
-	await expect
-		.poll(() => page.locator(".attachment-media-reader video").evaluate((video: HTMLVideoElement) => video.readyState))
-		.toBeGreaterThanOrEqual(2);
-	await closeSentReader(page);
+	await expectVideo(page);
+	await closeVideo(page);
 	expect(requests.filter((name) => name === "video.mp4")).toHaveLength(1);
+}
+
+async function expectVideo(page: Page) {
+	const video = page.locator(".attachment-preview-layer.video-viewer .attachment-media-reader video");
+	await expect(video).toBeVisible();
+	await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
+	await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(2);
+	await expect(video).toHaveJSProperty("paused", true);
+	return video;
+}
+
+async function closeVideo(page: Page) {
+	const layer = page.locator(".video-viewer");
+	await layer.getByRole("button", { name: "关闭预览", exact: true }).click();
+	await expect(layer).toHaveCount(0);
 }
 
 async function closeSentReader(page: Page) {
@@ -253,29 +265,22 @@ test("compact sent cards still open real DOCX and PDF readers and video playback
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await setup(page);
 	await page.goto(`/ai/${conversation.id}`);
-	for (const name of ["document.docx", "chinese.pdf", "video.mp4"]) {
+	for (const name of ["document.docx", "chinese.pdf"]) {
 		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
 		await expect(page.locator("[data-attachment-pane-reader]:visible")).toBeVisible();
 		if (name.endsWith("docx")) await expect(page.locator(".attachment-document-content table")).toBeVisible();
-		else if (name.endsWith("pdf"))
-			await expect(page.locator('[data-pdf-page="1"] .textLayer')).toContainText("附件阅读验收");
-		else {
-			const video = page.locator(".attachment-media-reader video");
-			await expect
-				.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState))
-				.toBeGreaterThanOrEqual(2);
-			await video.evaluate(async (element: HTMLVideoElement) => {
-				element.loop = true;
-				element.currentTime = 0;
-				(window as unknown as { cardVideo: HTMLVideoElement }).cardVideo = element;
-				await element.play();
-			});
-			await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0);
-		}
+		else await expect(page.locator('[data-pdf-page="1"] .textLayer')).toContainText("附件阅读验收");
 		await closeSentReader(page);
-		if (name.endsWith("mp4"))
-			expect(await page.evaluate(() => (window as unknown as { cardVideo: HTMLVideoElement }).cardVideo.paused)).toBe(
-				true,
-			);
 	}
+	await page.getByRole("button", { name: "打开 video.mp4", exact: true }).click();
+	const video = await expectVideo(page);
+	const player = await video.elementHandle();
+	await video.evaluate(async (element: HTMLVideoElement) => {
+		element.loop = true;
+		element.currentTime = 0;
+		await element.play();
+	});
+	await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0);
+	await closeVideo(page);
+	await expect.poll(() => player.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(true);
 });

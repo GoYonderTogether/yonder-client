@@ -14,7 +14,7 @@ import { useSessionStore } from "../auth/session-store.ts";
 import { createMemoryTokenStore } from "../auth/token-store.ts";
 import { SESSION_LIFETIME_MS, WEB_SESSION_EXPIRY } from "../auth/web-session.ts";
 import { RealtimeConnection } from "../realtime/connection.ts";
-import { clearChatCache } from "../storage/chat-cache.ts";
+import { clearChatCache, openChatCache } from "../storage/chat-cache.ts";
 import type { Storage } from "../storage/index.ts";
 import { createDefaultStorage } from "../storage/index.ts";
 import {
@@ -103,8 +103,12 @@ export function DataProvider({
 				cancelBootstrap.current?.();
 				realtime.stop();
 				void onSessionChange?.();
-				void clearChatCache().catch(() => {});
-				if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
+				void clearChatCache()
+					.catch(() => true)
+					.then((current) => {
+						if (!current) persister.dispose("discard");
+						else if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
+					});
 				queryClient.removeQueries({ queryKey: keys.memory.all() });
 				queryClient.removeQueries({ queryKey: keys.agentCards.all() });
 				useSessionStore.setState({ status: "signed-out", booting: false });
@@ -113,7 +117,17 @@ export function DataProvider({
 		return import.meta.env.DEV
 			? { client, realtime, expireAccessTokenForDev: () => tokens.setAccessToken(null) }
 			: { client, realtime };
-	}, [baseUrl, clientKind, appVersion, refreshTokenStorage, refreshAccessToken, onSessionChange, queryClient, storage]);
+	}, [
+		baseUrl,
+		clientKind,
+		appVersion,
+		refreshTokenStorage,
+		refreshAccessToken,
+		onSessionChange,
+		queryClient,
+		storage,
+		persister,
+	]);
 	const { client, realtime } = clientParts;
 	useEffect(() => {
 		const stop = client.startSessionRenewal();
@@ -139,7 +153,8 @@ export function DataProvider({
 			async startSession(session) {
 				cancelBootstrap.current?.();
 				await onSessionChange?.();
-				await clearChatCache();
+				await clearChatCache("login");
+				persister.activate();
 				realtime.stop();
 				queryClient.clear();
 				await persister.removeClient();
@@ -153,14 +168,13 @@ export function DataProvider({
 				pendingSignOut.current ??= Promise.resolve()
 					.then(async () => {
 						await onSessionChange?.();
-						await clearChatCache();
+						const current = await clearChatCache();
+						if (!current) persister.dispose("discard");
 						await client.clearTokens();
-						if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
+						if (current && clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
 						realtime.stop();
 						queryClient.clear();
-						await persister.removeClient();
-						// Theme and language are device preferences and stay on the sign-in screen.
-						storage.remove(CACHE_STORAGE_KEY);
+						if (current) await persister.removeClient();
 						useSessionStore.setState({ status: "signed-out", booting: false });
 					})
 					.finally(() => {
@@ -215,6 +229,8 @@ function SessionBootstrapper({
 	const restoring = useIsRestoring();
 	useEffect(() => {
 		if (restoring) return;
+		// Bind even an idle tab before it restores an offline profile or attempts a refresh.
+		void openChatCache().catch(() => {});
 		let expires = web ? storage.get(WEB_SESSION_EXPIRY) : null;
 		if (web && !restoreUnmarkedWebSession && !(Number(expires) > Date.now())) {
 			useSessionStore.setState({ status: "signed-out", booting: false });

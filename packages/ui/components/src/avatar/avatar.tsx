@@ -1,7 +1,9 @@
 import { firstCharacter, tintFor } from "@yonder/chat-model";
-import { useState } from "react";
+import { type ComponentType, createContext, type ImgHTMLAttributes, useContext, useState } from "react";
 import { cn } from "../cn.ts";
 import { BotFace, type BotFaceId } from "./bot-face.tsx";
+
+export const AvatarImage = createContext<"img" | ComponentType<ImgHTMLAttributes<HTMLImageElement>>>("img");
 
 export type AvatarSize = 16 | 24 | 28 | 32 | 36 | 40 | 48 | 64 | 80;
 
@@ -53,6 +55,7 @@ function AvatarSurface({
 	interactive = false,
 	className,
 }: AvatarProps) {
+	const Image = useContext(AvatarImage);
 	const [loaded, setLoaded] = useState(false);
 	const initial = firstCharacter(name);
 	// A Bot without its own picture is an ink tile with a face: it reads as a character, not a person.
@@ -81,7 +84,7 @@ function AvatarSurface({
 		>
 			{!loaded && (kind === "bot" ? <BotFace id={face} /> : initial)}
 			{src ? (
-				<img
+				<Image
 					src={src}
 					alt=""
 					className={cn("absolute inset-0 size-full object-cover", !loaded && "opacity-0")}

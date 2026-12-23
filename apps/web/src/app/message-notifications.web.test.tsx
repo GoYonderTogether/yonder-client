@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MessageNotifications } from "./message-notifications.tsx";
 
 const page = vi.hoisted(() => ({
+	refresh: vi.fn(),
 	foreground: false,
 	subscribed: false,
 	enabled: true,
@@ -13,6 +14,7 @@ const page = vi.hoisted(() => ({
 	soundEnabled: true,
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useConversations: () => ({ refetch: page.refresh }),
 	useData: () => ({
 		storage: { get: () => null, set: () => {}, remove: () => {}, clear: () => {} },
 		realtime: {
@@ -50,6 +52,9 @@ vi.mock("../lib/web-push.ts", () => ({
 const shown: { title: string; options?: NotificationOptions | undefined; close: () => void }[] = [];
 
 beforeEach(() => {
+	page.refresh
+		.mockReset()
+		.mockResolvedValue({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } });
 	shown.length = 0;
 	page.foreground = false;
 	page.subscribed = false;
@@ -65,7 +70,7 @@ beforeEach(() => {
 		) {
 			shown.push(this);
 		}
-		close() {}
+		close = vi.fn();
 	}
 	vi.stubGlobal("Notification", FakeNotification);
 });
@@ -83,7 +88,7 @@ const send = (id: string, conversationId = "cnv_chat") =>
 			id,
 			kind: "message",
 			conversationId,
-			messageId: "msg_chat",
+			messageId: `msg_${id}`,
 			senderName: "Friend",
 			senderKind: "person",
 			body: "See you at nine.",
@@ -148,19 +153,55 @@ test("clicking the browser notification and tapping a Web Push one both open the
 	expect(onOpen.mock.calls).toEqual([["cnv_click"], ["cnv_push"]]);
 });
 
-test("a read conversation takes its shown browser notification down", async () => {
-	const close = vi.spyOn(Notification.prototype, "close");
+const changed = (conversationId = "cnv_read") =>
+	page.listener?.({
+		type: "conversation.state_changed",
+		at: "2026-11-29T00:00:00Z",
+		eventId: "state",
+		conversationId,
+	});
+
+test("pinning and partial reads keep the unread alert until the conversation is fully read", async () => {
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
-	await act(async () => send("five", "cnv_read"));
-	await act(async () =>
-		page.listener?.({
-			type: "conversation.state_changed",
-			at: "2026-11-29T00:00:00Z",
-			eventId: "state",
-			conversationId: "cnv_read",
+	await act(async () => send("first", "cnv_read"));
+	const first = shown[0]?.close;
+	const partial = { isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 1, pinned: true }] } };
+	page.refresh.mockResolvedValueOnce(partial).mockResolvedValueOnce(partial);
+	await act(async () => changed());
+	expect(first).not.toHaveBeenCalled();
+	await act(async () => send("second", "cnv_read"));
+	const second = shown[1]?.close;
+	await act(async () => changed());
+	expect(second).not.toHaveBeenCalled();
+	await act(async () => changed());
+	expect(second).toHaveBeenCalledTimes(1);
+	expect(first).toHaveBeenCalledTimes(1);
+});
+
+test("an older refresh cannot withdraw a newer alert", async () => {
+	let resolveRead: (value: unknown) => void;
+	page.refresh.mockReturnValueOnce(
+		new Promise((resolve) => {
+			resolveRead = resolve;
 		}),
 	);
-	expect(close).toHaveBeenCalledTimes(1);
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	await act(async () => changed());
+	await act(async () => send("later", "cnv_read"));
+	const close = shown[0]?.close;
+	await act(async () => resolveRead({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } }));
+	expect(close).not.toHaveBeenCalled();
+});
+
+test("a closed notification from the previous account cannot open after switching", async () => {
+	const open = vi.fn();
+	const chat = (personId: string) => <MessageNotifications personId={personId} conversationId={null} onOpen={open} />;
+	const view = render(chat("A"));
+	await act(async () => send("notice", "cnv_read"));
+	view.rerender(chat("B"));
+	window.focus = vi.fn();
+	(shown[0] as unknown as { onclick: () => void }).onclick();
+	expect(open).not.toHaveBeenCalled();
 });
 
 test("the socket fallback respects the browser notification switch", async () => {

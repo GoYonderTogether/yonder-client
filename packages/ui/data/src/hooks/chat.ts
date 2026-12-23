@@ -4,16 +4,17 @@ import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import type { CachedMessage } from "../realtime/cached-message.ts";
-import { updateMessage } from "../realtime/message-cache.ts";
+import { deletedMessageIds, isReceiptFor, updateMessage } from "../realtime/message-cache.ts";
+import { stageSentPreviews } from "../realtime/sent-previews.ts";
 import {
 	chatCacheGeneration,
 	listChatCache,
 	outboxCacheKey,
+	readChatCache,
 	removeChatCache,
-	writeChatCache,
 } from "../storage/chat-cache.ts";
 import { usePerson } from "./account.ts";
-import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput, showOutgoingMessage } from "./chat-outbox.ts";
+import { chatOutbox, type OutboxRecord, type SendInput, showOutgoingMessage } from "./chat-outbox.ts";
 import { fetchHistoryPage, shareMessageHistory } from "./message-history.ts";
 
 export type { CachedMessage };
@@ -26,12 +27,12 @@ export function mergeOutbox(
 	outbox: (CachedMessage | OutboxRecord)[],
 	inFlight: ReadonlySet<string> = inFlightSends,
 ): CachedMessage[] {
-	const nonces = new Set(server.map((message) => message.clientNonce).filter(Boolean));
 	return [
 		...server,
 		...outbox.flatMap((record) => {
-			if ("request" in record) return nonces.has(record.message.clientNonce) ? [] : [record.message];
-			if (nonces.has(record.clientNonce)) return [];
+			const local = "request" in record ? record.message : record;
+			if (server.some((item) => isReceiptFor(item, local))) return [];
+			if ("request" in record) return [record.message];
 			return [
 				record.clientNonce && inFlight.has(record.clientNonce)
 					? { ...record, pending: true, sendFailed: false }
@@ -72,20 +73,62 @@ export function useMessages(
 	}, [client, conversationId, personId]);
 	return useInfiniteQuery({
 		queryKey: keys.messages.latest(conversationId ?? ""),
-		queryFn: ({ pageParam }) =>
-			fetchHistoryPage(client, conversationId ?? "", async () => {
-				const page = await api.messages(conversationId ?? "", pageParam, { markRead: false });
+		queryFn: ({ pageParam, signal }) =>
+			fetchHistoryPage(client, conversationId ?? "", pageParam, signal, async () => {
 				const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
-				if (pageParam || !owner || !conversationId) return page;
-				const outbox = await listChatCache<CachedMessage | OutboxRecord>(outboxCacheKey(owner, conversationId)).catch(
-					() => [],
-				);
-				for (const record of outbox) {
-					const nonce = "request" in record ? record.request.clientNonce : record.clientNonce;
-					if (nonce && page.items.some((item) => item.clientNonce === nonce))
-						void removeChatCache(outboxCacheKey(owner, conversationId, nonce)).catch(() => {});
+				const generation = chatCacheGeneration();
+				const page = await api.messages(conversationId ?? "", pageParam, { markRead: false });
+				signal.throwIfAborted();
+				if (!owner || !conversationId) return page;
+				// Older pages can contain the receipt too. The latest page already holds the local
+				// rows, so only a matching attachment receipt needs a point lookup on older pages.
+				const outbox = pageParam
+					? (client
+							.getQueryData<InfiniteData<MessagePage>>(keys.messages.latest(conversationId))
+							?.pages[0]?.items.filter((item) => item.id.startsWith("temp_")) ?? [])
+					: await listChatCache<CachedMessage | OutboxRecord>(outboxCacheKey(owner, conversationId)).catch(() => []);
+
+				signal.throwIfAborted();
+				const key = keys.messages.latest(conversationId);
+				const query = client.getQueryCache().find({ queryKey: key, exact: true });
+				const findMessage = (id: string) => {
+					for (const cached of client.getQueryData<InfiniteData<MessagePage>>(key)?.pages ?? []) {
+						const hit = cached.items.find((item) => item.id === id);
+						if (hit) return hit;
+					}
+				};
+				const active = () =>
+					generation === chatCacheGeneration() && client.getQueryData<MeResponse>(keys.me())?.member.id === owner;
+				for (const item of page.items) {
+					if (!item.recalled || !active()) continue;
+					const old = findMessage(item.id);
+					if (old && !old.recalled && old.version <= item.version) updateMessage(client, item);
 				}
-				return { ...page, items: mergeOutbox(page.items, outbox) };
+				for (const record of outbox) {
+					const local = "request" in record ? record.message : record;
+					if (
+						!local.clientNonce ||
+						local.senderId !== owner ||
+						local.senderKind !== "person" ||
+						local.conversationId !== conversationId ||
+						!active()
+					)
+						continue;
+					const receipt = page.items.find((item) => isReceiptFor(item, local));
+					if (!receipt) continue;
+					const pendingKey = outboxCacheKey(owner, conversationId, local.clientNonce);
+					if (receipt.attachments.length && !receipt.recalled) {
+						const stored =
+							"request" in record ? record : await readChatCache<OutboxRecord>(pendingKey).catch(() => undefined);
+						signal.throwIfAborted();
+						if (!active()) continue;
+						const live = findMessage(receipt.id);
+						if (stored && !live?.recalled && !(query && deletedMessageIds(query)?.has(receipt.id)))
+							stageSentPreviews(owner, live && live.version > receipt.version ? live : receipt, stored);
+					}
+					void removeChatCache(pendingKey).catch(() => {});
+				}
+				return pageParam ? page : { ...page, items: mergeOutbox(page.items, outbox) };
 			}),
 		structuralSharing: shareMessageHistory,
 		initialPageParam: undefined as string | undefined,
@@ -102,51 +145,33 @@ export function useMessages(
 export function useSendMessage(conversationId: string | null, personId: string | undefined) {
 	const api = useApi();
 	const client = useQueryClient();
+	const outbox = chatOutbox(client, api);
+	const generation = chatCacheGeneration();
 	const mutation = useMutation({
-		mutationKey: ["send-message", personId, conversationId],
-		mutationFn: ({ attachments: _attachments, files: _files, replyTo: _replyTo, ...body }: SendInput) =>
-			api.sendMessage(conversationId ?? "", body),
-		onMutate: async (body) => {
-			if (!conversationId) return;
-			await client.cancelQueries({ queryKey: keys.messages.latest(conversationId) });
-			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) throw new Error("session_changed");
-			const message = outgoingMessage(conversationId, personId ?? "", body);
-			if (personId) {
-				// The outbox is a convenience for a reload, not a precondition: a full or blocked store must not
-				// stop the request from going out.
-				if (body.clientNonce) inFlightSends.add(body.clientNonce);
-				void writeChatCache(outboxCacheKey(personId, conversationId, body.clientNonce), message).catch(() => {});
-			}
-			updateMessage(client, message);
-		},
-		onSuccess: (result) => {
-			if (result.clientNonce) inFlightSends.delete(result.clientNonce);
-			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) return;
-			if (personId && conversationId)
-				void removeChatCache(outboxCacheKey(personId, conversationId, result.clientNonce)).catch(() => {});
-			updateMessage(client, { ...result.message, clientNonce: result.clientNonce });
-			void client.invalidateQueries({ queryKey: keys.conversations.list() });
-		},
-		onError: (_error, body) => {
-			if (body.clientNonce) inFlightSends.delete(body.clientNonce);
-			if (!conversationId) return;
-			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) return;
-			updateMessage(client, {
-				...outgoingMessage(conversationId, personId ?? "", body),
-				pending: false,
-				sendFailed: true,
-			});
+		mutationKey: ["send-message", personId, conversationId, generation],
+		// Direct answers expire. Never let Query pause and run them on reconnect.
+		networkMode: "always",
+		retry: false,
+		mutationFn: async (body: SendInput) => {
+			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
+			return outbox.sendDirect(conversationId, personId, generation, body, inFlightSends);
 		},
 	});
-	const outbox = chatOutbox(client, api);
 	return {
 		...mutation,
 		enqueue: async (body: SendInput, onDelivered?: () => void) => {
 			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
+			if (generation !== chatCacheGeneration()) throw new Error("session_changed");
 			await outbox.enqueue(conversationId, personId, body, onDelivered);
 		},
-		retryQueued: (nonce: string, onDelivered?: () => void) =>
-			conversationId && personId ? outbox.retry(conversationId, personId, nonce, onDelivered) : Promise.resolve(false),
+		resolveQueued: (choice: Parameters<typeof outbox.resolve>[0], action: "continue" | "discard") =>
+			conversationId === choice.conversation && personId === choice.owner && generation === choice.generation
+				? outbox.resolve(choice, action)
+				: Promise.resolve(false),
+		retryQueued: (nonce: string, onDelivered?: () => void, onChoice?: Parameters<typeof outbox.retry>[4]) =>
+			conversationId && personId && generation === chatCacheGeneration()
+				? outbox.retry(conversationId, personId, nonce, onDelivered, onChoice)
+				: Promise.resolve(false),
 	};
 }
 

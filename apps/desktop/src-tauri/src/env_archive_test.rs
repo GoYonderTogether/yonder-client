@@ -2,6 +2,13 @@ use super::*;
 use crate::env_test_support::{tar_gz, temp_layout, zip_bytes};
 
 #[test]
+fn msi_extraction_forbids_automatic_restart() {
+    let archive = "Office Tools/LibreOffice.msi";
+    let command = msi_command(Path::new(archive));
+    assert_eq!(command.get_args().collect::<Vec<_>>(), ["/a", archive, "/qn", "/norestart"]);
+}
+
+#[test]
 fn target_strips_leading_components_and_rejects_escapes() {
     let dest = Path::new("/d");
     assert_eq!(target(dest, Path::new("top/bin/node"), 1).unwrap(), Some(PathBuf::from("/d/bin/node")));

@@ -21,7 +21,9 @@ export function AgentCardMessage({ id, disconnected }: { id: string; disconnecte
 	const mutation = useAgentCardActions(id, person?.id);
 	const card = enabled && cardQuery.data?.id === id ? cardQuery.data : undefined;
 	const reason = (error: Error) =>
-		error instanceof ApiError ? t(error.messageKey, { defaultValue: error.message }) : error.message;
+		error instanceof ApiError
+			? t(error.messageKey, { defaultValue: t("chatActions.failed") })
+			: t("chatActions.failed");
 	// A card the server no longer authorizes for this account simply is not there.
 	const hidden = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
 	if (!enabled || hidden(cardQuery.error) || hidden(mutation.error)) return null;

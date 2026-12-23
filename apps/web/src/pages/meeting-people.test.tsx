@@ -177,7 +177,10 @@ test("switching owner or failing a refresh removes the previous heading and body
 	view.rerender(pane(<MeetingEntry id={event.id} />));
 	expect(screen.queryByText(event.title)).toBeNull();
 	expect(screen.queryByText(event.body)).toBeNull();
-	expect(await screen.findByRole("alert")).toHaveTextContent("connection interrupted");
+	const alert = await screen.findByRole("alert");
+	expect(alert).toHaveTextContent("操作没有完成，请重试。");
+	expect(alert).not.toHaveTextContent("connection interrupted");
+	expect(screen.getByRole("button", { name: "重试" })).toBeEnabled();
 	expect(client.getQueryState(keys.memory.entry("other", event.id))?.status).toBe("error");
 	owner = undefined;
 	view.rerender(pane(<MeetingEntry id={event.id} />));

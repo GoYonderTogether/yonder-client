@@ -27,7 +27,7 @@ export {
 	ownLevelBots,
 	recentContacts,
 } from "./group-invites.ts";
-export { optionCardAttachments, optionCardState } from "./option-cards.ts";
+export { openLegacyOptionId, optionCardAttachments, optionCardState } from "./option-cards.ts";
 export {
 	attachmentsOutsideQuestionCard,
 	emptyQuestionDraft,

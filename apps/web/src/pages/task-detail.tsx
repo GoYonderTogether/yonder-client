@@ -5,11 +5,13 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { itemUnavailable } from "./item-access.ts";
 import { itemFailure, itemTrailingKey } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { pathLastSegment } from "./memory/memory-view.ts";
 import { MessageContent } from "./message-content.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
+import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
 export function useOpenTaskDetail() {
 	const side = useOptionalSidePanel();
@@ -52,7 +54,7 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 function TaskDetail({ id }: { id: string }) {
 	const { t, i18n } = useTranslation();
 	const query = useItem(id);
-	const item = query.data;
+	const item = itemUnavailable(query.error) ? undefined : query.data;
 	if (!item)
 		return (
 			<div className="p-[var(--spacing-4)] text-[var(--color-text-secondary)]" role="status">
@@ -70,12 +72,14 @@ function TaskDetail({ id }: { id: string }) {
 				) : null}
 			</div>
 		);
+	const reading = isReadingTask(item);
 	const text = item.result || (item.source === "conversation" ? null : item.instruction);
-	const state = itemTrailingKey(item);
+	const state = reading && item.endedAt ? null : itemTrailingKey(item);
 	const start = new Date(item.startedAt);
-	const started = Number.isFinite(start.valueOf())
-		? new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium", timeStyle: "short" }).format(start)
-		: null;
+	const started =
+		!reading && Number.isFinite(start.valueOf())
+			? new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium", timeStyle: "short" }).format(start)
+			: null;
 	return (
 		<div data-task-pane-reader className="flex flex-col">
 			<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
@@ -88,7 +92,7 @@ function TaskDetail({ id }: { id: string }) {
 					) : null}
 					<FullTaskLink id={id} />
 				</div>
-				{text ? <MessageContent body={text} /> : null}
+				{reading ? <TaskReading key={item.id} item={item} /> : text ? <MessageContent body={text} /> : null}
 				{item.failureReason ? (
 					<p role="note">{itemFailure(item.failureReason, i18n.resolvedLanguage ?? i18n.language).text}</p>
 				) : null}

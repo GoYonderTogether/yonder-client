@@ -269,26 +269,27 @@
 	inset: 0;
 }
 
-body:has(.photo-viewer) {
+body:has(:is(.photo-viewer, .video-viewer)) {
 	overflow: hidden;
 }
-.photo-viewer.attachment-preview-layer,
-.photo-viewer .attachment-reader,
+:is(.photo-viewer, .video-viewer).attachment-preview-layer,
+:is(.photo-viewer, .video-viewer) .attachment-reader,
 .photo-viewer .attachment-reader button.attachment-image-area {
 	background: transparent;
 }
-.photo-viewer .attachment-reader {
+:is(.photo-viewer, .video-viewer) .attachment-reader {
 	color: var(--color-on-media);
 }
-.photo-viewer::before {
+:is(.photo-viewer, .video-viewer)::before {
 	content: "";
 	position: absolute;
 	inset: 0;
 	background: var(--color-mask-solid);
 }
-.photo-viewer .attachment-reader-header {
+:is(.photo-viewer, .video-viewer) .attachment-reader-header {
 	position: absolute;
 	z-index: 1;
+	pointer-events: none;
 	inset-inline: 0;
 	border: 0;
 	background: linear-gradient(to bottom, var(--color-media-scrim), transparent);
@@ -298,24 +299,42 @@ body:has(.photo-viewer) {
 	border-color: color-mix(in srgb, var(--color-on-media) 18%, transparent);
 	background: color-mix(in srgb, var(--color-mask-solid) 72%, transparent);
 }
-.photo-viewer .attachment-reader button:not(.attachment-image-area) {
+:is(.photo-viewer, .video-viewer) .attachment-reader button:not(.attachment-image-area) {
+	pointer-events: auto;
 	border-radius: var(--radius-full);
 	color: inherit;
 }
-.photo-viewer .attachment-reader button:not(.attachment-image-area):hover {
+:is(.photo-viewer, .video-viewer) .attachment-reader button:not(.attachment-image-area):hover {
 	background: var(--color-media-scrim);
 }
 .photo-viewer .attachment-reader button.attachment-image-area {
 	padding: 0;
 	border-radius: 0;
 }
-.photo-viewer .attachment-reader-notice {
+:is(.photo-viewer, .video-viewer) .attachment-reader-notice {
 	color: inherit;
 }
+.video-viewer .attachment-media-reader {
+	background: transparent;
+	padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+		env(safe-area-inset-left, 0px);
+}
+.video-viewer .attachment-media-reader video {
+	min-height: 0;
+	max-height: 100%;
+}
+.photo-viewer .attachment-reader-toolbar[data-expanded="false"]:not(:hover, :focus-within) {
+	opacity: 0.5;
+}
 @media (prefers-reduced-motion: no-preference) {
-	.photo-viewer::before,
-	.photo-viewer .attachment-reader-header,
 	.photo-viewer .attachment-reader-toolbar {
+		transition: opacity 0.2s 2s;
+	}
+	.photo-viewer .attachment-reader-toolbar:is(:hover, :focus-within, [data-expanded="true"]) {
+		transition-delay: 0s;
+	}
+	.photo-viewer::before,
+	.photo-viewer .attachment-reader-header {
 		animation: photo-enter 0.3s both;
 	}
 	.photo-viewer[data-closing]::before,

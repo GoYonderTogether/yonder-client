@@ -48,10 +48,10 @@ export function fitPanes({
 	workspaceMin?: number;
 	pane: Pick<ReturnType<typeof usePaneLayout>, "available" | "width" | "collapsed">;
 }) {
-	// Reserve the visible list and reading column first. An overlay costs neither column any width.
+	// Reserve the visible list and reading column first. Only a split detail consumes a third column.
 	const remaining = pane.available - workspaceMin;
 	const rightLimit = remaining - (wide && hasList ? LIST_PANE_MIN : 0);
-	const fillWorkspace = desktop && wide && fill && sideOpen && !cover;
+	const fillWorkspace = desktop && fill && sideOpen && !cover;
 	const splitSide = desktop && !cover && !fillWorkspace && rightLimit >= DETAIL_MIN;
 	const preferred = preferredSideWidth ?? Math.min(520, Math.max(DETAIL_WIDTH, Math.round(pane.available / 3)));
 	const sideWidth = Math.min(preferred, Math.max(DETAIL_MIN, rightLimit));

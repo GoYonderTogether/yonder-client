@@ -23,14 +23,12 @@ export interface SidePage {
 	 * other pages leave it out and share the workspace when there is room.
 	 */
 	cover?: boolean;
-	/** On wide desktop layouts, replace the list and content with a single reader. */
+	/** Replace the list and content with a single reader. */
 	fillWorkspace?: boolean;
 	/** The reader has a richer heading in its content. */
 	ownHeading?: boolean;
 	/** The workspace editor sits under this page while it is open. */
 	useComposer?: boolean;
-	/** A live surface keeps its controls visible while the shell changes presentation. */
-	preserveOnResize?: boolean;
 	/** A wider starting width for a page with dense controls. */
 	preferredWidth?: number;
 	/** Override the desktop title bar for a chat panel or browser preview. */
@@ -99,20 +97,24 @@ export interface SideStack {
 /** Temporary dialogs remain above the single detail presented on a phone. */
 export const SIDE_PRIORITY = 18;
 
+type DesktopLayout = "column" | "page" | "chat";
+
 export function SideLayers({
 	side,
 	mode,
 	desktop,
 	keepRail = false,
+	layout = "column",
 }: {
 	side: SideStack;
 	mode: LayoutMode;
 	desktop: boolean;
 	keepRail?: boolean;
+	layout?: DesktopLayout;
 }) {
 	const active = side.tabs.find((tab) => tab.key === side.active);
 	return desktop ? (
-		<DesktopSide side={side} mode={mode} />
+		<DesktopSide side={side} mode={mode} layout={layout} />
 	) : (
 		<PageLayers
 			initial
@@ -141,9 +143,10 @@ export function SideLayers({
 	);
 }
 
-function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
+function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode; layout: DesktopLayout }) {
+	const fullPage = layout !== "column";
 	const activeTab = side.tabs.find((tab) => tab.key === side.active);
-	const reading = mode === "wide" && activeTab?.pages[0]?.fillWorkspace;
+	const reading = activeTab?.pages[0]?.fillWorkspace;
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
 	const imageHeader = headerStyle === "image";
 	const multiple = side.tabs.length > 1;
@@ -156,7 +159,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const [overflow, setOverflow] = useState(false);
 	useEffect(() => {
 		const list = strip.current;
-		if (minimalHeader || !list || !side.tabs.length) return;
+		if (fullPage || minimalHeader || !list || !side.tabs.length) return;
 		// The picker can use the strip's last pixels. A zero-width strip still overflows;
 		// hiding the picker in that state would make both controls oscillate on resize.
 		const update = () => setOverflow(side.tabs.length > 1 && list.scrollWidth > list.clientWidth);
@@ -164,7 +167,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 		resize.observe(list);
 		update();
 		return () => resize.disconnect();
-	}, [side.tabs, minimalHeader]);
+	}, [side.tabs, minimalHeader, fullPage]);
 	useEffect(() => {
 		if (side.expanded && side.active) {
 			document
@@ -208,9 +211,9 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 		<aside
 			aria-label={side.labels.pane}
 			data-detail-pane
-			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", workspaceCardSurface)}
+			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", layout !== "chat" && workspaceCardSurface)}
 		>
-			{reading ? null : minimalHeader ? (
+			{fullPage ? null : minimalHeader ? (
 				<header
 					data-shell-topbar
 					data-tauri-drag-region
@@ -366,7 +369,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 				<div
 					key={tab.key}
 					id={panelId(tab.key)}
-					{...(reading || minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
+					{...(fullPage || minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
 					data-detail-tab-panel
 					hidden={tab.key !== side.active}
 					className={cn(
@@ -377,6 +380,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 				>
 					<SidePages
 						tab={tab}
+						fullPage={fullPage}
 						mode={mode}
 						onBack={side.onBack}
 						backLabel={side.labels.back}
@@ -390,6 +394,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 }
 
 function SidePages({
+	fullPage = false,
 	tab,
 	page,
 	mode,
@@ -397,6 +402,7 @@ function SidePages({
 	backLabel,
 	titleActions = null,
 }: {
+	fullPage?: boolean;
 	tab?: SideTab;
 	page?: SidePage;
 	mode: LayoutMode;
@@ -405,12 +411,10 @@ function SidePages({
 	titleActions?: HTMLElement | null;
 }) {
 	const active = page ?? tab?.pages.at(-1);
-	const reading = active?.fillWorkspace && (!tab || mode === "wide");
+	const reading = active?.fillWorkspace;
 	const [tools, setTools] = useState<HTMLDivElement | null>(null);
 	const showBack =
-		!tab ||
-		(mode === "wide" && !!tab.pages[0]?.fillWorkspace) ||
-		((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
+		!tab || fullPage || ((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
 	const header = useChromeSize("--frame-header-height", showBack);
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
@@ -474,7 +478,7 @@ function SidePageFrame({
 				aria-label={page.title}
 				className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain"
 			>
-				{page.fillWorkspace && (!desktop || mode === "wide") && !page.ownHeading ? (
+				{page.fillWorkspace && !page.ownHeading ? (
 					<h1
 						className={cn(
 							"px-[var(--spacing-4)] pt-[var(--spacing-4)] text-h1 font-semibold wrap-anywhere",

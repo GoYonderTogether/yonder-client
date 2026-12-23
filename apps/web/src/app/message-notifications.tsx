@@ -1,5 +1,5 @@
 import type { MessageNotification } from "@yonder/protocol";
-import { useData } from "@yonder/ui-data";
+import { useConversations, useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -39,7 +39,7 @@ export function MessageNotifications({
 }) {
 	const { t } = useTranslation();
 	const { realtime, storage } = useData();
-	const active = useRef(false);
+	const { refetch } = useConversations();
 	const seen = useRef(new Set<string>());
 	// Each shown notice with the conversation it belongs to, so a read can take it down.
 	const browserNotices = useRef(new Map<Notification, string>());
@@ -66,8 +66,8 @@ export function MessageNotifications({
 			stop();
 		};
 	}, [banner, conversationId]);
-	const receive = useEffectEvent((notification: MessageNotification) => {
-		if (!personId || !remember(seen.current, notification.id)) return;
+	const receive = useEffectEvent((notification: MessageNotification, session: AbortSignal) => {
+		if (!personId) return;
 		const phone = isNativeMobileNotifications();
 		const foreground = isForeground();
 		const preview = previewFor(
@@ -113,15 +113,16 @@ export function MessageNotifications({
 		}
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || !webPushEnabled()) return;
 		const show = async () => {
-			if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
+			if (session.aborted || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
 			const options = { body, tag: notification.id, silent: !sound, ...webNotificationArtwork(preview) };
 			try {
 				const notice = new Notification(title, options);
 				browserNotices.current.set(notice, notification.conversationId ?? "");
 				notice.onclose = () => browserNotices.current.delete(notice);
 				notice.onclick = () => {
+					if (session.aborted) return;
 					window.focus();
-					openFromSystem(notification.conversationId ?? "", notification.itemId);
+					openFromSystem(notification.conversationId ?? "", notification.itemId, personId);
 					notice.close();
 				};
 			} catch {
@@ -129,7 +130,7 @@ export function MessageNotifications({
 				await navigator.serviceWorker
 					?.getRegistration("/")
 					.then((registration) => {
-						if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
+						if (session.aborted || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
 						return registration?.showNotification(title, {
 							...options,
 							data: {
@@ -177,22 +178,44 @@ export function MessageNotifications({
 
 	useEffect(() => {
 		if (!personId) return;
-		active.current = true;
+		const session = new AbortController();
 		const releaseLock = isTauri() ? undefined : holdForegroundLock(personId);
 		const openNotices = browserNotices.current;
+		// State changes also report pins, new messages and partial reads. The realtime cache
+		// handler already started a list refresh before this listener. Join it without restarting it.
+		const pending = new Set<string>();
+		let latest = 0;
+		const confirmReads = async () => {
+			const revision = ++latest;
+			const result = await refetch({ cancelRefetch: false });
+			if (revision !== latest || result.isFetching || session.signal.aborted) return; // A newer state event superseded this request.
+			if (result.isSuccess) {
+				for (const row of result.data.items) {
+					if (pending.has(row.id) && row.unreadCount === 0) dismiss(row.id);
+				}
+			}
+			pending.clear();
+		};
 		const unsubscribe = realtime.subscribeEvents((event) => {
-			if (event.type === "notification.created") receive(event.notification);
-			else if (event.type === "conversation.state_changed") dismiss(event.conversationId);
+			if (event.type === "notification.created") {
+				if (!remember(seen.current, JSON.stringify([personId, event.notification.id]))) return;
+				if (event.notification.conversationId) pending.delete(event.notification.conversationId);
+				receive(event.notification, session.signal);
+			} else if (event.type === "conversation.state_changed") {
+				pending.add(event.conversationId);
+				void confirmReads();
+			}
 		});
 		return () => {
-			active.current = false;
+			session.abort();
+			pending.clear();
 			releaseLock?.();
 			unsubscribe();
 			for (const notice of openNotices.keys()) notice.close();
 			openNotices.clear();
 			if (!isTauri()) void closeWorkerNotices(personId);
 		};
-	}, [realtime, personId]);
+	}, [realtime, personId, refetch]);
 	useEffect(() => {
 		if (!personId || !isTauri()) return;
 		let active = true;

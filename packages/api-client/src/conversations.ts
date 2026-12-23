@@ -172,17 +172,27 @@ export function conversationEndpoints(client: ApiClient) {
 			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/question`);
 		},
 
-		answerQuestionCard(messageId: string, body: AnswerQuestionCardRequest): Promise<QuestionCardActionResponse> {
-			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/question`, {
+		answerQuestionCard(
+			messageId: string,
+			body: AnswerQuestionCardRequest,
+			options: Pick<RequestOptions, "retried"> = {},
+		): Promise<QuestionCardActionResponse> {
+			return chatWrite(client, `/v1/messages/${encodeURIComponent(messageId)}/question`, {
 				body,
 				idempotencyKey: body.clientNonce,
+				...options,
 			});
 		},
 
-		skipQuestionCard(messageId: string, body: QuestionCardActionInput): Promise<QuestionCardActionResponse> {
-			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/question`, {
+		skipQuestionCard(
+			messageId: string,
+			body: QuestionCardActionInput,
+			options: Pick<RequestOptions, "retried"> = {},
+		): Promise<QuestionCardActionResponse> {
+			return chatWrite(client, `/v1/messages/${encodeURIComponent(messageId)}/question`, {
 				body: { ...body, action: "skip" },
 				idempotencyKey: body.clientNonce,
+				...options,
 			});
 		},
 

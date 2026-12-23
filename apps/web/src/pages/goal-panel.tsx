@@ -3,9 +3,10 @@ import { IconButton, ListGroup, ListRow, Menu } from "@yonder/ui-components";
 import { ApiError, useChangeGoal, useGoals, useRemoveGoal, useSchedule, useSchedules } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
+import { useWatchDetail, WatchUnavailable } from "../app/watch-detail.tsx";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { MessageContent } from "./message-content.tsx";
@@ -19,9 +20,17 @@ import { WatchSource } from "./watch-origin.tsx";
  * One goal, opened from the goals tab: what it is for, where it stands, and the recurring check that
  * works on it. Meta Muse is the reference (2026-11-24): finishing a goal is one tap, changing it is
  * telling the main Bot (「编辑」 fills the draft), and deleting it asks once. Pause, resume, stop and
- * hand-off are the Bot's own tools, not app controls. A proposed goal is not shown here: 「灵感」 owns it.
+ * hand-off are the Bot's own tools, not app controls. A proposal is read-only until confirmed.
  */
-export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parentScheduleId?: string }) {
+export function GoalPanel({
+	goalId,
+	parentScheduleId,
+	onDeleted,
+}: {
+	goalId: string;
+	parentScheduleId?: string;
+	onDeleted?: () => void;
+}) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const side = useSidePanel();
@@ -33,18 +42,46 @@ export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parent
 	const [deleting, setDeleting] = useState(false);
 	const [renaming, setRenaming] = useState(false);
 	const goal = goals.data?.items.find((item) => item.id === goalId);
-	if (!goal || goal.state === "proposed")
+	const refused = remove.error ?? change.error;
+	const detail = useWatchDetail(goals, goal?.title, refused, onDeleted);
+	const proposed = goal?.state === "proposed";
+	const body = useRef<HTMLDivElement>(null);
+	const openedPlan = useRef<string | null>(null);
+	useLayoutEffect(() => {
+		if (!detail.ready || !goal || proposed) {
+			setDeleting(false);
+			setRenaming(false);
+			return;
+		}
+		// Rechecking access replaces the opener. Restore only the same plan if it still exists.
+		if (openedPlan.current) {
+			const rows = body.current?.querySelectorAll<HTMLButtonElement>("[data-linked-plan]");
+			Array.from(rows ?? [])
+				.find((row) => row.dataset.linkedPlan === openedPlan.current)
+				?.focus({ preventScroll: true });
+			openedPlan.current = null;
+		}
+	}, [detail.ready, goal, proposed]);
+	if (!detail.ready || !goal || proposed)
 		return (
-			<p className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-				{goals.isError ? t("app.loadFailed") : t("app.loading")}
-			</p>
+			<WatchUnavailable
+				detail={detail}
+				proposed={proposed}
+				retry={() => {
+					void goals.refetch().then(() => {
+						change.reset();
+						remove.reset();
+					});
+				}}
+			/>
 		);
 	// Ending a goal ends its plans on the server, so the schedule list is read again afterwards.
 	const act = (action: GoalAction) =>
 		change.mutate({ id: goal.id, action }, { onSuccess: () => void schedules.refetch() });
-	const checks = schedules.data?.items.filter((plan) => plan.goalId === goal.id && !plan.archived);
+	const checks = schedules.isError
+		? undefined
+		: schedules.data?.items.filter((plan) => plan.goalId === goal.id && !plan.archived);
 	const active = goal.state === "active";
-	const refused = change.error ?? remove.error;
 	const failure = refused ? (refused instanceof ApiError ? t(refused.messageKey) : t("tasks.actionFailed")) : null;
 	const busy = change.isPending || remove.isPending;
 	const items = [
@@ -55,7 +92,7 @@ export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parent
 		{ id: "delete", label: t("tasks.delete"), tone: "danger" as const },
 	];
 	return (
-		<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
+		<div ref={body} className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
 			<div className="flex items-start justify-between gap-[var(--spacing-3)]">
 				<div className="min-w-0 wrap-anywhere">
 					<p className="text-caption text-[var(--color-text-secondary)]">{t(`tasks.goalState.${goal.state}`)}</p>
@@ -67,7 +104,10 @@ export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parent
 						items={items}
 						onSelect={(id) => {
 							if (id === "delete") return setDeleting(true);
-							if (id === "rename") return setRenaming(true);
+							if (id === "rename") {
+								remove.reset();
+								return setRenaming(true);
+							}
 							if (id === "reopen") return act("reopen");
 							if (id === "edit") return ask(t("tasks.presetGoalEdit", { title: goal.title }));
 							if (id === "complete") act("complete");
@@ -105,21 +145,22 @@ export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parent
 								.filter(Boolean)
 								.join(" · ")}
 							chevron
-							onClick={() =>
-								parentScheduleId === check.id
-									? side.back()
-									: side.push({
-											key: `schedule:${check.id}`,
-											title: check.title,
-											icon: <TaskIcon title={check.title} variant="soft" />,
-											content: <SchedulePanel scheduleId={check.id} fromGoal />,
-										})
-							}
+							data-linked-plan={check.id}
+							onClick={() => {
+								if (parentScheduleId === check.id) return side.back();
+								openedPlan.current = check.id;
+								side.push({
+									key: `schedule:${check.id}`,
+									title: check.title,
+									icon: <TaskIcon title={check.title} variant="soft" />,
+									content: <SchedulePanel scheduleId={check.id} fromGoal />,
+								});
+							}}
 						/>
 					))}
 				</ListGroup>
 			) : null}
-			{failure ? (
+			{failure && !deleting && !renaming ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{failure}
 				</p>
@@ -153,10 +194,20 @@ export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parent
 				closeLabel={t("app.close")}
 				backLabel={t("app.back")}
 				busy={remove.isPending}
-				onCancel={() => setDeleting(false)}
-				onConfirm={() => {
-					remove.mutate(goal.id, { onSuccess: () => void side.close() });
+				error={remove.error ? failure : null}
+				onCancel={() => {
+					if (remove.isPending) return;
+					remove.reset();
 					setDeleting(false);
+				}}
+				onConfirm={() => {
+					if (remove.isPending) return;
+					remove.mutate(goal.id, {
+						onSuccess: () => {
+							setDeleting(false);
+							detail.deleted();
+						},
+					});
 				}}
 			/>
 		</div>

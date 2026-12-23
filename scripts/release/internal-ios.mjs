@@ -7,7 +7,7 @@ import { internalOrigin } from "./internal-origin.mjs";
 import { internalFiles } from "./internal-verify.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const target = "aarch64-apple-ios-sim";
+const simulator = "aarch64-apple-ios-sim";
 
 export function simulatorConfig(plan) {
 	const origin = internalOrigin(plan.origin);
@@ -38,9 +38,14 @@ export function simulatorConfig(plan) {
 }
 
 export function buildIos(plan, source) {
+	return compileUnsignedIos(plan, source, simulator);
+}
+
+// Local signing is a separate, private step. The default CLI still builds only the simulator.
+export function compileUnsignedIos(plan, source, target) {
+	if (target !== simulator && target !== "aarch64-apple-ios") throw new Error("Unsupported Apple target");
 	const config = simulatorConfig(plan);
-	if (process.platform !== "darwin" || process.arch !== "arm64")
-		throw new Error("Requires Apple silicon simulator SDK");
+	if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Requires Apple silicon and Xcode");
 	const base = join(root, "apps/desktop/src-tauri/target/internal");
 	mkdirSync(base, { recursive: true });
 	const dir = mkdtempSync(join(base, "ios-"));
@@ -126,16 +131,22 @@ exec /usr/bin/swift "$@"
 		"--target",
 		target,
 		"--features",
-		"tauri/custom-protocol",
+		"tauri/custom-protocol,internal-admin",
 	]);
-	linkSimulator(dir, config, env);
+	return linkIos(dir, config, env, target);
 }
 
 export function linkSimulator(dir, config, env) {
+	return linkIos(dir, config, env, simulator);
+}
+
+function linkIos(dir, config, env, target) {
+	const sim = target === simulator;
 	const app = join(dir, "Yonder Internal.app");
 	const exec = (cmd, args) => execFileSync(cmd, args, { cwd: dir, env, encoding: "utf8" }).trim();
-	const sdk = exec("xcrun", ["--sdk", "iphonesimulator", "--show-sdk-path"]);
-	const architecture = "arm64-apple-ios16.0-simulator";
+	const platform = sim ? "iphonesimulator" : "iphoneos";
+	const sdk = exec("xcrun", ["--sdk", platform, "--show-sdk-path"]);
+	const architecture = sim ? "arm64-apple-ios16.0-simulator" : "arm64-apple-ios16.0";
 	const libs =
 		"UIKit Foundation WebKit CoreGraphics QuartzCore Network CoreFoundation MediaPlayer AVFoundation PhotosUI CoreLocation ImageIO Security UniformTypeIdentifiers BackgroundTasks EventKit Contacts Photos Vision UserNotifications AudioToolbox CoreMedia SystemConfiguration MobileCoreServices CoreText CoreVideo CoreAudio Accelerate".split(
 			" ",
@@ -153,7 +164,7 @@ export function linkSimulator(dir, config, env) {
 		CFBundleShortVersionString: config.version,
 		CFBundleVersion: "1",
 		CFBundlePackageType: "APPL",
-		CFBundleSupportedPlatforms: ["iPhoneSimulator"],
+		CFBundleSupportedPlatforms: [sim ? "iPhoneSimulator" : "iPhoneOS"],
 		UIDeviceFamily: [1, 2],
 		MinimumOSVersion: "16.0",
 		UILaunchScreen: {},
@@ -164,7 +175,7 @@ export function linkSimulator(dir, config, env) {
 	writeFileSync(join(dir, "main.c"), "extern void start_app(void); int main(void){ start_app(); return 0; }");
 	exec("xcrun", [
 		"--sdk",
-		"iphonesimulator",
+		platform,
 		"clang",
 		"-target",
 		architecture,
@@ -177,7 +188,7 @@ export function linkSimulator(dir, config, env) {
 	]);
 	exec("xcrun", [
 		"--sdk",
-		"iphonesimulator",
+		platform,
 		"swiftc",
 		"-target",
 		architecture,
@@ -201,6 +212,10 @@ export function linkSimulator(dir, config, env) {
 	]);
 	const binary = join(app, "YonderInternal");
 	const info = exec("xcrun", ["vtool", "-show-build", binary]);
+	if (!sim) {
+		if (!/platform\s+IOS\b/.test(info)) throw new Error("Expected an iPhone executable");
+		return app;
+	}
 	if (!/platform\s+IOSSIMULATOR/.test(info)) throw new Error("Expected an iOS simulator executable");
 	const manifest = {
 		target,

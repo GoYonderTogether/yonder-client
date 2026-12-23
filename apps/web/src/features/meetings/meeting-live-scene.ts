@@ -8,6 +8,7 @@ import type {
 } from "@yonder/protocol";
 import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isForeground, subscribeForeground } from "../../lib/foreground.ts";
 import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
@@ -70,6 +71,8 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 	);
 	const [scene, setScene] = useState<MeetingLiveCurrent | null>(null);
 	const active = useRef(true);
+	// An end is final for this recording, including across socket reconnects.
+	const ended = useRef(new Set<string>());
 	// One stable key for the account, which the realtime writers patch; memoized so the effects below
 	// do not re-run on every render.
 	const cacheKey = useMemo(() => keys.meetings.liveScene(), []);
@@ -77,6 +80,7 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 	useEffect(() => {
 		active.current = true;
 		if (!accountId) {
+			ended.current.clear();
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, null);
 			return;
 		}
@@ -87,14 +91,13 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		}
 		const controller = new AbortController();
 		let revision = 0;
-		let lastEndedId: string | undefined;
 		async function refresh() {
 			const request = ++revision;
 			try {
 				const body = await api.currentLiveMeeting(controller.signal);
 				if (controller.signal.aborted || request !== revision) return;
 				const next = body?.live ?? null;
-				if (next && next.meetingId === lastEndedId) return;
+				if (next && ended.current.has(next.meetingId)) return;
 				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
 			} catch {
 				// Keep the last scene; the next refresh tries again.
@@ -103,16 +106,32 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		const unsubscribe = realtime.subscribeEvents((event) => {
 			if (event.type !== "meeting.live.state") return;
 			if (event.captureState === "ended") {
-				lastEndedId = event.meetingId;
+				ended.current.add(event.meetingId);
 				return;
 			}
-			if (queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey)?.meetingId !== event.meetingId) void refresh();
+			if (
+				!ended.current.has(event.meetingId) &&
+				queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey)?.meetingId !== event.meetingId
+			)
+				void refresh();
+		});
+		// Visibility, focus and the native resume signal can arrive together. Only
+		// coalesce that burst: a stalled response must not block a later return.
+		let foregroundQueued = false;
+		const unsubscribeForeground = subscribeForeground(() => {
+			if (!isForeground() || foregroundQueued) return;
+			foregroundQueued = true;
+			queueMicrotask(() => {
+				foregroundQueued = false;
+			});
+			void refresh();
 		});
 		void refresh();
 		const timer = setInterval(() => void refresh(), socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS);
 		return () => {
 			active.current = false;
 			unsubscribe();
+			unsubscribeForeground();
 			controller.abort();
 			clearInterval(timer);
 		};

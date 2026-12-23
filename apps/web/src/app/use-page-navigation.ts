@@ -5,6 +5,7 @@ export interface PageNavigationState {
 	tabLocation?: string;
 	fromFileLink?: boolean;
 	fromTimeline?: boolean;
+	fromBotActivity?: boolean;
 	fromTaskSources?: boolean;
 	fromConnectorPage?: boolean;
 	deviceOrigin?: string;

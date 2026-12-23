@@ -62,6 +62,11 @@ const AppFrame = lazy(() => {
 	return import("./app-frame.tsx").then((module) => ({ default: module.AppFrame }));
 });
 
+const devAutoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1";
+const DevAutoLogin = devAutoLoginEnabled
+	? lazy(() => import("../dev/dev-auto-login.tsx").then((m) => ({ default: m.DevAutoLogin })))
+	: null;
+
 const ComponentsPage = import.meta.env.DEV ? lazy(() => import("../dev/components-page.tsx")) : null;
 const TimelinePreviewPage = import.meta.env.DEV ? lazy(() => import("../dev/timeline-preview.tsx")) : null;
 const DeveloperPanel = import.meta.env.DEV ? lazy(() => import("../dev/panel/index.tsx")) : null;
@@ -83,6 +88,11 @@ export function AppRoutes() {
 	const background = (location.state as { backgroundLocation?: Location } | null)?.backgroundLocation;
 	return (
 		<>
+			{DevAutoLogin ? (
+				<Suspense fallback={null}>
+					<DevAutoLogin />
+				</Suspense>
+			) : null}
 			<TrayMainActions />
 			<LocalConfirmOverlay />
 			<div hidden={Boolean(background)}>

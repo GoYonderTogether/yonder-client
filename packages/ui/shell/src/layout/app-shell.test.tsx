@@ -325,7 +325,7 @@ test.each([
 		initial: true,
 		root: { desktopHeader: "browser" as const },
 	},
-	{ name: "a live recording already open before the resize", initial: true, root: { preserveOnResize: true } },
+	{ name: "a live recording already open before the resize", initial: true, root: { preferredWidth: 400 } },
 ])("$name stays open", ({ initial, root }) => {
 	const resize = new Map<Element, ResizeObserverCallback>();
 	vi.stubGlobal(
@@ -340,7 +340,7 @@ test.each([
 	);
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280 } as DOMRect);
 	const onCollapse = vi.fn();
-	const shell = (expanded: boolean) => (
+	const shell = (expanded: boolean, narrow = false) => (
 		<AppShell
 			desktop
 			tab={{
@@ -375,7 +375,8 @@ test.each([
 										key: "preview",
 										title: "Preview",
 										...root,
-										content: <p>Link result</p>,
+										cover: narrow && "preferredWidth" in root,
+										content: <DraftDetail />,
 									},
 								],
 							},
@@ -401,26 +402,49 @@ test.each([
 		/>
 	);
 	const { rerender } = render(shell(initial));
+	const pane = screen.queryByRole("textbox", { name: "Draft" });
 	if (initial) {
-		const pane = screen.getByText("Link result");
+		if (!pane) throw Error("Missing open detail");
+		fireEvent.change(pane, { target: { value: "keep this note" } });
 		fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
-		expect(screen.getByText("Link result")).toBe(pane);
+		expect(screen.getByRole("textbox", { name: "Draft" })).toBe(pane);
 		fireEvent.click(screen.getByRole("button", { name: "Show list" }));
-		expect(screen.getByText("Link result")).toBe(pane);
+		expect(screen.getByRole("textbox", { name: "Draft" })).toBe(pane);
 		expect(onCollapse).not.toHaveBeenCalled();
 	}
 	const owner = document.querySelector("[data-layout-mode]");
 	if (!owner) throw new Error("Shell layout root not found");
 	expect(owner).toHaveAttribute("data-layout-mode", "wide");
+	const panes = owner.querySelector("[data-detail-dock]")?.parentElement;
+	if (!panes) throw Error("Shared pane area not found");
 	const notify = resize.get(owner);
-	expect(notify).toBeDefined();
+	const resizePanes = resize.get(panes);
+	if (!notify || !resizePanes) throw Error("Expected both viewport and pane measurements");
 	act(() => {
-		notify?.([{ contentRect: { width: 680 } } as ResizeObserverEntry], {} as ResizeObserver);
-		rerender(shell(true));
+		notify([{ contentRect: { width: 680 } } as ResizeObserverEntry], {} as ResizeObserver);
+		resizePanes([{ contentRect: { width: 596 } } as ResizeObserverEntry], {} as ResizeObserver);
+		rerender(shell(true, true));
 	});
 	expect(owner).toHaveAttribute("data-layout-mode", "medium");
 	expect(onCollapse).not.toHaveBeenCalled();
-	expect(screen.getByText("Link result")).toBeVisible();
+	const current = screen.getByRole("textbox", { name: "Draft" });
+	expect(current).toBeVisible();
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.queryByRole("separator", { name: "Resize" })).toBeNull();
+	if (initial) {
+		expect(current).toBe(pane);
+		expect(current).toHaveValue("keep this note");
+	}
+	fireEvent.change(current, { target: { value: "edited while narrow" } });
+	act(() => {
+		notify([{ contentRect: { width: 1280 } } as ResizeObserverEntry], {} as ResizeObserver);
+		resizePanes([{ contentRect: { width: 1196 } } as ResizeObserverEntry], {} as ResizeObserver);
+		rerender(shell(true));
+	});
+	expect(screen.getByRole("separator", { name: "Resize" })).toBeVisible();
+	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(current);
+	expect(current).toHaveValue("edited while narrow");
+	expect(onCollapse).not.toHaveBeenCalled();
 });
 
 test("on mobile main Bot, showContentBack replaces the settings button with Back", () => {

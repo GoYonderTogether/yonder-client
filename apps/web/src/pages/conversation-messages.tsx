@@ -4,6 +4,7 @@ import {
 	isRecordingNoteCard,
 	isSilentFailure,
 	isTwoPartyAgentChat,
+	openLegacyOptionId,
 	optionCardState,
 	ownedBotFor,
 } from "@yonder/chat-model";
@@ -12,12 +13,14 @@ import type { Conversation, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
+import { RotateCcw } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { FeishuAttemptCard } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
 import { SourceAvatar } from "./channel-source.tsx";
 import { type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {
@@ -32,7 +35,7 @@ import { DecoratedMessageEntry } from "./decorated-message-entry.tsx";
 import { FriendRequestCard } from "./friend-request-card.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
-import { MessageMenu, type MessageMenuTarget } from "./message-menu.tsx";
+import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
@@ -55,8 +58,10 @@ export function ConversationMessages({
 	onJumpToQuote,
 	onStopFor,
 	selectionSlot,
+	attachmentActions,
 	...actions
 }: Omit<MessageEntryProps, "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"> & {
+	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
 	hasFullHistory: boolean;
 	conversation: Conversation;
@@ -84,7 +89,7 @@ export function ConversationMessages({
 		(id === person?.id ? person.displayName : id === bot?.id ? bot.displayName : undefined) ||
 		contacts?.find((member) => member.id === id)?.displayName ||
 		t("chat.unknownSender");
-	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
+	const [menu, setMenu] = useState<(MessageMenuTarget & { failed?: CachedMessage }) | null>(null);
 	const selection = useMessageSelection(items);
 	const closeMenu = useCallback(() => setMenu(null), []);
 	const visitRole = conversation.visit?.role;
@@ -99,6 +104,23 @@ export function ConversationMessages({
 	);
 	const showAvatars = !isTwoPartyAgentChat(conversation, person?.id);
 	const optionCards = optionCardState(items, person?.id);
+	const openOption = openLegacyOptionId(items, person?.id, conversation.id, optionCards);
+	function resend(message: CachedMessage) {
+		if (!message.clientNonce?.startsWith("option:")) return actions.onResend;
+		const { body } = message;
+		if (
+			!openOption ||
+			!body ||
+			!message.sendFailed ||
+			message.senderId !== person?.id ||
+			message.conversationId !== conversation.id ||
+			message.clientNonce !== `option:${openOption}` ||
+			actions.disconnected ||
+			!actions.onChooseOption
+		)
+			return undefined;
+		return actions.onResend;
+	}
 	const delivered = new Set<string>();
 	const sourceMessages = new Map<string, CachedMessage>();
 	const voiceMessages = new Map<string, boolean>();
@@ -277,7 +299,20 @@ export function ConversationMessages({
 			};
 			const replyTo = message.replyTo && excerpt ? { ...message.replyTo, snippet: excerpt.excerpt } : message.replyTo;
 			const selectable = Boolean(!message.recordingSync && messageActions?.forwardMany && messageCanForward(message));
-			const rows = message.recordingSync ? [] : messageMenuRows(visibleMessage, t, menuContext);
+			const failed =
+				attachmentActions && self && actions.onResend && failedAttachment(message, person?.id, conversation.id);
+			const rows: MessageMenuItem[] = failed
+				? [
+						{
+							id: "resend",
+							label: t("composerAttachments.resend"),
+							icon: <RotateCcw size={16} />,
+							run: () => actions.onResend?.(message),
+						},
+					]
+				: message.recordingSync
+					? []
+					: messageMenuRows(visibleMessage, t, menuContext);
 			if (selectable)
 				rows.push({
 					id: "select",
@@ -297,12 +332,14 @@ export function ConversationMessages({
 					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}
 					deviceFiles={deviceFiles}
-					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
+					onChooseOption={message.id === openOption ? actions.onChooseOption : undefined}
+					onResend={failed ? () => actions.onResend?.(message) : resend(message)}
 					optionReply={optionCards.replies.get(message.id)}
 					menuRows={selection.active ? undefined : rows}
-					{...(!selection.active && !message.recordingSync && (onStop || messageHasMenu(message))
+					{...(!selection.active && !message.recordingSync && (failed || onStop || messageHasMenu(message))
 						? {
 								onMenu: (target: MessageMenuTarget) => {
+									if (failed) return setMenu({ ...target, failed: message });
 									const fresh = messageMenuRows(message, t, menuContext);
 									const items = target.items.filter(
 										({ id }) => id === "download" || id === "select" || fresh.some((item) => item.id === id),
@@ -418,7 +455,21 @@ export function ConversationMessages({
 					onForward={() => messageActions.forwardMany?.(selection.messages, selection.clear)}
 				/>
 			) : null}
-			{menu ? <MessageMenu target={menu} onClose={closeMenu} /> : null}
+			{menu?.failed ? (
+				attachmentActions &&
+				items.includes(menu.failed) &&
+				failedAttachment(menu.failed, person?.id, conversation.id) ? (
+					<AttachmentMenu
+						key={menu.failed.id}
+						message={menu.failed}
+						target={menu}
+						actions={attachmentActions}
+						close={closeMenu}
+					/>
+				) : null
+			) : menu ? (
+				<MessageMenu target={menu} onClose={closeMenu} />
+			) : null}
 		</>
 	);
 }

@@ -14,6 +14,7 @@ export type MediaResource =
 	| { meetingId: string; segmentIndex: number };
 
 type MediaEntry = { key: string; bytes: number; accessedAt: number };
+type LocalPreview = { localBlob: Blob | Promise<Blob | undefined>; signal?: undefined };
 type MediaResult = { blob: Blob; cacheError?: true };
 export type MediaDownload = {
 	sign: () => Promise<{ url: string | null }>;
@@ -39,7 +40,11 @@ const blobKey = (owner: string, resource: MediaResource, variant: MediaVariant) 
 	["image", owner, resourceId(resource), variant === "thumb" ? "thumb-v1" : "original"].join("|");
 const pending = new Map<
 	string,
-	{ operation: Promise<MediaResult | undefined>; signal?: AbortSignal | undefined; localBlob?: Blob | undefined }
+	{
+		operation: Promise<MediaResult | undefined>;
+		signal?: AbortSignal | undefined;
+		localBlob?: LocalPreview["localBlob"] | undefined;
+	}
 >();
 const invalidations = new Map<string, Set<() => void>>();
 
@@ -146,7 +151,7 @@ export function loadMedia(
 	owner: string,
 	resource: MediaResource,
 	variant: MediaVariant,
-	download?: MediaDownload,
+	download?: MediaDownload | LocalPreview,
 	persistent = true,
 ): Promise<MediaResult | undefined> {
 	const signal = download?.signal;
@@ -160,13 +165,36 @@ export function loadMedia(
 	if (!persistent && !download) return Promise.resolve(undefined);
 	// An outgoing attachment can be shown while its original is still being written to disk.
 	if (persistent && "attachmentId" in resource && !download?.localBlob) {
-		const original = pending.get(keyFor(owner, resource, "original"));
-		if (original?.localBlob && !original.signal?.aborted) return Promise.resolve({ blob: original.localBlob });
+		const originalKey = keyFor(owner, resource, "original");
+		const original = pending.get(originalKey);
+		if (original?.localBlob && !original.signal?.aborted) {
+			const source = original.localBlob;
+			if (!(source instanceof Promise)) return Promise.resolve({ blob: source });
+			return source.then((blob) => {
+				signal?.throwIfAborted();
+				if (originalKey !== keyFor(owner, resource, "original")) return;
+				const active = pending.get(originalKey);
+				if (!active) return; // Recalled during the lookup.
+				if (active !== original) return loadMedia(owner, resource, variant, download, persistent);
+				if (blob) return { blob };
+				// A receipt from another device may have no matching bytes here.
+				return original.operation.then(() =>
+					originalKey === keyFor(owner, resource, "original")
+						? loadMedia(owner, resource, variant, download, persistent)
+						: undefined,
+				);
+			});
+		}
 	}
 	const identity = keyFor(owner, resource, variant, persistent);
 	const key = download ? identity : `${identity}|cached`;
 	const existing = pending.get(key);
-	if (existing && !existing.signal?.aborted) {
+	// A known submitted blob takes precedence over a pending lookup or download.
+	const replace =
+		download?.localBlob &&
+		!(download.localBlob instanceof Promise) &&
+		(!existing?.localBlob || existing.localBlob instanceof Promise);
+	if (existing && !existing.signal?.aborted && !replace) {
 		if (signal === existing.signal) return existing.operation;
 		return existing.operation.then(
 			(result) => {
@@ -187,34 +215,52 @@ export function loadMedia(
 		!signal?.aborted && generation === chatCacheGeneration() && pending.get(key)?.operation === operation;
 	const operation = (async (): Promise<MediaResult | undefined> => {
 		if (!persistent) {
-			if (!download) return;
+			if (!download || !("sign" in download)) return;
 			const blob = await downloadMedia(download);
 			return valid() ? { blob } : undefined;
 		}
-		const cached = await editIndex(owner, generation, (entries, store) => {
-			if (!valid()) return () => undefined;
-			const originalKey =
-				variant === "thumb" && "attachmentId" in resource ? blobKey(owner, resource, "original") : undefined;
-			const hit =
-				entries.find((entry) => entry.key === binaryKey) ?? entries.find((entry) => entry.key === originalKey);
-			if (hit) hit.accessedAt = Date.now();
-			const read = store.get(hit?.key ?? binaryKey);
-			return () => read.result as Blob | undefined;
-		}).catch(() => undefined);
-		if (!valid()) return;
-		if (cached) return { blob: cached };
-
-		// Locally sent files and downloads from older clients use the old original key.
+		// A confirmed local upload goes straight to the bounded cache. Start its write
+		// transaction before the caller schedules removal of the outbox record.
 		const previousKey = "attachmentId" in resource ? attachmentCacheKey(owner, resource.attachmentId) : undefined;
-		const previous = previousKey ? await readChatCache<Blob>(previousKey).catch(() => undefined) : undefined;
-		if (!valid()) return;
-		if (!download) return previous ? { blob: previous } : undefined;
-		const blob = previous ?? download.localBlob ?? (await downloadMedia(download));
-		if (!valid()) return;
+		let previous: Blob | undefined;
+		let blob: Blob;
+		if (download?.localBlob) {
+			const source = download.localBlob;
+			const local = source instanceof Promise ? await source : source;
+			if (!local) return;
+			blob = local;
+		} else {
+			const cached = await editIndex(owner, generation, (entries, store) => {
+				if (!valid()) return () => undefined;
+				const originalKey =
+					variant === "thumb" && "attachmentId" in resource ? blobKey(owner, resource, "original") : undefined;
+				const hit =
+					entries.find((entry) => entry.key === binaryKey) ?? entries.find((entry) => entry.key === originalKey);
+				if (hit) hit.accessedAt = Date.now();
+				const read = store.get(hit?.key ?? binaryKey);
+				return () => read.result as Blob | undefined;
+			}).catch(() => undefined);
+			if (!valid()) return;
+			if (cached) return { blob: cached };
+
+			// Locally sent files and downloads from older clients use the old original key.
+			previous = previousKey ? await readChatCache<Blob>(previousKey).catch(() => undefined) : undefined;
+			if (!valid()) return;
+			if (!download || !("sign" in download)) return previous ? { blob: previous } : undefined;
+			blob = previous ?? (await downloadMedia(download));
+			if (!valid()) return;
+		}
+
 		try {
 			await editIndex(owner, generation, (entries, store) => {
 				if (!valid() || blob.size > MAX_MEDIA_BYTES) return () => {};
 				const index = entries.findIndex((entry) => entry.key === binaryKey);
+				// Replaying a receipt should not copy the same file to disk again.
+				const saved = entries[index];
+				if (download?.localBlob && saved && saved.bytes === blob.size) {
+					saved.accessedAt = Date.now();
+					return () => {};
+				}
 				if (index >= 0) entries.splice(index, 1);
 				store.put(blob, binaryKey);
 				if (previous && previousKey && variant === "original") store.delete(previousKey);

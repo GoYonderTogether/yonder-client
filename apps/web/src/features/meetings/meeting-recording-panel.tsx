@@ -67,6 +67,7 @@ export function MeetingRecordingPanel({
 	onClip,
 	onRecordHere,
 	onStopRecordHere,
+	observerLabel,
 	backupRecording,
 	backupPending = false,
 	onCamera,
@@ -106,6 +107,7 @@ export function MeetingRecordingPanel({
 		| undefined;
 	onRecordHere?: (() => Promise<void>) | undefined;
 	onStopRecordHere?: (() => Promise<void> | void) | undefined;
+	observerLabel?: string | undefined;
 	backupRecording?: boolean | undefined;
 	backupPending?: boolean | undefined;
 	/** Prepares the camera source on the device's explicit camera action. */
@@ -191,25 +193,35 @@ export function MeetingRecordingPanel({
 					value={view}
 					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
 				/>
-				<div className="meeting-recording-status" data-paused={paused || undefined}>
-					<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
-					{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
-					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
-						{recordingDuration(durationMs)}
-					</output>
-					{bot && (
-						<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
-							<Avatar
-								name={bot.name}
-								kind="bot"
-								src={bot.portrait}
-								color={bot.color}
-								size={24}
-								className="rounded-full!"
-							/>
-						</span>
-					)}
-				</div>
+				{observerLabel ? (
+					<span
+						className="meeting-capsule-caption"
+						style={{ maxWidth: "min(38vw, 14rem)", fontSize: "var(--text-caption)" }}
+						title={observerLabel}
+					>
+						{observerLabel}
+					</span>
+				) : (
+					<div className="meeting-recording-status" data-paused={paused || undefined}>
+						<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+						{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
+						<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
+							{recordingDuration(durationMs)}
+						</output>
+						{bot && (
+							<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
+								<Avatar
+									name={bot.name}
+									kind="bot"
+									src={bot.portrait}
+									color={bot.color}
+									size={24}
+									className="rounded-full!"
+								/>
+							</span>
+						)}
+					</div>
+				)}
 			</header>
 			<div className="meeting-recording-center">
 				{stage}

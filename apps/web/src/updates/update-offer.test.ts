@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { readUpdateOffer, trustedTestFlightUrl } from "./update-offer.ts";
 
 const candidate = { id: "release-99", version: "0.3.99", channel: "stable", platform: "web" };
@@ -72,5 +72,59 @@ test("App Store accepts only a strictly newer iOS marketing version and the pinn
 		"https://testflight.apple.com/join/AbcD1234",
 	]) {
 		expect(readUpdateOffer({ release: { ...release, url } }, "ios", "stable", "0.3.26120301")).toBeNull();
+	}
+});
+
+test("public TestFlight requires the newer matching iOS build and the exact public invitation", () => {
+	const release = {
+		id: "public-1",
+		platform: "ios",
+		channel: "testflight-public",
+		version: "0.3.26122207",
+		build: "26122207.1",
+		url: "https://testflight.apple.com/join/8C5Y9KHQ",
+	};
+	const read = (candidate: unknown) =>
+		readUpdateOffer({ release: candidate }, "ios", "testflight-public", "0.3.26122206");
+	expect(read(release)).toEqual(release);
+	for (const changes of [
+		{ version: "0.3.26122206", build: "26122206.1" },
+		{ version: "0.4.26122205", build: "26122205.1" },
+		{ version: "0.2.26122208", build: "26122208.1" },
+		{ build: undefined },
+		{ build: "26122208.1" },
+		{ build: "26122207" },
+		{ build: "26122207.2" },
+		{ channel: "testflight-internal" },
+		{ channel: "stable" },
+		{ platform: "android" },
+		{ url: "https://testflight.apple.com/join/Abcd1234" },
+		{ url: `${release.url}?redirect=1` },
+		{ url: `${release.url}#extra` },
+	])
+		expect(read({ ...release, ...changes })).toBeNull();
+});
+
+test("only the explicitly marked public iOS build overrides stable or beta, never isolated builds", async () => {
+	vi.stubGlobal("__YONDER_VERSION__", "0.3.26122206");
+	vi.resetModules();
+	try {
+		const { updateOfferChannel } = await import("./update-offer.ts");
+		expect(updateOfferChannel("ios")).toBeNull();
+		expect(updateOfferChannel("ios", "beta")).toBe("testflight-internal");
+		vi.stubEnv("VITE_YONDER_UPDATE_CHANNEL", "testflight-public");
+		expect(updateOfferChannel("ios")).toBeNull();
+		vi.stubEnv("VITE_YONDER_TESTFLIGHT_BUILD", "26122205.1");
+		expect(updateOfferChannel("ios")).toBeNull();
+		vi.stubEnv("VITE_YONDER_TESTFLIGHT_BUILD", "26122206.1");
+		expect(updateOfferChannel("ios")).toBe("testflight-public");
+		expect(updateOfferChannel("ios", "beta")).toBe("testflight-public");
+		expect(updateOfferChannel("android")).toBe("stable");
+		vi.stubEnv("VITE_YONDER_ENVIRONMENT", "internal");
+		expect(updateOfferChannel("ios")).toBeNull();
+	} finally {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+		vi.resetModules();
 	}
 });

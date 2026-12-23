@@ -17,6 +17,23 @@ function Frame() {
 	);
 }
 
+test.each([true, false])(
+	"task Back honors the activity entry without a local navigation trail: %s",
+	(fromBotActivity) => {
+		const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+			initialEntries: [
+				"/ai/other?focus=old#anchor",
+				{ pathname: "/tasks/1", state: fromBotActivity ? { fromBotActivity } : null },
+			],
+		});
+		render(<RouterProvider router={router} />);
+		fireEvent.click(screen.getByRole("button"));
+		const { pathname, search, hash } = router.state.location;
+		expect(pathname + search + hash).toBe(fromBotActivity ? "/ai/other?focus=old#anchor" : "/tasks");
+		router.dispose();
+	},
+);
+
 test.each(["/tasks/1?filter=active#sources", "/me"])("connector Back returns to its entry %s", async (source) => {
 	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], { initialEntries: [source] });
 	render(<RouterProvider router={router} />);

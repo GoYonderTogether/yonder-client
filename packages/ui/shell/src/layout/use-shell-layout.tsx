@@ -63,6 +63,8 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const manualFolded = userFolded || (wide && props.contentOnly === true);
 	const phone = mode === "mobile";
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
+	const hasParent = showContentBack || props.contentOnly || (detailOpen && !mainBotOpen);
+	const contentRoot = !list && !hasParent;
 	const [dockHeight, setDockHeight] = useState(0);
 	const covering = !wide && detailOpen;
 	const sidePages = side?.tabs.find((item) => item.key === side.active)?.pages;
@@ -85,15 +87,15 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	});
 	const inlineSide = splitSide || fillWorkspace;
 	const sideCover = sideOpen && !inlineSide;
-	const floating = desktop && !inlineSide && !meOpen && !sideRoot?.cover && !sideRoot?.preserveOnResize;
+	const fullPage = desktop && !meOpen && (fillWorkspace || sideCover);
 
 	const statusStartInset = wide && list && !manualFolded && !listCollapsed && !fillWorkspace ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (splitSide && sideOpen ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
-	const chatOverlay = floating && tab.current === "ai" && !list;
-	const keepChatRail = sideCover && tab.current === "ai" && (titlebarInset || chatOverlay);
+	const keepChatComposer = fullPage && sideCover && tab.current === "ai" && !list && !sideRoot?.cover;
+	const keepChatRail = sideCover && (fullPage || (tab.current === "ai" && titlebarInset));
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
 	const composerOnSide = sideOpen && sidePages?.at(-1)?.useComposer && (!phone || sidePages.at(-1)?.fillWorkspace);
 	const overDock = !meOpen && !sideCover && !composerOnSide && (phone || Boolean(composer));
@@ -108,7 +110,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 
 	useKeyboardDismiss(container, keyboard);
 	useEffect(() => onModeChange?.(mode), [onModeChange, mode]);
-	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
+	useEffect(() => onSideCoverChange?.(sideCover || fillWorkspace), [onSideCoverChange, sideCover, fillWorkspace]);
 	useSystemBack();
 	useEffect(() => {
 		if (meOpen) return;
@@ -175,7 +177,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const contentChrome = {
 		detail: { path: props.locationKey, onBack, active: !meOpen && !sideCover && detailOpen },
 		headerStatusHost: revealOnList ? undefined : statusHost,
-		contentCovered: chatOverlay && sideOpen,
+		contentCovered: keepChatComposer,
 		readingChat,
 		mode,
 		desktop,
@@ -189,17 +191,20 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 						? backButton
 						: mainBotOpen
 							? settingsButton
-							: !wide && (!desktop || list)
+							: !wide && hasParent
 								? backButton
 								: null),
 		detailAction: !meOpen && !revealOnList && !resumeInChat ? revealSide : null,
 		meOpen: false,
 	};
 
-	const collapseSide = () => {
+	const dismissSide = () => {
 		const editor = () => container.current?.querySelector<HTMLTextAreaElement>("[data-native-composer] textarea");
 		const previous = composerOnSide ? editor() : null;
-		side?.onCollapse();
+		if (fullPage) {
+			side?.onBack();
+			if (!previous || document.activeElement !== previous) return;
+		} else side?.onCollapse();
 		requestAnimationFrame(() => {
 			if (previous) {
 				const next = editor();
@@ -220,6 +225,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		wide,
 		phone,
 		mainBotOpen,
+		contentRoot,
 		setDockHeight,
 		composerOnList,
 		composerOnSide,
@@ -229,7 +235,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		sideCover,
 		fillWorkspace,
 		splitSide,
-		floating,
+		fullPage,
 		sideWidth,
 		rightLimit,
 		sideDragging,
@@ -243,7 +249,8 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		floatingLayer,
 		desktopSettingsOpen,
 		keepChatRail,
-		chatOverlay,
+		keepChatComposer,
+		composerInset: keepChatComposer && !composerOnSide && composer ? dockHeight : 0,
 		resumeInChat,
 		railBlocked,
 		keyboard,
@@ -256,7 +263,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		headerHost,
 		listChrome,
 		contentChrome,
-		collapseSide,
+		dismissSide,
 	};
 }
 

@@ -6,7 +6,9 @@ export function ActionError({ error }: { error: unknown }) {
 	if (!error) return null;
 	return (
 		<p role="alert" className="text-caption text-[var(--color-danger)]">
-			{error instanceof ApiError ? t(`errors.${error.code}`) : t("chatActions.failed")}
+			{error instanceof ApiError
+				? t(error.messageKey, { defaultValue: t("chatActions.failed") })
+				: t("chatActions.failed")}
 		</p>
 	);
 }

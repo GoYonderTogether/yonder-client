@@ -38,6 +38,7 @@ function ChunkError() {
 				cancelLabel={t("app.cancel")}
 				closeLabel={t("app.close")}
 				backLabel={t("app.back")}
+				tone="primary"
 				onCancel={() => setConfirming(false)}
 				onConfirm={() => window.location.reload()}
 			/>

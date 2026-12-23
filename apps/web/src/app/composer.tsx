@@ -134,7 +134,8 @@ export function Composer({
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
 	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
-	const voiceUnavailable = disabled || readOnly || microphoneOccupied || !onSendVoice;
+	const attachmentPending = Boolean(pickedFiles?.failed || pickedFiles?.busy || pickedFiles?.ready === false);
+	const voiceUnavailable = attachmentPending || disabled || readOnly || microphoneOccupied || !onSendVoice;
 	const showModel = !holdMode && Boolean(modelPicker);
 	const expanded = showModel || (!holdMode && (files.length > 0 || (mobilePicker && editor.multiline)));
 	function toggleVoiceMode() {
@@ -182,7 +183,7 @@ export function Composer({
 		onSend,
 		editor: input,
 		sending,
-		disabled,
+		disabled: disabled || attachmentPending,
 		canSend: !disabled && hasContent,
 		hasFiles: files.length > 0,
 		microphoneOccupied,
@@ -208,7 +209,6 @@ export function Composer({
 		if (field.value !== latestDraft.current) updateDraft(field);
 		editor.finishComposition(field);
 	}
-	const attachmentPickerBlocked = Boolean(pickedFiles?.failed);
 	const filePicker = useFilePicker({
 		scope,
 		mobile: mobilePicker,
@@ -219,7 +219,7 @@ export function Composer({
 	const iosAttachments = useIosComposerAttachments({
 		scope,
 		mobile: mobilePicker,
-		enabled: !disabled && !readOnly && !sending && !attachmentPickerBlocked,
+		enabled: !disabled && !readOnly && !sending && !attachmentPending,
 		direct: Boolean(pickedFiles),
 		limit: pickedFiles ? CHAT_ATTACHMENT_LIMIT : Math.max(0, CHAT_ATTACHMENT_LIMIT - files.length),
 		draftLimit: Math.max(0, CHAT_ATTACHMENT_LIMIT - files.length),
@@ -255,7 +255,7 @@ export function Composer({
 	const showSend = !holdMode && (hasContent || voiceActive);
 	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
 	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
-	const showAttachmentGrid = mobilePicker && !attachmentPickerBlocked && attachmentMenu !== null;
+	const showAttachmentGrid = mobilePicker && !attachmentPending && attachmentMenu !== null;
 	const attachmentPanelOpen = iosAttachments.open || showAttachmentGrid;
 	useLayoutEffect(() => {
 		if (!attachmentPanelOpen || !onAttachmentPanelChange) return;
@@ -269,7 +269,7 @@ export function Composer({
 				className="composer-tool"
 				disabled={
 					disabled ||
-					(mobilePicker && attachmentPickerBlocked) ||
+					(mobilePicker && attachmentPending) ||
 					(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
 				}
 				aria-label={t("chat.attach")}
@@ -502,7 +502,9 @@ export function Composer({
 						{showSend && (
 							<button
 								type="button"
-								disabled={sending || voiceSending || iosAttachments.importing || (disabled && !voiceActive)}
+								disabled={
+									attachmentPending || sending || voiceSending || iosAttachments.importing || (disabled && !voiceActive)
+								}
 								onClick={() => {
 									if (!composing.current) send();
 								}}

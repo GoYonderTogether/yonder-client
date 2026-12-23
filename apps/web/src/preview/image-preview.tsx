@@ -45,21 +45,18 @@ export function ImagePreview({
 	const availableWidth = sideways ? "100cqh" : "100cqw";
 	const availableHeight = sideways ? "100cqw" : "100cqh";
 	// Change the image box itself rather than scaling a composited, fitted preview.
-	const width =
-		imageSize && imageSize.url === url
-			? `calc(min(${imageSize.width}px, ${availableWidth}, ${availableHeight} * ${imageSize.width / imageSize.height}) * ${scale})`
-			: 0;
+	const width = imageSize
+		? `calc(min(${imageSize.width}px, ${availableWidth}, ${availableHeight} * ${imageSize.width / imageSize.height}) * ${scale})`
+		: 0;
 	function reset() {
 		zoom(1);
 		setOffset({ x: 0, y: 0 });
 	}
 	useEffect(() => {
 		let active = true;
-		setDisplay(undefined);
+		// Each photo is keyed by the caller. Upgrading its thumbnail to the original
+		// must preserve the mounted image, gesture state and current zoom.
 		setError(false);
-		setQuarterTurns(0);
-		zoom(1);
-		setOffset({ x: 0, y: 0 });
 		if (!original) return;
 		void ensureDisplayBlob(original, file.name)
 			.then((blob) => {
@@ -71,7 +68,7 @@ export function ImagePreview({
 		return () => {
 			active = false;
 		};
-	}, [original, file.name, zoom]);
+	}, [original, file.name]);
 	if (error)
 		return (
 			<p className="attachment-reader-notice" role="status">
@@ -137,12 +134,12 @@ export function ImagePreview({
 				type="button"
 				ref={area}
 				className="attachment-image-area"
-				aria-label={onClose ? t("close") : t("preview", { name: file.name })}
+				aria-label={t("preview", { name: file.name })}
 				onPointerDown={(event) => {
 					if (event.button !== 0) return;
 					if (event.pointerType === "mouse") area.current?.setPointerCapture(event.pointerId);
 					points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-					gesture.current.moved = false;
+					gesture.current.moved = points.current.size > 1;
 					gesture.current.blank = event.target === event.currentTarget;
 					gesture.current.x = event.clientX;
 					gesture.current.y = event.clientY;
@@ -169,6 +166,7 @@ export function ImagePreview({
 				onPointerUp={(event) => {
 					if (!points.current.has(event.pointerId)) return;
 					const dx = event.clientX - gesture.current.x;
+					if (Math.hypot(dx, event.clientY - gesture.current.y) > 4) gesture.current.moved = true;
 					if (
 						onSwipe &&
 						scale === 1 &&
@@ -184,19 +182,19 @@ export function ImagePreview({
 					if (!points.current.size) gesture.current.distance = 0;
 				}}
 				onPointerCancel={() => {
+					gesture.current.moved = true;
 					points.current.clear();
 					gesture.current.distance = 0;
 				}}
 				onLostPointerCapture={(event) => {
-					points.current.delete(event.pointerId);
+					if (points.current.delete(event.pointerId)) gesture.current.moved = true;
 					if (!points.current.size) gesture.current.distance = 0;
 				}}
 				onClick={(event) => {
-					if (onClose && (event.detail === 0 || (gesture.current.blank && !gesture.current.moved))) onClose();
-					else if (!onClose && event.detail === 0) {
+					if (event.detail === 0) {
 						if (scale === 1) zoom(2);
 						else reset();
-					}
+					} else if (gesture.current.blank && !gesture.current.moved) onClose?.();
 				}}
 				onDoubleClick={() => {
 					if (scale === 1) zoom(2);
