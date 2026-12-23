@@ -28,10 +28,10 @@ function trackThumbnail(origin: HTMLElement | null | undefined) {
 		if (
 			!rect.width ||
 			!rect.height ||
-			rect.left < 0 ||
-			rect.top < 0 ||
-			rect.right > innerWidth ||
-			rect.bottom > innerHeight
+			rect.right <= 0 ||
+			rect.bottom <= 0 ||
+			rect.left >= innerWidth ||
+			rect.top >= innerHeight
 		)
 			return;
 		return thumb;

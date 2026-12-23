@@ -227,6 +227,10 @@
 	--preview-fill: var(--color-bg-subtle);
 	background: linear-gradient(var(--preview-fill), var(--preview-fill)), var(--color-bg-base);
 }
+.message-menu-preview.message-attachment:has(.message-attachment-image) {
+	--preview-fill: transparent;
+	background: transparent;
+}
 .message-menu-preview.message-bubble-outgoing {
 	--preview-fill: var(--color-accent-subtle);
 }

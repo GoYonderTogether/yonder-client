@@ -128,8 +128,22 @@ pub fn build_main(app: &tauri::App) -> tauri::Result<WebviewWindow> {
     Ok(window)
 }
 
-fn main_navigation(app: &AppHandle, url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
+fn allow_main_navigation(url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
     if app_url(url, scheme, dev_url) {
+        return true;
+    }
+    if url.scheme() == "blob" {
+        if let Ok(inner) = Url::parse(url.path()) {
+            if app_url(&inner, scheme, dev_url) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn main_navigation(app: &AppHandle, url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
+    if allow_main_navigation(url, scheme, dev_url) {
         return true;
     }
     if website(url, dev_url) {
@@ -352,4 +366,24 @@ pub async fn close_external_preview(window: WebviewWindow, request_id: u64) -> R
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_same_origin_blob_downloads_and_blocks_external_blobs() {
+        let own_http = Url::parse("blob:http://tauri.localhost/abc-123").unwrap();
+        let own_https = Url::parse("blob:https://tauri.localhost/abc-123").unwrap();
+        let evil = Url::parse("blob:https://evil.example/abc-123").unwrap();
+        let dev = Url::parse("http://localhost:5173").unwrap();
+        let own_dev = Url::parse("blob:http://localhost:5173/abc-123").unwrap();
+
+        assert!(allow_main_navigation(&own_http, "http", None));
+        assert!(allow_main_navigation(&own_https, "https", None));
+        assert!(!allow_main_navigation(&evil, "https", None));
+        assert!(allow_main_navigation(&own_dev, "http", Some(&dev)));
+        assert!(!allow_main_navigation(&evil, "http", Some(&dev)));
+    }
 }

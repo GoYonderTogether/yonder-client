@@ -310,6 +310,12 @@ body:has(:is(.photo-viewer, .video-viewer)) {
 .photo-viewer .attachment-reader button.attachment-image-area {
 	padding: 0;
 	border-radius: 0;
+	-webkit-touch-callout: none;
+	user-select: none;
+}
+.photo-viewer .attachment-image-area img {
+	-webkit-touch-callout: none;
+	user-select: none;
 }
 :is(.photo-viewer, .video-viewer) .attachment-reader-notice {
 	color: inherit;
