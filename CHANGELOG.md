@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122408] - 2026-12-24
+
+### Fixed
+
+- browser：make built-in browser connector self-contained without bsk
+
 ## [0.3.26122407] - 2026-12-24
 
 ### Fixed
