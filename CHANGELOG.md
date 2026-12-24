@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122401] - 2026-12-24
+
+### Fixed
+
+- windows：pass cmd.exe runner line via raw_arg to avoid quote escaping
+
 ## [0.3.26122306] - 2026-12-23
 
 ### Changed
