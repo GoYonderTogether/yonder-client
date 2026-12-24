@@ -1,0 +1,72 @@
+name: Promote Windows manifest
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 已完成 Windows 签名构建的版本号，例如 0.3.26122404
+        required: true
+        type: string
+
+env:
+  YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
+  YONDER_RELEASE_OSS_ENDPOINT: ${{ vars.YONDER_RELEASE_OSS_ENDPOINT }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-manifest
+  cancel-in-progress: false
+
+jobs:
+  promote-windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify signed Windows artifact and promote desktop/windows.json
+        env:
+          VERSION: ${{ inputs.version }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          node --input-type=module -e '
+            import { verifyUpdaterSignature } from "./scripts/release/desktop.mjs";
+            import { getObject, getPublicReleaseObject, PUBLIC_BASE_URL, putObject, readCredentials } from "./scripts/release/oss.mjs";
+            import { parseVersion } from "./scripts/release/version.mjs";
+
+            const version = process.env.VERSION;
+            if (!parseVersion(version)) throw new Error(`Invalid version: ${version}`);
+            const credentials = readCredentials();
+            const source = `beta/desktop/${version}/windows.json`;
+            const body = await getObject({ key: source, credentials });
+            if (!body) throw new Error(`Missing staged manifest: ${source}`);
+            const manifest = JSON.parse(body.toString("utf8"));
+            if (manifest.version !== version) throw new Error(`Manifest version mismatch: ${manifest.version}`);
+            const key = `desktop/${version}/Yonder_${version}_x64-setup.exe`;
+            const platform = manifest.platforms?.["windows-x86_64"];
+            if (platform?.url !== `${PUBLIC_BASE_URL}/${key}`) throw new Error(`Unexpected URL: ${platform?.url}`);
+            const bytes = await getPublicReleaseObject(key);
+            verifyUpdaterSignature({
+              artifact: bytes,
+              signature: platform.signature,
+              pubkey: process.env.TAURI_UPDATER_PUBKEY,
+              version,
+            });
+            await putObject({
+              key: "desktop/windows.json",
+              body,
+              contentType: "application/json",
+              cacheControl: "no-cache, max-age=0",
+              credentials,
+            });
+            console.log(`Promoted desktop/windows.json -> ${version}`);
+          '

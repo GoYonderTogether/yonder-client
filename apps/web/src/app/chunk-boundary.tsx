@@ -51,7 +51,10 @@ function ChunkError({ detail }: { detail: string }) {
 	const [copied, setCopied] = useState(false);
 	const copyDetail = () => {
 		if (!detail || !navigator.clipboard?.writeText) return;
-		void navigator.clipboard.writeText(detail).then(() => setCopied(true), () => {});
+		void navigator.clipboard.writeText(detail).then(
+			() => setCopied(true),
+			() => {},
+		);
 	};
 	return (
 		<div role="alert" className="flex max-w-xl flex-col items-start gap-[var(--spacing-3)] p-[var(--spacing-4)]">
