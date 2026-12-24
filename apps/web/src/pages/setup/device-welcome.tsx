@@ -31,6 +31,7 @@ function HomeEntry({ children }: { children: ReactNode }) {
 	return (
 		<Welcome
 			key={key}
+			onSkip={() => setDismissed(key)}
 			onDone={() => {
 				storage.set(key, "1");
 				setDismissed(key);

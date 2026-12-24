@@ -413,9 +413,7 @@ test("a watched import without messages shares one bubble with live replies and 
 	await expect(waiting).toHaveCount(0, { timeout: 6500 });
 });
 
-test("a same-chat subtask outlives its parent, opens the right item and disappears on settlement", async ({
-	page,
-}, info) => {
+test("background tasks stay in the header and never replace a pending reply", async ({ page }, info) => {
 	const input = message("ask-11", question, true);
 	const reply = waitingReply(input, 12);
 	reply.run.activity = [{ label: "安排了事项" }];
@@ -463,18 +461,24 @@ test("a same-chat subtask outlives its parent, opens the right item and disappea
 	};
 	running = true;
 	api.updateSubtask({ ...child, status: "background" });
-	await expect(waiting.getByRole("status")).toHaveText("正在处理：完成率分析");
+	const tasks = page.locator("[data-chat-agent-task]");
+	await expect(tasks).toHaveText("2 件事进行中");
+	await expect(waiting.getByRole("status")).toHaveText("安排了事项");
 	api.updateRun({ ...reply.run, status: "completed" });
-	await expect(waiting).toHaveCount(1);
-	await expect(waiting).not.toHaveAttribute("aria-haspopup");
+	await expect(waiting).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("background.png"), scale: "css" });
-	await waiting.getByRole("button", { name: /完成率分析/ }).click();
+	await tasks.click();
+	const dialog = page.getByRole("dialog", { name: "进行中的事项" });
+	await expect(dialog.getByRole("button", { name: "其他对话" })).toBeVisible();
+	await dialog.getByRole("button", { name: task.title }).click();
 	await expect(page).toHaveURL("/tasks/child-1");
 	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL("/ai");
-	await expect(waiting.getByRole("status")).toHaveText("正在处理：完成率分析");
+	await expect(tasks).toHaveText("2 件事进行中");
+	await expect(waiting).toHaveCount(0);
 	running = false;
 	api.updateSubtask({ ...child, status: "completed" });
+	await expect(tasks).toHaveText("其他对话");
 	await expect(waiting).toHaveCount(0);
 });

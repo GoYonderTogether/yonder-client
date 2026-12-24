@@ -65,3 +65,8 @@ export function permissionDeniedDisplayKey(platform: DeviceSummary["platform"], 
 		return "connectors.appleReminders.iosPermissionDenied";
 	return "connectors.systemPermissionDenied";
 }
+
+/** A saved grant can outlive OS access. Android reports missing runtime permission as undetermined. */
+export function isGrantBlocked(id: ConnectorId, status?: ConnectorPermissionStatus): boolean {
+	return isBlockedPermissionStatus(status) || (id.startsWith("android-") && status === "undetermined");
+}

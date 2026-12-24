@@ -3,7 +3,10 @@ import { AmbientField, Button, Logo } from "@yonder/ui-components";
 import { useLocalePreference } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { isMacDesktopShell } from "../../../lib/platform.ts";
+import { isDesktopExperience, isMacDesktopShell } from "../../../lib/platform.ts";
+
+const mobilePanelVeil = { light: 0.93, dark: 0.72 };
+const mobileConnectorVeil = { light: 0.96, dark: 0.87 };
 
 export function AuthLayout({
 	children,
@@ -31,7 +34,7 @@ export function AuthLayout({
 	if (!panel) {
 		return (
 			<main className="relative isolate flex h-dvh flex-col pt-[max(var(--spacing-2),var(--safe-area-top,env(safe-area-inset-top)),var(--window-controls-top,0px))] pb-[max(var(--spacing-3),var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
-				<AmbientField />
+				<AmbientField veil={isDesktopExperience() ? undefined : mobileConnectorVeil} />
 				<div
 					data-tauri-drag-region
 					className="relative flex shrink-0 items-center justify-end ps-[var(--spacing-4)] pe-[calc(var(--spacing-4)+var(--window-controls-end,0px))]"
@@ -55,7 +58,7 @@ export function AuthLayout({
 	}
 	return (
 		<main>
-			<AmbientField />
+			<AmbientField veil={isDesktopExperience() ? undefined : mobilePanelVeil} />
 			<div data-tauri-drag-region className="absolute inset-x-0 top-0 h-[var(--window-control-height,0px)]" />
 			<AuthFrame
 				as="div"

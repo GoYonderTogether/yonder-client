@@ -208,6 +208,10 @@ function browserPlatform(): string {
 }
 
 export function useLocalFilesContext(): LocalFilesContext | null {
+	return useLocalFilesContextState().context;
+}
+
+function useLocalFilesContextState() {
 	const status = useSessionStore((state) => state.status);
 	const enabled =
 		status === "signed-in" && (localFilesSupported() || appleResourcesSupported() || androidResourcesSupported());
@@ -220,20 +224,25 @@ export function useLocalFilesContext(): LocalFilesContext | null {
 	const currentSession = sessions.data?.items.find((session) => session.current);
 	const deviceId = currentSession?.deviceId ?? devices.data?.items.find((device) => device.current)?.id;
 	const sessionId = currentSession?.id;
-	return useMemo(
+	const context = useMemo(
 		() => (enabled && ownerId && deviceId && sessionId ? { ownerId, deviceId, sessionId } : null),
 		[enabled, ownerId, deviceId, sessionId],
 	);
+	return { context, loading: me.isLoading || devices.isLoading || sessions.isLoading };
 }
 
 export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
-	const context = useLocalFilesContext();
+	return useLocalFilesSetup().localFiles;
+}
+
+export function useLocalFilesSetup() {
+	const { context, loading } = useLocalFilesContextState();
 	const apple = context !== null && appleResourcesSupported();
 	const android = context !== null && androidResourcesSupported();
 	const [androidPermissions, setAndroidPermissions] = useState<Partial<Record<AndroidConnectorId, AndroidPermission>>>(
 		{},
 	);
-	const [statuses, setStatuses] = useState<Partial<Record<AppleConnectorId, AppleResourcePermission>>>({});
+	const [statuses, setStatuses] = useState<Partial<Record<AppleConnectorId, AppleResourcePermission>>>();
 	useEffect(() => {
 		if (!apple && !android) return;
 		let active = true;
@@ -251,7 +260,9 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 					.then((result) => {
 						if (active && current === revision) setStatuses(result);
 					})
-					.catch(() => {});
+					.catch(() => {
+						if (active && current === revision) setStatuses((previous) => previous ?? {});
+					});
 			}
 		};
 		const stop = subscribeForeground(() => {
@@ -267,8 +278,9 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 			stopChanges();
 		};
 	}, [apple, android]);
-	return useMemo(
+	const localFiles = useMemo(
 		() => (context ? createLocalFilesAdapter(context, statuses, androidPermissions) : undefined),
 		[context, statuses, androidPermissions],
 	);
+	return { localFiles, loading: loading || (apple && statuses === undefined) };
 }

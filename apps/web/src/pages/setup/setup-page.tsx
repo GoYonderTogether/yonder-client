@@ -18,8 +18,9 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
 import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
-import { appleResourcesSupported, useLocalFilesAdapter } from "../../lib/local-files.ts";
+import { appleResourcesSupported, useLocalFilesSetup } from "../../lib/local-files.ts";
 import { currentPlatform, isDesktopExperience } from "../../lib/platform.ts";
+import { Splash } from "../splash.tsx";
 import { deviceWelcomeKey } from "./device-welcome-key.ts";
 import {
 	isSetupStep,
@@ -30,6 +31,25 @@ import {
 	setupPath,
 	stepsFor,
 } from "./setup-steps.ts";
+
+function useDeviceSetup() {
+	const { localFiles, loading } = useLocalFilesSetup();
+	const setup = useSetupConnectors(localFiles);
+	// Optional setup must never hold the home screen indefinitely on a stalled bridge or network.
+	const [timedOut, setTimedOut] = useState(false);
+	const pending = loading || setup.loading;
+	useEffect(() => {
+		if (!pending) return;
+		const timer = setTimeout(() => setTimedOut(true), 3000);
+		return () => clearTimeout(timer);
+	}, [pending]);
+	return {
+		...setup,
+		localFiles,
+		pending: pending && !timedOut,
+		unavailable: setup.unavailable || (pending && timedOut),
+	};
+}
 
 /**
  * `/setup/:step`. Minimal two-layer onboarding:
@@ -46,10 +66,12 @@ export function SetupPage() {
 	const client = useDataQueryClient();
 	const [completion, setCompletion] = useState<"idle" | "pending" | "error">("idle");
 	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
-	const localFiles = useLocalFilesAdapter();
-	const connectable = useSetupConnectors(localFiles);
+	const connectable = useDeviceSetup();
+	const { localFiles } = connectable;
 	// Do not finish account setup while the native adapter or connector catalog is still starting.
-	const canConnect = connectable.definitions.length > 0 || appleResourcesSupported();
+	const canConnect =
+		(step === "connect" || !connectable.skipWelcome) &&
+		(connectable.definitions.length > 0 || appleResourcesSupported());
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
 	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
 
@@ -114,7 +136,12 @@ export function SetupPage() {
 			<div className="auth-stack">
 				<fieldset disabled={completion === "pending"} className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
 					{step === "bot" ? (
-						<BotStep onDone={forward} isLastStep={steps.length === 1} finishing={completion === "pending"} />
+						<BotStep
+							checking={connectable.pending && appleResourcesSupported()}
+							onDone={forward}
+							isLastStep={steps.length === 1}
+							finishing={completion === "pending"}
+						/>
 					) : null}
 					{step === "connect" ? <ConnectStep localFiles={localFiles} /> : null}
 					{step === "bot" ? retry : null}
@@ -126,11 +153,13 @@ export function SetupPage() {
 
 /** Minimal Bot setup: title + clickable centered avatar + name field + skip/next. */
 function BotStep({
+	checking,
 	onDone,
 	isLastStep,
 	finishing,
 }: {
 	onDone: (skipped: boolean) => void;
+	checking: boolean;
 	isLastStep: boolean;
 	finishing: boolean;
 }) {
@@ -164,6 +193,7 @@ function BotStep({
 
 	const handleSubmit = (event: React.FormEvent) => {
 		event.preventDefault();
+		if (checking) return;
 		if (bot) {
 			const nextColor = pendingFile || previewUrl ? "" : color;
 			const nameChanged = trimmedName !== bot.displayName;
@@ -235,11 +265,19 @@ function BotStep({
 						variant="ghost"
 						size="lg"
 						className="shrink-0 whitespace-nowrap"
+						disabled={checking}
 						onClick={() => onDone(true)}
 					>
 						{t("setup.connectSkip")}
 					</Button>
-					<Button type="submit" variant="primary" size="lg" className="flex-1 whitespace-nowrap" loading={finishing}>
+					<Button
+						type="submit"
+						disabled={checking}
+						variant="primary"
+						size="lg"
+						className="flex-1 whitespace-nowrap"
+						loading={finishing}
+					>
 						{isLastStep ? t("setup.start") : t("setup.next")}
 					</Button>
 				</div>
@@ -266,9 +304,16 @@ function BotStep({
 }
 
 /** An existing account only needs the device step. No account completion or Bot changes. */
-export function DeviceWelcome({ onDone }: { onDone: () => void }) {
-	const localFiles = useLocalFilesAdapter();
-	const { instances } = useSetupConnectors(localFiles);
+export function DeviceWelcome({ onDone, onSkip }: { onDone: () => void; onSkip?: () => void }) {
+	const { localFiles, instances, skipWelcome, pending, unavailable } = useDeviceSetup();
+	// Once shown, let the user finish at their own pace even if the next tap crosses the threshold.
+	const [started, setStarted] = useState(false);
+	useEffect(() => {
+		if (started || pending) return;
+		if ((!localFiles || unavailable || skipWelcome) && onSkip) onSkip();
+		else setStarted(true);
+	}, [started, pending, skipWelcome, unavailable, localFiles, onSkip]);
+	if (!started) return <Splash />;
 	return (
 		<AuthLayout panel={false} footer={<ConnectActions onDone={onDone} hasConnections={instances.length > 0} />}>
 			<ConnectStep returning localFiles={localFiles} />
@@ -282,7 +327,7 @@ function ConnectStep({
 	localFiles,
 }: {
 	returning?: boolean;
-	localFiles: ReturnType<typeof useLocalFilesAdapter>;
+	localFiles: ReturnType<typeof useLocalFilesSetup>["localFiles"];
 }) {
 	const { t } = useTranslation();
 	const chrome = useShellChrome();

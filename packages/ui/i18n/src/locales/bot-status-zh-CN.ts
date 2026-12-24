@@ -45,7 +45,6 @@ export const botStatusZhCN = {
 	memorySources: "记忆",
 	referenceSchedule: "已安排「{{title}}」",
 	referenceGoal: "目标「{{title}}」",
-	referenceItem: "事项「{{title}}」",
 	scheduleBlocked: "上次没跑成：{{reason}}",
 	briefings: "简报",
 } as const;

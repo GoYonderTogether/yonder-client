@@ -1,4 +1,5 @@
 import {
+	activeAgentSubtasks,
 	agentChatStatus,
 	findPendingBotReply,
 	isTwoPartyAgentChat,
@@ -205,22 +206,7 @@ export function ConversationPage({
 		findPendingBotReply(items, agent.memberId, person.id);
 	const live = !disconnected && !conversation.closedReason && !messages.isError && !messages.isPlaceholderData;
 	const waitingTask = live && item?.conversation.id === conversationId ? item.waiting : undefined;
-	// The header lists the Bot's work across chats. A bubble belongs only to its
-	// originating owner conversation, even after the parent reply has finished.
-	const background =
-		live && !item && person && ownedAgent && !conversation.visit && isTwoPartyAgentChat(conversation, person.id)
-			? subtasks?.find(
-					(task) =>
-						task.source === "subtask" &&
-						task.botMemberId === ownedAgent.id &&
-						task.conversationId === conversationId &&
-						task.state === "running" &&
-						!task.endedAt &&
-						!task.archived &&
-						task.title.trim(),
-				)
-			: undefined;
-	const showReplyDots = Boolean(waitingReply || waitingTask || background);
+	const showReplyDots = Boolean(waitingReply || waitingTask);
 	const stopFor = (message: CachedMessage) => {
 		const run = message.run;
 		if (
@@ -250,19 +236,10 @@ export function ConversationPage({
 		);
 	const activeReply = replyWithStatus("running") ?? replyWithStatus("queued");
 	const stopActiveReply = activeReply && stopFor(activeReply);
-	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, subtasks) : undefined;
-	const work = status?.kind === "processing" ? status : undefined;
-	const statusText = work
-		? [
-				work.titles.length &&
-					t("chat.agentStatus.processing", { titles: work.titles.join(t("chat.agentStatus.separator")) }),
-				work.step,
-			]
-				.filter(Boolean)
-				.join(" · ")
-		: status?.kind === "typing"
-			? t("chat.agentStatus.typing")
-			: undefined;
+	const tasks = agent && !disconnected ? activeAgentSubtasks(agent.memberId, subtasks) : [];
+	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, undefined) : undefined;
+	const statusText =
+		status?.kind === "processing" ? status.step : status?.kind === "typing" ? t("chat.agentStatus.typing") : undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
@@ -276,12 +253,13 @@ export function ConversationPage({
 				title={title}
 				statusText={item ? undefined : statusText}
 				activity={{
-					status: status?.kind,
+					status: status?.kind ?? (tasks.length ? "processing" : undefined),
 					run: activeReply?.run ?? undefined,
 					items,
 					visible: readActive && foreground && !disconnected,
 				}}
-				work={work}
+				tasks={tasks}
+				onOpenTask={openItem}
 				working={showReplyDots && !disconnected}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
 				onOpen={item ? undefined : openIdentity}
@@ -493,19 +471,14 @@ export function ConversationPage({
 						) : null}
 						{showReplyDots ? (
 							<BotWaitingBubble
-								key={background?.id ?? (waitingReply ? waitingReply.run?.id : conversationId)}
+								key={waitingReply ? waitingReply.run?.id : conversationId}
 								run={
-									!background && live && waitingReply && waitingReply.run?.conversationId === conversationId
+									live && waitingReply && waitingReply.run?.conversationId === conversationId
 										? waitingReply.run
 										: undefined
 								}
-								activity={
-									background
-										? t("chat.agentStatus.processing", { titles: background.title.trim() })
-										: waitingTask?.activity
-								}
-								onOpen={background && openItem ? () => openItem(background.id) : undefined}
-								onStop={!background && waitingReply && !agentHeader ? stopFor(waitingReply) : undefined}
+								activity={waitingTask?.activity}
+								onStop={waitingReply && !agentHeader ? stopFor(waitingReply) : undefined}
 							/>
 						) : null}
 						<div ref={bottom} className="h-px shrink-0" />

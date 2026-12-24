@@ -103,7 +103,7 @@ for (const [layout, viewport] of Object.entries({
 			await expect(input).toHaveValue("");
 			await expect(send).toHaveCount(0);
 			await expect.poll(api.connected).toBe(true);
-			await expect(identity.getByRole("status")).toContainText(task.title);
+			await expect(page.locator("[data-chat-agent-task]")).toContainText(task.title);
 			await expect(identity).toHaveAttribute("aria-haspopup", "dialog");
 			await expect(status).toBeVisible();
 
@@ -126,12 +126,10 @@ for (const [layout, viewport] of Object.entries({
 			await expect(log.locator('[data-message-id="sent-12"]')).toContainText(whileWaiting);
 			finishReply(queued, "completed");
 			// Settling the reply leaves only the independently running task, with no reply stop action.
-			await identity.locator("[data-chat-agent-task]").click({ button: "right" });
+			await page.locator("[data-chat-agent-task]").click({ button: "right" });
 			await expect(stop).toHaveCount(0);
-			await expect(waiting).toHaveCount(1);
-			await expect(waiting.getByRole("status")).toHaveText(`正在处理：${task.title}`);
-			await expect(waiting.getByRole("button", { name: new RegExp(task.title) })).toBeVisible();
-			await expect(waiting).not.toHaveAttribute("aria-haspopup");
+			await expect(waiting).toHaveCount(0);
+			await expect(page.locator("[data-chat-agent-task]")).toContainText(task.title);
 
 			const running = replyFor(12, "running", firstPart);
 			addMessage(running);
@@ -159,8 +157,8 @@ for (const [layout, viewport] of Object.entries({
 			const next = replyFor(14, "queued");
 			addMessage(next);
 			await expect(waiting).toBeVisible();
-			if (layout === "phone") await touchMenu(page, identity.locator("[data-chat-agent-task]"));
-			else await identity.locator("[data-chat-agent-task]").click({ button: "right" });
+			if (layout === "phone") await touchMenu(page, page.locator("[data-chat-agent-task]"));
+			else await page.locator("[data-chat-agent-task]").click({ button: "right" });
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("menu").getByRole("menuitem")).toHaveCount(1);
 			await screenshot("03-bot-pause-menu");
@@ -170,7 +168,7 @@ for (const [layout, viewport] of Object.entries({
 			await expect(paused).toContainText(current.body ?? "");
 			await expect(paused).toContainText("已停止");
 			await expect(waiting).toBeVisible();
-			await expect(identity.getByRole("status")).toContainText(task.title);
+			await expect(page.locator("[data-chat-agent-task]")).toContainText(task.title);
 			await expect(send).toHaveCount(0);
 		});
 	});
@@ -213,7 +211,7 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	});
 	await page.goto(`/messages/${conversation.id}`);
 	const identity = page.locator("[data-chat-agent-identity]");
-	await expect(identity.getByRole("status")).toContainText(task.title);
+	await expect(page.locator("[data-chat-agent-task]")).toContainText(task.title);
 	await identity.click({ button: "right" });
 	await expect(page.getByRole("menu")).toHaveCount(0);
 	await openBotStatus(page);

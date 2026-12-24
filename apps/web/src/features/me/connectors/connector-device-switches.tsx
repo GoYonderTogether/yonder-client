@@ -8,6 +8,7 @@ import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import {
 	hasPermissionSettings,
+	isGrantBlocked,
 	limitedReadSkippedWrite,
 	nativePermissionErrorKey,
 	needsSettingsWhenOffline,
@@ -25,6 +26,7 @@ import {
 	memberKey,
 	selectedPhotosOnly,
 } from "./connector-groups.ts";
+import { mobileGrant } from "./connector-status.ts";
 import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
 import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
@@ -132,7 +134,13 @@ export function DeviceSwitches({
 	const waiting =
 		!snapshotUnavailable &&
 		device.status === "online" &&
-		granted.some((item) => item.status === "offline" && (!direct || item.scope === "device"));
+		granted.some(
+			(item) =>
+				item.status === "offline" &&
+				(!direct || item.scope === "device") &&
+				(!mobileGrant(device, item) ||
+					(device.current && isGrantBlocked(item.connectorId, localFiles?.permissionStatus?.(item.connectorId)))),
+		);
 	const online = instances.filter((item) => item.status === "online");
 	const needsSettings =
 		waiting && device.current && localFiles?.openPermissionSettings

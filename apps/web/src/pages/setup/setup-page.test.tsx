@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { ConnectorDefinition, Member } from "@yonder/protocol";
 import { useSessionStore } from "@yonder/ui-data";
@@ -12,6 +12,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 const world = vi.hoisted(() => ({
 	definitions: [] as ConnectorDefinition[],
 	apple: false,
+	skipWelcome: false,
+	loading: false,
+	unavailable: false,
 	personId: "me",
 	installation: "phone",
 	storage: new Map<string, string>(),
@@ -64,11 +67,18 @@ vi.mock("@yonder/ui-data", async (original) => ({
 }));
 vi.mock("../../features/me/index.ts", () => ({
 	ConnectorSetup: () => <p>connector cards</p>,
-	useSetupConnectors: () => ({ device: { id: "d" }, definitions: world.definitions, instances: [], loading: false }),
+	useSetupConnectors: () => ({
+		device: { id: "d" },
+		definitions: world.definitions,
+		instances: [],
+		loading: world.loading,
+		unavailable: world.unavailable,
+		skipWelcome: world.skipWelcome,
+	}),
 }));
 vi.mock("../../lib/local-files.ts", () => ({
 	appleResourcesSupported: () => world.apple,
-	useLocalFilesAdapter: () => (world.apple && world.definitions.length ? {} : undefined),
+	useLocalFilesSetup: () => ({ localFiles: world.apple && world.definitions.length ? {} : undefined, loading: false }),
 }));
 
 vi.mock("../../lib/keychain.ts", () => ({ isTauri: () => world.apple }));
@@ -105,6 +115,9 @@ const location = () => screen.getAllByTestId("where").at(-1)?.textContent;
 
 beforeEach(() => {
 	world.apple = false;
+	world.skipWelcome = false;
+	world.loading = false;
+	world.unavailable = false;
 	world.personId = "me";
 	world.installation = "phone";
 	world.storage.clear();
@@ -269,12 +282,14 @@ test("switching account while the Apple adapter loads leaves the previous welcom
 	world.apple = true;
 	const definitions = world.definitions;
 	world.definitions = [];
+	world.loading = true;
 	const view = render(home());
-	const previous = await screen.findByRole("button", { name: "Continue" });
+	const previous = await screen.findByRole("status");
 	world.personId = "other";
 	view.rerender(home());
 	expect(previous).not.toBeInTheDocument();
 	world.definitions = definitions;
+	world.loading = false;
 	view.rerender(home());
 	expect(await screen.findByText("connector cards")).toBeVisible();
 	expect(world.storage.size).toBe(0);
@@ -319,3 +334,80 @@ test.each(["/", "/sign-in?next=/", "/ai"])(
 		}
 	},
 );
+
+test("returning home waits for grants and bypasses setup without marking another installation done", async () => {
+	world.apple = true;
+	world.loading = true;
+	const view = render(home());
+	expect(await screen.findByRole("status")).toBeVisible();
+	expect(screen.queryByText("connector cards")).toBeNull();
+	world.loading = false;
+	world.skipWelcome = true;
+	view.rerender(home());
+	expect(await screen.findByText("conversation")).toBeVisible();
+	expect(world.storage.size).toBe(0);
+	expect(world.completeOnboarding).not.toHaveBeenCalled();
+	world.installation = "other";
+	world.skipWelcome = false;
+	view.rerender(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+	world.skipWelcome = true;
+	view.rerender(home());
+	expect(screen.getByText("connector cards")).toBeVisible();
+});
+
+test("Bot setup can finish directly after the connector check, while explicit connect still works", async () => {
+	world.apple = true;
+	world.loading = true;
+	const view = open("/setup/bot");
+	expect(screen.getByRole("button", { name: "Skip" })).toBeDisabled();
+	expect(screen.getByLabelText("Bot name")).toBeEnabled();
+	world.loading = false;
+	world.skipWelcome = true;
+	view.unmount();
+	const checked = open("/setup/bot");
+	await userEvent.setup().click(screen.getByRole("button", { name: "Start chatting" }));
+	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
+	expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith([]);
+	checked.unmount();
+	open("/setup/connect");
+	expect(screen.getByText("connector cards")).toBeVisible();
+});
+
+test("an unavailable device snapshot bypasses welcome for this visit only", async () => {
+	world.apple = true;
+	world.unavailable = true;
+	const view = render(home());
+	expect(await screen.findByText("conversation")).toBeVisible();
+	expect(world.storage.size).toBe(0);
+	view.unmount();
+	world.unavailable = false;
+	render(home());
+	expect(await screen.findByText("connector cards")).toBeVisible();
+});
+
+test("a stalled device check releases the home screen without recording completion", async () => {
+	world.apple = true;
+	world.loading = true;
+	vi.useFakeTimers();
+	try {
+		await act(async () => {
+			render(home());
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3000);
+		});
+		expect(screen.getByText("conversation")).toBeVisible();
+		expect(world.storage.size).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("a missing native session does not leave returning users on an endless connector spinner", async () => {
+	world.apple = true;
+	world.definitions = [];
+	render(home());
+	expect(await screen.findByText("conversation")).toBeVisible();
+	expect(world.storage.size).toBe(0);
+});

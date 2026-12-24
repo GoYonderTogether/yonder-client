@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { type ConnectorGroup, groupDescriptionKey, groupKey } from "./connector-groups.ts";
-import { deviceStatus } from "./connector-status.ts";
+import { connectedForDisplay, deviceStatus } from "./connector-status.ts";
+import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["platform"] }) {
 	const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
@@ -65,16 +66,31 @@ export interface ConnectorCardProps {
 	device: DeviceSummary;
 	/** What the account has granted; only this device's grants count, folder grants included. */
 	instances: readonly ConnectorInstance[];
+	permissionStatus?: LocalFilesAdapter["permissionStatus"];
 	snapshotUnavailable?: boolean | undefined;
 	onOpen: () => void;
 }
 
 /** One connector on one device, rendered with the shared `ConnectorTile`. */
-export function ConnectorCard({ group, device, instances, snapshotUnavailable = false, onOpen }: ConnectorCardProps) {
+export function ConnectorCard({
+	group,
+	device,
+	instances,
+	permissionStatus,
+	snapshotUnavailable = false,
+	onOpen,
+}: ConnectorCardProps) {
 	const { t } = useTranslation();
 	const key = groupKey(group);
-	const status = deviceStatus({ device, members: group.members, bound: instances, snapshotUnavailable });
-	const offline = !snapshotUnavailable && device.status === "offline" && status.kind !== "unknown";
+	const status = deviceStatus({
+		device,
+		members: group.members,
+		bound: instances,
+		permissionStatus,
+		snapshotUnavailable,
+	});
+	const offline =
+		!snapshotUnavailable && device.status === "offline" && status.kind !== "unknown" && status.kind !== "connected";
 	const remote = !snapshotUnavailable && !device.current && !status.connected && !offline;
 	const stateKey = !status.connected
 		? "connectors.connect"
@@ -112,7 +128,7 @@ export function ConnectorCard({ group, device, instances, snapshotUnavailable = 
 					: undefined
 			}
 			ariaLabel={`${t(stateKey)} · ${name}`}
-			tone={status.ready ? "success" : status.kind === "issue" ? "danger" : "default"}
+			tone={connectedForDisplay(status) ? "success" : status.kind === "issue" ? "danger" : "default"}
 			muted={offline}
 			trailing={trailing}
 			onOpen={onOpen}

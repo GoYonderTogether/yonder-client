@@ -561,3 +561,23 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 	expect(system(/Apple devices/).getByRole("button", { name: "Connected · Apple Notes" })).toBeVisible();
 	expect(system(/Android/).getByRole("button", { name: "Connected · Android Photos" })).toBeVisible();
 });
+
+test("a remote iPhone stays connected across foreground, background and offline until revoked", () => {
+	const phone = { ...other, platform: "ios" as const, name: "iPhone" };
+	state.devices = [{ ...phone, status: "online" }];
+	state.catalog = [{ id: "apple-photos", kind: "device", name: "Apple Photos", description: "", platforms: ["ios"] }];
+	const album = { ...base, connectorId: "apple-photos" as const, deviceId: phone.id, currentDevice: false };
+	state.instances = [album];
+	const rerender = showDirectory();
+	const connected = () => expect(screen.getByRole("button", { name: /^Connected · .*Photos/ })).toBeVisible();
+	connected();
+	state.instances = [{ ...album, status: "offline" }];
+	rerender(undefined);
+	connected();
+	state.devices = [phone];
+	rerender(undefined);
+	connected();
+	state.instances = [];
+	rerender(undefined);
+	expect(screen.getByRole("button", { name: /^Connect · .*Photos/ })).toBeVisible();
+});

@@ -1,6 +1,9 @@
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
+import { isGrantBlocked } from "./connector-descriptors.ts";
+import { snapshotUnavailable } from "./connector-status.ts";
 import { ConnectorsSection } from "./connectors-section.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { hasEnoughWelcomeConnections } from "./use-directory-groups.ts";
 
 export interface ConnectorSetupProps {
 	localFiles?: LocalFilesAdapter | undefined;
@@ -31,11 +34,26 @@ export function useSetupConnectors(localFiles?: LocalFilesAdapter) {
 						instances.some((instance) => instance.connectorId === item.id)),
 			) ?? [])
 		: [];
+	// Match the actual welcome cards, including paired Apple permissions and computer capabilities.
+	// A saved grant still counts while its phone is in the background.
+	const grants = instances.filter(
+		(item) => !isGrantBlocked(item.connectorId, localFiles?.permissionStatus?.(item.connectorId)),
+	);
 	return {
+		skipWelcome: !!device && hasEnoughWelcomeConnections(device, definitions, grants, localFiles),
+		unavailable:
+			!device ||
+			devices.isError ||
+			catalog.isError ||
+			connections.isError ||
+			!catalog.data ||
+			!connections.data ||
+			snapshotUnavailable(devices.data) ||
+			snapshotUnavailable(connections.data),
 		device,
 		definitions,
 		instances,
-		loading: catalog.isLoading || connections.isLoading || devices.isLoading,
+		loading: catalog.isFetching || connections.isFetching || devices.isFetching,
 	};
 }
 

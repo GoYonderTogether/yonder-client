@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ConnectorDeviceIcon } from "./connector-card.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
+import { connectedForDisplay } from "./connector-status.ts";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
 import { DirectoryTile, directoryStatusLabels, WelcomeTile } from "./directory-tile.tsx";
 
@@ -98,7 +99,7 @@ export function ConnectorDirectory({
 					: null,
 			status.kind === "issue"
 				? t(directoryStatusLabels[status.reason ?? status.kind])
-				: status.ready
+				: connectedForDisplay(status)
 					? t("connectors.mail.status.connected")
 					: status.connected
 						? t("connectors.sheet.authorized")

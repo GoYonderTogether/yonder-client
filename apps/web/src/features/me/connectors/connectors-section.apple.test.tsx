@@ -259,3 +259,15 @@ test("cancelling Voice Memos folder selection is swallowed without showing an er
 	expect(dialog.queryByRole("alert")).toBeNull();
 	expect(dialog.getByRole("switch")).not.toBeChecked();
 });
+
+test("a background iPhone does not ask to authorize an already granted pair again", () => {
+	const native = setupApple("ios");
+	state.instances = [appleGrant("apple-reminders"), appleGrant("apple-reminders-write")].map((item) => ({
+		...item,
+		status: "offline",
+	}));
+	show(native);
+	const dialog = openApple("Apple Reminders", "Connected");
+	expect(dialog.getByRole("switch")).toBeChecked();
+	expect(dialog.queryByText(/Waiting for authorization/)).toBeNull();
+});

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentPlatform } from "../../../lib/platform.ts";
 import { type ConnectorGroup, groupConnectors, groupKey } from "./connector-groups.ts";
-import { combineStatuses, deviceStatus } from "./connector-status.ts";
+import { combineStatuses, connectedForDisplay, deviceStatus } from "./connector-status.ts";
 import { connectedFirst, useDirectoryMail } from "./directory-tile.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 
@@ -39,7 +39,25 @@ function supports(group: ConnectorGroup, capability: Capability) {
 			: m.id === `computer-control:${capability}`,
 	);
 }
-function deviceChoices(entry: Entry, rows: Row[], instances: ConnectorInstance[], missing: boolean) {
+function canShowOnWelcome(
+	device: DeviceSummary,
+	group: ConnectorGroup,
+	capability?: Capability,
+	localFiles?: LocalFilesAdapter,
+) {
+	return group.members.some(
+		(m) =>
+			(!capability || supports({ ...group, members: [m] }, capability)) && canConfigureConnector(device, m, localFiles),
+	);
+}
+
+function deviceChoices(
+	entry: Entry,
+	rows: Row[],
+	instances: ConnectorInstance[],
+	missing: boolean,
+	localFiles?: LocalFilesAdapter,
+) {
 	return rows.flatMap((row) => {
 		const group =
 			row.cards.find((card) => card.id === entry.group.id) ?? (entry.id.startsWith("custom:") ? entry.group : null);
@@ -50,6 +68,7 @@ function deviceChoices(entry: Entry, rows: Row[], instances: ConnectorInstance[]
 		if (entry.id.startsWith("custom:") && !bound.length) return [];
 		const status = deviceStatus({
 			device: row.device,
+			permissionStatus: localFiles?.permissionStatus,
 			bound,
 			capability: entry.capability,
 			snapshotUnavailable: missing,
@@ -113,6 +132,42 @@ const macSetupOrder = [
 	"apple-music",
 	"computer-control:browser",
 ];
+function welcomeCards<T extends { id: string }>(platform: Platform, deviceItems: T[]) {
+	const order = platform === "macos" ? macSetupOrder : recommendedIds[platform];
+	const last = ["computer-control:terminal", "computer-control:desktop"];
+	const ids = [...new Set([...order, ...deviceItems.map(({ id }) => id).filter((id) => !last.includes(id)), ...last])];
+	const localApps = ids.flatMap((id) => deviceItems.filter((item) => item.id === id));
+	return localApps.slice(0, platform === "macos" ? 12 : 10);
+}
+
+/** Use the same cards as setup, without rendering a directory or requesting mail data. */
+export function hasEnoughWelcomeConnections(
+	device: DeviceSummary,
+	definitions: ConnectorDefinition[],
+	grants: ConnectorInstance[],
+	localFiles?: LocalFilesAdapter,
+) {
+	const items = [];
+	for (const group of groupConnectors(definitions, device.platform, grants)) {
+		if (group.id.startsWith("custom:")) continue;
+		for (const capability of group.id === "computer" ? capabilities : [undefined]) {
+			if (!canShowOnWelcome(device, group, capability, localFiles)) continue;
+			const id = !capability ? group.id : capability === "files" ? "local-files" : `computer-control:${capability}`;
+			const status = deviceStatus({
+				device,
+				bound: grants,
+				members: group.members,
+				capability,
+				permissionStatus: localFiles?.permissionStatus,
+			});
+			items.push({ id, status });
+		}
+	}
+	const cards = welcomeCards(device.platform, items.sort(connectedFirst));
+	const connected = cards.filter((card) => card.status.connected).length;
+	return connected >= 3 || (cards.length > 0 && connected * 2 >= cards.length);
+}
+
 function hostPlatform(): DeviceSummary["platform"] {
 	const platform = currentPlatform();
 	if (platform !== "desktop") return platform;
@@ -212,15 +267,8 @@ export function useDirectoryGroups({
 				recommendedOnly ? rows.filter((r) => r.device.current) : rows,
 				instances,
 				missing,
-			).filter(
-				(row) =>
-					!recommendedOnly ||
-					row.group.members.some(
-						(m) =>
-							(!entry.capability || supports({ ...row.group, members: [m] }, entry.capability)) &&
-							canConfigureConnector(row.device, m, localFiles),
-					),
-			);
+				localFiles,
+			).filter((row) => !recommendedOnly || canShowOnWelcome(row.device, row.group, entry.capability, localFiles));
 			const localChoice = choices.find((choice) => choice.device.current);
 			// A limited or partial local grant should not look like full access on the welcome card,
 			// and device-scoped entries in the directory must reflect the current device's own state.
@@ -310,19 +358,14 @@ export function useDirectoryGroups({
 		if (category === "custom")
 			return [[t("connectors.directory.custom"), deviceItems.filter((item) => item.id.startsWith("custom:"))]];
 		const priority = recommendedIds[platform];
-		if (recommendedOnly) {
-			const order = platform === "macos" ? macSetupOrder : priority;
-			const last = ["computer-control:terminal", "computer-control:desktop"];
-			const ids = [
-				...new Set([...order, ...deviceItems.map(({ id }) => id).filter((id) => !last.includes(id)), ...last]),
-			];
-			const localApps = ids.flatMap((id) => deviceItems.filter((item) => item.id === id));
-			return [["welcome", localApps.slice(0, platform === "macos" ? 12 : 10)]];
-		}
+		if (recommendedOnly) return [["welcome", welcomeCards(platform, deviceItems)]];
 		const suggested = priority.flatMap((id) =>
 			all.filter((item) => item.id === id && item.status.reason !== "unavailable" && item.status.kind !== "unknown"),
 		);
-		const common = [...suggested, ...all.filter((item) => item.status.ready && !suggested.includes(item))]
+		const common = [
+			...suggested,
+			...all.filter((item) => connectedForDisplay(item.status) && !suggested.includes(item)),
+		]
 			.sort(connectedFirst)
 			.slice(0, 8);
 		const recommended = forThisDevice ? suggested.sort(connectedFirst) : common;

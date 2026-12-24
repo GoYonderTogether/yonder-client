@@ -274,7 +274,12 @@ export const en = {
 		viewProfile: "View profile",
 		mentionTa: "Mention",
 		settings: "Chat settings",
-		agentStatus: { working: "Working", typing: "Typing", processing: "Working on: {{titles}}", separator: ", " },
+		agentStatus: {
+			inProgress: "{{count}} tasks in progress",
+			activeTasks: "Tasks in progress",
+			working: "Working",
+			typing: "Typing",
+		},
 		activityMore: "{{count}} activities",
 		uploadFiles: "Upload files",
 		uploadImages: "Upload images",

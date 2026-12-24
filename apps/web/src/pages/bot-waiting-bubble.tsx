@@ -1,6 +1,5 @@
 import { MessageBubble, MessageRun } from "@yonder/chat-presentation";
 import type { Run } from "@yonder/protocol";
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageMenu, type MessageMenuTarget, pauseReplyMenuItem } from "./message-menu.tsx";
@@ -10,12 +9,10 @@ import "./bot-waiting-bubble.css";
 
 export function BotWaitingBubble({
 	onStop,
-	onOpen,
 	run,
 	activity,
 }: {
 	onStop?: (() => void) | undefined;
-	onOpen?: (() => void) | undefined;
 	run?: Run | undefined;
 	activity?: string | undefined;
 }) {
@@ -57,21 +54,7 @@ export function BotWaitingBubble({
 						>
 							{label || t("chat.agentStatus.typing")}
 						</span>
-						{onOpen && label ? (
-							<ChevronRight
-								className="size-[var(--icon-sm)] shrink-0 self-center text-[var(--color-text-tertiary)]"
-								aria-hidden
-							/>
-						) : null}
 					</span>
-					{onOpen && label ? (
-						<button
-							className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-							type="button"
-							onClick={onOpen}
-							aria-label={label}
-						/>
-					) : null}
 				</MessageBubble>
 			</div>
 			{menu && onStop ? <MessageMenu target={menu} onClose={() => setMenu(null)} /> : null}

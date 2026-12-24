@@ -280,7 +280,12 @@ export const zhCN: Messages = {
 		viewProfile: "查看资料",
 		mentionTa: "@Ta",
 		settings: "聊天设置",
-		agentStatus: { working: "正在处理", typing: "正在输入", processing: "正在处理：{{titles}}", separator: "、" },
+		agentStatus: {
+			inProgress: "{{count}} 件事进行中",
+			activeTasks: "进行中的事项",
+			working: "正在处理",
+			typing: "正在输入",
+		},
 		activityMore: "等 {{count}} 项",
 		uploadFiles: "上传文件",
 		uploadImages: "上传图片",

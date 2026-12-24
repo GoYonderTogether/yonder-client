@@ -10,17 +10,24 @@ export function isTwoPartyAgentChat(conversation: Conversation, personId: string
 	);
 }
 
+export function activeAgentSubtasks(botId: string, subtasks: readonly ItemSummary[] | undefined) {
+	return (subtasks ?? []).filter(
+		(task) =>
+			task.botMemberId === botId &&
+			task.source === "subtask" &&
+			task.state === "running" &&
+			!task.endedAt &&
+			!task.archived &&
+			task.title.trim(),
+	);
+}
+
 export function agentChatStatus(
 	items: readonly Message[] | undefined,
 	botId: string,
 	subtasks: readonly ItemSummary[] | undefined,
 ): { kind: "typing" } | { kind: "processing"; titles: string[]; step: string | undefined } | undefined {
-	const titles = (subtasks ?? [])
-		.filter(
-			(task) => task.botMemberId === botId && task.source === "subtask" && task.state === "running" && !task.archived,
-		)
-		.map((task) => task.title.trim())
-		.filter(Boolean);
+	const titles = activeAgentSubtasks(botId, subtasks).map((task) => task.title.trim());
 	let step: string | undefined;
 	for (let index = (items?.length ?? 0) - 1; index >= 0; index--) {
 		const message = items?.[index];

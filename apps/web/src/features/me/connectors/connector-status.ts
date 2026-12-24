@@ -5,10 +5,12 @@ import {
 	hasDeviceFileRead,
 	type MailAccountView,
 } from "@yonder/protocol";
+import { isGrantBlocked } from "./connector-descriptors.ts";
 import { applePairKey, type MemberDefinition } from "./connector-groups.ts";
+import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorStatus {
-	kind: "available" | "ready" | "offline" | "issue" | "loading" | "unknown";
+	kind: "available" | "connected" | "ready" | "offline" | "issue" | "loading" | "unknown";
 	reason?:
 		| "repair"
 		| "partial"
@@ -45,6 +47,7 @@ function priority(status: ConnectorStatus) {
 			return 5;
 		case "loading":
 			return 4;
+		case "connected":
 		case "ready":
 			return 3;
 		case "offline":
@@ -71,15 +74,29 @@ export function needsFileRepair(bound: readonly ConnectorInstance[]) {
 	);
 }
 
+/** Phone runtimes intentionally withdraw execution receipts when backgrounded. */
+export function mobileGrant(device: DeviceSummary, item: ConnectorInstance) {
+	return (
+		(device.platform === "ios" && item.connectorId.startsWith("apple-")) ||
+		(device.platform === "android" && item.connectorId.startsWith("android-"))
+	);
+}
+
+export function connectedForDisplay(status: ConnectorStatus) {
+	return status.ready || status.kind === "connected";
+}
+
 export function deviceStatus({
 	device,
 	bound,
+	permissionStatus,
 	capability,
 	snapshotUnavailable,
 	members,
 }: {
 	device: DeviceSummary;
 	bound: readonly ConnectorInstance[];
+	permissionStatus?: LocalFilesAdapter["permissionStatus"];
 	capability?: "files" | "terminal" | "browser" | "desktop" | undefined;
 	snapshotUnavailable?: boolean | undefined;
 	members?: readonly MemberDefinition[] | undefined;
@@ -104,13 +121,22 @@ export function deviceStatus({
 				(item, i) => item.connectorId === "local-files" && (states[i] === "ready" || states[i] === "limited"),
 			),
 		);
-	if (states.includes("unknown")) return { kind: "unknown", reason: "unknown", connected: true, ready };
-	if (states.includes("offline")) return { kind: "offline", reason: "offline", connected: true, ready };
-	if (states.includes("not_ready")) return issue("fault", ready);
-	if (states.includes("limited")) return issue("limited", ready);
+	if (!snapshotUnavailable && grants.every((item) => mobileGrant(device, item))) {
+		const permissions = device.current
+			? grants.map(({ connectorId }) => ({ connectorId, status: permissionStatus?.(connectorId) }))
+			: [];
+		if (permissions.some(({ connectorId, status }) => isGrantBlocked(connectorId, status))) return issue("fault");
+		if (permissions.some(({ status }) => status === "limited") || grants.some((item) => item.accessMode === "limited"))
+			return issue("limited", ready);
+	} else {
+		if (states.includes("unknown")) return { kind: "unknown", reason: "unknown", connected: true, ready };
+		if (states.includes("offline")) return { kind: "offline", reason: "offline", connected: true, ready };
+		if (states.includes("not_ready")) return issue("fault", ready);
+		if (states.includes("limited")) return issue("limited", ready);
+	}
 	if (members?.some((member) => applePairKey(member.id) && !grants.some((item) => item.connectorId === member.id)))
 		return issue("partial", ready);
-	return { kind: "ready", connected: true, ready };
+	return { kind: ready ? "ready" : "connected", connected: true, ready };
 }
 
 type MailFacts = Pick<MailAccountView, "status" | "enabled">;

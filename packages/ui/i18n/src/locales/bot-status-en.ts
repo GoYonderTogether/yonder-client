@@ -45,7 +45,6 @@ export const botStatusEn = {
 	memorySources: "Memory",
 	referenceSchedule: "Scheduled “{{title}}”",
 	referenceGoal: "Goal “{{title}}”",
-	referenceItem: "Task “{{title}}”",
 	scheduleBlocked: "Last run did not finish: {{reason}}",
 	briefings: "Briefings",
 } as const;

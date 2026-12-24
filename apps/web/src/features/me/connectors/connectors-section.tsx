@@ -319,6 +319,7 @@ export function ConnectorsSection({
 							.filter((group) => group.id !== "computer")
 							.map((group) => (
 								<ConnectorCard
+									permissionStatus={localFiles?.permissionStatus}
 									snapshotUnavailable={missing}
 									key={group.id}
 									group={group}

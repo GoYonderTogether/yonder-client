@@ -152,3 +152,46 @@ test("an authorized limited album works without changing what the device detail 
 	expect(combineStatuses([album])).toEqual({ kind: "ready", connected: true, ready: true });
 	expect(album.reason).toBe("limited");
 });
+
+test.each([
+	["ios", "apple-photos"],
+	["android", "android-clock"],
+] as const)("saved %s access stays connected while execution sleeps", (platform, connectorId) => {
+	const phone = { ...device, platform };
+	const item = { ...offline, connectorId };
+	for (const status of ["online", "offline"] as const) {
+		const saved = deviceStatus({ device: { ...phone, status }, bound: [item] });
+		expect(saved).toEqual({ kind: "connected", connected: true, ready: false });
+		expect(combineStatuses([saved])).toEqual(saved);
+	}
+	expect(deviceStatus({ device: phone, bound: [{ ...item, status: "online" }] })).toMatchObject({
+		kind: "ready",
+		ready: true,
+	});
+	expect(deviceStatus({ device: phone, bound: [item], snapshotUnavailable: true }).kind).toBe("unknown");
+	expect(deviceStatus({ device: phone, bound: [item], permissionStatus: () => "denied" })).toMatchObject({
+		reason: "fault",
+		ready: false,
+	});
+	expect(
+		deviceStatus({ device: { ...phone, current: false }, bound: [item], permissionStatus: () => "denied" }).kind,
+	).toBe("connected");
+	expect(deviceStatus({ device: phone, bound: [] })).toMatchObject({ kind: "available", connected: false });
+});
+
+test("lost Android permissions need attention while limited iOS access still shows its scope", () => {
+	expect(
+		deviceStatus({
+			device: { ...device, platform: "android" },
+			bound: [{ ...offline, connectorId: "android-contacts" }],
+			permissionStatus: () => "undetermined",
+		}),
+	).toMatchObject({ reason: "fault", ready: false });
+	expect(
+		deviceStatus({
+			device: { ...device, platform: "ios" },
+			bound: [{ ...offline, connectorId: "apple-photos" }],
+			permissionStatus: () => "limited",
+		}),
+	).toMatchObject({ reason: "limited", ready: false });
+});

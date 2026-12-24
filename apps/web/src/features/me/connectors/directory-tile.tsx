@@ -7,11 +7,12 @@ import { useTranslation } from "react-i18next";
 import { AccountConnectorPanel } from "./account-connector-panel.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
-import { type ConnectorStatus, mailStatus, snapshotUnavailable } from "./connector-status.ts";
+import { type ConnectorStatus, connectedForDisplay, mailStatus, snapshotUnavailable } from "./connector-status.ts";
 
 export const directoryStatusLabels = {
 	available: "connectors.connect",
 	ready: "connectors.mail.status.connected",
+	connected: "connectors.mail.status.connected",
 	issue: "connectors.directory.issue",
 	loading: "app.loading",
 	unknown: "connectors.directory.unknown",
@@ -34,7 +35,7 @@ function statusIcon(status: ConnectorStatus) {
 }
 
 export function connectedFirst(a: { status: ConnectorStatus }, b: { status: ConnectorStatus }) {
-	return Number(b.status.ready) - Number(a.status.ready);
+	return Number(connectedForDisplay(b.status)) - Number(connectedForDisplay(a.status));
 }
 
 interface TileProps {
@@ -55,7 +56,7 @@ export function WelcomeTile({ id, brand, name, description, status, onOpen }: Ti
 	const badge =
 		key === "available"
 			? "bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
-			: status.ready
+			: connectedForDisplay(status)
 				? "bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] text-[var(--color-success)]"
 				: "bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]";
 	return (
