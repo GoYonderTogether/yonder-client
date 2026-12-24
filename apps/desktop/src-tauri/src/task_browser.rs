@@ -176,7 +176,6 @@ pub fn snapshot(app: &AppHandle) -> Value {
                 "handoff":page.assist.as_ref().map(assist::Request::ui),"engine":"builtin"})
         }).collect::<Vec<_>>()
     });
-    rows.extend(crate::browser_skill::snapshot(app, &store));
     rows.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     json!({"sessions": rows})
 }
@@ -190,7 +189,6 @@ pub(crate) fn notify(app: &AppHandle) {
 }
 
 pub fn grants_changed(app: &AppHandle) {
-    crate::browser_skill::revoke(app);
     let native = app.clone();
     let _ = app.run_on_main_thread(move || {
         let state = native.state::<LocalFilesState>();
