@@ -10,6 +10,7 @@ import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingReader, orderedPhotos } from "./item-meeting-reader.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration, recordingNoteTimeRange } from "./meeting-message-summary.ts";
+import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
 import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { taskStatement } from "./task-brief.ts";
@@ -17,7 +18,9 @@ import { taskStatement } from "./task-brief.ts";
 export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const { t, i18n } = useTranslation();
 	const detailsId = useId();
-	const query = useMeeting(id);
+	const [params, setParams] = useSearchParams();
+	const mode = params.get("recording");
+	const query = useMeeting(id, mode === "notes" || mode === "original");
 	const { retry } = useMeetingActions();
 	// An item result may be an agent reply or a transcript. Only a fresh,
 	// matching recording can supply the short note and the reader links.
@@ -26,12 +29,10 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const meeting = !denied && !mismatch && query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
 	// A paused network request or a cache-only read can stay idle indefinitely.
 	const unavailable = denied || mismatch || query.isError || query.fetchStatus !== "fetching";
-	const [params, setParams] = useSearchParams();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const openDetail = useOpenMeetingDetail();
 	const openMemoryFile = useOpenMemoryFile();
-	const mode = params.get("recording");
 	const openedHere = location.state?.recordingOpenedHere === true;
 	function open(value: "notes" | "original" | null, source?: string) {
 		if (!value && openedHere) {
@@ -163,6 +164,15 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 			) : null}
 			{meeting && (mode === "notes" || mode === "original") ? (
 				<MeetingReader
+					merge={
+						<MeetingOfflineMerge
+							meeting={meeting}
+							onOpen={(target) => {
+								if (target === id) open("original");
+								else navigate(`/tasks/${encodeURIComponent(target)}?recording=original`, { replace: true });
+							}}
+						/>
+					}
 					meeting={meeting}
 					title={topic}
 					mode={mode}

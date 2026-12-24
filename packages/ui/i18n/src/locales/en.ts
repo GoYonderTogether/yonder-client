@@ -274,6 +274,13 @@ export const en = {
 		viewProfile: "View profile",
 		mentionTa: "Mention",
 		settings: "Chat settings",
+		reaction: {
+			ack: "Replay Bot reaction · Got it",
+			love: "Replay Bot reaction · Love",
+			laugh: "Replay Bot reaction · Laugh",
+			wow: "Replay Bot reaction · Surprise",
+			cheer: "Replay Bot reaction · Encouragement",
+		},
 		agentStatus: {
 			inProgress: "{{count}} tasks in progress",
 			activeTasks: "Tasks in progress",

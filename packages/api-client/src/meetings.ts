@@ -130,6 +130,12 @@ export function meetingEndpoints(client: ApiClient) {
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);
 		},
+		resolveOfflineMerge(
+			id: string,
+			body: { pairId: string; action: "merge" | "dismiss" | "undo" },
+		): Promise<{ ok: true; mergedId?: string }> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/offline-merge`, { body });
+		},
 		meetingPersonEntries(
 			id: string,
 			personId: string,

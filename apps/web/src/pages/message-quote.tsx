@@ -1,5 +1,6 @@
 import type { Message } from "@yonder/protocol";
 import { useTranslation } from "react-i18next";
+import "./message-quote.css";
 
 export function quoteSnippet(message: Message) {
 	const text = message.body?.trim() || message.attachments[0]?.name || message.meeting?.title || "";

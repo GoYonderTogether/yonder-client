@@ -2,7 +2,19 @@ import type { ItemSummary, Run } from "@yonder/protocol";
 import { useItems } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Check, ChevronRight, CircleDashed, CircleX, Clock3, ListTodo, Pause } from "lucide-react";
+import {
+	CalendarClock,
+	Check,
+	ChevronDown,
+	ChevronRight,
+	CircleAlert,
+	CircleDashed,
+	CircleX,
+	ListTodo,
+	Pause,
+	Target,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { activityState } from "./bot-status/activity-item.ts";
@@ -19,11 +31,13 @@ export function ReplyReferences({ run }: { run: Run | null | undefined }) {
 		if (step.ref) unique.set(`${step.ref.kind}:${step.ref.id}`, step.ref);
 	}
 	if (!unique.size) return null;
-	const entries = [...unique];
-	return entries.some(([, entry]) => entry.kind === "item") ? (
-		<TaskReferences entries={entries} />
-	) : (
-		<ReferenceLinks entries={entries} />
+	const entries = [...unique.values()];
+	const tasks = entries.filter((entry) => entry.kind === "item");
+	return (
+		<>
+			{tasks.length > 0 && <TaskReferences key={run?.id} entries={tasks} />}
+			{entries.length > tasks.length && <PlanReferences entries={entries.filter((entry) => entry.kind !== "item")} />}
+		</>
 	);
 }
 
@@ -33,42 +47,117 @@ const taskIcons = {
 	failed: CircleX,
 	cancelled: CircleX,
 	paused: Pause,
-	waiting_user: Clock3,
+	waiting_user: CircleAlert,
 };
+const row =
+	"flex min-h-[var(--control-sm)] w-[var(--message-bubble-width)] max-w-[var(--width-form)] cursor-pointer items-center gap-[var(--spacing-2)] text-start text-caption hover:underline focus-visible:underline";
+const normal = "text-[var(--color-text-secondary)]";
+const icon = { size: ICON_SIZE.sm, className: "shrink-0", "aria-hidden": true };
 
-function TaskReferences({ entries }: { entries: [string, Reference][] }) {
-	// The shared list is refreshed by subtask.updated. An absent item may simply be on an older page.
-	const items = useItems();
-	const tasks = items.isSuccess && !items.isPlaceholderData ? items.data.pages.flatMap((page) => page.items) : [];
-	return <ReferenceLinks entries={entries} tasks={tasks} />;
+function Fold({ label, children, done = false }: { label: string | null; children: ReactNode; done?: boolean }) {
+	const [open, setOpen] = useState(false);
+	if (!label) return children;
+	return (
+		<>
+			<button type="button" className={`${row} ${normal}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+				{done ? <Check {...icon} /> : <ListTodo {...icon} />}
+				{label}
+				<ChevronDown {...icon} className={open ? "shrink-0 rotate-180" : "shrink-0"} />
+			</button>
+			{open && children}
+		</>
+	);
 }
 
-function ReferenceLinks({ entries, tasks }: { entries: [string, Reference][]; tasks?: ItemSummary[] }) {
-	const { t, i18n } = useTranslation();
+const visibleRunning = 3;
+
+function TaskReferences({ entries }: { entries: Reference[] }) {
+	const { t } = useTranslation();
 	const navigate = useNavigate();
-	const side = useOptionalSidePanel();
-	return entries.map(([key, entry]) => {
-		if (entry.kind === "item") {
-			const item = tasks?.find((task) => task.id === entry.id);
-			const state = item && activityState(item);
-			const Icon = item ? taskIcons[item.state] : ListTodo;
-			return (
-				<button
-					key={key}
-					type="button"
-					title={entry.title}
-					className="flex min-h-[var(--control-sm)] w-[var(--message-bubble-width)] max-w-[var(--width-form)] cursor-pointer items-center gap-[var(--spacing-2)] text-start text-caption text-[var(--color-text-secondary)] hover:underline focus-visible:underline"
-					data-message-reference=""
-					onClick={() => navigate(`/tasks/${encodeURIComponent(entry.id)}`)}
-				>
-					<Icon size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-					<span className="flex-1 truncate">{shortTaskTitle(entry.title)}</span>
-					{state && <span className="shrink-0">{t(state)}</span>}
-					<ChevronRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-				</button>
-			);
+	// The shared list is refreshed by subtask.updated. An absent item may simply be on an older page.
+	const items = useItems();
+	const byId = new Map<string, ItemSummary>();
+	if (items.isSuccess && !items.isPlaceholderData) {
+		for (const page of items.data.pages) for (const item of page.items) byId.set(item.id, item);
+	}
+	const attention: ReactNode[] = [],
+		running: ReactNode[] = [],
+		other: ReactNode[] = [],
+		completed: ReactNode[] = [],
+		cancelled: ReactNode[] = [];
+	for (const entry of entries) {
+		const item = byId.get(entry.id);
+		const state = item && activityState(item);
+		const Icon = item ? taskIcons[item.state] : ListTodo;
+		const color =
+			item?.state === "waiting_user"
+				? "text-[var(--color-warning)]"
+				: item?.state === "failed"
+					? "text-[var(--color-danger)]"
+					: normal;
+		const button = (
+			<button
+				key={entry.id}
+				type="button"
+				title={entry.title}
+				className={`${row} ${color}`}
+				data-message-reference=""
+				onClick={() => navigate(`/tasks/${encodeURIComponent(entry.id)}`)}
+			>
+				<Icon {...icon} />
+				<span className="flex-1 truncate">{shortTaskTitle(entry.title)}</span>
+				{state && <span className={item?.state === "completed" ? "sr-only" : "shrink-0"}>{t(state)}</span>}
+				<ChevronRight {...icon} />
+			</button>
+		);
+		switch (item?.state) {
+			case "waiting_user":
+			case "failed":
+				attention.push(button);
+				break;
+			case "running":
+				running.push(button);
+				break;
+			case "completed":
+				completed.push(button);
+				break;
+			case "cancelled":
+				cancelled.push(button);
+				break;
+			default:
+				other.push(button);
 		}
-		if (!side) return null;
+	}
+	return (
+		<>
+			{attention}
+			{running.slice(0, visibleRunning)}
+			<Fold
+				label={
+					running.length > visibleRunning
+						? t("botStatus.moreRunning", { count: running.length - visibleRunning })
+						: null
+				}
+			>
+				{running.slice(visibleRunning)}
+			</Fold>
+			{other}
+			<Fold label={cancelled.length > 1 ? t("botStatus.cancelledTasks", { count: cancelled.length }) : null}>
+				{cancelled}
+			</Fold>
+			<Fold done label={completed.length > 1 ? t("botStatus.completedTasks", { count: completed.length }) : null}>
+				{completed}
+			</Fold>
+		</>
+	);
+}
+
+function PlanReferences({ entries }: { entries: Reference[] }) {
+	const { t, i18n } = useTranslation();
+	const side = useOptionalSidePanel();
+	if (!side) return null;
+	return entries.map((entry) => {
+		const key = `${entry.kind}:${entry.id}`;
 		const open = () => {
 			const content =
 				entry.kind === "schedule" ? <SchedulePanel scheduleId={entry.id} /> : <GoalPanel goalId={entry.id} />;
@@ -79,19 +168,25 @@ function ReferenceLinks({ entries, tasks }: { entries: [string, Reference][]; ta
 			? new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(instant)
 			: undefined;
 		const label = entry.kind === "schedule" ? "botStatus.referenceSchedule" : "botStatus.referenceGoal";
+		const Icon = entry.kind === "schedule" ? CalendarClock : Target;
 		return (
 			<button
 				key={key}
 				type="button"
-				className="inline-flex min-h-[var(--control-sm)] max-w-full cursor-pointer items-center gap-[var(--spacing-1)] text-start text-caption text-[var(--color-text-secondary)] hover:underline focus-visible:underline"
+				className={`${row} ${normal}`}
 				data-message-reference=""
+				aria-label={[t(label, { title: entry.title }), time].filter(Boolean).join(" · ")}
+				title={entry.title}
 				onClick={open}
 			>
-				<span className="truncate">
-					{t(label, { title: entry.title })}
-					{time ? ` · ${time}` : ""}
-				</span>
-				<ChevronRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+				<Icon {...icon} />
+				<span className="flex-1 truncate">{entry.title}</span>
+				{time && (
+					<time className="max-w-[55%] text-end leading-tight wrap-anywhere" dateTime={entry.at}>
+						{time}
+					</time>
+				)}
+				<ChevronRight {...icon} />
 			</button>
 		);
 	});

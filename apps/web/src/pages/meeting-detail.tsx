@@ -6,6 +6,7 @@ import { Mic } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
+import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
 import { MeetingPeople } from "./meeting-people.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
 
@@ -41,7 +42,8 @@ export function useOpenMeetingDetail() {
 
 function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLocation | undefined }) {
 	const { t } = useTranslation();
-	const query = useMeeting(id);
+	const side = useOptionalSidePanel();
+	const query = useMeeting(id, true);
 	const { retry } = useMeetingActions();
 	const [location, setLocation] = useState(options);
 	const [requested, setRequested] = useState(options);
@@ -73,6 +75,21 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 		<div className="recording-reader-pane" data-recording-reader>
 			<MeetingReading
 				meeting={query.data}
+				merge={
+					query.data.id === id &&
+					query.isFetchedAfterMount &&
+					query.isSuccess &&
+					!meetingAccessLost(query.failureReason) ? (
+						<MeetingOfflineMerge
+							meeting={query.data}
+							onOpen={(target, title) => {
+								if (target === id) setLocation({ mode: "original" });
+								else openMeetingDetail(side, target, title || t("meetingRecorder.defaultTitle"), { mode: "original" });
+							}}
+							onRemoved={(target) => side?.close(`meeting:${target}`)}
+						/>
+					) : null
+				}
 				people={
 					query.isFetchedAfterMount && !query.isError && query.data.relatedPeople?.length ? (
 						<MeetingPeople id={id} people={query.data.relatedPeople} />

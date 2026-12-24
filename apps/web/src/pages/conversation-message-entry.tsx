@@ -9,7 +9,7 @@ import { InteractionCardActions, MessageBubble, SystemNotice } from "@yonder/cha
 import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SendRetry } from "../app/voice-retry.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
@@ -26,6 +26,7 @@ import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
 import { ignoreMessagePart } from "./message-press-target.ts";
 import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
+import { MessageReaction } from "./message-reaction.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard } from "./question-card.tsx";
 import { QuestionCardFields } from "./question-card-fields.tsx";
@@ -58,6 +59,7 @@ export function WrittenReply({ send }: { send: ((body: string) => void) | undefi
 }
 
 export interface MessageEntryProps {
+	quote?: ReactNode;
 	message: CachedMessage;
 	self: boolean;
 	sourceOnAvatar?: boolean;
@@ -78,6 +80,7 @@ export interface MessageEntryProps {
 }
 
 export function MessageEntry({
+	quote,
 	message,
 	self,
 	showGroupBotStatus,
@@ -101,6 +104,10 @@ export function MessageEntry({
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
+	const showVoice = voice && attachment && !(voice.transcription === "completed" && message.body?.trim());
+	const showText = message.body?.trim() || (message.streaming && message.senderKind !== "bot");
+	const reaction =
+		message.senderKind === "person" ? <MessageReaction key={message.id} value={message.reaction} /> : null;
 	const failed = self && message.sendFailed && message.senderKind === "person" && personId === message.senderId;
 	const resend = failed && message.clientNonce?.trim() && onResend ? () => onResend(message) : undefined;
 	const question = message.questionCard;
@@ -183,8 +190,8 @@ export function MessageEntry({
 				>
 					{onChooseOption && !optionReply ? <WrittenReply send={choose} /> : null}
 				</MessageOptions>
-			) : voice && attachment && !(voice.transcription === "completed" && message.body?.trim()) ? (
-				<div className="flex items-center gap-[var(--spacing-2)]">
+			) : showVoice && voice && attachment ? (
+				<div className="relative flex items-center gap-[var(--spacing-2)]">
 					{self &&
 					!message.sendFailed &&
 					voice.transcription === "failed" &&
@@ -201,8 +208,9 @@ export function MessageEntry({
 						durationMs={voice.durationMs}
 						self={self}
 					/>
+					{reaction}
 				</div>
-			) : message.body?.trim() || (message.streaming && message.senderKind !== "bot") ? (
+			) : showText ? (
 				<MessageBubble as="div" self={self}>
 					{!sourceOnAvatar && self && message.senderKind === "person" && message.channelSource && (
 						<ChannelBadge source={message.channelSource} />
@@ -233,8 +241,10 @@ export function MessageEntry({
 					{quickActions.length && menuRows && onMenu ? (
 						<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
 					) : null}
+					{reaction}
 				</MessageBubble>
 			) : null}
+			{quote}
 			{message.inRecording && !message.channelSource ? (
 				<button
 					type="button"
@@ -272,7 +282,7 @@ export function MessageEntry({
 					)}
 				</span>
 			) : null}
-			{message.reaction ? <span>{message.reaction}</span> : null}
+			{question || message.options?.length || (!showText && !showVoice) ? reaction : null}
 			{!sharedConversation && <ReplyReferences run={message.run} />}
 			<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
 			{message.run?.status === "cancelled" && message.body?.trim() ? (

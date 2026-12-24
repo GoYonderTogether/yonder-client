@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="开心">
+<title>开心</title>
+<defs>
+<linearGradient id="laugh-shell" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f8fbff"/><stop offset="1" stop-color="#dce6f2"/></linearGradient>
+<linearGradient id="laugh-light" x2=".2" y2="1"><stop stop-color="#ffbf36"/><stop offset="1" stop-color="#f17917"/></linearGradient>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.laugh-head{transform-origin:32px 35px;animation:laugh-motion 800ms cubic-bezier(.35,0,.22,1) both}
+.laugh-mark{transform-origin:45px 20px;animation:laugh-accent 800ms cubic-bezier(.35,0,.22,1) both}
+}
+@keyframes laugh-motion{0%,100%{transform:none}14%,50%{transform:translateY(2px) scale(1.04,.88)}32%{transform:translateY(-3px) rotate(-8deg)}69%{transform:translateY(-3px) rotate(6deg)}}
+@keyframes laugh-accent{0%,50%{transform:scale(.2);opacity:0}30%,72%{transform:scale(1.05);opacity:1}100%{transform:none}}
+</style>
+<g class="laugh-head">
+<circle cx="32" cy="33" r="27" fill="url(#laugh-shell)" stroke="#263043" stroke-width="2.8"/>
+<g transform="rotate(8 32 32)" fill="#1c2330"><path d="M12 39h5m30 0h5" stroke="#ff967d" stroke-width="5.2" stroke-linecap="round"/><path d="M14 32q5.5-13 12 0m11 0q6-13 12 0" fill="none" stroke="#1c2330" stroke-width="5.7" stroke-linecap="round"/><path d="M24 38h16c-1 13-15 13-16 0Z"/><path d="M27 45q5-5 10 0-5 5-10 0" fill="#fc806e"/></g>
+</g>
+<g class="laugh-mark" fill="url(#laugh-light)" stroke="#1c2330" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="M46 12l4-8m2 15 8-4" stroke="#fa9722" stroke-width="4.6"/></g>
+</svg>

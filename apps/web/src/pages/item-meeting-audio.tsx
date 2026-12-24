@@ -178,6 +178,9 @@ export function MeetingAudio({
 		seek(to, resume);
 	}
 
+	const audioTitle = t(
+		meeting.offlineMerge?.mergedId === meeting.id ? "meetingRecorder.mergeTitle" : "meetingRecorder.archiveAudio",
+	);
 	const label = t(active ? "meetingRecorder.pausePlayback" : "meetingRecorder.play");
 	const Icon = state === "loading" ? LoaderCircle : active ? Pause : Play;
 	const failure =
@@ -188,8 +191,8 @@ export function MeetingAudio({
 				: null;
 
 	return (
-		<section className="recording-audio col-span-full" aria-label={t("meetingRecorder.archiveAudio")} ref={player}>
-			<p className="recording-audio-title text-caption font-medium">{t("meetingRecorder.archiveAudio")}</p>
+		<section className="recording-audio col-span-full" aria-label={audioTitle} ref={player}>
+			<p className="recording-audio-title text-caption font-medium">{audioTitle}</p>
 			<div className="flex items-center gap-[var(--spacing-3)]">
 				<IconButton
 					aria-label={label}

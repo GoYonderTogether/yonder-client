@@ -81,7 +81,13 @@ export {
 	useRenameItemSession,
 } from "./hooks/items.ts";
 export { useMailAccounts, useMailActions, useMailProviders } from "./hooks/mail.ts";
-export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
+export {
+	meetingAccessLost,
+	useMeeting,
+	useMeetingActions,
+	useMeetingOfflineMerge,
+	useMeetings,
+} from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {
 	useEntityProfile,

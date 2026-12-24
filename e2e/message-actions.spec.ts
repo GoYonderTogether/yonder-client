@@ -10,7 +10,7 @@ import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 const quoteSource = message("actions-01", "请把这条 Bot 消息引用进回复。");
 const deleteSource = message("actions-03", "这条消息要从对话和 Bot 的上下文里删除。");
 const forwardSource = message("actions-04", "这条消息将转发给两个会话。");
-const feedbackSource = message("actions-05", "这条 Bot 回复可以点赞。");
+const feedbackSource = message("actions-05", "这条 Bot 回复可以点赞。".repeat(6));
 const replyText = "这是带引用的回复。";
 const replyId = "actions-06";
 const forwarded = [
@@ -19,7 +19,6 @@ const forwarded = [
 ] satisfies Conversation[];
 
 const entry = (page: Page, id: string) => page.getByRole("log").locator(`[data-message-id="${id}"]`);
-const decorated = (page: Page, id: string) => page.getByRole("log").locator(`[data-message-decorated="${id}"]`);
 const messageMenu = (page: Page) => page.getByRole("menu", { name: "消息菜单" });
 
 async function mockActions(page: Page) {
@@ -174,7 +173,7 @@ for (const touch of [false, true]) {
 				await expect(draft).toBeHidden();
 				const reply = entry(page, replyId);
 				await expect(reply).toContainText(replyText);
-				const quote = decorated(page, replyId).locator("[data-message-quote]");
+				const quote = entry(page, replyId).locator("[data-message-quote]");
 				await expect(quote).toContainText(bot.displayName);
 				await expect(quote).toContainText(quoteSource.body ?? "");
 				await activate(quote);
@@ -217,21 +216,23 @@ for (const touch of [false, true]) {
 			});
 
 			await test.step("like a Bot message, switch to dislike and clear feedback", async () => {
-				const row = decorated(page, feedbackSource.id);
-				const liked = row.getByRole("img", { name: "已点赞" });
-				const disliked = row.getByRole("img", { name: "已点踩" });
-				const vote = (label: string) =>
-					Promise.all([
+				const row = entry(page, feedbackSource.id);
+				const bubble = row.locator(".message-bubble");
+				const geometry = () =>
+					bubble.evaluate((el) => {
+						const rect = el.getBoundingClientRect();
+						return { width: rect.width, height: rect.height, fits: rect.left >= 0 && rect.right <= innerWidth };
+					});
+				const before = await geometry();
+				expect(before.fits).toBe(true);
+				for (const label of ["点赞", "点踩", "取消点踩"]) {
+					await Promise.all([
 						page.waitForResponse((response) => response.url().endsWith(`/v1/messages/${feedbackSource.id}/feedback`)),
 						choose(feedbackSource, label),
 					]);
-				await vote("点赞");
-				await expect(liked).toBeVisible();
-				await vote("点踩");
-				await expect(liked).toBeHidden();
-				await expect(disliked).toBeVisible();
-				await vote("取消点踩");
-				await expect(disliked).toBeHidden();
+					await expect(page.getByRole("img", { name: /已点赞|已点踩/ })).toHaveCount(0);
+					expect(await geometry()).toEqual(before);
+				}
 				await expect.poll(() => api.feedback).toEqual(["up", "down", null]);
 			});
 		});
@@ -269,7 +270,7 @@ test("finds an older quote and shows the server's refusal", async ({ page }) => 
 
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.goto("/ai");
-	const quote = decorated(page, reference.id).locator("[data-message-quote]");
+	const quote = entry(page, reference.id).locator("[data-message-quote]");
 	const original = entry(page, earlier.id);
 	await expect(quote).toContainText(earlier.body ?? "");
 	await expect(original).toHaveCount(0);
@@ -285,4 +286,31 @@ test("finds an older quote and shows the server's refusal", async ({ page }) => 
 	await dialog.getByRole("button", { name: "删除", exact: true }).click();
 	await expect(dialog).toContainText("你没有操作权限。");
 	await expect(recent).toHaveText(reference.body ?? "");
+});
+
+test("a rated Bot reply keeps the quote against the text before its task on a narrow screen", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 700 });
+	const ask = message("quoted-01", "把本周会议整理一下。", true);
+	const reply: Message = {
+		...message("rated-02", "已经安排整理本周的会议记录，稍后把待办发给你。"),
+		feedback: "up",
+		replyToId: ask.id,
+		replyTo: { id: ask.id, senderId: ask.senderId, snippet: ask.body ?? "" },
+		run: {
+			id: "run-02",
+			conversationId: conversation.id,
+			messageId: "rated-02",
+			userMessageId: ask.id,
+			status: "completed",
+			activity: [{ label: "安排事项", ref: { kind: "item", id: "task-01", title: "整理会议记录".repeat(12) } }],
+		},
+	};
+	await isolateChat(page, { items: [ask, reply] });
+	await page.route("**/v1/items?**", (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
+	await page.goto("/ai");
+	const row = entry(page, reply.id);
+	await expect(row.locator(".message-bubble + [data-message-quote] ~ [data-message-reference]")).toBeVisible();
+	expect(
+		await row.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
+	).toBe(true);
 });

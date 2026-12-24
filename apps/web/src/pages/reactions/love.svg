@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="喜欢">
+<title>喜欢</title>
+<defs>
+<linearGradient id="love-shell" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f8fbff"/><stop offset="1" stop-color="#dce6f2"/></linearGradient>
+<linearGradient id="love-light" x2=".2" y2="1"><stop stop-color="#ffbf36"/><stop offset="1" stop-color="#f17917"/></linearGradient>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.love-head{transform-origin:32px 35px;animation:love-motion 800ms cubic-bezier(.35,0,.22,1) both}
+.love-mark{transform-origin:49px 14px;animation:love-accent 800ms cubic-bezier(.35,0,.22,1) both}
+}
+@keyframes love-motion{0%,100%{transform:none}25%{transform:translate(-1px,2px) rotate(-5deg)}52%{transform:translate(2px,-2px) rotate(10deg)}77%{transform:rotate(-2deg)}}
+@keyframes love-accent{0%{transform:translateY(11px) scale(.15)}37%{transform:scale(1.08)}54%{transform:scale(.85)}74%{transform:scale(1.08)}100%{transform:none}}
+</style>
+<g class="love-head">
+<circle cx="32" cy="33" r="27" fill="url(#love-shell)" stroke="#263043" stroke-width="2.8"/>
+<g transform="rotate(-10 32 32)" fill="#1c2330"><path d="M12 39h5m30 0h5" stroke="#ff967d" stroke-width="5.2" stroke-linecap="round"/><path d="M19 23h9v13.5a4.5 4.5 0 0 1-9 0zM36 23h9v13.5a4.5 4.5 0 0 1-9 0z"/></g>
+</g>
+<g class="love-mark" fill="url(#love-light)" stroke="#1c2330" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path fill="#ff6b5a" d="M50 26C45 22 37 17 37 10a6.4 6.4 0 0 1 12-3 6.6 6.6 0 0 1 12 3C62 16 56 22 50 26Z"/><path d="M41 11q0-3 3-3" stroke="#ffdacf" fill="none"/></g>
+</svg>

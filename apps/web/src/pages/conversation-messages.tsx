@@ -22,7 +22,7 @@ import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
 import { SourceAvatar } from "./channel-source.tsx";
-import { type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
+import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {
 	isOwnedBotChat,
 	type MessageActions,
@@ -31,7 +31,6 @@ import {
 	messageMenuRows,
 } from "./conversation-message-menu-rows.tsx";
 import { SystemLine } from "./conversation-system-line.tsx";
-import { DecoratedMessageEntry } from "./decorated-message-entry.tsx";
 import { FriendRequestCard } from "./friend-request-card.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
@@ -60,7 +59,10 @@ export function ConversationMessages({
 	selectionSlot,
 	attachmentActions,
 	...actions
-}: Omit<MessageEntryProps, "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"> & {
+}: Omit<
+	MessageEntryProps,
+	"quote" | "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"
+> & {
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
 	hasFullHistory: boolean;
@@ -321,7 +323,7 @@ export function ConversationMessages({
 					run: () => selection.toggle(message.id),
 				});
 			const entry = (
-				<DecoratedMessageEntry
+				<MessageEntry
 					key={message.id}
 					message={visibleMessage}
 					self={self}

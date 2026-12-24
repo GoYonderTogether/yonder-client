@@ -1,11 +1,6 @@
-.decorated-message-entry > article:has(+ .message-quote) {
-	align-self: stretch;
-}
-
 .message-quote {
 	position: relative;
 	max-width: var(--message-bubble-width);
-	margin-block-start: var(--spacing-1);
 	border-radius: var(--radius-control-sm);
 	padding: var(--spacing-1) var(--spacing-2);
 	color: var(--color-text-secondary);

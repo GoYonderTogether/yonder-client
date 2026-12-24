@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="惊喜">
+<title>惊喜</title>
+<defs>
+<linearGradient id="wow-shell" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f8fbff"/><stop offset="1" stop-color="#dce6f2"/></linearGradient>
+<linearGradient id="wow-light" x2=".2" y2="1"><stop stop-color="#ffbf36"/><stop offset="1" stop-color="#f17917"/></linearGradient>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.wow-head{transform-origin:32px 35px;animation:wow-motion 800ms cubic-bezier(.35,0,.22,1) both}
+.wow-mark{transform-origin:41px 27px;animation:wow-accent 800ms cubic-bezier(.35,0,.22,1) both}
+}
+@keyframes wow-motion{0%,100%{transform:none}18%{transform:translateY(2px) scale(1.03,.91)}42%{transform:translateY(-3px) scale(.97,1.04) rotate(-5deg)}69%{transform:translateY(1px)}}
+@keyframes wow-accent{0%{transform:scale(.2) rotate(-44deg)}42%{transform:scale(1.02) rotate(4deg)}62%{transform:scale(.8) rotate(-8deg)}100%{transform:none}}
+</style>
+<g class="wow-head">
+<circle cx="32" cy="33" r="27" fill="url(#wow-shell)" stroke="#263043" stroke-width="2.8"/>
+<g transform="rotate(-9 32 32)" fill="#1c2330"><path d="M17 22h10v13a5 5 0 0 1-10 0z"/><ellipse cx="30" cy="46" rx="3.4" ry="4.6"/></g>
+</g>
+<g class="wow-mark" fill="url(#wow-light)" stroke="#1c2330" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="M41 14Q43 25 53 27Q43 29 41 40Q39 29 29 27Q39 25 41 14Z"/><path d="M54 2Q55 8 61 10Q55 11 54 18Q53 11 47 10Q53 8 54 2Z" stroke-width="1.8"/></g>
+</svg>

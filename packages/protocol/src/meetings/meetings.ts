@@ -59,6 +59,15 @@ export interface MeetingProgress {
 	percent: number;
 }
 export interface MeetingRecord {
+	/** Owner detail only. Both source recordings remain independently playable. */
+	offlineMerge?: {
+		state: "review" | "merged";
+		pairId: string;
+		originals: { id: string; title: string; startedAt: number; durationMs: number }[];
+		mergedId?: string;
+		/** Merged audio is available, but transcription has not been requested. */
+		canTranscribe?: boolean;
+	};
 	/** Owner detail only. Confirmed participants, without attributing transcript voices. */
 	relatedPeople?: {
 		id: string;

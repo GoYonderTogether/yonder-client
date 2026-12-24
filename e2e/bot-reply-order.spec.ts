@@ -31,7 +31,7 @@ async function openChat(page: Page) {
 		history,
 		log,
 		entry: (id: string) => log.locator(`[data-message-id="${id}"]`),
-		quote: (id: string) => log.locator(`[data-message-decorated="${id}"] [data-message-quote]`),
+		quote: (id: string) => log.locator(`[data-message-id="${id}"] [data-message-quote]`),
 		order: () =>
 			log
 				.locator("article[data-message-id]")

@@ -1,6 +1,22 @@
 import type { meetingRecorderEn } from "./meeting-recorder-en.ts";
 
 export const meetingRecorderZhCN: typeof meetingRecorderEn = {
+	mergeQuestion: "两段录音时间重合，录的是同一场吗？",
+	mergeHint: "可以先听原录音。合并后会保留两份原件。",
+	mergeOriginal: "原录音 {{number}}",
+	mergeAction: "合并录音",
+	mergeDismiss: "不合并",
+	mergeBusy: "正在合并录音…",
+	mergeDone: "两段录音已合并",
+	mergeOpen: "查看合并版",
+	mergeTitle: "合并录音",
+	mergeTranscribe: "转写合并录音",
+	mergeCost: "合并版尚未转写。开始转写会使用额度。",
+	mergeUndo: "撤销合并",
+	mergeConfirm: "撤销合并？",
+	mergeWarning: "将删除合并版及其转写和纪要，保留两份原录音。",
+	mergeUndoAction: "确认撤销",
+	mergeFailed: "未能确认操作结果，请检查网络后重试。",
 	quoting: "引用当前录音",
 	omitQuote: "本条消息不引用录音",
 	quoted: "录音笔记",

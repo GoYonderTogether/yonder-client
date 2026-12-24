@@ -119,6 +119,24 @@
 	overscroll-behavior: contain;
 	padding: var(--spacing-4);
 }
+[data-recording-merge] {
+	container-type: inline-size;
+}
+.recording-merge-source {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--spacing-2);
+	padding-block: var(--spacing-1);
+}
+@container (max-width: 420px) {
+	.recording-merge-source {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+	.recording-merge-source > :last-child {
+		grid-column: 2;
+	}
+}
 .recording-reader-entry {
 	margin-block-end: var(--spacing-4);
 	scroll-margin-block-start: var(--spacing-4);

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="加油">
+<title>加油</title>
+<defs>
+<linearGradient id="cheer-shell" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f8fbff"/><stop offset="1" stop-color="#dce6f2"/></linearGradient>
+<linearGradient id="cheer-light" x2=".2" y2="1"><stop stop-color="#ffbf36"/><stop offset="1" stop-color="#f17917"/></linearGradient>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.cheer-head{transform-origin:32px 35px;animation:cheer-motion 800ms cubic-bezier(.35,0,.22,1) both}
+.cheer-mark{transform-origin:50px 40px;animation:cheer-accent 800ms cubic-bezier(.35,0,.22,1) both}
+}
+@keyframes cheer-motion{0%,100%{transform:none}22%{transform:translate(-2px,3px) rotate(-9deg) scale(1.02,.91)}44%{transform:translate(1px,-2px) rotate(10deg)}69%{transform:rotate(-4deg)}}
+@keyframes cheer-accent{0%,17%{transform:translate(-5px,6px) scale(.3);opacity:0}43%{transform:translateY(-5px);opacity:1}63%{transform:translateY(2px)}80%{transform:translateY(-2px)}100%{transform:none}}
+</style>
+<g class="cheer-head">
+<circle cx="32" cy="33" r="27" fill="url(#cheer-shell)" stroke="#263043" stroke-width="2.8"/>
+<g transform="rotate(-6 32 32)" fill="#1c2330"><path d="M16 23l11 4v9a5.5 5.5 0 0 1-11 0zM34 27l11-4v13a5.5 5.5 0 0 1-11 0z"/></g>
+</g>
+<g class="cheer-mark" fill="url(#cheer-light)" stroke="#1c2330" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="M55 23L39 42h9l-5 16 19-23h-9Z"/></g>
+</svg>

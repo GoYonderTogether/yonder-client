@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="收到">
+<title>收到</title>
+<defs>
+<linearGradient id="ack-shell" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f8fbff"/><stop offset="1" stop-color="#dce6f2"/></linearGradient>
+<linearGradient id="ack-light" x2=".2" y2="1"><stop stop-color="#ffbf36"/><stop offset="1" stop-color="#f17917"/></linearGradient>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.ack-head{transform-origin:32px 35px;animation:ack-motion 800ms cubic-bezier(.35,0,.22,1) both}
+.ack-mark{transform-origin:48px 46px;animation:ack-accent 800ms cubic-bezier(.35,0,.22,1) both}
+}
+@keyframes ack-motion{0%,100%{transform:none}14%{transform:translateY(-2px)}34%{transform:translateY(4px) scale(1.03,.79) rotate(-8deg)}52%{transform:translateY(-2px) scale(.99,1.04)}68%{transform:translateY(2px) scale(1.01,.91) rotate(-4deg)}}
+@keyframes ack-accent{0%,22%{transform:scale(0)}53%{transform:scale(1.1)}70%{transform:scale(.94)}100%{transform:none}}
+</style>
+<g class="ack-head">
+<circle cx="32" cy="33" r="27" fill="url(#ack-shell)" stroke="#263043" stroke-width="2.8"/>
+<g transform="rotate(12 32 32)" fill="#1c2330"><path d="M19 23h9v13.5a4.5 4.5 0 0 1-9 0zM36 23h9v13.5a4.5 4.5 0 0 1-9 0z"/></g>
+</g>
+<g class="ack-mark" fill="url(#ack-light)" stroke="#1c2330" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"><path d="M39 44l7 7 12-14" fill="none" stroke-width="10"/><path d="M39 44l7 7 12-14" fill="none" stroke="url(#ack-light)" stroke-width="5.8"/></g>
+</svg>

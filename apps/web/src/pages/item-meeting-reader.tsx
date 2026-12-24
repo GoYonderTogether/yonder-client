@@ -236,6 +236,7 @@ function TranscriptParagraphs({
 export type MeetingReadingMode = "notes" | "original";
 
 interface MeetingReadingProps {
+	merge?: ReactNode;
 	meeting: MeetingRecord;
 	mode: MeetingReadingMode;
 	source: string | null;
@@ -247,6 +248,7 @@ interface MeetingReadingProps {
 }
 
 export function MeetingReader({
+	merge,
 	meeting,
 	title,
 	mode,
@@ -259,6 +261,7 @@ export function MeetingReader({
 	title: string;
 	mode: MeetingReadingMode;
 	source: string | null;
+	merge?: ReactNode;
 	onOpen: (value: MeetingReadingMode | null, source?: string) => void;
 	onRetry?: ((confirmUnknown: boolean) => Promise<void> | void) | undefined;
 	retrying?: boolean | undefined;
@@ -288,6 +291,7 @@ export function MeetingReader({
 			}}
 		>
 			<MeetingReading
+				merge={merge}
 				meeting={meeting}
 				mode={mode}
 				source={source}
@@ -357,6 +361,7 @@ function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean): Pi
 }
 
 export function MeetingReading({
+	merge,
 	meeting,
 	mode,
 	source,
@@ -599,6 +604,7 @@ export function MeetingReading({
 					setCompact((current) => (current ? top > 5 : top > 60));
 				}}
 			>
+				{merge}
 				{shown === "notes" && summary ? (
 					<MessageContent
 						body={summary}
@@ -622,7 +628,9 @@ export function MeetingReading({
 										onSeek={seekTo}
 									/>
 								</div>
-							) : (
+							) : merge &&
+								meeting.offlineMerge?.mergedId === meeting.id &&
+								meeting.offlineMerge.canTranscribe ? null : (
 								<p className="whitespace-pre-wrap wrap-anywhere">{t("meetingRecorder.archiveNoOriginal")}</p>
 							)
 						) : null}

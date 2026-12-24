@@ -279,11 +279,11 @@ test("a sent quote is below and outside the reply's only bubble", () => {
 		replyTo: { id: original.id, senderId: original.senderId, snippet: "原消息" },
 	});
 	const { container } = renderMessages([original, reply], direct);
-	const decorated = container.querySelector(`[data-message-decorated="${reply.id}"]`);
+	const entry = container.querySelector(`[data-message-id="${reply.id}"]`);
 	const bubble = screen.getByText("回复内容").closest(".message-bubble");
 	const quote = screen.getByText("小陈: 原消息").closest("[data-message-quote]");
 	expect(bubble).toBeInTheDocument();
-	expect(decorated?.querySelectorAll(".message-bubble")).toHaveLength(1);
+	expect(entry?.querySelectorAll(".message-bubble")).toHaveLength(1);
 	expect(quote).toBeInTheDocument();
-	expect(decorated?.querySelector("article")?.nextElementSibling).toBe(quote);
+	expect(bubble?.nextElementSibling).toBe(quote);
 });

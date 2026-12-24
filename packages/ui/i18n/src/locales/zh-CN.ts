@@ -280,6 +280,13 @@ export const zhCN: Messages = {
 		viewProfile: "查看资料",
 		mentionTa: "@Ta",
 		settings: "聊天设置",
+		reaction: {
+			ack: "重播 Bot 表情 · 收到",
+			love: "重播 Bot 表情 · 喜欢",
+			laugh: "重播 Bot 表情 · 开心",
+			wow: "重播 Bot 表情 · 惊喜",
+			cheer: "重播 Bot 表情 · 加油",
+		},
 		agentStatus: {
 			inProgress: "{{count}} 件事进行中",
 			activeTasks: "进行中的事项",
