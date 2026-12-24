@@ -1,6 +1,6 @@
 [package]
 name = "yonder-desktop"
-version = "0.3.26122402"
+version = "0.3.26122403"
 edition = "2021"
 
 # Desktop builds the binary from src/main.rs; mobile builds only the library.

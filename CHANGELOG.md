@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122403] - 2026-12-24
+
+### Fixed
+
+- windows：add CREATE_NO_WINDOW to shell, taskkill, connector and doctor spawns
+
 ## [0.3.26122402] - 2026-12-24
 
 ## [0.3.26122401] - 2026-12-24
