@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122407] - 2026-12-24
+
+### Fixed
+
+- desktop：fix Windows window enumeration, share UIA refs, support key chords, and relax bsk 0.x check
+
 ## [0.3.26122406] - 2026-12-24
 
 ### Fixed
