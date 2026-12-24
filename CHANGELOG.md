@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122406] - 2026-12-24
+
+### Fixed
+
+- web：show task progress chronologically and scroll task view to bottom
+
 ## [0.3.26122405] - 2026-12-24
 
 ### Fixed
