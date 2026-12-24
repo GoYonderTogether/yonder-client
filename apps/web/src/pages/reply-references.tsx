@@ -51,7 +51,7 @@ function ReferenceLinks({ entries, tasks }: { entries: [string, Reference][]; ta
 		if (entry.kind === "item") {
 			const item = tasks?.find((task) => task.id === entry.id);
 			const state = item && activityState(item);
-			const Icon = item ? taskIcons[item.state] : ListTodo;
+			const Icon = (item && taskIcons[item.state]) || ListTodo;
 			return (
 				<button
 					key={key}
