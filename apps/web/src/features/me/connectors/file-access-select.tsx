@@ -1,3 +1,4 @@
+import { Segmented } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
 
 export type FileAccess = "off" | "read" | "write";
@@ -17,25 +18,17 @@ export function FileAccessSelect({
 }) {
 	const { t } = useTranslation();
 	return (
-		<select
-			className="max-w-full min-w-0 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] [&>option]:bg-[var(--color-bg-surface)] px-2 py-1 text-body disabled:opacity-60"
+		<Segmented
 			aria-label={t("connectors.fileAccess.name")}
-			value={value}
+			size="sm"
 			disabled={disabled}
-			onChange={(event) => onChange(event.target.value as FileAccess)}
-		>
-			{value === "legacy" && (
-				<option value="legacy" disabled>
-					{t("connectors.fileAccess.legacy")}
-				</option>
-			)}
-			<option value="off">{t("connectors.fileAccess.off")}</option>
-			<option value="read" disabled={!canRead}>
-				{t("connectors.fileAccess.read")}
-			</option>
-			<option value="write" disabled={!canWrite}>
-				{t("connectors.fileAccess.write")}
-			</option>
-		</select>
+			value={value}
+			onChange={(next) => onChange(next as FileAccess)}
+			options={[
+				{ value: "off", label: t("connectors.fileAccess.off") },
+				{ value: "read", label: t("connectors.fileAccess.read"), disabled: !canRead },
+				{ value: "write", label: t("connectors.fileAccess.write"), disabled: !canWrite },
+			]}
+		/>
 	);
 }

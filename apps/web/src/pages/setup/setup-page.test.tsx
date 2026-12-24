@@ -161,12 +161,10 @@ test("skipping Bot step leaves it unchanged and proceeds to connect", async () =
 	expect(world.updateBot).not.toHaveBeenCalled();
 });
 
-test("device setup keeps the language switch and can return to Bot setup", async () => {
-	const user = userEvent.setup();
+test("device setup keeps the language switch and omits the back button", () => {
 	open("/setup/connect");
 	expect(screen.getByRole("button", { name: "中文" })).toBeVisible();
-	await user.click(screen.getByRole("button", { name: "Back" }));
-	expect(screen.getByRole("heading", { name: "Meet your Bot" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
 	expect(world.completeOnboarding).not.toHaveBeenCalled();
 });
 

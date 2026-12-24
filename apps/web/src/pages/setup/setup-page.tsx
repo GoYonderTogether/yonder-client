@@ -1,4 +1,4 @@
-import { Avatar, Button, IconButton, TextField } from "@yonder/ui-components";
+import { Avatar, Button, TextField } from "@yonder/ui-components";
 import {
 	keys,
 	useApi,
@@ -10,8 +10,7 @@ import {
 	useUploadBotAvatar,
 } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronLeft, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useParams } from "react-router";
@@ -25,7 +24,6 @@ import { deviceWelcomeKey } from "./device-welcome-key.ts";
 import {
 	isSetupStep,
 	nextStep,
-	previousStep,
 	SETUP_STEPS,
 	type SetupStep,
 	setupPath,
@@ -98,7 +96,6 @@ export function SetupPage() {
 		if (next) go(next);
 		else void finish(nextSkipped);
 	};
-	const back = previousStep(step, canConnect);
 	const steps = stepsFor(canConnect);
 	const retry =
 		completion === "error" ? (
@@ -123,13 +120,6 @@ export function SetupPage() {
 							hasConnections={connectable.instances.length > 0}
 						/>
 					</>
-				) : null
-			}
-			back={
-				back ? (
-					<IconButton size="sm" aria-label={t("app.back")} onClick={() => go(back)} disabled={completion === "pending"}>
-						<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
-					</IconButton>
 				) : null
 			}
 		>

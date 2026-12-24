@@ -554,13 +554,26 @@ export function DeviceSwitches({
 			<div className="flex flex-wrap items-center gap-[var(--spacing-3)]">
 				<ConnectorArtwork id="local-files" size={28} />
 				<span className="flex-1 whitespace-nowrap text-body font-medium">{t("connectors.fileAccess.name")}</span>
-				<FileAccessSelect
-					value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
-					disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
-					canRead={canRead}
-					canWrite={canWrite}
-					onChange={(value) => void changeFiles(value)}
-				/>
+				{!hasRead && !hasWrite ? (
+					<Button
+						size="sm"
+						variant="primary"
+						pill
+						loading={busy === "files"}
+						disabled={snapshotUnavailable || busy !== null || !canRead}
+						onClick={() => void changeFiles(canWrite ? "write" : "read")}
+					>
+						{t("connectors.sheet.authorize")}
+					</Button>
+				) : (
+					<FileAccessSelect
+						value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
+						disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
+						canRead={canRead}
+						canWrite={canWrite}
+						onChange={(value) => void changeFiles(value)}
+					/>
+				)}
 			</div>
 			<div className="text-caption text-[var(--color-text-secondary)]">
 				{t(

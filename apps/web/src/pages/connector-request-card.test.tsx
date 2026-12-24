@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ConnectorRequestDevice, ConnectorRequestView } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -411,14 +411,14 @@ test("new file cards start checked, disable empty consent and submit only the ch
 	state.request = view(dual);
 	state.devices.items.push(pc);
 	show("zh-CN");
-	const files = screen.getByRole("combobox", { name: "电脑文件" });
-	expect(files).toHaveValue("write");
+	const files = screen.getByRole("radiogroup", { name: "电脑文件" });
+	expect(within(files).getByRole("radio", { name: "查看与修改" })).toBeChecked();
 	expect(choose("切换设备")).toBeNull();
 	expect(choose("允许 1 项")).toBeEnabled();
-	fireEvent.change(files, { target: { value: "off" } });
+	fireEvent.click(within(files).getByRole("radio", { name: "未开启" }));
 	expect(choose("允许 0 项")).toBeDisabled();
 	expect(state.confirm).not.toHaveBeenCalled();
-	fireEvent.change(files, { target: { value: "read" } });
+	fireEvent.click(within(files).getByRole("radio", { name: "仅查看" }));
 	click("允许 1 项");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{
@@ -440,7 +440,7 @@ test("only the target session can confirm sensitive permissions, files remain se
 	state.localDevice = pc.id;
 	show();
 	expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-	expect(screen.getByRole("combobox")).toHaveValue("write");
+	expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
 	for (const box of screen.getAllByRole("checkbox")) expect(box).toBeChecked();
 	for (const name of ["Browser control", "Desktop control", "Terminal"]) {
 		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeDisabled();

@@ -122,7 +122,7 @@ test("when one grant fails, retry submits only the failure before the cache refr
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	expect(await dialog.findByRole("alert")).toHaveTextContent("Read files");
 	expect(state.create).toHaveBeenCalledOnce();
-	expect(dialog.getByRole("combobox")).toHaveValue("write");
+	expect(dialog.getByRole("radio", { name: "View and modify" })).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual([

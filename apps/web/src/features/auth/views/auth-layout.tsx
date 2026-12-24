@@ -39,9 +39,6 @@ export function AuthLayout({
 					data-tauri-drag-region
 					className="relative flex shrink-0 items-center justify-end ps-[var(--spacing-4)] pe-[calc(var(--spacing-4)+var(--window-controls-end,0px))]"
 				>
-					<div className="absolute start-[calc((100%-var(--window-controls-end,0px))/2)] -translate-x-1/2">
-						<Logo size={28} />
-					</div>
 					{back ? (
 						<div className={isMacDesktopShell() ? "mr-auto pl-[var(--spacing-16)]" : "mr-auto"}>{back}</div>
 					) : null}

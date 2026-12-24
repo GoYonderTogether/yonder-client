@@ -15,25 +15,13 @@ test("file access and three independent controls are visible directly on the dev
 	expect(state.create).not.toHaveBeenCalled();
 });
 
-test("read access does not grant file modification or another capability", async () => {
-	const native = adapter();
-	show(native);
-	fireEvent.change(screen.getByRole("combobox"), { target: { value: "read" } });
-	await waitFor(() => expect(native.authorize).toHaveBeenCalledOnce());
-	expect(state.create).toHaveBeenCalledExactlyOnceWith(
-		expect.objectContaining({
-			connectorId: "local-files",
-			scope: "device",
-			capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
-		}),
-	);
-});
-
-test("view and modify grants read before write", async () => {
+test("view and modify grants read before write via the default authorize button", async () => {
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	expect(within(dialog).getByRole("combobox", { name: "Computer files" })).toBeVisible();
-	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "write" } });
+	const authorize = within(dialog).getByRole("button", { name: "Authorize" });
+	expect(authorize).toBeVisible();
+	expect(within(dialog).queryByRole("radiogroup", { name: "Computer files" })).toBeNull();
+	fireEvent.click(authorize);
 	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls[0]?.[0].connectorId).toBe("local-files");
 	expect(state.create).toHaveBeenCalledWith(
@@ -57,9 +45,9 @@ test.each([false, true])("changing file tools from %s preserves the three other 
 	const native = adapter();
 	show(native);
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	const files = within(dialog).getByRole("combobox", { name: "Computer files" });
-	expect(files).toHaveValue(fileTools ? "write" : "read");
-	fireEvent.change(files, { target: { value: fileTools ? "read" : "write" } });
+	const files = within(dialog).getByRole("radiogroup", { name: "Computer files" });
+	expect(within(files).getByRole("radio", { name: fileTools ? "View and modify" : "View only" })).toBeChecked();
+	fireEvent.click(within(files).getByRole("radio", { name: fileTools ? "View only" : "View and modify" }));
 	await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: grant.id, expectedRevision: 1, capabilities }));
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
@@ -71,7 +59,7 @@ test("turning off file access revokes locally and removes every grant", async ()
 	const native = adapter();
 	show(native);
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "off" } });
+	fireEvent.click(within(dialog).getByRole("radio", { name: "Off" }));
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(native.revoke).toHaveBeenCalledWith("con_a", "local-files");
 	expect(native.revoke).toHaveBeenCalledWith("con_b", "computer-control");
@@ -267,7 +255,7 @@ test("turning desktop control off keeps the same grant's file tools and terminal
 test("a folder-only grant remains visible without silently expanding to all files", () => {
 	state.instances = [{ ...base, scope: "folder" }];
 	show(adapter());
-	expect(screen.getByRole("combobox")).toHaveValue("off");
+	expect(screen.getByRole("button", { name: "Authorize" })).toBeVisible();
 	expect(screen.getByText(/Only the previously selected folder/)).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -352,7 +340,7 @@ test("an offline device shows a dropped-connection mark and a retry on the devic
 	state.devices = [{ ...firstDevice, current: false, status: "offline" }];
 	state.instances = both.map((item) => ({ ...item, status: "offline" as const, currentDevice: false }));
 	show(adapter());
-	expect(screen.getByRole("combobox")).toHaveValue("write");
+	expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
 	fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
 	expect(state.refetch).toHaveBeenCalled();
@@ -363,7 +351,7 @@ test("closing one device leaves the other device's grants alone", async () => {
 	state.instances = [...both, ...secondGrants];
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "off" } });
+	fireEvent.click(within(dialog).getByRole("radio", { name: "Off" }));
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(state.remove).not.toHaveBeenCalledWith("con_a_b");
 	expect(state.remove).not.toHaveBeenCalledWith("con_b_b");
@@ -376,7 +364,7 @@ test("remote grants can be revoked without touching a local grant or allowing mo
 	show(native);
 	const other = within(screen.getByRole("region", { name: "Office PC" }));
 	expect(other.getByRole("switch", { name: /Terminal/ })).toBeDisabled();
-	fireEvent.change(other.getByRole("combobox"), { target: { value: "off" } });
+	fireEvent.click(other.getByRole("radio", { name: "Off" }));
 	await waitFor(() => expect(state.remove.mock.calls).toEqual([["con_b_b"], ["con_a_b"]]));
 	expect(native.revoke).not.toHaveBeenCalled();
 });
@@ -434,7 +422,7 @@ test("a device-bound deep link focuses only that device without granting access"
 	show(native, undefined, "computer-control", firstDevice.id);
 	const dialog = await screen.findByRole("region", { name: "Windows PC" });
 	expect(dialog).toHaveFocus();
-	expect(within(dialog).getByRole("combobox", { name: "Computer files" })).toBeVisible();
+	expect(within(dialog).getByRole("button", { name: "Authorize" })).toBeVisible();
 	expect(screen.queryByRole("region", { name: "Another PC" })).toBeNull();
 	expect(native.authorize).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();

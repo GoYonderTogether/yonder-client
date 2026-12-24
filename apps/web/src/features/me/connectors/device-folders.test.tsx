@@ -50,7 +50,7 @@ test("each waiting switch names its own state and turning off one preserves the 
 		state.update.mockResolvedValue({ ...control, revision: 2, capabilities: { ...capabilities, terminal: false } });
 		const native = adapter();
 		show(native);
-		expect(screen.getByRole("combobox")).toHaveValue("write");
+		expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
 		expect(screen.getAllByText(/Waiting for authorization/).length).toBeGreaterThanOrEqual(2);
 		expect(screen.getByRole("switch", { name: /Terminal.*Waiting for authorization/ })).toBeChecked();
 		expect(screen.queryByRole("switch", { name: /Read files.*Waiting/ })).toBeNull();
