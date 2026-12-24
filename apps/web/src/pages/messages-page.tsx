@@ -151,6 +151,7 @@ export function ConversationPage({
 			? loadEarlier
 			: undefined,
 		person?.id,
+		Boolean(item?.intro),
 	);
 	const jumpToQuote = useMessageQuoteJump(bottom, messages);
 	const statusMessageId = (location.state as { statusMessageId?: string } | null)?.statusMessageId;

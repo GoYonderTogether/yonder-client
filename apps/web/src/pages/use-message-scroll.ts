@@ -44,6 +44,7 @@ export function useMessageScroll(
 	items: readonly ScrollItem[] | undefined,
 	loadEarlier?: () => void,
 	selfId?: string | undefined,
+	hasLeadingContent = false,
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
@@ -65,6 +66,7 @@ export function useMessageScroll(
 	const [atLatest, setAtLatest] = useState(false);
 	const [endVisible, setEndVisible] = useState(typeof IntersectionObserver === "undefined");
 	const hasItems = Boolean(items?.length);
+	const hasContent = Boolean(items?.length || hasLeadingContent);
 	const viewport = useCallback(() => bottom.current?.closest<HTMLElement>(".overflow-y-auto"), []);
 	const offsetOfMessage = useCallback((scroll: HTMLElement, id: string) => {
 		if (!globalThis.CSS?.escape) return undefined;
@@ -117,7 +119,7 @@ export function useMessageScroll(
 
 	useLayoutEffect(() => {
 		requestedAtTop.current = null;
-		if (!conversationId || !hasItems) return;
+		if (!conversationId || !hasContent) return;
 		const scroll = viewport();
 		if (!scroll) return;
 		follow.current = true;
@@ -230,12 +232,17 @@ export function useMessageScroll(
 			scroll.removeEventListener("pointerdown", interrupt);
 			scroll.removeEventListener("keydown", onKeyDown);
 		};
-	}, [conversationId, hasItems, measure, offsetOfMessage, retainSpace, scrollToEnd, viewport, writePosition]);
+	}, [conversationId, hasContent, measure, offsetOfMessage, retainSpace, scrollToEnd, viewport, writePosition]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();
 		rows.current = null;
-		if (!scroll || !items?.length) return;
+		if (!scroll || !hasContent) return;
+		if (!items?.length) {
+			if (follow.current) scrollToEnd(scroll);
+			measure(scroll);
+			return;
+		}
 		const old = previous.current;
 		const first = items[0]?.id ?? "";
 		const last = items[items.length - 1]?.id ?? "";
@@ -269,7 +276,7 @@ export function useMessageScroll(
 			scrollTop: scroll.scrollTop,
 			firstOffset: offsetOfMessage(scroll, first),
 		};
-	}, [conversationId, items, measure, offsetOfMessage, scrollToEnd, selfId, viewport, writePosition]);
+	}, [conversationId, hasContent, items, measure, offsetOfMessage, scrollToEnd, selfId, viewport, writePosition]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();

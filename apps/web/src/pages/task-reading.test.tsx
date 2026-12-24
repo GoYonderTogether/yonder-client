@@ -52,7 +52,7 @@ test("result and instructions mount independently, preserve markdown and close o
 	expect(screen.getByRole("button", { name: "任务说明", expanded: false })).toBeVisible();
 });
 
-test("only distinct readable events appear, newest first, without tool data or arbitrary report opening", () => {
+test("only distinct readable events appear, chronologically with latest at bottom, without tool data or arbitrary report opening", () => {
 	const at = "2026-12-01T00:03:00Z";
 	render(
 		view({
@@ -69,17 +69,20 @@ test("only distinct readable events appear, newest first, without tool data or a
 	expect(screen.queryByText(/private|internal|先讲/)).toBeNull();
 	expect(screen.getAllByText("比对上周清单")).toHaveLength(1);
 	const timeline = screen.getByRole("list", { name: "进展" });
+	const earlier = screen.getByRole("button", { name: "更早的进展" });
+	expect(earlier.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	expect(within(timeline).getAllByRole("listitem")).toHaveLength(3);
-	expect(timeline.children[0]?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
+	expect(timeline.children[0]).toHaveTextContent("读取记录");
+	expect(timeline.children[0]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-01T00:04:00Z");
 	expect(timeline.children[1]).toHaveTextContent("比对上周清单");
 	expect(timeline.children[1]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-01T00:05:00Z");
-	expect(timeline.children[2]).toHaveTextContent("读取记录");
-	expect(timeline.children[2]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-01T00:04:00Z");
+	expect(timeline.children[2]?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
 	expect(within(timeline).queryByText("任务已发起")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "更早的进展" }));
+	fireEvent.click(earlier);
 	expect(within(timeline).getAllByRole("listitem")).toHaveLength(4);
 	expect(timeline).not.toHaveTextContent(/private|internal/);
-	expect(timeline.lastChild).toHaveTextContent("任务已发起");
+	expect(timeline.firstChild).toHaveTextContent("任务已发起");
+	expect(timeline.lastChild?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
 });
 
 test("a pending decision remains visible exactly once with or without waitingReason", () => {
