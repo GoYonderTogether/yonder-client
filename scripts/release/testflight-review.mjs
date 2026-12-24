@@ -7,7 +7,7 @@ import { appStoreConnectApi, findAppId, StatusError, tokenFromEnvironment } from
 const bundleId = "net.yonderbot.app";
 const groupName = "公测";
 const locale = "zh-Hans";
-const whatsNew = "请测试聊天截图中的日程识别与修改，使用示例内容，避免上传个人信息。";
+const whatsNew = "例行更新";
 const accepted = ["WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED"];
 const externalAccepted = ["WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "IN_BETA_TESTING"];
 const requireState = (condition, message) => {

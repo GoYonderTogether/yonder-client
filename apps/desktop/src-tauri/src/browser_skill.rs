@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use crate::task_browser_bsk::{Bsk, Daemon};
 use crate::local_files_store::{Context, LocalFilesState, Store};
 use crate::task_browser::{self, Scope};

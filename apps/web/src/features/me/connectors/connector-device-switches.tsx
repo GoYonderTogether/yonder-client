@@ -5,7 +5,6 @@ import { WifiOff } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import { BrowserEngineSetting } from "./browser-engine-setting.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import {
 	hasPermissionSettings,
@@ -31,7 +30,7 @@ import { mobileGrant } from "./connector-status.ts";
 import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
 import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
-import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
 
 export interface DeviceSwitchesProps {
@@ -94,6 +93,7 @@ export function DeviceSwitches({
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
 	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions);
+
 	const granted = instances.filter((item) =>
 		members.some(
 			(member) => memberGrant(member, [item]) || (item.scope === "folder" && member.id === item.connectorId),
@@ -308,14 +308,12 @@ export function DeviceSwitches({
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
 				: undefined;
 		const hint =
-			member.id === BROWSER_MEMBER
-				? t("connectors.browser.description")
-				: member.id === "local-files"
-					? t("connectors.readScope")
-					: member.id === "computer-control"
-						? t("connectors.fileToolsScope")
-						: undefined;
-		const row = (
+			member.id === "local-files"
+				? t("connectors.readScope")
+				: member.id === "computer-control"
+					? t("connectors.fileToolsScope")
+					: undefined;
+		return (
 			<ListSwitch
 				key={id}
 				leading={alone ? null : <ConnectorArtwork id={member.id} size={28} />}
@@ -340,8 +338,6 @@ export function DeviceSwitches({
 				onChange={(on) => void run(id, paired ? (on ? addable : members) : [member], on)}
 			/>
 		);
-		if (member.id !== BROWSER_MEMBER || !connectable || !granted || !memberGrant(member, online)) return row;
-		return [row, <BrowserEngineSetting key={device.id} />];
 	}
 
 	const noteClass =
@@ -479,26 +475,13 @@ export function DeviceSwitches({
 			<div className="flex flex-wrap items-center gap-[var(--spacing-3)]">
 				<ConnectorArtwork id="local-files" size={28} />
 				<span className="flex-1 whitespace-nowrap text-body font-medium">{t("connectors.fileAccess.name")}</span>
-				{!hasRead && !hasWrite ? (
-					<Button
-						size="sm"
-						variant="primary"
-						pill
-						loading={busy === "files"}
-						disabled={snapshotUnavailable || busy !== null || !canRead}
-						onClick={() => void changeFiles(canWrite ? "write" : "read")}
-					>
-						{t("connectors.sheet.authorize")}
-					</Button>
-				) : (
-					<FileAccessSelect
-						value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
-						disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
-						canRead={canRead}
-						canWrite={canWrite}
-						onChange={(value) => void changeFiles(value)}
-					/>
-				)}
+				<FileAccessSelect
+					value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
+					disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
+					canRead={canRead}
+					canWrite={canWrite}
+					onChange={(value) => void changeFiles(value)}
+				/>
 			</div>
 			<div className="text-caption text-[var(--color-text-secondary)]">
 				{t(

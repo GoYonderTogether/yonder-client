@@ -2,6 +2,50 @@
 
 ## [Unreleased]
 
+## [0.3.26122408] - 2026-12-24
+
+### Fixed
+
+- browser：make built-in browser connector self-contained without bsk
+
+## [0.3.26122407] - 2026-12-24
+
+### Fixed
+
+- desktop：fix Windows window enumeration, share UIA refs, support key chords, and relax bsk 0.x check
+
+## [0.3.26122406] - 2026-12-24
+
+### Fixed
+
+- web：show task progress chronologically and scroll task view to bottom
+
+## [0.3.26122405] - 2026-12-24
+
+### Fixed
+
+- windows：polyfill URL.canParse for older WebView2 and enable top drag inset
+
+## [0.3.26122404] - 2026-12-24
+
+### Fixed
+
+- web：show safe error details in ChunkBoundary and guard task icon lookup
+
+## [0.3.26122403] - 2026-12-24
+
+### Fixed
+
+- windows：add CREATE_NO_WINDOW to shell, taskkill, connector and doctor spawns
+
+## [0.3.26122402] - 2026-12-24
+
+## [0.3.26122401] - 2026-12-24
+
+### Fixed
+
+- windows：pass cmd.exe runner line via raw_arg to avoid quote escaping
+
 ## [0.3.26122306] - 2026-12-23
 
 ### Changed
