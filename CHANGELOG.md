@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122404] - 2026-12-24
+
+### Fixed
+
+- web：show safe error details in ChunkBoundary and guard task icon lookup
+
 ## [0.3.26122403] - 2026-12-24
 
 ### Fixed
