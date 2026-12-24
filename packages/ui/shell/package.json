@@ -1,15 +1,15 @@
 {
 	"name": "@yonder/ui-shell",
 	"private": true,
-	"version": "0.3.26122401",
+	"version": "0.3.26122402",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
 		"./chrome.css": "./src/layout/shell-chrome.css"
 	},
 	"dependencies": {
-		"@yonder/ui-components": "0.3.26122401",
-		"@yonder/ui-tokens": "0.3.26122401",
+		"@yonder/ui-components": "0.3.26122402",
+		"@yonder/ui-tokens": "0.3.26122402",
 		"lucide-react": "1.72.0",
 		"motion": "14.14.0"
 	},
