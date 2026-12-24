@@ -14,7 +14,7 @@
 use crate::desktop::{
     AxNode, AxRead, Backend, Bounds, Failure, Input, InputAction, Shot, Step, Target, Window,
 };
-use std::cell::RefCell;
+use std::sync::{mpsc, OnceLock};
 use windows::core::BSTR;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -41,13 +41,39 @@ use windows::Win32::UI::WindowsAndMessaging::{
 // The foreground `SendInput` path and its input primitives live in their own file.
 #[path = "desktop_windows_input.rs"]
 mod input;
-use input::{client_point, foreground_input, key_code, pack};
+use input::{client_point, foreground_input, key_chord, pack};
 
-thread_local! {
-    /// UIA elements cached by ref for the current read. COM objects are apartment-bound (not `Send`),
-    /// so this is thread-local: a read and a later input on the same desktop worker thread share the
-    /// refs; another thread starts empty, where a stale ref is `element_not_found`.
-    static REFS: RefCell<Vec<IUIAutomationElement>> = const { RefCell::new(Vec::new()) };
+type UiaJob = Box<dyn FnOnce(&mut Vec<IUIAutomationElement>) + Send>;
+
+/// Single dedicated COM MTA worker thread owning the cached UIA element references so that a
+/// `desktop_ax` read and a subsequent `desktop_input` on a different `spawn_blocking` thread share
+/// the exact same element table.
+fn on_uia_thread<T: Send + 'static>(
+    job: impl FnOnce(&mut Vec<IUIAutomationElement>) -> T + Send + 'static,
+) -> Result<T, Failure> {
+    static TX: OnceLock<mpsc::Sender<UiaJob>> = OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<UiaJob>();
+        std::thread::Builder::new()
+            .name("yonder-uia".into())
+            .spawn(move || {
+                unsafe {
+                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                }
+                let mut cache: Vec<IUIAutomationElement> = Vec::new();
+                while let Ok(task) = rx.recv() {
+                    task(&mut cache);
+                }
+            })
+            .expect("spawn yonder-uia thread");
+        tx
+    });
+    let (res_tx, res_rx) = mpsc::sync_channel(1);
+    tx.send(Box::new(move |cache| {
+        let _ = res_tx.send(job(cache));
+    }))
+    .map_err(|_| Failure::new("operation_failed"))?;
+    res_rx.recv().map_err(|_| Failure::new("operation_failed"))
 }
 
 fn uia() -> Result<IUIAutomation, Failure> {
@@ -131,18 +157,20 @@ impl Backend for WindowsBackend {
     }
 
     fn read_ax(&self, window_id: &str, depth: u32, max_nodes: u32) -> Result<AxRead, Failure> {
-        let hwnd = hwnd_of(window_id)?;
-        let automation = uia()?;
-        let root = unsafe { automation.ElementFromHandle(hwnd) }.map_err(|_| Failure::new("window_not_found"))?;
-        let walker = unsafe { automation.ControlViewWalker() }.map_err(|_| Failure::new("operation_failed"))?;
-        let mut nodes = Vec::new();
-        let mut truncated = false;
-        REFS.with(|cache| {
-            let mut cache = cache.borrow_mut();
+        let raw_hwnd = hwnd_of(window_id)?.0 as usize;
+        on_uia_thread(move |cache| {
+            let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
+            let automation = uia()?;
+            let root = unsafe { automation.ElementFromHandle(hwnd) }
+                .map_err(|_| Failure::new("window_not_found"))?;
+            let walker = unsafe { automation.ControlViewWalker() }
+                .map_err(|_| Failure::new("operation_failed"))?;
+            let mut nodes = Vec::new();
+            let mut truncated = false;
             cache.clear();
-            walk(&walker, &root, 0, depth, max_nodes, &mut nodes, &mut truncated, &mut cache);
-        });
-        Ok(AxRead { nodes, truncated })
+            walk(&walker, &root, 0, depth, max_nodes, &mut nodes, &mut truncated, cache);
+            Ok(AxRead { nodes, truncated })
+        })?
     }
 
     fn screenshot(&self, window_id: Option<&str>) -> Result<Shot, Failure> {
@@ -187,7 +215,9 @@ fn window_eligible(hwnd: HWND) -> bool {
             return false;
         }
         let owner = GetWindow(hwnd, GW_OWNER);
-        if !owner.map(|o| o.0.is_null()).unwrap_or(false) {
+        // `windows` returns `Err` when a top-level window has no owner (`NULL`), which is the normal
+        // case for app windows we want to enumerate.
+        if !owner.map(|o| o.0.is_null()).unwrap_or(true) {
             return false;
         }
         let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
@@ -368,9 +398,12 @@ fn deliver(input: &Input, foreground: bool) -> Result<Step, Failure> {
     }
     match &input.action {
         InputAction::Click(Target::Element { reference }) => {
-            let element = cached_element(reference)?;
-            invoke(&element)?;
-            Ok(Step { changed: Some(true) })
+            let reference = reference.clone();
+            on_uia_thread(move |cache| {
+                let element = cached_element(cache, &reference)?;
+                invoke(&element)?;
+                Ok(Step { changed: Some(true) })
+            })?
         }
         InputAction::Click(Target::Point { x, y }) => {
             let (cx, cy) = client_point(hwnd, *x, *y);
@@ -391,10 +424,17 @@ fn deliver(input: &Input, foreground: bool) -> Result<Step, Failure> {
             Ok(Step { changed: None })
         }
         InputAction::Key => {
-            let vk = key_code(input.key.as_deref().unwrap_or("")).ok_or_else(|| Failure::new("path_invalid"))?;
+            let (modifiers, vk) =
+                key_chord(input.key.as_deref().unwrap_or("")).ok_or_else(|| Failure::new("path_invalid"))?;
             unsafe {
+                for &m in &modifiers {
+                    let _ = PostMessageW(Some(hwnd), WM_KEYDOWN, windows::Win32::Foundation::WPARAM(m as usize), Default::default());
+                }
                 let _ = PostMessageW(Some(hwnd), WM_KEYDOWN, windows::Win32::Foundation::WPARAM(vk as usize), Default::default());
                 let _ = PostMessageW(Some(hwnd), WM_KEYUP, windows::Win32::Foundation::WPARAM(vk as usize), Default::default());
+                for &m in modifiers.iter().rev() {
+                    let _ = PostMessageW(Some(hwnd), WM_KEYUP, windows::Win32::Foundation::WPARAM(m as usize), Default::default());
+                }
             }
             Ok(Step { changed: None })
         }
@@ -419,12 +459,12 @@ fn deliver(input: &Input, foreground: bool) -> Result<Step, Failure> {
     }
 }
 
-fn cached_element(reference: &str) -> Result<IUIAutomationElement, Failure> {
+fn cached_element(cache: &[IUIAutomationElement], reference: &str) -> Result<IUIAutomationElement, Failure> {
     let index: usize = reference
         .strip_prefix('n')
         .and_then(|n| n.parse().ok())
         .ok_or_else(|| Failure::new("element_not_found"))?;
-    REFS.with(|cache| cache.borrow().get(index).cloned().ok_or_else(|| Failure::new("element_not_found")))
+    cache.get(index).cloned().ok_or_else(|| Failure::new("element_not_found"))
 }
 
 fn invoke(element: &IUIAutomationElement) -> Result<(), Failure> {

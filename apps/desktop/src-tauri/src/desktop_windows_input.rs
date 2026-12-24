@@ -15,10 +15,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_WHEEL, MOUSEINPUT, MOUSE_EVENT_FLAGS,
     VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SetForegroundWindow, SM_CXSCREEN, SM_CYSCREEN};
 
 /// `SendInput` path: real cursor move + click, unicode typing, key down/up. Only when asked.
 pub(super) fn foreground_input(input: &Input, hwnd: HWND) -> Result<Step, Failure> {
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+    }
     let bounds = window_bounds(hwnd);
     match &input.action {
         InputAction::Click(target) | InputAction::Drag(target, _) => {
@@ -45,8 +48,18 @@ pub(super) fn foreground_input(input: &Input, hwnd: HWND) -> Result<Step, Failur
             Ok(Step { changed: None })
         }
         InputAction::Key => {
-            let vk = key_code(input.key.as_deref().unwrap_or("")).ok_or_else(|| Failure::new("path_invalid"))?;
-            send(&[keyboard_key(vk, 0, KEYBD_EVENT_FLAGS(0)), keyboard_key(vk, 0, KEYEVENTF_KEYUP)]);
+            let (modifiers, vk) =
+                key_chord(input.key.as_deref().unwrap_or("")).ok_or_else(|| Failure::new("path_invalid"))?;
+            let mut inputs = Vec::with_capacity((modifiers.len() + 1) * 2);
+            for &m in &modifiers {
+                inputs.push(keyboard_key(m, 0, KEYBD_EVENT_FLAGS(0)));
+            }
+            inputs.push(keyboard_key(vk, 0, KEYBD_EVENT_FLAGS(0)));
+            inputs.push(keyboard_key(vk, 0, KEYEVENTF_KEYUP));
+            for &m in modifiers.iter().rev() {
+                inputs.push(keyboard_key(m, 0, KEYEVENTF_KEYUP));
+            }
+            send(&inputs);
             Ok(Step { changed: None })
         }
         InputAction::Scroll => {
@@ -113,11 +126,31 @@ fn send(inputs: &[INPUT]) {
     }
 }
 
-/// A key/chord name → virtual-key code. A single character uses `VkKeyScanW`; named keys map directly.
-pub(super) fn key_code(key: &str) -> Option<u16> {
-    let lower = key.to_lowercase();
-    let base = lower.rsplit('+').next().unwrap_or(&lower);
-    let named = match base {
+/// Parse a key chord (e.g. `"ctrl+c"`, `"alt+f4"`, `"enter"`) into modifier VKs and the base VK.
+pub(super) fn key_chord(key: &str) -> Option<(Vec<u16>, u16)> {
+    let lower = key.trim().to_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = lower.split('+').map(str::trim).collect();
+    let (base, mods) = parts.split_last()?;
+    let mut modifiers = Vec::with_capacity(mods.len());
+    for m in mods {
+        let vk = match *m {
+            "ctrl" | "control" => 0x11,
+            "alt" | "option" => 0x12,
+            "shift" => 0x10,
+            "win" | "meta" | "super" | "command" | "cmd" => 0x5B,
+            _ => return None,
+        };
+        modifiers.push(vk);
+    }
+    Some((modifiers, key_code(base)?))
+}
+
+/// A single key name or character → virtual-key code.
+fn key_code(key: &str) -> Option<u16> {
+    let named = match key {
         "return" | "enter" => Some(0x0D),
         "tab" => Some(0x09),
         "space" => Some(0x20),
@@ -136,7 +169,7 @@ pub(super) fn key_code(key: &str) -> Option<u16> {
     if named.is_some() {
         return named;
     }
-    let mut chars = base.chars();
+    let mut chars = key.chars();
     let c = chars.next()?;
     if chars.next().is_some() {
         return None;
