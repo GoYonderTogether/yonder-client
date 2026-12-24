@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122409] - 2026-12-24
+
+### Fixed
+
+- test：align browser connector and task reading tests with merged main
+
 ## [0.3.26122408] - 2026-12-24
 
 ### Fixed
