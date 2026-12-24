@@ -177,6 +177,11 @@ fn run_argv(layout: &Layout, manifest: &Manifest, platform: &str, env: &EnvJson,
         return Err(format!("{} is not installed", argv[0]));
     }
     command.args(&argv[1..]).current_dir(&layout.root);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
     env_shell::apply_with(&mut command, layout);
     for (key, value) in extra {
         let merged = match std::env::var(&key) {

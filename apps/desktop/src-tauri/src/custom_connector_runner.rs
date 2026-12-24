@@ -107,7 +107,8 @@ pub fn execute(entry: &Path, workdir: &Path, input: &Value, cancelled: &AtomicBo
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0000_0200);
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: keep connector subprocesses headless.
+        command.creation_flags(0x0000_0200 | 0x0800_0000);
     }
     let mut child = match command.spawn() {
         Ok(child) => child,

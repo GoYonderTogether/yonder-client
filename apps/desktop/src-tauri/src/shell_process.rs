@@ -196,8 +196,8 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP, and no console window for a background command.
-        command.creation_flags(0x0000_0200);
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: no console window for a background command.
+        command.creation_flags(0x0000_0200 | 0x0800_0000);
     }
     let child = command.spawn()?;
     #[cfg(windows)]
@@ -225,11 +225,13 @@ pub fn kill_tree(child: &mut Child) {
     #[cfg(windows)]
     {
         if !crate::shell_process_windows::terminate(child.id()) {
+            use std::os::windows::process::CommandExt;
             use std::process::Command as Process;
             let _ = Process::new("taskkill")
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
+                .creation_flags(0x0800_0000)
                 .status();
         }
         let _ = child.kill();
@@ -256,11 +258,13 @@ pub fn kill_pid(pid: u32) {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command as Process;
         let _ = Process::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
             .status();
     }
     #[cfg(not(any(unix, windows)))]
