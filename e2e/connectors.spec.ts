@@ -472,8 +472,9 @@ for (const [platform, paired] of [
 			await page.screenshot({ path: info.outputPath("mac-apple-reminders-narrow.png"), animations: "disabled" });
 			await page.setViewportSize({ width: 1180, height: 770 });
 		}
+		const connectedLabel = isMac ? `已接入 · ${name}` : `仅所选照片 · ${name}`;
 		await dialog.getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(section.getByRole("button", { name: `已接入 · ${name}`, exact: true })).toBeVisible();
+		await expect(section.getByRole("button", { name: connectedLabel, exact: true })).toBeVisible();
 
 		const command: ConnectorCommand = {
 			connectionId: instance.id,
@@ -500,7 +501,7 @@ for (const [platform, paired] of [
 		);
 		expect((await result).postDataJSON()).toMatchObject({ ok: true });
 
-		await section.getByRole("button", { name: `已接入 · ${name}`, exact: true }).click();
+		await section.getByRole("button", { name: connectedLabel, exact: true }).click();
 		await toggle.click();
 		await expect(section.getByRole("button", { name: `连接 · ${name}`, exact: true })).toBeVisible();
 		await expect.poll(actions).toContain("revoke");
