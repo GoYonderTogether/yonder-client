@@ -29,6 +29,7 @@ export const inviteExperienceZhCN: Record<keyof typeof inviteExperienceEn, strin
 	scan: "扫码加入 Yonder",
 	saveImage: "保存图片",
 	saved: "图片已下载",
+	longPressToSave: "长按图片即可保存到相册。",
 	shareFailed: "分享失败，可以复制链接或保存邀请卡。",
 	saveFailed: "图片保存失败，请重试。",
 	ruleJoin: "好友创建账号时，需要使用你的邀请链接或邀请码。",

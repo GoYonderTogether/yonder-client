@@ -70,7 +70,7 @@ ${join}`
 	async function copy(value: string, what: "code" | "link") {
 		setCopied(null);
 		setFailure(null);
-		if (await copyText(value)) setCopied(what);
+		if (await copyText(value, { fallback: true })) setCopied(what);
 		else setFailure("copy");
 	}
 	async function share() {

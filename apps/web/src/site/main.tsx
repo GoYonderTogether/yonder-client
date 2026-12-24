@@ -14,8 +14,7 @@ const invitation = /^\/i\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
 
 if (path === "/" || path === "/download" || invitation) {
 	const download = path === "/download";
-	// The code is shown on the page; keep it out of the address bar and history.
-	if (invitation) history.replaceState(null, "", "/");
+	// Keep `/i/<code>` in the address bar so opening in an external browser preserves the code.
 	const { href } = resolveDownload(BUILD_VERSION, __YONDER_IOS_DOWNLOAD__);
 	for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-intro-download]")) link.href = href;
 	void import("../app/mount-landing.tsx").then(({ mountLanding }) =>

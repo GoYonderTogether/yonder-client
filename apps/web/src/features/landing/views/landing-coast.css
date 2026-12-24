@@ -1324,10 +1324,50 @@ body:has(.landing dialog[open]) {
 }
 .landing .lp-download-note {
 	display: block;
-	margin-top: 6px;
+	margin-top: 8px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--ink);
+	text-align: center;
 }
 .landing .lp-download-note:empty {
 	display: none;
+}
+.landing .lp-download-inapp {
+	display: flex;
+	justify-content: center;
+	width: 100%;
+}
+.landing .lp-inapp-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	max-width: 360px;
+	padding: 14px 18px;
+	border: 1px solid #00000018;
+	border-radius: 20px;
+	background: #ffffffeb;
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	box-shadow: 0 8px 24px #1610051f;
+}
+.landing .lp-inapp-card .lp-download-hint {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.45;
+	color: var(--ink);
+	text-align: center;
+	white-space: normal;
+}
+.landing .lp-inapp-card .lp-actions {
+	justify-content: center;
+	width: 100%;
+}
+.landing .lp-inapp-card .lp-download-note {
+	margin-top: 0;
 }
 .landing .bar [role="alert"] {
 	position: absolute;
@@ -1379,31 +1419,33 @@ body:has(.landing dialog[open]) {
 	}
 }
 :where(.landing) .invite-note {
-	display: inline-flex;
+	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	gap: 6px 10px;
+	gap: 8px 10px;
 	margin: 18px auto 0;
-	padding: 8px 16px;
-	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: #ffffffc7;
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
-	max-width: min(100%, 560px);
+	padding: 14px 18px;
+	border: 1px solid #00000018;
+	border-radius: 20px;
+	background: #fffffff0;
+	backdrop-filter: blur(14px);
+	-webkit-backdrop-filter: blur(14px);
+	box-shadow: 0 8px 24px #1610051f;
+	width: min(100%, 360px);
 	font-size: 14px;
 	color: var(--ink);
 }
 :where(.landing) .invite-note code {
-	padding: 2px 10px;
+	padding: 3px 10px;
 	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: #fff;
+	border-radius: 10px;
+	background: #f5f5f3;
 	font-family: ui-monospace, "SF Mono", Menlo, monospace;
-	font-size: 14px;
-	font-weight: 600;
-	letter-spacing: 0.04em;
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	color: var(--ink);
 }
 :where(.landing) .invite-note button {
 	padding: 2px 6px;

@@ -258,7 +258,11 @@ export function LandingView({
 								}}
 								onDownload={onDownload}
 								open={openNative}
-								shareUrl={downloadLink(connectDevice, platforms).href}
+								shareUrl={
+									inviteCode
+										? new URL(`/i/${encodeURIComponent(inviteCode)}`, window.location.origin).href
+										: downloadLink(connectDevice, platforms).href
+								}
 							/>
 						</div>
 						<Daylight t={t} blocked={props.blocked} {...{ paused, pause, setPeriod, phoneClock }} />

@@ -216,7 +216,7 @@ export default defineConfig({
 				if (!meta.test(html)) throw new Error("Missing internal CSP");
 				return html
 					.replace(meta, `<meta http-equiv="Content-Security-Policy" content="${policy}" />`)
-					.replace("https://yonder.zethai.cn/icon-512.png", "/icon-512.png");
+					.replace("https://yonderbot.net/icon-512.png", "/icon-512.png");
 			},
 		},
 		react(),

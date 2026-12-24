@@ -43,15 +43,21 @@ export function InviteShareCard({
 	const poster = useRef<SVGSVGElement>(null);
 	const [saving, setSaving] = useState(false);
 	const [sharing, setSharing] = useState(false);
-	const [message, setMessage] = useState<"saved" | "saveFailed" | "shareFailed" | null>(null);
+	const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+	const [message, setMessage] = useState<"saved" | "longPressToSave" | "saveFailed" | "shareFailed" | null>(null);
 	useDismiss(true, onClose, 30);
 	async function save() {
 		if (!poster.current) return;
 		setSaving(true);
 		setMessage(null);
 		try {
-			await saveInviteCard(poster.current);
-			setMessage("saved");
+			const result = await saveInviteCard(poster.current);
+			if (result?.mode === "preview" && result.previewUrl) {
+				setPreviewUrl(result.previewUrl);
+				setMessage("longPressToSave");
+			} else {
+				setMessage("saved");
+			}
 		} catch {
 			setMessage("saveFailed");
 		} finally {
@@ -88,12 +94,24 @@ export function InviteShareCard({
 				onBack={onClose}
 				className="m-auto !flex-none max-w-full items-center gap-[var(--spacing-4)]"
 			>
+				{previewUrl ? (
+					<img
+						src={previewUrl}
+						alt={t("inviteExperience.shareCard")}
+						className="h-auto max-w-full rounded-[var(--radius-card)] shadow-[var(--shadow-floating-card)]"
+						style={{ width: "min(52.5dvh, calc(var(--spacing-16) * 6), calc(100vw - var(--spacing-8)))" }}
+					/>
+				) : null}
 				<svg
 					ref={poster}
 					viewBox="0 0 600 800"
 					role="img"
 					aria-label={t("inviteExperience.shareCard")}
-					className="h-auto max-w-full rounded-[var(--radius-card)] shadow-[var(--shadow-floating-card)]"
+					className={
+						previewUrl
+							? "sr-only"
+							: "h-auto max-w-full rounded-[var(--radius-card)] shadow-[var(--shadow-floating-card)]"
+					}
 					style={{ width: "min(52.5dvh, calc(var(--spacing-16) * 6), calc(100vw - var(--spacing-8)))" }}
 				>
 					<title>{`${name} · ${t("inviteExperience.title")}`}</title>
@@ -185,7 +203,7 @@ export function InviteShareCard({
 				</div>
 				{message ? (
 					<p
-						role={message === "saved" ? "status" : "alert"}
+						role={message === "saved" || message === "longPressToSave" ? "status" : "alert"}
 						className="rounded-[var(--radius-control)] bg-[var(--color-bg-surface)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-primary)]"
 					>
 						{t(`inviteExperience.${message}`)}

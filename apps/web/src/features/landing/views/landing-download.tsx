@@ -42,12 +42,27 @@ export function DownloadControls({
 	});
 
 	return (
-		<div className="lp-download">
+		<div className={inApp ? "lp-download lp-download-inapp" : "lp-download"}>
 			{inApp ? (
-				<p className="lp-download-hint">{t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}</p>
-			) : null}
-			<div className="lp-actions">
-				{!inApp ? (
+				<div className="lp-inapp-card">
+					<p className="lp-download-hint">{t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}</p>
+					<div className="lp-actions">
+						<button
+							type="button"
+							className="pill lp-action lp-action-primary"
+							onClick={() =>
+								void copyText(shareUrl, { fallback: true }).then((ok) => setCopyStatus(ok ? "copied" : "failed"))
+							}
+						>
+							{t("landing.copyLink")}
+						</button>
+					</div>
+					<span className="lp-download-note" role="status">
+						{copyStatus === "copied" ? t("landing.copied") : copyStatus === "failed" ? t("landing.copyFailed") : null}
+					</span>
+				</div>
+			) : (
+				<div className="lp-actions">
 					<div className="lp-download-split">
 						<a
 							className="pill lp-action lp-action-primary lp-download-main"
@@ -83,23 +98,8 @@ export function DownloadControls({
 							)}
 						/>
 					</div>
-				) : (
-					<button
-						type="button"
-						className="pill lp-action lp-action-primary"
-						onClick={() =>
-							void copyText(shareUrl, { fallback: true }).then((ok) => setCopyStatus(ok ? "copied" : "failed"))
-						}
-					>
-						{t("landing.copyLink")}
-					</button>
-				)}
-			</div>
-			{inApp ? (
-				<span className="lp-download-note" role="status">
-					{copyStatus === "copied" ? t("landing.copied") : copyStatus === "failed" ? t("landing.copyFailed") : null}
-				</span>
-			) : null}
+				</div>
+			)}
 		</div>
 	);
 }

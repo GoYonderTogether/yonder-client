@@ -27,6 +27,7 @@ export const inviteExperienceEn = {
 	scan: "Scan to join Yonder",
 	saveImage: "Save image",
 	saved: "Image downloaded",
+	longPressToSave: "Press and hold the image to save it to Photos.",
 	shareFailed: "Could not share. You can copy the link or save the card instead.",
 	saveFailed: "Could not save the image. Try again.",
 	ruleJoin: "A friend must use your invitation link or code when creating their account.",
