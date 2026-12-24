@@ -82,7 +82,7 @@ test("only distinct readable events appear, chronologically with latest at botto
 	expect(within(timeline).getAllByRole("listitem")).toHaveLength(4);
 	expect(timeline).not.toHaveTextContent(/private|internal/);
 	expect(timeline.firstChild).toHaveTextContent("任务已发起");
-	expect(timeline.lastChild?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
+	expect(timeline.lastElementChild?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
 });
 
 test("a pending decision remains visible exactly once with or without waitingReason", () => {

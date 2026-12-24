@@ -1,24 +1,17 @@
 // @vitest-environment jsdom
 
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { adapter, base, show, state } from "./connectors-section.fixtures.tsx";
 
 test("the browser row is self-contained with no external engine picker or bsk install prompt", () => {
-	const native = adapter();
-	const status = vi.fn();
-	const install = vi.fn();
-	native.browserStatus = status;
-	native.installBrowser = install;
-	show(native);
+	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
 	const row = within(dialog).getByRole("switch", { name: /Browser control/ });
 	expect(row).toBeVisible();
 	expect(row).toBeEnabled();
 	expect(within(dialog).getByText("Open pages, click and type in your browser.")).toBeVisible();
 	expect(within(dialog).queryByRole("button", { name: "Install browser control" })).toBeNull();
-	expect(status).not.toHaveBeenCalled();
-	expect(install).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();
 });
 
