@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122405] - 2026-12-24
+
+### Fixed
+
+- windows：polyfill URL.canParse for older WebView2 and enable top drag inset
+
 ## [0.3.26122404] - 2026-12-24
 
 ### Fixed

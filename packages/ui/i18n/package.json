@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/ui-i18n",
 	"private": true,
-	"version": "0.3.26122404",
+	"version": "0.3.26122405",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
