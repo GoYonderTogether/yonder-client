@@ -131,13 +131,27 @@ fn main(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn context(app: &AppHandle) -> Result<Context, String> {
-    app.state::<LocalFilesState>()
-        .lock()
-        .map_err(|_| "read_failed")?
-        .context
-        .clone()
-        .ok_or_else(|| "permission_denied".into())
+fn active_grant(app: &AppHandle) -> Result<(Context, (String, u64)), String> {
+    let grants = app.state::<LocalFilesState>();
+    let grants = grants.lock().map_err(|_| "read_failed")?;
+    let context = grants.context.as_ref().ok_or("permission_denied")?;
+    let grant = browser_grant(&grants, context).ok_or("permission_denied")?;
+    Ok((context.clone(), grant))
+}
+
+// A saved grant alone does not authorize this session. It must still be ready on this device.
+fn browser_grant(store: &Store, context: &Context) -> Option<(String, u64)> {
+    store.require(context).ok()?;
+    store
+        .grants
+        .iter()
+        .find(|grant| {
+            grant.matches(context)
+                && grant.connector_id == "computer-control"
+                && grant.capabilities.browser
+                && store.allowed.contains(&grant.connection_id)
+        })
+        .map(|grant| (grant.connection_id.clone(), grant.revision))
 }
 
 fn profiles(cli: &Bsk) -> Result<Vec<Profile>, &'static str> {
@@ -260,13 +274,7 @@ pub fn revoke(app: &AppHandle) {
     let Ok(mut state) = state.lock() else {
         return;
     };
-    if state
-        .selected
-        .as_ref()
-        .is_some_and(|selected| grants.context.as_ref() != Some(&selected.context))
-    {
-        state.selected = None;
-    }
+    state.clear_revoked_choice(&grants);
     let mut removed = Vec::new();
     state.sessions.retain(|_, session| {
         if session.scope.allowed(&grants) {
@@ -289,6 +297,31 @@ pub fn revoke(app: &AppHandle) {
                 }
             }
         });
+    }
+}
+
+impl State {
+    fn select(
+        &mut self,
+        grants: &Store,
+        expected: (String, u64),
+        choice: Selection,
+    ) -> Result<(), String> {
+        if browser_grant(grants, &choice.context) != Some(expected) {
+            return Err("permission_denied".into());
+        }
+        self.selected = Some(choice);
+        Ok(())
+    }
+
+    fn clear_revoked_choice(&mut self, grants: &Store) {
+        if self
+            .selected
+            .as_ref()
+            .is_some_and(|choice| browser_grant(grants, &choice.context).is_none())
+        {
+            self.selected = None;
+        }
     }
 }
 
@@ -463,4 +496,76 @@ fn clipped(text: &str, limit: usize) -> String {
         .chars()
         .filter(|character| !character.is_control())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_files_store::{Capabilities, Grant};
+
+    #[test]
+    fn signed_in_choice_cannot_survive_revocation_or_return_from_stale_discovery() {
+        let context = Context {
+            owner_id: "owner".into(),
+            device_id: "device".into(),
+            session_id: "session".into(),
+        };
+        let grant = Grant {
+            owner_id: context.owner_id.clone(),
+            device_id: context.device_id.clone(),
+            connection_id: "a".into(),
+            root: Default::default(),
+            scope: "device".into(),
+            connector_id: "computer-control".into(),
+            capabilities: Capabilities {
+                browser: true,
+                terminal: true,
+                ..Default::default()
+            },
+            revision: 1,
+        };
+        let mut store = Store {
+            context: Some(context.clone()),
+            grants: vec![grant.clone()],
+            ..Store::default()
+        };
+        let choice = Selection {
+            context: context.clone(),
+            profile: Profile {
+                engine: Engine::Chrome,
+                id: "profile".into(),
+                label: String::new(),
+                version: String::new(),
+                extension_version: String::new(),
+            },
+            private: false,
+        };
+        let mut state = State::default();
+        assert!(browser_grant(&store, &context).is_none());
+        store.allowed.insert("a".into());
+        let first = browser_grant(&store, &context).unwrap();
+        state.select(&store, first.clone(), choice.clone()).unwrap();
+        state.clear_revoked_choice(&store);
+        assert!(state.selected.is_some());
+        store.grants[0].capabilities.browser = false;
+        state.clear_revoked_choice(&store);
+        assert!(state.selected.is_none());
+        assert!(state.select(&store, first.clone(), choice.clone()).is_err());
+        store.grants[0].capabilities.browser = true;
+        store.grants[0].revision += 1;
+        assert!(state.select(&store, first, choice.clone()).is_err());
+        let current = browser_grant(&store, &context).unwrap();
+        state.select(&store, current, choice).unwrap();
+        store.grants.push(Grant {
+            connection_id: "b".into(),
+            ..grant
+        });
+        store.allowed.insert("b".into());
+        store.allowed.remove("a");
+        state.clear_revoked_choice(&store);
+        assert!(state.selected.is_some());
+        store.allowed.clear();
+        state.clear_revoked_choice(&store);
+        assert!(state.selected.is_none());
+    }
 }

@@ -233,8 +233,8 @@ for (const dark of [false, true]) {
 		await isolate(page, dark);
 		await page.goto("/me/quota");
 		const main = page.getByRole("button", { name: "查看主额度详情" });
-		await expect(main).toContainText("63.4%");
-		await expect(main).toContainText("已用 36.6%");
+		await expect(main).toContainText("63%");
+		await expect(main).toContainText("已用 37%");
 		await expect(main).toContainText("主额度剩余");
 		await expect(main).toContainText("下次恢复");
 		await expect(page.getByText(/额度 = ¥/)).toHaveCount(0);
@@ -263,10 +263,10 @@ for (const dark of [false, true]) {
 		await page.getByRole("button", { name: "全部记录" }).click();
 		await expect(page).toHaveURL(/\/me\/quota\/runs$/);
 		await page
-			.getByRole("button", { name: /^Bot.*3 次调用/ })
+			.getByRole("button", { name: /^和 Bot 聊天.*主额度/ })
 			.last()
 			.click();
-		await expect(page.getByText("Token 输入 8,000 · 输出 600").last()).toBeVisible();
+		await expect(page.getByText("仅显示已核实的用量，完整扣费见额度流水。").last()).toBeVisible();
 	});
 }
 
@@ -288,7 +288,7 @@ test.describe("phone", () => {
 			await page.getByRole("button", { name: "表格" }).click();
 			await expect(page.getByRole("table")).toBeVisible();
 			await page.getByRole("button", { name: /^11\/19/ }).click();
-			await expect(page).toHaveURL(/\/me\/quota\/day-2026-11-19$/);
+			await expect(page).toHaveURL(/\/me\/quota\/day-2026-11-19-main-cycle$/);
 			await page.screenshot({ path: info.outputPath("phone-quota-day.png") });
 		});
 	}

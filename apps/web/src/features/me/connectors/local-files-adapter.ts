@@ -39,25 +39,6 @@ export interface LocalFilesAdapter {
 		connection: Pick<ConnectorInstance, "id" | "connectorId" | "scope" | "capabilities" | "revision">,
 	): Promise<void>;
 	revoke(connectionId: string, connectorId?: ConnectorId): Promise<void>;
-	/**
-	 * BrowserSkill's own state on this device, read from `bsk` (specs/connectors/browser.md §2): whether
-	 * it is installed, its daemon is up, and an extension is attached. `install` is present only where
-	 * the platform has an installer and bsk is missing; the switch row offers that one button.
-	 */
-	browserStatus?(): Promise<BrowserStatus>;
-	/** Run the platform's install script for browser control, once per tap. */
-	installBrowser?(): Promise<void>;
-}
-
-/** The four states the connector page renders for browser control, plus the install entry. */
-export interface BrowserStatus {
-	installed: boolean;
-	daemonRunning: boolean;
-	connected: boolean;
-	/** The device's own next step for the owner, in one line (Chinese, as the server shows it). */
-	hint: string;
-	/** Present where the platform has an installer and bsk is missing. */
-	install?: { program: string; args: string[] } | null;
 }
 
 export function canConfigureConnector(

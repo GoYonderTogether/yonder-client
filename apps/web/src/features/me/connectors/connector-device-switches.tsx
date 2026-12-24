@@ -5,6 +5,7 @@ import { WifiOff } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
+import { BrowserEngineSetting } from "./browser-engine-setting.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import {
 	hasPermissionSettings,
@@ -30,7 +31,6 @@ import { mobileGrant } from "./connector-status.ts";
 import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
 import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
-import type { BrowserStatus } from "./local-files-adapter.ts";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
 
@@ -88,44 +88,12 @@ export function DeviceSwitches({
 	const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 	const [settingsFailure, setSettingsFailure] = useState<ConnectorId | null>(null);
 	const [error, setError] = useState<SwitchError | null>(null);
-	/** The device's own `bsk` state, read once the browser row is opened. `null` until it answers. */
-	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
-	const [installing, setInstalling] = useState(false);
 	const applePair = applePairKey(members[0]?.id ?? "");
 	const grantOf = (member: MemberDefinition) => memberGrant(member, instances);
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
 	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions);
-	/** Read the device's bsk state again, after an install, so the row flips to its new step. */
-	async function readBrowser() {
-		if (!localFiles?.browserStatus) return;
-		try {
-			setBrowser(await localFiles.browserStatus());
-		} catch {
-			setBrowser(null);
-		}
-	}
-	const browserStatus = localFiles?.browserStatus;
-	// The browser row's hint and install button come from the device; read them as soon as the panel
-	// that holds the row exists, so the row is never a switch with no explanation under it. `browserStatus`
-	// is the adapter's stable function, so the read runs once per adapter rather than per render.
-	const hasBrowser = members.some((member) => member.id === BROWSER_MEMBER);
-	useEffect(() => {
-		if (!device.current || !hasBrowser || !browserStatus) return;
-		let active = true;
-		void browserStatus()
-			.then((next) => {
-				if (active) setBrowser(next);
-			})
-			.catch(() => {
-				if (active) setBrowser(null);
-			});
-		return () => {
-			active = false;
-		};
-	}, [device.current, hasBrowser, browserStatus]);
-
 	const granted = instances.filter((item) =>
 		members.some(
 			(member) => memberGrant(member, [item]) || (item.scope === "folder" && member.id === item.connectorId),
@@ -341,13 +309,13 @@ export function DeviceSwitches({
 				: undefined;
 		const hint =
 			member.id === BROWSER_MEMBER
-				? browserHint()
+				? t("connectors.browser.description")
 				: member.id === "local-files"
 					? t("connectors.readScope")
 					: member.id === "computer-control"
 						? t("connectors.fileToolsScope")
 						: undefined;
-		return (
+		const row = (
 			<ListSwitch
 				key={id}
 				leading={alone ? null : <ConnectorArtwork id={member.id} size={28} />}
@@ -372,51 +340,8 @@ export function DeviceSwitches({
 				onChange={(on) => void run(id, paired ? (on ? addable : members) : [member], on)}
 			/>
 		);
-	}
-
-	/**
-	 * What the browser row says near its switch: the consequence all the time, then — when bsk is not
-	 * yet usable — the device's own next step, and, when bsk is missing, a single install button. No
-	 * other UI.
-	 */
-	function browserHint() {
-		const description = t("connectors.browser.description");
-		if (!browser) return description;
-		const installable = !snapshotUnavailable && !browser.installed && Boolean(browser.install) && device.current;
-		return (
-			<>
-				{description} {browser.hint}
-				{installable ? (
-					<button
-						type="button"
-						className="ms-[var(--spacing-2)] text-[var(--color-accent-text)] underline"
-						disabled={installing}
-						// It sits inside the row's `<label>`: without this, clicking install would also flip the switch.
-						onClick={(event) => {
-							event.preventDefault();
-							event.stopPropagation();
-							void installBrowser();
-						}}
-					>
-						{installing ? t("connectors.browser.installing") : t("connectors.browser.install")}
-					</button>
-				) : null}
-			</>
-		);
-	}
-
-	async function installBrowser() {
-		if (!localFiles?.installBrowser || installing) return;
-		setInstalling(true);
-		setError(null);
-		try {
-			await localFiles.installBrowser();
-			await readBrowser();
-		} catch {
-			setError({ id: BROWSER_MEMBER, key: "connectors.browser.installFailed" });
-		} finally {
-			setInstalling(false);
-		}
+		if (member.id !== BROWSER_MEMBER || !connectable || !granted || !memberGrant(member, online)) return row;
+		return [row, <BrowserEngineSetting key={device.id} />];
 	}
 
 	const noteClass =

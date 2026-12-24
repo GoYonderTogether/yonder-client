@@ -42,12 +42,15 @@ export async function removeRecordingMedia(
 
 const REFRESH_MS = 2000;
 const SCENE_CHECK_MS = 60_000;
+const OPEN_SCENE_CHECK_MS = 5000;
 
 function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: MeetingLiveCurrent | null) {
 	if (!next || previous?.meetingId !== next.meetingId) return next;
+	const keepSummary = previous.liveSummary && previous.liveSummary.throughMs > (next.liveSummary?.throughMs ?? -1);
 	const notes = new Map([...(previous.notes ?? []), ...(next.notes ?? [])].map((note) => [note.id, note]));
 	return {
 		...next,
+		...(keepSummary && previous.liveSummary ? { liveSummary: previous.liveSummary } : {}),
 		...(previous.captions && next.captureState === "recording" ? { captions: previous.captions } : {}),
 		notes: [...notes.values()].sort((a, b) => a.serverAtMs - b.serverAtMs),
 	};
@@ -63,6 +66,7 @@ function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: Mee
 export function useMeetingLiveScene(
 	accountId: string | undefined,
 	beforeStart?: RefObject<(() => Promise<void>) | null>,
+	observing = false,
 ) {
 	const api = useApi();
 	const queryClient = useDataQueryClient();
@@ -96,29 +100,36 @@ export function useMeetingLiveScene(
 		const controller = new AbortController();
 		let revision = 0;
 		let stateChangedDuring = 0;
+		let needsRetry = false;
 		async function readCurrent(request: number) {
 			try {
 				const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+				const initial = queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey);
 				const body = await api.currentLiveMeeting(signal);
 				if (signal.aborted || request !== revision) return;
+				needsRetry = false;
 				const next = body?.live ?? null;
 				if (next && ended.current.has(next.meetingId)) return;
 				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => {
-					// Do not undo a pause/resume delivered while the snapshot was in flight.
-					if (request === stateChangedDuring && previous) {
-						if (!next) return previous;
-						if (next.meetingId === previous.meetingId) {
-							return refreshScene(previous, {
-								...next,
-								captureState: previous.captureState,
-								pausedBy: previous.pausedBy,
-							});
-						}
-					}
-					return refreshScene(previous, next);
+					if (!previous || initial?.meetingId !== previous.meetingId) return refreshScene(previous, next);
+					if (!next) return request === stateChangedDuring ? previous : null;
+					if (next.meetingId !== previous.meetingId) return next;
+					// A snapshot can contain a newer draft but predate a source joining,
+					// a pause or a sentence received over the socket while it was in flight.
+					return refreshScene(previous, {
+						...next,
+						...(request === stateChangedDuring
+							? { captureState: previous.captureState, pausedBy: previous.pausedBy }
+							: {}),
+						sources: initial.sources !== previous.sources ? previous.sources : next.sources,
+						transcript: initial.transcript !== previous.transcript ? previous.transcript : next.transcript,
+						photos: initial.photos !== previous.photos ? previous.photos : next.photos,
+						clips: initial.clips !== previous.clips ? previous.clips : next.clips,
+					});
 				});
 			} catch {
 				// Keep the last scene; the next refresh tries again.
+				if (request === revision) needsRetry = true;
 			}
 		}
 		function refresh() {
@@ -162,9 +173,12 @@ export function useMeetingLiveScene(
 			() => {
 				// Slow networks may take longer than the poll period. A poll must not
 				// supersede a response that has not arrived yet.
-				if (!pending.current) refresh();
+				// Draft updates do not have a socket event. Only the open remote panel
+				// needs a fast refresh. A known empty scene waits for a start or resume.
+				const current = queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey);
+				if (!pending.current && (current || needsRetry) && navigator.onLine && !document.hidden) refresh();
 			},
-			socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS,
+			socketStatus !== "open" ? REFRESH_MS : observing ? OPEN_SCENE_CHECK_MS : SCENE_CHECK_MS,
 		);
 		return () => {
 			if (beforeStart) beforeStart.current = null;
@@ -175,7 +189,7 @@ export function useMeetingLiveScene(
 			controller.abort();
 			clearInterval(timer);
 		};
-	}, [accountId, socketStatus, api, queryClient, cacheKey, realtime, beforeStart]);
+	}, [accountId, socketStatus, api, queryClient, cacheKey, realtime, beforeStart, observing]);
 
 	// Mirror the cache into render state; the realtime writers update this key directly.
 	useEffect(() => {

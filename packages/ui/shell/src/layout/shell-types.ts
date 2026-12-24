@@ -25,8 +25,7 @@ export interface AppShellProps {
 	tab: ShellTab;
 	meLabel: string;
 	settingsLabel: string;
-	updateAction?: ReactNode;
-	inviteAction?: ReactNode;
+	railActions?: ReactNode;
 	onOpenMe: () => void;
 	meOpen: boolean;
 	me?: MeStack | undefined;
@@ -51,7 +50,6 @@ export interface AppShellProps {
 	status?: ReactNode;
 	/** Compact action next to the current page title. Pages without a title reserve their own row. */
 	headerStatus?: ReactNode;
-	workViews?: ReactNode;
 	titlebarInset: boolean;
 	brand: ReactNode;
 	labels: { showList: string; hideList: string; resizeList: string };

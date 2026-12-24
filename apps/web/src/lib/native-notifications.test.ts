@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
 	macNotificationAlertsEnabled,
 	nativeNotificationPermission,
+	setNativeActiveConversation,
 	showDesktopNotification,
 } from "./native-notifications.ts";
 
@@ -97,4 +98,20 @@ test("the Mac Bot profile stays separate from the system tap payload", async () 
 			target: { notificationId: "notice", conversationId: "chat", messageId: "message" },
 		}),
 	);
+});
+
+test("active conversation sync skips desktop and forwards conversationId on native mobile", async () => {
+	await setNativeActiveConversation("cnv_1");
+	expect(invoke).not.toHaveBeenCalled();
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+	try {
+		await setNativeActiveConversation("cnv_1");
+		expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-notifications|set_active_conversation", {
+			conversationId: "cnv_1",
+		});
+		invoke.mockRejectedValueOnce(new Error("unsupported"));
+		await expect(setNativeActiveConversation(null)).resolves.toBeUndefined();
+	} finally {
+		vi.restoreAllMocks();
+	}
 });

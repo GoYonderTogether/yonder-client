@@ -253,7 +253,7 @@ function GoalUpdates({ goal, locale, history = [] }: UpdateProps & { history?: S
 			time: time(transfer.at),
 			title: t("tasks.handoffHistory", transfer),
 		});
-	updates.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	updates.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
 	const latest = history[0];
 

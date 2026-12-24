@@ -1,10 +1,11 @@
 import type { QuotaPool, QuotaResponse, UsagePurpose } from "@yonder/protocol";
-import { Button, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, FormSection, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
 import { useQuota, useUsageOverview } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
 import { ChartColumn, ChevronRight, Gift } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InviteSection } from "./invite-section.tsx";
 import {
 	formatDay,
 	POOL_ORDER,
@@ -14,7 +15,9 @@ import {
 	RangeSwitch,
 	remainingPercent,
 } from "./quota-chart.tsx";
+import { CardsPage, DailyHome, DailyRules, dailyQuota } from "./quota-daily.tsx";
 import {
+	PURPOSES,
 	QuotaDayPage,
 	QuotaLedger,
 	QuotaPoolPage,
@@ -22,8 +25,7 @@ import {
 	QuotaRatesSection,
 	QuotaRunList,
 } from "./quota-details.tsx";
-import { cycleTime, share } from "./quota-share.ts";
-
+import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
 // --- Chat low-quota banner ---
 
 export interface QuotaLowBannerProps {
@@ -34,6 +36,7 @@ export interface QuotaLowBannerProps {
 
 export function exhaustedPools(quota: QuotaResponse): QuotaPool[] {
 	if (quota.pools.main.remaining <= 0) return ["main"];
+	if (dailyQuota(quota)) return [];
 	return POOL_ORDER.filter((pool) => pool in quota.pools).filter((pool) => {
 		if (pool === "main" || pool === "external" || quota.pools[pool].remaining > 0) return false;
 		return !quota.overflow[pool].overflow;
@@ -45,6 +48,18 @@ export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBan
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const pools = exhaustedPools(quota);
 	if (pools.length === 0) return null;
+	if (dailyQuota(quota))
+		return (
+			<section
+				role="status"
+				className="flex flex-wrap items-center justify-center gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]"
+			>
+				<span>{resetLabel(quota, locale, t)}</span>
+				<Button size="sm" variant="link" onClick={onOpenUsage}>
+					{t("me.quota.restoreAction")}
+				</Button>
+			</section>
+		);
 	const reset = cycleTime(quota.cycle.resetsAt, locale);
 	const labels = new Intl.ListFormat(locale, { type: "conjunction" }).format(
 		pools.map((pool) => t(`me.quota.pools.${pool}`)),
@@ -79,7 +94,7 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const main = quota.pools.main.daily ?? quota.pools.main;
-	const reset = cycleTime(quota.cycle.resetsAt, locale);
+	const reset = resetLabel(quota, locale, t);
 	const others = POOL_ORDER.filter((pool) => pool !== "main" && pool !== "external" && quota.pools[pool]?.granted > 0);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
@@ -102,12 +117,12 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 					</span>
 				</span>
 				<PoolMeter pool="main" percent={remainingPercent(main)} large />
-				<span className="text-caption text-[var(--color-text-secondary)]">
-					{t("me.quota.resetsAt", { date: reset })}
-				</span>
-				{quota.pools.main.daily?.extraRemaining ? (
+				<span className="text-balance text-caption text-[var(--color-text-secondary)]">{reset}</span>
+				{quota.pools.main.daily?.extraRemaining && main.granted > 0 ? (
 					<span className="text-caption">
-						{t("me.quota.extra", { amount: share(quota.pools.main.daily.extraRemaining, main.granted, locale, 4) })}
+						{t("me.quota.extra", {
+							amount: extraMultiple(quota.pools.main.daily.extraRemaining, main.granted, locale),
+						})}
 					</span>
 				) : null}
 			</button>
@@ -140,32 +155,30 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 // --- Section & sub-page routing ---
 
 export type QuotaPage =
+	| { kind: "history" | "cards" | "rules" | "invite" }
 	| { kind: "pool"; pool: QuotaPool }
-	| { kind: "day"; date: string }
+	| { kind: "day"; date: string; pool?: QuotaPool; range?: QuotaRange }
 	| { kind: "purpose"; purpose: UsagePurpose }
 	| { kind: "runs" }
 	| { kind: "ledger" }
 	| { kind: "rates" };
 
-const PURPOSES: readonly UsagePurpose[] = [
-	"chat",
-	"subtask",
-	"scheduled",
-	"meeting",
-	"memory",
-	"compact",
-	"outward",
-	"visiting",
-	"other",
-];
-
 export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (!page) return null;
 	if (page.endsWith("-7d") && (page.startsWith("pool-") || page.startsWith("purpose-"))) page = page.slice(0, -3);
+	if (page === "history" || page === "cards" || page === "rules" || page === "invite") return { kind: page };
 	if (page === "runs" || page === "ledger" || page === "rates") return { kind: page };
 	const [kind, value = ""] = [page.slice(0, page.indexOf("-")), page.slice(page.indexOf("-") + 1)];
 	if (kind === "pool" && (POOL_ORDER as readonly string[]).includes(value)) return { kind, pool: value as QuotaPool };
-	if (kind === "day" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return { kind, date: value };
+	if (kind === "day") {
+		const match = /^(\d{4}-\d{2}-\d{2})(?:-([a-z]+)-(cycle|7d))?$/.exec(value);
+		if (!match?.[1]) return null;
+		const date = match[1];
+		const [, , pool, range] = match;
+		if (!pool) return { kind, date };
+		if (!(POOL_ORDER as readonly string[]).includes(pool)) return null;
+		return { kind, date, pool: pool as QuotaPool, range: range === "7d" ? "7d" : "cycle" };
+	}
 	if (kind === "purpose" && (PURPOSES as readonly string[]).includes(value))
 		return { kind, purpose: value as UsagePurpose };
 	return null;
@@ -176,7 +189,7 @@ export function quotaPagePath(page: QuotaPage): string {
 		case "pool":
 			return `pool-${page.pool}`;
 		case "day":
-			return `day-${page.date}`;
+			return `day-${page.date}${page.pool ? `-${page.pool}-${page.range ?? "cycle"}` : ""}`;
 		case "purpose":
 			return `purpose-${page.purpose}`;
 		default:
@@ -186,6 +199,12 @@ export function quotaPagePath(page: QuotaPage): string {
 
 export function quotaPageTitle(page: QuotaPage, t: TFunction, locale: string): string {
 	switch (page.kind) {
+		case "cards":
+		case "rules":
+		case "history":
+			return t(`me.quota.${page.kind}`);
+		case "invite":
+			return t("inviteExperience.title");
 		case "pool":
 			return t(`me.quota.pools.${page.pool}`);
 		case "day":
@@ -228,19 +247,51 @@ export function QuotaSection({
 			<p role="status">{t("app.loading")}</p>
 		);
 	}
+	if (dailyQuota(quota.data)) {
+		switch (sub?.kind) {
+			case "history":
+				return (
+					<div className="flex flex-col gap-[var(--spacing-4)]">
+						<RangeSwitch daily range={range} onRange={setRange} />
+						{range === "7d" ? (
+							<DailyChart quota={quota.data} onOpenDay={(date) => open({ kind: "day", date })} />
+						) : (
+							<QuotaRunList
+								filter={{ range }}
+								title={t("me.quota.activityCost")}
+								denominator={quota.data.pools.main.daily?.granted}
+							/>
+						)}
+					</div>
+				);
+			case "day":
+				if (!sub.pool) return <DailyChart quota={quota.data} day={sub.date} onOpenDay={() => {}} />;
+				break;
+			case "cards":
+				return <CardsPage quota={quota.data} open={onOpenPage} />;
+			case "invite":
+				return <InviteSection />;
+			case "rules":
+			case "rates":
+				return <DailyRules quota={quota.data} />;
+			case undefined:
+				return <DailyHome quota={quota.data} open={onOpenPage} />;
+		}
+	}
 	switch (sub?.kind) {
 		case "pool":
 			return (
 				<QuotaPoolPage
 					quota={quota.data}
 					pool={sub.pool}
+					onOpenLedger={() => open({ kind: "ledger" })}
 					range={range}
 					onRange={setRange}
-					onOpenDay={(date) => open({ kind: "day", date })}
+					onOpenDay={(date) => open({ kind: "day", date, pool: sub.pool, range })}
 				/>
 			);
 		case "day":
-			return <QuotaDayPage date={sub.date} />;
+			return <QuotaDayPage {...sub} />;
 		case "purpose":
 			return <QuotaPurposePage purpose={sub.purpose} range={range} />;
 		case "runs":
@@ -258,7 +309,7 @@ export function QuotaSection({
 				quota={quota.data}
 				range={range}
 				onRange={setRange}
-				onOpenDay={(date) => open({ kind: "day", date })}
+				onOpenDay={(date) => open({ kind: "day", date, pool: "main", range })}
 				onOpenPurpose={(purpose) => open({ kind: "purpose", purpose })}
 			/>
 			<ListGroup>
@@ -283,20 +334,18 @@ function Overview({
 	onOpenDay: (date: string) => void;
 	onOpenPurpose: (purpose: UsagePurpose) => void;
 }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const overview = useUsageOverview(range);
 	const main = useUsageOverview(range, "main");
+	const purposes = overview.isPlaceholderData ? [] : (overview.data?.byPurpose ?? []);
+	const total = overview.data?.totals.cost;
+	const unknown = purposes.filter((entry) => !PURPOSES.includes(entry.purpose));
 	return (
 		<>
-			<FormSection
-				title={
-					<span className="flex items-center justify-between gap-[var(--spacing-2)]">
-						{t("me.quota.mainUsage")}
-						<RangeSwitch range={range} onRange={onRange} />
-					</span>
-				}
-			>
-				{main.data ? (
+			<FormSection title={t("me.quota.mainUsage")}>
+				<RangeSwitch daily={Boolean(quota.pools.main.daily)} range={range} onRange={onRange} />
+				{main.data && !main.isPlaceholderData ? (
 					<QuotaChart overview={main.data} pool="main" quota={quota} onOpenDay={onOpenDay} />
 				) : main.isError ? (
 					<Button variant="link" onClick={() => void main.refetch()}>
@@ -306,23 +355,75 @@ function Overview({
 					<p role="status">{t("app.loading")}</p>
 				)}
 			</FormSection>
-			{overview.data?.byPurpose.length ? (
-				<ListGroup title={t("me.quota.whereTitle")}>
-					{overview.data.byPurpose.map((entry) => (
-						<ListRow
-							key={entry.purpose}
-							title={t(`me.quota.purposes.${entry.purpose}`)}
-							trailing={t("me.quota.times", { count: entry.runs })}
-							chevron
-							onClick={() => onOpenPurpose(entry.purpose)}
+			{purposes.length ? (
+				<ListGroup
+					title={
+						<span className="flex flex-wrap justify-between gap-[var(--spacing-1)]">
+							{t("me.quota.whereTitle")}{" "}
+							<span>{t(range === "cycle" ? "me.quota.shareCycle" : "me.quota.shareWeek")}</span>
+						</span>
+					}
+				>
+					{purposes
+						.filter((entry) => PURPOSES.includes(entry.purpose))
+						.map((entry) => (
+							<ListRow
+								key={entry.purpose}
+								title={t(`me.quota.purposes.${entry.purpose}`)}
+								trailing={share(entry.cost, total, locale)}
+								chevron
+								onClick={() => onOpenPurpose(entry.purpose)}
+							/>
+						))}
+					{unknown.length > 0 ? (
+						<ListValue
+							title={t("me.quota.unclassifiedUsage")}
+							value={share(
+								unknown.reduce((sum, entry) => sum + entry.cost, 0),
+								total,
+								locale,
+							)}
 						/>
-					))}
+					) : null}
 				</ListGroup>
 			) : overview.isError ? (
 				<Button variant="link" onClick={() => void overview.refetch()}>
 					{t("app.retry")}
 				</Button>
 			) : null}
+		</>
+	);
+}
+
+function DailyChart({
+	quota,
+	onOpenDay,
+	day,
+}: {
+	quota: QuotaResponse;
+	onOpenDay: (date: string) => void;
+	day?: string;
+}) {
+	const { t } = useTranslation();
+	const week = useUsageOverview("7d");
+	if (week.isError)
+		return (
+			<Button variant="link" onClick={() => void week.refetch()}>
+				{t("app.retry")}
+			</Button>
+		);
+	if (!week.data || week.isPlaceholderData) return <p role="status">{t("app.loading")}</p>;
+	const total = week.data.daily
+		.filter((d) => !day || d.date === day)
+		.reduce((sum, d) => sum + d.cost.main + d.cost.tools + d.cost.background + d.cost.coding, 0);
+	return (
+		<>
+			{!day ? <QuotaChart overview={week.data} pool="main" quota={quota} onOpenDay={onOpenDay} /> : null}
+			<QuotaRunList
+				filter={{ range: "7d", ...(day ? { date: day } : {}) }}
+				denominator={total}
+				title={t(day ? "me.quota.spendShare" : "me.quota.shareWeek")}
+			/>
 		</>
 	);
 }

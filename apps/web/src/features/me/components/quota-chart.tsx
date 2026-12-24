@@ -51,15 +51,24 @@ export function formatDay(date: string, locale: string, weekday = false): string
 }
 
 /** The current cycle or the last seven days; one switch, above the chart it filters. */
-export function RangeSwitch({ range, onRange }: { range: QuotaRange; onRange: (range: QuotaRange) => void }) {
+export function RangeSwitch({
+	range,
+	onRange,
+	daily = false,
+}: {
+	daily?: boolean;
+	range: QuotaRange;
+	onRange: (range: QuotaRange) => void;
+}) {
 	const { t } = useTranslation();
 	return (
 		<Segmented
+			className="self-start"
 			aria-label={t("me.quota.rangeLabel")}
 			value={range}
 			onChange={(value) => onRange(value === "7d" ? "7d" : "cycle")}
 			options={[
-				{ value: "cycle", label: t("me.quota.rangeCycle") },
+				{ value: "cycle", label: t(daily ? "me.quota.rangeToday" : "me.quota.rangeCycle") },
 				{ value: "7d", label: t("me.quota.range7d") },
 			]}
 		/>
@@ -73,7 +82,7 @@ export function poolRule(pool: QuotaPool, quota: QuotaResponse, t: TFunction, lo
 	if (!rule?.overflow) return t("me.quota.poolNoOverflow");
 	const overflow = rule.rate === 1 ? t("me.quota.poolOverflowSame") : t("me.quota.poolOverflow", { rate: rule.rate });
 	if (!rule.floor) return overflow;
-	const floor = share(rule.floor, quota.pools.main.daily?.granted ?? quota.pools.main.granted, locale, 4);
+	const floor = share(rule.floor, quota.pools.main.daily?.granted ?? quota.pools.main.granted, locale);
 	return `${overflow} · ${floor === "—" ? t("me.quota.hasFloor") : t("me.quota.floor", { floor })}`;
 }
 
@@ -91,7 +100,7 @@ export function PoolMeter({ pool, percent, large = false }: { pool: QuotaPool; p
 	);
 }
 
-/** Compare only one pool. Across cycles the denominator changes, so compare call counts. */
+/** Across cycles, compare each day with total spend in this pool, never with today’s grant. */
 export function QuotaChart({
 	overview,
 	pool,
@@ -108,30 +117,59 @@ export function QuotaChart({
 	const [active, setActive] = useState<string | null>(null);
 	const [table, setTable] = useState(false);
 	const granted = quota.pools[pool]?.daily?.granted ?? quota.pools[pool]?.granted;
+	const unified = !!quota.resetCards;
+	const rows = overview.daily.map((day) => ({
+		date: day.date,
+		value: unified ? day.cost.main + day.cost.tools + day.cost.background + day.cost.coding : (day.cost[pool] ?? 0),
+	}));
+	const total = rows.reduce((sum, day) => sum + day.value, 0);
 	const current =
-		overview.daily.reduce((sum, day) => sum + (day.cost[pool] ?? 0), 0) ===
-			(quota.pools[pool].daily ?? quota.pools[pool]).used &&
+		total === (quota.pools[pool].daily ?? quota.pools[pool]).used &&
 		overview.range.kind === "cycle" &&
 		Date.parse(overview.range.start) >= Date.parse(quota.cycle.start) &&
 		Date.parse(overview.range.end) <= Date.parse(quota.cycle.resetsAt) &&
 		granted > 0;
-	const rows = overview.daily.map((day) => ({ date: day.date, value: current ? (day.cost[pool] ?? 0) : day.calls }));
-	const format = (n: number) => (current ? share(n, granted, locale, 4) : t("me.quota.callCount", { count: n }));
+	const format = (n: number) => share(n, current ? granted : total, locale);
+	const basis = current
+		? t("me.quota.usedPercent", { amount: format(total) })
+		: t(overview.range.kind === "7d" ? "me.quota.dailyShareWeek" : "me.quota.dailySharePeriod");
 	const max = Math.max(0, ...rows.map((d) => d.value));
 	const focused = rows.find((d) => d.date === active);
 	if (max === 0) return <EmptyState variant="inline" title={t("me.quota.chartEmpty")} />;
+	const single = rows.length === 1 ? rows[0] : undefined;
+	if (single && current) {
+		return (
+			<button
+				type="button"
+				className="flex flex-col gap-[var(--spacing-2)] text-body tabular-nums"
+				onClick={() => onOpenDay(single.date)}
+				aria-label={t("me.quota.chartBar", { date: formatDay(single.date, locale), total: format(single.value) })}
+			>
+				<span className="flex flex-wrap items-center gap-[var(--spacing-3)]">
+					<span className="text-[var(--color-accent-text)]">{formatDay(single.date, locale, true)}</span>
+					{t("me.quota.usedPercent", { amount: format(single.value) })}
+				</span>
+				<PoolMeter pool={pool} percent={remainingPercent({ granted, remaining: single.value })} large />
+			</button>
+		);
+	}
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			<div className="flex items-center justify-between gap-[var(--spacing-3)]">
+			<div className="flex flex-wrap items-center gap-[var(--spacing-3)]">
 				<p aria-live="polite" className="text-body text-[var(--color-text-secondary)]">
-					{focused ? formatDay(focused.date, locale, true) : t(`me.quota.pools.${pool}`)} ·{" "}
-					{current && !focused
-						? share((quota.pools[pool].daily ?? quota.pools[pool]).used, granted, locale)
-						: format(focused?.value ?? rows.reduce((sum, row) => sum + row.value, 0))}
+					{focused && !table ? `${formatDay(focused.date, locale, true)} · ${format(focused.value)}` : basis}
 				</p>
-				<Button size="sm" variant="link" onClick={() => setTable(!table)} aria-pressed={table}>
-					{table ? t("me.quota.chartBars") : t("me.quota.chartTable")}
-				</Button>
+				{!unified ? (
+					<Button
+						className="min-h-[var(--hit-target)] min-w-[var(--hit-target)]"
+						size="sm"
+						variant="link"
+						onClick={() => setTable(!table)}
+						aria-pressed={table}
+					>
+						{table ? t("me.quota.chartBars") : t("me.quota.chartTable")}
+					</Button>
+				) : null}
 			</div>
 			{table ? (
 				<table className="w-full text-caption tabular-nums">
@@ -141,7 +179,7 @@ export function QuotaChart({
 								{t("me.quota.chartDate")}
 							</th>
 							<th scope="col" className="text-end">
-								{t(current ? "me.quota.used" : "me.quota.calls")}
+								{t(current ? "me.quota.used" : "me.quota.spendShare")}
 							</th>
 						</tr>
 					</thead>
@@ -165,8 +203,17 @@ export function QuotaChart({
 							))}
 					</tbody>
 				</table>
-			) : rows.length > 1 ? (
+			) : (
 				<div>
+					{rows.length <= 7 ? (
+						<div aria-hidden="true" className="flex text-micro text-[var(--color-text-secondary)] tabular-nums">
+							{rows.map((d) => (
+								<span key={d.date} className="min-w-0 flex-1 text-center">
+									{format(d.value)}
+								</span>
+							))}
+						</div>
+					) : null}
 					<div className="flex h-[calc(var(--spacing-16)*2)] items-stretch border-b border-[var(--color-border)]">
 						{rows.map((d) => (
 							<button
@@ -198,7 +245,7 @@ export function QuotaChart({
 						<span>{formatDay(rows.at(-1)?.date ?? "", locale)}</span>
 					</div>
 				</div>
-			) : null}
+			)}
 		</div>
 	);
 }

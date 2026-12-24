@@ -261,6 +261,8 @@ fn main() {
                         "permission_status",
                         "push_registration",
                         "open_settings",
+                        "set_badge_count",
+                        "set_active_conversation",
                         "take_open",
                         "show_desktop",
                         "dismiss_desktop",

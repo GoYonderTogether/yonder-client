@@ -8,7 +8,7 @@ test.use({
 	launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
 });
 
-test("the second device records durable WAV parts into the existing note and stops locally", async ({ page }) => {
+test("the second device records durable WAV parts into the existing note and stops locally", async ({ page }, info) => {
 	await isolateChat(page);
 	const meetingId = "existing-note";
 	const sourceId = "phone-backup";
@@ -95,14 +95,36 @@ test("the second device records durable WAV parts into the existing note and sto
 			accidentalStartsOrSeals.push(pathname);
 		return route.fallback();
 	});
+	await page.route("**/v1/devices", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{ id: "desktop", name: "MacBook", status: "online" },
+					{ id: "other", name: "Windows", status: "offline" },
+				],
+			},
+		}),
+	);
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "展开录音" }).click();
 	const panel = page.locator("[data-recording-panel]");
 	const start = panel.getByRole("button", { name: "也用这台录音" });
 	await expect(start).toBeVisible();
+	const devicesButton = panel.locator("header .meeting-recording-device-trigger");
+	const menu = panel.locator(".meeting-recording-devices");
+	await devicesButton.click();
+	await expect(menu.getByText("在线", { exact: true })).toBeVisible();
+	await expect(menu.getByText("离线", { exact: true })).toBeVisible();
+	await expect(menu.getByText("Windows")).toBeVisible();
+	await page.screenshot({ path: info.outputPath("observer-devices.png") });
+	await devicesButton.press("Escape");
+	await expect(menu).toHaveCount(0);
 	expect(roles).toEqual([]);
 	await start.click();
 	await expect(panel.getByRole("button", { name: "停止本机录音" })).toBeVisible();
+	await devicesButton.click();
+	await expect(menu.getByText("备份，不转写")).toBeVisible();
+	await devicesButton.press("Escape");
 	await expect.poll(() => uploaded.length, { timeout: 15_000 }).toBeGreaterThan(0);
 	await panel.getByRole("button", { name: "停止本机录音" }).click();
 	await expect(start).toBeVisible();

@@ -62,6 +62,12 @@ export async function setNativeIosBadgeCount(count: number): Promise<void> {
 	await command("set_badge_count", { count: clamped }).catch(() => undefined);
 }
 
+/** Tell native mobile which conversation is actively displayed in the foreground so pushes can stay quiet. */
+export async function setNativeActiveConversation(conversationId: string | null): Promise<void> {
+	if (!isNativeMobileNotifications()) return;
+	await command("set_active_conversation", { conversationId }).catch(() => undefined);
+}
+
 export async function nativePushRegistration(): Promise<NativePushRegistration | null> {
 	return isNativeMobileNotifications() ? command("push_registration") : null;
 }
@@ -126,7 +132,7 @@ export async function showDesktopNotification({
 			body,
 			target,
 			sound,
-			...(bot && isMacDesktopShell() ? { bot } : {}),
+			...(bot ? { bot } : {}),
 		});
 	} catch {
 		// Background callers have no error surface. Keep the local diagnostic free of message and account data.

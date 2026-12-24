@@ -17,9 +17,7 @@ export interface RailProps {
 	meOpen: boolean;
 	meLabel: string;
 	settingsLabel: string;
-	updateAction?: ReactNode;
-	/** Sits right above the settings button. */
-	inviteAction?: ReactNode;
+	railActions?: ReactNode;
 	titlebarInset: boolean;
 	unread?: TabUnreadMap | undefined;
 }
@@ -35,8 +33,7 @@ export function Rail({
 	meOpen,
 	meLabel,
 	settingsLabel,
-	updateAction,
-	inviteAction,
+	railActions,
 	titlebarInset,
 	unread: unreadByTab,
 }: RailProps) {
@@ -112,8 +109,7 @@ export function Rail({
 				})}
 			</ul>
 			<div className="mt-auto flex flex-col items-center gap-[var(--spacing-2)]">
-				{updateAction}
-				{inviteAction}
+				{railActions}
 				<IconButton
 					onClick={onOpenMe}
 					aria-label={settingsLabel}

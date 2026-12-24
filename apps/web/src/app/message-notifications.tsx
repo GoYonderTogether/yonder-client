@@ -1,9 +1,7 @@
 import type { MessageNotification } from "@yonder/protocol";
 import { useConversations, useData } from "@yonder/ui-data";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useTopNoticeTarget } from "../features/shared/notice.tsx";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { messageSoundEnabled } from "../lib/message-sound.ts";
@@ -13,9 +11,8 @@ import {
 	listenNativeNotificationOpen,
 	showDesktopNotification,
 } from "../lib/native-notifications.ts";
-import { isMacDesktopShell } from "../lib/platform.ts";
 import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../lib/web-push.ts";
-import { NotificationPreview, type ProfileLookup, previewFor } from "./notification-preview.tsx";
+import { type ProfileLookup, previewFor } from "./notification-preview.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import { webNotificationArtwork } from "./web-notification-artwork.ts";
 
@@ -43,40 +40,10 @@ export function MessageNotifications({
 	const seen = useRef(new Set<string>());
 	// Each shown notice with the conversation it belongs to, so a read can take it down.
 	const browserNotices = useRef(new Map<Notification, string>());
-	const viewport = useTopNoticeTarget();
-	const [banner, setBanner] = useState<{
-		id: string;
-		preview: ReturnType<typeof previewFor>;
-		conversationId: string;
-		itemId?: string;
-	}>();
-	useEffect(() => {
-		if (!banner) return;
-		if (banner.conversationId === conversationId) {
-			setBanner(undefined);
-			return;
-		}
-		const hide = () => setBanner(undefined);
-		const timer = window.setTimeout(hide, 5000);
-		const stop = subscribeForeground(() => {
-			if (!isForeground()) hide();
-		});
-		return () => {
-			window.clearTimeout(timer);
-			stop();
-		};
-	}, [banner, conversationId]);
 	const receive = useEffectEvent((notification: MessageNotification, session: AbortSignal) => {
 		if (!personId) return;
 		const phone = isNativeMobileNotifications();
 		const foreground = isForeground();
-		const preview = previewFor(
-			notification,
-			foreground,
-			profileFor,
-			t(notification.preview === "hidden" ? "messages.newMessage" : fallbackBody(notification)),
-			t("nav.tasks"),
-		);
 		const target = {
 			notificationId: notification.id,
 			conversationId: notification.conversationId ?? "",
@@ -84,36 +51,37 @@ export function MessageNotifications({
 			recipientMemberId: personId,
 			...(notification.itemId ? { itemId: notification.itemId } : {}),
 		};
-		if (foreground) {
-			if (target.conversationId && target.conversationId !== conversationId)
-				setBanner({ ...target, id: notification.id, preview });
-			return;
-		}
+		if (foreground && target.conversationId && target.conversationId === conversationId) return;
+		// APNs and FCM own mobile delivery in both foreground and background.
+		if (phone) return;
+		const preview = previewFor(
+			notification,
+			profileFor,
+			t(notification.preview === "hidden" ? "messages.newMessage" : fallbackBody(notification)),
+			t("nav.tasks"),
+		);
 		const { title, body } = preview;
-		const sound = messageSoundEnabled(storage);
+		const sound = foreground ? false : messageSoundEnabled(storage);
 		if (isTauri()) {
-			// APNs and FCM own mobile delivery. Desktop requests include sound in the system notification.
-			if (!phone)
-				void showDesktopNotification({
-					title,
-					body,
-					...target,
-					sound,
-					...(isMacDesktopShell() &&
-					notification.preview === "full" &&
-					notification.senderKind === "bot" &&
-					notification.senderId &&
-					notification.messageId &&
-					notification.conversationId &&
-					notification.id !== "notification-test"
-						? { bot: { senderId: notification.senderId, avatarUrl: preview.avatarUrl } }
-						: {}),
-				}).catch(() => {});
+			void showDesktopNotification({
+				title,
+				body,
+				...target,
+				sound,
+				...(notification.senderKind === "bot" && notification.senderId && notification.id !== "notification-test"
+					? {
+							bot: {
+								senderId: notification.senderId,
+								...(preview.avatarUrl ? { avatarUrl: preview.avatarUrl } : {}),
+							},
+						}
+					: {}),
+			}).catch(() => {});
 			return;
 		}
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || !webPushEnabled()) return;
 		const show = async () => {
-			if (session.aborted || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
+			if (session.aborted || Notification.permission !== "granted" || !webPushEnabled()) return;
 			const options = { body, tag: notification.id, silent: !sound, ...webNotificationArtwork(preview) };
 			try {
 				const notice = new Notification(title, options);
@@ -130,7 +98,7 @@ export function MessageNotifications({
 				await navigator.serviceWorker
 					?.getRegistration("/")
 					.then((registration) => {
-						if (session.aborted || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
+						if (session.aborted || Notification.permission !== "granted" || !webPushEnabled()) return;
 						return registration?.showNotification(title, {
 							...options,
 							data: {
@@ -144,7 +112,7 @@ export function MessageNotifications({
 			}
 		};
 		const present = () => {
-			if (navigator.locks) {
+			if (!foreground && navigator.locks) {
 				void navigator.locks
 					.request(foregroundLock(personId), { ifAvailable: true }, (lock) => (lock ? show() : undefined))
 					.catch(show);
@@ -152,9 +120,12 @@ export function MessageNotifications({
 				void show();
 			}
 		};
-		// A browser that subscribed to Web Push lets the service worker present it, so a closed tab
-		// still hears; presenting it here too would show the same message twice. A browser without
-		// a subscription has nobody else to do it.
+		if (foreground) {
+			present();
+			return;
+		}
+		// A browser that subscribed to Web Push lets the service worker present background pushes, so a
+		// closed tab still hears; presenting it here too would show the same message twice.
 		void hasWebPushSubscription().then((subscribed) => {
 			if (!subscribed) present();
 		});
@@ -166,7 +137,6 @@ export function MessageNotifications({
 	});
 	// A read on another device (or this one) takes down what was shown for that conversation.
 	const dismiss = useEffectEvent((target: string) => {
-		setBanner((notice) => (notice?.conversationId === target ? undefined : notice));
 		for (const [notice, id] of browserNotices.current) {
 			if (id !== target) continue;
 			notice.close();
@@ -239,24 +209,7 @@ export function MessageNotifications({
 		return listenWebPushOpen((id, itemId, recipient) => openFromSystem(id, itemId, recipient));
 	}, [personId]);
 
-	if (!viewport || !banner || banner.conversationId === conversationId) return null;
-	return createPortal(
-		<div role="status" aria-atomic="true">
-			<button
-				key={banner.id}
-				type="button"
-				className="app-notice-surface notification-banner pointer-events-auto w-full items-center text-start"
-				onClick={() => {
-					setBanner(undefined);
-					if (banner.itemId) onOpen(banner.conversationId, banner.itemId);
-					else onOpen(banner.conversationId);
-				}}
-			>
-				<NotificationPreview preview={banner.preview} />
-			</button>
-		</div>,
-		viewport,
-	);
+	return null;
 }
 
 async function closeWorkerNotices(personId: string, conversationId?: string) {

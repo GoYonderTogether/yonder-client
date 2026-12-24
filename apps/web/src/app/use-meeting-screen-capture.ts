@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { isDesktopExperience } from "../lib/platform.ts";
+import { macMeetingScreen } from "../lib/mac-meeting-screen.ts";
+import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 
 export type SaveMeetingClip = (
 	blob: Blob,
@@ -59,15 +60,18 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 	const entries = useRef(new Map<string, ScreenSource>());
 	const nextId = useRef(0);
 	const mounted = useRef(true);
-	const selection = useRef(false);
+	const selection = useRef<AbortController | null>(null);
 	const generation = useRef(0);
 	const [sources, setSources] = useState<ScreenSource[]>([]);
 	const [selecting, setSelecting] = useState(false);
-	const [error, setError] = useState<"screenUnavailable" | "screenSaveFailed">();
+	const [error, setError] = useState<
+		"screenUnavailable" | "screenSaveFailed" | "screenDenied" | "screenUnsupported" | "screenInterrupted"
+	>();
+	const native = isMacDesktopShell();
 	const supported =
 		Boolean(onClip) &&
 		isDesktopExperience() &&
-		typeof navigator.mediaDevices?.getDisplayMedia === "function" &&
+		(native || typeof navigator.mediaDevices?.getDisplayMedia === "function") &&
 		typeof MediaRecorder !== "undefined";
 
 	function publish() {
@@ -104,6 +108,8 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 					contentType: clip.contentType,
 				});
 				remove(source);
+				if (mounted.current && ![...entries.current.values()].some((entry) => entry.phase === "failed"))
+					setError((previous) => (previous === "screenSaveFailed" ? undefined : previous));
 			} catch (error) {
 				source.release();
 				source.phase = "failed";
@@ -122,14 +128,17 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 
 	async function add() {
 		if (!supported || selection.current) return;
-		selection.current = true;
+		const controller = new AbortController();
+		selection.current = controller;
 		const request = generation.current;
 		setSelecting(true);
 		setError(undefined);
 		let stream: MediaStream | undefined;
 		try {
 			// Called directly from the user's button. Each display gets its own system picker.
-			stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+			stream = native
+				? await macMeetingScreen(controller.signal)
+				: await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
 			if (!mounted.current || request !== generation.current) return;
 			const track = stream.getVideoTracks()[0];
 			if (!track || track.readyState === "ended") throw new Error("screen_track_unavailable");
@@ -141,30 +150,41 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 				if (released) return;
 				released = true;
 				track.removeEventListener("ended", ended);
-				for (const part of picked.getTracks()) part.stop();
+				controller.abort();
+				if (!native) for (const part of picked.getTracks()) part.stop();
 			};
 			track.addEventListener("ended", ended);
-			entries.current.set(id, { id, label: track.label, stream: picked, track, phase: "preview", release });
+			entries.current.set(id, {
+				id,
+				label: native ? "" : track.label,
+				stream: picked,
+				track,
+				phase: "preview",
+				release,
+			});
 			stream = undefined;
 			publish();
+			return id;
 		} catch (cause) {
-			if (
-				mounted.current &&
-				request === generation.current &&
-				!(cause instanceof DOMException && cause.name === "AbortError")
-			)
-				setError("screenUnavailable");
+			if (!mounted.current || request !== generation.current) return;
+			const code = cause instanceof DOMException ? cause.name : cause instanceof Error ? cause.message : cause;
+			if (code === "AbortError" || code === "screen_cancelled") return;
+			if (code === "NotAllowedError" || code === "screen_denied") setError("screenDenied");
+			else if (code === "NotSupportedError" || code === "screen_unsupported") setError("screenUnsupported");
+			else if (code === "NotReadableError") setError("screenInterrupted");
+			else setError("screenUnavailable");
 		} finally {
-			for (const part of stream?.getTracks() ?? []) part.stop();
-			selection.current = false;
+			if (!native) for (const part of stream?.getTracks() ?? []) part.stop();
+			if (stream) controller.abort();
+			selection.current = null;
 			if (mounted.current) setSelecting(false);
 		}
 	}
 
-	function start() {
+	function start(id: string) {
 		setError(undefined);
 		for (const source of entries.current.values()) {
-			if (source.phase !== "preview") continue;
+			if (source.id !== id || source.phase !== "preview") continue;
 			try {
 				source.recording = recordMeetingClip(source.stream);
 				source.phase = "recording";
@@ -182,6 +202,7 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 
 	async function finish() {
 		generation.current++;
+		selection.current?.abort();
 		const result = await Promise.allSettled([...entries.current.keys()].map(stop));
 		const failure = result.find(({ status }) => status === "rejected");
 		if (failure?.status === "rejected") throw failure.reason;
@@ -196,5 +217,16 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 		};
 	}, []);
 
-	return { supported, sources, selecting, error, add, start, stop, dismissFailed, finish };
+	return {
+		supported,
+		sources,
+		selecting,
+		error,
+		add,
+		start,
+		stop,
+		dismissFailed,
+		dismissError: () => setError(undefined),
+		finish,
+	};
 }

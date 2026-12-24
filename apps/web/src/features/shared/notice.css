@@ -43,33 +43,8 @@
 	animation: app-notice-enter var(--duration-base) var(--ease-decelerate) both;
 }
 
-.notification-banner {
-	gap: var(--spacing-3);
-	padding-block: var(--spacing-3);
-	border-radius: var(--radius-card);
-}
-
-.app-notice-viewport:has(.update-top-notice, .notification-banner) .app-notice-status:not(:empty),
-.app-notice-viewport:has(.update-top-notice) .notification-banner {
+.app-notice-viewport:has(.update-top-notice) .app-notice-status:not(:empty) {
 	margin-block-start: var(--spacing-2);
-}
-
-.notification-banner strong > [data-task-icon] {
-	display: inline-block;
-	vertical-align: middle;
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
-}
-
-.notification-badge {
-	position: absolute;
-	inset-inline-end: calc(-1 * var(--spacing-1));
-	inset-block-end: calc(-1 * var(--spacing-1));
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
-	border-radius: 30%;
-	background: white;
-	box-shadow: 0 0 0 1px var(--color-border-subtle);
 }
 
 .app-notice {

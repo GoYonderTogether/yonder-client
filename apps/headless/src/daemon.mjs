@@ -3,7 +3,9 @@ import { runFileOperation } from "./files.mjs";
 import { activeGrant, allowedCommand } from "./permissions.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
-const TOOLS_VERSION = 7;
+// V6 supports terminal jobs. V7 also requires byte ranges for file reads and
+// byte positions for grep hits, while this client provides line-based results.
+export const TOOLS_VERSION = 6;
 const HEARTBEAT_MS = 25_000;
 const REFRESH_EVERY_MS = 10 * 60_000;
 

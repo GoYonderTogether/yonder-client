@@ -195,3 +195,40 @@ test("an account invited past the limit still shows exactly five full spots", ()
 		state.data.stats.invitedCount = 3;
 	}
 });
+
+test("paired preview shares only the personal code and entry instructions without any link or QR", async () => {
+	vi.stubEnv("VITE_YONDER_PREVIEW", "1");
+	try {
+		const share = vi.fn(async (_: ShareData) => {});
+		setShare(share);
+		show();
+		expect(screen.queryByRole("button", { name: "复制链接" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "邀请卡" })).toBeNull();
+		await userEvent.click(screen.getByRole("button", { name: "分享" }));
+		const payload = share.mock.calls.at(0)?.[0];
+		expect(payload?.url).toBeUndefined();
+		expect(payload?.text).toContain(state.data.code);
+		expect(payload?.text).toContain("已配对");
+		expect(payload?.text).not.toContain("http");
+		await userEvent.click(screen.getByRole("button", { name: "规则" }));
+		expect(screen.queryByText(state.data.link)).toBeNull();
+	} finally {
+		vi.unstubAllEnvs();
+	}
+});
+test("preview without a native share sheet can copy just the code or the full instructions", async () => {
+	vi.stubEnv("VITE_YONDER_PREVIEW", "1");
+	try {
+		const user = userEvent.setup();
+		show();
+		await user.click(screen.getByRole("button", { name: "复制邀请码" }));
+		await expect(navigator.clipboard.readText()).resolves.toBe(state.data.code);
+		await user.click(screen.getByRole("button", { name: "复制邀请说明" }));
+		const instructions = await navigator.clipboard.readText();
+		expect(instructions).toContain("重置为新用户");
+		expect(instructions).toContain(state.data.code);
+		expect(instructions).not.toContain("http");
+	} finally {
+		vi.unstubAllEnvs();
+	}
+});

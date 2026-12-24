@@ -323,9 +323,8 @@ export const connectorMessagesEn = {
 	browser: {
 		name: "Browser control",
 		description: "Open pages, click and type in your browser.",
-		install: "Install browser control",
-		installing: "Installing…",
-		installFailed: "Could not install browser control. Try again, or install it from a terminal.",
+		builtin: "New tasks use the built-in browser",
+		disconnected: "The selected {{name}} profile is disconnected. Reconnect or choose another browser.",
 	},
 	androidClock: {
 		name: "Clock",

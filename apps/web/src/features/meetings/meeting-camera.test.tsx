@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
@@ -12,6 +12,7 @@ afterEach(() => {
 	if (originalMediaDevices) Object.defineProperty(navigator, "mediaDevices", originalMediaDevices);
 	else Reflect.deleteProperty(navigator, "mediaDevices");
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 });
 
 const i18n = createI18n("en");
@@ -207,4 +208,134 @@ test("desktop cycles exact device IDs even if both cameras report the same facin
 	expect(second.stop).not.toHaveBeenCalled();
 	view.unmount();
 	expect(second.stop).toHaveBeenCalledOnce();
+});
+
+test("an inactive window waits for a deliberate retry and device enumeration never blocks the shutter", async () => {
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+	const camera = {
+		stop: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		getSettings: () => ({}),
+	};
+	const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [camera], getVideoTracks: () => [camera] });
+	const enumerateDevices = vi.fn(() => new Promise<MediaDeviceInfo[]>(() => {}));
+	Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia, enumerateDevices } });
+	vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingCamera elapsedMs={0} photoLimitReached={false} onClose={vi.fn()} onPhoto={vi.fn()} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("status")).toHaveTextContent("Return to this window");
+	focus.mockReturnValue(true);
+	fireEvent.focus(window);
+	expect(getUserMedia).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+	await waitFor(() => expect(screen.getByRole("button", { name: "Take photo" })).toBeEnabled());
+	expect(getUserMedia).toHaveBeenCalledOnce();
+	expect(enumerateDevices).toHaveBeenCalledOnce();
+});
+
+test("a stuck camera can be retried and its late stream cannot replace the new one", async () => {
+	vi.useFakeTimers();
+	let resolveLateStream!: (stream: MediaStream) => void;
+	const pending = new Promise<MediaStream>((resolve) => {
+		resolveLateStream = resolve;
+	});
+	const oldStop = vi.fn();
+	const fresh = {
+		stop: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		getSettings: () => ({ deviceId: "active-camera" }),
+	};
+	const usable = { getVideoTracks: () => [fresh], getTracks: () => [fresh] };
+	const getUserMedia = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(usable);
+	Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+	vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	const view = render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingCamera elapsedMs={0} photoLimitReached={false} onClose={vi.fn()} onPhoto={vi.fn()} />
+		</I18nextProvider>,
+	);
+	const shutter = screen.getByRole("button", { name: "Take photo" });
+	expect(shutter).toBeDisabled();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(12001);
+	});
+	const feedback = view.container.querySelector(".meeting-camera p");
+	const retry = feedback?.querySelector("button");
+	if (!retry) throw new Error("missing retry button");
+	expect(feedback).toHaveTextContent("Camera is unavailable");
+	await act(async () => {
+		fireEvent.click(retry);
+	});
+	expect(shutter).toBeEnabled();
+	await act(async () => {
+		resolveLateStream({ getTracks: () => [{ stop: oldStop }] } as unknown as MediaStream);
+	});
+	expect(oldStop).toHaveBeenCalledOnce();
+	expect(fresh.stop).not.toHaveBeenCalled();
+	expect(view.container.querySelector("video")?.srcObject).toBe(usable);
+	expect(shutter).toBeEnabled();
+	view.unmount();
+	expect(fresh.stop).toHaveBeenCalledOnce();
+});
+
+test("phone digital zoom crops the actual JPEG and a tap addresses the same sensor region without focusing on drag", async () => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+	const applyConstraints = vi.fn().mockResolvedValue(undefined);
+	const camera = {
+		stop: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		getSettings: () => ({ facingMode: "environment" }),
+		getCapabilities: () => ({ focusMode: ["single-shot"] }),
+		applyConstraints,
+	};
+	const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [camera], getVideoTracks: () => [camera] });
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: { getUserMedia, getSupportedConstraints: () => ({ pointsOfInterest: true }) },
+	});
+	vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+	vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(1600);
+	vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(800);
+	const drawImage = vi.fn();
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+		drawImage,
+	} as unknown as CanvasRenderingContext2D);
+	vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => cb(new Blob(["test"])));
+	const onPhoto = vi.fn(async (image: Promise<Blob>) => {
+		await image;
+	});
+	const view = render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingCamera elapsedMs={123} photoLimitReached={false} onClose={vi.fn()} onPhoto={onPhoto} />
+		</I18nextProvider>,
+	);
+	const zoom = await screen.findByRole("button", { name: "2×" });
+	fireEvent.click(zoom);
+	const lens = view.container.querySelector("video");
+	if (!lens?.parentElement) throw new Error("missing viewfinder");
+	Object.defineProperties(lens, { clientWidth: { value: 300 }, clientHeight: { value: 600 } });
+	vi.spyOn(lens.parentElement, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 600));
+	expect(lens).toHaveStyle("transform:scale(2)");
+	const touch = { isPrimary: true, button: 0, clientX: 75, clientY: 300 };
+	fireEvent.pointerDown(lens, touch);
+	fireEvent.pointerUp(lens, { ...touch, clientX: 145 });
+	expect(applyConstraints).not.toHaveBeenCalled();
+	fireEvent.pointerDown(lens, touch);
+	fireEvent.pointerUp(lens, touch);
+	await waitFor(() =>
+		expect(applyConstraints).toHaveBeenCalledWith({
+			advanced: [{ focusMode: "single-shot", pointsOfInterest: [{ x: 0.46875, y: 0.5 }] }],
+		}),
+	);
+	await waitFor(() => expect(view.container.querySelector(".meeting-camera-focus")).toBeVisible());
+	fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+	await waitFor(() => expect(onPhoto).toHaveBeenCalledOnce());
+	expect(drawImage).toHaveBeenCalledWith(lens, 700, 200, 200, 400, 0, 0, 200, 400);
+	expect(getUserMedia).toHaveBeenCalledOnce();
 });

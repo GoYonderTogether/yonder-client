@@ -24,12 +24,13 @@ export function useDeviceRegistration(device: (DeviceInfo & { installationId: st
 	});
 }
 
-export function useDevices(options: { enabled?: boolean } = {}) {
+export function useDevices(options: { enabled?: boolean; live?: boolean } = {}) {
 	const api = useApi();
 	return useQuery({
 		queryKey: keys.devices(),
 		queryFn: () => api.devices(),
-		staleTime: 30_000,
+		staleTime: options.live ? 0 : 30_000,
+		refetchInterval: options.live ? 10_000 : false,
 		enabled: options.enabled ?? true,
 	});
 }

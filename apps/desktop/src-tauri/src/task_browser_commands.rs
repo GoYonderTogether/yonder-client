@@ -42,42 +42,12 @@ async fn execute(
         return Err("permission_denied".into());
     }
     if operation == "browser_status" {
-        return tauri::async_runtime::spawn_blocking(move || {
-            ticket.active()?;
-            Ok(providers::status(&app, &ticket.scope))
-        })
-        .await
-        .map_err(|_| "operation_failed")?;
+        ticket.active()?;
+        return Ok(providers::status(&app, &ticket.scope));
     }
     let starting = operation == "browser_session" && args["action"] == "start";
-    if starting && provider != Some(Provider::Builtin) {
-        let active = ticket.clone();
-        let device = app.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
-            active.active()?;
-            providers::start_external(&device, &active.scope, provider, &active.cancelled)
-        })
-        .await
-        .map_err(|_| "operation_failed")??;
-        if let Some(result) = result {
-            return Ok(result);
-        }
-    }
-    if !starting && args["sessionId"].as_str().is_some_and(crate::browser_skill::owns) {
-        return tauri::async_runtime::spawn_blocking(move || {
-            ticket.active()?;
-            crate::browser_skill::execute(
-                &app,
-                &ticket.scope,
-                &command.operation,
-                &args,
-                &ticket.cancelled,
-                &ticket.id,
-                task_id.as_deref(),
-            )
-        })
-        .await
-        .map_err(|_| "operation_failed")?;
+    if starting && !matches!(provider, None | Some(Provider::Builtin)) {
+        return Err("unavailable".into());
     }
     match operation {
         "browser_assist" => {
@@ -145,11 +115,7 @@ async fn execute(
                     "list" => None,
                     _ => return Err("invalid_request".into()),
                 };
-                let mut sessions = browser::list(&ticket.scope);
-                sessions.extend(crate::browser_skill::list(
-                    window.app_handle(),
-                    &ticket.scope,
-                ));
+                let sessions = browser::list(&ticket.scope);
                 let mut result = json!({"kind":"browser_session", "sessions": sessions});
                 if let Some(id) = selected {
                     result["sessionId"] = json!(id);
@@ -381,11 +347,7 @@ pub async fn task_browser_approve_origin(
     approved: bool,
 ) -> Result<(), String> {
     browser::on_main(window, move |window| {
-        if crate::browser_skill::owns(&session_id) {
-            crate::browser_skill::approve(window.app_handle(), &session_id, &origin, approved)
-        } else {
-            browser::approve(window.app_handle(), &session_id, &origin, approved)
-        }
+        browser::approve(window.app_handle(), &session_id, &origin, approved)
     })
     .await
 }
@@ -419,17 +381,6 @@ pub async fn task_browser_open_in_browser(
     window: WebviewWindow,
     session_id: String,
 ) -> Result<(), String> {
-    if crate::browser_skill::owns(&session_id) {
-        if window.label() != "main" {
-            return Err("permission_denied".into());
-        }
-        let app = window.app_handle().clone();
-        return tauri::async_runtime::spawn_blocking(move || {
-            crate::browser_skill::open_in_browser(&app, &session_id)
-        })
-        .await
-        .map_err(|_| "operation_failed")?;
-    }
     browser::on_main(window, move |window| {
         browser::open_in_browser(window.app_handle(), &session_id)
     })
@@ -438,17 +389,6 @@ pub async fn task_browser_open_in_browser(
 
 #[tauri::command]
 pub async fn task_browser_stop(window: WebviewWindow, session_id: String) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("permission_denied".into());
-    }
-    if crate::browser_skill::owns(&session_id) {
-        let app = window.app_handle().clone();
-        return tauri::async_runtime::spawn_blocking(move || {
-            crate::browser_skill::user_stop(&app, &session_id)
-        })
-        .await
-        .map_err(|_| "operation_failed")?;
-    }
     browser::on_main(window, move |window| {
         browser::user_stop(window.app_handle(), &session_id)
     })

@@ -43,8 +43,3 @@
 		animation: none;
 	}
 }
-
-[data-task-browser-viewport][data-browser-clip] {
-	position: absolute;
-	inset-inline: var(--spacing-1);
-}

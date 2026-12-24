@@ -120,6 +120,19 @@ for (const mobile of [false, true]) {
 				.click();
 			const shutter = page.locator(".meeting-camera").getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
+			if (mobile) {
+				await expect(page.locator(".meeting-camera-layer .meeting-camera")).toBeVisible();
+			} else {
+				const finder = recording.locator(".meeting-camera[data-compact]");
+				await expect(finder).toBeVisible();
+				await expect(page.locator(".meeting-camera-layer")).toHaveCount(0);
+				const transcript = recording.getByRole("log");
+				await expect(transcript).toBeInViewport();
+				const preview = await finder.boundingBox();
+				const text = await transcript.boundingBox();
+				if (!preview || !text) throw new Error("missing camera or transcript");
+				expect(preview.y + preview.height).toBeLessThanOrEqual(text.y + 1);
+			}
 			const photos = recording.getByRole("log").getByRole("button", { name: /录音照片/ });
 			await expect(photos).toHaveCount(0);
 			await shutter.click();
@@ -161,9 +174,15 @@ for (const mobile of [false, true]) {
 			await page.mouse.move(1, 1);
 			await page.mouse.up();
 			await expect(photos).toHaveCount(2);
+			if (mobile) {
+				const zoom = page.locator(".meeting-camera-zoom").getByRole("button", { name: "2×" });
+				await zoom.click();
+				await expect(zoom).toHaveAttribute("aria-pressed", "true");
+			}
 			await shutter.click({ delay: 800 });
 			await expect.poll(() => clips.length).toBe(1);
 			await expect(shutter).toBeEnabled();
+			if (mobile) await page.locator(".meeting-camera-zoom").getByRole("button", { name: "1×" }).click();
 			const camera = page.locator(".meeting-camera");
 			await camera.getByRole("button", { name: "视频", exact: true }).click();
 			await camera.getByRole("button", { name: "开始录像" }).click();

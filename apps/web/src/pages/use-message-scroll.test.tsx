@@ -35,6 +35,7 @@ function Harness({
 	dockHeight,
 	selfId = me,
 	loadEarlier,
+	hasLeadingContent = false,
 }: {
 	children?: ReactNode;
 	conversationId?: string;
@@ -43,8 +44,15 @@ function Harness({
 	dockHeight?: () => number;
 	selfId?: string;
 	loadEarlier?: () => void;
+	hasLeadingContent?: boolean;
 }) {
-	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(conversationId, items, loadEarlier, selfId);
+	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(
+		conversationId,
+		items,
+		loadEarlier,
+		selfId,
+		hasLeadingContent,
+	);
 	return (
 		<main>
 			<div className="overflow-y-auto" data-testid="scroll">
@@ -421,4 +429,21 @@ test("a stalled short page accepts another explicit upward wheel burst or pull",
 	fireEvent.touchMove(scroll, { touches: [{ clientY: 60 }] });
 	fireEvent.touchMove(scroll, { touches: [{ clientY: 80 }] });
 	expect(load).toHaveBeenCalledTimes(3);
+});
+
+test("leading content without messages starts at the bottom, follows growth, and stops on user scroll", () => {
+	const ui = render(<Harness items={[]} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll, 800);
+	ui.rerender(<Harness items={[]} hasLeadingContent />);
+	expect(box.top).toBe(600);
+	box.height = 1000;
+	act(() => resize?.());
+	expect(box.top).toBe(800);
+	fireEvent.wheel(scroll, { deltaY: -40 });
+	box.top = 400;
+	fireEvent.scroll(scroll);
+	box.height = 1200;
+	act(() => resize?.());
+	expect(box.top).toBe(400);
 });

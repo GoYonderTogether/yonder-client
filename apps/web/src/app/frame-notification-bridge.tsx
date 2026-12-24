@@ -4,12 +4,11 @@ import { type ReactNode, Suspense, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { InviteRailButton } from "../features/me/index.ts";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
-import { setNativeIosBadgeCount } from "../lib/native-notifications.ts";
+import { setNativeActiveConversation, setNativeIosBadgeCount } from "../lib/native-notifications.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { BotTabAvatar, BotTabWork } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
-import { AppWorkViews } from "./app-work-views.tsx";
 import { BotDockPicker } from "./bot-dock-picker.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
@@ -23,7 +22,9 @@ import { type FrameNavigationState, MAIN_BOT_PATH } from "./frame-navigation-pro
 import { frameScreens } from "./frame-screens/index.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { useSideStack } from "./side-panel.tsx";
+import { TaskBrowserEntry } from "./task-browser-entry.tsx";
 import { BotChoicesProvider } from "./use-bot-choices.tsx";
+import { useExternalLinks } from "./use-desktop-link-preview.tsx";
 
 export function useFrameBridge(
 	nav: FrameNavigationState,
@@ -32,6 +33,7 @@ export function useFrameBridge(
 	setBotWorking: (working: boolean) => void,
 ) {
 	const { t } = useTranslation();
+	useExternalLinks(nav.layers.open);
 
 	function deferred(content: ReactNode): ReactNode {
 		return (
@@ -131,7 +133,13 @@ export function useFrameBridge(
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
 		};
 	}, [nav.groupsContext, nav.items, nav.unreadMarks, openConversationId, t]);
-	const badgeCount = unread.ai?.count ?? 0;
+	const badgeCount = useMemo(() => {
+		if (!nav.items) return 0;
+		return nav.items.reduce((sum, item) => {
+			if (item.muted || item.hiddenFromMessages || item.visit?.role === "host") return sum;
+			return sum + (item.unreadCount ?? 0);
+		}, 0);
+	}, [nav.items]);
 	useEffect(() => {
 		if (!nav.items) return;
 		void setNativeIosBadgeCount(badgeCount);
@@ -139,6 +147,11 @@ export function useFrameBridge(
 			if (isForeground()) void setNativeIosBadgeCount(badgeCount);
 		});
 	}, [nav.items, badgeCount]);
+	useEffect(() => {
+		const sync = () => void setNativeActiveConversation(isForeground() ? (watchedConversationId ?? null) : null);
+		sync();
+		return subscribeForeground(sync);
+	}, [watchedConversationId]);
 
 	const listening = dock.recordingSurface.listeningConversationId;
 	const tabConfig = {
@@ -194,14 +207,18 @@ export function useFrameBridge(
 		content: renderedContent,
 		hasContent: Boolean(content),
 		tabConfig,
-		updateAction: <UpdateReadyButton />,
-		inviteAction: <InviteRailButton section={nav.section} onOpen={nav.navigation.open} />,
-		workViews: (
-			<AppWorkViews
-				ownerId={nav.person?.id}
-				conversationId={nav.meOpen ? undefined : dock.chat.target?.id}
-				open={nav.layers.open}
-			/>
+		railActions: (
+			<>
+				{nav.person ? (
+					<TaskBrowserEntry
+						key={nav.person.id}
+						conversationId={nav.meOpen ? undefined : dock.chat.target?.id}
+						open={nav.layers.open}
+					/>
+				) : null}
+				<UpdateReadyButton />
+				<InviteRailButton section={nav.section} onOpen={nav.navigation.open} />
+			</>
 		),
 		watchedConversationId,
 	};

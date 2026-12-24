@@ -88,6 +88,20 @@ pub struct Launch {
     /// The program the spawned child is: the wrapper shell (or `cmd.exe` on Windows).
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// On Windows, the pre-formatted command line for `cmd.exe /D /S /C`. Passed via `raw_arg`
+    /// so Rust does not backslash-escape the inner quotes (`cmd.exe` does not understand `\"`).
+    #[cfg(windows)]
+    pub raw_args: String,
+}
+
+#[cfg(any(windows, test))]
+fn windows_cmd_args(runner: &Path, script: &Path, exit_path: &Path) -> String {
+    format!(
+        "/D /S /C \"\"{}\" \"{}\" \"{}\"\"",
+        runner.display(),
+        script.display(),
+        exit_path.display()
+    )
 }
 
 /// The program to hand `script` to: the owner's default shell, `$SHELL` on Unix, PowerShell on
@@ -120,15 +134,10 @@ pub fn launch(job_dir: &Path, command: &str, shell: &str, exit_path: &Path) -> i
             &runner,
             "@echo off\r\npowershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~1\"\r\n> \"%~2\" echo %ERRORLEVEL%\r\nexit /b 0\r\n",
         )?;
-        let line = format!(
-            "\"{}\" \"{}\" \"{}\"",
-            runner.display(),
-            script.display(),
-            exit_path.display()
-        );
         return Ok(Launch {
             program: PathBuf::from("cmd.exe"),
-            args: vec!["/D".into(), "/S".into(), "/C".into(), line],
+            args: Vec::new(),
+            raw_args: windows_cmd_args(&runner, &script, exit_path),
         });
     }
     #[cfg(not(windows))]
@@ -162,8 +171,16 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
         .open(log)?;
     let errors = output.try_clone()?;
     let mut command = Command::new(&launch.program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.raw_arg(&launch.raw_args);
+    }
+    #[cfg(not(windows))]
+    {
+        command.args(&launch.args);
+    }
     command
-        .args(&launch.args)
         .current_dir(workdir)
         .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::from(output))
@@ -179,8 +196,8 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP, and no console window for a background command.
-        command.creation_flags(0x0000_0200);
+        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: no console window for a background command.
+        command.creation_flags(0x0000_0200 | 0x0800_0000);
     }
     let child = command.spawn()?;
     #[cfg(windows)]
@@ -208,11 +225,13 @@ pub fn kill_tree(child: &mut Child) {
     #[cfg(windows)]
     {
         if !crate::shell_process_windows::terminate(child.id()) {
+            use std::os::windows::process::CommandExt;
             use std::process::Command as Process;
             let _ = Process::new("taskkill")
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
+                .creation_flags(0x0800_0000)
                 .status();
         }
         let _ = child.kill();
@@ -239,11 +258,13 @@ pub fn kill_pid(pid: u32) {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command as Process;
         let _ = Process::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
             .status();
     }
     #[cfg(not(any(unix, windows)))]
@@ -354,5 +375,25 @@ fn zombie(pid: u32) -> bool {
     {
         let _ = pid;
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::windows_cmd_args;
+    use std::path::Path;
+
+    #[test]
+    fn windows_cmd_args_wraps_paths_for_cmd_s_without_backslash_escaping() {
+        let cmd = windows_cmd_args(
+            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\runner.cmd"),
+            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\command.ps1"),
+            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\1.exit"),
+        );
+        assert_eq!(
+            cmd,
+            r#"/D /S /C ""C:\Users\Test User\AppData\Local\Yonder\jobs\1\runner.cmd" "C:\Users\Test User\AppData\Local\Yonder\jobs\1\command.ps1" "C:\Users\Test User\AppData\Local\Yonder\jobs\1\1.exit"""#
+        );
+        assert!(!cmd.contains(r#"\""#));
     }
 }

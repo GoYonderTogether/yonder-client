@@ -3,12 +3,13 @@ import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+	browserEngineIssue,
 	connectTaskBrowserEngine,
 	type ExternalBrowserEngine,
 	readTaskBrowserEngines,
 	selectTaskBrowserEngine,
 	type TaskBrowserEngines,
-} from "../lib/task-browser-engines.ts";
+} from "../../lib/task-browser-engines.ts";
 
 const fieldStyle =
 	"min-w-0 rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-subtle)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-body";
@@ -23,7 +24,8 @@ export function TaskBrowserEngineDialog({ engine, close }: { engine: ExternalBro
 	const [working, setWorking] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const name = engine === "chrome" ? "Chrome" : "Edge";
-	const profiles = state?.profiles.filter((item) => item.engine === engine) ?? [];
+	const issue = state && browserEngineIssue(state);
+	const profiles = state?.daemonRunning && !issue ? state.profiles.filter((item) => item.engine === engine) : [];
 	const selected = profiles.find((item) => item.id === profile) ?? (profiles.length === 1 ? profiles[0] : undefined);
 	useEffect(() => {
 		let current = true;
@@ -65,8 +67,8 @@ export function TaskBrowserEngineDialog({ engine, close }: { engine: ExternalBro
 			<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
 				{!state && !failed ? (
 					<Spinner label={t("app.loading")} />
-				) : state?.cliStatus === "missing" || state?.cliStatus === "incompatible" ? (
-					<p className="text-body">{t("nav.browserEngineToolsUnavailable")}</p>
+				) : issue ? (
+					<p className="text-body">{t(issue, { version: state?.daemonVersion })}</p>
 				) : profiles.length ? (
 					<>
 						<p className="text-caption text-[var(--color-text-secondary)]">{t("nav.browserEngineNewSessions")}</p>
@@ -74,6 +76,7 @@ export function TaskBrowserEngineDialog({ engine, close }: { engine: ExternalBro
 							{t("nav.browserEngineProfile", { name })}
 							<select
 								className={fieldStyle}
+								disabled={working}
 								value={selected?.id ?? ""}
 								onChange={(event) => setProfile(event.target.value)}
 							>
@@ -133,6 +136,11 @@ export function TaskBrowserEngineDialog({ engine, close }: { engine: ExternalBro
 							</Button>
 						</div>
 					</>
+				) : null}
+				{issue || (failed && !state) ? (
+					<Button size="sm" disabled={working} onClick={() => void perform(refresh)}>
+						{t("nav.browserEngineRefresh")}
+					</Button>
 				) : null}
 				{failed ? (
 					<p role="alert" className="text-caption text-[var(--color-danger)]">

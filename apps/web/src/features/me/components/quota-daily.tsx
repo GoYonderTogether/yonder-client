@@ -1,0 +1,214 @@
+import type { QuotaResponse } from "@yonder/protocol";
+import { Button, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
+import { useInvite, useResetQuota } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { PoolMeter, remainingPercent } from "./quota-chart.tsx";
+import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
+
+export type DailyQuota = QuotaResponse & { resetCards: NonNullable<QuotaResponse["resetCards"]> };
+export function dailyQuota(q: QuotaResponse): q is DailyQuota {
+	return Boolean(q.resetCards && q.pools.main.daily);
+}
+
+function InviteRow({ open }: { open: () => void }) {
+	const invite = useInvite().data;
+	const { t } = useTranslation();
+	const reward = invite?.cardRewards;
+	const canEarn =
+		reward &&
+		!reward.capacityReached &&
+		reward.earnedThisMonth < reward.monthlyLimit &&
+		invite?.activation?.remaining !== 0;
+	return (
+		<ListRow
+			title={t("inviteExperience.title")}
+			subtitle={canEarn ? t("me.quota.both") : undefined}
+			chevron
+			onClick={open}
+		/>
+	);
+}
+
+export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: string) => void }) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const main = quota.pools.main.daily ?? quota.pools.main;
+	return (
+		<div className="mx-auto flex w-full max-w-[36rem] flex-col gap-[var(--spacing-5)]">
+			<div className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-5)]">
+				<span className="text-body">{t("me.quota.todayLeft")}</span>
+				<strong className="text-display font-semibold tabular-nums">
+					{share(main.remaining, main.granted, locale)}
+				</strong>
+				<PoolMeter pool="main" percent={remainingPercent(main)} large />
+				<span className="text-caption text-[var(--color-text-secondary)]">{resetLabel(quota, locale, t)}</span>
+				{main.remaining <= 0 && quota.pools.main.remaining > 0 ? (
+					<span className="text-caption">{t("me.quota.usingExtra")}</span>
+				) : null}
+			</div>
+			<ListGroup>
+				<ListRow
+					title={t("me.quota.cards")}
+					trailing={t("me.quota.cardCount", { amount: quota.resetCards.items.length })}
+					chevron
+					onClick={() => open("cards")}
+				/>
+				<InviteRow open={() => open("invite")} />
+			</ListGroup>
+			<ListGroup>
+				<ListRow title={t("me.quota.history")} chevron onClick={() => open("history")} />
+				<ListRow title={t("me.quota.rules")} chevron onClick={() => open("rules")} />
+			</ListGroup>
+		</div>
+	);
+}
+
+export function DailyRules({ quota }: { quota: DailyQuota }) {
+	const { t, i18n } = useTranslation();
+	const daily = quota.pools.main.daily;
+	return (
+		<ListGroup>
+			{daily && daily.extraRemaining > 0 ? (
+				<ListValue
+					title={t("me.quota.extraName")}
+					value={t("me.quota.factor", {
+						amount: extraMultiple(daily.extraRemaining, daily.granted, i18n.resolvedLanguage ?? i18n.language),
+					})}
+				/>
+			) : null}
+			{[
+				t("me.quota.dailyRule"),
+				t("me.quota.weeklyRule"),
+				t("me.quota.cardRule", { limit: quota.resetCards.dailyLimit, capacity: quota.resetCards.capacity }),
+				t("me.quota.ownRule"),
+			].map((text) => (
+				<li key={text} className="px-[var(--spacing-4)] py-[var(--spacing-3)] text-body">
+					{text}
+				</li>
+			))}
+		</ListGroup>
+	);
+}
+
+export function ResetButton({ quota, resume }: { quota: DailyQuota; resume?: () => void }) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const mutation = useResetQuota(resume);
+	const [selected, setSelected] = useState<string | null>(null);
+	const first = quota.resetCards.items[0];
+	const label = t(resume ? "me.quota.useContinue" : "me.quota.useCard");
+	const daily = quota.pools.main.daily;
+	const valid = quota.resetCards.canUse && first && daily && daily.remaining < daily.granted;
+	function redeem() {
+		if (
+			!valid ||
+			!selected ||
+			selected !== first.id ||
+			mutation.isPending ||
+			Date.parse(first.expiresAt) <= Date.now() ||
+			Date.parse(quota.cycle.resetsAt) <= Date.now()
+		) {
+			setSelected(null);
+			return;
+		}
+		mutation.mutate(selected, {
+			onSuccess: () => {
+				setSelected(null);
+			},
+			onError: () => setSelected(null),
+		});
+	}
+	return (
+		<>
+			{valid ? (
+				<Button
+					variant={resume ? "link" : daily.extraRemaining > 0 ? "secondary" : "primary"}
+					size={resume ? "sm" : "md"}
+					loading={mutation.isPending}
+					onClick={() => {
+						mutation.reset();
+						setSelected(first.id);
+					}}
+				>
+					{label}
+				</Button>
+			) : null}
+			{mutation.isError ? (
+				<span role="alert" className="text-caption text-[var(--color-danger)]">
+					{t("me.quota.resetFailed")}
+				</span>
+			) : null}
+			{selected ? (
+				<ConfirmDialog
+					open
+					title={t("me.quota.confirmReset")}
+					body={
+						daily ? (
+							<>
+								{t("me.quota.resetEffect", { amount: share(daily.remaining, daily.granted, locale) })}
+								{daily.extraRemaining > 0 ? (
+									<p className="mt-[var(--spacing-2)]">
+										{t("me.quota.reserveWarning", {
+											amount: extraMultiple(daily.extraRemaining, daily.granted, locale),
+										})}
+									</p>
+								) : null}
+							</>
+						) : null
+					}
+					confirmLabel={label}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					onCancel={() => setSelected(null)}
+					onConfirm={redeem}
+					tone="primary"
+					busy={mutation.isPending}
+				/>
+			) : null}
+		</>
+	);
+}
+
+export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: string) => void }) {
+	const { t, i18n } = useTranslation();
+	const { items, dailyLimit, usedToday, canUse } = quota.resetCards;
+	const daily = quota.pools.main.daily;
+	return (
+		<div className="mx-auto flex w-full max-w-[36rem] flex-col gap-[var(--spacing-4)]">
+			{daily && daily.extraRemaining > 0 ? (
+				<p className="text-caption text-[var(--color-text-secondary)]">
+					{t("me.quota.reserveWarning", {
+						amount: extraMultiple(daily.extraRemaining, daily.granted, i18n.resolvedLanguage ?? i18n.language),
+					})}
+				</p>
+			) : null}
+			{items.length ? (
+				<ListGroup title={t("me.quota.available", { amount: items.length })}>
+					{items.map((card) => (
+						<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]" key={card.id}>
+							<p className="text-body">{t(`me.quota.sources.${card.source}`)}</p>
+							<time dateTime={card.expiresAt} className="text-caption text-[var(--color-text-secondary)]">
+								{t("me.quota.expires", { date: cycleTime(card.expiresAt, i18n.resolvedLanguage ?? i18n.language) })}
+							</time>
+						</li>
+					))}
+				</ListGroup>
+			) : null}
+			<ResetButton quota={quota} />
+			<p role="status" className="text-center text-caption text-[var(--color-text-secondary)]">
+				{usedToday >= dailyLimit
+					? t("me.quota.limitToday", { limit: dailyLimit })
+					: !items.length
+						? t("me.quota.noCards")
+						: !canUse
+							? t("me.quota.full")
+							: t("me.quota.useLeft", { amount: dailyLimit - usedToday })}
+			</p>
+			<ListGroup>
+				<InviteRow open={() => open("invite")} />
+			</ListGroup>
+		</div>
+	);
+}

@@ -258,8 +258,9 @@ pub async fn local_files_ready(
                 let mut ready = json!({"id":g.connection_id,"revision":g.revision,"toolsVersion":local_files_operations::TOOLS_VERSION});
                 #[cfg(any(target_os = "macos", windows))]
                 if g.capabilities.browser {
-                    ready["browserOperations"] = json!(crate::browser_skill::operations(&app, &context));
-                    ready["browserFeatures"] = json!(crate::browser_skill::features(&app, &context));
+                    ready["browserOperations"] = json!(["browser_assist"]);
+                    ready["browserFeatures"] =
+                        json!(["target_actions", "element_read", "provider_selection"]);
                 }
                 #[cfg(any(target_os = "macos", windows))]
                 if g.capabilities.desktop {

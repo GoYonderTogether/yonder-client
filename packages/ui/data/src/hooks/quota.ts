@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UsageRunFilter } from "@yonder/api-client";
 import type { QuotaConfigResponse, QuotaPool } from "@yonder/protocol";
 import { CACHE_MAX_AGE_MS } from "../query/client.ts";
@@ -23,7 +23,51 @@ export function useResolvedInvite(code: string | null, enabled = true) {
 
 export function useQuota() {
 	const api = useApi();
-	return useQuery({ queryKey: keys.quota(), queryFn: () => api.quota(), staleTime: 30_000 });
+	const client = useQueryClient();
+	return useQuery({
+		queryKey: keys.quota(),
+		queryFn: async () => {
+			const next = await api.quota();
+			const previous = client.getQueryData<typeof next>(keys.quota());
+			if (previous && previous.cycle.start !== next.cycle.start) {
+				void client.invalidateQueries({ queryKey: ["usage"] });
+				void client.invalidateQueries({ queryKey: keys.ledger() });
+				void client.invalidateQueries({ queryKey: keys.invite() });
+			}
+			return next;
+		},
+		staleTime: 30_000,
+		refetchInterval: ({ state }) => {
+			const quota = state.data;
+			if (!quota?.resetCards) return false;
+			const deadlines = [quota.cycle.resetsAt, quota.resetCards.items[0]?.expiresAt]
+				.flatMap((v) => (v ? [Date.parse(v)] : []))
+				.filter(Number.isFinite);
+			if (!deadlines.length) return false;
+			const ms = Math.min(...deadlines) - Date.now();
+			return ms <= 0 ? 30_000 : Math.min(ms + 500, 86_400_000);
+		},
+	});
+}
+
+export function useResetQuota(onRedeemed?: () => void) {
+	const api = useApi();
+	const client = useQueryClient();
+	return useMutation({
+		retry: false,
+		networkMode: "always",
+		mutationFn: (cardId: string) => api.resetQuota(cardId),
+		onSuccess: () => onRedeemed?.(),
+		onSettled: (result) => {
+			if (result) client.setQueryData(keys.quota(), result);
+			void Promise.all([
+				client.invalidateQueries({ queryKey: keys.quota(), exact: true }),
+				client.invalidateQueries({ queryKey: keys.ledger() }),
+				client.invalidateQueries({ queryKey: keys.invite() }),
+				client.invalidateQueries({ queryKey: ["usage"] }),
+			]);
+		},
+	});
 }
 
 /**

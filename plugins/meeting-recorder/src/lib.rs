@@ -1,4 +1,6 @@
 mod avatar;
+#[cfg(target_os = "macos")]
+mod screen;
 mod edge;
 mod edge_engine;
 mod model;
@@ -482,6 +484,12 @@ fn build<R: Runtime>(
 ) -> TauriPlugin<R> {
     Builder::new("meeting-recorder")
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            screen::screen_open,
+            #[cfg(target_os = "macos")]
+            screen::screen_frame,
+            #[cfg(target_os = "macos")]
+            screen::screen_close,
             edge::edge_status,
             edge::edge_start,
             edge::edge_feed,

@@ -248,3 +248,71 @@
 .meeting-remove-media [role="alert"] {
 	color: var(--color-danger);
 }
+
+.meeting-camera {
+	overflow: hidden;
+}
+.meeting-camera p button {
+	display: inline-block;
+	padding: var(--spacing-1) var(--spacing-2);
+	font-weight: var(--font-weight-semibold);
+	text-decoration: underline;
+}
+.meeting-camera-focus {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	width: var(--spacing-12);
+	aspect-ratio: 1;
+	pointer-events: none;
+	border: 2px solid var(--color-text-primary);
+	border-radius: var(--radius-control);
+	box-shadow: 0 0 0 1px var(--color-bg-overlay);
+}
+
+/* On a desktop leave the shared transcript and recording controls accessible. */
+.meeting-camera[data-compact] {
+	flex: 0 1 auto;
+	align-self: center;
+	margin: var(--spacing-2);
+	width: min(calc(100% - var(--spacing-4)), 26rem);
+	height: clamp(9rem, 32dvh, 16rem);
+	max-height: 46%;
+	border-radius: var(--radius-control);
+}
+.meeting-camera[data-compact] video {
+	object-fit: contain;
+}
+.meeting-camera[data-compact] header {
+	display: flex;
+	justify-content: flex-end;
+	padding: var(--spacing-1);
+}
+.meeting-camera[data-compact] footer {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-2);
+	padding: var(--spacing-2);
+}
+.meeting-camera[data-compact] .meeting-camera-actions {
+	display: flex;
+	width: auto;
+	gap: var(--spacing-2);
+}
+.meeting-camera[data-compact] .meeting-camera-shutter {
+	width: var(--control-lg);
+}
+.meeting-camera[data-compact] .meeting-camera-actions > span:empty {
+	display: none;
+}
+.meeting-camera[data-compact] .meeting-camera-control,
+.meeting-camera[data-compact] .meeting-camera-thumbnail {
+	width: var(--control-md);
+}
+.meeting-camera[data-compact] p {
+	font-size: var(--text-caption);
+	margin-inline: var(--spacing-2);
+}
+.meeting-camera[data-compact][data-ready="false"] footer {
+	display: none;
+}

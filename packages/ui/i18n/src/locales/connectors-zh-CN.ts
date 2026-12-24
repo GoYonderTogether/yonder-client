@@ -316,9 +316,8 @@ export const connectorMessagesZhCN = {
 	browser: {
 		name: "浏览器控制",
 		description: "在浏览器中打开网页、点击和输入。",
-		install: "安装浏览器控制",
-		installing: "正在安装…",
-		installFailed: "没能安装浏览器控制。请重试，或在终端里手动安装。",
+		builtin: "新任务使用内置浏览器",
+		disconnected: "已选的 {{name}} 用户配置已断开。请重新连接或选择其他浏览器。",
 	},
 	androidClock: {
 		name: "时钟",

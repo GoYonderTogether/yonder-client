@@ -76,6 +76,7 @@ export async function runFileOperation(command) {
 		}
 
 		case "read": {
+			if (args.byteOffset !== undefined) return { ok: false, error: "operation_failed" };
 			const buf = await readFile(target);
 			const fileType = detectBinary(buf);
 			if (fileType) return { ok: false, error: "binary_file", size: buf.length, fileType };
@@ -143,6 +144,8 @@ export async function runFileOperation(command) {
 		}
 
 		case "grep": {
+			// Never return matching text for a files-only request.
+			if (args.output === "files") return { ok: false, error: "operation_failed" };
 			const query = args.query || "";
 			if (!query) return { ok: false, error: "invalid_pattern" };
 			let re;
@@ -159,8 +162,6 @@ export async function runFileOperation(command) {
 				? [{ path: target, type: "file" }]
 				: (await walkFiles(target, { includeHidden: Boolean(args.includeHidden) })).filter((e) => e.type === "file");
 			const matches = [];
-			const fileCounts = [];
-			let binaryFilesSkipped = 0;
 			let truncated = false;
 			for (const f of files) {
 				const rel = info.isFile() ? path.basename(f.path) : path.relative(target, f.path);
@@ -171,30 +172,15 @@ export async function runFileOperation(command) {
 				} catch {
 					continue;
 				}
-				if (detectBinary(buf)) {
-					binaryFilesSkipped++;
-					continue;
-				}
+				if (detectBinary(buf)) continue;
 				const lines = buf.toString("utf8").split("\n");
-				let count = 0;
 				for (let i = 0; i < lines.length; i++) {
-					const m = re.exec(lines[i]);
-					if (!m) continue;
-					count++;
-					if (args.output !== "files") {
-						if (matches.length >= limit) {
-							truncated = true;
-							break;
-						}
-						matches.push({ path: f.path, line: i + 1, text: lines[i].slice(0, 500), column: m.index });
-					}
-				}
-				if (args.output === "files" && count > 0) {
-					if (fileCounts.length >= limit) {
+					if (!re.test(lines[i])) continue;
+					if (matches.length >= limit) {
 						truncated = true;
 						break;
 					}
-					fileCounts.push({ path: f.path, count });
+					matches.push({ path: f.path, line: i + 1, text: lines[i].slice(0, 500) });
 				}
 				if (truncated) break;
 			}
@@ -204,8 +190,6 @@ export async function runFileOperation(command) {
 					kind: "grep",
 					path: target,
 					matches,
-					...(args.output === "files" ? { files: fileCounts } : {}),
-					binaryFilesSkipped,
 					truncated,
 				},
 			};

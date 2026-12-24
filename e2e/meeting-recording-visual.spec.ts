@@ -105,8 +105,12 @@ for (const mobile of [false, true]) {
 			await expect(camera).toHaveText("");
 			await expect(stop).toHaveText("结束");
 			await expect(stop).toHaveCSS("border-radius", "9999px");
-			await expect(dialog.getByRole("button", { name: "设备", exact: true })).toHaveCount(0);
-			await expect(dialog.locator("header").getByText("1 台设备", { exact: true })).toHaveCount(0);
+			await expect(dialog.locator("footer .meeting-recording-device-trigger")).toHaveCount(0);
+			await expect(dialog.locator("header .meeting-recording-device-trigger")).toBeVisible();
+			const tabs = await dialog.locator(".meeting-recording-tabs").boundingBox();
+			const status = await dialog.locator(".meeting-recording-header-end").boundingBox();
+			if (!tabs || !status) throw new Error("Recording header is incomplete");
+			expect(tabs.x + tabs.width <= status.x + 1 || tabs.y + tabs.height <= status.y + 1).toBe(true);
 			const log = dialog.getByRole("log");
 			await expect(log.locator("p")).toHaveText(speech);
 			await expect(dialog.locator("footer").getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);

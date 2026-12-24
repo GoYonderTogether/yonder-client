@@ -31,25 +31,14 @@ export interface MessageNotification {
 	messageId?: string;
 	/** Whose words these are: the sender's display name, or the account's own Bot. */
 	senderName: string;
-	/** Older senders omit this. Only explicit full previews may enrich the notice from a cached profile. */
+	/** Whether the body includes message text. Sender identity is visible in either mode. */
 	preview?: NotificationContent;
 	senderId?: string;
 	senderAvatarUrl?: string;
 	taskTitle?: string;
 	taskIconId?: import("../chat/task-icons.ts").TaskIconId;
-	/** Text fallback for an explicit task icon in a full system preview. */
+	/** Text fallback for an explicit task icon in a system preview. */
 	taskSymbol?: string;
-	/** WebSocket only. Never include this object in a native or browser system notification. */
-	foregroundPreview?: {
-		senderName: string;
-		senderKind: "person" | "bot" | "system";
-		senderId?: string;
-		senderAvatarUrl?: string;
-		conversationTitle?: string;
-		taskTitle?: string;
-		taskIconId?: import("../chat/task-icons.ts").TaskIconId;
-		body: string;
-	};
 	/** The group's or the chat's title; absent for a direct chat with no title of its own. */
 	conversationTitle?: string;
 	senderKind: "person" | "bot" | "system";
@@ -67,8 +56,8 @@ export interface MessageNotification {
  * `data` (FCM) or at the top level of the payload (APNs), next to `aps.badge`.
  *
  * `aps.badge` is the app icon's number and only iOS uses it: the unread of every conversation that
- * is not muted, not the main Bot's chat and not a visit the account hosts. The alert push that
- * carries a message has the same `aps.badge`. Android counts its own notifications.
+ * is visible, unmuted and not a visit the account hosts, including the main Bot. The alert push that
+ * carries a message has the same `aps.badge`. Android alerts carry this count in `data.badge`.
  */
 export interface ConversationReadPush {
 	type: typeof CONVERSATION_READ_PUSH_TYPE;
@@ -81,22 +70,23 @@ export const CONVERSATION_READ_PUSH_TYPE = "read";
 export const NOTIFICATION_BODY_MAX = 120;
 
 /**
- * How much of a message a notification may show. With `full` the push reads like the
- * message. `hidden` says only that something arrived, for an account that shares a lock screen.
+ * How much of a message a notification may show. With the default `full` the push reads like the
+ * message. `hidden` replaces the body but preserves sender identity and conversation or task titles.
  * This is the account's setting; iOS and Android have their own per-app preview switches on top.
  */
 export type NotificationContent = "full" | "hidden";
 
 /** `GET`/`PATCH /v1/me/notifications`. */
 export interface NotificationPreferences {
-	/** False when the default shows a preview inside the app only. */
+	/** Older clients can reset their preference with configured=false. */
 	configured?: boolean;
 	content: NotificationContent;
 	version: number;
 }
 
 export interface UpdateNotificationPreferencesRequest {
-	configured?: false;
+	/** Omit for ordinary updates. The legacy reset only accepts false with hidden content. */
+	configured?: boolean;
 	content: NotificationContent;
 	version: number;
 }

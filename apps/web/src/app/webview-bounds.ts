@@ -47,7 +47,7 @@ export function watchBrowserBounds(slot: () => HTMLElement | null, update: (boun
 		subtree: true,
 		childList: true,
 		attributes: true,
-		attributeFilter: ["aria-modal", "hidden", "inert", "open", "data-browser-clip"],
+		attributeFilter: ["aria-modal", "hidden", "inert", "open"],
 	});
 	window.addEventListener("resize", schedule);
 	window.addEventListener("scroll", schedule, true);

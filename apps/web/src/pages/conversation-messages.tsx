@@ -125,9 +125,11 @@ export function ConversationMessages({
 	}
 	const delivered = new Set<string>();
 	const sourceMessages = new Map<string, CachedMessage>();
+	const latestRun = new Map<string, string>();
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
 	for (const item of items) {
+		if (item.run?.userMessageId && !item.recalled) latestRun.set(item.run.userMessageId, item.run.id);
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
 			voiceMessages.set(item.id, item.voice.transcription === "failed");
@@ -206,16 +208,24 @@ export function ConversationMessages({
 		// A failed run is the chat's own fact, never a caption on a message: one centred system line
 		// after the run, whether the reply wrote nothing or stopped partway. A silent failure draws no
 		// bubble at all, so the line is the whole of what the owner sees for that turn.
+		const quotaFailure = (message: CachedMessage) =>
+			message.run?.failureReason === "main_quota_exhausted" || message.run?.failureReason === "main_quota_floor";
 		const spoken = run.filter((message) => !isSilentFailure(message));
 		const notices = run
-			.filter(({ run }) => {
+			.filter((message) => {
+				const { run } = message;
 				if (run?.status !== "failed") return false;
+				if (quotaFailure(message) && latestRun.get(run.userMessageId) !== run.id) return false;
 				// Retrying creates another run. Old speech failures must stay hidden when the original clip becomes text.
 				const failed = voiceMessages.get(run.userMessageId);
 				return failed === undefined || (!failed && !run.failureReason?.startsWith("speech_"));
 			})
 			.map((message) => (
 				<RunFailureNotice
+					quotaRetry={
+						quotaFailure(message) &&
+						Boolean(person && message.run && sourceMessages.get(message.run.userMessageId)?.senderId === person.id)
+					}
 					key={message.id}
 					message={message}
 					repeats={block.repeats?.get(message.id)}

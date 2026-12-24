@@ -4,8 +4,7 @@ import { ArrowRight, Download, Globe, LockKeyhole, Menu as MenuIcon, Plus, X } f
 import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { defaultMessagePath } from "../../../lib/default-message-path.ts";
-import { BETA_PATH, browserBeta } from "../../../updates/channel-path.ts";
+import { copyText } from "../../../lib/clipboard.ts";
 import { resolveDownload } from "../downloads.ts";
 import { DownloadList, type DownloadListProps, downloadLink } from "./download-view.tsx";
 import { Daylight } from "./landing-daylight.tsx";
@@ -19,13 +18,32 @@ import "./landing.css";
 const PhotoViewer = lazy(async () => ({ default: (await import("../../../preview/photo-viewer.tsx")).PhotoViewer }));
 const Modal = lazy(() => import("./landing-modal.tsx"));
 
+function InviteNote({ code, t }: { code: string; t: Copy }) {
+	const [copied, setCopied] = useState<boolean | null>(null);
+	return (
+		<p className="invite-note" role="status">
+			<span>{t("你的邀请码", "Your invitation code")}</span>
+			<code>{code}</code>
+			<button type="button" onClick={() => void copyText(code, { fallback: true }).then(setCopied)}>
+				{copied === null ? t("复制", "Copy") : copied ? t("已复制", "Copied") : t("复制失败", "Copy failed")}
+			</button>
+			<small>
+				{t("安装 Yonder 后，注册时填写这个邀请码。", "Install Yonder, then enter this code when you sign up.")}
+			</small>
+		</p>
+	);
+}
+
 export function LandingView({
 	version,
 	iosUrl,
 	setLocale,
+	inviteCode,
 	...options
 }: DownloadListProps & {
 	setLocale: (locale: Locale) => void;
+	/** From a shared `/i/<code>` link: the code to type into the app when registering. */
+	inviteCode?: string;
 }) {
 	const { t: translate, i18n } = useTranslation();
 	const en = i18n.language === "en";
@@ -38,7 +56,6 @@ export function LandingView({
 	);
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
-	const webAppHref = (browserBeta(window.location.pathname) ? BETA_PATH : "") + defaultMessagePath();
 	const openNative = onNativeOpen
 		? (url: string) => {
 				setFailed(false);
@@ -191,12 +208,6 @@ export function LandingView({
 							</button>
 						)}
 					/>
-					{!connectDevice && !onNativeOpen && (
-						<a className="web-app" href={webAppHref}>
-							<span>{translate("landingPage.nav.webApp")}</span>
-							<span>{translate("landingPage.nav.webAppCompact")}</span>
-						</a>
-					)}
 					<a className="pill" href={downloadHref} onClick={onDownload}>
 						<Download size={15} aria-hidden />
 						{translate("landingPage.nav.download")}
@@ -237,6 +248,7 @@ export function LandingView({
 							<br />
 							{t("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}
 						</p>
+						{inviteCode && <InviteNote code={inviteCode} t={t} />}
 						<div className="hero-actions">
 							<DownloadControls
 								download={download}

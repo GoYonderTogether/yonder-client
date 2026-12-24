@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { landingResources } from "@yonder/ui-i18n/landing";
@@ -8,7 +10,6 @@ import type { IndexHtmlTransformContext } from "vite";
 import { defineConfig, loadEnv } from "vite";
 import { internalOrigin } from "../../scripts/release/internal-origin.mjs";
 import { publicIosDownload } from "./src/features/landing/downloads.ts";
-import { defaultMessagePath } from "./src/lib/default-message-path.ts";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
 // bundle and the release all agree without a second source of truth.
@@ -22,6 +23,77 @@ const apiTarget = isolated ?? process.env.YONDER_API_PROXY ?? "http://127.0.0.1:
 const changeOrigin = apiTarget.startsWith("https://");
 
 const views = "./src/features/landing/views/";
+
+// `VITE_YONDER_SURFACE=site` builds the public marketing site on its own: a separate HTML entry that
+// reaches only the landing and legal pages, so the application code is not in the output at all.
+const site = process.env.VITE_YONDER_SURFACE === "site";
+if (process.env.VITE_YONDER_SURFACE !== undefined && !site && process.env.VITE_YONDER_SURFACE !== "app")
+	throw new Error("Unknown Yonder surface");
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+// Browsers that installed the earlier web app still hold its workers. These replace them at the same
+// URLs: drop every cache and push subscription, unregister, and send open tabs to the public page.
+const retiredWorker = `// The web app is no longer served here. This worker removes itself and what the old one stored.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+	event.waitUntil(
+		(async () => {
+			for (const name of await caches.keys()) await caches.delete(name);
+			const push = await self.registration.pushManager?.getSubscription();
+			if (push) await push.unsubscribe().catch(() => false);
+			await self.registration.unregister();
+			for (const client of await self.clients.matchAll({ type: "window" })) client.navigate("/").catch(() => {});
+		})(),
+	);
+});
+`;
+const publicFiles = [
+	"favicon.ico",
+	"favicon.svg",
+	"favicon-16.png",
+	"favicon-32.png",
+	"favicon-48.png",
+	"apple-touch-icon.png",
+	"icon-192.png",
+	"icon-512.png",
+];
+function siteOutput() {
+	let outDir = "dist";
+	return {
+		name: "yonder-site-output",
+		apply: "build" as const,
+		configResolved(config: { build: { outDir: string }; root: string }) {
+			outDir = resolve(config.root, config.build.outDir);
+		},
+		// Runs after Vite has written the bundle: no public-directory copy can overwrite these.
+		closeBundle() {
+			if (!site) return;
+			renameSync(`${outDir}/site.html`, `${outDir}/index.html`);
+			for (const file of publicFiles) copyFileSync(here(`./public/${file}`), `${outDir}/${file}`);
+			for (const file of ["yonder-sw.js", "push-sw.js"]) writeFileSync(`${outDir}/${file}`, retiredWorker);
+			writeFileSync(
+				`${outDir}/site.webmanifest`,
+				`${JSON.stringify(
+					{
+						name: "Yonder",
+						short_name: "Yonder",
+						id: "/",
+						start_url: "/",
+						scope: "/",
+						display: "browser",
+						icons: [
+							{ src: "icon-192.png", sizes: "192x192", type: "image/png" },
+							{ src: "icon-512.png", sizes: "512x512", type: "image/png" },
+						],
+						theme_color: "#f5f5f3",
+						background_color: "#ffffff",
+					},
+					null,
+					"\t",
+				)}\n`,
+			);
+		},
+	};
+}
 
 // Keep the static hero in step with the interactive hero at every breakpoint.
 // Only the rules for elements in the snapshot belong in the shared application HTML.
@@ -91,7 +163,6 @@ function intro(lang: keyof typeof landingResources) {
  <a class="wordmark" href="#top">${brand}</a>
  <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("主动整理", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
  <div class="tools"><span class="lang">${icon(Globe, 16)}</span>
- <a class="web-app" href="${defaultMessagePath()}"><span>${text(nav.webApp)}</span><span>${text(nav.webAppCompact)}</span></a>
  <a data-intro-download class="pill" href="/download">${icon(Download, 15)}${text(nav.download)}</a>
  <span class="menu">${icon(Menu, 19)}</span></div></header>
  <main id="top"><section class="hero">
@@ -128,7 +199,9 @@ function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
 
 export default defineConfig({
 	...(isolated ? { envDir: false } : {}),
+	...(site ? { publicDir: false as const } : {}),
 	plugins: [
+		siteOutput(),
 		{
 			name: "yonder-internal",
 			configResolved(config) {
@@ -191,6 +264,7 @@ export default defineConfig({
 		},
 	},
 	build: {
+		...(site ? { rollupOptions: { input: here("./site.html") } } : {}),
 		// The landing and sign-in chunks are small; a single vendor chunk keeps the first paint simple.
 		chunkSizeWarningLimit: 800,
 	},

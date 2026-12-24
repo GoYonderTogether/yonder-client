@@ -31,7 +31,16 @@ const storage: LandingStorage = {
 	},
 };
 
-function MarketingPage({ download }: { download: boolean }) {
+/**
+ * `publicInvitation`: this build has no sign-in, so the TestFlight invitation is shown without asking
+ * for a session. `inviteCode` comes from a shared `/i/<code>` link and is shown for the app's sign-up.
+ */
+export interface LandingMountOptions {
+	inviteCode?: string | undefined;
+	publicInvitation?: boolean;
+}
+
+function MarketingPage({ download, inviteCode, publicInvitation }: { download: boolean } & LandingMountOptions) {
 	const [locale, setLocale] = useState(() => {
 		const saved = storage.get("locale");
 		return isLocale(saved) ? saved : resolveLocale(navigator.language);
@@ -45,6 +54,8 @@ function MarketingPage({ download }: { download: boolean }) {
 				version={BUILD_VERSION}
 				iosUrl={__YONDER_IOS_DOWNLOAD__}
 				arrival={download}
+				{...(publicInvitation ? { signedIn: true } : {})}
+				{...(inviteCode ? { inviteCode } : {})}
 				connectDevice={connectDevice}
 				connectorPlatforms={connectDevice ? params.getAll("platform") : []}
 				setLocale={(next) => {
@@ -57,10 +68,10 @@ function MarketingPage({ download }: { download: boolean }) {
 	);
 }
 
-export function mountLanding(root: HTMLElement, download: boolean) {
+export function mountLanding(root: HTMLElement, download: boolean, options: LandingMountOptions = {}) {
 	createRoot(root).render(
 		<StrictMode>
-			<MarketingPage download={download} />
+			<MarketingPage download={download} {...options} />
 		</StrictMode>,
 	);
 }

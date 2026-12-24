@@ -21,6 +21,8 @@ test("a failed view preserves the draft and asks before reloading", () => {
 		</>,
 	);
 	expect(screen.getByRole("alert")).toBeInTheDocument();
+	expect(screen.getByRole("alert")).toHaveTextContent("Error: chunk failed");
+	expect(screen.getByRole("button", { name: "app.copy" })).toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "app.reload" }));
 	expect(confirm).not.toHaveBeenCalled();
 	expect(screen.getByRole("dialog", { name: "app.reload" })).toHaveTextContent("app.reloadConfirm");

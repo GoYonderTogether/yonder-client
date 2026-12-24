@@ -39,6 +39,13 @@ export interface QuotaCycle {
 }
 
 export interface QuotaResponse {
+	resetCards?: {
+		items: { id: string; source: "signup" | "weekly" | "invite" | "inviter"; expiresAt: string }[];
+		usedToday: number;
+		dailyLimit: number;
+		capacity: number;
+		canUse: boolean;
+	};
 	/** The main pool, repeated at the top for screens that still show a single number. */
 	balance: number;
 	granted: number;
@@ -69,6 +76,7 @@ export interface QuotaConfigResponse {
 }
 
 export interface InviteResponse {
+	cardRewards?: { earned: number; earnedThisMonth: number; monthlyLimit: number; capacityReached: boolean };
 	code: string;
 	link: string;
 	stats: { invitedCount: number; grantedTotal: number };

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<meta name="description" content="Yonder 记住你走过的每一天。把聊天、照片和日程整理成时间线，帮你回顾过去，安排下一步。" />
+		<meta property="og:title" content="Yonder" />
+		<meta property="og:description" content="Yonder 记住你走过的每一天。把聊天、照片和日程整理成时间线，帮你回顾过去，安排下一步。" />
+		<meta property="og:image" content="https://yonder.zethai.cn/icon-512.png" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#16161a" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" type="image/x-icon" href="/favicon.ico" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/site.webmanifest" />
+		<title>Yonder</title>
+		<script>
+			// First paint: read the stored theme and language before any CSS runs, so the page never
+			// flashes the wrong one. Keep this short and dependency-free.
+			document.documentElement.lang = /^zh(?:[-_]|$)/i.test(navigator.language || "en") ? "zh-CN" : "en";
+			try {
+				const storedTheme = localStorage.getItem("yonder.theme");
+				const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+				document.documentElement.dataset.theme =
+					storedTheme === "light" || storedTheme === "dark" ? storedTheme : prefersDark ? "dark" : "light";
+				document.documentElement.dataset.style = "classic";
+				const storedLocale = localStorage.getItem("yonder.locale");
+				if (storedLocale === "zh-CN" || storedLocale === "en") document.documentElement.lang = storedLocale;
+				document.documentElement.dataset.density = window.innerWidth >= 900 ? "comfortable" : "compact";
+			} catch {
+				// A locked storage must not stop the page from rendering.
+			}
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<template id="landing-intro"></template>
+		<script>
+			// Keep the landing readable while its interactive view downloads.
+			if (location.pathname === "/" || /^\/download\/?$/.test(location.pathname)) {
+				const lang = document.documentElement.lang === "zh-CN" ? "zh-CN" : "en";
+				if (lang === "en") {
+					for (const meta of document.querySelectorAll('meta[name="description"],meta[property="og:description"]')) {
+						meta.content = "Yonder remembers every day. See your chats, photos and plans in one timeline, look back and plan what’s next.";
+					}
+				}
+				const intro = document.getElementById("landing-intro").content;
+				intro.querySelector(`[lang]:not([lang="${lang}"])`).remove();
+				document.getElementById("root").append(intro);
+			}
+		</script>
+		<script type="module" src="/src/site/main.tsx"></script>
+	</body>
+</html>

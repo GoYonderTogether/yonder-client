@@ -4,9 +4,9 @@ import { ArrowLeft, ArrowRight, Ellipsis, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { TaskBrowserEngineDialog } from "../features/shared/task-browser-engine-dialog.tsx";
 import { webPreviewUrl } from "../lib/document-navigation.ts";
 import { type ExternalBrowserEngine, selectTaskBrowserEngine } from "../lib/task-browser-engines.ts";
-import { TaskBrowserEngineDialog } from "./task-browser-engine-dialog.tsx";
 
 type BrowserToolbarProps = {
 	url: string;
@@ -38,6 +38,7 @@ export function BrowserToolbar({ url, navigate, back, forward, openDefault, task
 		}
 	};
 	const more = t("app.more");
+	const openLabel = t("nav.openInBrowser");
 	const address = t("nav.browserAddress");
 	const goBack = t("nav.browserBack");
 	const goForward = t("nav.browserForward");
@@ -89,38 +90,46 @@ export function BrowserToolbar({ url, navigate, back, forward, openDefault, task
 					onChange={(event) => setDraft(event.currentTarget.value)}
 					onBlur={() => setDraft(undefined)}
 				/>
-				<Menu
-					label={more}
-					items={[
-						...(taskBrowser
-							? [
-									{ id: "builtin", label: t("nav.browserEngineBuiltin") },
-									{ id: "chrome", label: t("nav.browserEngineUse", { name: "Chrome" }) },
-									{ id: "edge", label: t("nav.browserEngineUse", { name: "Edge" }) },
-								]
-							: [{ id: "chrome", label: t("nav.signedInChromeUnavailable"), disabled: true }]),
-						{
-							id: "default-browser",
-							label: t("nav.openInBrowser"),
-							icon: <ExternalLink size={ICON_SIZE.sm} aria-hidden="true" />,
-							disabled: !browserUrl,
-						},
-					]}
-					onSelect={(id) => {
-						if (id === "default-browser") void openInBrowser();
-						else if (id === "chrome" || id === "edge") setEngine(id);
-						else if (id === "builtin")
-							void selectTaskBrowserEngine({ engine: "builtin" }).then(
-								() => showNotice({ key: "browser-engine", text: t("nav.browserEngineNewSessions") }),
-								() => handleError("nav.browserActionFailed"),
-							);
-					}}
-					trigger={(props) => (
-						<IconButton {...props} size="sm" aria-label={more} title={more}>
-							<Ellipsis size={ICON_SIZE.sm} aria-hidden="true" />
-						</IconButton>
-					)}
-				/>
+				{taskBrowser ? (
+					<Menu
+						label={more}
+						items={[
+							{ id: "builtin", label: t("nav.browserEngineBuiltin") },
+							{ id: "chrome", label: t("nav.browserEngineUse", { name: "Chrome" }) },
+							{ id: "edge", label: t("nav.browserEngineUse", { name: "Edge" }) },
+							{
+								id: "default-browser",
+								label: openLabel,
+								icon: <ExternalLink size={ICON_SIZE.sm} aria-hidden="true" />,
+								disabled: !browserUrl,
+							},
+						]}
+						onSelect={(id) => {
+							if (id === "default-browser") void openInBrowser();
+							else if (id === "chrome" || id === "edge") setEngine(id);
+							else if (id === "builtin")
+								void selectTaskBrowserEngine({ engine: "builtin" }).then(
+									() => showNotice({ key: "browser-engine", text: t("nav.browserEngineNewSessions") }),
+									() => handleError("nav.browserActionFailed"),
+								);
+						}}
+						trigger={(props) => (
+							<IconButton {...props} size="sm" aria-label={more} title={more}>
+								<Ellipsis size={ICON_SIZE.sm} aria-hidden="true" />
+							</IconButton>
+						)}
+					/>
+				) : (
+					<IconButton
+						size="sm"
+						aria-label={openLabel}
+						title={openLabel}
+						disabled={!browserUrl}
+						onClick={() => void openInBrowser()}
+					>
+						<ExternalLink size={ICON_SIZE.sm} aria-hidden="true" />
+					</IconButton>
+				)}
 			</form>
 			{engine ? <TaskBrowserEngineDialog key={engine} engine={engine} close={() => setEngine(undefined)} /> : null}
 		</>

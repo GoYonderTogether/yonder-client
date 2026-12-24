@@ -204,8 +204,8 @@ test("only the current bot in its original direct chat can reuse the composer", 
 	render(<I18nextProvider i18n={createI18n("zh-CN")}>{page.content}</I18nextProvider>);
 	const timeline = screen.getByRole("list", { name: "进展" });
 	expect(timeline.children).toHaveLength(2);
-	expect(timeline.firstChild).toHaveTextContent("等你确认");
-	expect(timeline.lastChild).toHaveTextContent("任务已发起");
+	expect(timeline.firstChild).toHaveTextContent("任务已发起");
+	expect(timeline.lastChild).toHaveTextContent("等你确认");
 	expect(timeline).not.toHaveTextContent(task.title);
 });
 

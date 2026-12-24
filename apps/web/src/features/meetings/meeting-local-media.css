@@ -71,6 +71,7 @@
 }
 
 .meeting-local-media-tile > video {
+	max-height: min(24vh, 15rem);
 	display: block;
 	width: 100%;
 	aspect-ratio: 16 / 9;
@@ -104,4 +105,32 @@
 	flex-shrink: 0;
 	white-space: nowrap;
 	color: var(--color-danger);
+}
+
+.meeting-screen-actions,
+.meeting-screen-error {
+	display: flex;
+	align-items: center;
+	padding-inline: var(--spacing-1);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+
+.meeting-screen-actions {
+	flex-wrap: wrap;
+	padding-bottom: var(--spacing-1);
+}
+
+.meeting-screen-actions > :last-child {
+	margin-inline-start: auto;
+}
+
+.meeting-screen-error {
+	justify-content: space-between;
+	gap: var(--spacing-2);
+}
+
+.meeting-screen-preview-only {
+	flex-shrink: 0;
+	color: var(--color-text-secondary);
 }

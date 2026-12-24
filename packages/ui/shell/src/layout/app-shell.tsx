@@ -13,7 +13,6 @@ import { ShellProvider } from "./shell-context.tsx";
 import type { AppShellProps } from "./shell-types.ts";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useShellLayout } from "./use-shell-layout.tsx";
-import { WorkViewsHost } from "./work-views.tsx";
 import { WorkspaceListPane } from "./workspace-list-pane.tsx";
 
 export type { AppShellProps, MeStack, ShellTab } from "./shell-types.ts";
@@ -38,8 +37,7 @@ function AppShellBody(props: AppShellProps) {
 		tab,
 		meLabel,
 		settingsLabel,
-		updateAction,
-		inviteAction,
+		railActions,
 		meOpen,
 		me,
 		side,
@@ -54,7 +52,6 @@ function AppShellBody(props: AppShellProps) {
 		composerAttachmentOpen = false,
 		status,
 		headerStatus,
-		workViews,
 		titlebarInset,
 		labels,
 	} = props;
@@ -123,8 +120,7 @@ function AppShellBody(props: AppShellProps) {
 							meOpen={meOpen}
 							meLabel={meLabel}
 							settingsLabel={settingsLabel}
-							updateAction={updateAction}
-							inviteAction={inviteAction}
+							railActions={railActions}
 							titlebarInset={titlebarInset}
 						/>
 					</div>
@@ -240,14 +236,6 @@ function AppShellBody(props: AppShellProps) {
 					) : null}
 				</AnimatePresence>
 			</div>
-			{workViews ? (
-				<WorkViewsHost
-					phone={layout.phone}
-					blocked={meOpen || layout.sideCover || layout.pane.dragging || layout.sideDragging}
-				>
-					{workViews}
-				</WorkViewsHost>
-			) : null}
 		</div>
 	);
 }

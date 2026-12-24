@@ -88,7 +88,7 @@ function TaskReferences({ entries }: { entries: Reference[] }) {
 	for (const entry of entries) {
 		const item = byId.get(entry.id);
 		const state = item && activityState(item);
-		const Icon = item ? taskIcons[item.state] : ListTodo;
+		const Icon = (item && taskIcons[item.state]) || ListTodo;
 		const color =
 			item?.state === "waiting_user"
 				? "text-[var(--color-warning)]"

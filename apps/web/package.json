@@ -6,6 +6,7 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
+		"build:site": "VITE_YONDER_SURFACE=site vite build",
 		"preview": "vite preview",
 		"typecheck": "tsc -b"
 	},

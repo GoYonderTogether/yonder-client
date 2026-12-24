@@ -148,6 +148,34 @@ fn set_badge_count(count: u32) {
 }
 
 #[tauri::command]
+async fn set_active_conversation<R: Runtime>(
+    app: AppHandle<R>,
+    conversation_id: Option<String>,
+) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = app;
+        ios::set_active_conversation(conversation_id.as_deref());
+        Ok(())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _: Option<Value> = android_with_payload(
+            &app,
+            "setActiveConversation",
+            serde_json::json!({ "conversationId": conversation_id }),
+        )
+        .await?;
+        Ok(())
+    }
+    #[cfg(desktop)]
+    {
+        let _ = (app, conversation_id);
+        Ok(())
+    }
+}
+
+#[tauri::command]
 async fn push_registration<R: Runtime>(app: AppHandle<R>) -> Result<Option<Value>, String> {
     #[cfg(target_os = "android")]
     return android(&app, "pushRegistration").await;
@@ -192,23 +220,14 @@ async fn show_desktop<R: Runtime>(
     if windows_permission(&app.config().identifier) == "denied" {
         return Ok(false);
     }
-    // The explicit settings check must work while its own window is in front.
-    if target.get("notificationId").and_then(Value::as_str) != Some("notification-test")
-        && app
-            .webview_windows()
-            .values()
-            .any(|window| window.is_focused().unwrap_or(false))
-    {
-        return Ok(false);
-    }
     #[cfg(target_os = "macos")]
     {
+        let _ = app;
         macos::show(title, body, target, sound, bot).await
     }
     #[cfg(not(target_os = "macos"))]
     {
         use tauri_plugin_notification::NotificationExt;
-        let _ = bot;
         let id = target
             .get("conversationId")
             .and_then(Value::as_str)
@@ -217,6 +236,15 @@ async fn show_desktop<R: Runtime>(
         let builder = match id {
             Some(id) => builder.id(id),
             None => builder,
+        };
+        let is_test = target.get("notificationId").and_then(Value::as_str) == Some("notification-test");
+        let builder = if !is_test {
+            match cached_bot_avatar(&app, bot.as_ref()).await {
+                Some(path) => builder.icon(path),
+                None => builder,
+            }
+        } else {
+            builder
         };
         #[cfg(target_os = "windows")]
         let default_sound = "Default";
@@ -235,6 +263,95 @@ async fn show_desktop<R: Runtime>(
             .map(|_| true)
             .map_err(|error| error.to_string())
     }
+}
+
+#[cfg(desktop)]
+pub(crate) const DEFAULT_BOT_PORTRAIT: &[u8] = include_bytes!(
+    "../../../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"
+);
+
+// Only public, content-addressed Yonder portraits may be requested by the native process.
+// No webview credentials, arbitrary URLs, redirects or remote images in the tap payload.
+#[cfg(desktop)]
+pub(crate) fn avatar_allowed(url: &str) -> bool {
+    static URL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    URL.get_or_init(|| {
+        regex::Regex::new(
+            r"^https://(?:(?:preview\.)?yonderbot\.net|(?:cdn\.)?yonder\.zethai\.cn)/files/avatars/[a-zA-Z0-9_-]{1,128}/[a-f0-9]{16}\.(?:png|jpg|webp)(?:\?v=[a-f0-9]{12})?$",
+        )
+        .unwrap()
+    })
+    .is_match(url)
+}
+
+#[cfg(desktop)]
+pub(crate) async fn portrait(url: &str) -> Option<Vec<u8>> {
+    if !avatar_allowed(url) {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    const TIMEOUT_MS: u64 = 400;
+    #[cfg(not(target_os = "macos"))]
+    const TIMEOUT_MS: u64 = 2500;
+    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
+    let client = CLIENT
+        .get_or_init(|| {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_millis(TIMEOUT_MS))
+                .build()
+                .ok()
+        })
+        .as_ref()?;
+    let mut response = client.get(url).send().await.ok()?.error_for_status().ok()?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > 512 * 1024 {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Some(bytes)
+}
+
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn image_extension(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "jpg"
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "webp"
+    } else {
+        "png"
+    }
+}
+
+#[cfg(all(desktop, not(target_os = "macos")))]
+async fn cached_bot_avatar<R: Runtime>(app: &AppHandle<R>, bot: Option<&Value>) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let bot = bot?;
+    let custom = match bot
+        .get("avatarUrl")
+        .and_then(Value::as_str)
+        .filter(|url| !url.is_empty())
+    {
+        Some(url) => portrait(url).await,
+        None => None,
+    };
+    let bytes = custom.as_deref().unwrap_or(DEFAULT_BOT_PORTRAIT);
+    let cache_dir = app.path().app_cache_dir().ok()?.join("notification-avatars");
+    std::fs::create_dir_all(&cache_dir).ok()?;
+    let hash = Sha256::digest(bytes);
+    let mut name = String::with_capacity(32 + 5);
+    for byte in &hash[..16] {
+        use std::fmt::Write;
+        let _ = write!(&mut name, "{byte:02x}");
+    }
+    let path = cache_dir.join(format!("{name}.{}", image_extension(bytes)));
+    if !path.exists() {
+        std::fs::write(&path, bytes).ok()?;
+    }
+    path.to_str().map(str::to_owned)
 }
 
 /// A stable id per conversation, so a later read can take the notification down and a newer
@@ -274,9 +391,18 @@ async fn android<R: Runtime, T: serde::de::DeserializeOwned>(
     app: &AppHandle<R>,
     method: &str,
 ) -> Result<T, String> {
+    android_with_payload(app, method, ()).await
+}
+
+#[cfg(target_os = "android")]
+async fn android_with_payload<R: Runtime, T: serde::de::DeserializeOwned>(
+    app: &AppHandle<R>,
+    method: &str,
+    payload: impl serde::Serialize,
+) -> Result<T, String> {
     app.state::<AndroidNotifications<R>>()
         .0
-        .run_mobile_plugin_async(method, ())
+        .run_mobile_plugin_async(method, payload)
         .await
         .map_err(|error| error.to_string())
 }
@@ -301,6 +427,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         request_permission,
         permission_status,
         open_settings,
+        set_active_conversation,
         push_registration,
         take_open,
         show_desktop,
@@ -311,6 +438,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         request_permission,
         permission_status,
         open_settings,
+        set_active_conversation,
         push_registration,
         take_open
     ]);
@@ -320,6 +448,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         permission_status,
         open_settings,
         set_badge_count,
+        set_active_conversation,
         push_registration,
         take_open,
         prepare_place_reminder,

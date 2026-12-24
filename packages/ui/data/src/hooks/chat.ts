@@ -180,7 +180,12 @@ export function useRunActions() {
 	const client = useQueryClient();
 	return {
 		retry: useMutation({
-			mutationFn: (id: string) => api.retryMessage(id, crypto.randomUUID()),
+			networkMode: "always",
+			retry: false,
+			mutationFn: (target: string | { messageId: string; runId: string }) =>
+				typeof target === "string"
+					? api.retryMessage(target, crypto.randomUUID())
+					: api.retryMessage(target.messageId, target.runId),
 			onSuccess: (result) => {
 				updateMessage(client, result.message);
 			},

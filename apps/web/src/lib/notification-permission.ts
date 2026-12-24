@@ -42,7 +42,6 @@ export function setPushStatus(status: PushStatus) {
 }
 
 let pendingNativeRequest: Promise<boolean> | undefined;
-export const NOTIFICATION_PREVIEW_ELIGIBLE = "yonder:notification-preview-eligible";
 const checkedAfterSend = new Set<string>();
 
 function requestNativePermission(): Promise<boolean> {
@@ -73,7 +72,6 @@ export async function requestNotificationsAfterSend(personId: string): Promise<v
 		}
 		if (!granted) return;
 		if (!isForeground()) checkedAfterSend.delete(personId);
-		else window.dispatchEvent(new CustomEvent(NOTIFICATION_PREVIEW_ELIGIBLE, { detail: personId }));
 	} catch {
 		checkedAfterSend.delete(personId);
 	}

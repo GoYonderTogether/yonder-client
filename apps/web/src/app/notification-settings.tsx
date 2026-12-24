@@ -1,7 +1,14 @@
 import { ListGroup, ListOption, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
-import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPreferences } from "@yonder/ui-data";
+import {
+	useConversations,
+	useData,
+	useNotificationPreferences,
+	usePerson,
+	useUpdateNotificationPreferences,
+} from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import botPortrait from "../features/shared/bot-portraits/classic.9cc9461519bfa928.png?url&no-inline";
 import { isTauri } from "../lib/keychain.ts";
 import { openMacPermissionSettings } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
@@ -29,6 +36,12 @@ export function NotificationSettings() {
 	const personId = usePerson()?.id;
 	const preferencesQuery = useNotificationPreferences();
 	const preferences = preferencesQuery.data;
+	const conversations = useConversations();
+	const primaryBot = conversations.data?.items
+		.find((item) => item.isPrimary)
+		?.members.find((member) => member.kind === "bot");
+	const sampleAvatar = primaryBot?.avatarUrl ?? botPortrait;
+	const sampleName = primaryBot?.displayName?.trim() || t("notifications.sampleSender");
 	const update = useUpdateNotificationPreferences();
 	const [state, setState] = useState<NotificationPermissionState | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -83,7 +96,7 @@ export function NotificationSettings() {
 	}, [desktop, refresh]);
 
 	const choice = update.isPending ? update.variables : preferences;
-	const content = choice?.configured === false ? "inside" : choice?.content;
+	const content = choice?.content === "full" ? "full" : "hidden";
 
 	async function turnOn() {
 		if (busy) return;
@@ -299,18 +312,16 @@ export function NotificationSettings() {
 						className="flex items-center gap-3 border-b border-dashed border-[var(--color-border)] px-4 py-3"
 						aria-live="polite"
 					>
-						<img className="size-9 rounded-[var(--radius-control)]" src="/icon-192.png" alt="" />
+						<img className="size-9 rounded-[var(--radius-control)] object-cover" src={sampleAvatar} alt="" />
 						<span className="min-w-0 flex-1">
-							<strong className="block font-semibold">
-								{content === "full" ? t("notifications.sampleSender") : "Yonder"}
-							</strong>
+							<strong className="block font-semibold">{sampleName}</strong>
 							<span className="text-caption text-[var(--color-text-secondary)]">
 								{t(content === "full" ? "notifications.sampleMessage" : "messages.newMessage")}
 							</span>
 						</span>
 						<span className="text-caption text-[var(--color-text-tertiary)]">{t("notifications.sampleLabel")}</span>
 					</li>
-					{(["inside", "full", "hidden"] as const).map((mode) => (
+					{(["full", "hidden"] as const).map((mode) => (
 						<ListOption
 							key={mode}
 							name="notification-preview"
@@ -321,8 +332,7 @@ export function NotificationSettings() {
 							onSelect={() =>
 								update.mutate({
 									version: preferences.version,
-									content: mode === "full" ? "full" : "hidden",
-									...(mode === "inside" ? { configured: false as const } : {}),
+									content: mode,
 								})
 							}
 						/>

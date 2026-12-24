@@ -1,7 +1,7 @@
 import { AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { SignInResponse } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
-import { useData, useSignOut } from "@yonder/ui-data";
+import { Button, TextField } from "@yonder/ui-components";
+import { clearInvite, readInvite, useData, useSignOut } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,8 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 	const [accounts, setAccounts] = useState<Account[]>();
 	const [failed, setFailed] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [code, setCode] = useState(() => readInvite(storage) ?? "");
+	const [inviteFailed, setInviteFailed] = useState(false);
 	const [confirm, setConfirm] = useState(false);
 	const [showList, setShowList] = useState(!settings);
 	const [attempt, setAttempt] = useState(0);
@@ -52,8 +54,13 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 
 	async function enter(accountId?: string) {
 		if (pending.current) return;
+		if (!accountId && code.trim() && !/^[a-zA-Z0-9_-]{1,64}$/.test(code.trim())) {
+			setInviteFailed(true);
+			return;
+		}
 		pending.current = true;
 		setBusy(true);
+		setInviteFailed(false);
 		setFailed(false);
 		try {
 			let body: unknown;
@@ -62,7 +69,8 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 				// A lost response must not create another account on retry.
 				const requestId = sessionStorage.getItem(requestKey) ?? crypto.randomUUID();
 				sessionStorage.setItem(requestKey, requestId);
-				body = { requestId, confirm: true, device };
+				const inviteCode = code.trim();
+				body = { requestId, confirm: true, device, ...(inviteCode ? { inviteCode } : {}) };
 			}
 			const result = await client.request<Session>(accountId ? "/v1/auth/preview/login" : "/v1/auth/preview/create", {
 				body,
@@ -71,16 +79,27 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 			if (result.previewAllowed !== true || !result.refreshToken || !result.accessToken) throw Error();
 			if (settings) await signOut.mutateAsync(undefined).catch(() => undefined);
 			await startSession(result);
+			setConfirm(false);
+			if (!accountId) clearInvite(storage);
 			sessionStorage.removeItem(requestKey);
 			navigate(result.isNewAccount || result.previewOnboardingRequired ? "/setup/bot" : defaultMessagePath(), {
 				replace: true,
 			});
-		} catch {
+		} catch (error) {
+			if (
+				!accountId &&
+				code.trim() &&
+				error instanceof Error &&
+				"code" in error &&
+				String(error.code).startsWith("invite_")
+			) {
+				setInviteFailed(true);
+				return;
+			}
 			setFailed(true);
 		} finally {
 			pending.current = false;
 			setBusy(false);
-			setConfirm(false);
 		}
 	}
 
@@ -105,15 +124,46 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 						: "Create a preview account?"
 			}
 			body={
-				zh
-					? "创建一个新体验号，从首次设置开始。旧号和内容会保留，其他设备不会退出。"
-					: "Start onboarding with a new account. Existing accounts, content and other devices are unchanged."
+				<div className="flex flex-col gap-[var(--spacing-3)]">
+					<p>
+						{zh
+							? "从首次设置开始。旧号、内容和其他设备的登录状态都会保留。"
+							: "Start setup with a new account. Your old account, content and other devices are unchanged."}
+					</p>
+					<TextField
+						disabled={busy}
+						label={zh ? "邀请码（可选）" : "Invitation code (optional)"}
+						value={code}
+						autoComplete="off"
+						maxLength={64}
+						onChange={(event) => {
+							setCode(event.currentTarget.value);
+							setInviteFailed(false);
+							setFailed(false);
+						}}
+					/>
+				</div>
+			}
+			error={
+				inviteFailed
+					? zh
+						? "邀请码不可用，请检查或清空后重试。"
+						: "Check or clear the invitation code and try again."
+					: failed
+						? zh
+							? "无法创建，请检查网络与配对后重试。"
+							: "Couldn’t create the account. Check pairing and connection."
+						: null
 			}
 			confirmLabel={zh ? "新建并进入" : "Create and continue"}
 			cancelLabel={zh ? "取消" : "Cancel"}
 			closeLabel={zh ? "关闭" : "Close"}
 			busy={busy}
-			onCancel={() => setConfirm(false)}
+			onCancel={() => {
+				setConfirm(false);
+				setInviteFailed(false);
+				setFailed(false);
+			}}
 			onConfirm={() => void enter()}
 		/>
 	) : null;

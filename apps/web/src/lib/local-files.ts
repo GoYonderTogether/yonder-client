@@ -1,7 +1,7 @@
 import { type AndroidConnectorId, type AppleConnectorId, isAndroidConnector, isAppleConnector } from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
-import type { BrowserStatus, LocalFilesAdapter } from "../features/me/index.ts";
+import type { LocalFilesAdapter } from "../features/me/index.ts";
 import {
 	type AndroidPermission,
 	androidResourcesSupported,
@@ -191,20 +191,7 @@ export function createLocalFilesAdapter(
 			else await invokeLocalFiles("local_files_revoke", { context, connectionId });
 			notifyLocalFilesChanged(connectionId);
 		},
-		// Browser control's state comes from the device's own `bsk`, read for the connector page: the
-		// device is what knows whether it is installed, running and connected (browser.md §2).
-		async browserStatus() {
-			return invokeLocalFiles<BrowserStatus>("browser_status", { platform: browserPlatform() });
-		},
-		async installBrowser() {
-			await invokeLocalFiles("browser_install", { platform: browserPlatform() });
-		},
 	};
-}
-
-/** The platform name the device's install command is chosen by; the browser runs on macOS or Windows. */
-function browserPlatform(): string {
-	return typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "macos";
 }
 
 export function useLocalFilesContext(): LocalFilesContext | null {

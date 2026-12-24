@@ -23,7 +23,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 	let acknowledgments = 0;
 	let receiptReads = 0;
 	let muted = false;
-	let preview = { configured: false, content: "hidden", version: 1 };
+	let preview = { content: "full", version: 1 };
 	await isolateChat(page, { items });
 	await page.addInitScript((ignoreCloseWrite) => {
 		const seeded = sessionStorage.getItem("test-settings-seeded");
@@ -63,7 +63,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 		if (r.request().method() === "PATCH") {
 			const body = r.request().postDataJSON();
 			expect(body.version).toBe(preview.version);
-			preview = { ...body, configured: body.configured ?? true, version: preview.version + 1 };
+			preview = { content: body.content, version: preview.version + 1 };
 			writes++;
 		}
 		return r.fulfill({ json: preview });
@@ -119,7 +119,7 @@ for (const setting of ["style", "notification-mute"] as const) {
 for (const [setting, label] of [
 	["theme", "深色"],
 	["language", "English"],
-	["notification-preview", "在 Yonder 和系统通知中显示"],
+	["notification-preview", "隐藏消息内容（仍显示发送者头像和名称）"],
 	["notification-sound", ""],
 	["desktop-close", ""],
 ] as const)

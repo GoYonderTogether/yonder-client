@@ -34,20 +34,39 @@ export function InviteSection() {
 			<p role="status">{t("app.loading")}</p>
 		);
 	}
-	const { code, link, stats, rewardRule, activation } = invite.data;
+	const { code, link, stats, rewardRule, activation, cardRewards } = invite.data;
 	const name = me.data?.member.displayName ?? "Yonder";
 	const remaining = rewardRule.maxInvites === null ? null : Math.max(0, rewardRule.maxInvites - stats.invitedCount);
 	const full = activation?.remaining === 0;
 	const spots = activation?.limit ?? rewardRule.maxInvites ?? DEFAULT_SPOTS;
 	const joined = Math.min(stats.invitedCount, spots);
-	const shareText = t("inviteExperience.shareText", { name, code });
-	const status = full
-		? t("inviteExperience.activationFull", { limit: activation.limit })
-		: remaining === 0
-			? t("inviteExperience.limitReached")
+	const preview = import.meta.env.VITE_YONDER_PREVIEW === "1";
+	const zh = i18n.language.startsWith("zh");
+	const join = zh
+		? "在已配对的「Yonder 体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
+		: "On a paired Yonder Preview device, enter the code when creating an account. If signed in, use Settings → Developer options → Start as a new user.";
+	const shareText = preview
+		? zh
+			? `邀请码 ${code}。
+${join}`
+			: `Invitation code ${code}.
+${join}`
+		: t("inviteExperience.shareText", { name, code });
+	const noRewards =
+		cardRewards && (cardRewards.capacityReached || cardRewards.earnedThisMonth >= cardRewards.monthlyLimit);
+	const status = cardRewards
+		? full
+			? t("me.quota.inviteClosed")
 			: activation
-				? t("inviteExperience.activationRemaining", { remaining: formatExact(activation.remaining, locale) })
-				: null;
+				? t("me.quota.inviteRemaining", { amount: activation.remaining })
+				: null
+		: full
+			? t("inviteExperience.activationFull", { limit: activation.limit })
+			: remaining === 0
+				? t("inviteExperience.limitReached")
+				: activation
+					? t("inviteExperience.activationRemaining", { remaining: formatExact(activation.remaining, locale) })
+					: null;
 	async function copy(value: string, what: "code" | "link") {
 		setCopied(null);
 		setFailure(null);
@@ -56,12 +75,18 @@ export function InviteSection() {
 	}
 	async function share() {
 		if (!canShareNatively()) {
+			if (preview) {
+				await copy(shareText, "link");
+				return;
+			}
 			setDialog("card");
 			return;
 		}
 		setFailure(null);
 		try {
-			await shareNatively({ title: t("inviteExperience.title"), text: shareText, url: link });
+			await shareNatively(
+				preview ? { text: shareText } : { title: t("inviteExperience.title"), text: shareText, url: link },
+			);
 		} catch {
 			setFailure("share");
 		}
@@ -76,25 +101,45 @@ export function InviteSection() {
 						</Button>
 					</div>
 					<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-3)] pt-[var(--spacing-6)] text-center">
-						<div
-							className="h-[clamp(calc(var(--spacing-16)*1.5),20dvh,calc(var(--spacing-16)*3))] w-full max-w-[calc(var(--spacing-16)*5)]"
-							aria-hidden="true"
-						>
-							<InviteLifeIllustration />
-						</div>
-						<h2 className="max-w-full break-words text-h1 font-semibold wrap-anywhere text-[var(--color-text-primary)]">
-							<span className="text-[var(--color-accent-text)]">{name}</span> {t("inviteExperience.headline")}
-							<br />
-							{t("inviteExperience.together")}
-						</h2>
-						<p className="text-body text-[var(--color-text-primary)]">{t("inviteExperience.slogan")}</p>
-						<p className="text-caption font-medium text-[var(--color-accent-text)]">{t("inviteExperience.tagline")}</p>
+						{cardRewards ? (
+							<>
+								<h2 className="mt-[var(--spacing-4)] text-h2 font-semibold">
+									{noRewards ? t("inviteExperience.title") : t("me.quota.cardHeadline")}
+								</h2>
+								<p className="text-body text-[var(--color-text-secondary)]">
+									{noRewards
+										? t(cardRewards.capacityReached ? "me.quota.inviteFull" : "me.quota.inviteCap")
+										: t("me.quota.rewardCondition")}
+								</p>
+								<p className="text-caption">
+									{t("me.quota.inviteStats", { joined: stats.invitedCount, earned: cardRewards.earned })}
+								</p>
+							</>
+						) : (
+							<>
+								<div
+									className="h-[clamp(calc(var(--spacing-16)*1.5),20dvh,calc(var(--spacing-16)*3))] w-full max-w-[calc(var(--spacing-16)*5)]"
+									aria-hidden="true"
+								>
+									<InviteLifeIllustration />
+								</div>
+								<h2 className="max-w-full break-words text-h1 font-semibold wrap-anywhere text-[var(--color-text-primary)]">
+									<span className="text-[var(--color-accent-text)]">{name}</span> {t("inviteExperience.headline")}
+									<br />
+									{t("inviteExperience.together")}
+								</h2>
+								<p className="text-body text-[var(--color-text-primary)]">{t("inviteExperience.slogan")}</p>
+								<p className="text-caption font-medium text-[var(--color-accent-text)]">
+									{t("inviteExperience.tagline")}
+								</p>
+							</>
+						)}
 					</div>
 					<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
-						{rewardRule.inviterGets > 0 && (
+						{!cardRewards && rewardRule.inviterGets > 0 && (
 							<InviteTrack spots={spots} joined={joined} reward={formatQuota(rewardRule.inviterGets, locale)} />
 						)}
-						{(status || stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
+						{!cardRewards && (status || stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
 							<p className="flex flex-wrap justify-between gap-x-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
 								<span>{status}</span>
 								{(stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
@@ -104,6 +149,7 @@ export function InviteSection() {
 								)}
 							</p>
 						)}
+						{cardRewards && status ? <p className="text-caption text-[var(--color-text-secondary)]">{status}</p> : null}
 						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
 							<span className="flex min-w-0 flex-auto flex-col">
 								<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
@@ -125,18 +171,29 @@ export function InviteSection() {
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
+						{preview ? <p className="text-caption text-[var(--color-text-secondary)]">{join}</p> : null}
 						<div className="flex flex-wrap gap-[var(--spacing-2)] [&>button]:min-w-max [&>button]:flex-auto">
-							<Button disabled={full} onClick={() => void copy(link, "link")} pill className="whitespace-nowrap">
-								<Link2 aria-hidden="true" />
-								{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
-							</Button>
-							<Button disabled={full} onClick={() => setDialog("card")} pill className="whitespace-nowrap">
-								<QrCode aria-hidden="true" />
-								{t("inviteExperience.shareCard")}
-							</Button>
+							{!preview ? (
+								<>
+									<Button disabled={full} onClick={() => void copy(link, "link")} pill className="whitespace-nowrap">
+										<Link2 aria-hidden="true" />
+										{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
+									</Button>
+									<Button disabled={full} onClick={() => setDialog("card")} pill className="whitespace-nowrap">
+										<QrCode aria-hidden="true" />
+										{t("inviteExperience.shareCard")}
+									</Button>
+								</>
+							) : null}
 							<Button disabled={full} variant="primary" onClick={() => void share()} pill className="whitespace-nowrap">
 								<Share2 aria-hidden="true" />
-								{t("inviteExperience.shareNow")}
+								{preview && !canShareNatively()
+									? copied === "link"
+										? t("app.copied")
+										: zh
+											? "复制邀请说明"
+											: "Copy instructions"
+									: t("inviteExperience.shareNow")}
 							</Button>
 						</div>
 						{copied ? (
@@ -160,26 +217,39 @@ export function InviteSection() {
 				closeLabel={t("app.close")}
 			>
 				<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-6)] text-body text-[var(--color-text-primary)]">
-					<p>{t("inviteExperience.ruleJoin")}</p>
-					{activation ? <p>{t("inviteExperience.ruleActivation", { limit: activation.limit })}</p> : null}
-					<p>
-						{t("inviteExperience.ruleReward", {
-							newUserGets: formatExact(rewardRule.newUserGets, locale),
-							inviterGets: formatExact(rewardRule.inviterGets, locale),
-						})}
-					</p>
-					{activation ? null : (
-						<p>
-							{remaining === null
-								? t("inviteExperience.ruleUnlimited")
-								: t("inviteExperience.ruleLimit", { count: rewardRule.maxInvites })}
-						</p>
+					<p>{preview ? join : t("inviteExperience.ruleJoin")}</p>
+					{cardRewards ? (
+						<>
+							<p>{t("me.quota.rewardCondition")}</p>
+							<p>{t("me.quota.inviteRules", { limit: cardRewards.monthlyLimit })}</p>
+						</>
+					) : (
+						<>
+							{activation ? <p>{t("inviteExperience.ruleActivation", { limit: activation.limit })}</p> : null}
+							<p>
+								{t("inviteExperience.ruleReward", {
+									newUserGets: formatExact(rewardRule.newUserGets, locale),
+									inviterGets: formatExact(rewardRule.inviterGets, locale),
+								})}
+							</p>
+							{activation ? null : (
+								<p>
+									{remaining === null
+										? t("inviteExperience.ruleUnlimited")
+										: t("inviteExperience.ruleLimit", { count: rewardRule.maxInvites })}
+								</p>
+							)}
+						</>
 					)}
-					<p>{t("inviteExperience.ruleExisting")}</p>
-					<p className="break-all text-caption text-[var(--color-text-secondary)]">{link}</p>
+					{!preview ? (
+						<>
+							<p>{t("inviteExperience.ruleExisting")}</p>
+							<p className="break-all text-caption text-[var(--color-text-secondary)]">{link}</p>
+						</>
+					) : null}
 				</div>
 			</Overlay>
-			{dialog === "card" && !full ? (
+			{!preview && dialog === "card" && !full ? (
 				<InviteShareCard
 					name={name}
 					code={code}
@@ -271,7 +341,7 @@ function useOpenReward(): string | null {
 	const { i18n } = useTranslation();
 	const { data } = useInvite();
 	const rule = data?.rewardRule;
-	if (!rule || rule.inviterGets <= 0 || data.activation?.remaining === 0) return null;
+	if (data?.cardRewards || !rule || rule.inviterGets <= 0 || data.activation?.remaining === 0) return null;
 	const { maxInvites } = rule;
 	if (maxInvites !== null && data.stats.invitedCount >= maxInvites) return null;
 	return formatQuota(rule.inviterGets, i18n.resolvedLanguage ?? i18n.language);

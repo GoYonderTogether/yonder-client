@@ -78,6 +78,7 @@ async function desktopBrowserBridge(page: Page) {
 								selected: "builtin",
 								cliStatus: "ready",
 								daemonRunning: true,
+								daemonCompatible: true,
 								profiles: [
 									{ engine: "chrome", id: "profile-1", label: "Work Chrome", version: "1", extensionVersion: "0.4.2" },
 									{
@@ -196,11 +197,9 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 		.toEqual([{ command: "open_external_preview_window", url: redirected }]);
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(pane).toBeVisible();
-	await pane.getByRole("button", { name: "More", exact: true }).click();
-	const menu = pane.getByRole("menu");
-	await expect(menu.getByRole("menuitem")).toHaveCount(2);
-	await expect(menu.getByRole("menuitem", { name: "Use signed-in Chrome (unavailable)" })).toBeDisabled();
-	await menu.getByRole("menuitem", { name: "Open in default browser" }).click();
+	const toolbar = pane.getByRole("form", { name: "Web address" });
+	await expect(toolbar.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
+	await toolbar.getByRole("button", { name: "Open in default browser" }).click();
 	await expect
 		.poll(() => commands("open_external_preview_in_browser"))
 		.toEqual([{ command: "open_external_preview_in_browser", url: redirected }]);
@@ -405,10 +404,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 			sessionId: session.id,
 		});
 	await pane.getByRole("button", { name: "Close all details", exact: true }).click();
-	await page.evaluate(
-		(id) => window.dispatchEvent(new CustomEvent("yonder:open-task-browser", { detail: id })),
-		session.id,
-	);
+	await page.getByRole("button", { name: "Task browser", exact: true }).click();
 	await expect(address).toHaveValue("https://example.org/help");
 	await expect(address).toHaveAttribute("readonly");
 
@@ -424,21 +420,13 @@ test("task browser asks only in its own conversation and keeps the same local se
 	await expect(help.getByText(request.reason)).toBeVisible();
 	await expect(cooperation).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("browser-skill-help.png"), animations: "disabled" });
-	const drag = await help.getByRole("img", { name: "Drag to move" }).boundingBox();
-	if (!drag) throw new Error("Missing help request drag handle");
-	await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(drag.x + drag.width / 2 + 10, drag.y + drag.height / 2 - 128, { steps: 8 });
-	await page.mouse.up();
-	await expect(help).toHaveAttribute("data-dragged", "true");
 	await expect
 		.poll(async () => {
 			const bounds = (await currentPlacement())?.bounds;
 			const panel = await help.boundingBox();
-			return bounds && panel ? bounds.y + bounds.height <= panel.y || bounds.y >= panel.y + panel.height : false;
+			return bounds && panel ? bounds.y + bounds.height <= panel.y : false;
 		})
 		.toBe(true);
-	await page.screenshot({ path: testInfo.outputPath("browser-skill-help-dragged.png"), animations: "disabled" });
 	await help.getByRole("button", { name: "Collapse request" }).click();
 	await expect(help.getByText(request.reason)).toHaveCount(0);
 	await help.getByRole("button", { name: "Expand request" }).click();
@@ -497,6 +485,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 		.poll(() => commands("task_browser_stop"))
 		.toEqual([{ command: "task_browser_stop", sessionId: session.id }]);
 	await expect(pane.getByText("This browser session is no longer available.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Task browser", exact: true })).toHaveCount(0);
 });
 
 for (const desktop of [true, false]) {

@@ -1,0 +1,80 @@
+import { recordMeetingClip } from "../../app/use-meeting-screen-capture.ts";
+
+// The phone uses object-fit:cover. Work in source coordinates, including the
+// portion of a landscape sensor that isn't visible in a portrait finder.
+export function viewfinderFrame(video: HTMLVideoElement, zoom: number, cover: boolean) {
+	const { videoWidth: width, videoHeight: height, clientWidth, clientHeight } = video;
+	const ratio = cover && clientWidth && clientHeight ? clientWidth / clientHeight : width / height;
+	const w = Math.min(width, height * ratio) / zoom;
+	const h = Math.min(height, width / ratio) / zoom;
+	return { x: (width - w) / 2, y: (height - h) / 2, w, h };
+}
+
+export async function requestCameraFocus(
+	video: HTMLVideoElement,
+	track: MediaStreamTrack,
+	zoom: number,
+	x: number,
+	y: number,
+) {
+	const supported = navigator.mediaDevices?.getSupportedConstraints?.() as { pointsOfInterest?: boolean } | undefined;
+	if (!supported?.pointsOfInterest || !track.applyConstraints || !video.videoWidth || !video.videoHeight) return false;
+	const frame = viewfinderFrame(video, zoom, true);
+	const point = { x: (frame.x + x * frame.w) / video.videoWidth, y: (frame.y + y * frame.h) / video.videoHeight };
+	const modes = (track.getCapabilities?.() as { focusMode?: string[] } | undefined)?.focusMode;
+	if (modes && !modes.includes("single-shot") && !modes.includes("continuous")) return false;
+	const focusMode = modes?.includes("single-shot")
+		? "single-shot"
+		: modes?.includes("continuous")
+			? "continuous"
+			: undefined;
+	const prior = track.getConstraints?.() ?? {};
+	const focus = { pointsOfInterest: [point], ...(focusMode ? { focusMode } : {}) } as MediaTrackConstraintSet;
+	await track.applyConstraints({
+		...prior,
+		advanced: [...(prior.advanced ?? []).filter((item) => !("pointsOfInterest" in item)), focus],
+	});
+	return true;
+}
+
+export function cameraCanvas(video: HTMLVideoElement, zoom: number, cover: boolean) {
+	const { x, y, w, h } = viewfinderFrame(video, zoom, cover);
+	const canvas = document.createElement("canvas");
+	const scale = Math.min(1, 1920 / Math.max(w, h));
+	canvas.width = Math.max(1, Math.round(w * scale));
+	canvas.height = Math.max(1, Math.round(h * scale));
+	const context = canvas.getContext("2d");
+	if (!context) throw new Error("camera_canvas_unavailable");
+	const draw = () => context.drawImage(video, x, y, w, h, 0, 0, canvas.width, canvas.height);
+	draw();
+	return { canvas, draw };
+}
+
+// A long press must record the same crop shown in the finder. Never stop the
+// original camera when the short-lived cropped stream is released.
+export function recordCameraClip(video: HTMLVideoElement, stream: MediaStream, zoom: number) {
+	if (zoom === 1) return recordMeetingClip(stream);
+	const { canvas, draw } = cameraCanvas(video, zoom, true);
+	const cropped = canvas.captureStream(24);
+	const source = stream.getVideoTracks()[0];
+	const interval = window.setInterval(() => {
+		if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) draw();
+	}, 1000 / 24);
+	const stop = () => {
+		for (const track of cropped.getTracks()) track.stop();
+	};
+	function release() {
+		window.clearInterval(interval);
+		source?.removeEventListener("ended", stop);
+		stop();
+	}
+	try {
+		const clip = recordMeetingClip(cropped);
+		source?.addEventListener("ended", stop, { once: true });
+		clip.recorder.addEventListener("stop", release, { once: true });
+		return clip;
+	} catch (error) {
+		release();
+		throw error;
+	}
+}

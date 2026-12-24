@@ -3,10 +3,44 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { TOOLS_VERSION } from "./daemon.mjs";
 import { runFileOperation } from "./files.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 describe("@yonder/headless file and terminal operations", () => {
+	it("advertises v6 and reports file reads and grep hits by line", async (t) => {
+		assert.equal(TOOLS_VERSION, 6);
+		const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-v6-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const file = path.join(dir, "lines.txt");
+		const content = "first\n中文 target\nlast";
+		const created = await runFileOperation({ operation: "create", path: file, args: { content } });
+		const read = await runFileOperation({ operation: "read", path: file, args: { offset: 2, limit: 1 } });
+		assert.deepEqual(read.result, {
+			kind: "read",
+			path: file,
+			content: "中文 target",
+			truncated: true,
+			startLine: 2,
+			endLine: 2,
+			totalLines: 3,
+			hash: created.result.hash,
+		});
+		const grep = await runFileOperation({ operation: "grep", path: file, args: { query: "target" } });
+		assert.deepEqual(grep.result, {
+			kind: "grep",
+			path: file,
+			matches: [{ path: file, line: 2, text: "中文 target" }],
+			truncated: false,
+		});
+		for (const request of [
+			{ operation: "read", args: { byteOffset: 6 } },
+			{ operation: "grep", args: { query: "target", output: "files" } },
+		]) {
+			assert.deepEqual(await runFileOperation({ ...request, path: file }), { ok: false, error: "operation_failed" });
+		}
+	});
+
 	it("supports create, read, edit, grep, search, list, delete, and restore", async () => {
 		const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-test-"));
 		process.env.YONDER_HEADLESS_DATA = path.join(dir, "data");

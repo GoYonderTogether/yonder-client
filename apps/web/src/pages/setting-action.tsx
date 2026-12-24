@@ -289,19 +289,18 @@ function Preview(actions: Actions) {
 				</InteractionCardActions>
 			</>
 		);
-	const { configured, content, version } = prefs.data;
+	const { content, version } = prefs.data;
 	return (
 		<Choices
 			{...actions}
-			options={["inside", "full", "hidden"] as const}
-			current={configured === false ? "inside" : content}
+			options={["full", "hidden"] as const}
+			current={content === "hidden" ? "hidden" : "full"}
 			label={(value) => t(`notifications.preview.${value}`)}
 			save={async (mode) => {
 				try {
 					await update.mutateAsync({
 						version,
-						content: mode === "full" ? "full" : "hidden",
-						...(mode === "inside" ? { configured: false as const } : {}),
+						content: mode,
 					});
 				} catch (error) {
 					void prefs.refetch();

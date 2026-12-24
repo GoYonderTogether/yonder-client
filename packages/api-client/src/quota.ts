@@ -33,6 +33,7 @@ export function formatStorageBytes(bytes: number, locale: string): string {
 }
 
 export interface UsageRunFilter {
+	range?: "cycle" | "7d";
 	pool?: QuotaPool;
 	purpose?: UsagePurpose;
 	/** `YYYY-MM-DD`, an Asia/Shanghai day. */
@@ -52,6 +53,9 @@ export function quotaEndpoints(client: ApiClient) {
 	return {
 		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
 
+		resetQuota(cardId: string): Promise<QuotaResponse> {
+			return client.request("/v1/quota/reset", { body: { cardId } });
+		},
 		quota(): Promise<QuotaResponse> {
 			return client.request("/v1/quota");
 		},
@@ -91,7 +95,7 @@ export function quotaEndpoints(client: ApiClient) {
 			return client.request(`/v1/usage/runs${query({ cursor, ...filter })}`);
 		},
 
-		/** The published rate card; the quota page shows it under the billing explanation. */
+		/** The published rate card for the public pricing page. */
 		quotaRates(): Promise<RateCardResponse> {
 			return client.request("/v1/quota/rates", { authenticated: false });
 		},

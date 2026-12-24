@@ -59,8 +59,6 @@ export const landingPageZhCN: LandingPageMessages = {
 		why: "主动收集",
 		spaces: "第三人称视角",
 		trust: "控制权",
-		webApp: "打开网页版",
-		webAppCompact: "网页版",
 		download: "下载",
 	},
 	hero: {

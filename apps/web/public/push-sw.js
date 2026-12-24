@@ -56,10 +56,32 @@ self.addEventListener("fetch", (event) => {
 	);
 });
 
-// The page shares only local, build-hashed artwork. Pushes never choose an arbitrary asset URL.
+const AVATAR_ORIGINS = new Set([
+	"https://yonderbot.net",
+	"https://preview.yonderbot.net",
+	"https://yonder.zethai.cn",
+	"https://cdn.yonder.zethai.cn",
+]);
+
+function safeAvatarUrl(raw) {
+	if (typeof raw !== "string" || !raw) return undefined;
+	try {
+		const url = new URL(raw, self.location.origin);
+		if (url.origin === self.location.origin) return url.href;
+		if (url.protocol === "https:" && AVATAR_ORIGINS.has(url.origin) && url.pathname.startsWith("/files/avatars/"))
+			return url.href;
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
+// Prefer validated sender avatars; otherwise fall back to local build-hashed Bot artwork or the app icon.
 async function artwork(payload) {
 	const logo = "/icon-192.png";
-	if (payload.preview !== "full" || payload.senderKind !== "bot") return { icon: logo };
+	const avatar = safeAvatarUrl(payload.senderAvatarUrl);
+	if (avatar) return { icon: avatar, badge: logo };
+	if (payload.senderKind !== "bot") return { icon: logo };
 	try {
 		const cache = await caches.open("yonder-notification-artwork");
 		const assets = await (await cache.match("/notification-artwork"))?.json();

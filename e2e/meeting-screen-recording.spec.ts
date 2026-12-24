@@ -14,7 +14,7 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	const displays = [
 		"MacBook Pro Built-in Liquid Retina XDR Display — 3456 × 2234",
 		"Studio Display 27-inch 5K extended desktop — 5120 × 2880",
-	];
+	] as const;
 	await page.addInitScript((names) => {
 		let screen = 0;
 		Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
@@ -112,6 +112,19 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 				},
 			});
 		}
+		const photo = /\/photos\/([^/]+)$/.exec(url.pathname);
+		if (photo) {
+			expect(request.headers()["content-type"]).toContain("image/jpeg");
+			const bytes = request.postDataBuffer();
+			expect(bytes?.readUInt16BE(0)).toBe(0xffd8);
+			return route.fulfill({
+				json: {
+					clientPhotoId: photo[1],
+					elapsedMs: Number(url.searchParams.get("elapsedMs")),
+					byteLength: bytes?.length,
+				},
+			});
+		}
 		if (url.pathname.endsWith("/live/clips")) {
 			expect(request.postDataJSON()).toMatchObject({ sourceId: "primary", contentType: "video/webm" });
 			const clipId = `clip-${++signed}`;
@@ -133,6 +146,7 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 			return route.fulfill({ json: clip });
 		}
 		if (url.pathname.endsWith("/finalize")) {
+			expect(request.postDataJSON().photoCount).toBe(1);
 			calls.push("finalize");
 			return route.fulfill({ json: { id: meetingId, status: "queued" } });
 		}
@@ -162,13 +176,12 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await expect(panel.getByRole("heading")).toHaveCount(0);
 	const footer = panel.locator("footer");
 	const screen = footer.getByRole("button", { name: "录屏", exact: true });
-	const menu = footer.getByRole("menu", { name: "录屏", exact: true });
 	const stage = panel.getByRole("region", { name: "本机画面预览" });
 	await expect(stage).toHaveCount(0);
 	await expect(panel.getByText("2 台设备", { exact: true })).toHaveCount(0);
 	for (const count of [1, 2]) {
 		await screen.click();
-		await menu.getByRole("menuitem", { name: "添加屏幕预览", exact: true }).click({ timeout: 5000 });
+		await expect(stage.getByText("仅预览", { exact: true })).toHaveCount(count);
 		await expect(stage.locator("video")).toHaveCount(count);
 	}
 	expect(calls).toEqual([]);
@@ -176,8 +189,14 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await stage.getByRole("button", { name: "画面预览设置" }).click();
 	await stage.getByRole("menuitemradio", { name: "宫格布局" }).click();
 	await expect(stage.locator("[data-layout=grid]")).toBeVisible();
-	await screen.click();
-	await menu.getByRole("menuitem", { name: "开始录屏", exact: true }).click();
+	const firstScreen = stage.getByRole("group", { name: displays[0], exact: true });
+	const secondScreen = stage.getByRole("group", { name: displays[1], exact: true });
+	await firstScreen.getByRole("button", { name: "截图", exact: true }).click();
+	await expect(stage.getByText("截图已加入录音。")).toBeVisible();
+	await firstScreen.getByRole("button", { name: "录制", exact: true }).click();
+	await expect(firstScreen.getByText("正在录屏")).toBeVisible();
+	await expect(secondScreen.getByText("仅预览")).toBeVisible();
+	await secondScreen.getByRole("button", { name: "录制", exact: true }).click();
 	const recordingLabels = stage.getByText("正在录屏", { exact: true });
 	await expect(recordingLabels).toHaveCount(2);
 	await expect(recordingLabels.first()).toBeVisible();
@@ -205,8 +224,7 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await expect(panel.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
 	await expect(footer.getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("two-local-screens.png"), animations: "disabled", scale: "css" });
-	await screen.click();
-	await menu.getByRole("menuitem", { name: `停止录屏 · ${displays[0]}`, exact: true }).click();
+	await firstScreen.getByRole("button", { name: `停止录屏 · ${displays[0]}`, exact: true }).click();
 	await expect.poll(() => clips.length).toBe(1);
 	await expect(stage.locator("video")).toHaveCount(1);
 	await expect(panel.getByRole("log").locator(".meeting-transcript-clip")).toHaveCount(1);

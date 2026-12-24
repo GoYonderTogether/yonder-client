@@ -27,21 +27,23 @@ export function TaskReading({ item }: { item: ItemDetail }) {
 	const stamp = (at: string) => (
 		<time dateTime={at}>{new Date(at).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
 	);
-	if (item.endedAt && state && item.state !== "running" && !question)
-		progress.push({ id: "end", title: t(state), time: stamp(item.endedAt) });
+	progress.push({ id: "start", title: t("tasks.itemStarted"), time: stamp(item.startedAt) });
 
 	// Only labels are intended for readers. Never fall back to tool names, arguments or error codes.
 	const labels: { text: unknown; at: string }[] = [];
 	if (item.activity?.currentLabel) labels.push({ text: item.activity.currentLabel, at: item.activity.at });
 	for (const step of item.steps ?? []) labels.push({ text: step.detail?.label, at: step.at });
 	const seen = new Set([item.title, brief, question, t("tasks.itemStarted"), state && t(state)]);
+	const distinctSteps: ProgressItem[] = [];
 	for (const { text, at } of labels.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
 		const label = taskStatement(text, item.title)?.replace(/\s+/gu, " ");
 		if (!label || seen.has(label)) continue;
 		seen.add(label);
-		progress.push({ id: `step:${label}`, title: label, time: stamp(at) });
+		distinctSteps.push({ id: `step:${label}`, title: label, time: stamp(at) });
 	}
-	progress.push({ id: "start", title: t("tasks.itemStarted"), time: stamp(item.startedAt) });
+	progress.push(...distinctSteps.reverse());
+	if (item.endedAt && state && item.state !== "running" && !question)
+		progress.push({ id: "end", title: t(state), time: stamp(item.endedAt) });
 
 	const report = item.state === "completed" && !brief && showResult && result.length > 80 ? result : null;
 	const timeline = (

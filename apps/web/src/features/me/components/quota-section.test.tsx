@@ -78,7 +78,7 @@ vi.mock("@yonder/ui-data", () => ({
 	usePerson: () => undefined,
 }));
 
-import { QuotaSection } from "./quota-section.tsx";
+import { parseQuotaPage, QuotaSection } from "./quota-section.tsx";
 
 function show(locale: "zh-CN" | "en", onOpenPage = vi.fn()) {
 	render(
@@ -92,14 +92,14 @@ function show(locale: "zh-CN" | "en", onOpenPage = vi.fn()) {
 test("the first screen shows available balances and usage without pricing or the retired external pool", () => {
 	show("zh-CN");
 	const main = screen.getByRole("button", { name: "查看主额度详情" });
-	expect(main).toHaveTextContent("63.4%");
-	expect(main).toHaveTextContent("已用 36.6%");
+	expect(main).toHaveTextContent("63%");
+	expect(main).toHaveTextContent("已用 37%");
 	expect(screen.getByRole("button", { name: "查看执行详情" })).toHaveTextContent("8%");
 	expect(screen.queryByRole("button", { name: "查看对外详情" })).toBeNull();
 	expect(screen.queryByText(/额度 = ¥/)).toBeNull();
 	expect(screen.queryByText("输入 Token")).toBeNull();
+	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("67%");
 	expect(main).toHaveTextContent("2026年12月1日 00:00（北京时间）");
-	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("6 次");
 	// No per-call list on the first screen; it lives behind 「全部记录」.
 	expect(screen.queryByText("模型调用")).toBeNull();
 });
@@ -107,12 +107,12 @@ test("the first screen shows available balances and usage without pricing or the
 test("every figure opens the page behind it", () => {
 	const open = show("en");
 	fireEvent.click(screen.getByRole("button", { name: "Open Background details" }));
-	fireEvent.click(screen.getByRole("button", { name: "11/18, usage 5 calls" }));
+	fireEvent.click(screen.getByRole("button", { name: "11/18, usage 40%" }));
 	fireEvent.click(screen.getByRole("button", { name: /Scheduled tasks/ }));
 	fireEvent.click(screen.getByRole("button", { name: "All usage" }));
 	expect(open.mock.calls.map(([page]) => page)).toEqual([
 		"pool-background",
-		"day-2026-11-18",
+		"day-2026-11-18-main-cycle",
 		"purpose-scheduled",
 		"runs",
 	]);
@@ -123,8 +123,8 @@ test("the chart has a table view with every number, so colour is never the only 
 	fireEvent.click(screen.getByRole("button", { name: "Table" }));
 	const table = screen.getByRole("table");
 	const rows = within(table).getAllByRole("row");
-	expect(rows[1]).toHaveTextContent("7 calls");
-	expect(rows[2]).toHaveTextContent("5 calls");
+	expect(rows[1]).toHaveTextContent("60%");
+	expect(rows[2]).toHaveTextContent("40%");
 	expect(rows[2]).not.toHaveTextContent("0.5M");
 });
 
@@ -140,10 +140,82 @@ test("daily grants show the daily share separately from bonuses", () => {
 		const main = screen.getByRole("button", { name: "查看主额度详情" });
 		expect(main).toHaveTextContent("今日主额度剩余50%");
 		expect(main).toHaveTextContent("已用 50%");
-		expect(main).toHaveTextContent("2026年11月20日 01:15（北京时间）");
-		expect(main).toHaveTextContent("每日额度的 20%");
+		expect(main).toHaveTextContent("每天 01:15 恢复（北京时间）");
+		expect(main).toHaveTextContent("每日额度的 0.2 倍");
 	} finally {
 		quota.pools.main = old;
 		quota.cycle = cycle;
+	}
+});
+
+test("unclassified usage stays visible without offering an invalid filter", () => {
+	const saved = overview.byPurpose;
+	try {
+		overview.byPurpose = [null, "future"].map((purpose) => ({
+			purpose,
+			cost: 10,
+			calls: 2,
+			runs: 2,
+		})) as UsageOverview["byPurpose"];
+		show("zh-CN");
+		expect(screen.getByText("其他使用")).toBeVisible();
+		expect(screen.getByText("<1%")).toBeVisible();
+		expect(screen.queryByRole("button", { name: /其他使用/ })).toBeNull();
+	} finally {
+		overview.byPurpose = saved;
+	}
+});
+
+test("a single day opens its records directly; a table switch never points to a blank chart", () => {
+	const saved = overview.daily;
+	try {
+		overview.daily = [{ date: "2026-11-19", cost: { ...zero, main: quota.pools.main.used }, calls: 2 }];
+		const open = show("en");
+		expect(screen.queryByRole("button", { name: "Table" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "11/19, usage 37%" }));
+		expect(open.mock.calls[0]?.[0]).toBe("day-2026-11-19-main-cycle");
+	} finally {
+		overview.daily = saved;
+	}
+});
+
+test("day links retain the source pool and range without breaking older unfiltered links", () => {
+	expect(parseQuotaPage("day-2026-11-19")).toEqual({ kind: "day", date: "2026-11-19" });
+	expect(parseQuotaPage("day-2026-11-19-coding-7d")).toEqual({
+		kind: "day",
+		date: "2026-11-19",
+		pool: "coding",
+		range: "7d",
+	});
+	expect(parseQuotaPage("day-2026-11-19-bogus-7d")).toBeNull();
+});
+
+test("seven-day shares use only that pool’s cost even when most calls cost very little", () => {
+	const saved = overview.daily;
+	const range = overview.range;
+	try {
+		overview.range = { ...range, kind: "7d" };
+		overview.daily = [
+			{ date: "2026-11-18", cost: { ...zero, main: 1, coding: 3000 }, calls: 499 },
+			{ date: "2026-11-19", cost: { ...zero, main: 99 }, calls: 1 },
+		];
+		show("zh-CN");
+		expect(screen.getByText("各日占近 7 天用量")).toBeVisible();
+		expect(screen.getByRole("button", { name: "11/18，用量 1%" })).toBeVisible();
+		expect(screen.getByRole("button", { name: "11/19，用量 99%" })).toBeVisible();
+		expect(screen.queryByText(/次调用/)).toBeNull();
+	} finally {
+		overview.daily = saved;
+		overview.range = range;
+	}
+});
+test("calls with no cost never become usage", () => {
+	const saved = overview.daily;
+	try {
+		overview.daily = [{ date: "2026-11-18", cost: zero, calls: 499 }];
+		show("zh-CN");
+		expect(screen.getByText("这段时间还没有用量")).toBeVisible();
+	} finally {
+		overview.daily = saved;
 	}
 });

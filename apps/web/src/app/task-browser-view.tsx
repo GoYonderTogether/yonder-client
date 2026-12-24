@@ -1,6 +1,6 @@
 import { Button, Spinner } from "@yonder/ui-components";
 import { SidePageActions } from "@yonder/ui-shell";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import {
@@ -12,7 +12,7 @@ import {
 } from "../lib/task-browser.ts";
 import { BrowserToolbar } from "./browser-toolbar.tsx";
 import { type BrowserCooperationMode, TaskBrowserCooperation } from "./task-browser-cooperation.tsx";
-import { type HelpAnswer, type HelpClip, TaskBrowserHelp } from "./task-browser-help.tsx";
+import { type HelpAnswer, TaskBrowserHelp } from "./task-browser-help.tsx";
 import { type BrowserBounds, watchBrowserBounds } from "./webview-bounds.ts";
 import "./task-browser-control.css";
 
@@ -89,10 +89,8 @@ export function TaskBrowserView({ initial }: { initial: TaskBrowserSession }) {
 	const [working, setWorking] = useState(false);
 	const [requestedControl, setRequestedControl] = useState<boolean>();
 	const [decision, setDecision] = useState<boolean>();
-	const [helpClip, setHelpClip] = useState<HelpClip>();
 	const recent = useRecentBrowserAction(session?.lastAction);
 	const slot = useRef<HTMLDivElement>(null);
-	const stage = useRef<HTMLDivElement>(null);
 	const nativeUpdates = useRef(0);
 	const sessionId = initial.id;
 	const placementFailed = useTaskBrowserPlacement(sessionId, slot);
@@ -136,9 +134,6 @@ export function TaskBrowserView({ initial }: { initial: TaskBrowserSession }) {
 						: botActive
 							? "acting"
 							: "ready";
-	const updateHelpClip = useCallback((clip: HelpClip | undefined) => {
-		setHelpClip((current) => (current?.top === clip?.top && current?.bottom === clip?.bottom ? current : clip));
-	}, []);
 	const action = async (perform: () => Promise<void>) => {
 		if (working) return;
 		setWorking(true);
@@ -186,7 +181,6 @@ export function TaskBrowserView({ initial }: { initial: TaskBrowserSession }) {
 				/>
 			</SidePageActions>
 			<div
-				ref={stage}
 				data-task-browser-view
 				data-control={session && !pendingOrigin ? control : undefined}
 				data-bot-owned={botOwned || undefined}
@@ -194,11 +188,9 @@ export function TaskBrowserView({ initial }: { initial: TaskBrowserSession }) {
 				className="mx-[var(--spacing-2)] mb-[var(--spacing-2)] flex h-full min-h-0 flex-col"
 			>
 				<div
-					ref={!external && status === "ready" && !pendingOrigin && (!help || helpClip) ? slot : undefined}
+					ref={!external && status === "ready" && !pendingOrigin ? slot : undefined}
 					data-task-browser-viewport
-					data-browser-clip={help && helpClip ? `${helpClip.top}:${helpClip.bottom}` : undefined}
 					className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto"
-					style={help && helpClip ? helpClip : undefined}
 				>
 					{pendingOrigin ? (
 						<div className="flex w-full flex-col items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] text-center">
@@ -247,14 +239,7 @@ export function TaskBrowserView({ initial }: { initial: TaskBrowserSession }) {
 					) : null}
 				</div>
 				{help ? (
-					<TaskBrowserHelp
-						key={help.requestId}
-						request={help}
-						stage={stage}
-						working={working}
-						onClip={updateHelpClip}
-						onAnswer={answerHelp}
-					/>
+					<TaskBrowserHelp key={help.requestId} request={help} working={working} onAnswer={answerHelp} />
 				) : showControls ? (
 					<TaskBrowserCooperation
 						sessionId={sessionId}

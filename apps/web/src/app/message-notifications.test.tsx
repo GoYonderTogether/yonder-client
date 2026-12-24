@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import type { ServerEvent } from "@yonder/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
-import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 
 const desktop = vi.hoisted(() => ({
 	refresh: vi.fn(),
 	foreground: true,
 	mac: false,
+	phone: false,
 	listener: undefined as ((event: ServerEvent) => void) | undefined,
 	item: vi.fn(),
 	show: vi.fn(async () => true),
@@ -39,7 +39,7 @@ vi.mock("../lib/foreground.ts", () => ({
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
 vi.mock("../lib/platform.ts", () => ({ isMacDesktopShell: () => desktop.mac }));
 vi.mock("../lib/native-notifications.ts", () => ({
-	isNativeMobileNotifications: () => false,
+	isNativeMobileNotifications: () => desktop.phone,
 	listenNativeNotificationOpen: async (callback: (target: Record<string, string>) => void) => {
 		desktop.open = callback;
 		return () => {};
@@ -59,13 +59,14 @@ beforeEach(() => {
 		.mockResolvedValue({ isSuccess: true, data: { items: [{ id: "cnv_read", unreadCount: 0 }] } });
 	desktop.foreground = true;
 	desktop.mac = false;
+	desktop.phone = false;
 	desktop.item.mockReset();
 	desktop.show.mockClear();
 	desktop.dismiss.mockClear();
 	desktop.soundEnabled = true;
 });
 
-test("current chat stays quiet, another chat shows one clickable in-app alert, background uses the system", async () => {
+test("current chat stays quiet, another chat uses a silent system alert, background plays sound", async () => {
 	const send = (id: string) =>
 		desktop.listener?.({
 			type: "notification.created",
@@ -82,28 +83,29 @@ test("current chat stays quiet, another chat shows one clickable in-app alert, b
 			},
 		});
 	const onOpen = vi.fn();
-	const chat = (id: string) => (
-		<AppNoticeProvider scope="mem_owner">
-			<MessageNotifications personId="mem_owner" conversationId={id} onOpen={onOpen} />
-		</AppNoticeProvider>
-	);
+	const chat = (id: string) => <MessageNotifications personId="mem_owner" conversationId={id} onOpen={onOpen} />;
 	const view = render(chat("cnv_chat"));
 	await act(async () => send("current"));
-	expect(view.queryByText("Friend")).toBeNull();
+	expect(view.container.innerHTML).toBe("");
+	expect(desktop.show).not.toHaveBeenCalled();
+
 	view.rerender(chat("cnv_other"));
 	await act(async () => {
 		send("foreground");
 		send("foreground");
 	});
-	fireEvent.click(view.getByRole("button", { name: /Friend/ }));
-	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_chat");
-	expect(view.queryByText("Friend")).toBeNull();
-	await act(async () => send("new"));
-	expect(view.getByText("Friend")).toBeDefined();
-	view.rerender(chat("cnv_chat"));
-	expect(view.queryByText("Friend")).toBeNull();
-	expect(desktop.show).not.toHaveBeenCalled();
+	expect(view.container.innerHTML).toBe("");
+	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
+		notificationId: "foreground",
+		conversationId: "cnv_chat",
+		messageId: "msg_chat",
+		recipientMemberId: "mem_owner",
+		title: "Friend",
+		body: "See you at nine.",
+		sound: false,
+	});
 
+	desktop.show.mockClear();
 	desktop.foreground = false;
 	await act(async () => {
 		send("foreground");
@@ -119,6 +121,30 @@ test("current chat stays quiet, another chat shows one clickable in-app alert, b
 		body: "See you at nine.",
 		sound: true,
 	});
+});
+
+test("native mobile shells skip local desktop notifications in both foreground and background", async () => {
+	desktop.phone = true;
+	render(<MessageNotifications personId="mem_owner" conversationId="cnv_other" onOpen={vi.fn()} />);
+	const send = (id: string) =>
+		desktop.listener?.({
+			type: "notification.created",
+			at: "2026-11-19T00:00:00Z",
+			eventId: id,
+			notification: {
+				id,
+				kind: "message",
+				conversationId: "cnv_chat",
+				messageId: "msg_chat",
+				senderName: "Friend",
+				senderKind: "person",
+				body: "Hello mobile.",
+			},
+		});
+	await act(async () => send("fg"));
+	desktop.foreground = false;
+	await act(async () => send("bg"));
+	expect(desktop.show).not.toHaveBeenCalled();
 });
 
 test("a notification for a different signed-in member cannot open its conversation", async () => {
@@ -139,42 +165,6 @@ test("a tap with nobody signed in opens nothing", async () => {
 	expect(desktop.open).toBeDefined();
 	await act(async () => desktop.open?.({ notificationId: "n", conversationId: "cnv_tap", messageId: "m" }));
 	expect(onOpen).not.toHaveBeenCalled();
-});
-
-test("a pin keeps the foreground banner and reading the last message removes it", async () => {
-	const view = render(
-		<AppNoticeProvider scope="mem_owner">
-			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />
-		</AppNoticeProvider>,
-	);
-	const at = "2026-11-19T00:00:00Z";
-	const conversationId = "cnv_read";
-	const change = (eventId: string) =>
-		desktop.listener?.({ type: "conversation.state_changed", at, eventId, conversationId });
-	await act(async () =>
-		desktop.listener?.({
-			type: "notification.created",
-			eventId: "one",
-			at,
-			notification: {
-				kind: "message",
-				id: "one",
-				conversationId,
-				messageId: "msg_one",
-				senderName: "Friend",
-				senderKind: "person",
-				body: "Hello",
-			},
-		}),
-	);
-	desktop.refresh.mockResolvedValueOnce({
-		isSuccess: true,
-		data: { items: [{ id: conversationId, pinned: true, unreadCount: 1 }] },
-	});
-	await act(async () => change("pin"));
-	expect(view.queryByText("Friend")).not.toBeNull();
-	await act(async () => change("read"));
-	expect(view.queryByText("Friend")).toBeNull();
 });
 
 test("only a confirmed zero unread count withdraws the desktop conversation", async () => {
@@ -313,70 +303,9 @@ test("internal work state changes never duplicate a user-facing message", async 
 	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });
 
-test("an explicit task icon sits between sender and task names and the foreground preview stays inside the app", async () => {
+test("hidden preview keeps sender identity and avatar while hiding only message body", async () => {
 	const profileFor = vi.fn(() => ({ avatarUrl: "/files/test.png" }));
-	const onOpen = vi.fn();
-	const view = render(
-		<AppNoticeProvider scope="mem_owner">
-			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={onOpen} profileFor={profileFor} />
-		</AppNoticeProvider>,
-	);
-	const send = (id: string) =>
-		desktop.listener?.({
-			type: "notification.created",
-			eventId: id,
-			at: "2026-12-14T01:00:00Z",
-			notification: {
-				id,
-				kind: "bot_reply",
-				conversationId: "cnv_1",
-				itemId: "task_1",
-				messageId: "m",
-				preview: "hidden",
-				senderKind: "system",
-				senderName: "Yonder",
-				body: "New message",
-				foregroundPreview: {
-					senderId: "bot_1",
-					senderKind: "bot",
-					senderName: "Lin",
-					taskTitle: "Trip",
-					taskIconId: "travel",
-					body: "Private itinerary",
-				},
-			},
-		});
-	await act(async () => send("foreground"));
-	expect(view.container.querySelector('.notification-portrait img[src="/files/test.png"]')).toBeTruthy();
-	expect(view.container.querySelectorAll(".notification-portrait img")).toHaveLength(2);
-	expect(view.container.querySelector(".notification-badge")).toBeTruthy();
-	const icon = view.container.querySelector('strong > [data-task-icon="travel"]');
-	expect(icon).toBeTruthy();
-	expect(icon?.parentElement?.textContent).toMatch(/^Lin\s+Trip$/);
-	fireEvent.click(view.getByRole("button", { name: /Lin.*Trip.*Private itinerary/ }));
-	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_1", "task_1");
-	desktop.foreground = false;
-	await act(async () => send("background"));
-	expect(profileFor).toHaveBeenCalledTimes(1);
-	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
-		notificationId: "background",
-		conversationId: "cnv_1",
-		messageId: "m",
-		recipientMemberId: "mem_owner",
-		itemId: "task_1",
-		title: "Yonder",
-		body: "New message",
-		sound: true,
-	});
-});
-
-test("an explicit hidden preview never resolves a cached photo or renders a task identity", async () => {
-	const profileFor = vi.fn();
-	const view = render(
-		<AppNoticeProvider scope="mem_owner">
-			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />
-		</AppNoticeProvider>,
-	);
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />);
 	await act(async () =>
 		desktop.listener?.({
 			type: "notification.created",
@@ -386,30 +315,36 @@ test("an explicit hidden preview never resolves a cached photo or renders a task
 				id: "n",
 				kind: "bot_reply",
 				preview: "hidden",
-				senderId: "private",
-				senderName: "Private sender",
+				senderId: "bot_1",
+				senderName: "Lin",
 				senderKind: "bot",
-				senderAvatarUrl: "/private.png",
 				body: "Private reply",
 				conversationTitle: "Private group",
 				taskIconId: "travel",
-				taskTitle: "Private trip",
+				taskTitle: "Trip",
+				taskSymbol: "✈️",
 				itemId: "t",
 				conversationId: "c",
 			},
 		}),
 	);
-	expect(profileFor).not.toHaveBeenCalled();
-	expect(view.container.textContent).not.toContain("Private");
-	expect(view.container.querySelector('[data-task-icon],img[src="/private.png"]')).toBeNull();
-	expect(view.getByText("Yonder")).toBeDefined();
-	expect(view.container.querySelectorAll("img")).toHaveLength(1);
-	expect(view.container.querySelector(".notification-badge")).toBeNull();
+	expect(profileFor).toHaveBeenCalledExactlyOnceWith("bot_1", "c");
+	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
+		notificationId: "n",
+		conversationId: "c",
+		messageId: "",
+		recipientMemberId: "mem_owner",
+		itemId: "t",
+		title: "Lin · ✈️ Trip",
+		body: "messages.newMessage",
+		sound: false,
+		bot: { senderId: "bot_1", avatarUrl: "/files/test.png" },
+	});
 });
 
-test("Mac communication identity is only sent for explicit full Bot messages", async () => {
+test("desktop Bot identity is sent on Mac and Windows for both full and hidden Bot messages", async () => {
 	desktop.foreground = false;
-	desktop.mac = true;
+	desktop.mac = false;
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	const base = {
 		kind: "bot_reply" as const,
@@ -452,11 +387,19 @@ test("Mac communication identity is only sent for explicit full Bot messages", a
 		2,
 		expect.objectContaining({ bot: { senderId: "bot-1", avatarUrl: url } }),
 	);
-	for (let i = 3; i <= 6; i++)
+	expect(desktop.show).toHaveBeenNthCalledWith(
+		3,
+		expect.objectContaining({
+			title: "小卓 · 🔎 调研报告",
+			body: "messages.newMessage",
+			bot: { senderId: "bot-1" },
+		}),
+	);
+	for (let i = 4; i <= 6; i++)
 		expect(desktop.show).not.toHaveBeenNthCalledWith(i, expect.objectContaining({ bot: expect.anything() }));
 });
 
-test("replayed Mac task alerts resolve a missing portrait once and never consult the profile for hidden previews", async () => {
+test("replayed desktop task alerts resolve a missing portrait for full and hidden previews", async () => {
 	desktop.foreground = false;
 	desktop.mac = true;
 	const profileFor = vi.fn(() => ({ avatarUrl: "/media/bot-avatar.png" }));
@@ -489,14 +432,14 @@ test("replayed Mac task alerts resolve a missing portrait once and never consult
 			}),
 		);
 	}
-	expect(profileFor).toHaveBeenCalledExactlyOnceWith("bot", "c");
+	expect(profileFor).toHaveBeenCalledTimes(2);
 	expect(desktop.show).toHaveBeenCalledTimes(2);
 	expect(desktop.show).toHaveBeenNthCalledWith(
 		1,
 		expect.objectContaining({ title: "Lin · ✈️ Trip", bot: { senderId: "bot", avatarUrl: "/media/bot-avatar.png" } }),
 	);
 	expect(desktop.show).toHaveBeenNthCalledWith(2, {
-		title: "Yonder",
+		title: "Lin · ✈️ Trip",
 		body: "messages.newMessage",
 		sound: true,
 		notificationId: "hidden",
@@ -504,5 +447,6 @@ test("replayed Mac task alerts resolve a missing portrait once and never consult
 		messageId: "hidden",
 		recipientMemberId: "mem_owner",
 		itemId: "task",
+		bot: { senderId: "bot", avatarUrl: "/media/bot-avatar.png" },
 	});
 });

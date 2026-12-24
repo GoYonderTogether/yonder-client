@@ -1,3 +1,15 @@
+// WebView2 < 120 lacks URL.canParse, which markdown renderers call while rendering links.
+if (typeof URL !== "undefined" && typeof URL.canParse !== "function") {
+	URL.canParse = (url: string | URL, base?: string | URL) => {
+		try {
+			new URL(url, base);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+}
+
 import { resolveDownload } from "./features/landing/downloads.ts";
 import { BUILD_VERSION } from "./lib/config.ts";
 import { isTauri } from "./lib/keychain.ts";

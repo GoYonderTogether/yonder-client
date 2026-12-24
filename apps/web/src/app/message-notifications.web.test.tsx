@@ -136,11 +136,42 @@ test("a tab whose browser holds a Web Push subscription leaves the notification 
 	expect(shown).toHaveLength(0);
 });
 
-test("a focused tab never shows a system notification", async () => {
+test("a focused tab keeps the current conversation quiet and shows a silent system alert for another", async () => {
 	page.foreground = true;
-	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
-	await act(async () => send("three"));
+	render(<MessageNotifications personId="mem_owner" conversationId="cnv_chat" onOpen={vi.fn()} />);
+	await act(async () => send("same", "cnv_chat"));
 	expect(shown).toHaveLength(0);
+	await act(async () => send("other", "cnv_other"));
+	expect(shown).toHaveLength(1);
+	expect(shown[0]?.title).toBe("Friend");
+	expect(shown[0]?.options?.silent).toBe(true);
+	expect(shown[0]?.options?.tag).toBe("other");
+});
+
+test("hidden Bot notification keeps Bot name and default Bot portrait while hiding body", async () => {
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	await act(async () =>
+		page.listener?.({
+			type: "notification.created",
+			at: "2026-12-16T01:00:00Z",
+			eventId: "hidden-bot",
+			notification: {
+				id: "hidden-bot",
+				kind: "bot_reply",
+				conversationId: "cnv_bot",
+				senderKind: "bot",
+				senderName: "Lin",
+				preview: "hidden",
+				body: "Secret answer",
+			},
+		}),
+	);
+	expect(shown).toHaveLength(1);
+	expect(shown[0]?.title).toBe("Lin");
+	expect(shown[0]?.options?.body).toBe("messages.newMessage");
+	expect(shown[0]?.options?.icon).toBeTruthy();
+	expect(shown[0]?.options?.icon).not.toBe("/icon-192.png");
+	expect(shown[0]?.options?.badge).toBe("/icon-192.png");
 });
 
 test("clicking the browser notification and tapping a Web Push one both open the conversation", async () => {

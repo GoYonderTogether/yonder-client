@@ -3,6 +3,7 @@ import { ApiError, useItem } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { FileText } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { itemUnavailable } from "./item-access.ts";
@@ -10,6 +11,7 @@ import { itemFailure, itemTrailingKey } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { pathLastSegment } from "./memory/memory-view.ts";
 import { MessageContent } from "./message-content.tsx";
+import { useInitialBottomScroll } from "./progress-timeline.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
@@ -55,6 +57,8 @@ function TaskDetail({ id }: { id: string }) {
 	const { t, i18n } = useTranslation();
 	const query = useItem(id);
 	const item = itemUnavailable(query.error) ? undefined : query.data;
+	const rootRef = useRef<HTMLDivElement>(null);
+	useInitialBottomScroll(rootRef, item?.id, id);
 	if (!item)
 		return (
 			<div className="p-[var(--spacing-4)] text-[var(--color-text-secondary)]" role="status">
@@ -81,7 +85,7 @@ function TaskDetail({ id }: { id: string }) {
 			? new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium", timeStyle: "short" }).format(start)
 			: null;
 	return (
-		<div data-task-pane-reader className="flex flex-col">
+		<div ref={rootRef} data-task-pane-reader className="flex flex-col">
 			<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
 				<div className="flex items-center gap-[var(--spacing-2)] empty:hidden">
 					{state || started ? (

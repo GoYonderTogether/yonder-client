@@ -2,12 +2,13 @@ import type { ItemDetail, ItemSummary } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useItem } from "@yonder/ui-data";
 import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { FileQuoteHost, useReadingSource } from "../../app/reading-source.tsx";
 import { itemUnavailable } from "../item-access.ts";
 import { cleanSummary, itemFailure } from "../items-format.ts";
-import { type ProgressItem, ProgressTimeline } from "../progress-timeline.tsx";
+import { type ProgressItem, ProgressTimeline, useInitialBottomScroll } from "../progress-timeline.tsx";
 import { taskBrief } from "../task-brief.ts";
 import { TaskOutputFiles } from "../task-detail.tsx";
 import { isReadingTask, TaskReading } from "../task-reading.tsx";
@@ -28,6 +29,8 @@ export function ActivityDetail({
 	const { desktop } = useShellChrome();
 	const reading = useReadingSource();
 	const query = useItem(summary.id);
+	const rootRef = useRef<HTMLElement>(null);
+	useInitialBottomScroll(rootRef, query.data ? `detail:${query.data.id}` : `summary:${summary.id}`, summary.id);
 	if (itemUnavailable(query.error))
 		return (
 			<div role="alert" className="p-[var(--spacing-4)] text-caption">
@@ -57,7 +60,10 @@ export function ActivityDetail({
 		void navigate(path);
 	};
 	return (
-		<article className="mx-auto flex w-full max-w-[var(--width-reading)] flex-col gap-[var(--spacing-5)] p-[var(--spacing-4)]">
+		<article
+			ref={rootRef}
+			className="mx-auto flex w-full max-w-[var(--width-reading)] flex-col gap-[var(--spacing-5)] p-[var(--spacing-4)]"
+		>
 			{(!hasStateNode || excerpt || quote) && (
 				<div ref={quote ? reading(summary.title, quoteText || state) : undefined}>
 					<div className="flex items-center justify-between text-caption text-[var(--color-text-secondary)]">
@@ -118,23 +124,24 @@ function ActivityProgress({
 	const stamp = (at: string) => (
 		<time dateTime={at}>{new Date(at).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
 	);
-	const steps: ProgressItem[] = [];
-	if (endState && item.endedAt) steps.push({ id: "end", title: endState, time: stamp(item.endedAt) });
-	if (detail?.activity?.currentLabel)
-		steps.push({ id: "current", title: detail.activity.currentLabel, time: stamp(detail.activity.at) });
+	const steps: ProgressItem[] = [
+		{
+			id: "start",
+			title: t("tasks.itemStarted"),
+			time: stamp(item.startedAt),
+		},
+	];
 	// Only display user-facing labels, never raw tool arguments or internal event kinds.
 	for (const [index, step] of [...(detail?.steps ?? [])]
-		.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 		.entries()) {
 		const label = step.detail?.label;
 		if (typeof label === "string" && label.trim())
 			steps.push({ id: String(index), title: label, time: stamp(step.at) });
 	}
-	steps.push({
-		id: "start",
-		title: t("tasks.itemStarted"),
-		time: stamp(item.startedAt),
-	});
+	if (detail?.activity?.currentLabel)
+		steps.push({ id: "current", title: detail.activity.currentLabel, time: stamp(detail.activity.at) });
+	if (endState && item.endedAt) steps.push({ id: "end", title: endState, time: stamp(item.endedAt) });
 	return (
 		<section>
 			<h3 className="mb-[var(--spacing-3)] text-body font-medium">{t("tasks.progressTitle")}</h3>

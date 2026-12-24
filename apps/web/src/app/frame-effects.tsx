@@ -1,6 +1,5 @@
 import { usePerson } from "@yonder/ui-data";
 import { DesktopBotMcpResume } from "./desktop-bot-mcp-resume.tsx";
-import { NotificationPreviewOffer } from "./notification-preview-offer.tsx";
 import { PresenceReporter } from "./presence-reporter.tsx";
 
 /**
@@ -12,7 +11,6 @@ export function FrameEffects({ conversationId }: { conversationId: string | null
 	const person = usePerson();
 	return (
 		<>
-			{person && <NotificationPreviewOffer key={person.id} personId={person.id} />}
 			<PresenceReporter conversationId={conversationId} />
 			<DesktopBotMcpResume personId={person?.id} />
 		</>

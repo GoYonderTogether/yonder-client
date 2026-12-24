@@ -2,7 +2,6 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import type { TaskBrowserSession } from "../apps/web/src/lib/task-browser.ts";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
-import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 import { watchedSessions } from "./fixtures/task-links.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -188,7 +187,7 @@ async function expectClear(trigger: Locator, controls: Locator) {
 		.toBe(true);
 }
 
-test("desktop work views stay in the real app shell and open the existing native session", async ({ page }, info) => {
+test("desktop rail reopens each active browser session without covering the chat", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await isolateChat(page, {
 		items: [
@@ -212,16 +211,14 @@ test("desktop work views stay in the real app shell and open the existing native
 		}),
 	);
 	const { placements } = await nativeBrowserFixture(page, sessions);
-	await page.goto("/ai");
-	await skipDeviceWelcome(page);
+	await page.goto(`/ai/${conversation.id}`);
 
-	const trigger = page.getByRole("button", { name: "查看运行中的工作视图" });
+	const trigger = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "任务浏览器" });
 	const composer = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/u });
-	const panel = page.getByRole("region", { name: "运行中的工作视图" });
-	const row = page.locator("[data-work-view-row]");
+	const panel = page.getByRole("menu", { name: "任务浏览器" });
+	const row = panel.getByRole("menuitem");
 	await expect(trigger).toBeVisible();
-	await expect(trigger.locator("[data-work-view-layer]")).toHaveCount(3);
-	await expect(trigger).not.toHaveText(/\d/u);
+	await expect(page.locator("[data-work-views]")).toHaveCount(0);
 	const avatar = page.locator("[data-chat-agent-avatar]");
 	const beforeControls = composer.or(avatar).or(page.getByRole("button", { name: "聊天设置", exact: true }));
 	await expectClear(trigger, beforeControls);
@@ -231,7 +228,7 @@ test("desktop work views stay in the real app shell and open the existing native
 	await expect(row).toHaveCount(5);
 	await page.screenshot({ path: info.outputPath("work-views-desktop-expanded.png"), animations: "disabled" });
 
-	await panel.getByRole("button", { name: /预览站点导航调研/ }).click();
+	await panel.getByRole("menuitem", { name: "站点导航调研" }).click();
 	const pane = page.getByRole("complementary", { name: "详情" });
 	await expect(pane.getByRole("tab", { name: localTitles[0] })).toBeVisible();
 	await expect
@@ -244,7 +241,7 @@ test("desktop work views stay in the real app shell and open the existing native
 		page.frameLocator("iframe[title='本机工作视图样例网页']").getByRole("heading", { name: "产品文档索引" }),
 	).toBeVisible();
 	await expectClear(trigger, pane.or(page.getByText(userRequest, { exact: true })));
-	await expect(page).toHaveURL(/\/ai$/);
+	await expect(page).toHaveURL(new RegExp(`/ai/${conversation.id}$`));
 	await expect(composer).toBeEditable();
 	await page.screenshot({ path: info.outputPath("work-views-desktop-local-sidebar.png"), animations: "disabled" });
 
@@ -269,6 +266,8 @@ test("desktop work views stay in the real app shell and open the existing native
 	expect(narrow?.x).toBeGreaterThanOrEqual(0);
 	expect((narrow?.x ?? 0) + (narrow?.width ?? 0)).toBeLessThanOrEqual(620);
 	await page.screenshot({ path: info.outputPath("work-views-desktop-task-narrow.png"), animations: "disabled" });
+	await row.last().click();
+	await expect.poll(async () => (await placements()).at(-1)?.sessionId).toBe(sessions[4].id);
 });
 
 test("task browser reserves the in-page control and stops the Bot effect as soon as takeover begins", async ({
@@ -294,10 +293,8 @@ test("task browser reserves the in-page control and stops the Bot effect as soon
 		canGoForward: false,
 	};
 	const bridge = await nativeBrowserFixture(page, [session], true);
-	await page.goto("/ai");
-	await skipDeviceWelcome(page);
-	await page.getByRole("button", { name: "查看运行中的工作视图" }).click();
-	await page.getByRole("button", { name: "预览产品文档索引", exact: true }).click();
+	await page.goto(`/ai/${conversation.id}`);
+	await page.getByRole("button", { name: "任务浏览器" }).click();
 
 	const pane = page.getByRole("complementary", { name: "详情" });
 	const view = pane.locator("[data-task-browser-view]");
@@ -380,5 +377,5 @@ test("task browser reserves the in-page control and stops the Bot effect as soon
 	await bridge.recordAction(session.id);
 	await expect.poll(animation).toBe("task-browser-breathe");
 	await page.clock.resume();
-	await expect(page).toHaveURL(/\/ai$/);
+	await expect(page).toHaveURL(new RegExp(`/ai/${conversation.id}$`));
 });

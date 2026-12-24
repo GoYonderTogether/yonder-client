@@ -12,6 +12,7 @@ import { resolveLocale } from "@yonder/ui-i18n";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SendRetry } from "../app/voice-retry.tsx";
+import { QuotaPause } from "../features/me/index.ts";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
@@ -328,6 +329,7 @@ export function MessageEntry({
  * reply that said nothing is already replaced by this line, so it carries no bubble of its own.
  */
 export function RunFailureNotice({
+	quotaRetry,
 	message,
 	repeats,
 	retrying,
@@ -336,13 +338,14 @@ export function RunFailureNotice({
 	message: CachedMessage;
 	repeats: number | undefined;
 	retrying: boolean;
+	quotaRetry?: boolean;
 	onRetry: (userMessageId: string) => void;
 }) {
 	const { t, i18n } = useTranslation();
 	const locale = resolveLocale(i18n.resolvedLanguage ?? i18n.language);
 	const notice = runFailureText(message.run?.failureReason, locale);
 	const canRetry = !message.outwardDraft && message.run?.canRetry !== false;
-	return (
+	const legacy = (
 		<SystemNotice
 			as="div"
 			tone={notice.tone}
@@ -360,6 +363,16 @@ export function RunFailureNotice({
 			{repeats && repeats > 1 ? ` · ${t("chat.failureRepeats", { count: repeats })}` : ""}
 		</SystemNotice>
 	);
+	if (quotaRetry && canRetry && message.run?.userMessageId)
+		return (
+			<QuotaPause
+				messageId={message.id}
+				userMessageId={message.run.userMessageId}
+				runId={message.run.id}
+				legacy={legacy}
+			/>
+		);
+	return legacy;
 }
 
 /** A plan that never ran: the same system line, with the plan's own title. */

@@ -8,8 +8,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-const PIN: &str = "0.5.0";
+const MIN_MAJOR: u64 = 0;
+const MIN_MINOR: u64 = 5;
+const MIN_PATCH: u64 = 0;
 const LIMIT: usize = 1024 * 1024;
+
+/// Accepts `bsk` versions `>= 0.5.0` within the `0.x` series (e.g. `0.5.0`, `0.7.1`, `bsk 0.7.1`).
+pub fn compatible_version(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let version = trimmed.strip_prefix("bsk ").unwrap_or(trimmed);
+    let core = version.split(['-', '+']).next().unwrap_or(version);
+    let mut parts = core.split('.');
+    let (Some(maj), Some(min), Some(pat), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let (Ok(maj), Ok(min), Ok(pat)) = (maj.parse::<u64>(), min.parse::<u64>(), pat.parse::<u64>()) else {
+        return false;
+    };
+    maj == MIN_MAJOR && (min > MIN_MINOR || (min == MIN_MINOR && pat >= MIN_PATCH))
+}
 
 pub struct Bsk {
     program: PathBuf,
@@ -25,7 +42,7 @@ pub struct Daemon {
 
 impl Daemon {
     pub fn compatible(&self) -> bool {
-        self.version == PIN
+        compatible_version(&self.version)
     }
 }
 
@@ -56,7 +73,7 @@ impl Bsk {
             };
             if cli
                 .run(&["--version"], Duration::from_secs(3), None)
-                .is_ok_and(|value| value.trim() == format!("bsk {PIN}"))
+                .is_ok_and(|value| compatible_version(&value))
             {
                 return Ok(cli);
             }
@@ -285,5 +302,17 @@ mod tests {
             Err("unavailable")
         );
         std::fs::remove_dir_all(&cli.home).unwrap();
+    }
+
+    #[test]
+    fn compatible_version_accepts_minor_upgrades_within_0x() {
+        assert!(compatible_version("0.5.0"));
+        assert!(compatible_version("0.7.1"));
+        assert!(compatible_version("bsk 0.7.1"));
+        assert!(compatible_version("0.7.1-rc.1"));
+        assert!(!compatible_version("0.4.9"));
+        assert!(!compatible_version("0.3.3"));
+        assert!(!compatible_version("1.0.0"));
+        assert!(!compatible_version("invalid"));
     }
 }

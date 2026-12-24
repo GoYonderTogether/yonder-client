@@ -134,10 +134,6 @@ export function MeetingRecordingPanel({
 					? "primary_audio"
 					: undefined;
 	const backupAction = backupRecording ? onStopRecordHere : onRecordHere;
-	const deviceCount = Math.max(
-		sources.filter((source) => source.leftAt == null).length,
-		Number(Boolean(localAudioRole)),
-	);
 	const { stage, cameraControl, screenControl, finish } = useMeetingLocalMedia({
 		elapsedMs: durationMs,
 		caption: transcript
@@ -184,27 +180,30 @@ export function MeetingRecordingPanel({
 					value={view}
 					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
 				/>
-				{observer ?? (
-					<div className="meeting-recording-status" data-paused={paused || undefined}>
-						<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
-						{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
-						<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
-							{recordingDuration(durationMs)}
-						</output>
-						{bot && (
-							<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
-								<Avatar
-									name={bot.name}
-									kind="bot"
-									src={bot.portrait}
-									color={bot.color}
-									size={24}
-									className="rounded-full!"
-								/>
-							</span>
-						)}
-					</div>
-				)}
+				<div className="meeting-recording-header-end">
+					{observer ?? (
+						<div className="meeting-recording-status" data-paused={paused || undefined}>
+							<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+							{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
+							<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
+								{recordingDuration(durationMs)}
+							</output>
+							{bot && (
+								<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
+									<Avatar
+										name={bot.name}
+										kind="bot"
+										src={bot.portrait}
+										color={bot.color}
+										size={24}
+										className="rounded-full!"
+									/>
+								</span>
+							)}
+						</div>
+					)}
+					<MeetingDevices offline={offline} sources={sources} localAudioRole={localAudioRole} />
+				</div>
 			</header>
 			<div className="meeting-recording-center">
 				{stage}
@@ -299,7 +298,6 @@ export function MeetingRecordingPanel({
 						) : null)}
 					{cameraControl}
 					{screenControl}
-					{deviceCount > 1 ? <MeetingDevices sources={sources} localAudioRole={localAudioRole} /> : null}
 					<button
 						type="button"
 						className="meeting-recording-button meeting-recording-tool meeting-recording-end"

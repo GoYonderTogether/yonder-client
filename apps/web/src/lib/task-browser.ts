@@ -18,12 +18,6 @@ export type TaskBrowserSession = {
 };
 
 type TaskBrowserState = { sessions: readonly TaskBrowserSession[] };
-export const OPEN_TASK_BROWSER = "yonder:open-task-browser";
-
-/** Called by an app surface already showing the task, using its existing local browser session. */
-export function openTaskBrowserSession(session: Pick<TaskBrowserSession, "id">) {
-	window.dispatchEvent(new CustomEvent(OPEN_TASK_BROWSER, { detail: session.id }));
-}
 
 export async function readTaskBrowserState() {
 	const { invoke } = await import("@tauri-apps/api/core");

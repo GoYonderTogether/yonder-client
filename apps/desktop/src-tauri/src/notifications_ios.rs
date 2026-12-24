@@ -15,6 +15,7 @@ static TOKEN: Mutex<Option<Value>> = Mutex::new(None);
 extern "C" {
     fn yonder_ios_install_notifications();
     fn yonder_ios_set_badge_count(count: i32);
+    fn yonder_ios_set_active_conversation(conversation_id: *const c_char);
     fn yonder_ios_open_notification_settings(
         context: *mut c_void,
         callback: extern "C" fn(*mut c_void, bool),
@@ -24,6 +25,14 @@ extern "C" {
 pub fn set_badge_count(count: u32) {
     let clamped = i32::try_from(count).unwrap_or(i32::MAX);
     unsafe { yonder_ios_set_badge_count(clamped) };
+}
+
+pub fn set_active_conversation(conversation_id: Option<&str>) {
+    let c_string = conversation_id
+        .filter(|id| !id.is_empty())
+        .and_then(|id| std::ffi::CString::new(id).ok());
+    let ptr = c_string.as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+    unsafe { yonder_ios_set_active_conversation(ptr) };
 }
 
 pub async fn open_settings() -> bool {

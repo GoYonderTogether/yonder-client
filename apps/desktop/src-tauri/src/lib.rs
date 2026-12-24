@@ -98,16 +98,6 @@ mod desktop_macos;
 #[cfg(windows)]
 mod desktop_windows;
 #[cfg(desktop)]
-mod browser;
-#[cfg(desktop)]
-mod browser_bsk;
-#[cfg(desktop)]
-mod browser_commands;
-#[cfg(desktop)]
-mod browser_ops;
-#[cfg(windows)]
-mod browser_windows;
-#[cfg(desktop)]
 mod local_chat_copy;
 #[cfg(desktop)]
 mod local_files;
@@ -357,10 +347,6 @@ pub fn run() {
             env_commands::env_ensure,
             env_commands::env_repair,
             desktop_command::desktop_execute,
-            browser_commands::browser_execute,
-            browser_commands::browser_cancel,
-            browser_commands::browser_status,
-            browser_commands::browser_install,
             provider_relay::provider_relay_bind,
             provider_relay::provider_relay_cancel,
             provider_relay::provider_relay_execute,
@@ -412,7 +398,6 @@ pub fn run() {
         ])
         .manage(local_files_store::LocalFilesState::default())
         .manage(custom_connectors::CustomConnectorState::default())
-        .manage(browser_commands::BrowserState::local())
         .manage(device_model::DeviceModelState::default())
         .manage(chatgpt_provider_store::ProviderState::default())
         .manage(chatgpt_inference::ChatGptInferenceState::default())

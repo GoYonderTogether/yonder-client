@@ -113,10 +113,9 @@ test("notification preview waits for persistence and refetches after conflict", 
 	await screen.findByRole("alert");
 	expect(spies.refetch).toHaveBeenCalledOnce();
 	expect(applied).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByText("notifications.preview.inside"));
 	fireEvent.click(screen.getByText("questionCards.applySettings"));
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
-	expect(spies.preview).toHaveBeenLastCalledWith({ content: "hidden", configured: false, version: 3 });
+	expect(spies.preview).toHaveBeenLastCalledWith({ content: "full", version: 3 });
 });
 test("a legacy Bot mute card can be dismissed but cannot change settings", () => {
 	const applied = show("notification-mute");

@@ -1,0 +1,28 @@
+/**
+ * Entry of the public site (`VITE_YONDER_SURFACE=site`): the landing, the download page, the two legal
+ * documents and shared invitation links. The application, sign-in and every account page are not part
+ * of this build; any other address goes back to the landing.
+ */
+import { resolveDownload } from "../features/landing/downloads.ts";
+import { BUILD_VERSION } from "../lib/config.ts";
+
+const root = document.getElementById("root");
+if (!root) throw new Error("site.html has no #root element");
+
+const path = location.pathname.replace(/\/+$/, "") || "/";
+const invitation = /^\/i\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
+
+if (path === "/" || path === "/download" || invitation) {
+	const download = path === "/download";
+	// The code is shown on the page; keep it out of the address bar and history.
+	if (invitation) history.replaceState(null, "", "/");
+	const { href } = resolveDownload(BUILD_VERSION, __YONDER_IOS_DOWNLOAD__);
+	for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-intro-download]")) link.href = href;
+	void import("../app/mount-landing.tsx").then(({ mountLanding }) =>
+		mountLanding(root, download, { inviteCode: invitation, publicInvitation: true }),
+	);
+} else if (path === "/terms" || path === "/privacy") {
+	void import("./mount-legal.tsx").then(({ mountLegal }) => mountLegal(root, path === "/terms" ? "terms" : "privacy"));
+} else {
+	location.replace("/");
+}

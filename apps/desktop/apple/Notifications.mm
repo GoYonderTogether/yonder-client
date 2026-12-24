@@ -22,6 +22,32 @@ extern "C" void yonder_ios_set_badge_count(int32_t count) {
         applyBadgeCount((NSInteger)count);
     });
 }
+static NSString *gActiveConversationId = nil;
+static NSLock *activeConversationLock() {
+    static NSLock *lock = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        lock = [NSLock new];
+    });
+    return lock;
+}
+extern "C" void yonder_ios_set_active_conversation(const char *conversationId) {
+    NSString *value = nil;
+    if (conversationId && conversationId[0] != '\0') {
+        value = [NSString stringWithUTF8String:conversationId];
+    }
+    NSLock *lock = activeConversationLock();
+    [lock lock];
+    gActiveConversationId = [value copy];
+    [lock unlock];
+}
+static NSString *currentActiveConversation() {
+    NSLock *lock = activeConversationLock();
+    [lock lock];
+    NSString *value = gActiveConversationId;
+    [lock unlock];
+    return value;
+}
 static void handleRead(NSDictionary *userInfo, void (^completion)(UIBackgroundFetchResult));
 static void didReceiveRead(id self, SEL, UIApplication *application, NSDictionary *userInfo,
                            void (^completion)(UIBackgroundFetchResult));
@@ -51,8 +77,17 @@ extern "C" void yonder_ios_open_notification_settings(void *context, void (*call
             UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound));
         return;
     }
-    // Foreground messages use the in-app banner, except in the conversation already on screen.
-    completion(static_cast<UNNotificationPresentationOptions>(0));
+    id rawConversationId = notification.request.content.userInfo[@"conversationId"];
+    NSString *active = currentActiveConversation();
+    if ([rawConversationId isKindOfClass:NSString.class] &&
+        ((NSString *)rawConversationId).length > 0 &&
+        active.length > 0 &&
+        [(NSString *)rawConversationId isEqualToString:active]) {
+        completion(static_cast<UNNotificationPresentationOptions>(0));
+        return;
+    }
+    // Silent native OS banner for foreground messages in other conversations (no sound).
+    completion(static_cast<UNNotificationPresentationOptions>(UNNotificationPresentationOptionBanner));
 }
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
@@ -172,16 +207,24 @@ API_AVAILABLE(macos(10.14))
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
        willPresentNotification:(UNNotification *)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completion {
-    // These requests are already filtered by desktop window focus. AppKit can still consider
-    // Yonder active while none of its windows are showing, for example after hiding to the tray.
+    // Respect content.sound: foreground other-conversation banners omit sound to stay silent.
+    BOOL playSound = notification.request.content.sound != nil;
 #if __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
     if (@available(macOS 11.0, *)) {
-        completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
+        UNNotificationPresentationOptions options =
+            UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
+        if (playSound) options |= UNNotificationPresentationOptionSound;
+        completion(options);
     } else {
-        completion(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
+        UNNotificationPresentationOptions options = UNNotificationPresentationOptionAlert;
+        if (playSound) options |= UNNotificationPresentationOptionSound;
+        completion(options);
     }
 #else
-    completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
+    UNNotificationPresentationOptions options =
+        UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList;
+    if (playSound) options |= UNNotificationPresentationOptionSound;
+    completion(options);
 #endif
 }
 

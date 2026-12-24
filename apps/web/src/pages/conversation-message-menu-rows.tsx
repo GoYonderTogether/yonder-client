@@ -112,13 +112,23 @@ export function messageMenuRows(
 			{
 				id: "like",
 				label: t(message.feedback === "up" ? "chat.cancelLike" : "chat.like"),
-				icon: <MessageActionIcon name="like" />,
+				icon: (
+					<MessageActionIcon
+						name="like"
+						className={message.feedback === "up" ? "fill-current text-[var(--color-accent)]" : ""}
+					/>
+				),
 				run: () => actions.feedback(message, message.feedback === "up" ? null : "up"),
 			},
 			{
 				id: "dislike",
 				label: t(message.feedback === "down" ? "chat.cancelDislike" : "chat.dislike"),
-				icon: <MessageActionIcon name="dislike" />,
+				icon: (
+					<MessageActionIcon
+						name="dislike"
+						className={message.feedback === "down" ? "fill-current text-[var(--color-accent)]" : ""}
+					/>
+				),
 				run: () => actions.feedback(message, message.feedback === "down" ? null : "down"),
 			},
 		);

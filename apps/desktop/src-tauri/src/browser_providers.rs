@@ -121,30 +121,46 @@ fn external_row(
 
 pub fn status(app: &AppHandle, scope: &Scope) -> Value {
     let selected = chosen(app, &scope.context);
-    let connected = Bsk::installed(app).and_then(|cli| profiles(&cli));
-    let connected = connected.as_deref().map_err(|error| *error);
+    let cli = Bsk::installed(app);
+    let running = cli.as_ref().is_ok_and(|cli| cli.daemon().is_some());
+    let connected = cli.and_then(|cli| profiles(&cli));
+    status_result(
+        selected.as_ref(),
+        connected.as_deref().map_err(|e| *e),
+        running,
+    )
+}
+
+fn status_result(
+    selected: Option<&Selection>,
+    connected: Result<&[Profile], &str>,
+    running: bool,
+) -> Value {
     let providers = [
         Provider::Builtin.row("ready", Some("private")),
-        external_row(Engine::Chrome, selected.as_ref(), connected),
-        external_row(Engine::Edge, selected.as_ref(), connected),
+        external_row(Engine::Chrome, selected, connected),
+        external_row(Engine::Edge, selected, connected),
     ];
-    let selected = selected.filter(|selection| {
-        external_status(selection.profile.engine, Some(selection), connected) == "ready"
-    });
-    let (preferred, browser, hint) = match selected {
-        Some(choice) => (
-            choice.profile.engine.provider(),
-            json!({"name":choice.profile.engine,"version":choice.profile.version,"extensions":1}),
-            "BrowserSkill Agent Window for the explicitly selected profile",
-        ),
-        None => (
-            Provider::Builtin,
-            json!({"name":if cfg!(windows) { "WebView2" } else { "WebKit" },"version":"","extensions":0}),
-            "Yonder desktop task browser",
-        ),
+    // Legacy fields describe the route a session without an explicit provider would take.
+    let Some(choice) = selected else {
+        return json!({"kind":"browser_status","installed":true,"daemonRunning":true,"connected":true,
+            "browsers":[{"name":if cfg!(windows) { "WebView2" } else { "WebKit" },"version":"","extensions":0}],
+            "hint":"Yonder desktop task browser","preferredProvider":Provider::Builtin.id(),"providers":providers});
     };
-    json!({"kind":"browser_status","installed":true,"daemonRunning":true,"connected":true,
-        "browsers":[browser],"hint":hint,"preferredProvider":preferred.id(),"providers":providers})
+    let engine = choice.profile.engine;
+    let status = external_status(engine, selected, connected);
+    let hint = match status {
+        "ready" => "BrowserSkill Agent Window for the explicitly selected profile",
+        "incompatible" => "The selected browser requires a compatible BrowserSkill version.",
+        "not_installed" => "BrowserSkill is missing on this device.",
+        "needs_selection" => "Select a connected profile for this browser on the device.",
+        _ => "Reconnect the selected browser on the device.",
+    };
+    let browser = (status == "ready")
+        .then(|| json!({"name":engine,"version":choice.profile.version,"extensions":1}));
+    json!({"kind":"browser_status","installed":status != "not_installed","daemonRunning":running,
+        "connected":browser.is_some(),"browsers":browser.as_slice(),"hint":hint,
+        "preferredProvider":engine.provider().id(),"providers":providers})
 }
 
 pub fn start_external(
@@ -163,18 +179,11 @@ pub fn start_external(
     if requested.is_none() && selected.is_none() {
         return Ok(None);
     }
-    let ready: Result<_, &'static str> = (|| {
-        let cli = Bsk::installed(app)?;
-        let daemon = cli.ready_daemon()?;
-        let connected = profiles(&cli)?;
-        let selected = selected_profile(selected, &connected, requested)?;
-        Ok((cli, daemon, selected))
-    })();
-    let (cli, daemon, selected) = match ready {
-        Ok(ready) => ready,
-        Err(_) if requested.is_none() => return Ok(None),
-        Err(error) => return Err(error.into()),
-    };
+    // Only the absence of a choice permits the caller to use the built-in browser.
+    let cli = Bsk::installed(app)?;
+    let daemon = cli.ready_daemon()?;
+    let connected = profiles(&cli)?;
+    let selected = selected_profile(selected, &connected, requested)?;
     start::start(app, &cli, scope, &selected, daemon, cancel).map(Some)
 }
 
@@ -255,5 +264,52 @@ mod tests {
             selected_profile(None, connected, Some(Provider::Edge)).err(),
             Some("browser_disconnected")
         );
+    }
+
+    #[test]
+    fn only_a_matching_profile_is_ready_and_exposes_the_session_mode() {
+        let chrome = Profile {
+            engine: Engine::Chrome,
+            id: "p1".into(),
+            label: "P1".into(),
+            version: "1".into(),
+            extension_version: "1".into(),
+        };
+        let edge = Profile {
+            engine: Engine::Edge,
+            ..chrome.clone()
+        };
+        let selected = Selection {
+            context: crate::local_files_store::Context {
+                owner_id: "o".into(),
+                device_id: "d".into(),
+                session_id: "s".into(),
+            },
+            profile: chrome.clone(),
+            private: true,
+        };
+        let other = status_result(Some(&selected), Ok(&[edge]), true);
+        assert_eq!(other["providers"][2]["status"], "needs_selection");
+        assert!(other["providers"][2].get("sessionMode").is_none());
+        assert_eq!(other["preferredProvider"], Provider::Chrome.id());
+        assert_eq!(other["connected"], false);
+        assert_eq!(other["browsers"], json!([]));
+
+        let incompatible = status_result(Some(&selected), Err("unavailable"), true);
+        assert_eq!(incompatible["providers"][1]["status"], "incompatible");
+        assert!(incompatible["providers"][1].get("sessionMode").is_none());
+        assert_eq!(incompatible["connected"], false);
+        assert_eq!(incompatible["daemonRunning"], true);
+        assert_eq!(incompatible["preferredProvider"], Provider::Chrome.id());
+
+        let ready = status_result(Some(&selected), Ok(&[chrome]), true);
+        assert_eq!(ready["providers"][1]["status"], "ready");
+        assert_eq!(ready["providers"][1]["sessionMode"], "private");
+        assert_eq!(ready["connected"], true);
+        assert_eq!(ready["browsers"][0]["name"], "chrome");
+
+        let builtin = status_result(None, Err("browser_not_installed"), false);
+        assert_eq!(builtin["connected"], true);
+        assert_eq!(builtin["preferredProvider"], Provider::Builtin.id());
     }
 }

@@ -279,3 +279,69 @@ test("a pause arriving during an explicit lookup wins over a stale recording res
 	});
 	expect(result.current?.captureState).toBe("paused");
 });
+
+test("open remote notes follow draft updates without polling an empty or ended scene", async () => {
+	vi.useFakeTimers();
+	const draft = (throughMs: number) => ({
+		live: { ...remote, liveSummary: { title: "Draft", body: "Notes", throughMs } },
+	});
+	api.currentLiveMeeting
+		.mockResolvedValueOnce({ live: null })
+		.mockResolvedValueOnce(draft(1))
+		.mockResolvedValueOnce(draft(2))
+		.mockResolvedValue(draft(1));
+	const { result, unmount } = renderHook(() => useMeetingLiveScene("owner", undefined, true));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(61_000).then(() => undefined));
+		expect(api.currentLiveMeeting).toHaveBeenCalledTimes(1);
+		await act(async () => state("recording"));
+		expect(result.current?.liveSummary?.throughMs).toBe(1);
+		await act(async () => vi.advanceTimersByTimeAsync(5000).then(() => undefined));
+		expect(result.current?.liveSummary?.throughMs).toBe(2);
+		await act(async () => vi.advanceTimersByTimeAsync(5000).then(() => undefined));
+		expect(result.current?.liveSummary?.throughMs).toBe(2);
+		await act(async () => state("ended"));
+		await act(async () => vi.advanceTimersByTimeAsync(61_000).then(() => undefined));
+		expect(api.currentLiveMeeting).toHaveBeenCalledTimes(4);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("a slow draft refresh keeps a new microphone and transcript received in the meantime", async () => {
+	let finish!: (value: { live: MeetingLiveCurrent }) => void;
+	api.currentLiveMeeting.mockResolvedValueOnce({ live: remote }).mockReturnValueOnce(
+		new Promise((resolve) => {
+			finish = resolve;
+		}),
+	);
+	const { result } = renderHook(() => useMeetingLiveScene("owner", undefined, true));
+	await act(async () => undefined);
+	const sources: MeetingLiveCurrent["sources"] = [
+		{
+			id: "mic",
+			deviceId: "desktop",
+			deviceName: "Computer",
+			role: "primary_audio",
+			joinedAt: 1,
+			leftAt: null,
+			clockOffsetMs: 0,
+		},
+	];
+	await act(async () => {
+		window.dispatchEvent(new Event("online"));
+		applyServerEvent(query, { type: "meeting.live.source", eventId: "one", at: "now", meetingId: "remote", sources });
+		applyServerEvent(query, {
+			type: "meeting.live.item",
+			eventId: "two",
+			at: "now",
+			meetingId: "remote",
+			item: { kind: "transcript", sourceId: "mic", startMs: 3, endMs: 5, text: "latest" },
+		});
+		finish({ live: { ...remote, liveSummary: { title: "Notes", body: "draft", throughMs: 2 } } });
+	});
+	expect(result.current?.sources).toEqual(sources);
+	expect(result.current?.transcript).toContain("latest");
+	expect(result.current?.liveSummary?.throughMs).toBe(2);
+});

@@ -239,6 +239,53 @@ for (const touch of [false, true]) {
 	});
 }
 
+test.describe("touch feedback", () => {
+	const { viewport, userAgent } = devices["iPhone 15"];
+	test.use({ viewport, userAgent, hasTouch: true, isMobile: true });
+
+	test("only the selected thumb is filled, including after a failed replacement", async ({ page }) => {
+		const api = await mockActions(page);
+		const bubble = entry(page, feedbackSource.id).locator(".message-bubble");
+		const menu = messageMenu(page);
+		const open = async (selected: "up" | "down" | null) => {
+			await longPress(page, bubble);
+			for (const [value, label] of [
+				["up", "点赞"],
+				["down", "点踩"],
+			] as const) {
+				const name = selected === value ? `取消${label}` : label;
+				const icon = menu.getByRole("menuitem", { name, exact: true }).locator("svg");
+				await expect(icon).toBeVisible();
+				if (selected === value) await expect(icon).not.toHaveCSS("fill", "none");
+				else await expect(icon).toHaveCSS("fill", "none");
+			}
+		};
+		const vote = async (name: string) => {
+			await Promise.all([
+				page.waitForResponse((response) => response.url().endsWith(`/v1/messages/${feedbackSource.id}/feedback`)),
+				menu.getByRole("menuitem", { name, exact: true }).tap(),
+			]);
+			await expect(menu).toBeHidden();
+		};
+		await open(null);
+		await vote("点赞");
+		await open("up");
+		await page.route(
+			`**/v1/messages/${feedbackSource.id}/feedback`,
+			(route) => route.fulfill({ status: 500, json: { error: { code: "internal" } } }),
+			{ times: 1 },
+		);
+		await vote("点踩");
+		await expect(page.getByText("无法保存反馈，请重试。")).toBeVisible();
+		await open("up");
+		await vote("点踩");
+		await open("down");
+		await vote("取消点踩");
+		await open(null);
+		expect(api.feedback).toEqual(["up", "down", null]);
+	});
+});
+
 test("finds an older quote and shows the server's refusal", async ({ page }) => {
 	test.setTimeout(20_000);
 	const earlier = message("history-07", "这条 Bot 消息位于上一页。");
