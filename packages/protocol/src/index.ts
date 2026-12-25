@@ -322,6 +322,7 @@ export type {
 	MeetingLiveStateChanged,
 	MeetingLiveSummary,
 	MeetingLiveSummaryState,
+	MeetingSourceKind,
 	MeetingSourceRole,
 	SetLiveMeetingStateRequest,
 	SetLiveMeetingStateResponse,

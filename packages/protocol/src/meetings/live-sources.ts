@@ -5,12 +5,14 @@
  * and every photo, clip and chat line is placed by `serverAtMs`.
  */
 export type MeetingSourceRole = "primary_audio" | "backup_audio" | "separate_audio" | "camera" | "viewer";
+export type MeetingSourceKind = "mic" | "system_audio";
 
 export interface MeetingLiveSource {
 	id: string;
 	deviceId: string;
 	deviceName: string;
 	role: MeetingSourceRole;
+	sourceKind?: MeetingSourceKind;
 	/** Server time the device joined, epoch ms. */
 	joinedAt: number;
 	/** Server time it left, or null while it is still in the recording. */
@@ -90,6 +92,7 @@ export interface JoinLiveMeetingSourceRequest {
 	deviceId: string;
 	deviceName: string;
 	role: MeetingSourceRole;
+	sourceKind?: MeetingSourceKind;
 	/** The device's clock at the request, so the reply's server time measures the offset. */
 	clientAtMs: number;
 }
