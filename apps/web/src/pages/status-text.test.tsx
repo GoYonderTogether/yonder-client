@@ -19,7 +19,7 @@ test("renders initial text without blur transition and dissolves on change", () 
 		expect(root).toHaveTextContent(/^正在核对日历$/);
 
 		act(() => {
-			vi.advanceTimersByTime(320);
+			vi.advanceTimersByTime(640);
 		});
 		expect(root).not.toHaveAttribute("data-prev");
 	} finally {
@@ -37,20 +37,20 @@ test("replaces exiting label cleanly on rapid updates", () => {
 		expect(root).toHaveAttribute("data-prev", "第一步");
 
 		act(() => {
-			vi.advanceTimersByTime(100);
+			vi.advanceTimersByTime(140);
 		});
 		rerender(<StatusText text="第三步" />);
 		expect(root).toHaveAttribute("data-prev", "第二步");
 		expect(root).toHaveTextContent(/^第三步$/);
 
 		act(() => {
-			vi.advanceTimersByTime(220);
+			vi.advanceTimersByTime(500);
 		});
 		// Old timer was cancelled, so exit layer stays until the latest transition completes.
 		expect(root).toHaveAttribute("data-prev", "第二步");
 
 		act(() => {
-			vi.advanceTimersByTime(100);
+			vi.advanceTimersByTime(140);
 		});
 		expect(root).not.toHaveAttribute("data-prev");
 	} finally {
