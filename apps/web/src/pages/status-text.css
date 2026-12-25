@@ -36,28 +36,28 @@
 
 @media (prefers-reduced-motion: no-preference) {
 	.status-text-in {
-		animation: status-text-in calc(var(--duration-slower) * 1.25) cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: status-text-in calc(var(--duration-slower) * 0.8) cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
 	.status-text[data-prev]::before {
-		animation: status-text-out calc(var(--duration-slower) * 0.65) cubic-bezier(0.4, 0, 0.8, 0.4) both;
+		animation: status-text-out calc(var(--duration-slower) * 0.45) cubic-bezier(0.4, 0, 0.8, 0.4) both;
 	}
 
-	/* Soft frosted veil sweeping across the pill/line during transition so the blur feels wide and airy. */
+	/* Light frosted sheen across the pill/line so the swap feels fluid without stalling readability. */
 	.status-text[data-prev]::after {
 		content: "";
 		position: absolute;
-		inset: -6px -14px;
+		inset: -4px -10px;
 		border-radius: var(--radius-full);
 		background: radial-gradient(
 			ellipse 72% 100% at 50% 50%,
-			color-mix(in srgb, var(--color-bg-surface) 42%, transparent),
-			transparent 82%
+			color-mix(in srgb, var(--color-bg-surface) 24%, transparent),
+			transparent 80%
 		);
-		-webkit-backdrop-filter: blur(8px);
-		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(3px);
+		backdrop-filter: blur(3px);
 		pointer-events: none;
-		animation: status-text-veil calc(var(--duration-slower) * 1.25) cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: status-text-veil calc(var(--duration-slower) * 0.8) cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 }
 
@@ -70,16 +70,16 @@
 
 @keyframes status-text-in {
 	0%,
-	24% {
+	16% {
 		opacity: 0;
-		filter: blur(12px);
-		transform: translateY(4px) scale(0.96);
+		filter: blur(5px);
+		transform: translateY(2px) scale(0.985);
 	}
 
-	58% {
-		opacity: 0.72;
-		filter: blur(4px);
-		transform: translateY(1px) scale(0.99);
+	55% {
+		opacity: 0.78;
+		filter: blur(1.5px);
+		transform: translateY(0.5px) scale(0.996);
 	}
 
 	100% {
@@ -97,15 +97,15 @@
 	}
 
 	45% {
-		opacity: 0.55;
-		filter: blur(6px);
-		transform: translateY(-2px) scale(1.02);
+		opacity: 0.5;
+		filter: blur(2.5px);
+		transform: translateY(-1px) scale(1.008);
 	}
 
 	100% {
 		opacity: 0;
-		filter: blur(14px);
-		transform: translateY(-4px) scale(1.04);
+		filter: blur(5px);
+		transform: translateY(-2px) scale(1.015);
 	}
 }
 
@@ -114,8 +114,8 @@
 		opacity: 0;
 	}
 
-	30% {
-		opacity: 0.9;
+	28% {
+		opacity: 0.65;
 	}
 
 	100% {
