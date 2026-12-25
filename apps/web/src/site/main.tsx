@@ -12,13 +12,17 @@ if (!root) throw new Error("site.html has no #root element");
 const path = location.pathname.replace(/\/+$/, "") || "/";
 const invitation = /^\/i\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
 
-if (path === "/" || path === "/download" || invitation) {
-	const download = path === "/download";
-	// Keep `/i/<code>` in the address bar so opening in an external browser preserves the code.
+if (invitation) {
+	void import("./mount-invite.tsx").then(({ mountInvite }) =>
+		mountInvite(root, { mode: "invite", inviteCode: invitation }),
+	);
+} else if (path === "/download") {
+	void import("./mount-invite.tsx").then(({ mountInvite }) => mountInvite(root, { mode: "download" }));
+} else if (path === "/") {
 	const { href } = resolveDownload(BUILD_VERSION, __YONDER_IOS_DOWNLOAD__);
 	for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-intro-download]")) link.href = href;
 	void import("../app/mount-landing.tsx").then(({ mountLanding }) =>
-		mountLanding(root, download, { inviteCode: invitation, publicInvitation: true }),
+		mountLanding(root, false, { publicInvitation: true }),
 	);
 } else if (path === "/terms" || path === "/privacy") {
 	void import("./mount-legal.tsx").then(({ mountLegal }) => mountLegal(root, path === "/terms" ? "terms" : "privacy"));

@@ -63,10 +63,9 @@ beforeEach(() => {
 
 afterEach(() => setShare());
 
-test("leads with the context-hub line and no repeated reward sentence", () => {
+test("leads with the concise subtitle and no repeated reward sentence", () => {
 	show();
-	expect(screen.getByText("带着你的上下文，我们一起奔向 AGI 时代")).toBeVisible();
-	expect(screen.getByText("Yonder，你的上下文中心")).toBeVisible();
+	expect(screen.getByText("让所有 AI 都认识你")).toBeVisible();
 	expect(screen.queryByText(/双方都能获得主额度/)).toBeNull();
 	expect(screen.queryByText(/懂你、能办事/)).toBeNull();
 });
@@ -97,59 +96,64 @@ test.each([
 	expect(within(screen.getByRole("dialog", { name: rules })).getByText(reward)).toBeVisible();
 });
 
-test("the capitalised code is on the page and copies on its own", async () => {
+test("the link copies on the main page and the code copies inside rules", async () => {
 	const user = userEvent.setup();
 	show();
-	expect(screen.getByText("K7M2QX9PAD", { exact: true })).toBeVisible();
-	await user.click(screen.getByRole("button", { name: "复制邀请码" }));
-	await expect(navigator.clipboard.readText()).resolves.toBe("K7M2QX9PAD");
 	await user.click(screen.getByRole("button", { name: "复制链接" }));
 	await expect(navigator.clipboard.readText()).resolves.toBe(state.data.link);
+	await user.click(screen.getByRole("button", { name: "规则" }));
+	const rules = screen.getByRole("dialog", { name: "规则" });
+	expect(within(rules).getByText("K7M2QX9PAD", { exact: true })).toBeVisible();
+	await user.click(within(rules).getByRole("button", { name: "复制邀请码" }));
+	await expect(navigator.clipboard.readText()).resolves.toBe("K7M2QX9PAD");
 });
 
-test("share uses the system sheet with the link and code when there is one", async () => {
+test("share opens the share card overlay even when the system share sheet exists", async () => {
 	const share = vi.fn(async () => {});
-	setShare(share);
+	setShare(share, () => true);
 	show();
-	await userEvent.click(screen.getByRole("button", { name: "分享" }));
-	expect(share).toHaveBeenCalledWith({
-		title: "邀请好友",
-		text: "Test person 邀请你加入 Yonder，你的上下文中心。邀请码：K7M2QX9PAD",
-		url: state.data.link,
-	});
-	expect(screen.queryByRole("dialog", { name: "邀请卡" })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
+	const dialog = screen.getByRole("dialog", { name: "分享卡片" });
+	expect(dialog).toBeVisible();
+	await userEvent.click(within(dialog).getByRole("button", { name: "微信" }));
+	expect(state.render).toHaveBeenCalledWith(within(dialog).getByRole("img", { name: "分享卡片" }));
+	const [data] = share.mock.calls[0] as unknown as [ShareData];
+	expect(data.files?.[0]?.name).toBe("yonder-invitation.png");
+	expect(data.text).toContain("K7M2QX9PAD");
 });
 
-test("closing the system sheet is not reported as a failure", async () => {
-	setShare(vi.fn(async () => Promise.reject(new DOMException("cancelled", "AbortError"))));
+test("closing the system sheet from the share card is not reported as a failure", async () => {
+	setShare(vi.fn(async () => Promise.reject(new DOMException("cancelled", "AbortError"))), () => true);
 	show();
-	await userEvent.click(screen.getByRole("button", { name: "分享" }));
+	await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
+	const dialog = screen.getByRole("dialog", { name: "分享卡片" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "更多分享" }));
 	expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("without a system sheet, share opens the poster, which exports and copies", async () => {
 	const user = userEvent.setup();
 	show();
-	await user.click(screen.getByRole("button", { name: "分享" }));
-	const dialog = screen.getByRole("dialog", { name: "邀请卡" });
-	expect(within(dialog).getByRole("img", { name: "扫码加入 Yonder" })).toBeVisible();
-	expect(within(dialog).queryByRole("button", { name: "分享" })).toBeNull();
+	await user.click(screen.getByRole("button", { name: "立即分享" }));
+	const dialog = screen.getByRole("dialog", { name: "分享卡片" });
+	expect(within(dialog).getByRole("img", { name: "扫码接受邀请" })).toBeVisible();
+	expect(within(dialog).queryByRole("button", { name: "更多分享" })).toBeNull();
 	await user.click(within(dialog).getByRole("button", { name: "保存图片" }));
-	expect(state.save).toHaveBeenCalledWith(within(dialog).getByRole("img", { name: "邀请卡" }));
+	expect(state.save).toHaveBeenCalledWith(within(dialog).getByRole("img", { name: "分享卡片" }));
 	await user.click(within(dialog).getByRole("button", { name: "复制链接" }));
 	await expect(navigator.clipboard.readText()).resolves.toBe(state.data.link);
-	await user.click(within(dialog).getByRole("button", { name: "关闭" }));
-	expect(screen.queryByRole("dialog", { name: "邀请卡" })).toBeNull();
+	await user.click(within(dialog).getAllByRole("button", { name: "关闭" })[0]!);
+	expect(screen.queryByRole("dialog", { name: "分享卡片" })).toBeNull();
 });
 
 test("the poster shares as an image through the system sheet when it takes files", async () => {
 	const share = vi.fn(async () => {});
 	setShare(share, () => true);
 	show();
-	await userEvent.click(screen.getByRole("button", { name: "邀请卡" }));
-	const dialog = screen.getByRole("dialog", { name: "邀请卡" });
-	await userEvent.click(within(dialog).getByRole("button", { name: "分享" }));
-	expect(state.render).toHaveBeenCalledWith(within(dialog).getByRole("img", { name: "邀请卡" }));
+	await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
+	const dialog = screen.getByRole("dialog", { name: "分享卡片" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "更多分享" }));
+	expect(state.render).toHaveBeenCalledWith(within(dialog).getByRole("img", { name: "分享卡片" }));
 	const [data] = share.mock.calls[0] as unknown as [ShareData];
 	expect(data.files?.[0]?.name).toBe("yonder-invitation.png");
 	expect(data.text).toContain("K7M2QX9PAD");
@@ -165,7 +169,7 @@ test("an exhausted activation quota disables sharing even with reward capacity",
 	state.data.activation = { limit: 5, used: 5, remaining: 0 };
 	show();
 	expect(screen.getByText("5 个邀请名额已用完")).toBeVisible();
-	for (const name of ["分享", "复制链接", "复制邀请码", "邀请卡"]) {
+	for (const name of ["立即分享", "复制链接"]) {
 		expect(screen.getByRole("button", { name })).toBeDisabled();
 	}
 	await userEvent.click(screen.getByRole("button", { name: "规则" }));
@@ -204,7 +208,7 @@ test("paired preview shares only the personal code and entry instructions withou
 		show();
 		expect(screen.queryByRole("button", { name: "复制链接" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "邀请卡" })).toBeNull();
-		await userEvent.click(screen.getByRole("button", { name: "分享" }));
+		await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
 		const payload = share.mock.calls.at(0)?.[0];
 		expect(payload?.url).toBeUndefined();
 		expect(payload?.text).toContain(state.data.code);

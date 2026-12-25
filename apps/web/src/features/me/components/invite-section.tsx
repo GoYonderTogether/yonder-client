@@ -1,7 +1,7 @@
 import { Button, cn } from "@yonder/ui-components";
 import { useInvite, useMe } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Check, Copy, Gift, Link2, QrCode, Share2, UserRoundPlus } from "lucide-react";
+import { Check, Copy, Gift, Share2, UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
@@ -74,36 +74,35 @@ ${join}`
 		else setFailure("copy");
 	}
 	async function share() {
-		if (!canShareNatively()) {
-			if (preview) {
+		if (preview) {
+			if (!canShareNatively()) {
 				await copy(shareText, "link");
 				return;
 			}
-			setDialog("card");
+			setFailure(null);
+			try {
+				await shareNatively({ text: shareText });
+			} catch {
+				setFailure("share");
+			}
 			return;
 		}
 		setFailure(null);
-		try {
-			await shareNatively(
-				preview ? { text: shareText } : { title: t("inviteExperience.title"), text: shareText, url: link },
-			);
-		} catch {
-			setFailure("share");
-		}
+		setDialog("card");
 	}
 	return (
 		<>
-			<div className="mx-auto w-full min-w-0 max-w-[36rem]">
-				<section className="relative flex flex-col gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
+			<div className="mx-auto w-full min-w-0 max-w-[30rem]">
+				<section className="relative flex flex-col gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-5)] pb-[var(--spacing-6)] pt-[var(--spacing-5)]">
 					<div className="absolute end-[var(--spacing-3)] top-[var(--spacing-3)] z-10">
 						<Button size="sm" variant="ghost" onClick={() => setDialog("rules")} pill className="whitespace-nowrap">
 							{t("inviteExperience.rules")}
 						</Button>
 					</div>
-					<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-3)] pt-[var(--spacing-6)] text-center">
+					<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-2)] pt-[var(--spacing-5)] text-center">
 						{cardRewards ? (
 							<>
-								<h2 className="mt-[var(--spacing-4)] text-h2 font-semibold">
+								<h2 className="mt-[var(--spacing-3)] text-h2 font-semibold">
 									{noRewards ? t("inviteExperience.title") : t("me.quota.cardHeadline")}
 								</h2>
 								<p className="text-body text-[var(--color-text-secondary)]">
@@ -111,14 +110,11 @@ ${join}`
 										? t(cardRewards.capacityReached ? "me.quota.inviteFull" : "me.quota.inviteCap")
 										: t("me.quota.rewardCondition")}
 								</p>
-								<p className="text-caption">
-									{t("me.quota.inviteStats", { joined: stats.invitedCount, earned: cardRewards.earned })}
-								</p>
 							</>
 						) : (
 							<>
 								<div
-									className="h-[clamp(calc(var(--spacing-16)*1.5),20dvh,calc(var(--spacing-16)*3))] w-full max-w-[calc(var(--spacing-16)*5)]"
+									className="mb-[var(--spacing-1)] h-[clamp(calc(var(--spacing-16)*1.4),18dvh,calc(var(--spacing-16)*2.6))] w-full max-w-[calc(var(--spacing-16)*4.5)]"
 									aria-hidden="true"
 								>
 									<InviteLifeIllustration />
@@ -128,64 +124,67 @@ ${join}`
 									<br />
 									{t("inviteExperience.together")}
 								</h2>
-								<p className="text-body text-[var(--color-text-primary)]">{t("inviteExperience.slogan")}</p>
-								<p className="text-caption font-medium text-[var(--color-accent-text)]">
-									{t("inviteExperience.tagline")}
-								</p>
+								<p className="text-caption text-[var(--color-text-secondary)]">{t("inviteExperience.subtitle")}</p>
 							</>
 						)}
 					</div>
 					<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
+						{!cardRewards && (status || stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
+							<div className="flex flex-col items-center gap-[var(--spacing-1)] text-center">
+								<p className="text-body font-medium text-[var(--color-text-primary)]">
+									{cardRewards
+										? status
+										: t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
+								</p>
+								{status ? (
+									<p className="text-caption text-[var(--color-text-secondary)]">{status}</p>
+								) : null}
+							</div>
+						)}
+						{cardRewards ? (
+							<p className="text-center text-caption text-[var(--color-text-secondary)]">
+								{t("me.quota.inviteStats", { joined: stats.invitedCount, earned: cardRewards.earned })}
+								{status ? ` · ${status}` : ""}
+							</p>
+						) : null}
 						{!cardRewards && rewardRule.inviterGets > 0 && (
 							<InviteTrack spots={spots} joined={joined} reward={formatQuota(rewardRule.inviterGets, locale)} />
 						)}
-						{!cardRewards && (status || stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
-							<p className="flex flex-wrap justify-between gap-x-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
-								<span>{status}</span>
-								{(stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
-									<span className="tabular-nums">
-										{t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
+						{preview ? (
+							<>
+								<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
+									<span className="flex min-w-0 flex-auto flex-col">
+										<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
+										<span
+											data-selectable
+											className="wrap-anywhere font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
+										>
+											{code}
+										</span>
 									</span>
-								)}
-							</p>
-						)}
-						{cardRewards && status ? <p className="text-caption text-[var(--color-text-secondary)]">{status}</p> : null}
-						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
-							<span className="flex min-w-0 flex-auto flex-col">
-								<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
-								<span
-									data-selectable
-									className="wrap-anywhere font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
-								>
-									{code}
-								</span>
-							</span>
+									<Button
+										size="sm"
+										disabled={full}
+										onClick={() => void copy(code, "code")}
+										pill
+										className="whitespace-nowrap"
+									>
+										<Copy aria-hidden="true" />
+										{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
+									</Button>
+								</div>
+								<p className="text-caption text-[var(--color-text-secondary)]">{join}</p>
+							</>
+						) : null}
+						<div className="flex flex-col gap-[var(--spacing-2)] pt-[var(--spacing-1)]">
 							<Button
-								size="sm"
 								disabled={full}
-								onClick={() => void copy(code, "code")}
+								variant="primary"
+								size="lg"
+								onClick={() => void share()}
 								pill
-								className="whitespace-nowrap"
+								className="w-full whitespace-nowrap"
 							>
-								<Copy aria-hidden="true" />
-								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
-							</Button>
-						</div>
-						{preview ? <p className="text-caption text-[var(--color-text-secondary)]">{join}</p> : null}
-						<div className="flex flex-wrap gap-[var(--spacing-2)] [&>button]:min-w-max [&>button]:flex-auto">
-							{!preview ? (
-								<>
-									<Button disabled={full} onClick={() => void copy(link, "link")} pill className="whitespace-nowrap">
-										<Link2 aria-hidden="true" />
-										{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
-									</Button>
-									<Button disabled={full} onClick={() => setDialog("card")} pill className="whitespace-nowrap">
-										<QrCode aria-hidden="true" />
-										{t("inviteExperience.shareCard")}
-									</Button>
-								</>
-							) : null}
-							<Button disabled={full} variant="primary" onClick={() => void share()} pill className="whitespace-nowrap">
 								<Share2 aria-hidden="true" />
 								{preview && !canShareNatively()
 									? copied === "link"
@@ -195,6 +194,18 @@ ${join}`
 											: "Copy instructions"
 									: t("inviteExperience.shareNow")}
 							</Button>
+							{!preview ? (
+								<Button
+									disabled={full}
+									size="lg"
+									onClick={() => void copy(link, "link")}
+									pill
+									className="w-full whitespace-nowrap !bg-[var(--color-bg-base)] enabled:hover:!bg-[var(--color-bg-hover)]"
+								>
+									<Copy aria-hidden="true" />
+									{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
+								</Button>
+							) : null}
 						</div>
 						{copied ? (
 							<span role="status" className="sr-only">
@@ -202,7 +213,7 @@ ${join}`
 							</span>
 						) : null}
 						{failure && dialog !== "card" ? (
-							<p role="alert" className="text-caption text-[var(--color-danger)]">
+							<p role="alert" className="text-center text-caption text-[var(--color-danger)]">
 								{t(failure === "copy" ? "me.invite.copyFailed" : "inviteExperience.shareFailed")}
 							</p>
 						) : null}
@@ -244,6 +255,18 @@ ${join}`
 					{!preview ? (
 						<>
 							<p>{t("inviteExperience.ruleExisting")}</p>
+							<div className="flex items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] px-[var(--spacing-3)] py-[var(--spacing-2)]">
+								<span className="flex min-w-0 flex-col">
+									<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
+									<span data-selectable className="font-mono text-body font-semibold tracking-[0.06em]">
+										{code}
+									</span>
+								</span>
+								<Button size="sm" onClick={() => void copy(code, "code")} pill className="whitespace-nowrap">
+									<Copy aria-hidden="true" />
+									{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
+								</Button>
+							</div>
 							<p className="break-all text-caption text-[var(--color-text-secondary)]">{link}</p>
 						</>
 					) : null}
