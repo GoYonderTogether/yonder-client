@@ -176,10 +176,7 @@ export const tasksMessagesEn = {
 	topicFromMain: "Main chat",
 	topicStepsToggle: "View {{count}} steps",
 	topicHideSteps: "Hide steps",
-	topicReplyPlaceholder: "Continue “{{title}}”…",
-	topicSyncToMain: "Also send to main chat",
-	topicSend: "Send",
+	topicDetails: "Progress & details",
 	topicDetachRoute: "Detach from “{{title}}”",
 	topicResultSummary: "Latest result",
-	topicEmptyMessages: "No follow-ups here yet. Add details below anytime.",
 };

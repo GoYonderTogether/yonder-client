@@ -161,5 +161,5 @@ test("a plan between two items does not split tasks or truncate its time with it
 	fireEvent.click(screen.getByText("目标"));
 	expect(open.mock.calls.map(([page]) => page.key)).toEqual(["schedule:1", "goal:1"]);
 	fireEvent.click(screen.getByText("报告"));
-	expect(open.mock.calls.map(([page]) => page.key)).toEqual(["schedule:1", "goal:1", "task:1"]);
+	expect(navigate).toHaveBeenCalledWith("/tasks/1");
 });

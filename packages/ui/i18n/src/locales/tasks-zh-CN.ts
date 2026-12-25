@@ -166,10 +166,7 @@ export const tasksMessagesZhCN = {
 	topicFromMain: "主聊",
 	topicStepsToggle: "查看 {{count}} 步记录",
 	topicHideSteps: "收起记录",
-	topicReplyPlaceholder: "接着聊「{{title}}」…",
-	topicSyncToMain: "同时发回主聊",
-	topicSend: "发送",
+	topicDetails: "进度与详情",
 	topicDetachRoute: "取消归入「{{title}}」",
 	topicResultSummary: "最新成果",
-	topicEmptyMessages: "还没有单独追问，可以在下方直接补充要求。",
 };

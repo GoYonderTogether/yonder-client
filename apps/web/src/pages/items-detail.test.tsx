@@ -34,11 +34,6 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useMeetingActions: () => ({ retry: { isPending: false } }),
 	useConnectors: state.connections,
 	useItem: () => ({ data: state.item, error: state.error, isError: !!state.error }),
-	useItemSession: () => ({ data: undefined, error: null, isError: false }),
-	useMessages: () => ({ data: undefined, error: null, isError: false }),
-	usePerson: () => undefined,
-	useConversations: () => ({ data: undefined }),
-	useSendMessage: () => ({ enqueue: vi.fn(), isPending: false }),
 	useItemActions: () => ({
 		cancel: { isPending: false, isError: false },
 		subtask: { isPending: false, isError: false },

@@ -2,9 +2,9 @@ import { MessageRun, SystemNotice } from "@yonder/chat-presentation";
 import type { ItemDetail } from "@yonder/protocol";
 import { Button, EmptyState, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
-import { PageFrame } from "@yonder/ui-shell";
+import { PageFrame, useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
+import { CircleCheck, CircleX, Clock3, Ellipsis, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { itemUnavailable } from "./item-access.ts";
 import { IntakeSubtitle, ItemIntake } from "./item-intake.tsx";
@@ -16,7 +16,7 @@ import { ConversationPage } from "./messages-page.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { taskStatement } from "./task-brief.ts";
-import { TaskOutputFiles } from "./task-detail.tsx";
+import { TaskOutputFiles, useOpenTaskDetail } from "./task-detail.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
 import { useIntakeWatch } from "./watch-subtitle.ts";
 
@@ -36,6 +36,8 @@ export function ItemDetailPage({
 	const { t, i18n } = useTranslation();
 	const query = useItem(itemId);
 	const actions = useItemActions();
+	const side = useOptionalSidePanel();
+	const openTaskDetail = useOpenTaskDetail();
 	const item = itemUnavailable(query.error) ? undefined : query.data;
 	const conversation = itemUnavailable(session.error) ? undefined : session.data?.conversation;
 	const sameSession =
@@ -99,7 +101,21 @@ export function ItemDetailPage({
 		});
 	if (item.cancellable && (intake || allowed.cancel))
 		options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
-	const action = options.length ? (
+	const hasDetails =
+		Boolean(side) &&
+		(item.steps.length > 0 || Boolean(item.files?.length) || Boolean(item.result?.trim()) || isReadingTask(item));
+	const detailsButton = hasDetails ? (
+		<IconButton
+			size="sm"
+			data-item-details-toggle
+			aria-label={t("tasks.topicDetails")}
+			title={t("tasks.topicDetails")}
+			onClick={() => openTaskDetail(item.id, item.title)}
+		>
+			<SlidersHorizontal size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />
+		</IconButton>
+	) : null;
+	const actionMenu = options.length ? (
 		<Menu
 			label={t("tasks.itemActions")}
 			items={options}
@@ -119,6 +135,13 @@ export function ItemDetailPage({
 			}}
 		/>
 	) : null;
+	const action =
+		detailsButton || actionMenu ? (
+			<div className="flex items-center gap-[var(--spacing-1)]">
+				{detailsButton}
+				{actionMenu}
+			</div>
+		) : null;
 	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
 	const actionError =
 		failed === actions.cancel
