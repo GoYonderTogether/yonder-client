@@ -21,6 +21,7 @@ import { activityState } from "./bot-status/activity-item.ts";
 import { GoalPanel } from "./goal-panel.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
 import { shortTaskTitle } from "./short-task-title.ts";
+import { useOpenTaskDetail } from "./task-detail.tsx";
 import { TaskIcon } from "./task-icon.tsx";
 
 type Reference = NonNullable<NonNullable<Run["activity"]>[number]["ref"]>;
@@ -74,6 +75,7 @@ const visibleRunning = 3;
 function TaskReferences({ entries }: { entries: Reference[] }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	const openTask = useOpenTaskDetail();
 	// The shared list is refreshed by subtask.updated. An absent item may simply be on an older page.
 	const items = useItems();
 	const byId = new Map<string, ItemSummary>();
@@ -102,7 +104,10 @@ function TaskReferences({ entries }: { entries: Reference[] }) {
 				title={entry.title}
 				className={`${row} ${color}`}
 				data-message-reference=""
-				onClick={() => navigate(`/tasks/${encodeURIComponent(entry.id)}`)}
+				onClick={() => {
+					const title = shortTaskTitle(entry.title);
+					if (!openTask(entry.id, title)) navigate(`/tasks/${encodeURIComponent(entry.id)}`);
+				}}
 			>
 				<Icon {...icon} />
 				<span className="flex-1 truncate">{shortTaskTitle(entry.title)}</span>

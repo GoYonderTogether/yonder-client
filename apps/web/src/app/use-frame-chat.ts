@@ -2,6 +2,7 @@ import { conversationPeer, visitRelayTarget } from "@yonder/chat-model";
 import type { Conversation, MeetingLiveCurrent, SendMessageRequest } from "@yonder/protocol";
 import {
 	keys,
+	useApi,
 	useCompactConversation,
 	useConnectors,
 	useCreateItem,
@@ -54,6 +55,7 @@ export function useFrameChat({
 	const target = localTask ? undefined : task ? itemSession.data?.conversation : conversation;
 	const scope = creating ? "new-item" : target?.id;
 	const queryClient = useDataQueryClient();
+	const api = useApi();
 	// The recording surface subscribes to this same cache in the frame. Never start a second poll.
 	const scene = queryClient.getQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene());
 	const remote =
@@ -155,9 +157,12 @@ export function useFrameChat({
 				})
 			: undefined;
 		let createdId: string | undefined;
+		const linkedTopic = !creating && !task && target?.isPrimary ? draft.quote?.topic : undefined;
+		let syncedBody: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
 				if (!creating) {
+					syncedBody = input.body;
 					const inputFiles = input.files ?? [];
 					const localFiles = inputFiles.filter((file) => !isPastedTextFile(file));
 					const cloudFiles = inputFiles.filter(isPastedTextFile);
@@ -191,7 +196,25 @@ export function useFrameChat({
 			!creating || model.local,
 			localCopyMode,
 		);
-		if (sent) clearOmission();
+		if (sent) {
+			clearOmission();
+			const followUp = syncedBody?.trim();
+			if (linkedTopic && followUp) {
+				void api
+					.openItemSession(linkedTopic.id)
+					.then(async (session) => {
+						const sessionId = session?.conversation?.id;
+						if (!sessionId || sessionId === target?.id) return;
+						await api.sendMessage(sessionId, {
+							type: "text",
+							body: followUp,
+							clientNonce: `main-sync:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
+						});
+						await queryClient.invalidateQueries({ queryKey: keys.messages.all(sessionId) });
+					})
+					.catch(() => undefined);
+			}
+		}
 		if (sent && createdId) onCreated(createdId);
 	}
 

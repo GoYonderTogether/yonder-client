@@ -39,6 +39,7 @@ import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { SenderAvatar } from "./sender-avatar.tsx";
+import { shortTaskTitle } from "./short-task-title.ts";
 
 export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-rows.tsx";
 
@@ -128,7 +129,18 @@ export function ConversationMessages({
 	const latestRun = new Map<string, string>();
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
+	const linkedTopics = new Map<string, { id: string; title: string }>();
 	for (const item of items) {
+		if (item.taskSession) linkedTopics.set(item.id, { id: item.taskSession.id, title: item.taskSession.title });
+		else if (item.meeting) linkedTopics.set(item.id, { id: item.meeting.id, title: item.meeting.title });
+		const itemRef = item.run?.activity?.find((step) => step.ref?.kind === "item")?.ref;
+		if (itemRef) {
+			const topic = { id: itemRef.id, title: shortTaskTitle(itemRef.title) };
+			if (!linkedTopics.has(item.id)) linkedTopics.set(item.id, topic);
+			if (item.run?.userMessageId && !linkedTopics.has(item.run.userMessageId)) {
+				linkedTopics.set(item.run.userMessageId, topic);
+			}
+		}
 		if (item.run?.userMessageId && !item.recalled) latestRun.set(item.run.userMessageId, item.run.id);
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
@@ -280,6 +292,7 @@ export function ConversationMessages({
 			const onStop = onStopFor?.(message);
 			const excerpt = message.replyTo && message.body ? splitExcerpt(message.body) : undefined;
 			const visibleMessage = excerpt ? { ...message, body: excerpt.text } : message;
+			const linkedTopic = linkedTopics.get(message.id);
 			const onQuote =
 				!message.recordingSync && draft?.conversationId === conversation.id
 					? (selected?: string) =>
@@ -292,6 +305,7 @@ export function ConversationMessages({
 									snippet: selected ?? quoteSnippet(visibleMessage),
 								},
 								...(selected ? { excerpt: selected } : {}),
+								...(linkedTopic ? { topic: linkedTopic } : {}),
 							})
 					: undefined;
 			const menuContext = {

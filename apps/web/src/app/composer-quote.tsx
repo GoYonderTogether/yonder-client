@@ -11,6 +11,7 @@ export type DraftQuote = {
 	excerpt?: string;
 	local?: boolean;
 	direct?: boolean;
+	topic?: { id: string; title: string };
 };
 
 export type ReadingQuote = { label: string; text: string; href?: string };
@@ -76,6 +77,16 @@ export function ComposerQuoteBar() {
 					label={draft.quote.senderName}
 					text={draft.quote.replyTo.snippet}
 					hideLabel={!!draft.quote.direct}
+					topic={draft.quote.topic}
+					onDetachTopic={
+						draft.quote.topic
+							? () => {
+									if (!draft.quote) return;
+									const { topic: _removed, ...rest } = draft.quote;
+									draft.setQuote(rest);
+								}
+							: undefined
+					}
 					cancel={() => draft.setQuote()}
 				/>
 			) : draft.readingQuote && draft.cancelReadingQuote ? (
@@ -95,12 +106,16 @@ function QuoteSummary({
 	cancel,
 	reading,
 	hideLabel,
+	topic,
+	onDetachTopic,
 }: {
 	label: string;
 	text: string;
 	cancel: () => void;
 	reading?: boolean;
 	hideLabel?: boolean;
+	topic?: { id: string; title: string } | undefined;
+	onDetachTopic?: (() => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	return (
@@ -113,6 +128,24 @@ function QuoteSummary({
 				<strong className={hideLabel ? "sr-only" : "me-[var(--spacing-2)] font-medium"}>{label}</strong>
 				<span>{text}</span>
 			</div>
+			{topic ? (
+				<span
+					data-quote-topic-pill={topic.id}
+					className="inline-flex max-w-[40%] shrink-0 items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] bg-[var(--color-accent-subtle)] px-[var(--spacing-2)] py-[var(--spacing-hair)] text-micro font-medium text-[var(--color-accent-text)]"
+				>
+					<span className="truncate">→ {topic.title}</span>
+					{onDetachTopic ? (
+						<button
+							type="button"
+							className="inline-flex shrink-0 cursor-pointer items-center rounded-[var(--radius-full)] text-[var(--color-accent-text)] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							aria-label={t("tasks.topicDetachRoute", { title: topic.title })}
+							onClick={onDetachTopic}
+						>
+							<X size={12} aria-hidden="true" />
+						</button>
+					) : null}
+				</span>
+			) : null}
 			<IconButton
 				size="sm"
 				className="shrink-0"
