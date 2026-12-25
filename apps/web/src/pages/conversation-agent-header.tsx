@@ -18,6 +18,7 @@ import {
 } from "./conversation-search.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { shortTaskTitle } from "./short-task-title.ts";
+import { StatusText } from "./status-text.tsx";
 import { BotTabWork } from "./unread-badge.tsx";
 import { type BotActivity, useBotAction } from "./use-bot-action.ts";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
@@ -125,7 +126,7 @@ export function ConversationAgentHeader({
 			</span>
 			{taskButton ? null : workingLabel ? (
 				<span data-chat-agent-task role="status" aria-label={workingLabel} title={workingLabel} className={caption}>
-					<span className="min-w-0 truncate">{workingLabel}</span>
+					<StatusText text={workingLabel} className="min-w-0" textClassName="truncate" />
 				</span>
 			) : primary ? (
 				<span data-chat-agent-name className={caption} title={title}>
@@ -197,8 +198,8 @@ function RunningTasks({
 				onClick={() => setOpen(true)}
 				{...handlers}
 			>
-				<span role="status" aria-label={label} className="min-w-0 truncate">
-					{label}
+				<span role="status" aria-label={label} className="min-w-0">
+					<StatusText text={label} textClassName="truncate" />
 				</span>
 				<ChevronRight size={ICON_SIZE.sm} aria-hidden className="shrink-0 text-[var(--color-text-secondary)]" />
 			</button>
@@ -234,7 +235,7 @@ function RunningTasks({
 export function ConversationAgentStatus({ text }: { text: string }) {
 	return (
 		<div role="status" className="max-w-full text-center text-caption text-[var(--color-text-secondary)]" title={text}>
-			<span className="line-clamp-2 wrap-anywhere">{text}</span>
+			<StatusText text={text} textClassName="line-clamp-2 wrap-anywhere" wrap />
 		</div>
 	);
 }
