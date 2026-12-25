@@ -283,23 +283,27 @@ fn cut(bytes: &[u8], max: usize, from_end: bool) -> Vec<u8> {
     }
 }
 
+fn clean_utf8(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace('\0', "")
+}
+
 /// The result's `output`: the whole log up to the cap, else its first 16 KiB and last 48 KiB.
 pub fn bounded(log: &Path) -> (String, bool) {
     let bytes = std::fs::read(log).unwrap_or_default();
     if bytes.len() <= SHELL_OUTPUT_BYTES {
-        return (String::from_utf8_lossy(&bytes).into_owned(), false);
+        return (clean_utf8(&bytes), false);
     }
     let head = cut(&bytes, SHELL_OUTPUT_HEAD_BYTES, false);
     let tail = cut(&bytes, SHELL_OUTPUT_BYTES - SHELL_OUTPUT_HEAD_BYTES, true);
     let mut body = head;
     body.extend_from_slice(&tail);
-    (String::from_utf8_lossy(&body).into_owned(), true)
+    (clean_utf8(&body), true)
 }
 
 /// The completion event's tail, capped at `SHELL_EVENT_TAIL_BYTES`.
 pub fn tail(log: &Path, max: usize) -> String {
     let bytes = std::fs::read(log).unwrap_or_default();
-    String::from_utf8_lossy(&cut(&bytes, max, true)).into_owned()
+    clean_utf8(&cut(&bytes, max, true))
 }
 
 /// One page of a log at an absolute byte offset, up to [`SHELL_LOG_BYTES`].
@@ -315,11 +319,34 @@ pub fn page(log: &Path, offset: u64) -> Result<(String, u64, u64, bool), &'stati
         .read_to_end(&mut bytes)
         .map_err(|_| "output_unavailable")?;
     let next = start + bytes.len() as u64;
-    Ok((String::from_utf8_lossy(&bytes).into_owned(), start, next, false))
+    Ok((clean_utf8(&bytes), start, next, false))
 }
 
 /// The wrapper's recorded exit code. Absent until the wrapper has written it.
 pub fn exit_code(path: &Path) -> Option<i64> {
     let text = std::fs::read_to_string(path).ok()?;
     text.trim().parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bounded, page, tail};
+
+    #[test]
+    fn shell_output_helpers_strip_nul_and_preserve_utf8() {
+        let dir = std::env::temp_dir().join(format!("yonder-shell-nul-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let log = dir.join("out.log");
+        std::fs::write(&log, b"h\x00e\x00llo \xe4\xb8\xad\xe6\x96\x87\x00\n").unwrap();
+
+        assert_eq!(bounded(&log), ("hello 中文\n".to_string(), false));
+        assert_eq!(tail(&log, 64), "hello 中文\n".to_string());
+        let (text, start, next, truncated) = page(&log, 0).unwrap();
+        assert_eq!(text, "hello 中文\n");
+        assert_eq!(start, 0);
+        assert_eq!(next, 16);
+        assert!(!truncated);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
