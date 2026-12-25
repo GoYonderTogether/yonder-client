@@ -37,6 +37,7 @@ export function clearReachableLanPeer(deviceId: string): void {
 export async function stopLanDirect(): Promise<void> {
 	reachableLanPeers.clear();
 	if (!lanDirectSupported()) return;
+	await invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
 	await invokeLocalFiles("lan_direct_stop").catch(() => {});
 }
 
@@ -85,14 +86,7 @@ export function LanDirectRuntime(): null {
 		};
 
 		const probe = async (candidates: readonly DeviceLanPeerCandidate[]) => {
-			if (
-				!started?.endpoints.length ||
-				!active ||
-				probingRef.current ||
-				candidates.length === 0 ||
-				realtime.status !== "open"
-			)
-				return;
+			if (!started || !active || probingRef.current || candidates.length === 0 || realtime.status !== "open") return;
 			if (mobile && !isForeground()) return;
 			probingRef.current = true;
 			try {
@@ -186,6 +180,7 @@ export function LanDirectRuntime(): null {
 							realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 							realtime.send({ type: "lan.peers.report", peers: [] });
 						}
+						void invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
 						void invokeLocalFiles("lan_direct_stop").catch(() => {});
 					}
 				})
@@ -211,6 +206,7 @@ export function LanDirectRuntime(): null {
 				realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 				realtime.send({ type: "lan.peers.report", peers: [] });
 			}
+			void invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
 			void invokeLocalFiles("lan_direct_stop").catch(() => {});
 		};
 	}, [enabled, deviceId, ownerId, realtime]);

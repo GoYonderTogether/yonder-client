@@ -1,12 +1,13 @@
 //! Native LAN auto-discovery, zero-leak HMAC reachability probing, and end-to-end
-//! encrypted peer-to-peer file-preview transport (`X25519` + `HKDF-SHA256` + chunked
+//! encrypted persistent peer-to-peer file transport (`X25519` + `HKDF-SHA256` + chunked
 //! `ChaCha20-Poly1305` anchored to the cloud-exchanged ephemeral peer secret).
 //!
 //! Runs completely outside the WebView HTTP stack so requests:
 //! 1. Never pass through `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / system PAC proxies.
 //! 2. Dial direct RFC 1918 IPv4 literals (avoiding Fake-IP DNS hijacking of `.local` hostnames).
-//! 3. Bind to the matching physical LAN subnet source IP on desktop to avoid non-bypass TUN capture.
+//! 3. Bind to the matching physical LAN subnet source IP on desktop & iOS to avoid non-bypass TUN/VPN capture.
 //! 4. Authenticate peers via HMAC-SHA256 without exposing the cloud-anchored secret on the LAN.
+//! 5. Support multi-request persistent encrypted sessions (`file_preview`, `file_stat`, `file_range`).
 
 use ring::{
     aead, agreement, hkdf, hmac,
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -29,7 +30,7 @@ use tauri::{ipc::Response, AppHandle, Manager, State, WebviewWindow, Window, Win
 
 pub const LAN_PREFERRED_PORT: u16 = 45_976;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
-const DATA_TIMEOUT: Duration = Duration::from_secs(25);
+const DATA_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_LINE_BYTES: usize = 4 * 1024;
 const MAX_CONCURRENT_CONNS: usize = 16;
 const CHUNK_PLAINTEXT_BYTES: usize = 256 * 1024;
@@ -38,8 +39,7 @@ const MAX_PREVIEW_RESPONSE_BYTES: usize = 1 + 20 * 1024 * 1024 + 512 * 1024 + 4;
 const RESPONSE_OK: u8 = 0x00;
 const RESPONSE_ERR: u8 = 0x01;
 
-type PreviewHandler =
-    Arc<dyn Fn(&LanFilePreviewRequest) -> Result<Vec<u8>, &'static str> + Send + Sync>;
+type LanHandler = Arc<dyn Fn(&LanDataRequest) -> Result<Vec<u8>, &'static str> + Send + Sync>;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -88,15 +88,35 @@ pub struct LanPreviewTarget {
     pub tls_fingerprint: String,
 }
 
+fn default_op_preview() -> String {
+    "file_preview".into()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LanFilePreviewRequest {
+pub struct LanDataRequest {
+    #[serde(default = "default_op_preview")]
+    pub op: String,
     pub owner_id: String,
     pub connection_id: String,
     pub revision: u64,
     pub path: String,
     #[serde(default)]
     pub args: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanFileStat {
+    pub kind: String,
+    pub name: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub modified_ms: u64,
 }
 
 #[derive(Default)]
@@ -118,11 +138,22 @@ impl Drop for ActiveLan {
     }
 }
 
+pub fn lan_client_device_id(state: &LanDirectState) -> Result<String, String> {
+    state
+        .active
+        .lock()
+        .map_err(|_| "lan_unavailable".to_string())?
+        .as_ref()
+        .map(|active| active.device_id.clone())
+        .ok_or_else(|| "lan_unavailable".to_string())
+}
+
 pub fn is_private_lan_ipv4(ip: Ipv4Addr) -> bool {
     let [a, b, _, _] = ip.octets();
     a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168)
 }
 
+#[cfg(any(all(unix, not(target_os = "android")), test))]
 fn is_virtual_interface(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with("lo")
@@ -137,8 +168,16 @@ fn is_virtual_interface(name: &str) -> bool {
         || lower.starts_with("tailscale")
         || lower.starts_with("wg")
         || lower.starts_with("zt")
+        || lower.starts_with("pdp_ip")
+        || lower.starts_with("ipsec")
+        || lower.starts_with("anpi")
+        || lower.starts_with("ap")
+        || lower.starts_with("stf")
+        || lower.starts_with("gif")
+        || lower.starts_with("xhc")
 }
 
+#[cfg(all(unix, not(target_os = "android")))]
 fn iface_kind_of(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
     if lower.starts_with("en0")
@@ -154,12 +193,12 @@ fn iface_kind_of(name: &str) -> &'static str {
     }
 }
 
-/// Enumerate active private RFC 1918 IPv4 addresses on physical interfaces.
+/// Enumerate active private RFC 1918 IPv4 addresses on physical interfaces (desktop + iOS).
 pub fn local_lan_ipv4s() -> Vec<(Ipv4Addr, &'static str)> {
     let mut found: Vec<(Ipv4Addr, &'static str)> = Vec::new();
     let mut seen = HashSet::new();
 
-    #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+    #[cfg(all(unix, not(target_os = "android")))]
     {
         let mut addrs: *mut libc::ifaddrs = std::ptr::null_mut();
         if unsafe { libc::getifaddrs(&mut addrs) } == 0 && !addrs.is_null() {
@@ -191,7 +230,7 @@ pub fn local_lan_ipv4s() -> Vec<(Ipv4Addr, &'static str)> {
         }
     }
 
-    // Fallback (Windows, iOS, Android, or minimal environments): query default outbound interface via UDP connect.
+    // Fallback (Windows, Android, or minimal environments): query default outbound interface via UDP connect.
     if found.is_empty() {
         if let Ok(sock) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
             if sock.connect("192.0.2.1:80").is_ok() {
@@ -207,6 +246,7 @@ pub fn local_lan_ipv4s() -> Vec<(Ipv4Addr, &'static str)> {
     found
 }
 
+#[cfg(any(desktop, target_os = "ios"))]
 fn same_slash24(a: Ipv4Addr, b: Ipv4Addr) -> bool {
     let ao = a.octets();
     let bo = b.octets();
@@ -222,7 +262,7 @@ fn hex_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn hex_decode_exact<const N: usize>(hex: &str) -> Option<[u8; N]> {
+pub fn hex_decode_exact<const N: usize>(hex: &str) -> Option<[u8; N]> {
     if hex.len() != N * 2 {
         return None;
     }
@@ -285,7 +325,10 @@ fn verify_hmac_tag(secret: &[u8; 32], parts: &[&[u8]], expected: &[u8; 32]) -> b
 }
 
 fn pong_proof(secret: &[u8; 32], device_id: &str, nonce: &str) -> [u8; 32] {
-    hmac_tag(secret, &[b"yonder.lan.pong:v1", device_id.as_bytes(), nonce.as_bytes()])
+    hmac_tag(
+        secret,
+        &[b"yonder.lan.pong:v1", device_id.as_bytes(), nonce.as_bytes()],
+    )
 }
 
 fn hello_tag(
@@ -392,19 +435,20 @@ fn frame_aad(is_final: bool, seq: u64) -> [u8; 9] {
 fn write_encrypted_message<W: Write>(
     writer: &mut W,
     key: &aead::LessSafeKey,
+    seq: &mut u64,
     plaintext: &[u8],
 ) -> Result<(), &'static str> {
-    let mut seq: u64 = 0;
     let total = plaintext.len();
     let mut offset = 0usize;
     loop {
         let end = (offset + CHUNK_PLAINTEXT_BYTES).min(total);
         let is_final = end == total;
+        let current_seq = *seq;
         let mut buf = Vec::with_capacity((end - offset) + aead::CHACHA20_POLY1305.tag_len());
         buf.extend_from_slice(&plaintext[offset..end]);
         key.seal_in_place_append_tag(
-            frame_nonce(seq),
-            aead::Aad::from(frame_aad(is_final, seq)),
+            frame_nonce(current_seq),
+            aead::Aad::from(frame_aad(is_final, current_seq)),
             &mut buf,
         )
         .map_err(|_| "lan_io_error")?;
@@ -413,8 +457,8 @@ fn write_encrypted_message<W: Write>(
             .write_all(&len.to_be_bytes())
             .map_err(|_| "lan_io_error")?;
         writer.write_all(&buf).map_err(|_| "lan_io_error")?;
+        *seq = current_seq.checked_add(1).ok_or("lan_io_error")?;
         offset = end;
-        seq = seq.checked_add(1).ok_or("lan_io_error")?;
         if is_final {
             break;
         }
@@ -426,17 +470,23 @@ fn write_encrypted_message<W: Write>(
 fn read_encrypted_message<R: Read>(
     reader: &mut R,
     key: &aead::LessSafeKey,
+    seq: &mut u64,
     max_plaintext_bytes: usize,
 ) -> Result<Vec<u8>, &'static str> {
     let tag_len = aead::CHACHA20_POLY1305.tag_len();
     let max_frame_len = CHUNK_PLAINTEXT_BYTES + tag_len;
     let mut out = Vec::new();
-    let mut seq: u64 = 0;
+    let mut first_frame = true;
     loop {
         let mut len_buf = [0u8; 4];
-        reader
-            .read_exact(&mut len_buf)
-            .map_err(|_| "lan_io_error")?;
+        match reader.read_exact(&mut len_buf) {
+            Ok(()) => {}
+            Err(err) if first_frame && err.kind() == ErrorKind::UnexpectedEof => {
+                return Err("lan_eof");
+            }
+            Err(_) => return Err("lan_io_error"),
+        }
+        first_frame = false;
         let frame_len = u32::from_be_bytes(len_buf) as usize;
         if frame_len < tag_len || frame_len > max_frame_len {
             return Err("lan_io_error");
@@ -444,19 +494,20 @@ fn read_encrypted_message<R: Read>(
         let mut frame = vec![0u8; frame_len];
         reader.read_exact(&mut frame).map_err(|_| "lan_io_error")?;
 
+        let current_seq = *seq;
         // Check final=false first, then final=true. Exactly one matches the authenticated chunk flag.
         let mut non_final_attempt = frame.clone();
         let (chunk, is_final) = match key.open_in_place(
-            frame_nonce(seq),
-            aead::Aad::from(frame_aad(false, seq)),
+            frame_nonce(current_seq),
+            aead::Aad::from(frame_aad(false, current_seq)),
             &mut non_final_attempt,
         ) {
             Ok(plain) => (plain.to_vec(), false),
             Err(_) => {
                 let plain = key
                     .open_in_place(
-                        frame_nonce(seq),
-                        aead::Aad::from(frame_aad(true, seq)),
+                        frame_nonce(current_seq),
+                        aead::Aad::from(frame_aad(true, current_seq)),
                         &mut frame,
                     )
                     .map_err(|_| "lan_io_error")?;
@@ -467,7 +518,7 @@ fn read_encrypted_message<R: Read>(
             return Err("too_large");
         }
         out.extend_from_slice(&chunk);
-        seq = seq.checked_add(1).ok_or("lan_io_error")?;
+        *seq = current_seq.checked_add(1).ok_or("lan_io_error")?;
         if is_final {
             return Ok(out);
         }
@@ -479,7 +530,6 @@ fn iso_now() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    // Civil date conversion from Unix seconds (Howard Hinnant's algorithm) so zero extra crates are required on mobile.
     let days = (secs / 86_400) as i64;
     let rem = secs % 86_400;
     let hour = rem / 3_600;
@@ -517,7 +567,7 @@ fn handle_hello_session(
     msg: &Value,
     server_device_id: &str,
     secret: &[u8; 32],
-    handler: &PreviewHandler,
+    handler: &LanHandler,
 ) -> Result<(), &'static str> {
     let _ = reader.get_ref().set_read_timeout(Some(DATA_TIMEOUT));
     let _ = writer.set_write_timeout(Some(DATA_TIMEOUT));
@@ -602,31 +652,49 @@ fn handle_hello_session(
     writeln!(writer, "{ack}").map_err(|_| "lan_io_error")?;
     writer.flush().map_err(|_| "lan_io_error")?;
 
-    let req_bytes = read_encrypted_message(reader, &c2s_key, MAX_REQUEST_BYTES)?;
-    let req: LanFilePreviewRequest =
-        serde_json::from_slice(&req_bytes).map_err(|_| "path_invalid")?;
-    let response_plain = match handler(&req) {
-        Ok(packet) => {
-            if packet.len() + 1 > MAX_PREVIEW_RESPONSE_BYTES {
-                let mut err = Vec::with_capacity(1 + 9);
+    let mut c2s_seq: u64 = 0;
+    let mut s2c_seq: u64 = 0;
+
+    // Persistent multi-request loop over the authenticated encrypted channel.
+    loop {
+        let req_bytes = match read_encrypted_message(reader, &c2s_key, &mut c2s_seq, MAX_REQUEST_BYTES) {
+            Ok(bytes) => bytes,
+            Err("lan_eof") => return Ok(()),
+            Err(err) => return Err(err),
+        };
+        let req: LanDataRequest = match serde_json::from_slice(&req_bytes) {
+            Ok(req) => req,
+            Err(_) => {
+                let mut err = Vec::with_capacity(1 + 12);
                 err.push(RESPONSE_ERR);
-                err.extend_from_slice(b"too_large");
-                err
-            } else {
-                let mut ok = Vec::with_capacity(1 + packet.len());
-                ok.push(RESPONSE_OK);
-                ok.extend_from_slice(&packet);
-                ok
+                err.extend_from_slice(b"path_invalid");
+                write_encrypted_message(writer, &s2c_key, &mut s2c_seq, &err)?;
+                continue;
             }
-        }
-        Err(code) => {
-            let mut err = Vec::with_capacity(1 + code.len());
-            err.push(RESPONSE_ERR);
-            err.extend_from_slice(code.as_bytes());
-            err
-        }
-    };
-    write_encrypted_message(writer, &s2c_key, &response_plain)
+        };
+        let response_plain = match handler(&req) {
+            Ok(packet) => {
+                if packet.len() + 1 > MAX_PREVIEW_RESPONSE_BYTES {
+                    let mut err = Vec::with_capacity(1 + 9);
+                    err.push(RESPONSE_ERR);
+                    err.extend_from_slice(b"too_large");
+                    err
+                } else {
+                    let mut ok = Vec::with_capacity(1 + packet.len());
+                    ok.push(RESPONSE_OK);
+                    ok.extend_from_slice(&packet);
+                    ok
+                }
+            }
+            Err(code) => {
+                let mut err = Vec::with_capacity(1 + code.len());
+                err.push(RESPONSE_ERR);
+                err.extend_from_slice(code.as_bytes());
+                err
+            }
+        };
+        write_encrypted_message(writer, &s2c_key, &mut s2c_seq, &response_plain)?;
+    }
 }
 
 fn handle_lan_stream(
@@ -635,7 +703,7 @@ fn handle_lan_stream(
     device_id: &str,
     secret: &[u8; 32],
     allow_loopback: bool,
-    handler: &PreviewHandler,
+    handler: &LanHandler,
 ) {
     let allowed_ip = match peer_ip {
         IpAddr::V4(v4) => is_private_lan_ipv4(v4) || (allow_loopback && v4.is_loopback()),
@@ -687,13 +755,13 @@ fn handle_lan_stream(
     }
 }
 
-fn spawn_lan_server(
+pub(crate) fn spawn_lan_server(
     listener: TcpListener,
     device_id: String,
     fingerprint: String,
     stop: Arc<AtomicBool>,
     allow_loopback: bool,
-    handler: PreviewHandler,
+    handler: LanHandler,
 ) {
     let Some(secret) = hex_decode_exact::<32>(&fingerprint) else {
         return;
@@ -725,7 +793,7 @@ fn spawn_lan_server(
                         inflight.fetch_sub(1, Ordering::SeqCst);
                     });
                 }
-                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                Err(err) if err.kind() == ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(40));
                 }
                 Err(_) => break,
@@ -734,7 +802,87 @@ fn spawn_lan_server(
     });
 }
 
-/// Connect directly to a private IPv4 literal without any HTTP/SOCKS proxy; on desktop bind to matching `/24` NIC IP.
+#[cfg(target_os = "ios")]
+fn connect_bound_ios(local_ip: Ipv4Addr, target: SocketAddrV4, timeout: Duration) -> std::io::Result<TcpStream> {
+    use std::os::fd::FromRawFd;
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut local_addr: libc::sockaddr_in = std::mem::zeroed();
+        local_addr.sin_len = std::mem::size_of::<libc::sockaddr_in>() as u8;
+        local_addr.sin_family = libc::AF_INET as libc::sa_family_t;
+        local_addr.sin_port = 0;
+        local_addr.sin_addr = libc::in_addr {
+            s_addr: u32::from_ne_bytes(local_ip.octets()),
+        };
+        if libc::bind(
+            fd,
+            &local_addr as *const libc::sockaddr_in as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+        ) != 0
+        {
+            let err = std::io::Error::last_os_error();
+            libc::close(fd);
+            return Err(err);
+        }
+        let flags = libc::fcntl(fd, libc::F_GETFL, 0);
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+        }
+        let mut remote_addr: libc::sockaddr_in = std::mem::zeroed();
+        remote_addr.sin_len = std::mem::size_of::<libc::sockaddr_in>() as u8;
+        remote_addr.sin_family = libc::AF_INET as libc::sa_family_t;
+        remote_addr.sin_port = target.port().to_be();
+        remote_addr.sin_addr = libc::in_addr {
+            s_addr: u32::from_ne_bytes(target.ip().octets()),
+        };
+        let rc = libc::connect(
+            fd,
+            &remote_addr as *const libc::sockaddr_in as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+        );
+        if rc != 0 {
+            let err = std::io::Error::last_os_error();
+            if err.raw_os_error() != Some(libc::EINPROGRESS) {
+                libc::close(fd);
+                return Err(err);
+            }
+            let mut pfd = libc::pollfd {
+                fd,
+                events: libc::POLLOUT,
+                revents: 0,
+            };
+            let wait_ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+            let prc = libc::poll(&mut pfd, 1, wait_ms);
+            if prc <= 0 {
+                libc::close(fd);
+                return Err(std::io::Error::new(ErrorKind::TimedOut, "lan connect timeout"));
+            }
+            let mut so_err: libc::c_int = 0;
+            let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+            if libc::getsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_ERROR,
+                &mut so_err as *mut libc::c_int as *mut libc::c_void,
+                &mut len,
+            ) != 0
+                || so_err != 0
+            {
+                libc::close(fd);
+                return Err(std::io::Error::from_raw_os_error(so_err));
+            }
+        }
+        if flags >= 0 {
+            libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK);
+        }
+        Ok(TcpStream::from_raw_fd(fd))
+    }
+}
+
+/// Connect directly to a private IPv4 literal without any HTTP/SOCKS proxy; bind to matching `/24` NIC IP on desktop & iOS.
 fn connect_direct_bypass_proxy(
     target: SocketAddrV4,
     local_ips: &[(Ipv4Addr, &'static str)],
@@ -752,12 +900,23 @@ fn connect_direct_bypass_proxy(
                     tokio::time::timeout(PROBE_TIMEOUT, socket.connect(SocketAddr::V4(target)))
                         .await
                         .map_err(|_| {
-                            std::io::Error::new(std::io::ErrorKind::TimedOut, "lan connect timeout")
+                            std::io::Error::new(ErrorKind::TimedOut, "lan connect timeout")
                         })??;
                 stream.into_std()
             });
             if let Ok(stream) = bound {
                 let _ = stream.set_nonblocking(false);
+                return Ok(stream);
+            }
+        }
+    }
+    #[cfg(target_os = "ios")]
+    {
+        if let Some((local_ip, _)) = local_ips
+            .iter()
+            .find(|(ip, _)| same_slash24(*ip, *target.ip()))
+        {
+            if let Ok(stream) = connect_bound_ios(*local_ip, target, PROBE_TIMEOUT) {
                 return Ok(stream);
             }
         }
@@ -824,139 +983,235 @@ pub fn probe_endpoint(
     Some(started.elapsed().as_millis() as u64)
 }
 
+/// Persistent authenticated encrypted connection over `lan_tls`.
+pub struct LanEncryptedClient {
+    reader: BufReader<TcpStream>,
+    writer: TcpStream,
+    c2s_key: aead::LessSafeKey,
+    s2c_key: aead::LessSafeKey,
+    c2s_seq: u64,
+    s2c_seq: u64,
+}
+
+impl LanEncryptedClient {
+    pub fn connect(
+        addr: SocketAddrV4,
+        client_device_id: &str,
+        server_device_id: &str,
+        server_fingerprint: &str,
+        local_ips: &[(Ipv4Addr, &'static str)],
+        allow_loopback: bool,
+    ) -> Result<Self, String> {
+        if !is_private_lan_ipv4(*addr.ip()) && !(allow_loopback && addr.ip().is_loopback()) {
+            return Err("lan_connect_failed".into());
+        }
+        let secret = hex_decode_exact::<32>(server_fingerprint)
+            .ok_or_else(|| "lan_handshake_failed".to_string())?;
+        let mut stream = connect_direct_bypass_proxy(addr, local_ips)
+            .map_err(|_| "lan_connect_failed".to_string())?;
+        let _ = stream.set_read_timeout(Some(DATA_TIMEOUT));
+        let _ = stream.set_write_timeout(Some(DATA_TIMEOUT));
+        let _ = stream.set_nodelay(true);
+
+        let rng = SystemRandom::new();
+        let client_priv = agreement::EphemeralPrivateKey::generate(&agreement::X25519, &rng)
+            .map_err(|_| "lan_handshake_failed".to_string())?;
+        let client_pub_raw = client_priv
+            .compute_public_key()
+            .map_err(|_| "lan_handshake_failed".to_string())?;
+        let mut client_pub = [0u8; 32];
+        client_pub.copy_from_slice(client_pub_raw.as_ref());
+        let client_nonce: [u8; 16] = random_bytes().map_err(str::to_owned)?;
+        let client_tag = hello_tag(
+            &secret,
+            client_device_id,
+            server_device_id,
+            &client_pub,
+            &client_nonce,
+        );
+
+        let hello = json!({
+            "type": "yonder.lan.hello",
+            "version": 1,
+            "clientDeviceId": client_device_id,
+            "clientPub": hex_encode(&client_pub),
+            "clientNonce": hex_encode(&client_nonce),
+            "authTag": hex_encode(&client_tag),
+        });
+        writeln!(stream, "{hello}").map_err(|_| "lan_io_error".to_string())?;
+        stream.flush().map_err(|_| "lan_io_error".to_string())?;
+
+        let cloned = stream
+            .try_clone()
+            .map_err(|_| "lan_io_error".to_string())?;
+        let mut reader = BufReader::new(cloned);
+        let mut line = String::new();
+        let read = reader
+            .by_ref()
+            .take((MAX_LINE_BYTES + 1) as u64)
+            .read_line(&mut line)
+            .map_err(|_| "lan_handshake_failed".to_string())?;
+        if read == 0 || read > MAX_LINE_BYTES {
+            return Err("lan_handshake_failed".into());
+        }
+        let ack: Value =
+            serde_json::from_str(&line).map_err(|_| "lan_handshake_failed".to_string())?;
+        if ack.get("type").and_then(Value::as_str) != Some("yonder.lan.hello_ack")
+            || ack.get("version").and_then(Value::as_u64) != Some(1)
+            || ack.get("serverDeviceId").and_then(Value::as_str) != Some(server_device_id)
+        {
+            return Err("lan_handshake_failed".into());
+        }
+        let server_pub = ack
+            .get("serverPub")
+            .and_then(Value::as_str)
+            .and_then(hex_decode_exact::<32>)
+            .ok_or_else(|| "lan_handshake_failed".to_string())?;
+        let server_nonce = ack
+            .get("serverNonce")
+            .and_then(Value::as_str)
+            .and_then(hex_decode_exact::<16>)
+            .ok_or_else(|| "lan_handshake_failed".to_string())?;
+        let server_tag = ack
+            .get("authTag")
+            .and_then(Value::as_str)
+            .and_then(hex_decode_exact::<32>)
+            .ok_or_else(|| "lan_handshake_failed".to_string())?;
+
+        if !verify_hmac_tag(
+            &secret,
+            &[
+                b"yonder.lan.ack:v1",
+                client_device_id.as_bytes(),
+                server_device_id.as_bytes(),
+                &client_pub,
+                &server_pub,
+                &client_nonce,
+                &server_nonce,
+            ],
+            &server_tag,
+        ) {
+            return Err("lan_handshake_failed".into());
+        }
+
+        let peer_pub = agreement::UnparsedPublicKey::new(&agreement::X25519, &server_pub);
+        let (c2s_key, s2c_key) = agreement::agree_ephemeral(client_priv, &peer_pub, |shared| {
+            derive_session_keys(
+                shared,
+                &secret,
+                &client_nonce,
+                &server_nonce,
+                client_device_id,
+                server_device_id,
+            )
+        })
+        .map_err(|_| "lan_handshake_failed".to_string())?
+        .map_err(str::to_owned)?;
+
+        Ok(Self {
+            reader,
+            writer: stream,
+            c2s_key,
+            s2c_key,
+            c2s_seq: 0,
+            s2c_seq: 0,
+        })
+    }
+
+    pub fn request(&mut self, req: &LanDataRequest) -> Result<Vec<u8>, String> {
+        let req_bytes = serde_json::to_vec(req).map_err(|_| "path_invalid".to_string())?;
+        if req_bytes.len() > MAX_REQUEST_BYTES {
+            return Err("path_invalid".into());
+        }
+        write_encrypted_message(&mut self.writer, &self.c2s_key, &mut self.c2s_seq, &req_bytes)
+            .map_err(str::to_owned)?;
+
+        let resp = read_encrypted_message(
+            &mut self.reader,
+            &self.s2c_key,
+            &mut self.s2c_seq,
+            MAX_PREVIEW_RESPONSE_BYTES,
+        )
+        .map_err(str::to_owned)?;
+        let (&status, payload) = resp
+            .split_first()
+            .ok_or_else(|| "lan_io_error".to_string())?;
+        match status {
+            RESPONSE_OK => Ok(payload.to_vec()),
+            RESPONSE_ERR => {
+                let code = std::str::from_utf8(payload).unwrap_or("read_failed");
+                Err(code.to_string())
+            }
+            _ => Err("lan_io_error".into()),
+        }
+    }
+
+    pub fn stat(
+        &mut self,
+        owner_id: &str,
+        connection_id: &str,
+        revision: u64,
+        path: &str,
+    ) -> Result<LanFileStat, String> {
+        let bytes = self.request(&LanDataRequest {
+            op: "file_stat".into(),
+            owner_id: owner_id.into(),
+            connection_id: connection_id.into(),
+            revision,
+            path: path.into(),
+            args: json!({}),
+            offset: None,
+            length: None,
+        })?;
+        serde_json::from_slice(&bytes).map_err(|_| "read_failed".to_string())
+    }
+
+    pub fn read_range(
+        &mut self,
+        owner_id: &str,
+        connection_id: &str,
+        revision: u64,
+        path: &str,
+        offset: u64,
+        length: u64,
+    ) -> Result<(u64, u64, Vec<u8>), String> {
+        let bytes = self.request(&LanDataRequest {
+            op: "file_range".into(),
+            owner_id: owner_id.into(),
+            connection_id: connection_id.into(),
+            revision,
+            path: path.into(),
+            args: json!({}),
+            offset: Some(offset),
+            length: Some(length),
+        })?;
+        if bytes.len() < 16 {
+            return Err("read_failed".into());
+        }
+        let total = u64::from_be_bytes(bytes[0..8].try_into().unwrap());
+        let mod_ms = u64::from_be_bytes(bytes[8..16].try_into().unwrap());
+        Ok((total, mod_ms, bytes[16..].to_vec()))
+    }
+}
+
 pub fn fetch_file_preview_over_lan(
     addr: SocketAddrV4,
     client_device_id: &str,
     server_device_id: &str,
     server_fingerprint: &str,
-    request: &LanFilePreviewRequest,
+    request: &LanDataRequest,
     local_ips: &[(Ipv4Addr, &'static str)],
     allow_loopback: bool,
 ) -> Result<Vec<u8>, String> {
-    if !is_private_lan_ipv4(*addr.ip()) && !(allow_loopback && addr.ip().is_loopback()) {
-        return Err("lan_connect_failed".into());
-    }
-    let secret =
-        hex_decode_exact::<32>(server_fingerprint).ok_or_else(|| "lan_handshake_failed".to_string())?;
-    let mut stream =
-        connect_direct_bypass_proxy(addr, local_ips).map_err(|_| "lan_connect_failed".to_string())?;
-    let _ = stream.set_read_timeout(Some(DATA_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(DATA_TIMEOUT));
-
-    let rng = SystemRandom::new();
-    let client_priv = agreement::EphemeralPrivateKey::generate(&agreement::X25519, &rng)
-        .map_err(|_| "lan_handshake_failed".to_string())?;
-    let client_pub_raw = client_priv
-        .compute_public_key()
-        .map_err(|_| "lan_handshake_failed".to_string())?;
-    let mut client_pub = [0u8; 32];
-    client_pub.copy_from_slice(client_pub_raw.as_ref());
-    let client_nonce: [u8; 16] = random_bytes().map_err(str::to_owned)?;
-    let client_tag = hello_tag(
-        &secret,
+    let mut client = LanEncryptedClient::connect(
+        addr,
         client_device_id,
         server_device_id,
-        &client_pub,
-        &client_nonce,
-    );
-
-    let hello = json!({
-        "type": "yonder.lan.hello",
-        "version": 1,
-        "clientDeviceId": client_device_id,
-        "clientPub": hex_encode(&client_pub),
-        "clientNonce": hex_encode(&client_nonce),
-        "authTag": hex_encode(&client_tag),
-    });
-    writeln!(stream, "{hello}").map_err(|_| "lan_io_error".to_string())?;
-    stream.flush().map_err(|_| "lan_io_error".to_string())?;
-
-    let cloned = stream
-        .try_clone()
-        .map_err(|_| "lan_io_error".to_string())?;
-    let mut reader = BufReader::new(cloned);
-    let mut line = String::new();
-    let read = reader
-        .by_ref()
-        .take((MAX_LINE_BYTES + 1) as u64)
-        .read_line(&mut line)
-        .map_err(|_| "lan_handshake_failed".to_string())?;
-    if read == 0 || read > MAX_LINE_BYTES {
-        return Err("lan_handshake_failed".into());
-    }
-    let ack: Value =
-        serde_json::from_str(&line).map_err(|_| "lan_handshake_failed".to_string())?;
-    if ack.get("type").and_then(Value::as_str) != Some("yonder.lan.hello_ack")
-        || ack.get("version").and_then(Value::as_u64) != Some(1)
-        || ack.get("serverDeviceId").and_then(Value::as_str) != Some(server_device_id)
-    {
-        return Err("lan_handshake_failed".into());
-    }
-    let server_pub = ack
-        .get("serverPub")
-        .and_then(Value::as_str)
-        .and_then(hex_decode_exact::<32>)
-        .ok_or_else(|| "lan_handshake_failed".to_string())?;
-    let server_nonce = ack
-        .get("serverNonce")
-        .and_then(Value::as_str)
-        .and_then(hex_decode_exact::<16>)
-        .ok_or_else(|| "lan_handshake_failed".to_string())?;
-    let server_tag = ack
-        .get("authTag")
-        .and_then(Value::as_str)
-        .and_then(hex_decode_exact::<32>)
-        .ok_or_else(|| "lan_handshake_failed".to_string())?;
-
-    if !verify_hmac_tag(
-        &secret,
-        &[
-            b"yonder.lan.ack:v1",
-            client_device_id.as_bytes(),
-            server_device_id.as_bytes(),
-            &client_pub,
-            &server_pub,
-            &client_nonce,
-            &server_nonce,
-        ],
-        &server_tag,
-    ) {
-        return Err("lan_handshake_failed".into());
-    }
-
-    let peer_pub = agreement::UnparsedPublicKey::new(&agreement::X25519, &server_pub);
-    let (c2s_key, s2c_key) = agreement::agree_ephemeral(client_priv, &peer_pub, |shared| {
-        derive_session_keys(
-            shared,
-            &secret,
-            &client_nonce,
-            &server_nonce,
-            client_device_id,
-            server_device_id,
-        )
-    })
-    .map_err(|_| "lan_handshake_failed".to_string())?
-    .map_err(str::to_owned)?;
-
-    let req_bytes = serde_json::to_vec(request).map_err(|_| "path_invalid".to_string())?;
-    if req_bytes.len() > MAX_REQUEST_BYTES {
-        return Err("path_invalid".into());
-    }
-    write_encrypted_message(&mut stream, &c2s_key, &req_bytes).map_err(str::to_owned)?;
-
-    let resp = read_encrypted_message(&mut reader, &s2c_key, MAX_PREVIEW_RESPONSE_BYTES)
-        .map_err(str::to_owned)?;
-    let (&status, payload) = resp
-        .split_first()
-        .ok_or_else(|| "lan_io_error".to_string())?;
-    match status {
-        RESPONSE_OK => Ok(payload.to_vec()),
-        RESPONSE_ERR => {
-            let code = std::str::from_utf8(payload).unwrap_or("read_failed");
-            Err(code.to_string())
-        }
-        _ => Err("lan_io_error".into()),
-    }
+        server_fingerprint,
+        local_ips,
+        allow_loopback,
+    )?;
+    client.request(request)
 }
 
 fn require_main(window: &WebviewWindow) -> Result<(), String> {
@@ -1003,8 +1258,8 @@ pub async fn lan_direct_start(
     let discovered = Arc::new(Mutex::new(HashSet::new()));
     let expected_device = device_id.clone();
     #[cfg(desktop)]
-    let handler: PreviewHandler = Arc::new(move |req: &LanFilePreviewRequest| {
-        crate::local_files::execute_lan_file_preview(
+    let handler: LanHandler = Arc::new(move |req: &LanDataRequest| match req.op.as_str() {
+        "file_preview" => crate::local_files::execute_lan_file_preview(
             &app,
             &req.owner_id,
             &expected_device,
@@ -1012,12 +1267,31 @@ pub async fn lan_direct_start(
             req.revision,
             &req.path,
             &req.args,
-        )
+        ),
+        "file_stat" => crate::local_files::execute_lan_file_stat(
+            &app,
+            &req.owner_id,
+            &expected_device,
+            &req.connection_id,
+            req.revision,
+            &req.path,
+        ),
+        "file_range" => crate::local_files::execute_lan_file_range(
+            &app,
+            &req.owner_id,
+            &expected_device,
+            &req.connection_id,
+            req.revision,
+            &req.path,
+            req.offset.unwrap_or(0),
+            req.length.unwrap_or(512 * 1024),
+        ),
+        _ => Err("unsupported_operation"),
     });
     #[cfg(not(desktop))]
-    let handler: PreviewHandler = {
+    let handler: LanHandler = {
         let _ = (&app, &expected_device);
-        Arc::new(|_req: &LanFilePreviewRequest| Err("unsupported_platform"))
+        Arc::new(|_req: &LanDataRequest| Err("unsupported_platform"))
     };
     spawn_lan_server(
         listener,
@@ -1027,7 +1301,6 @@ pub async fn lan_direct_start(
         false,
         handler,
     );
-    // Privacy fix (B1): never broadcast account-linked UDP beacons across the local subnet.
     let endpoints = local_lan_ipv4s()
         .into_iter()
         .map(|(ip, kind)| LanEndpoint {
@@ -1122,7 +1395,7 @@ pub async fn lan_direct_fetch_file_preview(
     window: WebviewWindow,
     state: State<'_, LanDirectState>,
     target: LanPreviewTarget,
-    request: LanFilePreviewRequest,
+    request: LanDataRequest,
 ) -> Result<Response, String> {
     require_main(&window)?;
     let ip: Ipv4Addr = target
@@ -1138,13 +1411,7 @@ pub async fn lan_direct_fetch_file_preview(
     if target.device_id.trim().is_empty() || target.device_id.len() > 128 {
         return Err("lan_handshake_failed".into());
     }
-    let client_device_id = state
-        .active
-        .lock()
-        .map_err(|_| "lan_unavailable".to_string())?
-        .as_ref()
-        .map(|active| active.device_id.clone())
-        .ok_or_else(|| "lan_unavailable".to_string())?;
+    let client_device_id = lan_client_device_id(&state)?;
 
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         let local_ips = local_lan_ipv4s();
@@ -1186,6 +1453,8 @@ mod tests {
         assert!(!is_private_lan_ipv4(Ipv4Addr::new(1, 1, 1, 1)));
         assert!(is_virtual_interface("utun4"));
         assert!(is_virtual_interface("docker0"));
+        assert!(is_virtual_interface("pdp_ip0"));
+        assert!(is_virtual_interface("ipsec0"));
         assert!(!is_virtual_interface("en0"));
     }
 
@@ -1195,7 +1464,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let fp = generate_fingerprint();
         let stop = Arc::new(AtomicBool::new(false));
-        let handler: PreviewHandler = Arc::new(|_| Err("not_found"));
+        let handler: LanHandler = Arc::new(|_| Err("not_found"));
         spawn_lan_server(
             listener,
             "dev_peer_1".into(),
@@ -1207,7 +1476,6 @@ mod tests {
 
         let target = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
 
-        // Verify raw wire reply omits the secret fingerprint.
         let mut raw_stream = TcpStream::connect(target).unwrap();
         writeln!(
             raw_stream,
@@ -1221,15 +1489,11 @@ mod tests {
         assert!(!raw_reply.contains(&fp), "raw fingerprint leaked in pong");
         assert!(raw_reply.contains("\"proof\""));
 
-        // Matching fingerprint succeeds.
         let rtt = probe_endpoint(target, "dev_peer_1", &fp, &[], true);
         assert!(rtt.is_some());
 
-        // Mismatched fingerprint is rejected.
         let wrong_fp = "0".repeat(64);
         assert!(probe_endpoint(target, "dev_peer_1", &wrong_fp, &[], true).is_none());
-
-        // Mismatched device id is rejected.
         assert!(probe_endpoint(target, "dev_other", &fp, &[], true).is_none());
 
         stop.store(true, Ordering::SeqCst);
@@ -1242,7 +1506,6 @@ mod tests {
         let fp = generate_fingerprint();
         let stop = Arc::new(AtomicBool::new(false));
 
-        // Build a deterministic 5 MiB binary preview packet (multi-chunk 256 KiB AEAD frames).
         let payload_len = 5 * 1024 * 1024;
         let mut payload = vec![0u8; payload_len];
         for (i, byte) in payload.iter_mut().enumerate() {
@@ -1262,13 +1525,41 @@ mod tests {
         expected_packet.extend_from_slice(&meta);
         expected_packet.extend_from_slice(&payload);
         let expected_arc = Arc::new(expected_packet);
+        let payload_arc = Arc::new(payload);
 
         let server_expected = expected_arc.clone();
-        let handler: PreviewHandler = Arc::new(move |req| match req.path.as_str() {
-            "sample-5mb.bin" => Ok((*server_expected).clone()),
-            "denied.txt" => Err("permission_denied"),
-            "conflict.txt" => Err("conflict"),
-            _ => Err("not_found"),
+        let server_payload = payload_arc.clone();
+        let handler: LanHandler = Arc::new(move |req| match req.op.as_str() {
+            "file_stat" => Ok(json!({
+                "kind": "file",
+                "name": "sample-5mb.bin",
+                "mimeType": "application/octet-stream",
+                "size": server_payload.len(),
+                "modifiedMs": 1_700_000_000_000u64,
+            })
+            .to_string()
+            .into_bytes()),
+            "file_range" => {
+                let off = req.offset.unwrap_or(0) as usize;
+                let len = req.length.unwrap_or(0) as usize;
+                let end = (off + len).min(server_payload.len());
+                let slice = if off < server_payload.len() {
+                    &server_payload[off..end]
+                } else {
+                    &[]
+                };
+                let mut out = Vec::with_capacity(16 + slice.len());
+                out.extend_from_slice(&(server_payload.len() as u64).to_be_bytes());
+                out.extend_from_slice(&1_700_000_000_000u64.to_be_bytes());
+                out.extend_from_slice(slice);
+                Ok(out)
+            }
+            _ => match req.path.as_str() {
+                "sample-5mb.bin" => Ok((*server_expected).clone()),
+                "denied.txt" => Err("permission_denied"),
+                "conflict.txt" => Err("conflict"),
+                _ => Err("not_found"),
+            },
         });
 
         spawn_lan_server(
@@ -1281,15 +1572,36 @@ mod tests {
         );
 
         let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
-        let mk_req = |path: &str| LanFilePreviewRequest {
+        let mk_req = |path: &str| LanDataRequest {
+            op: "file_preview".into(),
             owner_id: "usr_1".into(),
             connection_id: "con_1".into(),
             revision: 1,
             path: path.into(),
             args: json!({}),
+            offset: None,
+            length: None,
         };
 
-        // 1. 5 MiB encrypted roundtrip + throughput measurement.
+        // 1. Persistent multi-request session (stat + multiple range reads over ONE handshake).
+        let mut client =
+            LanEncryptedClient::connect(addr, "dev_ios", "dev_mac", &fp, &[], true).unwrap();
+        let st = client.stat("usr_1", "con_1", 1, "sample-5mb.bin").unwrap();
+        assert_eq!(st.size, payload_arc.len() as u64);
+        assert_eq!(st.kind, "file");
+        let (t1, _, r1) = client
+            .read_range("usr_1", "con_1", 1, "sample-5mb.bin", 0, 1024)
+            .unwrap();
+        let (t2, _, r2) = client
+            .read_range("usr_1", "con_1", 1, "sample-5mb.bin", 1_048_576, 2048)
+            .unwrap();
+        assert_eq!(t1, payload_arc.len() as u64);
+        assert_eq!(t2, payload_arc.len() as u64);
+        assert_eq!(&r1[..], &payload_arc[0..1024]);
+        assert_eq!(&r2[..], &payload_arc[1_048_576..1_048_576 + 2048]);
+        drop(client);
+
+        // 2. 5 MiB encrypted roundtrip + throughput measurement.
         let started = Instant::now();
         let got = fetch_file_preview_over_lan(
             addr,
@@ -1312,7 +1624,7 @@ mod tests {
             mib_s
         );
 
-        // 2. Wrong fingerprint is rejected at handshake.
+        // 3. Wrong fingerprint is rejected at handshake.
         let wrong_fp = "f".repeat(64);
         assert_eq!(
             fetch_file_preview_over_lan(
@@ -1328,68 +1640,54 @@ mod tests {
             "lan_handshake_failed"
         );
 
-        // 3. Domain error code propagation.
+        // 4. Domain error code propagation.
         assert_eq!(
-            fetch_file_preview_over_lan(
-                addr,
-                "dev_ios",
-                "dev_mac",
-                &fp,
-                &mk_req("denied.txt"),
-                &[],
-                true,
-            )
-            .unwrap_err(),
+            fetch_file_preview_over_lan(addr, "dev_ios", "dev_mac", &fp, &mk_req("denied.txt"), &[], true)
+                .unwrap_err(),
             "permission_denied"
         );
         assert_eq!(
-            fetch_file_preview_over_lan(
-                addr,
-                "dev_ios",
-                "dev_mac",
-                &fp,
-                &mk_req("conflict.txt"),
-                &[],
-                true,
-            )
-            .unwrap_err(),
+            fetch_file_preview_over_lan(addr, "dev_ios", "dev_mac", &fp, &mk_req("conflict.txt"), &[], true)
+                .unwrap_err(),
             "conflict"
         );
         assert_eq!(
-            fetch_file_preview_over_lan(
-                addr,
-                "dev_ios",
-                "dev_mac",
-                &fp,
-                &mk_req("missing.txt"),
-                &[],
-                true,
-            )
-            .unwrap_err(),
+            fetch_file_preview_over_lan(addr, "dev_ios", "dev_mac", &fp, &mk_req("missing.txt"), &[], true)
+                .unwrap_err(),
             "not_found"
         );
 
-        // 4. Tampered AEAD frame is rejected.
+        // 5. Tampered AEAD frame is rejected.
         let unbound = aead::UnboundKey::new(&aead::CHACHA20_POLY1305, &[7u8; 32]).unwrap();
         let key = aead::LessSafeKey::new(unbound);
         let mut wire = Vec::new();
-        write_encrypted_message(&mut wire, &key, b"hello encrypted world").unwrap();
-        wire[6] ^= 0x01; // flip one ciphertext byte
+        let mut wseq = 0u64;
+        write_encrypted_message(&mut wire, &key, &mut wseq, b"hello encrypted world").unwrap();
+        wire[6] ^= 0x01;
         let mut cursor = std::io::Cursor::new(wire);
+        let mut rseq = 0u64;
         assert_eq!(
-            read_encrypted_message(&mut cursor, &key, 1024).unwrap_err(),
+            read_encrypted_message(&mut cursor, &key, &mut rseq, 1024).unwrap_err(),
             "lan_io_error"
         );
 
-        // 5. Truncated stream (missing final chunk) is rejected.
+        // 6. Truncated stream (missing final chunk) is rejected.
         let mut wire2 = Vec::new();
-        write_encrypted_message(&mut wire2, &key, &vec![42u8; CHUNK_PLAINTEXT_BYTES + 10])
-            .unwrap();
+        let mut wseq2 = 0u64;
+        write_encrypted_message(
+            &mut wire2,
+            &key,
+            &mut wseq2,
+            &vec![42u8; CHUNK_PLAINTEXT_BYTES + 10],
+        )
+        .unwrap();
         let first_len = u32::from_be_bytes(wire2[0..4].try_into().unwrap()) as usize;
         let truncated = wire2[..4 + first_len].to_vec();
         let mut cursor2 = std::io::Cursor::new(truncated);
+        let mut rseq2 = 0u64;
         assert_eq!(
-            read_encrypted_message(&mut cursor2, &key, CHUNK_PLAINTEXT_BYTES * 2).unwrap_err(),
+            read_encrypted_message(&mut cursor2, &key, &mut rseq2, CHUNK_PLAINTEXT_BYTES * 2)
+                .unwrap_err(),
             "lan_io_error"
         );
 

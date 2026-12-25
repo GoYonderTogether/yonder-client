@@ -1,18 +1,26 @@
 import { type DeviceFileReference, deviceFileName } from "@yonder/chat-model";
 import type { ConnectorInstance } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
-import { useConnectors } from "@yonder/ui-data";
+import { useConnectors, useData, usePerson } from "@yonder/ui-data";
 import { Overlay, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+	isNativeIosViewerSupported,
+	nativeViewerModeForPath,
+	tryOpenRemoteFileNatively,
+} from "../lib/native-remote-file.ts";
 import { deviceFilePage } from "./device-file-reader.tsx";
 
 export function DeviceFileLink({ reference, label }: { reference: DeviceFileReference; label?: ReactNode }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
+	const { api } = useData();
+	const ownerId = usePerson()?.id;
 	const side = useOptionalSidePanel();
 	const query = useConnectors({ enabled: Boolean(side) });
 	const [choosing, setChoosing] = useState(false);
+	const [opening, setOpening] = useState(false);
 	const candidates = (query.data?.items ?? []).filter(
 		(source) =>
 			source.connectorId === "local-files" &&
@@ -26,6 +34,23 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 	if (!side) return <>{name}</>;
 	function open(selected: ConnectorInstance) {
 		setChoosing(false);
+		if (isNativeIosViewerSupported() && nativeViewerModeForPath(reference.path)) {
+			setOpening(true);
+			void tryOpenRemoteFileNatively({
+				api,
+				ownerId,
+				source: selected,
+				path: reference.path,
+			})
+				.then((result) => {
+					if (!result.handled) side?.open(deviceFilePage(selected, reference.path));
+				})
+				.catch(() => {
+					side?.open(deviceFilePage(selected, reference.path));
+				})
+				.finally(() => setOpening(false));
+			return;
+		}
 		side?.open(deviceFilePage(selected, reference.path));
 	}
 	return (
@@ -35,7 +60,7 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 				className="message-content-link"
 				data-device-file-link
 				title={title}
-				disabled={query.isPending}
+				disabled={query.isPending || opening}
 				onClick={() => {
 					if (source) open(source);
 					else setChoosing(true);

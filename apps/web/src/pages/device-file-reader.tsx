@@ -1,11 +1,19 @@
 import { deviceFileChild, deviceFileName } from "@yonder/chat-model";
 import type { ConnectorInstance } from "@yonder/protocol";
 import { Button, EmptyState, IconButton } from "@yonder/ui-components";
-import { type SidePage, SidePageActions, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
+import { useData, usePerson } from "@yonder/ui-data";
+import type { SidePage } from "@yonder/ui-shell";
+import { SidePageActions, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Download, File, Folder, LoaderCircle } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeviceFilePreview } from "../lib/device-file-preview-session.ts";
+import {
+	isNativeIosViewerSupported,
+	nativeViewerModeForPath,
+	tryOpenRemoteFileNatively,
+} from "../lib/native-remote-file.ts";
 import { AttachmentReader } from "../preview/attachment-preview.tsx";
 import { previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
@@ -23,12 +31,16 @@ export function deviceFilePage(source: ConnectorInstance, path: string): SidePag
 
 function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: string }) {
 	const { t } = useTranslation();
+	const { api } = useData();
+	const ownerId = usePerson()?.id;
 	const side = useOptionalSidePanel();
 	const { desktop } = useShellChrome();
 	const previewTranslation = usePreviewTranslation();
 	const { document, progress, refresh, more, download } = useDeviceFilePreview(source, path);
+	const [openingPath, setOpeningPath] = useState<string>();
+	const [openError, setOpenError] = useState<string>();
 	const { checking, downloading, downloadError, error, paging, status } = progress;
-	const notice = downloadError ?? status;
+	const notice = openError ?? downloadError ?? status;
 	const directory = document && "directory" in document ? document.directory : undefined;
 	const file = document && "head" in document && document.head.kind === "file" ? document.head : undefined;
 	const paged = document && "pages" in document ? document : undefined;
@@ -72,14 +84,49 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 										<li key={entry.name}>
 											<button
 												type="button"
-												className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
+												disabled={openingPath === child}
+												className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)] disabled:opacity-60"
 												onClick={() => {
-													const page = deviceFilePage(source, child);
-													if (entry.type === "directory") side?.push(page);
-													else side?.open(page);
+													if (entry.type === "directory") {
+														side?.push(deviceFilePage(source, child));
+														return;
+													}
+													if (isNativeIosViewerSupported() && nativeViewerModeForPath(child, true)) {
+														setOpenError(undefined);
+														setOpeningPath(child);
+														void tryOpenRemoteFileNatively({
+															api,
+															ownerId,
+															source,
+															path: child,
+															knownFile: true,
+														})
+															.then((result) => {
+																if (!result.handled) side?.open(deviceFilePage(source, child));
+															})
+															.catch((err: unknown) => {
+																const code = err instanceof Error ? err.message : "";
+																setOpenError(
+																	code === "permission_denied" || code === "not_found"
+																		? "deviceFiles.unavailable"
+																		: "deviceFiles.readFailed",
+																);
+															})
+															.finally(() => setOpeningPath((cur) => (cur === child ? undefined : cur)));
+														return;
+													}
+													side?.open(deviceFilePage(source, child));
 												}}
 											>
-												<Icon size={16} aria-hidden="true" className="shrink-0" />
+												{openingPath === child ? (
+													<LoaderCircle
+														size={16}
+														aria-hidden="true"
+														className="shrink-0 animate-spin motion-reduce:animate-none"
+													/>
+												) : (
+													<Icon size={16} aria-hidden="true" className="shrink-0" />
+												)}
 												<span className="min-w-0 break-words">{entry.name}</span>
 											</button>
 										</li>
@@ -149,7 +196,7 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 					</TextPreviewViewport>
 				</section>
 			) : file ? (
-				<div className="min-h-0 flex-1">
+				<div className="flex min-h-0 flex-1 flex-col">
 					<AttachmentReader file={{ name: file.name, mimeType: file.blob.type, blob: file.blob }} />
 				</div>
 			) : null}

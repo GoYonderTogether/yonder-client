@@ -97,7 +97,10 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
         println!("cargo:rerun-if-changed=../apple/LiquidGlassIOS.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoCopyUploader.mm");
+        println!("cargo:rerun-if-changed=../apple/NativeFileViewer.mm");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
+        println!("cargo:rustc-link-lib=framework=AVKit");
+        println!("cargo:rustc-link-lib=framework=QuickLook");
         println!("cargo:rustc-link-lib=framework=PhotosUI");
         println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rustc-link-lib=framework=ImageIO");
@@ -116,6 +119,7 @@ fn main() {
             .file("../apple/IosKeychain.mm")
             .file("../apple/LiquidGlassIOS.mm")
             .file("../apple/ApplePhotoCopyUploader.mm")
+            .file("../apple/NativeFileViewer.mm")
             .compile("yonder_iphone_ui");
     }
     if matches!(

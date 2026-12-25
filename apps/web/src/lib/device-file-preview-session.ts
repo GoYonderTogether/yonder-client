@@ -23,6 +23,7 @@ import {
 	validHash,
 } from "./local-file-preview.ts";
 import { localFilesSupported, onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
+import { clearNativeFileViewerCache } from "./native-remote-file.ts";
 
 const LAN_AUTHORITATIVE_ERRORS = new Set([
 	"permission_denied",
@@ -448,6 +449,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			revoked = true;
 			pending?.abort();
 			forget();
+			void clearNativeFileViewerCache();
 			render({ checking: false, paging: false, downloading: false, status: "deviceFiles.unavailable" });
 		});
 		return () => {

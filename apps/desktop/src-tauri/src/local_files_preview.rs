@@ -1,14 +1,25 @@
-use crate::local_files::{MAX_PAGE_BYTES, SCAN_RESULTS};
+use crate::local_files::SCAN_RESULTS;
 use crate::local_files_operations::{home, resolve};
 use crate::local_files_read::read_preview_page;
-use crate::local_files_scan::{open_candidate, scan_io};
+use crate::local_files_scan::scan_io;
 use crate::local_files_store::Grant;
-use crate::local_files_text::{check, hash, snapshot_bytes};
+use crate::local_files_text::{check, hash, open_regular, snapshot_bytes};
 use serde_json::{json, Value};
 use std::path::{Component, Path};
 use std::sync::atomic::AtomicBool;
+use std::time::UNIX_EPOCH;
 
 const ORIGINAL_LIMIT: u64 = 20 * 1024 * 1024;
+const MAX_RANGE_BYTES: u64 = 1024 * 1024;
+
+fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 fn packet(metadata: Value, mut bytes: Vec<u8>) -> Vec<u8> {
     let header = metadata.to_string().into_bytes();
@@ -19,7 +30,7 @@ fn packet(metadata: Value, mut bytes: Vec<u8>) -> Vec<u8> {
     packet
 }
 
-fn mime_type(path: &Path) -> &'static str {
+pub(crate) fn mime_type(path: &Path) -> &'static str {
     match path
         .extension()
         .and_then(|value| value.to_str())
@@ -127,29 +138,7 @@ pub(super) fn execute(
     }
     let preview = operation == "file_preview";
     let text = if preview { text_request(args)? } else { None };
-    let expanded;
-    let path = if preview && grant.scope == "device" {
-        if let Some(relative) = (path == "~")
-            .then_some("")
-            .or_else(|| path.strip_prefix("~/"))
-            .or_else(|| cfg!(windows).then(|| path.strip_prefix("~\\")).flatten())
-        {
-            let relative = Path::new(relative);
-            if relative
-                .components()
-                .any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))
-            {
-                return Err("path_invalid");
-            }
-            expanded = home()?.join(relative);
-            expanded.to_str().ok_or("path_invalid")?
-        } else {
-            path
-        }
-    } else {
-        path
-    };
-    let target = resolve(grant, path, false)?;
+    let target = resolve_preview_path(grant, path, preview)?;
     let handle = scan_io::open_root(&target)?;
     let metadata = handle.metadata().map_err(|_| "read_failed")?;
     if preview && metadata.is_dir() {
@@ -162,14 +151,17 @@ pub(super) fn execute(
         let mut directory = scan_io::Directory::new(&handle)?;
         let mut entries = Vec::new();
         let mut truncated = false;
+        let mut denied_count = 0usize;
         for index in 0..=SCAN_RESULTS {
             check(cancelled, expires)?;
-            let Some(name) = directory.next() else { break };
+            let Some(raw_name) = directory.next_result()? else {
+                break;
+            };
             if index == SCAN_RESULTS {
                 truncated = true;
                 break;
             }
-            let Some(name) = name.to_str().filter(|name| {
+            let Some(name) = raw_name.to_str().filter(|name| {
                 !matches!(*name, "." | ".." | ".yonder-trash")
                     && !name.contains(['/', '\\'])
                     && !name.chars().any(char::is_control)
@@ -177,15 +169,25 @@ pub(super) fn execute(
             }) else {
                 continue;
             };
-            let Ok(child) = open_candidate(&handle, &target, &target.join(name)) else {
-                continue;
+            let stat = match scan_io::stat_child(&handle, &raw_name) {
+                Ok(stat) => stat,
+                Err("permission_denied") => {
+                    denied_count += 1;
+                    continue;
+                }
+                Err(_) => continue,
             };
-            let Ok(metadata) = child.metadata() else {
+            if stat.is_symlink {
                 continue;
-            };
-            if metadata.is_file() || metadata.is_dir() {
-                entries.push(json!({"name": name, "type": if metadata.is_dir() { "directory" } else { "file" }}));
             }
+            if stat.is_dir {
+                entries.push(json!({"name": name, "type": "directory"}));
+            } else if stat.is_file {
+                entries.push(json!({"name": name, "type": "file", "size": stat.size}));
+            }
+        }
+        if entries.is_empty() && denied_count > 0 {
+            return Err("permission_denied");
         }
         return Ok(packet(
             json!({"kind":"directory", "entries":entries, "truncated":truncated}),
@@ -243,9 +245,127 @@ pub(super) fn execute(
     ))
 }
 
+fn resolve_preview_path(
+    grant: &Grant,
+    path: &str,
+    allow_home_expand: bool,
+) -> Result<std::path::PathBuf, &'static str> {
+    if allow_home_expand && grant.scope == "device" {
+        if let Some(relative) = (path == "~")
+            .then_some("")
+            .or_else(|| path.strip_prefix("~/"))
+            .or_else(|| cfg!(windows).then(|| path.strip_prefix("~\\")).flatten())
+        {
+            let relative = Path::new(relative);
+            if relative
+                .components()
+                .any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))
+            {
+                return Err("path_invalid");
+            }
+            let expanded = home()?.join(relative);
+            let expanded_str = expanded.to_str().ok_or("path_invalid")?;
+            return resolve(grant, expanded_str, false);
+        }
+    }
+    resolve(grant, path, false)
+}
+
+pub(crate) fn stat_file(
+    grant: &Grant,
+    path: &str,
+    cancelled: &AtomicBool,
+    expires: u64,
+) -> Result<Value, &'static str> {
+    check(cancelled, expires)?;
+    if !original_allowed(grant, "file_preview") {
+        return Err("permission_denied");
+    }
+    let target = resolve_preview_path(grant, path, true)?;
+    let handle = scan_io::open_root(&target)?;
+    let metadata = handle.metadata().map_err(|_| "read_failed")?;
+    let name = target
+        .file_name()
+        .and_then(|v| v.to_str())
+        .unwrap_or(path)
+        .to_owned();
+    let kind = if metadata.is_dir() {
+        "directory"
+    } else if metadata.is_file() {
+        "file"
+    } else {
+        return Err("unsupported_file");
+    };
+    Ok(json!({
+        "kind": kind,
+        "name": name,
+        "mimeType": mime_type(&target),
+        "size": metadata.len(),
+        "modifiedMs": modified_ms(&metadata),
+    }))
+}
+
+pub(crate) fn read_file_range(
+    grant: &Grant,
+    path: &str,
+    offset: u64,
+    length: u64,
+    cancelled: &AtomicBool,
+    expires: u64,
+) -> Result<(u64, u64, Vec<u8>), &'static str> {
+    check(cancelled, expires)?;
+    if !original_allowed(grant, "file_preview") {
+        return Err("permission_denied");
+    }
+    let target = resolve_preview_path(grant, path, true)?;
+    let file = open_regular(&target)?;
+    let metadata = file.metadata().map_err(|_| "read_failed")?;
+    let total_size = metadata.len();
+    let mod_ms = modified_ms(&metadata);
+    if offset >= total_size || length == 0 {
+        return Ok((total_size, mod_ms, Vec::new()));
+    }
+    let want = length.min(MAX_RANGE_BYTES).min(total_size - offset) as usize;
+    let mut buf = vec![0u8; want];
+    let mut read_total = 0usize;
+    while read_total < want {
+        check(cancelled, expires)?;
+        #[cfg(unix)]
+        let n = {
+            use std::os::unix::fs::FileExt;
+            file.read_at(&mut buf[read_total..], offset + read_total as u64)
+                .map_err(|err| match err.kind() {
+                    std::io::ErrorKind::PermissionDenied => "permission_denied",
+                    _ => "read_failed",
+                })?
+        };
+        #[cfg(not(unix))]
+        let n = {
+            use std::io::{Read, Seek, SeekFrom};
+            let mut file_ref = &file;
+            file_ref
+                .seek(SeekFrom::Start(offset + read_total as u64))
+                .map_err(|_| "read_failed")?;
+            file_ref
+                .read(&mut buf[read_total..])
+                .map_err(|err| match err.kind() {
+                    std::io::ErrorKind::PermissionDenied => "permission_denied",
+                    _ => "read_failed",
+                })?
+        };
+        if n == 0 {
+            break;
+        }
+        read_total += n;
+    }
+    buf.truncate(read_total);
+    Ok((total_size, mod_ms, buf))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::local_files::MAX_PAGE_BYTES;
     use crate::local_files_store::Capabilities;
     use crate::local_files_text::now_ms;
     use std::fs;

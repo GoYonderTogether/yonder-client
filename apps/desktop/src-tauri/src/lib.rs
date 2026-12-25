@@ -45,6 +45,7 @@ mod desktop_bot_mcp_tools;
 #[cfg(desktop)]
 mod host_bridge;
 mod lan_direct;
+mod native_file_viewer;
 
 #[cfg(target_os = "ios")]
 mod ios_chat_attachments;
@@ -227,7 +228,10 @@ pub fn run() {
             lan_direct::lan_direct_start,
             lan_direct::lan_direct_stop,
             lan_direct::lan_direct_probe_peers,
-            lan_direct::lan_direct_fetch_file_preview
+            lan_direct::lan_direct_fetch_file_preview,
+            native_file_viewer::native_open_remote_media,
+            native_file_viewer::native_open_remote_quicklook,
+            native_file_viewer::native_file_viewer_clear_cache
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(mac_permissions::init());
@@ -241,7 +245,10 @@ pub fn run() {
         lan_direct::lan_direct_start,
         lan_direct::lan_direct_stop,
         lan_direct::lan_direct_probe_peers,
-        lan_direct::lan_direct_fetch_file_preview
+        lan_direct::lan_direct_fetch_file_preview,
+        native_file_viewer::native_open_remote_media,
+        native_file_viewer::native_open_remote_quicklook,
+        native_file_viewer::native_file_viewer_clear_cache
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init()).plugin(
@@ -374,6 +381,9 @@ pub fn run() {
             lan_direct::lan_direct_stop,
             lan_direct::lan_direct_probe_peers,
             lan_direct::lan_direct_fetch_file_preview,
+            native_file_viewer::native_open_remote_media,
+            native_file_viewer::native_open_remote_quicklook,
+            native_file_viewer::native_file_viewer_clear_cache,
             device_model::device_model_register,
             device_model::device_model_set_key,
             device_model::device_model_ready,
@@ -424,6 +434,7 @@ pub fn run() {
     let app = builder
         .on_window_event(lan_direct::on_window_event)
         .manage(lan_direct::LanDirectState::default())
+        .manage(native_file_viewer::NativeFileViewerState::default())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(device_download::init())

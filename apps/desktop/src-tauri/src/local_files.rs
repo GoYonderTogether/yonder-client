@@ -393,15 +393,17 @@ pub async fn local_files_execute(
 }
 
 #[cfg(desktop)]
-pub fn execute_lan_file_preview(
+fn with_lan_grant<F>(
     app: &AppHandle,
     owner_id: &str,
     device_id: &str,
     connection_id: &str,
     revision: u64,
-    path: &str,
-    args: &Value,
-) -> Result<Vec<u8>, &'static str> {
+    work: F,
+) -> Result<Vec<u8>, &'static str>
+where
+    F: FnOnce(&Grant, &std::sync::atomic::AtomicBool, u64) -> Result<Vec<u8>, &'static str>,
+{
     if [owner_id, device_id, connection_id]
         .iter()
         .any(|s| s.is_empty() || s.len() > 128)
@@ -440,7 +442,7 @@ pub fn execute_lan_file_preview(
         (ctx, grant)
     };
     let expires = now_ms().saturating_add(25_000);
-    let result = preview::execute(&grant, "file_preview", path, args, &cancelled, expires);
+    let result = work(&grant, &cancelled, expires);
     let state = app.state::<LocalFilesState>();
     let mut store = state.lock().map_err(|_| "read_failed")?;
     store.running.remove(&run_id);
@@ -457,6 +459,58 @@ pub fn execute_lan_file_preview(
         return Err("permission_denied");
     }
     result
+}
+
+#[cfg(desktop)]
+pub fn execute_lan_file_preview(
+    app: &AppHandle,
+    owner_id: &str,
+    device_id: &str,
+    connection_id: &str,
+    revision: u64,
+    path: &str,
+    args: &Value,
+) -> Result<Vec<u8>, &'static str> {
+    with_lan_grant(app, owner_id, device_id, connection_id, revision, |grant, cancelled, expires| {
+        preview::execute(grant, "file_preview", path, args, cancelled, expires)
+    })
+}
+
+#[cfg(desktop)]
+pub fn execute_lan_file_stat(
+    app: &AppHandle,
+    owner_id: &str,
+    device_id: &str,
+    connection_id: &str,
+    revision: u64,
+    path: &str,
+) -> Result<Vec<u8>, &'static str> {
+    with_lan_grant(app, owner_id, device_id, connection_id, revision, |grant, cancelled, expires| {
+        let info = preview::stat_file(grant, path, cancelled, expires)?;
+        Ok(info.to_string().into_bytes())
+    })
+}
+
+#[cfg(desktop)]
+pub fn execute_lan_file_range(
+    app: &AppHandle,
+    owner_id: &str,
+    device_id: &str,
+    connection_id: &str,
+    revision: u64,
+    path: &str,
+    offset: u64,
+    length: u64,
+) -> Result<Vec<u8>, &'static str> {
+    with_lan_grant(app, owner_id, device_id, connection_id, revision, |grant, cancelled, expires| {
+        let (total_size, mod_ms, mut slice) =
+            preview::read_file_range(grant, path, offset, length, cancelled, expires)?;
+        let mut out = Vec::with_capacity(16 + slice.len());
+        out.extend_from_slice(&total_size.to_be_bytes());
+        out.extend_from_slice(&mod_ms.to_be_bytes());
+        out.append(&mut slice);
+        Ok(out)
+    })
 }
 
 fn now_ms() -> u64 {
