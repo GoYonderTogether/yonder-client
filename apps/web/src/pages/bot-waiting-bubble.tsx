@@ -3,6 +3,7 @@ import type { Run } from "@yonder/protocol";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageMenu, type MessageMenuTarget, pauseReplyMenuItem } from "./message-menu.tsx";
+import { StatusText } from "./status-text.tsx";
 import { taskStatement } from "./task-brief.ts";
 import { useLongPress } from "./use-long-press.ts";
 import "./bot-waiting-bubble.css";
@@ -52,7 +53,7 @@ export function BotWaitingBubble({
 							aria-atomic="true"
 							className={label ? "min-w-0 text-body wrap-anywhere text-[var(--color-text-secondary)]" : "sr-only"}
 						>
-							{label || t("chat.agentStatus.typing")}
+							{label ? <StatusText text={label} textClassName="wrap-anywhere" wrap /> : t("chat.agentStatus.typing")}
 						</span>
 					</span>
 				</MessageBubble>
