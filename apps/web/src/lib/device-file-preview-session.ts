@@ -11,10 +11,26 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { downloadAttachment } from "../preview/attachment-preview.tsx";
 import { clearDeviceFileCache, deviceFileCacheKey, deviceFileVersionKey } from "./device-file-cache.ts";
+import { lanDirectSupported } from "./device-links-preference.ts";
 import { startPreviewTiming } from "./file-preview-timing.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
-import { executeLocalFilePreview, parseTextPage, prepareLocalFilePreview, validHash } from "./local-file-preview.ts";
+import { clearReachableLanPeer, getReachableLanPeer } from "./lan-direct-runtime.tsx";
+import {
+	executeLanFilePreview,
+	executeLocalFilePreview,
+	parseTextPage,
+	prepareLocalFilePreview,
+	validHash,
+} from "./local-file-preview.ts";
 import { localFilesSupported, onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
+
+const LAN_AUTHORITATIVE_ERRORS = new Set([
+	"permission_denied",
+	"not_found",
+	"conflict",
+	"too_large",
+	"unsupported_file",
+]);
 
 type Original = Extract<ConnectorFileContent, { kind: "file" }>;
 type Directory = Extract<ConnectorFileContent, { kind: "directory" }>;
@@ -96,6 +112,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 		let progress: Progress = {};
 		let offline = false;
 		let revoked = false;
+		let grantConfirmed = false;
 		const active = (signal: AbortSignal) => !signal.aborted && generation === chatCacheGeneration();
 		const render = (updates: Progress = {}) => {
 			progress = { ...progress, ...updates };
@@ -111,15 +128,9 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			if (!items.some((item) => item.id === source.id && item.revision === source.revision))
 				throw new Error("permission_denied");
 			if (local && context) await prepareLocalFilePreview(context, source, items, signal);
+			grantConfirmed = true;
 		}
 		async function request(body: Omit<ConnectorFilePreviewRequest, "path">, signal: AbortSignal) {
-			if (!local || !context) {
-				const finish = startPreviewTiming("remote-request");
-				const response = await api.connectorFilePreview(source.id, { path, ...body }, signal);
-				finish?.();
-				return response;
-			}
-			const finish = startPreviewTiming("local-request");
 			const args = {
 				...(body.knownSha256 ? { knownSha256: body.knownSha256 } : {}),
 				...(body.delivery === "auto"
@@ -131,6 +142,37 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 						}
 					: {}),
 			};
+			if (!local || !context) {
+				if (lanDirectSupported() && owner && source.connectorId === "local-files") {
+					const lanPeer = getReachableLanPeer(source.deviceId);
+					if (lanPeer) {
+						if (!grantConfirmed) await confirmGrant(signal);
+						try {
+							return await executeLanFilePreview(
+								lanPeer,
+								{
+									ownerId: owner,
+									connectionId: source.id,
+									revision: source.revision,
+									path,
+									args,
+								},
+								signal,
+							);
+						} catch (error) {
+							if (signal.aborted) throw error;
+							const reason = reasonFor(error);
+							if (typeof reason === "string" && LAN_AUTHORITATIVE_ERRORS.has(reason)) throw error;
+							clearReachableLanPeer(source.deviceId);
+						}
+					}
+				}
+				const finish = startPreviewTiming("remote-request");
+				const response = await api.connectorFilePreview(source.id, { path, ...body }, signal);
+				finish?.();
+				return response;
+			}
+			const finish = startPreviewTiming("local-request");
 			const expiresAtMs = Date.now() + 30_000;
 			const response = await executeLocalFilePreview(
 				context,
@@ -215,6 +257,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			pending = controller;
 			const { signal } = controller;
 			offline = false;
+			grantConfirmed = false;
 			const existing = document && "head" in document ? document : undefined;
 			if (hide || reset) document = undefined;
 			render({
@@ -363,6 +406,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				return;
 			const expectedSha256 = document.head.sha256;
 			const originalKey = deviceFileVersionKey(key, expectedSha256, "original");
+			grantConfirmed = false;
 			render({ downloading: true, downloadError: undefined });
 			try {
 				await confirmGrant(signal);
@@ -414,7 +458,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			stopEvents();
 			stopLocal();
 		};
-	}, [api, context, local, native, path, realtime, resource, source]);
+	}, [api, context, local, native, owner, path, realtime, resource, source]);
 	return {
 		document: result?.key === resource ? result?.document : undefined,
 		progress: result?.key === resource && result ? result.progress : { checking: true },

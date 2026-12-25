@@ -226,7 +226,8 @@ pub fn run() {
             ios_chat_microphone::chat_recording_haptics,
             lan_direct::lan_direct_start,
             lan_direct::lan_direct_stop,
-            lan_direct::lan_direct_probe_peers
+            lan_direct::lan_direct_probe_peers,
+            lan_direct::lan_direct_fetch_file_preview
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(mac_permissions::init());
@@ -239,7 +240,8 @@ pub fn run() {
         web_navigation::open_external_preview_in_browser,
         lan_direct::lan_direct_start,
         lan_direct::lan_direct_stop,
-        lan_direct::lan_direct_probe_peers
+        lan_direct::lan_direct_probe_peers,
+        lan_direct::lan_direct_fetch_file_preview
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init()).plugin(
@@ -371,6 +373,7 @@ pub fn run() {
             lan_direct::lan_direct_start,
             lan_direct::lan_direct_stop,
             lan_direct::lan_direct_probe_peers,
+            lan_direct::lan_direct_fetch_file_preview,
             device_model::device_model_register,
             device_model::device_model_set_key,
             device_model::device_model_ready,

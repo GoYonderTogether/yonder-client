@@ -6,6 +6,7 @@ import type {
 	ConnectorInstance,
 } from "@yonder/protocol";
 import { startPreviewTiming } from "./file-preview-timing.ts";
+import type { ReachableLanPeer } from "./lan-direct-runtime.tsx";
 import { invokeLocalFiles, type LocalFilesContext } from "./local-files.ts";
 
 const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
@@ -107,6 +108,57 @@ export async function prepareLocalFilePreview(
 	if (!ready.some(matchesSource)) throw new Error("permission_denied");
 }
 
+function decodeNativePreviewResponse(
+	result: ArrayBuffer | number[] | ConnectorCommandResult,
+	page?: { offset: number; expectedSha256?: string },
+): NativeFilePreview {
+	const decode = (bytes: ArrayBuffer) => {
+		const preview = decodeLocalFilePreview(bytes);
+		if (page?.expectedSha256 && (preview.kind !== "text_page" || preview.sha256 !== page.expectedSha256))
+			throw new Error("conflict");
+		if (preview.kind === "text_page" && preview.offset !== page?.offset) throw new Error("read_failed");
+		return preview;
+	};
+	if (result instanceof ArrayBuffer) return decode(result);
+	// WKWebView's postMessage fallback returns raw IPC responses as JSON byte arrays.
+	if (Array.isArray(result)) {
+		if (result.length > MAX_ORIGINAL_BYTES + MAX_METADATA_BYTES + 4) throw new Error("too_large");
+		for (const byte of result) {
+			if (!Number.isInteger(byte) || byte < 0 || byte > 255) throw new Error("read_failed");
+		}
+		return decode(Uint8Array.from(result).buffer);
+	}
+	throw new Error(result.ok ? "read_failed" : result.error);
+}
+
+export async function executeLanFilePreview(
+	target: ReachableLanPeer,
+	request: {
+		ownerId: string;
+		connectionId: string;
+		revision: number;
+		path: string;
+		args: Record<string, unknown>;
+	},
+	signal?: AbortSignal,
+): Promise<NativeFilePreview> {
+	signal?.throwIfAborted();
+	const finish = startPreviewTiming("lan-direct-request");
+	const result = await invokeLocalFiles<ArrayBuffer | number[]>("lan_direct_fetch_file_preview", {
+		target: {
+			deviceId: target.deviceId,
+			ip: target.ip,
+			port: target.port,
+			tlsFingerprint: target.tlsFingerprint,
+		},
+		request,
+	});
+	if (finish) finish();
+	signal?.throwIfAborted();
+	const page = request.args.textPage as { offset: number; expectedSha256?: string } | undefined;
+	return decodeNativePreviewResponse(result, page);
+}
+
 export async function executeLocalFilePreview(
 	context: LocalFilesContext,
 	command: ConnectorCommand & { expiresAtMs: number },
@@ -123,24 +175,7 @@ export async function executeLocalFilePreview(
 		});
 		if (finish) finish();
 		signal?.throwIfAborted();
-		const decode = (bytes: ArrayBuffer) => {
-			const preview = decodeLocalFilePreview(bytes);
-			const page = command.args?.textPage;
-			if (page?.expectedSha256 && (preview.kind !== "text_page" || preview.sha256 !== page.expectedSha256))
-				throw new Error("conflict");
-			if (preview.kind === "text_page" && preview.offset !== page?.offset) throw new Error("read_failed");
-			return preview;
-		};
-		if (result instanceof ArrayBuffer) return decode(result);
-		// WKWebView's postMessage fallback returns raw IPC responses as JSON byte arrays.
-		if (Array.isArray(result)) {
-			if (result.length > MAX_ORIGINAL_BYTES + MAX_METADATA_BYTES + 4) throw new Error("too_large");
-			for (const byte of result) {
-				if (!Number.isInteger(byte) || byte < 0 || byte > 255) throw new Error("read_failed");
-			}
-			return decode(Uint8Array.from(result).buffer);
-		}
-		throw new Error(result.ok ? "read_failed" : result.error);
+		return decodeNativePreviewResponse(result, command.args?.textPage);
 	} finally {
 		signal?.removeEventListener("abort", cancel);
 	}

@@ -391,6 +391,74 @@ pub async fn local_files_execute(
     };
     Ok(Response::new(value.to_string()))
 }
+
+#[cfg(desktop)]
+pub fn execute_lan_file_preview(
+    app: &AppHandle,
+    owner_id: &str,
+    device_id: &str,
+    connection_id: &str,
+    revision: u64,
+    path: &str,
+    args: &Value,
+) -> Result<Vec<u8>, &'static str> {
+    if [owner_id, device_id, connection_id]
+        .iter()
+        .any(|s| s.is_empty() || s.len() > 128)
+        || revision == 0
+    {
+        return Err("permission_denied");
+    }
+    let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut rand_bytes = [0u8; 16];
+    let _ = getrandom::fill(&mut rand_bytes);
+    let mut run_id = String::with_capacity(36);
+    run_id.push_str("lan_");
+    for byte in rand_bytes {
+        use std::fmt::Write;
+        let _ = write!(run_id, "{byte:02x}");
+    }
+    let (ctx, grant) = {
+        let state = app.state::<LocalFilesState>();
+        let mut store = state.lock().map_err(|_| "read_failed")?;
+        let ctx = store.context.clone().ok_or("permission_denied")?;
+        if ctx.owner_id != owner_id || ctx.device_id != device_id {
+            return Err("permission_denied");
+        }
+        let grant = store
+            .grant_for(&ctx, connection_id)
+            .map_err(|_| "permission_denied")?;
+        if grant.connector_id != "local-files"
+            || grant.capabilities.file_tools
+            || grant.revision != revision
+        {
+            return Err("permission_denied");
+        }
+        store
+            .running
+            .insert(run_id.clone(), (connection_id.to_owned(), cancelled.clone()));
+        (ctx, grant)
+    };
+    let expires = now_ms().saturating_add(25_000);
+    let result = preview::execute(&grant, "file_preview", path, args, &cancelled, expires);
+    let state = app.state::<LocalFilesState>();
+    let mut store = state.lock().map_err(|_| "read_failed")?;
+    store.running.remove(&run_id);
+    if cancelled.load(std::sync::atomic::Ordering::SeqCst) || now_ms() >= expires {
+        return Err("cancelled");
+    }
+    let still_valid = store
+        .grant_for(&ctx, connection_id)
+        .map_err(|_| "permission_denied")?;
+    if still_valid.connector_id != "local-files"
+        || still_valid.capabilities.file_tools
+        || still_valid.revision != revision
+    {
+        return Err("permission_denied");
+    }
+    result
+}
+
 fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

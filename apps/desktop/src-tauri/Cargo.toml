@@ -21,6 +21,7 @@ tauri = { version = "=2.12.5", features = ["unstable"] }
 # `generate_context!` emits serde_json paths when plugin configuration is present.
 serde_json = "=1.0.145"
 serde = { version = "=1.0.229", features = ["derive"] }
+ring = "=0.17.14"
 tauri-plugin-meeting-recorder = { path = "../../../plugins/meeting-recorder" }
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-clipboard-manager = "=2.5.0"
@@ -54,7 +55,6 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["blocking
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["net", "sync", "time"] }
 base64 = "=0.22.1"
-ring = "=0.17.14"
 time = { version = "=0.3.55", features = ["parsing"] }
 # The local Bot MCP uses the HTTP stack already in the tree through reqwest.
 hyper = { version = "=1.12.0", features = ["http1", "server"] }

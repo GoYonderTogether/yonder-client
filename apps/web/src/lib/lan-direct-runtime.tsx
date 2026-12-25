@@ -10,9 +10,32 @@ interface LanStarted {
 	endpoints: DeviceLanEndpoint[];
 }
 
+interface NativeProbedLanPeer extends DeviceLanPeerLink {
+	endpoint?: DeviceLanEndpoint;
+}
+
+export interface ReachableLanPeer {
+	deviceId: string;
+	ip: string;
+	port: number;
+	tlsFingerprint: string;
+	rttMs?: number | undefined;
+	verifiedAt: number;
+}
+
 const REPROBE_INTERVAL_MS = 30_000;
+const reachableLanPeers = new Map<string, ReachableLanPeer>();
+
+export function getReachableLanPeer(deviceId: string): ReachableLanPeer | undefined {
+	return reachableLanPeers.get(deviceId);
+}
+
+export function clearReachableLanPeer(deviceId: string): void {
+	reachableLanPeers.delete(deviceId);
+}
 
 export async function stopLanDirect(): Promise<void> {
+	reachableLanPeers.clear();
 	if (!lanDirectSupported()) return;
 	await invokeLocalFiles("lan_direct_stop").catch(() => {});
 }
@@ -36,6 +59,7 @@ export function LanDirectRuntime(): null {
 		if (!lanDirectSupported()) return;
 		if (!enabled || !deviceId || !ownerId) {
 			candidatesRef.current = [];
+			reachableLanPeers.clear();
 			if (realtime.status === "open") {
 				realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 				realtime.send({ type: "lan.peers.report", peers: [] });
@@ -72,15 +96,36 @@ export function LanDirectRuntime(): null {
 			if (mobile && !isForeground()) return;
 			probingRef.current = true;
 			try {
-				const peers = await invokeLocalFiles<DeviceLanPeerLink[]>("lan_direct_probe_peers", {
+				const rawPeers = await invokeLocalFiles<NativeProbedLanPeer[]>("lan_direct_probe_peers", {
 					candidates: candidates.map((candidate) => ({
 						deviceId: candidate.deviceId,
 						tlsFingerprint: candidate.tlsFingerprint,
 						endpoints: candidate.endpoints,
 					})),
 				});
-				if (active && realtime.status === "open") {
-					realtime.send({ type: "lan.peers.report", peers });
+				if (!active) return;
+				const fingerprints = new Map(candidates.map((candidate) => [candidate.deviceId, candidate.tlsFingerprint]));
+				const now = Date.now();
+				const reported: DeviceLanPeerLink[] = [];
+				for (const item of rawPeers) {
+					const { endpoint, ...link } = item;
+					const tlsFingerprint = fingerprints.get(item.peerDeviceId);
+					if (item.reachable && endpoint && tlsFingerprint) {
+						reachableLanPeers.set(item.peerDeviceId, {
+							deviceId: item.peerDeviceId,
+							ip: endpoint.ip,
+							port: endpoint.port,
+							tlsFingerprint,
+							...(item.rttMs !== undefined ? { rttMs: item.rttMs } : {}),
+							verifiedAt: now,
+						});
+					} else {
+						reachableLanPeers.delete(item.peerDeviceId);
+					}
+					reported.push(link);
+				}
+				if (realtime.status === "open") {
+					realtime.send({ type: "lan.peers.report", peers: reported });
 				}
 			} catch {
 				// Best-effort LAN probing; failures leave peer reachability unchanged/false.
@@ -113,6 +158,10 @@ export function LanDirectRuntime(): null {
 			if (!active) return;
 			if (event.type === "lan.candidates") {
 				candidatesRef.current = event.peers;
+				const activeIds = new Set(event.peers.map((peer) => peer.deviceId));
+				for (const peerId of reachableLanPeers.keys()) {
+					if (!activeIds.has(peerId)) reachableLanPeers.delete(peerId);
+				}
 				if (event.peers.length > 0) void probe(event.peers);
 			}
 		});
@@ -132,6 +181,7 @@ export function LanDirectRuntime(): null {
 					} else {
 						foregroundEpoch++;
 						started = null;
+						reachableLanPeers.clear();
 						if (realtime.status === "open") {
 							realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 							realtime.send({ type: "lan.peers.report", peers: [] });
@@ -152,6 +202,7 @@ export function LanDirectRuntime(): null {
 			setLanUnavailable(false);
 			foregroundEpoch++;
 			candidatesRef.current = [];
+			reachableLanPeers.clear();
 			clearInterval(interval);
 			stopEvents();
 			stopStatus();

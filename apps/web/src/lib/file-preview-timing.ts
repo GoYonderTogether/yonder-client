@@ -1,5 +1,6 @@
 type Stage =
 	| "local-request"
+	| "lan-direct-request"
 	| "remote-request"
 	| "native-read"
 	| "source-upload"
