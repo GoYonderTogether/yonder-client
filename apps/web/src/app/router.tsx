@@ -70,6 +70,9 @@ const DevAutoLogin = devAutoLoginEnabled
 
 const ComponentsPage = import.meta.env.DEV ? lazy(() => import("../dev/components-page.tsx")) : null;
 const TimelinePreviewPage = import.meta.env.DEV ? lazy(() => import("../dev/timeline-preview.tsx")) : null;
+const TopicChatPreviewPage = import.meta.env.DEV
+	? lazy(() => import("../dev/topic-chat/topic-chat-preview.tsx"))
+	: null;
 const DeveloperPanel = import.meta.env.DEV ? lazy(() => import("../dev/panel/index.tsx")) : null;
 const groupPreview = import.meta.env.DEV && import.meta.env.VITE_YONDER_GROUP_CHAT_PREVIEW === true;
 const GroupChatPreview = groupPreview ? lazy(() => import("../dev/group-chat-preview.tsx")) : null;
@@ -119,6 +122,16 @@ export function AppRoutes() {
 										element={
 											<Suspense fallback={null}>
 												<TimelinePreviewPage />
+											</Suspense>
+										}
+									/>
+								)}
+								{TopicChatPreviewPage && (
+									<Route
+										path="/dev/topic-chat-preview"
+										element={
+											<Suspense fallback={null}>
+												<TopicChatPreviewPage />
 											</Suspense>
 										}
 									/>
