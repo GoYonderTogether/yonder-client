@@ -1,0 +1,211 @@
+# 构建并发布 wechat-review skill 跨平台静态依赖（macOS Universal2 Vision OCR + macOS/Windows 静态 ffmpeg）
+# 到阿里云 OSS（yonder-release / https://dl.zethai.cn，前缀 skills/wechat-review/）。
+# 默认 publish=false 仅演练打包与 SHA-256 清单，传 publish=true 才会写入 OSS。
+name: WeChat Review Runtime Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (optional, defaults to YYYY.MM.DD-<sha>)
+        required: false
+        type: string
+      publish:
+        description: Upload runtime bundles and manifest.json to Aliyun OSS
+        required: false
+        type: boolean
+        default: false
+      skill_zip_path:
+        description: Path to wechat-review.zip inside this repo
+        required: false
+        type: string
+        default: scripts/release/assets/wechat-review.zip
+
+env:
+  YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
+  YONDER_RELEASE_OSS_ENDPOINT: ${{ vars.YONDER_RELEASE_OSS_ENDPOINT }}
+
+concurrency:
+  group: wechat-review-runtime-release
+  cancel-in-progress: false
+
+jobs:
+  build-windows-runtimes:
+    name: Pack Windows static ffmpeg (x64 & arm64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download static Windows FFmpeg builds from FFmpeg-Builds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/windows-x64/bin out/windows-arm64/bin dl
+          gh release download latest \
+            --repo FFmpeg-Builds/FFmpeg-Builds \
+            --pattern 'ffmpeg-n*-win64-gpl-*.zip' \
+            --dir dl
+          gh release download latest \
+            --repo FFmpeg-Builds/FFmpeg-Builds \
+            --pattern 'ffmpeg-n*-winarm64-gpl-*.zip' \
+            --dir dl
+          X64_ZIP="$(ls dl/*win64-gpl*.zip | head -n1)"
+          ARM_ZIP="$(ls dl/*winarm64-gpl*.zip | head -n1)"
+          unzip -j -o "$X64_ZIP" '*/bin/ffmpeg.exe' -d out/windows-x64/bin
+          unzip -j -o "$ARM_ZIP" '*/bin/ffmpeg.exe' -d out/windows-arm64/bin
+          (cd out/windows-x64 && zip -r -q ../wechat-review-runtime-windows-x64.zip bin)
+          (cd out/windows-arm64 && zip -r -q ../wechat-review-runtime-windows-arm64.zip bin)
+          ls -lh out/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-runtimes
+          path: out/wechat-review-runtime-windows-*.zip
+
+  build-macos-runtimes:
+    name: Pack macOS static ffmpeg (arm64 & x64)
+    strategy:
+      matrix:
+        include:
+          - pkey: darwin-arm64
+            runner: macos-15
+          - pkey: darwin-x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch static macOS ffmpeg binary and verify zero Homebrew dylib deps
+        run: |
+          set -euo pipefail
+          mkdir -p out/stage/bin tmp-ffmpeg
+          (cd tmp-ffmpeg && npm init -y >/dev/null && npm install --no-audit --no-fund ffmpeg-static)
+          FFMPEG_BIN="$(node -e "console.log(require('./tmp-ffmpeg/node_modules/ffmpeg-static'))")"
+          test -x "$FFMPEG_BIN"
+          otool -L "$FFMPEG_BIN"
+          if otool -L "$FFMPEG_BIN" | grep -E '/opt/homebrew|/usr/local'; then
+            echo "::error::ffmpeg binary is dynamically linked to Homebrew/usr/local"
+            exit 1
+          fi
+          cp -f "$FFMPEG_BIN" out/stage/bin/ffmpeg
+          chmod +x out/stage/bin/ffmpeg
+          tar -czf "out/wechat-review-runtime-${{ matrix.pkey }}.tar.gz" -C out/stage bin
+          ls -lh "out/wechat-review-runtime-${{ matrix.pkey }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-runtime-${{ matrix.pkey }}
+          path: out/wechat-review-runtime-${{ matrix.pkey }}.tar.gz
+
+  publish-oss:
+    name: Assemble manifest & publish to OSS
+    needs: [build-windows-runtimes, build-macos-runtimes]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          path: runtimes
+          merge-multiple: true
+      - name: Generate manifest.json and optionally upload to OSS
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          INPUT_SKILL_ZIP: ${{ inputs.skill_zip_path }}
+        run: |
+          node - <<'EOF'
+          import { createHash } from "node:crypto";
+          import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+          import { basename, join } from "node:path";
+          import { PUBLIC_BASE_URL, putObject, readCredentials } from "./scripts/release/oss.mjs";
+
+          const prefix = "skills/wechat-review";
+          const sha256 = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
+          const platforms = ["darwin-arm64", "darwin-x64", "windows-x64", "windows-arm64"];
+          const files = readdirSync("runtimes").sort();
+          const runtimes = {};
+          for (const f of files) {
+            const pkey = platforms.find((p) => f.includes(p));
+            if (!pkey) continue;
+            const full = join("runtimes", f);
+            runtimes[pkey] = {
+              file: full,
+              filename: f,
+              url: `${PUBLIC_BASE_URL}/${prefix}/runtimes/${f}`,
+              sha256: sha256(full),
+              size: statSync(full).size,
+              binaries: pkey.startsWith("windows-") ? ["ffmpeg.exe"] : ["ffmpeg"],
+            };
+          }
+          const now = new Date();
+          const version =
+            process.env.INPUT_VERSION?.trim() ||
+            `${now.getUTCFullYear()}.${String(now.getUTCMonth() + 1).padStart(2, "0")}.${String(now.getUTCDate()).padStart(2, "0")}-${(process.env.GITHUB_SHA || "local").slice(0, 7)}`;
+
+          const manifest = {
+            name: "wechat-review",
+            version,
+            updated_at: now.toISOString(),
+            runtimes: Object.fromEntries(
+              Object.entries(runtimes).map(([k, v]) => [
+                k,
+                { filename: v.filename, url: v.url, sha256: v.sha256, size: v.size, binaries: v.binaries },
+              ]),
+            ),
+          };
+          const skillZip = process.env.INPUT_SKILL_ZIP?.trim();
+          if (skillZip && existsSync(skillZip)) {
+            manifest.skill = {
+              filename: basename(skillZip),
+              url: `${PUBLIC_BASE_URL}/${prefix}/${basename(skillZip)}`,
+              sha256: sha256(skillZip),
+              size: statSync(skillZip).size,
+            };
+          }
+          mkdirSync("dist", { recursive: true });
+          const manifestPath = "dist/manifest.json";
+          writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+          console.log(JSON.stringify(manifest, null, 2));
+
+          if (process.env.INPUT_PUBLISH === "true") {
+            const credentials = readCredentials();
+            const acl = { "x-oss-object-acl": "public-read" };
+            if (manifest.skill && skillZip) {
+              await putObject({
+                key: `${prefix}/${manifest.skill.filename}`,
+                body: readFileSync(skillZip),
+                contentType: "application/zip",
+                credentials,
+                ossHeaders: acl,
+                multipart: true,
+              });
+            }
+            for (const v of Object.values(runtimes)) {
+              await putObject({
+                key: `${prefix}/runtimes/${v.filename}`,
+                body: readFileSync(v.file),
+                contentType: v.filename.endsWith(".zip") ? "application/zip" : "application/gzip",
+                credentials,
+                ossHeaders: acl,
+                multipart: true,
+              });
+            }
+            await putObject({
+              key: `${prefix}/manifest.json`,
+              body: readFileSync(manifestPath),
+              contentType: "application/json; charset=utf-8",
+              credentials,
+              ossHeaders: acl,
+            });
+            console.log("Published wechat-review runtime bundle + manifest.json to OSS.");
+          }
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wechat-review-manifest
+          path: dist/manifest.json
