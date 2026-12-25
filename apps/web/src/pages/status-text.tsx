@@ -2,7 +2,7 @@ import { cn } from "@yonder/ui-components";
 import { useEffect, useRef, useState } from "react";
 import "./status-text.css";
 
-const EXIT_MS = 400;
+const EXIT_MS = 430;
 
 /**
  * Crossfades changing status text with a soft blur dissolve while keeping a single live DOM text node.
