@@ -65,7 +65,16 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		assert.equal(value(), "false");
 		assert.deepEqual(backgroundModes(), ["remote-notification", "audio", "fetch", "processing"]);
 		const prepared = readFileSync(join(apple, "yonder-desktop.xcodeproj/project.pbxproj"), "utf8");
-		for (const flag of ["CoreML", "Accelerate", "Network", "BackgroundTasks", "PhotosUI", "-lc++"]) {
+		for (const flag of [
+			"CoreML",
+			"Accelerate",
+			"Network",
+			"BackgroundTasks",
+			"PhotosUI",
+			"AVKit",
+			"QuickLook",
+			"-lc++",
+		]) {
 			assert.equal(prepared.split(`"${flag}"`).length - 1, 1, flag);
 		}
 	} finally {

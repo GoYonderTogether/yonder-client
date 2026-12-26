@@ -148,7 +148,7 @@ function linkIos(dir, config, env, target) {
 	const sdk = exec("xcrun", ["--sdk", platform, "--show-sdk-path"]);
 	const architecture = sim ? "arm64-apple-ios16.0-simulator" : "arm64-apple-ios16.0";
 	const libs =
-		"UIKit Foundation WebKit CoreGraphics QuartzCore Network CoreFoundation MediaPlayer AVFoundation PhotosUI CoreLocation ImageIO Security UniformTypeIdentifiers BackgroundTasks EventKit Contacts Photos Vision UserNotifications AudioToolbox CoreMedia SystemConfiguration MobileCoreServices CoreText CoreVideo CoreAudio Accelerate".split(
+		"UIKit Foundation WebKit CoreGraphics QuartzCore Network CoreFoundation MediaPlayer AVFoundation AVKit QuickLook PhotosUI CoreLocation ImageIO Security UniformTypeIdentifiers BackgroundTasks EventKit Contacts Photos Vision UserNotifications AudioToolbox CoreMedia SystemConfiguration MobileCoreServices CoreText CoreVideo CoreAudio Accelerate".split(
 			" ",
 		);
 	const privacy = JSON.parse(
