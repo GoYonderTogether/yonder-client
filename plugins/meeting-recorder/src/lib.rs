@@ -488,8 +488,16 @@ async fn remove_local_recording<R: Runtime>(
     main_window(&window)?;
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let _ = (app, owner_id, recording_id);
-        Ok(false)
+        #[derive(serde::Deserialize)]
+        struct Release {
+            removed: bool,
+        }
+        let result: Release = mobile(
+            &app,
+            "removeLocalRecording",
+            serde_json::json!({ "ownerId": owner_id, "recordingId": recording_id }),
+        )?;
+        Ok(result.removed)
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

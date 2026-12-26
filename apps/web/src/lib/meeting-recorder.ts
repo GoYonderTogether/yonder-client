@@ -48,7 +48,6 @@ export async function readMeetingPreviewAudio(
 }
 
 export async function removeLocalMeetingRecording(ownerId: string, recordingId: string): Promise<boolean> {
-	if (!isTauri()) return false;
 	return invokeMeetingRecorder<boolean>("remove_local_recording", { ownerId, recordingId });
 }
 

@@ -252,3 +252,34 @@ fn mobile_health_survives_the_native_bridge_and_old_clients_default_to_normal() 
         assert_eq!(serialized[key], true);
     }
 }
+
+#[test]
+fn primary_release_rechecks_backup_and_error_on_disk_before_removing_audio() {
+    let root = std::env::temp_dir().join(format!("yonder-recorder-release-{}", std::process::id()));
+    let store = Store::new(root.clone()).unwrap();
+    let mut record = store.create("owner", "Fixture", 8000, 1).unwrap();
+    store.append(&mut record, &[123; 800]).unwrap();
+    store.finish(&mut record, None).unwrap();
+    let recorder = DesktopRecorder::new(root.clone()).unwrap();
+    recorder.set_owner(Some("owner".into())).unwrap();
+    let id = record.id.clone();
+    let release = || recorder.remove_ended("owner".into(), id.clone()).unwrap();
+    record.backup = Some(crate::model::BackupSource {
+        meeting_id: "meeting".into(),
+        source_id: "source".into(),
+        clock_offset_ms: 0,
+        first_segment_index: 0,
+    });
+    store.save(&record).unwrap();
+    assert!(!release());
+    record.backup = None;
+    record.error = Some("storage_failed".into());
+    store.save(&record).unwrap();
+    assert!(!release());
+    assert!(store.read_audio("owner", &id, 0).is_ok());
+    record.error = None;
+    store.save(&record).unwrap();
+    assert!(release());
+    assert!(recorder.get_state("owner".into()).unwrap().recordings.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}

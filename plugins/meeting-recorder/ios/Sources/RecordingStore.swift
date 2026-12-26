@@ -135,6 +135,26 @@ final class RecordingStore {
     try save(record)
   }
 
+  func removeEnded(owner: String, id: String) throws -> Bool {
+    let folder = try directory(owner, id)
+    let manifest = folder.appendingPathComponent("recording.json")
+    let record = try JSONDecoder().decode(MeetingRecording.self, from: Data(contentsOf: manifest))
+    guard record.ownerId == owner, record.id == id, record.state == "ended", record.backup == nil,
+          record.endedAt != nil, record.error == nil, !record.segments.isEmpty else { return false }
+    let manager = FileManager.default
+    let files = try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "wav" }
+    for file in files {
+      let info = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+      guard let index = Int(file.deletingPathExtension().lastPathComponent),
+            record.segments.indices.contains(index), record.segments[index].index == index,
+            file.lastPathComponent == String(format: "%06d.wav", index),
+            info.isRegularFile == true, info.fileSize == record.segments[index].byteLength else { return false }
+    }
+    for file in files { try manager.removeItem(at: file) }
+    try manager.moveItem(at: manifest, to: folder.appendingPathComponent("uploaded.json"))
+    return true
+  }
+
   func read(owner: String, id: String, index: Int) throws -> Data {
     let folder = try directory(owner, id)
     let record = try JSONDecoder().decode(MeetingRecording.self, from: Data(contentsOf: folder.appendingPathComponent("recording.json")))

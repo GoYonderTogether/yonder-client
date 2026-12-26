@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
 	MeetingRecorderController,
 	MeetingRecorderInputs,
@@ -12,6 +12,7 @@ import {
 	readMeetingAudio,
 } from "../lib/meeting-recorder.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
+import { sameSegments } from "../lib/sync-meeting-live.ts";
 
 /** A shell without the plugin answers nothing, which is not a recording. */
 function recorderState(value: unknown): MeetingRecorderState {
@@ -36,6 +37,20 @@ function recorderState(value: unknown): MeetingRecorderState {
 				recordings: candidate.recordings,
 			}
 		: EMPTY_RECORDER;
+}
+
+// Native polls return newly allocated objects even while idle. Never serialize the full
+// segment history or rerender the app frame just because a polling interval elapsed.
+function unchanged(previous: MeetingRecorderState, next: MeetingRecorderState) {
+	const { recordings: before, ...oldControls } = previous;
+	const { recordings: after, ...controls } = next;
+	if (before.length !== after.length || JSON.stringify(oldControls) !== JSON.stringify(controls)) return false;
+	return before.every(({ segments, ...meta }, index) => {
+		const candidate = after[index];
+		if (!candidate) return false;
+		const { segments: parts, ...nextMeta } = candidate;
+		return JSON.stringify(meta) === JSON.stringify(nextMeta) && sameSegments(segments, parts);
+	});
 }
 
 const ERROR_CODES = new Set([
@@ -73,6 +88,12 @@ export function useMeetingRecorder(
 	const actionPending = useRef(false);
 	owner.current = ownerId;
 	const supported = meetingRecorderSupported();
+	const publish = useEffectEvent((next: MeetingRecorderState) => {
+		if (ready && stateOwner === ownerId && unchanged(state, next)) return;
+		setState(next);
+		setStateOwner(ownerId);
+		setReady(true);
+	});
 	const reload = useCallback(async () => {
 		if (!supported || !ownerId) return;
 		try {
@@ -108,9 +129,7 @@ export function useMeetingRecorder(
 					return;
 				}
 				recording = Boolean(next.activeId);
-				setState(next);
-				setStateOwner(ownerId);
-				setReady(true);
+				publish(next);
 			} catch {
 				if (disposed) return;
 				setReady(true);

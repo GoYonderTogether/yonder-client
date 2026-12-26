@@ -519,7 +519,7 @@ impl Worker {
                 {
                     return Ok(Reply::Bool(false));
                 }
-                let removed = self.store.remove_ended(&owner, &id)?;
+                let removed = self.store.remove_primary(&owner, &id)?;
                 if removed {
                     self.cached_recordings = None;
                 }

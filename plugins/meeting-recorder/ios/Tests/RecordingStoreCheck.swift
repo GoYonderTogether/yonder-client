@@ -68,9 +68,17 @@ struct RecordingStoreCheck {
     do { _ = try store.resumable(owner: "owner-one", id: cut.id); assertionFailure("storage failure accepted") } catch RecorderFailure.notResumable { }
     cut.error = "audio_interrupted"
     try store.save(cut)
+    let saved = try store.removeEnded(owner: "owner-one", id: cut.id)
+    assert(!saved)
     try store.conclude(owner: "owner-one", id: cut.id)
     let concluded = try store.list(owner: "owner-one", recover: false).first { $0.id == cut.id }
     assert(concluded?.state == "ended" && concluded?.error == nil)
+    let released = try store.removeEnded(owner: "owner-one", id: cut.id)
+    assert(released)
+    let remaining = try store.list(owner: "owner-one", recover: false)
+    assert(!remaining.contains { $0.id == cut.id } && remaining.contains { $0.id == record.id })
+    let audioFile = try store.directory("owner-one", cut.id).appendingPathComponent("000000.wav")
+    assert(!FileManager.default.fileExists(atPath: audioFile.path))
     print("PASS: durable WAV, unfinished initialization isolation, manifest failure, truncated tail recovery, owner isolation, new ID, null schema and optional conversation binding")
   }
 }

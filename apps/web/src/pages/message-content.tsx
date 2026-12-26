@@ -10,7 +10,7 @@ import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/ch
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
-import { type ComponentType, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
+import { type ComponentType, cloneElement, Fragment, isValidElement, memo, type ReactNode } from "react";
 import { productTarget } from "../app/product-links.ts";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
@@ -20,7 +20,7 @@ import "./message-content.css";
 const HEADING_OVERRIDE = { props: { className: "message-content-block message-content-heading" } };
 
 /** Raw HTML and images are not loaded from untrusted model output. */
-export function MessageContent({
+export const MessageContent = memo(function MessageContent({
 	body,
 	enableReferences = false,
 	sharedSources,
@@ -243,7 +243,7 @@ export function MessageContent({
 			{body}
 		</Markdown>
 	);
-}
+});
 
 // Markdown collapses blank lines into paragraph boundaries and strips indentation
 // after soft breaks. Restore only when the source breaks match the paragraph AST.

@@ -11,7 +11,17 @@ function database() {
 			request.result.createObjectStore("audio");
 		};
 		request.onerror = () => reject("storage_failed");
-		request.onsuccess = () => resolve(request.result);
+		request.onsuccess = () => {
+			const db = request.result;
+			db.onversionchange = () => {
+				db.close();
+				opening = undefined;
+			};
+			db.onclose = () => {
+				opening = undefined;
+			};
+			resolve(db);
+		};
 	}).catch((cause) => {
 		opening = undefined;
 		throw cause;
@@ -50,4 +60,31 @@ export async function readBrowserMeeting(ownerId: string, id: string, index: num
 	const bytes = await result(db.transaction("audio").objectStore("audio").get([ownerId, id, index]));
 	if (!(bytes instanceof Uint8Array)) throw "audio_unavailable";
 	return bytes;
+}
+
+export async function removeBrowserMeeting(ownerId: string, id: string): Promise<boolean> {
+	const db = await database();
+	const tx = db.transaction(["records", "audio"], "readwrite");
+	const done = new Promise<boolean>((resolve, reject) => {
+		let removed = false;
+		tx.oncomplete = () => resolve(removed);
+		tx.onabort = () => reject("storage_failed");
+		const records = tx.objectStore("records");
+		const request = records.get([ownerId, id]);
+		request.onsuccess = () => {
+			const record: MeetingRecording | undefined = request.result;
+			if (
+				record?.state !== "ended" ||
+				record.backup ||
+				record.error != null ||
+				record.endedAt == null ||
+				!record.segments.length
+			)
+				return;
+			tx.objectStore("audio").delete(IDBKeyRange.bound([ownerId, id, 0], [ownerId, id, record.segments.length - 1]));
+			records.delete([ownerId, id]);
+			removed = true;
+		};
+	});
+	return done;
 }

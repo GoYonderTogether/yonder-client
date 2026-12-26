@@ -226,6 +226,14 @@ impl Store {
     /// Keeps `recording.json` / job metadata so upload state remains auditable.
     /// Never deletes active (`recording`) or resumable (`interrupted`) audio.
     pub fn remove_ended(&self, owner: &str, id: &str) -> Result<bool, String> {
+        self.release_audio(owner, id, false)
+    }
+
+    pub(crate) fn remove_primary(&self, owner: &str, id: &str) -> Result<bool, String> {
+        self.release_audio(owner, id, true)
+    }
+
+    fn release_audio(&self, owner: &str, id: &str, primary: bool) -> Result<bool, String> {
         let path = self.recording_path(owner, id)?;
         let manifest = path.join("recording.json");
         if !manifest.exists() {
@@ -234,23 +242,44 @@ impl Store {
         let recording: Recording =
             serde_json::from_slice(&fs::read(&manifest).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
-        if recording.owner_id != owner || recording.id != id || recording.state != "ended" {
+        let released = path.join("audio-released");
+        if recording.owner_id != owner
+            || recording.id != id
+            || recording.state != "ended"
+            || recording.segments.is_empty()
+            || (primary && (recording.backup.is_some() || recording.error.is_some() || recording.ended_at.is_none()))
+            || released.exists()
+        {
             return Ok(false);
         }
-        let mut removed = false;
+        // Only release the confirmed segments; an unmanifested tail is never safe to remove.
+        let mut files = Vec::new();
         for entry in fs::read_dir(&path).map_err(|e| e.to_string())? {
-            let Ok(entry) = entry else { continue };
+            let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name();
-            if name.to_string_lossy().ends_with(".wav") {
-                if fs::remove_file(entry.path()).is_ok() {
-                    removed = true;
-                }
+            if !name.to_string_lossy().ends_with(".wav") {
+                continue;
             }
+            let index = name
+                .to_str()
+                .and_then(|s| s.strip_suffix(".wav"))
+                .and_then(|s| s.parse::<usize>().ok())
+                .ok_or("meeting_unconfirmed_audio")?;
+            let part = recording.segments.get(index).ok_or("meeting_unconfirmed_audio")?;
+            let meta = entry.metadata().map_err(|e| e.to_string())?;
+            if part.index != index || name != format!("{index:08}.wav").as_str()
+                || !meta.is_file() || meta.len() != part.byte_length
+            {
+                return Err("meeting_unconfirmed_audio".into());
+            }
+            files.push(entry.path());
         }
-        if removed {
-            let _ = wav::sync_directory(&path);
+        for file in files {
+            fs::remove_file(file).map_err(|e| e.to_string())?;
         }
-        Ok(removed)
+        // Commit last. A partial deletion can resume on the next verified pass.
+        wav::atomic_write(&released, b"1")?;
+        Ok(true)
     }
 
     pub fn list(&self, owner: &str, active_id: Option<&str>) -> Result<Vec<Recording>, String> {
@@ -272,7 +301,7 @@ impl Store {
                 continue;
             }
             let manifest = entry.path().join("recording.json");
-            if !manifest.exists() {
+            if !manifest.exists() || entry.path().join("audio-released").exists() {
                 continue;
             }
             let Ok(bytes) = fs::read(&manifest) else {

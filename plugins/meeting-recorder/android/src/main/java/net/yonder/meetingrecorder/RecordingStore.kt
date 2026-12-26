@@ -110,6 +110,27 @@ internal class RecordingStore(private val root: File) {
         save(record)
     }
 
+    fun removeEnded(owner: String, id: String): Boolean {
+        val folder = directory(owner, id)
+        val manifest = File(folder, "recording.json")
+        val record = JSONObject(manifest.readText())
+        val segments = record.getJSONArray("segments")
+        if (record.getString("ownerId") != owner || record.getString("id") != id ||
+            record.getString("state") != "ended" || !record.isNull("backup") ||
+            !record.isNull("error") || record.isNull("endedAt") || segments.length() == 0) return false
+        val files = folder.listFiles()?.filter { it.extension == "wav" } ?: return false
+        for (file in files) {
+            val index = file.nameWithoutExtension.toIntOrNull() ?: return false
+            val part = segments.optJSONObject(index) ?: return false
+            if (part.getInt("index") != index || file.name != "%06d.wav".format(index) ||
+                !file.isFile || file.length() != part.getLong("byteLength")) return false
+        }
+        for (file in files) if (!file.delete()) return false
+        if (!manifest.renameTo(File(folder, "uploaded.json"))) return false
+        syncDirectory(folder)
+        return true
+    }
+
     fun read(owner: String, id: String, index: Int): ByteArray {
         require(index in 0..999999)
         val folder = directory(owner, id)

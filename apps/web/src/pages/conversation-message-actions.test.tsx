@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import * as presentation from "@yonder/chat-presentation";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
@@ -181,6 +182,38 @@ test.each([
 });
 
 const i18n = createI18n("zh-CN");
+test("updating a bot reply only parses the changed body in a full page of direct chat", () => {
+	const parse = vi.spyOn(presentation, "parseMessage");
+	try {
+		const history = Array.from({ length: 30 }, (_, index) =>
+			message(index % 2 ? bot : self, { id: String(index), body: `**历史** ${index}` }),
+		);
+		const view = (body: string) => (
+			<I18nextProvider i18n={i18n}>
+				<ConversationMessages
+					conversation={botChat}
+					person={person}
+					bot={ownedBot}
+					items={[...history, message(bot, { body })]}
+					hasFullHistory={false}
+					disconnected={false}
+					retrying={false}
+					onResend={undefined}
+					onRetry={vi.fn()}
+				/>
+			</I18nextProvider>
+		);
+		const { container, rerender } = render(view("原回复"));
+		expect(parse).toHaveBeenCalledTimes(history.length + 1);
+		parse.mockClear();
+		rerender(view("新回复"));
+		expect(container).toHaveTextContent("新回复");
+		expect(parse).toHaveBeenCalledTimes(1);
+	} finally {
+		parse.mockRestore();
+	}
+});
+
 function renderMessages(items: CachedMessage[], conversation: Conversation, wrap = (content: ReactNode) => content) {
 	return render(
 		<I18nextProvider i18n={i18n}>

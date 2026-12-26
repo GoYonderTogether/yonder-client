@@ -257,6 +257,12 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun removeLocalRecording(invoke: Invoke) = respond(invoke) { args ->
+        val owner = requireNotNull(args.ownerId) { "invalid_owner" }
+        JSObject().put("removed", MeetingRecorderRuntime.removeEnded(activity, owner, args.recordingId))
+    }
+
+    @Command
     fun readAudio(invoke: Invoke) = respond(invoke) { args ->
         val owner = requireNotNull(args.ownerId) { "invalid_owner" }
         val audio = MeetingRecorderRuntime.read(activity, owner, args.recordingId, args.segmentIndex)

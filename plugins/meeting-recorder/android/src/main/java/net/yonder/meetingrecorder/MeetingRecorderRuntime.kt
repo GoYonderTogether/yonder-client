@@ -190,6 +190,11 @@ internal object MeetingRecorderRuntime {
         }
     }
 
+    fun removeEnded(context: Context, requested: String, id: String): Boolean = synchronized(lock) {
+        require(owner == requested) { "wrong_owner" }
+        active == null && storage(context).removeEnded(requested, id)
+    }
+
     fun read(context: Context, requested: String, id: String, index: Int): ByteArray = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
         storage(context).read(requested, id, index)

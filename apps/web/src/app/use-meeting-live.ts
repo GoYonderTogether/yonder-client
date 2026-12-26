@@ -12,7 +12,6 @@ import {
 import { isTauri } from "../lib/keychain.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
-import { removeLocalMeetingRecording } from "../lib/meeting-recorder.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 
@@ -46,7 +45,7 @@ function previewKey(ownerId: string, recordingId: string) {
 	return `meeting-preview.${ownerId}.${recordingId}`;
 }
 
-export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController) {
+export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController, onSubmitted?: () => void) {
 	const { api, storage } = useData();
 	const query = useDataQueryClient();
 	const owner = useRef(ownerId);
@@ -262,7 +261,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						ids.delete(recording.id);
 						retry.delete(recording.id);
 						interruptions.current.delete(recording.id);
-						void removeLocalMeetingRecording(id, recording.id).catch(() => {});
+						onSubmitted?.();
 						void query.invalidateQueries({ queryKey: keys.items.all() });
 						void query.invalidateQueries({ queryKey: keys.meetings.all() });
 						void query.invalidateQueries({ queryKey: keys.messages.latest(conversationId) });

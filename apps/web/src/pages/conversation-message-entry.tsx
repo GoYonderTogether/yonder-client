@@ -101,7 +101,6 @@ export function MessageEntry({
 	onMenu,
 }: MessageEntryProps) {
 	const { t } = useTranslation();
-	const openRecording = useOpenMeetingDetail();
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
@@ -245,20 +244,9 @@ export function MessageEntry({
 			) : null}
 			{quote}
 			{message.inRecording && !message.channelSource ? (
-				<button
-					type="button"
-					aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
-					className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
-					onClick={() => {
-						const id = message.inRecording?.meetingId;
-						if (id && !openRecording(id)) onOpenMeeting?.(id);
-					}}
-				>
-					<RecordingGlyph size={14} aria-hidden="true" />
-					{t("meetingRecorder.quoted")}
-				</button>
+				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
 			) : null}
-			{voice ? null : (
+			{voice || !ordinaryAttachments.length ? null : (
 				<MessageAttachments
 					key={personId}
 					attachments={ordinaryAttachments}
@@ -282,8 +270,12 @@ export function MessageEntry({
 				</span>
 			) : null}
 			{question || message.options?.length || (!showText && !showVoice) ? reaction : null}
-			{!sharedConversation && <ReplyReferences run={message.run} />}
-			<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
+			{message.run?.activity?.length ? (
+				<>
+					{!sharedConversation && <ReplyReferences run={message.run} />}
+					<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
+				</>
+			) : null}
 			{message.run?.status === "cancelled" && message.body?.trim() ? (
 				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
 			) : null}
@@ -317,9 +309,9 @@ export function MessageEntry({
 					{t("chat.subtaskBurst")}
 				</SystemNotice>
 			) : null}
-			{canOpenFullscreen && message.body ? (
+			{canOpenFullscreen && message.body && readerOrigin ? (
 				<MessageFullscreenReader
-					open={Boolean(readerOrigin)}
+					open
 					origin={readerOrigin}
 					label={t("chat.messageReaderTitle")}
 					onClose={() => setReaderOrigin(null)}
@@ -334,6 +326,24 @@ export function MessageEntry({
 				</MessageFullscreenReader>
 			) : null}
 		</article>
+	);
+}
+
+function RecordingLink({ id, onOpen }: { id: string; onOpen: MessageEntryProps["onOpenMeeting"] }) {
+	const { t } = useTranslation();
+	const openRecording = useOpenMeetingDetail();
+	return (
+		<button
+			type="button"
+			aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
+			className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+			onClick={() => {
+				if (id && !openRecording(id)) onOpen?.(id);
+			}}
+		>
+			<RecordingGlyph size={14} aria-hidden="true" />
+			{t("meetingRecorder.quoted")}
+		</button>
 	);
 }
 

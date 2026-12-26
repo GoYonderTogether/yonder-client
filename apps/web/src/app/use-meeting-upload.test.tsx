@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import {
 	MEETING_RESUME_WINDOW_MS,
@@ -70,4 +70,53 @@ test("notes start for a finished recording and for an interruption whose window 
 	await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
 	const sent = upload.mock.calls.map(([, item]) => (item as MeetingRecording).id).sort();
 	expect(sent).toEqual(["damaged-cut", "finished", "old-cut"]);
+});
+
+test("a stable recorder snapshot wakes on resume expiry and retries a failed upload without a rerender", async () => {
+	vi.useFakeTimers();
+	const capture = recorder([
+		recording("cut", { state: "interrupted", endedAt: Date.now() - MEETING_RESUME_WINDOW_MS + 1000 }),
+	]);
+	upload.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+	const { unmount } = renderHook(() => useMeetingUpload("person", capture));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(999));
+		expect(upload).not.toHaveBeenCalled();
+		await act(async () => vi.advanceTimersByTimeAsync(1));
+		expect(upload).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(30_000));
+		expect(upload).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test.each(["person", "next"])("a pending upload replays the newest snapshot once for owner %s", async (owner) => {
+	let finish!: () => void;
+	upload
+		.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		)
+		.mockResolvedValue({});
+	const first = recording("a", {});
+	const next = recording("b", { ownerId: owner });
+	const { rerender, unmount } = renderHook(({ user, items }) => useMeetingUpload(user, recorder(items)), {
+		initialProps: { user: "person", items: [first] },
+	});
+	try {
+		rerender({ user: owner, items: [first, next] });
+		rerender({ user: owner, items: [first, next] });
+		expect(upload).toHaveBeenCalledTimes(1);
+		await act(async () => finish());
+		expect(upload.mock.calls.map(([, item]) => [item.ownerId, item.id])).toEqual([
+			["person", "a"],
+			[owner, "b"],
+		]);
+	} finally {
+		unmount();
+	}
 });

@@ -636,6 +636,17 @@ final class MeetingRecorderPlugin: Plugin {
     }
   }
 
+  @objc func removeLocalRecording(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(StopArgs.self)
+    respond(invoke) {
+      _ = try self.requireOwner(args.ownerId)
+      guard self.active == nil else { return ["removed": false] }
+      let removed = try self.storage().removeEnded(owner: args.ownerId, id: args.recordingId)
+      if removed { self.cachedRecordings = nil }
+      return ["removed": removed]
+    }
+  }
+
   @objc func readAudio(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(ReadArgs.self)
     respond(invoke) {

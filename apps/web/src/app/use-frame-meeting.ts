@@ -1,7 +1,7 @@
 import type { Conversation } from "@yonder/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { automaticResume, resumableMeeting } from "../features/meetings/index.ts";
+import { automaticResume, useResumableMeeting } from "../features/meetings/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { isTauri } from "../lib/keychain.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
@@ -16,13 +16,13 @@ export function useFrameMeeting(ownerId: string | null) {
 	const recorder = useMeetingRecorder(ownerId, (error) => {
 		notify({ key: `meeting:${error}`, text: t(`meetingRecorder.errors.${error}`), tone: "error" });
 	});
-	useMeetingUpload(ownerId, recorder);
-	const live = useMeetingLive(ownerId, recorder);
+	const release = useMeetingUpload(ownerId, recorder);
+	const live = useMeetingLive(ownerId, recorder, release);
 	const [shortVoiceActive, setShortVoiceActive] = useState(false);
 	const backup = useMeetingBackup(ownerId, recorder, shortVoiceActive);
 	const primaryRecordings = recorder.state.recordings.filter((recording) => !recording.backup);
 	const active = primaryRecordings.find((recording) => recording.id === recorder.state.activeId);
-	const interrupted = resumableMeeting(primaryRecordings, Date.now());
+	const interrupted = useResumableMeeting(primaryRecordings);
 	const desktop = isTauri() && isDesktopExperience();
 	const previous = useRef<{ ownerId: string | null; recordingId: string | null; paused: boolean }>(null);
 	const attempted = useRef(new Set<string>());

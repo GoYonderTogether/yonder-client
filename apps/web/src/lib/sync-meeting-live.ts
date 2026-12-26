@@ -61,7 +61,7 @@ function hasConsistentDuration(recording: MeetingRecording, segmentCount: number
 	return total === recording.savedDurationMs;
 }
 
-function sameSegments(a: MeetingRecording["segments"], b: MeetingRecording["segments"]): boolean {
+export function sameSegments(a: MeetingRecording["segments"], b: MeetingRecording["segments"]): boolean {
 	if (a.length !== b.length) return false;
 	for (let index = 0; index < a.length; index++) {
 		const left = a[index];

@@ -315,3 +315,36 @@ test("only an observed interruption of the active recording is announced", async
 		vi.useRealTimers();
 	}
 });
+
+test("unchanged native snapshots never rerender the frame, same-size changes and live levels still propagate", async () => {
+	vi.useFakeTimers();
+	let snapshot = structuredClone(saved);
+	invoke.mockImplementation(async () => structuredClone(snapshot));
+	let renders = 0;
+	const { result, unmount } = renderHook(() => {
+		renders++;
+		return useMeetingRecorder("person");
+	});
+	try {
+		await act(async () => {});
+		const readyRenders = renders;
+		await act(async () => vi.advanceTimersByTimeAsync(5000));
+		expect(renders).toBe(readyRenders);
+		const part = snapshot.recordings[0]?.segments[0];
+		if (!part) throw new Error("missing segment");
+		part.byteLength++;
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(result.current.state.recordings[0]?.segments[0]?.byteLength).toBe(part.byteLength);
+		snapshot = { ...snapshot, activeId: "saved", audioLevel: 0.1 };
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		snapshot.audioLevel = 0.9;
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(result.current.state.audioLevel).toBe(0.9);
+		snapshot = { ...saved, recordings: [] };
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(result.current.state.recordings).toHaveLength(0);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});

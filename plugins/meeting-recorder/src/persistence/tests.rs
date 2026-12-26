@@ -230,7 +230,13 @@ fn remove_ended_deletes_only_ended_recordings_and_protects_active_or_interrupted
     let mut ended = store.create("owner_a", "Ended", 16000, 1).unwrap();
     store.append(&mut ended, &vec![3; 16_000]).unwrap();
     store.finish(&mut ended, None).unwrap();
+    let folder = root.join("owner_a").join(&ended.id);
+    fs::write(folder.join("00000001.wav"), b"unconfirmed").unwrap();
+    assert!(store.remove_ended("owner_a", &ended.id).is_err());
+    assert!(folder.join("00000000.wav").exists());
+    fs::remove_file(folder.join("00000001.wav")).unwrap();
     assert!(store.remove_ended("owner_a", &ended.id).unwrap());
+    assert!(!store.list("owner_a", Some(&active.id)).unwrap().iter().any(|r| r.id == ended.id));
     assert!(!root.join("owner_a").join(&ended.id).join("00000000.wav").exists());
     assert!(root.join("owner_a").join(&ended.id).join("recording.json").exists());
     assert!(!store.remove_ended("owner_a", &ended.id).unwrap());

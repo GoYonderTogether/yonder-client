@@ -14,7 +14,12 @@ import {
 } from "./browser-meeting-inputs.ts";
 import { openBrowserMeetingPcm } from "./browser-meeting-pcm.ts";
 import { browserMeetingPreview, readStoppedBrowserMeetingPreview } from "./browser-meeting-preview.ts";
-import { listBrowserMeetings, readBrowserMeeting, saveBrowserMeeting } from "./browser-meeting-store.ts";
+import {
+	listBrowserMeetings,
+	readBrowserMeeting,
+	removeBrowserMeeting,
+	saveBrowserMeeting,
+} from "./browser-meeting-store.ts";
 import { MEETING_PART_MS, MEETING_RATE, pcm16WavHeader } from "./browser-meeting-wav.ts";
 
 const LOCK = "yonder-meeting-microphone";
@@ -419,6 +424,9 @@ export async function browserMeetingCommand(command: string, args: Record<string
 			await active.setInput(args.inputId);
 			break;
 		}
+		case "remove_local_recording":
+			if (active || starting) return false;
+			return removeBrowserMeeting(requested, recordingId);
 		case "read_audio": {
 			const bytes = await readBrowserMeeting(requested, recordingId, Number(args.segmentIndex));
 			requireOwner(requested);

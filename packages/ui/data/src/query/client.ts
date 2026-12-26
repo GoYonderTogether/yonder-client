@@ -13,6 +13,7 @@ import {
 	defaultShouldDehydrateMutation,
 	defaultShouldDehydrateQuery,
 	QueryClient,
+	replaceEqualDeep,
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { ApiError, NetworkError } from "@yonder/api-client";
@@ -24,6 +25,7 @@ export const CACHE_VERSION = "4";
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const isMessageHistory = (key: readonly unknown[]) => key[0] === "messages" && key.length === 3 && key[2] === "latest";
+const isLiveScene = (key: readonly unknown[]) => key[0] === "meetings" && key[1] === "live-scene";
 const isMeetingEvidence = (key: readonly unknown[]) =>
 	key[0] === "meeting-entry" || (key[0] === "earlier-evidence" && key[2] === "person");
 const isTimeline = (key: readonly unknown[]) =>
@@ -33,6 +35,7 @@ export const dehydrateOptions: DehydrateOptions = {
 	// Persist the paged timeline only after removing secret entries. File bodies and revocable cards stay in memory.
 	shouldDehydrateQuery: (query) =>
 		!isMeetingEvidence(query.queryKey) &&
+		!isLiveScene(query.queryKey) &&
 		!(query.queryKey[0] === "items" && query.queryKey[1] === "active-subtasks") &&
 		(query.queryKey[0] !== "memory" || (isTimeline(query.queryKey) && !!timelineSnapshot(query.state.data))) &&
 		![
@@ -84,6 +87,65 @@ export function createQueryClient(): QueryClient {
 	});
 }
 
+type SnapshotQuery = PersistedClient["clientState"]["queries"][number];
+
+function snapshot(query: SnapshotQuery): SnapshotQuery[] {
+	if (isLiveScene(query.queryKey)) return [];
+	if (isTimeline(query.queryKey)) {
+		const data = timelineSnapshot(query.state.data);
+		if (!data || data.pages.some((page) => page.cacheTimeZone !== (deviceTimeZone() ?? null))) return [];
+		const safe = entrySnapshot(data);
+		return safe.pages.length ? [{ ...query, state: { ...query.state, data: safe } }] : [];
+	}
+	if (!isMessageHistory(query.queryKey)) return [query];
+	const state = { ...query.state };
+	// Page zero owns the outbox rows and the cursor for resuming older history. Never trim live pages.
+	const history = state.data as { pages: unknown[]; pageParams: unknown[] } | undefined;
+	if (Array.isArray(history?.pages) && history.pages.length && Array.isArray(history.pageParams)) {
+		// JSON restores the initial undefined cursor as null. Match it before comparing snapshots.
+		state.data = { pages: history.pages.slice(0, 1), pageParams: [history.pageParams[0] ?? null] };
+	}
+	// A failed refresh still holds the last good history. Restore it without the failed request state.
+	if (state.status === "error" && state.data !== undefined) {
+		return [
+			{
+				...query,
+				state: {
+					...state,
+					status: "success",
+					error: null,
+					errorUpdatedAt: 0,
+					errorUpdateCount: 0,
+					fetchFailureCount: 0,
+					fetchFailureReason: null,
+					fetchStatus: "idle",
+					isInvalidated: true,
+				},
+			},
+		];
+	}
+	return [{ ...query, state }];
+}
+
+// Fetch timestamps and counters change even on identical polls. Only renew an unchanged cache
+// halfway through its lifetime so a long-running session can still restart offline.
+function unchanged(previous: PersistedClient, next: PersistedClient) {
+	if (next.buster !== previous.buster || next.timestamp - previous.timestamp >= CACHE_MAX_AGE_MS / 2) return false;
+	const { queries, mutations } = previous.clientState;
+	return (
+		queries.length === next.clientState.queries.length &&
+		replaceEqualDeep(mutations, next.clientState.mutations) === mutations &&
+		queries.every(({ queryHash, state }, index) => {
+			const current = next.clientState.queries[index];
+			return (
+				current?.queryHash === queryHash &&
+				state.isInvalidated === current.state.isInvalidated &&
+				replaceEqualDeep(state.data, current.state.data) === state.data
+			);
+		})
+	);
+}
+
 /** A persister over a key-value store, so the web (localStorage) and a shell (its own store) share one shape. */
 export function createPersister(
 	store: KeyValueStore,
@@ -96,52 +158,33 @@ export function createPersister(
 		timer = undefined;
 		pending = undefined;
 	};
+	let previous: PersistedClient | undefined;
+	const save = (client: PersistedClient, raw?: string) => {
+		const encoded = JSON.stringify(client);
+		if (raw !== encoded) {
+			store.set(CACHE_STORAGE_KEY, encoded);
+			if (store.get(CACHE_STORAGE_KEY) !== encoded) return;
+		}
+		previous = client;
+	};
 	const flush = () => {
 		const client = pending;
 		cancel();
-		if (client) {
-			try {
-				store.set(CACHE_STORAGE_KEY, JSON.stringify(client));
-			} catch {
-				// Cache persistence is optional; keep the live query cache usable.
-			}
+		if (!client) return;
+		try {
+			const next = {
+				...client,
+				clientState: { ...client.clientState, queries: client.clientState.queries.flatMap(snapshot) },
+			};
+			if (!previous || !unchanged(previous, next)) save(next);
+		} catch {
+			// Cache persistence is optional; keep the live query cache usable.
 		}
-	};
-	const safeTimeline = (query: PersistedClient["clientState"]["queries"][number]) => {
-		if (!isTimeline(query.queryKey)) return [query];
-		const data = timelineSnapshot(query.state.data);
-		if (!data || data.pages.some((page) => page.cacheTimeZone !== (deviceTimeZone() ?? null))) return [];
-		const snapshot = entrySnapshot(data);
-		return snapshot.pages.length ? [{ ...query, state: { ...query.state, data: snapshot } }] : [];
 	};
 	return {
 		persistClient: (client: PersistedClient) => {
 			if (!active) return;
-			// A failed refresh still holds the last good history. Restore it without the failed request state.
-			pending = {
-				...client,
-				clientState: {
-					...client.clientState,
-					queries: client.clientState.queries.flatMap(safeTimeline).map((query) =>
-						isMessageHistory(query.queryKey) && query.state.status === "error" && query.state.data !== undefined
-							? {
-									...query,
-									state: {
-										...query.state,
-										status: "success",
-										error: null,
-										errorUpdatedAt: 0,
-										errorUpdateCount: 0,
-										fetchFailureCount: 0,
-										fetchFailureReason: null,
-										fetchStatus: "idle",
-										isInvalidated: true,
-									},
-								}
-							: query,
-					),
-				},
-			};
+			pending = client;
 			if (timer === undefined) timer = setTimeout(flush, 1000);
 		},
 		restoreClient: async () => {
@@ -149,7 +192,7 @@ export function createPersister(
 			if (!raw) return undefined;
 			try {
 				const client = JSON.parse(raw) as PersistedClient;
-				client.clientState.queries = client.clientState.queries.flatMap(safeTimeline).filter(({ queryKey, state }) => {
+				client.clientState.queries = client.clientState.queries.flatMap(snapshot).filter(({ queryKey, state }) => {
 					if (["member-profile", "social-library", "agent-card"].includes(String(queryKey[0]))) return false;
 					if (isMeetingEvidence(queryKey) || (queryKey[0] === "memory" && !isTimeline(queryKey))) return false;
 					if (queryKey[0] !== "connector-request" || queryKey.length !== 2) return true;
@@ -160,6 +203,14 @@ export function createPersister(
 				client.clientState.mutations = client.clientState.mutations.filter(
 					({ mutationKey }) => mutationKey?.[0] !== "agent-card",
 				);
+				// Upgrade in place on the first offline launch, preserving the original expiry.
+				if (client.buster === CACHE_VERSION && Date.now() - client.timestamp <= CACHE_MAX_AGE_MS) {
+					try {
+						save(client, raw);
+					} catch {
+						// A failed migration write must not discard a readable offline snapshot.
+					}
+				}
 				return client;
 			} catch {
 				// A corrupt blob is dropped, not repaired: a broken cache must not block a start.
@@ -168,6 +219,7 @@ export function createPersister(
 			}
 		},
 		removeClient: async () => {
+			previous = undefined;
 			cancel();
 			store.remove(CACHE_STORAGE_KEY);
 		},
