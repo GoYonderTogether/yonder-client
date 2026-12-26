@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.3.26122601] - 2026-12-26
+
+### Added
+
+- protocol：export MeetingSourceKind for live meeting sources
+- remote-files：add native iOS AVPlayer/QuickLook streaming over encrypted LAN Range proxy
+- web：smooth status text cross-dissolve for softer continuity
+- web：lighten blur and tighten timing for fluid status text transitions
+- web：slow down status text transition with wider frosted blur veil
+- web：add blur-dissolve transition for live agent status text
+- chat：link primary chat replies and side-panel topic chat
+- lan-direct：add encrypted LAN file preview data plane
+- dev：add interactive topic-chat linkage preview
+
+### Changed
+
+- chat：open item conversation directly with read-only details panel
+
 ## [0.3.26122501] - 2026-12-25
 
 ### Added
