@@ -517,11 +517,24 @@ test("desktop Enter inserts the highlighted mention, Shift+Enter adds a newline,
 
 test("actual message viewport stops following while reading and jumps back to the latest reply", async ({ page }) => {
 	await page.setViewportSize({ width: 1000, height: 600 });
-	const longBody = "阅读上方内容时新消息不应该把页面拉走。\n\n".repeat(30);
-	const reply = message("message-02", longBody);
-	const api = await isolateChat(page, { items: [message("message-01", bodies.question, true), reply] });
+	// A single long reply folds. Use a scrollable conversation and let the latest reply grow on each update.
+	const history = Array.from({ length: 15 }, (_, index) =>
+		message(
+			`message-${String(index + 1).padStart(2, "0")}`,
+			index % 2 ? bodies.answer : bodies.question,
+			index % 2 === 0,
+		),
+	);
+	const body = "阅读上方内容时新消息不应该把页面拉走。\n\n";
+	const reply = message("message-16", body);
+	const api = await isolateChat(page, { items: [...history, reply] });
 	await openChat(page);
+	const latest = page.locator('[data-message-id="message-16"] .message-bubble-incoming');
+	await expect(latest).toContainText(body.trim());
 	const scroll = page.getByRole("log").locator("xpath=../..");
+	await expect
+		.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight))
+		.toBeGreaterThan(300);
 	await expect
 		.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop))
 		.toBeLessThanOrEqual(1);
@@ -531,15 +544,15 @@ test("actual message viewport stops following while reading and jumps back to th
 	});
 	await expect(page.getByRole("button", { name: "跳至最新" })).toBeVisible();
 	await assertNoShadows(page);
-	api.update({ ...reply, body: `${longBody}新的末尾回复`, version: 2 });
-	await expect(page.locator(".message-bubble-incoming")).toContainText("新的末尾回复");
+	api.update({ ...reply, body: `${body}新的末尾回复`, version: 2 });
+	await expect(latest).toContainText("新的末尾回复");
 	expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0);
 	await page.getByRole("button", { name: "跳至最新" }).click();
 	await expect
 		.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop))
 		.toBeLessThanOrEqual(1);
-	api.update({ ...reply, body: `${longBody}新的末尾回复\n\n继续收到的最后一段`, version: 3 });
-	await expect(page.locator(".message-bubble-incoming")).toContainText("继续收到的最后一段");
+	api.update({ ...reply, body: `${body}新的末尾回复\n\n继续收到的最后一段`, version: 3 });
+	await expect(latest).toContainText("继续收到的最后一段");
 	await expect
 		.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop))
 		.toBeLessThanOrEqual(1);

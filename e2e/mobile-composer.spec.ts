@@ -3,6 +3,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import type { Message, SendMessageRequest } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
+import { dragExcerptHandle, selectMessageText } from "./fixtures/touch-excerpt.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 const sample = resolve("e2e/fixtures/attachment-preview/audio.wav");
@@ -413,8 +414,8 @@ test("a spoken follow-up references the selected message and clears the quote af
 	const bytes = await mockRecognition(page, words);
 	await page.goto("/ai");
 	const body = page.locator("[data-message-id=source-01] .message-content");
-	await body.tap({ position: { x: 8, y: 12 } });
-	await body.tap({ position: { x: 8, y: 12 } });
+	await selectMessageText(page, body);
+	await dragExcerptHandle(page, body, "end", 2);
 	const quote = page.locator("[data-message-quote-draft]");
 	await expect(quote).toContainText("下次");
 	await expect(quote).not.toContainText("什么时候");

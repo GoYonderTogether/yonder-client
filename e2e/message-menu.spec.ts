@@ -1,5 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { dragExcerptHandle, selectMessageText } from "./fixtures/touch-excerpt.ts";
 
 /**
  * The message menu after the 2026-12-10 consolidation (166ad2b68): one compact panel with up to
@@ -396,7 +397,8 @@ test.describe("touch excerpts", () => {
 		const preview = page.locator(".message-menu-preview");
 		await expectInsideViewport(menu, page);
 		await expectInsideViewport(preview, page);
-		await expect(preview).toHaveText(longText.repeat(28));
+		await expect(preview.locator(".message-content")).toHaveText(longText.repeat(28));
+		await expect(preview.locator("[data-long-message-control]")).toHaveText("展开全文");
 		const a = await menu.boundingBox(),
 			b = await preview.boundingBox();
 		if (!a || !b) throw Error("Missing preview or panel");
@@ -428,30 +430,21 @@ test.describe("touch excerpts", () => {
 		const body = entry.locator(".message-content");
 		await body.tap({ position: { x: 8, y: 12 } });
 		await body.tap({ position: { x: 8, y: 12 } });
+		const reader = page.getByRole("dialog", { name: "消息全文" });
+		await expect(reader).toBeVisible();
+		await expect(reader).toContainText("Tuesday morning, then another visit.");
+		await expect(page.locator("[data-message-quote-draft]")).toHaveCount(0);
+		await reader.locator(".message-fullscreen-body").tap();
+		await expect(reader).toBeHidden();
+		await selectMessageText(page, body);
+		await dragExcerptHandle(page, body, "end", 7);
 		const preview = page.locator("[data-message-quote-draft]");
 		await expect(preview).toContainText("Tuesday");
 		await expect(preview).not.toContainText("morning");
 		expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
 		const menu = page.locator("[data-excerpt-menu]");
 		await expect(menu.locator("button")).toHaveText(["复制", "追问"]);
-		const end = page.locator("[data-excerpt-handle=end]");
-		const point = await entry.locator(".message-content").evaluate((el) => {
-			const range = document.createRange();
-			range.setStart(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text, 15);
-			range.collapse(true);
-			const r = range.getBoundingClientRect();
-			return { x: r.left, y: r.top + r.height / 2 };
-		});
-		const box = await end.boundingBox();
-		if (!box) throw Error("selection end missing");
-		const session = await page.context().newCDPSession(page);
-		await session.send("Input.dispatchTouchEvent", {
-			type: "touchStart",
-			touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
-		});
-		await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
-		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-		await session.detach();
+		await dragExcerptHandle(page, body, "end", 15);
 		await expect(preview).toContainText("Tuesday morning");
 		await expect(preview).not.toContainText("then");
 		await expect(menu).toBeVisible();
@@ -467,9 +460,10 @@ test.describe("touch excerpts", () => {
 	});
 	test("follow-up ignores cancelled or sliding touches and works without a compatibility click", async ({ page }) => {
 		const { incoming } = await openChat(page);
-		const bubble = incoming.locator(".message-bubble");
-		await bubble.tap();
-		await bubble.tap();
+		const body = incoming.locator(".message-content");
+		await selectMessageText(page, body);
+		await dragExcerptHandle(page, body, "start", 3);
+		await dragExcerptHandle(page, body, "end", 5);
 		const follow = page.locator("[data-excerpt-menu]").getByRole("button", { name: "追问" });
 		const { session, point } = await beginTouch(page, follow);
 		await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
