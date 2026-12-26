@@ -58,6 +58,10 @@ test("the first and last settings rows paint through all four clipped corners", 
 		const row = rows.nth(index);
 		await row.focus();
 		await expect(row).toHaveCSS("outline-style", "solid");
+		// transition-colors includes outline-color. Read the same settled color that the screenshot paints.
+		await row.evaluate((button) =>
+			Promise.all(button.getAnimations().map((animation) => animation.finished.then(() => undefined))),
+		);
 		const png = await row.screenshot({ animations: "disabled", scale: "css" });
 		// A square outline clipped by the card still reports the correct outline in computed styles.
 		// Check the painted arc at 45° on both ends, away from the straight edges.
@@ -66,7 +70,9 @@ test("the first and last settings rows paint through all four clipped corners", 
 				const card = button.closest("ul");
 				if (!card) throw new Error("Expected a grouped settings row");
 				const radius = Number.parseFloat(getComputedStyle(card).borderTopLeftRadius);
-				const diagonal = Math.round(radius * (1 - Math.SQRT1_2));
+				// Sample the center of the inset ring, not its antialiased outer edge.
+				const inset = Number.parseFloat(getComputedStyle(button).outlineWidth) / 2;
+				const diagonal = Math.round(radius - (radius - inset) * Math.SQRT1_2);
 				const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
 				const canvas = document.createElement("canvas");
 				canvas.width = image.width;

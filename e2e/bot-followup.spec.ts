@@ -217,12 +217,13 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await openBotStatus(page);
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
-	await expect(status.getByRole("button", { name: new RegExp(task.title) })).toBeVisible();
+	await expect(status.getByRole("button", { name: `${task.title} 进行中`, exact: true })).toBeVisible();
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("04-bot-status-running-task.png"), animations: "disabled" });
 	await page.locator("nav").getByRole("button", { name: "持续关注", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(task.title) }).click();
-	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+	await expect(page).toHaveURL(`/ai?activity=items&focus=${task.id}`);
+	await expect(page.locator("[data-task-pane-reader]")).toContainText(task.title);
 	const trigger = page.getByRole("button", { name: "事项操作", exact: true });
 	const menu = page.getByRole("menu", { name: "事项操作", exact: true });
 	const pause = menu.getByRole("menuitem", { name: "暂停这件事", exact: true });
@@ -244,5 +245,9 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await expect(pause).toBeEnabled();
 	await stop.click();
 	await expect(menu).toBeHidden();
+	const confirm = page.getByRole("dialog", { name: "停止这件事" });
+	await expect(confirm).toContainText(task.title);
+	expect(task.state).toBe("running");
+	await confirm.getByRole("button", { name: "停止这件事", exact: true }).click();
 	await expect.poll(() => task.state).toBe("cancelled");
 });

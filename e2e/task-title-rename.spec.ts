@@ -49,6 +49,11 @@ for (const [width, locale] of [
 			);
 
 			await page.goto(`/tasks/${task.id}`);
+			if (width === 1178)
+				await page
+					.getByRole("complementary", { name: "详情" })
+					.getByRole("button", { name: "返回", exact: true })
+					.click();
 			const title = page.getByRole("heading", { name: original });
 			const trigger = title.getByRole("button", { name: renameLabel });
 			const input = page.getByRole("textbox", { name: renameLabel });

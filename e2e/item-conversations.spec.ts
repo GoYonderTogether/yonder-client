@@ -453,9 +453,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			}
 		});
 
-		test("a referenced task shows its result and original resource links without leaving the chat", async ({
-			page,
-		}) => {
+		test("a referenced task shows its result and original resource links and returns to chat", async ({ page }) => {
 			const detail: ItemDetail = {
 				...newItem,
 				result: "签名、上线范围与回归用例已汇总。",
@@ -468,6 +466,14 @@ for (const layout of ["desktop", "mobile"] as const) {
 				],
 			});
 			await page.route(`**/v1/items/${detail.id}`, (route) => route.fulfill({ json: detail }));
+			await page.route(`**/v1/items/${detail.id}/session`, (route) =>
+				route.fulfill({
+					json: { conversation: { ...conversation, id: detail.id, isPrimary: false, title: detail.title } },
+				}),
+			);
+			await page.route(`**/v1/conversations/${detail.id}/messages**`, (route) =>
+				route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
+			);
 			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 			await page.goto("/ai");
 			if (layout === "desktop") {
@@ -486,31 +492,30 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await closeMeetingPane(page);
 			}
 			await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
+			await expect(page).toHaveURL(`/tasks/${detail.id}`);
 			const pane = page.locator("[data-task-pane-reader]");
+			const toggle = page.locator("[data-item-details-toggle]");
+			if (layout === "mobile") await toggle.click();
 			await expect(pane).toContainText(detail.result ?? "");
 			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
 			if (layout === "desktop") {
-				await page.locator("[data-detail-pane]").getByRole("button", { name: "关闭全部", exact: true }).click();
+				await page.locator("[data-detail-pane]").getByRole("button", { name: "关闭", exact: true }).click();
 				await expect(pane).toHaveCount(0);
 				await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
-				await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
+				await toggle.click();
 			}
 			await expect(pane.getByRole("link", { name: "发布清单.md" })).toHaveAttribute("href", /^\/memory\/files\//);
-			const openTask = (
-				layout === "desktop"
-					? page.locator("[data-side-title-actions]")
-					: page.getByRole("dialog", { name: detail.title, exact: true }).getByRole("banner")
-			).getByRole("link", {
-				name: "打开完整任务",
-			});
-			await expect(openTask).toHaveAttribute("href", `/tasks/${detail.id}`);
-			await expect(openTask).toHaveAttribute("title", "打开完整任务");
-			await expect(openTask).toHaveText("");
-			await expect(page).toHaveURL(/\/ai$/);
+			await expect(page.getByRole("link", { name: "打开完整任务" })).toHaveCount(0);
 			if (paneEvidence)
 				await page.screenshot({ path: `${paneEvidence}/chat-task-reference-${layout}.png`, animations: "disabled" });
-			await openTask.click();
-			await expect(page).toHaveURL(new RegExp(`/tasks/${detail.id}$`));
+			if (layout === "mobile")
+				await page
+					.getByRole("dialog", { name: detail.title })
+					.getByRole("button", { name: "返回", exact: true })
+					.click();
+			await page.goBack();
+			await expect(page).toHaveURL(/\/ai$/);
+			await expect(page.getByRole("button", { name: `打开任务 · ${detail.title}` })).toBeVisible();
 		});
 
 		test("a recording item opens its transcript and keeps the follow-up in the item", async ({ page }, info) => {

@@ -70,7 +70,7 @@ for (const width of [1180, 390])
 		const menu = page.getByRole("button", { name: "管理 测试浏览器" });
 		await expect(page.getByRole("heading", { name: "当前客户端" })).toHaveCount(0);
 		await expect(page.getByText("工作电脑", { exact: true })).toBeVisible();
-		await expect(page.getByText(/macOS App · Mac · 上次在线：3天前/)).toBeVisible();
+		await expect(page.getByText("macOS App · Mac · 离线 · 上次在线：3天前", { exact: true })).toBeVisible();
 		await expect(page.getByText(/暂无在线记录/)).toBeVisible();
 		await expect(page.getByRole("button", { name: "管理权限" })).toHaveCount(0);
 		await expect(reveal).toHaveAttribute("aria-expanded", "false");

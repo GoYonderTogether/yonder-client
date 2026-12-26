@@ -36,7 +36,7 @@ test("identity, conversation search, meeting, task and file share one desktop de
 		title: taskTitle,
 		state: "completed",
 		botMemberId: bot.id,
-		conversationId: conversation.id,
+		conversationId: "right-pane-task",
 		startedAt: "2026-11-15T00:00:05Z",
 		endedAt: "2026-11-15T00:00:06Z",
 		result: "已核对任务详情",
@@ -60,6 +60,12 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	await isolateChat(page, { items });
 	await page.route(`**/v1/meetings/${record.id}`, (route) => route.fulfill({ json: record }));
 	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
+	await page.route(`**/v1/items/${task.id}/session`, (route) =>
+		route.fulfill({ json: { conversation: { ...conversation, id: task.id, isPrimary: false, title: task.title } } }),
+	);
+	await page.route(`**/v1/conversations/${task.id}/messages**`, (route) =>
+		route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
+	);
 	await page.route("**/v1/attachments/right-pane-file/content", (route) =>
 		route.fulfill({ contentType: "text/markdown", body: bytes }),
 	);
@@ -96,8 +102,11 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	await expect(panel).toHaveCount(1);
 	await pane.getByRole("button", { name: "返回", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(taskTitle) }).click();
+	await expect(page).toHaveURL(`/tasks/${task.id}`);
 	await expect(pane.locator("[data-task-pane-reader]")).toContainText("已核对任务详情");
 	await expect(panel).toHaveCount(1);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/ai$/);
 	await page.getByRole("button", { name: `打开 ${fileTitle}`, exact: true }).click();
 	await expect(pane.locator("[data-attachment-pane-reader]")).toContainText("已核对文件正文");
 	await expect(panel).toHaveCount(1);

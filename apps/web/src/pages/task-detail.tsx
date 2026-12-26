@@ -117,6 +117,7 @@ export function TaskDetail({
 				<Link
 					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
 					to={`/tasks/${encodeURIComponent(id)}`}
+					state={{ fromBotActivity: true }}
 				>
 					{t("tasks.showOriginal")}
 				</Link>

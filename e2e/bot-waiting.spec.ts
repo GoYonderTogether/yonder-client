@@ -177,6 +177,7 @@ test("a private recording reply stays scoped while switching between sessions wi
 		);
 	}
 	await page.goto(`/tasks/${recording.id}`);
+	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect.poll(api.connected).toBe(true);
 	const header = page
@@ -204,8 +205,9 @@ test("a private recording reply stays scoped while switching between sessions wi
 	await expect(header.locator("time")).toHaveCount(2);
 	await page.screenshot({ path: testInfo.outputPath("recording-waiting.png"), scale: "css" });
 	await page.getByRole("button", { name: `打开任务 · ${running.title}` }).click();
-	await page.getByRole("link", { name: "打开完整任务" }).click();
+
 	await expect(page).toHaveURL(/\/tasks\/running-item$/);
+	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
 	const active = page
 		.locator("[data-frame-header]")
 		.filter({ has: page.getByRole("heading", { name: running.title }) });

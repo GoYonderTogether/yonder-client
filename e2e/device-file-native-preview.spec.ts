@@ -79,7 +79,10 @@ test("desktop waits for its verified device identity and previews same-machine t
 	await page.getByRole("button", { name, exact: true }).click();
 	const reader = page.locator("[data-device-file-reader]:visible");
 	try {
-		await expect(page.getByRole("tabpanel").getByRole("status", { name: "正在检查文件更新" })).toBeVisible();
+		const loading = page.getByRole("tabpanel").locator("[data-device-file-reader]").getByRole("status");
+		await expect(loading).toBeVisible();
+		await expect(loading).toHaveText("正在打开…");
+		expect(await page.evaluate(() => Reflect.get(window, "fileCalls"))).toEqual([]);
 		expect(remote).toBe(0);
 	} finally {
 		session.resolve();

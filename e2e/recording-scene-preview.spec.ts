@@ -203,10 +203,13 @@ async function expectReadOnlyDevices(panel: Locator) {
 	];
 	for (const [index, [name, role]] of devices.entries()) {
 		const row = rows.nth(index);
-		await expect(row.getByText(name, { exact: true })).toBeVisible();
+		const details = row.getByRole("button", { name: `${name} · 状态未知`, exact: true });
+		await expect(details).toHaveAttribute("aria-haspopup", "dialog");
+		await expect(details.getByText(name, { exact: true })).toBeVisible();
 		await expect(row.getByText(role, { exact: true })).toBeVisible();
 	}
-	await expect(list.getByRole("button")).toHaveCount(0);
+	// Only device details are interactive. Remote recording controls stay on their own device.
+	await expect(list.getByRole("button")).toHaveCount(devices.length);
 	await expect(list.getByRole("link")).toHaveCount(0);
 	await trigger.click();
 	await expect(list).toHaveCount(0);
