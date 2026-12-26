@@ -3,6 +3,8 @@ export function fileType(filename: string, mediaType = "") {
 	const name = filename.toLowerCase();
 	const mime = (mediaType.split(";", 1)[0] ?? "").trim().toLowerCase();
 	if (mime === "inode/directory") return "directory";
+	if (/\.(mdx?|markdown)$/.test(name) || mime === "text/markdown") return "markdown";
+	if (/\.(txt|text|log)$/.test(name)) return "text";
 	if (mime === "application/pdf" || name.endsWith(".pdf")) return "pdf";
 	if (/\.(docx?|docm|odt|rtf|pages)$/.test(name) || /msword|wordprocessingml|opendocument\.text|\/rtf$/.test(mime))
 		return "word";
@@ -49,11 +51,7 @@ export function fileType(filename: string, mediaType = "") {
 	)
 		return "code";
 	if (/\.(wasm|dat|exe|dylib|dll|so)$/.test(name)) return "binary";
-	if (
-		mime.startsWith("text/") ||
-		/\.(txt|text|mdx?|markdown|log|org|rst|tex|bib|bak)$/.test(name) ||
-		/^(readme|license|changelog)$/i.test(name)
-	)
+	if (mime.startsWith("text/") || /\.(org|rst|tex|bib|bak)$/.test(name) || /^(readme|license|changelog)$/i.test(name))
 		return "text";
 	return "generic";
 }

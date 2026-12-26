@@ -83,6 +83,7 @@ test("an uncached sent video only checks local cache and never downloads merely 
 	);
 	expect(state.loadCached).toHaveBeenCalled();
 	expect(state.load).not.toHaveBeenCalled();
-	expect(container.querySelector(".message-attachment-icon-play")).not.toBeNull();
+	expect(container.querySelectorAll('[data-file-type="video"]')).toHaveLength(1);
+	expect(container.querySelector(".attachment-video-play")).toBeNull();
 	expect(container.querySelectorAll("button")).toHaveLength(1);
 });

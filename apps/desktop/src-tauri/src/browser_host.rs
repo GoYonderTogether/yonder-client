@@ -1,3 +1,6 @@
+#[path = "browser_official.rs"]
+mod official;
+
 // macOS Chrome invokes the signed Yonder executable directly, before Tauri opens any window.
 // A build without its own store ID or packaged companion cannot register or pair.
 use serde_json::{json, Value};
@@ -58,7 +61,10 @@ impl Package {
         let mut cmd = Command::new(&self.binary);
         cmd.env("BSK_HOME", self.root.join(key))
             .env("BSK_AUTO_START", "0")
+            .env("BSK_BROWSER_WAIT_MS", "0")
             .env("BSK_AUTO_UPDATE", "off")
+            // "off" still checks for newer releases. Updates are part of the verified app bundle.
+            .env("BSK_UPDATE_MANIFEST_URL", "http://127.0.0.1:1/disabled")
             .stdin(Stdio::null())
             .stderr(Stdio::null());
         cmd
@@ -184,14 +190,29 @@ impl Drop for Service {
 }
 
 #[derive(Default)]
-pub(crate) struct BrowserHost(Mutex<Option<Service>>);
+pub(crate) struct BrowserHost(Mutex<Option<Service>>, Mutex<Option<official::Worker>>);
 impl BrowserHost {
     pub(crate) fn stop(&self) {
+        if let Ok(mut worker) = self.1.lock() {
+            worker.take();
+        }
         if let Ok(mut service) = self.0.lock() {
             service.take();
         }
     }
     pub(crate) fn reconcile(&self, key: Option<String>) {
+        if STORE_ID.is_none() {
+            let Ok(mut slot) = self.1.lock() else { return };
+            if slot
+                .as_ref()
+                .is_some_and(|worker| Some(&worker.key) == key.as_ref() && worker.active())
+            {
+                return;
+            }
+            slot.take();
+            *slot = key.and_then(official::Worker::start);
+            return;
+        }
         let Ok(mut service) = self.0.lock() else {
             return;
         };
@@ -252,8 +273,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(100));
             pair().is_some()
         }));
-        let host = BrowserHost(Mutex::new(Some(service)));
-        host.reconcile(None);
+        let host = BrowserHost(Mutex::new(Some(service)), Mutex::default());
+        host.stop();
         assert!(pair().is_none());
         assert!(!package.root.join("active").exists());
     }

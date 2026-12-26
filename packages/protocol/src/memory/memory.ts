@@ -75,7 +75,9 @@ export type MemoryTarget =
 
 /** The raw events an entry was organized from, grouped by where they came from. */
 export interface MemorySource {
-	kind: "chat" | "meeting" | "task";
+	kind: "chat" | "meeting" | "task" | "source";
+	/** Only when the evidence itself identifies the source. */
+	origin?: "qq-mail" | "mail" | "wechat" | "wechat-moments" | "photo" | "document" | "location" | "recording";
 	/** The conversation, meeting or task title. */
 	title: string;
 	/** How many events from this source the entry uses. */
@@ -136,6 +138,8 @@ export interface MemoryEntry {
 	body: string | null;
 	/** Where a `moment` took place. */
 	place: string | null;
+	/** Approximate device position, when corroborated by the linked event. */
+	location?: { lat: number; lng: number };
 	media: MemoryMedia[];
 	/** Photos and videos kept for the entry, including any not sent in `media`. */
 	mediaCount: number;

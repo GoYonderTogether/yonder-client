@@ -2,6 +2,9 @@
 /* biome-ignore lint/correctness/noUnknownTypeSelector: WeChat native page root. */
 page,
 :root {
+	--color-invite-overlay: #1b1c20d9;
+	--color-invite-ink: #16161a;
+	--radius-invite-poster: 24px;
 	--color-update-download-bg: #ffffff;
 	--color-update-download-fg: #0064fa;
 	--font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Segoe UI",
@@ -36,6 +39,8 @@ page,
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
 	--radius-full: 9999px;
+	--radius-avatar-bot: 30%;
+	--radius-app-icon: 22.45%;
 	--spacing-1: calc(4px * var(--ui-scale));
 	--spacing-2: calc(8px * var(--ui-scale));
 	--spacing-3: calc(12px * var(--ui-scale));
@@ -55,14 +60,14 @@ page,
 	--animate-drawer-in: yonder-drawer-in var(--duration-base) var(--ease-decelerate);
 	--animate-spinner: yonder-spin 800ms linear infinite;
 	--color-bg-base: #ffffff;
-	--color-bg-chrome: color-mix(in srgb, #2e3238 5%, #ffffff);
+	--color-bg-chrome: #f5f5f5;
 	--color-bg-chrome-image: none;
 	--color-bg-subtle: rgba(46, 50, 56, 0.05);
 	--color-bg-subtle-hover: rgba(46, 50, 56, 0.09);
 	--color-bg-surface: #ffffff;
 	--color-bg-raised: #ffffff;
 	--color-bg-page: var(--color-bg-base);
-	--color-bg-card: color-mix(in srgb, #2e3238 5%, #ffffff);
+	--color-bg-card: var(--color-bg-chrome);
 	--color-bg-card-chrome: #ffffff;
 	--color-bg-dock: var(--color-bg-base);
 	--color-bg-overlay: rgba(22, 22, 26, 0.6);
@@ -77,14 +82,20 @@ page,
 	--color-border-subtle: rgba(28, 31, 35, 0.08);
 	--color-border-default: #e6e8ea;
 	--color-border-strong: #c6cacd;
+	--color-border-control: #888e94;
+	--color-border-control-hover: #6b727a;
 	--color-border: var(--color-border-default);
 	--color-success: #25772f;
 	--color-bot-star: #e8a713;
 	--color-warning: #a84a00;
 	--color-warning-subtle: #fff8ea;
 	--color-danger: #d52515;
+	--color-danger-hover: #b2140c;
 	--color-danger-subtle: #fef2ed;
 	--color-danger-inverse: #ffffff;
+	--color-window-close-hover: #e81123;
+	--color-window-close-hover-fg: #ffffff;
+	--focus-color: var(--color-border-control-hover);
 	--color-accent: #0064fa;
 	--color-accent-hover: #0062d6;
 	--color-accent-subtle: #eaf5ff;
@@ -144,9 +155,12 @@ page,
 	--color-pool-track: rgba(46, 50, 56, 0.08);
 	--color-on-media: #ffffff;
 	--color-media-scrim: rgba(0, 0, 0, 0.42);
+	--color-segment-track: rgba(46, 50, 56, 0.08);
+	--color-segment-active: var(--color-bg-raised);
+	--shadow-segment: 0 0 0 1px rgba(28, 31, 35, 0.05), 0 1px 3px rgba(28, 31, 35, 0.14);
 	--shadow-xs: 0 1px 2px rgba(24, 24, 22, 0.04);
 	--shadow-sm: 0 2px 8px rgba(24, 24, 22, 0.05);
-	--shadow-floating-card: 0 0 0 0.5px var(--color-border-default), var(--shadow-sm);
+	--shadow-floating-card: 0 0 0 1px var(--color-border-default), var(--shadow-sm);
 	--shadow-md: 0 10px 30px rgba(24, 24, 22, 0.08);
 	--shadow-lg: 0 24px 64px rgba(24, 24, 22, 0.14);
 	--ui-scale: calc(1.1 * var(--web-ui-size-ratio, 1));
@@ -242,18 +256,24 @@ page,
 		--color-border-subtle: rgba(255, 255, 255, 0.08);
 		--color-border-default: #41464c;
 		--color-border-strong: #555b61;
+		--color-border-control: #7c8289;
+		--color-border-control-hover: #a0a6ad;
 		--color-success: #5dc264;
 		--color-bot-star: #ffcf56;
 		--color-warning: #ffae43;
 		--color-warning-subtle: rgba(255, 174, 67, 0.2);
 		--color-danger: #fc725a;
+		--color-danger-hover: #fd9079;
 		--color-danger-subtle: rgba(252, 114, 90, 0.2);
 		--color-danger-inverse: #1c1f23;
+		--color-window-close-hover: #e81123;
+		--color-window-close-hover-fg: #ffffff;
+		--focus-color: var(--color-border-control-hover);
 		--color-accent: #54a9ff;
 		--color-accent-hover: #7fc1ff;
 		--color-accent-subtle: rgba(84, 169, 255, 0.2);
 		--color-accent-text: #54a9ff;
-		--color-switch-thumb: #ffffff;
+		--color-switch-thumb: #1c1f23;
 		--color-avatar-1-bg: #053170;
 		--color-avatar-1-fg: #a9d7ff;
 		--color-avatar-2-bg: #123c19;
@@ -308,9 +328,12 @@ page,
 		--color-pool-track: rgba(255, 255, 255, 0.1);
 		--color-on-media: #ffffff;
 		--color-media-scrim: rgba(0, 0, 0, 0.42);
+		--color-segment-track: #303136;
+		--color-segment-active: #565861;
+		--shadow-segment: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 3px rgba(0, 0, 0, 0.28);
 		--shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
 		--shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
-		--shadow-floating-card: 0 0 0 0.5px var(--color-border-default), var(--shadow-sm);
+		--shadow-floating-card: 0 0 0 1px var(--color-border-default), var(--shadow-sm);
 		--shadow-md: 0 10px 30px rgba(0, 0, 0, 0.32);
 		--shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.44);
 	}

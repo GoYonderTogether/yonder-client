@@ -17,7 +17,7 @@ import {
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { ApiError, NetworkError } from "@yonder/api-client";
-import type { ConnectorRequestView } from "@yonder/protocol";
+import type { ConnectorRequestView, QuotaResponse } from "@yonder/protocol";
 import { deviceTimeZone, entrySnapshot, timelineSnapshot } from "./timeline-snapshot.ts";
 
 export const CACHE_STORAGE_KEY = "yonder.query-cache";
@@ -25,6 +25,8 @@ export const CACHE_VERSION = "4";
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const isMessageHistory = (key: readonly unknown[]) => key[0] === "messages" && key.length === 3 && key[2] === "latest";
+const isItemList = (key: readonly unknown[]) => key[0] === "items" && key[1] === "list" && key.length === 3;
+const isBalance = (key: readonly unknown[]) => key[0] === "quota" && key.length === 1;
 const isLiveScene = (key: readonly unknown[]) => key[0] === "meetings" && key[1] === "live-scene";
 const isMeetingEvidence = (key: readonly unknown[]) =>
 	key[0] === "meeting-entry" || (key[0] === "earlier-evidence" && key[2] === "person");
@@ -91,22 +93,25 @@ type SnapshotQuery = PersistedClient["clientState"]["queries"][number];
 
 function snapshot(query: SnapshotQuery): SnapshotQuery[] {
 	if (isLiveScene(query.queryKey)) return [];
+	// Keep the last known balance for offline display and cycle comparison, but revalidate it on mount.
+	if (isBalance(query.queryKey)) return [{ ...query, state: { ...query.state, isInvalidated: true } }];
 	if (isTimeline(query.queryKey)) {
 		const data = timelineSnapshot(query.state.data);
 		if (!data || data.pages.some((page) => page.cacheTimeZone !== (deviceTimeZone() ?? null))) return [];
 		const safe = entrySnapshot(data);
 		return safe.pages.length ? [{ ...query, state: { ...query.state, data: safe } }] : [];
 	}
-	if (!isMessageHistory(query.queryKey)) return [query];
+	const messages = isMessageHistory(query.queryKey);
+	if (!messages && !isItemList(query.queryKey)) return [query];
 	const state = { ...query.state };
-	// Page zero owns the outbox rows and the cursor for resuming older history. Never trim live pages.
+	// Page zero owns the cursor for older items and, in chat, outbox rows. Never trim live pages.
 	const history = state.data as { pages: unknown[]; pageParams: unknown[] } | undefined;
 	if (Array.isArray(history?.pages) && history.pages.length && Array.isArray(history.pageParams)) {
 		// JSON restores the initial undefined cursor as null. Match it before comparing snapshots.
 		state.data = { pages: history.pages.slice(0, 1), pageParams: [history.pageParams[0] ?? null] };
 	}
 	// A failed refresh still holds the last good history. Restore it without the failed request state.
-	if (state.status === "error" && state.data !== undefined) {
+	if (messages && state.status === "error" && state.data !== undefined) {
 		return [
 			{
 				...query,
@@ -127,6 +132,22 @@ function snapshot(query: SnapshotQuery): SnapshotQuery[] {
 	return [{ ...query, state }];
 }
 
+// Spending counters ride the next write. Keep grants, reset cards, policy and transitions into
+// or out of exhaustion durable, since they control the actions available after restart.
+function quotaPolicy(data: unknown) {
+	if (!data || typeof data !== "object") return data;
+	const { balance: _balance, used: _used, pools, ...policy } = data as QuotaResponse;
+	return {
+		...policy,
+		pools: Object.fromEntries(
+			Object.entries(pools ?? {}).map(([key, pool]) => [
+				key,
+				{ granted: pool.granted, daily: pool.daily?.granted, exhausted: pool.remaining <= 0 },
+			]),
+		),
+	};
+}
+
 // Fetch timestamps and counters change even on identical polls. Only renew an unchanged cache
 // halfway through its lifetime so a long-running session can still restart offline.
 function unchanged(previous: PersistedClient, next: PersistedClient) {
@@ -135,13 +156,15 @@ function unchanged(previous: PersistedClient, next: PersistedClient) {
 	return (
 		queries.length === next.clientState.queries.length &&
 		replaceEqualDeep(mutations, next.clientState.mutations) === mutations &&
-		queries.every(({ queryHash, state }, index) => {
+		queries.every(({ queryKey, queryHash, state }, index) => {
 			const current = next.clientState.queries[index];
-			return (
-				current?.queryHash === queryHash &&
-				state.isInvalidated === current.state.isInvalidated &&
-				replaceEqualDeep(state.data, current.state.data) === state.data
-			);
+			if (current?.queryHash !== queryHash || state.isInvalidated !== current.state.isInvalidated) return false;
+			if (state.data === current.state.data) return true;
+			if (isBalance(queryKey)) {
+				const policy = quotaPolicy(state.data);
+				return replaceEqualDeep(policy, quotaPolicy(current.state.data)) === policy;
+			}
+			return replaceEqualDeep(state.data, current.state.data) === state.data;
 		})
 	);
 }

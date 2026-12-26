@@ -1,4 +1,4 @@
-import type { MemoryMaterial } from "@yonder/protocol";
+import type { MemoryEntry, MemoryMaterial } from "@yonder/protocol";
 import { cn } from "@yonder/ui-components";
 import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,21 @@ import type { PreviewFile } from "../../preview/file-kind.ts";
 import { useAttachmentBlob } from "../../preview/use-attachment-blob.ts";
 import { KIND_ICONS } from "./memory-format.ts";
 import { attachmentFile } from "./memory-media.tsx";
+
+/** Two versions can have the same name. Only collapse repeated references to the exact same original. */
+export function uniqueMaterials(entry: MemoryEntry) {
+	const seen = new Set(entry.media.map((media) => `attachment:${media.attachment.id}`));
+	return entry.materials.filter((item) => {
+		const key = item.attachment
+			? `attachment:${item.attachment.id}`
+			: item.url?.startsWith("https://")
+				? item.url
+				: `item:${item.id}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
 
 /** A source inside an opened entry: an attachment opens in the reader, a web page in the browser. */
 export function Material({

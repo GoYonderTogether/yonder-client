@@ -1,6 +1,24 @@
-/* Tint the existing surface without replacing its fill, shadow or keyboard outline. */
+/* The surface, media overlay and quoted text inherit the same fade from the row. */
+@property --message-jump-strength {
+	syntax: "<number>";
+	inherits: true;
+	initial-value: 1;
+}
+
+@keyframes message-jump-fade {
+	to {
+		--message-jump-strength: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+	[data-message-highlighted="jump"] {
+		animation: message-jump-fade 750ms ease-in-out 350ms forwards;
+	}
+}
+
 [data-message-jump-target] {
-	--jump-tint: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+	--jump-tint: color-mix(in srgb, var(--color-text-primary) calc(14% * var(--message-jump-strength, 1)), transparent);
 }
 
 [data-message-jump-target]:not(.message-attachment-media) {
@@ -16,8 +34,11 @@
 }
 
 ::highlight(message-jump-excerpt) {
-	background-color: color-mix(in srgb, var(--color-text-primary) 24%, transparent);
-	text-decoration: underline;
+	background-color: color-mix(
+		in srgb,
+		var(--color-text-primary) calc(24% * var(--message-jump-strength, 1)),
+		transparent
+	);
 }
 
 @media (forced-colors: active) {

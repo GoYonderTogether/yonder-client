@@ -1,44 +1,115 @@
-import type { MemoryEntry } from "@yonder/protocol";
+import type { MemoryEntry, MemorySource } from "@yonder/protocol";
 import { RecordingGlyph } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../../../features/meetings/index.ts";
 import type { EntryActions } from "../memory-actions.ts";
-import { Material } from "../memory-material.tsx";
+import { Material, uniqueMaterials } from "../memory-material.tsx";
+import { useSourceIdentity } from "../memory-source.tsx";
+import { brandOfQuoteSource } from "./timeline-quote.tsx";
 
-/** The feed only shows the first directly openable item. All others remain in the detail. */
+function Source({ source, entry, actions }: { source: MemorySource; entry: MemoryEntry; actions: EntryActions }) {
+	const { icon, label, text } = useSourceIdentity(source);
+	const content = (
+		<>
+			{icon}
+			<span className="truncate">{source.title.trim() === entry.title ? label : text}</span>
+		</>
+	);
+	return (
+		<li className="min-w-0 max-w-full">
+			{source.target ? (
+				<button
+					type="button"
+					className="memory-citation"
+					onClick={() => actions.onSource(source.target, source.meetingId, source.title)}
+				>
+					{content}
+				</button>
+			) : (
+				<span className="memory-citation">{content}</span>
+			)}
+		</li>
+	);
+}
+
+/** A single shortcut per origin. The full list remains in the opened entry. */
 export function TimelineInline({ entry, actions }: { entry: MemoryEntry; actions: EntryActions }) {
 	const { t } = useTranslation();
 	const recording = entry.sources.find((source) => source.kind === "meeting" && source.meetingId);
-	const file = entry.materials.find((material) => material.attachment || material.url?.startsWith("https://"));
-	if (!recording && !file) return null;
+	const materials = uniqueMaterials(entry);
+	const files = materials.filter((material) => material.attachment || material.url?.startsWith("https://")).slice(0, 2);
+	const remaining = materials.length - files.length;
+	const quoted = entry.quote && brandOfQuoteSource(entry.quote.source);
+	const sources = new Map<string, MemorySource>();
+	for (const source of entry.sources) {
+		if (source.meetingId || (!source.origin && source.target?.type !== "conversation")) continue;
+		if (
+			!source.target &&
+			((source.origin === "location" && (entry.place || entry.location)) ||
+				(source.origin === "document" && files.some((file) => file.kind === "doc")) ||
+				(source.origin === "photo" && entry.media.length) ||
+				(source.origin === "recording" && recording) ||
+				(quoted && (source.origin === quoted || (quoted === "wechat" && source.origin === "wechat-moments"))))
+		)
+			continue;
+		const key = source.origin ?? source.kind;
+		if (!sources.has(key) || (source.target && !sources.get(key)?.target)) sources.set(key, source);
+	}
+	if (!recording && !materials.length && !sources.size) return null;
 	return (
-		<ul className="memory-materials memory-inline">
-			{recording ? (
-				<li>
-					<button
-						type="button"
-						className="memory-material memory-kind-voice"
-						onClick={() => actions.onSource(recording.target, recording.meetingId, recording.title)}
-					>
-						<i>
-							<RecordingGlyph aria-hidden />
-						</i>
-						<span>
-							<b>{recording.title && recording.title !== entry.title ? recording.title : t("memory.sourceMeeting")}</b>
-						</span>{" "}
-						{recording.durationMs && recording.durationMs > 0 ? (
-							<time
-								className="shrink-0 text-caption tabular-nums text-[var(--color-text-secondary)]"
-								dateTime={`PT${recording.durationMs / 1000}S`}
-							>
-								{recordingDuration(recording.durationMs).replace(/^00:/, "")}
-							</time>
-						) : null}
-					</button>
-				</li>
-			) : file ? (
-				<Material material={file} onPreview={actions.onPreview} persistent={entry.visibility !== "secret"} />
+		<>
+			{sources.size ? (
+				<ul className="memory-citations">
+					{[...sources].map(([key, source]) => (
+						<Source key={key} source={source} actions={actions} entry={entry} />
+					))}
+				</ul>
 			) : null}
-		</ul>
+			{recording || materials.length ? (
+				<ul className="memory-materials memory-inline">
+					{recording ? (
+						<li>
+							<button
+								type="button"
+								className="memory-material memory-kind-voice"
+								onClick={() => actions.onSource(recording.target, recording.meetingId, recording.title)}
+							>
+								<i>
+									<RecordingGlyph aria-hidden />
+								</i>
+								<span>
+									<b>
+										{recording.title && recording.title !== entry.title ? recording.title : t("memory.sourceMeeting")}
+									</b>
+								</span>{" "}
+								{recording.durationMs && recording.durationMs > 0 ? (
+									<time
+										className="shrink-0 text-caption tabular-nums text-[var(--color-text-secondary)]"
+										dateTime={`PT${recording.durationMs / 1000}S`}
+									>
+										{recordingDuration(recording.durationMs).replace(/^00:/, "")}
+									</time>
+								) : null}
+							</button>
+						</li>
+					) : null}
+					{files.map((file) => (
+						<Material
+							key={file.id}
+							material={file}
+							onPreview={actions.onPreview}
+							persistent={entry.visibility !== "secret"}
+						/>
+					))}
+					{remaining ? (
+						<li>
+							<button type="button" className="memory-citation" onClick={() => actions.onToggle(entry.id)}>
+								{t("memory.moreFiles", { count: remaining })}
+							</button>
+						</li>
+					) : null}
+				</ul>
+			) : null}
+		</>
 	);
 }

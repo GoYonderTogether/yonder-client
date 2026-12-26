@@ -17,19 +17,21 @@ const samples = [
 	{ name: "unknown.bin", mime: "application/octet-stream", type: "generic", buffer: Buffer.from([0, 1, 2, 3]) },
 ] as const;
 
-async function color(icon: Locator) {
-	return icon.evaluate((element) => {
+async function artwork(icon: Locator) {
+	await expect(icon).toBeVisible();
+	return icon.evaluate(async (element: HTMLImageElement) => {
+		await element.decode();
 		const canvas = document.createElement("canvas");
-		canvas.width = canvas.height = 1;
+		canvas.width = canvas.height = 32;
 		const context = canvas.getContext("2d");
-		if (!context) throw new Error("No canvas color parser");
-		context.fillStyle = getComputedStyle(element).color;
-		context.fillRect(0, 0, 1, 1);
-		return [...context.getImageData(0, 0, 1, 1).data];
+		if (!context) throw new Error("No canvas for the icon");
+		context.drawImage(element, 0, 0, 32, 32);
+		// Sample the body of the paper, away from the folded corner and lettering.
+		return [...context.getImageData(10, 8, 1, 1).data];
 	});
 }
 
-test("PDF, Word and unknown files keep distinct neutral glyphs in sent cards and draft filenames", async ({
+test("PDF, Word and unknown files keep distinct artwork in sent cards and draft filenames", async ({
 	browser,
 	baseURL,
 }) => {
@@ -79,15 +81,17 @@ test("PDF, Word and unknown files keep distinct neutral glyphs in sent cards and
 					.toBeCloseTo(0, 1);
 			}
 			const colors = new Map<string, number[]>();
-			const glyphs = { pdf: "file-type", word: "file-pen-line", generic: "file" };
+
 			for (const sample of samples) {
 				const icon = page.locator(`[data-attachment-id="${sample.name}"] .message-attachment-icon > .file-type-icon`);
 				await expect(icon).toHaveAttribute("data-file-type", sample.type);
-				const channels = await color(icon);
+				const channels = await artwork(icon);
 				const [red = 0, green = 0, blue = 0] = channels;
-				expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeLessThan(15);
+				expect(channels[3]).toBe(255);
+				if (sample.type === "pdf") expect(red).toBeGreaterThan(blue * 2);
+				if (sample.type === "word") expect(blue).toBeGreaterThan(red * 2);
+				if (sample.type === "generic") expect(Math.max(red, green, blue) - Math.min(red, green, blue)).toBeLessThan(40);
 				colors.set(sample.type, channels);
-				await expect(icon).toHaveClass(new RegExp(`\\blucide-${glyphs[sample.type]}(?: |$)`));
 			}
 			expect(originalRequests).toBe(0);
 			await page
@@ -96,15 +100,14 @@ test("PDF, Word and unknown files keep distinct neutral glyphs in sent cards and
 			for (const sample of samples) {
 				const tile = page.locator(`[data-attachment-name="${sample.name}"]`);
 				if (sample.type !== "generic") {
-					await expect(tile.locator(sample.type === "pdf" ? "img" : "pre")).toBeVisible();
+					await expect(tile.locator(sample.type === "pdf" ? "img.composer-file-document-image" : "pre")).toBeVisible();
 					await expect(tile.locator(".composer-file-name")).toHaveCount(0);
 					continue;
 				}
 				const nameIcon = tile.locator(".composer-file-icon > .file-type-icon");
 				await expect(nameIcon).toHaveAttribute("data-file-type", sample.type);
 				await expect(nameIcon).toBeVisible();
-				expect(await color(nameIcon)).toEqual(colors.get(sample.type));
-				await expect(nameIcon).toHaveClass(new RegExp(`\\blucide-${glyphs[sample.type]}(?: |$)`));
+				expect(await artwork(nameIcon)).toEqual(colors.get(sample.type));
 				await expect(tile.locator(".composer-file-name")).toContainText(sample.name);
 			}
 			await page.screenshot({ scale: "css", path: `${evidence}/${mobile ? "mobile" : "desktop"}-file-icons.png` });

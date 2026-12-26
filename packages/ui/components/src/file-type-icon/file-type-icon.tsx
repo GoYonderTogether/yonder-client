@@ -9,13 +9,16 @@ export function FileTypeIcon({
 	size?: number;
 }) {
 	const type = file.type === "directory" ? "directory" : fileType(file.name, file.mimeType);
-	const Icon = fileIcons[type];
 	return (
-		<Icon
-			className="file-type-icon shrink-0 text-[var(--color-text-secondary)]"
+		<img
+			className="file-type-icon block shrink-0 object-contain"
 			data-file-type={type}
-			size={size}
+			src={fileIcons[type]}
+			width={size}
+			height={size}
+			alt=""
 			aria-hidden
+			draggable={false}
 		/>
 	);
 }

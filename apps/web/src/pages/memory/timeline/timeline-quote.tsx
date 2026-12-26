@@ -18,6 +18,7 @@ const SOURCE_BRANDS: readonly [RegExp, BrandId][] = [
 	[/^(?:语音备忘录|Voice Memos)$/iu, "apple-voice-memos"],
 	[/^(?:信息|iMessage|Messages)$/iu, "apple-messages"],
 	[/^(?:飞书|Feishu|Lark)$/iu, "feishu"],
+	[/^QQ\s*(?:邮箱|Mail)$/iu, "qq-mail"],
 	[/^QQ$/iu, "qq"],
 ];
 

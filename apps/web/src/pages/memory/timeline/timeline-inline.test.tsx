@@ -32,6 +32,8 @@ vi.mock("@yonder/ui-data", async (original) => ({
 }));
 
 test("source labels distinguish an app from a Yonder conversation about that app", () => {
+	expect(brandOfQuoteSource("QQ 邮箱 · 通知")).toBe("qq-mail");
+	expect(brandOfQuoteSource("Yonder · QQ 邮箱")).toBeUndefined();
 	expect(brandOfQuoteSource("Family · WeChat")).toBe("wechat");
 	expect(brandOfQuoteSource("微信 · 小王")).toBe("wechat");
 	expect(brandOfQuoteSource("Yonder · 微信")).toBeUndefined();
@@ -41,6 +43,16 @@ test("the inline recording opens the original and the detail seeks to a supplied
 	const source = { kind: "meeting" as const, meetingId: "meeting", title: "Reading", target: null, count: 1 };
 	const event = entry("item", "note", "A short reading", {
 		sources: [source],
+		materials: [
+			{
+				id: "reading",
+				kind: "doc",
+				label: "Outline",
+				attachment: null,
+				detail: null,
+				url: "https://example.com/outline",
+			},
+		],
 		people: [{ name: "Robin", avatarUrl: null }],
 	});
 	const actions = {
@@ -60,6 +72,7 @@ test("the inline recording opens the original and the detail seeks to a supplied
 			<TimelineInline entry={event} actions={actions} />
 		</I18nextProvider>,
 	);
+	expect(screen.getByRole("link", { name: "Outline" })).toHaveAttribute("href", "https://example.com/outline");
 	fireEvent.click(screen.getByRole("button", { name: "Reading" }));
 	expect(actions.onSource).toHaveBeenCalledWith(null, "meeting", "Reading");
 	view.rerender(

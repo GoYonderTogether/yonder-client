@@ -72,7 +72,11 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 	const played = new Set<string>();
 	function inline(item: TimelineEvent) {
 		const meeting = item.entry && recording(item.entry);
-		if (meeting && played.has(meeting)) return null;
+		if (meeting && item.entry && played.has(meeting)) {
+			// Suppress repeated audio only. Each moment may carry its own document or message.
+			const sources = item.entry.sources.filter((source) => source.meetingId !== meeting);
+			return host.inline?.({ ...item, entry: { ...item.entry, sources } });
+		}
 		if (meeting) played.add(meeting);
 		return host.inline?.(item);
 	}

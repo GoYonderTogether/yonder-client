@@ -651,9 +651,8 @@ textarea.mini-chat-input,
 .mini-file-glyph {
 	width: var(--icon-lg);
 	height: var(--icon-lg);
-	background-color: var(--color-text-secondary);
-	-webkit-mask: var(--glyph) center / contain no-repeat;
-	mask: var(--glyph) center / contain no-repeat;
+	flex-shrink: 0;
+	background: var(--glyph) center / contain no-repeat;
 }
 .message-attachment-caption-size {
 	color: var(--color-text-tertiary);

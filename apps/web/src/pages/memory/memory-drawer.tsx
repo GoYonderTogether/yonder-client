@@ -1,7 +1,7 @@
 import type { MemoryEntry as Entry, MemorySource } from "@yonder/protocol";
-import { Button, ChatGlyph, IconButton, Menu, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
+import { Button, IconButton, Menu } from "@yonder/ui-components";
 import { SidePageActions } from "@yonder/ui-shell";
-import { ChevronRight, CornerDownRight, Ellipsis, type LucideIcon } from "lucide-react";
+import { ChevronRight, CornerDownRight, Ellipsis } from "lucide-react";
 import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../../app/product-links.ts";
@@ -11,23 +11,12 @@ import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
 import { EntityText } from "./memory-entity-link.tsx";
 import { isDateOnly, memoryFormat, parseDay } from "./memory-format.ts";
-import { Material } from "./memory-material.tsx";
+import { Material, uniqueMaterials } from "./memory-material.tsx";
 import { MemoryThumb } from "./memory-media.tsx";
+import { MemoryPlace, useSourceIdentity } from "./memory-source.tsx";
 import { useErrorText } from "./memory-status.tsx";
 import { QuoteBlock } from "./timeline/timeline-quote.tsx";
 import { TimelineRecording } from "./timeline/timeline-recording.tsx";
-
-const SOURCE_ICONS: Record<MemorySource["kind"], LucideIcon> = {
-	chat: ChatGlyph,
-	meeting: RecordingGlyph,
-	task: TaskGlyph,
-};
-
-export const SOURCE_LABELS: Record<MemorySource["kind"], string> = {
-	chat: "memory.sourceChat",
-	meeting: "memory.sourceMeeting",
-	task: "memory.sourceTask",
-};
 
 /** What an entry holds once it is opened: the organized account, media, materials, sources and delete. */
 export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryActions }) {
@@ -55,6 +44,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			!inline.some((link) => link?.conversation === target.conversationId && link.message === target.messageId)
 		);
 	});
+	const materials = uniqueMaterials(entry);
 	const meeting = sources.find((source) => source.kind === "meeting" && source.meetingId);
 	return (
 		<div className="memory-drawer-body w-full">
@@ -89,9 +79,9 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 						))}
 					</div>
 				) : null}
-				{entry.materials.length ? (
+				{materials.length ? (
 					<ul className="memory-materials">
-						{entry.materials.map((material) => (
+						{materials.map((material) => (
 							<Material
 								key={material.id}
 								material={material}
@@ -111,7 +101,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 							? ` – ${end.toDateString() === start.toDateString() ? "" : `${date.format(end)} `}${memoryFormat.time(end, i18n.language)}`
 							: null}
 					</time>
-					{entry.place ? <span>{entry.place}</span> : null}
+					<MemoryPlace entry={entry} place={entry.place} />
 				</div>
 				{sources.length ? (
 					<section className="memory-evidence">
@@ -152,7 +142,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
  * One row per place the entry was organized from. An actionable row opens the meeting, conversation or scheduled-task list it came from.
  */
 function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: (source: MemorySource) => void }) {
-	const { t, i18n } = useTranslation();
+	const { i18n } = useTranslation();
 	const stamp = new Intl.DateTimeFormat(i18n.language, {
 		month: "numeric",
 		day: "numeric",
@@ -163,30 +153,9 @@ function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: 
 	return (
 		<ul className="memory-sources">
 			{sources.map((source) => {
-				const Icon = SOURCE_ICONS[source.kind];
-				const content = (
-					<>
-						<i className={`memory-source-${source.kind}`}>
-							<Icon aria-hidden />
-						</i>
-						<span className="min-w-0">
-							{source.title || t(SOURCE_LABELS[source.kind])}
-							{source.messageExcerpt ? (
-								<span className="block truncate text-[var(--color-text-tertiary)]">{source.messageExcerpt}</span>
-							) : null}
-						</span>
-						{source.messageAt ? (
-							<small>
-								{source.messageEdited ? `${t("tasks.sourceEdited")} · ` : ""}
-								{stamp.format(new Date(source.messageAt))}
-							</small>
-						) : source.kind === "chat" ? (
-							<small>{t("memory.sourceMessages", { count: source.count })}</small>
-						) : null}
-					</>
-				);
+				const content = <SourceContent source={source} stamp={stamp} />;
 				// A source has no id of its own: its kind, title and where it goes name it.
-				const key = `${source.kind}|${source.title}|${source.meetingId ?? JSON.stringify(source.target)}`;
+				const key = `${source.origin ?? ""}|${source.kind}|${source.title}|${source.meetingId ?? JSON.stringify(source.target)}`;
 				const target = source.target;
 				return (
 					<li key={key}>
@@ -202,6 +171,30 @@ function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: 
 				);
 			})}
 		</ul>
+	);
+}
+
+function SourceContent({ source, stamp }: { source: MemorySource; stamp: Intl.DateTimeFormat }) {
+	const { t } = useTranslation();
+	const { icon, text } = useSourceIdentity(source);
+	return (
+		<>
+			<i className={`memory-source-${source.kind}`}>{icon}</i>
+			<span className="min-w-0">
+				{text}
+				{source.messageExcerpt ? (
+					<span className="block truncate text-[var(--color-text-tertiary)]">{source.messageExcerpt}</span>
+				) : null}
+			</span>
+			{source.messageAt ? (
+				<small>
+					{source.messageEdited ? `${t("tasks.sourceEdited")} · ` : ""}
+					{stamp.format(new Date(source.messageAt))}
+				</small>
+			) : source.kind === "chat" ? (
+				<small>{t("memory.sourceMessages", { count: source.count })}</small>
+			) : null}
+		</>
 	);
 }
 

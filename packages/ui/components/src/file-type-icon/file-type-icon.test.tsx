@@ -3,28 +3,32 @@ import { render } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { FileTypeIcon } from "./file-type-icon.tsx";
 
-test.each([
-	["manual.PDF", "application/octet-stream", "pdf", "file-type"],
-	["document.docx", "application/octet-stream", "word", "file-pen-line"],
-	["document", "application/msword", "word", "file-pen-line"],
-	["table.csv", "text/csv", "spreadsheet", "file-spreadsheet"],
-	["slides.pptx", "application/octet-stream", "slides", "file-chart-column"],
-	["clip.mp4", "application/octet-stream", "video", "file-play"],
-	["song.mp3", "application/octet-stream", "audio", "file-headphone"],
-	["photo", "image/png", "image", "file-image"],
-	["notes.md", "application/octet-stream", "text", "file-text"],
-	["unknown.bin", "application/octet-stream", "generic", "file"],
-])("%s has a stable file type icon and token color", (name, mimeType, type, glyph) => {
-	const { container } = render(<FileTypeIcon file={{ name, mimeType }} size={32} />);
-	const icon = container.firstElementChild as SVGElement;
-	expect(icon.dataset.fileType).toBe(type);
-	expect(icon).toHaveClass(`lucide-${glyph}`, "text-[var(--color-text-secondary)]");
-	expect(icon).toHaveAttribute("width", "32");
+import { fileIcons } from "./icons.ts";
+
+test.each([16, 20, 24, 30, 32])("file icons use a square decorative image at %ipx", (size) => {
+	const { container } = render(<FileTypeIcon file={{ name: "manual.pdf" }} size={size} />);
+	const icon = container.querySelector("img");
+	expect(icon).toHaveAttribute("alt", "");
 	expect(icon).toHaveAttribute("aria-hidden", "true");
-	expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
+	expect(icon).toHaveAttribute("draggable", "false");
+	expect(icon).toHaveAttribute("width", String(size));
+	expect(icon).toHaveAttribute("height", String(size));
+	expect(icon).toHaveAttribute("src", fileIcons.pdf);
 });
 
 test.each([
+	["manual.PDF", "application/octet-stream", "pdf"],
+	["document.docx", "application/octet-stream", "word"],
+	["document", "application/msword", "word"],
+	["table.csv", "text/csv", "spreadsheet"],
+	["slides.pptx", "application/octet-stream", "slides"],
+	["clip.mp4", "application/octet-stream", "video"],
+	["song.mp3", "application/octet-stream", "audio"],
+	["photo", "image/png", "image"],
+	["notes.md", "application/octet-stream", "markdown"],
+	["README.mdx", "", "markdown"],
+	["article", "text/markdown", "markdown"],
+	["unknown.bin", "application/octet-stream", "generic"],
 	["photo.HEIC", "", "image"],
 	["table.tsv", "text/plain", "spreadsheet"],
 	["report.pages", "", "word"],
@@ -45,13 +49,14 @@ test.each([
 	["person.vcf", "", "contact"],
 	["README", "", "text"],
 	["notes.not-a-format", "", "generic"],
-])("classifies %s without opening the file", (name, mimeType, type) => {
+] as const)("classifies %s without opening the file", (name, mimeType, type) => {
 	const { container } = render(<FileTypeIcon file={{ name, mimeType }} size={16} />);
 	expect(container.firstElementChild).toHaveAttribute("data-file-type", type);
+	expect(container.firstElementChild).toHaveAttribute("src", fileIcons[type]);
 });
 
 test("an explicit directory takes precedence over a file-like suffix", () => {
 	const { container } = render(<FileTypeIcon file={{ name: "report.pdf", type: "directory" }} size={16} />);
 	expect(container.firstElementChild).toHaveAttribute("data-file-type", "directory");
-	expect(container.firstElementChild).toHaveClass("lucide-folder");
+	expect(container.firstElementChild).toHaveAttribute("src", fileIcons.directory);
 });

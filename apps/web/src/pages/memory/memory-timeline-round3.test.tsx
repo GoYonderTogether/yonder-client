@@ -220,7 +220,21 @@ test("the preview pairs a key quote with its recording and photo, keeping questi
 								answer: null,
 							},
 						}),
-						entry("notes", "note", "We wrote down a concern", { at: time("10:30"), tags: ["天气：上午有雪"] }),
+						entry("notes", "note", "We wrote down a concern", {
+							at: time("10:30"),
+							tags: ["天气：上午有雪"],
+							sources: [audio("Discussion")],
+							materials: [
+								{
+									id: "notes",
+									kind: "doc",
+									label: "Sketches",
+									detail: null,
+									attachment: null,
+									url: "https://example.com/sketches",
+								},
+							],
+						}),
 					],
 				},
 			},
@@ -255,6 +269,7 @@ test("the preview pairs a key quote with its recording and photo, keeping questi
 	expect(card.querySelector("#memory-entry-after .tl-card-title")).toHaveAttribute("data-weight", "3");
 	expect(document.querySelector("#memory-entry-later .tl-node")).toBeEmptyDOMElement();
 	expect(within(card).getAllByTitle("Important")).toHaveLength(2);
+	expect(within(card).getByRole("link", { name: "Sketches" })).toHaveAttribute("href", "https://example.com/sketches");
 	for (const name of ["Discussion", "Decision"]) expect(within(card).getByRole("button", { name })).toBeVisible();
 	fireEvent.click(within(card).getByRole("button", { name: "Hide moments" }));
 	fireEvent.click(within(card).getByRole("button", { name: "Confirm participants" }));

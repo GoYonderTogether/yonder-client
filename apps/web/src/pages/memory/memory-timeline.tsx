@@ -265,7 +265,7 @@ export function BasicMemoryTimeline({
 	const host: TimelineHost = {
 		stories: (event) => <StoryLinks event={event} current={story} select={select} />,
 		inline: (event) =>
-			event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
+			event.entry && (side || event.entry.id !== open) ? (
 				<TimelineInline entry={event.entry} actions={actions} />
 			) : null,
 		photos: (step) => ({

@@ -167,7 +167,7 @@ function MessageAttachment({
 								<FileTypeIcon file={attachment} size={24} />
 							</span>
 						)}
-						{kind === "video" ? (
+						{kind === "video" && url ? (
 							<span className="attachment-video-play" aria-hidden="true">
 								<Play size={24} fill="currentColor" />
 							</span>
@@ -200,9 +200,6 @@ function MessageAttachment({
 										<RotateCcw size={12} aria-label={t("app.retry")} />
 									)}
 								</span>
-							) : null}
-							{kind === "video" && !original.loading ? (
-								<Play size={10} className="message-attachment-icon-play" fill="currentColor" aria-hidden="true" />
 							) : null}
 						</span>
 					</>

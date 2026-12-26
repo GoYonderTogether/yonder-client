@@ -9,6 +9,13 @@
 	color: var(--color-text-tertiary);
 	flex-shrink: 0;
 }
+.memory-source > i {
+	flex-shrink: 0;
+	display: flex;
+}
+.memory-citation > svg {
+	flex-shrink: 0;
+}
 .memory-thumb-video svg {
 	fill: currentColor;
 }
@@ -124,6 +131,7 @@
 }
 .memory-materials {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 2px;
 
 	list-style: none;
@@ -179,6 +187,26 @@
 	color: var(--color-text-tertiary);
 }
 
+.memory-citations {
+	display: flex;
+	gap: 0 var(--spacing-4);
+	flex-wrap: wrap;
+	list-style: none;
+	margin-top: var(--spacing-1);
+}
+.memory-citation {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	max-width: 100%;
+	min-height: var(--control-sm);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+button.memory-citation:is(:hover, :focus-visible) {
+	cursor: pointer;
+	color: var(--color-accent-text);
+}
 .memory-inline {
 	width: fit-content;
 	max-width: 100%;
@@ -191,6 +219,10 @@
 	gap: var(--spacing-2);
 	padding: var(--spacing-2) var(--spacing-3);
 	min-height: var(--control-md);
+}
+.memory-kind-doc b {
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 .memory-inline .memory-material > i {
 	width: var(--spacing-5);
@@ -246,9 +278,6 @@
 	font-size: var(--text-caption);
 	min-height: var(--control-lg);
 	width: 100%;
-}
-.memory-source > :is(.memory-source-chat, .memory-source-task, .memory-source-meeting) {
-	display: flex;
 }
 .memory-source i svg {
 	width: var(--spacing-4);

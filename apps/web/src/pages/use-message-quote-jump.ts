@@ -101,13 +101,14 @@ export function useMessageQuoteJump(
 			const height = end - viewport.top - top;
 			const wasVisible = rect.top >= viewport.top + top && rect.bottom <= end;
 			if (!wasVisible) {
+				const previousTop = scroll.scrollTop;
 				scroll.scrollTop += rect.top - viewport.top - top - Math.max(0, (height - rect.height) / 2);
+				if (scroll.scrollTop !== previousTop) setOrigin(isAtEnd(scroll) ? undefined : request.origin);
 				scroll.dispatchEvent(
 					isAtEnd(scroll) ? new Event("scroll") : new CustomEvent("scroll", { detail: { messageTarget: row } }),
 				);
 			}
 			if (request.keyboard) focusTarget(target);
-			setOrigin(wasVisible || isAtEnd(scroll) ? undefined : request.origin);
 			setHighlight({ row, target, range });
 			setRequest(undefined);
 		});
@@ -131,9 +132,10 @@ export function useMessageQuoteJump(
 		if (!highlight) return;
 		const { row, target, range } = highlight;
 		const clearExcerpt = highlightMessageExcerpt(range);
-		row.setAttribute("data-message-highlighted", "");
+		row.setAttribute("data-message-highlighted", "jump");
 		if (!clearExcerpt) target.setAttribute("data-message-jump-target", "");
-		const timer = setTimeout(() => setHighlight(undefined), 1800);
+		// Matches the hold and fade in message-jump-target.css, including static reduced-motion feedback.
+		const timer = setTimeout(() => setHighlight(undefined), 1100);
 		return () => {
 			clearTimeout(timer);
 			clearExcerpt?.();
@@ -144,7 +146,9 @@ export function useMessageQuoteJump(
 
 	function jump(id: string, keyboard = false, button?: HTMLElement, excerpt?: string) {
 		if (!conversationId) return;
-		reset();
+		// Preserve the way back until another jump actually moves the reader.
+		dismiss(noticeKey);
+		setHighlight(undefined);
 		const scroll = bottom.current?.closest<HTMLElement>(".overflow-y-auto");
 		// Keep the quote's viewport offset, not scrollTop: history loading prepends rows.
 		const source = button?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId;

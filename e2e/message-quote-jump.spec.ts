@@ -106,29 +106,42 @@ test("a product reference to the same message can be used twice without adding h
 	expect(await page.evaluate(() => history.length)).toBe(length);
 });
 
-test("a visible quote stays in place and returning to the end forgets the old jump", async ({ page }) => {
-	const nearby = { ...reply, id: "msg-10", createdAt: message("msg-10", "").createdAt };
-	await isolateChat(page, { items: items.map((m) => (m.id === nearby.id ? nearby : m)) });
+test("nearby and unavailable quotes preserve the way back until the reader reaches the end", async ({ page }) => {
+	const thread = [...items];
+	thread[9] = { ...message("msg-10", "再确认一下。"), replyToId: original.id, replyTo: reply.replyTo };
+	thread[10] = {
+		...message("msg-11", "还有之前的安排。"),
+		replyToId: "missing",
+		replyTo: { id: "missing", senderId: bot.id, snippet: "上周的安排" },
+	};
+	await isolateChat(page, { items: thread });
 	await page.goto("/ai");
 	const button = page.locator(quote);
+	const back = page.locator("[data-chat-jump-back]");
 	await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	const offset = () => button.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+	const sourceY = await offset();
 	await button.click();
 	const row = page.locator(target);
 	await expect(row).toHaveAttribute("data-message-highlighted");
-	await expect(page.locator("[data-chat-jump-back]")).toBeVisible();
+	await expect(back).toBeVisible();
 	const y = await row.evaluate((el) => el.getBoundingClientRect().top);
-	await page.locator('[data-message-id="msg-10"] [data-message-quote]').click();
-	await expect(page.locator("[data-chat-jump-back]")).toHaveCount(0);
-	await expect(row).toHaveAttribute("data-message-highlighted");
+	await page.locator('[data-message-id="msg-10"] [data-message-quote]').press("Enter");
+	await expect(row.locator(".message-bubble")).toBeFocused();
+	await expect(back).toBeVisible();
 	expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0);
-	await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	await page.locator('[data-message-id="msg-11"] [data-message-quote]').click();
+	await expect(page.locator('.app-notice[data-tone="error"]')).toBeVisible();
+	await back.click();
+	await expect.poll(offset).toBeCloseTo(sourceY, 0);
+	await expect(back).toHaveCount(0);
 	await button.click();
-	await expect(page.locator("[data-chat-jump-back]")).toBeVisible();
+	await expect(back).toBeVisible();
 	await page.locator('[data-message-id="msg-42"]').evaluate((el) => el.scrollIntoView({ block: "end" }));
 	await expect(page.locator("[data-chat-jump-latest]")).toHaveCount(0);
 	await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
 	await expect(page.locator("[data-chat-jump-latest]")).toBeVisible();
-	await expect(page.locator("[data-chat-jump-back]")).toHaveCount(0);
+	await expect(back).toHaveCount(0);
 });
 
 test("a selected excerpt in a collapsed message is revealed and highlighted without tinting the full bubble", async ({

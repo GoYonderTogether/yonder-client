@@ -598,3 +598,126 @@ test("one event links its stories without adding duplicate nodes or repeating th
 	expect(screen.getByRole("heading", { name: "Sales" })).toBeVisible();
 	expect(screen.queryByText(major.title)).toBeNull();
 });
+
+test("explicit origins identify a message, a post and a mail without inventing external navigation", () => {
+	const item = entry("research", "note", "Reviewed the invitations", {
+		sources: [
+			{ kind: "source", origin: "qq-mail", title: "Guest list", count: 1, target: null },
+			{ kind: "source", origin: "wechat-moments", title: "Group picture", count: 1, target: null },
+			{
+				kind: "chat",
+				origin: "wechat",
+				title: "Guests",
+				count: 1,
+				target: { type: "conversation", conversationId: "invitation", messageId: "m1" },
+			},
+		],
+	});
+	data.query = pages([day(today.date, [{ type: "entry", entry: item }])]);
+	show();
+	const card = within(document.getElementById("memory-entry-research") as HTMLElement);
+	expect(card.getByRole("img", { name: "QQ Mail" })).toHaveAttribute("src", expect.stringContaining("qq-mail.png"));
+	expect(card.getByRole("img", { name: "WeChat Moments" })).toHaveAttribute(
+		"src",
+		expect.stringContaining("wechat.png"),
+	);
+	expect(card.getByText("WeChat Moments · Group picture")).toBeVisible();
+	expect(card.queryByRole("link")).toBeNull();
+	fireEvent.click(card.getByRole("button", { name: /Guests/ }));
+	expect(path).toBe("/messages/invitation");
+	fireEvent.click(card.getByRole("button", { name: item.title }));
+	const drawer = within(document.getElementById("memory-drawer-research") as HTMLElement);
+	expect(drawer.getByRole("img", { name: "QQ Mail" })).toBeVisible();
+	expect(drawer.getByText("Guest list")).toBeVisible();
+	expect(drawer.queryByRole("button", { name: /Guest list/ })).toBeNull();
+	expect(drawer.getByRole("img", { name: "WeChat Moments" })).toBeVisible();
+});
+
+test("ordinary conversation links survive with no inferred brand and a linked document stays available", () => {
+	const item = entry("planning", "note", "Discussed WeChat and QQ Mail", {
+		sources: [
+			{
+				kind: "chat",
+				title: "WeChat",
+				count: 1,
+				target: { type: "conversation", conversationId: "discussion", messageId: "m1" },
+			},
+		],
+		materials: [
+			{ id: "file", label: "Notes", kind: "doc", detail: null, attachment: null, url: "https://example.com/notes" },
+		],
+	});
+	data.query = pages([day(today.date, [{ type: "entry", entry: item }])]);
+	show();
+	const card = within(document.getElementById("memory-entry-planning") as HTMLElement);
+	expect(card.queryByRole("img")).toBeNull();
+	expect(card.getByRole("link", { name: "Notes" })).toHaveAttribute("href", "https://example.com/notes");
+	fireEvent.click(card.getByRole("button", { name: /WeChat$/ }));
+	expect(path).toBe("/messages/discussion");
+});
+
+test("only confirmed coordinates open a map and the timeline never embeds a remote map", () => {
+	const items = [
+		entry("coords", "note", "Met in the Park", { place: "Park", location: { lat: 30.2, lng: 120.1 } }),
+		entry("invalid", "note", "Visited", { place: "Studio", location: { lat: 100, lng: 120.1 } }),
+		entry("named", "note", "Planned", { place: "Library" }),
+		entry("private", "note", "Private", {
+			visibility: "secret",
+			place: "Balcony",
+			location: { lat: 30.3, lng: 120.2 },
+		}),
+	];
+	data.query = pages([
+		day(
+			today.date,
+			items.map((item) => ({ type: "entry", entry: item })),
+		),
+	]);
+	show();
+	const links = screen.getAllByRole("link", { name: /Apple Maps/ });
+	expect(links).toHaveLength(1);
+	expect(links[0]).toHaveTextContent("Near Park");
+	expect(links[0]).toHaveAttribute("href", "https://maps.apple.com/?ll=30.2,120.1&q=30.2,120.1");
+	expect(links[0]).toHaveAttribute("rel", "noreferrer noopener");
+	expect(document.querySelector('iframe, img[src*="maps.apple.com"]')).toBeNull();
+	expect(screen.getByText("Library")).toBeVisible();
+	expect(screen.getByText("Studio")).toBeVisible();
+});
+
+test("two distinct versions are openable before expansion, extras open in detail and photo originals appear once", () => {
+	const image = { id: "cover", kind: "image" as const, name: "cover.jpg", mimeType: "image/jpeg", size: 1 };
+	const file = (id: string, version: string) => ({
+		id,
+		kind: "doc" as const,
+		label: `Plan ${version}`,
+		detail: null,
+		attachment: null,
+		url: `https://example.com/${version}`,
+	});
+	const item = entry("versions", "note", "Updated the proposal", {
+		media: [{ attachment: image, durationMs: null }],
+		mediaCount: 1,
+		materials: [
+			{ id: "picture", kind: "photo", label: "Duplicate cover", detail: null, attachment: image, url: null },
+			file("v1", "v1"),
+			file("duplicate", "v1"),
+			file("v2", "v2"),
+			file("v3", "v3"),
+		],
+	});
+	data.query = pages([day(today.date, [{ type: "entry", entry: item }])]);
+	show();
+	const card = within(document.getElementById("memory-entry-versions") as HTMLElement);
+	for (const version of ["v1", "v2"])
+		expect(card.getByRole("link", { name: `Plan ${version}` })).toHaveAttribute(
+			"href",
+			`https://example.com/${version}`,
+		);
+	expect(card.queryByText("Duplicate cover")).toBeNull();
+	expect(card.queryByText("Plan v3")).toBeNull();
+	fireEvent.click(card.getByRole("button", { name: "1 more file" }));
+	const drawer = within(document.getElementById("memory-drawer-versions") as HTMLElement);
+	expect(drawer.queryByText("Duplicate cover")).toBeNull();
+	expect(drawer.getAllByRole("link")).toHaveLength(3);
+	expect(drawer.getByRole("link", { name: "Plan v3" })).toHaveAttribute("href", "https://example.com/v3");
+});

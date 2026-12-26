@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 function block(source, selector) {
@@ -30,15 +29,11 @@ export function generateTokens(source, motionSource = "") {
 		.join("\n");
 	return `/* Generated from packages/ui/tokens/src/tokens.css. Run generate-tokens.mjs. */\n/* biome-ignore lint/correctness/noUnknownTypeSelector: WeChat native page root. */\npage, :root {\n${theme}\n${light}\n${controls}\n}\n@media (prefers-color-scheme: dark) {\n/* biome-ignore lint/correctness/noUnknownTypeSelector: WeChat native page root. */\npage, :root {\n${dark}\n} }\n`;
 }
-// Render the shared Lucide glyphs at build time. Taro never loads DOM components.
+// Keep the original fills on platforms that require inline image assets.
 export async function generateFileIcons() {
-	const require = createRequire(new URL("../../../../package.json", import.meta.url));
-	const { createElement } = require("react");
-	const { renderToStaticMarkup } = require("react-dom/server");
 	const { fileIcons } = await import("@yonder/ui-components/file-icons");
-	const rules = Object.entries(fileIcons).map(([kind, Icon]) => {
-		const svg = renderToStaticMarkup(createElement(Icon, { strokeWidth: 1.75 }));
-		const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+	const rules = Object.entries(fileIcons).map(([kind, src]) => {
+		const url = `data:image/svg+xml;base64,${readFileSync(new URL(src)).toString("base64")}`;
 		return `.mini-file-glyph-${kind} { --glyph: url("${url}"); }`;
 	});
 	return `/* Generated from the shared file icons. Run generate-tokens.mjs. */\n${rules.join("\n")}\n`;

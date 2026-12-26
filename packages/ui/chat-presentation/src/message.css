@@ -98,9 +98,6 @@
 	color: var(--color-text-secondary);
 	background: var(--color-bg-surface);
 }
-.message-attachment-icon-play {
-	position: absolute;
-}
 .message-attachment-media {
 	overflow: hidden;
 	border-radius: var(--radius-card);

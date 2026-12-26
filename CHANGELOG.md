@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122603] - 2026-12-26
+
+### Fixed
+
+- ios：link AVKit and QuickLook for native file previews
+
 ## [0.3.26122602] - 2026-12-26
 
 ### Fixed

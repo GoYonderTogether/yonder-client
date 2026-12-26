@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
+import { MemoryPlace, mapPosition } from "../memory-source.tsx";
 import { ChatDrawer } from "./timeline-drawer.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
 import { quoteText, visibleTags } from "./timeline-metadata.ts";
@@ -40,14 +41,21 @@ export function EventContext({ event, nested }: { event: TimelineEvent; nested?:
 	const { entry, headline, summary } = event;
 	const present = (label: string) => headline.includes(label) || summary?.includes(label);
 	const place = (event.span || nested ? event.place : entry?.place)?.trim();
-	const facts = new Set([place, ...(entry ? visibleTags(entry) : [])]);
+	const visible = (tag: string) =>
+		!present(tag) &&
+		!entry?.people.some(({ name }) => name === tag) &&
+		!entry?.entities?.some(({ name }) => name === tag);
+	const facts = new Set(entry ? visibleTags(entry) : []);
+	if (place) facts.delete(place);
 	return (
 		<>
+			{mapPosition(entry) || (place && visible(place)) ? (
+				<span className="tl-context">
+					<MemoryPlace entry={entry} place={place} />
+				</span>
+			) : null}
 			{[...facts].map((tag) =>
-				tag &&
-				!present(tag) &&
-				!entry?.people.some(({ name }) => name === tag) &&
-				!entry?.entities?.some(({ name }) => name === tag) ? (
+				tag && visible(tag) ? (
 					<span key={tag} className="tl-context">
 						{tag}
 					</span>
