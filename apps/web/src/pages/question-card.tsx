@@ -16,6 +16,30 @@ import { CardReceipt, QuestionCardAnswers, QuestionCardFields, QuestionFrame } f
 import { SettingAction } from "./setting-action.tsx";
 import { useQuestionDraft } from "./use-question-draft.ts";
 
+// Legacy options send text on tap. Fixed actions in AgentCardMessage must only send action IDs.
+export function WrittenReply({ send }: { send: ((body: string) => void) | undefined }) {
+	const { t } = useTranslation();
+	const [answer, change] = useState(emptyQuestionDraftAnswer);
+	const body = answer.text.trim();
+	return (
+		<>
+			<QuestionCardFields
+				question={{ id: "reply", kind: "single", question: t("questionCards.custom") }}
+				answer={answer}
+				change={change}
+				disabled={!send}
+			/>
+			{answer.custom ? (
+				<InteractionCardActions as="div">
+					<Button variant="primary" disabled={!send || !body} onClick={() => send?.(body)}>
+						{t("questionCards.reply")}
+					</Button>
+				</InteractionCardActions>
+			) : null}
+		</>
+	);
+}
+
 function OnDevice({
 	cardId,
 	target,

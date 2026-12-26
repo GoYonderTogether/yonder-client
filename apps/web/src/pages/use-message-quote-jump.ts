@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAppNotice, useDismissAppNotice } from "../features/shared/notice.tsx";
 import { highlightMessageExcerpt, messageJumpTarget, revealMessageExcerpt } from "./message-jump-target.ts";
 import { isAtEnd } from "./message-scroll-rules.ts";
+import { revealMessageRow } from "./use-message-window.ts";
 
 type Origin = { id: string; button: HTMLElement; offset: number };
 type Jump = {
@@ -88,6 +89,7 @@ export function useMessageQuoteJump(
 		const frame = requestAnimationFrame(() => {
 			const scroll = bottom.current?.closest<HTMLElement>(".overflow-y-auto");
 			if (!scroll || !row.isConnected) return;
+			revealMessageRow(row);
 			const target = messageJumpTarget(row);
 			const range = revealMessageExcerpt(target, request.excerpt);
 			const rect = (range ?? target).getBoundingClientRect();
@@ -167,6 +169,7 @@ export function useMessageQuoteJump(
 			`[data-message-id="${CSS.escape(origin.id)}"]`,
 		);
 		if (!row) return;
+		revealMessageRow(row);
 		// Prepending a page can regroup rows and remount the original control.
 		const button = row.contains(origin.button)
 			? origin.button

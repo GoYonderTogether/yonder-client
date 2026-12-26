@@ -11,8 +11,8 @@ import {
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import { WrittenReply } from "./conversation-message-entry.tsx";
 import { MessageOptions } from "./message-options.tsx";
+import { WrittenReply } from "./question-card.tsx";
 
 vi.mock("../preview/use-attachment-blob.ts", () => {
 	const blob = new Blob(["image"], { type: "image/png" });

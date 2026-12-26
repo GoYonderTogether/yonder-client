@@ -15,7 +15,7 @@ import {
 } from "../storage/chat-cache.ts";
 import { usePerson } from "./account.ts";
 import { chatOutbox, type OutboxRecord, type SendInput, showOutgoingMessage } from "./chat-outbox.ts";
-import { fetchHistoryPage, shareMessageHistory } from "./message-history.ts";
+import { fetchHistoryPage, readMessagePage, shareMessageHistory } from "./message-history.ts";
 
 export type { CachedMessage };
 
@@ -78,7 +78,7 @@ export function useMessages(
 			fetchHistoryPage(client, conversationId ?? "", pageParam, signal, async () => {
 				const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
 				const generation = chatCacheGeneration();
-				const page = await api.messages(conversationId ?? "", pageParam, { markRead: false });
+				const page = await readMessagePage(api, client, conversationId ?? "", pageParam, signal);
 				signal.throwIfAborted();
 				if (!owner || !conversationId) return page;
 				// Older pages can contain the receipt too. The latest page already holds the local

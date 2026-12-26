@@ -1,12 +1,11 @@
 import {
 	attachmentsOutsideQuestionCard,
-	emptyQuestionDraftAnswer,
 	optionCardAttachments,
 	runFailureText,
 	scheduleFailureText,
 	voicePresentation,
 } from "@yonder/chat-model";
-import { InteractionCardActions, MessageBubble, SystemNotice } from "@yonder/chat-presentation";
+import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
 import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
@@ -30,37 +29,14 @@ import { ignoreMessagePart } from "./message-press-target.ts";
 import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
 import { MessageReaction } from "./message-reaction.tsx";
 import { MessageSources } from "./message-sources.tsx";
-import { QuestionCard } from "./question-card.tsx";
-import { QuestionCardFields } from "./question-card-fields.tsx";
+import { QuestionCard, WrittenReply } from "./question-card.tsx";
 import { ReplyReferences } from "./reply-references.tsx";
 import { useLongPress } from "./use-long-press.ts";
+import { revealMessageRow, useMessageWindow } from "./use-message-window.ts";
 import { VoiceMessage } from "./voice-message.tsx";
 
-// Legacy options send text on tap. Fixed actions in AgentCardMessage must only send action IDs.
-export function WrittenReply({ send }: { send: ((body: string) => void) | undefined }) {
-	const { t } = useTranslation();
-	const [answer, change] = useState(emptyQuestionDraftAnswer);
-	const body = answer.text.trim();
-	return (
-		<>
-			<QuestionCardFields
-				question={{ id: "reply", kind: "single", question: t("questionCards.custom") }}
-				answer={answer}
-				change={change}
-				disabled={!send}
-			/>
-			{answer.custom ? (
-				<InteractionCardActions as="div">
-					<Button variant="primary" disabled={!send || !body} onClick={() => send?.(body)}>
-						{t("questionCards.reply")}
-					</Button>
-				</InteractionCardActions>
-			) : null}
-		</>
-	);
-}
-
 export interface MessageEntryProps {
+	windowed?: boolean;
 	quote?: ReactNode;
 	repeatedTopics?: ReadonlySet<string> | undefined;
 	message: CachedMessage;
@@ -83,6 +59,7 @@ export interface MessageEntryProps {
 }
 
 export function MessageEntry({
+	windowed,
 	quote,
 	repeatedTopics,
 	message,
@@ -158,8 +135,42 @@ export function MessageEntry({
 		ignoreMessagePart,
 		canOpenFullscreen ? (bubble) => setReaderOrigin(bubble) : undefined,
 	);
+	const { ref, placeholder } = useMessageWindow(
+		windowed &&
+			!readerOrigin &&
+			!message.pending &&
+			!message.sendFailed &&
+			!message.streaming &&
+			!question &&
+			!message.options?.length &&
+			!message.attachments.length &&
+			!message.replyTo &&
+			message.body
+			? message.body
+			: undefined,
+	);
+	if (placeholder)
+		return (
+			<article
+				key={message.id}
+				ref={ref}
+				data-message-id={message.id}
+				data-message-sender={self ? "self" : "other"}
+				data-message-placeholder=""
+				style={{ height: placeholder.height }}
+				tabIndex={menuEnabled ? 0 : undefined}
+				onFocus={(event) => {
+					const row = event.currentTarget;
+					revealMessageRow(row);
+					row.querySelector<HTMLElement>(".message-bubble")?.focus({ preventScroll: true });
+				}}
+			>
+				<span className="sr-only">{placeholder.text}</span>
+			</article>
+		);
 	return (
 		<article
+			ref={ref}
 			key={message.id}
 			data-message-id={message.id}
 			data-message-sender={self ? "self" : "other"}

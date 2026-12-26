@@ -12,12 +12,16 @@ import {
 	type DehydrateOptions,
 	defaultShouldDehydrateMutation,
 	defaultShouldDehydrateQuery,
+	type InfiniteData,
+	onlineManager,
+	type Query,
 	QueryClient,
 	replaceEqualDeep,
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { ApiError, NetworkError } from "@yonder/api-client";
-import type { ConnectorRequestView, QuotaResponse } from "@yonder/protocol";
+import type { ConnectorRequestView, MessagePage, QuotaResponse } from "@yonder/protocol";
+import type { CachedMessage } from "../realtime/cached-message.ts";
 import { deviceTimeZone, entrySnapshot, timelineSnapshot } from "./timeline-snapshot.ts";
 
 export const CACHE_STORAGE_KEY = "yonder.query-cache";
@@ -71,7 +75,7 @@ export interface KeyValueStore {
 }
 
 export function createQueryClient(): QueryClient {
-	return new QueryClient({
+	const client = new QueryClient({
 		defaultOptions: {
 			queries: {
 				// The interface paints from cache first and revalidates in the background.
@@ -87,9 +91,108 @@ export function createQueryClient(): QueryClient {
 			mutations: { retry: false },
 		},
 	});
+	releaseInactiveHistory(client);
+	return client;
 }
 
 type SnapshotQuery = PersistedClient["clientState"]["queries"][number];
+
+const MESSAGE_WINDOW = 30;
+const messageWindows = new WeakMap<MessagePage, MessagePage>();
+const localRow = (item: CachedMessage) =>
+	item.id.startsWith("temp_") || item.pending || item.sendFailed || item.queuedLocally || item.recordingSync;
+
+// Realtime appends to page zero, including late edits to old messages. Find the latest server
+// window without sorting the full history. On an ordered page only the last 30 enter the buffer.
+function messageWindow(page: MessagePage): MessagePage {
+	if (!Array.isArray(page?.items) || page.items.length <= MESSAGE_WINDOW) return page;
+	const cached = messageWindows.get(page);
+	if (cached) return cached;
+	const latest: string[] = [];
+	for (let i = page.items.length - 1; i >= 0; i--) {
+		const item = page.items[i];
+		if (typeof item?.id !== "string" || !item.id) return page;
+		if (localRow(item)) continue;
+		if (typeof item.createdAt !== "string" || !item.createdAt) return page;
+		let index = latest.length;
+		while (index && (latest[index - 1] ?? "") < item.createdAt) index--;
+		if (index >= MESSAGE_WINDOW) continue;
+		latest.splice(index, 0, item.createdAt);
+		if (latest.length > MESSAGE_WINDOW) latest.pop();
+	}
+	const oldest = latest[MESSAGE_WINDOW - 1];
+	if (!oldest) return page;
+	// The backwards cursor is the oldest retained server id. Keep the entire boundary
+	// millisecond because the server can distinguish timestamps finer than the wire format.
+	const items = page.items.filter((item) => localRow(item) || item.createdAt >= oldest);
+	const anchor = items.find((item) => !localRow(item) && item.createdAt === oldest);
+	if (!anchor || items.length === page.items.length) return page;
+	const result = { ...page, items, nextCursor: anchor.id, hasMore: true };
+	messageWindows.set(page, result);
+	return result;
+}
+
+const HISTORY_GRACE_MS = 5 * 60_000;
+
+function releaseInactiveHistory(client: QueryClient) {
+	// Only histories that actually lost their last observer qualify. A null entry means the
+	// conversation remains inactive and a later burst can start a new grace period.
+	const inactive = new WeakMap<Query, (() => void) | null>();
+	const release = (query: Query) => {
+		if (!inactive.has(query) || query.getObserversCount()) return;
+		if (!onlineManager.isOnline()) {
+			const stop = onlineManager.subscribe((online) => {
+				if (!online) return;
+				stop();
+				release(query);
+			});
+			inactive.set(query, stop);
+			return;
+		}
+		// The manager defaults to online, even when the browser started offline. It won't
+		// notify on true -> true. Wait for the browser itself without re-entering the manager.
+		if (typeof window !== "undefined" && window.navigator.onLine === false) {
+			const ready = () => {
+				if (window.navigator.onLine === false) return;
+				window.removeEventListener("online", ready);
+				release(query);
+			};
+			window.addEventListener("online", ready);
+			inactive.set(query, () => window.removeEventListener("online", ready));
+			return;
+		}
+		const { data, dataUpdatedAt, status, fetchStatus } = query.state;
+		const history = data as InfiniteData<MessagePage> | undefined;
+		const first = history?.pages[0];
+		if (status === "success" && fetchStatus === "idle" && first) {
+			const page = messageWindow(first);
+			if (history.pages.length > 1 || page !== first) {
+				// Update the cancellation fallback too, without restarting the query's GC clock.
+				query.setData(
+					{ pages: [page], pageParams: [history.pageParams[0]] },
+					{ manual: true, updatedAt: dataUpdatedAt },
+				);
+				query.invalidate();
+			}
+		}
+		if (inactive.has(query)) inactive.set(query, null);
+	};
+	client.getQueryCache().subscribe(({ query, type }) => {
+		if (!isMessageHistory(query.queryKey)) return;
+		if (type === "observerAdded" || type === "removed") {
+			inactive.get(query)?.();
+			inactive.delete(query);
+			return;
+		}
+		if (type === "observerRemoved" && !query.getObserversCount()) inactive.set(query, null);
+		if ((type !== "observerRemoved" && type !== "updated") || inactive.get(query) !== null) return;
+		const history = query.state.data as InfiniteData<MessagePage> | undefined;
+		if (query.state.fetchStatus !== "idle" || !history?.pages.length) return;
+		if (history.pages.length === 1 && (history.pages[0]?.items.length ?? 0) <= MESSAGE_WINDOW) return;
+		const timer = setTimeout(release, HISTORY_GRACE_MS, query);
+		inactive.set(query, () => clearTimeout(timer));
+	});
+}
 
 function snapshot(query: SnapshotQuery): SnapshotQuery[] {
 	if (isLiveScene(query.queryKey)) return [];
@@ -108,7 +211,11 @@ function snapshot(query: SnapshotQuery): SnapshotQuery[] {
 	const history = state.data as { pages: unknown[]; pageParams: unknown[] } | undefined;
 	if (Array.isArray(history?.pages) && history.pages.length && Array.isArray(history.pageParams)) {
 		// JSON restores the initial undefined cursor as null. Match it before comparing snapshots.
-		state.data = { pages: history.pages.slice(0, 1), pageParams: [history.pageParams[0] ?? null] };
+		const first = history.pages[0];
+		state.data = {
+			pages: [messages ? messageWindow(first as MessagePage) : first],
+			pageParams: [history.pageParams[0] ?? null],
+		};
 	}
 	// A failed refresh still holds the last good history. Restore it without the failed request state.
 	if (messages && state.status === "error" && state.data !== undefined) {

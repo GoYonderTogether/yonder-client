@@ -48,6 +48,24 @@ export function withFeedback(message: Message, value: Message["feedback"] | null
 	return value ? { ...rest, feedback: value } : rest;
 }
 
+// The first page changes on every streaming event. Older pages are immutable snapshots:
+// cache a negative lookup only for their lifetime. A hit still requires the full receipt check.
+const historyKeys = new WeakMap<Message[], Set<string>>();
+
+function mayContain(items: Message[], pageIndex: number, id: string, nonce?: string | null) {
+	if (pageIndex === 0) return true;
+	let keys = historyKeys.get(items);
+	if (!keys) {
+		keys = new Set<string>();
+		for (const item of items) {
+			keys.add(item.id);
+			if (item.clientNonce) keys.add(item.clientNonce);
+		}
+		historyKeys.set(items, keys);
+	}
+	return keys.has(id) || (!!nonce && keys.has(nonce));
+}
+
 export function editCachedMessage(
 	client: QueryClient,
 	conversationId: string,
@@ -57,17 +75,16 @@ export function editCachedMessage(
 	let previous: Message | undefined;
 	client.setQueryData<InfiniteData<MessagePage>>(keys.messages.latest(conversationId), (current) => {
 		if (!current) return current;
-		return {
-			...current,
-			pages: current.pages.map((page) => ({
-				...page,
-				items: page.items.map((item) => {
-					if (item.id !== messageId) return item;
-					previous ??= item;
-					return edit(item);
-				}),
-			})),
-		};
+		const pages = current.pages.map((page, index) => {
+			if (!mayContain(page.items, index, messageId)) return page;
+			const items = page.items.map((item) => {
+				if (item.id !== messageId) return item;
+				previous ??= item;
+				return edit(item);
+			});
+			return { ...page, items };
+		});
+		return previous ? { ...current, pages } : undefined;
 	});
 	return previous;
 }
@@ -213,9 +230,12 @@ export function updateMessage(client: QueryClient, message: CachedMessage, submi
 	const query = client.getQueryCache().find({ queryKey, exact: true });
 	if (query && deletedMessages.get(query)?.has(message.id)) return;
 	const history = client.getQueryData<InfiniteData<MessagePage>>(queryKey);
-	const previous = history?.pages
-		.find((page) => page.items.some((item) => item.id === message.id))
-		?.items.find((item) => item.id === message.id);
+	let previous: Message | undefined;
+	for (const [index, page] of history?.pages.entries() ?? []) {
+		if (!mayContain(page.items, index, message.id)) continue;
+		previous = page.items.find((item) => item.id === message.id);
+		if (previous) break;
+	}
 	if (previous && (previous.version > message.version || (previous.recalled && !message.recalled))) return;
 	const cutoff = history?.pages[0]?.historyClearedThrough;
 	const listedCutoff = cachedConversation(client, message.conversationId)?.historyClearedThrough;
@@ -252,23 +272,28 @@ export function updateMessage(client: QueryClient, message: CachedMessage, submi
 	client.setQueryData<InfiniteData<MessagePage>>(queryKey, (current) => {
 		// Do not create an incomplete history cache for a conversation that is not open.
 		if (!current) return current;
-		const pages = current.pages;
+		const pages = current.pages.slice();
 		let found = false;
-		const next = pages.map((page) => ({
-			...page,
-			items: page.items.map((old) => {
-				if (isReceiptFor(old, message)) {
+		if (previous || message.clientNonce || message.recalled) {
+			for (const [index, page] of current.pages.entries()) {
+				// A recall also redacts quotes in pages that do not contain the source message.
+				if (!message.recalled && !mayContain(page.items, index, message.id, message.clientNonce)) continue;
+				const items = page.items.map((old) => {
+					if (isReceiptFor(old, message)) {
+						found = true;
+						return old;
+					}
+					if (old.id !== message.id && !isReceiptFor(message, old))
+						return message.recalled ? markUnavailableReply(old, message.id, "recalled") : old;
 					found = true;
-					return old;
-				}
-				if (old.id !== message.id && !isReceiptFor(message, old))
-					return message.recalled ? markUnavailableReply(old, message.id, "recalled") : old;
-				found = true;
-				return mergeMessage(old, message);
-			}),
-		}));
-		if (!found) next[0]?.items.push(message);
-		return { pages: next, pageParams: current.pageParams };
+					return mergeMessage(old, message);
+				});
+				pages[index] = { ...page, items };
+			}
+		}
+		const first = pages[0];
+		if (!found && first) pages[0] = { ...first, items: [...first.items, message] };
+		return { ...current, pages };
 	});
 
 	if (previous && message.recalled && !previous.recalled) discardMessageMedia(client, [previous]);
@@ -315,26 +340,13 @@ export function updateMessage(client: QueryClient, message: CachedMessage, submi
 }
 
 export function updateRun(client: QueryClient, run: Run): void {
-	client.setQueryData<InfiniteData<MessagePage>>(keys.messages.latest(run.conversationId), (current) => {
-		if (!current) return current;
-		return {
-			...current,
-			pages: current.pages.map((page) => ({
-				...page,
-				items: page.items.map((message) =>
-					message.id === run.messageId
-						? {
-								...message,
-								run: {
-									...run,
-									...(run.activity || message.run?.id !== run.id || !message.run.activity
-										? {}
-										: { activity: message.run.activity }),
-								},
-							}
-						: message,
-				),
-			})),
-		};
-	});
+	editCachedMessage(client, run.conversationId, run.messageId, (message) => ({
+		...message,
+		run: {
+			...run,
+			...(run.activity || message.run?.id !== run.id || !message.run.activity
+				? {}
+				: { activity: message.run.activity }),
+		},
+	}));
 }

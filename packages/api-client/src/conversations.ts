@@ -59,12 +59,20 @@ export function conversationEndpoints(client: ApiClient) {
 			return client.request("/v1/conversations");
 		},
 
-		messages(conversationId: string, cursor?: string, options?: { markRead?: boolean }): Promise<MessagePage> {
+		messages(
+			conversationId: string,
+			cursor?: string,
+			options?: { markRead?: boolean; limit?: number; signal?: AbortSignal },
+		): Promise<MessagePage> {
 			const query = new URLSearchParams();
 			if (cursor) query.set("cursor", cursor);
 			if (options?.markRead === false) query.set("markRead", "false");
+			if (options?.limit !== undefined) query.set("limit", String(options.limit));
 			const search = query.size ? `?${query.toString()}` : "";
-			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/messages${search}`);
+			return client.request(
+				`/v1/conversations/${encodeURIComponent(conversationId)}/messages${search}`,
+				options?.signal ? { signal: options.signal } : {},
+			);
 		},
 
 		markConversationRead(conversationId: string, messageId: string): Promise<{ ok: true }> {

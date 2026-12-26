@@ -96,6 +96,8 @@ export function ConversationMessages({
 		t("chat.unknownSender");
 	const [menu, setMenu] = useState<(MessageMenuTarget & { failed?: CachedMessage }) | null>(null);
 	const selection = useMessageSelection(items);
+	const windowed = items.length >= 80 && !selection.active;
+	const menuId = menu?.from.closest<HTMLElement>("[data-message-id]")?.dataset.messageId;
 	const closeMenu = useCallback(() => setMenu(null), []);
 	const visitRole = conversation.visit?.role;
 	const deviceFiles = Boolean(
@@ -348,6 +350,7 @@ export function ConversationMessages({
 				<MessageEntry
 					key={message.id}
 					message={visibleMessage}
+					windowed={windowed && menuId !== message.id}
 					repeatedTopics={linkedTopics.repeated.get(message.id)}
 					self={self}
 					{...actions}

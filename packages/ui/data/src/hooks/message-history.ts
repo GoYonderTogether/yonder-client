@@ -1,4 +1,5 @@
 import { type InfiniteData, type Query, type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
+import type { Endpoints } from "@yonder/api-client";
 import { chatHistoryTimeOffset, isNewChatHistoryCutoff, mergeMessage } from "@yonder/chat-model";
 import type { ChatHistoryCutoff, MessagePage } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
@@ -8,6 +9,52 @@ import { deletedMessageIds, isReceiptFor, markUnavailableReply, withFeedback } f
 type History = InfiniteData<MessagePage, string | undefined>;
 type Request = { before: History | undefined; query: Query };
 const fetchedPages = new WeakMap<MessagePage, Request>();
+
+// TanStack uses one signal per fetch, including all pages in a refetch. A manual fetchNextPage
+// starts on its own signal with a cursor, so it never reads beyond the requested page.
+const pageSize = 30;
+type Refresh = { remaining: number; cursor?: string; older?: MessagePage };
+const refreshes = new WeakMap<AbortSignal, Refresh>();
+
+export async function readMessagePage(
+	api: Pick<Endpoints, "messages">,
+	client: QueryClient,
+	conversationId: string,
+	cursor: string | undefined,
+	signal: AbortSignal,
+): Promise<MessagePage> {
+	if (!cursor) {
+		const count = client.getQueryData<History>(keys.messages.latest(conversationId))?.pages.length ?? 0;
+		if (count > 1) refreshes.set(signal, { remaining: count });
+	}
+	const refresh = refreshes.get(signal);
+	if (!refresh || refresh.cursor !== cursor || (refresh.remaining === 1 && !refresh.older))
+		return api.messages(conversationId, cursor, { markRead: false });
+
+	// The endpoint accepts up to 100 rows. Reproduce the normal 30-row pages so repeated
+	// refreshes cover exactly the same window, even when an older server ignores limit.
+	const page =
+		refresh.older ??
+		(await api.messages(conversationId, cursor, {
+			markRead: false,
+			limit: Math.min(3, refresh.remaining) * pageSize,
+			signal,
+		}));
+	signal.throwIfAborted();
+	refresh.remaining--;
+	const split = page.items.length - pageSize;
+	const boundary = page.items[split];
+	if (split > 0 && boundary) {
+		// Ascending rows. The first message ID is the exclusive cursor into the older rows.
+		const items = page.items.slice(split);
+		refresh.older = { ...page, items: page.items.slice(0, split) };
+		refresh.cursor = boundary.id;
+		return { ...page, items, nextCursor: refresh.cursor, hasMore: true };
+	}
+	delete refresh.older;
+	if (page.nextCursor) refresh.cursor = page.nextCursor;
+	return page;
+}
 
 /** Mark network pages, not local writes. TanStack commits the entire InfiniteData only after all pages resolve. */
 export async function fetchHistoryPage(
