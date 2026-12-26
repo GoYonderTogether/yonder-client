@@ -18,6 +18,12 @@ type Actions = { openItem: (item: ItemSummary) => void; name: (id: string) => st
 // Only keep the view settings while the user navigates through this session, never the records.
 const views = new Map<string, View>();
 const offsets = new Map<string, number>();
+const groupLabels = {
+	active: "tasks.itemStateRunning",
+	deferred: "tasks.activityDeferred",
+	ended: "tasks.activityEnded",
+} as const;
+type Group = keyof typeof groupLabels;
 const rank = { waiting_user: 0, running: 1, paused: 2, completed: 3, failed: 4, cancelled: 5 };
 
 function scrollParent(element: HTMLElement | null) {
@@ -28,11 +34,16 @@ function scrollParent(element: HTMLElement | null) {
 
 export function ItemGroups({ items, botId, openItem, name }: Actions & { items: ItemSummary[]; botId: string }) {
 	const marks = useListMarks(items);
-	const groups: { active: Row[]; ended: Row[] } = { active: [], ended: [] };
+	const groups: Record<Group, Row[]> = { active: [], deferred: [], ended: [] };
 	items.forEach((item, index) => {
 		const mark = marks[index];
 		const ended = mark || rank[item.state] >= rank.completed;
-		groups[ended ? "ended" : "active"].push({ item, marked: Boolean(mark), at: mark || itemUpdatedAt(item) });
+		const deferred = item.state === "waiting_user" && item.deferred;
+		groups[ended ? "ended" : deferred ? "deferred" : "active"].push({
+			item,
+			marked: Boolean(mark),
+			at: mark || itemUpdatedAt(item),
+		});
 	});
 	const root = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -49,11 +60,11 @@ export function ItemGroups({ items, botId, openItem, name }: Actions & { items: 
 	};
 	return (
 		<div ref={root} className="flex min-w-0 flex-col gap-[var(--spacing-3)]">
-			{(["active", "ended"] as const).map((group) => (
+			{(["active", "deferred", "ended"] as const).map((group) => (
 				<ItemGroup
 					key={group}
 					storageKey={`${botId}:${group}`}
-					ended={group === "ended"}
+					group={group}
 					rows={groups[group]}
 					openItem={open}
 					name={name}
@@ -66,15 +77,16 @@ export function ItemGroups({ items, botId, openItem, name }: Actions & { items: 
 function ItemGroup({
 	rows,
 	storageKey,
-	ended,
+	group,
 	openItem,
 	name,
-}: Actions & { rows: Row[]; storageKey: string; ended: boolean }) {
+}: Actions & { rows: Row[]; storageKey: string; group: Group }) {
 	const { t, i18n } = useTranslation();
-	const label = t(ended ? "tasks.activityEnded" : "tasks.itemStateRunning");
+	const label = t(groupLabels[group]);
+	const ended = group === "ended";
 	const groupId = useId();
 	const [view, setView] = useState<View>(
-		() => views.get(storageKey) ?? { expanded: true, latest: false, limit: ended ? 25 : 8, folded: [] },
+		() => views.get(storageKey) ?? { expanded: group !== "deferred", latest: false, limit: ended ? 25 : 8, folded: [] },
 	);
 	function update(patch: Partial<View>) {
 		const next = { ...view, ...patch };
@@ -126,6 +138,7 @@ function ItemGroup({
 						onClick={() => update({ expanded: !view.expanded })}
 					>
 						{label}
+						{group === "deferred" && <span className="text-[var(--color-text-tertiary)]">{rows.length}</span>}
 						<ChevronDown
 							size={ICON_SIZE.sm}
 							aria-hidden

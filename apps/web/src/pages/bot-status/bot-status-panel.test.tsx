@@ -431,3 +431,19 @@ test("return to an item list restores expanded page, scroll position and local m
 	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 整理相册" }));
 	expect(screen.getByText("等你确认")).toBeVisible();
 });
+
+test("quiet waiting items stay actionable under For later without changing recent waits", () => {
+	const quiet = { ...task, id: "quiet", title: "历史申请", deferred: true as const };
+	show({ items: [task, quiet], pending: [], activity: [] });
+	const later = screen.getByRole("region", { name: "稍后处理" });
+	const toggle = within(later).getByRole("button", { name: /稍后处理.*1/ });
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(screen.getByText(quiet.title)).not.toBeVisible();
+	expect(within(screen.getByRole("region", { name: "进行中" })).getByText(task.title)).toBeVisible();
+	fireEvent.click(toggle);
+	expect(within(later).getByRole("button", { name: /历史申请.*等你确认/ })).toBeVisible();
+	fireEvent.click(within(later).getByRole("button", { name: /标记为已完成.*历史申请/ }));
+	expect(within(screen.getByRole("region", { name: "已结束" })).getByText(quiet.title)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: /撤销完成标记.*历史申请/ }));
+	expect(within(screen.getByRole("region", { name: "稍后处理" })).getByText(quiet.title)).toBeVisible();
+});

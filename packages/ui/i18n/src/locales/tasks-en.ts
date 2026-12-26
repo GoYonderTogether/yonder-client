@@ -10,6 +10,7 @@ export const tasksMessagesEn = {
 	noRelatedMessages: "No related messages yet",
 	replyInMainChat: "Return to the main chat to continue",
 	replyToItem: "Reply about this item",
+	activityDeferred: "For later",
 	activityEnded: "Ended",
 	activityMore: "Show more",
 	activityOther: "More activity",

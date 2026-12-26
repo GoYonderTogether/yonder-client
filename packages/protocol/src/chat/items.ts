@@ -56,6 +56,8 @@ export interface ItemSummary {
 	 */
 	failureReason: string | null;
 	waitingReason?: string;
+	/** Quiet waiting items stay actionable in a separate, collapsed list. */
+	deferred?: true;
 	archived?: boolean;
 	/** The model choice id (mdl_…) a subtask was dispatched with; absent when it follows routing. */
 	modelChoice?: string | null;

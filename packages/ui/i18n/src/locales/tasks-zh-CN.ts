@@ -10,6 +10,7 @@ export const tasksMessagesZhCN = {
 	noRelatedMessages: "暂无相关对话",
 	replyInMainChat: "回到主聊后可继续对话",
 	replyToItem: "回复此事",
+	activityDeferred: "稍后处理",
 	activityEnded: "已结束",
 	activityMore: "查看更多",
 	activityOther: "其他动态",
