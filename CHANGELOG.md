@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26122604] - 2026-12-26
+
+### Changed
+
+- chat：bound history snapshots, batch refreshes and release offscreen messages
+
+### Fixed
+
+- meetings：separate live screen controls from saved media thumbnails
+
 ## [0.3.26122603] - 2026-12-26
 
 ### Fixed
