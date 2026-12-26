@@ -299,7 +299,7 @@ test.each([false, true])(
 	},
 );
 
-test("mobile IME owns its marked text and caret until commit, even across unrelated renders", () => {
+function mobileIme() {
 	const changed = vi.fn();
 	const send = vi.fn();
 	const i18n = createI18n("en");
@@ -322,6 +322,36 @@ test("mobile IME owns its marked text and caret until commit, even across unrela
 	const view = render(frame("one", "甲乙"));
 	const input = screen.getByRole("textbox") as HTMLTextAreaElement;
 	input.focus();
+	return { changed, send, frame, view, input };
+}
+
+test.each(["compositionEnd", "blur"] as const)("late IME %s cannot restore a sent draft", (finish) => {
+	const { changed, send, frame, view, input } = mobileIme();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).toHaveBeenCalledOnce();
+	fireEvent.compositionStart(input);
+	view.rerender(frame("one", ""));
+	expect(input.value).toBe("");
+	expect(input.dataset.composing).toBeUndefined();
+	fireEvent[finish](input);
+	expect(changed).not.toHaveBeenCalled();
+});
+
+test("clearing a sent draft preserves a new native edit awaiting its input event", () => {
+	const { changed, frame, view, input } = mobileIme();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	fireEvent.compositionStart(input);
+	input.value = "ni";
+	view.rerender(frame("one", ""));
+	expect(input.value).toBe("ni");
+	expect(input.dataset.composing).toBe("true");
+	input.value = "你";
+	fireEvent.compositionEnd(input);
+	expect(changed.mock.calls).toEqual([["你"]]);
+});
+
+test("mobile IME owns its marked text and caret until commit, even across unrelated renders", () => {
+	const { changed, send, frame, view, input } = mobileIme();
 	fireEvent.compositionStart(input);
 	// Simulate the interval between the native edit and the keyboard's delayed input event.
 	input.value = "甲ni乙";

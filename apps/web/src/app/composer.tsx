@@ -99,12 +99,14 @@ export function Composer({
 	const composing = useRef<false | "input" | "composition">(false);
 	// A mobile IME may change the live value before dispatching input. React's controlled
 	// restore on an unrelated render would replace that marked text and move the caret.
-	const fieldScope = useRef(scope);
+	const previous = useRef({ scope, draft });
 	useLayoutEffect(() => {
 		const field = input.current;
 		if (!field) return;
-		if (fieldScope.current !== scope) {
-			fieldScope.current = scope;
+		const prior = previous.current;
+		previous.current = { scope, draft };
+		// An IME can start after Send but before the draft clears. Keep any new native edit.
+		if (prior.scope !== scope || (draft === "" && prior.draft !== "" && field.value === prior.draft)) {
 			composing.current = false;
 			delete field.dataset.composing;
 		}

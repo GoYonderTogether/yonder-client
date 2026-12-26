@@ -1,0 +1,37 @@
+@media (prefers-reduced-motion: no-preference) {
+	/* The original viewport stays mounted. Its transition reverses even on a quick
+	   dismissal, without retaining a second, outgoing copy of the focused messages. */
+	[data-conversation-scroll] {
+		transition:
+			filter var(--duration-base) var(--ease-standard),
+			opacity var(--duration-base) var(--ease-standard),
+			translate var(--duration-slow) var(--ease-decelerate);
+	}
+
+	[data-conversation-scroll][inert]:has(+ [data-item-focus]) {
+		filter: blur(5px);
+		opacity: 0.4;
+		translate: 0 calc(-1 * var(--spacing-3));
+	}
+
+	/* A new item replaces the overlay immediately. Move the whole viewport so
+	   row offsets relative to its scroll container stay stable while it settles. */
+	[data-item-focus] {
+		animation: var(--animate-fade-in);
+	}
+
+	[data-item-focus] > [data-focus-space] {
+		animation: item-focus-gather var(--duration-slow) var(--ease-decelerate);
+	}
+
+	@keyframes item-focus-gather {
+		from {
+			translate: 0 var(--spacing-3);
+			clip-path: inset(3% 0);
+		}
+		to {
+			translate: 0 0;
+			clip-path: inset(0);
+		}
+	}
+}

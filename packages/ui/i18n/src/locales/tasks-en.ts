@@ -1,4 +1,7 @@
 export const tasksMessagesEn = {
+	expandMessages_one: "Show {{count}} other message",
+	expandMessages_other: "Show {{count}} other messages",
+	collapseMessages: "Collapse other messages",
 	relatedMessages: "Related messages",
 	viewProgress: "View progress",
 	returnToChat: "Back to chat",

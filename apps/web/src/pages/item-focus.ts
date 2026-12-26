@@ -2,7 +2,11 @@ import type { Conversation, ItemDetail, Message } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 
 export type ItemFocus = { id: string; item: ItemDetail | undefined; failed: boolean; retry: () => void };
-export type FocusedChat = ItemFocus & { messages: CachedMessage[]; anchor: Message | undefined };
+export type FocusedChat = ItemFocus & {
+	messages: CachedMessage[];
+	anchor: Message | undefined;
+	context?: { messages: CachedMessage[]; hasEarlier: boolean; loadEarlier?: () => void; loading: boolean };
+};
 
 // A message can belong to multiple items. Only follow explicit links, never adjacent turns,
 // a common keyword, a time range, or the whole conversation where the work was dispatched.

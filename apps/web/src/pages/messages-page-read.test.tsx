@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { render } from "@testing-library/react";
 import type { Conversation, Message } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -99,7 +99,9 @@ const conversation = (): Conversation => ({
 	version: 1,
 });
 const page = (
-	props: { readActive?: boolean; disconnected?: boolean; header?: { title: string; caption: string } } = {},
+	props: Partial<
+		Pick<ComponentProps<typeof ConversationPage>, "readActive" | "disconnected" | "header" | "focus">
+	> = {},
 	routeState?: unknown,
 ) => (
 	<I18nextProvider i18n={createI18n("en")}>
@@ -119,6 +121,25 @@ beforeEach(() => {
 
 test("a focused open chat is read up to its newest message although the reader is above the end", () => {
 	render_(page());
+	expect(marked()).toBe("last");
+});
+
+test("switching or leaving an item never remounts the underlying chat or keeps outgoing messages interactive", () => {
+	const { container, rerender } = render_(page());
+	const scroll = container.querySelector("[data-conversation-scroll]");
+	const focus = { id: "one", item: undefined, failed: false, retry: vi.fn(), anchor: undefined, messages: [] };
+	rerender(page({ focus }));
+	const overlay = container.querySelector("[data-item-focus]");
+	expect(scroll).toHaveAttribute("inert");
+	expect(scroll?.nextElementSibling).toBe(overlay);
+	expect(marked()).toBeUndefined();
+	rerender(page({ focus: { ...focus, id: "two" } }));
+	expect(overlay).not.toBeInTheDocument();
+	expect(container.querySelectorAll("[data-item-focus]")).toHaveLength(1);
+	rerender(page());
+	expect(container.querySelector("[data-conversation-scroll]")).toBe(scroll);
+	expect(scroll).not.toHaveAttribute("inert");
+	expect(container.querySelector("[data-item-focus]")).toBeNull();
 	expect(marked()).toBe("last");
 });
 

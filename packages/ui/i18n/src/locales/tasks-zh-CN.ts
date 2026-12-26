@@ -1,4 +1,7 @@
 export const tasksMessagesZhCN = {
+	expandMessages_one: "展开另 {{count}} 条消息",
+	expandMessages_other: "展开另 {{count}} 条消息",
+	collapseMessages: "收起其他消息",
 	relatedMessages: "相关对话",
 	viewProgress: "查看进展",
 	returnToChat: "返回聊天",

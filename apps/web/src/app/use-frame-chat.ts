@@ -17,7 +17,8 @@ import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
-import { focusAnchor, type ItemFocus, relatedMessages } from "../pages/item-focus.ts";
+import { useFocusedChat } from "../pages/focus-context.ts";
+import type { ItemFocus } from "../pages/item-focus.ts";
 import { quoteSnippet } from "../pages/message-quote.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
@@ -102,12 +103,8 @@ export function useFrameChat({
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
 	const onDelivered = notificationSendCallback(personId);
-	const focusedMessages =
-		focus?.item && target
-			? relatedMessages(focus.item, history.data?.pages.toReversed().flatMap((page) => page.items) ?? [])
-			: [];
-	const anchor =
-		focus?.item && target && focus.item.id === focus.id ? focusAnchor(focus.item, target, focusedMessages) : undefined;
+	const focused = useFocusedChat(focus, target, history);
+	const anchor = focused?.anchor;
 	async function deliver(input: Parameters<typeof send.enqueue>[0], topic?: DraftQuote["topic"]) {
 		// A focused reply stays in this chat. Never let an item quote open a private worker session.
 		if (focus) {
@@ -360,7 +357,7 @@ export function useFrameChat({
 	}
 
 	return {
-		focus: focus ? { ...focus, messages: focusedMessages, anchor } : undefined,
+		focus: focused,
 		draft,
 		allowReadingQuote,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },

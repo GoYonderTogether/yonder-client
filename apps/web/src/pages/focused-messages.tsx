@@ -1,11 +1,15 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { Button, Spinner } from "@yonder/ui-components";
-import { ListChecks, X } from "lucide-react";
+import type { CachedMessage } from "@yonder/ui-data";
+import { ChevronDown, ListChecks, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Fragment, type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
+import { messagePreview } from "./message-preview.ts";
 import { useFocusBackdrop } from "./use-focus-backdrop.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 
@@ -48,6 +52,26 @@ export function FocusedMessages({
 		);
 	};
 	const backdrop = useFocusBackdrop(() => change(false));
+	const sections = focusSections(focus.messages, focus.context);
+	const renderMessages = (items: CachedMessage[]) => (
+		<ConversationMessages
+			items={items}
+			conversation={conversation}
+			person={person}
+			bot={bot}
+			contacts={contacts}
+			hasFullHistory
+			disconnected={disconnected}
+			retrying
+			onRetry={() => {}}
+			onResend={undefined}
+			onShowInChat={(id) => change(false, id)}
+			onJumpToQuote={(id, keyboard, _button, excerpt) => {
+				if (items.some((m) => m.conversationId === conversation.id && (m.replyTo?.id === id || m.replyToId === id)))
+					change(false, id, { keyboard, excerpt });
+			}}
+		/>
+	);
 	return (
 		<section
 			data-item-focus
@@ -62,7 +86,7 @@ export function FocusedMessages({
 			<div
 				data-focus-space
 				{...backdrop}
-				className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-[var(--spacing-4)] py-[var(--spacing-4)] sm:px-[var(--spacing-8)]"
+				className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none] px-[var(--spacing-4)] py-[var(--spacing-4)] sm:px-[var(--spacing-8)]"
 			>
 				{focus.failed ? (
 					<div className="m-auto">
@@ -81,20 +105,29 @@ export function FocusedMessages({
 				) : (
 					<div data-focus-space className="mx-auto flex w-full max-w-[840px] shrink-0 flex-col gap-[var(--spacing-4)]">
 						<ComposerQuoteContext value={null}>
-							<ConversationMessages
-								items={focus.messages}
-								conversation={conversation}
-								person={person}
-								bot={bot}
-								contacts={contacts}
-								hasFullHistory
-								disconnected={disconnected}
-								retrying
-								onRetry={() => {}}
-								onResend={undefined}
-								onShowInChat={(id) => change(false, id)}
-								onJumpToQuote={(id, keyboard, _button, excerpt) => change(false, id, { keyboard, excerpt })}
-							/>
+							{sections.map((part) =>
+								part.kind === "earlier" ? (
+									<button
+										type="button"
+										key="earlier"
+										className="mx-auto min-h-9 text-caption text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+										disabled={!focus.context?.loadEarlier || focus.context.loading}
+										onClick={focus.context?.loadEarlier}
+									>
+										{t(focus.context?.loading ? "chat.loadingHistory" : "memory.loadEarlierContext")}
+									</button>
+								) : part.kind === "related" ? (
+									<Fragment key={part.key}>{renderMessages(part.messages)}</Fragment>
+								) : (
+									<OtherMessages
+										key={part.key}
+										messages={part.messages}
+										leading={part.leading}
+										self={person?.id}
+										renderMessages={renderMessages}
+									/>
+								),
+							)}
 						</ComposerQuoteContext>
 						<div ref={bottom} className="-mt-[var(--spacing-4)] h-px shrink-0" />
 					</div>
@@ -124,5 +157,161 @@ export function FocusedMessages({
 				</div>
 			)}
 		</section>
+	);
+}
+
+type Section =
+	| { kind: "earlier" }
+	| { kind: "related" | "other"; key: string; messages: CachedMessage[]; leading: boolean };
+
+// Keep the original selection (and reply anchor) immutable. Older linked messages can
+// precede the first downloaded page of the main chat, so the gap belongs at that boundary.
+export function focusSections(related: CachedMessage[], context: FocusedChat["context"]) {
+	const rows = new Map(related.map((m) => [m.id, m]));
+	const selected = new Set(rows.keys());
+	for (const message of context?.messages ?? []) if (!rows.has(message.id)) rows.set(message.id, message);
+	const sections: Section[] = [];
+	let previous = "";
+	const first = context?.messages[0]?.id;
+	if (!first && context?.hasEarlier && (context.loadEarlier || context.loading)) sections.push({ kind: "earlier" });
+	for (const message of [...rows.values()].sort(
+		(a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
+	)) {
+		if (message.id === first && context?.hasEarlier && (context.loadEarlier || context.loading))
+			sections.push({ kind: "earlier" });
+		const kind = selected.has(message.id) ? "related" : "other";
+		const last = sections.at(-1);
+		if (last?.kind === kind) last.messages.push(message);
+		else
+			sections.push({
+				kind,
+				key: kind === "related" ? `related:${message.id}` : `other:${previous}`,
+				leading: !previous,
+				messages: [message],
+			});
+		if (kind === "related") previous = message.id;
+	}
+	return sections;
+}
+
+const batch = 12;
+function OtherMessages({
+	messages,
+	leading,
+	self,
+	renderMessages,
+}: {
+	messages: CachedMessage[];
+	leading: boolean;
+	self: string | undefined;
+	renderMessages: (messages: CachedMessage[]) => ReactNode;
+}) {
+	const { t } = useTranslation();
+	const id = useId();
+	const reduce = useReducedMotion();
+	const [limit, setLimit] = useState(0);
+	const open = limit > 0;
+	const shown = open && leading ? messages.slice(-limit) : messages.slice(0, limit);
+	// Revealing a group at the lower edge would otherwise animate entirely below
+	// the fold. Return to that same control if the reader collapses it while pinned.
+	const origin = useRef(0);
+	const travel = useRef<{ scroll: HTMLElement; from: number; delta: number; closing: boolean } | null>(null);
+	const toggle = (button: HTMLButtonElement) => {
+		const scroll = button.closest<HTMLElement>(".overflow-y-auto");
+		const group = button.parentElement;
+		travel.current = null;
+		if (scroll && group) {
+			const top = group.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+			if (!open) origin.current = top;
+			const delta = open
+				? top - origin.current
+				: top + button.offsetHeight > scroll.clientHeight * 0.65
+					? top - scroll.clientHeight / 3
+					: 0;
+			if (delta) travel.current = { scroll, from: scroll.scrollTop, delta, closing: open };
+		}
+		setLimit(open ? 0 : batch);
+	};
+	const sample = messages.length > 1 ? [messages[0], messages.at(-1)] : messages;
+	const more = limit < messages.length && (
+		<button
+			type="button"
+			className="mx-auto min-h-9 cursor-pointer text-caption text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+			onClick={() => setLimit(limit + batch)}
+		>
+			{t("tasks.activityMore")}
+		</button>
+	);
+	return (
+		<div data-focus-context className="relative min-w-0">
+			<button
+				type="button"
+				aria-controls={id}
+				aria-expanded={open}
+				onClick={(event) => toggle(event.currentTarget)}
+				className="group sticky top-0 z-[1] grid min-h-16 w-full cursor-pointer place-items-center rounded-[var(--radius-card)]"
+			>
+				{!open && (
+					<span
+						aria-hidden
+						className="pointer-events-none absolute inset-0 flex select-none flex-col justify-center gap-1 overflow-hidden opacity-65 blur-[4px]"
+					>
+						{sample.map(
+							(m) =>
+								m && (
+									<span
+										key={m.id}
+										className={`message-bubble max-w-[64%]! truncate py-1! text-body ${m.senderId === self ? "message-bubble-outgoing self-end" : "message-bubble-incoming self-start"}`}
+									>
+										{(m.body &&
+											messagePreview(m.body)
+												.replace(/\b(?:att|attachment)_[a-zA-Z0-9_-]+/gu, "")
+												.trim()
+												.slice(0, 80)) ||
+											m.attachments[0]?.name ||
+											(m.voice ? t("chat.voiceMessage") : m.meeting?.title)}
+									</span>
+								),
+						)}
+					</span>
+				)}
+				<span className="relative inline-flex items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-caption text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]">
+					{open ? t("tasks.collapseMessages") : t("tasks.expandMessages", { count: messages.length })}
+					<ChevronDown
+						size={14}
+						aria-hidden
+						className="motion-safe:transition-transform group-aria-expanded:rotate-180"
+					/>
+				</span>
+			</button>
+			<div id={id} inert={!open}>
+				<AnimatePresence initial={false}>
+					{open && (
+						<motion.div
+							onUpdate={({ opacity }) => {
+								const movement = travel.current;
+								if (!movement || typeof opacity !== "number") return;
+								const { scroll, from, delta, closing } = movement;
+								scroll.scrollTop = from + delta * (closing ? 1 - opacity : opacity);
+							}}
+							onAnimationComplete={() => {
+								travel.current = null;
+							}}
+							initial={{ height: 0, opacity: 0, filter: "blur(4px)" }}
+							animate={{ height: "auto", opacity: 1, filter: "blur(0px)" }}
+							exit={{ height: 0, opacity: 0, filter: "blur(4px)" }}
+							transition={{ duration: reduce ? 0 : 0.25, ease: [0.22, 0.8, 0.24, 1] }}
+							className="overflow-clip"
+						>
+							<div data-focus-space className="flex min-w-0 flex-col gap-[var(--spacing-4)] pb-[var(--spacing-4)]">
+								{leading && more}
+								{renderMessages(shown)}
+								{!leading && more}
+							</div>
+						</motion.div>
+					)}
+				</AnimatePresence>
+			</div>
+		</div>
 	);
 }
