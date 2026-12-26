@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.3.26122501] - 2026-12-25
+
+### Added
+
+- release：add wechat-review OSS runtime release workflow and skill bundle
+- invite：streamline invite home, share card, two-step onboarding, and official copy
+
+### Fixed
+
+- invite：preserve invite code in WeChat, improve mobile card save, and use yonderbot.net
+
 ## [0.3.26122409] - 2026-12-24
 
 ### Fixed
