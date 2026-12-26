@@ -1,0 +1,21 @@
+.site-account {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: 34px;
+	font-size: 14px;
+	font-weight: 500;
+	color: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+@media (max-width: 900px) {
+	.landing .site-account span {
+		display: none;
+	}
+	.landing .site-account {
+		font-size: 13px;
+		min-width: 30px;
+	}
+}

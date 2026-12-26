@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, expect, test, vi } from "vitest";
+import { InviteOnboarding } from "./invite-onboarding.tsx";
+
+vi.mock("../testflight-invitation.ts", () => ({ invitation: "https://testflight.apple.com/join/TEST" }));
+const account = { maskedPhone: "138****0000", hasInviter: false };
+
+afterEach(() => {
+	history.replaceState(null, "", "/");
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+function show(mode: "invite" | "download" | "login") {
+	render(
+		<StrictMode>
+			<InviteOnboarding
+				version="1"
+				locale="zh-CN"
+				iosUrl="/download?platform=ios"
+				mode={mode}
+				inviteCode={mode === "invite" ? "TEST" : undefined}
+			/>
+		</StrictMode>,
+	);
+}
+
+test("exchange once, remove the fragment before the request and link directly to TestFlight", async () => {
+	history.replaceState(null, "", "/download?platform=ios#handoff=temporary");
+	const request = vi.fn(async () => {
+		expect(location.hash).toBe("");
+		return Response.json({ account });
+	});
+	vi.stubGlobal("fetch", request);
+	show("download");
+	expect(await screen.findByRole("button", { name: account.maskedPhone })).toBeVisible();
+	expect(await screen.findByRole("link", { name: "加入内测" })).toHaveAttribute(
+		"href",
+		"https://testflight.apple.com/join/TEST",
+	);
+	expect(request).toHaveBeenCalledExactlyOnceWith(
+		"/v1/auth/site/exchange",
+		expect.objectContaining({ body: JSON.stringify({ ticket: "temporary" }) }),
+	);
+});
+
+test("expired handoff leaves the browser account in place", async () => {
+	history.replaceState(null, "", "/download#handoff=expired");
+	const request = vi
+		.fn()
+		.mockResolvedValueOnce(new Response(null, { status: 401 }))
+		.mockResolvedValueOnce(Response.json({ account }));
+	vi.stubGlobal("fetch", request);
+	show("download");
+	expect(await screen.findByRole("button", { name: account.maskedPhone })).toBeVisible();
+	expect(location.hash).toBe("");
+	expect(request.mock.calls[1]?.[0]).toBe("/v1/auth/site/session");
+});
+
+test("a signed-in visitor chooses to accept, and the embedded download page prepares a fresh link on return", async () => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone MicroMessenger");
+	let issued = 0;
+	const request = vi.fn(async (url: string) => {
+		if (url.endsWith("/handoff")) return Response.json({ ticket: `test${++issued}`, expiresIn: 120 });
+		if (url.endsWith("/invite")) return Response.json({ account, isNewAccount: false, invite: { applied: true } });
+		return Response.json({ account, valid: true });
+	});
+	vi.stubGlobal("fetch", request);
+	show("invite");
+	const accept = await screen.findByRole("button", { name: "接受邀请" });
+	expect(request.mock.calls.some(([url]) => url.endsWith("/invite"))).toBe(false);
+	fireEvent.click(accept);
+	expect(await screen.findByText("已绑定邀请")).toBeVisible();
+	await waitFor(() => expect(location.hash).toBe("#handoff=test1"));
+	expect(location.pathname).toBe("/download");
+	fireEvent(document, new Event("visibilitychange"));
+	await waitFor(() => expect(location.hash).toBe("#handoff=test2"));
+});
+
+test("existing account can sign in even with a full invitation, without a false binding receipt", async () => {
+	const request = vi.fn(async (url: string) => {
+		if (url.endsWith("/sign-in")) return Response.json({ account, isNewAccount: false, invite: { applied: false } });
+		return Response.json({ account: null, valid: false });
+	});
+	vi.stubGlobal("fetch", request);
+	show("invite");
+	fireEvent.change(await screen.findByRole("textbox"), { target: { value: "13800000000" } });
+	fireEvent.click(screen.getByRole("checkbox"));
+	fireEvent.click(screen.getByRole("button", { name: "发送验证码" }));
+	fireEvent.change(await screen.findByLabelText("6 位验证码"), { target: { value: "123456" } });
+	expect(await screen.findByText("你已有账号")).toBeVisible();
+	expect(screen.queryByText("已绑定邀请")).toBeNull();
+	expect(request).toHaveBeenCalledWith(
+		"/v1/auth/site/sign-in",
+		expect.objectContaining({
+			body: JSON.stringify({ target: "+8613800000000", code: "123456", agreeTerms: true, inviteCode: "TEST" }),
+		}),
+	);
+});
+
+test("already attributed accounts go straight to download without resolving or accepting another invite", async () => {
+	const request = vi.fn(async () => Response.json({ account: { ...account, hasInviter: true } }));
+	vi.stubGlobal("fetch", request);
+	show("invite");
+	expect(await screen.findByText("你已有账号")).toBeVisible();
+	expect(screen.getByRole("heading", { name: "下载 Yonder" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "接受邀请" })).toBeNull();
+	expect(request).toHaveBeenCalledExactlyOnceWith("/v1/auth/site/session", { cache: "no-store" });
+});

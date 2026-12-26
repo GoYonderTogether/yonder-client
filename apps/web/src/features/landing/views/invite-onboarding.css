@@ -32,19 +32,6 @@
 	letter-spacing: -0.02em;
 }
 
-.io-lang {
-	border: 1px solid #00000014;
-	background: #ffffffc8;
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
-	color: #48484f;
-	border-radius: 999px;
-	padding: 5px 12px;
-	font-size: 13px;
-	font-weight: 500;
-	cursor: pointer;
-}
-
 .io-main {
 	flex: 1;
 	display: flex;

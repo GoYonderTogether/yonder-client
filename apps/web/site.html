@@ -17,7 +17,7 @@
 		<link rel="manifest" href="/site.webmanifest" />
 		<title>Yonder</title>
 		<script>
-			// First paint: read the stored theme and language before any CSS runs, so the page never
+			// First paint: read the stored theme and browser language before any CSS runs, so the page never
 			// flashes the wrong one. Keep this short and dependency-free.
 			document.documentElement.lang = /^zh(?:[-_]|$)/i.test(navigator.language || "en") ? "zh-CN" : "en";
 			try {
@@ -26,8 +26,6 @@
 				document.documentElement.dataset.theme =
 					storedTheme === "light" || storedTheme === "dark" ? storedTheme : prefersDark ? "dark" : "light";
 				document.documentElement.dataset.style = "classic";
-				const storedLocale = localStorage.getItem("yonder.locale");
-				if (storedLocale === "zh-CN" || storedLocale === "en") document.documentElement.lang = storedLocale;
 				document.documentElement.dataset.density = window.innerWidth >= 900 ? "comfortable" : "compact";
 			} catch {
 				// A locked storage must not stop the page from rendering.
@@ -39,7 +37,7 @@
 		<template id="landing-intro"></template>
 		<script>
 			// Keep the landing readable while its interactive view downloads.
-			if (location.pathname === "/" || /^\/download\/?$/.test(location.pathname)) {
+			if (location.pathname === "/") {
 				const lang = document.documentElement.lang === "zh-CN" ? "zh-CN" : "en";
 				if (lang === "en") {
 					for (const meta of document.querySelectorAll('meta[name="description"],meta[property="og:description"]')) {

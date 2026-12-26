@@ -1,7 +1,7 @@
 import { Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ArrowRight, Download, Globe, LockKeyhole, Menu as MenuIcon, Plus, X } from "lucide-react";
-import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, type MouseEvent, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { copyText } from "../../../lib/clipboard.ts";
@@ -39,18 +39,20 @@ export function LandingView({
 	iosUrl,
 	setLocale,
 	inviteCode,
+	accountMenu,
 	...options
 }: DownloadListProps & {
 	setLocale: (locale: Locale) => void;
 	/** From a shared `/i/<code>` link: the code to type into the app when registering. */
 	inviteCode?: string;
+	accountMenu?: ReactNode;
 }) {
 	const { t: translate, i18n } = useTranslation();
 	const en = i18n.language === "en";
 	const language = translate("common.language");
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
 	const download = resolveDownload(version, iosUrl, platforms);
-	const downloadHref = download.href;
+	const downloadHref = accountMenu && download.environment.type === "in-app" ? "/download" : download.href;
 	const [showTestFlight, setShowTestFlight] = useState(
 		() => !options.connectDevice && new URLSearchParams(window.location.search).get("platform") === "ios",
 	);
@@ -193,21 +195,23 @@ export function LandingView({
 				{logo}
 				<nav>{links}</nav>
 				<div className="tools">
-					<Menu
-						label={language}
-						items={[
-							{ id: "zh-CN", label: translate("common.locale.zhCN") },
-							{ id: "en", label: translate("common.locale.en") },
-						]}
-						onSelect={(id) => {
-							if (id === "zh-CN" || id === "en") setLocale(id);
-						}}
-						trigger={(props) => (
-							<button type="button" {...props} aria-label={language} className="lang">
-								<Globe size={16} aria-hidden="true" />
-							</button>
-						)}
-					/>
+					{accountMenu ?? (
+						<Menu
+							label={language}
+							items={[
+								{ id: "zh-CN", label: translate("common.locale.zhCN") },
+								{ id: "en", label: translate("common.locale.en") },
+							]}
+							onSelect={(id) => {
+								if (id === "zh-CN" || id === "en") setLocale(id);
+							}}
+							trigger={(props) => (
+								<button type="button" {...props} aria-label={language} className="lang">
+									<Globe size={16} aria-hidden="true" />
+								</button>
+							)}
+						/>
+					)}
 					<a className="pill" href={downloadHref} onClick={onDownload}>
 						<Download size={15} aria-hidden />
 						{translate("landingPage.nav.download")}
@@ -261,7 +265,7 @@ export function LandingView({
 								shareUrl={
 									inviteCode
 										? new URL(`/i/${encodeURIComponent(inviteCode)}`, window.location.origin).href
-										: downloadLink(connectDevice, platforms).href
+										: (options.handoff ?? downloadLink(connectDevice, platforms).href)
 								}
 							/>
 						</div>

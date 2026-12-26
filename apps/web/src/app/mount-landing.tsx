@@ -3,6 +3,8 @@ import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { type LandingStorage, LandingView } from "../features/landing/index.ts";
+import { useDownloadHandoff, useSiteSession } from "../features/landing/site-session.ts";
+import { SiteAccountMenu } from "../features/landing/views/site-account.tsx";
 import { BUILD_VERSION } from "../lib/config.ts";
 import "../index.css";
 
@@ -32,8 +34,7 @@ const storage: LandingStorage = {
 };
 
 /**
- * `publicInvitation`: this build has no sign-in, so the TestFlight invitation is shown without asking
- * for a session. `inviteCode` comes from a shared `/i/<code>` link and is shown for the app's sign-up.
+ * `publicInvitation`: the public site offers TestFlight independently of account status. `inviteCode` comes from a shared `/i/<code>` link and is shown for the app's sign-up.
  */
 export interface LandingMountOptions {
 	inviteCode?: string | undefined;
@@ -42,9 +43,11 @@ export interface LandingMountOptions {
 
 function MarketingPage({ download, inviteCode, publicInvitation }: { download: boolean } & LandingMountOptions) {
 	const [locale, setLocale] = useState(() => {
-		const saved = storage.get("locale");
+		const saved = publicInvitation ? null : storage.get("locale");
 		return isLocale(saved) ? saved : resolveLocale(navigator.language);
 	});
+	const [account] = useSiteSession(Boolean(publicInvitation));
+	const handoff = useDownloadHandoff(account, false);
 	const i18n = useMemo(() => createLandingI18n(locale), [locale]);
 	const [params] = useState(() => new URLSearchParams(location.search));
 	const connectDevice = download && params.has("connect-device");
@@ -54,7 +57,9 @@ function MarketingPage({ download, inviteCode, publicInvitation }: { download: b
 				version={BUILD_VERSION}
 				iosUrl={__YONDER_IOS_DOWNLOAD__}
 				arrival={download}
-				{...(publicInvitation ? { signedIn: true } : {})}
+				{...(publicInvitation
+					? { signedIn: true, accountMenu: <SiteAccountMenu account={account} en={locale === "en"} login />, handoff }
+					: {})}
 				{...(inviteCode ? { inviteCode } : {})}
 				connectDevice={connectDevice}
 				connectorPlatforms={connectDevice ? params.getAll("platform") : []}

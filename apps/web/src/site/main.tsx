@@ -1,6 +1,6 @@
 /**
  * Entry of the public site (`VITE_YONDER_SURFACE=site`): the landing, the download page, the two legal
- * documents and shared invitation links. The application, sign-in and every account page are not part
+ * documents and shared invitation links. The application and private account pages are not part
  * of this build; any other address goes back to the landing.
  */
 import { resolveDownload } from "../features/landing/downloads.ts";
@@ -16,6 +16,8 @@ if (invitation) {
 	void import("./mount-invite.tsx").then(({ mountInvite }) =>
 		mountInvite(root, { mode: "invite", inviteCode: invitation }),
 	);
+} else if (path === "/login") {
+	void import("./mount-invite.tsx").then(({ mountInvite }) => mountInvite(root, { mode: "login" }));
 } else if (path === "/download") {
 	void import("./mount-invite.tsx").then(({ mountInvite }) => mountInvite(root, { mode: "download" }));
 } else if (path === "/") {

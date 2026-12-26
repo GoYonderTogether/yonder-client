@@ -11,6 +11,7 @@ import "./downloads.css";
 
 export type DownloadListProps = PublicViewProps & {
 	arrival?: boolean;
+	handoff?: string | undefined;
 	signedIn?: boolean;
 	connectDevice?: boolean;
 	testFlightSelection?: [boolean, (show: boolean) => void];
@@ -64,6 +65,7 @@ export function DownloadList({
 	connectorPlatforms = [],
 	onNativeOpen,
 	arrival = false,
+	handoff,
 	signedIn,
 	connectDevice,
 	testFlightSelection,
@@ -92,7 +94,7 @@ export function DownloadList({
 					size="lg"
 					pill
 					className="downloads-primary"
-					onClick={() => void copyText(share.href, { fallback: true }).then(setCopied)}
+					onClick={() => void copyText(handoff ?? share.href, { fallback: true }).then(setCopied)}
 				>
 					<Copy size={18} aria-hidden />
 					{t("landing.copyDownloadLink")}

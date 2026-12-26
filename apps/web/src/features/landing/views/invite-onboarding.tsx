@@ -4,6 +4,8 @@ import { ArrowRight, Check, Copy, Download, RotateCw } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../../lib/clipboard.ts";
 import { resolveDownload } from "../downloads.ts";
+import { sitePost, useDownloadHandoff, useSiteSession } from "../site-session.ts";
+import { SiteAccountMenu } from "./site-account.tsx";
 import "./invite-onboarding.css";
 
 interface InviterInfo {
@@ -13,6 +15,7 @@ interface InviterInfo {
 }
 
 type Stage = "phone" | "otp" | "download";
+type Completion = "bound" | "existing" | "new";
 
 function maskPhone(raw: string): string {
 	const digits = raw.replace(/\D/g, "");
@@ -24,6 +27,8 @@ function parseErrorMessage(data: unknown, fallback: string): string {
 	if (!data || typeof data !== "object") return fallback;
 	const err = (data as { error?: { code?: string; message?: string } }).error;
 	switch (err?.code) {
+		case "invite_required":
+			return "请通过邀请链接注册。";
 		case "invite_invalid":
 		case "invite_exhausted":
 		case "invite_expired":
@@ -47,18 +52,19 @@ export function InviteOnboarding({
 	version,
 	iosUrl,
 	locale,
-	setLocale,
 }: {
-	mode: "invite" | "download";
+	mode: "invite" | "download" | "login";
 	inviteCode?: string | undefined;
 	version: string;
 	iosUrl?: string | undefined;
 	locale: Locale;
-	setLocale: (next: Locale) => void;
 }) {
 	const en = locale === "en";
 	const t = useCallback((zhText: string, enText: string) => (en ? enText : zhText), [en]);
-	const [stage, setStage] = useState<Stage>(mode === "download" ? "download" : "phone");
+	const [account, setAccount] = useSiteSession();
+	const [complete, setComplete] = useState<Completion>();
+	const [step, setStage] = useState<Stage>(mode === "download" ? "download" : "phone");
+	const stage = account && (mode === "login" || account.hasInviter) ? "download" : step;
 	const [inviter, setInviter] = useState<InviterInfo | null>(null);
 	const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -73,16 +79,31 @@ export function InviteOnboarding({
 	const otpInputRef = useRef<HTMLInputElement>(null);
 	const download = resolveDownload(version, iosUrl);
 	const inApp = download.environment.type === "in-app";
-	const publicDownloadUrl = new URL("/download", window.location.origin).href;
+	const handoff = useDownloadHandoff(stage === "download" ? account : null, true);
+	const publicDownloadUrl = handoff ?? new URL("/download", window.location.origin).href;
+	const [testFlight, setTestFlight] = useState<string>();
+	useEffect(() => {
+		if (stage !== "download" || inApp || !download.testFlightPath) return;
+		void import("../testflight-invitation.ts")
+			.then(({ invitation }) => {
+				if (invitation?.startsWith("https://testflight.apple.com/join/")) setTestFlight(invitation);
+			})
+			.catch(() => {});
+	}, [stage, inApp, download.testFlightPath]);
 
 	useEffect(() => {
 		document.documentElement.lang = locale;
 		document.title =
-			mode === "download" ? t("下载 Yonder", "Download Yonder") : t("Yonder · 接受邀请", "Yonder · Accept invitation");
-	}, [locale, mode, t]);
+			stage === "download"
+				? t("下载 Yonder", "Download Yonder")
+				: mode === "login"
+					? t("登录 Yonder", "Sign in to Yonder")
+					: t("Yonder · 接受邀请", "Yonder · Accept invitation");
+	}, [locale, mode, stage, t]);
 
+	const previewInvite = mode === "invite" && stage !== "download" && account !== undefined;
 	useEffect(() => {
-		if (mode !== "invite" || !inviteCode) return;
+		if (!previewInvite || !inviteCode) return;
 		let cancelled = false;
 		void fetch("/v1/invite/resolve", {
 			method: "POST",
@@ -108,7 +129,7 @@ export function InviteOnboarding({
 		return () => {
 			cancelled = true;
 		};
-	}, [mode, inviteCode, t]);
+	}, [previewInvite, inviteCode, t]);
 
 	useEffect(() => {
 		if (resendIn <= 0) return;
@@ -167,30 +188,37 @@ export function InviteOnboarding({
 		}
 	}
 
-	async function verifyCode(codeValue: string) {
-		if (busy || codeValue.length !== 6) return;
+	async function verifyCode(codeValue?: string) {
+		if (busy || (!account && codeValue?.length !== 6)) return;
 		setBusy(true);
 		setError(null);
 		try {
-			const res = await fetch("/v1/auth/sign-in", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					target: `+86${cleanPhone}`,
-					code: codeValue,
-					agreeTerms: true,
-					...(inviteCode ? { inviteCode, inviteFlow: true } : {}),
-				}),
-			});
+			const res = account
+				? await sitePost("invite", { inviteCode })
+				: await sitePost("sign-in", {
+						target: `+86${cleanPhone}`,
+						code: codeValue,
+						agreeTerms: true,
+						inviteCode,
+					});
 			const data = await res.json().catch(() => null);
 			if (!res.ok) {
 				setError(
 					en
-						? "Verification failed. Please check the code and try again."
+						? data?.error?.code === "invite_required"
+							? "Use an invitation link to register."
+							: account
+								? "Could not accept this invitation."
+								: "Verification failed. Please check the code and try again."
 						: parseErrorMessage(data, "验证失败，请核对验证码后重试。"),
 				);
 				return;
 			}
+			setAccount(data.account);
+			setComplete(data.invite.applied ? "bound" : data.isNewAccount ? "new" : "existing");
+			setOtp("");
+			setPhone("");
+			history.replaceState(history.state, "", "/download");
 			setStage("download");
 		} catch {
 			setError(t("网络开小差了，请稍后重试。", "Network error. Please try again."));
@@ -199,7 +227,10 @@ export function InviteOnboarding({
 		}
 	}
 
-	const recommended = download.recommended;
+	const ios = download.catalog.ios;
+	if (download.testFlightPath) ios.url = testFlight ?? null;
+	const recommended =
+		!inApp && new URLSearchParams(location.search).get("platform") === "ios" && ios.url ? ios : download.recommended;
 	const otherPlatforms = Object.values(download.catalog).filter(
 		(entry) => entry.platform !== "web" && entry.url && entry.platform !== recommended?.platform,
 	);
@@ -218,9 +249,7 @@ export function InviteOnboarding({
 					<Logo size={24} fit="text" />
 					<span>Yonder</span>
 				</a>
-				<button type="button" className="io-lang" onClick={() => setLocale(en ? "zh-CN" : "en")}>
-					{en ? "中文" : "EN"}
-				</button>
+				<SiteAccountMenu account={account} en={en} login={mode === "download"} />
 			</header>
 
 			<main className="io-main">
@@ -230,7 +259,15 @@ export function InviteOnboarding({
 							<span className="io-step-badge">
 								{stage === "download" ? <Check size={13} strokeWidth={2.8} aria-hidden="true" /> : "1"}
 							</span>
-							{stage === "download" ? t("已绑定邀请", "Joined") : t("注册 / 登录", "Sign in")}
+							{stage === "download"
+								? complete === "bound"
+									? t("已绑定邀请", "Joined")
+									: complete === "new"
+										? t("已注册", "Registered")
+										: t("你已有账号", "Existing account")
+								: account
+									? t("接受邀请", "Accept invitation")
+									: t("注册 / 登录", "Sign in")}
 						</span>
 						<span className={`io-step-line ${stage === "download" ? "io-step-line-done" : ""}`} />
 						<span className={`io-step ${stage === "download" ? "io-step-active" : ""}`}>
@@ -240,71 +277,89 @@ export function InviteOnboarding({
 					</section>
 				)}
 
-				{stage === "phone" && (
+				{stage === "phone" && account !== undefined && (
 					<section className="io-hero">
 						<div className="io-mark">
 							{inviter?.avatarUrl ? <img src={inviter.avatarUrl} alt="" /> : <AppIcon size={72} />}
 						</div>
 						<h1 className="io-title">
-							{inviterName
-								? t(`${inviterName} 邀请你使用 Yonder`, `${inviterName} invited you to Yonder`)
-								: t("邀请你一起使用 Yonder", "You’re invited to Yonder")}
+							{mode === "login"
+								? t("登录 Yonder", "Sign in to Yonder")
+								: inviterName
+									? t(`${inviterName} 邀请你使用 Yonder`, `${inviterName} invited you to Yonder`)
+									: t("邀请你一起使用 Yonder", "You’re invited to Yonder")}
 						</h1>
 						<p className="io-subtitle">{t("让所有 AI 都认识你", "So every AI knows you")}</p>
 
-						<form className="io-form" onSubmit={(e) => void sendSmsCode(e)} noValidate>
-							<div data-focus-frame className="io-phone-pill boxed-edit">
-								<span className="io-dial">+86</span>
-								<input
-									data-focus-proxy
-									type="tel"
-									inputMode="numeric"
-									autoComplete="tel-national"
-									placeholder={t("请输入手机号", "Enter phone number")}
-									value={phone}
-									maxLength={11}
-									onChange={(e) => {
-										setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
-										if (error) setError(null);
-									}}
-									className="io-phone-input"
-								/>
-								<button
-									type="submit"
-									className="io-arrow-btn"
-									disabled={!phoneReady || busy || Boolean(inviteError)}
-									aria-label={t("发送验证码", "Send code")}
-								>
-									<ArrowRight size={20} aria-hidden="true" />
+						{account ? (
+							<div className="io-form">
+								<button type="button" className="io-primary-btn" disabled={busy} onClick={() => void verifyCode()}>
+									{t("接受邀请", "Accept invitation")}
 								</button>
+								{error && (
+									<p className="io-error" role="alert">
+										{error}
+									</p>
+								)}
+								<a href="/download" className="io-other-link">
+									{t("直接下载", "Download directly")}
+								</a>
 							</div>
-							<label data-focus-frame className="io-agree">
-								<input
-									data-focus-proxy
-									type="checkbox"
-									checked={agreed}
-									onChange={(e) => {
-										setAgreed(e.target.checked);
-										if (error) setError(null);
-									}}
-								/>
-								<span>
-									{t("已阅读并同意", "I agree to the")}{" "}
-									<a href="/terms" target="_blank" rel="noopener noreferrer">
-										{t("服务协议", "Terms")}
-									</a>{" "}
-									{t("和", "and")}{" "}
-									<a href="/privacy" target="_blank" rel="noopener noreferrer">
-										{t("隐私政策", "Privacy Policy")}
-									</a>
-								</span>
-							</label>
-							{(inviteError || error) && (
-								<p className="io-error" role="alert">
-									{inviteError || error}
-								</p>
-							)}
-						</form>
+						) : (
+							<form className="io-form" onSubmit={(e) => void sendSmsCode(e)} noValidate>
+								<div data-focus-frame className="io-phone-pill boxed-edit">
+									<span className="io-dial">+86</span>
+									<input
+										data-focus-proxy
+										type="tel"
+										inputMode="numeric"
+										autoComplete="tel-national"
+										placeholder={t("请输入手机号", "Enter phone number")}
+										value={phone}
+										maxLength={11}
+										onChange={(e) => {
+											setPhone(e.target.value.replace(/\D/g, "").slice(0, 11));
+											if (error) setError(null);
+										}}
+										className="io-phone-input"
+									/>
+									<button
+										type="submit"
+										className="io-arrow-btn"
+										disabled={!phoneReady || busy}
+										aria-label={t("发送验证码", "Send code")}
+									>
+										<ArrowRight size={20} aria-hidden="true" />
+									</button>
+								</div>
+								<label data-focus-frame className="io-agree">
+									<input
+										data-focus-proxy
+										type="checkbox"
+										checked={agreed}
+										onChange={(e) => {
+											setAgreed(e.target.checked);
+											if (error) setError(null);
+										}}
+									/>
+									<span>
+										{t("已阅读并同意", "I agree to the")}{" "}
+										<a href="/terms" target="_blank" rel="noopener noreferrer">
+											{t("服务协议", "Terms")}
+										</a>{" "}
+										{t("和", "and")}{" "}
+										<a href="/privacy" target="_blank" rel="noopener noreferrer">
+											{t("隐私政策", "Privacy Policy")}
+										</a>
+									</span>
+								</label>
+								{(inviteError || error) && (
+									<p className="io-error" role="alert">
+										{error || inviteError}
+									</p>
+								)}
+							</form>
+						)}
 					</section>
 				)}
 
@@ -415,6 +470,7 @@ export function InviteOnboarding({
 									<button
 										type="button"
 										className="io-primary-btn"
+										disabled={account === undefined || Boolean(account && !handoff)}
 										onClick={() => void copyText(publicDownloadUrl, { fallback: true }).then((ok) => setCopied(ok))}
 									>
 										<Copy size={17} aria-hidden="true" />
@@ -434,10 +490,12 @@ export function InviteOnboarding({
 										rel="noopener noreferrer"
 									>
 										<Download size={18} aria-hidden="true" />
-										{t(
-											`下载 ${platformLabels[recommended.platform]} 版`,
-											`Download for ${platformLabels[recommended.platform]}`,
-										)}
+										{recommended.platform === "ios"
+											? t("加入内测", "Join the beta")
+											: t(
+													`下载 ${platformLabels[recommended.platform]} 版`,
+													`Download for ${platformLabels[recommended.platform]}`,
+												)}
 									</a>
 									<p className="io-meta">
 										{recommended.platform === "macos"
