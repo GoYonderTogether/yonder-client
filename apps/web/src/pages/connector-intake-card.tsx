@@ -1,9 +1,9 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { ConnectorIntakeCard as IntakeFacts } from "@yonder/protocol";
+import { ConnectorArtwork } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { useMinute } from "./memory/memory-format.ts";

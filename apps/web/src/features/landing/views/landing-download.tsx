@@ -1,10 +1,9 @@
-import { Menu } from "@yonder/ui-components";
+import { DEVICE_PLATFORM_ICONS, Menu } from "@yonder/ui-components";
 import { ChevronDown, Download } from "lucide-react";
 import { type MouseEventHandler, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
 import type { resolveDownload } from "../downloads.ts";
-import { LANDING_PLATFORM_ICONS } from "./landing-platform-icons.ts";
 
 export type DownloadProps = {
 	onTestFlight: () => void;
@@ -24,14 +23,14 @@ export function DownloadControls({
 	const { t } = useTranslation();
 	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
 	const inApp = environment.type === "in-app";
-	const RecommendedIcon = recommended ? LANDING_PLATFORM_ICONS[recommended.platform] : Download;
+	const RecommendedIcon = recommended ? DEVICE_PLATFORM_ICONS[recommended.platform] : Download;
 	const downloadOptions = Object.values(catalog).flatMap((entry) => {
 		const item = entry.platform;
 		if (item === "web" || !entry.url) return [];
 		const name = t(`landing.platforms.${item}`);
 		const requirement =
 			item === "macos" ? t("landing.macRequirement") : item === "windows" ? t("landing.windowsRequirement") : "";
-		const Icon = LANDING_PLATFORM_ICONS[item];
+		const Icon = DEVICE_PLATFORM_ICONS[item];
 		return [
 			{
 				id: entry.url,

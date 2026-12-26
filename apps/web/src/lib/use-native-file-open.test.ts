@@ -28,21 +28,21 @@ afterEach(() => {
 test("only same-device eligible files with a matching local grant reach Quick Look", async () => {
 	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
 	const { result } = renderHook(useNativeFileOpen);
-	expect(result.current({ ...source, deviceId: "other" }, "book.xlsx")).toBeUndefined();
+	expect(result.current({ ...source, deviceId: "other" }, "book.xls")).toBeUndefined();
 	expect(result.current(source, "readme.md")).toBeUndefined();
 	expect(result.current(source, "script.command")).toBeUndefined();
 	expect(fixture.connectors).not.toHaveBeenCalled();
 	fixture.connectors.mockResolvedValueOnce({ items: [{ ...source, revision: 3 }] });
-	await expect(result.current(source, "book.xlsx")).rejects.toThrow("permission_denied");
+	await expect(result.current(source, "book.xls")).rejects.toThrow("permission_denied");
 	expect(fixture.invoke).not.toHaveBeenCalled();
 	fixture.connectors.mockResolvedValueOnce({ items: [source] });
 	fixture.invoke.mockResolvedValueOnce(undefined).mockResolvedValueOnce([source]).mockResolvedValueOnce(true);
-	await expect(result.current(source, "book.xlsx")).resolves.toEqual({ handled: true });
+	await expect(result.current(source, "book.xls")).resolves.toEqual({ handled: true });
 	expect(fixture.invoke).toHaveBeenLastCalledWith("local_files_quicklook", {
 		context: fixture.context,
 		connectionId: "files",
 		revision: 2,
-		path: "book.xlsx",
+		path: "book.xls",
 	});
 });
 
@@ -59,4 +59,14 @@ test("inline media never repeats remote authorization, large media must refresh 
 		"local_files_preview_large",
 		"local_files_preview_large",
 	]);
+});
+
+test("small workbooks, ZIP and JAR archives reach the inline reader", async () => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+	const { result } = renderHook(useNativeFileOpen);
+	fixture.invoke.mockResolvedValueOnce(false);
+	await expect(result.current(source, "book.xlsx")).resolves.toEqual({ handled: false });
+	expect(result.current(source, "book.zip")).toBeUndefined();
+	expect(result.current(source, "app.jar")).toBeUndefined();
+	expect(fixture.invoke.mock.calls.map(([name]) => name)).toEqual(["local_files_preview_large"]);
 });

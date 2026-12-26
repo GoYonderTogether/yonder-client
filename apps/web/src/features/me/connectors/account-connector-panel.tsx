@@ -2,6 +2,7 @@ import type { MailAccountPermissions, MailAccountView, MailErrorCode, MailProvid
 import {
 	Badge,
 	Button,
+	ConnectorArtwork,
 	Field,
 	FormSection,
 	InlineError,
@@ -17,7 +18,6 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { Check, ChevronDown, ChevronUp, ExternalLink, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { useMailOAuthAttempt } from "./use-mail-oauth-attempt.ts";
 
 const MAIL_ERRORS = new Set<MailErrorCode>([

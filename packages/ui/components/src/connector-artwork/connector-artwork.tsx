@@ -1,4 +1,5 @@
-import { BrandIcon } from "@yonder/ui-components";
+import type { ConnectorId } from "@yonder/protocol";
+import { BrandIcon } from "../brand-icon/brand-icon.tsx";
 import alarms from "./assets/alarms.svg";
 import browser from "./assets/browser.svg";
 import calendar from "./assets/calendar.svg";
@@ -18,7 +19,6 @@ import sms from "./assets/sms.svg";
 import terminal from "./assets/terminal.svg";
 import usage from "./assets/usage.svg";
 import voice from "./assets/voice.svg";
-import type { MemberDefinition } from "./connector-groups.ts";
 
 const artwork = {
 	computer,
@@ -48,7 +48,12 @@ const artwork = {
 	"android-photos": photos,
 	"android-sms": sms,
 } satisfies Record<
-	"computer" | "imap" | Exclude<MemberDefinition["id"], `custom:${string}` | `${string}-write`>,
+	| "computer"
+	| "imap"
+	| "computer-control:terminal"
+	| "computer-control:desktop"
+	| "computer-control:browser"
+	| Exclude<ConnectorId, `custom:${string}` | `${string}-write`>,
 	string
 >;
 

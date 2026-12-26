@@ -14,50 +14,66 @@ export function MediaPreview({
 }) {
 	const t = usePreviewTranslation();
 	const ref = useRef<HTMLMediaElement>(null);
-	const [error, setError] = useState(false);
-	const url = useObjectUrl(file.blob);
+	const [failedUrl, setFailedUrl] = useState<string>();
+	const empty = file.blob.size === 0;
+	const url = useObjectUrl(empty ? undefined : file.blob);
+	const failed = failedUrl === url;
+	const fail = () => setFailedUrl(url);
 	useEffect(() => {
-		if (!url) return;
-		setError(false);
+		if (!url || failed) return;
 		const element = ref.current;
+		// Some WebViews expose only an audio track for AVI and never dispatch a media error.
+		if (element && kind === "video" && /\.avi$/i.test(file.name) && !element.canPlayType("video/x-msvideo")) {
+			setFailedUrl(url);
+		}
 		return () => {
 			element?.pause();
 			element?.removeAttribute("src");
 			element?.load();
 		};
-	}, [url]);
+	}, [url, failed, file.name, kind]);
 	useEffect(() => {
 		const element = ref.current;
-		if (!element || !pauseWhenHidden) return;
+		if (!url || failed || !element || !pauseWhenHidden) return;
 		const observer = new IntersectionObserver(([entry]) => {
 			if (entry && !entry.isIntersecting && !element.paused) element.pause();
 		});
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [pauseWhenHidden]);
+	}, [pauseWhenHidden, url, failed]);
+	if (empty || failed)
+		return (
+			<p className="attachment-reader-notice" role="status">
+				{empty ? t("empty") : t("mediaFailed")}
+			</p>
+		);
 	return (
 		<div className="attachment-media-reader">
 			{kind === "audio" ? (
 				// biome-ignore lint/a11y/useMediaCaption: arbitrary uploaded media has no associated captions available.
 				<audio
+					key={url}
 					ref={ref as React.RefObject<HTMLAudioElement>}
 					controls
 					src={url || undefined}
 					preload="metadata"
-					onError={() => setError(true)}
+					onError={fail}
 				/>
 			) : (
 				// biome-ignore lint/a11y/useMediaCaption: arbitrary uploaded media has no associated captions available.
 				<video
+					key={url}
 					ref={ref as React.RefObject<HTMLVideoElement>}
 					controls
 					playsInline
+					onLoadedData={({ currentTarget }) => {
+						if (!currentTarget.videoWidth || !currentTarget.videoHeight) fail();
+					}}
 					src={url || undefined}
 					preload="metadata"
-					onError={() => setError(true)}
+					onError={fail}
 				/>
 			)}
-			{error ? <p role="status">{t("mediaFailed")}</p> : null}
 		</div>
 	);
 }

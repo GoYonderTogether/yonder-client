@@ -1,5 +1,5 @@
 import type { BotStatusEntry, Conversation, ConversationMember, ItemSummary, Member } from "@yonder/protocol";
-import { Avatar, cn, Segmented, useDragScroll } from "@yonder/ui-components";
+import { Avatar, cn, Segmented, TaskIcon, useDragScroll } from "@yonder/ui-components";
 import { useBotStatus, useItems, useMessages } from "@yonder/ui-data";
 import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -11,7 +11,6 @@ import { useBotChoices } from "../../app/use-bot-choices.tsx";
 import { BotName } from "../../features/members/bots/bot-name.tsx";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
-import { TaskIcon } from "../task-icon.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
 import { ActivityDetail } from "./activity-detail.tsx";
 import { activityIcon } from "./activity-item.ts";

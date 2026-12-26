@@ -1,6 +1,6 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { Message } from "@yonder/protocol";
-import { RecordingGlyph } from "@yonder/ui-components";
+import { RecordingGlyph, TaskIcon } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight } from "lucide-react";
@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
-import { TaskIcon } from "./task-icon.tsx";
 
 export function MeetingMessageCard({
 	meeting,

@@ -1,10 +1,9 @@
-import { Button, Menu } from "@yonder/ui-components";
+import { Button, DEVICE_PLATFORM_ICONS, Menu } from "@yonder/ui-components";
 import { ChevronDown, Copy, Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
 import { IOS_DOWNLOAD_PATH, resolveDownload } from "../downloads.ts";
-import { LANDING_PLATFORM_ICONS } from "./landing-platform-icons.ts";
 import type { PublicViewProps } from "./public-layout.tsx";
 import { TestFlightSteps } from "./testflight-steps.tsx";
 import "./public.css";
@@ -128,7 +127,7 @@ export function DownloadList({
 	const options = installers
 		.filter((entry) => entry.platform !== chosen?.platform)
 		.map(({ platform, url }) => {
-			const Icon = LANDING_PLATFORM_ICONS[platform];
+			const Icon = DEVICE_PLATFORM_ICONS[platform];
 			const name = t(`landing.platforms.${platform}`);
 			return {
 				id: url,

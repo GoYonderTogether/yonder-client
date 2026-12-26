@@ -1,11 +1,48 @@
-import { splitTextAttachment } from "@yonder/chat-model";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { fileType, splitTextAttachment } from "@yonder/chat-model";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { decodeAttachmentText, isTransportStream } from "../lib/attachment-text.ts";
 import { MessageContent } from "../pages/message-content.tsx";
 import type { PreviewFile } from "./file-kind.ts";
 import { readLegacyWord } from "./legacy-word.ts";
 import { MediaPreview } from "./media-preview.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
+
+const Source = lazy(() => import("./code-preview.tsx"));
+const Table = lazy(() => import("./structured-preview.tsx").then((m) => ({ default: m.DelimitedTable })));
+
+export function TextContentView({
+	file,
+	text,
+	children,
+}: {
+	file: Pick<PreviewFile, "name" | "mimeType">;
+	text: string | undefined;
+	children: ReactNode;
+}) {
+	const t = usePreviewTranslation();
+	if (text === undefined) return children;
+	if (!text)
+		return (
+			<p className="attachment-reader-notice" role="status">
+				{t("empty")}
+			</p>
+		);
+	const type = /\.(ts|sql)$/i.test(file.name) ? "code" : fileType(file.name, file.mimeType);
+	const table = /\.(csv|tsv)$/i.test(file.name) || /^text\/(csv|tab-separated-values)/i.test(file.mimeType);
+	if (text.length > 1024 * 1024 || (!table && !["code", "script", "config", "data", "diff"].includes(type)))
+		return children;
+	return (
+		<Suspense
+			fallback={
+				<p className="attachment-reader-notice" role="status">
+					{t("loading")}
+				</p>
+			}
+		>
+			{table ? <Table file={file} text={text} /> : <Source name={file.name} text={text} />}
+		</Suspense>
+	);
+}
 
 export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | "markdown" | "doc" }) {
 	const t = usePreviewTranslation();
@@ -53,26 +90,28 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 	const pages = useMemo(() => (text && kind !== "markdown" ? splitTextAttachment(text) : []), [kind, text]);
 	if (video) return <MediaPreview kind="video" file={{ ...file, blob: video, mimeType: video.type }} />;
 	return (
-		<TextPreviewViewport
-			onReachEnd={visiblePages < pages.length ? () => setVisiblePages((count) => count + 1) : undefined}
-		>
-			{partial ? <p role="status">{t("partial")}</p> : null}
-			{error ? (
-				<p className="attachment-reader-notice" role="status">
-					{t("failed")}
-				</p>
-			) : text === undefined ? (
-				<p role="status" className="attachment-reader-notice">
-					{t("loading")}
-				</p>
-			) : kind === "markdown" ? (
-				<article className="attachment-document-content">
-					<MessageContent body={text} />
-				</article>
-			) : (
-				<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>
-			)}
-		</TextPreviewViewport>
+		<TextContentView file={file} text={kind === "text" || text === "" ? text : undefined}>
+			<TextPreviewViewport
+				onReachEnd={visiblePages < pages.length ? () => setVisiblePages((count) => count + 1) : undefined}
+			>
+				{partial ? <p role="status">{t("partial")}</p> : null}
+				{error ? (
+					<p className="attachment-reader-notice" role="status">
+						{t("failed")}
+					</p>
+				) : text === undefined ? (
+					<p role="status" className="attachment-reader-notice">
+						{t("loading")}
+					</p>
+				) : kind === "markdown" ? (
+					<article className="attachment-document-content">
+						<MessageContent body={text} />
+					</article>
+				) : (
+					<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>
+				)}
+			</TextPreviewViewport>
+		</TextContentView>
 	);
 }
 

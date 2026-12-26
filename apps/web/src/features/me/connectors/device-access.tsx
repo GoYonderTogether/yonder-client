@@ -1,12 +1,11 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { Button, ConnectorArtwork } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { isBlockedPermissionStatus, limitedReadSkippedWrite, requiresOsPrepare } from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";

@@ -407,10 +407,10 @@ test("only one audio card expands across rows, video opens paused and closes on 
 });
 
 test("unknown files offer the original on the card without a blank reader", async () => {
-	const archive = { ...file, id: "z", name: "z.zip", mimeType: "application/zip" };
+	const archive = { ...file, id: "z", name: "z.bin", mimeType: "application/octet-stream" };
 	fetchContent.mockResolvedValue(new Blob(["data"]));
 	render(<MessageAttachments attachments={[archive]} />);
-	fireEvent.click(screen.getByRole("button", { name: "Open z.zip" }));
+	fireEvent.click(screen.getByRole("button", { name: "Open z.bin" }));
 	fireEvent.click(await screen.findByTitle("Download original"));
 	expect(download).toHaveBeenCalledWith(archive.name, "blob:original-4");
 	expect(screen.queryByRole("dialog")).toBeNull();
@@ -438,4 +438,29 @@ test("a slow original upgrades a visible thumbnail and only the original can be 
 	);
 	fireEvent.click(within(dialog).getByTitle("Download original"));
 	expect(download).toHaveBeenCalledExactlyOnceWith(first.name, "blob:original-8");
+});
+
+test("empty originals have an explicit state even for media", () => {
+	render(<AttachmentReader file={{ name: "empty.mp4", mimeType: "video/mp4", blob: new Blob() }} />);
+	expect(screen.getByRole("status")).toHaveTextContent("This file is empty.");
+});
+test.each(["error", "loadeddata"])("video %s without a decodable frame replaces the black player", async (event) => {
+	const { container } = render(
+		<AttachmentReader file={{ name: "clip.mp4", mimeType: "video/mp4", blob: new Blob(["media"]) }} />,
+	);
+	await waitFor(() => expect(container.querySelector("video[src]")).not.toBeNull());
+	const player = container.querySelector("video");
+	if (!player) throw new Error("Missing player");
+	fireEvent(player, new Event(event));
+	expect(container.querySelector("video")).toBeNull();
+	expect(screen.getByRole("status")).toHaveTextContent("cannot play");
+});
+
+test("AVI does not leave a player behind on a platform with no AVI support", async () => {
+	vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+	const { container } = render(
+		<AttachmentReader file={{ name: "clip.avi", mimeType: "video/x-msvideo", blob: new Blob(["media"]) }} />,
+	);
+	expect(await screen.findByRole("status")).toHaveTextContent("cannot play");
+	expect(container.querySelector("video")).toBeNull();
 });

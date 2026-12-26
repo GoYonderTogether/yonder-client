@@ -1,4 +1,5 @@
 import type { ItemSummary, Run } from "@yonder/protocol";
+import { TaskIcon } from "@yonder/ui-components";
 import { useItems } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -21,7 +22,6 @@ import { activityState } from "./bot-status/activity-item.ts";
 import { GoalPanel } from "./goal-panel.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
 import { shortTaskTitle } from "./short-task-title.ts";
-import { TaskIcon } from "./task-icon.tsx";
 
 type Reference = NonNullable<NonNullable<Run["activity"]>[number]["ref"]>;
 

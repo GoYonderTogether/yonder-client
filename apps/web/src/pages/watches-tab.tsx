@@ -1,5 +1,5 @@
 import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, ConnectorArtwork, EmptyState, ListGroup, ListRow, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
@@ -7,7 +7,6 @@ import { CircleAlert, NotebookPen } from "lucide-react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../app/product-links.ts";
-import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { WatchPaused } from "./connector-intake-card.tsx";
@@ -15,7 +14,6 @@ import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { describePlan, orderPlans } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
-import { TaskIcon } from "./task-icon.tsx";
 import { watchFacts } from "./watch-subtitle.ts";
 
 type OpenItem = (id: string) => void;

@@ -1,5 +1,13 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, ListRow, useDragScroll } from "@yonder/ui-components";
+import {
+	Button,
+	ConnectorArtwork,
+	DeviceIcon,
+	EmptyState,
+	ListGroup,
+	ListRow,
+	useDragScroll,
+} from "@yonder/ui-components";
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
 import { useShellChrome } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
@@ -7,8 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
-import { ConnectorCard, ConnectorDeviceIcon, ConnectorTile } from "./connector-card.tsx";
+import { ConnectorCard, ConnectorTile } from "./connector-card.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorDirectory, OfflineDevices } from "./connector-directory.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
@@ -401,7 +408,7 @@ export function ConnectorsSection({
 								setFilter(choices[next]?.key ?? "all");
 							}}
 						>
-							{device && <ConnectorDeviceIcon platform={device.platform} />}
+							{device && <DeviceIcon platform={device.platform} />}
 							{device ? (
 								<DeviceReference
 									embedded

@@ -14,7 +14,7 @@ import { useVerifiedPreview } from "../lib/use-verified-preview.ts";
 import { AttachmentReader, downloadAttachment } from "../preview/attachment-preview.tsx";
 import { previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
-import { TextPreviewViewport } from "../preview/text-preview.tsx";
+import { TextContentView, TextPreviewViewport } from "../preview/text-preview.tsx";
 import { MessageContent } from "./message-content.tsx";
 
 export function deviceFilePage(source: ConnectorInstance, path: string, type?: "file" | "directory"): SidePage {
@@ -209,35 +209,41 @@ function DeviceFileReader({
 							</IconButton>
 						</div>
 					</SidePageActions>
-					<TextPreviewViewport
-						onReachEnd={!checking && !paging && !error && paged.pages.at(-1)?.nextOffset != null ? more : undefined}
+					<TextContentView
+						file={paged.head}
+						text={paged.head.nextOffset === null ? paged.head.content : undefined}
+						key={paged.head.sha256}
 					>
-						{paged.head.nextOffset === null && previewKind(paged.head) === "markdown" ? (
-							<article className="attachment-document-content" key={paged.head.sha256}>
-								<MessageContent body={paged.head.content} />
-							</article>
-						) : (
-							<pre className="attachment-text-content" key={paged.head.sha256}>
-								{paged.pages.map((page) => page.content)}
-							</pre>
-						)}
-						{paging ? (
-							<LoaderCircle
-								role="status"
-								aria-label={t("deviceFiles.checking")}
-								className="animate-spin motion-reduce:animate-none"
-								size={16}
-							/>
-						) : null}
-						{error ? (
-							<p className="attachment-reader-notice" role="status">
-								{t(error)}{" "}
-								<Button size="sm" variant="link" onClick={status ? refresh : more}>
-									{t("app.retry")}
-								</Button>
-							</p>
-						) : null}
-					</TextPreviewViewport>
+						<TextPreviewViewport
+							onReachEnd={!checking && !paging && !error && paged.pages.at(-1)?.nextOffset != null ? more : undefined}
+						>
+							{paged.head.nextOffset === null && previewKind(paged.head) === "markdown" ? (
+								<article className="attachment-document-content" key={paged.head.sha256}>
+									<MessageContent body={paged.head.content} />
+								</article>
+							) : (
+								<pre className="attachment-text-content" key={paged.head.sha256}>
+									{paged.pages.map((page) => page.content)}
+								</pre>
+							)}
+							{paging ? (
+								<LoaderCircle
+									role="status"
+									aria-label={t("deviceFiles.checking")}
+									className="animate-spin motion-reduce:animate-none"
+									size={16}
+								/>
+							) : null}
+							{error ? (
+								<p className="attachment-reader-notice" role="status">
+									{t(error)}{" "}
+									<Button size="sm" variant="link" onClick={status ? refresh : more}>
+										{t("app.retry")}
+									</Button>
+								</p>
+							) : null}
+						</TextPreviewViewport>
+					</TextContentView>
 				</section>
 			) : file && nativePreview ? (
 				<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--spacing-3)] p-[var(--spacing-4)]">

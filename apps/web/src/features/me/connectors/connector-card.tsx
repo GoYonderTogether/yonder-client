@@ -1,17 +1,11 @@
 import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { ListRow } from "@yonder/ui-components";
-import { AlertCircle, Check, Laptop, Monitor, Plus, Smartphone, WifiOff } from "lucide-react";
+import { ConnectorArtwork, DeviceIcon, ListRow } from "@yonder/ui-components";
+import { AlertCircle, Check, Plus, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { type ConnectorGroup, groupDescriptionKey, groupKey } from "./connector-groups.ts";
 import { connectedForDisplay, deviceStatus } from "./connector-status.ts";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
-
-export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["platform"] }) {
-	const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
-	return <Icon aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]" />;
-}
 
 export interface ConnectorTileProps {
 	id: string;
@@ -109,7 +103,7 @@ export function ConnectorCard({
 	const trailing = offline ? (
 		<WifiOff size={18} data-testid="connector-offline-icon" />
 	) : remote ? (
-		<ConnectorDeviceIcon platform={device.platform} />
+		<DeviceIcon platform={device.platform} />
 	) : !status.connected ? (
 		<Plus size={18} />
 	) : status.kind === "unknown" ? null : status.kind === "issue" && !status.ready ? (

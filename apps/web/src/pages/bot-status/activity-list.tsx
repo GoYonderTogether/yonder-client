@@ -8,14 +8,13 @@ import type {
 	Message,
 	TaskIconId,
 } from "@yonder/protocol";
-import { EmptyState, InlineError, ListGroup, ListValue, LoadingRow } from "@yonder/ui-components";
+import { EmptyState, InlineError, ListGroup, ListValue, LoadingRow, TaskIcon } from "@yonder/ui-components";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cleanSummary, itemFailure, itemGroup, itemGroupKey, itemTimeLabel, localDay } from "../items-format.ts";
 import { useMinute } from "../memory/memory-format.ts";
 import { messagePreview } from "../message-preview.ts";
 import { resultWord } from "../schedule-format.ts";
-import { TaskIcon } from "../task-icon.tsx";
 import { activityIcon } from "./activity-item.ts";
 import { ItemGroups } from "./item-groups.tsx";
 

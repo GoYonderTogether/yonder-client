@@ -1,0 +1,169 @@
+.structured-reader {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	flex-direction: column;
+	font-size: var(--text-body);
+	color: var(--color-text-primary);
+}
+.structured-tools,
+.archive-item {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	padding: var(--spacing-1) var(--spacing-3);
+	min-height: var(--control-md);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.structured-tools {
+	white-space: nowrap;
+	overflow: auto;
+	flex-shrink: 0;
+}
+.attachment-reader-pane[data-inline-actions] .structured-tools:first-child {
+	margin-inline-end: calc(var(--control-md) + var(--spacing-3));
+}
+.structured-tools button,
+.structured-more {
+	min-height: var(--control-md);
+	min-width: var(--control-md);
+	padding-inline: var(--spacing-2);
+	border-radius: var(--radius-control-sm);
+	flex-shrink: 0;
+}
+.structured-reader button:not(:disabled) {
+	color: var(--color-accent-text);
+	cursor: pointer;
+}
+.structured-reader button:disabled {
+	opacity: 0.45;
+}
+.structured-reader button:hover,
+.structured-reader button[aria-pressed="true"],
+.reader-line[aria-current="true"] {
+	background: var(--color-accent-subtle);
+}
+.structured-tools input {
+	flex: 1;
+	min-width: 0;
+	padding: var(--spacing-1) var(--spacing-2);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-surface);
+	min-height: var(--control-md);
+}
+.structured-scroll {
+	overflow: auto;
+	flex: 1;
+	min-height: 0;
+	overscroll-behavior: contain;
+}
+.structured-scroll table {
+	width: max-content;
+	min-width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-variant-numeric: tabular-nums;
+}
+.structured-scroll th,
+.structured-scroll td {
+	padding: var(--spacing-2) var(--spacing-3);
+	border-inline-end: 1px solid var(--color-border-subtle);
+	border-block-end: 1px solid var(--color-border-subtle);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-width: 22em;
+	min-width: 6em;
+	vertical-align: top;
+}
+.structured-scroll th {
+	position: sticky;
+	color: var(--color-text-secondary);
+	background: var(--color-bg-surface);
+	font-size: var(--text-caption);
+}
+.structured-scroll th:first-child {
+	left: 0;
+	min-width: 3em;
+}
+.structured-scroll thead th {
+	top: 0;
+	z-index: 1;
+}
+.structured-scroll thead th:first-child {
+	z-index: 2;
+}
+.structured-scroll tr:hover td {
+	background: var(--color-bg-hover);
+}
+.structured-more {
+	position: sticky;
+	left: var(--spacing-2);
+	margin: var(--spacing-2);
+}
+.archive-item button,
+.archive-item span {
+	flex: 1;
+	text-align: start;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	padding-block: var(--spacing-2);
+}
+.archive-item small,
+.reader-line > span {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.reader-source {
+	font: var(--text-caption) / 1.75 var(--font-mono);
+	padding-block: var(--spacing-2);
+}
+.reader-line {
+	display: flex;
+	align-items: baseline;
+	min-height: 1.75em;
+}
+.reader-line > span {
+	text-align: end;
+	width: 5ch;
+	flex: none;
+	margin-inline-end: var(--spacing-3);
+	user-select: none;
+}
+.reader-line code {
+	font: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 4;
+	min-width: 0;
+	padding-inline-end: var(--spacing-2);
+}
+.reader-line :is(.hljs-keyword, .hljs-attr, .hljs-tag, .hljs-selector-class) {
+	color: var(--color-accent-text);
+}
+.reader-line :is(.hljs-string, .hljs-addition, .hljs-regexp) {
+	color: var(--color-success);
+}
+.reader-line :is(.hljs-title, .hljs-built_in, .hljs-number, .hljs-deletion) {
+	color: var(--color-warning);
+}
+.reader-line .hljs-comment {
+	color: var(--color-text-secondary);
+}
+
+.structured-reader .archive-item button {
+	justify-content: flex-start;
+	padding-inline: 0;
+}
+.structured-reader .structured-tools {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.structured-reader .structured-tools input {
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+}
+.structured-reader .structured-tools:last-child {
+	justify-content: center;
+	border-block-start: 1px solid var(--color-border-subtle);
+}

@@ -1,12 +1,11 @@
 import type { Schedule } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
+import { ListGroup, ListRow, TaskIcon } from "@yonder/ui-components";
 import { useSidePanel } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { localDay } from "../items-format.ts";
 import { orderPlans } from "../schedule-format.ts";
 import { SchedulePanel } from "../schedule-panel.tsx";
-import { TaskIcon } from "../task-icon.tsx";
 import { dayName, memoryFormat } from "./memory-format.ts";
 
 export function upcomingPlans(schedules: Schedule[], now: Date) {

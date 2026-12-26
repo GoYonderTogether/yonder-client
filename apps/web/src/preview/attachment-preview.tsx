@@ -19,6 +19,9 @@ import "./preview.css";
 import type { ReadingPosition } from "./attachment-reading-position.ts";
 
 const PdfPreview = lazy(() => import("./pdf-preview.tsx"));
+const StructuredPreview = lazy(() =>
+	import("./structured-preview.tsx").then(({ StructuredPreview }) => ({ default: StructuredPreview })),
+);
 const DocxPreview = lazy(() => import("./docx-preview.tsx"));
 
 export type { PreviewFile } from "./file-kind.ts";
@@ -144,6 +147,13 @@ export function AttachmentReader({
 		);
 	let viewer: ReactNode;
 	if (!ready) viewer = pending;
+	else if (ready.blob.size === 0)
+		viewer = (
+			<p role="status" className="attachment-reader-notice">
+				{t("empty")}
+			</p>
+		);
+	else if (kind === "spreadsheet" || kind === "archive") viewer = <StructuredPreview file={ready} kind={kind} />;
 	else if (kind === "image")
 		viewer = (
 			<ImagePreview
@@ -212,7 +222,7 @@ export function AttachmentReader({
 				</div>
 			</SidePageActions>
 			{reader}
-			{origin && kind === "image" ? (
+			{origin && kind === "image" && file.blob?.size !== 0 ? (
 				<PhotoViewer
 					origin={origin}
 					pending={pending}
@@ -246,7 +256,7 @@ export function AttachmentPreview({
 	const t = usePreviewTranslation();
 	const { desktop } = useShellChrome();
 	const kind = previewKind(file);
-	const image = kind === "image";
+	const image = kind === "image" && file.blob?.size !== 0;
 	const ready = file.blob ? { ...file, blob: file.blob } : undefined;
 	usePreviewHistory(onClose, !image);
 	const revoked = useAttachmentRevoked(file.id);

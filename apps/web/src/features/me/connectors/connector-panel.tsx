@@ -1,12 +1,11 @@
 import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { Button, ListGroup } from "@yonder/ui-components";
+import { Button, ConnectorArtwork, ListGroup } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceText } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import {
 	applePairKey,

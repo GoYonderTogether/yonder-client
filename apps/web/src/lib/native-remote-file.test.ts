@@ -80,7 +80,9 @@ test("classifies media, quicklook, and text/directory paths accurately", () => {
 	expect(nativeViewerModeForPath("~/Documents/readme.md")).toBeUndefined();
 	expect(nativeViewerModeForPath("~/Documents/notes.txt")).toBeUndefined();
 	expect(nativeViewerModeForPath("~/Desktop/folder")).toBeUndefined();
-	expect(nativeViewerModeForPath("~/Desktop/LICENSE", true)).toBe("quicklook");
+	for (const path of ["LICENSE", "data.csv", "file.tsv", "script.ts", "film.avi", "film.mkv"]) {
+		expect(nativeViewerModeForPath(path, true)).toBeUndefined();
+	}
 });
 
 test("routes mp4 on iOS to native_open_remote_media after verifying cloud grant", async () => {

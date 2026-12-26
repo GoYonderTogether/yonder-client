@@ -1,5 +1,6 @@
 import { conversationPeer } from "@yonder/chat-model";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
+import { TaskIcon } from "@yonder/ui-components";
 import {
 	DiscardChangesDialog,
 	type LayoutMode,
@@ -20,7 +21,6 @@ import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { TaskDetail } from "../pages/task-detail.tsx";
-import { TaskIcon } from "../pages/task-icon.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";

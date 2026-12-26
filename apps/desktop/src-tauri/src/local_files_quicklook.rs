@@ -115,7 +115,7 @@ fn snapshot(
 ) -> Result<Option<(tempfile::TempDir, PathBuf)>, &'static str> {
     let (file, resolved) = open_original(grant, path)?;
     let metadata = file.metadata().map_err(|_| "read_failed")?;
-    if !metadata.is_file() {
+    if !metadata.is_file() || metadata.len() == 0 {
         return Ok(None);
     }
     let name = resolved.file_name().ok_or("path_invalid")?;

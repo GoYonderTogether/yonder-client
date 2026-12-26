@@ -1,8 +1,7 @@
-import { Button, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
+import { Button, DeviceIcon, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import { MonitorSmartphone, Plus } from "lucide-react";
 import { Fragment, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorDeviceIcon } from "./connector-card.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { connectedForDisplay } from "./connector-status.ts";
@@ -110,7 +109,7 @@ export function ConnectorDirectory({
 		return (
 			<ListRow
 				key={device.id}
-				leading={<ConnectorDeviceIcon platform={device.platform} />}
+				leading={<DeviceIcon platform={device.platform} />}
 				title={name}
 				subtitle={subtitle}
 				chevron

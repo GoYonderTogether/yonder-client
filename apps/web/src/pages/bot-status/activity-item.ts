@@ -1,6 +1,6 @@
 import type { BotStatusEntry, ItemSummary } from "@yonder/protocol";
+import { resolveTaskIcon } from "@yonder/ui-components";
 import { itemFailure, itemTrailingKey } from "../items-format.ts";
-import { resolveTaskIcon } from "../task-icon.tsx";
 
 export function activityState(item: ItemSummary) {
 	if (item.state === "completed") return "questionCards.done";

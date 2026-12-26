@@ -1,10 +1,10 @@
 import { InteractionCard, MessageBubble, MessageRun } from "@yonder/chat-presentation";
 import type { ConnectorWatchItem, ItemDetail } from "@yonder/protocol";
+import { ConnectorArtwork } from "@yonder/ui-components";
 import { useConnectors } from "@yonder/ui-data";
 import { ChevronRight, CircleCheck, CircleX, History, Pause, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
-import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey, selectedPhotosOnly } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { isIphoneAttachmentHost } from "../lib/ios-chat-attachments.ts";

@@ -19,6 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+pub(crate) const INLINE_LIMIT: u64 = 20 * 1024 * 1024;
 const MAX_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 // Start playback before waiting for a full range. Subsequent reads and QuickLook
 // downloads use the full per-request limit supported by read_file_range.
@@ -652,6 +653,9 @@ pub async fn native_open_remote_media(
     if st.kind != "file" {
         return Err("unsupported_file".into());
     }
+    if st.size == 0 {
+        return Ok(inline_reader(st));
+    }
     let token = random_token_hex()?;
     let encoded_name = encode_url_segment(&st.name);
     {
@@ -690,6 +694,36 @@ pub async fn native_open_remote_media(
     })
 }
 
+fn inline_reader(st: crate::lan_direct::LanFileStat) -> NativeOpenResult {
+    NativeOpenResult {
+        opened_native: false,
+        url: None,
+        name: st.name,
+        mime_type: st.mime_type,
+        size: st.size,
+    }
+}
+
+// Decide on the authorized stat before fetching a second copy into Quick Look's cache.
+fn inline_before_quicklook(name: &str, size: u64) -> bool {
+    size == 0
+        || (size <= INLINE_LIMIT
+            && name.rsplit_once('.').is_some_and(|(_, ext)| {
+                matches!(ext.to_ascii_lowercase().as_str(), "xlsx" | "zip" | "jar")
+            }))
+}
+
+#[test]
+fn inline_reader_keeps_large_file_and_native_fallbacks() {
+    let limit = INLINE_LIMIT;
+    for name in ["table.XLSX", "archive.zip", "archive.jar"] {
+        assert!(inline_before_quicklook(name, limit));
+        assert!(!inline_before_quicklook(name, limit + 1));
+    }
+    assert!(inline_before_quicklook("empty.pdf", 0));
+    assert!(!inline_before_quicklook("legacy.xls", 1));
+}
+
 #[tauri::command]
 pub async fn native_open_remote_quicklook(
     app: AppHandle,
@@ -724,6 +758,9 @@ pub async fn native_open_remote_quicklook(
         if st.kind != "file" {
             return Err("unsupported_file".to_string());
         }
+        if inline_before_quicklook(&st.name, st.size) {
+            return Ok::<_, String>((None, st));
+        }
         let path = download_to_cache(
             &cache_dir,
             &mut client,
@@ -733,11 +770,14 @@ pub async fn native_open_remote_quicklook(
             st.size,
             st.modified_ms,
         )?;
-        Ok::<_, String>((path, st))
+        Ok::<_, String>((Some(path), st))
     })
     .await
     .map_err(|_| "lan_io_error".to_string())??;
 
+    let Some(local_path) = local_path else {
+        return Ok(inline_reader(st));
+    };
     #[cfg(target_os = "ios")]
     let opened_native = present_ios_quicklook(
         window,
@@ -996,7 +1036,7 @@ fn verified_preview(body: &[u8]) -> Result<(String, tempfile::TempPath), &'stati
     let (name, sha): (String, String) =
         serde_json::from_slice(&body[..split]).map_err(|_| "path_invalid")?;
     let bytes = &body[split + 1..];
-    if bytes.len() > 20 * 1024 * 1024 {
+    if bytes.len() as u64 > INLINE_LIMIT {
         return Err("too_large");
     }
     if name != sanitize_filename(&name) {

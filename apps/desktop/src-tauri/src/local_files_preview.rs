@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 use std::sync::atomic::AtomicBool;
 use std::time::UNIX_EPOCH;
 
-pub(super) const ORIGINAL_LIMIT: u64 = 20 * 1024 * 1024;
+pub(super) const ORIGINAL_LIMIT: u64 = crate::native_file_viewer::INLINE_LIMIT;
 const MAX_RANGE_BYTES: u64 = 1024 * 1024;
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -44,6 +44,11 @@ pub(crate) fn mime_type(path: &Path) -> &'static str {
         "md" | "markdown" => "text/markdown",
         "txt" | "log" => "text/plain",
         "csv" => "text/csv",
+        "tsv" => "text/tab-separated-values",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "zip" => "application/zip",
+        "jar" => "application/java-archive",
+        "avi" => "video/x-msvideo",
         "json" => "application/json",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
@@ -496,6 +501,21 @@ mod tests {
             ),
             Err("conflict")
         );
+
+        // The app requests a text page first, including for binary office and archive originals.
+        for (name, data, mime) in [
+            ("sheet.xlsx", &b"PK\x03\x04\x00"[..], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("files.zip", &b"PK\x03\x04\x00"[..], "application/zip"),
+            ("files.jar", &b"PK\x03\x04\x00"[..], "application/java-archive"),
+            ("notes.txt", &b"\xff\xfeA\x00"[..], "text/plain"),
+        ] {
+            fs::write(grant.root.join(name), data).unwrap();
+            let raw = request(name, json!({"textPage":{"offset":0}})).unwrap();
+            let (meta, bytes) = unpack(&raw);
+            assert_eq!(meta["kind"], "file");
+            assert_eq!(meta["mimeType"], mime);
+            assert_eq!(bytes, data);
+        }
 
         let mut text = b"\xef\xbb\xbf".to_vec();
         text.resize(MAX_PAGE_BYTES - 1, b'x');

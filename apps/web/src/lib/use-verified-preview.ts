@@ -9,7 +9,7 @@ export function useVerifiedPreview(file: Original | undefined, ready: boolean) {
 	const original =
 		file &&
 		isNativeIosViewerSupported() &&
-		/\.(xlsx?|pptx?|key|pages|numbers|mp4|m4v|mov)$/i.test(file.name) &&
+		/\.(xls|pptx?|key|pages|numbers|mp4|m4v|mov)$/i.test(file.name) &&
 		file.blob.size > 0 &&
 		file.blob.size <= 20 * 1024 * 1024
 			? file

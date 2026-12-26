@@ -1,5 +1,5 @@
 import type { Goal, GoalAction, Schedule } from "@yonder/protocol";
-import { IconButton, ListGroup, ListRow, Menu } from "@yonder/ui-components";
+import { IconButton, ListGroup, ListRow, Menu, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useChangeGoal, useGoals, useRemoveGoal, useSchedule, useSchedules } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
@@ -13,7 +13,6 @@ import { MessageContent } from "./message-content.tsx";
 import { type ProgressItem, ProgressTimeline } from "./progress-timeline.tsx";
 import { describePlan, planStatusKey } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
-import { TaskIcon } from "./task-icon.tsx";
 import { WatchSource } from "./watch-origin.tsx";
 
 /**

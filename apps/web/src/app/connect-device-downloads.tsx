@@ -1,4 +1,4 @@
-import { Button, ListGroup, ListRow, TextField } from "@yonder/ui-components";
+import { Button, DEVICE_PLATFORM_ICONS, ListGroup, ListRow, TextField } from "@yonder/ui-components";
 import { useDevices, useSessionStore } from "@yonder/ui-data";
 import { ChevronDown, Copy, Download } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { resolveDownload } from "../features/landing/index.ts";
 import "../features/landing/views/downloads.css";
-import { LANDING_PLATFORM_ICONS } from "../features/landing/views/landing-platform-icons.ts";
 import { TestFlightSteps } from "../features/landing/views/testflight-steps.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { BUILD_VERSION, PRODUCTION_API_ORIGIN } from "../lib/config.ts";
@@ -87,7 +86,7 @@ export function ConnectDeviceDownloads() {
 	}
 	function rows(entries: typeof choices) {
 		return entries.map(({ platform, url }) => {
-			const Icon = LANDING_PLATFORM_ICONS[platform];
+			const Icon = DEVICE_PLATFORM_ICONS[platform];
 			const label = t("landing.downloadFor", { platform: t(`landing.platforms.${platform}`) });
 			if (url === testFlightPath)
 				return (

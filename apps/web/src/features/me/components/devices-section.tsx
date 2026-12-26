@@ -3,6 +3,7 @@ import type { DeviceSummary, DeviceTopologySummary } from "@yonder/protocol";
 import {
 	Badge,
 	Button,
+	DeviceIcon,
 	Disclosure,
 	EmptyState,
 	IconButton,
@@ -15,7 +16,7 @@ import {
 } from "@yonder/ui-components";
 import { useDevices, useSignOutDevice, useUpdateDeviceFavorite, useUpdateDeviceRemark } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
+import { Laptop, MoreHorizontal } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -80,14 +81,6 @@ export function DeviceRow({
 	children?: ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
-	const Icon =
-		platform === "web"
-			? Globe
-			: platform === "miniprogram"
-				? MessageCircle
-				: /ios|android/.test(platform)
-					? Smartphone
-					: Laptop;
 	// Strictly show direct reachability reported by the current device for this specific peer.
 	const lanDirect = !current ? directPeer : undefined;
 	const detail = [
@@ -106,7 +99,7 @@ export function DeviceRow({
 		.join(" · ");
 	return (
 		<li className="group/row relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
-			<Icon className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
+			<DeviceIcon platform={platform} className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="flex flex-wrap items-center gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
 					<DeviceReference device={device} name={name} status={status} />

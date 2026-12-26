@@ -11,8 +11,8 @@ import {
 
 // Rust validates the grant and file type again and keeps small inline media in the existing reader.
 const macPreview =
-	/\.(xlsx?|pptx?|pages|numbers|key|rtf|odt|tiff?|jp2|icns|ico|psd|tga|ppm|hdr|exr|aiff?|aac|caf|mpg|mpeg|3gp|ts)$/i;
-const macLarge = /\.(mp4|mov|m4v|mp3|m4a|wav|pdf|jpe?g|png|heic)$/i;
+	/\.(xls|pptx?|pages|numbers|key|rtf|odt|tiff?|jp2|icns|ico|psd|tga|ppm|hdr|exr|aiff?|aac|caf|mpg|mpeg|3gp|ts)$/i;
+const macLarge = /\.(xlsx|mp4|mov|m4v|mp3|m4a|wav|pdf|jpe?g|png|heic)$/i;
 
 export function useNativeFileOpen() {
 	const { api } = useData();

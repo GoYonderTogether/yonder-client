@@ -1,11 +1,10 @@
 import type { MailCloudProviderId } from "@yonder/protocol";
-import { Button, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, ConnectorArtwork, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMailAccounts, useMailProviders } from "@yonder/ui-data";
 import { AlertCircle, Check, Loader, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountConnectorPanel } from "./account-connector-panel.tsx";
-import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { type ConnectorStatus, connectedForDisplay, mailStatus, snapshotUnavailable } from "./connector-status.ts";
 

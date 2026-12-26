@@ -6,13 +6,12 @@ import {
 	type ConnectorRequestView,
 	ERROR_CODES,
 } from "@yonder/protocol";
-import { Badge, Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
+import { Badge, Button, ConnectorArtwork, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
 import { ApiError, useConnectorRequest, useConnectorRequestActions, useConnectorRequestDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { FileAccessSelect } from "../features/me/connectors/file-access-select.tsx";
 import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";

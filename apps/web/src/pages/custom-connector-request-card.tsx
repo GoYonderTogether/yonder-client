@@ -1,12 +1,11 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import type { ConnectorRequestView } from "@yonder/protocol";
-import { Badge, Button, InlineError } from "@yonder/ui-components";
+import { Badge, Button, ConnectorArtwork, InlineError } from "@yonder/ui-components";
 import { useConnectorRequestActions, useDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";

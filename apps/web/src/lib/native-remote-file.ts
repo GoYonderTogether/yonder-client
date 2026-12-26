@@ -26,7 +26,11 @@ export function nativeViewerModeForPath(path: string, knownFile = false): Native
 	const name = deviceFileName(path);
 	if (!name || (!knownFile && !name.includes("."))) return undefined;
 	const kind = previewKind({ name, mimeType: "" });
-	if (kind === "video" || kind === "audio") return "media";
+	if (kind === "video" || kind === "audio") {
+		// AVPlayer can open an unsupported container into a black sheet without surfacing a failure.
+		return /\.(mp4|mov|m4v|3gp|mp3|m4a|aac|wav|flac|aiff?|caf)$/i.test(name) ? "media" : undefined;
+	}
+	if (/\.(csv|tsv)$/i.test(name)) return undefined;
 	if (kind === "text" || kind === "markdown") return undefined;
 	return "quicklook";
 }

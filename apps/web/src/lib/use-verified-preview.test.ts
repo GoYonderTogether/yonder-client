@@ -13,7 +13,7 @@ afterEach(() => {
 	invoke.mockReset();
 });
 
-test.each(["财务.xlsx", "video.mp4"])(
+test.each(["财务.pptx", "video.mp4"])(
 	"verified %s waits for checks, does not reopen on refocus, and allows manual reopen",
 	async (name) => {
 		vi.stubGlobal("Blob", NodeBlob);
@@ -41,13 +41,15 @@ test("unsupported and oversized files remain in the original reader", () => {
 	const { result, rerender, unmount } = renderHook(
 		(name: string) =>
 			useVerifiedPreview(
-				{ name, sha256: "a".repeat(64), blob: { size: name.endsWith(".xlsx") ? 21 * 1024 * 1024 : 3 } as Blob },
+				{ name, sha256: "a".repeat(64), blob: { size: name.startsWith("huge") ? 21 * 1024 * 1024 : 3 } as Blob },
 				true,
 			),
 		{ initialProps: "note.md" },
 	);
 	expect(result.current).toBeUndefined();
-	rerender("huge.xlsx");
+	rerender("book.xlsx");
+	expect(result.current).toBeUndefined();
+	rerender("huge.xls");
 	expect(result.current).toBeUndefined();
 	expect(invoke).not.toHaveBeenCalled();
 	unmount();
