@@ -29,7 +29,6 @@ const MENU_GROUPS = [
 			"copy",
 			"quote",
 			"text",
-			"brief",
 			"forward",
 			"select",
 			"mention",

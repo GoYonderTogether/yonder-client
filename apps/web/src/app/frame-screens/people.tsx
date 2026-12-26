@@ -1,12 +1,12 @@
-import { ConversationPage } from "../../pages/messages-page.tsx";
+import { NotFoundPage } from "../../pages/not-found-page.tsx";
 import { PeopleConversation } from "../../pages/people/people-conversation.tsx";
 import { PeopleList } from "../../pages/people/people-list.tsx";
-import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH } from "../conversation-path.ts";
-import type { FrameScreens, PeopleScreenContext } from "./context.ts";
+import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH, peopleChatPath } from "../conversation-path.ts";
+import type { FrameScreenContext, FrameScreens } from "./context.ts";
 
-/** 「人」: chats and contacts as two segments of one list; a person and their Bot share a conversation page. */
-export function peopleScreens(ctx: PeopleScreenContext): FrameScreens {
-	const { opened, conversation, contactScreens, contactConversation, navigation } = ctx;
+/** 「人」: chats and contacts as two segments of one list. */
+export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
+	const { opened, conversation, contactScreens, navigation } = ctx;
 	const contactsSegment = opened === "contacts";
 	const contacts = contactsSegment ? (contactScreens ?? null) : null;
 	const list = (
@@ -14,13 +14,9 @@ export function peopleScreens(ctx: PeopleScreenContext): FrameScreens {
 			segment={contactsSegment ? "contacts" : "chats"}
 			onSegmentChange={(segment) => navigation.replace(segment === "contacts" ? PEOPLE_CONTACTS_PATH : PEOPLE_PATH)}
 			current={contactsSegment ? null : ctx.selection}
-			acceptImageDrop={ctx.desktop && !ctx.meOpen}
-			onOpen={(id, drop) => {
-				ctx.onOpenChat(drop);
-				ctx.tabs.go(`${PEOPLE_PATH}/${encodeURIComponent(id)}`);
-			}}
-			onOpenMeetings={ctx.onOpenMeetings}
-			onCreated={(id) => ctx.tabs.go(`/messages/${encodeURIComponent(id)}`)}
+			acceptImageDrop={false}
+			onOpen={(id) => ctx.tabs.go(peopleChatPath(id))}
+			onCreated={(id) => ctx.tabs.go(peopleChatPath(id))}
 			contacts={contacts?.list}
 		/>
 	);
@@ -34,25 +30,21 @@ export function peopleScreens(ctx: PeopleScreenContext): FrameScreens {
 		onMention: ctx.onMention,
 	};
 	if (contacts) {
-		if (contactConversation)
-			return {
-				list,
-				content: <ConversationPage key={contactConversation.id} conversationId={contactConversation.id} {...page} />,
-			};
 		return { list, content: ctx.sideExpanded && ctx.selection === null ? null : contacts.content };
 	}
+	if (ctx.selection && ctx.conversationsLoaded && !conversation) return { list, content: <NotFoundPage /> };
 	return {
 		list,
 		content: (
 			<PeopleConversation
-				key={`${conversation?.id ?? ""}:${ctx.chatOpen}`}
+				key={conversation?.id}
 				conversationId={conversation?.id ?? null}
 				{...page}
 				onOpenGroup={() => {
 					if (conversation?.kind === "group") ctx.layers.open({ kind: "group", conversationId: conversation.id });
 				}}
 				onSwitch={(id) => navigation.replace(`${PEOPLE_PATH}/${encodeURIComponent(id)}`)}
-				onAddFriend={ctx.onOpenHandle}
+				onAddFriend={(handle) => navigation.open(`/@${encodeURIComponent(handle)}`)}
 			/>
 		),
 	};

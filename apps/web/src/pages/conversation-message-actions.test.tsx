@@ -89,7 +89,7 @@ function menu(conversation: Conversation, item: CachedMessage, feedback = vi.fn(
 		mention: conversation.kind === "group" && item.senderId !== self.memberId ? vi.fn() : undefined,
 		onQuote: vi.fn(),
 		onCopied: vi.fn(),
-		actions: { brief: vi.fn(), forward: vi.fn(), feedback, recall: vi.fn(), delete: vi.fn() },
+		actions: { forward: vi.fn(), feedback, recall: vi.fn(), delete: vi.fn() },
 		now,
 	});
 }
@@ -322,19 +322,9 @@ test("a sent quote is below and outside the reply's only bubble", () => {
 	expect(bubble?.nextElementSibling).toBe(quote);
 });
 
-test("only an eligible finished private Bot reply can be summarized", () => {
-	const eligible = message(bot, { canBrief: true });
-	const hasBrief = (conversation: Conversation, item: CachedMessage) =>
-		menu(conversation, item).some((row) => row.id === "brief");
-	expect(hasBrief(botChat, eligible)).toBe(true);
-	expect(hasBrief(botChat, { ...eligible, streaming: true })).toBe(false);
-	expect(hasBrief(botChat, { ...eligible, recalled: { at: new Date(now).toISOString(), by: "sender" } })).toBe(false);
-	expect(hasBrief(botChat, message(self, { canBrief: true }))).toBe(false);
-	expect(hasBrief(visitorChat, eligible)).toBe(false);
-	expect(hasBrief(group, eligible)).toBe(false);
-	expect(menu(botChat, message(bot, { briefSummary: "short" })).find((row) => row.id === "brief")?.label).toBe(
-		"tasks.briefTitle",
-	);
+test("preview summaries leave the private Bot message menu unchanged", () => {
+	const actionsFor = (item: CachedMessage) => menu(botChat, item).map(({ id }) => id);
+	expect(actionsFor(message(bot, { briefSummary: "short" }))).toEqual(actionsFor(message(bot)));
 });
 
 test("the chat list keeps the original message and ignores empty or human summaries", () => {

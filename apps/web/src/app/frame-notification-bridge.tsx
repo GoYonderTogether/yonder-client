@@ -1,10 +1,12 @@
-import { aiUnread } from "@yonder/chat-model";
+import { aiUnread, peopleUnread } from "@yonder/chat-model";
+import { useFriendRequests } from "@yonder/ui-data";
 import { tabPath } from "@yonder/ui-shell";
 import { type ReactNode, Suspense, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { InviteRailButton } from "../features/me/index.ts";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { setNativeActiveConversation, setNativeIosBadgeCount } from "../lib/native-notifications.ts";
+import { pendingRequestCount } from "../pages/friend-requests.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { BotTabAvatar, BotTabWork } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
@@ -12,7 +14,7 @@ import { useReconnectNotice } from "./app-notice.tsx";
 import { BotDockPicker } from "./bot-dock-picker.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
-import { AI_PATH, conversationPath } from "./conversation-path.ts";
+import { AI_PATH, conversationPath, isPeopleConversation, PEOPLE_ENABLED, PEOPLE_PATH } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { ReturnToActivity, useActivityReturn } from "./focus-return.ts";
 import { frameTabLabels } from "./frame-chrome.tsx";
@@ -25,6 +27,9 @@ import { MessageNotifications, notificationDestination } from "./message-notific
 import { useSideStack } from "./side-panel.tsx";
 import { BotChoicesProvider } from "./use-bot-choices.tsx";
 import { useExternalLinks } from "./use-external-links.ts";
+
+// Keep the public frame from subscribing to a retired surface.
+const usePreviewRequests = PEOPLE_ENABLED ? useFriendRequests : () => null;
 
 export function useFrameBridge(
 	nav: FrameNavigationState,
@@ -59,13 +64,17 @@ export function useFrameBridge(
 		botStatusMode: nav.desktop ? "manual" : nav.layoutMode === "wide" ? "inline" : "cover",
 		onBotDeleted: nav.removedConversation,
 		onLeftGroup: (id) => {
-			if (nav.conversation?.id === id) nav.navigation.back(AI_PATH);
+			if (nav.conversation?.id === id) nav.navigation.back(nav.tab === "people" ? PEOPLE_PATH : AI_PATH);
 		},
 	});
 
 	const { list, content } = nav.base
 		? frameScreens(nav.tab, {
 				phone: nav.phone,
+				layers: nav.layers,
+				sideExpanded: nav.layers.expanded,
+				opened: nav.openedDetail,
+				contactScreens: nav.contactScreens,
 				meOpen: nav.meOpen,
 				sideCover: nav.sideCover,
 				disconnected: nav.disconnected,
@@ -121,6 +130,7 @@ export function useFrameBridge(
 	const watchedConversationId =
 		openConversationId ?? (activeItemId ? dock.chat.itemSession.data?.conversation.id : undefined);
 
+	const pending = pendingRequestCount(usePreviewRequests()?.data?.items, nav.person?.id);
 	const unread = useMemo(() => {
 		const label = (mark: { count: number }) =>
 			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
@@ -130,10 +140,19 @@ export function useFrameBridge(
 					nav.groupsContext,
 				)
 			: nav.unreadMarks.ai;
+		const chats =
+			PEOPLE_ENABLED && openConversationId
+				? peopleUnread(
+						nav.items?.filter((item) => item.id !== openConversationId && isPeopleConversation(item)),
+						nav.groupsContext,
+					)
+				: nav.unreadMarks.people;
+		const people = pending ? { count: chats.count + pending, dot: false } : chats;
 		return {
+			...(PEOPLE_ENABLED && (people.count || people.dot) ? { people: { ...people, label: label(people) } } : {}),
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
 		};
-	}, [nav.groupsContext, nav.items, nav.unreadMarks, openConversationId, t]);
+	}, [nav.groupsContext, nav.items, nav.unreadMarks, openConversationId, pending, t]);
 	const badgeCount = useMemo(() => {
 		if (!nav.items) return 0;
 		return nav.items.reduce((sum, item) => {
@@ -250,7 +269,8 @@ export function FrameNotificationBridge({
 							: notificationDestination(id, itemId, nav.primary?.id);
 					if (!messageId || !id) return nav.tabs.go(path);
 					void nav.navigate(path, {
-						replace: nav.location.pathname === path || (nav.phone && nav.mobileBot && !itemId),
+						replace:
+							nav.location.pathname === path || (nav.phone && nav.mobileBot && !itemId && path.startsWith("/ai")),
 						state: { notification: { conversationId: id, recipientMemberId: nav.person?.id, messageId } },
 					});
 				}}

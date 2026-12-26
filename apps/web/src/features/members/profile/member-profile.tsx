@@ -1,6 +1,7 @@
 import type { MemberProfileResponse } from "@yonder/protocol";
 import { Button, ListGroup } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../../../app/conversation-path.ts";
 import { MemberHeader } from "./member-header.tsx";
 import { MemberRow } from "./member-row.tsx";
 
@@ -30,6 +31,7 @@ type Action = "message" | "addContact" | "chat" | null;
 function primaryAction(profile: MemberProfileResponse, has: Omit<MemberProfileProps, "profile">): Action {
 	const { relation, conversationId } = profile;
 	// Saying which one it is means the button cannot offer a chat with yourself.
+	if (PEOPLE_ENABLED && profile.card.kind === "bot") return null;
 	if (relation === "self" || relation === "own_bot") return null;
 	// An open chat wins over everything: the shortest path to what the reader wants to do.
 	if (relation === "contact" || conversationId) return "message";
@@ -69,6 +71,9 @@ export function MemberProfile({ profile, error, busy = false, ...handlers }: Mem
 		<div className="flex min-h-0 flex-col">
 			<MemberHeader card={profile.card} onOpenOwner={handlers.onOpenOwner} />
 			<div className="flex flex-col gap-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-6)]">
+				{PEOPLE_ENABLED && action === "addContact" ? (
+					<p className="text-caption text-[var(--color-text-secondary)]">{t("people.directRead")}</p>
+				) : null}
 				{label && run ? (
 					<Button variant="primary" block loading={busy} onClick={run}>
 						{label}
@@ -90,7 +95,7 @@ export function MemberProfile({ profile, error, busy = false, ...handlers }: Mem
 					</p>
 				) : null}
 			</div>
-			{profile.card.kind === "person" && profile.bots?.length ? (
+			{(!PEOPLE_ENABLED || anonymous) && profile.card.kind === "person" && profile.bots?.length ? (
 				<div className="px-[var(--spacing-4)] pb-[var(--spacing-6)]">
 					<ListGroup title={t(profile.relation === "self" ? "members.card.myBots" : "members.card.bots")}>
 						{profile.bots.map((bot) => (

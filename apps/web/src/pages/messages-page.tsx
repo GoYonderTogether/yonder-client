@@ -120,12 +120,7 @@ export function ConversationPage({
 		activeTasks.isSuccess && !activeTasks.isPlaceholderData && !activeTasks.isPaused ? activeTasks.data : undefined;
 	const quota = useQuota();
 	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
-	const messages = useMessages(
-		conversationId,
-		Boolean(item || conversation?.unreadCount),
-		undefined,
-		conversation?.lastMessage?.briefSummary,
-	);
+	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();

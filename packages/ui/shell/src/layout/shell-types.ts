@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TabId } from "../navigation/routes.ts";
+import type { TabId, TabLabels } from "../navigation/routes.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import type { MobileDockProps } from "./mobile-dock.tsx";
 import type { SideStack } from "./side-layers.tsx";
@@ -8,7 +8,7 @@ import type { TabUnreadMap } from "./tab-unread.ts";
 export interface ShellTab {
 	current: TabId;
 	onSelect: (tab: TabId) => void;
-	labels: Record<TabId, string>;
+	labels: TabLabels;
 	ariaLabel: string;
 	mobileBot?: MobileDockProps["botTab"];
 	unread?: TabUnreadMap;

@@ -3,6 +3,7 @@ import { ListGroup, ListRow } from "@yonder/ui-components";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Bot, LogOut, Trash2, UserPlus, UserRoundCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../../../app/conversation-path.ts";
 
 const ROW_ICON = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE.normal, "aria-hidden": true } as const;
 
@@ -40,7 +41,7 @@ export function GroupActions({
 					disabled={busy}
 				/>
 			) : null}
-			{conversation.groupBotPayer !== undefined ? (
+			{!PEOPLE_ENABLED && conversation.groupBotPayer !== undefined ? (
 				<ListRow
 					leading={<Bot {...ROW_ICON} />}
 					title={t("members.group.botSettings")}

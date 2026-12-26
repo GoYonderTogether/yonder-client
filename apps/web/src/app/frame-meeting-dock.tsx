@@ -30,7 +30,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 
 	// Resolve legacy links without opening (and potentially creating) a task conversation.
 	const legacy = nav.taskSelection !== "new" && !isLocalTaskId(nav.taskSelection) ? nav.taskSelection : null;
-	const focusId = nav.chatTab && !nav.visitsRoute ? new URLSearchParams(nav.location.search).get("focus") : null;
+	const focusId = nav.tab === "ai" && !nav.visitsRoute ? new URLSearchParams(nav.location.search).get("focus") : null;
 	const detail = useItem(legacy || focusId);
 	const item = detail.isError || detail.isPlaceholderData ? undefined : detail.data;
 	const owner =

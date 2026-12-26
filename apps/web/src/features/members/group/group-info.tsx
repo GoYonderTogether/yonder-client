@@ -7,6 +7,7 @@ import { ChevronRight, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../../../app/conversation-path.ts";
 import { memberFailureText } from "../profile/failure.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GroupActions, GroupExit } from "./group-actions.tsx";
@@ -55,6 +56,7 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 	const contacts = useContacts();
 	// A member who is not the owner has one row here, and only while one of their Bots is left to add.
 	const canAdd =
+		!PEOPLE_ENABLED &&
 		groupMemberRights(conversation, person).addOwnBots &&
 		(owner || addableFor(conversation, contacts.data?.items ?? [], person).length > 0);
 	const actions = useGroupActions(conversation.id);
@@ -164,7 +166,7 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 
 			{closed ? null : preferences}
 
-			<GroupBotLevels conversation={conversation} />
+			{!PEOPLE_ENABLED ? <GroupBotLevels conversation={conversation} /> : null}
 
 			{error && !confirm ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">

@@ -1,9 +1,13 @@
 /** The three layers and the shared tab registry (11-布局和页面层级, third edition). */
 export type Layer = "tab" | "detail" | "overlay";
 
-export const TABS = ["ai", "memory", "tasks"] as const;
+export const PEOPLE_ENABLED =
+	import.meta.env?.VITE_YONDER_PREVIEW === "1" || (import.meta.env?.DEV && import.meta.env?.MODE !== "test");
+const primaryTabs = ["ai", "memory", "tasks"] as const;
+export type TabId = (typeof primaryTabs)[number] | "people";
+export type TabLabels = Record<(typeof primaryTabs)[number], string> & { people?: string };
+export const TABS: readonly TabId[] = PEOPLE_ENABLED ? [...primaryTabs, "people"] : primaryTabs;
 export const MOBILE_TABS = TABS;
-export type TabId = (typeof TABS)[number];
 
 export interface TabSpec {
 	id: TabId;
@@ -15,6 +19,7 @@ export interface TabSpec {
 export const TAB_SPECS: Record<TabId, TabSpec> = {
 	ai: { id: "ai", path: "/ai", hasList: false, composer: true },
 	memory: { id: "memory", path: "/memory", hasList: true, composer: true },
+	people: { id: "people", path: "/people", hasList: true, composer: true },
 	tasks: { id: "tasks", path: "/tasks", hasList: true, composer: true },
 };
 
@@ -49,6 +54,16 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/tasks", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/scheduled", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/:taskId", layer: "detail", tab: "tasks" },
+	...(PEOPLE_ENABLED
+		? ([
+				{ path: "/people", layer: "tab", tab: "people" },
+				{ path: "/people/contacts", layer: "tab", tab: "people" },
+				{ path: "/people/contacts/profile/:handle", layer: "detail", tab: "people" },
+				{ path: "/people/contacts/requests", layer: "detail", tab: "people" },
+				{ path: "/people/contacts/requests/:id", layer: "detail", tab: "people" },
+				{ path: "/people/:conversationId", layer: "detail", tab: "people" },
+			] as const)
+		: []),
 	{ path: "/me", layer: "detail" },
 	{ path: "/me/:section", layer: "detail" },
 	{ path: "/me/:section/:page", layer: "detail" },

@@ -27,6 +27,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	usePerson: () => ({ id: "host", displayName: "Owner" }),
 	useConversations: () => ({ data: { items: data.items } }),
 	useContacts: () => ({ data: { items: [] } }),
+	useFriendRequests: () => ({ data: { items: [] } }),
 	useConversationListActions: () => ({
 		pin: { mutate: data.pin },
 		remove: { mutate: data.remove, mutateAsync: data.remove, reset: vi.fn() },

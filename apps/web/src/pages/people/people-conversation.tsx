@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { UserPlus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
+import { isPeopleConversation, PEOPLE_ENABLED } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
 import { ConversationPage } from "../messages-page.tsx";
 
@@ -33,6 +34,26 @@ export function PeopleConversation({
 	const { items, pairOf, peopleRows } = useConversationGroups();
 	const pair = pairOf(page.conversationId);
 	const current = items?.find((item) => item.id === page.conversationId);
+	if (PEOPLE_ENABLED && current && isPeopleConversation(current)) {
+		return (
+			<ConversationPage
+				{...page}
+				header={{
+					trailing: (
+						<span className="max-w-[40vw] text-end text-caption font-normal leading-tight text-[var(--color-text-secondary)]">
+							{t(current.kind === "group" ? "people.groupRead" : "people.directRead")}
+						</span>
+					),
+				}}
+			/>
+		);
+	}
+	if (PEOPLE_ENABLED && page.conversationId)
+		return (
+			<PageFrame>
+				<EmptyState title={t(items ? "friendRequests.chatUnavailable" : "app.loading")} />
+			</PageFrame>
+		);
 	const peer = current && current.kind === "direct" ? conversationPeer(current, person?.id) : undefined;
 	const owner = peer?.kind === "bot" ? peer.botOwner : peer;
 	const stranger =

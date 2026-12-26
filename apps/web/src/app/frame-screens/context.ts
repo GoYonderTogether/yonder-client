@@ -29,19 +29,10 @@ export interface FrameScreenContext {
 	botSettings: ConversationBotSettings | undefined;
 	onMention: ((memberId: string, displayName: string) => void) | undefined;
 	onMemoryDirty: (dirty: boolean) => void;
-}
-
-export interface PeopleScreenContext extends FrameScreenContext {
-	desktop: boolean;
 	sideExpanded: boolean;
 	opened: string | null;
-	chatOpen: number;
-	onOpenChat: (drop?: { conversationId: string; files: File[] }) => void;
 	layers: ReturnType<typeof useDetailTabs>;
-	contactScreens?: ReturnType<typeof useContactScreens>;
-	contactConversation?: Conversation | undefined;
-	onOpenMeetings?: (() => void) | undefined;
-	onOpenHandle: (handle: string, title?: string) => void;
+	contactScreens: ReturnType<typeof useContactScreens>;
 }
 
 export interface FrameScreens {

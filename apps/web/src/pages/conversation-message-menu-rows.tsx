@@ -6,7 +6,6 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
 
 export type MessageActions = {
-	brief?: (message: CachedMessage) => void;
 	forward: (message: CachedMessage) => void;
 	forwardMany?: (messages: readonly CachedMessage[], onComplete: () => void) => void;
 	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
@@ -117,19 +116,6 @@ export function messageMenuRows(
 		});
 	if (onQuote)
 		rows.push({ id: "quote", label: t("chat.quote"), icon: <MessageActionIcon name="quote" />, run: onQuote });
-	if (
-		ownedBotChat &&
-		actions?.brief &&
-		message.senderKind === "bot" &&
-		(message.canBrief || message.briefSummary) &&
-		body?.trim()
-	)
-		rows.push({
-			id: "brief",
-			label: t(message.briefSummary ? "tasks.briefTitle" : "tasks.briefAction"),
-			icon: <MessageActionIcon name="brief" />,
-			run: () => actions.brief?.(message),
-		});
 	if (actions && messageCanForward(message))
 		rows.push({
 			id: "forward",

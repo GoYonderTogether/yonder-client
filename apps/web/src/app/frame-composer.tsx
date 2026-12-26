@@ -10,6 +10,7 @@ import { ItemModelPicker } from "../pages/item-model-picker.tsx";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import { ComposerStatus } from "./composer-status.tsx";
+import { isPeopleConversation, PEOPLE_ENABLED } from "./conversation-path.ts";
 import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
@@ -80,6 +81,7 @@ export function FrameComposer({
 	const modelSession = chat.task === chat.target?.id ? chat.task : null;
 	const savingModel = useTaskSessionModelSaving(modelSession);
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
+	const humanChat = PEOPLE_ENABLED && chat.target && isPeopleConversation(chat.target);
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
 	const editor = sheetEditor ?? chat.editorRef;
@@ -121,7 +123,7 @@ export function FrameComposer({
 				placeholder={
 					chat.focus
 						? t(chat.focus.anchor ? "tasks.replyToItem" : "tasks.replyInMainChat")
-						: onShowHistory && recipientName
+						: (humanChat || onShowHistory) && recipientName
 							? t("chat.composerRecipient", { name: recipientName })
 							: undefined
 				}
@@ -146,10 +148,10 @@ export function FrameComposer({
 				sendOnEnter={!mobilePicker}
 				completionItems={completionItems(
 					chat.hasBot ? (skills.data?.items ?? []) : [],
-					contacts ?? [],
+					humanChat ? [] : (contacts ?? []),
 					chat.target?.members ?? [],
-					bot ?? undefined,
-					chat.target ? t("skills.compact") : undefined,
+					humanChat ? undefined : (bot ?? undefined),
+					chat.target && !humanChat ? t("skills.compact") : undefined,
 				)}
 				selectedSkillIds={draft.skillIds}
 				bindings={draft.bindings ?? []}

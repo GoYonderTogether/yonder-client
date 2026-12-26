@@ -4,6 +4,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Gift, ScanLine } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../../app/conversation-path.ts";
 import { cardLink, cardOrigin } from "../../lib/card-link.ts";
 import { shouldShowScanner } from "../../lib/platform.ts";
 import { ActionError } from "./action-error.tsx";
@@ -27,6 +28,7 @@ export function AddContacts({
 	const { addContact } = useContactActions();
 	const { request } = useFriendRequestActions();
 	const contacts = useContacts();
+	const matches = results.data?.items.filter((member) => !PEOPLE_ENABLED || member.kind === "person");
 	const empty = !query && !input.trim();
 	const scan = empty && onScan && shouldShowScanner();
 	const [sent, setSent] = useState<Record<string, boolean>>({});
@@ -82,10 +84,13 @@ export function AddContacts({
 				</ListGroup>
 			) : null}
 			<ActionError error={results.error ?? addContact.error ?? request.error} />
-			{query && results.isSuccess && !results.data.items.length ? (
+			{query && results.isSuccess && !matches?.length ? (
 				<EmptyState variant="inline" title={t("chatActions.noResults")} />
 			) : null}
-			{results.data?.items.map((member) => (
+			{PEOPLE_ENABLED && matches?.length ? (
+				<p className="text-caption text-[var(--color-text-secondary)]">{t("people.directRead")}</p>
+			) : null}
+			{matches?.map((member) => (
 				<div
 					key={member.id}
 					className="flex min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)]"
@@ -137,6 +142,9 @@ export function AddContacts({
 				<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-8)]">
 					<BrandedQrCode value={cardLink(person.handle, cardOrigin())} label={t("friendQr.myCode")} />
 					<p className="text-body font-medium">{person.displayName}</p>
+					{PEOPLE_ENABLED ? (
+						<p className="select-text text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
+					) : null}
 					<p className="text-caption text-[var(--color-text-secondary)]">{t("friendQr.myCodeDescription")}</p>
 				</div>
 			) : null}

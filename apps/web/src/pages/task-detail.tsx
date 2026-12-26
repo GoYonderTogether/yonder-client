@@ -7,7 +7,6 @@ import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { BriefDialog } from "./brief-dialog.tsx";
 import { itemUnavailable } from "./item-access.ts";
 import { itemActions } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
@@ -73,7 +72,7 @@ export function TaskDetail({
 	const query = useItem(id);
 	const item = itemUnavailable(query.error) ? undefined : query.data;
 	const { actionMenu, actionError } = useItemControls(
-		onShowMessages || item?.canBrief || item?.latestSummary ? item : undefined,
+		onShowMessages ? item : undefined,
 		disconnected || query.isPaused || query.isError || query.isPlaceholderData,
 		Boolean(
 			item?.source === "conversation" &&
@@ -147,13 +146,6 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 		item.source === "subtask" && item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
 	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
 	const options: MenuItem[] = [];
-	const canBrief = (item.canBrief || item.latestSummary) && item.state === "completed" && !item.failureReason;
-	if (canBrief)
-		options.push({
-			id: "brief",
-			label: t(item.latestSummary ? "tasks.briefTitle" : "tasks.briefAction"),
-			disabled: busy || actions.brief.isPending,
-		});
 	if (subtaskAction)
 		options.push({
 			id: "subtask",
@@ -174,9 +166,7 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 				)}
 				onSelect={(id) => {
 					if (busy) return;
-					if (id === "brief" && canBrief && !actions.brief.isPending) {
-						actions.brief.mutate({ kind: "item", id: item.id, summary: item.latestSummary });
-					} else if (id === "subtask" && subtaskAction) {
+					if (id === "subtask" && subtaskAction) {
 						actions.cancel.reset();
 						actions.subtask.mutate({ id: item.id, action: subtaskAction });
 					} else if (id === "cancel" && canStop) {
@@ -184,7 +174,6 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 					}
 				}}
 			/>
-			{canBrief && actions.brief.variables?.id === item.id && <BriefDialog request={actions.brief} />}
 			{stopping === item.id && canStop && (
 				<ConfirmDialog
 					open

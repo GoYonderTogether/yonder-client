@@ -15,6 +15,8 @@ import type { Conversation } from "@yonder/protocol";
 import { useBot, useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { useMemo } from "react";
 
+import { isPeopleConversation, PEOPLE_ENABLED } from "./conversation-path.ts";
+
 export interface ConversationGroups {
 	/** Every conversation the server returned, before any grouping. */
 	items: Conversation[] | undefined;
@@ -48,7 +50,8 @@ export function useConversationGroups(): ConversationGroups {
 	return useMemo(() => {
 		const ctx: ConversationGroupContext = { personId, bot, contacts: contactItems };
 		const { main, others, visits } = aiConversations(items, ctx);
-		const rows = peopleRows(items, ctx);
+		const people = PEOPLE_ENABLED ? items?.filter(isPeopleConversation) : items;
+		const rows = peopleRows(people, ctx);
 		return {
 			items,
 			ctx,
@@ -59,7 +62,7 @@ export function useConversationGroups(): ConversationGroups {
 			peopleRows: rows,
 			pairOf: (conversationId) => pairInRows(rows, conversationId),
 			classify: (conversation) => classifyConversation(conversation, ctx),
-			unread: { ai: aiUnread(items, ctx), people: peopleUnread(items, ctx) },
+			unread: { ai: aiUnread(items, ctx), people: peopleUnread(people, ctx) },
 		};
 	}, [items, contactItems, personId, bot]);
 }

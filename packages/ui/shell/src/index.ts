@@ -33,6 +33,7 @@ export {
 	locate,
 	MAIN_CONVERSATION,
 	MOBILE_TABS,
+	PEOPLE_ENABLED,
 	ROUTES,
 	tabPath,
 } from "./navigation/routes.ts";

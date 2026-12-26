@@ -97,39 +97,12 @@ export function useCreateItem(personId: string | undefined) {
 	});
 }
 
-type BriefTarget = { id: string; summary?: string | undefined } & (
-	| { kind: "message"; conversationId: string; version: number }
-	| { kind: "item" }
-);
-
-export function useBrief() {
-	const api = useApi();
-	const client = useQueryClient();
-	return useMutation({
-		mutationFn: async (source: BriefTarget) => {
-			if (source.summary) return { status: "ready" as const, summary: source.summary };
-			return source.kind === "message" ? api.briefMessage(source.conversationId, source.id) : api.briefItem(source.id);
-		},
-		onSuccess: (response, source) => {
-			if (source.summary || response.status !== "ready") return;
-			if (source.kind === "message") {
-				void client.invalidateQueries({ queryKey: keys.conversations.list() });
-				return;
-			}
-			void client.invalidateQueries({ queryKey: keys.items.detail(source.id) });
-			void client.invalidateQueries({ queryKey: keys.items.lists() });
-			void client.invalidateQueries({ queryKey: keys.botStatus.all() });
-		},
-	});
-}
-
 /** The same subtask lifecycle as `task_manage`. The list and the detail are both refetched. */
 export function useItemActions() {
 	const api = useApi();
 	const client = useQueryClient();
 	const refresh = () => client.invalidateQueries({ queryKey: keys.items.all() });
 	return {
-		brief: useBrief(),
 		cancel: useMutation({ mutationFn: (id: string) => api.cancelItem(id), onSuccess: refresh }),
 		subtask: useMutation({
 			mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" }) =>
