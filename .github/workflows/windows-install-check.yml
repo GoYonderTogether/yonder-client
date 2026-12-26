@@ -11,7 +11,7 @@ on:
         description: 要验证的 Release tag，例如 v0.3.26111301
         type: string
       source_sha:
-        description: 当前 main 或 qa-browser-skill-* 验证标签的完整提交 SHA
+        description: 当前 main 或 qa-install-* 验证标签的完整提交 SHA
         type: string
       runner:
         description: Windows runner
@@ -51,7 +51,6 @@ jobs:
       version: ${{ steps.bundle.outputs.version }}
       name: ${{ steps.bundle.outputs.name }}
       sha256: ${{ steps.bundle.outputs.sha256 }}
-      bsk_version: ${{ steps.bundle.outputs.bsk_version }}
     steps:
       - name: 验证源码候选参数
         shell: pwsh
@@ -60,8 +59,8 @@ jobs:
           RELEASE_INPUTS: ${{ inputs.tag != '' || inputs.candidate_asset_id != '' || inputs.candidate_sha256 != '' || inputs.require_authenticode || inputs.expected_signer_thumbprint != '' }}
         run: |
           if ($env:SOURCE_SHA -cnotmatch '\A[0-9a-f]{40}\z') { throw 'source_sha 必须是完整的小写提交 SHA' }
-          if ($env:GITHUB_REF -cnotmatch '\A(?:refs/heads/main|refs/tags/qa-browser-skill-[0-9A-Za-z._-]+)\z' -or $env:SOURCE_SHA -cne $env:GITHUB_SHA) {
-            throw '源码候选必须与本次派发的 main 或 qa-browser-skill-* 验证标签指向同一提交'
+          if ($env:GITHUB_REF -cnotmatch '\A(?:refs/heads/main|refs/tags/qa-install-[0-9A-Za-z._-]+)\z' -or $env:SOURCE_SHA -cne $env:GITHUB_SHA) {
+            throw '源码候选必须与本次派发的 main 或 qa-install-* 验证标签指向同一提交'
           }
           if ($env:RELEASE_INPUTS -eq 'true') { throw '源码候选为未签名构建，不能与 Release 或签名选项同时使用' }
       - uses: actions/checkout@v4
@@ -92,18 +91,12 @@ jobs:
           npm run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix apps/desktop --no-audit --no-fund
-      - name: 准备 BrowserSkill CLI
-        shell: pwsh
-        run: >-
-          node scripts/release/stage-browser-skill.mjs windows-x64
-          "$env:RUNNER_TEMP/yonder-browser-skill" "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
       - name: 构建未签名安装包
         working-directory: apps/desktop
         shell: pwsh
         run: >-
           node ../../scripts/release/build-windows-nsis.mjs
-          --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
-      - name: 记录安装包与随附 CLI
+      - name: 记录安装包
         id: bundle
         shell: pwsh
         run: |
@@ -111,9 +104,6 @@ jobs:
           if ($version -cnotmatch '\A0\.[0-9]+\.[0-9]{8}\z') { throw '桌面版本格式无效' }
           $name = "Yonder_${version}_x64-setup.exe"
           $release = 'apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release'
-          $binary = Join-Path $release 'browser-skill/bsk.exe'
-          $bskVersion = & $binary --version
-          if ($LASTEXITCODE -ne 0 -or $bskVersion -cnotmatch '\Absk [0-9]+\.[0-9]+\.[0-9]+\z') { throw 'BrowserSkill CLI 未构建或版本不正确' }
           $installer = Join-Path $release "bundle/nsis/$name"
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           New-Item -ItemType Directory -Force -Path source-candidate | Out-Null
@@ -121,7 +111,6 @@ jobs:
           "name=$name" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
-          "bsk_version=$bskVersion" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: windows-source-installer-${{ inputs.source_sha }}
@@ -318,20 +307,6 @@ jobs:
         env:
           VERSION: ${{ steps.download.outputs.version }}
           SIGNER_THUMBPRINT: ${{ steps.download.outputs.signer_thumbprint }}
-
-      - name: 核对已安装的 BrowserSkill CLI
-        if: ${{ inputs.source_sha != '' }}
-        shell: pwsh
-        env:
-          APP_DIR: ${{ steps.app.outputs.dir }}
-          EXPECTED_BSK_VERSION: ${{ needs.build_source.outputs.bsk_version }}
-        run: |
-          $binary = Join-Path $env:APP_DIR 'browser-skill/bsk.exe'
-          $license = Join-Path $env:APP_DIR 'browser-skill/LICENSE'
-          if (-not (Test-Path -LiteralPath $license -PathType Leaf)) { throw '安装包缺少 BrowserSkill LICENSE' }
-          $actual = & $binary --version
-          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:EXPECTED_BSK_VERSION) { throw '已安装的 BrowserSkill CLI 版本与构建不符' }
-          "BrowserSkill CLI: $actual" >> $env:GITHUB_STEP_SUMMARY
 
       - name: 启动并确认进程存活 20 秒
         id: launch

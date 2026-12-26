@@ -46,10 +46,6 @@ pub(crate) fn parse_website(app: &AppHandle, url: &str) -> Result<Url, String> {
         .ok_or_else(|| "Only external HTTP and HTTPS links can be opened".into())
 }
 
-// macOS and Windows attach their own preview-aware navigation delegates.
-// On shells without a preview, only an explicit link action opens the browser.
-// Redirects, drops and scripted navigations cannot replace the app or launch a browser.
-#[cfg(not(any(target_os = "macos", windows)))]
 pub fn guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("yonder-navigation")
         .on_navigation(|view: &tauri::Webview, url| {
@@ -57,7 +53,7 @@ pub fn guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 return true;
             }
             let app = view.app_handle();
-            let scheme = if cfg!(target_os = "android") {
+            let scheme = if cfg!(any(target_os = "android", windows)) {
                 if app
                     .config()
                     .app
@@ -78,20 +74,17 @@ pub fn guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 #[tauri::command]
-pub async fn open_external_preview_in_browser(
+pub async fn open_external_link(
     window: WebviewWindow,
     url: String,
-    in_app: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != MAIN {
-        return Err("Web preview is available in the main window".into());
+        return Err("Links can only be opened from the main window".into());
     }
     let app = window.app_handle();
     let url = parse_website(app, &url)?;
-    // Safari and Android Custom Tabs can dismiss back to the original, still-mounted page.
-    let handler = (cfg!(mobile) && in_app == Some(true)).then_some("inAppBrowser");
     app.opener()
-        .open_url(url.as_str(), handler)
+        .open_url(url.as_str(), None::<&str>)
         .map_err(|error| error.to_string())
 }
 

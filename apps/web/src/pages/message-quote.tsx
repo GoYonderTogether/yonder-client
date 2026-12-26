@@ -14,7 +14,7 @@ export function MessageQuote({
 }: {
 	replyTo: NonNullable<Message["replyTo"]>;
 	senderName: string;
-	onJump: ((messageId: string) => void) | undefined;
+	onJump: ((messageId: string, keyboard: boolean, button: HTMLButtonElement) => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const status = replyTo.recalled ? t("chat.quoteRecalled") : replyTo.missing ? t("chat.quoteUnavailable") : null;
@@ -30,7 +30,12 @@ export function MessageQuote({
 			</blockquote>
 		);
 	return (
-		<button type="button" className="message-quote" data-message-quote onClick={() => onJump(replyTo.id)}>
+		<button
+			type="button"
+			className="message-quote"
+			data-message-quote
+			onClick={(event) => onJump(replyTo.id, event.detail === 0, event.currentTarget)}
+		>
 			{content}
 		</button>
 	);

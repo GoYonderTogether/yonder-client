@@ -30,6 +30,7 @@ export function SelectionMark({
 					type === "checkbox" ? "rounded-[var(--radius-xs)]" : "rounded-[var(--radius-full)]",
 					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 					"checked:border-[var(--color-accent)] checked:bg-[var(--color-accent)]",
+					"checked:focus-visible:outline-[var(--color-on-accent)] checked:focus-visible:-outline-offset-3",
 					"enabled:group-hover/choice:border-[var(--color-border-control-hover)] enabled:checked:group-hover/choice:border-[var(--color-accent-hover)] enabled:checked:group-hover/choice:bg-[var(--color-accent-hover)]",
 					disabled ? "cursor-inherit" : "cursor-pointer",
 				)}
@@ -64,7 +65,7 @@ export function Checkbox({ children, className, disabled, ...props }: CheckboxPr
 				className,
 			)}
 		>
-			<span className="inline-flex h-[1lh] shrink-0 items-center rounded-[var(--radius-xs)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--color-accent)]">
+			<span className="inline-flex h-[1lh] shrink-0 items-center">
 				<SelectionMark {...props} id={id} type="checkbox" disabled={disabled} />
 			</span>
 			{children ? <span>{children}</span> : null}

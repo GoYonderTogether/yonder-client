@@ -2,7 +2,7 @@ import { ListGroup, Segmented } from "@yonder/ui-components";
 import { useLocalePreference, useTheme } from "@yonder/ui-data";
 import { isLocale, LOCALES } from "@yonder/ui-i18n";
 import { isThemeChoice, THEME_CHOICES } from "@yonder/ui-tokens";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ThemePreview } from "./theme-preview.tsx";
@@ -28,12 +28,9 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
 						options={THEME_CHOICES.map((value) => ({
 							value,
 							label: (
-								<span
-									className="theme-tile"
-									data-selected={theme.choice === value || undefined}
-									title={t(`common.theme.${value}`)}
-								>
+								<span className="theme-tile" title={t(`common.theme.${value}`)}>
 									<ThemePreview choice={value} />
+									{theme.choice === value && <Check aria-hidden className="theme-check" />}
 									<span className="sr-only">{t(`common.theme.${value}`)}</span>
 								</span>
 							),

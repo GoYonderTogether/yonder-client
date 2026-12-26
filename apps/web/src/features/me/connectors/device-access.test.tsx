@@ -79,7 +79,11 @@ test("a denied permission goes to system settings instead of a new prompt", asyn
 	state.instances = [{ ...base, connectorId: "apple-photos", status: "offline" }];
 	show({ ...native, permissionStatus: () => "denied", openPermissionSettings });
 	expect(screen.queryByRole("button", { name: "Connect in bulk" })).toBeNull();
-	fireEvent.click(within(screen.getByRole("region", { name: "iPhone" })).getByRole("button"));
+	fireEvent.click(
+		within(screen.getByRole("region", { name: "iPhone" })).getByRole("button", {
+			name: "Connected · Not ready · Apple Photos",
+		}),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
 	expect(openPermissionSettings).toHaveBeenCalledWith("apple-photos");
 	expect(native.prepare).not.toHaveBeenCalled();

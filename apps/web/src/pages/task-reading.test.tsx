@@ -4,6 +4,7 @@ import type { ItemDetail } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test } from "vitest";
+import { TaskProgress } from "./task-progress.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
 const task: ItemDetail = {
@@ -31,58 +32,50 @@ function view(overrides: Partial<ItemDetail> = {}) {
 	);
 }
 
-test("result and instructions mount independently, preserve markdown and close on task change", () => {
+test("chat keeps the full outcome and leaves instructions and progress to the detail pane", () => {
 	const { rerender } = render(view());
 	expect(screen.getByText("本周新增两种。")).toBeVisible();
 	const result = screen.getByRole("button", { name: "详细结果", expanded: false });
-	const instructions = screen.getByRole("button", { name: "任务说明", expanded: false });
+	expect(screen.queryByRole("button", { name: "任务说明" })).toBeNull();
 	expect(screen.queryByText("白鹭")).toBeNull();
-	expect(screen.queryByText("比对两份清单。")).toBeNull();
 	fireEvent.click(result);
 	expect(screen.getByText("白鹭").closest("li")).toBeTruthy();
-	expect(screen.queryByText("比对两份清单。")).toBeNull();
-	fireEvent.click(instructions);
-	expect(screen.getByText("比对两份清单。").closest("p")).toBeTruthy();
-	expect(screen.getByText("只使用确认过的记录。").closest("p")).toBeTruthy();
-	fireEvent.click(result);
-	expect(screen.queryByText("白鹭")).toBeNull();
-	expect(screen.getByText("比对两份清单。")).toBeVisible();
 	rerender(view({ id: "next", source: "schedule_run" }));
-	expect(screen.queryByText("比对两份清单。")).toBeNull();
-	expect(screen.getByRole("button", { name: "任务说明", expanded: false })).toBeVisible();
+	expect(screen.queryByText("白鹭")).toBeNull();
 });
 
-test("only distinct readable events appear, chronologically with latest at bottom, without tool data or arbitrary report opening", () => {
-	const at = "2026-12-01T00:03:00Z";
+test("start remains visible and progress reveals only meaningful events five at a time", () => {
+	const item = {
+		...task,
+		steps: [{ kind: "tool_started", at: task.startedAt, detail: { label: "internal", tool: "private" } }],
+		updates: Array.from({ length: 12 }, (_, i) => ({
+			id: String(i),
+			title: `观察${i}`,
+			state: i === 0 ? "waiting_user" : "completed",
+			at: new Date(Date.parse(task.startedAt) + i * 1000).toISOString(),
+		})),
+	};
 	render(
-		view({
-			result: "先讲一下历史。\n\n随后还有详细情况。",
-			steps: [
-				{ kind: "internal", detail: { label: "读取记录", arguments: "private" }, at },
-				{ kind: "internal", detail: { label: "读取记录" }, at: "2026-12-01T00:04:00Z" },
-				{ kind: "internal", detail: { label: "比对上周清单" }, at: "2026-12-01T00:05:00Z" },
-				{ kind: "internal", detail: { label: '{"args":"private"}' }, at },
-				{ kind: "internal", detail: { tool: "private" }, at },
-			],
-		}),
+		<I18nextProvider i18n={i18n}>
+			<TaskProgress item={item} />
+		</I18nextProvider>,
 	);
-	expect(screen.queryByText(/private|internal|先讲/)).toBeNull();
-	expect(screen.getAllByText("比对上周清单")).toHaveLength(1);
 	const timeline = screen.getByRole("list", { name: "进展" });
-	const earlier = screen.getByRole("button", { name: "更早的进展" });
-	expect(earlier.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-	expect(within(timeline).getAllByRole("listitem")).toHaveLength(3);
-	expect(timeline.children[0]).toHaveTextContent("读取记录");
-	expect(timeline.children[0]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-01T00:04:00Z");
-	expect(timeline.children[1]).toHaveTextContent("比对上周清单");
-	expect(timeline.children[1]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-01T00:05:00Z");
-	expect(timeline.children[2]?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
-	expect(within(timeline).queryByText("任务已发起")).toBeNull();
-	fireEvent.click(earlier);
-	expect(within(timeline).getAllByRole("listitem")).toHaveLength(4);
-	expect(timeline).not.toHaveTextContent(/private|internal/);
-	expect(timeline.firstChild).toHaveTextContent("任务已发起");
-	expect(timeline.lastElementChild?.querySelector("time")).toHaveAttribute("datetime", task.endedAt);
+	expect(screen.getByText("任务已发起")).toBeVisible();
+	expect(screen.queryByText("观察6")).toBeNull();
+	expect(screen.getByText("观察7")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "更早的进展" }));
+	expect(screen.getByText("观察2")).toBeVisible();
+	expect(screen.queryByText("观察1")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "定位待处理进展" }));
+	expect(within(timeline).getAllByRole("listitem")).toHaveLength(13);
+	expect(timeline).not.toHaveTextContent(/tool_started|private|internal/);
+	fireEvent.click(screen.getByRole("button", { name: /标记为已完成.*观察0/ }));
+	expect(screen.getByText(/你已标记完成/)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: /撤销完成标记.*观察0/ }));
+	expect(screen.queryByText(/你已标记完成/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "进展" }));
+	expect(timeline).not.toBeVisible();
 });
 
 test("a pending decision remains visible exactly once with or without waitingReason", () => {
@@ -95,8 +88,7 @@ test("a pending decision remains visible exactly once with or without waitingRea
 	rerender(view({ ...pending, waitingReason: question }));
 	expect(screen.getAllByText(question)).toHaveLength(1);
 	expect(screen.queryByRole("list", { name: "进展" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /执行记录/, expanded: false }));
-	expect(screen.getByText("任务已发起")).toBeVisible();
+	expect(screen.queryByText("执行记录")).toBeNull();
 	expect(screen.getAllByText("等你确认")).toHaveLength(1);
 });
 
@@ -111,7 +103,7 @@ test("short outcomes stay visible once and ordinary conversations and meetings a
 });
 
 test.each(["subtask", "schedule_run"] as const)(
-	"%s shows the opening of a long report before its execution history",
+	"%s shows the opening of a long report without execution history",
 	(source) => {
 		const opening = "首批记录仅覆盖湿地。";
 		const ending = "第二天新增一项观察。";
@@ -123,13 +115,11 @@ test.each(["subtask", "schedule_run"] as const)(
 		expect(screen.getByText(/^林间/).textContent).toMatch(/复核。$/u);
 		expect(screen.queryByText(/第二天|查询清单|private/)).toBeNull();
 		const expand = screen.getByRole("button", { name: "展开全文", expanded: false });
-		const history = screen.getByRole("button", { name: /执行记录/, expanded: false });
-		expect(expand.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.queryByText("执行记录")).toBeNull();
 		fireEvent.click(expand);
 		expect(screen.getByText(ending)).toBeVisible();
 		expect(screen.getAllByText(opening)).toHaveLength(1);
-		fireEvent.click(history);
-		expect(screen.getByText("查询清单")).toBeVisible();
+		expect(screen.queryByText("查询清单")).toBeNull();
 		expect(screen.queryByText(/private/)).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "收起全文" }));
 		expect(screen.queryByText(ending)).toBeNull();
@@ -148,4 +138,57 @@ test("a long single paragraph stays bounded and a pending decision wins over the
 	expect(screen.getByText("需要继续吗？")).toBeVisible();
 	expect(screen.queryByText(/文末|结果预览/)).toBeNull();
 	expect(screen.getByRole("button", { name: "详细结果", expanded: false })).toBeVisible();
+});
+
+test.each([
+	["completed", "已完成"],
+	["waiting_user", "等你确认"],
+	["failed", "失败"],
+	["running", "进行中"],
+	["cancelled", "已取消"],
+	["paused", "已暂停"],
+] as const)("an item without milestones shows only start and its actual state %s", (state, label) => {
+	const item = {
+		...task,
+		state,
+		endedAt: state === "completed" || state === "failed" ? task.endedAt : null,
+		latestSummary: "近期情况",
+		steps: [{ kind: "tool_started", at: task.startedAt, detail: { label: "internal" } }],
+	};
+	const { container } = render(
+		<I18nextProvider i18n={i18n}>
+			<TaskProgress item={item} />
+		</I18nextProvider>,
+	);
+	const timeline = screen.getByRole("list", { name: "进展" });
+	expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
+	expect(within(timeline).getByText(label)).toBeVisible();
+	expect(timeline).not.toHaveTextContent(/internal|tool_started|近期情况/);
+	if (state === "failed" || state === "cancelled") {
+		expect(container).not.toHaveTextContent(/近期情况|本周新增两种/);
+	} else {
+		expect(screen.getAllByText(/近期情况/)).toHaveLength(1);
+	}
+	const stamp = container.querySelector("header time");
+	if (item.endedAt) {
+		expect(stamp).toHaveAttribute("datetime", item.endedAt);
+		expect(stamp?.textContent).toMatch(/^\d+\/\d+ \d\d:\d\d$/);
+	} else expect(stamp).toBeNull();
+});
+
+test("a real updated time takes priority over the end time, even with curated progress", () => {
+	const item = {
+		...task,
+		updatedAt: "2026-12-02T00:10:45Z",
+		updates: [{ id: "bird-1", title: "已核对记录", state: "completed", at: task.startedAt }],
+	};
+	const { container } = render(
+		<I18nextProvider i18n={i18n}>
+			<TaskProgress item={item} />
+		</I18nextProvider>,
+	);
+	expect(container.querySelector("header time")).toHaveAttribute("datetime", item.updatedAt);
+	const timeline = screen.getByRole("list", { name: "进展" });
+	expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
+	expect(within(timeline).getByText("已核对记录")).toBeVisible();
 });

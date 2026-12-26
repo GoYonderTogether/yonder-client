@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey, selectedPhotosOnly } from "../features/me/connectors/connector-groups.ts";
+import { DeviceText } from "../features/shared/device-reference.tsx";
 import { isIphoneAttachmentHost } from "../lib/ios-chat-attachments.ts";
 import { ItemPhotoPreview } from "./item-photo-preview.tsx";
 import { watchCheck } from "./watch-subtitle.ts";
@@ -57,7 +58,13 @@ export function IntakeSubtitle({ item, watch }: IntakeProps) {
 			data-intake-subtitle
 			className="flex min-w-0 items-center gap-[var(--spacing-1)] text-caption font-normal text-[var(--color-text-secondary)]"
 		>
-			<span className="max-w-[55%] truncate">{watch.deviceName || watch.name}</span>
+			<span className="max-w-[55%] truncate">
+				{watch.deviceName ? (
+					<DeviceText name={watch.deviceName} deviceId={watch.deviceId} text={watch.deviceName} />
+				) : (
+					watch.name
+				)}
+			</span>
 			<span aria-hidden>·</span>
 			<span className="truncate" title={range ? t("tasks.intakeInitialRange", { range }) : undefined}>
 				{range || t("tasks.intakeRangeUnknown")}
@@ -119,9 +126,15 @@ export function ItemIntake({
 	const offline = watch && !watch.online ? t("tasks.watchOffline") : null;
 	const reasonKey = paused && item.pause ? pauseMessage(item.pause.reason) : null;
 	const reason =
-		reasonKey === "tasks.intakeDisconnected" && watch?.deviceName
-			? t("tasks.intakeUnreachable", { device: watch.deviceName })
-			: reasonKey && t(reasonKey);
+		reasonKey === "tasks.intakeDisconnected" && watch?.deviceName ? (
+			<DeviceText
+				name={watch.deviceName}
+				deviceId={watch.deviceId}
+				text={t("tasks.intakeUnreachable", { device: watch.deviceName })}
+			/>
+		) : (
+			reasonKey && t(reasonKey)
+		);
 	const permission =
 		access === "limited" && grant
 			? t(selectedPhotosOnly(grant) ? "connectors.selectedPhotosOnly" : "connectors.sheet.limited")

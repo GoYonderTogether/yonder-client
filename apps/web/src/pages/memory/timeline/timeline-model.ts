@@ -1,4 +1,5 @@
 import type { MemoryDay, MemoryEntry, MemoryStay } from "@yonder/protocol";
+import { timelineOrder } from "../memory-format.ts";
 import { dayContext, quoteText } from "./timeline-metadata.ts";
 import type { DayPart, StepKind, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
@@ -22,7 +23,7 @@ export function partOf(iso: string): DayPart | undefined {
 
 // A report must name a period, and the event must actually intersect it.
 export function snowDuring(day: TimelineDay, event: TimelineEvent) {
-	if (!day.weather || event.upcoming) return false;
+	if (!day.weather || event.upcoming || !event.part) return false;
 	const observed = /^(.{2})(?:有|下了?|飘了?)?[小中大暴阵]?雪$/u.exec(day.weather)?.[1];
 	const index = periods.findIndex(([, , tag]) => tag === observed);
 	const period = periods[index];
@@ -95,7 +96,7 @@ function stayEvent(stay: MemoryStay, now: number): TimelineEvent {
 	const endPart = stay.endsAt ? partOf(stay.endsAt) : part;
 	const steps = stay.entries
 		.slice()
-		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+		.sort((a, b) => timelineOrder(a.at) - timelineOrder(b.at))
 		.map(entryStep);
 	return {
 		...(part ? { part } : {}),
@@ -146,7 +147,7 @@ function eventOf(entry: MemoryEntry, now: number, place?: string): TimelineEvent
 		...(endPart && endPart !== part ? { endPart } : {}),
 		headline: entry.title,
 		steps: stepsOf(entry),
-		...(Date.parse(entry.at) > now ? { upcoming: true } : {}),
+		...(part && Date.parse(entry.at) > now ? { upcoming: true } : {}),
 		...(place || entry.place ? { place: place ?? entry.place ?? "" } : {}),
 		...(entry.quote ? { quote: entry.quote } : {}),
 		...(entry.question ? { question: entry.question } : {}),
@@ -171,7 +172,7 @@ export function toTimelineDays(days: MemoryDay[], now: Date): TimelineDay[] {
 				return isNamedStay(stay) ? [stayEvent(stay, at)] : stay.entries.map((entry) => eventOf(entry, at, stay.place));
 			});
 			// Sort every span by its own start, even when it has no backing entry.
-			const start = (event: TimelineEvent) => Date.parse(event.span?.startsAt ?? event.entry?.at ?? "");
+			const start = (event: TimelineEvent) => timelineOrder(event.span?.startsAt ?? event.entry?.at ?? "");
 			events.sort((a, b) => start(a) - start(b));
 			return {
 				date: day.date,

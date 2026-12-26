@@ -148,23 +148,26 @@ export function useLongPress(
 					onOpen({
 						x: event.clientX,
 						y: event.clientY,
-						from: event.currentTarget,
+						from:
+							(event.target instanceof Element && event.target.closest<HTMLElement>("button, [tabindex]")) ||
+							event.currentTarget,
 						target: event.target,
 						pointerType: "mouse",
 					});
 				},
 				onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
 					if (event.defaultPrevented) return;
-					const fromCard =
-						event.target !== event.currentTarget &&
-						event.target instanceof Element &&
-						event.target.matches("[data-interaction-card]") &&
-						!ignore?.(event.target, false);
-					if (event.target !== event.currentTarget && !fromCard) return;
 					if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+					const from = event.target;
+					if (!(from instanceof HTMLElement)) return;
+					// Let child controls keep their native editing and link menus.
+					if (
+						from !== event.currentTarget &&
+						(from.isContentEditable || from.matches("a[href], textarea, input, select"))
+					)
+						return;
 					event.preventDefault();
 					event.stopPropagation();
-					const from = event.target instanceof HTMLElement ? event.target : event.currentTarget;
 					const { right, top } = from.getBoundingClientRect();
 					onOpen({ x: right, y: top, from, target: event.target });
 				},

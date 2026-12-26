@@ -1,5 +1,6 @@
 import { Image, Button as NativeButton, Text, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
+import { fileType } from "@yonder/chat-model";
 import { AttachmentTile } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
 import { useEffect, useState } from "react";
@@ -109,7 +110,7 @@ export function MessageAttachment({
 							</Text>
 						</View>
 						<View className="message-attachment-icon">
-							<Text>{extension.slice(0, 3)}</Text>
+							<View className={`mini-file-glyph mini-file-glyph-${fileType(name, file.mimeType)}`} ariaHidden />
 						</View>
 					</>
 				)}

@@ -88,14 +88,15 @@ export function MultiSelectField<Value extends string>({
 	return (
 		<Field label={label} htmlFor={id}>
 			<DropdownMenu.Root open={open && !disabled} onOpenChange={setOpen} modal={false}>
-				<InputFrame disabled={disabled} focused={open && !disabled} picker multiline>
+				<InputFrame disabled={disabled} picker multiline>
 					<DropdownMenu.Trigger
+						data-focus-proxy
 						id={id}
 						type="button"
 						disabled={disabled}
 						aria-label={label}
 						aria-describedby={selected.length ? chosenId : undefined}
-						className="flex min-h-[var(--control-md)] w-full min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-1)] text-body text-[var(--color-text-primary)] outline-none enabled:cursor-pointer disabled:cursor-not-allowed"
+						className="flex min-h-[var(--control-md)] w-full min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-1)] text-body text-[var(--color-text-primary)] enabled:cursor-pointer disabled:cursor-not-allowed"
 					>
 						<span id={chosenId} className="flex min-w-0 flex-1 flex-wrap items-center gap-[var(--spacing-1)]">
 							{selected.length ? (

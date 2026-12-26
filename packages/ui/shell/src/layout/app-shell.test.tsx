@@ -320,11 +320,6 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 test.each([
 	{ name: "an ordinary right detail already open before the resize", initial: true, root: {} },
 	{ name: "a right detail opened with the resize", initial: false, root: {} },
-	{
-		name: "a browser preview already open before the resize",
-		initial: true,
-		root: { desktopHeader: "browser" as const },
-	},
 	{ name: "a live recording already open before the resize", initial: true, root: { preferredWidth: 400 } },
 ])("$name stays open", ({ initial, root }) => {
 	const resize = new Map<Element, ResizeObserverCallback>();

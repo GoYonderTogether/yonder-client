@@ -382,7 +382,7 @@ export function InviteRailButton({ section, onOpen }: { section: string | null; 
 			title={label}
 			aria-current={current ? "page" : undefined}
 			className={cn(
-				"relative flex size-[var(--control-md)] items-center justify-center rounded-[var(--radius-control)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]",
+				"relative flex size-[var(--control-md)] items-center justify-center rounded-[var(--radius-control)] transition-colors",
 				current
 					? "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)]"
 					: "text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]",

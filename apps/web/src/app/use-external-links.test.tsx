@@ -5,15 +5,14 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { MessageContent } from "../pages/message-content.tsx";
 import { MessageSources } from "../pages/message-sources.tsx";
-import { useExternalLinks } from "./use-desktop-link-preview.tsx";
+import { useExternalLinks } from "./use-external-links.ts";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const url = "https://example.com/path?a=1&b=2#part";
-const preview = vi.fn();
 
 function Chat() {
-	useExternalLinks(preview);
+	useExternalLinks();
 	return (
 		<>
 			<MessageContent body={url} />
@@ -50,17 +49,19 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-test.each(["iPhone", "Android"])("%s shell sends text and citation links to the browser exactly once", async (ua) => {
-	vi.stubGlobal("__TAURI_INTERNALS__", {});
-	vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
-	const screen = setup();
-	expect(fireEvent.click(screen.getByRole("link", { name: url }))).toBe(false);
-	fireEvent.click(screen.getByRole("button", { name: "1 source" }));
-	expect(fireEvent.click(screen.getByText("Source"))).toBe(false);
-	await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
-	expect(invoke).toHaveBeenCalledWith("open_external_preview_in_browser", { url });
-	expect(preview).not.toHaveBeenCalled();
-});
+test.each(["Macintosh", "Windows", "iPhone", "Android"])(
+	"%s shell sends text and citation links to the browser exactly once",
+	async (ua) => {
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+		const screen = setup();
+		expect(fireEvent.click(screen.getByRole("link", { name: url }))).toBe(false);
+		fireEvent.click(screen.getByRole("button", { name: "1 source" }));
+		expect(fireEvent.click(screen.getByText("Source"))).toBe(false);
+		await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+		expect(invoke).toHaveBeenCalledWith("open_external_link", { url });
+	},
+);
 
 test("web opens external links separately and respects internal and already-handled clicks", () => {
 	const open = vi.spyOn(window, "open").mockReturnValue(null);

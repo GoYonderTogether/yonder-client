@@ -22,8 +22,7 @@ export interface BotAvatarSheetProps {
 
 const PRESET_COLORS = ["", ...BOT_AVATAR_COLORS] as const;
 
-const tileBase =
-	"grid aspect-square w-full place-items-center rounded-[var(--radius-card)] border-2 p-1.5 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]";
+const tileBase = "grid aspect-square w-full place-items-center rounded-[var(--radius-card)] border-2 p-1.5";
 const tileInactive = "border-transparent bg-[var(--color-bg-subtle)] hover:border-[var(--color-border-strong)]";
 const tileActive = "border-[var(--color-text-primary)] bg-[var(--color-bg-surface)]";
 

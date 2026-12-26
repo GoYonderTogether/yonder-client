@@ -5,8 +5,9 @@ import type { SidePage } from "@yonder/ui-shell";
 import { SidePageActions, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Download, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AccountDeviceReference } from "../features/shared/device-reference.tsx";
 import { useDeviceFilePreview } from "../lib/device-file-preview-session.ts";
 import { useNativeFileOpen } from "../lib/use-native-file-open.ts";
 import { useVerifiedPreview } from "../lib/use-verified-preview.ts";
@@ -20,31 +21,82 @@ export function deviceFilePage(source: ConnectorInstance, path: string, type?: "
 	return {
 		key: `device-file:${source.deviceId}:${source.id}:${path}`,
 		title: `${deviceFileName(path)} · ${source.deviceName}`,
+		heading: {
+			label: deviceFileName(path),
+			accessory: <AccountDeviceReference deviceId={source.deviceId} name={source.deviceName} />,
+		},
 		icon: <FileTypeIcon size={ICON_SIZE.sm} file={{ name: deviceFileName(path), type }} />,
-		content: <DeviceFileReader source={source} path={path} />,
+		content: <DeviceFileReader source={source} path={path} directoryHint={type === "directory"} />,
 	};
 }
 
-function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: string }) {
+function DeviceFileReader({
+	source,
+	path,
+	directoryHint,
+}: {
+	source: ConnectorInstance;
+	path: string;
+	directoryHint: boolean;
+}) {
 	const { t } = useTranslation();
 	const openNative = useNativeFileOpen();
 	const side = useOptionalSidePanel();
 	const { desktop } = useShellChrome();
 	const previewTranslation = usePreviewTranslation();
-	const { document, progress, refresh, more, download } = useDeviceFilePreview(source, path);
+	const { readerRef, document, progress, refresh, more, download } = useDeviceFilePreview(source, path, directoryHint);
 	const [openingPath, setOpeningPath] = useState<string>();
 	const [openError, setOpenError] = useState<string>();
 	const { checking, downloading, downloadError, error, paging, status } = progress;
 	const notice = openError ?? downloadError ?? status;
+	// PageLayers keeps this reader mounted while a grant refresh removes its listing.
+	const scrollTop = useRef(0);
+	const directoryRef = useCallback((list: HTMLDivElement | null) => {
+		if (!list) return;
+		list.scrollTop = scrollTop.current;
+		return () => {
+			scrollTop.current = list.scrollTop;
+		};
+	}, []);
 	const directory = document && "directory" in document ? document.directory : undefined;
 	const file = document && "head" in document && document.head.kind === "file" ? document.head : undefined;
 	const ready = !checking && !status && !error;
 	const nativePreview = useVerifiedPreview(file, ready);
 	const paged = document && "pages" in document ? document : undefined;
+	function showFile(child: string) {
+		const page = deviceFilePage(source, child, "file");
+		if (desktop) side?.open(page);
+		else side?.push(page);
+	}
+	async function retry() {
+		setOpenError(undefined);
+		if (status !== "deviceFiles.requiresDirect") return refresh();
+		setOpeningPath(path);
+		try {
+			const result = await openNative(source, path, true);
+			if (!result?.handled) refresh();
+		} catch {
+			refresh();
+		} finally {
+			setOpeningPath(undefined);
+		}
+	}
 
 	return (
-		<section data-device-file-reader className="flex h-full min-h-0 flex-col">
-			{checking || notice ? (
+		<section ref={readerRef} data-device-file-reader className="flex h-full min-h-0 flex-col">
+			{!document && (checking || notice) ? (
+				<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--spacing-3)] p-[var(--spacing-4)] text-center text-body text-[var(--color-text-secondary)]">
+					{checking ? (
+						<LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={22} />
+					) : null}
+					<span role="status">{checking ? previewTranslation("loading") : notice ? t(notice) : null}</span>
+					{!checking && notice ? (
+						<Button variant="link" disabled={openingPath === path} onClick={() => void retry()}>
+							{t("app.retry")}
+						</Button>
+					) : null}
+				</div>
+			) : checking || notice ? (
 				<SidePageActions className="flex flex-wrap items-center gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 					<span className="me-auto flex flex-wrap items-center gap-[var(--spacing-2)]">
 						{checking ? (
@@ -65,7 +117,7 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 				</SidePageActions>
 			) : null}
 			{directory ? (
-				<div className="min-h-0 flex-1 overflow-y-auto p-[var(--spacing-3)]">
+				<div ref={directoryRef} className="min-h-0 flex-1 overflow-y-auto p-[var(--spacing-3)]">
 					{directory.entries.length ? (
 						<ul>
 							{[...directory.entries]
@@ -93,7 +145,7 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 														setOpeningPath(child);
 														void openingNative
 															.then((result) => {
-																if (!result.handled) side?.open(deviceFilePage(source, child));
+																if (!result.handled) showFile(child);
 															})
 															.catch((err: unknown) => {
 																if (err instanceof DOMException && err.name === "AbortError") return;
@@ -107,7 +159,7 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 															.finally(() => setOpeningPath((cur) => (cur === child ? undefined : cur)));
 														return;
 													}
-													side?.open(deviceFilePage(source, child));
+													showFile(child);
 												}}
 											>
 												{openingPath === child ? (

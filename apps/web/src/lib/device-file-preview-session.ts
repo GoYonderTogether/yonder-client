@@ -50,7 +50,7 @@ type Progress = {
 
 function reasonFor(error: unknown) {
 	if (error instanceof ApiError) return error.details?.reason ?? error.code;
-	return error instanceof Error ? error.message : undefined;
+	return error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
 }
 
 function denied(error: unknown) {
@@ -87,7 +87,8 @@ function verifiedHead(head: Head) {
 
 const fileView = (head: Head): View => (head.kind === "text_page" ? { head, pages: [head] } : { head });
 
-export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
+export function useDeviceFilePreview(source: ConnectorInstance, path: string, knownDirectory = false) {
+	const readerRef = useRef<HTMLElement>(null);
 	const owner = usePerson()?.id;
 	const { api, realtime } = useData();
 	const context = useLocalFilesContext();
@@ -114,6 +115,8 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 		let offline = false;
 		let revoked = false;
 		let grantConfirmed = false;
+		let directory = knownDirectory;
+		let resume: MutationObserver | undefined;
 		const active = (signal: AbortSignal) => !signal.aborted && generation === chatCacheGeneration();
 		const render = (updates: Progress = {}) => {
 			progress = { ...progress, ...updates };
@@ -246,13 +249,17 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				file = result;
 			}
 			signal.throwIfAborted();
-			const saved = await save(cacheKey, file, signal);
-			if (saved && active(signal) && result.kind === "download")
-				void api.acknowledgeConnectorFilePreview(source.id, result.receipt, file.sha256, signal).catch(() => {});
+			// The verified Blob is already usable. A slow IndexedDB transaction must not block
+			// first paint, but a signed download is acknowledged only after a successful commit.
+			void save(cacheKey, file, signal).then((saved) => {
+				if (saved && active(signal) && result.kind === "download")
+					void api.acknowledgeConnectorFilePreview(source.id, result.receipt, file.sha256, signal).catch(() => {});
+			});
 			return file;
 		}
 		async function read(hide = false, reset = false) {
 			if (revoked) return;
+			resume?.disconnect();
 			pending?.abort();
 			const controller = new AbortController();
 			pending = controller;
@@ -269,9 +276,19 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				status: undefined,
 				downloadError: undefined,
 			});
+			// Phone navigation retains parent directories for back gestures. A grant change
+			// still removes stale content above, but only the visible layer should fetch.
+			const covered = directory && readerRef.current?.closest("[data-page-layer][inert]");
+			if (covered) {
+				resume = new MutationObserver(() => {
+					if (!covered.hasAttribute("inert") && active(signal)) void read(hide, reset);
+				});
+				resume.observe(covered, { attributes: true, attributeFilter: ["inert"] });
+				return;
+			}
 			try {
 				let cached = reset ? undefined : existing;
-				if (!cached && !reset) {
+				if (!directory && !cached && !reset) {
 					const head = await readChatCache<Head>(key).catch(() => undefined);
 					if (head && (await verifiedHead(head).catch(() => false))) cached = fileView(head);
 				}
@@ -289,10 +306,12 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				if (!active(signal)) return;
 				if (fetched.kind === "unchanged" && cached?.head.sha256 === fetched.sha256) return;
 				if (fetched.kind === "directory") {
-					forget();
+					if (!directory) forget();
+					directory = true;
 					document = { directory: fetched };
 					return;
 				}
+				directory = false;
 				let head: Head;
 				if (fetched.kind === "text_page") {
 					if (!(await verifiedPage(fetched, 0))) throw new Error("hash_mismatch");
@@ -307,7 +326,15 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 				if (!active(signal)) return;
 				const reason = reasonFor(error);
 				if (denied(error) || reason === "hash_mismatch") forget();
-				if (reason === "device_unavailable" || reason === "device_offline") {
+				if (reason === "too_large") {
+					forget();
+					render({
+						status:
+							!local && /\.(mp4|m4v|mov)$/i.test(path) && /iPhone|iPad|iPod/i.test(navigator.userAgent)
+								? "deviceFiles.requiresDirect"
+								: "deviceFiles.tooLarge",
+					});
+				} else if (reason === "device_unavailable" || reason === "device_offline") {
 					const presence =
 						reason === "device_offline"
 							? "offline"
@@ -447,12 +474,14 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 		const stopLocal = onLocalFilesChanged((id) => {
 			if (id !== source.id) return;
 			revoked = true;
+			resume?.disconnect();
 			pending?.abort();
 			forget();
 			void clearNativeFileViewerCache();
 			render({ checking: false, paging: false, downloading: false, status: "deviceFiles.unavailable" });
 		});
 		return () => {
+			resume?.disconnect();
 			pending?.abort();
 			firstCommit.current = undefined;
 			actions.current = undefined;
@@ -460,8 +489,9 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string) {
 			stopEvents();
 			stopLocal();
 		};
-	}, [api, context, local, native, owner, path, realtime, resource, source]);
+	}, [api, context, knownDirectory, local, native, owner, path, realtime, resource, source]);
 	return {
+		readerRef,
 		document: result?.key === resource ? result?.document : undefined,
 		progress: result?.key === resource && result ? result.progress : { checking: true },
 		refresh: () => actions.current?.refresh(),

@@ -36,7 +36,7 @@ export function UserEditedBadge({ path }: { path: string }) {
 						setOpen(false);
 					}
 				}}
-				className="inline-flex h-[var(--control-sm)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+				className="inline-flex h-[var(--control-sm)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]"
 			>
 				<PenLine size={12} aria-hidden />
 				{t("memory.userEdited")}

@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEventHandler, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageContent } from "./message-content.tsx";
 import type { searchDocument } from "./message-preview.ts";
@@ -38,7 +38,7 @@ export function SearchMessageResult({
 	query: string;
 	createdAt: string;
 	locale: string;
-	jump: () => void;
+	jump: MouseEventHandler<HTMLButtonElement>;
 }) {
 	const { t } = useTranslation(),
 		id = useId(),

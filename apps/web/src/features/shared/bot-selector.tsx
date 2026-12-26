@@ -48,6 +48,7 @@ export function BotSelector({
 						)}
 					>
 						<input
+							data-focus-proxy
 							type="radio"
 							name={name}
 							value={bot.id}
@@ -63,7 +64,7 @@ export function BotSelector({
 						<span
 							className={cn(
 								"flex h-[var(--conversation-row-height)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] px-[var(--spacing-2)] transition-colors duration-[var(--duration-fast)]",
-								"peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px] peer-focus-visible:outline-[var(--color-accent)]",
+								"peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px] peer-focus-visible:outline-[var(--focus-color)]",
 								bot.id === selectedBotId
 									? "bg-[var(--color-bg-selected)]"
 									: !disabled && "group-hover:bg-[var(--color-bg-hover)] group-active:bg-[var(--color-bg-active)]",

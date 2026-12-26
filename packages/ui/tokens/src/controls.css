@@ -9,6 +9,46 @@
 	--hit-target: 44px;
 }
 
+/* Keep the ring inside rounded and scrolling surfaces. Only the primary control
+   delegates to its visible frame. Independent buttons inside keep their own focus. */
+@layer base {
+	:focus-visible,
+	[data-focus-frame]:has(> [data-focus-proxy]:focus-visible),
+	[data-focus-frame][data-focused],
+	.focus-overlay:is(:focus-visible, :has(> [data-focus-proxy]:focus-visible))::after {
+		outline: 2px solid var(--focus-color);
+		outline-offset: -2px;
+	}
+
+	[data-focus-proxy]:focus-visible,
+	.focus-overlay:focus-visible {
+		outline: none;
+	}
+}
+
+/* Keep the focus edge above opaque previews and the animated navigation lens. */
+.focus-overlay::after {
+	content: "";
+	pointer-events: none;
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	border-radius: inherit;
+}
+
+/* Editors use their existing edge and caret. Keep the system ring in forced colors. */
+@media (forced-colors: none) {
+	.boxed-edit:is(:focus-visible, :has(> [data-focus-proxy]:focus-visible), [data-focused]) {
+		outline: none;
+		border-color: var(--color-text-secondary);
+	}
+
+	.inline-edit:is(:focus-visible, :has(> [data-focus-proxy]:focus-visible)) {
+		outline: none;
+		box-shadow: inset 0 -1px var(--focus-color);
+	}
+}
+
 /* Only a slot's direct Lucide glyph belongs to the control. Explicit size utilities,
    e.g. a back chevron, still win. Nested avatars, brands and media size themselves. */
 @layer components {

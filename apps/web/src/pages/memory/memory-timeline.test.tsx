@@ -106,6 +106,41 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+test("a calendar-only memory keeps its day in the timeline, story and detail without implying a time", () => {
+	vi.setSystemTime(new Date(2026, 10, 16, 1));
+	const item = entry("draft", "note", "Finished a draft", {
+		at: today.date,
+		tags: ["主线:Work", "天气:上午有雪"],
+		weight: 3,
+		links: [{ label: "next", entryId: "review", date: today.date }],
+	});
+	data.query = pages([
+		day(today.date, [
+			{ type: "entry", entry: item },
+			{ type: "entry", entry: entry("review", "note", "Reviewed the draft") },
+		]),
+	]);
+	show();
+	const card = document.getElementById("memory-entry-draft") as HTMLElement;
+	expect.soft(card).not.toHaveAttribute("data-upcoming");
+	expect.soft(card.querySelector(".tl-at, .tl-sky, .tl-next, .tl-snow")).toBeNull();
+	expect(document.getElementById("memory-entry-review")).toHaveAttribute("data-upcoming", "true");
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
+	expect(document.querySelector(".memory-story-node")).toHaveAttribute("data-date", today.date);
+	fireEvent.click(screen.getByRole("button", { name: "Work" }));
+	fireEvent.click(screen.getByRole("button", { name: item.title }));
+	expect(document.querySelector(".memory-drawer-meta time")?.textContent).toBe("Nov 16, 2026");
+});
+
+test("a date-only quote preview never presents UTC midnight as the message time", () => {
+	const quote = { source: "Notes", text: "Try again" };
+	const item = entry("quote", "note", "A reminder", { at: today.date, quote });
+	data.query = pages([day(today.date, [{ type: "entry", entry: item }])]);
+	show();
+	fireEvent.click(screen.getByRole("button", { name: /Notes/ }));
+	expect(screen.getByRole("dialog").querySelector("time")?.textContent).toBe("Timeline · November 16, 2026");
+});
+
 test("days and their entries run from oldest to newest with today at the bottom", () => {
 	show();
 	const order = [...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"));

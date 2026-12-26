@@ -127,9 +127,18 @@ export async function unsubscribeWebPush(): Promise<void> {
 
 /** A tap on a pushed notification, forwarded by the worker to the open window. */
 export function listenWebPushOpen(
-	onOpen: (conversationId: string, itemId?: string, recipient?: string) => void,
+	onOpen: (conversationId: string, itemId?: string, recipient?: string, messageId?: string) => void,
 ): () => void {
 	if (!navigator.serviceWorker) return () => {};
+	const prefix = "#notification?";
+	if (location.hash.startsWith(prefix)) {
+		const target = new URLSearchParams(location.hash.slice(prefix.length));
+		history.replaceState(history.state, "", location.pathname + location.search);
+		const recipient = target.get("recipientMemberId");
+		const id = target.get("conversationId");
+		const message = target.get("messageId");
+		if (id && recipient && message) onOpen(id, target.get("itemId") || undefined, recipient, message);
+	}
 	const listener = (event: MessageEvent) => {
 		if (event.data?.type !== "notification.open") return;
 		const id = event.data.conversationId;
@@ -139,6 +148,7 @@ export function listenWebPushOpen(
 			typeof id === "string" ? id : "",
 			typeof itemId === "string" ? itemId : undefined,
 			typeof recipient === "string" ? recipient : undefined,
+			typeof event.data.messageId === "string" ? event.data.messageId : undefined,
 		);
 	};
 	navigator.serviceWorker.addEventListener("message", listener);

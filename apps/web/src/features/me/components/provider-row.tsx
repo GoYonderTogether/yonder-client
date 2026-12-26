@@ -96,7 +96,7 @@ export function ProviderRow({
 									onSelect={action.run}
 									className={cn(
 										MENU_ITEM,
-										"outline-none data-[highlighted]:bg-[var(--color-bg-hover)]",
+										"data-[highlighted]:bg-[var(--color-bg-hover)]",
 										action.danger && "text-[var(--color-danger)]",
 									)}
 								>

@@ -1,3 +1,4 @@
+@use "../../styles/file-icons";
 .mini-page-chat {
 	box-sizing: border-box;
 	display: flex;
@@ -434,18 +435,6 @@ textarea.mini-chat-input,
 	-webkit-font-smoothing: antialiased;
 }
 
-textarea.mini-chat-input:focus,
-.mini-chat-input textarea:focus,
-.mini-chat-input .taro-textarea:focus {
-	outline: 0;
-	box-shadow: none;
-}
-
-.mini-chat .composer-box:focus-within {
-	outline: 1px solid var(--color-accent);
-	outline-offset: -1px;
-}
-
 .mini-chat-icon-button {
 	min-width: var(--composer-button-size);
 	min-height: var(--composer-button-size);
@@ -659,6 +648,13 @@ textarea.mini-chat-input:focus,
 	color: var(--color-danger);
 }
 
+.mini-file-glyph {
+	width: var(--icon-lg);
+	height: var(--icon-lg);
+	background-color: var(--color-text-secondary);
+	-webkit-mask: var(--glyph) center / contain no-repeat;
+	mask: var(--glyph) center / contain no-repeat;
+}
 .message-attachment-caption-size {
 	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);

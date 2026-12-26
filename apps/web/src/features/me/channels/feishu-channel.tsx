@@ -64,7 +64,7 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 							href={link}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="inline-flex min-h-[var(--control-md)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-control)] border border-[var(--color-border)] px-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+							className="inline-flex min-h-[var(--control-md)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-control)] border border-[var(--color-border)] px-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]"
 						>
 							{t("channels.authorize")}
 							<ExternalLink size={ICON_SIZE.sm} aria-hidden />

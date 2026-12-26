@@ -217,7 +217,6 @@
 	background: var(--color-accent);
 }
 .memoir-date-point:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
 	border-radius: var(--radius-full);
 }
 .memoir-axis-labels {

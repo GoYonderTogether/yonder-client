@@ -13,12 +13,13 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "../features/meetings/meeting-recording-host.tsx";
 import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
+import { TaskDetail } from "../pages/task-detail.tsx";
 import { TaskIcon } from "../pages/task-icon.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
@@ -44,6 +45,7 @@ function memberDetail(
 /** Resolves the active sidebar stack's saved descriptors against the account's current resources. */
 export function useSideStack({
 	layers,
+	disconnected = false,
 	settings,
 	readingComposer,
 	currentConversation,
@@ -58,6 +60,7 @@ export function useSideStack({
 	onLeftGroup,
 }: {
 	layers: DetailTabs;
+	disconnected?: boolean;
 	settings: boolean;
 	readingComposer: boolean;
 	currentConversation: Conversation | undefined;
@@ -74,6 +77,7 @@ export function useSideStack({
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	const location = useLocation();
 	// Key by the actual opening, not a resource ID shared between tabs or accounts.
 	const [titles, setTitles] = useState(() => new Map<SidePage, string>());
 	const setTitle = useCallback((page: SidePage, title?: string) => {
@@ -158,10 +162,53 @@ export function useSideStack({
 		!currentConversation.visit &&
 		!currentConversation.closedReason;
 	const legacyStatusRoot = botDetail && side.active === entryKey(botDetail) && active?.pages.length === 1;
-	const dock: SideStack = {
+	let dock: SideStack = {
 		...side,
 		...(legacyStatusRoot ? { active: null, expanded: false } : {}),
 	};
+	// Item selection belongs to the chat URL. Never persist a second copy in the user's detail tabs.
+	const params = new URLSearchParams(location.search);
+	if (!settings && configurable && identity && peer && params.get("activity") === "items") {
+		const id = params.get("focus");
+		const show = (view: "list" | "chat" | "close") => {
+			const next = new URLSearchParams(location.search);
+			if (view !== "chat") next.delete("focus");
+			if (view !== "list") next.delete("activity");
+			void navigate({ search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+		};
+		const close = () => show("close");
+		const collapse = () => show(id ? "chat" : "close");
+		const page: SidePage = {
+			key: id ? `focus:${id}` : "items",
+			title: t("tasks.itemHeading"),
+			desktopHeader: id ? "actions" : "close-only",
+			preferredWidth: 396,
+			workspaceMin: 432,
+			content: id ? (
+				<TaskDetail key={id} id={id} disconnected={disconnected} botId={peer.memberId} onShowMessages={collapse} />
+			) : (
+				<BotStatusPanel
+					itemsOnly
+					bot={peer}
+					owner
+					defaultBot={defaultBot}
+					conversation={currentConversation}
+					contacts={contacts ?? []}
+					onOpenIdentity={() => layers.open(identity)}
+				/>
+			),
+		};
+		dock = {
+			...side,
+			active: page.key,
+			expanded: true,
+			tabs: [{ key: page.key, pages: [page], hasParent: Boolean(id) }],
+			onBack: () => show(id ? "list" : "close"),
+			onClose: close,
+			onCloseAll: close,
+			onCollapse: collapse,
+		};
+	}
 	return {
 		side: dock,
 		openMember: (memberId: string) => {

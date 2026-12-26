@@ -28,12 +28,6 @@
 	}
 }
 
-.component-preview [data-preview-state="focus"] :is([data-preview-button], [data-preview-checkbox]) {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-	box-shadow: var(--focus-ring);
-}
-
 .component-preview
 	:is([data-preview-state="hover"], [data-preview-state="active"])
 	[role="radiogroup"]
@@ -41,22 +35,32 @@
 	color: var(--color-text-primary);
 }
 
-.component-preview [data-preview-state="focus"] [role="radiogroup"] input:checked + span {
-	outline: 2px solid var(--color-accent);
-	box-shadow: var(--focus-ring);
-}
+/* A live keyboard interaction takes precedence over the static focus samples. */
+.component-preview [data-preview-state="focus"]:not(:focus-within) {
+	& [data-preview-button],
+	& [data-preview-checkbox],
+	& [role="radiogroup"] [data-focus-frame]:has(input:checked),
+	& [data-preview-picker] button[aria-haspopup="listbox"] {
+		outline: 2px solid var(--focus-color);
+		outline-offset: -2px;
+	}
 
-.component-preview [data-preview-state="focus"] [data-preview-input] [data-input-frame],
-.component-preview
-	[data-preview-state="focus"]
-	[data-preview-code]
-	[aria-hidden="true"]
-	> [data-input-frame]:nth-child(4) {
-	border-color: var(--color-accent);
-	background: var(--color-bg-surface);
-	box-shadow: var(--focus-ring);
-}
+	& [data-preview-input]:not([data-preview-picker]) [data-input-frame],
+	& [data-preview-code] [aria-hidden="true"] > [data-input-frame]:nth-child(4) {
+		border-color: var(--color-text-secondary);
+	}
 
-.component-preview [data-preview-state="focus"] [data-preview-picker] button[aria-haspopup="listbox"] {
-	background: var(--color-bg-hover);
+	& [data-preview-button]:is([data-preview-button="primary"], [data-preview-button="destructive"]) {
+		outline-color: currentColor;
+		outline-offset: -4px;
+	}
+
+	& [data-preview-checkbox]:checked {
+		outline-offset: -3px;
+		outline-color: var(--color-on-accent);
+	}
+
+	& [data-preview-picker] button[aria-haspopup="listbox"] {
+		background: var(--color-bg-hover);
+	}
 }

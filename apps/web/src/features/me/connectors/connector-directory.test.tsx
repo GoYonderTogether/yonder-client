@@ -440,7 +440,7 @@ test("shared capabilities stay within their system when computing status and ope
 	expect(system(/Windows/).getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
 	fireEvent.click(system(/Apple devices/).getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
-	expect(panel.getByText("Laptop")).toBeVisible();
+	expect(panel.getByRole("heading", { name: "Laptop" })).toBeVisible();
 	expect(panel.getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(panel.queryByText("Windows PC")).toBeNull();
 });

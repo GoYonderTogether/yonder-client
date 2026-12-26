@@ -113,7 +113,7 @@ self.addEventListener("push", (event) => {
 			self.registration.showNotification(title, {
 				body,
 				tag: typeof payload.notificationId === "string" ? payload.notificationId : undefined,
-				data: { conversationId, itemId, socketRecipient },
+				data: { conversationId, itemId, socketRecipient, messageId: payload.messageId },
 				...image,
 			}),
 		),
@@ -125,6 +125,7 @@ self.addEventListener("notificationclick", (event) => {
 	const conversationId = event.notification.data?.conversationId;
 	const itemId = event.notification.data?.itemId;
 	const recipientMemberId = event.notification.data?.socketRecipient;
+	const messageId = event.notification.data?.messageId;
 	const path = itemId
 		? `/tasks/${encodeURIComponent(itemId)}`
 		: conversationId
@@ -137,11 +138,16 @@ self.addEventListener("notificationclick", (event) => {
 				// A window already showing Yonder is focused and told where to go.
 				if (new URL(client.url).origin === self.location.origin) {
 					await client.focus();
-					client.postMessage({ type: "notification.open", conversationId, itemId, recipientMemberId });
+					client.postMessage({ type: "notification.open", conversationId, itemId, recipientMemberId, messageId });
 					return;
 				}
 			}
-			await self.clients.openWindow(path);
+			// A new tab has no listener yet. Keep the target out of the HTTP request.
+			if (recipientMemberId && messageId && conversationId) {
+				const target = new URLSearchParams({ recipientMemberId, conversationId, messageId });
+				if (itemId) target.set("itemId", itemId);
+				await self.clients.openWindow(`/ai#notification?${target}`);
+			} else await self.clients.openWindow(path);
 		})(),
 	);
 });

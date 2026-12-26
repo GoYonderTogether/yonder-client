@@ -65,17 +65,16 @@
 	color: var(--color-accent);
 }
 @media (forced-colors: active) {
+	/* The line mask otherwise clips the top and bottom of the system focus outline. */
+	.composer-input-surface .composer-text:focus-visible {
+		--draft-mask: none;
+	}
 	.composer-input-surface[data-highlighted] .composer-highlight {
 		visibility: hidden;
 	}
 	.composer-input-surface[data-highlighted] .composer-text {
 		color: CanvasText;
 	}
-}
-.composer-tool:focus-visible,
-.composer-file-remove:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
 }
 /* Keep the typing column invariant when the trailing action changes. */
 .composer-layout > .composer-tool:last-child,
@@ -143,10 +142,6 @@ body:has(> .composer-recording) [data-composer-mobile] .composer-box {
 .composer-hold-to-talk:disabled {
 	color: var(--color-text-tertiary);
 }
-.composer-hold-to-talk:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: -2px;
-}
 .composer-add-menu {
 	position: absolute;
 	bottom: calc(100% + var(--spacing-2));
@@ -172,10 +167,6 @@ body:has(> .composer-recording) [data-composer-mobile] .composer-box {
 }
 [data-native-composer] .composer-files {
 	max-height: var(--composer-file-height-limit, none);
-}
-.composer-file-preview:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: -2px;
 }
 .composer-file-document-image {
 	object-position: top;

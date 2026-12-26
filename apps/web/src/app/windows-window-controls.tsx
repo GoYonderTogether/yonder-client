@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isWindowsDesktopShell } from "../lib/platform.ts";
 
 const BUTTON =
-	"flex h-full w-[var(--window-control-width)] items-center justify-center transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]";
+	"flex h-full w-[var(--window-control-width)] items-center justify-center transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]";
 
 /**
  * Windows draws no system title bar (`decorations: false`), so the caption buttons sit in the

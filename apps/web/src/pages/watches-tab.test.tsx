@@ -27,6 +27,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useData: () => ({ realtime: { subscribeEvents: () => () => {} } }),
 	useSchedules: () => ({ ...state.schedules, isSuccess: !state.schedules.error }),
 	useGoals: () => ({ ...state.tracked, isSuccess: !state.tracked.error }),
+	useDevices: () => ({ data: { items: [{ id: "dev_1", name: "MacBook Pro", status: "offline" }] } }),
 	useWatches: () => ({
 		data: { connectors: state.connectors, schedules: state.plans, goals: state.goals },
 		isLoading: false,
@@ -72,6 +73,10 @@ test("a quiet connector says when it last looked and found nothing", () => {
 	show("en");
 	expect(screen.getByRole("heading", { name: "Automatic imports Manage" })).toBeVisible();
 	expect(screen.getByText("No changes")).toBeVisible();
+	expect(screen.getByText("MacBook Pro").closest("[data-device-reference]")).toHaveAttribute(
+		"data-device-reference",
+		"offline",
+	);
 	expect(screen.getByText("Last checked 20 minutes ago")).toBeVisible();
 	// A quiet watch never raises a dot (SPEC §3.2).
 	expect(screen.queryByText("1")).toBeNull();
@@ -80,7 +85,7 @@ test("a quiet connector says when it last looked and found nothing", () => {
 test("a connector on another device names it, so the phone does not read it as its own fault", () => {
 	state.connectors = [connector({ online: false, status: "paused" })];
 	show("en");
-	expect(screen.getByText("MacBook Pro · Device offline")).toBeVisible();
+	expect(screen.getByText("MacBook Pro").closest("button")).toHaveTextContent("MacBook Pro · Device offline");
 	expect(screen.getByText("Paused")).toBeVisible();
 	expect(screen.getByText("Last checked 20 minutes ago")).toBeVisible();
 	expect(screen.getByText("No changes")).toBeVisible();

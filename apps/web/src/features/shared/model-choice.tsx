@@ -2,6 +2,7 @@ import type { ModelEffort } from "@yonder/protocol";
 import { Badge, ListGroup, ListOption, SelectField } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceText } from "./device-reference.tsx";
 
 export interface ModelOption {
 	id: string;
@@ -59,7 +60,11 @@ export function ModelChoiceList(props: ChoiceListProps) {
 						value={choice.id}
 						type={props.multiple ? "checkbox" : "radio"}
 						title={choice.name}
-						subtitle={subtitle}
+						subtitle={
+							subtitle ? (
+								<DeviceText embedded name={choice.deviceName} text={subtitle} status={choice.deviceStatus} />
+							) : undefined
+						}
 						trailing={badges}
 						checked={checked}
 						disabled={
@@ -83,7 +88,12 @@ export function modelChoicePresentation(
 ) {
 	const deviceUnsupported = choice.source === "device" && !allowDevice;
 	const localUnsupported = choice.source === "local" && !allowLocal;
-	const deviceStatus = choice.deviceStatus === "online" ? t("models.deviceOnline") : t("models.deviceOffline");
+	const deviceStatus =
+		choice.deviceStatus === "online"
+			? t("models.deviceOnline")
+			: choice.deviceStatus === "offline"
+				? t("models.deviceOffline")
+				: t("me.devices.unknown");
 	const subtitle = [
 		choice.providerName,
 		choice.source === "own" && choice.usable ? t("models.ownCostHint") : undefined,

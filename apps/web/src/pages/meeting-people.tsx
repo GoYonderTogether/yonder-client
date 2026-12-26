@@ -27,7 +27,7 @@ export function MeetingPeople({ id, people }: { id: string; people: People }) {
 				<button
 					type="button"
 					key={person.id}
-					className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] py-[var(--spacing-2)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] py-[var(--spacing-2)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)]"
 					onClick={() =>
 						side.push({
 							key: `meeting:${id}:person:${person.id}`,

@@ -24,7 +24,7 @@ import {
 	useStopReply,
 } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, ChevronLeft } from "lucide-react";
+import { ArrowDown, ChevronLeft, CornerUpLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -43,15 +43,21 @@ import {
 } from "./conversation-agent-header.tsx";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationTitle } from "./conversation-title.tsx";
+import { FocusedMessages } from "./focused-messages.tsx";
+import type { FocusedChat } from "./item-focus.ts";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
+const jumpButtonClass =
+	"pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]";
+
 export function ConversationPage({
 	conversationId,
 	disconnected,
 	mainBotHome = false,
+	focus,
 	readActive = true,
 	contacts,
 	onOpenMeeting,
@@ -66,6 +72,7 @@ export function ConversationPage({
 	conversationId: string | null;
 	disconnected: boolean;
 	mainBotHome?: boolean;
+	focus?: FocusedChat | undefined;
 	readActive?: boolean;
 	contacts?: readonly Member[] | undefined;
 	onOpenMeeting?: (id: string) => void;
@@ -153,16 +160,47 @@ export function ConversationPage({
 		person?.id,
 		Boolean(item?.intro),
 	);
-	const jumpToQuote = useMessageQuoteJump(bottom, messages);
-	const statusMessageId = (location.state as { statusMessageId?: string } | null)?.statusMessageId;
-	const jumpFromStatus = useEffectEvent((id: string) => jumpToQuote(id));
+	const {
+		jumpBar,
+		jump: jumpToQuote,
+		goBack,
+		reset: clearJump,
+	} = useMessageQuoteJump(conversationId, bottom, atBottom, messages);
+	const showJumpLatest = showLatest || Boolean(items?.length && conversation?.unreadCount && !atBottom);
+	const routeState = location.state as {
+		statusMessageId?: string;
+		keyboard?: boolean;
+		excerpt?: string;
+		notification?: { conversationId: string; recipientMemberId: string; messageId: string };
+	} | null;
+	const target = routeState?.notification;
+	const notificationTarget =
+		target &&
+		target.recipientMemberId === person?.id &&
+		target.conversationId === conversation?.id &&
+		conversationId === target.conversationId
+			? target
+			: undefined;
+	const jumpToNotification = useEffectEvent((id: string) => {
+		// A resumed screen may have a warm but stale cache and no new mount.
+		if (!serverItems?.some((message) => message.id === id)) void messages.refetch({ cancelRefetch: false });
+		jumpToQuote(id);
+	});
 	useEffect(() => {
-		if (statusMessageId && conversationId) jumpFromStatus(statusMessageId);
-	}, [conversationId, statusMessageId]);
+		if (notificationTarget) jumpToNotification(notificationTarget.messageId);
+	}, [notificationTarget]);
+	const statusMessageId = routeState?.statusMessageId;
+	const jumpFromStatus = useEffectEvent(jumpToQuote);
+	useEffect(() => {
+		if (statusMessageId && conversationId)
+			jumpFromStatus(statusMessageId, routeState?.keyboard, undefined, routeState?.excerpt);
+	}, [conversationId, statusMessageId, routeState?.keyboard, routeState?.excerpt]);
 	useEffect(() => {
 		const jump = (event: Event) => {
-			const detail = (event as CustomEvent<{ conversationId: string; messageId: string }>).detail;
-			if (detail.conversationId === conversationId) jumpFromStatus(detail.messageId);
+			const detail = (
+				event as CustomEvent<{ conversationId: string; messageId: string; keyboard?: boolean; source?: HTMLElement }>
+			).detail;
+			if (detail.conversationId === conversationId) jumpFromStatus(detail.messageId, detail.keyboard, detail.source);
 		};
 		window.addEventListener("yonder:message-jump", jump);
 		return () => window.removeEventListener("yonder:message-jump", jump);
@@ -173,7 +211,7 @@ export function ConversationPage({
 		person?.id,
 		conversationId,
 		messageToMarkRead({
-			active: readActive && !disconnected,
+			active: readActive && !focus && !disconnected,
 			foreground,
 			// A fetch in flight may not have the newest messages yet; marking now could read unseen ones.
 			loaded: messages.isFetchedAfterMount && !messages.isFetching,
@@ -304,7 +342,7 @@ export function ConversationPage({
 						<button
 							type="button"
 							data-chat-identity
-							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-control-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-control-sm)] text-start"
 							onClick={openIdentity}
 						>
 							{title}
@@ -315,6 +353,19 @@ export function ConversationPage({
 				}
 				titleAlign={agent && !item && !header?.title && !leading ? "center" : "start"}
 				afterTopBar={afterTopBar}
+				scrollOverlay={
+					focus ? (
+						<FocusedMessages
+							key={focus.id}
+							focus={focus}
+							conversation={conversation}
+							person={person}
+							bot={bot}
+							contacts={contacts}
+							disconnected={disconnected}
+						/>
+					) : null
+				}
 				action={
 					item ? (
 						item.action
@@ -375,7 +426,7 @@ export function ConversationPage({
 				) : null}
 				{item?.intro || items?.length || showReplyDots ? (
 					<div
-						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)] [&_[data-message-highlighted]]:outline [&_[data-message-highlighted]]:outline-offset-[var(--spacing-1)] [&_[data-message-highlighted]]:outline-[var(--color-accent)]`}
+						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)]`}
 						role="log"
 						aria-label={t("nav.people")}
 					>
@@ -502,22 +553,42 @@ export function ConversationPage({
 				ref={setSelectionSlot}
 				className="mx-auto w-full max-w-[var(--width-reading)] shrink-0 px-[var(--spacing-2)] empty:hidden"
 			/>
-			{showLatest || (items?.length && conversation.unreadCount > 0 && !atBottom) ? (
-				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
-					<Button
-						data-chat-jump-latest
-						aria-label={newCount > 0 ? t("chat.newMessages", { count: newCount }) : t("chat.jumpToLatest")}
-						variant="secondary"
-						size="sm"
-						onClick={jumpToLatest}
-						className="pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]"
-					>
-						{newCount > 0 ? (
-							<span className="tabular-nums">{newCount}</span>
-						) : (
-							<ArrowDown size={16} aria-hidden="true" />
-						)}
-					</Button>
+			{!focus ? (
+				<div
+					ref={jumpBar}
+					className="absolute inset-x-0 min-h-[var(--control-sm)] bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center gap-[var(--spacing-2)] pointer-events-none"
+				>
+					{goBack && !atBottom && (
+						<Button
+							data-chat-jump-back
+							variant="secondary"
+							size="sm"
+							onClick={(event) => goBack(event.detail === 0)}
+							className={jumpButtonClass}
+						>
+							<CornerUpLeft size={16} aria-hidden="true" />
+							{t("app.back")}
+						</Button>
+					)}
+					{showJumpLatest && (
+						<Button
+							data-chat-jump-latest
+							aria-label={newCount > 0 ? t("chat.newMessages", { count: newCount }) : t("chat.jumpToLatest")}
+							variant="secondary"
+							size="sm"
+							onClick={() => {
+								clearJump();
+								jumpToLatest();
+							}}
+							className={jumpButtonClass}
+						>
+							{newCount > 0 ? (
+								<span className="tabular-nums">{newCount}</span>
+							) : (
+								<ArrowDown size={16} aria-hidden="true" />
+							)}
+						</Button>
+					)}
 				</div>
 			) : null}
 		</div>

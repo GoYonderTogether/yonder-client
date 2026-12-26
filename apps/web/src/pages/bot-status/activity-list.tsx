@@ -15,9 +15,9 @@ import { cleanSummary, itemFailure, itemGroup, itemGroupKey, itemTimeLabel, loca
 import { useMinute } from "../memory/memory-format.ts";
 import { messagePreview } from "../message-preview.ts";
 import { resultWord } from "../schedule-format.ts";
-import { taskBrief } from "../task-brief.ts";
 import { TaskIcon } from "../task-icon.tsx";
-import { activityIcon, activityState, activitySummary } from "./activity-item.ts";
+import { activityIcon } from "./activity-item.ts";
+import { ItemGroups } from "./item-groups.tsx";
 
 type CardEntry = {
 	id: string;
@@ -28,17 +28,6 @@ type CardEntry = {
 	label?: string | undefined;
 	open?: (() => void) | undefined;
 };
-
-function taskDescription(item: ItemSummary, locale: string) {
-	if (
-		(item.source === "subtask" || item.source === "schedule_run") &&
-		item.state !== "failed" &&
-		item.state !== "waiting_user"
-	)
-		return taskBrief(item) ?? undefined;
-	const detail = activitySummary(item, locale);
-	return detail && detail !== item.title ? cleanSummary(detail, 140) : undefined;
-}
 
 export function ActivityList({
 	items,
@@ -107,31 +96,16 @@ export function ActivityList({
 	const cards: CardEntry[] = [];
 	// The live response precedes cached history. An older copy must never override it.
 	const seenItems = new Set<string>();
-	for (const item of items) {
-		const id = JSON.stringify(["task", item.botMemberId, item.id]);
-		if (seenItems.has(id)) continue;
+	const tasks = items.filter((item) => {
+		const id = JSON.stringify([item.botMemberId, item.id]);
+		if (seenItems.has(id)) return false;
 		seenItems.add(id);
-		if (
-			item.archived ||
-			item.state === "cancelled" ||
-			item.source === "schedule_run" ||
-			(item.source === "visit" && item.state === "waiting_user") ||
-			(item.state === "completed" && (!item.endedAt || !item.result?.trim()))
-		)
-			continue;
-		const state = activityState(item);
-		if (!state) continue;
-		const title = messagePreview(item.title) || t("tasks.itemHeading");
-		cards.push({
-			id,
-			at: item.endedAt ?? item.startedAt,
-			title,
-			iconId: activityIcon({ ...item, title }),
-			detail: taskDescription(item, locale),
-			label: [name(item.botMemberId), t(state)].filter(Boolean).join(" · "),
-			open: () => openItem({ ...item, title }),
-		});
-	}
+		return (
+			!item.archived &&
+			!(item.source === "visit" && item.state === "waiting_user") &&
+			!(item.state === "completed" && !item.endedAt)
+		);
+	});
 	if (!owner)
 		for (const m of messages) {
 			if (m.outwardRequest && !m.outwardRequest.result)
@@ -219,8 +193,9 @@ export function ActivityList({
 				continue;
 			}
 		} else if (row.kind === "reply") {
-			const actions = [...new Set(row.labels)].filter(Boolean).join(t("botStatus.separator"));
-			title = actions || row.conversationTitle || title;
+			// Tool labels are operational history. Keep only a human-readable reply.
+			title = row.conversationTitle || title || row.detail || "";
+			if (title === row.detail) detail = undefined;
 			if (row.conversationId !== currentConversationId && row.conversationTitle) label = row.conversationTitle;
 			detail = detail ? cleanSummary(detail, 140) : undefined;
 		} else if (row.kind === "grant")
@@ -263,7 +238,13 @@ export function ActivityList({
 					{t("app.loadFailed")}
 				</p>
 			) : null}
+			{tasks.length > 0 && (
+				<ItemGroups key={bot.memberId} items={tasks} botId={bot.memberId} name={name} openItem={openItem} />
+			)}
 			<div className="flex min-w-0 flex-col">
+				{tasks.length > 0 && cards.length > 0 && (
+					<h2 className="px-[var(--spacing-2)] text-body font-medium">{t("tasks.activityOther")}</h2>
+				)}
 				{cards.map((row) => {
 					const instant = new Date(row.at);
 					const day = localDay(instant);
@@ -335,7 +316,7 @@ export function ActivityList({
 			) : null}
 			{loadingOlder || loading ? (
 				<LoadingRow label={t("app.loading")} />
-			) : !cards.length && !visit && !error && !loadOlder ? (
+			) : !cards.length && !tasks.length && !visit && !error && !loadOlder ? (
 				<EmptyState variant="inline" title={t("botStatus.noActivity")} />
 			) : null}
 			{olderError && loadOlder ? (

@@ -27,10 +27,12 @@ for (const mobile of [true, false])
 			await expect(page.locator("[data-reading-source]")).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("suggestion.png") });
 			await editor.fill("帮我核对");
+			await editor.press("ArrowLeft");
 			await quote();
 			await expect(page).toHaveURL(/\/ai$/);
-			await expect(page.locator(`[data-message-id="${suggestion.id}"]`)).toBeFocused();
+			await expect(editor).toBeFocused();
 			await expect(editor).toHaveValue("帮我核对");
+			expect(await editor.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(3);
 			const bar = page.locator("[data-message-quote-draft]:visible");
 			await expect(bar).toContainText(text);
 			await page.screenshot({ path: info.outputPath("quoted.png") });
@@ -39,6 +41,7 @@ for (const mobile of [true, false])
 			await expect(editor).toHaveValue("帮我核对");
 			expect(api.sent).toHaveLength(0);
 			await quote();
+			await expect(editor).toBeFocused();
 			await page.getByRole("button", { name: "发送", exact: true }).last().click();
 			await expect.poll(() => api.sent).toMatchObject([{ body: "帮我核对", replyToId: suggestion.id }]);
 		});

@@ -4,6 +4,7 @@ import { useDevices } from "@yonder/ui-data";
 import { MonitorSmartphone } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceReference } from "../shared/device-reference.tsx";
 
 /** Account device IDs and recording source IDs are independent. Even identical
  * device names cannot tell us whether a connected device joined this note. */
@@ -18,7 +19,11 @@ function AccountDevices({ offline }: { offline: boolean }) {
 			<ul className="meeting-recording-device-list">
 				{query.data?.items.map((device) => (
 					<li key={device.id}>
-						<span>{device.remark?.trim() || device.name}</span>
+						<DeviceReference
+							device={device}
+							name={device.remark?.trim() || device.name}
+							status={unknown ? undefined : device.status}
+						/>
 						<span>{t(unknown ? "me.devices.unknown" : `me.devices.${device.status}`)}</span>
 					</li>
 				))}
@@ -103,7 +108,7 @@ export function MeetingDevices({
 					<ul className="meeting-recording-device-list">
 						{sources.map((source) => (
 							<li key={source.id}>
-								<span>{source.deviceName}</span>
+								<DeviceReference name={source.deviceName} />
 								<span>{t(`meetingRecorder.deviceRole.${source.leftAt != null ? "left" : source.role}`)}</span>
 							</li>
 						))}

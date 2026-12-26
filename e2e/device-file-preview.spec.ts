@@ -207,7 +207,9 @@ for (const layout of ["desktop", "phone"]) {
 			const detail = page.getByRole(layout === "phone" ? "dialog" : "tabpanel");
 			await expect(reader.getByText("先确认交付范围，再整理手机端回归的截图。")).toBeVisible();
 			await expect(detail).toHaveAccessibleName("发布安排.md · 工作 Mac");
-			await expect(detail.getByText("工作 Mac", { exact: true })).toHaveCount(0);
+			await expect(
+				page.locator("[data-device-reference]:visible").filter({ hasText: "工作 Mac" }).first(),
+			).toBeVisible();
 			if (layout === "phone") {
 				await expect
 					.poll(async () => {
@@ -272,6 +274,13 @@ for (const layout of ["desktop", "phone"]) {
 			await reader.getByRole("button", { name: "发布安排.md", exact: true }).click();
 			await expect(reader.getByText("已确认交付范围，开始跑手机端回归。")).toBeVisible();
 			if (layout === "desktop") await expect(page.getByRole("tab", { name: /发布安排\.md.*工作 Mac/ })).toHaveCount(1);
+			if (layout === "phone") {
+				await page.getByRole("button", { name: "返回", exact: true }).click();
+				await expect(reader.getByRole("button", { name: "发布安排.md", exact: true })).toBeVisible();
+				await page.screenshot({ path: `${evidence}/file-back.png`, animations: "disabled" });
+				await reader.getByRole("button", { name: "发布安排.md", exact: true }).click();
+				await expect(reader.getByText("已确认交付范围，开始跑手机端回归。")).toBeVisible();
+			}
 			status = "revoked";
 			fixture.updateConnectors();
 			await expect(detail.getByText("文件不存在或已无法访问")).toBeVisible();
@@ -453,3 +462,52 @@ test("an unbound path requires a source choice when multiple devices can read it
 // group has no route at /ai/:id, so the frame cannot render it. Kept as a record; not weakened to a
 // two-party own-Bot chat, where the link is the correct rendering.
 test.skip("a different participant’s path stays plain text (a91a09a5c retired group chats)", () => {});
+
+test.describe("phone folder position", () => {
+	test.use({ ...phone, reducedMotion: "reduce" });
+	test("restores the same source row after returning to a revalidated folder", async ({ page }) => {
+		const fixture = await isolateChat(page, { items: [message("device-file-01", markdownLink)] });
+		const names =
+			"bat bib c cc cjs cmake cpp cs css diff fish gd glsl go gradle h hlsl hpp java js jsx kt kts less lua m map metal mjs mm mod patch proto ps1 py rb rs scss sh sql swift tex ts tscn tsx vue"
+				.split(" ")
+				.map((ext) => `sample.${ext}`);
+		const fileName = "sample.proto";
+		const content = "sample content";
+		let directoryReads = 0;
+		await page.route("**/v1/connectors", (route) => route.fulfill({ json: { items: [device] } }));
+		await page.route(`**/v1/connectors/${device.id}/file-preview`, async (route) => {
+			const req = route.request().postDataJSON();
+			if (req.path === folderPath) {
+				directoryReads++;
+				return route.fulfill({
+					json: { kind: "directory", truncated: false, entries: names.map((name) => ({ name, type: "file" })) },
+				});
+			}
+			return route.fulfill({
+				json: req.knownSha256 ? { kind: "unchanged", sha256: hash(content) } : textPages(fileName, content)[0],
+			});
+		});
+		await page.goto("/messages/main");
+		await expect.poll(fixture.connected).toBeTruthy();
+		await page.getByRole("button", { name: "项目资料目录", exact: true }).click();
+		const file = page.getByRole("button", { name: fileName, exact: true });
+		await expect(file).toBeVisible();
+		const scroll = () => file.evaluate((el) => el.closest("ul")?.parentElement?.scrollTop ?? -1);
+		await file.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		const top = await scroll();
+		expect(top).toBeGreaterThan(0);
+		const shoot = (name: string) =>
+			page.screenshot({ path: `${evidence}/scroll-${name}.png`, animations: "disabled", scale: "css" });
+		await shoot("list");
+		await file.click();
+		await expect(page.getByText(content)).toBeVisible();
+		await shoot("file");
+		fixture.updateConnectors();
+		await expect(page.locator("[data-page-layer][inert] [data-device-file-reader] ul")).toHaveCount(0);
+		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await expect(file).toBeVisible();
+		await expect.poll(() => directoryReads).toBeGreaterThan(1);
+		await shoot("back");
+		await expect.poll(scroll, { timeout: 1500 }).toBe(top);
+	});
+});

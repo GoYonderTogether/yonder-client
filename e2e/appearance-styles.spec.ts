@@ -65,7 +65,9 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 	expect(surfaces.chromeImage).toBe("none");
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.focus();
-	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "solid");
+	await expect(input).toBeFocused();
+	await expect(input).toHaveCSS("outline-style", "none");
+	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "none");
 	await expectSolidSurface(page.locator(".composer-box"));
 	await input.blur();
 	if ((await page.locator("[data-layout-mode]").getAttribute("data-layout-mode")) === "wide") {

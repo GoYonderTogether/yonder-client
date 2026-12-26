@@ -8,7 +8,7 @@
 //! * `custom_connector_execute` / `custom_connector_cancel` — one call, and its cancel flag.
 //! * `custom_connector_poll` — which of this session's connections poll, and at what interval.
 //! * `custom_connector_collect` — one poll, driven by the webview at the manifest's interval.
-//! * `custom_connector_ack` — the server wrote the batch; only now does the cursor move.
+//! * `custom_connector_ack` — the server wrote an event batch, so its cursor can move.
 //!
 //! The commands hold no timer of their own. The webview knows when a poll is due and asks for one
 //! at a time, so each native command stays bounded and testable, and `poll.everySeconds` is read in
@@ -100,10 +100,10 @@ pub struct PollTarget {
     revision: u64,
 }
 
-/// One polled batch for the webview. The cursor rides along, but the shell has **not** advanced it:
-/// only the ack's command writes it, so a batch lost between send and ack is sent again.
+/// The webview forwards this message unchanged. The cursor stays on the device
+/// until the server acknowledges this batch.
 #[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "type", rename = "connector.event", rename_all = "camelCase")]
 pub struct PolledBatch {
     connection_id: String,
     revision: u64,
@@ -111,6 +111,26 @@ pub struct PolledBatch {
     events: Vec<Value>,
 }
 
+#[test]
+fn polled_batch_serializes_as_the_realtime_event() {
+    let event = json!({ "sourceId": "note-1", "occurredAt": "2026-12-01T00:00:00Z" });
+    let batch = PolledBatch {
+        connection_id: "con_c".into(),
+        revision: 3,
+        batch_id: "con_c-2".into(),
+        events: vec![event.clone()],
+    };
+    assert_eq!(
+        serde_json::to_value(batch).unwrap(),
+        json!({
+            "type": "connector.event",
+            "connectionId": "con_c",
+            "revision": 3,
+            "batchId": "con_c-2",
+            "events": [event],
+        })
+    );
+}
 
 async fn off_thread<T, F>(work: F) -> Result<T, String>
 where
@@ -412,7 +432,7 @@ pub(crate) fn poll_in(
 }
 
 /// One poll. Runs the manifest's poll tool with the stored cursor, cuts the events, and emits the
-/// batch for the webview to send. The cursor moves only in `custom_connector_ack`.
+/// batch for the webview to send. Only non-empty batches need a server acknowledgement.
 #[tauri::command]
 pub async fn custom_connector_collect(
     app: AppHandle,
@@ -425,16 +445,50 @@ pub async fn custom_connector_collect(
     off_thread(move || collect_in(&app, &context, &connection_id, &batch_id)).await
 }
 
-/// The batch bookkeeping a collect does before it emits, split out so a test can drive the exact
-/// sequence: poll output → pending entry → emit → ack → cursor.
-pub fn remember_batch(
+// Different connections share both files. Serialize only their read-modify-write steps,
+// never the external poll. Re-read the cursor after the poll to reject a stale result.
+static POLL_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+// The webview's newBatchId prefixes each id with the connection id and a dash.
+fn batch_for(batch_id: &str, connection_id: &str) -> bool {
+    batch_id.strip_prefix(connection_id).is_some_and(|suffix| suffix.starts_with('-'))
+}
+
+pub(crate) fn record_poll(
+    file: &std::path::Path,
     batches: &std::path::Path,
+    connection_id: &str,
     batch_id: &str,
-    cursor: &str,
-) -> Result<(), String> {
+    expected: &str,
+    next: Option<&str>,
+    has_events: bool,
+) -> Result<bool, String> {
+    let _lock = POLL_STATE.lock().map_err(|_| "read_failed".to_string())?;
+    let mut cursors = custom_connector_store::load_cursors(file)?;
+    if custom_connector_store::cursor_of(&cursors, connection_id) != expected {
+        return Err("poll_superseded".into());
+    }
+    let next = next.filter(|value| !value.trim().is_empty()).unwrap_or(expected);
+    if !has_events && next == expected {
+        return Ok(false);
+    }
     let mut pending = custom_connector_store::load_pending(batches)?;
-    pending.insert(batch_id.to_owned(), cursor.to_owned());
-    custom_connector_store::save_pending(batches, &pending)
+    if has_events {
+        if !batch_for(batch_id, connection_id) || pending.contains_key(batch_id) {
+            return Err("invalid_arguments".into());
+        }
+        // A retry polls from the same committed cursor. Only its own ack can advance it.
+        pending.retain(|id, _| !batch_for(id, connection_id));
+        pending.insert(batch_id.to_owned(), next.to_owned());
+        custom_connector_store::save_pending(batches, &pending)?;
+        return Ok(true);
+    }
+    // A quiet first poll may initialize the baseline. Never skip undelivered events.
+    if !pending.keys().any(|id| batch_for(id, connection_id)) {
+        cursors.insert(connection_id.to_owned(), next.to_owned());
+        custom_connector_store::save_cursors(file, &cursors)?;
+    }
+    Ok(false)
 }
 
 fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id: &str) -> Result<Value, String> {
@@ -458,21 +512,27 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
     let cursors = custom_connector_store::load_cursors(&cursors_file()?)?;
     let cancelled = AtomicBool::new(false);
     match custom_connector_runner::poll(&package, &cursors, connection_id, &cancelled) {
-        // An empty poll emits nothing, and moves nothing: a package with no news is not a cursor.
-        Ok((output, _)) if output.as_array().is_none_or(|list| list.is_empty()) => {
-            Ok(json!({ "emitted": Value::Null }))
-        }
         Ok((output, next)) => {
-            // The cursor the batch would advance to is recorded before the emit, so a crash between
-            // sending and the ack leaves it pending and the same batch is polled again next time.
-            let cursor = next.unwrap_or_else(|| custom_connector_store::cursor_of(&cursors, connection_id));
-            remember_batch(&custom_connectors::batches_file()?, batch_id, &cursor)?;
-            let events = output.as_array().cloned().unwrap_or_default();
+            let events = output.as_array().ok_or("invalid_result")?;
+            if !custom_connector_store::load_grants(&grant_file()?)?.contains(grant) {
+                return Err("permission_denied".into());
+            }
+            if !record_poll(
+                &cursors_file()?,
+                &custom_connectors::batches_file()?,
+                connection_id,
+                batch_id,
+                &custom_connector_store::cursor_of(&cursors, connection_id),
+                next.as_deref(),
+                !events.is_empty(),
+            )? {
+                return Ok(json!({ "emitted": Value::Null }));
+            }
             let batch = PolledBatch {
                 connection_id: connection_id.to_owned(),
                 revision: grant.revision,
                 batch_id: batch_id.to_owned(),
-                events,
+                events: events.clone(),
             };
             let _ = app.emit_to("main", "custom-connector-event", batch);
             Ok(json!({ "emitted": batch_id }))
@@ -510,10 +570,16 @@ pub async fn custom_connector_ack(
 /// The ack's own body: the batch's cursor is recorded by the collect that emitted it, keyed by the
 /// batch id, so a restart before the ack sends the same batch again instead of skipping it.
 pub fn ack_in(file: &std::path::Path, batches: &std::path::Path, connection_id: &str, batch_id: &str) -> Result<(), String> {
+    if !batch_for(batch_id, connection_id) {
+        return Ok(());
+    }
+    let _lock = POLL_STATE.lock().map_err(|_| "read_failed".to_string())?;
     let mut pending = custom_connector_store::load_pending(batches)?;
     let Some(cursor) = pending.remove(batch_id) else {
         return Ok(());
     };
+    // A pre-upgrade file can contain multiple retries for this connection.
+    pending.retain(|id, _| !batch_for(id, connection_id));
     let mut cursors: Cursors = custom_connector_store::load_cursors(file)?;
     custom_connector_store::commit_ack(&mut cursors, connection_id, &cursor);
     custom_connector_store::save_cursors(file, &cursors)?;

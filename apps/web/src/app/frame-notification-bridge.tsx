@@ -22,9 +22,8 @@ import { type FrameNavigationState, MAIN_BOT_PATH } from "./frame-navigation-pro
 import { frameScreens } from "./frame-screens/index.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { useSideStack } from "./side-panel.tsx";
-import { TaskBrowserEntry } from "./task-browser-entry.tsx";
 import { BotChoicesProvider } from "./use-bot-choices.tsx";
-import { useExternalLinks } from "./use-desktop-link-preview.tsx";
+import { useExternalLinks } from "./use-external-links.ts";
 
 export function useFrameBridge(
 	nav: FrameNavigationState,
@@ -33,7 +32,7 @@ export function useFrameBridge(
 	setBotWorking: (working: boolean) => void,
 ) {
 	const { t } = useTranslation();
-	useExternalLinks(nav.layers.open);
+	useExternalLinks();
 
 	function deferred(content: ReactNode): ReactNode {
 		return (
@@ -45,6 +44,7 @@ export function useFrameBridge(
 
 	const { side, openMember, botSettings } = useSideStack({
 		layers: nav.layers,
+		disconnected: nav.disconnected,
 		settings: nav.meOpen,
 		// The workspace composer may use a Bot even when no chat is foregrounded.
 		currentConversation: nav.chatTab ? nav.conversation : undefined,
@@ -209,13 +209,6 @@ export function useFrameBridge(
 		tabConfig,
 		railActions: (
 			<>
-				{nav.person ? (
-					<TaskBrowserEntry
-						key={nav.person.id}
-						conversationId={nav.meOpen ? undefined : dock.chat.target?.id}
-						open={nav.layers.open}
-					/>
-				) : null}
 				<UpdateReadyButton />
 				<InviteRailButton section={nav.section} onOpen={nav.navigation.open} />
 			</>
@@ -245,13 +238,17 @@ export function FrameNotificationBridge({
 					nav.contacts?.find((member) => member.id === id) ??
 					nav.items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
 				}
-				onOpen={(id, itemId) => {
+				onOpen={(id, itemId, messageId) => {
 					const target = nav.items?.find((entry) => entry.id === id);
-					nav.tabs.go(
+					const path =
 						!itemId && target
 							? conversationPath(target, nav.groupsContext)
-							: notificationDestination(id, itemId, nav.primary?.id),
-					);
+							: notificationDestination(id, itemId, nav.primary?.id);
+					if (!messageId || !id) return nav.tabs.go(path);
+					void nav.navigate(path, {
+						replace: nav.location.pathname === path || (nav.phone && nav.mobileBot && !itemId),
+						state: { notification: { conversationId: id, recipientMemberId: nav.person?.id, messageId } },
+					});
 				}}
 			/>
 		</BotChoicesProvider>

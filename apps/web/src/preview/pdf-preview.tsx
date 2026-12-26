@@ -216,6 +216,7 @@ export default function PdfPreview({
 					<ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
 				<input
+					className="boxed-edit"
 					aria-label={t("page")}
 					type="number"
 					min={1}

@@ -118,7 +118,13 @@ export function FrameComposer({
 				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}
 				onVoiceActivityChange={handleVoiceActivityChange}
 				recipientName={recipientName}
-				placeholder={onShowHistory && recipientName ? t("chat.composerRecipient", { name: recipientName }) : undefined}
+				placeholder={
+					chat.focus
+						? t(chat.focus.anchor ? "tasks.replyToItem" : "tasks.replyInMainChat")
+						: onShowHistory && recipientName
+							? t("chat.composerRecipient", { name: recipientName })
+							: undefined
+				}
 				inputLabel={chat.task ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
 				draft={draft.text}
 				onDraftChange={draft.setText}

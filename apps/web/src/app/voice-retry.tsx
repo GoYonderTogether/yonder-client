@@ -12,7 +12,7 @@ export function SendRetry({ retry, disabled, voice }: RetryProps & { voice?: boo
 	const { t } = useTranslation();
 	return (
 		<IconButton
-			className="rounded-full! bg-transparent! focus-visible:-outline-offset-6! enabled:hover:[&_circle]:brightness-90 enabled:active:[&_circle]:brightness-80"
+			className="rounded-full! bg-transparent! enabled:hover:[&_circle]:brightness-90 enabled:active:[&_circle]:brightness-80"
 			data-retry-voice={voice ? "" : undefined}
 			aria-label={t(voice ? "chat.retryVoiceSend" : "app.retry")}
 			aria-description={t("chat.sendFailed")}

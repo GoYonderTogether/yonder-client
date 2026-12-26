@@ -59,6 +59,7 @@ export type {
 	ApproveVisitRequest,
 	Attachment,
 	AttachmentTextPreview,
+	BriefResponse,
 	ChatHistoryCutoff,
 	ConnectorIntakeCard,
 	Conversation,

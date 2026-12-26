@@ -74,9 +74,10 @@ export function MemberRow({
 		<li className="group/row relative flex items-center">
 			{onOpen ? (
 				<button
+					data-list-row
 					type="button"
 					onClick={onOpen}
-					className="flex min-h-[var(--row-height)] min-w-0 flex-1 items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-start transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+					className="flex min-h-[var(--row-height)] min-w-0 flex-1 items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-start transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]"
 				>
 					{body}
 				</button>

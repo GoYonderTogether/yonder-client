@@ -32,7 +32,7 @@ export function MessageNotifications({
 	/** The conversation on screen, when the person is in a chat. */
 	conversationId: string | null;
 	profileFor?: ProfileLookup;
-	onOpen: (conversationId: string, itemId?: string) => void;
+	onOpen: (conversationId: string, itemId?: string, messageId?: string) => void;
 }) {
 	const { t } = useTranslation();
 	const { realtime, storage } = useData();
@@ -58,7 +58,6 @@ export function MessageNotifications({
 			notification,
 			profileFor,
 			t(notification.preview === "hidden" ? "messages.newMessage" : fallbackBody(notification)),
-			t("nav.tasks"),
 		);
 		const { title, body } = preview;
 		const sound = foreground ? false : messageSoundEnabled(storage);
@@ -90,7 +89,7 @@ export function MessageNotifications({
 				notice.onclick = () => {
 					if (session.aborted) return;
 					window.focus();
-					openFromSystem(notification.conversationId ?? "", notification.itemId, personId);
+					openFromSystem(notification.conversationId ?? "", notification.itemId, personId, notification.messageId);
 					notice.close();
 				};
 			} catch {
@@ -104,6 +103,7 @@ export function MessageNotifications({
 							data: {
 								conversationId: target.conversationId,
 								socketRecipient: personId,
+								messageId: target.messageId,
 								...(target.itemId ? { itemId: target.itemId } : {}),
 							},
 						});
@@ -130,10 +130,9 @@ export function MessageNotifications({
 			if (!subscribed) present();
 		});
 	});
-	const openFromSystem = useEffectEvent((target: string, itemId?: string, recipient?: string) => {
+	const openFromSystem = useEffectEvent((target: string, itemId?: string, recipient?: string, messageId?: string) => {
 		if (!personId || (recipient && recipient !== personId)) return;
-		if (itemId) onOpen(target, itemId);
-		else if (target) onOpen(target);
+		if (target || itemId) onOpen(target, itemId, messageId);
 	});
 	// A read on another device (or this one) takes down what was shown for that conversation.
 	const dismiss = useEffectEvent((target: string) => {
@@ -190,8 +189,8 @@ export function MessageNotifications({
 		if (!personId || !isTauri()) return;
 		let active = true;
 		let unlisten: (() => void) | undefined;
-		void listenNativeNotificationOpen(({ conversationId, itemId, recipientMemberId }) => {
-			if (active) openFromSystem(conversationId, itemId, recipientMemberId);
+		void listenNativeNotificationOpen(({ conversationId, itemId, recipientMemberId, messageId }) => {
+			if (active) openFromSystem(conversationId, itemId, recipientMemberId, messageId);
 		})
 			.then((dispose) => {
 				if (active) unlisten = dispose;
@@ -206,7 +205,7 @@ export function MessageNotifications({
 	// A tap on a Web Push notification, forwarded by the service worker.
 	useEffect(() => {
 		if (!personId || isTauri()) return;
-		return listenWebPushOpen((id, itemId, recipient) => openFromSystem(id, itemId, recipient));
+		return listenWebPushOpen((...args) => openFromSystem(...args));
 	}, [personId]);
 
 	return null;

@@ -5,7 +5,7 @@ import { type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { EntityText } from "../memory-entity-link.tsx";
-import { memoryFormat } from "../memory-format.ts";
+import { isDateOnly, memoryFormat } from "../memory-format.ts";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
 import { EventContext, EventTitle, HostContext, Step } from "./timeline-step.tsx";
@@ -76,11 +76,14 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 		if (meeting) played.add(meeting);
 		return host.inline?.(item);
 	}
-	const intervals = entries.filter((entry) => entry.endsAt && (entry.kind === "voice" || recording(entry)));
+	const intervals = entries.filter(
+		(entry) => entry.endsAt && !isDateOnly(entry.at) && (entry.kind === "voice" || recording(entry)),
+	);
 	const during = brief
 		? []
 		: event.steps.map(({ entry }) => {
-				const time = Date.parse(entry?.at ?? "");
+				if (!entry || isDateOnly(entry.at)) return false;
+				const time = Date.parse(entry.at);
 				return intervals.some((clip) => Date.parse(clip.at) < time && time < Date.parse(clip.endsAt ?? ""));
 			});
 	const range = (

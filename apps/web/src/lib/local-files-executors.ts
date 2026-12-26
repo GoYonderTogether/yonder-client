@@ -6,7 +6,6 @@ import {
 } from "@yonder/protocol";
 import type { useApi } from "@yonder/ui-data";
 import { executeAppleResource, executeAppleResourceFile } from "./apple-resources.ts";
-import { executeBrowser, isBrowserCommand } from "./browser.ts";
 import { executeDesktop } from "./desktop.ts";
 import { startPreviewTiming } from "./file-preview-timing.ts";
 import { executeLocalFilePreview } from "./local-file-preview.ts";
@@ -45,7 +44,7 @@ export async function runConnectorCommand({
 	expiresAtMs: number;
 	stillAllowed: () => boolean;
 }): Promise<ConnectorCommandResult> {
-	const { origin, ...nativeCommand } = command;
+	const { origin: _origin, ...nativeCommand } = command;
 	const native = { ...nativeCommand, expiresAtMs };
 	const { operation, args } = command;
 	const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
@@ -75,7 +74,6 @@ export async function runConnectorCommand({
 			if (operation === "file_preview") return { ok: true, result: file };
 			throw new Error("unsupported_file");
 		}
-		if (isBrowserCommand(operation)) return executeBrowser<ConnectorCommandResult>(context, { ...native, origin });
 		if (operation === "shell" || operation === "shell_job")
 			return executeShell<ConnectorCommandResult>(context, native);
 		if (DESKTOP_OPERATIONS.has(operation)) return executeDesktop<ConnectorCommandResult>(context, native);

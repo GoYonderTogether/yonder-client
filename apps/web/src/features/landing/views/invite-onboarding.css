@@ -185,13 +185,6 @@
 	gap: 12px;
 }
 
-.io-phone-pill:focus-within {
-	border-color: #0b63e5;
-	box-shadow:
-		0 0 0 3px #0b63e51f,
-		0 8px 24px #1018280f;
-}
-
 .io-dial {
 	font-size: 16px;
 	font-weight: 600;
@@ -209,7 +202,6 @@
 	font-size: 17px;
 	font-weight: 500;
 	color: #16161a;
-	outline: none;
 }
 
 .io-phone-input::placeholder {
@@ -245,6 +237,8 @@
 }
 
 .io-agree {
+	padding: var(--spacing-1);
+	border-radius: var(--radius-xs);
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -317,14 +311,11 @@
 	font-weight: 700;
 	color: #16161a;
 	font-variant-numeric: tabular-nums;
-	transition:
-		border-color 0.15s ease,
-		box-shadow 0.15s ease;
+	transition: border-color 0.15s ease;
 }
 
-.io-otp-cell-active {
-	border-color: #0b63e5;
-	box-shadow: 0 0 0 3px #0b63e51a;
+.io-otp-input:focus-visible ~ .io-otp-cell-active {
+	border-color: currentColor;
 }
 
 .io-resend {
@@ -341,6 +332,11 @@
 	color: #8f8f99;
 }
 
+.io-arrow-btn:focus-visible,
+.io-primary-btn:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
+}
 .io-primary-btn {
 	display: inline-flex;
 	align-items: center;

@@ -159,6 +159,27 @@ export function useSendMessage(conversationId: string | null, personId: string |
 	});
 	return {
 		...mutation,
+		// A quoted topic is a destination, not a second copy of a main-chat turn.
+		sendToItem: async (itemId: string, body: SendInput, onDelivered?: () => void) => {
+			if (!conversationId || !personId || generation !== chatCacheGeneration()) throw new Error("session_changed");
+			const { conversation } = await api.openItemSession(itemId);
+			if (generation !== chatCacheGeneration()) throw new Error("session_changed");
+			if (
+				!conversation?.id ||
+				conversation.id === conversationId ||
+				conversation.isPrimary ||
+				conversation.closedReason ||
+				conversation.kind !== "direct" ||
+				conversation.visit ||
+				!conversation.members.some((member) => member.memberId === personId && member.kind === "person")
+			)
+				throw new Error("item_conversation_unavailable");
+			// The original message and recording are scoped to the main conversation.
+			const { replyToId: _replyId, replyTo: _reply, recordingId: _recording, ...input } = body;
+			if (input.files?.length) return outbox.enqueue(conversation.id, personId, input, onDelivered);
+			await outbox.sendDirect(conversation.id, personId, generation, input, inFlightSends);
+			onDelivered?.();
+		},
 		enqueue: async (body: SendInput, onDelivered?: () => void) => {
 			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
 			if (generation !== chatCacheGeneration()) throw new Error("session_changed");

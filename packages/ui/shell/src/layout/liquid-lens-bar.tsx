@@ -267,8 +267,7 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 								tap(item);
 							}}
 							className={cn(
-								"flex size-full touch-manipulation items-center justify-center rounded-[var(--radius-full)]",
-								"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]",
+								"focus-overlay relative flex size-full touch-manipulation items-center justify-center rounded-[var(--radius-full)]",
 								cellClassName,
 							)}
 						>

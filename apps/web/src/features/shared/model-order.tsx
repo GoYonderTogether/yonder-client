@@ -2,6 +2,7 @@ import { Button, cn, Disclosure, IconButton, ListGroup, ListRow, ListValue } fro
 import { GripVertical, Plus, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceText } from "./device-reference.tsx";
 import { type ModelOption, modelChoicePresentation } from "./model-choice.tsx";
 
 interface Drag {
@@ -73,10 +74,10 @@ export function ModelOrderList({
 		(row?.querySelector<HTMLElement>("[data-model-grip]") ?? row)?.focus();
 	});
 
-	function save(next: string[], from: HTMLElement, id: string, inCatalog = false) {
+	function save(next: string[], from: HTMLElement | null, id: string, inCatalog = false) {
 		if (busy || saving.current) return;
 		saving.current = true;
-		const target = { id, catalog: inCatalog, order: next, from };
+		const target = from && { id, catalog: inCatalog, order: next, from };
 		pendingFocus.current = target;
 		void onChange(next).then(
 			() => {
@@ -89,7 +90,7 @@ export function ModelOrderList({
 		);
 	}
 
-	function move(index: number, to: number, from: HTMLElement) {
+	function move(index: number, to: number, from: HTMLElement | null) {
 		const id = order[index];
 		if (!id || index === to || to < 0 || to >= order.length) return;
 		const next = order.filter((choice) => choice !== id);
@@ -106,8 +107,11 @@ export function ModelOrderList({
 		if (busy || saving.current || !event.isPrimary || event.button !== 0) return;
 		const list = event.currentTarget.closest("ul");
 		if (!list) return;
-		event.preventDefault();
-		event.currentTarget.focus({ preventScroll: true });
+		// WebKit leaves mouse-pressed buttons unfocused. Keep Escape on the grip without focusing touch drags.
+		if (event.pointerType === "mouse") {
+			event.preventDefault();
+			event.currentTarget.focus({ preventScroll: true, focusVisible: false });
+		}
 		event.currentTarget.setPointerCapture(event.pointerId);
 		const centers = Array.from(list.children, (row) => {
 			const rect = row.getBoundingClientRect();
@@ -179,7 +183,7 @@ export function ModelOrderList({
 						.filter(Boolean)
 						.join(" · ");
 					const moving = preview?.index === index;
-					const target = preview?.over === index && preview.index !== index;
+					const insert = preview?.over === index && !moving ? (preview.index > index ? "before" : "after") : null;
 					return (
 						<li
 							key={id}
@@ -189,10 +193,16 @@ export function ModelOrderList({
 								"relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-3)]",
 								moving &&
 									"z-10 rounded-[var(--radius-control-sm)] bg-[var(--color-bg-raised)] shadow-[var(--shadow-lg)]",
-								target && "outline-2 outline-offset-[-2px] outline-[var(--color-accent)]",
 							)}
 							style={moving ? { transform: `translateY(${preview.offset}px)` } : undefined}
 						>
+							{insert && (
+								<span
+									aria-hidden="true"
+									data-insert={insert}
+									className="pointer-events-none absolute inset-x-[var(--spacing-4)] z-20 rounded-full border-t-2 border-[var(--focus-color)] data-[insert=before]:top-0 data-[insert=after]:bottom-0"
+								/>
+							)}
 							{order.length > 1 ? (
 								<IconButton
 									size="sm"
@@ -215,7 +225,7 @@ export function ModelOrderList({
 										const position = dragPosition(event);
 										if (!position) return;
 										clearDrag();
-										move(position.index, position.over, event.currentTarget);
+										move(position.index, position.over, null);
 									}}
 									onPointerCancel={clearDrag}
 									onLostPointerCapture={clearDrag}
@@ -227,7 +237,9 @@ export function ModelOrderList({
 							<div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 								<span className="truncate text-body font-medium text-[var(--color-text-primary)]">{label}</span>
 								{subtitle ? (
-									<span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span>
+									<span className="truncate text-caption text-[var(--color-text-tertiary)]">
+										<DeviceText embedded name={choice?.deviceName} text={subtitle} status={choice?.deviceStatus} />
+									</span>
 								) : null}
 							</div>
 							{display?.badges}
@@ -259,7 +271,16 @@ export function ModelOrderList({
 								key={choice.id}
 								id={buttonId(choice.id)}
 								title={choice.name}
-								subtitle={display.subtitle}
+								subtitle={
+									display.subtitle ? (
+										<DeviceText
+											embedded
+											name={choice.deviceName}
+											text={display.subtitle}
+											status={choice.deviceStatus}
+										/>
+									) : undefined
+								}
 								trailing={
 									<span className="flex items-center gap-[var(--spacing-2)]">
 										{display.badges}

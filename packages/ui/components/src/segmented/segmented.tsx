@@ -85,10 +85,11 @@ export function Segmented({
 		>
 			{options.map((option, index) => (
 				<label
+					data-focus-frame={!tiles || undefined}
 					key={option.value}
 					className={cn(
 						"relative inline-flex items-stretch font-medium text-[var(--color-text-secondary)] transition-[color,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-						tiles ? "rounded-[var(--radius-control)]" : "rounded-[var(--radius-full)]",
+						tiles ? "focus-overlay rounded-[var(--radius-control)]" : "rounded-[var(--radius-full)]",
 						fullWidth ? "min-w-0 flex-1 text-body" : "text-caption",
 						disabled || option.disabled
 							? "cursor-not-allowed opacity-[var(--opacity-disabled)]"
@@ -103,6 +104,7 @@ export function Segmented({
 				>
 					<input
 						type="radio"
+						data-focus-proxy
 						name={name}
 						value={option.value}
 						checked={value === option.value}
@@ -114,13 +116,13 @@ export function Segmented({
 						}
 						disabled={disabled || option.disabled}
 						onChange={() => onChange(option.value)}
-						className="peer absolute inset-x-0 top-1/2 m-0 h-full pointer-coarse:min-h-[var(--hit-target)] w-full -translate-y-1/2 cursor-pointer disabled:cursor-not-allowed opacity-0"
+						className="absolute inset-x-0 top-1/2 m-0 h-full pointer-coarse:min-h-[var(--hit-target)] w-full -translate-y-1/2 cursor-pointer disabled:cursor-not-allowed opacity-0"
 					/>
 					<span
 						className={cn(
-							"flex items-center peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)]",
+							"flex items-center",
 							tiles
-								? "rounded-[var(--radius-control)] peer-focus-visible:outline-offset-2"
+								? "rounded-[var(--radius-control)]"
 								: "rounded-[var(--radius-full)] px-[var(--spacing-3)] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 							fullWidth && "min-w-0 w-full justify-center",
 							!tiles &&

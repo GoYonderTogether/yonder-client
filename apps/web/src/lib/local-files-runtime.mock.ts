@@ -89,8 +89,6 @@ export const setup = {
 	executeShell: vi.fn(),
 	cancelShell: vi.fn(async () => undefined),
 	executeDesktop: vi.fn(),
-	executeBrowser: vi.fn(),
-	cancelBrowser: vi.fn(async () => undefined),
 	/** Set by a test to deliver a native `shell-job-finished` payload. */
 	shellFinished: undefined as ((job: unknown) => void) | undefined,
 	listenShellJobFinished: vi.fn(async (listener: (event: unknown) => void) => {
@@ -149,17 +147,6 @@ vi.mock("./terminal.ts", async () => {
 vi.mock("./desktop.ts", () => ({
 	executeDesktop: setup.executeDesktop,
 }));
-vi.mock("./browser.ts", async () => {
-	const actual = (await vi.importActual("./browser.ts")) as typeof import("./browser.ts");
-	return {
-		browserEligible: actual.browserEligible,
-		isBrowserCommand: actual.isBrowserCommand,
-		browserActivityKey: actual.browserActivityKey,
-		executeBrowser: setup.executeBrowser,
-		cancelBrowser: setup.cancelBrowser,
-	};
-});
-
 /** A `connector.grant.request` item; the server sends `local-files` without file tools. */
 export const grant = (
 	overrides: Partial<{

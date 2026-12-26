@@ -74,6 +74,7 @@ function LocalTranscript({
 	const stopMenuOpen = Boolean(canStop && stopMenu?.requestId === running.requestId);
 	const choice = choices.find((model) => model.id === task.choiceId);
 	const messages = useRef<HTMLDivElement>(null);
+	const editor = useRef<HTMLTextAreaElement>(null);
 	const follow = useRef(true);
 	const count = task.messages.length;
 	const delta = running?.text;
@@ -103,7 +104,7 @@ function LocalTranscript({
 							{...stopMenuHandlers}
 							aria-haspopup="menu"
 							aria-expanded={stopMenuOpen}
-							className="max-w-full truncate rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+							className="max-w-full truncate rounded-[var(--radius-control)]"
 							onClick={(event) => {
 								const from = event.currentTarget;
 								const { left: x, bottom: y } = from.getBoundingClientRect();
@@ -120,7 +121,14 @@ function LocalTranscript({
 			titleAlign="start"
 			scroll={false}
 		>
-			<ComposerQuoteContext value={{ conversationId: task.id, quote, setQuote }}>
+			<ComposerQuoteContext
+				value={{
+					conversationId: task.id,
+					quote,
+					setQuote,
+					focusEditor: () => editor.current?.focus({ preventScroll: true }),
+				}}
+			>
 				<div className="flex min-h-0 flex-1 flex-col">
 					<div
 						ref={messages}
@@ -171,6 +179,7 @@ function LocalTranscript({
 							<ComposerQuoteBar />
 							<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[var(--spacing-2)]">
 								<textarea
+									ref={editor}
 									rows={1}
 									aria-label={t("tasks.localPrompt")}
 									placeholder={t("tasks.localPrompt")}
@@ -187,7 +196,7 @@ function LocalTranscript({
 										event.preventDefault();
 										if (!event.repeat) send();
 									}}
-									className="composer-text-style col-span-2 min-w-0 [field-sizing:content] max-h-[30vh] resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
+									className="composer-text-style col-span-2 min-w-0 [field-sizing:content] max-h-[30vh] resize-none bg-transparent placeholder:text-[var(--color-text-tertiary)]"
 								/>
 								<ModelPicker
 									allowLocal

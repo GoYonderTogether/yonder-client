@@ -28,7 +28,6 @@ button.message-quote {
 
 button.message-quote:focus-visible {
 	background: var(--color-bg-hover);
-	outline-color: var(--color-accent);
 }
 
 @media (hover: hover) {

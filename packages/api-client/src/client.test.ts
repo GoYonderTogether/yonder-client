@@ -348,3 +348,17 @@ test.each([
 	const api = createEndpoints(client(async () => errorResponse(code, status)));
 	await expect(api.recallMessage("m")).rejects.toMatchObject({ status, code });
 });
+
+test("brief requests send only the current target identifiers", async () => {
+	const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+		jsonResponse({ status: "ready", summary: "short" }),
+	);
+	const api = createEndpoints(client(fetchImpl as unknown as typeof fetch));
+	expect(await api.briefItem("task/1")).toEqual({ status: "ready", summary: "short" });
+	await api.briefMessage("chat/2", "m3");
+	expect(fetchImpl.mock.calls[0]?.[0]).toBe("https://api.test/v1/items/task%2F1/brief");
+	expect(fetchImpl.mock.calls[0]?.[1]?.method).toBe("POST");
+	expect(fetchImpl.mock.calls[0]?.[1]?.body).toBeNull();
+	expect(fetchImpl.mock.calls[1]?.[0]).toBe("https://api.test/v1/conversations/chat%2F2/brief");
+	expect(fetchImpl.mock.calls[1]?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ messageId: "m3" }) });
+});

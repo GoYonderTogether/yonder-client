@@ -101,7 +101,7 @@ export function VisibilityControl({
 				className={cn(
 					"inline-flex h-[var(--control-sm)] w-fit items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-3)] text-caption",
 					"bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]",
-					"focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-60",
+					"disabled:cursor-not-allowed disabled:opacity-60",
 				)}
 			>
 				<Icon size={14} aria-hidden />

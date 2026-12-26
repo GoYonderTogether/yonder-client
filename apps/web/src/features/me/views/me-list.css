@@ -21,3 +21,13 @@
 .me-phone-list li + li {
 	border-top: 1px solid var(--color-border-subtle);
 }
+
+.me-phone-list li:first-child > button {
+	border-start-start-radius: var(--radius-card);
+	border-start-end-radius: var(--radius-card);
+}
+
+.me-phone-list li:last-child > button {
+	border-end-start-radius: var(--radius-card);
+	border-end-end-radius: var(--radius-card);
+}

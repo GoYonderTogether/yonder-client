@@ -178,11 +178,10 @@ export function Listbox({
 				className={cn(
 					"inline-flex h-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] text-body text-[var(--color-text-primary)]",
 					"enabled:cursor-pointer disabled:cursor-not-allowed transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-					"focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]",
+					"focus-visible:bg-[var(--color-bg-hover)]",
 					inline
 						? "w-[calc(100%+2*var(--spacing-1))] justify-between px-[var(--spacing-1)] -mx-[var(--spacing-1)] enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]"
 						: "max-w-full enabled:hover:bg-[var(--color-bg-subtle)]",
-					"[[data-input-frame]_&]:focus-visible:outline-none",
 					triggerClassName,
 				)}
 			>
@@ -208,7 +207,7 @@ export function Listbox({
 								tabIndex={index === active ? 0 : -1}
 								onClick={() => select(index)}
 								onFocus={() => setActive(index)}
-								className="block w-full cursor-pointer transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:bg-[var(--color-bg-active)] [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+								className="block w-full cursor-pointer transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] active:bg-[var(--color-bg-active)] [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)]"
 							>
 								{option.label}
 							</button>

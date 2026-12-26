@@ -61,6 +61,7 @@ export function WrittenReply({ send }: { send: ((body: string) => void) | undefi
 
 export interface MessageEntryProps {
 	quote?: ReactNode;
+	repeatedTopics?: ReadonlySet<string> | undefined;
 	message: CachedMessage;
 	self: boolean;
 	sourceOnAvatar?: boolean;
@@ -82,6 +83,7 @@ export interface MessageEntryProps {
 
 export function MessageEntry({
 	quote,
+	repeatedTopics,
 	message,
 	self,
 	showGroupBotStatus,
@@ -117,18 +119,20 @@ export function MessageEntry({
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
 	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
-	const quickActions =
-		!self &&
-		message.senderKind === "bot" &&
-		message.body?.trim() &&
-		!voice &&
-		!message.outwardDraft &&
-		!message.cardId &&
-		!message.connectorRequestId &&
-		!message.memberCard &&
-		!meeting &&
-		!message.taskSession &&
-		!message.connectorIntake
+	const original = menuRows?.find((row) => row.id === "viewInChat");
+	const quickActions = original
+		? [original, ...messageQuickActions(menuRows)]
+		: !self &&
+				message.senderKind === "bot" &&
+				message.body?.trim() &&
+				!voice &&
+				!message.outwardDraft &&
+				!message.cardId &&
+				!message.connectorRequestId &&
+				!message.memberCard &&
+				!meeting &&
+				!message.taskSession &&
+				!message.connectorIntake
 			? messageQuickActions(menuRows)
 			: [];
 	const runStatus = showGroupBotStatus && message.run?.userMessageId === message.id ? message.run.status : undefined;
@@ -162,9 +166,8 @@ export function MessageEntry({
 			data-long-press={pressed || undefined}
 			data-message-has-quick-actions={quickActions.length ? "" : undefined}
 			aria-haspopup={menuEnabled ? "menu" : undefined}
-			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
-			className={`group min-w-0 ${resend ? "grid grid-cols-[auto_minmax(0,auto)] justify-end justify-items-end [&>:not(:first-child)]:col-start-2 [&>.message-bubble]:max-w-full!" : "flex flex-col"} gap-y-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${self ? "items-end" : "items-start"}`}
+			className={`group min-w-0 ${original ? "relative" : ""} ${resend ? "grid grid-cols-[auto_minmax(0,auto)] justify-end justify-items-end [&>:not(:first-child)]:col-start-2 [&>.message-bubble]:max-w-full!" : "flex flex-col"} gap-y-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${self ? "items-end" : "items-start"}`}
 		>
 			{resend ? (
 				<div className="self-center">
@@ -213,7 +216,7 @@ export function MessageEntry({
 					{reaction}
 				</div>
 			) : showText ? (
-				<MessageBubble as="div" self={self}>
+				<MessageBubble as="div" self={self} menu={menuEnabled}>
 					{!sourceOnAvatar && self && message.senderKind === "person" && message.channelSource && (
 						<ChannelBadge source={message.channelSource} />
 					)}
@@ -241,6 +244,9 @@ export function MessageEntry({
 					) : null}
 					{reaction}
 				</MessageBubble>
+			) : null}
+			{original && (!showText || showVoice || question || message.options?.length) && menuRows && onMenu ? (
+				<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
 			) : null}
 			{quote}
 			{message.inRecording && !message.channelSource ? (
@@ -272,7 +278,7 @@ export function MessageEntry({
 			{question || message.options?.length || (!showText && !showVoice) ? reaction : null}
 			{message.run?.activity?.length ? (
 				<>
-					{!sharedConversation && <ReplyReferences run={message.run} />}
+					{!sharedConversation && <ReplyReferences run={message.run} repeatedTopics={repeatedTopics} />}
 					<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
 				</>
 			) : null}

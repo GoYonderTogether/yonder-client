@@ -105,6 +105,10 @@
 	transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
+.public-action-primary:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
+}
 .public-action-primary {
 	background: var(--color-accent);
 	color: var(--color-on-accent);

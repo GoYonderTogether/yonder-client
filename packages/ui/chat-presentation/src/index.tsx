@@ -92,9 +92,13 @@ export function MessageRun({
 		</Element>
 	);
 }
-export function MessageBubble({ as: Element, self, children }: Props & { self: boolean }) {
+export function MessageBubble({ as: Element, self, children, menu }: Props & { self: boolean; menu?: boolean }) {
 	return (
-		<Element className={`message-bubble ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}>
+		<Element
+			tabIndex={menu ? 0 : undefined}
+			aria-haspopup={menu ? "menu" : undefined}
+			className={`message-bubble ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}
+		>
 			{children}
 		</Element>
 	);

@@ -94,12 +94,15 @@
 	text-decoration: underline;
 	text-underline-offset: 0.15em;
 }
-.message-product-reference:focus-visible,
-.message-content a.message-web-reference:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: 1px;
-}
 .message-web-reference svg {
 	color: var(--color-text-secondary);
 	flex: none;
+}
+
+/* The focused chat sits inside a dialog, whose chrome suppresses selection by default. */
+@media (hover: hover) and (pointer: fine) {
+	[data-item-focus] .message-bubble .message-content {
+		-webkit-user-select: text;
+		user-select: text;
+	}
 }

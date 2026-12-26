@@ -202,11 +202,6 @@
 	cursor: pointer;
 }
 
-.message-voice-button:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
-
 .message-voice-wave {
 	color: var(--color-text-secondary);
 }
@@ -337,6 +332,13 @@
 	tab-size: 8;
 }
 
+/* The caret locates the editor. Keep the system indicator in forced colors. */
+@media (forced-colors: none) {
+	textarea.composer-text-style:focus-visible {
+		outline: none;
+	}
+}
+
 .composer-add {
 	position: relative;
 	grid-area: plus;
@@ -407,11 +409,6 @@
 	backdrop-filter: grayscale(1);
 	color: var(--color-text-secondary);
 	pointer-events: none;
-}
-
-.composer-box:focus-within {
-	outline: 1px solid var(--color-accent);
-	outline-offset: -1px;
 }
 
 .composer-tool:hover {

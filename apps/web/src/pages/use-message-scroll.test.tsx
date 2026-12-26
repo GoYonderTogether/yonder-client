@@ -36,6 +36,7 @@ function Harness({
 	selfId = me,
 	loadEarlier,
 	hasLeadingContent = false,
+	endTolerance,
 }: {
 	children?: ReactNode;
 	conversationId?: string;
@@ -45,6 +46,7 @@ function Harness({
 	selfId?: string;
 	loadEarlier?: () => void;
 	hasLeadingContent?: boolean;
+	endTolerance?: number;
 }) {
 	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(
 		conversationId,
@@ -52,6 +54,7 @@ function Harness({
 		loadEarlier,
 		selfId,
 		hasLeadingContent,
+		endTolerance,
 	);
 	return (
 		<main>
@@ -446,4 +449,48 @@ test("leading content without messages starts at the bottom, follows growth, and
 	box.height = 1200;
 	act(() => resize?.());
 	expect(box.top).toBe(400);
+});
+
+test("view original beats end-follow when history arrives while the side panel is closing", () => {
+	const view = render(<Harness items={[]} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll);
+	let width = 400;
+	let offset = 550;
+	Object.defineProperty(scroll, "offsetWidth", { get: () => width });
+	view.rerender(<Harness items={[theirs("1"), theirs("2")]} offset={(id) => (id === "1" ? 200 : offset)} />);
+	act(() => resize?.());
+	expect(box.top).toBe(800);
+	width = 500;
+	box.top = 450;
+	const messageTarget = scroll.querySelector('[data-message-id="2"]');
+	fireEvent(scroll, new CustomEvent("scroll", { detail: { messageTarget } }));
+	act(() => resize?.());
+	expect(box.top).toBe(450);
+	width = 800;
+	offset = 400;
+	act(() => resize?.());
+	expect(box.top).toBe(300);
+});
+
+test("a focused view follows late header sizing and respects a short manual scroll", () => {
+	const view = render(<Harness items={[]} endTolerance={1} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll, 611);
+	box.viewportHeight = 611;
+	view.rerender(<Harness items={[theirs("1")]} endTolerance={1} />);
+	act(() => resize?.());
+	box.viewportHeight = 589;
+	act(() => resize?.());
+	expect(box.top).toBe(22);
+	box.top = 0;
+	fireEvent.scroll(scroll);
+	box.viewportHeight = 439;
+	act(() => resize?.());
+	expect(box.top).toBe(0);
+	box.top = 172;
+	fireEvent.scroll(scroll);
+	box.viewportHeight = 359;
+	act(() => resize?.());
+	expect(box.top).toBe(252);
 });

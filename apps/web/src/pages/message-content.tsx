@@ -19,6 +19,21 @@ import "./message-content.css";
 
 const HEADING_OVERRIDE = { props: { className: "message-content-block message-content-heading" } };
 
+function observeTableOverflow(table: HTMLTableElement | null) {
+	if (!table) return;
+	const update = () => {
+		if (table.scrollWidth > table.clientWidth) table.tabIndex = 0;
+		else table.removeAttribute("tabindex");
+	};
+	update();
+	if (typeof ResizeObserver === "undefined") return;
+	const observer = new ResizeObserver(update);
+	observer.observe(table);
+	// Streaming rows can widen the inner table without resizing the scrollport.
+	if (table.tHead) observer.observe(table.tHead);
+	return () => observer.disconnect();
+}
+
 /** Raw HTML and images are not loaded from untrusted model output. */
 export const MessageContent = memo(function MessageContent({
 	body,
@@ -77,7 +92,12 @@ export const MessageContent = memo(function MessageContent({
 			ul: { props: { className: "message-content-block message-content-list message-content-list-unordered" } },
 			ol: { props: { className: "message-content-block message-content-list message-content-list-ordered" } },
 			hr: { props: { className: "message-content-block message-content-rule" } },
-			table: { props: { tabIndex: 0, className: "message-content-block message-content-table-scroll" } },
+			table: {
+				props: {
+					ref: observeTableOverflow,
+					className: "message-content-block message-content-table-scroll scroll-focus-x",
+				},
+			},
 			th: { props: { className: "message-content-table-cell" } },
 			td: { props: { className: "message-content-table-cell" } },
 		},

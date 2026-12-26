@@ -75,8 +75,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	const quote = page.locator("[data-message-quote-draft]");
 	await expect(quote).toContainText(short.body ?? "");
 	await quote.getByRole("button", { name: "取消引用" }).click();
-	await item.focus();
-	await item.press("Tab");
+	await item.locator(".message-bubble").press("Tab");
 	await expect(strip.getByRole("button", { name: "复制", exact: true })).toBeFocused();
 	await expect(strip).toHaveCSS("opacity", "1");
 	await strip.getByRole("button", { name: "转发", exact: true }).click();

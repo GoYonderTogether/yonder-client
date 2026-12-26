@@ -276,7 +276,7 @@ function FileSources({ file }: { file: MemoryFileContent }) {
 								<button
 									type="button"
 									onClick={open}
-									className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] py-[var(--spacing-2)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+									className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] py-[var(--spacing-2)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)]"
 								>
 									{content}
 								</button>

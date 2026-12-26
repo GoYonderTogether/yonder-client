@@ -104,7 +104,6 @@ export function PaneSplitter({
 			onPointerDown={(event) => {
 				if (event.button !== 0 || drag.current) return;
 				event.preventDefault();
-				event.currentTarget.focus();
 				event.currentTarget.setPointerCapture(event.pointerId);
 				drag.current = {
 					x: event.clientX,
@@ -142,7 +141,7 @@ export function PaneSplitter({
 		>
 			<span
 				className={cn(
-					"pointer-events-none absolute inset-y-0 w-px bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-active:bg-[var(--color-accent)] group-focus-visible:bg-[var(--color-accent)]",
+					"pointer-events-none absolute inset-y-0 w-px bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-active:bg-[var(--color-border-control)] group-focus-visible:w-0.5 group-focus-visible:bg-[var(--focus-color)] forced-colors:group-focus-visible:forced-color-adjust-none",
 					edge === "end" ? "start-[var(--spacing-1)]" : "start-[calc(var(--spacing-2)*2)]",
 				)}
 			/>

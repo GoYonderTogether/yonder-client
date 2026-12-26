@@ -1,4 +1,4 @@
-import type { ItemDetail, ItemSummary } from "@yonder/protocol";
+import type { ItemSummary } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useItem } from "@yonder/ui-data";
 import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
@@ -11,7 +11,8 @@ import { cleanSummary, itemFailure } from "../items-format.ts";
 import { type ProgressItem, ProgressTimeline, useInitialBottomScroll } from "../progress-timeline.tsx";
 import { taskBrief } from "../task-brief.ts";
 import { TaskOutputFiles } from "../task-detail.tsx";
-import { isReadingTask, TaskReading } from "../task-reading.tsx";
+import { TaskProgress } from "../task-progress.tsx";
+import { isReadingTask } from "../task-reading.tsx";
 import { activityState, activitySummary } from "./activity-item.ts";
 
 export function ActivityDetail({
@@ -78,11 +79,11 @@ export function ActivityDetail({
 					{detail.failureReason ? (
 						<p role="note">{itemFailure(detail.failureReason, i18n.resolvedLanguage ?? i18n.language).text}</p>
 					) : null}
-					<TaskReading key={detail.id} item={detail} />
+					<TaskProgress key={detail.id} item={detail} />
 					{detail.files?.length ? <TaskOutputFiles paths={detail.files} /> : null}
 				</>
 			) : (
-				<ActivityProgress item={item} detail={detail} endState={hasStateNode ? state : ""} />
+				<ActivityProgress item={item} endState={hasStateNode ? state : ""} />
 			)}
 			{query.isError && (
 				<p role="alert" className="text-caption">
@@ -111,15 +112,7 @@ export function ActivityDetail({
 	);
 }
 
-function ActivityProgress({
-	item,
-	detail,
-	endState,
-}: {
-	item: ItemSummary;
-	detail: ItemDetail | undefined;
-	endState: string;
-}) {
+function ActivityProgress({ item, endState }: { item: ItemSummary; endState: string }) {
 	const { t, i18n } = useTranslation();
 	const stamp = (at: string) => (
 		<time dateTime={at}>{new Date(at).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}</time>
@@ -131,16 +124,6 @@ function ActivityProgress({
 			time: stamp(item.startedAt),
 		},
 	];
-	// Only display user-facing labels, never raw tool arguments or internal event kinds.
-	for (const [index, step] of [...(detail?.steps ?? [])]
-		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-		.entries()) {
-		const label = step.detail?.label;
-		if (typeof label === "string" && label.trim())
-			steps.push({ id: String(index), title: label, time: stamp(step.at) });
-	}
-	if (detail?.activity?.currentLabel)
-		steps.push({ id: "current", title: detail.activity.currentLabel, time: stamp(detail.activity.at) });
 	if (endState && item.endedAt) steps.push({ id: "end", title: endState, time: stamp(item.endedAt) });
 	return (
 		<section>

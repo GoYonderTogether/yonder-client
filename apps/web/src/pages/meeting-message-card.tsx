@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
-import { useOpenTaskDetail } from "./task-detail.tsx";
 import { TaskIcon } from "./task-icon.tsx";
 
 export function MeetingMessageCard({
@@ -27,7 +26,6 @@ export function MeetingMessageCard({
 }) {
 	const { t, i18n } = useTranslation();
 	const openMeeting = useOpenMeetingDetail();
-	const openTask = useOpenTaskDetail();
 	const detailsId = useId();
 	const transcriptId = `${detailsId}-transcript`;
 	const title = task ? meeting.title : meeting.title.trim() || t("meetingRecorder.defaultTitle");
@@ -45,9 +43,7 @@ export function MeetingMessageCard({
 	const open =
 		onOpen && !sync
 			? () => {
-					const opened = task
-						? openTask(meeting.id, title)
-						: openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
+					const opened = !task && openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
 					if (!opened) onOpen(meeting.id);
 				}
 			: undefined;

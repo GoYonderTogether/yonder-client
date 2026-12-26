@@ -48,6 +48,8 @@ test("PhoneField selects a country with the keyboard and accepts a number", asyn
 	await user.keyboard("{Enter}");
 	expect(trigger).toHaveFocus();
 	expect(trigger).toHaveAccessibleName("Country code: Singapore +65");
+	expect(trigger).not.toHaveAttribute("data-focus-proxy");
+	expect(screen.getByRole("textbox", { name: "Phone" })).toHaveAttribute("data-focus-proxy");
 	await user.type(screen.getByRole("textbox", { name: "Phone" }), "12345678");
 	expect(screen.getByRole("textbox", { name: "Phone" })).toHaveValue("12345678");
 	await user.click(trigger);
@@ -145,7 +147,9 @@ test("SearchInput places its decorative icon before a named native search field 
 	const change = vi.fn();
 	const view = render(<SearchInput placeholder="Search contacts" name="q" maxLength={40} onChange={change} />);
 	const search = screen.getByRole("searchbox", { name: "Search contacts" });
-	expect(search.closest("[data-input-frame]")).toHaveClass("rounded-[var(--radius-full)]", "focus-within:ring-2");
+	expect(search.closest("[data-input-frame]")).toHaveClass("rounded-[var(--radius-full)]");
+	expect(search.parentElement).toHaveAttribute("data-focus-frame");
+	expect(search).toHaveAttribute("data-focus-proxy");
 	expect(search).toHaveAttribute("placeholder", "Search contacts");
 	expect(search).toHaveAttribute("name", "q");
 	expect(search).toHaveAttribute("maxlength", "40");
@@ -196,13 +200,23 @@ test.each(["boxed", "inline"] as const)("inputs share the %s surface without imp
 		const surface = input.closest("[data-input-frame]") ?? input;
 		expect(surface.className).not.toContain("!");
 		if (appearance === "boxed") {
-			expect(surface).toHaveClass("border", "border-[var(--color-border-control)]", "bg-[var(--color-bg-surface)]");
+			expect(surface).toHaveClass(
+				"boxed-edit",
+				"border",
+				"border-[var(--color-border-control)]",
+				"bg-[var(--color-bg-surface)]",
+			);
 			expect(surface).not.toHaveClass("border-0");
 		} else {
-			expect(surface).toHaveClass("border-0", "rounded-none", "bg-transparent", "px-0");
+			expect(surface).toHaveClass(
+				"border-0",
+				"rounded-[var(--radius-control-sm)]",
+				"bg-transparent",
+				"px-[var(--spacing-1)]",
+			);
 			expect(surface).not.toHaveClass("border");
 			expect(surface).toHaveClass("hover:shadow-[inset_0_-1px_var(--color-border-strong)]");
-			expect(surface).toHaveClass("focus-within:shadow-[inset_0_-1px_var(--color-accent)]");
+			expect(surface).toHaveClass("inline-edit");
 		}
 	}
 });

@@ -12,7 +12,7 @@ const PreviewAccounts =
 	import.meta.env.VITE_YONDER_PREVIEW === "1" ? lazy(() => import("../../preview/accounts.tsx")) : null;
 
 const ROW =
-	"flex w-full items-center gap-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]";
+	"flex w-full items-center gap-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body text-[var(--color-text-primary)] focus-visible:outline-2";
 
 export interface MeListProps {
 	/** The section open on the right on desktop; highlighted in the list. */

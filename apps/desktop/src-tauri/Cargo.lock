@@ -6203,10 +6203,8 @@ dependencies = [
  "time",
  "tokio",
  "webpki-roots",
- "webview2-com",
  "windows 0.61.3",
  "windows-sys 0.61.2",
- "wry",
  "zip",
 ]
 

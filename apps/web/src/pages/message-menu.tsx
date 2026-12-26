@@ -21,7 +21,20 @@ const MENU_GROUPS = [
 	{ id: "control", actions: ["stop"] },
 	{
 		id: "content",
-		actions: ["open", "resend", "download", "copy", "quote", "text", "forward", "select", "mention", "profile"],
+		actions: [
+			"open",
+			"viewInChat",
+			"resend",
+			"download",
+			"copy",
+			"quote",
+			"text",
+			"brief",
+			"forward",
+			"select",
+			"mention",
+			"profile",
+		],
 	},
 	{ id: "feedback", actions: ["like", "dislike"] },
 	{ id: "manage", actions: ["recall", "delete"] },
@@ -107,7 +120,9 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 		});
 	} else if (attachment && !target.items.some((item) => item.id === "resend")) {
 		items.push(
-			...target.items.filter(({ id }) => id === "download" || id === "forward" || id === "select" || id === "quote"),
+			...target.items.filter(
+				({ id }) => id === "viewInChat" || id === "download" || id === "forward" || id === "select" || id === "quote",
+			),
 		);
 	} else items.push(...target.items);
 	if (content)
@@ -267,7 +282,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 								role="menuitem"
 								tabIndex={-1}
 								onClick={() => {
-									if (item.id !== "text") close(!touch);
+									if (item.id !== "text") close(!touch && item.id !== "quote");
 									item.run();
 								}}
 								className={`${MENU_ITEM} ${item.id === "delete" || item.id === "recall" ? "text-[var(--color-danger)]" : "text-[var(--color-text-primary)]"}`}

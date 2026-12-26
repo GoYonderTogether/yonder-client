@@ -37,9 +37,9 @@ import { MessageContent } from "./message-content.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
+import { messageTopics } from "./message-topics.ts";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { SenderAvatar } from "./sender-avatar.tsx";
-import { shortTaskTitle } from "./short-task-title.ts";
 
 export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-rows.tsx";
 
@@ -56,6 +56,7 @@ export function ConversationMessages({
 	onMention,
 	messageActions,
 	onJumpToQuote,
+	onShowInChat,
 	onStopFor,
 	selectionSlot,
 	attachmentActions,
@@ -75,7 +76,8 @@ export function ConversationMessages({
 	/** A sender's avatar opens who they are, as in QQ and WeChat (profile-entry matrix 第二节). */
 	onOpenMember?: ((memberId: string) => void) | undefined;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
-	onJumpToQuote?: (id: string) => void;
+	onJumpToQuote?: (id: string, keyboard: boolean, button: HTMLButtonElement, excerpt?: string) => void;
+	onShowInChat?: (id: string) => void;
 	onStopFor?: (message: CachedMessage) => (() => void) | undefined;
 	messageActions?: MessageActions;
 	selectionSlot?: HTMLElement | null;
@@ -129,18 +131,8 @@ export function ConversationMessages({
 	const latestRun = new Map<string, string>();
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
-	const linkedTopics = new Map<string, { id: string; title: string }>();
+	const linkedTopics = messageTopics(items);
 	for (const item of items) {
-		if (item.taskSession) linkedTopics.set(item.id, { id: item.taskSession.id, title: item.taskSession.title });
-		else if (item.meeting) linkedTopics.set(item.id, { id: item.meeting.id, title: item.meeting.title });
-		const itemRef = item.run?.activity?.find((step) => step.ref?.kind === "item")?.ref;
-		if (itemRef) {
-			const topic = { id: itemRef.id, title: shortTaskTitle(itemRef.title) };
-			if (!linkedTopics.has(item.id)) linkedTopics.set(item.id, topic);
-			if (item.run?.userMessageId && !linkedTopics.has(item.run.userMessageId)) {
-				linkedTopics.set(item.run.userMessageId, topic);
-			}
-		}
 		if (item.run?.userMessageId && !item.recalled) latestRun.set(item.run.userMessageId, item.run.id);
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
@@ -292,7 +284,7 @@ export function ConversationMessages({
 			const onStop = onStopFor?.(message);
 			const excerpt = message.replyTo && message.body ? splitExcerpt(message.body) : undefined;
 			const visibleMessage = excerpt ? { ...message, body: excerpt.text } : message;
-			const linkedTopic = linkedTopics.get(message.id);
+			const linkedTopic = conversation.isPrimary && ownedBotChat ? linkedTopics.single(message.id) : undefined;
 			const onQuote =
 				!message.recordingSync && draft?.conversationId === conversation.id
 					? (selected?: string) =>
@@ -310,12 +302,18 @@ export function ConversationMessages({
 					: undefined;
 			const menuContext = {
 				onStop,
+				onShowInChat,
 				conversation,
 				personId: person?.id,
 				ownedBotChat,
 				mention,
 				actions: messageActions,
-				onQuote: onQuote ? () => onQuote() : undefined,
+				onQuote: onQuote
+					? () => {
+							onQuote();
+							draft?.focusEditor?.();
+						}
+					: undefined,
 				onCopied: (ok: boolean) =>
 					notice({
 						key: "message-menu-copy",
@@ -350,6 +348,7 @@ export function ConversationMessages({
 				<MessageEntry
 					key={message.id}
 					message={visibleMessage}
+					repeatedTopics={linkedTopics.repeated.get(message.id)}
 					self={self}
 					{...actions}
 					sourceOnAvatar={Boolean(source)}
@@ -362,7 +361,9 @@ export function ConversationMessages({
 					onResend={failed ? () => actions.onResend?.(message) : resend(message)}
 					optionReply={optionCards.replies.get(message.id)}
 					menuRows={selection.active ? undefined : rows}
-					{...(!selection.active && !message.recordingSync && (failed || onStop || messageHasMenu(message))
+					{...(!selection.active &&
+					!message.recordingSync &&
+					(failed || onStop || messageHasMenu(message) || rows.some((row) => row.id === "viewInChat"))
 						? {
 								onMenu: (target: MessageMenuTarget) => {
 									if (failed) return setMenu({ ...target, failed: message });
@@ -376,7 +377,15 @@ export function ConversationMessages({
 						: {})}
 					quote={
 						replyTo ? (
-							<MessageQuote replyTo={replyTo} senderName={senderName(replyTo.senderId)} onJump={onJumpToQuote} />
+							<MessageQuote
+								replyTo={replyTo}
+								senderName={senderName(replyTo.senderId)}
+								onJump={
+									message.conversationId === conversation.id && onJumpToQuote
+										? (id, keyboard, button) => onJumpToQuote(id, keyboard, button, excerpt?.excerpt)
+										: undefined
+								}
+							/>
 						) : null
 					}
 				/>

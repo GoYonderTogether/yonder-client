@@ -51,7 +51,7 @@ export function Disclosure({
 		<button
 			{...trigger}
 			type="button"
-			className="-mx-[var(--spacing-1)] flex min-h-[var(--control-md)] w-[calc(100%+2*var(--spacing-1))] cursor-pointer rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] items-center gap-[var(--spacing-2)] text-start text-body font-medium text-[var(--color-text-primary)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-active)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+			className="-mx-[var(--spacing-1)] flex min-h-[var(--control-md)] w-[calc(100%+2*var(--spacing-1))] cursor-pointer rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] items-center gap-[var(--spacing-2)] text-start text-body font-medium text-[var(--color-text-primary)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-active)]"
 		>
 			{leading}
 			<span>{label}</span>

@@ -1,0 +1,33 @@
+/* Tint the existing surface without replacing its fill, shadow or keyboard outline. */
+[data-message-jump-target] {
+	--jump-tint: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+
+[data-message-jump-target]:not(.message-attachment-media) {
+	background-image: linear-gradient(var(--jump-tint), var(--jump-tint));
+}
+
+.message-attachment-media[data-message-jump-target]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--jump-tint);
+	pointer-events: none;
+}
+
+::highlight(message-jump-excerpt) {
+	background-color: color-mix(in srgb, var(--color-text-primary) 24%, transparent);
+	text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+	[data-message-jump-target]:not(:focus-visible) {
+		outline: 2px dashed Highlight;
+		outline-offset: -2px;
+	}
+
+	::highlight(message-jump-excerpt) {
+		background-color: Highlight;
+		color: HighlightText;
+	}
+}

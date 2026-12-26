@@ -25,7 +25,7 @@
 		inset-block-end: calc(var(--spacing-3) + (var(--text-body--line-height) - var(--spacing-6)) / 2);
 	}
 
-	.message-quick-actions[data-inline="false"] [data-message-shortcut] {
+	.message-quick-actions[data-inline="false"] [data-message-shortcut]:not([data-message-shortcut="viewInChat"]) {
 		display: none;
 	}
 
@@ -55,6 +55,10 @@
 
 	.message-quick-action:disabled {
 		visibility: hidden;
+	}
+
+	.message-quick-actions:has([data-message-shortcut="viewInChat"]) .message-quick-action:disabled {
+		display: none;
 	}
 
 	.message-quick-action > svg {

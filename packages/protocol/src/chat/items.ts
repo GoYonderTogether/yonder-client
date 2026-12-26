@@ -35,6 +35,12 @@ export interface ItemSummary {
 	id: string;
 	source: ItemSource;
 	title: string;
+	/** Optional compact label for lists. The original title remains authoritative. */
+	briefTitle?: string;
+	/** A short, current account of the result. Never determines the item's state. */
+	latestSummary?: string;
+	/** The viewer may request a preview of this result. */
+	canBrief?: true;
 	state: ItemState;
 	/** The Bot that owns this item, as the source stores it. */
 	botMemberId: string;
@@ -102,6 +108,8 @@ export interface ItemActivity {
 
 /** `GET /v1/items/:id`: everything the item page shows. */
 export interface ItemDetail extends ItemSummary {
+	/** Authorized source messages, retaining their original conversation and message IDs. */
+	relatedMessages?: import("./chat.ts").Message[];
 	/** Original visible intake card and first-pass window. Does not imply a current grant. */
 	connectorIntake?: ConnectorIntakeCard;
 	/** True only when this signed-in device can request a preview. Recheck access on open. */

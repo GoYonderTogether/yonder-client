@@ -1,30 +1,34 @@
-import type { ItemStep } from "@yonder/protocol";
-import { Button, FileTypeIcon, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useItem } from "@yonder/ui-data";
-import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { useRef, useState } from "react";
+import type { ItemDetail } from "@yonder/protocol";
+import { Button, FileTypeIcon, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
+import { ApiError, useItem, useItemActions } from "@yonder/ui-data";
+import { ConfirmDialog, SidePageActions, useOptionalSidePanel } from "@yonder/ui-shell";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Ellipsis } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { BriefDialog } from "./brief-dialog.tsx";
 import { itemUnavailable } from "./item-access.ts";
-import { itemFailure, itemTrailingKey } from "./items-format.ts";
+import { itemActions } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { pathLastSegment } from "./memory/memory-view.ts";
 import { MessageContent } from "./message-content.tsx";
-import { useInitialBottomScroll } from "./progress-timeline.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
-import { isReadingTask, TaskReading } from "./task-reading.tsx";
+import { TaskProgress } from "./task-progress.tsx";
+import { TaskDisclosure } from "./task-reading.tsx";
 
 export function useOpenTaskDetail() {
 	const side = useOptionalSidePanel();
+	const { t } = useTranslation();
 	return (id: string, title: string): boolean => {
 		if (!side) return false;
 		side.open({
 			key: `task:${id}`,
 			title,
 			icon: <TaskGlyph size={ICON_SIZE.sm} aria-hidden="true" />,
-			content: <TaskDetail id={id} />,
+			primaryTabLabel: t("tasks.progressTitle"),
+			preferredWidth: 440,
+			content: <TaskDetail key={id} id={id} />,
 		});
 		return true;
 	};
@@ -54,20 +58,35 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 	) : null;
 }
 
-function stepLabel(step: ItemStep) {
-	const detail = step.detail;
-	const tool = detail && typeof detail.tool === "string" ? detail.tool : null;
-	const label = detail && typeof detail.label === "string" ? detail.label : null;
-	return label || tool || step.kind;
-}
-
-function TaskDetail({ id }: { id: string }) {
-	const { t, i18n } = useTranslation();
+export function TaskDetail({
+	id,
+	botId,
+	disconnected = false,
+	onShowMessages,
+}: {
+	disconnected?: boolean;
+	id: string;
+	botId?: string;
+	onShowMessages?: () => void;
+}) {
+	const { t } = useTranslation();
 	const query = useItem(id);
 	const item = itemUnavailable(query.error) ? undefined : query.data;
-	const [stepsOpen, setStepsOpen] = useState(false);
-	const rootRef = useRef<HTMLDivElement>(null);
-	useInitialBottomScroll(rootRef, item?.id, id);
+	const { actionMenu, actionError } = useItemControls(
+		onShowMessages || item?.canBrief || item?.latestSummary ? item : undefined,
+		disconnected || query.isPaused || query.isError || query.isPlaceholderData,
+		Boolean(
+			item?.source === "conversation" &&
+				item.id === item.conversationId &&
+				(item.progress?.unit === "rows" || item.pause || item.connectorIntake),
+		),
+	);
+	if (item && botId && item.botMemberId !== botId)
+		return (
+			<p role="alert" className="p-[var(--spacing-4)]">
+				{t("tasks.itemNotFound")}
+			</p>
+		);
 	if (!item)
 		return (
 			<div className="p-[var(--spacing-4)] text-[var(--color-text-secondary)]" role="status">
@@ -85,71 +104,118 @@ function TaskDetail({ id }: { id: string }) {
 				) : null}
 			</div>
 		);
-	const reading = isReadingTask(item);
-	const text = item.result || (item.source === "conversation" ? null : item.instruction);
-	const state = reading && item.endedAt ? null : itemTrailingKey(item);
-	const start = new Date(item.startedAt);
-	const started =
-		!reading && Number.isFinite(start.valueOf())
-			? new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: "medium", timeStyle: "short" }).format(start)
-			: null;
+	const instruction = item.source === "conversation" ? null : item.instruction?.trim();
 	return (
-		<div ref={rootRef} data-task-pane-reader className="flex flex-col">
-			<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
-				<div className="flex items-center gap-[var(--spacing-2)] empty:hidden">
-					{state || started ? (
-						<p className="flex flex-1 flex-wrap gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-							{state ? <span>{t(state)}</span> : null}
-							{started ? <time dateTime={item.startedAt}>{t("tasks.itemStartedAt", { at: started })}</time> : null}
-						</p>
-					) : null}
-					<FullTaskLink id={id} />
-				</div>
-				{item.steps.length > 0 ? (
-					<div className="flex flex-col gap-[var(--spacing-2)]">
-						<button
-							type="button"
-							data-task-steps-toggle
-							aria-expanded={stepsOpen}
-							className="flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] bg-[var(--color-bg-chrome)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-caption text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle-hover)]"
-							onClick={() => setStepsOpen((open) => !open)}
-						>
-							<span className="flex-1 truncate">
-								{stepsOpen ? t("tasks.topicHideSteps") : t("tasks.topicStepsToggle", { count: item.steps.length })}
-							</span>
-							{stepsOpen ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-						</button>
-						{stepsOpen ? (
-							<ol
-								data-task-steps-list
-								className="flex flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control)] bg-[var(--color-bg-chrome)] p-[var(--spacing-3)] text-caption"
-							>
-								{item.steps.map((step) => (
-									<li
-										key={`${step.at}-${step.kind}-${stepLabel(step)}`}
-										className="flex items-center justify-between gap-[var(--spacing-2)] text-[var(--color-text-secondary)]"
-									>
-										<span className="min-w-0 flex-1 truncate">{stepLabel(step)}</span>
-										<time className="shrink-0 text-micro text-[var(--color-text-tertiary)]" dateTime={step.at}>
-											{new Intl.DateTimeFormat(i18n.resolvedLanguage, {
-												hour: "2-digit",
-												minute: "2-digit",
-											}).format(new Date(step.at))}
-										</time>
-									</li>
-								))}
-							</ol>
-						) : null}
-					</div>
-				) : null}
-				{reading ? <TaskReading key={item.id} item={item} /> : text ? <MessageContent body={text} /> : null}
-				{item.failureReason && item.state !== "waiting_user" ? (
-					<p role="note" className="text-caption text-[var(--color-danger)]">
-						{itemFailure(item.failureReason, i18n.resolvedLanguage ?? i18n.language).text}
-					</p>
-				) : null}
-				{item.files?.length ? <TaskOutputFiles paths={item.files} /> : null}
-			</div>
+		<div
+			data-task-pane-reader
+			className="mx-auto flex w-full min-w-0 max-w-[var(--width-reading)] flex-col gap-[var(--spacing-6)] p-[var(--spacing-4)]"
+		>
+			{!onShowMessages && <FullTaskLink id={id} />}
+			{actionMenu && <SidePageActions placement="title">{actionMenu}</SidePageActions>}
+			{actionError}
+			<TaskProgress key={item.id} item={item} showTitle={Boolean(onShowMessages)} onShowMessages={onShowMessages} />
+			{onShowMessages && (item.source === "meeting" || item.source === "conversation") && (
+				<Link
+					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
+					to={`/tasks/${encodeURIComponent(id)}`}
+				>
+					{t("tasks.showOriginal")}
+				</Link>
+			)}
+			{item.files?.length ? <TaskOutputFiles paths={item.files} /> : null}
+			{!onShowMessages &&
+			instruction &&
+			instruction !== item.title &&
+			instruction !== item.result &&
+			!("hasOriginMessage" in item && item.hasOriginMessage) ? (
+				<TaskDisclosure label={t("tasks.taskInstructions")}>
+					<MessageContent body={instruction} />
+				</TaskDisclosure>
+			) : null}
 		</div>
 	);
+}
+
+// The same execution controls apply in chat and in historical item readers.
+export function useItemControls(item: ItemDetail | undefined, disconnected: boolean, intake: boolean) {
+	const { t } = useTranslation();
+	const actions = useItemActions();
+	const [stopping, setStopping] = useState<string | null>(null);
+	if (!item) return { actionMenu: null, actionError: null };
+	const allowed = itemActions(item);
+	const subtaskAction =
+		item.source === "subtask" && item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
+	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
+	const options: MenuItem[] = [];
+	const canBrief = (item.canBrief || item.latestSummary) && item.state === "completed" && !item.failureReason;
+	if (canBrief)
+		options.push({
+			id: "brief",
+			label: t(item.latestSummary ? "tasks.briefTitle" : "tasks.briefAction"),
+			disabled: busy || actions.brief.isPending,
+		});
+	if (subtaskAction)
+		options.push({
+			id: "subtask",
+			label: t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume"),
+			disabled: busy,
+		});
+	const canStop = item.cancellable && (intake || allowed.cancel);
+	if (canStop) options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
+	const actionMenu = options.length ? (
+		<>
+			<Menu
+				label={t("tasks.itemActions")}
+				items={options}
+				trigger={(props) => (
+					<IconButton {...props} size="sm" aria-label={t("tasks.itemActions")}>
+						<Ellipsis size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden />
+					</IconButton>
+				)}
+				onSelect={(id) => {
+					if (busy) return;
+					if (id === "brief" && canBrief && !actions.brief.isPending) {
+						actions.brief.mutate({ kind: "item", id: item.id, summary: item.latestSummary });
+					} else if (id === "subtask" && subtaskAction) {
+						actions.cancel.reset();
+						actions.subtask.mutate({ id: item.id, action: subtaskAction });
+					} else if (id === "cancel" && canStop) {
+						setStopping(item.id);
+					}
+				}}
+			/>
+			{canBrief && actions.brief.variables?.id === item.id && <BriefDialog request={actions.brief} />}
+			{stopping === item.id && canStop && (
+				<ConfirmDialog
+					open
+					title={t("tasks.itemCancel")}
+					body={item.title}
+					confirmLabel={t("tasks.itemCancel")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					backLabel={t("app.back")}
+					onCancel={() => setStopping(null)}
+					onConfirm={() => {
+						setStopping(null);
+						if (busy || !canStop) return;
+						actions.subtask.reset();
+						actions.cancel.mutate(item.id);
+					}}
+				/>
+			)}
+		</>
+	) : null;
+	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
+	const failure =
+		failed === actions.cancel
+			? "tasks.itemCancelFailed"
+			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
+	const reason = failed?.error;
+	const actionError = failure ? (
+		<p role="alert" className="text-caption text-[var(--color-danger)]">
+			{t(failure)}
+			{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
+		</p>
+	) : null;
+	return { actionMenu, actionError };
 }

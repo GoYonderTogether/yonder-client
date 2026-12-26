@@ -127,23 +127,36 @@ static void didRegister(id self, SEL, UIApplication *application, NSData *device
     yonder_ios_notification_token(hex.UTF8String, [environment isEqualToString:@"sandbox"]);
 }
 
-// The silent push the server sends once a conversation is read on any device. Payload shape,
-// kept in one place: { type: "read", conversationId, badge? } (badge may also be under aps).
+// A delayed read must not remove newer notifications, including messages with the same timestamp.
+static BOOL readCoversNotification(NSDictionary *read, NSDictionary *alert) {
+    for (NSString *key in @[@"recipientMemberId", @"conversationId"]) {
+        NSString *value = read[key];
+        if (![value isKindOfClass:NSString.class] || !value.length || ![value isEqual:alert[key]]) return NO;
+    }
+    NSString *messageId = alert[@"messageId"], *throughId = read[@"throughMessageId"];
+    if (![messageId isKindOfClass:NSString.class] || !messageId.length ||
+        ![throughId isKindOfClass:NSString.class] || !throughId.length) return NO;
+    NSString *at = alert[@"messageAt"], *through = read[@"throughAt"];
+    for (NSString *stamp in @[at ?: NSNull.null, through ?: NSNull.null]) {
+        if (![stamp isKindOfClass:NSString.class] || !stamp.length || stamp.length > 18 ||
+            [stamp rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789"].invertedSet].location != NSNotFound) return NO;
+    }
+    return at.longLongValue < through.longLongValue ||
+        (at.longLongValue == through.longLongValue && [messageId compare:throughId options:NSLiteralSearch] != NSOrderedDescending);
+}
+
 static NSString *const kReadPushType = @"read";
-// Takes down what was shown for the conversation a read push names, and sets the app icon's badge
-// from the push. A push without a type is not ours: it completes without data.
 static void handleRead(NSDictionary *userInfo, void (^completion)(UIBackgroundFetchResult)) {
     if (![userInfo[@"type"] isEqual:kReadPushType]) {
         completion(UIBackgroundFetchResultNoData);
         return;
     }
-    NSString *conversationId = userInfo[@"conversationId"];
     id badge = userInfo[@"badge"] ?: userInfo[@"aps"][@"badge"];
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
     [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *delivered) {
         NSMutableArray<NSString *> *identifiers = [NSMutableArray array];
         for (UNNotification *notification in delivered) {
-            if ([notification.request.content.userInfo[@"conversationId"] isEqual:conversationId]) {
+            if (readCoversNotification(userInfo, notification.request.content.userInfo)) {
                 [identifiers addObject:notification.request.identifier];
             }
         }

@@ -18,13 +18,13 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-
 import {
 	hostBridgeSupported,
 	lanDirectSupported,
 	useDeviceLinksEnabled,
 	useLanUnavailable,
 } from "../../../lib/device-links-preference.ts";
+import { DeviceReference } from "../../shared/device-reference.tsx";
 
 function HostBridgePreference() {
 	const { t } = useTranslation();
@@ -53,6 +53,7 @@ export function deviceDisplayName(device: DeviceSummary): string {
 }
 
 export function DeviceRow({
+	device,
 	name,
 	systemName,
 	platform,
@@ -65,6 +66,7 @@ export function DeviceRow({
 	directPeer,
 	children,
 }: {
+	device?: DeviceSummary | undefined;
 	name: string;
 	systemName?: string | undefined;
 	platform: string;
@@ -107,9 +109,7 @@ export function DeviceRow({
 			<Icon className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="flex flex-wrap items-center gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
-					<span className="truncate" title={name}>
-						{name}
-					</span>
+					<DeviceReference device={device} name={name} status={status} />
 					{current ? (
 						<span className="shrink-0 text-micro text-[var(--color-accent-text)]">
 							{t("me.account.sessionCurrent")}
@@ -296,12 +296,13 @@ export function DevicesSection({
 		return (
 			<DeviceRow
 				key={device.id}
+				device={device}
 				name={name}
 				systemName={original}
 				platform={device.platform}
 				showPlatform={false}
 				current={device.current}
-				status={!unknown && (device.status === "online" || time === null) ? device.status : undefined}
+				status={unknown || devices.isError || devices.isPaused ? undefined : device.status}
 				topology={unknown ? undefined : device.topology}
 				directPeer={unknown ? undefined : currentReachablePeers.get(device.id)}
 				activityLabel={unknown ? undefined : activityLabel}

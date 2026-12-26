@@ -36,13 +36,6 @@
 	align-items: center;
 }
 
-.interaction-card-link:focus-visible,
-.interaction-card-choice:has(:focus-visible),
-.interaction-card-field:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: -2px;
-}
-
 .interaction-card-header {
 	display: flex;
 	align-items: flex-start;

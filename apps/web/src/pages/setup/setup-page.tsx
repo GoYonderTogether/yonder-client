@@ -208,7 +208,7 @@ function BotStep({
 					aria-haspopup="dialog"
 					aria-expanded={sheetOpen}
 					onClick={() => setSheetOpen(true)}
-					className="group relative rounded-[var(--radius-panel)] transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+					className="group relative rounded-[var(--radius-panel)] transition-transform hover:scale-[1.03]"
 				>
 					<Avatar
 						name={trimmedName}

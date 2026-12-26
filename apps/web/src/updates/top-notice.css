@@ -32,12 +32,12 @@
 	font-weight: var(--font-weight-medium);
 	white-space: nowrap;
 }
-.update-top-notice button:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
 .update-top-notice button:disabled {
 	opacity: var(--opacity-disabled);
+}
+.update-top-notice__primary:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
 }
 .update-top-notice__primary {
 	background: var(--color-accent);

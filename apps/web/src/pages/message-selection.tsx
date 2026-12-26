@@ -60,6 +60,7 @@ export function SelectableMessage({
 			{selectable ? (
 				<>
 					<input
+						data-focus-proxy
 						ref={control}
 						type="checkbox"
 						className="message-selection-control"

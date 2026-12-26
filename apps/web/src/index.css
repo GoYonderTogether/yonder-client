@@ -121,24 +121,39 @@ time,
 	}
 }
 
+/* A scrollport can stop halfway through a line. Keep the cue in its gutter, fixed while scrolling. */
+:is(.scroll-focus, .scroll-focus-x):focus-visible {
+	outline: none;
+	background-image: linear-gradient(var(--focus-color), var(--focus-color));
+	background-size: var(--spacing-hair) min(100%, var(--control-lg));
+	background-position: left center;
+	background-repeat: no-repeat;
+}
+.scroll-focus-x:focus-visible {
+	background-size: min(100%, var(--control-lg)) var(--spacing-hair);
+	background-position: center top;
+}
+
+@media (forced-colors: active) {
+	.scroll-focus {
+		border-inline-start: var(--spacing-hair) solid transparent;
+	}
+	.scroll-focus:focus-visible {
+		border-inline-start-color: Highlight;
+	}
+	.scroll-focus-x {
+		border-block-start: var(--spacing-hair) solid transparent;
+	}
+	.scroll-focus-x:focus-visible {
+		border-block-start-color: Highlight;
+	}
+}
+
 /* iOS Safari zooms fields smaller than 16px when they receive focus. */
 @media (hover: none) and (pointer: coarse) {
 	html :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
 		font-size: var(--touch-field-font-size, 16px);
 	}
-}
-
-/* A visible focus ring for every keyboard user (10-质量 第二节). */
-@layer base {
-	:focus-visible {
-		outline: 2px solid var(--color-accent);
-		outline-offset: 2px;
-	}
-}
-
-/* Shared input frames own the focus outline, so their child input does not draw a second one. */
-:is(input, textarea, select):focus-visible {
-	outline: none;
 }
 
 strong,

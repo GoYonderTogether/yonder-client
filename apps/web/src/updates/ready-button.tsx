@@ -76,7 +76,7 @@ export function UpdateReadyButtonView({ updater }: { updater: Updater }) {
 			type="button"
 			aria-label={label}
 			title={label}
-			className="group flex size-11 items-center justify-center rounded-full text-[var(--color-text-inverse)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+			className="group flex size-11 items-center justify-center rounded-full text-[var(--color-text-inverse)]"
 			onClick={restart.run}
 		>
 			<span className="flex size-[var(--control-sm)] items-center justify-center rounded-full bg-[var(--color-accent)] group-hover:bg-[var(--color-accent-hover)]">

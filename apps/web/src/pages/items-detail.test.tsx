@@ -9,7 +9,7 @@ import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ItemDetailPage } from "./items-detail.tsx";
-import { useOpenTaskDetail } from "./task-detail.tsx";
+import { TaskDetail, useOpenTaskDetail } from "./task-detail.tsx";
 
 const state = vi.hoisted(() => ({
 	item: undefined as ItemDetail | undefined,
@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
 	iphone: vi.fn(),
 	photoAccess: vi.fn(),
 	meeting: vi.fn(),
+	cancel: vi.fn(),
+	subtask: vi.fn(),
 }));
 beforeEach(() => {
 	state.iphone.mockReturnValue(false);
@@ -30,13 +32,14 @@ beforeEach(() => {
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useWatches: state.watches,
+	useDevices: () => ({ data: { items: [] } }),
 	useMeeting: state.meeting,
 	useMeetingActions: () => ({ retry: { isPending: false } }),
 	useConnectors: state.connections,
 	useItem: () => ({ data: state.item, error: state.error, isError: !!state.error }),
 	useItemActions: () => ({
-		cancel: { isPending: false, isError: false },
-		subtask: { isPending: false, isError: false },
+		cancel: { isPending: false, isError: false, reset: vi.fn(), mutate: state.cancel },
+		subtask: { isPending: false, isError: false, reset: vi.fn(), mutate: state.subtask },
 	}),
 }));
 vi.mock("../lib/ios-chat-attachments.ts", async (original) => ({
@@ -241,7 +244,7 @@ test("an inaccessible session cannot supply its cached conversation or rename pe
 });
 
 test.each(["subtask", "schedule_run"] as const)(
-	"%s keeps files and progress visible while long text is closed",
+	"%s keeps files visible in chat while execution metadata stays private",
 	(source) => {
 		state.item = {
 			...initial,
@@ -254,15 +257,14 @@ test.each(["subtask", "schedule_run"] as const)(
 			steps: [{ kind: "progress", at: initial.startedAt, detail: { label: "Checked receipts" } }],
 		};
 		render(<MemoryRouter>{page()}</MemoryRouter>);
-		expect(screen.getByText("Checked receipts")).toBeVisible();
+		expect(screen.queryByText("Checked receipts")).toBeNull();
 		expect(screen.getByRole("link", { name: "orders.md" })).toBeVisible();
 		expect(screen.queryByText("monthly ledger")).toBeNull();
 		expect(screen.queryByText("128 orders")).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
 		expect(screen.getByText("128 orders").tagName).toBe("STRONG");
 		expect(screen.queryByText("monthly ledger")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "Task instructions" }));
-		expect(screen.getByText("monthly ledger").tagName).toBe("STRONG");
+		expect(screen.queryByRole("button", { name: "Task instructions" })).toBeNull();
 	},
 );
 
@@ -306,7 +308,9 @@ test("a task preview opens with folded text, its original navigation link and th
 			<I18nextProvider i18n={createI18n("en")}>{open.mock.lastCall?.[0].content}</I18nextProvider>
 		</MemoryRouter>,
 	);
-	expect(screen.getByText("Checked receipts")).toBeVisible();
+	expect(screen.queryByText("Checked receipts")).toBeNull();
+	expect(screen.getByRole("button", { name: "Progress" })).toBeVisible();
+	expect(screen.queryByText(initial.title)).toBeNull();
 	expect(screen.queryByText("Draft row")).toBeNull();
 	expect(screen.queryByText("internal seed")).toBeNull();
 	expect(screen.getByRole("link", { name: "Open full task" })).toHaveAttribute("href", "/tasks/cnv_task");
@@ -373,7 +377,7 @@ test("a paused import reports rows read, never a guessed total, hidden instructi
 
 test("a denied watch cannot keep displaying a cached device, and an ordinary conversation needs no grant query", () => {
 	const view = showImport();
-	expect(screen.getByText("Intake phone")).toBeVisible();
+	expect(screen.getAllByRole("button", { name: /Intake phone/ })).toHaveLength(2);
 	expect(screen.queryByRole("link", { name: "Manage connectors" })).toBeNull();
 	state.connections.mockClear();
 	state.watches.mockReturnValue({ isSuccess: false, isError: true, data: { connectors: [watch] } });
@@ -678,4 +682,35 @@ test("a running conversation without public activity does not invent a pending r
 	render(page());
 	expect(screen.queryByTestId("task-waiting")).toBeNull();
 	expect(screen.queryByText(/internal_tool|raw_tool|internal_error/)).toBeNull();
+});
+
+test("focused execution uses source capabilities independently from a local completion mark", () => {
+	const focus = () => (
+		<MemoryRouter>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>
+	);
+	state.item = { ...initial, source: "subtask", state: "running", failureReason: null, endedAt: null };
+	const view = render(focus());
+	expect(screen.queryByRole("button", { name: "Item actions" })).toBeNull();
+	state.item = { ...state.item, pausable: true, cancellable: true };
+	view.rerender(focus());
+	const select = (name: string) => {
+		fireEvent.click(screen.getByRole("button", { name: "Item actions" }));
+		fireEvent.click(screen.getByRole("menuitem", { name }));
+	};
+	select("Pause this item");
+	expect(state.subtask).toHaveBeenCalledWith({ id: initial.id, action: "pause" });
+	state.item = { ...state.item, state: "paused" };
+	view.rerender(focus());
+	select("Resume this item");
+	expect(state.subtask).toHaveBeenCalledWith({ id: initial.id, action: "resume" });
+	state.item = { ...state.item, state: "running" };
+	view.rerender(focus());
+	select("Stop this item");
+	expect(state.cancel).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Stop this item" }));
+	expect(state.cancel).toHaveBeenCalledWith(initial.id);
 });

@@ -4,6 +4,7 @@ import { useConnectorActions } from "@yonder/ui-data";
 import { WifiOff } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceReference, DeviceText } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import {
@@ -304,9 +305,14 @@ export function DeviceSwitches({
 			(paired ? members : [member]).some((item) => requiresOsPrepare(item.id)) &&
 			!granted;
 		const onDevice =
-			!snapshotUnavailable && !direct && !granted && !connectable && device.status === "online"
-				? t("connectors.onDevice", { device: deviceDisplayName(device) })
-				: undefined;
+			!snapshotUnavailable && !direct && !granted && !connectable && device.status === "online" ? (
+				<DeviceText
+					embedded
+					name={deviceDisplayName(device)}
+					status={device.status}
+					text={t("connectors.onDevice", { device: deviceDisplayName(device) })}
+				/>
+			) : undefined;
 		const hint =
 			member.id === "local-files"
 				? t("connectors.readScope")
@@ -317,7 +323,17 @@ export function DeviceSwitches({
 			<ListSwitch
 				key={id}
 				leading={alone ? null : <ConnectorArtwork id={member.id} size={28} />}
-				title={alone ? deviceDisplayName(device) : t(`connectors.${key}.name`)}
+				title={
+					alone ? (
+						<DeviceReference
+							embedded
+							name={deviceDisplayName(device)}
+							status={snapshotUnavailable ? undefined : device.status}
+						/>
+					) : (
+						t(`connectors.${key}.name`)
+					)
+				}
 				// The terminal's, desktop control's and browser rows carry the full consequence all the time, not
 				// only while off: each is a capability that lets the Bot act on the device without asking again
 				// (TOOLS-V3 §4, desktop control design §5, browser.md §2).
@@ -361,7 +377,14 @@ export function DeviceSwitches({
 			(!granted.length || waiting) &&
 			members.length > 1 &&
 			!applePair ? (
-				<li className={noteClass}>{t("connectors.onDevice", { device: deviceDisplayName(device) })}</li>
+				<li className={noteClass}>
+					<DeviceText
+						device={device}
+						name={deviceDisplayName(device)}
+						status={device.status}
+						text={t("connectors.onDevice", { device: deviceDisplayName(device) })}
+					/>
+				</li>
 			) : null}
 			{waiting && !direct ? (
 				<li className={noteClass}>

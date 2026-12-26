@@ -60,7 +60,13 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
-	const manualFolded = userFolded || (wide && props.contentOnly === true);
+	const transientList = canFold && props.startWithListFolded;
+	const [revealedAt, setRevealedAt] = useState<string>();
+	useEffect(() => {
+		if (!props.startWithListFolded || props.locationKey !== revealedAt) setRevealedAt(undefined);
+	}, [props.startWithListFolded, props.locationKey, revealedAt]);
+	const manualFolded =
+		(transientList ? revealedAt !== props.locationKey : userFolded) || (wide && props.contentOnly === true);
 	const phone = mode === "mobile";
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
 	const hasParent = showContentBack || props.contentOnly || (detailOpen && !mainBotOpen);
@@ -82,7 +88,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		fill: Boolean(sideRoot?.fillWorkspace && !meOpen),
 		preferredSideWidth:
 			preferredSideWidth ?? sideRoot?.preferredWidth ?? (tab.current === "ai" ? undefined : DETAIL_WIDTH),
-		...(readingChat ? { workspaceMin: 800 } : {}),
+		...(readingChat ? { workspaceMin: 800 } : sideRoot?.workspaceMin ? { workspaceMin: sideRoot.workspaceMin } : {}),
 		pane,
 	});
 	const inlineSide = splitSide || fillWorkspace;
@@ -121,12 +127,14 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const focusAfterLayout = useWorkspaceListFocus(container, manualFolded);
 	const restoreList = () => {
 		focusAfterLayout("splitter");
-		unfoldList();
+		if (transientList) setRevealedAt(props.locationKey);
+		else unfoldList();
 	};
 	const foldWorkspaceList = () => {
 		if (!canFold) return;
 		focusAfterLayout("restore");
-		foldList();
+		if (transientList) setRevealedAt(undefined);
+		else foldList();
 	};
 	const backButton = (
 		<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
@@ -183,17 +191,24 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		desktop,
 		left:
 			contentLeading ??
-			(props.contentOnly
-				? backButton
-				: manualFolded
-					? showListButton
-					: showContentBack
-						? backButton
-						: mainBotOpen
-							? settingsButton
-							: !wide && hasParent
-								? backButton
-								: null),
+			(props.contentOnly ? (
+				backButton
+			) : manualFolded ? (
+				transientList && showContentBack ? (
+					<>
+						{backButton}
+						{showListButton}
+					</>
+				) : (
+					showListButton
+				)
+			) : showContentBack ? (
+				backButton
+			) : mainBotOpen ? (
+				settingsButton
+			) : !wide && hasParent ? (
+				backButton
+			) : null),
 		detailAction: !meOpen && !revealOnList && !resumeInChat ? revealSide : null,
 		meOpen: false,
 	};

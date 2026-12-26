@@ -66,12 +66,12 @@ export interface ConversationReadPush {
 
 export const CONVERSATION_READ_PUSH_TYPE = "read";
 
-/** The longest body a notification carries; the client truncates what it displays to this. */
+/** Wire limit. The server may send a shorter excerpt for a system banner. */
 export const NOTIFICATION_BODY_MAX = 120;
 
 /**
- * How much of a message a notification may show. With the default `full` the push reads like the
- * message. `hidden` replaces the body but preserves sender identity and conversation or task titles.
+ * `full` allows a message excerpt. `hidden` replaces the body and omits private
+ * conversation and task titles. Clients should display only the labels supplied.
  * This is the account's setting; iOS and Android have their own per-app preview switches on top.
  */
 export type NotificationContent = "full" | "hidden";

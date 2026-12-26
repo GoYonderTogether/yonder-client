@@ -4,6 +4,7 @@ import { useConnectorActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceText } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
@@ -150,9 +151,16 @@ export function ConnectorPanel({
 												onTry(t(`connectors.${key}.trial`, { device: deviceDisplayName(device) }));
 											}}
 										>
-											{readyDevices.length > 1
-												? t("connectors.sheet.tryOn", { device: deviceDisplayName(device) })
-												: t("connectors.sheet.try")}
+											{readyDevices.length > 1 ? (
+												<DeviceText
+													embedded
+													name={deviceDisplayName(device)}
+													status={device.status}
+													text={t("connectors.sheet.tryOn", { device: deviceDisplayName(device) })}
+												/>
+											) : (
+												t("connectors.sheet.try")
+											)}
 										</Button>
 									))}
 								</div>

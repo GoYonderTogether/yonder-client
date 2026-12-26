@@ -88,7 +88,7 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 					onClick={() => fileInput.current?.click()}
 					aria-label={t("profile.avatar")}
 					tabIndex={-1}
-					className="group relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+					className="group relative rounded-full"
 				>
 					<Avatar name={person.displayName} src={preview ?? person.avatarUrl} size={80} />
 					<span className="absolute -end-1 -bottom-1 flex size-8 items-center justify-center rounded-full border-2 border-[var(--color-bg-base)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-transform duration-[var(--duration-fast)] group-hover:scale-105">
@@ -124,7 +124,7 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 								}
 							}}
 							maxLength={40}
-							className="min-w-0 flex-1 rounded-[var(--radius-xs)] bg-transparent text-end text-body text-[var(--color-text-primary)] outline-none focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] placeholder:text-[var(--color-text-tertiary)]"
+							className="inline-edit min-h-[var(--control-sm)] min-w-0 flex-1 bg-transparent text-end text-body text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
 							placeholder={t("profile.namePlaceholder")}
 						/>
 					</div>

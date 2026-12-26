@@ -25,6 +25,7 @@ test("checkbox toggles via its label and exposes the input ref", async () => {
 	expect(ref.current).toBe(checkbox);
 	ref.current?.focus();
 	expect(checkbox).toHaveFocus();
+	expect(checkbox).not.toHaveAttribute("data-focus-proxy");
 	await user.keyboard(" ");
 	expect(checkbox).not.toBeChecked();
 });
@@ -93,6 +94,7 @@ test("standalone and list checkboxes share the same mark, preserve the native la
 	await user.click(screen.getByText("128K"));
 	expect(onSelect).toHaveBeenCalledOnce();
 	expect(option).toHaveFocus();
+	expect(option).toHaveAttribute("data-focus-proxy");
 	await user.keyboard(" ");
 	expect(onSelect).toHaveBeenCalledTimes(2);
 });

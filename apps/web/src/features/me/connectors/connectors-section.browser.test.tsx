@@ -4,13 +4,15 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { adapter, base, show, state } from "./connectors-section.fixtures.tsx";
 
-test("the browser row is self-contained with no external engine picker or bsk install prompt", () => {
+test("the permission row explains that external execution requires a separate tool", () => {
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
 	const row = within(dialog).getByRole("switch", { name: /Browser control/ });
 	expect(row).toBeVisible();
 	expect(row).toBeEnabled();
-	expect(within(dialog).getByText("Open pages, click and type in your browser.")).toBeVisible();
+	expect(
+		within(dialog).getByText("Allow browser tasks on this computer. A compatible external tool is required."),
+	).toBeVisible();
 	expect(within(dialog).queryByRole("button", { name: "Install browser control" })).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
 });

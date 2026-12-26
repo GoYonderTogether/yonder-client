@@ -489,3 +489,18 @@ test.each(["web", "mobile", "snapshot"])(
 		}
 	},
 );
+
+test("device references open the selected same-name device without changing its status", async () => {
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<DevicesSection />
+		</I18nextProvider>,
+	);
+	const live = screen.getByRole("button", { name: "Windows PC · 在线" });
+	const unavailable = screen.getByRole("button", { name: "Windows PC · 离线" });
+	expect(live.querySelector("[data-device-reference]")).toHaveAttribute("data-device-reference", "online");
+	fireEvent.click(unavailable);
+	const details = await screen.findByRole("dialog", { name: "Windows PC" });
+	expect(details).toHaveTextContent("Windows · 1 · 离线");
+	expect(details).not.toHaveTextContent("这台设备");
+});

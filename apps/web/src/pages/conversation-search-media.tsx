@@ -1,5 +1,6 @@
+import { fileType } from "@yonder/chat-model";
 import type { Attachment } from "@yonder/protocol";
-import { FileTypeIcon, fileType } from "@yonder/ui-components";
+import { FileTypeIcon } from "@yonder/ui-components";
 import { Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ensureDisplayBlob } from "../lib/image-display.ts";

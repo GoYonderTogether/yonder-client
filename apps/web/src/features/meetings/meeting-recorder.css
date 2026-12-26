@@ -40,10 +40,6 @@
 .meeting-capsule-control:enabled:hover {
 	background: var(--color-bg-subtle);
 }
-.meeting-capsule :is(button):focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
 .meeting-recording-dot {
 	display: inline-block;
 	flex: none;

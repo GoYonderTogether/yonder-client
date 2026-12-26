@@ -72,7 +72,6 @@ export const connectorMessagesEn = {
 	requestComputerControls: "Selected actions can run without further prompts until you revoke access.",
 	requestComputerReceipt: "Permissions on {{device}}",
 	requestComputerDuration: "Selected permissions last until you revoke them.",
-	requestComputerLocal: "Confirm terminal, desktop or browser control on {{device}}.",
 	qqMail: {
 		title: "QQ Mail",
 		summary: "Check read-only access to QQ Mail on this Mac.",
@@ -322,9 +321,7 @@ export const connectorMessagesEn = {
 	},
 	browser: {
 		name: "Browser control",
-		description: "Open pages, click and type in your browser.",
-		builtin: "New tasks use the built-in browser",
-		disconnected: "The selected {{name}} profile is disconnected. Reconnect or choose another browser.",
+		description: "Allow browser tasks on this computer. A compatible external tool is required.",
 	},
 	androidClock: {
 		name: "Clock",
@@ -608,6 +605,9 @@ export const connectorMessagesEn = {
 } as const;
 
 export const deviceFileMessagesEn = {
+	tooLarge: "This file exceeds the current preview size limit.",
+	requiresDirect:
+		"This video exceeds 20 MiB. Connect both devices to the same local network, enable local discovery and try again.",
 	chooseSource: "Choose the file’s source device",
 	noSource: "No authorized device can read this path",
 	checking: "Checking for file updates",

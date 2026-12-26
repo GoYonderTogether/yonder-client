@@ -83,7 +83,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 						aria-label={t("meetingRecorder.openResult", { title: topic })}
 						aria-describedby={details || time ? detailsId : undefined}
 						onClick={() => read(hasNotes ? "notes" : "original")}
-						className="flex min-h-[var(--control-lg)] w-full items-center gap-[var(--spacing-2)] border-y border-[var(--color-border-default)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+						className="flex min-h-[var(--control-lg)] w-full items-center gap-[var(--spacing-2)] border-y border-[var(--color-border-default)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)]"
 					>
 						<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 							<span className="font-medium">
@@ -150,7 +150,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 							type="button"
 							aria-label={t("meetingRecorder.archivePhoto", { time: recordingDuration(photo.elapsedMs) })}
 							onClick={() => read("original", `photo-${photo.clientPhotoId}`)}
-							className="flex size-[var(--control-lg)] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="flex size-[var(--control-lg)] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)]"
 						>
 							<MeetingArchiveImage meetingId={id} photo={photo} thumb lazy />
 						</button>

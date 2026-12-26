@@ -71,7 +71,6 @@ export const connectorMessagesZhCN = {
 	requestComputerControls: "授权后可直接执行所选操作，直至你撤回。",
 	requestComputerReceipt: "{{device}} 的权限",
 	requestComputerDuration: "所选权限持续有效，直至你撤回。",
-	requestComputerLocal: "终端、桌面和浏览器控制须在 {{device}} 上确认。",
 	qqMail: {
 		title: "QQ 邮箱",
 		summary: "验证此 Mac 能否只读访问 QQ 邮箱。",
@@ -315,9 +314,7 @@ export const connectorMessagesZhCN = {
 	},
 	browser: {
 		name: "浏览器控制",
-		description: "在浏览器中打开网页、点击和输入。",
-		builtin: "新任务使用内置浏览器",
-		disconnected: "已选的 {{name}} 用户配置已断开。请重新连接或选择其他浏览器。",
+		description: "允许在这台电脑上执行浏览任务。需要可用的外部工具。",
 	},
 	androidClock: {
 		name: "时钟",
@@ -586,6 +583,8 @@ export const connectorMessagesZhCN = {
 } as const;
 
 export const deviceFileMessagesZhCN = {
+	tooLarge: "文件超过当前预览大小限制。",
+	requiresDirect: "视频超过 20 MiB。请让两台设备连上同一局域网，开启局域网发现后重试。",
 	chooseSource: "选择文件所在设备",
 	noSource: "没有可读取此路径的已授权设备",
 	checking: "正在检查文件更新",

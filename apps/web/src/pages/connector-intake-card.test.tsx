@@ -36,6 +36,7 @@ function show(connectors: ConnectorWatchItem[], sessions: string[]) {
 		if (path === "/v1/auth/refresh") return Response.json({ accessToken: "test" });
 		if (path === "/v1/me") return Response.json({ member: { id: "self" }, bot: { id: "bot" } });
 		reads.push(path);
+		if (path === "/v1/devices") return Response.json({ items: [] });
 		return Response.json({ connectors, goals: [], schedules: [] });
 	});
 	render(
@@ -64,7 +65,7 @@ test("multiple cards share one watch read and retain their own session, device a
 	expect(screen.getByRole("button", { name: /Studio Mac · 近 30 天.*设备离线.*已暂停/ })).toBeVisible();
 	expect(screen.getAllByText("Apple 相册")).toHaveLength(3);
 	expect(screen.queryByText(/正在导入|431/)).toBeNull();
-	expect(reads).toEqual(["/v1/watches"]);
+	expect(reads.sort()).toEqual(["/v1/devices", "/v1/watches"]);
 });
 
 test("ambiguous devices and mismatched sources cannot supply progress to a card", async () => {

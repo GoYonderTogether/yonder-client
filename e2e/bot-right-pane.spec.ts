@@ -327,69 +327,6 @@ test("file and image readers can be closed independently of the chat", async ({ 
 	}
 });
 
-test("a desktop web preview keeps its address and hides its native surface on collapse", async ({ page }, info) => {
-	await page.setViewportSize({ width: 1440, height: 875 });
-	await page.addInitScript(() => {
-		const callbacks = new Map<number, (event: unknown) => void>();
-		const events = new Map<number, string>();
-		let current = 0;
-		const visibility: unknown[] = [];
-		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)" });
-		Object.assign(window, {
-			previewVisibility: visibility,
-			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: (_event: string, id: number) => events.delete(id) },
-			__TAURI_INTERNALS__: {
-				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-				transformCallback: (fn: (arg: unknown) => void) => {
-					callbacks.set(++current, fn);
-					return current;
-				},
-				unregisterCallback: (id: number) => callbacks.delete(id),
-				invoke: async (command: string, args: Record<string, unknown>) => {
-					if (command === "get_desktop_refresh_token") return "isolated-chat-ui";
-					if (command === "plugin:event|listen") {
-						events.set(Number(args.handler), String(args.event));
-						return args.handler;
-					}
-					if (command === "open_external_preview") {
-						for (const [id, event] of events)
-							if (event === "desktop:external-preview-status")
-								callbacks.get(id)?.({
-									id,
-									event,
-									payload: { requestId: args.requestId, url: args.url, status: "ready" },
-								});
-					}
-					if (command === "set_external_preview_bounds") visibility.push(args.bounds);
-					return null;
-				},
-			},
-		});
-	});
-	await start(page, [message("review-01", "[打开项目网页](https://example.org/weekly)")]);
-	await skipDeviceWelcome(page);
-	await page.getByRole("link", { name: "打开项目网页", exact: true }).click();
-	const address = dock(page).getByRole("textbox", { name: "网址", exact: true });
-	await expect(address).toHaveValue("https://example.org/weekly");
-	await expect(dock(page).getByRole("tab", { name: "example.org" })).toBeVisible();
-	await expect(closeReader(dock(page))).toBeVisible();
-	const bounds = () =>
-		page.evaluate(() => (window as unknown as { previewVisibility: unknown[] }).previewVisibility.at(-1));
-	await expect.poll(bounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
-	await page.screenshot({ path: info.outputPath("15-web-preview-simulated.png"), animations: "disabled" });
-	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
-	await expect.poll(bounds).toBeNull();
-	const resume = page.locator("[data-detail-reveal]");
-	await expect(resume).toContainText("example.org");
-	await resume.click();
-	await expect(address).toHaveValue("https://example.org/weekly");
-	await expect.poll(bounds).toMatchObject({ width: expect.any(Number) });
-	await closeReader(dock(page)).click();
-	await expect(page.locator("[data-detail-reveal]")).toHaveCount(0);
-	await expect(dock(page).getByRole("tab", { name: "example.org" })).toHaveCount(0);
-});
-
-// Starting a recording asks for the microphone; a fake device lets the console page open it headlessly.
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 test.describe("live recording", () => {
 	test("closing the live recording pane does not stop the recording", async ({ page }, info) => {

@@ -130,14 +130,14 @@ export function ConnectorDirectory({
 						/>
 						<nav
 							aria-label={t("connectors.directory.categories")}
-							className="flex gap-[var(--spacing-5)] overflow-x-auto border-b border-[var(--color-border-subtle)] [scrollbar-width:none]"
+							className="flex gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
 						>
 							{tabs.map((id) => (
 								<button
 									type="button"
 									key={id}
 									aria-pressed={!text && category === id}
-									className="shrink-0 border-b-2 border-transparent py-[var(--spacing-2)] text-body text-[var(--color-text-secondary)] outline-offset-[-2px] hover:text-[var(--color-accent-text)] aria-pressed:border-[var(--color-accent)] aria-pressed:font-medium aria-pressed:text-[var(--color-accent-text)]"
+									className="shrink-0 cursor-pointer rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] py-[var(--spacing-2)] text-body text-[var(--color-text-secondary)] not-aria-pressed:hover:bg-[var(--color-bg-hover)] aria-pressed:bg-[var(--color-bg-selected)] aria-pressed:font-medium aria-pressed:text-[var(--color-text-primary)]"
 									onClick={(event) => {
 										setCategory(id);
 										setQuery("");

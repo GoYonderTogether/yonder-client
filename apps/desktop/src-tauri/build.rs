@@ -46,7 +46,6 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=Quartz");
         println!("cargo:rerun-if-changed=../apple/MacPermissions.mm");
         println!("cargo:rerun-if-changed=../apple/QQMailSecureField.mm");
-        println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
         println!("cargo:rerun-if-changed=../apple/SelectedNote.mm");
         println!("cargo:rerun-if-changed=../apple/AppleNoteText.h");
         println!("cargo:rerun-if-changed=../apple/AppleMusic.mm");
@@ -72,7 +71,6 @@ fn main() {
             .file("../apple/MacQuickLook.mm")
             .file("../apple/MacPermissions.mm")
             .file("../apple/QQMailSecureField.mm")
-            .file("../apple/ExternalPreview.mm")
             .file("../apple/SelectedNote.mm")
             .file("../apple/AppleMusic.mm")
             .define("YONDER_MAIL_ATTACHMENTS", "1")

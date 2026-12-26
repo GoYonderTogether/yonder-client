@@ -10,7 +10,7 @@ import { usePreviewHistory } from "../preview/use-preview-history.ts";
 import { useBotChoices } from "./use-bot-choices.tsx";
 
 const row =
-	"flex w-full shrink-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-panel)] p-[var(--spacing-2)] text-start text-body font-medium motion-safe:transition active:scale-95 active:bg-[var(--color-bg-active)] focus-visible:outline-offset-[-2px]";
+	"flex w-full shrink-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-panel)] p-[var(--spacing-2)] text-start text-body font-medium motion-safe:transition active:scale-95 active:bg-[var(--color-bg-active)]";
 
 export function BotDockPicker({ current, close }: { current: string | undefined; close: () => void }) {
 	const { t } = useTranslation();

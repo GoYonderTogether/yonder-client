@@ -14,6 +14,7 @@ import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { FileAccessSelect } from "../features/me/connectors/file-access-select.tsx";
+import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
@@ -143,8 +144,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			? (selectable.find((item) => item.id === preferred) ??
 				(!preferred ? (sameHostDevice ?? (selectable.length === 1 ? selectable[0] : undefined)) : undefined))
 			: selectable.find((item) => item.id === selected);
-	const controls = checked?.some((key) => key !== "readFiles" && key !== "fileTools");
-	const needsLocal = device && controls && (!localFilesSupported() || local?.deviceId !== device.id);
+	const controls = checked?.some((key) => key === "desktop" || key === "terminal");
 	const mayConfirm = confirmable && (!row.selectFolder || folderOnDevice);
 	const showPicker = mayConfirm && (picking || !device);
 	const deviceName = confirmable ? device?.name : row.deviceName;
@@ -216,7 +216,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 
 	function allow(deviceId: string) {
-		if (!connectorIds || needsLocal || busy || checked?.length === 0) return;
+		if (!connectorIds || busy || checked?.length === 0) return;
 		let body: ConfirmConnectorRequest;
 		if (requestedCapabilities) {
 			if (!checked || dispatchSeq === undefined) return;
@@ -274,7 +274,13 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	return (
 		<InteractionCard
 			as="div"
-			title={faultTitle ?? cardTitle}
+			title={
+				<DeviceText
+					name={deviceName}
+					status={device?.online && confirmable ? "online" : undefined}
+					text={faultTitle ?? cardTitle}
+				/>
+			}
 			className={
 				faultTitle
 					? "interaction-card-auth interaction-card-fault"
@@ -283,7 +289,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						: "interaction-card-auth"
 			}
 			label={faultTitle ?? (choices ? capabilityTitle : title)}
-			detail={cardDetail}
+			detail={faultTitle && cardDetail && !choices ? <DeviceText name={deviceName} text={cardDetail} /> : cardDetail}
 			marker={
 				settledCard || continuationFault ? (
 					<span className="interaction-card-state-badge">
@@ -312,7 +318,10 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			) : null}
 			{confirmable && row.selectFolder && !folderOnDevice ? (
 				<p className="interaction-card-status">
-					{t("connectors.requestFolderOnMac", { device: row.deviceName ?? deviceName ?? "Mac" })}
+					<DeviceText
+						name={row.deviceName ?? deviceName}
+						text={t("connectors.requestFolderOnMac", { device: row.deviceName ?? deviceName ?? "Mac" })}
+					/>
 				</p>
 			) : null}
 			{showPicker ? (
@@ -337,10 +346,12 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 							const checked = device?.id === item.id;
 							return (
 								<label
+									data-focus-frame
 									key={item.id}
 									className={`interaction-card-choice${checked ? " interaction-card-choice-selected" : ""}`}
 								>
 									<input
+										data-focus-proxy
 										type="radio"
 										name={deviceChoice}
 										checked={checked}
@@ -350,7 +361,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 											setSelected(item.id);
 										}}
 									/>
-									<span className="interaction-card-device-name">{item.name}</span>
+									<span className="interaction-card-device-name">
+										<DeviceReference embedded name={item.name} status={item.online ? "online" : "offline"} />
+									</span>
 									{item.sameHost ? <Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge> : null}
 								</label>
 							);
@@ -408,10 +421,12 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 							const enabled = checked.includes(key);
 							return (
 								<label
+									data-focus-frame
 									key={key}
 									className={`interaction-card-choice${enabled ? " interaction-card-choice-selected" : ""}`}
 								>
 									<input
+										data-focus-proxy
 										type="checkbox"
 										checked={enabled}
 										aria-label={name}
@@ -435,9 +450,6 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 					<p className="interaction-card-status">
 						{t(controls ? "connectors.requestComputerControls" : "connectors.requestComputerDuration")}
 					</p>
-					{needsLocal && device ? (
-						<p className="interaction-card-status">{t("connectors.requestComputerLocal", { device: device.name })}</p>
-					) : null}
 				</>
 			) : null}
 			{cancellable || (confirmable && device) || canResume ? (
@@ -467,7 +479,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						<Button
 							variant="primary"
 							loading={actions.confirm.isPending}
-							disabled={actions.cancel.isPending || checked?.length === 0 || !!needsLocal}
+							disabled={actions.cancel.isPending || checked?.length === 0}
 							onClick={() => allow(device.id)}
 						>
 							{allowLabel}

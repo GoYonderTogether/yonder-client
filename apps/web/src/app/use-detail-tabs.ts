@@ -43,13 +43,8 @@ function focusSelectedTab() {
 	);
 }
 
-// Recording and live runner-browser sessions are independent work, not chat details.
 function independentWorkspace(entry: SideEntry | undefined) {
-	return (
-		entry?.kind === "recording" ||
-		entry?.kind === "ai" ||
-		(entry?.kind === "page" && entry.page.key.startsWith("task-browser:"))
-	);
+	return entry?.kind === "recording" || entry?.kind === "ai";
 }
 
 function keepChatDetail(state: State): State {

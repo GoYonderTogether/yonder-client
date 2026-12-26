@@ -14,13 +14,7 @@ export interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
  */
 export function Switch({ ref, busy = false, disabled, checked, className, ...props }: SwitchProps) {
 	return (
-		<span
-			className={cn(
-				"relative inline-flex shrink-0 rounded-[var(--radius-full)]",
-				"has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-[var(--color-accent)]",
-				className,
-			)}
-		>
+		<span className={cn("relative inline-flex shrink-0 rounded-[var(--radius-full)]", className)}>
 			<input
 				{...props}
 				ref={ref}
@@ -33,7 +27,7 @@ export function Switch({ ref, busy = false, disabled, checked, className, ...pro
 				className={cn(
 					"peer h-[var(--spacing-6)] w-[var(--spacing-10)] cursor-pointer appearance-none rounded-[var(--radius-full)] bg-[var(--color-border-control)]",
 					"relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:inset-y-[min(0px,calc((100%_-_var(--hit-target))/2))]",
-					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] checked:bg-[var(--color-accent)]",
+					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] checked:bg-[var(--color-accent)] focus-visible:outline-[var(--color-switch-thumb)] focus-visible:-outline-offset-3",
 					"enabled:hover:bg-[var(--color-border-control-hover)] enabled:checked:hover:bg-[var(--color-accent-hover)]",
 					"disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]",
 				)}

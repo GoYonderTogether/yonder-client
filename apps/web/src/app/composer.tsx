@@ -469,7 +469,7 @@ export function Composer({
 								}}
 								data-empty={mobilePicker && !draft ? true : undefined}
 								data-text-hold={textHoldAvailable || undefined}
-								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-none bg-transparent outline-none"
+								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-none bg-transparent"
 							/>
 						</ComposerEditor>
 						{mobilePicker && onSendVoice ? (
@@ -505,7 +505,7 @@ export function Composer({
 									if (!composing.current) send();
 								}}
 								aria-label={t("chat.disabledSend")}
-								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
+								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] focus-visible:outline-current focus-visible:-outline-offset-4 disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
 							>
 								<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
 							</button>

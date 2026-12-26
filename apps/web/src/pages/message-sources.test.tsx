@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import type { Run } from "@yonder/protocol";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { expect, test, vi } from "vitest";
 import { MessageSources } from "./message-sources.tsx";
 
@@ -105,10 +105,30 @@ test("groups references from loaded channels and explicit folders, keeping one r
 	expect(button.textContent).toContain("6");
 	fireEvent.click(button);
 	expect(screen.getAllByRole("listitem")).toHaveLength(6);
-	const jump = vi.fn();
-	window.addEventListener("yonder:message-jump", jump, { once: true });
-	fireEvent.click(screen.getByText("收到"));
-	expect(jump.mock.calls[0]?.[0].detail).toEqual({ conversationId: "c1", messageId: "m2" });
+	const source = screen.getByRole("button", { name: /收到/ });
+	for (const detail of [0, 1]) {
+		const jump = vi.fn();
+		window.addEventListener("yonder:message-jump", jump, { once: true });
+		fireEvent.click(screen.getByText("收到"), { detail });
+		expect(jump.mock.calls[0]?.[0].detail).toEqual({
+			conversationId: "c1",
+			messageId: "m2",
+			keyboard: detail === 0,
+			source,
+		});
+	}
+});
+
+test("a source in another conversation carries keyboard intent without its DOM button", async () => {
+	const memorySources = [{ messageId: "m2", conversationId: "other", title: "收到" }];
+	const router = createMemoryRouter([
+		{ path: "*", element: view({ ...run, activity: [{ label: "", memorySources }] }) },
+	]);
+	const screen = render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button", { name: "1 个来源" }));
+	fireEvent.click(screen.getByText("收到"), { detail: 0 });
+	await waitFor(() => expect(router.state.location.pathname).toBe("/messages/other"));
+	expect(router.state.location.state).toEqual({ statusMessageId: "m2", keyboard: true });
 });
 
 test("never infers another conversation's channel from its title or a colliding cached id", () => {

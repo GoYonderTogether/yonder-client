@@ -1,6 +1,6 @@
 import type { DeviceLanEndpoint, DeviceLanPeerCandidate, DeviceLanPeerLink, ServerEvent } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { lanDirectSupported, setLanUnavailable, useDeviceLinksEnabled } from "./device-links-preference.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "./local-files.ts";
@@ -34,11 +34,32 @@ export function clearReachableLanPeer(deviceId: string): void {
 	reachableLanPeers.delete(deviceId);
 }
 
-export async function stopLanDirect(): Promise<void> {
+// Native start can reuse the very same listener. Order all transitions, including
+// sign-out and React remounts, and never compensate a stale start with a late stop.
+let generation = 0;
+let transition: Promise<void> | undefined;
+let stopping: Promise<void> | undefined;
+
+function serialize(run: () => Promise<void>): Promise<void> {
+	const next = transition ? transition.then(run, run) : run();
+	transition = next;
+	const release = () => {
+		if (transition === next) transition = undefined;
+		if (stopping === next) stopping = undefined;
+	};
+	void next.then(release, release);
+	return next;
+}
+
+export function stopLanDirect(): Promise<void> {
 	reachableLanPeers.clear();
-	if (!lanDirectSupported()) return;
-	await invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
-	await invokeLocalFiles("lan_direct_stop").catch(() => {});
+	generation++;
+	if (!lanDirectSupported()) return Promise.resolve();
+	if (stopping && stopping === transition) return stopping;
+	stopping = serialize(async () => {
+		await Promise.allSettled([invokeLocalFiles("lan_direct_stop"), invokeLocalFiles("native_file_viewer_clear_cache")]);
+	});
+	return stopping;
 }
 
 /**
@@ -51,15 +72,10 @@ export function LanDirectRuntime(): null {
 	const context = useLocalFilesContext();
 	const deviceId = context?.deviceId;
 	const ownerId = context?.ownerId;
-	const candidatesRef = useRef<readonly DeviceLanPeerCandidate[]>([]);
-	const probingRef = useRef(false);
-	const epochRef = useRef(0);
 
 	useEffect(() => {
-		const effectEpoch = ++epochRef.current;
 		if (!lanDirectSupported()) return;
 		if (!enabled || !deviceId || !ownerId) {
-			candidatesRef.current = [];
 			reachableLanPeers.clear();
 			if (realtime.status === "open") {
 				realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
@@ -68,16 +84,17 @@ export function LanDirectRuntime(): null {
 			void stopLanDirect();
 			return;
 		}
-		candidatesRef.current = [];
+		let peers: readonly DeviceLanPeerCandidate[] = [];
 		let active = true;
-		let foregroundEpoch = 0;
+		let epoch = generation;
+		let starting = false;
+		let probing = false;
 		let started: LanStarted | null = null;
 		const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-		const isCurrent = (fgEpoch = foregroundEpoch) =>
-			active && epochRef.current === effectEpoch && foregroundEpoch === fgEpoch;
+		const isCurrent = (expected = epoch) => active && expected === generation && epoch === generation;
 
 		const announce = () => {
-			if (!active || !started || realtime.status !== "open") return;
+			if (!isCurrent() || !started || realtime.status !== "open") return;
 			realtime.send({
 				type: "lan.announce",
 				tlsFingerprint: started.tlsFingerprint,
@@ -86,9 +103,10 @@ export function LanDirectRuntime(): null {
 		};
 
 		const probe = async (candidates: readonly DeviceLanPeerCandidate[]) => {
-			if (!started || !active || probingRef.current || candidates.length === 0 || realtime.status !== "open") return;
+			if (!started || !isCurrent() || probing || candidates.length === 0 || realtime.status !== "open") return;
 			if (mobile && !isForeground()) return;
-			probingRef.current = true;
+			const probeEpoch = epoch;
+			probing = true;
 			try {
 				const rawPeers = await invokeLocalFiles<NativeProbedLanPeer[]>("lan_direct_probe_peers", {
 					candidates: candidates.map((candidate) => ({
@@ -97,7 +115,7 @@ export function LanDirectRuntime(): null {
 						endpoints: candidate.endpoints,
 					})),
 				});
-				if (!active) return;
+				if (!isCurrent(probeEpoch)) return;
 				const fingerprints = new Map(candidates.map((candidate) => [candidate.deviceId, candidate.tlsFingerprint]));
 				const now = Date.now();
 				const reported: DeviceLanPeerLink[] = [];
@@ -124,34 +142,35 @@ export function LanDirectRuntime(): null {
 			} catch {
 				// Best-effort LAN probing; failures leave peer reachability unchanged/false.
 			} finally {
-				probingRef.current = false;
+				if (isCurrent(probeEpoch)) probing = false;
 			}
 		};
 
-		const start = async () => {
-			if (mobile && !isForeground()) return;
-			const startFgEpoch = ++foregroundEpoch;
-			try {
-				const result = await invokeLocalFiles<LanStarted>("lan_direct_start", {
-					deviceId,
-				});
-				if (!isCurrent(startFgEpoch) || (mobile && !isForeground())) {
-					void invokeLocalFiles("lan_direct_stop").catch(() => {});
-					return;
+		const start = () => {
+			if (!isCurrent() || started || starting || (mobile && !isForeground())) return;
+			const startEpoch = epoch;
+			starting = true;
+			void serialize(async () => {
+				try {
+					if (!isCurrent(startEpoch)) return;
+					const result = await invokeLocalFiles<LanStarted>("lan_direct_start", { deviceId });
+					if (!isCurrent(startEpoch)) return;
+					started = result;
+					setLanUnavailable(!result.endpoints.length);
+					announce();
+					if (peers.length > 0) void probe(peers);
+				} catch {
+					if (isCurrent(startEpoch)) setLanUnavailable(true);
+				} finally {
+					if (isCurrent(startEpoch)) starting = false;
 				}
-				started = result;
-				setLanUnavailable(!result.endpoints.length);
-				announce();
-				if (candidatesRef.current.length > 0) void probe(candidatesRef.current);
-			} catch {
-				if (isCurrent(startFgEpoch)) setLanUnavailable(true);
-			}
+			});
 		};
 
 		const stopEvents = realtime.subscribeEvents((event: ServerEvent) => {
-			if (!active) return;
+			if (!isCurrent()) return;
 			if (event.type === "lan.candidates") {
-				candidatesRef.current = event.peers;
+				peers = event.peers;
 				const activeIds = new Set(event.peers.map((peer) => peer.deviceId));
 				for (const peerId of reachableLanPeers.keys()) {
 					if (!activeIds.has(peerId)) reachableLanPeers.delete(peerId);
@@ -163,40 +182,39 @@ export function LanDirectRuntime(): null {
 		const stopStatus = realtime.subscribe(() => {
 			if (realtime.status === "open") {
 				if (started) announce();
-				else void start();
+				else start();
 			}
 		});
 
 		const stopForeground = mobile
 			? subscribeForeground(() => {
-					if (!active || epochRef.current !== effectEpoch) return;
+					if (!isCurrent()) return;
 					if (isForeground()) {
-						void start();
+						start();
 					} else {
-						foregroundEpoch++;
+						starting = false;
+						probing = false;
 						started = null;
 						reachableLanPeers.clear();
 						if (realtime.status === "open") {
 							realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 							realtime.send({ type: "lan.peers.report", peers: [] });
 						}
-						void invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
-						void invokeLocalFiles("lan_direct_stop").catch(() => {});
+						void stopLanDirect();
+						epoch = generation;
 					}
 				})
 			: undefined;
 
 		const interval = setInterval(() => {
-			if (candidatesRef.current.length > 0) void probe(candidatesRef.current);
+			if (peers.length > 0) void probe(peers);
 		}, REPROBE_INTERVAL_MS);
 
-		void start();
+		start();
 
 		return () => {
 			active = false;
 			setLanUnavailable(false);
-			foregroundEpoch++;
-			candidatesRef.current = [];
 			reachableLanPeers.clear();
 			clearInterval(interval);
 			stopEvents();
@@ -206,8 +224,7 @@ export function LanDirectRuntime(): null {
 				realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
 				realtime.send({ type: "lan.peers.report", peers: [] });
 			}
-			void invokeLocalFiles("native_file_viewer_clear_cache").catch(() => {});
-			void invokeLocalFiles("lan_direct_stop").catch(() => {});
+			if (epoch === generation) void stopLanDirect();
 		};
 	}, [enabled, deviceId, ownerId, realtime]);
 

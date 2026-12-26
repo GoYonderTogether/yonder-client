@@ -48,7 +48,7 @@ export function MemoryEditor({
 				update.mutate({ path: file.path, content, expectedVersion: initial.version }, { onSuccess: onDone });
 			}}
 		>
-			<div className="rounded-[var(--radius-control)] border border-[var(--color-border-default)] focus-within:border-[var(--color-accent)]">
+			<div className="rounded-[var(--radius-control)] border border-[var(--color-border-default)]">
 				<div className="flex gap-[var(--spacing-1)] border-b border-[var(--color-border-subtle)] p-[var(--spacing-1)]">
 					{tools.map(([label, Icon, mark]) => (
 						<IconButton

@@ -45,6 +45,7 @@ export function useMessageScroll(
 	loadEarlier?: () => void,
 	selfId?: string | undefined,
 	hasLeadingContent = false,
+	endTolerance?: number,
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
@@ -153,7 +154,7 @@ export function useMessageScroll(
 			if (retainedSpace.current && scroll.scrollTop !== top) writePosition(scroll, top);
 			return true;
 		};
-		const onScroll = () => {
+		const onScroll = (event: Event) => {
 			// A clamp can dispatch a scroll event before the resize observer runs.
 			const dockChanged = syncDock();
 			const top = scroll.scrollTop;
@@ -162,8 +163,14 @@ export function useMessageScroll(
 			if (previous.current) previous.current.scrollTop = top;
 			if (top <= naturalEnd()) retainSpace(scroll, 0);
 			// Reflow can clamp the scroll range before ResizeObserver runs. That is not a user scroll.
-			if (!dockChanged && moved && log && (!layout || log.offsetWidth === layout.logWidth)) {
-				follow.current = isAtEnd(scroll);
+			// An explicit jump can land during a side-panel width transition. Commit its row
+			// before ResizeObserver runs instead of misclassifying the jump as a layout clamp.
+			const target = event instanceof CustomEvent ? event.detail?.messageTarget : undefined;
+			if (target instanceof HTMLElement && log?.contains(target)) {
+				follow.current = false;
+				anchor = { row: target, offset: target.getBoundingClientRect().top - scroll.getBoundingClientRect().top };
+			} else if (!dockChanged && moved && log && (!layout || log.offsetWidth === layout.logWidth)) {
+				follow.current = isAtEnd(scroll, endTolerance);
 				if (follow.current) {
 					anchor = undefined;
 					setNewCount(0);
@@ -232,7 +239,17 @@ export function useMessageScroll(
 			scroll.removeEventListener("pointerdown", interrupt);
 			scroll.removeEventListener("keydown", onKeyDown);
 		};
-	}, [conversationId, hasContent, measure, offsetOfMessage, retainSpace, scrollToEnd, viewport, writePosition]);
+	}, [
+		conversationId,
+		endTolerance,
+		hasContent,
+		measure,
+		offsetOfMessage,
+		retainSpace,
+		scrollToEnd,
+		viewport,
+		writePosition,
+	]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();

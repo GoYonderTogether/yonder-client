@@ -16,10 +16,6 @@ button.message-reaction {
 	cursor: pointer;
 }
 
-button.message-reaction:focus-visible {
-	outline: 2px solid var(--color-accent);
-}
-
 /* Attachment-only messages have no bubble of their own. */
 article[data-message-id]:has(> .message-reaction) {
 	position: relative;

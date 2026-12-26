@@ -1,5 +1,5 @@
 import { Logo } from "@yonder/ui-components";
-import { AppShell, tabPath } from "@yonder/ui-shell";
+import { AppShell, locate, tabPath } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isMacDesktopShell, isWindowsDesktopShell } from "../lib/platform.ts";
@@ -22,6 +22,12 @@ function Frame() {
 	const nav = useFrameNavigation();
 	const dock = useFrameMeetingDock(nav);
 	const bridge = useFrameBridge(nav, dock, botWorking, setBotWorking);
+	const source = nav.settingsState?.tabLocation?.split(/[?#]/)[0];
+	const fromChat = Boolean(
+		nav.taskSelection &&
+			nav.taskSelection !== "new" &&
+			(nav.settingsState?.fromBotActivity || (source && locate(source)?.tab === "ai")),
+	);
 	// Memory has a real wide-screen timeline.
 	const workspaceContentAvailable = bridge.hasContent && (nav.tab === "memory" || nav.detailOpen);
 
@@ -43,6 +49,7 @@ function Frame() {
 						backLabel={t(nav.visitsRoute ? "visits.incomingBack" : "app.back")}
 						contentOnly={nav.memoryView.kind === "file"}
 						showContentBack={nav.showContentBack}
+						startWithListFolded={fromChat}
 						list={bridge.list}
 						content={bridge.content}
 						detailOpen={nav.detailOpen}

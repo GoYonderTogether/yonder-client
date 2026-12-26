@@ -259,13 +259,14 @@ export function Daylight({
 					{paused ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}
 				</button>
 				<time ref={stamp}>08:20</time>
-				<div className="scrub" ref={track}>
+				<div data-focus-frame className="scrub" ref={track}>
 					<div aria-hidden="true" className="wave">
 						{wave.map(({ height, position }) => (
 							<i key={position} style={{ height, "--i": position } as React.CSSProperties} />
 						))}
 					</div>
 					<input
+						data-focus-proxy
 						ref={slider}
 						type="range"
 						min={first}

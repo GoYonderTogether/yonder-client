@@ -132,6 +132,7 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	await glmGrip.press("Home");
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: [glm, deepseek, qwen] });
 	await expect(glmGrip).toBeFocused();
+	await expect(glmGrip).toHaveCSS("outline-style", "solid");
 	await page.reload();
 	await expect(page.getByRole("listitem").filter({ has: glmGrip })).toContainText("默认");
 	const qwenGrip = grip(page, "Qwen");
@@ -142,8 +143,13 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	await page.mouse.move(x, from.y + from.height / 2);
 	await page.mouse.down();
 	await page.mouse.move(x, to.y + to.height / 2 - 5, { steps: 4 });
+	await expect(page.getByRole("listitem").filter({ has: glmGrip }).locator('[data-insert="before"]')).toBeVisible();
+	await expect(qwenGrip).toHaveCSS("outline-style", "none");
 	await page.mouse.up();
+	await expect(page.locator("[data-insert]")).toHaveCount(0);
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: [qwen, glm, deepseek] });
+	await expect(page.getByRole("listitem").filter({ has: qwenGrip })).toContainText("默认");
+	await expect(qwenGrip).toHaveCSS("outline-style", "none");
 	setRelayOnline(false);
 	await page.reload();
 	const relay = page.getByRole("listitem").filter({ has: qwenGrip });
@@ -238,6 +244,20 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await page.screenshot({ path: testInfo.outputPath("saved-subtask-order.png") });
 });
 
+test("Escape cancels a pointer reorder without saving", async ({ page }) => {
+	const { globalWrites } = await setup(page, [deepseek, glm, qwen]);
+	await page.goto("/me/models/default");
+	await grip(page, "DeepSeek Flash").hover();
+	await page.mouse.down();
+	await grip(page, "Qwen").hover({ position: { x: 10, y: 28 } });
+	await expect(page.locator("[data-insert]")).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.locator("[data-insert]")).toHaveCount(0);
+	await page.mouse.up();
+	expect(globalWrites).toEqual([]);
+	await expect(page.getByRole("listitem").filter({ has: grip(page, "DeepSeek Flash") })).toContainText("默认");
+});
+
 test.describe("phone", () => {
 	const { viewport, userAgent, deviceScaleFactor } = devices["iPhone 13"];
 	test.use({ viewport, userAgent, deviceScaleFactor, isMobile: true, hasTouch: true });
@@ -257,9 +277,18 @@ test.describe("phone", () => {
 			touchPoints: [{ x: point.x, y: last.y + last.height / 2 + 5 }],
 		});
 		expect(globalWrites).toHaveLength(0);
+		await expect(
+			page
+				.getByRole("listitem")
+				.filter({ has: grip(page, "Qwen") })
+				.locator('[data-insert="after"]'),
+		).toBeVisible();
+		await expect(grip(page, "DeepSeek Flash")).toHaveCSS("outline-style", "none");
 		await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await expect(page.locator("[data-insert]")).toHaveCount(0);
 		await expect.poll(() => globalWrites).toEqual([{ modelOrder: [glm, qwen, deepseek] }]);
 		await expect(page.getByRole("listitem").filter({ has: grip(page, "GLM Flash") })).toContainText("默认");
+		await expect(grip(page, "DeepSeek Flash")).toHaveCSS("outline-style", "none");
 		await page.screenshot({ path: testInfo.outputPath("phone-model-order.png") });
 	});
 });

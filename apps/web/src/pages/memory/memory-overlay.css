@@ -62,6 +62,10 @@
 	min-height: 0;
 	aspect-ratio: 1;
 }
+.memory-calendar button[aria-current]:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
+}
 .memory-calendar button[aria-current] {
 	background: var(--color-accent);
 	color: var(--color-on-accent);
@@ -126,6 +130,13 @@
 }
 .memory-current strong {
 	color: var(--color-accent-text);
+}
+.memory-rail:focus-visible {
+	outline: none;
+}
+.memory-rail:focus-visible .memory-current::after {
+	outline: 2px solid var(--focus-color);
+	outline-offset: 1px;
 }
 .memory-hint {
 	position: absolute;

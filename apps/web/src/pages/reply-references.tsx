@@ -25,9 +25,16 @@ import { TaskIcon } from "./task-icon.tsx";
 
 type Reference = NonNullable<NonNullable<Run["activity"]>[number]["ref"]>;
 
-export function ReplyReferences({ run }: { run: Run | null | undefined }) {
+export function ReplyReferences({
+	run,
+	repeatedTopics,
+}: {
+	run: Run | null | undefined;
+	repeatedTopics?: ReadonlySet<string> | undefined;
+}) {
 	const unique = new Map<string, Reference>();
 	for (const step of run?.activity ?? []) {
+		if (step.ref?.kind === "item" && repeatedTopics?.has(step.ref.id)) continue;
 		if (step.ref) unique.set(`${step.ref.kind}:${step.ref.id}`, step.ref);
 	}
 	if (!unique.size) return null;

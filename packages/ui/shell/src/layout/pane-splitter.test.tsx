@@ -60,6 +60,26 @@ test("Escape restores the pre-drag width before navigation, cancellation and unm
 	window.removeEventListener("keydown", navigation);
 });
 
+test("pointer capture leaves focus in the editor and keyboard resizing remains available", () => {
+	render(
+		<>
+			<input />
+			<Split />
+		</>,
+	);
+	const editor = screen.getByRole("textbox");
+	const splitter = screen.getByRole("separator");
+	editor.focus();
+	fireEvent.pointerDown(splitter, { button: 0, clientX: 320 });
+	fireEvent.pointerUp(splitter, { clientX: 400 });
+	expect(editor).toHaveFocus();
+	expect(splitter).toHaveAttribute("aria-valuenow", "400");
+	splitter.focus();
+	fireEvent.keyDown(splitter, { key: "ArrowRight" });
+	expect(splitter).toHaveFocus();
+	expect(splitter).toHaveAttribute("aria-valuenow", "416");
+});
+
 test("double click and Enter restore 50/50; keyboard reaches the full width", () => {
 	render(<Split />);
 	const splitter = screen.getByRole("separator");

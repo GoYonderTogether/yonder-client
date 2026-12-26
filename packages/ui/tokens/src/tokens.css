@@ -196,6 +196,7 @@
 	--color-window-close-hover: #e81123;
 	--color-window-close-hover-fg: #ffffff;
 
+	--focus-color: var(--color-border-control-hover);
 	--color-accent: #0064fa; /* primary = blue-5 */
 	--color-accent-hover: #0062d6; /* primary-hover = blue-6 */
 	--color-accent-subtle: #eaf5ff; /* primary-light-default */
@@ -323,6 +324,7 @@
 	--color-window-close-hover: #e81123;
 	--color-window-close-hover-fg: #ffffff;
 
+	--focus-color: var(--color-border-control-hover);
 	--color-accent: #54a9ff; /* blue-5 */
 	--color-accent-hover: #7fc1ff; /* blue-6 */
 	--color-accent-subtle: rgba(84, 169, 255, 0.2);
@@ -494,4 +496,11 @@
 	--conversation-row-height: calc(64px * var(--ui-scale));
 	--card-padding: calc(16px * var(--ui-scale));
 	--page-padding: calc(16px * var(--ui-scale));
+}
+
+@media (forced-colors: active) {
+	:root,
+	[data-theme] {
+		--focus-color: Highlight;
+	}
 }

@@ -13,8 +13,13 @@ export const KIND_ICONS = {
 	other: Ellipsis,
 } satisfies Record<MemoryKind, LucideIcon>;
 
+export const isDateOnly = (iso: string) => /^\d{4}-\d{2}-\d{2}$/u.test(iso);
+
+/** Within one day, keep untimed entries together before timed events, in source order. */
+export const timelineOrder = (iso: string) => (isDateOnly(iso) ? Number.MIN_SAFE_INTEGER : Date.parse(iso));
+
 export const blockAt = (block: MemoryBlock) =>
-	Date.parse(block.type === "entry" ? block.entry.at : block.stay.startsAt);
+	timelineOrder(block.type === "entry" ? block.entry.at : block.stay.startsAt);
 
 /** `YYYY-MM-DD` as a local calendar date. */
 export function parseDay(date: string) {
@@ -52,10 +57,12 @@ export function useMinute() {
 }
 
 export const memoryFormat = {
-	time: (iso: string | Date, locale: string) =>
-		new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+	time: (iso: string | Date, locale: string) => {
+		if (typeof iso === "string" && isDateOnly(iso)) return "";
+		return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
 			typeof iso === "string" ? new Date(iso) : iso,
-		),
+		);
+	},
 	date: (date: string, locale: string, withYear: boolean) =>
 		new Intl.DateTimeFormat(locale, {
 			month: "long",

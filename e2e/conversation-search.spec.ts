@@ -55,6 +55,48 @@ for (const width of [390, 1366])
 			await expect(dialog).toBeHidden();
 			await expect(open).toBeFocused();
 		});
+		test("jump to a message and resume the same search position until dismissed", async ({ page }) => {
+			const items = Array.from({ length: 45 }, (_, i) =>
+				message(`row-${i + 10}`, `${i % 2 ? "周报" : "聊天"} ${i}`, true),
+			);
+			await isolateChat(page, { items });
+			await page.goto("/ai");
+			const open = page.getByRole("button", { name: "查找聊天记录", exact: true });
+			const dialog = page.getByRole("dialog", { name: "查找聊天记录" });
+			const query = dialog.getByRole("searchbox");
+			const keyboard = async (height: number) => {
+				if (width !== 390) return;
+				await page.evaluate(
+					(height) => window.dispatchEvent(new CustomEvent("yonder-keyboard", { detail: { height, duration: 0 } })),
+					height,
+				);
+				if (height)
+					await expect.poll(async () => Math.round((await dialog.boundingBox())?.height ?? 0)).toBe(844 - height);
+			};
+			await open.click();
+			await keyboard(317);
+			await query.fill("周报");
+			const result = dialog.getByRole("button", { name: /周报 9/ });
+			await result.scrollIntoViewIfNeeded();
+			await expect(result).toBeInViewport();
+			const top = await result.evaluate((el) => el.getBoundingClientRect().top);
+			if (width === 390) await result.tap();
+			else await result.press("Enter");
+			await expect(dialog).toBeHidden();
+			await keyboard(0);
+			const bubble = page.locator('[data-message-id="row-19"] .message-bubble');
+			await expect(bubble).toBeInViewport();
+			if (width !== 390) await expect(bubble).toBeFocused();
+			await open.click();
+			await expect(query).toHaveValue("周报");
+			await keyboard(317);
+			await expect(result).toBeInViewport();
+			await expect.poll(() => result.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+			await page.keyboard.press("Escape");
+			await expect(open).toBeFocused();
+			await open.click();
+			await expect(query).toHaveValue("");
+		});
 		test("fill sparse results automatically, suspend offscreen and stop on a repeated cursor", async ({ page }) => {
 			await isolateChat(page);
 			const requests: string[] = [];

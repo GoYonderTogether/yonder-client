@@ -1,22 +1,23 @@
 import { MessageRun, SystemNotice } from "@yonder/chat-presentation";
 import type { ItemDetail } from "@yonder/protocol";
-import { Button, EmptyState, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
-import { PageFrame, useOptionalSidePanel } from "@yonder/ui-shell";
+import { Button, EmptyState, IconButton, TaskGlyph } from "@yonder/ui-components";
+import { ApiError, useItem, type useItemSession } from "@yonder/ui-data";
+import { PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { CircleCheck, CircleX, Clock3, Ellipsis, SlidersHorizontal } from "lucide-react";
+import { CircleCheck, CircleX, Clock3, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { itemUnavailable } from "./item-access.ts";
 import { IntakeSubtitle, ItemIntake } from "./item-intake.tsx";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
-import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
+import { itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
 import { ConversationPage } from "./messages-page.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { taskStatement } from "./task-brief.ts";
-import { TaskOutputFiles, useOpenTaskDetail } from "./task-detail.tsx";
+import { TaskOutputFiles, useItemControls, useOpenTaskDetail } from "./task-detail.tsx";
 import { isReadingTask, TaskReading } from "./task-reading.tsx";
 import { useIntakeWatch } from "./watch-subtitle.ts";
 
@@ -35,9 +36,10 @@ export function ItemDetailPage({
 }) {
 	const { t, i18n } = useTranslation();
 	const query = useItem(itemId);
-	const actions = useItemActions();
 	const side = useOptionalSidePanel();
 	const openTaskDetail = useOpenTaskDetail();
+	const { mode } = useShellChrome();
+	const opened = useRef<string | null>(null);
 	const item = itemUnavailable(query.error) ? undefined : query.data;
 	const conversation = itemUnavailable(session.error) ? undefined : session.data?.conversation;
 	const sameSession =
@@ -50,7 +52,14 @@ export function ItemDetailPage({
 	const watch = useIntakeWatch(sameSession ? itemId : undefined);
 	// An import checkpoint can outlive a grant. Its row count is still a fact about this task.
 	const intake = sameSession && Boolean(watch || item.progress?.unit === "rows" || item.pause);
+	const { actionMenu, actionError } = useItemControls(item, disconnected, intake);
 	const locale = i18n.resolvedLanguage ?? i18n.language;
+	// Only open on initial entry. Closing the pane or receiving new data must not reopen it.
+	useEffect(() => {
+		if (!item || !conversation || !side || opened.current === item.id) return;
+		opened.current = item.id;
+		if (mode === "wide" && !intake) openTaskDetail(item.id, item.title);
+	}, [item, conversation, mode, side, intake, openTaskDetail]);
 	if (!item)
 		return (
 			<PageFrame title={t("tasks.itemHeading")}>
@@ -88,23 +97,7 @@ export function ItemDetailPage({
 			{timing}
 		</div>
 	);
-	const allowed = itemActions(item);
-	const subtaskAction =
-		item.source === "subtask" && item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
-	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
-	const options: MenuItem[] = [];
-	if (subtaskAction)
-		options.push({
-			id: "subtask",
-			label: t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume"),
-			disabled: busy,
-		});
-	if (item.cancellable && (intake || allowed.cancel))
-		options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
-	const hasDetails =
-		Boolean(side) &&
-		(item.steps.length > 0 || Boolean(item.files?.length) || Boolean(item.result?.trim()) || isReadingTask(item));
-	const detailsButton = hasDetails ? (
+	const detailsButton = side ? (
 		<IconButton
 			size="sm"
 			data-item-details-toggle
@@ -115,26 +108,6 @@ export function ItemDetailPage({
 			<SlidersHorizontal size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />
 		</IconButton>
 	) : null;
-	const actionMenu = options.length ? (
-		<Menu
-			label={t("tasks.itemActions")}
-			items={options}
-			trigger={(props) => (
-				<IconButton {...props} size="sm" aria-label={t("tasks.itemActions")}>
-					<Ellipsis size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden />
-				</IconButton>
-			)}
-			onSelect={(id) => {
-				if (id === "subtask" && subtaskAction) {
-					actions.cancel.reset();
-					actions.subtask.mutate({ id: item.id, action: subtaskAction });
-				} else if (id === "cancel") {
-					actions.subtask.reset();
-					actions.cancel.mutate(item.id);
-				}
-			}}
-		/>
-	) : null;
 	const action =
 		detailsButton || actionMenu ? (
 			<div className="flex items-center gap-[var(--spacing-1)]">
@@ -142,16 +115,13 @@ export function ItemDetailPage({
 				{actionMenu}
 			</div>
 		) : null;
-	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
-	const actionError =
-		failed === actions.cancel
-			? "tasks.itemCancelFailed"
-			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
-	const reason = failed?.error;
 	const waiting = item.state === "waiting_user";
 	const standalone = item.source === "conversation" && item.resultDisplay === "standalone";
 	const handIn = standalone && (waiting || item.state === "completed") ? item.result?.trim() : undefined;
-	const decision = standalone && waiting ? item.waitingReason?.trim() : undefined;
+	const decision =
+		standalone && waiting && !(handIn && "latestSummary" in item && item.latestSummary === item.waitingReason)
+			? item.waitingReason?.trim()
+			: undefined;
 	const hasSeed =
 		isReadingTask(item) ||
 		Boolean(item.files?.length) ||
@@ -186,12 +156,7 @@ export function ItemDetailPage({
 	const intro =
 		intake || hasSeed || handIn || decision || actionError || conversationFailure ? (
 			<>
-				{actionError ? (
-					<p role="alert" className="text-caption text-[var(--color-danger)]">
-						{t(actionError)}
-						{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
-					</p>
-				) : null}
+				{actionError}
 				{intake ? (
 					<ItemIntake item={item} watch={watch} waiting={working} hasResult={Boolean(handIn || decision)} />
 				) : null}
@@ -330,7 +295,7 @@ function ItemIntroduction({
 				/>
 			) : null}
 			{item.source !== "conversation" && item.failureReason ? <ItemFailureNotice reason={item.failureReason} /> : null}
-			{isReadingTask(item) ? (
+			{isReadingTask(item) && (item.resultDisplay as string | undefined) !== "message" ? (
 				<TaskReading item={item} />
 			) : item.source === "visit" && item.result ? (
 				<MessageRun as="div" self={false}>

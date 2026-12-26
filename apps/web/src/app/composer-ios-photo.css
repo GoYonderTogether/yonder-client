@@ -38,10 +38,6 @@
 	background: var(--color-bg-subtle);
 	color: var(--color-text-tertiary);
 }
-.composer-ios-album-photo:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: calc(-1 * var(--spacing-hair));
-}
 .composer-ios-album-photo img {
 	width: 100%;
 	height: 100%;

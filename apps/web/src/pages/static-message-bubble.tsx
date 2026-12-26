@@ -48,7 +48,10 @@ export function StaticMessageBubble({
 					id: "quote",
 					label: t("chat.quote"),
 					icon: <MessageActionIcon name="quote" />,
-					run: () => onQuote(),
+					run: () => {
+						onQuote();
+						composer?.focusEditor?.();
+					},
 				});
 			setMenu({ ...point, items, onQuote });
 		},
@@ -62,7 +65,7 @@ export function StaticMessageBubble({
 			className={`flex min-w-0 ${self ? "justify-end" : "justify-start"} [@media(pointer:coarse)]:[&_.message-content]:select-none [@media(pointer:coarse)]:[-webkit-touch-callout:none]`}
 			{...handlers}
 		>
-			<MessageBubble as="div" self={self}>
+			<MessageBubble as="div" self={self} menu>
 				{children}
 			</MessageBubble>
 			{menu && <MessageMenu target={menu} onClose={() => setMenu(null)} />}

@@ -1,6 +1,7 @@
-import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, useContext, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { currentPlatform } from "../lib/platform.ts";
 import { TapButton } from "../lib/tap-button.tsx";
@@ -76,6 +77,7 @@ export function MessageExcerpt({
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
+	const composer = useContext(ComposerQuoteContext);
 	const [range, setRange] = useState<Range>();
 	// Hit-test after React removes the raised preview and shade. During render they still
 	// cover the original text, so a caret lookup would jump to the first word off screen.
@@ -232,9 +234,7 @@ export function MessageExcerpt({
 					<TapButton
 						onClick={() => {
 							onClose();
-							document
-								.querySelector<HTMLTextAreaElement>("[data-message-quote-draft] ~ * textarea")
-								?.focus({ preventScroll: true });
+							composer?.focusEditor?.();
 						}}
 					>
 						<MessageActionIcon name="quote" />

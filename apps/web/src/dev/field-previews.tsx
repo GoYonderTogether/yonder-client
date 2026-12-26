@@ -19,11 +19,12 @@ function FrameExample({ state, size }: { state: PreviewState; size: FieldSize })
 		<div data-preview-input>
 			<InputFrame fieldSize={size} invalid={state === "error"} disabled={state === "disabled"}>
 				<input
+					data-focus-proxy
 					aria-label={t("dev.sample.label")}
 					aria-invalid={state === "error" || undefined}
 					disabled={state === "disabled"}
 					placeholder={t("dev.sample.label")}
-					className="min-w-0 w-full bg-transparent text-body text-[var(--color-text-primary)] outline-none focus-visible:outline-none focus-visible:shadow-none"
+					className="min-w-0 w-full bg-transparent text-body text-[var(--color-text-primary)]"
 				/>
 			</InputFrame>
 		</div>

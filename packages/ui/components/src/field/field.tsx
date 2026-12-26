@@ -76,37 +76,25 @@ const FRAME_HEIGHTS: Record<FieldSize, string> = {
 	lg: "h-[var(--control-lg)]",
 };
 
-type SurfaceState = Pick<InputFrameProps, "disabled" | "invalid" | "focused">;
+type SurfaceState = Pick<InputFrameProps, "disabled" | "invalid">;
 
 const SURFACE_TRANSITION =
 	"transition-[background-color,border-color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]";
 
-// :focus-within covers both a frame with a focused child and a standalone textarea.
-function boxedSurface({ disabled, invalid, focused }: SurfaceState) {
+function boxedSurface({ disabled, invalid }: SurfaceState) {
 	if (disabled) {
 		return "border cursor-not-allowed border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] opacity-[var(--opacity-disabled)]";
 	}
-	if (invalid) {
-		return "border border-[var(--color-danger)] bg-[var(--color-danger-subtle)] focus-within:ring-2 focus-within:ring-[var(--color-danger)]";
-	}
-	return cn(
-		"border bg-[var(--color-bg-surface)]",
-		focused
-			? "border-[var(--color-accent)] ring-2 ring-[var(--color-accent-subtle)]"
-			: "border-[var(--color-border-control)] not-focus-within:hover:border-[var(--color-border-control-hover)] focus-within:border-[var(--color-accent)] focus-within:ring-2 focus-within:ring-[var(--color-accent-subtle)]",
-	);
+	if (invalid) return "border border-[var(--color-danger)] bg-[var(--color-danger-subtle)]";
+	return "boxed-edit border bg-[var(--color-bg-surface)] border-[var(--color-border-control)] hover:border-[var(--color-border-control-hover)]";
 }
 
-function inlineSurface({ disabled, invalid, focused }: SurfaceState) {
+function inlineSurface({ disabled, invalid }: SurfaceState) {
 	return cn(
-		"rounded-none border-0 bg-transparent px-0",
+		"rounded-[var(--radius-control-sm)] border-0 bg-transparent px-[var(--spacing-1)]",
 		disabled && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
 		invalid && "shadow-[inset_0_-1px_var(--color-danger)]",
-		!disabled &&
-			!invalid &&
-			(focused
-				? "shadow-[inset_0_-1px_var(--color-accent)]"
-				: "hover:shadow-[inset_0_-1px_var(--color-border-strong)] focus-within:shadow-[inset_0_-1px_var(--color-accent)] focus-within:hover:shadow-[inset_0_-1px_var(--color-accent)]"),
+		!disabled && !invalid && "inline-edit hover:shadow-[inset_0_-1px_var(--color-border-strong)]",
 	);
 }
 
@@ -126,14 +114,16 @@ export function InputFrame({
 	return (
 		<div
 			data-input-frame
+			data-focus-frame
+			data-focused={focused || undefined}
 			className={cn(
 				"flex min-w-0 items-center gap-[var(--spacing-2)]",
 				SURFACE_TRANSITION,
 				multiline ? "h-auto min-h-[var(--control-md)]" : FRAME_HEIGHTS[fieldSize],
 				appearance === "inline"
-					? inlineSurface({ disabled, invalid, focused })
+					? inlineSurface({ disabled, invalid })
 					: cn(
-							boxedSurface({ disabled, invalid, focused }),
+							boxedSurface({ disabled, invalid }),
 							search
 								? "rounded-[var(--radius-full)]"
 								: fieldSize === "sm"
@@ -150,7 +140,7 @@ export function InputFrame({
 }
 
 export const INPUT_CLASS =
-	"min-w-0 w-full flex-1 bg-transparent text-body text-[var(--color-text-primary)] outline-none focus-visible:outline-none placeholder:text-[var(--color-text-tertiary)] disabled:cursor-not-allowed";
+	"min-w-0 w-full flex-1 bg-transparent text-body text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] disabled:cursor-not-allowed";
 
 export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
 	appearance?: InputAppearance | undefined;
@@ -189,6 +179,7 @@ export function TextInput({
 				aria-invalid={invalid || undefined}
 				aria-describedby={invalid ? `${inputId}-hint` : undefined}
 				disabled={disabled}
+				data-focus-proxy
 				className={INPUT_CLASS}
 				{...rest}
 			/>
@@ -329,7 +320,7 @@ export function TextArea({ appearance = "boxed", invalid = false, disabled, clas
 				SURFACE_TRANSITION,
 				appearance === "inline"
 					? cn(
-							"min-h-[var(--control-md)] max-h-[calc(8*var(--text-body--line-height))] resize-none field-sizing-content py-[calc((var(--control-md)-var(--text-body--line-height))/2)] outline-none",
+							"min-h-[var(--control-md)] max-h-[calc(8*var(--text-body--line-height))] resize-none field-sizing-content py-[calc((var(--control-md)-var(--text-body--line-height))/2)]",
 							inlineSurface({ disabled, invalid }),
 						)
 					: cn(

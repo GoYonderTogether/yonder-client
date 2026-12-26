@@ -1,5 +1,4 @@
 import type {
-	ConnectorBrowserCapabilities,
 	ConnectorCommand,
 	ConnectorCommandResult,
 	ConnectorGrant,
@@ -10,7 +9,6 @@ import { keys, useConnectors, useData, useDataQueryClient } from "@yonder/ui-dat
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cancelAppleResource, readyAppleResourceGrants } from "./apple-resources.ts";
-import { browserActivityKey, browserEligible, cancelBrowser, isBrowserCommand } from "./browser.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
@@ -127,14 +125,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					item.capabilities.terminal !== true &&
 					item.capabilities.browser !== true,
 			);
-		const eligibleBrowser = (command: ConnectorCommand) =>
-			files &&
-			browserEligible(command, {
-				deviceId: context.deviceId,
-				revoked,
-				written,
-				granted: connectionsRef.current ?? [],
-			});
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
 			api.failConnectorRequest(requestId, error, dispatchSeq).catch(() => {});
 
@@ -147,9 +137,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (!files) return [];
 				await invokeLocalFiles("local_files_activate", { context });
 				if (!active) return [];
-				return invokeLocalFiles<
-					(ConnectorBrowserCapabilities & { id: string; revision: number; toolsVersion: number })[]
-				>("local_files_ready", {
+				return invokeLocalFiles<{ id: string; revision: number; toolsVersion: number }[]>("local_files_ready", {
 					context,
 					connections: knownConnections(),
 				});
@@ -233,7 +221,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			if (command.connectorId?.startsWith("apple-")) return () => void cancelAppleResource(command.id).catch(() => {});
 			if (command.operation === "shell" || command.operation === "shell_job")
 				return () => void cancelShell(command.id).catch(() => {});
-			if (isBrowserCommand(command.operation)) return () => void cancelBrowser(command.id).catch(() => {});
 			if (files) return () => void invokeLocalFiles("local_files_cancel", { commandId: command.id }).catch(() => {});
 			return () => {};
 		};
@@ -243,7 +230,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
 			const terminalCommand = !appleCommand && (command.operation === "shell" || command.operation === "shell_job");
 			const desktopCommand = !appleCommand && DESKTOP_OPERATIONS.has(command.operation);
-			const browserCommand = !appleCommand && isBrowserCommand(command.operation);
+			const browserCommand = !appleCommand && command.operation.startsWith("browser_");
 			const state: PendingCommand = {
 				cancelled: false,
 				connectionId: command.connectionId,
@@ -266,13 +253,13 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					result = { ok: false, error: "permission_denied" };
 				else if (desktopCommand && !eligibleCapability(command, "desktop"))
 					result = { ok: false, error: "permission_denied" };
-				else if (browserCommand && !eligibleBrowser(command)) result = { ok: false, error: "permission_denied" };
+				else if (browserCommand) result = { ok: false, error: "permission_denied" };
 				else if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) result = { ok: false, error: "cancelled" };
 				else {
 					const { origin } = command;
 					const readsOriginal = command.operation === "asset_original" || command.operation === "file_preview";
 					const activity = activityLabel.current(
-						`tray.connector.${appleCommand ? (command.operation.endsWith("_list") ? "list" : "read") : readsOriginal ? "read" : browserCommand ? browserActivityKey(command.operation) : command.operation}`,
+						`tray.connector.${appleCommand ? (command.operation.endsWith("_list") ? "list" : "read") : readsOriginal ? "read" : command.operation}`,
 					);
 					work.title = terminalCommand ? activityLabel.current("connectors.terminal.name") : activity;
 					const identify = (items: Conversation[] | undefined) => {

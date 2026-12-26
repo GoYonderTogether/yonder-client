@@ -110,7 +110,7 @@ export function GroupTitle({ title, members, editable, saving, onRename, onDirty
 								cancel();
 							}
 						}}
-						className="min-w-0 flex-1 bg-transparent text-body text-[var(--color-text-primary)] outline-none"
+						className="inline-edit min-h-[var(--control-sm)] min-w-0 flex-1 bg-transparent text-body text-[var(--color-text-primary)]"
 					/>
 					<Button size="sm" onClick={cancel} disabled={saving}>
 						{t("members.group.cancel")}

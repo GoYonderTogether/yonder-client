@@ -168,7 +168,7 @@ export function MessageSources({
 			</button>
 			{open ? (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to scroll the height-limited sources list
-				<ul id={listId} aria-labelledby={id} className="message-sources-card" tabIndex={0}>
+				<ul id={listId} aria-labelledby={id} className="message-sources-card scroll-focus" tabIndex={0}>
 					{webEntries.map((entry) => (
 						<li key={entry.key}>
 							<WebRow source={entry.source} />
@@ -273,13 +273,19 @@ function MemoryRows({
 						type="button"
 						className="message-sources-row cursor-pointer"
 						title={title}
-						onClick={() => {
+						onClick={(event) => {
 							if (id && messageId) {
+								const keyboard = event.detail === 0;
 								if (id === conversationId)
 									window.dispatchEvent(
-										new CustomEvent("yonder:message-jump", { detail: { conversationId: id, messageId } }),
+										new CustomEvent("yonder:message-jump", {
+											detail: { conversationId: id, messageId, keyboard, source: event.currentTarget },
+										}),
 									);
-								else void navigate(`/messages/${encodeURIComponent(id)}`, { state: { statusMessageId: messageId } });
+								else
+									void navigate(`/messages/${encodeURIComponent(id)}`, {
+										state: { statusMessageId: messageId, keyboard },
+									});
 							} else if (path) void openFile(path, title);
 						}}
 					>

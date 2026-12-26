@@ -10,7 +10,7 @@ import { RecordingInlineText } from "../recording-reference.tsx";
 import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
 import { EntityText } from "./memory-entity-link.tsx";
-import { memoryFormat } from "./memory-format.ts";
+import { isDateOnly, memoryFormat, parseDay } from "./memory-format.ts";
 import { Material } from "./memory-material.tsx";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useErrorText } from "./memory-status.tsx";
@@ -35,8 +35,9 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 	const links = useContext(ProductLinkContext);
 	const metadata = useMemoirContext().events[entry.id];
 	const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
-	const start = new Date(entry.at);
-	const end = entry.endsAt ? new Date(entry.endsAt) : null;
+	const dateOnly = isDateOnly(entry.at);
+	const start = dateOnly ? parseDay(entry.at) : new Date(entry.at);
+	const end = !dateOnly && entry.endsAt && !isDateOnly(entry.endsAt) ? new Date(entry.endsAt) : null;
 	const text = entry.body?.trim() || entry.text?.trim();
 	// Keep the authored citation in place. Only repeat a source if it leads somewhere different.
 	const visibleText = text && text !== entry.title.trim() && text !== entry.quote?.text.trim() ? text : "";
@@ -104,7 +105,8 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			<aside className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
 				<div className="memory-drawer-meta">
 					<time dateTime={entry.at}>
-						{date.format(start)} · {memoryFormat.time(start, i18n.language)}
+						{date.format(start)}
+						{dateOnly ? null : ` · ${memoryFormat.time(start, i18n.language)}`}
 						{end && end > start
 							? ` – ${end.toDateString() === start.toDateString() ? "" : `${date.format(end)} `}${memoryFormat.time(end, i18n.language)}`
 							: null}

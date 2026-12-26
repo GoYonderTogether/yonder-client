@@ -5,10 +5,11 @@ import { resolveLocale } from "@yonder/ui-i18n";
 import { Overlay, SidePageActions, type SidePanelControls } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ArrowUpRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationTitle } from "./conversation-presentation.tsx";
 import { MessageContent } from "./message-content.tsx";
+import { messageJumpTarget } from "./message-jump-target.ts";
 import { StaticMessageBubble } from "./static-message-bubble.tsx";
 
 export interface ChatSourceRequest {
@@ -128,19 +129,12 @@ export function ChatSourceContext({
 	}, [data, fetchNextPage, found, hasNextPage, isFetchNextPageError, isFetching, messageId]);
 
 	const listRef = useRef<HTMLOListElement>(null);
-	const [highlightedId, setHighlightedId] = useState<string | null>(null);
-	const scrolledFor = useRef<string | undefined>(undefined);
 
 	useLayoutEffect(() => {
-		if (!messageId) {
-			scrolledFor.current = undefined;
-			setHighlightedId(null);
-			return;
-		}
-		if (scrolledFor.current === `${conversationId}:${messageId}`) return;
-		if (!found) return;
-		const target = listRef.current?.querySelector<HTMLElement>(`[data-source-message-id="${CSS.escape(messageId)}"]`);
-		if (!target) return;
+		if (!messageId || !found) return;
+		const entry = listRef.current?.querySelector<HTMLElement>(`[data-source-message-id="${CSS.escape(messageId)}"]`);
+		if (!entry) return;
+		const target = messageJumpTarget(entry);
 		const scroller = target.closest<HTMLElement>("[data-overlay-body], [data-frame-scroll]");
 		if (scroller && scroller.clientHeight > 0) {
 			const row = target.getBoundingClientRect();
@@ -149,9 +143,11 @@ export function ChatSourceContext({
 		} else {
 			target.scrollIntoView?.({ block: "center" });
 		}
-		scrolledFor.current = `${conversationId}:${messageId}`;
-		setHighlightedId(messageId);
-	}, [conversationId, found, messageId]);
+		target.setAttribute("data-message-jump-target", "");
+		return () => {
+			target.removeAttribute("data-message-jump-target");
+		};
+	}, [found, messageId]);
 
 	const resolveSender = (senderId: string) => {
 		const member = conversation?.members.find((entry) => entry.memberId === senderId);
@@ -247,18 +243,13 @@ export function ChatSourceContext({
 						const content = renderBody(message, self);
 						if (!content && message.id !== messageId) return null;
 						const sender = resolveSender(message.senderId);
-						const highlighted = highlightedId === message.id;
+						const highlighted = messageId === message.id;
 						return (
 							<li
 								key={message.id}
 								data-source-message-id={message.id}
 								data-message-highlighted={highlighted ? "" : undefined}
 								aria-current={highlighted ? "true" : undefined}
-								className={
-									highlighted
-										? "rounded-[var(--radius-card)] p-[var(--spacing-1)] outline outline-offset-[var(--spacing-1)] outline-[var(--color-accent)]"
-										: undefined
-								}
 							>
 								<MessageRun
 									as="div"

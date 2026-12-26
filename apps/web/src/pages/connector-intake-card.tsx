@@ -5,6 +5,7 @@ import { ChevronRight, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
+import { DeviceText } from "../features/shared/device-reference.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { useIntakeWatch, watchFacts } from "./watch-subtitle.ts";
 
@@ -51,7 +52,7 @@ export function ConnectorIntakeMessageCard({
 			data-connector-intake-card
 			title={name}
 			glyph={<ConnectorArtwork id={intake.connectorId} brand={intake.connectorId.replace(/^custom:/, "")} size={32} />}
-			detail={details}
+			detail={<DeviceText embedded={!!open} name={intake.deviceName} text={details} deviceId={intake.deviceId} />}
 			{...(!open && { label: name })}
 			markerAside
 			marker={

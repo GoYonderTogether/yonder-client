@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -8,6 +9,36 @@ import { runFileOperation } from "./files.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 describe("@yonder/headless file and terminal operations", () => {
+	it("counts terminated lines like native reads and hashes the original bytes on every page", async (t) => {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-lines-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const file = path.join(dir, "records.jsonl");
+		for (const [source, offset, limit, content, endLine, totalLines, truncated] of [
+			["", 1, 2, "", 0, 0, false],
+			["\n", 1, 2, "", 1, 1, false],
+			["{}\n".repeat(9), 1, 9, Array(9).fill("{}").join("\n"), 9, 9, false],
+			["one\ntwo\nthree\n", 2, 2, "two\nthree", 3, 3, false],
+			["one\ntwo\nthree", 2, 2, "two\nthree", 3, 3, false],
+			["甲\r\n\r\n乙\r\n", 1, 2, "甲\n", 2, 3, true],
+			["甲\r\n\r\n乙\r\n", 3, 2, "乙", 3, 3, false],
+			["甲\r\n\r\n乙\r\n", 4, 2, "", 3, 3, false],
+			["x\n".repeat(401), 1, undefined, Array(400).fill("x").join("\n"), 400, 401, true],
+		]) {
+			await writeFile(file, source);
+			const read = await runFileOperation({ operation: "read", path: file, args: { offset, limit } });
+			assert.deepEqual(read.result, {
+				kind: "read",
+				path: file,
+				content,
+				truncated,
+				startLine: offset,
+				endLine,
+				totalLines,
+				hash: createHash("sha256").update(source).digest("hex"),
+			});
+		}
+	});
+
 	it("advertises v6 and reports file reads and grep hits by line", async (t) => {
 		assert.equal(TOOLS_VERSION, 6);
 		const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-v6-"));

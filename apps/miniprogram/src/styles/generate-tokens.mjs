@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 function block(source, selector) {
@@ -29,14 +30,29 @@ export function generateTokens(source, motionSource = "") {
 		.join("\n");
 	return `/* Generated from packages/ui/tokens/src/tokens.css. Run generate-tokens.mjs. */\n/* biome-ignore lint/correctness/noUnknownTypeSelector: WeChat native page root. */\npage, :root {\n${theme}\n${light}\n${controls}\n}\n@media (prefers-color-scheme: dark) {\n/* biome-ignore lint/correctness/noUnknownTypeSelector: WeChat native page root. */\npage, :root {\n${dark}\n} }\n`;
 }
+// Render the shared Lucide glyphs at build time. Taro never loads DOM components.
+export async function generateFileIcons() {
+	const require = createRequire(new URL("../../../../package.json", import.meta.url));
+	const { createElement } = require("react");
+	const { renderToStaticMarkup } = require("react-dom/server");
+	const { fileIcons } = await import("@yonder/ui-components/file-icons");
+	const rules = Object.entries(fileIcons).map(([kind, Icon]) => {
+		const svg = renderToStaticMarkup(createElement(Icon, { strokeWidth: 1.75 }));
+		const url = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+		return `.mini-file-glyph-${kind} { --glyph: url("${url}"); }`;
+	});
+	return `/* Generated from the shared file icons. Run generate-tokens.mjs. */\n${rules.join("\n")}\n`;
+}
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
 	const source = readFileSync(new URL("../../../../packages/ui/tokens/src/tokens.css", import.meta.url), "utf8");
 	const motion = readFileSync(new URL("../../../../packages/ui/tokens/src/motion.css", import.meta.url), "utf8");
 	const output = fileURLToPath(new URL("./tokens.scss", import.meta.url));
 	writeFileSync(output, generateTokens(source, motion));
+	const icons = fileURLToPath(new URL("./file-icons.scss", import.meta.url));
+	writeFileSync(icons, await generateFileIcons());
 	execFileSync(
 		fileURLToPath(new URL("../../../../node_modules/.bin/biome", import.meta.url)),
-		["format", "--write", output],
+		["format", "--write", output, icons],
 		{ stdio: "ignore" },
 	);
 }

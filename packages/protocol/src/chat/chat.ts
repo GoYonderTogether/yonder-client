@@ -189,6 +189,8 @@ export interface Conversation {
 	lastMessageAt: string | null;
 	lastMessage?: {
 		body: string | null;
+		/** List preview of this reply. Never substitutes for the original body in chat. */
+		briefSummary?: string;
 		senderKind: MemberKind;
 		createdAt: string;
 		/** Set for a system message, so the list row can show it in the reader's language. */
@@ -244,7 +246,17 @@ export interface AttachmentTextPreview {
 	truncated: boolean;
 }
 
+/** Shared response for manually requesting a brief of an item or a reply. */
+export interface BriefResponse {
+	status: "ready" | "pending" | "unavailable";
+	summary?: string;
+}
+
 export interface Message {
+	/** Optional short text for the conversation list, linked to this reply only. */
+	briefSummary?: string;
+	/** The viewer may request a preview of this reply. */
+	canBrief?: true;
 	friendRequestId?: string;
 	connectorRequestId?: string;
 	/** An owner-only Agent card, loaded separately. */

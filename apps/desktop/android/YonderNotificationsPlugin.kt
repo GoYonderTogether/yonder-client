@@ -19,6 +19,7 @@ import android.graphics.Shader
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
@@ -50,7 +51,6 @@ import java.util.Locale
 // The server's FCM `channel_id` (apps/cloud/src/push-transport.ts) must name the same channel.
 private const val CHANNEL = "messages-v2"
 private const val SOUND_RESOURCE = "message"
-// The silent push after a read: { type: "read", conversationId }. Kept in one place.
 private const val READ_TYPE = "read"
 // High-priority data-only alert push handled directly by YonderFirebaseMessagingService.
 private const val ALERT_TYPE = "alert"
@@ -247,6 +247,15 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
   }
 }
 
+private fun readCoversNotification(read: Map<String, String>, recipient: String?, messageId: String?, at: String?): Boolean {
+  if (recipient.isNullOrBlank() || recipient != read["recipientMemberId"] || messageId.isNullOrBlank()) return false
+  val throughId = read["throughMessageId"]?.takeIf(String::isNotBlank) ?: return false
+  fun timestamp(value: String?) = value?.takeIf { it.length in 1..18 && it.all { c -> c in '0'..'9' } }?.toLongOrNull()
+  val messageAt = timestamp(at) ?: return false
+  val throughAt = timestamp(read["throughAt"]) ?: return false
+  return messageAt < throughAt || (messageAt == throughAt && messageId <= throughId)
+}
+
 class YonderFirebaseMessagingService : FirebaseMessagingService() {
   override fun onNewToken(token: String) {
     YonderNotificationsPlugin.tokenChanged(token)
@@ -265,6 +274,10 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
     val manager = getSystemService(NotificationManager::class.java) ?: return
     manager.activeNotifications
       .filter { it.tag == conversationId }
+      .filter {
+        val extras = it.notification.extras
+        readCoversNotification(data, extras.getString("recipientMemberId"), extras.getString("messageId"), extras.getString("messageAt"))
+      }
       .forEach { manager.cancel(it.tag, it.id) }
   }
 
@@ -307,6 +320,9 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
 
     val smallIcon = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon
     val builder = NotificationCompat.Builder(this, CHANNEL)
+      .addExtras(Bundle().apply {
+        for (key in listOf("recipientMemberId", "messageId", "messageAt")) putString(key, data[key])
+      })
       .setSmallIcon(smallIcon)
       .setContentTitle(title)
       .setContentText(body)

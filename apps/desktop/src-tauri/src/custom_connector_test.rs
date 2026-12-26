@@ -7,7 +7,7 @@
 //! * an entry is started directly, so shell metacharacters in an argument are data;
 //! * a cancel kills the process, and the call answers `cancelled`;
 //! * a result over 64 KiB comes back as `{truncated: true, text}` under the bound;
-//! * the cursor moves only after an ack.
+//! * event batches advance only after an ack, while empty polls can set a baseline.
 //!
 //! Nothing here touches the owner's real Yonder directory: every path is a temp directory.
 
@@ -324,20 +324,22 @@ fn a_call_past_its_expiry_does_not_run() {
     );
 }
 #[test]
-fn the_ack_command_owns_the_only_cursor_write() {
+fn event_batches_advance_only_on_the_matching_ack() {
     let base = std::env::temp_dir().join(format!("yonder-custom-{}-ack", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     let cursors_file = base.join("cursors.json");
     let batches = base.join("batches.json");
     // A collect remembered the batch's cursor; the cursor itself has not moved.
-    crate::custom_connector_commands::remember_batch(&batches, "batch-9", "cursor-9").unwrap();
+    assert!(crate::custom_connector_commands::record_poll(
+        &cursors_file, &batches, "con_a", "con_a-9", "", Some("cursor-9"), true,
+    ).unwrap());
     assert_eq!(store::cursor_of(&store::load_cursors(&cursors_file).unwrap(), "con_a"), "");
     // The ack is what moves it, through the same function the command calls.
-    crate::custom_connector_commands::ack_in(&cursors_file, &batches, "con_a", "batch-9").unwrap();
+    crate::custom_connector_commands::ack_in(&cursors_file, &batches, "con_a", "con_a-9").unwrap();
     assert_eq!(store::cursor_of(&store::load_cursors(&cursors_file).unwrap(), "con_a"), "cursor-9");
     // A duplicate ack finds no pending batch and leaves the cursor where it is.
-    crate::custom_connector_commands::ack_in(&cursors_file, &batches, "con_a", "batch-9").unwrap();
+    crate::custom_connector_commands::ack_in(&cursors_file, &batches, "con_a", "con_a-9").unwrap();
     assert_eq!(store::cursor_of(&store::load_cursors(&cursors_file).unwrap(), "con_a"), "cursor-9");
     let _ = fs::remove_dir_all(base);
 }
@@ -381,5 +383,70 @@ fn a_ready_report_is_an_attempt_whose_hash_the_device_checked() {
     }
     let edited = custom_connectors::load("notes", &root).unwrap();
     assert_ne!(edited.sha256, store::load_grants(&file).unwrap()[0].entry_sha256);
+    let _ = fs::remove_dir_all(base);
+}
+
+#[test]
+fn quiet_polls_persist_the_baseline_but_never_skip_an_unacknowledged_batch() {
+    use crate::custom_connector_commands::{ack_in, record_poll};
+    let base = std::env::temp_dir().join(format!("yonder-custom-{}-baseline", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let file = base.join("cursors.json");
+    let batches = base.join("batches.json");
+    let cursor = |id| store::cursor_of(&store::load_cursors(&file).unwrap(), id);
+    let quiet = |from, to| record_poll(&file, &batches, "con_a", "con_a-0", from, to, false);
+    assert!(!quiet("", None).unwrap());
+    assert!(!file.exists());
+    assert!(!quiet("", Some("base")).unwrap());
+    assert_eq!(cursor("con_a"), "base");
+    assert!(!batches.exists());
+    for same in [None, Some(""), Some("base")] {
+        assert!(!quiet("base", same).unwrap());
+        assert_eq!(cursor("con_a"), "base");
+    }
+    assert!(record_poll(&file, &batches, "con_a", "con_a-1", "base", Some("next"), true).unwrap());
+    assert!(!quiet("base", Some("later")).unwrap());
+    assert_eq!(cursor("con_a"), "base");
+    assert!(!record_poll(&file, &batches, "con_b", "con_b-1", "", Some("other"), false).unwrap());
+    ack_in(&file, &batches, "con_b", "con_a-1").unwrap();
+    assert_eq!(cursor("con_b"), "other");
+    assert!(record_poll(&file, &batches, "con_a", "con_a-2", "base", Some("retry"), true).unwrap());
+    ack_in(&file, &batches, "con_a", "con_a-1").unwrap();
+    assert_eq!(cursor("con_a"), "base");
+    ack_in(&file, &batches, "con_a", "con_a-2").unwrap();
+    assert_eq!(cursor("con_a"), "retry");
+    assert!(quiet("base", Some("stale")).is_err());
+    assert!(record_poll(&file, &batches, "con_a", "con_a-3", "base", Some("stale"), true).is_err());
+    assert_eq!(cursor("con_a"), "retry");
+    assert_eq!(cursor("con_b"), "other");
+    assert!(store::load_pending(&batches).unwrap().is_empty());
+    let _ = fs::remove_dir_all(base);
+}
+
+#[test]
+fn concurrent_poll_and_ack_writes_preserve_each_connection() {
+    use crate::custom_connector_commands::{ack_in, record_poll};
+    let base = std::env::temp_dir().join(format!("yonder-custom-{}-concurrent", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let file = base.join("cursors.json");
+    let batches = base.join("batches.json");
+    let ready = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for i in 0..8 {
+            let (file, batches, ready) = (&file, &batches, &ready);
+            scope.spawn(move || {
+                let id = format!("con_{i}");
+                let batch = format!("{id}-1");
+                ready.wait();
+                if record_poll(file, batches, &id, &batch, "", Some(&id), i % 2 == 0).unwrap() {
+                    ack_in(file, batches, &id, &batch).unwrap();
+                }
+            });
+        }
+    });
+    let saved = store::load_cursors(&file).unwrap();
+    assert_eq!(saved.len(), 8);
+    assert!(saved.iter().all(|(id, cursor)| cursor == id));
+    assert!(store::load_pending(&batches).unwrap().is_empty());
     let _ = fs::remove_dir_all(base);
 }

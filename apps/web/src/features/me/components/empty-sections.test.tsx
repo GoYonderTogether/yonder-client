@@ -24,6 +24,8 @@ test("general preferences keep independent selection, keyboard and click control
 	const language = screen.getByRole("combobox", { name: "Language" });
 	const system = appearance.getByRole("radio", { name: "Follow system" });
 	expect(system).toBeChecked();
+	expect(document.querySelectorAll(".theme-check")).toHaveLength(1);
+	expect(system.closest("label")?.querySelector(".theme-check")).toHaveAttribute("aria-hidden", "true");
 	expect(language).toHaveDisplayValue("English");
 	expect(screen.getByRole("button", { name: "Extra setting" })).toBeVisible();
 	system.focus();

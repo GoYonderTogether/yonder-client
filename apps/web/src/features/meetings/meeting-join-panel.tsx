@@ -4,6 +4,7 @@ import { type Ref, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
 import { mergeMeetingPreview } from "../../lib/meeting-preview.ts";
+import { DeviceText } from "../shared/device-reference.tsx";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import {
 	deviceIdentity,
@@ -151,7 +152,7 @@ export function MeetingJoinPanel({
 				recording ? undefined : (
 					<span className="meeting-observer">
 						<span className="meeting-capsule-caption" title={observerLabel}>
-							{observerLabel}
+							<DeviceText name={device} text={observerLabel} />
 						</span>
 						{detail ? <span> · {detail}</span> : null}
 					</span>
@@ -241,7 +242,9 @@ export function MeetingJoinCapsule({
 					title={label}
 					onClick={onOpen}
 				>
-					<span className="meeting-capsule-caption">{label}</span>
+					<span className="meeting-capsule-caption">
+						<DeviceText embedded name={audio?.deviceName} text={label} />
+					</span>
 				</button>
 			</section>
 		);

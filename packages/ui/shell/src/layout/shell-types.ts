@@ -35,6 +35,8 @@ export interface AppShellProps {
 	onBack: () => void;
 	backLabel: string;
 	showContentBack?: boolean;
+	/** A cross-workspace opener may hide the unrelated list for just this visit. */
+	startWithListFolded?: boolean;
 	/** Keep the list mounted for Back while a document takes the workspace. */
 	contentOnly?: boolean;
 	contentLeading?: ReactNode;

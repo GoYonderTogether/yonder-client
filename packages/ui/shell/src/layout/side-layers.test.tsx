@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { AppShell } from "./app-shell.tsx";
 import { ListFrame, PageFrame } from "./frames.tsx";
 import type { SideStack } from "./side-layers.tsx";
+import { SidePanelProvider } from "./side-panel-context.tsx";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -90,6 +92,21 @@ test("a single reader has one close action and keeps the chat interactive", () =
 	expect(side.onClose).not.toHaveBeenCalled();
 	expect(side.onCloseAll).toHaveBeenCalledTimes(1);
 	expect(side.onCollapse).toHaveBeenCalledTimes(1);
+});
+
+test("switching details takes Tab into the first control without a stop on the whole panel", async () => {
+	const user = userEvent.setup();
+	const side = stack(["Notebook"]);
+	const tabs = [...side.tabs, ...stack(["Photo", "Edit"]).tabs];
+	const { rerender } = render(shell(1280, { ...side, tabs }));
+	screen.getByRole("tab", { name: "Notebook" }).focus();
+	await user.keyboard("{ArrowRight}");
+	expect(side.onActivate).toHaveBeenCalledWith("Photo");
+	rerender(shell(1280, { ...side, tabs, active: "Photo" }));
+	expect(screen.getByRole("tab", { name: "Photo" })).toHaveFocus();
+	const panel = screen.getByRole("tabpanel", { name: "Photo" });
+	for (let i = 0; i < 6 && !panel.contains(document.activeElement); i++) await user.tab();
+	expect(within(panel).getByRole("button", { name: "Back" })).toHaveFocus();
 });
 
 test("multiple details can close individually without losing the rest", () => {
@@ -211,3 +228,60 @@ test.each(["status-goal:1", "goal:2", "schedule:3", "status-schedule:4", "status
 		expect(Boolean(heading.querySelector("[data-testid=topic]"))).toBe(!key.startsWith("meeting:"));
 	},
 );
+
+test("a shared reader keeps controls and only shows the name when covering the workspace or reading another resource", () => {
+	const page = { key: "task:1", title: "Review receipts", primaryTabLabel: "Progress", content: <p>Pending</p> };
+	const side = { ...stack([page.key]), tabs: [{ key: page.key, pages: [page] }] };
+	const view = (width: number, primaryResource: string) => (
+		<SidePanelProvider value={{ primaryResource, open: vi.fn(), close: vi.fn(), push: vi.fn(), back: vi.fn() }}>
+			{shell(width, side)}
+		</SidePanelProvider>
+	);
+	const { rerender } = render(view(1633, page.key));
+	expect(screen.queryByText(page.title)).toBeNull();
+	expect(screen.getByRole("region", { name: page.title })).toHaveTextContent("Pending");
+	expect(screen.getByRole("button", { name: "Collapse details" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Close" })).toBeVisible();
+	rerender(view(1633, "task:2"));
+	expect(screen.getByText(page.title)).toBeVisible();
+	rerender(view(433, page.key));
+	expect(screen.getByText(page.title)).toBeVisible();
+});
+
+test("a shared reader stays identifiable among several tabs", () => {
+	const page = { key: "task:1", title: "Review receipts", primaryTabLabel: "Progress", content: <p>Pending</p> };
+	const other = { ...page, key: "task:2", title: "Send invoice" };
+	const side = { ...stack([page.key]), tabs: [page, other].map((entry) => ({ key: entry.key, pages: [entry] })) };
+	render(
+		<SidePanelProvider
+			value={{ primaryResource: page.key, open: vi.fn(), close: vi.fn(), push: vi.fn(), back: vi.fn() }}
+		>
+			{shell(1633, side)}
+		</SidePanelProvider>,
+	);
+	expect(screen.getByRole("tab", { name: page.title })).toHaveTextContent("Progress");
+	fireEvent.click(screen.getByRole("tab", { name: other.title }));
+	expect(side.onActivate).toHaveBeenCalledWith(other.key);
+});
+
+test("the chat can stay interactive beside one focused reader without repeating its title", () => {
+	const side = stack(["Item"]);
+	const tab = side.tabs[0];
+	const page = tab?.pages[0];
+	if (!tab || !page) throw Error("Missing test page");
+	tab.hasParent = true;
+	page.desktopHeader = "actions";
+	page.workspaceMin = 432;
+	page.content = <h2>Trip report</h2>;
+	const { container } = render(shell(768, side));
+	const panel = container.querySelector<HTMLElement>("[data-detail-pane]");
+	if (!panel) throw Error("Missing detail pane");
+	expect(container.querySelector('[data-page-layer="detail"]')).not.toHaveAttribute("inert");
+	expect(screen.getByRole("separator", { name: "Resize details" })).toBeVisible();
+	expect(within(panel).getAllByText("Trip report")).toHaveLength(1);
+	expect(within(panel).queryByText("Item")).toBeNull();
+	fireEvent.click(within(panel).getByRole("button", { name: "Back" }));
+	expect(side.onBack).toHaveBeenCalledOnce();
+	fireEvent.click(within(panel).getByRole("button", { name: "Close" }));
+	expect(side.onClose).toHaveBeenCalledWith("Item");
+});

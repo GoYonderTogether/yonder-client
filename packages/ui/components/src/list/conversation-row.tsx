@@ -44,7 +44,6 @@ export function ConversationRow({
 					"flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control)] px-[var(--spacing-3)] text-start",
 					"h-[var(--conversation-row-height)]",
 					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-					"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
 					!selected && pinned && "bg-[var(--color-bg-subtle)]",
 					selected
 						? "bg-[var(--color-bg-selected)]"

@@ -505,3 +505,30 @@ test("returning from a timeline detail keeps its exiting panel but releases Back
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(back).toHaveBeenCalledTimes(1);
 });
+
+test("a task opened from chat hides only its own list and keeps Back and manual reveal", () => {
+	viewport(1280);
+	const back = vi.fn();
+	const page = (
+		<AppShell
+			{...props}
+			desktop
+			detailOpen
+			onBack={back}
+			showContentBack
+			startWithListFolded
+			locationKey="/tasks/one"
+		/>
+	);
+	const { container, rerender } = render(page);
+	const list = container.querySelector('[data-work-views-area="list"]');
+	expect(list).toHaveAttribute("inert");
+	fireEvent.click(screen.getByRole("button", { name: "Show list" }));
+	expect(list).not.toHaveAttribute("inert");
+	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
+	expect(list).toHaveAttribute("inert");
+	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	expect(back).toHaveBeenCalledTimes(1);
+	rerender(<AppShell {...props} desktop detailOpen locationKey="/tasks/two" />);
+	expect(list).not.toHaveAttribute("inert");
+});

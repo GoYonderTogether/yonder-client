@@ -41,6 +41,7 @@ function setup(
 	return {
 		client,
 		send: result.current.mutateAsync,
+		sendToItem: result.current.sendToItem,
 		close: () => {
 			stop();
 			unmount();
@@ -228,3 +229,33 @@ test.each(["owner", "generation", "token"])(
 		}
 	},
 );
+
+test("explicitly linked text goes once to the item, preserving the nonce but not main-chat IDs", async () => {
+	const body = {
+		type: "text",
+		body: "Friday",
+		clientNonce: "followup",
+		replyToId: "main-message",
+		recordingId: "main-recording",
+	} as const;
+	const posted = { ...outgoingMessage("topic", "alice", body), id: "posted", version: 1, pending: false };
+	const sendMessage = vi.fn(async () => ({ message: posted, clientNonce: body.clientNonce }));
+	const conversation = { id: "topic", kind: "direct", members: [{ memberId: "alice", kind: "person" }] };
+	const openItemSession = vi.fn(async () => ({ conversation }));
+	const { sendToItem, close } = setup({ me: async () => alice, openItemSession, sendMessage } as unknown as Endpoints);
+	try {
+		await sendToItem("item", body);
+		expect(sendMessage).toHaveBeenCalledExactlyOnceWith(
+			"topic",
+			{ type: "text", body: "Friday", clientNonce: "followup" },
+			expect.anything(),
+		);
+		conversation.id = "one";
+		await expect(sendToItem("item", body)).rejects.toThrow("item_conversation_unavailable");
+		openItemSession.mockRejectedValueOnce(new Error("offline"));
+		await expect(sendToItem("item", body)).rejects.toThrow("offline");
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+	} finally {
+		close();
+	}
+});

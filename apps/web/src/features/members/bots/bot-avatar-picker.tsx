@@ -17,7 +17,7 @@ interface BotAvatarPickerProps {
 }
 
 const tile =
-	"grid aspect-square w-full max-w-14 place-items-center rounded-[var(--radius-card)] border-2 border-transparent p-0.5 transition-colors enabled:hover:border-[var(--color-border-strong)] aria-pressed:border-[var(--color-text-primary)] aria-pressed:enabled:hover:border-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]";
+	"grid aspect-square w-full max-w-14 place-items-center rounded-[var(--radius-card)] border-2 border-transparent p-0.5 transition-colors enabled:hover:border-[var(--color-border-strong)] aria-pressed:border-[var(--color-text-primary)] aria-pressed:enabled:hover:border-[var(--color-text-primary)]";
 
 export function BotAvatarPicker({
 	name,

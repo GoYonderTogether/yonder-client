@@ -102,7 +102,7 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 				type="button"
 				aria-label={t("me.quota.openPool", { pool: t("me.quota.pools.main") })}
 				onClick={() => onOpenPool("main")}
-				className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+				className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start hover:bg-[var(--color-bg-hover)]"
 			>
 				<span className="flex items-center justify-between text-body">
 					{t(quota.pools.main.daily ? "me.quota.todayMain" : "me.quota.mainLeft")}

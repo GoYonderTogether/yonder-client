@@ -53,7 +53,17 @@ test("check the toolchain first and inspect the compiled x64 exe before collecti
 test("the unsigned Windows installer check and release use the same build and artifact directory", () => {
 	for (const name of ["desktop-release", "windows-install-check"]) {
 		const workflow = readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), "utf8");
-		assert.match(workflow, /node ..\/..\/scripts\/release\/build-windows-nsis\.mjs\s+--config/);
+		const command = "node ../../scripts/release/build-windows-nsis.mjs";
+		const steps = workflow.split(/\r?\n {6}- /).filter((step) => step.includes(command));
+		assert.equal(steps.length, 1, name);
+		assert.match(steps[0], /^ {8}working-directory: apps\/desktop$/m);
+		const run = steps[0]
+			.split(/\r?\n {8}run: >-\r?\n/)[1]
+			?.trim()
+			.replace(/\s+/g, " ");
+		// Only the release injects updater settings. The unsigned check builds with the default config.
+		const config = name === "desktop-release" ? ' --config "$env:RUNNER_TEMP/yonder-updater-config.json"' : "";
+		assert.equal(run, command + config, name);
 		assert.ok(workflow.includes(`apps/desktop/src-tauri/target/${target}/release`));
 	}
 });

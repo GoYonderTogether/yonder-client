@@ -65,7 +65,7 @@ export function WelcomeTile({ id, brand, name, description, status, onOpen }: Ti
 			aria-label={`${label} · ${name}`}
 			aria-describedby={hint}
 			aria-haspopup="dialog"
-			className="flex min-h-[68px] min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-card-chrome)_72%,transparent)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-left transition-colors hover:bg-[var(--color-bg-card-chrome)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] active:bg-[var(--color-bg-subtle)] sm:min-h-[72px]"
+			className="flex min-h-[68px] min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[color-mix(in_srgb,var(--color-bg-card-chrome)_72%,transparent)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-left transition-colors hover:bg-[var(--color-bg-card-chrome)] active:bg-[var(--color-bg-subtle)] sm:min-h-[72px]"
 			onClick={onOpen}
 		>
 			<ConnectorArtwork id={id} brand={brand} size={40} />

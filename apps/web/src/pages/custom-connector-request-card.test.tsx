@@ -111,7 +111,7 @@ beforeEach(() => {
 
 test("the card names the device and every tool's read or write in words", () => {
 	show(view());
-	expect(screen.getByText("Notes on MacBook Pro")).toBeVisible();
+	expect(document.querySelector(".interaction-card-title")).toHaveTextContent("Notes on MacBook Pro");
 	expect(screen.getByRole("checkbox", { name: /Find a note/ })).toBeVisible();
 	expect(screen.getByRole("checkbox", { name: /Add a line/ })).not.toBeChecked();
 });
@@ -172,7 +172,7 @@ test("another device, or a browser, has no allow: it tells the owner to confirm 
 	state.context = { ownerId: "mem_a", deviceId: "dev_b", sessionId: "ses_b" };
 	show(view());
 	expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
-	expect(screen.getByText(/On MacBook Pro/)).toBeVisible();
+	expect(document.querySelector(".interaction-card-status")).toHaveTextContent(/On MacBook Pro/);
 });
 
 test("a changed package is a plain sentence, not an error code", async () => {
@@ -258,6 +258,12 @@ test("on a verified same-host browser, unlocks choices and triggers desktop loca
 		}),
 	);
 	expect(state.focusDesktop).toHaveBeenCalledWith(45974, "nonce_123");
-	expect(await screen.findByText(/Confirmation opened on MacBook Pro/)).toBeVisible();
+	expect(
+		await screen.findByText((_, el) =>
+			Boolean(
+				el?.matches(".interaction-card-status") && el.textContent?.includes("Confirmation opened on MacBook Pro"),
+			),
+		),
+	).toBeVisible();
 	expect(state.invoke).not.toHaveBeenCalled();
 });

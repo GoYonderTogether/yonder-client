@@ -83,10 +83,12 @@ export function QuestionCardFields({
 						const selected = option ? answer.optionIds.includes(option.id) : Boolean(answer.custom);
 						return (
 							<label
+								data-focus-frame
 								className={`interaction-card-choice${selected ? " interaction-card-choice-selected" : ""}`}
 								key={option ? `choice:${option.id}` : "custom"}
 							>
 								<input
+									data-focus-proxy
 									type={multiple ? "checkbox" : "radio"}
 									name={id}
 									checked={selected}
@@ -123,7 +125,7 @@ export function QuestionCardFields({
 						}
 					}}
 					aria-label={question.kind === "text" ? question.question : custom}
-					className="interaction-card-field resize-y"
+					className="interaction-card-field boxed-edit resize-y"
 					rows={2}
 					placeholder={question.customPlaceholder?.trim() || undefined}
 					maxLength={QUESTION_ANSWER_MAX_LENGTH}

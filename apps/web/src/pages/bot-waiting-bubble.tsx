@@ -34,14 +34,12 @@ export function BotWaitingBubble({
 	return (
 		<MessageRun as="div" self={false}>
 			<div
-				className="min-w-0 max-w-[var(--message-bubble-width)] self-start select-none [&>.message-bubble]:max-w-full! rounded-[var(--radius-control-sm)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] data-[long-press]:[&>.message-bubble]:bg-[var(--color-bg-hover)]!"
+				className="min-w-0 max-w-[var(--message-bubble-width)] self-start select-none [&>.message-bubble]:max-w-full! rounded-[var(--radius-control-sm)] data-[long-press]:[&>.message-bubble]:bg-[var(--color-bg-hover)]!"
 				data-bot-waiting
 				data-long-press={pressed || undefined}
-				aria-haspopup={onStop ? "menu" : undefined}
-				tabIndex={onStop ? 0 : undefined}
 				{...handlers}
 			>
-				<MessageBubble as="div" self={false}>
+				<MessageBubble as="div" self={false} menu={Boolean(onStop)}>
 					<span className="flex min-w-0 items-start gap-[var(--spacing-2)]">
 						<span aria-hidden="true" className="bot-waiting-dots shrink-0">
 							<i />

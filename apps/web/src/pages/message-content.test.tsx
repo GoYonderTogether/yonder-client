@@ -218,11 +218,41 @@ test("keeps a quote as its own block and a path as inline code", () => {
 	expect(container.querySelector("pre")).toBeNull();
 });
 
-test("keeps Markdown tables semantic and keyboard focusable", () => {
+test("keeps Markdown tables semantic and skips tables that fit", () => {
 	const { getByRole } = render(<MessageContent body={"| 项目 | 内容 |\n| --- | --- |\n| 目标 | 示例 |"} />);
-	expect(getByRole("table").getAttribute("tabindex")).toBe("0");
+	expect(getByRole("table").getAttribute("tabindex")).toBeNull();
 	expect(getByRole("columnheader", { name: "项目" })).toBeTruthy();
 	expect(getByRole("cell", { name: "目标" })).toBeTruthy();
+});
+
+test("only overflowing tables enter the tab order as the available width changes", () => {
+	let resize: () => void = () => {};
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(update: () => void) {
+				resize = update;
+			}
+			observe() {}
+			disconnect() {}
+		},
+	);
+	try {
+		const { getByRole } = render(<MessageContent body={"| 项目 | 内容 |\n| --- | --- |\n| 目标 | 示例 |"} />);
+		const table = getByRole("table");
+		let width = 320;
+		Object.defineProperties(table, {
+			clientWidth: { get: () => width },
+			scrollWidth: { value: 420 },
+		});
+		resize();
+		expect(table.tabIndex).toBe(0);
+		width = 420;
+		resize();
+		expect(table.getAttribute("tabindex")).toBeNull();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 test("renders the complete received text immediately with Markdown formatting", () => {

@@ -16,6 +16,7 @@ export {
 	plainDeviceFileReference,
 	quotedDeviceFiles,
 } from "./device-file-reference.ts";
+export { fileType } from "./file-type.ts";
 export {
 	addableContacts,
 	addableFor,

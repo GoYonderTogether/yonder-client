@@ -79,6 +79,10 @@
 	line-height: var(--text-caption--line-height);
 	color: var(--color-text-secondary);
 }
+.auth-primary:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
+}
 .auth-primary {
 	box-sizing: border-box;
 	width: 100%;

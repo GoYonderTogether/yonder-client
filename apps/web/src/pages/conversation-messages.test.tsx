@@ -8,14 +8,23 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { type AttachmentActions, AttachmentDecision, type AttachmentRequest } from "./attachment-decision.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
+import { messageJumpTarget } from "./message-jump-target.ts";
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useWatches: () => ({ isSuccess: false }),
+	useDevices: () => ({ data: { items: [] } }),
 }));
 
 vi.mock("../preview/use-attachment-blob.ts", () => {
-	const state = { load: vi.fn(), loadPrefix: vi.fn(), loading: false, error: false, cacheError: false };
+	const state = {
+		load: vi.fn(),
+		loadCached: vi.fn(),
+		loadPrefix: vi.fn(),
+		loading: false,
+		error: false,
+		cacheError: false,
+	};
 	return { useAttachmentBlob: () => state };
 });
 
@@ -467,7 +476,7 @@ test("the connector import card states the device and range, and opens its own s
 		),
 	);
 	expect(getByText("Apple 语音备忘录")).toBeTruthy();
-	expect(getByText("Studio Mac · 近 90 天")).toBeTruthy();
+	expect(getByRole("button", { name: /Studio Mac/ })).toHaveTextContent("Studio Mac · 近 90 天");
 	const card = container.querySelector("[data-connector-intake-card]");
 	expect(card?.tagName).toBe("BUTTON");
 	fireEvent.click(getByRole("button", { name: /Studio Mac/ }));
@@ -512,7 +521,8 @@ test("an intake with no task session is a status without a navigation affordance
 	);
 	const card = container.querySelector("[data-connector-intake-card]");
 	expect(card?.tagName).toBe("DIV");
-	expect(card?.querySelector("button,.interaction-card-marker")).toBeNull();
+	expect(card?.querySelector('button:not([aria-haspopup="dialog"]),.interaction-card-marker')).toBeNull();
+	expect(card?.querySelector('button[aria-haspopup="dialog"]')).toHaveTextContent("Mac");
 });
 
 test("a person message cannot mount an Agent card alongside its text", () => {
@@ -805,5 +815,72 @@ test("touch holds keep failed attachment actions, then a receipt invalidates the
 		expect(attachmentActions.remove).not.toHaveBeenCalled();
 	} finally {
 		vi.useRealTimers();
+	}
+});
+
+test("focused shortcuts and touch menus jump to the exact original in this chat only", async () => {
+	vi.useFakeTimers();
+	try {
+		const onShowInChat = vi.fn();
+		const items = [
+			message("self-original", person.id),
+			message("bot-original", bot.id, { senderKind: "bot" }),
+			message("other-thread", person.id, { conversationId: "private" }),
+			message("temp_pending", person.id),
+		];
+		const ui = render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<ConversationMessages {...props} items={items} onShowInChat={onShowInChat} />
+			</I18nextProvider>,
+		);
+		const shortcuts = ui.container.querySelectorAll('[data-message-shortcut="viewInChat"]');
+		expect(shortcuts).toHaveLength(2);
+		for (const button of shortcuts) fireEvent.click(button);
+		expect(onShowInChat.mock.calls).toEqual([["self-original"], ["bot-original"]]);
+		fireEvent.pointerDown(ui.getByText("正文 self-original"), {
+			pointerType: "touch",
+			pointerId: 1,
+			isPrimary: true,
+			button: 0,
+			clientX: 16,
+			clientY: 240,
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(480);
+		});
+		const row = ui.getByRole("menuitem", { name: "在聊天中查看" });
+		fireEvent.pointerDown(row, { pointerType: "touch", pointerId: 2, isPrimary: true, button: 0 });
+		fireEvent.click(row);
+		expect(onShowInChat).toHaveBeenLastCalledWith("self-original");
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("quote jumps resolve the visible content instead of the sender row or a nested control", () => {
+	const file = { id: "plan", kind: "file" as const, name: "plan.pdf", mimeType: "application/pdf", size: 10 };
+	const { container } = render(
+		view([
+			message("plain", "alice"),
+			message("mixed", "alice", { attachments: [photo, file] }),
+			message("image", person.id, { body: "", attachments: [photo] }),
+			message("file", "alice", { body: "", attachments: [file] }),
+			message("task", bot.id, { body: "", senderKind: "bot", taskSession: { id: "t", title: "旅行" } }),
+			message("note", person.id, { body: "", meeting: { id: "m", title: "录音" } }),
+			message("removed", "bob", { recalled: { at: "2026-11-15T00:00:00Z", by: "sender" } }),
+		]),
+	);
+	for (const [id, selector] of Object.entries({
+		plain: ".message-bubble",
+		mixed: ".message-bubble",
+		image: ".message-attachment-media",
+		file: ".message-attachment-file",
+		task: "[data-meeting-task-card]",
+		note: "[data-meeting-task-card]",
+		removed: ".system-notice-text",
+	})) {
+		const entry = container.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+		if (!entry) throw new Error(id);
+		expect(messageJumpTarget(entry)).toBe(entry.querySelector(selector));
 	}
 });

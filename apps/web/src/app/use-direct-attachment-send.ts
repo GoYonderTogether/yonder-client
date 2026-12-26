@@ -32,7 +32,10 @@ export function useDirectAttachmentSend({
 	onSent?: () => void;
 	owner: string | undefined;
 	conversation: string | undefined;
-	send: (request: SendMessageRequest & { files: OutgoingFile[] } & ReturnType<typeof quoteInput>) => Promise<unknown>;
+	send: (
+		request: SendMessageRequest & { files: OutgoingFile[] } & ReturnType<typeof quoteInput>,
+		topic?: DraftQuote["topic"],
+	) => Promise<unknown>;
 	quote?: DraftQuote | undefined;
 	onQuotedSend?: (id: string) => void;
 	knownNonce: (nonce: string) => boolean;
@@ -94,13 +97,15 @@ export function useDirectAttachmentSend({
 		setBusyKey(key);
 		setError(undefined);
 		try {
-			await send({
-				type: "text",
+			const input = {
+				type: "text" as const,
 				...quoteInput(upload.quote, ""),
 				clientNonce: upload.nonce,
 				recordingId: upload.recordingId ?? null,
 				files: upload.files.map(outgoingFile),
-			});
+			};
+			if (upload.quote?.topic) await send(input, upload.quote.topic);
+			else await send(input);
 			if (visible()) {
 				onSent?.();
 				if (upload.quote) onQuotedSend?.(upload.quote.replyTo.id);

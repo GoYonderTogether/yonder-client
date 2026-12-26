@@ -209,7 +209,7 @@ export function MeetingAudio({
 					/>
 				</IconButton>
 				<div className="min-w-0 flex-1">
-					<div className="recording-audio-scrubber" data-wave={peaks.length > 0 || undefined}>
+					<div data-focus-frame className="recording-audio-scrubber" data-wave={peaks.length > 0 || undefined}>
 						{peaks.length ? (
 							<svg viewBox="0 0 144 24" preserveAspectRatio="none" aria-hidden="true" className="recording-audio-wave">
 								{peaks.map(({ peak, x }) =>
@@ -228,6 +228,7 @@ export function MeetingAudio({
 							</svg>
 						) : null}
 						<input
+							data-focus-proxy
 							className="recording-audio-seek"
 							type="range"
 							min={0}

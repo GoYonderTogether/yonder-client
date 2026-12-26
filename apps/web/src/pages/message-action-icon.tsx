@@ -8,6 +8,7 @@ import {
 	Ellipsis,
 	ExternalLink,
 	Forward,
+	ListCollapse,
 	MessageSquareQuote,
 	Pause,
 	Square,
@@ -22,6 +23,7 @@ import {
 const glyphs = {
 	open: ExternalLink,
 	text: TextSelect,
+	brief: ListCollapse,
 	copy: Copy,
 	quote: MessageSquareQuote,
 	forward: Forward,

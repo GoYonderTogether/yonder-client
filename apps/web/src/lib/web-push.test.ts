@@ -51,11 +51,17 @@ test("an open event carries the original recipient as well as the item", () => {
 	const release = listenWebPushOpen(open);
 	serviceWorker.dispatchEvent(
 		new MessageEvent("message", {
-			data: { type: "notification.open", conversationId: "conversation", itemId: "item", recipientMemberId: "person" },
+			data: {
+				type: "notification.open",
+				conversationId: "conversation",
+				itemId: "item",
+				recipientMemberId: "person",
+				messageId: "message",
+			},
 		}),
 	);
 	release();
-	expect(open).toHaveBeenCalledExactlyOnceWith("conversation", "item", "person");
+	expect(open).toHaveBeenCalledExactlyOnceWith("conversation", "item", "person", "message");
 });
 
 test("explicitly turning off Web Push survives reconnection despite granted browser permissions", async () => {
@@ -76,4 +82,13 @@ test("a stalled worker cannot hold enrollment indefinitely", async () => {
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("a cold notification is consumed once, including the account and message", () => {
+	const open = vi.fn();
+	history.replaceState(null, "", "/ai#notification?recipientMemberId=me&conversationId=c&messageId=m");
+	listenWebPushOpen(open)();
+	listenWebPushOpen(open)();
+	expect(open).toHaveBeenCalledExactlyOnceWith("c", undefined, "me", "m");
+	expect(location.hash).toBe("");
 });

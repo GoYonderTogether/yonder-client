@@ -83,6 +83,8 @@ export async function runFileOperation(command) {
 			const hash = sha256(buf);
 			const text = buf.toString("utf8");
 			const lines = text.split("\n");
+			// A final LF terminates the preceding line. Keep all other blank lines.
+			if (lines.at(-1) === "") lines.pop();
 			const startLine = Math.max(1, args.offset || 1);
 			const limit = Math.min(2000, Math.max(1, args.limit || 400));
 			const selected = [];
@@ -90,7 +92,7 @@ export async function runFileOperation(command) {
 			let endLine = startLine - 1;
 			let truncated = false;
 			for (let i = startLine - 1; i < Math.min(lines.length, startLine - 1 + limit); i++) {
-				const line = lines[i];
+				const line = lines[i].replace(/\r$/, "");
 				const add = Buffer.byteLength(line, "utf8") + (selected.length ? 1 : 0);
 				if (bytes + add > MAX_READ_BYTES) {
 					truncated = true;

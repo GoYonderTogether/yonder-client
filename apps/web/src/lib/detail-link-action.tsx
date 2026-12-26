@@ -12,7 +12,7 @@ export function DetailLinkAction({ to, label, replace = false }: { to: string; l
 				replace={replace}
 				aria-label={label}
 				title={label}
-				className="grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+				className="grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]"
 			>
 				<ArrowUpRight size={ICON_SIZE.md} aria-hidden="true" />
 			</Link>

@@ -22,10 +22,6 @@
 	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 7%);
 	color: var(--color-text-primary);
 }
-.message-sources-trigger:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: 1px;
-}
 .message-sources-trigger:hover .message-sources-favicon,
 .message-sources-trigger[aria-expanded="true"] .message-sources-favicon {
 	filter: none;
@@ -140,11 +136,6 @@
 .message-sources-row:hover {
 	background: var(--color-bg-hover);
 }
-.message-sources-row:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: -1px;
-}
-
 .message-sources-row-box {
 	width: 20px;
 	height: 20px;

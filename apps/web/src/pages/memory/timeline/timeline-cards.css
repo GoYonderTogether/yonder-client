@@ -117,10 +117,6 @@
 .tl-day-summary:hover {
 	color: var(--color-text-primary);
 }
-.tl-day-summary:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
 .tl-summary-status {
 	margin-inline-end: var(--spacing-2);
 	font-size: var(--text-caption);
@@ -749,6 +745,10 @@
 	font: inherit;
 	font-size: var(--text-body);
 }
+.tl-nowinput button:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
+}
 .tl-nowinput button {
 	display: grid;
 	place-items: center;
@@ -947,12 +947,6 @@
 	font-size: var(--text-caption);
 	cursor: pointer;
 }
-.tl-weekly-toggle:focus-visible,
-.tl-weekly-file:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 2px;
-}
-
 /* --- Higher-specificity overrides (photo cards, step visibility, next-node, flash) --- */
 .tl-steps:not(.tl-span-steps) > .tl-step:not(.tl-step-message) {
 	display: block;

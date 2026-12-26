@@ -7,6 +7,7 @@ import { Check, LockKeyhole, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
+import { DeviceText } from "../features/shared/device-reference.tsx";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
@@ -124,11 +125,21 @@ function GrantCard({
 	const name = t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
 	const stateText = t(`connectors.requestState.${row.state}`);
 	const title = name;
+	const source = devices.data?.items.find((item) => item.id === proposal.deviceId);
+	const ref = {
+		embedded: phase === "changed",
+		name: proposal.deviceName,
+		device: source,
+		status:
+			devices.data?.snapshotUnavailable || devices.isError || devices.isPaused || settled || isTauri()
+				? undefined
+				: source?.status,
+	};
 	return (
 		<InteractionCard
 			as="div"
 			className={settled ? "interaction-card-settled" : "interaction-card-auth"}
-			title={title}
+			title={<DeviceText {...ref} text={title} />}
 			label={settled ? stateText : title}
 			detail={proposal.manifest.description || row.reason || undefined}
 			marker={
@@ -159,10 +170,12 @@ function GrantCard({
 						const text = `${prefix}${tool.description || tool.name}`;
 						return canChoose ? (
 							<label
+								data-focus-frame
 								key={tool.name}
 								className={`interaction-card-choice${selected ? " interaction-card-choice-selected" : ""}`}
 							>
 								<input
+									data-focus-proxy
 									className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
 									type="checkbox"
 									checked={selected}
@@ -182,9 +195,11 @@ function GrantCard({
 					})}
 					{canChoose && polling ? (
 						<label
+							data-focus-frame
 							className={wake ? "interaction-card-choice interaction-card-choice-selected" : "interaction-card-choice"}
 						>
 							<input
+								data-focus-proxy
 								className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
 								type="checkbox"
 								checked={wake}
@@ -199,18 +214,27 @@ function GrantCard({
 				<>
 					{!canChoose ? (
 						<p className="interaction-card-status" role="status">
-							{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
+							<DeviceText
+								{...ref}
+								text={t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
+							/>
 						</p>
 					) : sameHostConnected && phase !== "handoff" ? (
 						<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
 							<Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge>
 							<span className="interaction-card-status">
-								{t("connectors.requestCustomSameHostReady", { device: proposal.deviceName ?? "" })}
+								<DeviceText
+									{...ref}
+									text={t("connectors.requestCustomSameHostReady", { device: proposal.deviceName ?? "" })}
+								/>
 							</span>
 						</div>
 					) : phase === "handoff" ? (
 						<p className="interaction-card-status" role="status">
-							{t("connectors.requestCustomHandoffWaiting", { device: proposal.deviceName ?? "" })}
+							<DeviceText
+								{...ref}
+								text={t("connectors.requestCustomHandoffWaiting", { device: proposal.deviceName ?? "" })}
+							/>
 						</p>
 					) : null}
 					{phase === "changed" ? <InlineError>{t("connectors.requestCustomChanged")}</InlineError> : null}

@@ -26,7 +26,7 @@ export type HistoryProps = {
 	resume?: RefObject<SearchReturn | null>;
 	conversation: Conversation;
 	messages: readonly Message[];
-	onJump: (id: string) => void;
+	onJump: (id: string, keyboard?: boolean) => void;
 	loadEarlier: (() => void) | undefined;
 	pageCount: number;
 	loading: boolean;
@@ -61,7 +61,7 @@ function linkSummary(text: string, run: Message["run"]) {
 export function ConversationSearch({ close, ...history }: HistoryProps & { close: () => void }) {
 	const { t } = useTranslation();
 	const ref = useRef<HTMLDialogElement>(null);
-	const dismiss = (jumpTo?: string) => {
+	const dismiss = (jumpTo?: string, keyboard?: boolean) => {
 		const dialog = ref.current;
 		if (!dialog || dialog.hasAttribute("data-exiting")) return;
 		dialog.setAttribute("data-exiting", "");
@@ -71,7 +71,7 @@ export function ConversationSearch({ close, ...history }: HistoryProps & { close
 			if (!dialog.open) return;
 			if (!jumpTo && history.resume) history.resume.current = null;
 			close();
-			if (jumpTo) history.onJump(jumpTo);
+			if (jumpTo) history.onJump(jumpTo, keyboard);
 		};
 		if (fade) void fade.finished.then(finish, finish);
 		else finish();
@@ -143,13 +143,28 @@ export function ConversationActions({
 	const [query, setQuery] = useState(previous?.query ?? "");
 	const [kind, setKind] = useState<Category | "all">(previous?.kind ?? (hasFilterBar ? "all" : "messages"));
 	const [sender, setSender] = useState(previous?.sender ?? "");
-	useLayoutEffect(() => {
-		if (list.current && previous) list.current.scrollTop = previous.top;
+	// The parent opens its modal in a layout effect. A closed dialog cannot scroll.
+	useEffect(() => {
+		const element = list.current;
+		if (!element || !previous?.top) return;
+		const { top } = previous;
+		element.scrollTop = top;
+		// Until the keyboard opens the taller list can clamp the saved position.
+		let applied = element.scrollTop;
+		if (applied >= top) return;
+		const observer = new ResizeObserver(() => {
+			if (element.scrollTop !== applied || list.current !== element) return observer.disconnect();
+			element.scrollTop = top;
+			applied = element.scrollTop;
+			if (applied >= top) observer.disconnect();
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
 	}, [previous]);
-	const jump = (id: string) => {
+	const jump = (id: string, keyboard: boolean) => {
 		if (resume)
 			resume.current = { conversationId: conversation.id, query, kind, sender, top: list.current?.scrollTop ?? 0 };
-		onJump(id);
+		onJump(id, keyboard);
 	};
 	const [autoBasePage, setAutoBasePage] = useState(pageCount);
 	const filterKey = `${kind}\0${query}\0${sender}`;
@@ -340,13 +355,13 @@ export function ConversationActions({
 									query={query.trim()}
 									createdAt={createdAt}
 									locale={i18n.language}
-									jump={() => jump(id)}
+									jump={(event) => jump(id, event.detail === 0)}
 								/>
 							) : (
 								<button
 									key={key}
 									type="button"
-									onClick={() => jump(id)}
+									onClick={(event) => jump(id, event.detail === 0)}
 									className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
 								>
 									{hasFilterBar && attachment ? (

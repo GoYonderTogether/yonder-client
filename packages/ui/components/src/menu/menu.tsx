@@ -10,7 +10,7 @@ const PANEL_FRAME = "glass-sheet rounded-[var(--radius-panel)] p-[var(--spacing-
 export const MENU_ITEM = cn(
 	"icons-sm flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body",
 	"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-	"cursor-pointer focus-visible:outline-none",
+	"cursor-pointer",
 	"not-disabled:not-data-[disabled]:hover:bg-[var(--color-bg-hover)] not-disabled:not-data-[disabled]:active:bg-[var(--color-bg-active)]",
 	"not-disabled:not-data-[disabled]:focus-visible:bg-[var(--color-bg-hover)]",
 	"disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-[var(--opacity-disabled)]",

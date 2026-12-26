@@ -153,6 +153,20 @@ export function useProductLinks(
 						location.pathname.startsWith("/tasks/")),
 			);
 			const navigateToChat = () => {
+				if (target.message && path === location.pathname && !location.search && !fromTimeline) {
+					const source = document.activeElement?.closest<HTMLElement>(".message-product-reference");
+					window.dispatchEvent(
+						new CustomEvent("yonder:message-jump", {
+							detail: {
+								conversationId: target.conversation,
+								messageId: target.message,
+								keyboard: source?.matches(":focus-visible"),
+								source,
+							},
+						}),
+					);
+					return;
+				}
 				if (fromTimeline && (memoryEntry || origin))
 					navigate(location, { replace: true, state: { ...location.state, memoryEntry, sourceWatch: origin } });
 				navigate(path, {

@@ -80,7 +80,7 @@ export function MeetingTranscriptScroll({
 	return (
 		<div className="meeting-transcript-panel">
 			<section
-				className="meeting-transcript"
+				className="meeting-transcript scroll-focus"
 				ref={thread}
 				aria-label={t("meetingRecorder.liveTitle")}
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to read and scroll this region

@@ -57,13 +57,12 @@
 	width: 100%;
 }
 
-.group-preview-groups button:hover,
-.group-preview-groups button[aria-current="true"] {
-	background: var(--color-bg-surface);
+.group-preview-groups button:hover {
+	background: var(--color-bg-hover);
 }
 
 .group-preview-groups button[aria-current="true"] {
-	box-shadow: inset 3px 0 var(--color-accent);
+	background: var(--color-bg-selected);
 	font-weight: 650;
 }
 

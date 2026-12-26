@@ -8,6 +8,7 @@ import { useFrameChat } from "./use-frame-chat.ts";
 
 const frame = vi.hoisted(() => ({
 	enqueue: vi.fn(),
+	sendToItem: vi.fn(),
 	items: [] as Array<Record<string, string>>,
 }));
 vi.mock("./use-new-task-model.ts", () => ({ useNewTaskModel: () => ({}) }));
@@ -22,8 +23,8 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useItemSession: () => ({}),
 	useDataQueryClient: () => ({ getQueryData: () => null }),
 	useMessages: () => ({ data: { pages: [{ items: frame.items }] } }),
-	useSendMessage: () => ({ enqueue: frame.enqueue }),
-	useCreateItem: () => ({}),
+	useSendMessage: () => ({ enqueue: frame.enqueue, sendToItem: frame.sendToItem }),
+	useCreateItem: () => ({ isPending: false }),
 	useCompactConversation: () => ({}),
 	useConnectors: () => ({}),
 	readChatCache: async (key: string) => cache.get(key),
@@ -320,3 +321,107 @@ test.each(["retry", "discard"] as const)(
 		expect(frame.enqueue.mock.calls.at(-1)?.[0]).toMatchObject({ body: "voice now", clientNonce: "after" });
 	},
 );
+
+test("quoting an explicit task uses one destination, preserves a refused draft and allows detaching", async () => {
+	frame.enqueue.mockReset();
+	frame.sendToItem.mockReset().mockRejectedValueOnce(new Error("offline"));
+	const onTopicSent = vi.fn();
+	type Context = Parameters<typeof useFrameChat>[0];
+	const { result } = renderHook(() =>
+		useFrameChat({
+			personId: "alice",
+			task: null,
+			localContext: null,
+			meeting: {} as Context["meeting"],
+			onCreated: vi.fn(),
+			onTopicSent,
+			conversation: {
+				id: "one",
+				kind: "direct",
+				isPrimary: true,
+				members: [
+					{ memberId: "alice", kind: "person" },
+					{ memberId: "bot", kind: "bot" },
+				],
+			} as unknown as Context["conversation"],
+		}),
+	);
+	await waitFor(() => expect(result.current.draft.loaded && result.current.directAttachments.ready).toBe(true));
+	const quote = { senderName: "Alice", replyTo: { id: "a", senderId: "alice", snippet: "original" } };
+	act(() => {
+		result.current.draft.setText("correction");
+		result.current.draft.setQuote({ ...quote, topic: { id: "item", title: "Task" } });
+	});
+	await act(() => result.current.submit());
+	expect(result.current.draft.text).toBe("correction");
+	expect(result.current.draft.error).toBe("chat.sendPreserved");
+	expect(frame.enqueue).not.toHaveBeenCalled();
+	expect(onTopicSent).not.toHaveBeenCalled();
+	await act(() => result.current.submit());
+	expect(frame.sendToItem).toHaveBeenCalledTimes(2);
+	expect(frame.sendToItem.mock.calls[1]?.[1].clientNonce).toBe(frame.sendToItem.mock.calls[0]?.[1].clientNonce);
+	expect(frame.enqueue).not.toHaveBeenCalled();
+	expect(onTopicSent).toHaveBeenCalledExactlyOnceWith("item");
+	act(() => {
+		result.current.draft.setText("main");
+		result.current.draft.setQuote(quote);
+	});
+	await act(() => result.current.submit());
+	expect(frame.enqueue).toHaveBeenCalledTimes(1);
+	expect(frame.sendToItem).toHaveBeenCalledTimes(2);
+});
+
+test("focused follow-up quotes only the main thread and restores its untouched draft on exit", async () => {
+	type Context = Parameters<typeof useFrameChat>[0];
+	frame.items = [];
+	frame.enqueue.mockReset().mockResolvedValue(undefined);
+	frame.sendToItem.mockReset();
+	const { result, rerender } = renderHook(
+		(source: string) =>
+			useFrameChat({
+				personId: "alice",
+				task: null,
+				localContext: null,
+				meeting: {} as Context["meeting"],
+				onCreated: vi.fn(),
+				conversation: {
+					id: "one",
+					kind: "direct",
+					isPrimary: true,
+					members: [
+						{ memberId: "alice", kind: "person" },
+						{ memberId: "bot", kind: "bot" },
+					],
+				} as unknown as Context["conversation"],
+				focus: source
+					? ({
+							id: "item",
+							failed: false,
+							retry: vi.fn(),
+							item: {
+								id: "item",
+								botMemberId: "bot",
+								relatedMessages: [
+									{ id: "m1", conversationId: source, type: "text", body: "hello", senderId: "bot", attachments: [] },
+								],
+							},
+						} as unknown as Context["focus"])
+					: undefined,
+			}),
+		{ initialProps: "" },
+	);
+	await waitFor(() => expect(result.current.draft.loaded).toBe(true));
+	act(() => result.current.draft.setText("unsent"));
+	rerender("private");
+	await waitFor(() => expect(result.current.draft.loaded).toBe(true));
+	expect(result.current.draft.text).toBe("");
+	expect(result.current.blocked).toBe(true);
+	rerender("one");
+	expect(result.current.blocked).toBe(false);
+	act(() => result.current.draft.setText("follow up"));
+	await act(() => result.current.submit());
+	expect(frame.enqueue.mock.calls[0]?.[0]).toMatchObject({ body: "follow up", replyToId: "m1" });
+	expect(frame.sendToItem).not.toHaveBeenCalled();
+	rerender("");
+	await waitFor(() => expect(result.current.draft.text).toBe("unsent"));
+});

@@ -126,10 +126,6 @@ button.memory-hit {
 		transform: none;
 	}
 }
-.memory-hit:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: var(--spacing-1);
-}
 .memory-row {
 	display: flex;
 	align-items: baseline;

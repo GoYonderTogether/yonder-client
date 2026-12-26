@@ -11,7 +11,7 @@ export function activityState(item: ItemSummary) {
 export function activitySummary(item: ItemSummary, locale: string) {
 	if (item.state === "failed" && item.failureReason) return itemFailure(item.failureReason, locale).text;
 	if (item.state === "waiting_user") return item.waitingReason || item.result;
-	return item.result;
+	return (item.state === "completed" && !item.failureReason && item.latestSummary?.trim()) || item.result;
 }
 
 // Older status responses carry only a title. Prefer a valid hint when available.

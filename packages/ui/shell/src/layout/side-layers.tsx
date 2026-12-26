@@ -8,6 +8,7 @@ import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { workspaceCardSurface } from "./frames.tsx";
 import { PageLayers } from "./page-layers.tsx";
 import { ShellProvider } from "./shell-context.tsx";
+import { useOptionalSidePanel } from "./side-panel-context.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { TopBar } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
@@ -15,6 +16,8 @@ import { useChromeSize } from "./use-chrome-size.ts";
 export interface SidePage {
 	key: string;
 	title: string;
+	/** The tab and accessible name stay plain text; optional controls are siblings, never nested buttons. */
+	heading?: { label: string; accessory: ReactNode };
 	/** A 16px lucide icon that says what kind of thing the tab holds. */
 	icon?: ReactNode;
 	/**
@@ -27,12 +30,16 @@ export interface SidePage {
 	fillWorkspace?: boolean;
 	/** The reader has a richer heading in its content. */
 	ownHeading?: boolean;
+	/** The adjacent workspace already names this resource. Only label it when switching tabs. */
+	primaryTabLabel?: string;
 	/** The workspace editor sits under this page while it is open. */
 	useComposer?: boolean;
 	/** A wider starting width for a page with dense controls. */
 	preferredWidth?: number;
-	/** Override the desktop title bar for a chat panel or browser preview. */
-	desktopHeader?: "close-only" | "back-close" | "browser" | "image";
+	/** Minimum width reserved for the adjacent workspace before covering it. */
+	workspaceMin?: number;
+	/** Override the desktop title bar for a detail panel. */
+	desktopHeader?: "close-only" | "back-close" | "image" | "actions";
 	content: ReactNode;
 }
 
@@ -148,11 +155,18 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 	const activeTab = side.tabs.find((tab) => tab.key === side.active);
 	const reading = activeTab?.pages[0]?.fillWorkspace;
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
-	const imageHeader = headerStyle === "image";
+	const actionHeader = headerStyle === "image" || headerStyle === "actions";
 	const multiple = side.tabs.length > 1;
-	const minimalHeader = imageHeader || headerStyle === "close-only" || headerStyle === "back-close";
-	const backInHeader = headerStyle === "back-close" && (activeTab?.pages.length ?? 0) > 1;
-	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
+	const primary = useOptionalSidePanel()?.primaryResource;
+	const root = activeTab?.pages[0];
+	const sharedTitle = Boolean(
+		root?.primaryTabLabel && root.key === primary && activeTab?.pages.length === 1 && !activeTab.hasParent,
+	);
+	const minimalHeader =
+		(!multiple && sharedTitle) || actionHeader || headerStyle === "close-only" || headerStyle === "back-close";
+	const backInHeader =
+		(headerStyle === "back-close" && (activeTab?.pages.length ?? 0) > 1) ||
+		(headerStyle === "actions" && activeTab?.hasParent);
 	const id = useId();
 	const strip = useRef<HTMLDivElement>(null);
 	const [titleActions, setTitleActions] = useState<HTMLDivElement | null>(null);
@@ -219,7 +233,7 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 					data-tauri-drag-region
 					className={cn(
 						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] pe-[var(--topbar-padding-end,var(--spacing-3))]",
-						backInHeader || imageHeader ? "justify-between ps-[var(--spacing-3)]" : "justify-end",
+						backInHeader || actionHeader ? "justify-between ps-[var(--spacing-3)]" : "justify-end",
 					)}
 				>
 					{backInHeader ? (
@@ -227,14 +241,14 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 							<ChevronLeft size={ICON_SIZE.lg} aria-hidden="true" />
 						</IconButton>
 					) : null}
-					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
+					{actionHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
 					<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
 					<IconButton
 						aria-label={side.labels.close}
-						title={imageHeader ? side.labels.close : closeAll}
+						title={actionHeader ? side.labels.close : closeAll}
 						size="sm"
 						onClick={() => {
-							if (imageHeader && side.active) side.onClose(side.active);
+							if (actionHeader && side.active) side.onClose(side.active);
 							else side.onCloseAll();
 						}}
 					>
@@ -247,44 +261,36 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 					data-tauri-drag-region
 					className={cn(
 						"glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] ps-[var(--spacing-2)] pe-[var(--topbar-padding-end,var(--spacing-3))]",
-						browserTabs ? "bg-[var(--color-bg-chrome)]" : "border-b border-[var(--color-border-subtle)]",
+						"border-b border-[var(--color-border-subtle)]",
 					)}
 				>
 					<div
 						ref={strip}
 						role="tablist"
 						aria-label={side.labels.pane}
-						className={cn(
-							"flex min-w-0 gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]",
-							browserTabs && "flex-1 items-end self-stretch",
-						)}
+						className={cn("flex min-w-0 gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]")}
 					>
 						{side.tabs.map((tab, index) => {
-							const title = tab.pages[0]?.title ?? "";
+							const page = tab.pages[0];
+							const title = page?.title ?? "";
+							const shortLabel = page && page.key === primary ? page.primaryTabLabel : undefined;
 							const icon = tab.pages[0]?.icon;
 							const selected = tab.key === side.active;
-							const floatingClose = browserTabs && !selected;
 							return (
 								<div
 									key={tab.key}
 									role="presentation"
 									className={cn(
 										"group flex shrink items-center",
-										browserTabs
-											? "relative min-w-[var(--spacing-16)] rounded-t-[var(--radius-control)]"
-											: "min-w-[calc(var(--spacing-12)*2)] rounded-[var(--radius-control-sm)]",
-										floatingClose && "shrink-[2]",
-										(multiple || browserTabs) && selected
-											? browserTabs
-												? "bg-[var(--color-bg-base)]"
-												: "bg-[var(--color-bg-selected)]"
-											: "hover:bg-[var(--color-bg-hover)]",
+										"min-w-[calc(var(--spacing-12)*2)] rounded-[var(--radius-control-sm)]",
+										multiple && selected ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
 									)}
 								>
 									<button
 										id={tabId(tab.key)}
 										type="button"
 										role="tab"
+										aria-label={shortLabel || page?.heading ? title : undefined}
 										aria-controls={panelId(tab.key)}
 										aria-selected={selected}
 										tabIndex={selected ? 0 : -1}
@@ -303,17 +309,19 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 										onClick={() => side.onActivate(tab.key)}
 										onKeyDown={(event) => keys(event, index, tab.key)}
 										className={cn(
-											"flex min-h-[var(--control-sm)] min-w-0 flex-1 max-w-[calc(var(--side-panel-width)/2)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] ps-[var(--spacing-2)] text-caption focus-visible:outline-[var(--color-accent)]",
+											"flex min-h-[var(--control-sm)] min-w-0 flex-1 max-w-[calc(var(--side-panel-width)/2)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] ps-[var(--spacing-2)] text-caption",
 											selected
 												? "font-medium text-[var(--color-text-primary)]"
 												: "text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]",
 											selected ? "pe-[var(--spacing-1)]" : "pe-[var(--spacing-2)]",
-											floatingClose && "group-hover:pe-[var(--spacing-7)] group-focus-within:pe-[var(--spacing-7)]",
 										)}
 									>
 										{icon ? <span className="shrink-0 text-[var(--color-text-tertiary)]">{icon}</span> : null}
-										<span className="truncate">{title}</span>
+										<span className="truncate">{shortLabel ?? page?.heading?.label ?? title}</span>
 									</button>
+									{selected && tab.pages[0]?.heading ? (
+										<span className="inline-flex max-w-[45%] min-w-0">{tab.pages[0].heading.accessory}</span>
+									) : null}
 									{multiple ? (
 										<button
 											type="button"
@@ -322,9 +330,8 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 											title={side.labels.closeTab(title)}
 											onClick={() => side.onClose(tab.key)}
 											className={cn(
-												"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
+												"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)]",
 												!selected && "invisible group-hover:visible group-focus-within:visible",
-												floatingClose && "absolute end-0",
 											)}
 										>
 											<X size={ICON_SIZE.sm} aria-hidden="true" />
@@ -335,9 +342,13 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 						})}
 					</div>
 					{overflow ? (
-						<label className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] focus-within:outline-2 focus-within:outline-[var(--color-accent)]">
+						<label
+							data-focus-frame
+							className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-control-sm)]"
+						>
 							<ChevronDown size={ICON_SIZE.sm} aria-hidden="true" />
 							<select
+								data-focus-proxy
 								aria-label={side.labels.pane}
 								value={side.active ?? ""}
 								onChange={(event) => activate(event.currentTarget.value)}
@@ -351,7 +362,7 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 							</select>
 						</label>
 					) : null}
-					{!browserTabs ? <div data-tauri-drag-region className="min-h-full min-w-0 flex-1 self-stretch" /> : null}
+					<div data-tauri-drag-region className="min-h-full min-w-0 flex-1 self-stretch" />
 					<div
 						ref={setTitleActions}
 						data-side-title-actions
@@ -369,11 +380,11 @@ function DesktopSide({ side, mode, layout }: { side: SideStack; mode: LayoutMode
 				<div
 					key={tab.key}
 					id={panelId(tab.key)}
-					{...(fullPage || minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
+					{...(fullPage || minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key) })}
 					data-detail-tab-panel
 					hidden={tab.key !== side.active}
 					className={cn(
-						"min-h-0 flex-1 outline-none",
+						"min-h-0 flex-1",
 						reading && "mx-auto w-full max-w-[calc(var(--width-reading)+2*var(--spacing-4))]",
 						tab.key === side.active && "flex flex-col",
 					)}
@@ -414,7 +425,11 @@ function SidePages({
 	const reading = active?.fillWorkspace;
 	const [tools, setTools] = useState<HTMLDivElement | null>(null);
 	const showBack =
-		!tab || fullPage || ((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
+		!tab ||
+		fullPage ||
+		((tab.hasParent || tab.pages.length > 1) &&
+			active?.desktopHeader !== "back-close" &&
+			active?.desktopHeader !== "actions");
 	const header = useChromeSize("--frame-header-height", showBack);
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
@@ -426,7 +441,18 @@ function SidePages({
 								<ChevronLeft size={ICON_SIZE.lg} aria-hidden="true" />
 							</IconButton>
 						}
-						center={reading ? undefined : active?.title}
+						center={
+							reading ? undefined : active?.heading ? (
+								<>
+									<span className="truncate">{active.heading.label}</span>
+									<span className="ms-[var(--spacing-2)] inline-flex min-w-0 max-w-[45%]">
+										{active.heading.accessory}
+									</span>
+								</>
+							) : (
+								active?.title
+							)
+						}
 						right={<div className="flex items-center gap-[var(--spacing-1)]" ref={setTools} />}
 						titleAlign="start"
 						phone={!tab}
@@ -476,7 +502,7 @@ function SidePageFrame({
 			<section
 				data-frame-scroll
 				aria-label={page.title}
-				className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain"
+				className="scroll-focus min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain"
 			>
 				{page.fillWorkspace && !page.ownHeading ? (
 					<h1

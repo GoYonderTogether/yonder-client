@@ -54,8 +54,13 @@ export function VisitBar({ conversation }: { conversation: Conversation }) {
 			<span className="min-w-0 flex-1">{line}</span>
 			{host && (visit.state === "pending" || visit.state === "capped") ? (
 				<>
-					<label>
-						<input type="checkbox" checked={hostPays} onChange={(event) => setHostPays(event.target.checked)} />{" "}
+					<label data-focus-frame className="rounded-[var(--radius-xs)] p-[var(--spacing-1)]">
+						<input
+							data-focus-proxy
+							type="checkbox"
+							checked={hostPays}
+							onChange={(event) => setHostPays(event.target.checked)}
+						/>{" "}
 						{t("visits.hostPays")}
 					</label>
 					<Button

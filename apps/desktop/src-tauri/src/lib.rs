@@ -3,6 +3,8 @@ use tauri::Manager;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple_resources;
 
+#[cfg(target_os = "macos")]
+pub mod browser_host;
 mod device_download;
 mod web_navigation;
 #[cfg(desktop)]
@@ -65,19 +67,6 @@ mod contact_window;
 mod desktop_tray;
 #[cfg(desktop)]
 mod desktop_update;
-
-#[cfg(any(target_os = "macos", windows))]
-mod external_preview;
-#[cfg(any(target_os = "macos", windows))]
-mod browser_skill;
-#[cfg(any(target_os = "macos", windows))]
-mod task_browser;
-#[cfg(any(target_os = "macos", windows))]
-mod task_browser_bsk;
-#[cfg(any(target_os = "macos", windows))]
-mod task_browser_commands;
-#[cfg(any(target_os = "macos", windows))]
-mod task_browser_platform;
 
 #[cfg(desktop)]
 mod connector_tools;
@@ -222,7 +211,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(feature = "internal-admin")]
             internal_admin::internal_admin,
-            web_navigation::open_external_preview_in_browser,
+            web_navigation::open_external_link,
             ios_chat_microphone::prepare_chat_microphone,
             ios_chat_microphone::chat_recording_haptics,
             lan_direct::lan_direct_start,
@@ -242,7 +231,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         #[cfg(feature = "internal-admin")]
         internal_admin::internal_admin,
-        web_navigation::open_external_preview_in_browser,
+        web_navigation::open_external_link,
         lan_direct::lan_direct_start,
         lan_direct::lan_direct_stop,
         lan_direct::lan_direct_probe_peers,
@@ -268,17 +257,6 @@ pub fn run() {
         .on_window_event(desktop_bot_mcp::on_window_event)
         .on_window_event(host_bridge::on_window_event)
         .on_window_event(desktop_tray::on_window_event)
-        .on_window_event(|window, event| {
-            #[cfg(any(target_os = "macos", windows))]
-            {
-                external_preview::on_window_event(window, event);
-                if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                    task_browser::clear();
-                }
-            }
-            #[cfg(not(any(target_os = "macos", windows)))]
-            let _ = (window, event);
-        })
         .manage(desktop_tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
             #[cfg(feature = "internal-admin")]
@@ -289,43 +267,7 @@ pub fn run() {
             qq_mail_macos::qq_mail_field_clear,
             #[cfg(target_os = "macos")]
             qq_mail_macos::qq_mail_verify,
-            #[cfg(any(target_os = "macos", windows))]
-            external_preview::open_external_preview,
-            #[cfg(any(target_os = "macos", windows))]
-            external_preview::set_external_preview_bounds,
-            #[cfg(any(target_os = "macos", windows))]
-            external_preview::close_external_preview,
-            web_navigation::open_external_preview_in_browser,
-            #[cfg(any(target_os = "macos", windows))]
-            external_preview::standalone::open_external_preview_window,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_execute,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_cancel,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_state,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_present,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_set_control,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_approve_origin,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_navigate,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_history,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_open_in_browser,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser_commands::task_browser_stop,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser::assist::task_browser_handoff,
-            #[cfg(any(target_os = "macos", windows))]
-            browser_skill::setup::task_browser_engines,
-            #[cfg(any(target_os = "macos", windows))]
-            browser_skill::setup::task_browser_connect,
-            #[cfg(any(target_os = "macos", windows))]
-            browser_skill::setup::task_browser_select_engine,
+            web_navigation::open_external_link,
             desktop_tray::get_desktop_close_behavior,
             desktop_tray::set_desktop_close_behavior,
             desktop_tray::tray_get_activity,
@@ -428,13 +370,7 @@ pub fn run() {
     // plugin, and iOS registers its own UNUserNotificationCenter delegate.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_notification::init());
-    #[cfg(any(target_os = "macos", windows))]
-    let builder = builder.manage(browser_skill::BrowserSkillState::default());
-    #[allow(unused_mut)]
-    let mut context = tauri::generate_context!();
-    #[cfg(any(target_os = "macos", windows))]
-    external_preview::defer_main_window(&mut context);
-    #[cfg(not(any(target_os = "macos", windows)))]
+    let context = tauri::generate_context!();
     let builder = builder.plugin(web_navigation::guard());
     let app = builder
         .on_window_event(lan_direct::on_window_event)
@@ -445,6 +381,8 @@ pub fn run() {
         .plugin(device_download::init())
         .plugin(notifications::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.manage(browser_host::BrowserHost::default());
             #[cfg(desktop)]
             if (env_paths::INTERNAL || app.config().identifier.starts_with("dev.yonder.desktop.internal."))
                 && (!env_paths::INTERNAL || app.config().identifier != env_paths::IDENTIFIER
@@ -463,9 +401,6 @@ pub fn run() {
             {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             }
-            #[cfg(any(target_os = "macos", windows))]
-            let window = external_preview::build_main(app)?;
-            #[cfg(not(any(target_os = "macos", windows)))]
             let window = app
                 .get_webview_window("main")
                 .ok_or("tauri.conf.json declares no window labelled \"main\"")?;
@@ -494,6 +429,10 @@ pub fn run() {
     #[cfg(target_os = "ios")]
     notifications::install_ios_delegate();
     app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if matches!(&event, tauri::RunEvent::Exit) {
+            app.state::<browser_host::BrowserHost>().stop();
+        }
         #[cfg(target_os = "ios")]
         if let tauri::RunEvent::Opened { ref urls } = event {
             let target = format!("{}.recording://open", app.config().identifier);

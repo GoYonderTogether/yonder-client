@@ -155,7 +155,7 @@ test("a notification for a different signed-in member cannot open its conversati
 	await act(async () =>
 		desktop.open?.({ notificationId: "n", conversationId: "cnv_other", messageId: "m", recipientMemberId: "mem_x" }),
 	);
-	expect(onOpen.mock.calls).toEqual([["cnv_tap"]]);
+	expect(onOpen.mock.calls).toEqual([["cnv_tap", undefined, "m"]]);
 });
 
 test("a tap with nobody signed in opens nothing", async () => {
@@ -257,7 +257,7 @@ test("a completed Task chat reply uses the normal notification and opens the ite
 			messageId: "msg_out",
 		}),
 	);
-	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_task_chat", "run_task");
+	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_task_chat", "run_task", "msg_out");
 });
 
 test("internal work state changes never duplicate a user-facing message", async () => {
@@ -303,7 +303,7 @@ test("internal work state changes never duplicate a user-facing message", async 
 	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });
 
-test("hidden preview keeps sender identity and avatar while hiding only message body", async () => {
+test("hidden preview keeps sender identity and avatar without revealing the task title or message body", async () => {
 	const profileFor = vi.fn(() => ({ avatarUrl: "/files/test.png" }));
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />);
 	await act(async () =>
@@ -335,7 +335,7 @@ test("hidden preview keeps sender identity and avatar while hiding only message 
 		messageId: "",
 		recipientMemberId: "mem_owner",
 		itemId: "t",
-		title: "Lin · ✈️ Trip",
+		title: "Lin",
 		body: "messages.newMessage",
 		sound: false,
 		bot: { senderId: "bot_1", avatarUrl: "/files/test.png" },
@@ -390,7 +390,7 @@ test("desktop Bot identity is sent on Mac and Windows for both full and hidden B
 	expect(desktop.show).toHaveBeenNthCalledWith(
 		3,
 		expect.objectContaining({
-			title: "小卓 · 🔎 调研报告",
+			title: "小卓",
 			body: "messages.newMessage",
 			bot: { senderId: "bot-1" },
 		}),
@@ -439,7 +439,7 @@ test("replayed desktop task alerts resolve a missing portrait for full and hidde
 		expect.objectContaining({ title: "Lin · ✈️ Trip", bot: { senderId: "bot", avatarUrl: "/media/bot-avatar.png" } }),
 	);
 	expect(desktop.show).toHaveBeenNthCalledWith(2, {
-		title: "Lin · ✈️ Trip",
+		title: "Lin",
 		body: "messages.newMessage",
 		sound: true,
 		notificationId: "hidden",

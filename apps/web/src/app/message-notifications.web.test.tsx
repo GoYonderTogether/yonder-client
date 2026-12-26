@@ -125,7 +125,10 @@ test("a browser requiring the service worker requests sound with the same notifi
 	await act(async () => send("worker"));
 	expect(showNotification).toHaveBeenCalledExactlyOnceWith(
 		"Friend",
-		expect.objectContaining({ silent: false, data: { conversationId: "cnv_chat", socketRecipient: "mem_owner" } }),
+		expect.objectContaining({
+			silent: false,
+			data: { conversationId: "cnv_chat", socketRecipient: "mem_owner", messageId: "msg_worker" },
+		}),
 	);
 });
 
@@ -181,7 +184,10 @@ test("clicking the browser notification and tapping a Web Push one both open the
 	window.focus = vi.fn();
 	(shown[0] as unknown as { onclick: () => void }).onclick();
 	page.pushOpen?.("cnv_push");
-	expect(onOpen.mock.calls).toEqual([["cnv_click"], ["cnv_push"]]);
+	expect(onOpen.mock.calls).toEqual([
+		["cnv_click", undefined, "msg_four"],
+		["cnv_push", undefined, undefined],
+	]);
 });
 
 const changed = (conversationId = "cnv_read") =>
@@ -271,4 +277,35 @@ test("tasks always use the portrait, with an explicit task symbol only in the ti
 	expect(shown[0]?.options?.icon).toBe("/files/test.png");
 	expect(shown[1]?.options?.icon).toBe("/files/test.png");
 	for (const alert of shown) expect(alert.options?.badge).toBe("/icon-192.png");
+});
+
+test("system headings respect the server's short name, omitted context and hidden subjects", async () => {
+	const profileFor = vi.fn(() => ({ displayName: "非常长的通讯录姓名不会回填进标题", avatarUrl: "/files/icon.png" }));
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />);
+	for (const row of [
+		{ id: "omitted", itemId: "task" },
+		{ id: "duplicate", taskTitle: "小林" },
+		{ id: "hidden", preview: "hidden" as const, conversationTitle: "私人群名" },
+		{ id: "short", taskTitle: "行程安排…" },
+	]) {
+		await act(async () =>
+			page.listener?.({
+				type: "notification.created",
+				at: "2026-12-26T01:00:00Z",
+				eventId: row.id,
+				notification: {
+					kind: "bot_reply",
+					conversationId: "cnv_task",
+					senderId: "bot",
+					senderKind: "bot",
+					senderName: "小林",
+					preview: "full",
+					body: "已完成",
+					...row,
+				},
+			}),
+		);
+	}
+	expect(shown.map((n) => n.title)).toEqual(["小林", "小林", "小林", "小林 · 行程安排…"]);
+	expect(shown[2]?.options?.body).toBe("messages.newMessage");
 });

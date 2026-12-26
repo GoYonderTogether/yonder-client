@@ -46,7 +46,9 @@ export function MessageQuickActions({
 		return () => observer.disconnect();
 	}, [items.length]);
 
-	const available = inline ? rows.filter((row) => !items.some(({ id }) => id === row.id)) : rows;
+	const available = rows.filter(
+		(row) => row.id !== "viewInChat" && (!inline || !items.some(({ id }) => id === row.id)),
+	);
 	const more = (event: MouseEvent<HTMLButtonElement>) => {
 		const from = event.currentTarget;
 		const box = from.getBoundingClientRect();
@@ -58,7 +60,7 @@ export function MessageQuickActions({
 				<button
 					key={id}
 					type="button"
-					data-message-shortcut
+					data-message-shortcut={id}
 					aria-label={label}
 					className="message-quick-action"
 					onClick={run}

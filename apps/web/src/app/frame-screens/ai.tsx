@@ -18,6 +18,7 @@ export function AiContent(ctx: FrameScreenContext) {
 			conversationId={conversation?.id ?? null}
 			disconnected={ctx.disconnected}
 			mainBotHome={!visits.route}
+			focus={ctx.chat.focus}
 			contacts={ctx.contacts}
 			readActive={readActive}
 			onOpenMeeting={(id) => ctx.navigation.open(`/tasks/${encodeURIComponent(id)}`)}

@@ -140,8 +140,6 @@
 		top 0.25s;
 }
 :where(.landing) .scrub:has(:focus-visible) {
-	outline: 1px solid #934526;
-	outline-offset: 3px;
 	border-radius: 5px;
 }
 :where(.landing) .scrub:hover:after,
@@ -285,10 +283,6 @@
 
 :where(.landing) .screen[data-seek="dusk"] .tl-day {
 	padding-bottom: 144px;
-}
-:where(.landing) .scrub:has(:focus-visible) {
-	outline-offset: 0;
-	outline-width: 1px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

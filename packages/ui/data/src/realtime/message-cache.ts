@@ -298,6 +298,9 @@ export function updateMessage(client: QueryClient, message: CachedMessage, submi
 					lastMessageAt: message.createdAt,
 					lastMessage: {
 						body: message.body,
+						...(!message.recalled && !message.streaming && message.briefSummary
+							? { briefSummary: message.briefSummary }
+							: {}),
 						senderKind: message.senderKind,
 						createdAt: message.createdAt,
 						type: message.type,

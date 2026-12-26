@@ -37,7 +37,10 @@ export function ListGroup({
 				data-list-separate={separate && appearance === "card" ? "" : undefined}
 				className={cn(
 					"flex flex-col",
-					!(separate && appearance === "card") && "overflow-hidden rounded-[var(--radius-card)]",
+					// Carry the clipping surface's corners through the li to the actual focus target.
+					"[&>li>:is([data-list-row],button:only-child,label:only-child)]:rounded-[inherit]",
+					!(separate && appearance === "card") &&
+						"overflow-hidden rounded-[var(--radius-card)] [&>li:first-child]:rounded-t-[inherit] [&>li:last-child]:rounded-b-[inherit]",
 					appearance === "plain" && "[&>li]:border-0",
 					appearance === "card" &&
 						(separate
@@ -138,7 +141,6 @@ export function ListRow({
 				!endAction &&
 					!selected &&
 					"enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]",
-				"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
 				!endAction && selected && "bg-[var(--color-bg-selected)]",
 				className,
 			)}
@@ -260,7 +262,7 @@ export function ListSwitch({
 	error,
 }: {
 	leading?: ReactNode;
-	title: string;
+	title: ReactNode;
 	subtitle?: ReactNode;
 	checked: boolean;
 	onChange: (value: boolean) => void;
@@ -331,7 +333,7 @@ export function ListOption({
 				htmlFor={id}
 				className={cn(
 					ROW_BODY,
-					"group/choice has-focus-visible:outline-2 has-focus-visible:outline-offset-[-2px] has-focus-visible:outline-[var(--color-accent)]",
+					"group/choice has-focus-visible:outline-2 has-focus-visible:outline-offset-[-2px] has-focus-visible:outline-[var(--focus-color)]",
 					disabled ? "cursor-default opacity-[var(--opacity-disabled)]" : ROW_INTERACTION,
 				)}
 			>
@@ -353,6 +355,7 @@ export function ListOption({
 					</span>
 				) : null}
 				<SelectionMark
+					data-focus-proxy
 					id={id}
 					type={type}
 					name={name}

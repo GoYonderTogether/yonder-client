@@ -30,11 +30,9 @@ html:has(.landing) {
 :where(.landing) .inline-action:hover {
 	color: #87512d;
 }
-:where(.landing) button:focus-visible,
-:where(.landing) a:focus-visible,
-:where(.landing) summary:focus-visible {
-	outline: 2px solid #106ab5;
-	outline-offset: 4px;
+:where(.landing) .pill:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -4px;
 }
 :where(.landing) .pill,
 :where(.landing) .inline-action,

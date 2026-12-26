@@ -1,9 +1,12 @@
-import { type ReactNode, useRef, useState } from "react";
+import { useItem } from "@yonder/ui-data";
+import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { MeetingPanelProvider, useRecordingInFrame } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
 import { useRecordingBot } from "../features/meetings/recording-bot.ts";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
+import { isLocalTaskId } from "../lib/local-task-route.ts";
+import { focusInChat } from "../pages/item-focus.ts";
 import { ConversationPage } from "../pages/messages-page.tsx";
 import { UpdateTopNotice } from "../updates/top-notice.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
@@ -24,20 +27,54 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const localContext = useLocalFilesContext();
 	const meeting = useFrameMeeting(nav.person?.id ?? null);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
-	const sheetEditor = useRef<HTMLTextAreaElement>(null);
+
+	// Resolve legacy links without opening (and potentially creating) a task conversation.
+	const legacy = nav.taskSelection !== "new" && !isLocalTaskId(nav.taskSelection) ? nav.taskSelection : null;
+	const focusId = nav.chatTab && !nav.visitsRoute ? new URLSearchParams(nav.location.search).get("focus") : null;
+	const detail = useItem(legacy || focusId);
+	const item = detail.isError || detail.isPlaceholderData ? undefined : detail.data;
+	const owner =
+		item &&
+		nav.items?.find(
+			(c) =>
+				c.kind === "direct" && !c.visit && c.members.some((m) => m.kind === "bot" && m.memberId === item.botMemberId),
+		);
+	const wrongOwner = Boolean(
+		item &&
+			nav.conversation &&
+			!nav.conversation.members.some((m) => m.kind === "bot" && m.memberId === item.botMemberId),
+	);
+	const redirect = item && ((legacy && focusInChat(item)) || (focusId && wrongOwner && owner)) ? item.id : null;
+	const path = owner ? conversationPath(owner, nav.groupsContext) : AI_PATH;
+	useEffect(() => {
+		if (redirect && !nav.meOpen)
+			nav.navigate(`${path}?activity=items&focus=${encodeURIComponent(redirect)}`, { replace: true });
+	}, [redirect, path, nav.meOpen, nav.navigate]);
 
 	const chat = useFrameChat({
+		openSession: !legacy || Boolean(item && !redirect),
+		focus: focusId
+			? {
+					id: focusId,
+					item: wrongOwner ? undefined : item,
+					failed: detail.isError || wrongOwner,
+					retry: () => void detail.refetch(),
+				}
+			: undefined,
 		localContext,
 		meeting,
 		personId: nav.person?.id,
 		conversation: nav.conversation,
 		task: nav.taskSelection,
+		onTopicSent: (id) => {
+			if (nav.navigation.current() === "/ai") nav.navigation.open(`/tasks/${encodeURIComponent(id)}`);
+		},
 		onCreated: (id) => {
 			if (nav.navigation.current() === "/tasks/new")
 				nav.navigate(`/tasks/${encodeURIComponent(id)}`, { replace: true });
 		},
 	});
-	const { draft } = chat;
+	const { draft, sheetEditor } = chat;
 
 	const recordingConversation = eligibleMeetingTarget(
 		!nav.taskSelection ? nav.conversation : undefined,

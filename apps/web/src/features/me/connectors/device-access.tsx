@@ -4,6 +4,7 @@ import { useConnectorActions } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { isBlockedPermissionStatus, limitedReadSkippedWrite, requiresOsPrepare } from "./connector-descriptors.ts";
@@ -159,7 +160,7 @@ export function DeviceAccess({
 				>
 					<div className="flex flex-col gap-[var(--spacing-3)] p-[var(--spacing-4)]">
 						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
-							<strong className="truncate">{deviceDisplayName(device)}</strong>
+							<DeviceReference name={deviceDisplayName(device)} device={device} status={device.status} />
 							<Button
 								size="sm"
 								disabled={busy || !remaining.length}
@@ -226,7 +227,8 @@ export function DeviceAccess({
 							return (
 								<label
 									key={member.id}
-									className="flex items-center gap-[var(--spacing-3)] border-b border-[var(--color-border-subtle)] py-[var(--spacing-2)]"
+									data-focus-frame
+									className="-mx-[var(--spacing-1)] flex items-center gap-[var(--spacing-3)] rounded-[var(--radius-xs)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-1)] py-[var(--spacing-2)]"
 								>
 									<ConnectorArtwork id={member.id} size={30} />
 									<span className="flex-1">
@@ -236,6 +238,7 @@ export function DeviceAccess({
 										</span>
 									</span>
 									<input
+										data-focus-proxy
 										type="checkbox"
 										disabled={busy}
 										aria-label={t(`connectors.${key}.name`)}

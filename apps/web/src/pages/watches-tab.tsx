@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../app/product-links.ts";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
+import { DeviceText } from "../features/shared/device-reference.tsx";
 import { WatchPaused } from "./connector-intake-card.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
@@ -237,7 +238,11 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 							}
 							subtitle={
 								<span className="mt-[var(--spacing-1)] flex flex-wrap items-baseline gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)] whitespace-normal wrap-anywhere">
-									{device ? <span className="text-[var(--color-text-secondary)]">{device}</span> : null}
+									{device ? (
+										<span className="text-[var(--color-text-secondary)]">
+											<DeviceText embedded name={row.deviceName} text={device} deviceId={row.deviceId} />
+										</span>
+									) : null}
 									{row.status === "idle" ? <span>{facts.state}</span> : null}
 									{facts.checked ? <span>{facts.checked}</span> : null}
 									{facts.result ? <span>{facts.result}</span> : null}

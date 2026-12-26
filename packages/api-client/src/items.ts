@@ -1,4 +1,5 @@
 import type {
+	BriefResponse,
 	CreateItemRequest,
 	CreateItemResponse,
 	DispatchSubtaskRequest,
@@ -52,6 +53,15 @@ export function itemEndpoints(client: ApiClient) {
 	}
 	return {
 		items,
+		briefItem(id: string): Promise<BriefResponse> {
+			return client.request(`/v1/items/${encodeURIComponent(id)}/brief`, { method: "POST" });
+		},
+		briefMessage(conversationId: string, messageId: string): Promise<BriefResponse> {
+			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/brief`, {
+				method: "POST",
+				body: { messageId },
+			});
+		},
 		unreadItems(signal?: AbortSignal): Promise<{ items: { itemId: string; unreadCount: number }[] }> {
 			return client.request("/v1/items/unread", signal ? { signal } : {});
 		},

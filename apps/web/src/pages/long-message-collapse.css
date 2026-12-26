@@ -52,11 +52,6 @@
 	background: var(--color-bg-active);
 }
 
-.long-message-action:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: 1px;
-}
-
 @media (pointer: coarse) {
 	.long-message-action {
 		min-height: var(--hit-target);

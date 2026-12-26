@@ -60,6 +60,7 @@ struct StreamEntry {
     path: String,
     mime_type: String,
     size: u64,
+    modified_ms: u64,
     expires_at: Instant,
     allow_loopback: bool,
 }
@@ -317,7 +318,12 @@ fn handle_proxy_client(mut stream: TcpStream, tokens: Arc<Mutex<HashMap<String, 
                 offset,
                 want,
             ) {
-                Ok((_, _, data)) => break data,
+                Ok((size, modified, data))
+                    if size == entry.size && modified == entry.modified_ms && data.len() as u64 <= want =>
+                {
+                    break data;
+                }
+                Ok(_) => return, // Never splice two versions into one player timeline.
                 Err(err) if attempt == 0 && matches!(err.as_str(), "lan_io_error" | "lan_eof") => {
                     attempt += 1;
                     client = None;
@@ -497,9 +503,10 @@ fn download_to_cache(
         }
     }
     fs::create_dir_all(&bucket).map_err(|_| "read_failed".to_string())?;
-    let part = bucket.join(format!("{safe_name}.part"));
+    // Concurrent opens may target the same version. Publish only complete private writes.
+    let part = bucket.join(format!("{}.part", random_token_hex()?));
     {
-        let mut out = File::create(&part).map_err(|_| "read_failed".to_string())?;
+        let mut out = File::create_new(&part).map_err(|_| "read_failed".to_string())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -662,6 +669,7 @@ pub async fn native_open_remote_media(
                 path: request.path,
                 mime_type: st.mime_type.clone(),
                 size: st.size,
+                modified_ms: st.modified_ms,
                 expires_at: Instant::now() + STREAM_TOKEN_TTL,
                 allow_loopback: false,
             },
@@ -868,6 +876,7 @@ mod tests {
                 path: "demo.mp4".into(),
                 mime_type: "video/mp4".into(),
                 size: payload_arc.len() as u64,
+                modified_ms: 1_700_000_000_000,
                 expires_at: Instant::now() + Duration::from_secs(60),
                 allow_loopback: true,
             },

@@ -2,7 +2,6 @@ import { conversationPeer, visitRelayTarget } from "@yonder/chat-model";
 import type { Conversation, MeetingLiveCurrent, SendMessageRequest } from "@yonder/protocol";
 import {
 	keys,
-	useApi,
 	useCompactConversation,
 	useConnectors,
 	useCreateItem,
@@ -18,6 +17,8 @@ import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
+import { focusAnchor, type ItemFocus, relatedMessages } from "../pages/item-focus.ts";
+import { quoteSnippet } from "../pages/message-quote.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
 import { draftFile, isPastedTextFile, outgoingFile } from "./draft-file.ts";
@@ -39,23 +40,28 @@ export function useFrameChat({
 	personId,
 	conversation,
 	task: requestedTask,
+	openSession = true,
+	focus,
 	onCreated,
+	onTopicSent,
 }: {
 	localContext: LocalFilesContext | null;
 	meeting: ReturnType<typeof useFrameMeeting>;
 	personId: string | undefined;
 	conversation: Conversation | undefined;
 	task: string | null;
+	openSession?: boolean;
+	focus?: ItemFocus | undefined;
 	onCreated: (id: string) => void;
+	onTopicSent?: (id: string) => void;
 }) {
 	const localTask = isLocalTaskId(requestedTask);
 	const task = localTask ? null : requestedTask;
 	const creating = task === "new";
-	const itemSession = useItemSession(task && !creating ? task : null);
+	const itemSession = useItemSession(task && !creating && openSession ? task : null);
 	const target = localTask ? undefined : task ? itemSession.data?.conversation : conversation;
-	const scope = creating ? "new-item" : target?.id;
+	const scope = creating ? "new-item" : focus && target ? `${target.id}:focus:${focus.id}` : target?.id;
 	const queryClient = useDataQueryClient();
-	const api = useApi();
 	// The recording surface subscribes to this same cache in the frame. Never start a second poll.
 	const scene = queryClient.getQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene());
 	const remote =
@@ -92,13 +98,38 @@ export function useFrameChat({
 	);
 	const draft = useChatDraft(personId, scope, allowReadingQuote);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
+	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
 	const onDelivered = notificationSendCallback(personId);
+	const focusedMessages =
+		focus?.item && target
+			? relatedMessages(focus.item, history.data?.pages.toReversed().flatMap((page) => page.items) ?? [])
+			: [];
+	const anchor =
+		focus?.item && target && focus.item.id === focus.id ? focusAnchor(focus.item, target, focusedMessages) : undefined;
+	async function deliver(input: Parameters<typeof send.enqueue>[0], topic?: DraftQuote["topic"]) {
+		// A focused reply stays in this chat. Never let an item quote open a private worker session.
+		if (focus) {
+			if (!anchor || topic || (input.replyToId && input.replyToId !== anchor.id))
+				throw new Error("focus_anchor_unavailable");
+			return send.enqueue(
+				{
+					...input,
+					replyToId: anchor.id,
+					replyTo: { id: anchor.id, senderId: anchor.senderId, snippet: quoteSnippet(anchor) },
+				},
+				onDelivered,
+			);
+		}
+		if (!topic || task || !target?.isPrimary) return send.enqueue(input, onDelivered);
+		await send.sendToItem(topic.id, input, onDelivered);
+		onTopicSent?.(topic.id);
+	}
 	const directAttachments = useDirectAttachmentSend({
-		owner: isDesktopExperience() ? undefined : personId,
+		owner: focus || isDesktopExperience() ? undefined : personId,
 		conversation: target?.id,
-		send: send.enqueue,
+		send: (input, topic) => (topic ? deliver(input, topic) : send.enqueue(input)),
 		recordingId,
 		onSent: clearOmission,
 		quote: draft.quote,
@@ -158,11 +189,9 @@ export function useFrameChat({
 			: undefined;
 		let createdId: string | undefined;
 		const linkedTopic = !creating && !task && target?.isPrimary ? draft.quote?.topic : undefined;
-		let syncedBody: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
 				if (!creating) {
-					syncedBody = input.body;
 					const inputFiles = input.files ?? [];
 					const localFiles = inputFiles.filter((file) => !isPastedTextFile(file));
 					const cloudFiles = inputFiles.filter(isPastedTextFile);
@@ -181,7 +210,7 @@ export function useFrameChat({
 								...(cloudFiles.length ? { files: cloudFiles } : {}),
 							}
 						: input;
-					return send.enqueue({ ...payload, recordingId }, onDelivered);
+					return deliver({ ...payload, recordingId }, linkedTopic);
 				}
 				if (model.local) {
 					createdId = model.startLocal(input.body);
@@ -196,25 +225,7 @@ export function useFrameChat({
 			!creating || model.local,
 			localCopyMode,
 		);
-		if (sent) {
-			clearOmission();
-			const followUp = syncedBody?.trim();
-			if (linkedTopic && followUp) {
-				void api
-					.openItemSession(linkedTopic.id)
-					.then(async (session) => {
-						const sessionId = session?.conversation?.id;
-						if (!sessionId || sessionId === target?.id) return;
-						await api.sendMessage(sessionId, {
-							type: "text",
-							body: followUp,
-							clientNonce: `main-sync:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
-						});
-						await queryClient.invalidateQueries({ queryKey: keys.messages.all(sessionId) });
-					})
-					.catch(() => undefined);
-			}
-		}
+		if (sent) clearOmission();
 		if (sent && createdId) onCreated(createdId);
 	}
 
@@ -341,7 +352,7 @@ export function useFrameChat({
 					? readingQuote
 					: undefined;
 			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, readingBody(reading, input.body));
-			await send.enqueue({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, onDelivered);
+			await deliver({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, referenced?.topic);
 			if (recordingId) clearOmission();
 			if (reading) draft.setReadingQuote(undefined, reading);
 			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);
@@ -349,10 +360,12 @@ export function useFrameChat({
 	}
 
 	return {
+		focus: focus ? { ...focus, messages: focusedMessages, anchor } : undefined,
 		draft,
 		allowReadingQuote,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
+		sheetEditor,
 		quote: {
 			recording: recordingId ? { id: recordingId, dismiss: () => omit(recordingId) } : undefined,
 			conversationId: draft.loaded && !target?.closedReason && target?.visit?.role !== "host" ? target?.id : undefined,
@@ -360,7 +373,7 @@ export function useFrameChat({
 			setQuote: draft.setQuote,
 			readingQuote: draft.readingQuote,
 			cancelReadingQuote: () => draft.setReadingQuote(),
-			focusEditor: () => editorRef.current?.focus({ preventScroll: true }),
+			focusEditor: () => (sheetEditor.current ?? editorRef.current)?.focus({ preventScroll: true }),
 		},
 		recipientName: task
 			? target && conversationPeer(target, personId)?.displayName
@@ -388,6 +401,7 @@ export function useFrameChat({
 					}
 				: undefined,
 		blocked:
+			Boolean(focus && !anchor) ||
 			(!target && !creating) ||
 			Boolean(target?.closedReason) ||
 			!personId ||
@@ -412,12 +426,13 @@ function sameVoiceDestination(locked: VoiceContextSnapshot, live: VoiceContextSn
 		locked.personId === live.personId &&
 		locked.scope === live.scope &&
 		locked.creating === live.creating &&
-		locked.targetId === live.targetId
+		locked.targetId === live.targetId &&
+		locked.quote?.topic?.id === live.quote?.topic?.id
 	);
 }
 
 function sameQuote(a: DraftQuote | undefined, b: DraftQuote | undefined) {
 	if (!a && !b) return true;
 	if (!a || !b) return false;
-	return a.replyTo.id === b.replyTo.id && a.excerpt === b.excerpt;
+	return a.replyTo.id === b.replyTo.id && a.excerpt === b.excerpt && a.topic?.id === b.topic?.id;
 }

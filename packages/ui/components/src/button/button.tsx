@@ -77,7 +77,8 @@ export function Button({
 				"relative inline-flex select-none items-center justify-center gap-[var(--spacing-2)] font-medium",
 				"transition-[background-color,color,transform,scale,opacity] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 				"motion-safe:enabled:active:scale-[0.97]",
-				"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
+				(variant === "primary" || variant === "destructive") &&
+					"not-aria-pressed:focus-visible:outline-current not-aria-pressed:focus-visible:-outline-offset-4",
 				"enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]",
 				VARIANTS[variant],
 				"aria-pressed:bg-[var(--color-bg-selected)] aria-pressed:text-[var(--color-text-primary)] aria-pressed:enabled:hover:bg-[var(--color-bg-selected)]",

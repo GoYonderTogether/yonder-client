@@ -64,7 +64,7 @@ export type { SearchInputProps } from "./field/search-input.tsx";
 export { SearchInput } from "./field/search-input.tsx";
 export type { SelectFieldProps } from "./field/select-field.tsx";
 export { MultiSelectField, SelectField } from "./field/select-field.tsx";
-export { FileTypeIcon, fileType } from "./file-type-icon/file-type-icon.tsx";
+export { FileTypeIcon } from "./file-type-icon/file-type-icon.tsx";
 export type { IconButtonProps } from "./icon-button/icon-button.tsx";
 export { IconButton } from "./icon-button/icon-button.tsx";
 export type { ConversationRowProps } from "./list/conversation-row.tsx";

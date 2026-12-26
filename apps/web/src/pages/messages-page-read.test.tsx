@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
 	fetching: false,
 	botChat: false,
 	markRead: vi.fn(),
+	jump: vi.fn(),
+	refresh: vi.fn(),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<typeof import("@yonder/ui-shell")>()),
@@ -38,7 +40,7 @@ vi.mock("./use-message-scroll.ts", () => ({
 }));
 vi.mock("./message-action-dialogs.tsx", () => ({ InteractiveConversationMessages: () => null }));
 vi.mock("./visit-bar.tsx", () => ({ VisitBar: () => null }));
-vi.mock("./use-message-quote-jump.ts", () => ({ useMessageQuoteJump: () => vi.fn() }));
+vi.mock("./use-message-quote-jump.ts", () => ({ useMessageQuoteJump: () => ({ jump: state.jump }) }));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useBot: () => ({ id: "ownbot", displayName: "Bot" }),
@@ -54,6 +56,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 		hasNextPage: false,
 		isFetchNextPageError: false,
 		fetchNextPage: vi.fn(),
+		refetch: state.refresh,
 	}),
 	useMarkConversationRead: (...args: unknown[]) => state.markRead(...args),
 	useQuota: () => ({ data: undefined }),
@@ -97,9 +100,10 @@ const conversation = (): Conversation => ({
 });
 const page = (
 	props: { readActive?: boolean; disconnected?: boolean; header?: { title: string; caption: string } } = {},
+	routeState?: unknown,
 ) => (
 	<I18nextProvider i18n={createI18n("en")}>
-		<MemoryRouter>
+		<MemoryRouter initialEntries={[{ pathname: "/ai", state: routeState }]}>
 			<ConversationPage conversationId="chat" disconnected={props.disconnected ?? false} {...props} />
 		</MemoryRouter>
 	</I18nextProvider>
@@ -162,4 +166,19 @@ test("a Bot chat titled with its owner shows a caption line, and its intro block
 	expect(titled.container.querySelector("[data-frame-header] [data-chat-agent-title]")).toBeNull();
 	expect(titled.container.querySelector("[data-frame-scroll] [data-chat-agent-title]")).not.toBeNull();
 	vi.unstubAllGlobals();
+});
+
+test("a notification jumps only inside its own account and conversation, refreshing a stale screen", () => {
+	state.jump.mockClear();
+	state.refresh.mockClear();
+	const notification = { recipientMemberId: "me", conversationId: "chat", messageId: "first" };
+	render_(page({}, { notification: { ...notification, recipientMemberId: "other" } })).unmount();
+	render_(page({}, { notification: { ...notification, conversationId: "another" } })).unmount();
+	expect(state.jump).not.toHaveBeenCalled();
+	render_(page({}, { notification })).unmount();
+	expect(state.jump).toHaveBeenCalledExactlyOnceWith("first");
+	expect(state.refresh).not.toHaveBeenCalled();
+	render_(page({}, { notification: { ...notification, messageId: "fresh" } }));
+	expect(state.refresh).toHaveBeenCalledExactlyOnceWith({ cancelRefetch: false });
+	expect(state.jump).toHaveBeenLastCalledWith("fresh");
 });

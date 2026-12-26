@@ -51,7 +51,7 @@ export function MemoryUpdatedLine({ messageId, event }: { messageId: string; eve
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="inline-flex min-h-[var(--control-sm)] max-w-full items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+				className="inline-flex min-h-[var(--control-sm)] max-w-full items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] px-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]"
 			>
 				<BookmarkCheck size={14} aria-hidden className="shrink-0" />
 				<span className="truncate">{allReverted ? t("memory.reverted") : systemEventText(event, t)}</span>

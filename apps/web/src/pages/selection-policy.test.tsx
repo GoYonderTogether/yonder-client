@@ -47,12 +47,22 @@ function renderEntry(withMenu: boolean, onMenu = vi.fn()) {
 test("a bubble with a menu turns off the native callout, and one without keeps it", () => {
 	const { container: withMenu } = renderEntry(true);
 	const article = withMenu.querySelector("[data-message-id]");
-	expect(article?.className).toContain("[-webkit-touch-callout:none]");
-	expect(article?.className).toContain("select-none");
+	expect(article).toHaveAttribute("aria-haspopup", "menu");
 	withMenu.remove();
 	const { container: without } = renderEntry(false);
 	const plain = without.querySelector("[data-message-id]");
-	expect(plain?.className).not.toContain("[-webkit-touch-callout:none]");
+	expect(plain).not.toHaveAttribute("aria-haspopup");
+});
+
+test("only the visible bubble takes keyboard menu focus", () => {
+	const onMenu = vi.fn();
+	const { container } = renderEntry(true, onMenu);
+	const bubble = container.querySelector<HTMLElement>(".message-bubble");
+	if (!bubble) throw new Error("message bubble missing");
+	expect(bubble.closest("article")).not.toHaveAttribute("tabindex");
+	expect(bubble.tabIndex).toBe(0);
+	fireEvent.keyDown(bubble, { key: "ContextMenu" });
+	expect(onMenu).toHaveBeenCalledWith(expect.objectContaining({ from: bubble }));
 });
 
 test("a right click on a bubble with a menu opens ours and cancels the browser's", () => {

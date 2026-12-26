@@ -73,6 +73,7 @@ export { useChangeGoal, useGoals, useRemoveGoal } from "./hooks/goals.ts";
 export { useGroupActions } from "./hooks/groups.ts";
 export {
 	useActiveBotSubtasks,
+	useBrief,
 	useCreateItem,
 	useItem,
 	useItemActions,

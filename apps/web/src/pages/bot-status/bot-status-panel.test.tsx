@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { BotStatusEntry, BotStatusHistory, Conversation, ItemSummary } from "@yonder/protocol";
 import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import { WebChatPopover } from "../../app/web-chat-popover.tsx";
 import { ActivityDetail } from "./activity-detail.tsx";
 import { BotStatusPanel } from "./bot-status-panel.tsx";
+import { ItemGroups } from "./item-groups.tsx";
 
 const { navigate, push, status, close, item, shell } = vi.hoisted(() => ({
 	navigate: vi.fn(),
@@ -20,6 +22,10 @@ const { navigate, push, status, close, item, shell } = vi.hoisted(() => ({
 vi.mock("react-router", async (original) => ({
 	...(await original<typeof import("react-router")>()),
 	useNavigate: () => navigate,
+	useLocation: () => ({ pathname: "/ai", search: "?lang=zh", hash: "#anchor", state: null }),
+}));
+vi.mock("../../app/use-bot-choices.tsx", () => ({
+	useBotChoices: () => ({ choices: [{ id: "other", path: "/ai/other-chat" }] }),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<typeof import("@yonder/ui-shell")>()),
@@ -76,21 +82,28 @@ test("activity shows running tasks and preserves pending questions, decisions, r
 			{ ...task, id: "done", state: "completed", result: "整理了 6 张" },
 		],
 		pending: [{ ...event, kind: "question", id: "done", messageId: "question", title: "要不要继续？" }],
-		activity: [{ ...event, id: task.id, kind: "reply", labels: ["读取相册"], messageId: "reply" }],
+		activity: [{ ...event, id: task.id, kind: "reply", title: "相册已读", labels: ["读取相册"], messageId: "reply" }],
 	});
 	expect(screen.getByRole("button", { name: /核对行程.*进行中/ })).toBeVisible();
 	expect(screen.getByRole("button", { name: /要不要继续/ })).toBeVisible();
 	expect(screen.getAllByText(task.title)).toHaveLength(2);
-	fireEvent.click(screen.getByRole("button", { name: /读取相册/ }));
+	expect(screen.queryByText("读取相册")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /相册已读/ }));
 	expect(navigate).toHaveBeenCalledWith(
 		"/messages/thread",
 		expect.objectContaining({ state: { statusMessageId: "reply" } }),
 	);
 	fireEvent.click(screen.getByRole("button", { name: /整理了 6 张/ }));
-	expect(push.mock.lastCall?.[0].key).toBe("status-item:done");
+	expect(navigate).toHaveBeenLastCalledWith(
+		{ pathname: "/ai", search: `lang=zh&activity=items&focus=done`, hash: "#anchor" },
+		{ replace: false, state: null },
+	);
 	expect(screen.queryByText(/待办 ·/)).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: /整理相册.*等你确认/ }));
-	expect(push.mock.lastCall?.[0].key).toBe("status-item:waiting");
+	expect(navigate).toHaveBeenLastCalledWith(
+		{ pathname: "/ai", search: `lang=zh&activity=items&focus=waiting`, hash: "#anchor" },
+		{ replace: false, state: null },
+	);
 });
 
 test("only material changes surface, once per day with every version available", () => {
@@ -111,7 +124,9 @@ test("only material changes surface, once per day with every version available",
 			{ ...row, id: "prior", at: yesterday.toISOString(), memoryChanges: [{ ...change, title: "家庭相册" }] },
 		],
 	});
-	expect(screen.queryByText(/临时下载|空白检查|后台整理|更早的记录/)).toBeNull();
+	expect(screen.queryByText(/后台整理|更早的记录/)).toBeNull();
+	expect(screen.getByText("临时下载")).toBeVisible();
+	expect(screen.getByText("空白检查")).toBeVisible();
 	expect(screen.getByText("行程偏好")).toBeVisible();
 	expect(screen.getByText("家庭相册")).toBeVisible();
 	expect(screen.getByText("昨天")).toBeVisible();
@@ -159,7 +174,7 @@ test("schedule identity is local to the bot and never inferred from the title", 
 test("opens recorded activity before navigating to the original conversation", () => {
 	navigate.mockClear();
 	show({
-		items: [{ ...task, id: "detail", title: "整理报告", state: "completed", result: "报告已整理" }],
+		items: [{ ...task, id: "detail", title: "整理报告", source: "visit", state: "completed", result: "报告已整理" }],
 		pending: [],
 		activity: [],
 	});
@@ -173,7 +188,7 @@ test("opens recorded activity before navigating to the original conversation", (
 	expect(navigate).toHaveBeenCalledWith("/messages/thread");
 });
 
-test("only the current bot in its original direct chat can reuse the composer", () => {
+test("item selection preserves the active chat, other query parameters and fragment", () => {
 	const conversation: Conversation = {
 		id: "thread",
 		kind: "direct",
@@ -196,19 +211,59 @@ test("only the current bot in its original direct chat can reuse the composer", 
 		},
 		conversation,
 	);
-	for (const title of ["另一个助手", "群聊事项", task.title]) {
+	for (const [title, id] of [
+		["另一个助手", "other"],
+		["群聊事项", "group"],
+		[task.title, "waiting"],
+	] as const) {
 		fireEvent.click(screen.getByText(title));
-		expect(push.mock.lastCall?.[0].useComposer).toBe(title === task.title);
+		expect(navigate).toHaveBeenLastCalledWith(
+			{
+				pathname: id === "other" ? "/ai/other-chat" : "/ai",
+				search: `lang=zh&activity=items&focus=${id}`,
+				hash: "#anchor",
+			},
+			{ replace: false, state: null },
+		);
 	}
-	const page = push.mock.lastCall?.[0];
-	render(<I18nextProvider i18n={createI18n("zh-CN")}>{page.content}</I18nextProvider>);
-	const timeline = screen.getByRole("list", { name: "进展" });
-	expect(timeline.children).toHaveLength(2);
-	expect(timeline.firstChild).toHaveTextContent("任务已发起");
-	expect(timeline.lastChild).toHaveTextContent("等你确认");
-	expect(timeline).not.toHaveTextContent(task.title);
 });
 
+test("sorting and folding are independent, filing and undo leave execution intact", () => {
+	const items: ItemSummary[] = Array.from({ length: 10 }, (_, i) => ({
+		...task,
+		id: `r${i}`,
+		title: `活动${i}`,
+		state: "running",
+		endedAt: null,
+	}));
+	const latest = { ...task, latestSummary: "还需要一项许可", title: "需要许可", startedAt: "2026-01-01T00:00:00Z" };
+	const done = {
+		...task,
+		source: "schedule_run" as const,
+		state: "completed" as const,
+		title: "上一次复查",
+		id: "schedule",
+	};
+	show({ items: [...items, latest, done], pending: [], activity: [] });
+	const group = screen.getByRole("region", { name: "进行中" });
+	expect(within(group).getAllByRole("listitem")).toHaveLength(8);
+	expect(within(group).getAllByRole("listitem")[0]).toHaveTextContent("还需要一项许可");
+	fireEvent.click(screen.getByRole("button", { name: "查看更多" }));
+	expect(within(group).getAllByRole("listitem")).toHaveLength(11);
+	fireEvent.click(screen.getByRole("button", { name: "进行中排序" }));
+	fireEvent.click(screen.getByText("最近更新"));
+	expect(within(group).getAllByRole("listitem")[0]).toHaveTextContent("活动0");
+	fireEvent.click(screen.getByRole("button", { name: "标记为已完成 · 活动0" }));
+	expect(items[0]?.state).toBe("running");
+	const finished = screen.getByRole("region", { name: "已结束" });
+	expect(within(finished).getByText(/后台仍在执行/)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "进行中" }));
+	expect(within(group).queryAllByRole("listitem")).toHaveLength(0);
+	expect(within(finished).getByText("上一次复查")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 活动0" }));
+	fireEvent.click(screen.getByRole("button", { name: "进行中" }));
+	expect(within(group).getByText("活动0")).toBeVisible();
+});
 test("live states win over stale history and matching IDs on different bots stay separate", () => {
 	show({
 		items: [
@@ -226,30 +281,27 @@ test("live states win over stale history and matching IDs on different bots stay
 	expect(screen.queryByText(/过期结果|状态不完整|已完成|已归档|run_error/)).toBeNull();
 });
 
-test("activity rows and detail headings use the same soft icon", () => {
+test("task status and schedule activity have distinct actions", () => {
 	const item = { ...task, title: "旅行", iconId: "mail" };
 	show({
 		items: [item],
 		pending: [],
 		activity: [{ ...event, id: "run", kind: "schedule", title: "日程提醒", targetId: "schedule", state: "running" }],
 	});
-	for (const [title, icon] of [
-		["旅行", "mail"],
-		["日程提醒", "calendar"],
-	] as const) {
-		const button = screen.getByRole("button", { name: new RegExp(title) });
-		expect(button.querySelector("img")).toHaveAttribute("data-task-icon", icon);
-		expect(button.querySelector("img")).toHaveAttribute("data-task-style", "soft");
-		fireEvent.click(button);
-		expect(push.mock.lastCall?.[0].icon.props).toMatchObject({ variant: "soft", iconId: icon });
-	}
+	expect(screen.getByRole("button", { name: "标记为已完成 · 旅行" })).toBeEnabled();
+	const button = screen.getByRole("button", { name: /日程提醒/ });
+	expect(button.querySelector("img")).toHaveAttribute("data-task-icon", "calendar");
+	fireEvent.click(button);
+	expect(push.mock.lastCall?.[0].icon.props).toMatchObject({ variant: "soft", iconId: "calendar" });
 });
-
 test("named links stay readable in activity and on the opened page", () => {
 	show({ items: [{ ...task, title: "查看 [会面录音](https://example.com/recording)" }], activity: [], pending: [] });
 	expect(screen.queryByText(/https:/)).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /查看 会面录音/ }));
-	expect(push.mock.lastCall?.[0].title).toBe("查看 会面录音");
+	fireEvent.click(screen.getByText("查看 会面录音"));
+	expect(navigate).toHaveBeenLastCalledWith(
+		{ pathname: "/ai", search: `lang=zh&activity=items&focus=waiting`, hash: "#anchor" },
+		{ replace: false, state: null },
+	);
 });
 
 test("activity and the schedule heading share the meeting calendar icon without an explicit hint", () => {
@@ -296,7 +348,7 @@ test("a removed activity never falls back to its old summary or cached steps", (
 	expect(refetch).toHaveBeenCalledOnce();
 });
 
-test("activity shows no flattened report while loading, then one timeline and separate disclosures", () => {
+test("activity exposes progress without embedding a duplicate report or execution steps", () => {
 	const completed = { ...task, state: "completed" as const, result: "## Draft\n\n- Outdated row" };
 	const activity = (
 		<I18nextProvider i18n={createI18n("en")}>
@@ -316,6 +368,66 @@ test("activity shows no flattened report while loading, then one timeline and se
 	expect(screen.getByRole("list", { name: "Progress" })).toBeVisible();
 	expect(view.container.querySelector("[data-quote-host]")).not.toBeNull();
 	expect(screen.queryByText(/Latest row|Outdated row|Collect receipts/)).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
-	expect(screen.getByText("Latest row")).toBeVisible();
+	expect(screen.getByRole("button", { name: "Open full task" })).toBeVisible();
+});
+
+test("the activity route belongs to the side pane and must never trigger an extra avatar popover", () => {
+	const show = () =>
+		render(
+			<I18nextProvider i18n={createI18n("en")}>
+				<WebChatPopover
+					label="Bot"
+					trigger={(props) => (
+						<button type="button" {...props}>
+							Status
+						</button>
+					)}
+				>
+					{() => <p>My activity</p>}
+				</WebChatPopover>
+			</I18nextProvider>,
+		);
+	try {
+		vi.stubGlobal("location", { hostname: "127.0.0.1", pathname: "/ai", search: "?activity=items&focus=waiting" });
+		show();
+		expect(screen.queryByText("My activity")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Status" }));
+		expect(screen.getByText("My activity")).toBeVisible();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test("return to an item list restores expanded page, scroll position and local marks without overwriting waiting facts", () => {
+	const items = Array.from({ length: 29 }, (_, i) => ({
+		...task,
+		botMemberId: "return-bot",
+		state: "completed" as const,
+		id: `file-${i}`,
+		title: `行程${i}`,
+	}));
+	const pending = { ...task, botMemberId: "return-bot", startedAt: "2026-01-01T00:00:00Z", endedAt: null };
+	const open = vi.fn();
+	const page = () =>
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<div className="overflow-y-auto" data-testid="scroll">
+					<ItemGroups botId="return-bot" openItem={open} items={[pending, ...items]} name={() => undefined} />
+				</div>
+			</I18nextProvider>,
+		);
+	const before = page();
+	expect(screen.getAllByRole("listitem")).toHaveLength(26);
+	fireEvent.click(screen.getByRole("button", { name: "查看更多" }));
+	fireEvent.click(screen.getByRole("button", { name: "标记为已完成 · 整理相册" }));
+	screen.getByTestId("scroll").scrollTop = 732;
+	fireEvent.click(screen.getByText("行程8"));
+	expect(open).toHaveBeenCalledOnce();
+	before.unmount();
+	page();
+	expect(screen.getAllByRole("listitem")).toHaveLength(30);
+	expect(screen.getByTestId("scroll").scrollTop).toBe(732);
+	expect(screen.getByText(/你已标记完成 · 等你确认/)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 整理相册" }));
+	expect(screen.getByText("等你确认")).toBeVisible();
 });

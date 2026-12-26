@@ -57,6 +57,10 @@ function view(overrides: Partial<ConnectorRequestView> = {}): ConnectorRequestVi
 		...overrides,
 	};
 }
+function expectVisibleText(text: string, selector: string) {
+	expect(screen.getByText((_, el) => Boolean(el?.matches(selector) && el.textContent === text))).toBeVisible();
+}
+
 function show(locale: "en" | "zh-CN" = "en") {
 	return render(
 		<I18nextProvider i18n={createI18n(locale)}>
@@ -98,7 +102,7 @@ test("a single known device shows the reason and full scope, then authorizes tha
 		reason: "Need to read the quarterly notes. Then combine them in one file.",
 	});
 	show();
-	expect(screen.getByText("Allow reading and modifying files on MacBook Pro?")).toBeVisible();
+	expectVisibleText("Allow reading and modifying files on MacBook Pro?", ".interaction-card-title");
 	expect(screen.getByText(/Need to read the quarterly notes.*recoverably delete.*until you revoke it/)).toBeVisible();
 	expect(screen.queryByText(/Then combine them/)).toBeNull();
 	click("Allow");
@@ -118,7 +122,7 @@ test("choosing among several devices only stages consent; the user must still al
 	expect(state.confirm).not.toHaveBeenCalled();
 	expect(screen.getByRole("radio", { name: pc.name })).toBeChecked();
 	expect(screen.getByRole("radio", { name: mac.name })).not.toBeChecked();
-	expect(screen.getByText("Allow reading files on Studio PC?")).toBeVisible();
+	expectVisibleText("Allow reading files on Studio PC?", ".interaction-card-title");
 	click("Allow");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{ id: "request", connectorIds: ["local-files"], deviceId: pc.id },
@@ -130,13 +134,13 @@ test("a device hint starts with that device; switching does not dispatch a grant
 	state.devices.items.push(pc);
 	state.request = view({ deviceHintId: pc.id });
 	show();
-	expect(screen.getByText("Allow reading files on Studio PC?")).toBeVisible();
+	expectVisibleText("Allow reading files on Studio PC?", ".interaction-card-title");
 	click("Switch device");
 	expect(screen.getByRole("radio", { name: pc.name })).toBeChecked();
 	expect(screen.getByRole("radio", { name: pc.name })).toHaveFocus();
 	selectDevice(mac.name);
 	expect(state.confirm).not.toHaveBeenCalled();
-	expect(screen.getByText("Allow reading files on MacBook Pro?")).toBeVisible();
+	expectVisibleText("Allow reading files on MacBook Pro?", ".interaction-card-title");
 });
 
 test("the pending card can be declined without granting anything", () => {
@@ -176,7 +180,7 @@ test("dispatched uses an accessible spinner and cannot be allowed again", () => 
 	state.request = view({ state: "dispatched", deviceId: mac.id, deviceName: mac.name });
 	show();
 	expect(screen.getByRole("status", { name: "Waiting for the device" })).toBeVisible();
-	expect(screen.getByText("Allow reading files on MacBook Pro?")).toBeVisible();
+	expectVisibleText("Allow reading files on MacBook Pro?", ".interaction-card-title");
 	expect(choose("Allow")).toBeNull();
 	click("Cancel");
 	expect(state.cancel).toHaveBeenCalledExactlyOnceWith("request");
@@ -257,7 +261,7 @@ test("a released folder request identifies the target Mac but never offers appro
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
 	state.localDevice = pc.id;
 	show();
-	expect(screen.getByText("Open this card in Yonder on MacBook Pro.")).toBeVisible();
+	expectVisibleText("Open this card in Yonder on MacBook Pro.", ".interaction-card-status");
 	expect(choose("Choose folder")).not.toBeInTheDocument();
 	expect(choose("Allow")).not.toBeInTheDocument();
 	expect(state.confirm).not.toHaveBeenCalled();
@@ -432,7 +436,7 @@ test("new file cards start checked, disable empty consent and submit only the ch
 	);
 });
 
-test("only the target session can confirm sensitive permissions, files remain selectable remotely", () => {
+test("remote owner can confirm controls or narrow the grant to files", () => {
 	state.request = view({
 		...dual,
 		requestedCapabilities: ["readFiles", "fileTools", "browser", "terminal", "desktop"],
@@ -443,7 +447,7 @@ test("only the target session can confirm sensitive permissions, files remain se
 	expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
 	for (const box of screen.getAllByRole("checkbox")) expect(box).toBeChecked();
 	for (const name of ["Browser control", "Desktop control", "Terminal"]) {
-		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeDisabled();
+		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeEnabled();
 		fireEvent.click(screen.getByRole("checkbox", { name }));
 	}
 	click("Allow (1)");
@@ -453,8 +457,8 @@ test("only the target session can confirm sensitive permissions, files remain se
 	);
 });
 
-test("a target session can choose just browser control without file changes", () => {
-	state.localDevice = mac.id;
+test.each([mac.id, pc.id, null])("owner on %s can grant browser only to the named Mac", (device) => {
+	state.localDevice = device;
 	state.request = view({
 		...dual,
 		connectorIds: ["computer-control"],

@@ -3,6 +3,7 @@ import { Menu, type MenuItem } from "@yonder/ui-components";
 import type { ModelChoice } from "@yonder/ui-data";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { DeviceText } from "../features/shared/device-reference.tsx";
 import { modelChoicePresentation } from "../features/shared/model-choice.tsx";
 
 export interface ModelPickerProps {
@@ -21,7 +22,7 @@ export interface ModelPickerProps {
 // Both menus align with the composer frame, above the draft.
 const surface = "min-w-0! mb-[var(--spacing-2)]! max-h-[min(42dvh,22rem)] overflow-y-auto overscroll-contain";
 const trigger =
-	"h-[var(--composer-button-size)] rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] text-caption hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)] disabled:opacity-[var(--opacity-disabled)]";
+	"h-[var(--composer-button-size)] rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] text-caption hover:bg-[var(--color-bg-hover)] disabled:opacity-[var(--opacity-disabled)]";
 const check = <Check size={16} className="text-[var(--color-accent)]" aria-hidden />;
 
 export function ModelPicker({
@@ -53,7 +54,11 @@ export function ModelPicker({
 			labelContent: (
 				<span className="block whitespace-normal [overflow-wrap:anywhere]">
 					{model.name}
-					{subtitle && <span className="block text-caption text-[var(--color-text-secondary)]">{subtitle}</span>}
+					{subtitle && (
+						<span className="block text-caption text-[var(--color-text-secondary)]">
+							<DeviceText embedded name={model.deviceName} text={subtitle} status={model.deviceStatus} />
+						</span>
+					)}
 				</span>
 			),
 			...(subtitle && { description: subtitle }),

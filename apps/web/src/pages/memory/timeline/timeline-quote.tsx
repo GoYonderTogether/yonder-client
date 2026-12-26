@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
-import { memoryFormat } from "../memory-format.ts";
+import { isDateOnly, memoryFormat } from "../memory-format.ts";
 import { ChatDrawer } from "./timeline-drawer.tsx";
 import { quoteText } from "./timeline-metadata.ts";
 
@@ -42,6 +42,12 @@ export function QuoteBlock({
 }) {
 	const { t, i18n } = useTranslation();
 	const [opened, setOpened] = useState(false);
+	const stamp =
+		opened && entryAt
+			? isDateOnly(entryAt)
+				? memoryFormat.date(entryAt, i18n.language, true)
+				: memoryFormat.time(entryAt, i18n.language)
+			: "";
 	const line = <EntityText entities={entities} text={quoteText(quote.text)} preferText />;
 	const self = metadata?.fromOwner === true;
 	const sender = self ? t("members.group.you") : typeof metadata?.sender === "string" ? metadata.sender : "";
@@ -97,7 +103,7 @@ export function QuoteBlock({
 							who: sender,
 							self,
 							text: line,
-							at: entryAt ? `${t("memory.timeline")} · ${memoryFormat.time(entryAt, i18n.language)}` : "",
+							at: stamp ? `${t("memory.timeline")} · ${stamp}` : "",
 						},
 					]}
 					anchor="quote"

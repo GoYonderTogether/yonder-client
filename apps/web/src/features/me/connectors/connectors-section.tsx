@@ -5,6 +5,7 @@ import { useShellChrome } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { ConnectorCard, ConnectorDeviceIcon, ConnectorTile } from "./connector-card.tsx";
@@ -31,7 +32,7 @@ export interface ConnectorsSectionProps {
 
 const ORDER: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux", "ios", "android"];
 const TAB =
-	"inline-flex min-h-10 max-w-[70%] shrink-0 items-center gap-[var(--spacing-2)] whitespace-nowrap rounded-full bg-[var(--color-bg-card)] px-[var(--spacing-3)] text-caption text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] aria-pressed:bg-[var(--color-text-primary)] aria-pressed:text-[var(--color-bg-base)] aria-pressed:[&>svg]:text-current";
+	"inline-flex min-h-10 max-w-[70%] shrink-0 items-center gap-[var(--spacing-2)] whitespace-nowrap rounded-full bg-[var(--color-bg-card)] px-[var(--spacing-3)] text-caption text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] aria-pressed:bg-[var(--color-text-primary)] aria-pressed:text-[var(--color-bg-base)] aria-pressed:[&>svg]:text-current";
 
 export function ConnectorsSection({
 	devicePage = false,
@@ -265,7 +266,13 @@ export function ConnectorsSection({
 		>
 			<header className="flex items-center justify-between gap-[var(--spacing-3)]">
 				<div className="min-w-0">
-					<h2 className="break-words text-body font-medium">{name}</h2>
+					<h2 className="break-words text-body font-medium">
+						<DeviceReference
+							name={name}
+							device={device}
+							status={missing || devices.isError || devices.isPaused ? undefined : device.status}
+						/>
+					</h2>
 					<p className="text-caption text-[var(--color-text-tertiary)]">
 						{t(`me.devices.platforms.${device.platform}`)}
 						{device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}
@@ -395,7 +402,15 @@ export function ConnectorsSection({
 							}}
 						>
 							{device && <ConnectorDeviceIcon platform={device.platform} />}
-							<span className="truncate">{device ? deviceDisplayName(device) : name}</span>
+							{device ? (
+								<DeviceReference
+									embedded
+									name={deviceDisplayName(device)}
+									status={missing || devices.isError || devices.isPaused ? undefined : device.status}
+								/>
+							) : (
+								<span className="truncate">{name}</span>
+							)}
 							{suffix}
 						</button>
 					))}

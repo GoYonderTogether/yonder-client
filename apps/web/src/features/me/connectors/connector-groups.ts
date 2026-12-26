@@ -68,11 +68,6 @@ export function desktopMember(platform: DeviceSummary["platform"]): MemberDefini
 	};
 }
 
-/**
- * Browser control as a member definition. Like the terminal it is a capability of
- * `computer-control`, not a catalog entry. It appears only on a macOS or Windows desktop, because
- * that is where `bsk` ships (specs/connectors/browser.md §2).
- */
 export function browserMember(platform: DeviceSummary["platform"]): MemberDefinition | null {
 	if (platform !== "macos" && platform !== "windows") return null;
 	return {

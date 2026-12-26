@@ -505,8 +505,12 @@ export function MeetingReading({
 						{onRetry && (meeting.status === "failed" || meeting.status === "unknown") ? (
 							<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
 								{meeting.status === "unknown" ? (
-									<label className="flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+									<label
+										data-focus-frame
+										className="flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-xs)] p-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+									>
 										<input
+											data-focus-proxy
 											type="checkbox"
 											checked={unknownConfirmed}
 											onChange={(event) => setUnknownConfirmed(event.target.checked)}

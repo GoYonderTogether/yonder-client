@@ -72,11 +72,6 @@
 	border: 2px solid var(--color-bg-raised);
 	box-shadow: var(--shadow-xs);
 }
-.recording-audio-seek:focus-visible {
-	outline: var(--spacing-hair) solid var(--color-accent);
-	outline-offset: var(--spacing-hair);
-	border-radius: var(--radius-xs);
-}
 .recording-pipeline {
 	display: grid;
 	gap: var(--spacing-1);
@@ -140,7 +135,6 @@
 .recording-reader-entry {
 	margin-block-end: var(--spacing-4);
 	scroll-margin-block-start: var(--spacing-4);
-	outline-offset: var(--spacing-1);
 }
 .recording-reader-entry > :first-child {
 	margin-block-end: var(--spacing-1);
@@ -202,6 +196,7 @@
 }
 .recording-audio-scrubber {
 	position: relative;
+	border-radius: var(--radius-xs);
 }
 .recording-audio-wave {
 	position: absolute;
@@ -216,9 +211,6 @@
 }
 .recording-audio-scrubber[data-wave] .recording-audio-seek {
 	opacity: 0;
-}
-.recording-audio-scrubber:focus-within {
-	outline: 1px solid var(--color-accent);
 }
 .recording-reader-header[data-compact] .recording-audio {
 	grid-template-rows: 0 12px;
@@ -239,9 +231,11 @@
 	background: var(--color-bg-card);
 }
 .recording-reader-paragraph[data-playback-active] {
-	background: var(--color-bg-card);
+	background: var(--color-bg-active);
 	border-radius: var(--radius-control);
-	box-shadow: -2px 0 var(--color-accent);
+}
+.recording-reader-paragraph[data-playback-active] time {
+	font-weight: var(--font-weight-semibold);
 }
 @media (prefers-reduced-motion: reduce) {
 	.recording-audio {

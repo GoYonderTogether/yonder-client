@@ -16,7 +16,7 @@ export function Card({ variant = "plain", className, children, ...rest }: CardPr
 				"p-[var(--card-padding)]",
 				variant === "raised" && "shadow-[var(--shadow-sm)]",
 				variant === "interactive" &&
-					"cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] transition-[background-color,scale,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--color-bg-hover)] hover:shadow-[var(--shadow-sm)] active:bg-[var(--color-bg-active)] motion-safe:active:scale-[0.99]",
+					"cursor-pointer transition-[background-color,scale,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)] hover:bg-[var(--color-bg-hover)] hover:shadow-[var(--shadow-sm)] active:bg-[var(--color-bg-active)] motion-safe:active:scale-[0.99]",
 				className,
 			)}
 			{...rest}

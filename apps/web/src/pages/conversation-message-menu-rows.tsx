@@ -6,6 +6,7 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
 
 export type MessageActions = {
+	brief?: (message: CachedMessage) => void;
 	forward: (message: CachedMessage) => void;
 	forwardMany?: (messages: readonly CachedMessage[], onComplete: () => void) => void;
 	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
@@ -71,6 +72,7 @@ export function messageMenuRows(
 		onCopied,
 		onStop,
 		onQuote,
+		onShowInChat,
 		actions,
 		now = Date.now(),
 	}: {
@@ -81,12 +83,29 @@ export function messageMenuRows(
 		onCopied: (ok: boolean) => void;
 		onStop?: (() => void) | undefined;
 		onQuote?: (() => void) | undefined;
+		onShowInChat?: ((id: string) => void) | undefined;
 		actions?: MessageActions | undefined;
 		now?: number;
 	},
 ): MessageMenuItem[] {
 	if (conversation.kind === "system") return [];
 	const rows = onStop ? [pauseReplyMenuItem(t("botStatus.pauseReply"), onStop)] : [];
+	if (
+		onShowInChat &&
+		message.conversationId === conversation.id &&
+		message.type === "text" &&
+		!message.recalled &&
+		!message.pending &&
+		!message.sendFailed &&
+		!message.id.startsWith("temp_")
+	) {
+		rows.push({
+			id: "viewInChat",
+			label: t("tasks.viewInChat"),
+			icon: <MessageActionIcon name="open" />,
+			run: () => onShowInChat(message.id),
+		});
+	}
 	if (!messageHasMenu(message)) return rows;
 	const body = message.body;
 	if (body?.trim())
@@ -98,6 +117,19 @@ export function messageMenuRows(
 		});
 	if (onQuote)
 		rows.push({ id: "quote", label: t("chat.quote"), icon: <MessageActionIcon name="quote" />, run: onQuote });
+	if (
+		ownedBotChat &&
+		actions?.brief &&
+		message.senderKind === "bot" &&
+		(message.canBrief || message.briefSummary) &&
+		body?.trim()
+	)
+		rows.push({
+			id: "brief",
+			label: t(message.briefSummary ? "tasks.briefTitle" : "tasks.briefAction"),
+			icon: <MessageActionIcon name="brief" />,
+			run: () => actions.brief?.(message),
+		});
 	if (actions && messageCanForward(message))
 		rows.push({
 			id: "forward",

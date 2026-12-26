@@ -131,6 +131,8 @@ function applyAppleFrameworks() {
 			"EventKit",
 			"Photos",
 			"PhotosUI",
+			"AVKit",
+			"QuickLook",
 			"Vision",
 			"CoreLocation",
 			"MediaPlayer",

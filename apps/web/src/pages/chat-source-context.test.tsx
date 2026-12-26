@@ -137,6 +137,9 @@ describe("ChatSourceContext", () => {
 		expect(target).not.toBeNull();
 		expect(target).toHaveAttribute("data-message-highlighted", "");
 		expect(screen.getByText("上周提到的原话")).toBeVisible();
+		expect(target?.querySelector("[data-message-jump-target]")).toBe(
+			screen.getByText("上周提到的原话").closest(".message-bubble"),
+		);
 
 		fireEvent.click(screen.getByRole("button", { name: "在完整对话中打开" }));
 		expect(onOpenFullChat).toHaveBeenCalledTimes(1);

@@ -47,6 +47,7 @@ export function PhoneField({
 				aria-invalid={invalid || undefined}
 				aria-describedby={invalid ? `${inputId}-hint` : undefined}
 				disabled={disabled}
+				data-focus-proxy
 				className={INPUT_CLASS}
 				{...rest}
 			/>

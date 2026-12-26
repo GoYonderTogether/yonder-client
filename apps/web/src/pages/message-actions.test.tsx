@@ -74,7 +74,7 @@ test("quote block uses the server's preview and targets the original, with safe 
 	const { rerender } = render(view(quoted));
 	const quote = screen.getByRole("button", { name: "Alice: Original text" });
 	fireEvent.click(quote);
-	expect(jump).toHaveBeenCalledExactlyOnceWith(source.id);
+	expect(jump).toHaveBeenCalledExactlyOnceWith(source.id, true, quote);
 
 	rerender(view({ ...quoted, recalled: true }));
 	expect(screen.getByRole("button", { name: "This message was recalled" })).toBeVisible();

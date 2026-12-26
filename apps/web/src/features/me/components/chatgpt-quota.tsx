@@ -126,8 +126,8 @@ export function ChatGptQuotaButton({
 			}}
 			className={
 				renderRow
-					? "grid size-[var(--control-md)] shrink-0 place-items-center rounded-full text-[var(--color-text-secondary)] enabled:hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]"
-					: "flex w-56 max-w-[52%] shrink-0 items-center justify-end gap-1 sm:gap-2 rounded-[var(--radius-control-sm)] px-1 sm:px-2 py-1 text-caption text-[var(--color-text-secondary)] tabular-nums enabled:hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]"
+					? "grid size-[var(--control-md)] shrink-0 place-items-center rounded-full text-[var(--color-text-secondary)] enabled:hover:bg-[var(--color-bg-hover)]"
+					: "flex w-56 max-w-[52%] shrink-0 items-center justify-end gap-1 sm:gap-2 rounded-[var(--radius-control-sm)] px-1 sm:px-2 py-1 text-caption text-[var(--color-text-secondary)] tabular-nums enabled:hover:bg-[var(--color-bg-hover)]"
 			}
 		>
 			{!renderRow && summary}

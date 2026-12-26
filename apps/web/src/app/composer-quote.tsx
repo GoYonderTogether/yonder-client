@@ -137,7 +137,7 @@ function QuoteSummary({
 					{onDetachTopic ? (
 						<button
 							type="button"
-							className="inline-flex shrink-0 cursor-pointer items-center rounded-[var(--radius-full)] text-[var(--color-accent-text)] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="inline-flex shrink-0 cursor-pointer items-center rounded-[var(--radius-full)] text-[var(--color-accent-text)] hover:opacity-80"
 							aria-label={t("tasks.topicDetachRoute", { title: topic.title })}
 							onClick={onDetachTopic}
 						>

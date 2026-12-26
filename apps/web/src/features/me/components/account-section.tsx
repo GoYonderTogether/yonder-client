@@ -96,12 +96,13 @@ export function AccountSection({
 		return (
 			<DeviceRow
 				key={session.id}
+				device={device}
 				name={name}
 				systemName={name === device?.name ? undefined : device?.name}
 				platform={session.platform}
 				current={session.current}
 				lastSeenAt={session.lastSeenAt}
-				status={device?.status}
+				status={devices.isError || devices.isPaused || devices.data?.snapshotUnavailable ? undefined : device?.status}
 			>
 				{!session.current ? (
 					<Button

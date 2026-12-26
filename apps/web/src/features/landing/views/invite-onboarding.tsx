@@ -253,9 +253,10 @@ export function InviteOnboarding({
 						<p className="io-subtitle">{t("让所有 AI 都认识你", "So every AI knows you")}</p>
 
 						<form className="io-form" onSubmit={(e) => void sendSmsCode(e)} noValidate>
-							<div className="io-phone-pill">
+							<div data-focus-frame className="io-phone-pill boxed-edit">
 								<span className="io-dial">+86</span>
 								<input
+									data-focus-proxy
 									type="tel"
 									inputMode="numeric"
 									autoComplete="tel-national"
@@ -277,8 +278,9 @@ export function InviteOnboarding({
 									<ArrowRight size={20} aria-hidden="true" />
 								</button>
 							</div>
-							<label className="io-agree">
+							<label data-focus-frame className="io-agree">
 								<input
+									data-focus-proxy
 									type="checkbox"
 									checked={agreed}
 									onChange={(e) => {

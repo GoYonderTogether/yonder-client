@@ -4,7 +4,8 @@
 	"version": "0.3.26122602",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./file-icons": "./src/file-type-icon/icons.ts"
 	},
 	"dependencies": {
 		"@floating-ui/react-dom": "^2.1.9",

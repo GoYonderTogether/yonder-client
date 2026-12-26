@@ -110,6 +110,7 @@ export function PageFrame({
 	leading,
 	action,
 	afterTopBar,
+	scrollOverlay,
 	children,
 	width = "reading",
 	scroll = true,
@@ -124,6 +125,7 @@ export function PageFrame({
 	leading?: ReactNode;
 	action?: ReactNode;
 	afterTopBar?: ReactNode;
+	scrollOverlay?: ReactNode;
 	children: ReactNode;
 	width?: "reading" | "full";
 	scroll?: boolean;
@@ -219,6 +221,7 @@ export function PageFrame({
 			<div
 				data-frame-scroll={!hideHeader || undefined}
 				data-conversation-scroll={conversationHeader || undefined}
+				inert={Boolean(scrollOverlay)}
 				className={cn("flex min-h-0 flex-1 flex-col", scroll && "overflow-y-auto overscroll-contain")}
 			>
 				<div
@@ -231,6 +234,7 @@ export function PageFrame({
 					{children}
 				</div>
 			</div>
+			{scrollOverlay}
 		</div>
 	);
 }

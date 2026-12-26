@@ -14,7 +14,7 @@ import { localDay } from "../items-format.ts";
 import { MemoirContext, useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
 import { EntryDrawer } from "./memory-drawer.tsx";
-import { dayName, useMinute } from "./memory-format.ts";
+import { dayName, isDateOnly, useMinute } from "./memory-format.ts";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { useOverlayBox } from "./memory-overlay.ts";
@@ -288,9 +288,9 @@ export function BasicMemoryTimeline({
 			const link = from?.links.find((candidate) => candidate.label === "next");
 			const target = link ? byId.get(link.entryId) : undefined;
 			if (!from || !link || !target) return null;
-			const gap = (Date.parse(link.date) - Date.parse(localDay(new Date(from.at)))) / 86_400_000;
+			const fromDate = isDateOnly(from.at) ? from.at : localDay(new Date(from.at));
 			// An arrow only where the next node lies on another day.
-			if (gap < 1) return null;
+			if (link.date <= fromDate) return null;
 			return { id: target.id, title: target.title };
 		},
 		state: (event) => ({

@@ -5,6 +5,7 @@ import { useConnectors } from "@yonder/ui-data";
 import { Overlay, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AccountDeviceReference } from "../features/shared/device-reference.tsx";
 import { useNativeFileOpen } from "../lib/use-native-file-open.ts";
 import { deviceFilePage } from "./device-file-reader.tsx";
 
@@ -73,7 +74,7 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 					<div className="flex flex-col gap-[var(--spacing-2)] p-[var(--spacing-4)]">
 						{candidates.map((option) => (
 							<Button type="button" key={option.id} variant="secondary" onClick={() => open(option)}>
-								{option.deviceName}
+								<AccountDeviceReference embedded deviceId={option.deviceId} name={option.deviceName} />
 							</Button>
 						))}
 						{!candidates.length ? (

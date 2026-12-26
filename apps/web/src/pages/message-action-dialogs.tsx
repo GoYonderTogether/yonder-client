@@ -1,8 +1,16 @@
-import { ApiError, useContacts, useDeleteMessage, useMessageFeedback, useRecallMessage } from "@yonder/ui-data";
+import {
+	ApiError,
+	useBrief,
+	useContacts,
+	useDeleteMessage,
+	useMessageFeedback,
+	useRecallMessage,
+} from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { BriefDialog } from "./brief-dialog.tsx";
 import { ConversationMessages, isOwnedBotChat } from "./conversation-messages.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
 
@@ -56,6 +64,8 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 	const recall = useRecallMessage(conversation.id);
 	const remove = useDeleteMessage(conversation.id);
 	const feedback = useMessageFeedback(conversation.id);
+	const brief = useBrief();
+	const target = brief.variables;
 	const voting = useRef(new Set<string>());
 	const [dialog, setDialog] = useState<
 		| { type: "forward"; messageIds: string[]; onComplete?: (() => void) | undefined }
@@ -70,6 +80,8 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 				{...props}
 				contacts={members}
 				messageActions={{
+					brief: ({ id, conversationId, version, briefSummary }) =>
+						brief.mutate({ kind: "message", id, conversationId, version, summary: briefSummary }),
 					forward: (message) => setDialog({ type: "forward", messageIds: [message.id] }),
 					forwardMany: (messages, onComplete) => {
 						if (messages.length) setDialog({ type: "forward", messageIds: messages.map(({ id }) => id), onComplete });
@@ -90,6 +102,15 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 					},
 				}}
 			/>
+			{target?.kind === "message" &&
+				props.items.some(
+					(message) =>
+						message.id === target.id &&
+						message.conversationId === target.conversationId &&
+						message.version === target.version &&
+						!message.recalled &&
+						(message.canBrief || message.briefSummary),
+				) && <BriefDialog request={brief} />}
 			{dialog?.type === "forward" ? (
 				<ForwardMessageDialog
 					messageIds={dialog.messageIds}

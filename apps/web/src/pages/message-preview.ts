@@ -14,6 +14,7 @@ export function rowPreview(conversation: Conversation, t: Translate): string | u
 	if (last.type === "system" && last.system) return systemEventText(last.system, t) || undefined;
 	if (last.recordingNote) return t("meetingRecorder.listPreview");
 	if (last.voice) return t("chat.voiceMessage");
+	if (last.senderKind === "bot" && last.body?.trim() && last.briefSummary?.trim()) return last.briefSummary.trim();
 	return last.body ? messagePreview(last.body) : undefined;
 }
 

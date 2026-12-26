@@ -84,6 +84,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	await expect(menu.locator("[data-message-menu-group]")).toHaveCount(3);
 	// A person's message has no feedback rows, so only the content and manage groups remain.
 	await page.keyboard.press("Escape");
+	await expect(incoming.locator(".message-bubble")).toBeFocused();
 	await page.locator('[data-message-id="menu-02"]').click({ button: "right" });
 	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "删除"]);
 	await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
@@ -140,13 +141,14 @@ test("Shift+F10 opens a focused menu and Escape restores the trigger", async ({ 
 	const { incoming } = await openChat(page);
 	const menu = messageMenu(page);
 	const rows = menu.getByRole("menuitem");
-	await incoming.press("Shift+F10");
+	const bubble = incoming.locator(".message-bubble");
+	await bubble.press("Shift+F10");
 	await expect(rows.first()).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(rows.nth(1)).toBeFocused();
 	await page.keyboard.press("Escape");
 	await expect(menu).toBeHidden();
-	await expect(incoming).toBeFocused();
+	await expect(bubble).toBeFocused();
 });
 
 async function openRecordingCards(page: Page) {
