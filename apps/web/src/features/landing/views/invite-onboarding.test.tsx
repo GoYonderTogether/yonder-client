@@ -13,12 +13,12 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function show(mode: "invite" | "download" | "login") {
+function show(mode: "invite" | "download" | "login", locale: "zh-CN" | "en" = "zh-CN") {
 	render(
 		<StrictMode>
 			<InviteOnboarding
 				version="1"
-				locale="zh-CN"
+				locale={locale}
 				iosUrl="/download?platform=ios"
 				mode={mode}
 				inviteCode={mode === "invite" ? "TEST" : undefined}
@@ -26,6 +26,24 @@ function show(mode: "invite" | "download" | "login") {
 		</StrictMode>,
 	);
 }
+
+test.each([
+	["zh-CN", "已有账号？直接下载"],
+	["en", "Already have an account? Download directly"],
+] as const)("signed-out invite visitors can download before entering a phone number (%s)", async (locale, name) => {
+	vi.stubGlobal("fetch", async () => Response.json({ account: null, valid: true }));
+	show("invite", locale);
+	expect(await screen.findByRole("link", { name })).toHaveAttribute("href", "/download");
+	expect(screen.getByRole("textbox")).toHaveValue("");
+	expect(screen.getByRole("checkbox")).not.toBeChecked();
+});
+
+test("the standard sign-in form has no invitation shortcut", async () => {
+	vi.stubGlobal("fetch", async () => Response.json({ account: null }));
+	show("login");
+	expect(await screen.findByRole("textbox")).toBeVisible();
+	expect(screen.queryByText("已有账号？直接下载")).toBeNull();
+});
 
 test("exchange once, remove the fragment before the request and link directly to TestFlight", async () => {
 	history.replaceState(null, "", "/download?platform=ios#handoff=temporary");
@@ -70,6 +88,7 @@ test("a signed-in visitor chooses to accept, and the embedded download page prep
 	vi.stubGlobal("fetch", request);
 	show("invite");
 	const accept = await screen.findByRole("button", { name: "接受邀请" });
+	expect(screen.queryByText("已有账号？直接下载")).toBeNull();
 	expect(request.mock.calls.some(([url]) => url.endsWith("/invite"))).toBe(false);
 	fireEvent.click(accept);
 	expect(await screen.findByText("已绑定邀请")).toBeVisible();
@@ -89,8 +108,11 @@ test("existing account can sign in even with a full invitation, without a false 
 	fireEvent.change(await screen.findByRole("textbox"), { target: { value: "13800000000" } });
 	fireEvent.click(screen.getByRole("checkbox"));
 	fireEvent.click(screen.getByRole("button", { name: "发送验证码" }));
-	fireEvent.change(await screen.findByLabelText("6 位验证码"), { target: { value: "123456" } });
+	const otp = await screen.findByLabelText("6 位验证码");
+	expect(screen.queryByText("已有账号？直接下载")).toBeNull();
+	fireEvent.change(otp, { target: { value: "123456" } });
 	expect(await screen.findByText("你已有账号")).toBeVisible();
+	expect(screen.queryByText("已有账号？直接下载")).toBeNull();
 	expect(screen.queryByText("已绑定邀请")).toBeNull();
 	expect(request).toHaveBeenCalledWith(
 		"/v1/auth/site/sign-in",

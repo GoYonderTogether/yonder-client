@@ -358,6 +358,11 @@ export function InviteOnboarding({
 										{error || inviteError}
 									</p>
 								)}
+								{mode === "invite" && (
+									<a className="io-other-link" href="/download">
+										{t("已有账号？直接下载", "Already have an account? Download directly")}
+									</a>
+								)}
 							</form>
 						)}
 					</section>
@@ -461,12 +466,6 @@ export function InviteOnboarding({
 						<div className="io-download-card">
 							{inApp ? (
 								<>
-									<p className="io-inapp-hint">
-										{t(
-											`点右上角 ···，在浏览器中打开下载。`,
-											"Tap ··· in the top right and open in your browser to download.",
-										)}
-									</p>
 									<button
 										type="button"
 										className="io-primary-btn"
@@ -480,6 +479,12 @@ export function InviteOnboarding({
 												? t("复制失败", "Copy failed")
 												: t("复制下载链接", "Copy download link")}
 									</button>
+									<p className="io-meta">
+										{t(
+											"也可点右上角 ···，选择“在浏览器中打开”",
+											"Or tap ··· in the top right and choose “Open in Browser”.",
+										)}
+									</p>
 								</>
 							) : recommended?.url ? (
 								<>

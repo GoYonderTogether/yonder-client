@@ -380,20 +380,6 @@
 	gap: 12px;
 	width: 100%;
 	margin-top: 28px;
-	padding: 20px;
-	border-radius: 22px;
-	background: #fffffff2;
-	border: 1px solid #0000000f;
-	box-shadow: 0 10px 30px #10182812;
-}
-
-.io-inapp-hint {
-	margin: 0;
-	font-size: 14px;
-	font-weight: 500;
-	line-height: 1.5;
-	color: #16161a;
-	text-align: center;
 }
 
 .io-meta {
