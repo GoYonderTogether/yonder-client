@@ -46,6 +46,7 @@ struct Profile {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ready {
+    max_request_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<http::Protocol>,
     endpoint_id: String,
@@ -67,6 +68,7 @@ impl Profile {
         // The default wire is named explicitly: a reader must not have to guess which of the four
         // a profile means, and the OpenAI chat name is no longer the default spelling.
         Ready {
+            max_request_bytes: http::MAX_REQUEST,
             protocol: Some(self.protocol),
             endpoint_id: self.endpoint_id, revision: self.revision, label: self.label,
         }
@@ -255,6 +257,7 @@ pub fn device_model_ready(
     // A locked subscription store must not take unrelated device endpoints offline.
     if let Ok(Some(provider)) = crate::chatgpt_provider_store::Storage::new(&app,&context).and_then(|store| store.read()) {
         ready.extend(provider.approved().map(|(_, grant, _, label)| Ready {
+            max_request_bytes: http::MAX_REQUEST,
             protocol: Some(http::Protocol::OpenaiResponses),
             endpoint_id: grant.endpoint_id.clone(), revision: grant.revision, label,
         }));
@@ -518,8 +521,10 @@ mod tests {
         request.protocol = http::Protocol::AnthropicMessages;
         assert!(!profile.matches_request(&context, &request));
         // The wire is always named, so no reader has to infer it from a missing field.
+        let ready = serde_json::to_value(profile.ready()).unwrap();
+        assert_eq!(ready["maxRequestBytes"], 1_048_576);
         assert_eq!(
-            serde_json::to_value(profile.ready()).unwrap().get("protocol").and_then(|value| value.as_str()),
+            ready.get("protocol").and_then(|value| value.as_str()),
             Some("openai-chat")
         );
     }

@@ -1,14 +1,7 @@
-import type { DeviceModelProtocol } from "@yonder/protocol";
+import type { DeviceModelEndpoint, DeviceModelProtocol } from "@yonder/protocol";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
-/** What the shell keeps locally: an approved address, its protocol and, optionally, its key. */
-export interface DeviceModelEndpoint {
-	endpointId: string;
-	revision: number;
-	label: string;
-	/** The shell always names the protocol; an older shell may omit it, and then it is OpenAI. */
-	protocol: DeviceModelProtocol;
-}
+export type { DeviceModelEndpoint };
 
 const changed = new Set<() => void>();
 

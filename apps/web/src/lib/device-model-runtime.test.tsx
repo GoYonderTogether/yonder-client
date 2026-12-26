@@ -3,6 +3,7 @@ import { render, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { notifyDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { DeviceModelRuntime } from "./device-model-runtime.tsx";
+import { DeviceModelWireRuntime } from "./device-model-wire-runtime.tsx";
 
 const fixture = vi.hoisted(() => ({
 	context: { ownerId: "owner", deviceId: "device", sessionId: "session" },
@@ -182,3 +183,26 @@ test("equivalent bindings keep the subscription and a protocol switch replaces i
 	}
 	expect(fixture.dispose).toHaveBeenCalledTimes(2);
 });
+
+test.each([undefined, 1_048_576, 1_048_577, "1048576"])(
+	"both ready events relay only a supported native request limit (%s)",
+	async (maxRequestBytes) => {
+		const endpoint = { endpointId: fixture.endpointId, revision: 2, protocol: fixture.protocol, label: "Local" };
+		fixture.invoke.mockImplementation(async (name: string) =>
+			name === "device_model_ready" ? [{ ...endpoint, maxRequestBytes }] : [],
+		);
+		fixture.send.mockClear();
+		const { unmount } = render(
+			<>
+				<DeviceModelRuntime />
+				<DeviceModelWireRuntime />
+			</>,
+		);
+		const endpoints = [maxRequestBytes === 1_048_576 ? { ...endpoint, maxRequestBytes } : endpoint];
+		await waitFor(() => {
+			expect(fixture.send).toHaveBeenCalledWith({ type: "provider.relay.ready", endpoints });
+			expect(fixture.send).toHaveBeenCalledWith({ type: "device_model.ready", endpoints });
+		});
+		unmount();
+	},
+);

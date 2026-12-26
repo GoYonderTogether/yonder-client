@@ -91,6 +91,11 @@ export function nativeRelayRequest(request: DeviceLocalRequest) {
 	};
 }
 
+/** A newer web bundle may run on a shell that still enforces the legacy limit. */
+export function nativeRequestLimit(bytes: unknown) {
+	return bytes === 1_048_576 ? { maxRequestBytes: bytes } : {};
+}
+
 /**
  * The endpoints this device announces. The server rejects the whole announcement if one row is
  * wrong, so a row it would refuse is left out rather than taking every other endpoint with it.
@@ -99,7 +104,7 @@ export function readyEndpoints(value: readonly unknown[]): DeviceModelEndpoint[]
 	const found = new Map<string, DeviceModelEndpoint>();
 	for (const row of value.slice(0, MAX_ENDPOINTS * 4)) {
 		if (!row || typeof row !== "object") continue;
-		const { endpointId, revision, label, protocol } = row as Record<string, unknown>;
+		const { endpointId, revision, label, protocol, maxRequestBytes } = row as Record<string, unknown>;
 		if (
 			typeof endpointId !== "string" ||
 			!ENDPOINT_ID.test(endpointId) ||
@@ -115,7 +120,13 @@ export function readyEndpoints(value: readonly unknown[]): DeviceModelEndpoint[]
 			!WIRES.has(protocol as string)
 		)
 			continue;
-		found.set(endpointId, { endpointId, revision, label: label.trim(), protocol: protocol as DeviceModelProtocol });
+		found.set(endpointId, {
+			endpointId,
+			revision,
+			label: label.trim(),
+			protocol: protocol as DeviceModelProtocol,
+			...nativeRequestLimit(maxRequestBytes),
+		});
 		if (found.size === MAX_ENDPOINTS) break;
 	}
 	return [...found.values()];

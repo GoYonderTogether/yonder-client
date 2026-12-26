@@ -22,7 +22,7 @@ const { navigate, push, status, close, item, shell } = vi.hoisted(() => ({
 vi.mock("react-router", async (original) => ({
 	...(await original<typeof import("react-router")>()),
 	useNavigate: () => navigate,
-	useLocation: () => ({ pathname: "/ai", search: "?lang=zh", hash: "#anchor", state: null }),
+	useLocation: () => ({ key: "opener", pathname: "/ai", search: "?lang=zh", hash: "#anchor", state: null }),
 }));
 vi.mock("../../app/use-bot-choices.tsx", () => ({
 	useBotChoices: () => ({ choices: [{ id: "other", path: "/ai/other-chat" }] }),
@@ -42,11 +42,13 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useSchedules: () => ({}),
 }));
 
-function show(data: BotStatusHistory, conversation?: Conversation) {
+function show(data: BotStatusHistory, conversation?: Conversation, origin?: "avatar" | "items") {
 	status.mockReturnValue({ isSuccess: true, data });
 	render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<BotStatusPanel
+				compact={origin === "avatar"}
+				itemsOnly={origin === "items"}
 				bot={{ kind: "bot", memberId: "bot", handle: "bot", displayName: "Yonder", avatarUrl: null }}
 				owner
 				defaultBot={undefined}
@@ -73,6 +75,18 @@ const task: ItemSummary = {
 	result: null,
 	failureReason: null,
 };
+
+test.each(["avatar", "items"] as const)("%s records where item Back should go", (origin) => {
+	show({ items: [task], pending: [], activity: [] }, { id: "thread", kind: "direct" } as Conversation, origin);
+	fireEvent.click(screen.getByText(task.title));
+	expect(navigate).toHaveBeenLastCalledWith(
+		expect.objectContaining({ search: "lang=zh&activity=items&focus=waiting" }),
+		{
+			replace: false,
+			state: { focusOrigin: { key: "opener", conversationId: "thread", itemId: task.id, avatar: origin === "avatar" } },
+		},
+	);
+});
 
 test("activity shows running tasks and preserves pending questions, decisions, replies and results", () => {
 	show({

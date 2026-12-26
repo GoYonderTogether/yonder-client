@@ -2,6 +2,7 @@ import type { MemoryEntry } from "@yonder/protocol";
 import { useEntityProfile } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { inlineSourceReferences } from "../source-reference.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 
 export function entityIdOf(target: string): string | null {
@@ -40,19 +41,24 @@ export function EntityLink({
 const ENTITY_TOKEN =
 	/(?:\[([^\]\n]+)\]\(\s*entity:(ent_[0-9A-HJKMNP-TV-Z]{26})\s*\)|entity:(ent_[0-9A-HJKMNP-TV-Z]{26}))/gu;
 
-// Only use names associated with this entry. Ambiguous names stay plain.
-export function EntityText({
-	text,
-	entities,
-	sourceUrl,
-	preferText = false,
-}: {
+interface EntityTextProps {
 	text: string;
 	entities?: MemoryEntry["entities"];
 	sourceUrl?: string | undefined;
 	/** Preserve the authored wording for verbatim quotes; otherwise render the entity's current canonical name. */
 	preferText?: boolean | undefined;
-}) {
+}
+
+export function EntityText(props: EntityTextProps) {
+	if (!props.preferText && !props.sourceUrl) {
+		const parts = inlineSourceReferences(props.text, true, (part) => <EntitySegment {...props} text={part} />);
+		if (parts) return <>{parts}</>;
+	}
+	return <EntitySegment {...props} />;
+}
+
+// Only use names associated with this entry. Ambiguous names stay plain.
+function EntitySegment({ text, entities, sourceUrl, preferText = false }: EntityTextProps) {
 	// The quote source and each person are sibling links with distinct click targets.
 	const plain = (start: number, end?: number) => {
 		const value = text.slice(start, end);

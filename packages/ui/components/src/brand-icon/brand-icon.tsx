@@ -1,5 +1,6 @@
 import { BRANDS, type BrandId, type BrandKind } from "@yonder/protocol";
 import { AppWindow, Globe, MessageCircle, Smartphone } from "lucide-react";
+import antigravity from "./antigravity.png";
 import appleCalendar from "./apple-calendar.png";
 import appleContacts from "./apple-contacts.png";
 import appleMail from "./apple-mail.png";
@@ -10,6 +11,9 @@ import applePhone from "./apple-phone.png";
 import applePhotos from "./apple-photos.png";
 import appleReminders from "./apple-reminders.png";
 import appleVoiceMemos from "./apple-voice-memos.png";
+import chatgpt from "./chatgpt.png";
+import claude from "./claude.png";
+import codex from "./codex.png";
 import feishu from "./feishu.png";
 import gmail from "./gmail.png";
 import lark from "./lark.png";
@@ -19,12 +23,17 @@ import tencentMeeting from "./tencent-meeting.png";
 import wechat from "./wechat.png";
 
 /**
- * Official icons we hold, keyed by a registry `id` (`BRANDS`). Each file is the icon bundled in that
+ * Official icons for registered brands and citation-only apps. Each file is the icon bundled in that
  * brand's own app, scaled to 128px — never a hand-drawn copy, never one brand's icon standing in for
  * another. A registry id with no file here is not faked: `BrandIcon` falls back to the neutral icon
  * for that brand's `kind`. Adding a brand is one sourced file and one line here.
  */
-const ICONS: Partial<Record<BrandId, string>> = {
+type IconId = BrandId | "codex" | "chatgpt" | "claude" | "antigravity";
+const ICONS: Partial<Record<IconId, string>> = {
+	codex,
+	chatgpt,
+	claude,
+	antigravity,
 	wechat,
 	qq,
 	"qq-mail": qqMail,
@@ -56,8 +65,8 @@ const KIND_BY_ID = new Map<string, BrandKind>(BRANDS.map((brand) => [brand.id, b
 
 export interface BrandIconProps {
 	fallback?: React.ReactElement;
-	/** A registry id (`BRANDS`). An id not in the registry draws the `kind: platform` neutral icon. */
-	name: BrandId | (string & {});
+	/** Registry or citation icon id. Unknown ids use a neutral icon. */
+	name: IconId | (string & {});
 	size?: number;
 	/** The brand's name in the reader's language. Without it the icon is decorative and hidden from readers. */
 	title?: string;
@@ -65,7 +74,7 @@ export interface BrandIconProps {
 }
 
 export function BrandIcon({ name, size = 28, title, className, fallback }: BrandIconProps) {
-	const src = Object.hasOwn(ICONS, name) ? ICONS[name as BrandId] : undefined;
+	const src = Object.hasOwn(ICONS, name) ? ICONS[name as IconId] : undefined;
 	if (src) {
 		return (
 			<img

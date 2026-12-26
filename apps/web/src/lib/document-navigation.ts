@@ -1,3 +1,5 @@
+import { sourceTarget } from "./source-target.ts";
+
 export function preventUnhandledDropNavigation() {
 	function onDrop(event: DragEvent) {
 		const transfer = event.dataTransfer;
@@ -35,7 +37,7 @@ export function webPreviewUrl(value: string, current = window.location): URL | u
 		return url;
 }
 
-export function interceptExternalLinks(open: (url: string, link: HTMLAnchorElement) => void) {
+export function interceptExternalLinks(open: (url: string, link: HTMLAnchorElement) => void, native = false) {
 	function onClick(event: MouseEvent) {
 		if (
 			event.defaultPrevented ||
@@ -45,6 +47,13 @@ export function interceptExternalLinks(open: (url: string, link: HTMLAnchorEleme
 			return;
 		const link = event.target.closest<HTMLAnchorElement>("a[href]");
 		if (!link || link.hasAttribute("download")) return;
+		if (link.protocol === "codex:") {
+			const href = link.getAttribute("href") ?? "";
+			const allowed = link.dataset.sourceTag === "codex" && sourceTarget(href)?.origin === "codex";
+			if (!allowed || native) event.preventDefault();
+			if (allowed && native) open(href, link);
+			return;
+		}
 		const url = webPreviewUrl(link.href);
 		if (url) {
 			event.preventDefault();

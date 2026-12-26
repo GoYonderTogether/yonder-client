@@ -107,6 +107,7 @@ export const memoryMessagesEn = {
 	sourceMeeting: "Recording notes",
 	sourceTask: "Task",
 	sourceSchedule: "Schedule",
+	copyMessageId: "Copy message ID",
 	sourceMessages: "Messages: {{count}}",
 	fromSources: "From {{sources}}",
 	daySummary: "Day summary",

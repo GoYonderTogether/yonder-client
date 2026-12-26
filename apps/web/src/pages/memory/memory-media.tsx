@@ -65,7 +65,12 @@ export function MemoryThumb({
 			{more > 0 ? <span className="memory-thumb-more">+{more}</span> : null}
 		</>
 	);
-	const classes = cn("memory-thumb", (video ? original.error : thumbnail.error) && "memory-thumb-failed", className);
+	const classes = cn(
+		"memory-thumb",
+		!video && url && "memory-thumb-image",
+		(video ? original.error : thumbnail.error) && "memory-thumb-failed",
+		className,
+	);
 	if (!onOpen)
 		return (
 			<span ref={ref} className={classes} aria-hidden>

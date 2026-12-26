@@ -285,3 +285,23 @@ fn custom_headers_are_validated_and_sent_on_discover_and_chat() {
     assert!(models.is_empty());
     assert_eq!(worker.join().unwrap().as_deref(), Some("intl"));
 }
+
+#[test]
+fn inference_limits_are_utf8_bytes_on_all_four_protocols() {
+    use serde_json::json;
+    let cases: [(Value, &str, fn(&Value) -> Result<(), Error>); 4] = [
+        (json!({"model":"m","messages":[{"role":"user","content":""}],"stream":true,"max_tokens":32}), "/messages/0/content", check_openai_body),
+        (json!({"model":"m","input":[{"role":"user","content":""}],"stream":true,"store":false}), "/input/0/content", check_responses_body),
+        (json!({"model":"m","messages":[{"role":"user","content":[{"type":"text","text":""}]}],"system":"","stream":true,"max_tokens":32}), "/messages/0/content/0/text", check_anthropic_body),
+        (json!({"model":"m","contents":[{"parts":[{"text":""}]}]}), "/contents/0/parts/0/text", check_gemini_body),
+    ];
+    for (mut body, pointer, validate) in cases {
+        let overhead = serde_json::to_vec(&body).unwrap().len();
+        for bytes in [262_144, 262_145, 1_048_576, 1_048_577] {
+            let room = bytes - overhead;
+            *body.pointer_mut(pointer).unwrap() = json!("文".repeat(room / 3) + &"x".repeat(room % 3));
+            assert_eq!(serde_json::to_vec(&body).unwrap().len(), bytes);
+            assert_eq!(validate(&body).is_ok(), bytes <= 1_048_576, "{pointer} at {bytes}");
+        }
+    }
+}

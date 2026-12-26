@@ -23,6 +23,7 @@ import { MemberCardView } from "../pages/member-card.tsx";
 import { TaskDetail } from "../pages/task-detail.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
+import { focusOrigin } from "./focus-return.ts";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 import { WatchDetail } from "./watch-detail.tsx";
 import type { ChatPopoverContent } from "./web-chat-popover.tsx";
@@ -203,7 +204,7 @@ export function useSideStack({
 			active: page.key,
 			expanded: true,
 			tabs: [{ key: page.key, pages: [page], hasParent: Boolean(id) }],
-			onBack: () => show(id ? "list" : "close"),
+			onBack: () => (focusOrigin(location) ? void navigate(-1) : show(id ? "list" : "close")),
 			onClose: close,
 			onCloseAll: close,
 			onCollapse: collapse,

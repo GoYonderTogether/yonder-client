@@ -6,7 +6,8 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 pub type Error = &'static str;
-const MAX_REQUEST: usize = 256 * 1024;
+pub(crate) const MAX_REQUEST: usize = 1024 * 1024;
+const MAX_DISCOVERY_RESPONSE: usize = 256 * 1024;
 
 /// The four wires a local endpoint can serve. They are distinct request and stream shapes, so the
 /// shell routes and parses each on its own terms rather than pretending one is another.
@@ -259,7 +260,7 @@ pub async fn discover(
     if !json_content(res.headers().get("content-type")) { return Err("invalid_response"); }
     let mut bytes = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(request_error)? {
-        if bytes.len() + chunk.len() > MAX_REQUEST {
+        if bytes.len() + chunk.len() > MAX_DISCOVERY_RESPONSE {
             return Err("invalid_response");
         }
         bytes.extend_from_slice(&chunk);

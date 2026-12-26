@@ -1,40 +1,20 @@
-import { BRANDS, type MemoryEntry, type MemorySource } from "@yonder/protocol";
-import { BrandIcon, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
-import { FileText, Image, Mail, MapPin, Paperclip } from "lucide-react";
+import type { MemoryEntry, MemorySource } from "@yonder/protocol";
+import { MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useSourceTagIdentity } from "../source-tag.tsx";
 
-const fallback = {
-	chat: [ChatGlyph, "memory.sourceChat"],
-	meeting: [RecordingGlyph, "memory.sourceMeeting"],
-	task: [TaskGlyph, "memory.sourceTask"],
-	source: [Paperclip, "memory.sources"],
-} as const;
-const origins = {
-	mail: [Mail, "memory.sourceMail"],
-	photo: [Image, "memory.sourcePhoto"],
-	document: [FileText, "memory.sourceDocument"],
-	location: [MapPin, "memory.sourceLocation"],
-	recording: fallback.meeting,
-} as const;
+export function sourceOrigin({ origin, kind, target }: MemorySource) {
+	return origin ?? (kind === "chat" && target?.type === "conversation" ? "yonder" : kind);
+}
 
-/** A source describes the evidence. Navigation is only provided by a separate, valid target. */
-export function useSourceIdentity({ origin, kind, title }: MemorySource) {
-	const { t, i18n } = useTranslation();
-	if (origin === "qq-mail" || origin === "wechat" || origin === "wechat-moments") {
-		const brand = origin === "qq-mail" ? origin : "wechat";
-		const names = BRANDS.find(({ id }) => id === brand)?.name;
-		const label =
-			origin === "wechat-moments"
-				? t("memory.sourceMoments")
-				: (names?.[i18n.language.startsWith("zh") ? "zh" : "en"] ?? brand);
-		// A post and a message share the same app icon. Keep the distinction visible.
-		const text =
-			origin === "wechat-moments" && title && !/朋友圈|Moments/iu.test(title) ? `${label} · ${title}` : title || label;
-		return { label, text, icon: <BrandIcon name={brand} size={16} title={label} /> };
-	}
-	const [Icon, key] = origin && Object.hasOwn(origins, origin) ? origins[origin] : (fallback[kind] ?? fallback.source);
-	const label = t(key);
-	return { label, text: title || label, icon: <Icon size={16} aria-hidden /> };
+export function useSourceIdentity(source: MemorySource) {
+	const origin = sourceOrigin(source);
+	const { label, icon } = useSourceTagIdentity(origin);
+	const { title } = source;
+	// A post and a message share the same app icon. Keep the distinction visible.
+	const text =
+		origin === "wechat-moments" && title && !/朋友圈|Moments/iu.test(title) ? `${label} · ${title}` : title || label;
+	return { label, text, icon };
 }
 
 export function mapPosition(entry?: MemoryEntry) {

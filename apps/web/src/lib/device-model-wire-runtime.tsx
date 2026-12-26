@@ -8,7 +8,7 @@
 import type { ServerEvent } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect } from "react";
-import { deviceModelError } from "./device-local-wire.ts";
+import { deviceModelError, nativeRequestLimit } from "./device-local-wire.ts";
 import { deviceModelBatches } from "./device-model-batches.ts";
 import { type DeviceModelEndpoint, invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { beginDeviceWork } from "./device-work.ts";
@@ -94,11 +94,12 @@ export function DeviceModelWireRuntime() {
 			ready = new Map(endpoints.map((entry) => [entry.endpointId, entry]));
 			const message = {
 				type: "device_model.ready" as const,
-				endpoints: endpoints.map(({ endpointId, revision, label, protocol }) => ({
+				endpoints: endpoints.map(({ endpointId, revision, label, protocol, maxRequestBytes }) => ({
 					endpointId,
 					revision,
 					label,
 					protocol: protocol ?? "openai",
+					...nativeRequestLimit(maxRequestBytes),
 				})),
 			};
 			realtime.send(message as Parameters<typeof realtime.send>[0]);

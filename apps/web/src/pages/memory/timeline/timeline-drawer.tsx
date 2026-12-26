@@ -20,6 +20,7 @@ export function ChatDrawer({
 	title,
 	brand,
 	icon,
+	footer,
 	lines,
 	anchor,
 	onClose,
@@ -27,6 +28,7 @@ export function ChatDrawer({
 	title: string;
 	brand?: BrandId | undefined;
 	icon?: ReactNode;
+	footer?: ReactNode;
 	lines: DrawerLine[];
 	anchor: string;
 	onClose: () => void;
@@ -45,6 +47,7 @@ export function ChatDrawer({
 			mobilePresentation="sheet"
 			size="small"
 			title={title}
+			footer={footer}
 			closeLabel={t("app.close")}
 			onClose={onClose}
 		>

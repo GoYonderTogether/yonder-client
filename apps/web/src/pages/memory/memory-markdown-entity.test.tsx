@@ -138,3 +138,16 @@ test("only the exact opening document title is already visible in the page heade
 	view.rerender(<MemoryMarkdown document file={{ ...note, title: "其他" }} onOpen={() => {}} />);
 	expect(view.container.querySelectorAll("h1")).toHaveLength(2);
 });
+
+test("memory prose keeps AI citations next to entity links and leaves code alone", () => {
+	const id = "12345678-1234-1234-1234-123456789abc";
+	const codex = `codex://threads/${id}`;
+	const claude = `https://claude.ai/chat/${id}`;
+	const { container } = show(
+		`[刀哥](entity:ent_0123456789ABCDEFGHJKMNPQRS) 说 ${codex}，参照 [讨论](${claude}) 与 \`${codex}\`。`,
+	);
+	expect(screen.getByRole("button", { name: "Open 刀哥" })).toBeVisible();
+	expect(container.querySelector("[data-source-tag=codex]")).toHaveAttribute("href", codex);
+	expect(container.querySelector("[data-source-tag=claude]")).toHaveAttribute("href", claude);
+	expect(container.querySelector("code")).toHaveTextContent(codex);
+});

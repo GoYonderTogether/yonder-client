@@ -9,6 +9,7 @@ import { useReadingSource } from "../../app/reading-source.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { ProductReference } from "../product-reference.tsx";
 import { isSiteRecordingLink, RecordingReference } from "../recording-reference.tsx";
+import { markdownSources } from "../source-reference.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
 import { quoteText } from "./timeline/timeline-metadata.ts";
 
@@ -34,7 +35,10 @@ export function MemoryMarkdown({
 	const content = memoryBody(file.content);
 	const heading = document && /^#[ \t]+([^\n]+)(?:\n|$)/u.exec(content);
 	const body = heading && heading[1]?.trim() === file.title ? content.slice(heading[0].length).trimStart() : content;
-	const digest = file.path?.startsWith("/digests/day/");
+	const markdown = file.path?.startsWith("/digests/day/") ? digestMarkdown(body) : body;
+	const { renderSource } = markdownSources(markdown, true, (part) =>
+		document && part.includes("[[") ? wikiLinks(part, file, onOpen) : part,
+	);
 	return (
 		<div className="memory-file-body">
 			<Markdown
@@ -45,6 +49,8 @@ export function MemoryMarkdown({
 					forceBlock: true,
 					overrides: { img: document ? DocumentImage : () => null },
 					renderRule(next, node, renderChildren, state) {
+						const source = !state.inAnchor && renderSource(node);
+						if (source) return <span key={state.key}>{source}</span>;
 						if (document && node.type === RuleType.text && !state.inAnchor && node.text.includes("[[")) {
 							return <span key={state.key}>{wikiLinks(node.text, file, onOpen)}</span>;
 						}
@@ -115,7 +121,7 @@ export function MemoryMarkdown({
 					},
 				}}
 			>
-				{digest ? digestMarkdown(body) : body}
+				{markdown}
 			</Markdown>
 		</div>
 	);

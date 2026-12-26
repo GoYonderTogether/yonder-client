@@ -446,6 +446,13 @@
 	min-height: 0;
 	border-radius: var(--radius-control-sm);
 }
+.tl-step-photo > .tl-strip-1:has(> .memory-thumb-image) {
+	--memory-image-height: 216px;
+	grid-template-columns: minmax(0, 1fr);
+	height: auto;
+	max-width: 352px;
+	border-radius: 0;
+}
 /* Supporting photos keep their original preview buttons, even when the day is dense. */
 .tl-quiet:not(.tl-card-span) > .tl-body > .tl-steps .tl-strip {
 	grid-template-columns: repeat(3, minmax(0, clamp(64px, 14cqw, 96px)));
@@ -453,7 +460,7 @@
 	height: auto;
 	border-radius: 0;
 }
-.tl-quiet:not(.tl-card-span) > .tl-body > .tl-steps .tl-strip .memory-thumb {
+.tl-quiet:not(.tl-card-span) > .tl-body > .tl-steps .tl-strip .memory-thumb:not(.memory-thumb-image:only-child) {
 	grid-row: auto;
 	height: auto;
 	aspect-ratio: 1;
@@ -571,7 +578,7 @@
 	cursor: pointer;
 }
 .tl-quote a,
-:is(.tl-card-title, .tl-msg, .tl-quote) .memory-entity-link {
+:is(.tl-card-title, .tl-msg, .tl-quote) :is(.memory-entity-link, a[data-source-tag]) {
 	position: relative;
 	z-index: 1;
 }

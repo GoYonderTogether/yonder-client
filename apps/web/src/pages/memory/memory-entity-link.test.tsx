@@ -110,3 +110,31 @@ test("inline mentions preserve wording, skip ambiguous names, substrings and URL
 	expect(screen.getByRole("button")).toHaveTextContent("Ann");
 	expect(container.querySelector("img,svg")).toBeNull();
 });
+
+test("a source tag opens independently of the title, while quotations keep the exact wording", () => {
+	const thread = "codex://threads/12345678-1234-1234-1234-123456789abc";
+	const headline = `Review ${thread}.`;
+	const onEvent = vi.fn();
+	const { container } = show(
+		<TimelineHostProvider value={{ photos: () => ({ nodes: [], total: 0 }), onEvent }}>
+			<EventTitle event={{ headline, steps: [] }} />
+			<blockquote>
+				<EntityText text={headline} preferText sourceUrl="https://example.org/quote" />
+			</blockquote>
+			<p>
+				<EntityText text={`[Not a source](${thread}?unsafe) and [${thread}](https://example.org)`} />
+			</p>
+		</TimelineHostProvider>,
+	);
+	const link = screen.getByRole("link", { name: "Codex" });
+	link.addEventListener("click", (event) => event.preventDefault());
+	fireEvent.click(link);
+	expect(onEvent).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button"));
+	expect(onEvent).toHaveBeenCalledOnce();
+	expect(container.querySelector("h3")?.textContent).toBe("Review Codex.");
+	expect(container.querySelector("blockquote")?.textContent).toBe(headline);
+	expect(container.querySelector("blockquote a")).toHaveAttribute("href", "https://example.org/quote");
+	expect(container.querySelectorAll("[data-source-tag]")).toHaveLength(1);
+	expect(container.querySelector("a a, button a")).toBeNull();
+});

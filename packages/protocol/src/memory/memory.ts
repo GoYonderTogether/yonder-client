@@ -77,7 +77,21 @@ export type MemoryTarget =
 export interface MemorySource {
 	kind: "chat" | "meeting" | "task" | "source";
 	/** Only when the evidence itself identifies the source. */
-	origin?: "qq-mail" | "mail" | "wechat" | "wechat-moments" | "photo" | "document" | "location" | "recording";
+	origin?:
+		| "qq-mail"
+		| "mail"
+		| "wechat"
+		| "wechat-moments"
+		| "photo"
+		| "document"
+		| "location"
+		| "recording"
+		| "codex"
+		| "chatgpt"
+		| "claude"
+		| "antigravity";
+	/** Imported AI conversation. These are identifiers, never URLs. */
+	reference?: { threadId: string; messageId: string };
 	/** The conversation, meeting or task title. */
 	title: string;
 	/** How many events from this source the entry uses. */

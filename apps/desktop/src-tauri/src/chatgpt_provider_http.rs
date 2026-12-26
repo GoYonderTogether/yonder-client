@@ -17,6 +17,8 @@ pub(crate) const ORIGINATOR: &str = "codex_cli_rs";
 pub(crate) const CLIENT_VERSION: &str = "0.177.3";
 pub(crate) const ASTRA: &str = "gpt-6.3-astra";
 const MAX_JSON: usize = 1024 * 1024;
+// The validated relay body may grow by fixed Codex defaults, effort and a developer message.
+const MAX_CODEX_REQUEST: usize = crate::device_model_http::MAX_REQUEST + 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Model {
@@ -245,7 +247,7 @@ pub(crate) async fn stream(
     if !valid_id(model) {
         return Err("invalid_request");
     }
-    response_frames(token, account_id, body, |frame| {
+    send_frames(token, account_id, body, MAX_JSON, |frame| {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         response_event(&event, &mut emit)
@@ -254,7 +256,7 @@ pub(crate) async fn stream(
 }
 
 // The Codex backend is stateless. Adapt only after validating the incoming relay request.
-fn codex_body(mut body: Value) -> Result<Vec<u8>, Error> {
+fn codex_body(mut body: Value, limit: usize) -> Result<Vec<u8>, Error> {
     let fields = body.as_object_mut().ok_or("invalid_request")?;
     fields.remove("max_output_tokens");
     fields.insert("store".into(), json!(false));
@@ -283,7 +285,7 @@ fn codex_body(mut body: Value) -> Result<Vec<u8>, Error> {
         );
     }
     let bytes = serde_json::to_vec(&body).map_err(|_| "invalid_request")?;
-    if bytes.len() > MAX_JSON {
+    if bytes.len() > limit {
         return Err("invalid_request");
     }
     Ok(bytes)
@@ -296,9 +298,19 @@ pub(crate) async fn response_frames(
     body: Value,
     emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    send_frames(token, account_id, body, MAX_CODEX_REQUEST, emit).await
+}
+
+async fn send_frames(
+    token: &str,
+    account_id: Option<&str>,
+    body: Value,
+    limit: usize,
+    emit: impl FnMut(String) -> Result<(), Error>,
+) -> Result<(), Error> {
     let require_astra = body["model"] == ASTRA;
     let response = request(RESPONSES, token, account_id)?
-        .body(codex_body(body)?)
+        .body(codex_body(body, limit)?)
         .send()
         .await
         .map_err(request_error)?;
@@ -626,9 +638,28 @@ mod tests {
     }
 
     #[test]
+    fn codex_body_allows_the_envelope_on_a_full_relay_request() {
+        let mut body = json!({
+            "model":"gpt-6.3-astra", "instructions":"", "stream":true, "store":false,
+            "input":[{"role":"user","content":"总结"}]
+        });
+        let room = 1_048_576 - serde_json::to_vec(&body).unwrap().len();
+        body["instructions"] = json!("a".repeat(room));
+        crate::device_model_http::check_responses_body(&body).unwrap();
+        body["reasoning"] = json!({"effort":"high"});
+        assert!(codex_body(body.clone(), MAX_JSON).is_err());
+        let bytes = codex_body(body.clone(), MAX_CODEX_REQUEST).unwrap();
+        assert!(bytes.len() > 1_048_576 && bytes.len() <= MAX_CODEX_REQUEST);
+        let sent: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(sent["input"][0]["content"], body["instructions"]);
+        body["instructions"] = json!("a".repeat(MAX_CODEX_REQUEST));
+        assert!(codex_body(body, MAX_CODEX_REQUEST).is_err());
+    }
+
+    #[test]
     fn codex_body_preserves_tool_exchange_and_satisfies_local_trial_defaults() {
         let trial = json!({"model":"test","input":[{"role":"user","content":"OK"}]});
-        let sent: Value = serde_json::from_slice(&codex_body(trial).unwrap()).unwrap();
+        let sent: Value = serde_json::from_slice(&codex_body(trial, MAX_JSON).unwrap()).unwrap();
         assert_eq!(sent["instructions"], "");
         assert_eq!(sent["tools"], json!([]));
         assert_eq!(sent["stream"], true);
@@ -643,7 +674,7 @@ mod tests {
                 {"type":"function_call_output","call_id":"a","output":"ok"}]
         });
         crate::device_model_http::check_responses_body(&relay).unwrap();
-        let sent: Value = serde_json::from_slice(&codex_body(relay.clone()).unwrap()).unwrap();
+        let sent: Value = serde_json::from_slice(&codex_body(relay.clone(), MAX_CODEX_REQUEST).unwrap()).unwrap();
         assert_eq!(sent["input"][0]["role"], "developer");
         assert_eq!(sent["input"][0]["content"], relay["instructions"]);
         assert_eq!(

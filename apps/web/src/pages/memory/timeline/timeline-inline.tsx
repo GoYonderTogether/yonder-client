@@ -2,32 +2,35 @@ import type { MemoryEntry, MemorySource } from "@yonder/protocol";
 import { RecordingGlyph } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../../../features/meetings/index.ts";
+import { SourceTag } from "../../source-tag.tsx";
 import type { EntryActions } from "../memory-actions.ts";
+import { AIMessageTag, isAIMessage } from "../memory-ai-message.tsx";
+import { memoryFormat } from "../memory-format.ts";
 import { Material, uniqueMaterials } from "../memory-material.tsx";
-import { useSourceIdentity } from "../memory-source.tsx";
+import { sourceOrigin } from "../memory-source.tsx";
 import { brandOfQuoteSource } from "./timeline-quote.tsx";
 
 function Source({ source, entry, actions }: { source: MemorySource; entry: MemoryEntry; actions: EntryActions }) {
-	const { icon, label, text } = useSourceIdentity(source);
-	const content = (
-		<>
-			{icon}
-			<span className="truncate">{source.title.trim() === entry.title ? label : text}</span>
-		</>
-	);
+	const { i18n } = useTranslation();
+	if (isAIMessage(source))
+		return (
+			<li className="min-w-0 max-w-full">
+				<AIMessageTag source={source} />
+			</li>
+		);
+	const { target, messageAt } = source;
+	const title = source.title.trim() === entry.title ? "" : source.title.trim();
+	const stamp =
+		target?.type === "conversation" && messageAt && Number.isFinite(Date.parse(messageAt))
+			? memoryFormat.time(messageAt, i18n.language)
+			: "";
 	return (
 		<li className="min-w-0 max-w-full">
-			{source.target ? (
-				<button
-					type="button"
-					className="memory-citation"
-					onClick={() => actions.onSource(source.target, source.meetingId, source.title)}
-				>
-					{content}
-				</button>
-			) : (
-				<span className="memory-citation">{content}</span>
-			)}
+			<SourceTag
+				origin={sourceOrigin(source)}
+				label={[title, stamp].filter(Boolean).join(" · ")}
+				onClick={target ? () => actions.onSource(target, source.meetingId, source.title) : undefined}
+			/>
 		</li>
 	);
 }

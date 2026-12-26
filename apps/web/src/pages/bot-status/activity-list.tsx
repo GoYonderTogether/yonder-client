@@ -29,6 +29,7 @@ type CardEntry = {
 };
 
 export function ActivityList({
+	viewKey,
 	items,
 	pending,
 	messages,
@@ -50,6 +51,7 @@ export function ActivityList({
 	loadingOlder,
 	olderError,
 }: {
+	viewKey?: string;
 	items: ItemSummary[];
 	pending: BotStatusEntry[];
 	messages: Message[];
@@ -238,7 +240,13 @@ export function ActivityList({
 				</p>
 			) : null}
 			{tasks.length > 0 && (
-				<ItemGroups key={bot.memberId} items={tasks} botId={bot.memberId} name={name} openItem={openItem} />
+				<ItemGroups
+					key={bot.memberId}
+					items={tasks}
+					botId={`${bot.memberId}:${viewKey}`}
+					name={name}
+					openItem={openItem}
+				/>
 			)}
 			<div className="flex min-w-0 flex-col">
 				{tasks.length > 0 && cards.length > 0 && (

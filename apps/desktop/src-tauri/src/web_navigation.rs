@@ -46,6 +46,18 @@ pub(crate) fn parse_website(app: &AppHandle, url: &str) -> Result<Url, String> {
         .ok_or_else(|| "Only external HTTP and HTTPS links can be opened".into())
 }
 
+// A user-clicked Codex thread can go to the OS opener. It must never be a webview destination.
+// Match the original bytes, since URL parsers may silently normalize an unrelated path.
+fn codex_thread(url: &str) -> bool {
+    url.strip_prefix("codex://threads/").is_some_and(|id| {
+        id.len() == 36
+            && id.bytes().enumerate().all(|(index, byte)| match index {
+                8 | 13 | 18 | 23 => byte == b'-',
+                _ => byte.is_ascii_hexdigit(),
+            })
+    })
+}
+
 pub fn guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("yonder-navigation")
         .on_navigation(|view: &tauri::Webview, url| {
@@ -82,7 +94,11 @@ pub async fn open_external_link(
         return Err("Links can only be opened from the main window".into());
     }
     let app = window.app_handle();
-    let url = parse_website(app, &url)?;
+    let url = if codex_thread(&url) {
+        url
+    } else {
+        parse_website(app, &url)?.to_string()
+    };
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|error| error.to_string())
@@ -91,6 +107,27 @@ pub async fn open_external_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_literal_codex_thread_uris_reach_the_opener() {
+        let id = "12345678-1234-1234-1234-123456789abc";
+        let thread = format!("codex://threads/{id}");
+        assert!(codex_thread(&thread));
+        assert!(!website(&thread.parse().unwrap(), None));
+        for invalid in [
+            format!("codex://other/{id}"),
+            format!("codex://name@threads/{id}"),
+            format!("codex://threads/other/../{id}"),
+            format!("codex://threads/{}", id.replace('-', "a")),
+            format!("{thread}?next=secret"),
+            format!("{thread}#fragment"),
+            format!("{thread}/"),
+            format!("{thread}\n"),
+            "codex://threads/xyz".to_string(),
+        ] {
+            assert!(!codex_thread(&invalid), "{invalid}");
+        }
+    }
 
     #[test]
     fn external_webviews_and_the_app_have_disjoint_navigation() {

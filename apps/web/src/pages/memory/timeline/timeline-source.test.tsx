@@ -101,3 +101,27 @@ test("a step's own words draw an entity link among plain text", () => {
 	expect(screen.getByRole("button", { name: "Open 刀哥" })).toBeVisible();
 	expect(screen.getByText(/你答应了/)).toBeVisible();
 });
+
+test("the headline, summary and message carry independent references alongside entities", () => {
+	const id = "12345678-1234-1234-1234-123456789abc";
+	const codex = `codex://threads/${id}`;
+	const chat = `https://chatgpt.com/c/${id}`;
+	const claude = `https://claude.ai/chat/${id}`;
+	const { container } = show({
+		date: "2026-11-28",
+		events: [
+			{
+				part: "morning",
+				headline: `检查 [开发记录](${codex})`,
+				summary: `[刀哥](entity:ent_0123456789ABCDEFGHJKMNPQRS) 对照 ${chat}。`,
+				steps: [{ at: "09:00", kind: "message", from: { name: "A" }, text: `讨论 [第二版](${claude})` }],
+			},
+		],
+	});
+	expect(container.querySelector(".tl-card-title [data-source-tag=codex]")).toHaveAttribute("href", codex);
+	expect(container.querySelector(".tl-event-summary [data-source-tag=chatgpt]")).toHaveAttribute("href", chat);
+	expect(container.querySelector(".tl-msg-text [data-source-tag=claude]")).toHaveAttribute("href", claude);
+	expect(screen.getByRole("button", { name: "Open 刀哥" })).toBeVisible();
+	expect(container.querySelector("button a, a a")).toBeNull();
+	expect(container.textContent).not.toContain(id);
+});

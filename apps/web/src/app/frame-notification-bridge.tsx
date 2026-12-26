@@ -14,6 +14,7 @@ import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
 import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
+import { ReturnToActivity, useActivityReturn } from "./focus-return.ts";
 import { frameTabLabels } from "./frame-chrome.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
@@ -181,6 +182,7 @@ export function useFrameBridge(
 		},
 	};
 
+	const returnToActivity = useActivityReturn(nav.location, nav.conversation?.id);
 	const renderedContent = nav.chatTab ? (
 		<FileDropZone
 			key={nav.conversation?.id}
@@ -194,7 +196,9 @@ export function useFrameBridge(
 				nav.composerKind === null
 			}
 		>
-			<BotTabWork value={nav.mobileBot ? setBotWorking : undefined}>{deferred(content)}</BotTabWork>
+			<BotTabWork value={nav.mobileBot ? setBotWorking : undefined}>
+				<ReturnToActivity value={returnToActivity}>{deferred(content)}</ReturnToActivity>
+			</BotTabWork>
 		</FileDropZone>
 	) : (
 		content && deferred(content)

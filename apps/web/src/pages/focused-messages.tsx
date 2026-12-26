@@ -48,7 +48,10 @@ export function FocusedMessages({
 		}
 		navigate(
 			{ pathname: location.pathname, search: query.toString(), hash: location.hash },
-			{ replace: !quote, state: messageId ? { statusMessageId: messageId, ...quote } : null },
+			{
+				replace: !quote,
+				state: progress ? location.state : messageId ? { statusMessageId: messageId, ...quote } : null,
+			},
 		);
 	};
 	const backdrop = useFocusBackdrop(() => change(false));

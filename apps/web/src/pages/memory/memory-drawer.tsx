@@ -9,6 +9,7 @@ import { ProductReference } from "../product-reference.tsx";
 import { RecordingInlineText } from "../recording-reference.tsx";
 import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
+import { AIMessageTag, isAIMessage } from "./memory-ai-message.tsx";
 import { EntityText } from "./memory-entity-link.tsx";
 import { isDateOnly, memoryFormat, parseDay } from "./memory-format.ts";
 import { Material, uniqueMaterials } from "./memory-material.tsx";
@@ -153,6 +154,19 @@ function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: 
 	return (
 		<ul className="memory-sources">
 			{sources.map((source) => {
+				if (isAIMessage(source)) {
+					const key = JSON.stringify([
+						source.origin,
+						source.reference?.threadId,
+						source.reference?.messageId,
+						source.messageAt,
+					]);
+					return (
+						<li key={key}>
+							<AIMessageTag source={source} />
+						</li>
+					);
+				}
 				const content = <SourceContent source={source} stamp={stamp} />;
 				// A source has no id of its own: its kind, title and where it goes name it.
 				const key = `${source.origin ?? ""}|${source.kind}|${source.title}|${source.meetingId ?? JSON.stringify(source.target)}`;

@@ -336,6 +336,29 @@ button.memory-thumb {
 	height: 100%;
 	object-fit: cover;
 }
+/* Let a single still set the shape of its own tap target. Keep grids and video posters fixed. */
+:is(.memory-gallery-one, .tl-step-photo > .tl-strip-1) > .memory-thumb.memory-thumb-image {
+	justify-self: start;
+	width: fit-content;
+	max-width: 100%;
+	height: auto;
+	aspect-ratio: auto;
+}
+:is(.memory-gallery-one, .tl-step-photo > .tl-strip-1) > .memory-thumb-image img {
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: var(--memory-image-height, min(48dvh, 400px));
+	object-fit: contain;
+}
+:is(.memory-gallery-one, .tl-step-photo > .tl-strip-1) > .memory-thumb-image::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 0 0 1px var(--color-border-default);
+	pointer-events: none;
+}
 .memory-thumb-more {
 	position: absolute;
 	inset: 0;

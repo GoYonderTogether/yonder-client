@@ -125,7 +125,16 @@ export function BotStatusPanel({
 			params.set("focus", item.id);
 			void navigate(
 				{ pathname, search: params.toString(), hash: location.hash },
-				{ replace: full, state: location.state },
+				{
+					replace: full,
+					state:
+						(compact || itemsOnly) && conversation
+							? {
+									...location.state,
+									focusOrigin: { key: location.key, conversationId: conversation.id, itemId: item.id, avatar: compact },
+								}
+							: location.state,
+				},
 			);
 			return;
 		}
@@ -257,6 +266,7 @@ export function BotStatusPanel({
 							{t(itemsOnly ? "tasks.itemHeading" : "messages.recentActivity")}
 						</h2>
 						<ActivityList
+							viewKey={compact ? "avatar" : "items"}
 							pending={
 								owner && !itemsOnly ? (status.data?.pending ?? []).filter((row) => Date.parse(row.at) >= threshold) : []
 							}

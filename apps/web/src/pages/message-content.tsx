@@ -15,6 +15,7 @@ import { productTarget } from "../app/product-links.ts";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import { isSiteRecordingLink, parseRecordingLink } from "./recording-reference.tsx";
+import { markdownSources } from "./source-reference.tsx";
 import "./message-content.css";
 
 const HEADING_OVERRIDE = { props: { className: "message-content-block message-content-heading" } };
@@ -102,8 +103,10 @@ export const MessageContent = memo(function MessageContent({
 			td: { props: { className: "message-content-table-cell" } },
 		},
 	};
-	const explicitLinks = /https?:\/\/[^\s。]*。/i.test(body) ? collectExplicitLinks(body) : undefined;
+	const { renderSource, isAutoLink } = markdownSources(body, !sharedSources && !streaming && !searchPreview);
 	options.renderRule = (next, node, renderChildren, state) => {
+		const sourceTag = !state.inAnchor && renderSource(node);
+		if (sourceTag) return <Fragment key={state.key}>{sourceTag}</Fragment>;
 		if (searchPreview) {
 			if (node.type === RuleType.text)
 				return <Fragment key={state.key}>{searchPreview.highlight(node, node.text)}</Fragment>;
@@ -151,6 +154,12 @@ export const MessageContent = memo(function MessageContent({
 			) : (
 				<Fragment key={state.key}>{label}</Fragment>
 			);
+		}
+		if (
+			/^[a-z][a-z0-9+.-]*:/iu.test(target.trim().replace(/[\t\r\n]/gu, "")) &&
+			!/^(?:https?:|mailto:|tel:)/iu.test(target)
+		) {
+			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
 		}
 		const http = isHttpLink(target);
 		const singleText =
@@ -220,7 +229,7 @@ export const MessageContent = memo(function MessageContent({
 					</a>
 				);
 		}
-		if (explicitLinks && http && singleText === target && !explicitLinks.has(JSON.stringify(node))) {
+		if (http && singleText === target && target.includes("。") && isAutoLink(node)) {
 			// ponytail: `。` can be part of a URL; explicit Markdown preserves it. A source-aware
 			// parser could also distinguish identical explicit and bare links in the same message.
 			const match = target.match(/^(https?:\/\/[a-z\d.-]+(?::\d+)?(?:[/?#][!-~]*)?)(。[\s\S]*)$/i);
@@ -300,19 +309,4 @@ function deviceFilePathNodes(
 	}
 	nodes.push({ type: RuleType.text, text: text.slice(offset) });
 	return nodes;
-}
-
-/** The parser gives automatic and explicit links the same node shape. */
-function collectExplicitLinks(body: string): Set<string> {
-	const links = new Set<string>();
-	function visit(value: unknown): void {
-		if (Array.isArray(value)) {
-			for (const child of value) visit(child);
-		} else if (value && typeof value === "object") {
-			if ("type" in value && value.type === RuleType.link) links.add(JSON.stringify(value));
-			for (const child of Object.values(value)) visit(child);
-		}
-	}
-	visit(parseMessage(body, { disableAutoLink: true }));
-	return links;
 }

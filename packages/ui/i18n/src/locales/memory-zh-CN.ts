@@ -108,6 +108,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	sourceMeeting: "录音笔记",
 	sourceTask: "任务",
 	sourceSchedule: "定时",
+	copyMessageId: "复制消息 ID",
 	sourceMessages: "{{count}} 条消息",
 	fromSources: "来自 {{sources}}",
 	daySummary: "当天总结",

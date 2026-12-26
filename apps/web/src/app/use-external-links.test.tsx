@@ -72,3 +72,23 @@ test("web opens external links separately and respects internal and already-hand
 	expect(fireEvent.click(screen.getByRole("link", { name: url }))).toBe(false);
 	expect(open).toHaveBeenCalledExactlyOnceWith(url, "_blank", "noopener,noreferrer");
 });
+
+test("the shell only opens an exact Codex reference after its link is clicked", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	const screen = setup();
+	const thread = "codex://threads/12345678-1234-1234-1234-123456789abc";
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<MessageContent body={`[Review](${thread})`} />
+			<a href={thread}>Untagged</a>
+			<a data-source-tag="codex" href={`${thread}?next=secret`}>
+				Invalid
+			</a>
+		</I18nextProvider>,
+	);
+	expect(fireEvent.click(screen.getByText("Untagged"))).toBe(false);
+	expect(fireEvent.click(screen.getByText("Invalid"))).toBe(false);
+	expect(invoke).not.toHaveBeenCalled();
+	expect(fireEvent.click(screen.getByRole("link", { name: "Codex · Review" }))).toBe(false);
+	await waitFor(() => expect(invoke).toHaveBeenCalledExactlyOnceWith("open_external_link", { url: thread }));
+});

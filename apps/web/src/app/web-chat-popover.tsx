@@ -3,11 +3,20 @@ import { GesturePanel, Overlay, useDismiss, useShellChrome } from "@yonder/ui-sh
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { type MouseEventHandler, type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+	type MouseEventHandler,
+	type ReactNode,
+	useCallback,
+	useContext,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-
 import { usePreviewHistory } from "../preview/use-preview-history.ts";
+import { ReturnToActivity } from "./focus-return.ts";
 
 export type WebChatAnchor = {
 	ref: (node: HTMLElement | null) => void;
@@ -43,6 +52,13 @@ export function WebChatPopover({
 	const [open, setOpen] = useState(false);
 	const previous = useRef({ preferences: false, scroll: 0 });
 	const [covered, setCovered] = useState(false);
+	const returning = useContext(ReturnToActivity);
+	useLayoutEffect(() => {
+		if (returning && !trailing) {
+			previous.current = { preferences: false, scroll: 0 };
+			setOpen(true);
+		}
+	}, [returning, trailing]);
 	const childPage = (preferences: boolean) => {
 		// Keep the phone page still under the pushing child, including during a swipe back.
 		if (fullscreen) return { onOpened: () => setCovered(true), onReturn: () => setCovered(false) };

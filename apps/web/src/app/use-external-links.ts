@@ -17,7 +17,7 @@ export function useExternalLinks() {
 				void import("@tauri-apps/api/core")
 					.then(({ invoke }) => invoke("open_external_link", { url }))
 					.catch(() => notify({ key: "browser-action", tone: "error", text: t("nav.openInBrowserFailed") }));
-			}),
+			}, isTauri()),
 		[notify, t],
 	);
 }

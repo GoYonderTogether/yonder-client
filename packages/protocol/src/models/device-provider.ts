@@ -14,6 +14,8 @@ export interface DeviceProviderTarget {
 }
 
 export interface DeviceModelEndpoint {
+	/** Maximum UTF-8 JSON inference body the native shell accepts. Absent on legacy shells. */
+	maxRequestBytes?: number;
 	endpointId: string;
 	revision: number;
 	label: string;
