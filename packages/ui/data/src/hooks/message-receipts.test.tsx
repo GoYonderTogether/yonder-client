@@ -164,3 +164,45 @@ test("a late response after a switch cannot remove the other account's pending d
 	expect(rows()).toEqual([other]);
 	client.clear();
 });
+
+test("an open streaming reply gains its late summary without reloading earlier pages or marking read", async () => {
+	const streaming = { ...bot, streaming: true, version: 2 };
+	const final = { ...streaming, streaming: false, body: "full reply", version: 3 };
+	const { client, wrapper, rows } = setup([streaming]);
+	client.setQueryData(key, { pages: [page([streaming], "older"), page([peer])], pageParams: [undefined, "older"] });
+	mock.list.mockResolvedValue([]);
+	mock.api.messages.mockResolvedValueOnce(page([{ ...final, briefSummary: "short" }]));
+	const hook = renderHook(({ summary }: { summary: string }) => useMessages("chat", false, undefined, summary), {
+		wrapper,
+		initialProps: { summary: "" },
+	});
+	expect(mock.api.messages).not.toHaveBeenCalled();
+	act(() => updateMessage(client, final));
+	await waitFor(() => expect(hook.result.current.data?.pages[0]?.items[0]?.streaming).toBe(false));
+	hook.rerender({ summary: "short" });
+	await waitFor(() => expect(rows()?.[0]?.briefSummary).toBe("short"));
+	expect(rows()).toEqual([{ ...final, briefSummary: "short" }, peer]);
+	expect(mock.api.messages).toHaveBeenCalledExactlyOnceWith("chat", undefined, { markRead: false });
+	hook.unmount();
+	client.clear();
+});
+
+test("an identical reply body and timestamp cannot attach another message's brief", async () => {
+	const final = { ...bot, streaming: false, version: 3 };
+	const { client, wrapper, rows } = setup([final]);
+	mock.list.mockResolvedValue([]);
+	mock.api.messages.mockResolvedValueOnce(
+		page([
+			{ ...final, id: "different", briefSummary: "short" },
+			{ ...final, version: 2, briefSummary: "short" },
+		]),
+	);
+	const hook = renderHook(() => useMessages("chat", false, undefined, "short"), { wrapper });
+	await act(async () => {
+		await mock.api.messages.mock.results[0]?.value;
+	});
+	expect(mock.api.messages).toHaveBeenCalledTimes(1);
+	expect(rows()).toEqual([final]);
+	hook.unmount();
+	client.clear();
+});

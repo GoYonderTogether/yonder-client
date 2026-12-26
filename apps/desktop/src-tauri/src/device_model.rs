@@ -522,7 +522,7 @@ mod tests {
         assert!(!profile.matches_request(&context, &request));
         // The wire is always named, so no reader has to infer it from a missing field.
         let ready = serde_json::to_value(profile.ready()).unwrap();
-        assert_eq!(ready["maxRequestBytes"], 1_048_576);
+        assert_eq!(ready["maxRequestBytes"], 16_777_216);
         assert_eq!(
             ready.get("protocol").and_then(|value| value.as_str()),
             Some("openai-chat")

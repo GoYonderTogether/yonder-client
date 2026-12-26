@@ -93,7 +93,7 @@ export function nativeRelayRequest(request: DeviceLocalRequest) {
 
 /** A newer web bundle may run on a shell that still enforces the legacy limit. */
 export function nativeRequestLimit(bytes: unknown) {
-	return bytes === 1_048_576 ? { maxRequestBytes: bytes } : {};
+	return bytes === 1_048_576 || bytes === 16_777_216 ? { maxRequestBytes: bytes } : {};
 }
 
 /**

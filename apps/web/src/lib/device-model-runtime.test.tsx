@@ -184,7 +184,7 @@ test("equivalent bindings keep the subscription and a protocol switch replaces i
 	expect(fixture.dispose).toHaveBeenCalledTimes(2);
 });
 
-test.each([undefined, 1_048_576, 1_048_577, "1048576"])(
+test.each([undefined, 1_048_576, 1_048_577, 16_777_216, 16_777_217, "16777216"])(
 	"both ready events relay only a supported native request limit (%s)",
 	async (maxRequestBytes) => {
 		const endpoint = { endpointId: fixture.endpointId, revision: 2, protocol: fixture.protocol, label: "Local" };
@@ -198,7 +198,9 @@ test.each([undefined, 1_048_576, 1_048_577, "1048576"])(
 				<DeviceModelWireRuntime />
 			</>,
 		);
-		const endpoints = [maxRequestBytes === 1_048_576 ? { ...endpoint, maxRequestBytes } : endpoint];
+		const endpoints = [
+			maxRequestBytes === 1_048_576 || maxRequestBytes === 16_777_216 ? { ...endpoint, maxRequestBytes } : endpoint,
+		];
 		await waitFor(() => {
 			expect(fixture.send).toHaveBeenCalledWith({ type: "provider.relay.ready", endpoints });
 			expect(fixture.send).toHaveBeenCalledWith({ type: "device_model.ready", endpoints });

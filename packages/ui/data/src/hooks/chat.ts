@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import type { CachedMessage } from "../realtime/cached-message.ts";
-import { deletedMessageIds, isReceiptFor, updateMessage } from "../realtime/message-cache.ts";
+import { deletedMessageIds, editCachedMessage, isReceiptFor, updateMessage } from "../realtime/message-cache.ts";
 import { stageSentPreviews } from "../realtime/sent-previews.ts";
 import {
 	chatCacheGeneration,
@@ -51,6 +51,7 @@ export function useMessages(
 	conversationId: string | null,
 	refreshOnMount = false,
 	observeWhile?: (history: InfiniteData<MessagePage> | undefined) => boolean,
+	latestBrief?: string,
 ) {
 	const api = useApi();
 	const client = useQueryClient();
@@ -71,7 +72,7 @@ export function useMessages(
 			active = false;
 		};
 	}, [client, conversationId, personId]);
-	return useInfiniteQuery({
+	const history = useInfiniteQuery({
 		queryKey: keys.messages.latest(conversationId ?? ""),
 		queryFn: ({ pageParam, signal }) =>
 			fetchHistoryPage(client, conversationId ?? "", pageParam, signal, async () => {
@@ -140,6 +141,44 @@ export function useMessages(
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: "always",
 	});
+	// A live reply arrives before its brief. The list signals readiness but carries no message ID.
+	// Read only the newest page and require the server's exact message ID and revision.
+	const last = history.data?.pages[0]?.items.at(-1);
+	const id =
+		latestBrief &&
+		!history.isFetching &&
+		last?.senderKind === "bot" &&
+		!last.streaming &&
+		!last.recalled &&
+		!last.briefSummary
+			? last.id
+			: undefined;
+	const version = last?.version;
+	useEffect(() => {
+		if (!personId || !conversationId || !id || !latestBrief) return;
+		let active = true;
+		void api
+			.messages(conversationId, undefined, { markRead: false })
+			.then((page) => {
+				if (!active || client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) return;
+				const reply = page.items.find(
+					(row) => row.id === id && row.conversationId === conversationId && row.version === version,
+				);
+				if (!reply || reply.recalled || reply.streaming || reply.briefSummary !== latestBrief) return;
+				editCachedMessage(client, conversationId, id, (row) =>
+					row.version === version && !row.recalled && !row.streaming && !row.briefSummary
+						? { ...row, briefSummary: latestBrief }
+						: row,
+				);
+			})
+			.catch(() => {
+				/* A later history refresh can still supply the summary. */
+			});
+		return () => {
+			active = false;
+		};
+	}, [api, client, conversationId, personId, id, version, latestBrief]);
+	return history;
 }
 
 export function useSendMessage(conversationId: string | null, personId: string | undefined) {

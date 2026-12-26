@@ -297,11 +297,11 @@ fn inference_limits_are_utf8_bytes_on_all_four_protocols() {
     ];
     for (mut body, pointer, validate) in cases {
         let overhead = serde_json::to_vec(&body).unwrap().len();
-        for bytes in [262_144, 262_145, 1_048_576, 1_048_577] {
+        for bytes in [262_144, 262_145, 1_048_576, 1_048_577, 16_777_216, 16_777_217] {
             let room = bytes - overhead;
             *body.pointer_mut(pointer).unwrap() = json!("文".repeat(room / 3) + &"x".repeat(room % 3));
             assert_eq!(serde_json::to_vec(&body).unwrap().len(), bytes);
-            assert_eq!(validate(&body).is_ok(), bytes <= 1_048_576, "{pointer} at {bytes}");
+            assert_eq!(validate(&body).is_ok(), bytes <= 16_777_216, "{pointer} at {bytes}");
         }
     }
 }

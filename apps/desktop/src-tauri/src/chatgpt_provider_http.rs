@@ -643,13 +643,13 @@ mod tests {
             "model":"gpt-6.3-astra", "instructions":"", "stream":true, "store":false,
             "input":[{"role":"user","content":"总结"}]
         });
-        let room = 1_048_576 - serde_json::to_vec(&body).unwrap().len();
+        let room = 16_777_216 - serde_json::to_vec(&body).unwrap().len();
         body["instructions"] = json!("a".repeat(room));
         crate::device_model_http::check_responses_body(&body).unwrap();
         body["reasoning"] = json!({"effort":"high"});
         assert!(codex_body(body.clone(), MAX_JSON).is_err());
         let bytes = codex_body(body.clone(), MAX_CODEX_REQUEST).unwrap();
-        assert!(bytes.len() > 1_048_576 && bytes.len() <= MAX_CODEX_REQUEST);
+        assert!(bytes.len() > 16_777_216 && bytes.len() <= MAX_CODEX_REQUEST);
         let sent: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(sent["input"][0]["content"], body["instructions"]);
         body["instructions"] = json!("a".repeat(MAX_CODEX_REQUEST));

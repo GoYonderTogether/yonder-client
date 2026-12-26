@@ -6,7 +6,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 pub type Error = &'static str;
-pub(crate) const MAX_REQUEST: usize = 1024 * 1024;
+pub(crate) const MAX_REQUEST: usize = 16 * 1024 * 1024;
 const MAX_DISCOVERY_RESPONSE: usize = 256 * 1024;
 
 /// The four wires a local endpoint can serve. They are distinct request and stream shapes, so the
