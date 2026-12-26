@@ -158,7 +158,7 @@ for (const mobile of [false, true]) {
 			late = true;
 			await expect(log.getByText(lateSpeech)).toBeVisible({ timeout: 12_000 });
 			const photoSeconds = Math.floor(photoElapsed / 1000);
-			const photoTime = `[${String(Math.floor(photoSeconds / 60)).padStart(2, "0")}:${String(photoSeconds % 60).padStart(2, "0")}]`;
+			const photoTime = `${String(Math.floor(photoSeconds / 60)).padStart(2, "0")}:${String(photoSeconds % 60).padStart(2, "0")}`;
 			await expect(log.locator(":scope > figure").first().locator("time")).toHaveText(photoTime);
 			await expect(log.locator(":scope > div, :scope > figure").nth(4)).toContainText(lateSpeech);
 			const bounds = await photo.boundingBox();
@@ -181,7 +181,17 @@ for (const mobile of [false, true]) {
 			await expect(visuals).toBeChecked();
 			await expect(log).toBeHidden();
 			const saved = dialog.locator(".meeting-visuals").getByRole("button", { name: /录音照片/ });
+			const grid = dialog.locator(".meeting-visual-gallery");
+			await expect(dialog.getByRole("heading", { name: "已保存 1" })).toBeVisible();
+			await expect(grid.locator("time")).toHaveText(photoTime);
+			await expect(grid.getByRole("button", { name: "移除照片" })).toHaveCount(0);
+			const thumbnail = await saved.boundingBox();
+			const gridBox = await grid.boundingBox();
+			if (!thumbnail || !gridBox) throw new Error("Expected a saved thumbnail");
+			expect(thumbnail.width).toBeLessThanOrEqual(gridBox.width / 3);
+			expect(thumbnail.width).toBeGreaterThan(gridBox.width / 4);
 			await saved.click();
+			await expect(gallery.locator("header h2")).toHaveText(`录音照片 ${photoTime}`);
 			await expect(gallery.getByRole("img")).toBeVisible();
 			await gallery.locator("header").getByRole("button", { name: "关闭预览", exact: true }).click();
 			await expect(saved).toBeFocused();

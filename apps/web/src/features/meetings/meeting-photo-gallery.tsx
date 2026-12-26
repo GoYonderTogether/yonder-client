@@ -1,16 +1,21 @@
+import { formatMeetingTime } from "@yonder/protocol";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { PhotoViewer } from "../../preview/photo-viewer.tsx";
 
+import { RemoveButton, type RemoveMedia } from "./meeting-timeline.tsx";
+
 export function MeetingPhotoGallery({
 	photos,
 	initialPhotoId,
+	onRemoveMedia,
 	onClose,
 	origin,
 }: {
 	photos: readonly MeetingPhoto[];
 	initialPhotoId: string;
+	onRemoveMedia?: RemoveMedia | undefined;
 	onClose: () => void;
 	origin?: HTMLElement | null;
 }) {
@@ -23,12 +28,25 @@ export function MeetingPhotoGallery({
 	const photo = photos[index];
 	const name = photo
 		? t("meetingRecorder.cameraPhoto", {
-				time: t("meetingRecorder.cardSeconds", { seconds: Math.floor(photo.elapsedMs / 1000) }),
+				time: formatMeetingTime(photo.elapsedMs),
 			})
 		: t("meetingRecorder.photosOnDevice");
 	return (
 		<PhotoViewer
 			alt={name}
+			actions={
+				photo && onRemoveMedia ? (
+					<RemoveButton
+						key={photo.id}
+						kind="photo"
+						id={photo.id}
+						onRemove={async (kind, photoId) => {
+							await onRemoveMedia(kind, photoId);
+							onClose();
+						}}
+					/>
+				) : undefined
+			}
 			origin={id === initialPhotoId ? origin : null}
 			file={photo ? { name, id: photo.id, mimeType: photo.image.type, blob: photo.image } : undefined}
 			onClose={onClose}

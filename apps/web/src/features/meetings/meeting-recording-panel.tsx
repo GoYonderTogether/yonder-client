@@ -157,7 +157,8 @@ export function MeetingRecordingPanel({
 			setPhotoNotice(true);
 		},
 	});
-	const hasVisuals = screenSupported || photos.length > 0 || items?.some((item) => item.kind === "clip");
+	const savedCount = photos.length + (items?.filter((item) => item.kind === "clip").length ?? 0);
+	const hasVisuals = screenSupported || savedCount > 0;
 	if (view === "visual" && !hasVisuals) setView("speech");
 	const multipleDevices =
 		new Set(sources.filter((source) => source.leftAt == null).map((source) => source.deviceId)).size > 1;
@@ -298,16 +299,22 @@ export function MeetingRecordingPanel({
 					{view === "visual" && (
 						<section className="meeting-visuals" aria-label={t("meetingRecorder.visualTab")}>
 							{visualContent}
-							<div className="meeting-visual-gallery">
-								<MeetingTimeline
-									transcript={[]}
-									photos={photos}
-									items={items?.filter((item) => item.kind === "photo" || item.kind === "clip")}
-									onPhotoOpen={openPhoto}
-									onSendToBot={onSendToBot}
-									onRemoveMedia={onRemoveMedia}
-								/>
-							</div>
+							{savedCount > 0 && (
+								<div className="meeting-saved-visuals">
+									<h3>
+										{t("meetingRecorder.savedVisuals")} <span>{savedCount}</span>
+									</h3>
+									<div className="meeting-visual-gallery">
+										<MeetingTimeline
+											transcript={[]}
+											photos={photos}
+											items={items?.filter((item) => item.kind === "photo" || item.kind === "clip")}
+											onPhotoOpen={openPhoto}
+											onRemoveMedia={onRemoveMedia}
+										/>
+									</div>
+								</div>
+							)}
 						</section>
 					)}
 				</div>
@@ -359,6 +366,7 @@ export function MeetingRecordingPanel({
 				<MeetingPhotoGallery
 					photos={photos}
 					initialPhotoId={photoPreview}
+					onRemoveMedia={onRemoveMedia}
 					origin={photoPreviewButton.current}
 					onClose={() => {
 						setPhotoPreview(undefined);

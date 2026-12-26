@@ -12,78 +12,114 @@
 }
 
 .meeting-local-media-tile {
+	--preview-edge: color-mix(in srgb, var(--color-media-scrim) 35%, black);
+	--preview-shade: color-mix(in srgb, var(--color-media-scrim) 69%, black);
+	--preview-ink: color-mix(in srgb, var(--color-on-media) 8%, black);
+	position: relative;
 	min-width: 0;
 	margin: 0;
 	padding: 0;
 	border: 0;
 	border-radius: var(--radius-control);
 	overflow: hidden;
-	background: var(--color-bg-base);
+	background: var(--color-bg-subtle);
 }
 
 .meeting-local-media-tile > video {
 	display: block;
 	width: 100%;
+	min-height: 11rem;
 	max-height: 42dvh;
 	aspect-ratio: 16 / 9;
 	object-fit: contain;
-	border-radius: var(--radius-control);
-	background: var(--color-bg-overlay);
+	background: var(--preview-ink);
 }
 
-.meeting-local-media-label {
+.meeting-local-media-label,
+.meeting-screen-actions {
 	display: flex;
+	gap: var(--spacing-1);
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--spacing-2);
-	width: 100%;
-	min-height: var(--control-sm);
-	padding: var(--spacing-1) var(--spacing-1) 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-text-primary);
+	padding: var(--spacing-1) var(--spacing-2);
 	font-size: var(--text-caption);
-	text-align: start;
+}
+
+.meeting-local-media-tile[data-active] > :is(.meeting-local-media-label, .meeting-screen-actions) {
+	position: absolute;
+	inset-inline: 0;
+	color: var(--color-on-media);
+	text-shadow: 0 1px 3px var(--preview-shade);
+}
+
+.meeting-local-media-tile[data-active] > .meeting-local-media-label {
+	top: 0;
+	padding-block-end: var(--spacing-4);
+	background: linear-gradient(to bottom, var(--preview-edge), var(--preview-shade) 56%, transparent);
 }
 
 .meeting-local-media-name {
 	min-width: 0;
+	margin-inline-end: auto;
+	padding-inline-start: var(--spacing-1);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.meeting-local-media-live {
-	flex-shrink: 0;
-	white-space: nowrap;
-	color: var(--color-danger);
-}
-
+.meeting-local-media-live,
 .meeting-screen-preview-only {
 	flex-shrink: 0;
 	white-space: nowrap;
-	color: var(--color-text-secondary);
 }
 
 .meeting-screen-actions {
-	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--spacing-1);
-	padding: var(--spacing-2) 0 0;
 }
 
-.meeting-screen-action-btn {
-	min-height: var(--control-md);
+.meeting-local-media-tile[data-active] > .meeting-screen-actions {
+	bottom: 0;
+	padding-block: var(--spacing-5) var(--spacing-2);
+	background: linear-gradient(
+		to top,
+		var(--preview-edge),
+		var(--preview-shade) calc(100% - var(--spacing-5)),
+		transparent
+	);
+}
+
+.meeting-local-media-tile .meeting-recording-button {
+	min-height: 36px;
 	padding-inline: var(--spacing-2);
-	border-radius: var(--radius-full);
-	background: var(--color-bg-subtle);
-	color: var(--color-text-primary);
+	color: inherit;
+	border-radius: var(--radius-control);
 }
 
-.meeting-screen-action-btn[aria-pressed="true"] {
-	background: var(--color-accent-subtle);
-	color: var(--color-accent-text);
+.meeting-local-media-tile .meeting-screen-icon {
+	width: 32px;
+	padding: 0;
+}
+
+.meeting-local-media-tile[data-active] .meeting-recording-button:enabled:hover,
+.meeting-local-media-tile[data-active] .meeting-recording-button:focus-visible {
+	background: var(--color-media-scrim);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-on-media) 55%, transparent);
+}
+
+.meeting-local-media-tile[data-active] .meeting-screen-actions .meeting-screen-action-btn[aria-pressed="true"] {
+	color: var(--preview-ink);
+	background: var(--color-on-media);
+	text-shadow: none;
+}
+
+.meeting-screen-record-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--color-danger) 80%, var(--color-on-media));
+}
+
+.meeting-screen-record-dot[data-stop] {
+	border-radius: calc(var(--radius-xs) / 2);
 }
 
 .meeting-screen-actions > :last-child {

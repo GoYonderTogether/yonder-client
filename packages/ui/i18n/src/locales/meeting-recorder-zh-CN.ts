@@ -105,6 +105,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	syncRetry: "录音同步失败，正在重试。",
 	speechTab: "转写",
 	summaryTab: "纪要",
+	savedVisuals: "已保存",
 	visualTab: "画面",
 	liveTitle: "实时转写",
 	expand: "展开录音",

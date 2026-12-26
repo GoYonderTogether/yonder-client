@@ -197,8 +197,14 @@ for (const mobile of [false, true]) {
 			await expect.poll(() => clips.length).toBe(3);
 			await expect(recording.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(2);
-			await recording.getByRole("button", { name: "移除照片" }).first().click();
-			await recording.getByRole("button", { name: "从录音中移除" }).click();
+			await expect(recording.getByRole("button", { name: "移除照片" })).toHaveCount(0);
+			await photos.first().click();
+			await gallery.getByRole("button", { name: "移除照片" }).click();
+			await gallery.getByRole("button", { name: "取消" }).click();
+			await expect(photos).toHaveCount(2);
+			await gallery.getByRole("button", { name: "移除照片" }).click();
+			await gallery.getByRole("button", { name: "从录音中移除" }).click();
+			await expect(gallery).toHaveCount(0);
 			await expect(photos).toHaveCount(1);
 			await recording.locator(".meeting-transcript-clip").first().click();
 			await expect
@@ -212,7 +218,8 @@ for (const mobile of [false, true]) {
 			await page.screenshot({ path: info.outputPath("clip-preview.png"), animations: "disabled", scale: "css" });
 			await recording.getByRole("button", { name: "移除视频" }).first().click();
 			await recording.getByRole("button", { name: "从录音中移除" }).click();
-			await expect(recording.getByRole("button", { name: "移除视频" })).toHaveCount(2);
+			await expect(recording.locator(".meeting-transcript-clip")).toHaveCount(2);
+			await expect(recording.getByRole("button", { name: "移除视频" })).toHaveCount(0);
 			expect(clips).toHaveLength(2);
 		});
 	});

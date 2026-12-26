@@ -104,6 +104,7 @@ export const meetingRecorderEn = {
 	syncRetry: "Recording sync failed. Retrying.",
 	speechTab: "Transcript",
 	summaryTab: "Notes",
+	savedVisuals: "Saved",
 	visualTab: "Visuals",
 	liveTitle: "Live transcript",
 	expand: "Expand recording",

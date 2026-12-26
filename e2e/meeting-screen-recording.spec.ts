@@ -196,8 +196,10 @@ test("switches between transcript and visual controls while saving two screens b
 	await expect(stage.locator("video")).toHaveCount(2);
 	const firstScreen = stage.getByRole("group", { name: displays[0], exact: true });
 	const secondScreen = stage.getByRole("group", { name: displays[1], exact: true });
+	const previewHeight = await firstScreen.evaluate((element) => element.clientHeight);
 	await firstScreen.getByRole("button", { name: "截图", exact: true }).click();
-	await expect(stage.getByText("截图已加入录音。")).toBeVisible();
+	await expect(stage.getByText("截图已加入录音。")).toHaveClass(/sr-only/);
+	expect(await firstScreen.evaluate((element) => element.clientHeight)).toBe(previewHeight);
 	await firstScreen.getByRole("button", { name: "录屏", exact: true }).click();
 	await expect(firstScreen.getByText("正在录屏")).toBeVisible();
 	await expect(secondScreen.getByText("仅预览")).toBeVisible();
@@ -221,6 +223,25 @@ test("switches between transcript and visual controls while saving two screens b
 			}),
 		).toEqual({ lines: 1, clipped: true });
 	}
+	for (const source of [firstScreen, secondScreen]) {
+		const bounds = await source.evaluate((element) => {
+			const video = element.querySelector("video")?.getBoundingClientRect();
+			const header = element.querySelector(".meeting-local-media-label")?.getBoundingClientRect();
+			const controls = element.querySelector(".meeting-screen-actions")?.getBoundingClientRect();
+			if (!video || !header || !controls) return false;
+			return (
+				header.top >= video.top - 1 &&
+				controls.bottom <= video.bottom + 1 &&
+				header.bottom < controls.top &&
+				Math.abs(element.clientHeight - video.height) <= 1
+			);
+		});
+		expect(bounds).toBe(true);
+	}
+	const snapshotButton = firstScreen.getByRole("button", { name: "截图", exact: true });
+	await snapshotButton.hover();
+	await expect(snapshotButton).toHaveCSS("color", "rgb(255, 255, 255)");
+	await expect(snapshotButton).toHaveCSS("background-color", /rgba\(0, 0, 0,/);
 	const videos = stage.locator("video");
 	const playback = () =>
 		videos.evaluateAll((elements) => Math.min(...elements.map((video) => (video as HTMLVideoElement).currentTime)));

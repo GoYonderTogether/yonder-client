@@ -1,6 +1,6 @@
 import { formatMeetingTime } from "@yonder/protocol";
 import { useApi } from "@yonder/ui-data";
-import { Video } from "lucide-react";
+import { Play, Video } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
@@ -44,16 +44,18 @@ function ClipPlayer({ meetingId, id }: { meetingId: string; id: string }) {
 
 export function MeetingClip({
 	item,
+	live = false,
 	action,
 }: {
 	item: { meetingId?: string; id: string; durationMs: number; atMs: number };
 	action?: ReactNode;
+	live?: boolean;
 }) {
 	const { t } = useTranslation();
 	const [playing, setPlaying] = useState(false);
 	return (
 		<figure className="meeting-transcript-entry">
-			<time>[{formatMeetingTime(item.atMs)}]</time>
+			<time>{live ? formatMeetingTime(item.atMs) : `[${formatMeetingTime(item.atMs)}]`}</time>
 			<button
 				type="button"
 				className="meeting-transcript-clip"
@@ -61,12 +63,14 @@ export function MeetingClip({
 				disabled={!item.meetingId}
 				onClick={() => setPlaying(!playing)}
 			>
-				<Video size={18} aria-hidden="true" />
-				{t("meetingRecorder.videoClip", {
-					duration: t("meetingRecorder.cardSeconds", { seconds: Math.max(1, Math.round(item.durationMs / 1000)) }),
-				})}
+				{live ? <Play size={18} fill="currentColor" aria-hidden="true" /> : <Video size={18} aria-hidden="true" />}
+				<span className="meeting-clip-duration">
+					{t("meetingRecorder.videoClip", {
+						duration: t("meetingRecorder.cardSeconds", { seconds: Math.max(1, Math.round(item.durationMs / 1000)) }),
+					})}
+				</span>
 			</button>
-			{action}
+			{playing && action}
 			{playing && item.meetingId ? <ClipPlayer meetingId={item.meetingId} id={item.id} /> : null}
 		</figure>
 	);

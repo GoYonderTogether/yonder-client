@@ -1,7 +1,7 @@
 import { IconButton } from "@yonder/ui-components";
 import { GesturePanel } from "@yonder/ui-shell";
-import { Camera, Monitor, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Camera, Monitor, Plus, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { type SaveMeetingClip, useMeetingScreenCapture } from "../../app/use-meeting-screen-capture.ts";
@@ -144,20 +144,36 @@ export function useMeetingLocalMedia({
 
 	const visualContent = screen.supported ? (
 		<section className="meeting-screen-sources" aria-label={t("meetingRecorder.media.previewRegion")}>
-			<button
-				type="button"
-				className="meeting-recording-button meeting-screen-add"
-				disabled={screen.selecting}
-				onClick={() => void screen.add()}
-			>
-				<Monitor size={17} aria-hidden="true" />
-				{t(screen.sources.length ? "meetingRecorder.media.addScreen" : "meetingRecorder.media.chooseScreen")}
-			</button>
-			{screen.sources.map((source) => (
+			{!screen.sources.length && (
+				<button
+					type="button"
+					className="meeting-recording-button meeting-screen-add"
+					disabled={screen.selecting}
+					onClick={() => void screen.add()}
+				>
+					<Monitor size={17} aria-hidden="true" />
+					{t("meetingRecorder.media.chooseScreen")}
+				</button>
+			)}
+			{screen.sources.map((source, index) => (
 				<MeetingScreenPreview
 					key={source.id}
 					source={source}
 					label={screenLabel(source)}
+					addControl={
+						index === 0 ? (
+							<button
+								type="button"
+								className="meeting-recording-button meeting-screen-icon"
+								disabled={screen.selecting}
+								aria-label={t("meetingRecorder.media.addScreen")}
+								title={t("meetingRecorder.media.addScreen")}
+								onClick={() => void screen.add()}
+							>
+								<Plus size={17} aria-hidden="true" />
+							</button>
+						) : null
+					}
 					onStart={() => screen.start(source.id)}
 					onClose={() => {
 						if (source.phase === "failed" && !source.clip?.blob.size) screen.dismissFailed(source.id);
@@ -174,7 +190,10 @@ export function useMeetingLocalMedia({
 				</p>
 			) : null}
 			{shotMessage ? (
-				<p className="meeting-screen-feedback" role="status">
+				<p
+					className={shotMessage === "snapshotSaved" ? "sr-only" : "meeting-screen-error"}
+					role={shotMessage === "snapshotSaved" ? "status" : "alert"}
+				>
 					{t(`meetingRecorder.media.${shotMessage}`)}
 				</p>
 			) : null}
@@ -255,6 +274,7 @@ export function useMeetingLocalMedia({
 function MeetingScreenPreview({
 	source,
 	label,
+	addControl,
 	onStart,
 	onClose,
 	onCapture,
@@ -263,6 +283,7 @@ function MeetingScreenPreview({
 }: {
 	source: ReturnType<typeof useMeetingScreenCapture>["sources"][number];
 	label: string;
+	addControl: ReactNode;
 	onStart: () => void;
 	onClose: () => void;
 	onCapture: (video: HTMLVideoElement) => Promise<void>;
@@ -287,7 +308,7 @@ function MeetingScreenPreview({
 		};
 	}, [active, source.stream]);
 	return (
-		<fieldset className="meeting-local-media-tile" aria-label={label}>
+		<fieldset className="meeting-local-media-tile" data-active={active || undefined} aria-label={label}>
 			{active ? (
 				<video ref={ref} autoPlay muted playsInline aria-label={label} onLoadedData={() => setReady(true)} />
 			) : null}
@@ -306,6 +327,18 @@ function MeetingScreenPreview({
 						)}
 					</span>
 				) : null}
+				{addControl}
+				{source.phase === "preview" ? (
+					<button
+						type="button"
+						className="meeting-recording-button meeting-screen-icon"
+						aria-label={close}
+						title={close}
+						onClick={onClose}
+					>
+						<X size={16} aria-hidden="true" />
+					</button>
+				) : null}
 			</div>
 			<div className="meeting-screen-actions">
 				{active ? (
@@ -318,6 +351,7 @@ function MeetingScreenPreview({
 								if (ref.current) void onCapture(ref.current);
 							}}
 						>
+							<Camera size={15} aria-hidden="true" />
 							{t("meetingRecorder.media.snapshot")}
 						</button>
 						{source.nativeToken ? (
@@ -337,19 +371,15 @@ function MeetingScreenPreview({
 					</>
 				) : null}
 				{source.phase === "preview" ? (
-					<>
-						<button
-							type="button"
-							className="meeting-recording-button meeting-screen-action-btn"
-							disabled={Boolean(source.pending)}
-							onClick={onStart}
-						>
-							{t("meetingRecorder.media.startOne")}
-						</button>
-						<IconButton aria-label={close} title={close} onClick={onClose}>
-							<X size={15} />
-						</IconButton>
-					</>
+					<button
+						type="button"
+						className="meeting-recording-button meeting-screen-action-btn"
+						disabled={Boolean(source.pending)}
+						onClick={onStart}
+					>
+						<span className="meeting-screen-record-dot" aria-hidden="true" />
+						{t("meetingRecorder.media.startOne")}
+					</button>
 				) : (
 					<button
 						type="button"
@@ -358,6 +388,7 @@ function MeetingScreenPreview({
 						disabled={source.phase === "saving" || Boolean(source.pending)}
 						onClick={onClose}
 					>
+						{recording ? <span className="meeting-screen-record-dot" data-stop aria-hidden="true" /> : null}
 						{recording
 							? t("meetingRecorder.media.stopOne")
 							: source.phase === "saving"

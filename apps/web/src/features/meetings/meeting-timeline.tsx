@@ -78,8 +78,7 @@ function Row({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	if (row.kind === "photo")
-		return <PhotoRow onRemoveMedia={onRemoveMedia} item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
+	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
 	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
 	if (row.kind === "note") return <NoteRow item={row.item} />;
@@ -143,8 +142,8 @@ function SpeechRow({
 	);
 }
 
-type RemoveMedia = (kind: "photo" | "clip", id: string) => Promise<void>;
-function RemoveButton({ onRemove, kind, id }: { onRemove: RemoveMedia; kind: "photo" | "clip"; id: string }) {
+export type RemoveMedia = (kind: "photo" | "clip", id: string) => Promise<void>;
+export function RemoveButton({ onRemove, kind, id }: { onRemove: RemoveMedia; kind: "photo" | "clip"; id: string }) {
 	const { t } = useTranslation();
 	const [state, setState] = useState<"idle" | "confirm" | "removing" | "failed">("idle");
 	const busy = state === "removing";
@@ -185,13 +184,11 @@ function RemoveButton({ onRemove, kind, id }: { onRemove: RemoveMedia; kind: "ph
 }
 
 function PhotoRow({
-	onRemoveMedia,
 	item,
 	onOpen,
 	onSendToBot,
 }: {
 	item: Extract<LiveTimelineItem, { kind: "photo" }>;
-	onRemoveMedia?: RemoveMedia | undefined;
 	onOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 }) {
@@ -199,13 +196,10 @@ function PhotoRow({
 	const url = useObjectUrl(item.photo?.image);
 	const photo = item.photo;
 	if (!photo) return null;
-	const time = `[${formatMeetingTime(item.atMs)}]`;
+	const time = formatMeetingTime(item.atMs);
 	return (
 		<figure className="meeting-transcript-entry">
-			<div className="flex items-center">
-				<time>{time}</time>
-				{onRemoveMedia ? <RemoveButton kind="photo" id={item.id} onRemove={onRemoveMedia} /> : null}
-			</div>
+			<time>{time}</time>
 			{url ? (
 				<button
 					type="button"
@@ -239,6 +233,7 @@ function ClipRow({
 }) {
 	return (
 		<MeetingClip
+			live
 			item={item}
 			action={onRemoveMedia ? <RemoveButton kind="clip" id={item.id} onRemove={onRemoveMedia} /> : null}
 		/>
