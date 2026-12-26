@@ -1,5 +1,4 @@
-import { runSources } from "@yonder/chat-model";
-import type { Attachment, Conversation, Message } from "@yonder/protocol";
+import type { Conversation, Message } from "@yonder/protocol";
 import { Button, cn, IconButton, Listbox, MENU_ITEM, SearchInput } from "@yonder/ui-components";
 import { LiquidLensBar, useDismiss } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -8,17 +7,15 @@ import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { usePreviewHistory } from "../preview/use-preview-history.ts";
-
+import { allCategories, indexConversation, type SearchKind, searchConversation } from "./conversation-search-index.ts";
 import { AttachmentSearchIcon, attachmentSearchDetail } from "./conversation-search-media.tsx";
-
-import { searchDocument } from "./message-preview.ts";
 import { highlightLabel, SearchMessageResult } from "./search-message-result.tsx";
 import "./conversation-search.css";
 
 export type SearchReturn = {
 	conversationId: string;
 	query: string;
-	kind: Category | "all";
+	kind: SearchKind;
 	sender: string;
 	top: number;
 };
@@ -32,31 +29,7 @@ export type HistoryProps = {
 	loading: boolean;
 	failed: boolean;
 };
-const categories = ["messages", "file", "links", "image"] as const;
-type Category = (typeof categories)[number];
-const allCategories = ["all", ...categories] as const;
 const glyph = { messages: null, file: FileText, links: Link2, image: Image };
-
-type Candidate = { text: string; attachment?: Attachment; doc?: ReturnType<typeof searchDocument> };
-
-function candidates({ attachments }: Message, doc: ReturnType<typeof searchDocument>, category: Category): Candidate[] {
-	if (category === "links") return doc.urls.map((text) => ({ text }));
-	if (category !== "messages")
-		return attachments.filter((a) => a.kind === category).map((attachment) => ({ text: attachment.name, attachment }));
-	return [{ text: doc.value, doc }];
-}
-
-function linkSummary(text: string, run: Message["run"]) {
-	try {
-		const host = new URL(text).hostname;
-		const title = runSources(run)
-			.find((source) => source.url === text)
-			?.title.trim();
-		return { host, title: title || host };
-	} catch {
-		return { host: "", title: text };
-	}
-}
 
 export function ConversationSearch({ close, ...history }: HistoryProps & { close: () => void }) {
 	const { t } = useTranslation();
@@ -138,10 +111,10 @@ export function ConversationActions({
 }: HistoryProps & { close?: () => void; compact?: boolean }) {
 	const { t, i18n } = useTranslation();
 	const hasFilterBar = Boolean(close);
-	const previous = resume?.current?.conversationId === conversation.id ? resume.current : null;
+	const [previous] = useState(() => (resume?.current?.conversationId === conversation.id ? resume.current : null));
 	const list = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState(previous?.query ?? "");
-	const [kind, setKind] = useState<Category | "all">(previous?.kind ?? (hasFilterBar ? "all" : "messages"));
+	const [kind, setKind] = useState<SearchKind>(previous?.kind ?? "all");
 	const [sender, setSender] = useState(previous?.sender ?? "");
 	// The parent opens its modal in a layout effect. A closed dialog cannot scroll.
 	useEffect(() => {
@@ -179,74 +152,40 @@ export function ConversationActions({
 	const search = query.trim().toLowerCase();
 	const show = !!search || (kind !== "messages" && kind !== "all");
 	const input = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		if (compact) input.current?.querySelector("input")?.focus({ preventScroll: true });
-	}, [compact]);
+	// The popover focuses its frame during layout. Consume a jump once, even if dismissed by clicking outside.
+	useEffect(() => {
+		if (!compact) return;
+		if (resume) resume.current = null;
+		input.current?.querySelector("input")?.focus({ preventScroll: true });
+	}, [compact, resume]);
 	const focusSearch = () => input.current?.querySelector("input")?.focus({ preventScroll: true });
-	const matchingCategories = kind === "all" ? categories : [kind];
-	const indexed = useMemo(
-		() =>
-			show
-				? messages
-						.filter((m) => !m.recalled)
-						.map((message) => ({
-							message,
-							doc: searchDocument(
-								[
-									message.body,
-									message.meeting?.title,
-									message.taskSession?.title,
-									...(kind === "messages" ? message.attachments.map((a) => a.name) : []),
-								]
-									.filter(Boolean)
-									.join("\n\n"),
-							),
-						}))
-				: [],
-		[show, messages, kind],
+	const indexed = useMemo(() => (show ? indexConversation(messages, kind) : []), [show, messages, kind]);
+	const results = searchConversation(indexed, query, sender).map(
+		({ message, category, text, attachment, doc }, index) => {
+			const linkUrl = category === "links" ? text : undefined;
+			const fileDetail =
+				attachment &&
+				(hasFilterBar
+					? attachmentSearchDetail(attachment)
+					: [attachment.mimeType, `${Math.ceil(attachment.size / 1024)} KB`].join(" · "));
+			return {
+				id: message.id,
+				key: `${message.id}-${category}-${index}`,
+				Icon: glyph[category],
+				attachment,
+				linkUrl,
+				createdAt: message.createdAt,
+				doc,
+				detail:
+					linkUrl && hasFilterBar
+						? t("messages.searchTypes.links")
+						: fileDetail
+							? [members.find((m) => m.value === message.senderId)?.label, fileDetail].filter(Boolean).join(" · ")
+							: "",
+				excerpt: text,
+			};
+		},
 	);
-	const results = show
-		? indexed
-				.flatMap(({ message, doc }) => {
-					if (message.recalled || (sender && message.senderId !== sender)) return [];
-					return matchingCategories.flatMap((category) =>
-						candidates(message, doc, category).flatMap(({ text, attachment, doc: resultDoc }, index) => {
-							const at = text.toLowerCase().indexOf(search);
-							if (at < 0) return [];
-
-							const link = hasFilterBar && category === "links" ? linkSummary(text, message.run) : undefined;
-							const fileDetail =
-								attachment &&
-								(hasFilterBar
-									? attachmentSearchDetail(attachment)
-									: [attachment.mimeType, `${Math.ceil(attachment.size / 1024)} KB`].join(" · "));
-							return [
-								{
-									id: message.id,
-									key: `${message.id}-${category}-${index}`,
-									Icon: glyph[category],
-									attachment,
-									linkUrl: link ? text : undefined,
-									createdAt: message.createdAt,
-									doc: resultDoc,
-									category,
-									detail: link
-										? [t("messages.searchTypes.links"), link.host === link.title ? "" : link.host]
-												.filter(Boolean)
-												.join(" · ")
-										: fileDetail
-											? [members.find((m) => m.value === message.senderId)?.label, fileDetail]
-													.filter(Boolean)
-													.join(" · ")
-											: "",
-									excerpt: link?.title ?? text,
-								},
-							];
-						}),
-					);
-				})
-				.reverse()
-		: [];
 	return (
 		<div
 			className={cn(
@@ -254,7 +193,7 @@ export function ConversationActions({
 				close &&
 					!compact &&
 					"h-full px-[var(--spacing-5)] pt-[max(var(--spacing-4),var(--safe-area-top,env(safe-area-inset-top)))] pb-[calc(var(--spacing-2)+var(--dock-bottom-inset,env(safe-area-inset-bottom)))]",
-				compact && "p-[var(--spacing-2)]",
+				compact && "max-h-[inherit] p-[var(--spacing-2)]",
 			)}
 		>
 			<div
@@ -326,7 +265,11 @@ export function ConversationActions({
 			<div
 				ref={list}
 				key={JSON.stringify([kind, query, sender])}
-				className={cn(close && !compact && "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--spacing-3)]")}
+				className={cn(
+					close && "min-h-0 overflow-y-auto overscroll-contain",
+					close && !compact && "flex-1 pb-[var(--spacing-3)]",
+					compact && show && "min-h-[min(11rem,30dvh)]",
+				)}
 			>
 				{show && (
 					<>
@@ -347,7 +290,7 @@ export function ConversationActions({
 								})}
 							</p>
 						</div>
-						{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc, category }) =>
+						{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc }) =>
 							doc ? (
 								<SearchMessageResult
 									key={key + search}
@@ -374,9 +317,7 @@ export function ConversationActions({
 											className="line-clamp-2 wrap-anywhere"
 											title={linkUrl ?? (hasFilterBar ? attachment?.name : undefined)}
 										>
-											{category === "links" && (!linkUrl || excerpt === new URL(linkUrl).hostname)
-												? excerpt
-												: highlightLabel(excerpt, query.trim())}
+											{highlightLabel(excerpt, query.trim())}
 										</span>
 										{detail && (
 											<span className="block truncate text-caption text-[var(--color-text-secondary)]">{detail}</span>

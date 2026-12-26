@@ -73,6 +73,12 @@ export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 	};
 }
 
+// Old voice messages can retain transcription metadata even when the audio is no longer attached.
+export function voicePresentation(message: Message, attachments: Message["attachments"]) {
+	const voice = attachments.length && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
+	return { voice, showVoice: !!voice && !(voice.transcription === "completed" && message.body?.trim()) };
+}
+
 /** A system-owned card caused by the owner's grant, not a message authored by the owner. */
 export function isConnectorIntakeCard(message: Message): boolean {
 	return (

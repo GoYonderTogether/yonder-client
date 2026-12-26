@@ -14,6 +14,7 @@ import { useVerifiedPreview } from "../lib/use-verified-preview.ts";
 import { AttachmentReader, downloadAttachment } from "../preview/attachment-preview.tsx";
 import { previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
+import { readerMarkdown } from "../preview/reader-markdown.ts";
 import { TextContentView, TextPreviewViewport } from "../preview/text-preview.tsx";
 import { MessageContent } from "./message-content.tsx";
 
@@ -219,7 +220,7 @@ function DeviceFileReader({
 						>
 							{paged.head.nextOffset === null && previewKind(paged.head) === "markdown" ? (
 								<article className="attachment-document-content" key={paged.head.sha256}>
-									<MessageContent body={paged.head.content} />
+									<MessageContent body={readerMarkdown(paged.head.content)} />
 								</article>
 							) : (
 								<pre className="attachment-text-content" key={paged.head.sha256}>

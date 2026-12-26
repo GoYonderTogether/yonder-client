@@ -58,6 +58,30 @@ fn main(){
 		cwd: temp,
 		env: { ...process.env, YONDER_CHROME_EXTENSION_ID: "a".repeat(32), CARGO_TARGET_DIR: join(temp, "target") },
 	});
+	if (process.argv.includes("--official")) {
+		const tests = execFileSync(
+			"cargo",
+			[
+				"test",
+				"--offline",
+				"-j1",
+				"official::tests::",
+				"--",
+				"--include-ignored",
+				"--skip",
+				"existing_chrome",
+				"--test-threads=1",
+			],
+			{
+				cwd: temp,
+				encoding: "utf8",
+				env: { ...process.env, YONDER_TEST_BSK: resolve(process.argv[2]), CARGO_TARGET_DIR: join(temp, "target") },
+			},
+		);
+		assert.match(tests, /fallback_upgrade_and_borrow \.\.\. ok/);
+		assert.match(tests, /no_protocol_guess \.\.\. ok/);
+		console.log("PASS official CLI fallback, upgrade, reuse and protocol guard");
+	}
 	mkdirSync(join(temp, "MacOS"));
 	mkdirSync(join(temp, "Resources/browser"), { recursive: true });
 	copyFileSync(join(temp, "target/debug/host"), host);

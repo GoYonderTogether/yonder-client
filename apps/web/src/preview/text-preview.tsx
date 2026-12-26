@@ -6,6 +6,7 @@ import type { PreviewFile } from "./file-kind.ts";
 import { readLegacyWord } from "./legacy-word.ts";
 import { MediaPreview } from "./media-preview.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
+import { readerMarkdown } from "./reader-markdown.ts";
 
 const Source = lazy(() => import("./code-preview.tsx"));
 const Table = lazy(() => import("./structured-preview.tsx").then((m) => ({ default: m.DelimitedTable })));
@@ -105,7 +106,7 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 					</p>
 				) : kind === "markdown" ? (
 					<article className="attachment-document-content">
-						<MessageContent body={text} />
+						<MessageContent body={readerMarkdown(text)} />
 					</article>
 				) : (
 					<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>

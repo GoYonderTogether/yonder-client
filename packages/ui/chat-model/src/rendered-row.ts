@@ -41,6 +41,8 @@ export type RowRendering = {
 
 /** Why a surface draws nothing for this row, or null when it draws something. */
 export function emptyRowReason(message: Row, rendering: RowRendering = {}): "no-system-sentence" | "no-content" | null {
+	// Older cached pages may contain a Bot connector event stored as text. A person's nonce is arbitrary.
+	if (message.senderKind === "bot" && message.clientNonce?.startsWith("connector:")) return "no-content";
 	// A recalled row draws its own line, whatever it used to say.
 	if (message.recalled) return null;
 	if (message.type === "system") {

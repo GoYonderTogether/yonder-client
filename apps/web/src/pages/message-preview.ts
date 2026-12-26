@@ -57,7 +57,7 @@ function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNod
 					if (node.type === RuleType.codeBlock) value += " ";
 					break;
 				case RuleType.link:
-					if (urls && node.target && /^https?:\/\//i.test(node.target)) {
+					if (urls && node.target && /^https?:\/\//i.test(node.target) && URL.canParse(node.target)) {
 						urls.push(node.target);
 						// Bare URLs have their own link result. Named links remain searchable by their printed label.
 						if (

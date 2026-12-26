@@ -4,6 +4,7 @@ import {
 	optionCardAttachments,
 	runFailureText,
 	scheduleFailureText,
+	voicePresentation,
 } from "@yonder/chat-model";
 import { InteractionCardActions, MessageBubble, SystemNotice } from "@yonder/chat-presentation";
 import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
@@ -105,8 +106,7 @@ export function MessageEntry({
 	const { t } = useTranslation();
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
-	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
-	const showVoice = voice && attachment && !(voice.transcription === "completed" && message.body?.trim());
+	const { voice, showVoice } = voicePresentation(message, attachments);
 	const showText = message.body?.trim() || (message.streaming && message.senderKind !== "bot");
 	const reaction =
 		message.senderKind === "person" ? <MessageReaction key={message.id} value={message.reaction} /> : null;

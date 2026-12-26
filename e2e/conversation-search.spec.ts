@@ -32,6 +32,15 @@ for (const width of [390, 1366])
 			await expect(q).toBeFocused();
 			await q.fill("周报");
 			await expect(dialog.getByRole("status")).toContainText("找到 2 条");
+			if (width === 1366) {
+				const trigger = await open.boundingBox();
+				const panel = await dialog.boundingBox();
+				if (!trigger || !panel) throw new Error("Missing search anchor or panel");
+				expect(panel.width).toBeLessThan(width / 2);
+				expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height - 1);
+				expect(panel.y).toBeLessThan(trigger.y + trigger.height + 20);
+				expect(Math.abs(panel.x + panel.width - trigger.x - trigger.width)).toBeLessThan(2);
+			}
 			await q.fill("");
 			await dialog.getByRole("button", { name: "文件", exact: true }).click();
 			if (width === 390) {
@@ -54,6 +63,39 @@ for (const width of [390, 1366])
 			await page.keyboard.press("Escape");
 			await expect(dialog).toBeHidden();
 			await expect(open).toBeFocused();
+		});
+		test("a literal brace finds pasted JSON but no cached connector event or tool details", async ({ page }) => {
+			const url = "https://example.org/article";
+			const reply = message("reply-03", url);
+			await isolateChat(page, {
+				items: [
+					{ ...message("event-01", '{"connectors":[{"id":"internal"}]}'), clientNonce: "connector:event" },
+					message("paste-02", '{"connectors":["visible"]}', true),
+					{
+						...reply,
+						run: {
+							id: "run",
+							conversationId: reply.conversationId,
+							messageId: "reply-03",
+							userMessageId: "paste-02",
+							status: "completed",
+							activity: [{ label: "tool", sources: [{ title: "internal {tool}", url }] }],
+						},
+					},
+				],
+			});
+			await page.goto("/ai");
+			await page.getByRole("button", { name: "查找聊天记录", exact: true }).click();
+			await expect(page.locator('[data-message-id="event-01"]')).toHaveCount(0);
+			const dialog = page.getByRole("dialog", { name: "查找聊天记录" });
+			const query = dialog.getByRole("searchbox");
+			await query.fill("{");
+			await expect(dialog.getByRole("status")).toContainText("找到 1 条");
+			await expect(dialog.getByText(/visible/)).toBeVisible();
+			await expect(dialog).not.toContainText("internal");
+			await query.fill("article");
+			await expect(dialog.getByTitle(url)).toContainText(url);
+			await expect(dialog).not.toContainText("internal");
 		});
 		test("jump to a message and resume the same search position until dismissed", async ({ page }) => {
 			const items = Array.from({ length: 45 }, (_, i) =>
@@ -79,6 +121,7 @@ for (const width of [390, 1366])
 			const result = dialog.getByRole("button", { name: /周报 9/ });
 			await result.scrollIntoViewIfNeeded();
 			await expect(result).toBeInViewport();
+			if (width === 1366) await expect(query).toBeInViewport();
 			const top = await result.evaluate((el) => el.getBoundingClientRect().top);
 			if (width === 390) await result.tap();
 			else await result.press("Enter");

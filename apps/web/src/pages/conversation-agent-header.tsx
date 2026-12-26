@@ -251,6 +251,7 @@ export function ConversationSettingsButton({
 	bot: boolean;
 }) {
 	const { t } = useTranslation();
+	const { desktop } = useShellChrome();
 	const searchOnly = bot && history.conversation.isPrimary;
 	const resume = useRef<SearchReturn | null>(null);
 	const [searching, setSearching] = useState(false);
@@ -269,7 +270,7 @@ export function ConversationSettingsButton({
 		</IconButton>
 	);
 	if (!bot) return trigger();
-	if (searchOnly)
+	if (searchOnly && !desktop)
 		return (
 			<>
 				{trigger()}
@@ -284,10 +285,11 @@ export function ConversationSettingsButton({
 			</>
 		);
 	return (
-		<WebChatPopover label={label} trailing trigger={trigger}>
+		<WebChatPopover key={history.conversation.id} label={label} trailing trigger={trigger}>
 			{(close) => (
 				<ConversationActions
 					{...history}
+					{...(searchOnly ? { compact: true, close, resume } : {})}
 					onJump={(id, keyboard) => {
 						close();
 						history.onJump(id, keyboard);
