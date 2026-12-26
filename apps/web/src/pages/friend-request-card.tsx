@@ -2,7 +2,6 @@ import { InteractionCard } from "@yonder/chat-presentation";
 import { Avatar, Button, InlineError, LoadingRow } from "@yonder/ui-components";
 import { ApiError, useFriendRequest, useFriendRequestActions, usePerson } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
-import { PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { ActionError } from "./chat-actions/action-error.tsx";
 
 /** Historic request state is independent of today's contact relationship. */
@@ -24,7 +23,7 @@ export function FriendRequestCard({ id }: { id: string }) {
 			label={title}
 			title={peer?.displayName || title}
 			glyph={peer ? <Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} /> : undefined}
-			detail={PEOPLE_ENABLED && canAccept ? t("people.directRead") : peer ? title : undefined}
+			detail={peer ? title : undefined}
 			markerAside
 			marker={
 				canAccept ? (

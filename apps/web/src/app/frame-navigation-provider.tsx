@@ -15,8 +15,6 @@ import {
 	selectedConversation,
 } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
-import { useContactScreens } from "./contact-screens.tsx";
-import { isPeopleConversation, PEOPLE_ENABLED, peopleChatPath } from "./conversation-path.ts";
 import { ProductLinkContext, useProductLinks } from "./product-links.ts";
 import { DetailDiscardDialog } from "./side-panel.tsx";
 import { useConversationGroups } from "./use-conversation-groups.ts";
@@ -72,9 +70,7 @@ export function useFrameNavigation() {
 
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
-	const people = tab === "people";
-	const contactsSegment = people && openedDetail === "contacts";
-	const selection = contactsSegment ? subSelection : visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
+	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
 	const memoryView = readMemoryView(tab === "memory" ? selection : null, subSelection);
 
 	// Pages that are not the AI's still talk to it: the last Bot chat the AI page showed.
@@ -95,35 +91,14 @@ export function useFrameNavigation() {
 	}, [splitMe, meOpen, first, person, meEntry, navigate, location.state]);
 
 	const navigation = usePageNavigation(tabLocation);
-	const contactScreens = useContactScreens(
-		contactsSegment && subSelection === "profile" ? (base?.detail[2] ?? null) : null,
-		contactsSegment && subSelection === "requests" ? (base?.detail[2] ?? null) : null,
-		contactsSegment && subSelection === "requests",
-		contacts,
-		items,
-		navigation,
-	);
 	const aiSelection = tab === "ai" ? (visitsRoute ? subSelection : openedDetail) : lastAi;
 	const aiConversation = selectedConversation(items, aiSelection, bot?.id, visitsRoute);
-	const conversation = people
-		? !contactsSegment && base?.detail.length === 1
-			? items?.find((item) => item.id === selection && isPeopleConversation(item))
-			: undefined
-		: aiConversation && (visitsRoute || classify(aiConversation) === "own-bot")
-			? aiConversation
-			: undefined;
+	const conversation =
+		aiConversation && (visitsRoute || classify(aiConversation) === "own-bot") ? aiConversation : undefined;
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
-	const chatTab = tab === "ai" || people;
+	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" ? selection : null;
-	const composerKind: "item" | "ai" | "people" | null = people
-		? conversation
-			? "people"
-			: null
-		: taskSelection
-			? "item"
-			: visitsRoute || watchingVisit
-				? null
-				: "ai";
+	const composerKind: "item" | "ai" | null = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
 
 	const primary = primaryConversation(items, bot?.id);
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
@@ -162,7 +137,6 @@ export function useFrameNavigation() {
 		bot?.id,
 		(id) => {
 			const item = items?.find((entry) => entry.id === id);
-			if (item && PEOPLE_ENABLED && isPeopleConversation(item)) return peopleChatPath(id);
 			if (!item || classify(item) !== "own-bot") return;
 			return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
 		},
@@ -215,8 +189,6 @@ export function useFrameNavigation() {
 		visitsRoute,
 		visitFolder,
 		selection,
-		openedDetail,
-		contactScreens,
 		memoryView,
 		settingsDetail,
 		section,

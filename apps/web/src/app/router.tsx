@@ -141,7 +141,7 @@ export function AppRoutes() {
 										<RequireSession>
 											<DeviceWelcomeGate>
 												<Routes>
-													{/* Resolve legacy links before the frame reads the path. */}
+													{/* Retired social, people, contacts and legacy message paths redirect to /ai. */}
 													{legacyRedirectRoutes()}
 													<Route path="/today/*" element={<Navigate to="/ai" replace />} />
 													<Route path="/me/memory/*" element={<Navigate to="/memory" replace />} />

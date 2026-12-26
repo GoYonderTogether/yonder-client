@@ -1,7 +1,6 @@
 import { BOT_VISITS, BOT_VISITS_PATH, locate, type TabId, tabPath } from "@yonder/ui-shell";
 import { useCallback, useRef } from "react";
 import { memoryDetailParent } from "../pages/memory/memory-view.ts";
-import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH } from "./conversation-path.ts";
 import { settingsPagePaths } from "./settings-navigation.ts";
 import type { PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH, type usePhoneTabs } from "./use-phone-tabs.ts";
@@ -39,15 +38,6 @@ export function useFrameBack({
 			return navigation.returnToSource();
 		if (live?.tab === "tasks" && live.detail.length && hasTaskOpener(navigation.currentState()))
 			return navigation.returnToSource();
-		if (live?.tab === "people" && live.detail.length) {
-			if (live.detail[0] === "contacts" && live.detail[1]) {
-				return navigation.back(
-					live.detail[1] === "requests" && live.detail[2] ? `${PEOPLE_CONTACTS_PATH}/requests` : PEOPLE_CONTACTS_PATH,
-				);
-			}
-			const previous = navigation.previous();
-			return navigation.back(previous?.startsWith(PEOPLE_CONTACTS_PATH) ? previous : PEOPLE_PATH);
-		}
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {
 			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToSource();

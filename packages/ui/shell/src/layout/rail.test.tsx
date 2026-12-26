@@ -102,7 +102,7 @@ test("every tab changes from a hollow outline to the filled glyph when selected"
 	}
 	for (const current of TABS) {
 		rerender(<Rail {...props} current={current} />);
-		const button = screen.getByRole("button", { name: props.labels[current] ?? current, current: "page" });
+		const button = screen.getByRole("button", { name: props.labels[current], current: "page" });
 		const icon = button.querySelector("svg.lucide");
 		expect(icon).toHaveAttribute("stroke-width", String(ICON_STROKE.selected));
 		expect(icon).toHaveAttribute("fill", "currentColor");

@@ -14,7 +14,6 @@ import { PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { CircleAlert, UserPlus, UserRoundPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { haptic } from "../lib/haptics.ts";
 import { UnreadBadge } from "./unread-badge.tsx";
 
@@ -150,9 +149,6 @@ export function FriendRequestDetail({ id, onOpenChat }: { id: string; onOpenChat
 		<section className="flex w-full flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-6)] text-center">
 			<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
 			<h2 className="max-w-full break-words text-h2 font-semibold">{peer.displayName}</h2>
-			{PEOPLE_ENABLED ? (
-				<p className="text-caption text-[var(--color-text-secondary)]">{t("people.directRead")}</p>
-			) : null}
 			{accepted ? (
 				<AcceptedFriend peerId={peer.id} onOpenChat={onOpenChat} />
 			) : (
@@ -210,11 +206,7 @@ function AcceptedFriend({ peerId, onOpenChat }: { peerId: string; onOpenChat: (c
 	const { addContact } = useContactActions();
 	const contact = contacts.data?.items.find((item) => item.id === peerId);
 	const conversation = conversations.data?.items.find(
-		(item) =>
-			item.kind === "direct" &&
-			!item.visit &&
-			(!PEOPLE_ENABLED || isPeopleConversation(item)) &&
-			item.members.some((peer) => peer.memberId === peerId),
+		(item) => item.kind === "direct" && !item.visit && item.members.some((peer) => peer.memberId === peerId),
 	);
 	if (!contact && contacts.isFetching) return <RequestLoading />;
 	if (!contact && contacts.isError)

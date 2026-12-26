@@ -3,7 +3,6 @@ import { useContactActions, useContacts } from "@yonder/ui-data";
 import { useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PEOPLE_ENABLED } from "../../app/conversation-path.ts";
 import { ActionError } from "./action-error.tsx";
 
 export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) => void; onCancel: () => void }) {
@@ -14,8 +13,7 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 	const [query, setQuery] = useState("");
 	const [name, setName] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
-	const items = (contacts.data?.items ?? []).filter((member) => !PEOPLE_ENABLED || member.kind === "person");
-	const selectedIds = selected.filter((id) => items.some((member) => member.id === id));
+	const items = contacts.data?.items ?? [];
 	const visible = items.filter((member) =>
 		`${member.displayName} ${member.handle}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
 	);
@@ -24,9 +22,9 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 			className="flex grow flex-col"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (selectedIds.length >= 2)
+				if (selected.length >= 2)
 					createGroup.mutate(
-						{ memberIds: selectedIds, ...(name.trim() ? { title: name.trim() } : {}) },
+						{ memberIds: selected, ...(name.trim() ? { title: name.trim() } : {}) },
 						{ onSuccess: (conversation) => onCreated(conversation.id) },
 					);
 			}}
@@ -92,9 +90,7 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 						maxLength={80}
 					/>
 					<p className="text-caption text-[var(--color-text-secondary)]">
-						{PEOPLE_ENABLED && selectedIds.length < 2
-							? t("people.groupMinimum")
-							: t("chatActions.selected", { count: selectedIds.length })}
+						{t("chatActions.selected", { count: selected.length })}
 					</p>
 					<div className="flex flex-wrap gap-[var(--spacing-2)]">
 						{items
@@ -111,9 +107,6 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 								</Button>
 							))}
 					</div>
-					{PEOPLE_ENABLED ? (
-						<p className="text-caption text-[var(--color-text-secondary)]">{t("people.groupRead")}</p>
-					) : null}
 					<ActionError error={createGroup.error} />
 				</div>
 			</div>
@@ -121,7 +114,7 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 				<Button onClick={onCancel} disabled={createGroup.isPending} pill>
 					{t("app.cancel")}
 				</Button>
-				<Button type="submit" variant="primary" loading={createGroup.isPending} disabled={selectedIds.length < 2} pill>
+				<Button type="submit" variant="primary" loading={createGroup.isPending} disabled={selected.length < 2} pill>
 					{t("app.done")}
 				</Button>
 			</div>

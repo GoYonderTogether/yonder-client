@@ -162,7 +162,7 @@ function AppShellBody(props: AppShellProps) {
 							layerKey="detail"
 							recedeBackground={!desktop}
 							onBack={onBack}
-							label={layout.contentRoot ? (tab.labels[tab.current] ?? backLabel) : backLabel}
+							label={layout.contentRoot ? tab.labels[tab.current] : backLabel}
 							className={cn(
 								(!desktop || Boolean(list)) && "z-10",
 								(layout.listCollapsed || layout.fillWorkspace) && "hidden",

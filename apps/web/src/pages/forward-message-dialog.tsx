@@ -1,41 +1,26 @@
-import { type ConversationGroupContext, classifyConversation } from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
 import { Button, Checkbox, EmptyState, ListGroup, SearchInput } from "@yonder/ui-components";
-import { chatCacheGeneration, useBot, useContacts, useConversations, useForwardMessage } from "@yonder/ui-data";
+import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
 type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };
 type ForwardSource = { messageId: string; messageIds?: never } | { messageId?: never; messageIds: readonly string[] };
 
-type ForwardProps = ForwardSource & {
-	personId: string | undefined;
-	onClose: () => void;
-	onComplete?: (() => void) | undefined;
-};
-
-export function ForwardMessageDialog(props: ForwardProps) {
-	return PEOPLE_ENABLED ? <PeopleForwardDialog {...props} /> : <ForwardDialog {...props} />;
-}
-
-function PeopleForwardDialog(props: ForwardProps) {
-	const bot = useBot();
-	const contacts = useContacts();
-	return <ForwardDialog {...props} viewer={{ bot, contacts: contacts.data?.items, personId: props.personId }} />;
-}
-
-function ForwardDialog({
+export function ForwardMessageDialog({
 	messageId,
 	messageIds,
 	personId,
 	onClose,
 	onComplete,
-	viewer,
-}: ForwardProps & { viewer?: ConversationGroupContext }) {
+}: ForwardSource & {
+	personId: string | undefined;
+	onClose: () => void;
+	onComplete?: (() => void) | undefined;
+}) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const notify = useAppNotice();
@@ -54,21 +39,19 @@ function ForwardDialog({
 				!item.closedReason &&
 				!item.hiddenFromMessages &&
 				item.visit?.role !== "host" &&
-				item.visit?.state !== "denied" &&
-				(!viewer || (!item.visit && (isPeopleConversation(item) || classifyConversation(item, viewer) === "own-bot"))),
+				item.visit?.state !== "denied",
 		) ?? [];
 	const needle = query.trim().toLowerCase();
 	const visible = retry.length
 		? [...new Map(retry.map(({ conversation }) => [conversation.id, conversation])).values()]
 		: eligible.filter((item) => conversationTitle(item, personId).toLowerCase().includes(needle));
 	const chosen = eligible.filter(({ id }) => selected.includes(id));
-	const unavailable = retry.some(({ conversation }) => !eligible.some((item) => item.id === conversation.id));
 	const dismiss = () => {
 		if (!sending.current) onClose();
 	};
 
 	async function submit() {
-		if (sending.current || unavailable) return;
+		if (sending.current) return;
 		const targets = retry.length
 			? retry
 			: chosen.flatMap((conversation) =>
@@ -127,7 +110,7 @@ function ForwardDialog({
 					<Button
 						variant="primary"
 						loading={busy}
-						disabled={unavailable || !ids.length || (!chosen.length && !retry.length)}
+						disabled={!ids.length || (!chosen.length && !retry.length)}
 						onClick={() => void submit()}
 					>
 						{t(retry.length ? "app.retry" : "chat.forward")}
@@ -143,14 +126,6 @@ function ForwardDialog({
 						placeholder={t("chat.forwardSearch")}
 						onChange={(event) => setQuery(event.target.value)}
 					/>
-				) : null}
-				{viewer && (retry.length ? visible : chosen).some(isPeopleConversation) ? (
-					<p className="text-caption text-[var(--color-text-secondary)]">{t("people.forwardCopy")}</p>
-				) : null}
-				{unavailable ? (
-					<p role="alert" className="text-caption text-[var(--color-danger)]">
-						{t("friendRequests.chatUnavailable")}
-					</p>
 				) : null}
 				{conversations.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 				{conversations.isError && !conversations.data ? (

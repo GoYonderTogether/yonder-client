@@ -1,7 +1,6 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
-import { isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { GroupAvatar } from "../features/members/index.ts";
 
 import { conversationTitle } from "./conversation-presentation.tsx";
@@ -25,13 +24,7 @@ export function splitContacts(
 			members?.filter((member) => member.kind === "bot" && member.ownerId !== null && member.ownerId === personId) ??
 			[],
 		friends: members?.filter((member) => member.kind === "person") ?? [],
-		groups:
-			conversations?.filter(
-				(conversation) =>
-					conversation.kind === "group" &&
-					!conversation.closedReason &&
-					(!PEOPLE_ENABLED || isPeopleConversation(conversation)),
-			) ?? [],
+		groups: conversations?.filter((conversation) => conversation.kind === "group" && !conversation.closedReason) ?? [],
 	};
 }
 

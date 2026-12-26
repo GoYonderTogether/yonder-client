@@ -45,7 +45,7 @@ export function ChatActions({
 		}
 		setWindowError(false);
 		setQuery("");
-		if (next === "addContact" && !contactOnly) {
+		if (next === "addContact") {
 			try {
 				if (await openAddContactsWindow(t("chatActions.addContact"))) return;
 			} catch {

@@ -1,6 +1,6 @@
 import { conversationPeer, type PeopleRow } from "@yonder/chat-model";
 import { Button, ConversationList, EmptyState, SearchInput, Segmented } from "@yonder/ui-components";
-import { useContacts, useConversations, useFriendRequests, usePerson } from "@yonder/ui-data";
+import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,9 +8,6 @@ import { useConversationGroups } from "../../app/use-conversation-groups.ts";
 import { ChatActions } from "../chat-actions/index.tsx";
 import { type EntryDrop, useConversationEntries } from "../conversation-list-actions.tsx";
 import { conversationTitle } from "../conversation-presentation.tsx";
-
-import { pendingRequestCount } from "../friend-requests.tsx";
-import { UnreadBadge } from "../unread-badge.tsx";
 
 export type PeopleSegment = "chats" | "contacts";
 
@@ -27,7 +24,7 @@ function matches(row: PeopleRow, query: string, personId: string | undefined) {
 }
 
 /**
- * 「人」 (12 第五节): people and groups in one list.
+ * 「人」 (12 第五节): people, groups and notices in one list, a person and their Bot sharing a row.
  * The header switches between those chats and the contacts; the owner's own Bots are not here.
  */
 export function PeopleList({
@@ -45,33 +42,24 @@ export function PeopleList({
 	current: string | null;
 	acceptImageDrop: boolean;
 	onOpen: (id: string, drop?: EntryDrop) => void;
-	/** A conversation made from the 「+」 menu: a group or a direct chat. */
+	/** A conversation made from the 「+」 menu: a group or a new Bot. */
 	onCreated: (id: string) => void;
 	onOpenMeetings?: (() => void) | undefined;
 	/** The contacts segment's content. */
 	contacts: ReactNode;
 }) {
 	const { t } = useTranslation();
-	const pending = pendingRequestCount(useFriendRequests().data?.items, usePerson()?.id);
 	return (
 		<ListFrame
 			fullWidthOnPhone={segment === "chats"}
-			action={<ChatActions contactOnly onOpen={onCreated} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
+			action={<ChatActions onOpen={onCreated} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
 			afterTopBar={
 				<Segmented
 					size="page"
 					aria-label={t("nav.people")}
 					options={[
 						{ value: "chats", label: t("people.chats") },
-						{
-							value: "contacts",
-							label: (
-								<span className="inline-flex items-center gap-[var(--spacing-1)]">
-									{t("chatActions.contacts")}
-									{pending > 0 ? <UnreadBadge count={pending} /> : null}
-								</span>
-							),
-						},
+						{ value: "contacts", label: t("chatActions.contacts") },
 					]}
 					value={segment}
 					onChange={(value) => onSegmentChange(value === "contacts" ? "contacts" : "chats")}
