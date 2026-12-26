@@ -416,3 +416,42 @@ test("input-only mobile IME commits once and keeps the caret across deletion and
 	expect(send).not.toHaveBeenCalled();
 	expect(changed.mock.calls).toEqual([["甲nii乙"], ["甲ni乙"], ["甲你乙"], ["甲你\n乙"]]);
 });
+
+test("pasting 600+ chars or 15+ lines converts plain text into a .txt attachment", () => {
+	const onFiles = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<Composer
+				recipientName={null}
+				draft=""
+				onDraftChange={vi.fn()}
+				onSend={vi.fn()}
+				onFiles={onFiles}
+				disabled={false}
+				disconnected={false}
+				sendOnEnter
+			/>
+		</I18nextProvider>,
+	);
+	const input = screen.getByRole("textbox");
+	const makeClipboard = (text: string) => ({
+		files: [],
+		getData: (type: string) => (type === "text/plain" ? text : ""),
+	});
+
+	const shortEvent = fireEvent.paste(input, { clipboardData: makeClipboard("普通短文本粘贴") });
+	expect(shortEvent).toBe(true);
+	expect(onFiles).not.toHaveBeenCalled();
+
+	const longChars = "字".repeat(600);
+	const charBlocked = !fireEvent.paste(input, { clipboardData: makeClipboard(longChars) });
+	expect(charBlocked).toBe(true);
+	expect(onFiles).toHaveBeenCalledTimes(1);
+	expect(onFiles.mock.calls[0]?.[0]?.[0]?.name).toMatch(/^pasted-text-\d{8}-\d{6}\.txt$/);
+
+	const manyLines = Array.from({ length: 15 }, (_, index) => `第 ${index + 1} 行`).join("\n");
+	const lineBlocked = !fireEvent.paste(input, { clipboardData: makeClipboard(manyLines) });
+	expect(lineBlocked).toBe(true);
+	expect(onFiles).toHaveBeenCalledTimes(2);
+	expect(onFiles.mock.calls[1]?.[0]?.[0]?.name).toMatch(/^pasted-text-\d{8}-\d{6}\.txt$/);
+});

@@ -147,8 +147,9 @@ export function GesturePanel({
 	const hideUnder = useCallback(() => clearRecede(under.current), []);
 	const attachUnder = useCallback(
 		(element: HTMLElement) => {
-			const anchor = revealFrom?.()?.getBoundingClientRect();
-			if (anchor) {
+			const anchorEl = revealFrom?.();
+			const anchor = anchorEl?.getBoundingClientRect();
+			if (anchor && anchorEl) {
 				// Read the anchor once per transition, including after rotation. Drag frames only paint.
 				const bounds = element.getBoundingClientRect();
 				const insets = [
@@ -157,7 +158,11 @@ export function GesturePanel({
 					bounds.bottom - anchor.bottom,
 					anchor.left - bounds.left,
 				];
-				const radius = Math.min(anchor.width, anchor.height) / 2;
+				const parsedRadius = Number.parseFloat(getComputedStyle(anchorEl).borderRadius);
+				const radius = Math.min(
+					Math.min(anchor.width, anchor.height) / 2,
+					Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : Number.POSITIVE_INFINITY,
+				);
 				const target = element.querySelector<HTMLElement>("[data-reveal-target]");
 				if (target) target.style.transform = "";
 				const full = target?.getBoundingClientRect();

@@ -4,9 +4,11 @@ import { startVoiceTranscript, type VoiceSentence } from "./voice-transcript.ts"
 
 const POLL_MS = 80;
 const RETRY_MS = 1_000;
-const CLOCK_TOLERANCE_MS = 5;
+const CLOCK_TOLERANCE_MS = 25;
 const PCM_BYTES_PER_MS = 32;
 const RETAINED_BYTES = PCM_BYTES_PER_MS * 30_000;
+const HANDSHAKE_HEADROOM_BYTES = PCM_BYTES_PER_MS * 15_000;
+const MAX_TICK_PACKETS = 64;
 const UNACKNOWLEDGED_MS = 5_000;
 const STOP_DRAIN_MS = 1_800;
 
@@ -57,6 +59,7 @@ export function readMeetingPreview({
 	let boundMeeting: string | undefined;
 	let durableThroughMs = 0;
 	let retryAt = 0;
+	let retryDelay = RETRY_MS;
 	let session = 0;
 	let lastPacketAt = performance.now();
 	let retryReason: string | null = null;
@@ -64,7 +67,12 @@ export function readMeetingPreview({
 	const retained: Frame[] = [];
 
 	function forgetOldFrames() {
-		while (retained[0] && (endMs(retained[0]) <= durableThroughMs || retainedBytes > RETAINED_BYTES)) {
+		// A ready socket may still be catching up. Keep unsent audio until forwarded, within the hard cap.
+		while (retained[0]) {
+			const end = endMs(retained[0]);
+			const unsent = connection && end > connection.nextMs;
+			const limit = unsent ? RETAINED_BYTES + HANDSHAKE_HEADROOM_BYTES : RETAINED_BYTES;
+			if (end > durableThroughMs && retainedBytes <= limit) break;
 			retainedBytes -= retained.shift()?.pcm.byteLength ?? 0;
 		}
 	}
@@ -92,7 +100,8 @@ export function readMeetingPreview({
 		peer?.stream.stop();
 		retryReason = reason;
 		const blocked = reason.endsWith("_quota_exhausted") || reason === "speech_rate_limited";
-		retryAt = performance.now() + (blocked ? 60_000 : RETRY_MS);
+		retryAt = performance.now() + (blocked ? 60_000 : retryDelay);
+		if (!blocked) retryDelay = Math.min(15_000, retryDelay * 2);
 		if (!stopped) onError(reason);
 	}
 
@@ -145,6 +154,7 @@ export function readMeetingPreview({
 				onPosition(kind, position) {
 					if (connection !== peer) return;
 					if (position.durableThroughMs !== undefined) {
+						if (position.durableThroughMs > durableThroughMs) retryDelay = RETRY_MS;
 						durableThroughMs = Math.max(durableThroughMs, position.durableThroughMs);
 						forgetOldFrames();
 					}
@@ -181,27 +191,33 @@ export function readMeetingPreview({
 	async function tick() {
 		if (stopped) return;
 		try {
-			pending = read();
-			const packet = await pending;
-			if (stopped) return;
-			pending = undefined;
-			const frame = audioPacket(packet);
-			if (frame) {
+			for (let drained = 0; !stopped && drained < MAX_TICK_PACKETS; drained++) {
+				pending = read();
+				const packet = await pending;
+				if (stopped) return;
+				pending = undefined;
+				const frame = audioPacket(packet);
+				if (!frame) {
+					if (drained === 0 && !retryReason && performance.now() - lastPacketAt > 10_000)
+						onError("speech_preview_read");
+					break;
+				}
 				lastPacketAt = performance.now();
 				retain(frame);
-			} else if (!retryReason && performance.now() - lastPacketAt > 10_000) onError("speech_preview_read");
-			const id = meetingId();
-			if (id) {
-				boundMeeting = id;
-				local?.bind(id);
 			}
-			if (!local?.active && !connection && id && performance.now() >= retryAt) connectFromRetained(id);
-			if (connection) sendAvailable(connection);
 		} catch {
 			if (stopped) return;
 			// Native empty reads and transient bridge errors do not tear down a healthy socket.
 			if (!retryReason) onError("speech_preview_read");
 		}
+		if (stopped) return;
+		const id = meetingId();
+		if (id) {
+			boundMeeting = id;
+			local?.bind(id);
+		}
+		if (!local?.active && !connection && id && performance.now() >= retryAt) connectFromRetained(id);
+		if (connection) sendAvailable(connection);
 		if (!stopped) timer = setTimeout(tick, POLL_MS);
 	}
 
@@ -218,7 +234,7 @@ export function readMeetingPreview({
 			if (drain) {
 				const inFlight = pending && audioPacket(await pending);
 				if (inFlight) retain(inFlight);
-				for (let count = 0; count < 40; count++) {
+				for (let count = 0; count < MAX_TICK_PACKETS; count++) {
 					const frame = audioPacket(await read());
 					if (!frame) break;
 					retain(frame);

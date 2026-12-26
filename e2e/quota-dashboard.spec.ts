@@ -263,7 +263,7 @@ for (const dark of [false, true]) {
 		await page.getByRole("button", { name: "全部记录" }).click();
 		await expect(page).toHaveURL(/\/me\/quota\/runs$/);
 		await page
-			.getByRole("button", { name: /^和 Bot 聊天.*主额度/ })
+			.getByRole("button", { name: /^和 Bot 聊天.*查看明细/ })
 			.last()
 			.click();
 		await expect(page.getByText("仅显示已核实的用量，完整扣费见额度流水。").last()).toBeVisible();

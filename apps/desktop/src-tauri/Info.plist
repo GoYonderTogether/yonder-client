@@ -24,6 +24,8 @@
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Record meetings or turn your voice into an editable message / 录制会议或将语音转成可编辑的消息</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Record system audio from other apps during a meeting note / 在录音笔记中录制电脑内声音（如会议软件、浏览器音频）</string>
     <key>NSCameraUsageDescription</key>
     <string>Preview the camera and take photos when you turn it on in a recording note / 在录音笔记中打开相机后预览和拍照</string>
     <key>NSAccessibilityUsageDescription</key>

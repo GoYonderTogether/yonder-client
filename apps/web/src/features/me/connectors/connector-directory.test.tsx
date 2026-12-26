@@ -95,7 +95,7 @@ test("selecting a device limits folder details to its own grants without enablin
 	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
 	expect(dialog.getByText("Second folder")).toBeVisible();
 	expect(dialog.queryByText("First folder")).toBeNull();
-	expect(dialog.getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(dialog.getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
 });
@@ -264,7 +264,7 @@ test("setup recommendations only use this device and open its permission without
 	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
-	expect(panel.getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(panel.getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(panel.queryByText("Laptop")).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -441,7 +441,7 @@ test("shared capabilities stay within their system when computing status and ope
 	fireEvent.click(system(/Apple devices/).getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
 	expect(panel.getByText("Laptop")).toBeVisible();
-	expect(panel.getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(panel.getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(panel.queryByText("Windows PC")).toBeNull();
 });
 test("the custom section only drafts a Bot request and never grants permissions", () => {
@@ -551,7 +551,7 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
 	const dialog = within(screen.getByRole("dialog"));
 	expect(dialog.getByText("Windows PC")).toBeVisible();
-	expect(dialog.getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(dialog.getByRole("radio", { name: "Off" })).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Change device" }));
 	expect(dialog.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Not connected");
 	expect(dialog.getByRole("button", { name: /MacBook Pro/ })).toHaveTextContent("Connected");

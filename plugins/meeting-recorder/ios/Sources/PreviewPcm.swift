@@ -9,7 +9,7 @@ struct PreviewPcm {
 
   mutating func append(_ bytes: Data, at offset: Int) {
     guard !bytes.isEmpty else { return }
-    let limit = 128_000
+    let limit = 960_000
     if pcm.count + bytes.count > limit { pcm.removeAll(keepingCapacity: true) }
     let skip = max(0, bytes.count - limit)
     if pcm.isEmpty { startMs = UInt32(offset + skip / 32) }

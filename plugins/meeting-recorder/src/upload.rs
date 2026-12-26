@@ -285,6 +285,7 @@ impl UploadQueue {
             if !self.current(session) {
                 continue;
             }
+            let submitted = result.is_ok();
             match result {
                 Ok(()) => {
                     job.state = "submitted".into();
@@ -305,6 +306,11 @@ impl UploadQueue {
                 }
             }
             self.save(&session.owner, &job)?;
+            if submitted {
+                let _ = self
+                    .recorder
+                    .remove_ended(session.owner.clone(), recording.id.clone());
+            }
         }
         Ok(())
     }

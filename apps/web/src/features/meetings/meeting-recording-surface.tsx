@@ -4,6 +4,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
+import { useMeetingSystemAudio } from "../../app/use-meeting-system-audio.ts";
 import { MAIN_BOT_PATH } from "../../app/use-phone-tabs.ts";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../../lib/meeting-photos.ts";
 import {
@@ -119,7 +120,7 @@ export interface RecordingSurface {
 export function useMeetingRecordingSurface(
 	ownerId: string | null,
 	foregroundConversationId: string | undefined,
-	{ active, interrupted, recorder, backup, live, start, recordingBot }: Session,
+	{ active, interrupted, recorder, backup, live, start }: Session,
 	showSource: (target: Pick<Conversation, "id">) => void,
 	options: { fullScreen: boolean },
 ): RecordingSurface {
@@ -167,6 +168,13 @@ export function useMeetingRecordingSurface(
 	const beforeStart = useRef<(() => Promise<void>) | null>(null);
 	const joinScene = useMeetingLiveScene(ownerId ?? undefined, beforeStart, expanded?.startsWith("join:"));
 	const ownerScene = isLive && id && joinScene?.clientRecordingId === id ? joinScene : undefined;
+	const systemAudio = useMeetingSystemAudio({
+		ownerId: ownerId ?? null,
+		meetingId: ownerScene?.meetingId ?? live?.meetingId ?? undefined,
+		conversationId: source ?? undefined,
+		title: active?.title?.trim() || t("meetingRecorder.panelTitle"),
+		enabled: Boolean(isLive && id && !recorder.state.paused),
+	});
 	// The scene and upload cursor refresh independently. Keep the draft that covers more speech.
 	const sceneSummary = ownerScene?.liveSummary;
 	const liveSummary =
@@ -379,7 +387,7 @@ export function useMeetingRecordingSurface(
 		setEndError(undefined);
 		try {
 			try {
-				await ownerMediaFinish.current?.();
+				await Promise.all([ownerMediaFinish.current?.(), systemAudio.finish()]);
 			} catch {
 				setEndError(t("meetingRecorder.media.screenSaveFailed"));
 				return;
@@ -482,10 +490,20 @@ export function useMeetingRecordingSurface(
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
-				bot={recordingBot}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
+				systemAudio={
+					isLive && systemAudio.supported
+						? {
+								supported: systemAudio.supported,
+								active: systemAudio.active,
+								busy: systemAudio.busy,
+								error: systemAudio.error,
+								onToggle: () => void systemAudio.toggle(),
+							}
+						: undefined
+				}
 				paused={paused}
 				audioLevel={recorder.state.audioLevel}
 				input={input}

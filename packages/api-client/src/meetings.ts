@@ -93,9 +93,11 @@ export function meetingEndpoints(client: ApiClient) {
 			index: number,
 			bytes: Blob,
 			signal: AbortSignal,
-			backup?: { sourceId: string; capturedAtMs: number },
+			backup?: { sourceId: string; capturedAtMs?: number },
 		): Promise<LiveMeetingProgress> {
-			const source = backup ? `?source=${encodeURIComponent(backup.sourceId)}&capturedAtMs=${backup.capturedAtMs}` : "";
+			const source = backup
+				? `?source=${encodeURIComponent(backup.sourceId)}${backup.capturedAtMs === undefined ? "" : `&capturedAtMs=${backup.capturedAtMs}`}`
+				: "";
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/segments/${index}${source}`, {
 				raw: { bytes, contentType: "audio/wav" },
 				signal,

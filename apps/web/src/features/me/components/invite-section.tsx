@@ -136,9 +136,7 @@ ${join}`
 										? status
 										: t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
 								</p>
-								{status ? (
-									<p className="text-caption text-[var(--color-text-secondary)]">{status}</p>
-								) : null}
+								{status ? <p className="text-caption text-[var(--color-text-secondary)]">{status}</p> : null}
 							</div>
 						)}
 						{cardRewards ? (

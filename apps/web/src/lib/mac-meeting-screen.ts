@@ -1,5 +1,11 @@
 import { invokeMeetingRecorder } from "./meeting-recorder.ts";
 
+const nativeScreenTokens = new WeakMap<MediaStream, string>();
+
+export function macScreenToken(stream: MediaStream): string | undefined {
+	return nativeScreenTokens.get(stream);
+}
+
 // WKWebView can expose getDisplayMedia while refusing to display a picker.
 // Only the system picker can grant a new stream, and it never supplies audio.
 export async function macMeetingScreen(signal: AbortSignal) {
@@ -61,6 +67,7 @@ export async function macMeetingScreen(signal: AbortSignal) {
 		await draw(first);
 		if (closed) throw new DOMException("", "AbortError");
 		stream = canvas.captureStream(12);
+		nativeScreenTokens.set(stream, token);
 		for (const track of stream.getTracks()) track.addEventListener("ended", close, { once: true });
 		timer = setTimeout(poll, 80);
 		return stream;

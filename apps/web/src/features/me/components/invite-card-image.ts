@@ -91,7 +91,7 @@ export async function renderInviteCard(poster: SVGSVGElement): Promise<Blob> {
 		canvas.height = height * 2;
 		const context = canvas.getContext("2d");
 		if (!context) throw new Error("canvas unavailable");
-		context.fillStyle = "#ffffff";
+		context.fillStyle = "white";
 		context.fillRect(0, 0, canvas.width, canvas.height);
 		context.drawImage(image, 0, 0, canvas.width, canvas.height);
 		const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));

@@ -8,6 +8,10 @@ use tauri::{ipc::Response, AppHandle, Manager, WebviewWindow};
 #[path = "local_files_preview.rs"]
 mod preview;
 
+#[cfg(target_os = "macos")]
+#[path = "local_files_quicklook.rs"]
+pub(crate) mod quicklook;
+
 enum CommandReply {
     Json(Value),
     Bytes(Vec<u8>),
@@ -30,6 +34,8 @@ fn grant_file(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[cfg(any(target_os = "macos", windows))]
 fn browser_grants_changed(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    quicklook::grants_changed(app);
     crate::task_browser::grants_changed(app);
 }
 

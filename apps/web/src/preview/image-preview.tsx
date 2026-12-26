@@ -32,11 +32,23 @@ export function ImagePreview({
 	const { desktop } = useShellChrome();
 	const { scale, requested, zoom } = useImageZoom(area, desktop === true);
 	const [offset, setOffset] = useState({ x: 0, y: 0 });
+	const [dragY, setDragY] = useState(0);
 	const points = useRef(new Map<number, { x: number; y: number }>());
-	const gesture = useRef({ distance: 0, scale: 1, x: 0, y: 0, moved: false, blank: false });
+	const gesture = useRef({ distance: 0, scale: 1, x: 0, y: 0, moved: false, blank: false, dismissing: false });
+	const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const original = "blob" in file ? file.blob : undefined;
 	const localUrl = useObjectUrl(display);
 	const url = "src" in file ? file.src : localUrl;
+	const clearDragOpacity = () => {
+		area.current?.closest<HTMLElement>(".photo-viewer")?.style.removeProperty("--photo-drag-opacity");
+	};
+	useEffect(
+		() => () => {
+			clearTimeout(tapTimer.current);
+			area.current?.closest<HTMLElement>(".photo-viewer")?.style.removeProperty("--photo-drag-opacity");
+		},
+		[],
+	);
 	useLayoutEffect(() => {
 		const img = area.current?.querySelector("img");
 		if (img && imageSize?.url === url) onReady?.(img);
@@ -140,11 +152,15 @@ export function ImagePreview({
 					if (event.pointerType === "mouse") area.current?.setPointerCapture(event.pointerId);
 					points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 					gesture.current.moved = points.current.size > 1;
+					gesture.current.dismissing = false;
 					gesture.current.blank = event.target === event.currentTarget;
 					gesture.current.x = event.clientX;
 					gesture.current.y = event.clientY;
 					const [first, second] = [...points.current.values()];
 					if (first && second) {
+						clearTimeout(tapTimer.current);
+						setDragY(0);
+						clearDragOpacity();
 						gesture.current.distance = Math.hypot(first.x - second.x, first.y - second.y);
 						gesture.current.scale = requested.current;
 					}
@@ -153,27 +169,57 @@ export function ImagePreview({
 					const previous = points.current.get(event.pointerId);
 					if (!previous) return;
 					const delta = { x: event.clientX - previous.x, y: event.clientY - previous.y };
-					if (Math.hypot(event.clientX - gesture.current.x, event.clientY - gesture.current.y) > 4)
-						gesture.current.moved = true;
+					const totalDx = event.clientX - gesture.current.x;
+					const totalDy = event.clientY - gesture.current.y;
+					if (Math.hypot(totalDx, totalDy) > 4) gesture.current.moved = true;
 					points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
 					const [first, second] = [...points.current.values()];
 					if (first && second && gesture.current.distance) {
 						zoom(
 							(gesture.current.scale * Math.hypot(first.x - second.x, first.y - second.y)) / gesture.current.distance,
 						);
-					} else if (scale > 1) setOffset((value) => ({ x: value.x + delta.x, y: value.y + delta.y }));
+					} else if (scale > 1) {
+						setOffset((value) => ({ x: value.x + delta.x, y: value.y + delta.y }));
+					} else if (
+						!desktop &&
+						onClose &&
+						points.current.size === 1 &&
+						(gesture.current.dismissing || (totalDy > 10 && Math.abs(totalDy) > Math.abs(totalDx) * 1.2))
+					) {
+						gesture.current.dismissing = true;
+						const nextY = Math.max(0, totalDy);
+						setDragY(nextY);
+						area.current
+							?.closest<HTMLElement>(".photo-viewer")
+							?.style.setProperty("--photo-drag-opacity", String(Math.max(0, 1 - nextY / 320)));
+					}
 				}}
 				onPointerUp={(event) => {
 					if (!points.current.has(event.pointerId)) return;
 					const dx = event.clientX - gesture.current.x;
-					if (Math.hypot(dx, event.clientY - gesture.current.y) > 4) gesture.current.moved = true;
+					const dy = event.clientY - gesture.current.y;
+					if (Math.hypot(dx, dy) > 4) gesture.current.moved = true;
+					if (gesture.current.dismissing) {
+						gesture.current.dismissing = false;
+						gesture.current.moved = true;
+						points.current.delete(event.pointerId);
+						if (!points.current.size) gesture.current.distance = 0;
+						clearDragOpacity();
+						if (dy > 100 && onClose) {
+							setDragY(0);
+							onClose();
+						} else {
+							setDragY(0);
+						}
+						return;
+					}
 					if (
 						onSwipe &&
 						scale === 1 &&
 						points.current.size === 1 &&
 						!gesture.current.distance &&
 						Math.abs(dx) > 45 &&
-						Math.abs(dx) > Math.abs(event.clientY - gesture.current.y) * 1.5
+						Math.abs(dx) > Math.abs(dy) * 1.5
 					) {
 						gesture.current.moved = true;
 						onSwipe(dx > 0 ? -1 : 1);
@@ -183,6 +229,9 @@ export function ImagePreview({
 				}}
 				onPointerCancel={() => {
 					gesture.current.moved = true;
+					gesture.current.dismissing = false;
+					setDragY(0);
+					clearDragOpacity();
 					points.current.clear();
 					gesture.current.distance = 0;
 				}}
@@ -194,9 +243,16 @@ export function ImagePreview({
 					if (event.detail === 0) {
 						if (scale === 1) zoom(2);
 						else reset();
-					} else if (gesture.current.blank && !gesture.current.moved) onClose?.();
+					} else if (gesture.current.blank && !gesture.current.moved) {
+						clearTimeout(tapTimer.current);
+						onClose?.();
+					} else if (!desktop && !gesture.current.moved && onClose) {
+						clearTimeout(tapTimer.current);
+						tapTimer.current = setTimeout(() => onClose(), 220);
+					}
 				}}
 				onDoubleClick={() => {
+					clearTimeout(tapTimer.current);
 					if (scale === 1) zoom(2);
 					else reset();
 				}}
@@ -213,8 +269,13 @@ export function ImagePreview({
 						style={{
 							width,
 							left: offset.x,
-							top: offset.y,
-							transform: quarterTurns ? `rotate(${quarterTurns * 90}deg)` : undefined,
+							top: offset.y + dragY,
+							transform: (() => {
+								const parts: string[] = [];
+								if (dragY > 0) parts.push(`scale(${Math.max(0.55, 1 - dragY / 600)})`);
+								if (quarterTurns) parts.push(`rotate(${quarterTurns * 90}deg)`);
+								return parts.length ? parts.join(" ") : undefined;
+							})(),
 						}}
 					/>
 				) : (

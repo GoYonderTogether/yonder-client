@@ -9,7 +9,7 @@ use std::path::{Component, Path};
 use std::sync::atomic::AtomicBool;
 use std::time::UNIX_EPOCH;
 
-const ORIGINAL_LIMIT: u64 = 20 * 1024 * 1024;
+pub(super) const ORIGINAL_LIMIT: u64 = 20 * 1024 * 1024;
 const MAX_RANGE_BYTES: u64 = 1024 * 1024;
 
 fn modified_ms(metadata: &std::fs::Metadata) -> u64 {
@@ -183,7 +183,7 @@ pub(super) fn execute(
             if stat.is_dir {
                 entries.push(json!({"name": name, "type": "directory"}));
             } else if stat.is_file {
-                entries.push(json!({"name": name, "type": "file", "size": stat.size}));
+                entries.push(json!({"name": name, "type": "file"}));
             }
         }
         if entries.is_empty() && denied_count > 0 {
@@ -245,7 +245,7 @@ pub(super) fn execute(
     ))
 }
 
-fn resolve_preview_path(
+pub(super) fn resolve_preview_path(
     grant: &Grant,
     path: &str,
     allow_home_expand: bool,

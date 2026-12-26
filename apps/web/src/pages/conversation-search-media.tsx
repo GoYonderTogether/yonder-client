@@ -1,7 +1,7 @@
 import type { Attachment } from "@yonder/protocol";
+import { FileTypeIcon, fileType } from "@yonder/ui-components";
 import { Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FileTypeIcon, fileType } from "../lib/file-type-icon.tsx";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";
@@ -12,7 +12,9 @@ const label = { pdf: "PDF", word: "Word", slides: "PPT" } as const;
 export function attachmentSearchDetail(file: Attachment) {
 	const type = fileType(file.name, file.mimeType);
 	const format =
-		type === "pdf" || type === "word" || type === "slides"
+		type === "pdf" ||
+		(type === "word" && !/\.(odt|pages|rtf)$/i.test(file.name)) ||
+		(type === "slides" && !/\.(odp|key)$/i.test(file.name))
 			? label[type]
 			: (/\.([a-z\d]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase() ?? file.mimeType);
 	return [format, `${Math.ceil(file.size / 1024)} KB`].filter(Boolean).join(" · ");

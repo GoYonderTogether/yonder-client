@@ -66,7 +66,7 @@ test("buffers the first local packet before a bound meeting and flushes the nati
 	});
 	try {
 		await vi.advanceTimersByTimeAsync(0);
-		expect(read).toHaveBeenCalledOnce();
+		expect(read).toHaveBeenCalled();
 		expect(openTransport).not.toHaveBeenCalled();
 		id = "bound-meeting";
 		await vi.advanceTimersByTimeAsync(80);
@@ -204,7 +204,7 @@ test("intermittent native reads cannot defer the first connection until stop; ne
 		read: async () => {
 			sample++;
 			if (sample % 2 === 1) throw new Error("read_failed");
-			return packet(sample * 80, 1);
+			return packet(sample === 2 ? 160 : sample === 4 ? 320 : 420 + (sample - 6) * 50, 1);
 		},
 		release: vi.fn().mockResolvedValue(undefined),
 		meetingId: () => "bound",
@@ -246,6 +246,156 @@ test("a quota rejection is not replaced with a generic connection error or retri
 		await vi.advanceTimersByTimeAsync(12000);
 		expect(onError).toHaveBeenLastCalledWith("background_quota_exhausted");
 		expect(peers).toHaveLength(1);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
+});
+
+test("throttled 1s ticks drain multiple 500ms packets continuously without abandoning local or cloud ASR", async () => {
+	vi.useFakeTimers();
+	openTransport.mockClear();
+	peers.length = 0;
+	const chunk = (startMs: number) => {
+		const bytes = new Uint8Array(16_004);
+		new DataView(bytes.buffer).setUint32(0, startMs, true);
+		bytes.fill(1, 4);
+		return bytes;
+	};
+	const queue: Uint8Array[] = [];
+	const read = vi.fn().mockImplementation(async () => queue.shift() ?? new Uint8Array());
+	const onError = vi.fn();
+	const device = {
+		start: vi.fn().mockResolvedValue(true),
+		feed: vi.fn().mockResolvedValue([]),
+		stop: vi.fn().mockResolvedValue([]),
+		save: vi.fn().mockResolvedValue({ durableThroughMs: 0 }),
+	};
+	const close = readMeetingPreview({
+		read,
+		device,
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "meeting",
+		open: vi.fn(),
+		onSentence: vi.fn(),
+		onError,
+	});
+	try {
+		// Simulate 15 seconds where timers wake only once per second and native buffered 2x500ms each second.
+		for (let sec = 0; sec < 15; sec++) {
+			queue.push(chunk(sec * 1_000), chunk(sec * 1_000 + 500));
+			await vi.advanceTimersByTimeAsync(sec === 0 ? 0 : 1_000);
+		}
+		expect(onError).not.toHaveBeenCalledWith("speech_preview_gap");
+		expect(device.stop).not.toHaveBeenCalled();
+		expect(device.feed).toHaveBeenCalledTimes(30);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
+});
+
+test("handshake headroom keeps retained frames intact while waiting for ready on reconnect", async () => {
+	vi.useFakeTimers();
+	openTransport.mockClear();
+	peers.length = 0;
+	const makePacket = (startMs: number) => {
+		const bytes = new Uint8Array(16_004); // 500ms
+		new DataView(bytes.buffer).setUint32(0, startMs, true);
+		bytes.fill(2, 4);
+		return bytes;
+	};
+	const queue: Uint8Array[] = [];
+	for (let i = 0; i < 60; i++) queue.push(makePacket(i * 500));
+	const onError = vi.fn();
+	const close = readMeetingPreview({
+		read: vi.fn().mockImplementation(async () => queue.shift() ?? new Uint8Array()),
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "meeting",
+		open: vi.fn(),
+		onSentence: vi.fn(),
+		onError,
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		expect(peers).toHaveLength(1);
+		// Retain 30s (60x500ms) plus 3 more 500ms packets arriving during a slow 1.5s handshake before ready.
+		for (let i = 60; i < 63; i++) {
+			queue.push(makePacket(i * 500));
+			await vi.advanceTimersByTimeAsync(500);
+		}
+		peers[0]?.position("ready", { startMs: 0, durableThroughMs: 0 });
+		queue.push(makePacket(31_500)); // A fresh packet arrives before the first send.
+		await vi.advanceTimersByTimeAsync(80);
+		// Frame 0 must still be present so sendAvailable does not disconnect immediately.
+		expect(peers[0]?.frame).toHaveBeenCalled();
+		expect(peers[0]?.stop).not.toHaveBeenCalled();
+		expect(onError).not.toHaveBeenCalledWith("speech_stream_unavailable");
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
+});
+
+test("repeated disconnects back off until durable progress, even when the socket becomes ready", async () => {
+	vi.useFakeTimers();
+	peers.length = 0;
+	const close = readMeetingPreview({
+		read: vi.fn().mockResolvedValue(new Uint8Array()).mockResolvedValueOnce(packet(0, 1)),
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "bound",
+		open: vi.fn(),
+		onError: vi.fn(),
+		onSentence: vi.fn(),
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		peers[0]?.disconnected();
+		await vi.advanceTimersByTimeAsync(1_040);
+		expect(peers).toHaveLength(2);
+		peers[1]?.position("ready", { startMs: 0, durableThroughMs: 0 });
+		peers[1]?.disconnected();
+		await vi.advanceTimersByTimeAsync(1_920);
+		expect(peers).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(80);
+		expect(peers).toHaveLength(3);
+		peers[2]?.position("ready", { startMs: 0 });
+		await vi.advanceTimersByTimeAsync(80);
+		peers[2]?.position("ack", { throughMs: 100, durableThroughMs: 50 });
+		peers[2]?.disconnected();
+		await vi.advanceTimersByTimeAsync(1_040);
+		expect(peers).toHaveLength(4);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
+});
+
+test.each([25, 26])("a %i ms gap is accepted only within the clock tolerance", async (gap) => {
+	vi.useFakeTimers();
+	peers.length = 0;
+	const onError = vi.fn();
+	const close = readMeetingPreview({
+		read: vi
+			.fn()
+			.mockResolvedValue(new Uint8Array())
+			.mockResolvedValueOnce(packet(0, 1))
+			.mockResolvedValueOnce(packet(100 + gap, 2)),
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "bound",
+		open: vi.fn(),
+		onError,
+		onSentence: vi.fn(),
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		if (gap > 25) expect(onError).toHaveBeenCalledWith("speech_preview_gap");
+		else {
+			peers[0]?.position("ready", { startMs: 0 });
+			await vi.advanceTimersByTimeAsync(80);
+			expect(peers[0]?.frame).toHaveBeenCalledTimes(2);
+			expect(onError).not.toHaveBeenCalled();
+		}
 	} finally {
 		await close(false);
 		vi.useRealTimers();

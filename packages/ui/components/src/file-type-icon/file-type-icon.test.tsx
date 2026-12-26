@@ -23,3 +23,35 @@ test.each([
 	expect(icon).toHaveAttribute("aria-hidden", "true");
 	expect(icon).toHaveAttribute("viewBox", "0 0 24 24");
 });
+
+test.each([
+	["photo.HEIC", "", "image"],
+	["table.tsv", "text/plain", "spreadsheet"],
+	["report.pages", "", "word"],
+	["Slides.key", "", "slides"],
+	["movie.ts", "VIDEO/MP2T; charset=binary", "video"],
+	["sample.ts", "text/plain", "code"],
+	["font.woff2", "", "font"],
+	["model.usdz", "", "model"],
+	["trace.geojson", "application/json", "map"],
+	["log.tar.xz", "", "archive"],
+	["audio", "audio/flac", "audio"],
+	["demo.sqlite3", "", "database"],
+	["draft.md.zip", "", "archive"],
+	["notes.jsonl", "text/plain", "data"],
+	["series.srt", "", "subtitle"],
+	["plan.ics", "", "calendar"],
+	["message.eml", "", "email"],
+	["person.vcf", "", "contact"],
+	["README", "", "text"],
+	["notes.not-a-format", "", "generic"],
+])("classifies %s without opening the file", (name, mimeType, type) => {
+	const { container } = render(<FileTypeIcon file={{ name, mimeType }} size={16} />);
+	expect(container.firstElementChild).toHaveAttribute("data-file-type", type);
+});
+
+test("an explicit directory takes precedence over a file-like suffix", () => {
+	const { container } = render(<FileTypeIcon file={{ name: "report.pdf", type: "directory" }} size={16} />);
+	expect(container.firstElementChild).toHaveAttribute("data-file-type", "directory");
+	expect(container.firstElementChild).toHaveClass("lucide-folder");
+});

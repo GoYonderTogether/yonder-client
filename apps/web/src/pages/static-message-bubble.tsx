@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
+import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
 import { ignoreMessagePart } from "./message-press-target.ts";
 import { useLongPress } from "./use-long-press.ts";
@@ -23,6 +24,7 @@ export function StaticMessageBubble({
 	const { t } = useTranslation();
 	const composer = useContext(ComposerQuoteContext);
 	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
+	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
 	const { handlers, pressed } = useLongPress(
 		(point) => {
 			const body = point.from.querySelector(".message-content")?.textContent?.trim();
@@ -51,7 +53,7 @@ export function StaticMessageBubble({
 			setMenu({ ...point, items, onQuote });
 		},
 		ignoreMessagePart,
-		true,
+		(bubble) => setReaderOrigin(bubble),
 	);
 	return (
 		<div
@@ -64,6 +66,14 @@ export function StaticMessageBubble({
 				{children}
 			</MessageBubble>
 			{menu && <MessageMenu target={menu} onClose={() => setMenu(null)} />}
+			<MessageFullscreenReader
+				open={Boolean(readerOrigin)}
+				origin={readerOrigin}
+				label={t("chat.messageReaderTitle")}
+				onClose={() => setReaderOrigin(null)}
+			>
+				{children}
+			</MessageFullscreenReader>
 		</div>
 	);
 }

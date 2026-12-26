@@ -273,6 +273,7 @@ export function checkDeadCode(root) {
 		"apps/web/index.html",
 		"apps/web/tray.html",
 		"apps/web/src/main.tsx",
+		"apps/web/src/site/main.tsx",
 		"apps/web/public/push-sw.js",
 		"apps/web/public/yonder-sw.js",
 		"apps/headless/src/cli.mjs",

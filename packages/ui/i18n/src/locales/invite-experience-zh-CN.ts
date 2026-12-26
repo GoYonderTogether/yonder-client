@@ -33,7 +33,6 @@ export const inviteExperienceZhCN: Record<keyof typeof inviteExperienceEn, strin
 	saved: "图片已下载",
 	longPressToSave: "长按图片即可保存到相册。",
 	longPressToWeChat: "长按图片保存到相册，或转发给微信好友。",
-	cardFootnote: "",
 	subtitle: "让所有 AI 都认识你",
 	shareFailed: "分享失败，可以复制链接或保存邀请卡。",
 	saveFailed: "图片保存失败，请重试。",

@@ -24,7 +24,8 @@ test("an offline legacy grant can only be removed, without affecting folders or 
 	show(native);
 	const group = screen.getByRole("radiogroup", { name: "Computer files" });
 	for (const radio of within(group).getAllByRole("radio")) expect(radio).not.toBeChecked();
-	for (const name of ["View only", "View and modify"]) expect(within(group).getByRole("radio", { name })).toBeDisabled();
+	for (const name of ["View only", "View and modify"])
+		expect(within(group).getByRole("radio", { name })).toBeDisabled();
 	expect(state.update).not.toHaveBeenCalled();
 	select("off");
 	await waitFor(() =>
@@ -84,7 +85,7 @@ test("failed native read authorization rolls back the grant and skips write", as
 	const native = adapter();
 	vi.mocked(native.authorize).mockRejectedValueOnce(new Error("denied"));
 	show(native);
-	fireEvent.click(screen.getByRole("button", { name: "Authorize" }));
+	select("write");
 	expect(await screen.findByRole("alert")).toBeVisible();
 	expect(state.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ connectorId: "local-files" }));
 	expect(state.remove).toHaveBeenCalledExactlyOnceWith("con_a");

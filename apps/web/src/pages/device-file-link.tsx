@@ -1,22 +1,17 @@
 import { type DeviceFileReference, deviceFileName } from "@yonder/chat-model";
 import type { ConnectorInstance } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
-import { useConnectors, useData, usePerson } from "@yonder/ui-data";
+import { useConnectors } from "@yonder/ui-data";
 import { Overlay, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	isNativeIosViewerSupported,
-	nativeViewerModeForPath,
-	tryOpenRemoteFileNatively,
-} from "../lib/native-remote-file.ts";
+import { useNativeFileOpen } from "../lib/use-native-file-open.ts";
 import { deviceFilePage } from "./device-file-reader.tsx";
 
 export function DeviceFileLink({ reference, label }: { reference: DeviceFileReference; label?: ReactNode }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
-	const { api } = useData();
-	const ownerId = usePerson()?.id;
+	const openNative = useNativeFileOpen();
 	const side = useOptionalSidePanel();
 	const query = useConnectors({ enabled: Boolean(side) });
 	const [choosing, setChoosing] = useState(false);
@@ -34,18 +29,15 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 	if (!side) return <>{name}</>;
 	function open(selected: ConnectorInstance) {
 		setChoosing(false);
-		if (isNativeIosViewerSupported() && nativeViewerModeForPath(reference.path)) {
+		const openingNative = openNative(selected, reference.path);
+		if (openingNative) {
 			setOpening(true);
-			void tryOpenRemoteFileNatively({
-				api,
-				ownerId,
-				source: selected,
-				path: reference.path,
-			})
+			void openingNative
 				.then((result) => {
 					if (!result.handled) side?.open(deviceFilePage(selected, reference.path));
 				})
-				.catch(() => {
+				.catch((error: unknown) => {
+					if (error instanceof DOMException && error.name === "AbortError") return;
 					side?.open(deviceFilePage(selected, reference.path));
 				})
 				.finally(() => setOpening(false));

@@ -111,9 +111,12 @@ test("device management opens permissions for the selected computer only", async
 	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 	const nav = page.getByRole("navigation", { name: "设备" });
 	await expect(nav.getByRole("button", { name: work.name, pressed: true })).toBeVisible();
-	await expect(page.getByRole("region", { name: work.name }).getByRole("combobox", { name: "电脑文件" })).toHaveValue(
-		"read",
-	);
+	await expect(
+		page
+			.getByRole("region", { name: work.name })
+			.getByRole("radiogroup", { name: "电脑文件" })
+			.getByRole("radio", { name: "仅查看" }),
+	).toBeChecked();
 	await expect(page.getByRole("region", { name: mac.name })).toHaveCount(0);
 });
 
@@ -152,7 +155,9 @@ test("device filters list only supported devices, then adding a device", async (
 	await expect(nav.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
 	const section = page.getByRole("region", { name: mac.name });
 	await expect(section.getByRole("switch")).toHaveCount(3);
-	await expect(section.getByRole("combobox", { name: "电脑文件" })).toHaveValue("off");
+	await expect(
+		section.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "未开启" }),
+	).toBeChecked();
 	await expect(page.getByRole("region", { name: /Chrome|iPhone/ })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("connectors-overview.png") });
 });
@@ -175,19 +180,19 @@ test("a narrow screen filters individual devices on the same platform", async ({
 });
 
 test("file access and independent controls per device, including offline revocation", async ({ page }, info) => {
-	let removed: string[] = [];
-	await openConnectors(
-		page,
-		[browser, mac, work, home],
-		[
-			grant("con_read", "local-files", mac),
-			grant("con_home", "local-files", home),
-			grant("con_home_w", "computer-control", home),
-		],
-	);
+	const removed: string[] = [];
+	const grants = [
+		grant("con_read", "local-files", mac),
+		grant("con_home", "local-files", home),
+		grant("con_home_w", "computer-control", home),
+	];
+	await openConnectors(page, [browser, mac, work, home], grants);
 	// Registered after the chat fixture so this route, not its catch-all, answers the removal.
 	await page.route(/\/v1\/connectors\/con_/, (route) => {
-		removed = [...removed, route.request().url().split("/").at(-1) ?? ""];
+		const id = route.request().url().split("/").at(-1) ?? "";
+		removed.push(id);
+		const index = grants.findIndex((grant) => grant.id === id);
+		if (index >= 0) grants.splice(index, 1);
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page
@@ -197,20 +202,22 @@ test("file access and independent controls per device, including offline revocat
 	const offline = page.getByRole("region", { name: home.name });
 	await expect(offline.getByRole("heading", { name: home.name })).toBeVisible();
 	await expect(offline.getByText(/离线/).first()).toBeVisible();
-	const offlineFiles = offline.getByRole("combobox", { name: "电脑文件" });
-	await expect(offlineFiles).toHaveValue("write");
+	const offlineFiles = offline.getByRole("radiogroup", { name: "电脑文件" });
+	await expect(offlineFiles.getByRole("radio", { name: "查看与修改" })).toBeChecked();
 	await expect(offline.getByRole("switch", { name: /终端/ })).toBeDisabled();
 	const device = page.getByRole("region", { name: mac.name });
 	await expect(device.getByRole("switch")).toHaveCount(3);
-	const read = device.getByRole("combobox", { name: "电脑文件" });
-	await expect(read).toHaveValue("read");
-	await expect(read.locator('option[value="write"]')).toBeDisabled();
+	const read = device.getByRole("radiogroup", { name: "电脑文件" });
+	await expect(read.getByRole("radio", { name: "仅查看" })).toBeChecked();
+	await expect(read.getByRole("radio", { name: "查看与修改" })).toBeDisabled();
 	await expect(device.getByRole("checkbox")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("computer-access-sheet.png") });
-	await read.selectOption("off");
+	await read.getByRole("radio", { name: "未开启" }).click();
 	await expect.poll(() => removed).toEqual(["con_read"]);
-	await offlineFiles.selectOption("off");
+	await expect(read.getByRole("radio", { name: "未开启" })).toBeChecked();
+	await offlineFiles.getByRole("radio", { name: "未开启" }).click();
 	await expect.poll(() => removed).toEqual(["con_read", "con_home_w", "con_home"]);
+	await expect(offlineFiles.getByRole("radio", { name: "未开启" })).toBeChecked();
 });
 
 const mergedAppleCatalog = [
@@ -707,8 +714,13 @@ test("one usable computer keeps the directory connected while each peer exposes 
 	await dialog.getByText(/离线设备/).click();
 	await expect(row(home.name)).toContainText("离线");
 	await row(work.name).click();
-	await expect(dialog.getByRole("combobox")).toHaveValue("legacy");
+	await expect(dialog.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { checked: true })).toHaveCount(
+		0,
+	);
+	await expect(dialog.getByText("旧授权缺少读取权限，请重新选择权限或关闭。")).toBeVisible();
 	await dialog.getByRole("button", { name: "切换设备" }).click();
 	await row(mac.name).click();
-	await expect(dialog.getByRole("combobox")).toHaveValue("read");
+	await expect(
+		dialog.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "仅查看" }),
+	).toBeChecked();
 });

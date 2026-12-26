@@ -190,10 +190,11 @@ type Box = { x: number; y: number; width: number; height: number };
 
 async function expectReadOnlyDevices(panel: Locator) {
 	await expect(panel.locator("header").getByText("3 台设备", { exact: true })).toHaveCount(0);
-	const trigger = panel.getByRole("button", { name: "设备", exact: true });
+	const trigger = panel.getByRole("button", { name: "3 台设备", exact: true });
 	await trigger.click();
 	const list = panel.getByRole("group", { name: "设备", exact: true });
-	const rows = list.getByRole("listitem");
+	await expect(list.getByText("本场录音", { exact: true })).toBeVisible();
+	const rows = list.getByRole("list").first().getByRole("listitem");
 	await expect(rows).toHaveCount(3);
 	const devices = [
 		["Mac", "主录音"],
@@ -251,10 +252,10 @@ for (const size of sizes) {
 			await expect(panel.getByRole("log").locator("img")).toHaveCount(1);
 			const summary = panel.locator(".meeting-live-summary");
 			await expect(summary).toBeHidden();
-			await panel.getByRole("radio", { name: "实时纪要" }).check();
+			await panel.getByRole("radio", { name: "纪要", exact: true }).check();
 			await expect(summary).toBeVisible();
 			await expect(panel.locator(".meeting-transcript-log")).toBeHidden();
-			await panel.getByRole("radio", { name: "实时转写" }).check();
+			await panel.getByRole("radio", { name: "转写", exact: true }).check();
 			await expect(summary).toBeHidden();
 			await expect(panel.getByRole("log")).toContainText("三台设备，一条时间轴");
 			await expect(panel.getByRole("log")).toContainText("已记，第 3 页");
@@ -682,10 +683,10 @@ test.describe("iPhone 13 preview", () => {
 		await expectReadOnlyDevices(panel);
 		const footer = panel.locator("footer");
 		await expect(footer.getByRole("button", { name: "随手记" })).toHaveCount(0);
-		await panel.getByRole("radio", { name: "实时纪要" }).check();
+		await panel.getByRole("radio", { name: "纪要", exact: true }).check();
 		await expect(panel.getByText("手机端优先验证录音流程。")).toBeVisible();
 		await expect(panel.getByText("已整理至 00:00:09")).toBeVisible();
-		await panel.getByRole("radio", { name: "实时转写" }).check();
+		await panel.getByRole("radio", { name: "转写", exact: true }).check();
 		await expect(timeline).toBeVisible();
 		expect(quickNotes).toEqual([]);
 		expect(sentMessages).toEqual([]);
@@ -722,8 +723,8 @@ test.describe("iPhone 13 preview", () => {
 			const panel = await joinedPanel(page);
 			const header = panel.locator("header");
 			const observer = header.locator(".meeting-observer");
-			const transcriptTab = panel.getByRole("radio", { name: "实时转写" });
-			const summaryTab = panel.getByRole("radio", { name: "实时纪要" });
+			const transcriptTab = panel.getByRole("radio", { name: "转写", exact: true });
+			const summaryTab = panel.getByRole("radio", { name: "纪要", exact: true });
 			const endButton = panel.getByRole("button", { name: "结束录音", exact: true });
 			const footer = panel.locator("footer");
 			const transcript = panel.locator(".meeting-transcript");

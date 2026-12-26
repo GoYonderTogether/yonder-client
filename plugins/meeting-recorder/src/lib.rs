@@ -21,6 +21,8 @@ mod pcm;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod preview_pcm;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub mod system_audio;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload_http;
@@ -467,6 +469,181 @@ pub fn init_with_host_tray<R: Runtime>(tray_id: &'static str) -> TauriPlugin<R> 
     build(None, Some(tray_id))
 }
 
+#[cfg(target_os = "macos")]
+fn set_recording_activity(active: bool) {
+    extern "C" {
+        fn yonder_recording_activity(active: bool);
+    }
+    // Prevent macOS App Nap and idle sleep from throttling background recording capture/preview.
+    unsafe { yonder_recording_activity(active) }
+}
+
+#[tauri::command]
+async fn remove_local_recording<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+) -> Result<bool, String> {
+    main_window(&window)?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id, recording_id);
+        Ok(false)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        app.state::<desktop::DesktopRecorder>()
+            .remove_ended(owner_id, recording_id)
+    }
+}
+
+#[tauri::command]
+async fn remove_system_audio_recording<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+) -> Result<bool, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        return app
+            .state::<system_audio::SystemAudioRecorder>()
+            .remove_ended(owner_id, recording_id);
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id, recording_id);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+async fn system_audio_supported<R: Runtime>(
+    window: WebviewWindow<R>,
+) -> Result<bool, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return Ok(system_audio::supported());
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    Ok(false)
+}
+
+#[tauri::command]
+async fn system_audio_start<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    meeting_id: String,
+    source_id: String,
+    title: String,
+    conversation_id: String,
+) -> Result<serde_json::Value, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let state = app.state::<system_audio::SystemAudioRecorder>().start(
+            owner_id,
+            meeting_id,
+            source_id,
+            title,
+            conversation_id,
+        )?;
+        return serde_json::to_value(state).map_err(|_| "system_audio_unavailable".into());
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id, meeting_id, source_id, title, conversation_id);
+        Err("system_audio_unsupported".into())
+    }
+}
+
+#[tauri::command]
+async fn system_audio_stop<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+) -> Result<serde_json::Value, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let state = app
+            .state::<system_audio::SystemAudioRecorder>()
+            .stop(owner_id)?;
+        return serde_json::to_value(state).map_err(|_| "system_audio_unavailable".into());
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id);
+        Err("system_audio_unsupported".into())
+    }
+}
+
+#[tauri::command]
+async fn system_audio_state<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+) -> Result<serde_json::Value, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let state = app
+            .state::<system_audio::SystemAudioRecorder>()
+            .state(owner_id)?;
+        return serde_json::to_value(state).map_err(|_| "system_audio_unavailable".into());
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id);
+        Err("system_audio_unsupported".into())
+    }
+}
+
+#[tauri::command]
+async fn read_system_audio<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+    segment_index: usize,
+) -> Result<tauri::ipc::Response, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return app
+        .state::<system_audio::SystemAudioRecorder>()
+        .read_audio(owner_id, recording_id, segment_index)
+        .map(tauri::ipc::Response::new);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id, recording_id, segment_index);
+        Err("system_audio_unsupported".into())
+    }
+}
+
+#[tauri::command]
+async fn read_system_preview_audio<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+    reader_id: String,
+    release: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
+    main_window(&window)?;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return app
+        .state::<system_audio::SystemAudioRecorder>()
+        .read_preview_audio(owner_id, recording_id, reader_id, release.unwrap_or_default())
+        .map(tauri::ipc::Response::new);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (app, owner_id, recording_id, reader_id, release);
+        Err("system_audio_unsupported".into())
+    }
+}
+
 /// Reads the actual native end-recording control state for host integration checks.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn recording_indicator<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
@@ -489,7 +666,27 @@ fn build<R: Runtime>(
             #[cfg(target_os = "macos")]
             screen::screen_frame,
             #[cfg(target_os = "macos")]
+            screen::screen_auto_frame,
+            #[cfg(target_os = "macos")]
+            screen::screen_set_auto_capture,
+            #[cfg(target_os = "macos")]
+            screen::screen_record_start,
+            #[cfg(target_os = "macos")]
+            screen::screen_record_stop,
+            #[cfg(target_os = "macos")]
+            screen::screen_record_read,
+            #[cfg(target_os = "macos")]
+            screen::screen_record_discard,
+            #[cfg(target_os = "macos")]
             screen::screen_close,
+            system_audio_supported,
+            system_audio_start,
+            system_audio_stop,
+            system_audio_state,
+            read_system_audio,
+            read_system_preview_audio,
+            remove_system_audio_recording,
+            remove_local_recording,
             edge::edge_status,
             edge::edge_start,
             edge::edge_feed,
@@ -534,12 +731,15 @@ fn build<R: Runtime>(
                 let handle = app.clone();
                 let recorder =
                     desktop::DesktopRecorder::with_state_listener(root.clone(), move |active| {
+                        #[cfg(target_os = "macos")]
+                        set_recording_activity(active);
                         let target = handle.clone();
                         // Enqueue, never wait for the main thread from the recorder worker.
                         let _ = handle
                             .run_on_main_thread(move || lifecycle::sync_tray(&target, active));
                     })?;
                 let upload_handle = app.clone();
+                app.manage(system_audio::SystemAudioRecorder::new(root.clone())?);
                 app.manage(upload::UploadQueue::new(
                     root,
                     recorder.clone(),

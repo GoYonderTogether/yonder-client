@@ -288,6 +288,7 @@ body:has(:is(.photo-viewer, .video-viewer)) {
 	position: absolute;
 	inset: 0;
 	background: var(--color-mask-solid);
+	opacity: var(--photo-drag-opacity, 1);
 }
 :is(.photo-viewer, .video-viewer) .attachment-reader-header {
 	position: absolute;

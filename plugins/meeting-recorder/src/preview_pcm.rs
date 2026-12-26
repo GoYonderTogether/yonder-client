@@ -2,7 +2,7 @@ use crate::pcm::Pcm;
 
 const RATE: u32 = 16_000;
 const MAX_FRAMES: usize = RATE as usize / 2;
-const BACKLOG_FRAMES: usize = RATE as usize * 4;
+const BACKLOG_FRAMES: usize = RATE as usize * 30;
 
 /// One bounded reader on the active microphone. The durable writer never depends on it.
 pub struct PreviewPcm {
@@ -72,5 +72,26 @@ mod tests {
         stream.push(220, &[1; BACKLOG_FRAMES]);
         stream.push(720, &[2, 3]);
         assert_eq!(stream.take(), [208, 2, 0, 0, 2, 0, 3, 0]);
+    }
+
+    #[test]
+    fn preserves_twenty_seconds_of_backlog_without_dropping() {
+        let mut stream = PreviewPcm::new("listener".into(), (RATE, 1));
+        let twenty_seconds = RATE as usize * 20;
+        stream.push(0, &vec![7i16; twenty_seconds]);
+        let mut drained = 0usize;
+        let mut expected_ms = 0u32;
+        loop {
+            let packet = stream.take();
+            if packet.is_empty() {
+                break;
+            }
+            let start_ms = u32::from_le_bytes([packet[0], packet[1], packet[2], packet[3]]);
+            assert_eq!(start_ms, expected_ms);
+            let samples = (packet.len() - 4) / 2;
+            drained += samples;
+            expected_ms += samples as u32 * 1000 / RATE;
+        }
+        assert_eq!(drained, twenty_seconds);
     }
 }

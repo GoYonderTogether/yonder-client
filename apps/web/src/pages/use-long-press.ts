@@ -30,11 +30,11 @@ function clearPress(press: Press | null) {
 	clearTimeout(press.hold);
 }
 
-/** One context-menu gesture for touch, pen, mouse and keyboard. */
+/** One context-menu gesture for touch, pen, mouse and keyboard; optional WeChat-style double-tap expand. */
 export function useLongPress(
 	onOpen: ((point: MenuPoint) => void) | undefined,
 	ignore?: (target: EventTarget, touch: boolean) => boolean,
-	doubleTap = false,
+	onDoubleTap?: (bubble: HTMLElement) => void,
 ) {
 	const press = useRef<Press | null>(null);
 	const tap = useRef<{ at: number; x: number; y: number } | null>(null);
@@ -76,6 +76,11 @@ export function useLongPress(
 	const finish = (event: PointerEvent<HTMLElement>) => {
 		if (event.pointerId === press.current?.id) cancel();
 	};
+	const doubleTapBubble = (target: EventTarget | null) => {
+		if (!(target instanceof Element)) return null;
+		if (target.closest("a,button,pre,[data-long-message-control]")) return null;
+		return target.closest<HTMLElement>(".message-bubble");
+	};
 	const handlers = onOpen
 		? {
 				onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -115,22 +120,21 @@ export function useLongPress(
 				onPointerUp: (event: PointerEvent<HTMLElement>) => {
 					const wasTap = press.current?.id === event.pointerId;
 					finish(event);
-					if (
-						!doubleTap ||
-						!wasTap ||
-						!(event.target instanceof Element) ||
-						!event.target.closest(".message-bubble") ||
-						event.target.closest("a,button,pre")
-					) {
+					if (!onDoubleTap || !wasTap || event.pointerType === "mouse") {
 						tap.current = null;
 						return;
 					}
-					const { clientX: x, clientY: y, timeStamp: at, currentTarget: from, target, pointerType } = event;
+					const bubble = doubleTapBubble(event.target);
+					if (!bubble) {
+						tap.current = null;
+						return;
+					}
+					const { clientX: x, clientY: y, timeStamp: at } = event;
 					const last = tap.current;
 					if (last && at - last.at < 330 && Math.hypot(x - last.x, y - last.y) < 28) {
 						tap.current = null;
 						swallowClick();
-						onOpen({ from, target, pointerType, x, y, selectText: true });
+						onDoubleTap(bubble);
 					} else tap.current = { at, x, y };
 				},
 				onPointerCancel: finish,

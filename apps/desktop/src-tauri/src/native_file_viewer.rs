@@ -20,7 +20,10 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 const MAX_CACHE_BYTES: u64 = 200 * 1024 * 1024;
-const STREAM_CHUNK_BYTES: u64 = 512 * 1024;
+// Start playback before waiting for a full range. Subsequent reads and QuickLook
+// downloads use the full per-request limit supported by read_file_range.
+const FIRST_MEDIA_BYTES: u64 = 64 * 1024;
+const STREAM_CHUNK_BYTES: u64 = 1024 * 1024;
 const STREAM_TOKEN_TTL: Duration = Duration::from_secs(30 * 60);
 const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
 const CACHE_SUBDIR: &str = "remote-file-preview";
@@ -285,7 +288,12 @@ fn handle_proxy_client(mut stream: TcpStream, tokens: Arc<Mutex<HashMap<String, 
     let mut client: Option<LanEncryptedClient> = None;
     let mut offset = start;
     while offset <= end {
-        let want = STREAM_CHUNK_BYTES.min(end - offset + 1);
+        let limit = if offset == start {
+            FIRST_MEDIA_BYTES
+        } else {
+            STREAM_CHUNK_BYTES
+        };
+        let want = limit.min(end - offset + 1);
         let mut attempt = 0u8;
         let chunk = loop {
             if client.is_none() {
@@ -310,7 +318,7 @@ fn handle_proxy_client(mut stream: TcpStream, tokens: Arc<Mutex<HashMap<String, 
                 want,
             ) {
                 Ok((_, _, data)) => break data,
-                Err(_) if attempt == 0 => {
+                Err(err) if attempt == 0 && matches!(err.as_str(), "lan_io_error" | "lan_eof") => {
                     attempt += 1;
                     client = None;
                 }
@@ -481,6 +489,10 @@ fn download_to_cache(
     let dest = bucket.join(&safe_name);
     if let Ok(meta) = fs::metadata(&dest) {
         if meta.is_file() && meta.len() == size {
+            // This is a cache file, never the user's original. Eviction orders by this timestamp.
+            if let Ok(file) = File::open(&dest) {
+                let _ = file.set_modified(SystemTime::now());
+            }
             return Ok(dest);
         }
     }
@@ -496,14 +508,21 @@ fn download_to_cache(
         let mut offset = 0u64;
         while offset < size {
             let want = STREAM_CHUNK_BYTES.min(size - offset);
-            let (_, _, chunk) = client.read_range(
+            let (total, modified, chunk) = client.read_range(
                 &request.owner_id,
                 &request.connection_id,
                 request.revision,
                 &request.path,
                 offset,
                 want,
-            )?;
+            ).map_err(|err| {
+                let _ = fs::remove_file(&part);
+                err
+            })?;
+            if total != size || modified != modified_ms || chunk.len() as u64 > want {
+                let _ = fs::remove_file(&part);
+                return Err("conflict".into());
+            }
             if chunk.is_empty() {
                 let _ = fs::remove_file(&part);
                 return Err("read_failed".into());
@@ -554,6 +573,7 @@ async fn present_ios_quicklook(
     window: WebviewWindow,
     file_path: String,
     title: String,
+    temporary: Option<tempfile::TempPath>,
 ) -> Result<bool, String> {
     use std::ffi::{c_char, c_void, CString};
     extern "C" {
@@ -561,6 +581,7 @@ async fn present_ios_quicklook(
             webview: *mut c_void,
             file_path_utf8: *const c_char,
             title_utf8: *const c_char,
+            temporary: bool,
         ) -> bool;
     }
     let c_path = CString::new(file_path).map_err(|_| "path_invalid".to_string())?;
@@ -569,8 +590,15 @@ async fn present_ios_quicklook(
     window
         .with_webview(move |webview| {
             let ok = unsafe {
-                yonder_ios_present_quicklook(webview.inner(), c_path.as_ptr(), c_title.as_ptr())
+                yonder_ios_present_quicklook(
+                    webview.inner(), c_path.as_ptr(), c_title.as_ptr(), temporary.is_some(),
+                )
             };
+            if let Some(path) = temporary.filter(|_| ok) {
+                // The presented controller now owns removal. Failed presentations
+                // drop TempPath immediately, including if the WebView vanished.
+                let _ = path.keep();
+            }
             let _ = tx.try_send(ok);
         })
         .map_err(|_| "viewer_unavailable".to_string())?;
@@ -707,6 +735,7 @@ pub async fn native_open_remote_quicklook(
         window,
         local_path.to_string_lossy().into_owned(),
         st.name.clone(),
+        None,
     )
     .await?;
     #[cfg(not(target_os = "ios"))]
@@ -731,6 +760,11 @@ pub fn native_file_viewer_clear_cache(
     viewer_state: State<'_, NativeFileViewerState>,
 ) -> Result<(), String> {
     require_main(&window)?;
+    #[cfg(target_os = "ios")]
+    {
+        extern "C" { fn yonder_ios_clear_verified_preview(); }
+        let _ = app.run_on_main_thread(|| unsafe { yonder_ios_clear_verified_preview() });
+    }
     if let Ok(slot) = viewer_state.inner.lock() {
         if let Some(proxy) = slot.as_ref() {
             if let Ok(mut map) = proxy.tokens.lock() {
@@ -781,6 +815,8 @@ mod tests {
         let lan_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let lan_port = lan_listener.local_addr().unwrap().port();
         let srv_payload = payload_arc.clone();
+        let ranges = Arc::new(Mutex::new(Vec::new()));
+        let server_ranges = ranges.clone();
         spawn_lan_server(
             lan_listener,
             "dev_mac".into(),
@@ -800,6 +836,7 @@ mod tests {
                 "file_range" => {
                     let off = req.offset.unwrap_or(0) as usize;
                     let len = req.length.unwrap_or(0) as usize;
+                    server_ranges.lock().unwrap().push((off, len));
                     let end = (off + len).min(srv_payload.len());
                     let slice = if off < srv_payload.len() {
                         &srv_payload[off..end]
@@ -824,7 +861,7 @@ mod tests {
                 target_addr: SocketAddrV4::new(Ipv4Addr::LOCALHOST, lan_port),
                 client_device_id: "dev_ios".into(),
                 server_device_id: "dev_mac".into(),
-                server_fingerprint: fp,
+                server_fingerprint: fp.clone(),
                 owner_id: "usr_1".into(),
                 connection_id: "con_1".into(),
                 revision: 1,
@@ -837,10 +874,12 @@ mod tests {
         );
 
         let http_call = |req: &str| -> (String, Vec<u8>) {
+            let started = Instant::now();
             let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, proxy_port)).unwrap();
             s.write_all(req.as_bytes()).unwrap();
             let mut buf = Vec::new();
             s.read_to_end(&mut buf).unwrap();
+            eprintln!("HTTP {} bytes {:?}", buf.len(), started.elapsed());
             let split = buf.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
             let head = String::from_utf8_lossy(&buf[..split]).into_owned();
             (head, buf[split + 4..].to_vec())
@@ -859,11 +898,16 @@ mod tests {
         assert!(head.contains(&format!("Content-Range: bytes 0-1/{}", payload_arc.len())));
         assert_eq!(body, payload_arc[0..2]);
 
-        // 206 across multiple 512 KiB chunks
+        // 206 spanning the short startup read and a subsequent read
         let (head, body) = http_call("GET /stream/tok_test/demo.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=1048576-2097151\r\n\r\n");
         assert!(head.starts_with("HTTP/1.1 206 Partial Content"));
         assert_eq!(body.len(), 1_048_576);
         assert_eq!(body, payload_arc[1_048_576..2_097_152]);
+
+        assert_eq!(
+            *ranges.lock().unwrap(),
+            [(0, 2), (1_048_576, 65_536), (1_114_112, 983_040)]
+        );
 
         // 416 invalid range
         let (head, _) = http_call("GET /stream/tok_test/demo.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\nRange: bytes=99999999-\r\n\r\n");
@@ -873,6 +917,47 @@ mod tests {
         let (head, _) = http_call("GET /stream/bad_tok/demo.mp4 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
         assert!(head.starts_with("HTTP/1.1 404 Not Found"));
 
+        let request = LanStreamRequest {
+            owner_id: "usr_1".into(),
+            connection_id: "con_1".into(),
+            revision: 1,
+            path: "demo.mp4".into(),
+        };
+        let root = std::env::temp_dir().join(format!("yonder-ql-test-{}", random_token_hex().unwrap()));
+        // Reopening must revalidate metadata but skip body reads on cache hit.
+        for expected_requests in [5, 0] {
+            ranges.lock().unwrap().clear();
+            let started = Instant::now();
+            let mut client = LanEncryptedClient::connect(
+                SocketAddrV4::new(Ipv4Addr::LOCALHOST, lan_port),
+                "dev_ios",
+                "dev_mac",
+                &fp,
+                &[],
+                true,
+            )
+            .unwrap();
+            let stat = client.stat("usr_1", "con_1", 1, "demo.mp4").unwrap();
+            let stat_time = started.elapsed();
+            let path = download_to_cache(
+                &root, &mut client, "dev_mac", &request, &stat.name, stat.size, stat.modified_ms,
+            )
+            .unwrap();
+            assert_eq!(ranges.lock().unwrap().len(), expected_requests);
+            eprintln!("cache {:?} stat {:?}", started.elapsed(), stat_time);
+            assert_eq!(fs::read(path).unwrap(), *payload_arc);
+            if expected_requests == 0 {
+                // The file version changed between stat and the first transfer.
+                assert_eq!(
+                    download_to_cache(
+                        &root, &mut client, "dev_mac", &request, &stat.name, stat.size,
+                        stat.modified_ms + 1,
+                    ),
+                    Err("conflict".into())
+                );
+            }
+        }
+        fs::remove_dir_all(&root).unwrap();
         stop.store(true, Ordering::SeqCst);
     }
 
@@ -893,4 +978,82 @@ mod tests {
         assert!(b2.exists(), "newest cache bucket should remain");
         let _ = fs::remove_dir_all(&base);
     }
+}
+
+#[cfg(any(target_os = "ios", all(test, target_os = "macos")))]
+fn verified_preview(body: &[u8]) -> Result<(String, tempfile::TempPath), &'static str> {
+    // One binary IPC envelope. Never accept a URL, an existing path or an output directory.
+    let split = body.iter().take(1024).position(|b| *b == b'\n').ok_or("path_invalid")?;
+    let (name, sha): (String, String) =
+        serde_json::from_slice(&body[..split]).map_err(|_| "path_invalid")?;
+    let bytes = &body[split + 1..];
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("too_large");
+    }
+    if name != sanitize_filename(&name) {
+        return Err("path_invalid");
+    }
+    let (_, ext) = name.rsplit_once('.').ok_or("unsupported_file")?;
+    let suffix = ext.to_ascii_lowercase();
+    let valid = match suffix.as_str() {
+        "mp4" | "m4v" | "mov" => matches!(bytes.get(4..8), Some(b"ftyp" | b"moov" | b"mdat" | b"wide")),
+        "xlsx" | "pptx" | "key" | "pages" | "numbers" => bytes.starts_with(b"PK\x03\x04"),
+        "xls" | "ppt" => bytes.starts_with(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+        _ => false,
+    };
+    if !valid {
+        return Err("unsupported_file");
+    }
+    if hex_decode_exact::<32>(&sha).as_ref().map(|hash| &hash[..]) != Some(digest(&SHA256, bytes).as_ref()) {
+        return Err("hash_mismatch");
+    }
+    let mut file = tempfile::Builder::new()
+        .prefix("yonder-preview-")
+        .suffix(&format!(".{suffix}"))
+        .tempfile()
+        .map_err(|_| "read_failed")?;
+    file.write_all(bytes).map_err(|_| "read_failed")?;
+    Ok((name, file.into_temp_path()))
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn native_open_verified_preview(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    require_main(&window)?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("path_invalid".into());
+    };
+    let (name, file) = verified_preview(bytes)?;
+    present_ios_quicklook(window, file.to_string_lossy().into_owned(), name, Some(file)).await
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn preview_bridge_binds_file_name_format_digest_and_lifetime() {
+    let payload = b"PK\x03\x04bytes";
+    let sha = digest(&SHA256, payload).as_ref().iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let packet = |name: &str| [format!("[\"{name}\",\"{sha}\"]\n").as_bytes(), payload].concat();
+    let (name, file) = verified_preview(&packet("sheet.xlsx")).unwrap();
+    assert_eq!(name, "sheet.xlsx");
+    let path = file.to_path_buf();
+    assert_eq!(fs::read(&path).unwrap(), payload);
+    drop(file);
+    assert!(!path.exists());
+    assert_eq!(verified_preview(&packet("../sheet.xlsx")).unwrap_err(), "path_invalid");
+    assert_eq!(verified_preview(&packet("run.app")).unwrap_err(), "unsupported_file");
+    assert_eq!(verified_preview(&packet("deck.ppt")).unwrap_err(), "unsupported_file");
+    assert_eq!(verified_preview(&packet("video.mp4")).unwrap_err(), "unsupported_file");
+    let video = b"\x00\x00\x00\x18ftypisom";
+    let hash = digest(&SHA256, video).as_ref().iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let video_packet = [format!("[\"video.mp4\",\"{hash}\"]\n").as_bytes(), video].concat();
+    let (_, temp) = verified_preview(&video_packet).unwrap();
+    assert_eq!(fs::read(&temp).unwrap(), video);
+    let mut bad = packet("deck.pptx");
+    bad.push(0);
+    assert_eq!(verified_preview(&bad).unwrap_err(), "hash_mismatch");
+    bad.resize(21 * 1024 * 1024, 0);
+    assert_eq!(verified_preview(&bad).unwrap_err(), "too_large");
 }

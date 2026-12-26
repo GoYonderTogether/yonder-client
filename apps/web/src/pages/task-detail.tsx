@@ -1,9 +1,9 @@
 import type { ItemStep } from "@yonder/protocol";
-import { Button, TaskGlyph } from "@yonder/ui-components";
+import { Button, FileTypeIcon, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, ChevronRight, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -45,7 +45,7 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 							open(path);
 						}}
 					>
-						<FileText size={16} aria-hidden="true" className="shrink-0" />
+						<FileTypeIcon file={{ name: pathLastSegment(path) }} size={16} />
 						<span className="truncate">{pathLastSegment(path)}</span>
 					</Link>
 				</li>

@@ -208,3 +208,32 @@ fn corrupt_manifest_or_stray_directory_does_not_block_other_recordings() {
     assert_eq!(items[0].id, valid.id);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn remove_ended_deletes_only_ended_recordings_and_protects_active_or_interrupted() {
+    let root = directory();
+    let store = Store::new(root.clone()).unwrap();
+
+    let mut active = store.create("owner_a", "Active", 16000, 1).unwrap();
+    store.append(&mut active, &vec![1; 16_000]).unwrap();
+    assert!(!store.remove_ended("owner_a", &active.id).unwrap());
+    assert!(root.join("owner_a").join(&active.id).join("00000000.wav").exists());
+
+    let mut interrupted = store.create("owner_a", "Interrupted", 16000, 1).unwrap();
+    store.append(&mut interrupted, &vec![2; 16_000]).unwrap();
+    store
+        .finish(&mut interrupted, Some("meeting_recording_interrupted".into()))
+        .unwrap();
+    assert!(!store.remove_ended("owner_a", &interrupted.id).unwrap());
+    assert!(root.join("owner_a").join(&interrupted.id).join("00000000.wav").exists());
+
+    let mut ended = store.create("owner_a", "Ended", 16000, 1).unwrap();
+    store.append(&mut ended, &vec![3; 16_000]).unwrap();
+    store.finish(&mut ended, None).unwrap();
+    assert!(store.remove_ended("owner_a", &ended.id).unwrap());
+    assert!(!root.join("owner_a").join(&ended.id).join("00000000.wav").exists());
+    assert!(root.join("owner_a").join(&ended.id).join("recording.json").exists());
+    assert!(!store.remove_ended("owner_a", &ended.id).unwrap());
+
+    fs::remove_dir_all(root).unwrap();
+}

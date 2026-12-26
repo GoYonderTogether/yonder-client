@@ -15,13 +15,12 @@ test("file access and three independent controls are visible directly on the dev
 	expect(state.create).not.toHaveBeenCalled();
 });
 
-test("view and modify grants read before write via the default authorize button", async () => {
+test("selecting view and modify grants read before write", async () => {
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	const authorize = within(dialog).getByRole("button", { name: "Authorize" });
-	expect(authorize).toBeVisible();
-	expect(within(dialog).queryByRole("radiogroup", { name: "Computer files" })).toBeNull();
-	fireEvent.click(authorize);
+	const files = within(dialog).getByRole("radiogroup", { name: "Computer files" });
+	expect(within(files).getByRole("radio", { name: "Off" })).toBeChecked();
+	fireEvent.click(within(files).getByRole("radio", { name: "View and modify" }));
 	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls[0]?.[0].connectorId).toBe("local-files");
 	expect(state.create).toHaveBeenCalledWith(
@@ -255,7 +254,7 @@ test("turning desktop control off keeps the same grant's file tools and terminal
 test("a folder-only grant remains visible without silently expanding to all files", () => {
 	state.instances = [{ ...base, scope: "folder" }];
 	show(adapter());
-	expect(screen.getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(screen.getByText(/Only the previously selected folder/)).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -422,7 +421,7 @@ test("a device-bound deep link focuses only that device without granting access"
 	show(native, undefined, "computer-control", firstDevice.id);
 	const dialog = await screen.findByRole("region", { name: "Windows PC" });
 	expect(dialog).toHaveFocus();
-	expect(within(dialog).getByRole("button", { name: "Authorize" })).toBeVisible();
+	expect(within(dialog).getByRole("radio", { name: "Off" })).toBeChecked();
 	expect(screen.queryByRole("region", { name: "Another PC" })).toBeNull();
 	expect(native.authorize).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();

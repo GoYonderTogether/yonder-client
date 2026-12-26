@@ -1,7 +1,7 @@
 import { AppIcon, Logo } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ArrowRight, Check, Copy, Download, RotateCw } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../../lib/clipboard.ts";
 import { resolveDownload } from "../downloads.ts";
 import "./invite-onboarding.css";
@@ -57,7 +57,7 @@ export function InviteOnboarding({
 	setLocale: (next: Locale) => void;
 }) {
 	const en = locale === "en";
-	const t = (zhText: string, enText: string) => (en ? enText : zhText);
+	const t = useCallback((zhText: string, enText: string) => (en ? enText : zhText), [en]);
 	const [stage, setStage] = useState<Stage>(mode === "download" ? "download" : "phone");
 	const [inviter, setInviter] = useState<InviterInfo | null>(null);
 	const [inviteError, setInviteError] = useState<string | null>(null);
@@ -78,10 +78,8 @@ export function InviteOnboarding({
 	useEffect(() => {
 		document.documentElement.lang = locale;
 		document.title =
-			mode === "download"
-				? t("下载 Yonder", "Download Yonder")
-				: t("Yonder · 接受邀请", "Yonder · Accept invitation");
-	}, [locale, mode]);
+			mode === "download" ? t("下载 Yonder", "Download Yonder") : t("Yonder · 接受邀请", "Yonder · Accept invitation");
+	}, [locale, mode, t]);
 
 	useEffect(() => {
 		if (mode !== "invite" || !inviteCode) return;
@@ -92,9 +90,11 @@ export function InviteOnboarding({
 			body: JSON.stringify({ code: inviteCode }),
 		})
 			.then(async (res) => {
-				const data = (await res.json().catch(() => null)) as
-					| { valid?: boolean; kind?: string; inviter?: InviterInfo }
-					| null;
+				const data = (await res.json().catch(() => null)) as {
+					valid?: boolean;
+					kind?: string;
+					inviter?: InviterInfo;
+				} | null;
 				if (cancelled) return;
 				if (!res.ok || !data?.valid) {
 					setInviteError(t("这个邀请链接已失效或名额已满。", "This invitation link is no longer valid."));
@@ -108,7 +108,7 @@ export function InviteOnboarding({
 		return () => {
 			cancelled = true;
 		};
-	}, [mode, inviteCode]);
+	}, [mode, inviteCode, t]);
 
 	useEffect(() => {
 		if (resendIn <= 0) return;
@@ -152,7 +152,9 @@ export function InviteOnboarding({
 				return;
 			}
 			const nextCooldown =
-				data && typeof data === "object" && typeof (data as { resendAfterSeconds?: unknown }).resendAfterSeconds === "number"
+				data &&
+				typeof data === "object" &&
+				typeof (data as { resendAfterSeconds?: unknown }).resendAfterSeconds === "number"
 					? (data as { resendAfterSeconds: number }).resendAfterSeconds
 					: 60;
 			setResendIn(nextCooldown);
@@ -216,18 +218,14 @@ export function InviteOnboarding({
 					<Logo size={24} fit="text" />
 					<span>Yonder</span>
 				</a>
-				<button
-					type="button"
-					className="io-lang"
-					onClick={() => setLocale(en ? "zh-CN" : "en")}
-				>
+				<button type="button" className="io-lang" onClick={() => setLocale(en ? "zh-CN" : "en")}>
 					{en ? "中文" : "EN"}
 				</button>
 			</header>
 
 			<main className="io-main">
 				{mode === "invite" && (
-					<div className="io-steps" aria-label={t("邀请流程", "Invitation steps")}>
+					<section className="io-steps" aria-label={t("邀请流程", "Invitation steps")}>
 						<span className={`io-step ${stage === "download" ? "io-step-done" : "io-step-active"}`}>
 							<span className="io-step-badge">
 								{stage === "download" ? <Check size={13} strokeWidth={2.8} aria-hidden="true" /> : "1"}
@@ -239,7 +237,7 @@ export function InviteOnboarding({
 							<span className="io-step-badge">2</span>
 							{t("下载 Yonder", "Download")}
 						</span>
-					</div>
+					</section>
 				)}
 
 				{stage === "phone" && (
@@ -252,9 +250,7 @@ export function InviteOnboarding({
 								? t(`${inviterName} 邀请你使用 Yonder`, `${inviterName} invited you to Yonder`)
 								: t("邀请你一起使用 Yonder", "You’re invited to Yonder")}
 						</h1>
-						<p className="io-subtitle">
-							{t("让所有 AI 都认识你", "So every AI knows you")}
-						</p>
+						<p className="io-subtitle">{t("让所有 AI 都认识你", "So every AI knows you")}</p>
 
 						<form className="io-form" onSubmit={(e) => void sendSmsCode(e)} noValidate>
 							<div className="io-phone-pill">
@@ -382,11 +378,7 @@ export function InviteOnboarding({
 									: t("重新发送验证码", "Resend code")}
 							</button>
 
-							<button
-								type="submit"
-								className="io-primary-btn"
-								disabled={otp.length !== 6 || busy}
-							>
+							<button type="submit" className="io-primary-btn" disabled={otp.length !== 6 || busy}>
 								{busy ? t("验证中…", "Verifying…") : t("下一步", "Continue")}
 							</button>
 
@@ -404,9 +396,7 @@ export function InviteOnboarding({
 						<div className="io-mark">
 							<AppIcon size={72} />
 						</div>
-						<h1 className="io-title">
-							{t("下载 Yonder", "Download Yonder")}
-						</h1>
+						<h1 className="io-title">{t("下载 Yonder", "Download Yonder")}</h1>
 						<p className="io-subtitle">
 							{t("收纳你的全部数字资产，让所有 AI 都认识你。", "Keep all your records, so every AI knows you.")}
 						</p>
@@ -423,9 +413,7 @@ export function InviteOnboarding({
 									<button
 										type="button"
 										className="io-primary-btn"
-										onClick={() =>
-											void copyText(publicDownloadUrl, { fallback: true }).then((ok) => setCopied(ok))
-										}
+										onClick={() => void copyText(publicDownloadUrl, { fallback: true }).then((ok) => setCopied(ok))}
 									>
 										<Copy size={17} aria-hidden="true" />
 										{copied === true
@@ -444,7 +432,10 @@ export function InviteOnboarding({
 										rel="noopener noreferrer"
 									>
 										<Download size={18} aria-hidden="true" />
-										{t(`下载 ${platformLabels[recommended.platform]} 版`, `Download for ${platformLabels[recommended.platform]}`)}
+										{t(
+											`下载 ${platformLabels[recommended.platform]} 版`,
+											`Download for ${platformLabels[recommended.platform]}`,
+										)}
 									</a>
 									<p className="io-meta">
 										{recommended.platform === "macos"

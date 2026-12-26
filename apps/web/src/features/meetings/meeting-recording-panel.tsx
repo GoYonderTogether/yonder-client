@@ -1,6 +1,6 @@
 import type { MeetingLiveCurrent, MeetingLiveSource } from "@yonder/protocol";
-import { Avatar, Banner, Segmented } from "@yonder/ui-components";
-import { Mic, Square, TriangleAlert } from "lucide-react";
+import { Banner, Segmented } from "@yonder/ui-components";
+import { Mic, Square, TriangleAlert, Volume2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
@@ -14,7 +14,6 @@ import { MeetingDevices } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
-import type { RecordingBot } from "./recording-bot.ts";
 
 function recordingNotice(reason: string) {
 	switch (reason) {
@@ -42,7 +41,6 @@ function recordingNotice(reason: string) {
 }
 
 export function MeetingRecordingPanel({
-	bot,
 	title,
 	durationMs,
 	paused,
@@ -75,8 +73,8 @@ export function MeetingRecordingPanel({
 	onMessageOpen,
 	cameraAvailable = true,
 	micPicker,
+	systemAudio,
 }: {
-	bot?: RecordingBot | undefined;
 	title: string;
 	durationMs: number;
 	paused: boolean;
@@ -116,6 +114,16 @@ export function MeetingRecordingPanel({
 	cameraAvailable?: boolean;
 	/** The recording device's input picker (main's microphone switcher); absent on a joined device. */
 	micPicker?: ReactNode;
+	/** Independent desktop system-audio track toggle (`source_kind: "system_audio"`). */
+	systemAudio?:
+		| {
+				supported: boolean;
+				active: boolean;
+				busy: boolean;
+				error: string | null;
+				onToggle: () => void;
+		  }
+		| undefined;
 }) {
 	const { t } = useTranslation();
 	const [photoPreview, setPhotoPreview] = useState<string>();
@@ -123,7 +131,7 @@ export function MeetingRecordingPanel({
 	const [photoNotice, setPhotoNotice] = useState(false);
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
-	const [view, setView] = useState<"speech" | "summary">("speech");
+	const [view, setView] = useState("speech");
 	const current = sources.find((source) => source.id === currentSourceId && source.leftAt == null);
 	const localAudioRole =
 		backupRecording || (backupRecording === undefined && current?.role === "backup_audio")
@@ -134,7 +142,7 @@ export function MeetingRecordingPanel({
 					? "primary_audio"
 					: undefined;
 	const backupAction = backupRecording ? onStopRecordHere : onRecordHere;
-	const { stage, cameraControl, screenControl, finish } = useMeetingLocalMedia({
+	const { stage, cameraControl, visualContent, screenSupported, screenStatus, finish } = useMeetingLocalMedia({
 		elapsedMs: durationMs,
 		caption: transcript
 			.slice(-2)
@@ -149,6 +157,21 @@ export function MeetingRecordingPanel({
 			setPhotoNotice(true);
 		},
 	});
+	const hasVisuals = screenSupported || photos.length > 0 || items?.some((item) => item.kind === "clip");
+	if (view === "visual" && !hasVisuals) setView("speech");
+	const multipleDevices =
+		new Set(sources.filter((source) => source.leftAt == null).map((source) => source.deviceId)).size > 1;
+	const options = [
+		{ value: "speech", label: t("meetingRecorder.speechTab") },
+		{ value: "summary", label: t("meetingRecorder.summaryTab") },
+	];
+	if (hasVisuals) options.push({ value: "visual", label: t("meetingRecorder.visualTab") });
+
+	function openPhoto(photoId: string, button: HTMLButtonElement) {
+		photoPreviewButton.current = button;
+		setPhotoPreview(photoId);
+	}
+
 	useEffect(() => {
 		onLocalMediaFinish?.(finish);
 		return () => onLocalMediaFinish?.(null);
@@ -173,14 +196,16 @@ export function MeetingRecordingPanel({
 				<Segmented
 					className="meeting-recording-tabs min-w-0 justify-self-start"
 					aria-label={t("meetingRecorder.panelTitle")}
-					options={[
-						{ value: "speech", label: t("meetingRecorder.liveTitle") },
-						{ value: "summary", label: t("meetingRecorder.liveSummary") },
-					]}
+					options={options}
 					value={view}
-					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
+					onChange={setView}
 				/>
 				<div className="meeting-recording-header-end">
+					{view !== "visual" && screenStatus && (
+						<span className="meeting-visual-status" role="status">
+							{screenStatus}
+						</span>
+					)}
 					{observer ?? (
 						<div className="meeting-recording-status" data-paused={paused || undefined}>
 							<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
@@ -188,21 +213,11 @@ export function MeetingRecordingPanel({
 							<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 								{recordingDuration(durationMs)}
 							</output>
-							{bot && (
-								<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
-									<Avatar
-										name={bot.name}
-										kind="bot"
-										src={bot.portrait}
-										color={bot.color}
-										size={24}
-										className="rounded-full!"
-									/>
-								</span>
-							)}
 						</div>
 					)}
-					<MeetingDevices offline={offline} sources={sources} localAudioRole={localAudioRole} />
+					{(observer || multipleDevices) && (
+						<MeetingDevices offline={offline} sources={sources} localAudioRole={localAudioRole} />
+					)}
 				</div>
 			</header>
 			<div className="meeting-recording-center">
@@ -245,22 +260,24 @@ export function MeetingRecordingPanel({
 						{t("meetingRecorder.backupRecordingFailed")}
 					</p>
 				) : null}
+				{systemAudio?.error ? (
+					<p className="meeting-recording-notice" role="alert">
+						{t(`meetingRecorder.${systemAudio.error}`)}
+					</p>
+				) : null}
 				{photoNotice ? (
 					<span className="sr-only" role="status">
 						{t("meetingRecorder.photoSaved")}
 					</span>
 				) : null}
-				<div className="meeting-recording-content" data-summary={view === "summary" || undefined}>
+				<div className="meeting-recording-content" data-view={view}>
 					<MeetingTranscriptScroll transcript={transcript} photos={photos}>
 						<div className="meeting-transcript-log" role="log" aria-live="off">
 							<MeetingTimeline
 								transcript={transcript}
 								photos={photos}
 								items={items}
-								onPhotoOpen={(photoId, button) => {
-									photoPreviewButton.current = button;
-									setPhotoPreview(photoId);
-								}}
+								onPhotoOpen={openPhoto}
 								onSendToBot={onSendToBot}
 								onRemoveMedia={onRemoveMedia}
 								onMessageOpen={onMessageOpen}
@@ -278,6 +295,21 @@ export function MeetingRecordingPanel({
 						</p>
 						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
 					</section>
+					{view === "visual" && (
+						<section className="meeting-visuals" aria-label={t("meetingRecorder.visualTab")}>
+							{visualContent}
+							<div className="meeting-visual-gallery">
+								<MeetingTimeline
+									transcript={[]}
+									photos={photos}
+									items={items?.filter((item) => item.kind === "photo" || item.kind === "clip")}
+									onPhotoOpen={openPhoto}
+									onSendToBot={onSendToBot}
+									onRemoveMedia={onRemoveMedia}
+								/>
+							</div>
+						</section>
+					)}
 				</div>
 			</div>
 			<footer className="meeting-recording-footer">
@@ -296,8 +328,21 @@ export function MeetingRecordingPanel({
 								<Mic size={18} aria-hidden="true" />
 							</button>
 						) : null)}
+					{systemAudio?.supported ? (
+						<button
+							type="button"
+							className="meeting-recording-button meeting-recording-tool"
+							aria-label={t(systemAudio.active ? "meetingRecorder.systemAudioOn" : "meetingRecorder.systemAudioOff")}
+							aria-pressed={systemAudio.active}
+							aria-busy={systemAudio.busy || undefined}
+							disabled={systemAudio.busy}
+							title={t("meetingRecorder.systemAudio")}
+							onClick={systemAudio.onToggle}
+						>
+							<Volume2 size={18} aria-hidden="true" />
+						</button>
+					) : null}
 					{cameraControl}
-					{screenControl}
 					<button
 						type="button"
 						className="meeting-recording-button meeting-recording-tool meeting-recording-end"

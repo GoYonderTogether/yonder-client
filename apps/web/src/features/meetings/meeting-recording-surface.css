@@ -30,6 +30,7 @@
 .meeting-recording-body:not([hidden]) {
 	display: grid;
 	height: 100%;
+	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .meeting-recording-header {
@@ -49,6 +50,10 @@
 	justify-content: flex-end;
 	gap: var(--spacing-1);
 	min-width: 0;
+}
+.meeting-recording-header-end:not(:has(.meeting-observer)) {
+	flex-wrap: wrap;
+	margin-inline-start: auto;
 }
 /* Keep the tabs and the last received timestamp legible, even with a long device name. */
 .meeting-recording-header:has(.meeting-observer) {
@@ -76,31 +81,18 @@
 	font-size: var(--text-caption);
 	color: var(--color-text-secondary);
 }
-.meeting-recording-bot {
-	position: relative;
-	display: inline-flex;
-	margin-inline-start: var(--spacing-1);
-}
-.meeting-recording-status::before,
-.meeting-recording-bot::after {
+.meeting-recording-status::before {
 	content: "";
 	inline-size: var(--spacing-1);
 	aspect-ratio: 1;
 	border-radius: var(--radius-full);
 	background: var(--color-danger);
 }
-.meeting-recording-bot::after {
-	position: absolute;
-	inset-inline-end: 0;
-	inset-block-end: 0;
-	inline-size: calc(1.5 * var(--spacing-1));
-	box-shadow: 0 0 0 1px var(--color-bg-base);
-}
-.meeting-recording-status[data-paused]::before,
-.meeting-recording-status[data-paused] .meeting-recording-bot::after {
+.meeting-recording-status[data-paused]::before {
 	background: var(--color-text-tertiary);
 }
 .meeting-recording-center {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
@@ -142,27 +134,6 @@
 .meeting-recording-actions .meeting-microphone-picker {
 	width: 100%;
 	max-width: none;
-}
-.meeting-microphone-menu {
-	max-width: 100%;
-}
-.meeting-recording-actions .meeting-microphone-menu {
-	width: 100%;
-}
-.meeting-microphone-menu > [role="menu"],
-.meeting-microphone-error {
-	width: max-content;
-	min-width: 0;
-	max-width: min(var(--width-form), calc(100vw - var(--spacing-16)));
-}
-.meeting-microphone-menu > [role="menu"] {
-	max-height: var(--width-form);
-	overflow: auto;
-}
-.meeting-microphone-error {
-	padding: var(--spacing-2) var(--spacing-3);
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
 }
 .meeting-recording-button {
 	display: inline-flex;
@@ -451,8 +422,44 @@
 .meeting-live-document ol {
 	list-style: decimal;
 }
-.meeting-recording-content:not([data-summary]) .meeting-live-summary,
-.meeting-recording-content[data-summary] .meeting-transcript-panel {
+.meeting-visuals {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--spacing-4);
+}
+.meeting-visual-status {
+	font-size: var(--text-caption);
+	color: var(--color-danger);
+}
+.meeting-visual-gallery {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: var(--spacing-4) var(--spacing-3);
+}
+.meeting-screen-sources + .meeting-visual-gallery:not(:empty) {
+	margin-block-start: var(--spacing-4);
+}
+.meeting-visual-gallery .meeting-transcript-entry {
+	min-width: 0;
+}
+.meeting-visual-gallery .meeting-transcript-photo {
+	width: 100%;
+	max-width: 100%;
+	margin: 0;
+	background: var(--color-bg-subtle);
+}
+[data-recording-panel] .meeting-visual-gallery .meeting-transcript-photo img {
+	width: 100%;
+	max-height: none;
+	aspect-ratio: 16 / 10;
+}
+.meeting-visual-gallery .meeting-transcript-entry:has(.meeting-transcript-clip) {
+	grid-column: 1 / -1;
+}
+.meeting-recording-content:not([data-view="summary"]) .meeting-live-summary,
+.meeting-recording-content:not([data-view="speech"]) .meeting-transcript-panel {
 	display: none;
 }
 .meeting-end-excerpt {
@@ -522,7 +529,7 @@
 .meeting-device-heading {
 	padding: var(--spacing-2) var(--spacing-3) 0;
 	font-size: var(--text-caption);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 }
 .meeting-recording-device-list {
 	display: grid;
@@ -551,15 +558,6 @@
 	max-inline-size: min(var(--width-menu), calc(100% - var(--spacing-6)));
 }
 
-/* Anchor picker surfaces to the whole toolbar so long labels stay inside the clipped side pane. */
-.meeting-recording-actions :is(.meeting-microphone-picker, .meeting-microphone-menu, .meeting-screen-menu) {
-	position: static;
-}
-.meeting-recording-actions :is([role="menu"], .meeting-microphone-error) {
-	min-inline-size: 0;
-	max-inline-size: 100%;
-}
-
 /* A banner inside the timeline column keeps the same reading width as the rows, and leaves the
    first row its normal gap instead of sitting in the same gap. */
 .meeting-recording-banner {
@@ -586,9 +584,6 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 	.meeting-recording-header {
 		column-gap: var(--spacing-1);
 	}
-	.meeting-recording-bot {
-		margin-inline-start: 0;
-	}
 	.meeting-recording-device-trigger {
 		padding-inline: var(--spacing-1);
 	}
@@ -605,24 +600,32 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 		justify-content: flex-start;
 	}
 }
-@container (max-width: 22rem) {
-	.meeting-recording-header-end {
-		flex-basis: 100%;
-		justify-content: space-between;
-	}
-}
 
 .meeting-recording-tabs > label {
-	flex: 1 1 0;
+	flex: 1 1 auto;
 	min-width: 0;
 }
 .meeting-recording-tabs > label > span {
 	width: 100%;
 	justify-content: center;
+	padding-inline: var(--spacing-2);
+	white-space: nowrap;
 }
+@container (max-width: 17rem) {
+	.meeting-recording-tabs > label > span {
+		padding-inline: var(--spacing-1);
+	}
+	.meeting-recording-tabs > label {
+		font-size: var(--text-micro);
+	}
+	.meeting-recording-actions .meeting-recording-end {
+		padding-inline: var(--spacing-2);
+	}
+}
+
 .meeting-recording-status[data-paused] .meeting-level-bars {
 	color: var(--color-text-tertiary);
 }
-.meeting-recording-status:has(.meeting-level-bars, .meeting-recording-bot)::before {
+.meeting-recording-status:has(.meeting-level-bars)::before {
 	display: none;
 }

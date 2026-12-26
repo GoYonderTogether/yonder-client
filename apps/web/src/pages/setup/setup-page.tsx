@@ -21,14 +21,7 @@ import { appleResourcesSupported, useLocalFilesSetup } from "../../lib/local-fil
 import { currentPlatform, isDesktopExperience } from "../../lib/platform.ts";
 import { Splash } from "../splash.tsx";
 import { deviceWelcomeKey } from "./device-welcome-key.ts";
-import {
-	isSetupStep,
-	nextStep,
-	SETUP_STEPS,
-	type SetupStep,
-	setupPath,
-	stepsFor,
-} from "./setup-steps.ts";
+import { isSetupStep, nextStep, SETUP_STEPS, type SetupStep, setupPath, stepsFor } from "./setup-steps.ts";
 
 function useDeviceSetup() {
 	const { localFiles, loading } = useLocalFilesSetup();

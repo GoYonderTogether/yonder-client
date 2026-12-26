@@ -295,7 +295,8 @@ html[data-native-mobile="true"] [data-frame-header]:has(+ [data-overlay-body]) {
 	--page-chrome-bg: var(--color-bg-surface);
 }
 
-html[data-native-mobile="true"] [role="dialog"] [data-frame-header] {
+/* Shell pages nested in dialogs already own their topbar insets. */
+html[data-native-mobile="true"] [role="dialog"] [data-frame-header]:has(+ [data-overlay-body]) {
 	padding-inline: max(var(--spacing-5), var(--safe-area-left)) max(var(--spacing-5), var(--safe-area-right));
 }
 

@@ -17,7 +17,7 @@ import {
 	IosComposerAttachmentPanel,
 	useIosComposerAttachments,
 } from "./composer-ios-attachments.tsx";
-import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, LONG_PASTE_FILE_THRESHOLD } from "./draft-file.ts";
+import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, shouldConvertPasteToFile } from "./draft-file.ts";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
 import { useComposerVoice } from "./use-composer-voice.ts";
@@ -428,11 +428,7 @@ export function Composer({
 										return;
 									}
 									const pastedText = event.clipboardData.getData("text/plain");
-									if (
-										onFiles &&
-										pastedText.length >= LONG_PASTE_FILE_THRESHOLD &&
-										files.length < CHAT_ATTACHMENT_LIMIT
-									) {
+									if (onFiles && shouldConvertPasteToFile(pastedText) && files.length < CHAT_ATTACHMENT_LIMIT) {
 										event.preventDefault();
 										addDraftFiles([createPastedTextFile(pastedText)]);
 									}

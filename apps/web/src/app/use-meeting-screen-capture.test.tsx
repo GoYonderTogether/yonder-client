@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import * as native from "../lib/mac-meeting-screen.ts";
+import * as bridge from "../lib/meeting-recorder.ts";
+import * as platform from "../lib/platform.ts";
 import { useMeetingScreenCapture } from "./use-meeting-screen-capture.ts";
+
+function deferredChange() {
+	let resolve!: (value: boolean) => void;
+	const promise = new Promise<boolean>((done) => {
+		resolve = done;
+	});
+	return { promise, resolve };
+}
 
 class Track extends EventTarget {
 	label = "Screen";
@@ -29,6 +40,8 @@ class Recorder extends EventTarget {
 const preferences = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
 
 afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	if (preferences) Object.defineProperty(navigator, "mediaDevices", preferences);
 	else Reflect.deleteProperty(navigator, "mediaDevices");
@@ -121,4 +134,89 @@ test("an OS-ended stream saves once and a late selection cannot reopen a closed 
 	expect(result.current.sources).toHaveLength(0);
 	expect(late.stop).toHaveBeenCalledOnce();
 	expect(save).toHaveBeenCalledOnce();
+});
+
+async function openNativeScreen() {
+	vi.stubGlobal("MediaRecorder", Recorder);
+	const track = new Track();
+	vi.spyOn(platform, "isMacDesktopShell").mockReturnValue(true);
+	vi.spyOn(native, "macMeetingScreen").mockResolvedValue({ getVideoTracks: () => [track] } as unknown as MediaStream);
+	vi.spyOn(native, "macScreenToken").mockReturnValue("selected");
+	const invoke = vi.spyOn(bridge, "invokeMeetingRecorder").mockResolvedValue(true);
+	const save = vi.fn().mockResolvedValue(undefined);
+	const photo = vi.fn().mockResolvedValue(undefined);
+	const { result, rerender } = renderHook((limit: boolean) => useMeetingScreenCapture(save, photo, limit), {
+		initialProps: false,
+	});
+	await act(async () => {
+		await result.current.add();
+	});
+	return { result, rerender, invoke, save, photo };
+}
+
+test("only explicit confirmed auto-capture saves images, reports failure and stops on the photo limit", async () => {
+	const { result, invoke, photo, rerender } = await openNativeScreen();
+	vi.useFakeTimers();
+	await act(async () => vi.advanceTimersByTimeAsync(3000).then(() => {}));
+	expect(invoke).not.toHaveBeenCalled();
+	const change = deferredChange();
+	invoke.mockReturnValueOnce(change.promise);
+	act(() => {
+		result.current.toggleAutoCapture("1");
+		result.current.toggleAutoCapture("1");
+	});
+	expect(invoke).toHaveBeenCalledOnce();
+	expect(result.current.sources[0]?.autoCapture).toBe(false);
+	await act(async () => {
+		change.resolve(true);
+	});
+	expect(result.current.sources[0]?.autoCapture).toBe(true);
+	invoke.mockResolvedValueOnce([42]);
+	photo.mockRejectedValueOnce(new Error("storage"));
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(2000);
+	});
+	expect(photo).toHaveBeenCalledOnce();
+	expect(result.current.error).toBe("snapshotFailed");
+	invoke.mockRejectedValueOnce(new Error("denied"));
+	await act(async () => {
+		result.current.toggleAutoCapture("1");
+	});
+	expect(result.current.error).toBe("autoCaptureFailed");
+	expect(result.current.sources[0]?.autoCapture).toBe(true);
+	await act(async () => {
+		rerender(true);
+	});
+	expect(invoke).toHaveBeenLastCalledWith("screen_set_auto_capture", { token: "selected", enabled: false });
+	expect(result.current.sources[0]?.autoCapture).toBe(false);
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(3000);
+	});
+	expect(photo).toHaveBeenCalledOnce();
+});
+
+test("native start can be retried, and ending during its acknowledgement still saves once", async () => {
+	const { result, invoke, save } = await openNativeScreen();
+	invoke.mockResolvedValueOnce(false);
+	await act(async () => {
+		result.current.start("1");
+	});
+	expect(result.current.sources[0]?.phase).toBe("preview");
+	expect(result.current.error).toBe("screenStartFailed");
+	const change = deferredChange();
+	invoke
+		.mockReturnValueOnce(change.promise)
+		.mockResolvedValueOnce({ clipToken: "clip", durationMs: 300, contentType: "video/mp4" })
+		.mockResolvedValueOnce([1, 2, 3]);
+	act(() => {
+		result.current.start("1");
+	});
+	expect(result.current.sources[0]?.phase).toBe("preview");
+	await act(async () => {
+		const finish = result.current.finish();
+		change.resolve(true);
+		await finish;
+	});
+	expect(save).toHaveBeenCalledOnce();
+	expect(result.current.sources).toEqual([]);
 });

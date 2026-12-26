@@ -85,7 +85,6 @@ pub(crate) struct ChildStat {
     pub is_dir: bool,
     pub is_file: bool,
     pub is_symlink: bool,
-    pub size: u64,
 }
 
 #[cfg(unix)]
@@ -116,7 +115,6 @@ pub(crate) fn stat_child(base: &File, name: &std::ffi::OsStr) -> Result<ChildSta
         is_dir: kind == libc::S_IFDIR,
         is_file: kind == libc::S_IFREG,
         is_symlink: kind == libc::S_IFLNK,
-        size: u64::try_from(st.st_size).unwrap_or(0),
     })
 }
 
@@ -140,7 +138,6 @@ pub(crate) fn stat_child(base: &File, name: &std::ffi::OsStr) -> Result<ChildSta
         is_dir: !is_symlink && meta.is_dir(),
         is_file: !is_symlink && meta.is_file(),
         is_symlink,
-        size: meta.len(),
     })
 }
 

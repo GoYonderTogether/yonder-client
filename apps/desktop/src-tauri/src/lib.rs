@@ -231,6 +231,7 @@ pub fn run() {
             lan_direct::lan_direct_fetch_file_preview,
             native_file_viewer::native_open_remote_media,
             native_file_viewer::native_open_remote_quicklook,
+            native_file_viewer::native_open_verified_preview,
             native_file_viewer::native_file_viewer_clear_cache
         ]);
     #[cfg(target_os = "macos")]
@@ -343,6 +344,10 @@ pub fn run() {
             local_files::local_files_revoke,
             local_files::local_files_ready,
             local_files::local_files_execute,
+            #[cfg(target_os = "macos")]
+            local_files::quicklook::local_files_quicklook,
+            #[cfg(target_os = "macos")]
+            local_files::quicklook::local_files_preview_large,
             local_chat_copy::local_chat_copy,
             custom_connector_commands::custom_connector_confirm,
             custom_connector_commands::custom_connector_execute,

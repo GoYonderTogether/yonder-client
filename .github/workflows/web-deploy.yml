@@ -126,9 +126,12 @@ jobs:
       - name: 构建
         if: steps.live.outputs.deploy == 'true'
         run: |
-          if [ "$STAGE_ONLY" = true ]; then export VITE_YONDER_BUILD_CHANNEL=stable; fi
           npm ci
-          npm run build
+          if [ "$STAGE_ONLY" = true ]; then
+            VITE_YONDER_BUILD_CHANNEL=stable npm run build:site -w @yonder/web
+          else
+            npm run build
+          fi
         env:
           STAGE_ONLY: ${{ inputs.stage_only }}
 
@@ -137,8 +140,18 @@ jobs:
         if: steps.live.outputs.deploy == 'true'
         run: |
           node --input-type=module - "$V" "$SHA" "$(git show -s --format=%cI HEAD)" <<'JS'
-          import { existsSync, writeFileSync } from "node:fs";
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
           const [version, commit, builtAt] = process.argv.slice(2);
+          if (process.env.STAGE_ONLY === "true") {
+            const read = (file) => readFileSync(`apps/web/dist/${file}`, "utf8");
+            const html = read("index.html");
+            if (!html.includes('src="/assets/site-') || !html.includes("frame-src 'none'") ||
+                JSON.parse(read("site.webmanifest")).display !== "browser")
+              throw new Error("正式快照必须是独立官网");
+            const worker = read("yonder-sw.js");
+            if (worker !== read("push-sw.js") || !worker.includes("self.registration.unregister()") || !worker.includes("push.unsubscribe()"))
+              throw new Error("正式官网的两个 Worker 必须使用同一份退役脚本");
+          }
           const record = JSON.stringify({ version, commit, builtAt }) + "\n";
           writeFileSync("apps/web/dist/version.json", record);
           writeFileSync("apps/web/dist/build-version.json", record);
@@ -147,6 +160,7 @@ jobs:
           }
           JS
         env:
+          STAGE_ONLY: ${{ inputs.stage_only }}
           V: ${{ needs.resolve.outputs.version }}
           SHA: ${{ needs.resolve.outputs.sha }}
 

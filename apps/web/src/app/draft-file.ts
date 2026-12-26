@@ -23,9 +23,15 @@ export interface DraftFile {
 export const CHAT_ATTACHMENT_MAX_BYTES = ATTACHMENT_MAX_BYTES;
 export const CHAT_ATTACHMENT_LIMIT = 10;
 /** Pasting plain text at or above this length automatically attaches it as a `.txt` file. */
-export const LONG_PASTE_FILE_THRESHOLD = 20_000;
+export const LONG_PASTE_FILE_THRESHOLD = 600;
+/** Pasting plain text with at least this many lines also attaches it as a `.txt` file. */
+export const LONG_PASTE_LINE_THRESHOLD = 15;
 /** Matches the backend message body limit so long drafts convert to an attachment instead of failing with 400. */
 export const MAX_MESSAGE_TEXT_LENGTH = 64_000;
+
+export function shouldConvertPasteToFile(text: string): boolean {
+	return text.length >= LONG_PASTE_FILE_THRESHOLD || text.split(/\r?\n/).length >= LONG_PASTE_LINE_THRESHOLD;
+}
 
 const PASTED_TEXT_FILE_NAME = /^pasted-text-\d{8}-\d{6}\.txt$/;
 

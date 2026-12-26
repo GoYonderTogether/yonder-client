@@ -123,7 +123,10 @@ test("share opens the share card overlay even when the system share sheet exists
 });
 
 test("closing the system sheet from the share card is not reported as a failure", async () => {
-	setShare(vi.fn(async () => Promise.reject(new DOMException("cancelled", "AbortError"))), () => true);
+	setShare(
+		vi.fn(async () => Promise.reject(new DOMException("cancelled", "AbortError"))),
+		() => true,
+	);
 	show();
 	await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
 	const dialog = screen.getByRole("dialog", { name: "分享卡片" });

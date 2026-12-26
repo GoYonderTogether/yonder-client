@@ -18,6 +18,9 @@
  */
 
 @theme {
+	--color-invite-overlay: #1b1c20d9;
+	--color-invite-ink: #16161a;
+	--radius-invite-poster: 24px;
 	--color-update-download-bg: #ffffff;
 	--color-update-download-fg: #0064fa;
 	--font-sans:

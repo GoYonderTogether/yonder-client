@@ -42,6 +42,8 @@ fn main() {
         println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=../apple/MacQuickLook.mm");
+        println!("cargo:rustc-link-lib=framework=Quartz");
         println!("cargo:rerun-if-changed=../apple/MacPermissions.mm");
         println!("cargo:rerun-if-changed=../apple/QQMailSecureField.mm");
         println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
@@ -67,6 +69,7 @@ fn main() {
         cc::Build::new()
             .cpp(true)
             .flag("-fobjc-arc")
+            .file("../apple/MacQuickLook.mm")
             .file("../apple/MacPermissions.mm")
             .file("../apple/QQMailSecureField.mm")
             .file("../apple/ExternalPreview.mm")

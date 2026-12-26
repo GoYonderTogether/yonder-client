@@ -1,13 +1,15 @@
 import { splitTextAttachment } from "@yonder/chat-model";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { decodeAttachmentText } from "../lib/attachment-text.ts";
+import { decodeAttachmentText, isTransportStream } from "../lib/attachment-text.ts";
 import { MessageContent } from "../pages/message-content.tsx";
 import type { PreviewFile } from "./file-kind.ts";
 import { readLegacyWord } from "./legacy-word.ts";
+import { MediaPreview } from "./media-preview.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 
 export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | "markdown" | "doc" }) {
 	const t = usePreviewTranslation();
+	const [video, setVideo] = useState<Blob>();
 	const [text, setText] = useState<string>();
 	const [partial, setPartial] = useState(false);
 	const [error, setError] = useState(false);
@@ -16,6 +18,7 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 		let active = true;
 		const controller = new AbortController();
 		setText(undefined);
+		setVideo(undefined);
 		setError(false);
 		setVisiblePages(1);
 		setPartial(false);
@@ -27,6 +30,14 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 					setPartial(result.truncated);
 				}
 			} else {
+				if (
+					/\.ts$/i.test(file.name) &&
+					isTransportStream(new Uint8Array(await file.blob.slice(0, 377).arrayBuffer()))
+				) {
+					if (active) setVideo(file.blob.slice(0, file.blob.size, "video/mp2t"));
+					return;
+				}
+				if (!active) return;
 				const bytes = new Uint8Array(await file.blob.arrayBuffer());
 				const value = decodeAttachmentText(bytes);
 				if (active) setText(value);
@@ -38,8 +49,9 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 			active = false;
 			controller.abort();
 		};
-	}, [file.blob, kind]);
+	}, [file.blob, file.name, kind]);
 	const pages = useMemo(() => (text && kind !== "markdown" ? splitTextAttachment(text) : []), [kind, text]);
+	if (video) return <MediaPreview kind="video" file={{ ...file, blob: video, mimeType: video.type }} />;
 	return (
 		<TextPreviewViewport
 			onReachEnd={visiblePages < pages.length ? () => setVisiblePages((count) => count + 1) : undefined}

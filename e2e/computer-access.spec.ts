@@ -93,18 +93,20 @@ test("computer access only changes the selected device and permission", async ({
 	const remote = page.getByRole("region", { name: work.name });
 	await expect(panel.getByRole("switch")).toHaveCount(3);
 	await expect(panel.getByRole("checkbox")).toHaveCount(0);
-	const files = panel.getByRole("combobox", { name: "电脑文件" });
-	await expect(remote.getByRole("combobox")).toBeDisabled();
-	await expect(files).toHaveValue("off");
-	await files.selectOption("read");
+	const files = panel.getByRole("radiogroup", { name: "电脑文件" });
+	await expect(remote.getByRole("radiogroup", { name: "电脑文件" })).toBeDisabled();
+	await expect(files.getByRole("radio", { name: "未开启" })).toBeChecked();
+	await files.getByRole("radio", { name: "仅查看" }).click();
 	const fileCalls = () => page.evaluate(() => Reflect.get(window, "fileCalls") as string[]);
 	await expect.poll(fileCalls).toEqual(["local_files_authorize"]);
-	await expect(files).toHaveValue("read");
-	await expect(remote.getByRole("combobox")).toHaveValue("off");
+	await expect(files.getByRole("radio", { name: "仅查看" })).toBeChecked();
+	await expect(
+		remote.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "未开启" }),
+	).toBeChecked();
 	await page.screenshot({ path: info.outputPath("computer-permissions-mac.png"), animations: "disabled" });
-	await files.selectOption("off");
+	await files.getByRole("radio", { name: "未开启" }).click();
 	await expect.poll(fileCalls).toEqual(["local_files_authorize", "local_files_revoke"]);
-	await expect(files).toHaveValue("off");
+	await expect(files.getByRole("radio", { name: "未开启" })).toBeChecked();
 });
 
 test("the terminal is its own switch: a full warning, no master sweep, and a capability-only change", async ({

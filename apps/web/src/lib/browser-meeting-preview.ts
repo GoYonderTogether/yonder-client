@@ -1,4 +1,4 @@
-const MAX_PACKETS = 40;
+const MAX_PACKETS = 300;
 type Scope = { ownerId: string; id: string };
 let stopped:
 	| { ownerId: string; id: string; readerId: string; read: (readerId: string, release: boolean) => Promise<Uint8Array> }

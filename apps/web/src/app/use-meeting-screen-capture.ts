@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { macMeetingScreen } from "../lib/mac-meeting-screen.ts";
+import { macMeetingScreen, macScreenToken } from "../lib/mac-meeting-screen.ts";
+import { invokeMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 
 export type SaveMeetingClip = (
@@ -19,6 +20,10 @@ interface ScreenSource {
 	phase: Phase;
 	release: () => void;
 	recording?: Recording;
+	nativeToken?: string;
+	autoCapture?: boolean;
+	pending?: Promise<void>;
+	photo?: Promise<void>;
 	clip?: Clip;
 	stop?: Promise<void>;
 }
@@ -56,7 +61,11 @@ export function recordMeetingClip(stream: MediaStream): Recording {
 	return { recorder, clip };
 }
 
-export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
+export function useMeetingScreenCapture(
+	onClip?: SaveMeetingClip | undefined,
+	onAutoPhoto?: ((blob: Blob) => Promise<void>) | undefined,
+	photoLimitReached = false,
+) {
 	const entries = useRef(new Map<string, ScreenSource>());
 	const nextId = useRef(0);
 	const mounted = useRef(true);
@@ -65,7 +74,14 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 	const [sources, setSources] = useState<ScreenSource[]>([]);
 	const [selecting, setSelecting] = useState(false);
 	const [error, setError] = useState<
-		"screenUnavailable" | "screenSaveFailed" | "screenDenied" | "screenUnsupported" | "screenInterrupted"
+		| "screenUnavailable"
+		| "autoCaptureFailed"
+		| "screenStartFailed"
+		| "snapshotFailed"
+		| "screenSaveFailed"
+		| "screenDenied"
+		| "screenUnsupported"
+		| "screenInterrupted"
 	>();
 	const native = isMacDesktopShell();
 	const supported =
@@ -88,14 +104,42 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 		const source = entries.current.get(id);
 		if (!source) return Promise.resolve();
 		if (source.stop) return source.stop;
+		if (source.pending) return source.pending.then(() => stop(id));
+		if (source.photo) return source.photo.then(() => stop(id));
 		if (source.phase === "preview") {
 			remove(source);
 			return Promise.resolve();
 		}
 		const recording = source.recording;
+		const nativeToken = source.nativeToken;
+		const startedAtMs = Date.now();
 		const upload = async () => {
 			try {
-				if (!source.clip && recording) {
+				if (!source.clip && nativeToken) {
+					const stopped = await invokeMeetingRecorder<{
+						clipToken: string;
+						durationMs: number;
+						byteLength: number;
+						contentType: string;
+					}>("screen_record_stop", { token: nativeToken });
+					const raw = await invokeMeetingRecorder<ArrayBuffer | number[] | Uint8Array>("screen_record_read", {
+						clipToken: stopped.clipToken,
+					});
+					const bytes =
+						raw instanceof Uint8Array
+							? new Uint8Array(raw)
+							: raw instanceof ArrayBuffer
+								? new Uint8Array(raw)
+								: Uint8Array.from(raw);
+					source.clip = {
+						blob: new Blob([bytes], { type: stopped.contentType || "video/mp4" }),
+						startedAtMs: Math.max(0, startedAtMs - stopped.durationMs),
+						durationMs: stopped.durationMs,
+						contentType: stopped.contentType || "video/mp4",
+					};
+					void invokeMeetingRecorder("screen_record_discard", { clipToken: stopped.clipToken }).catch(() => {});
+					source.release();
+				} else if (!source.clip && recording) {
 					if (recording.recorder.state !== "inactive") recording.recorder.stop();
 					source.release();
 					source.clip = await recording.clip;
@@ -154,13 +198,15 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 				if (!native) for (const part of picked.getTracks()) part.stop();
 			};
 			track.addEventListener("ended", ended);
+			const nativeToken = native ? macScreenToken(picked) : undefined;
 			entries.current.set(id, {
 				id,
-				label: native ? "" : track.label,
+				label: native || track.label.includes("://") ? "" : track.label,
 				stream: picked,
 				track,
 				phase: "preview",
 				release,
+				...(nativeToken ? { nativeToken, autoCapture: false } : {}),
 			});
 			stream = undefined;
 			publish();
@@ -181,19 +227,96 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 		}
 	}
 
-	function start(id: string) {
-		setError(undefined);
-		for (const source of entries.current.values()) {
-			if (source.id !== id || source.phase !== "preview") continue;
-			try {
-				source.recording = recordMeetingClip(source.stream);
-				source.phase = "recording";
-			} catch {
-				setError("screenUnavailable");
-			}
-		}
+	function sendCommand(source: ScreenSource, command: "screen_record_start" | "screen_set_auto_capture") {
+		const startRecording = command === "screen_record_start";
+		const enabled = !source.autoCapture;
+		const args = startRecording ? { token: source.nativeToken } : { token: source.nativeToken, enabled };
+		source.pending = invokeMeetingRecorder<boolean>(command, args)
+			.then((ok) => {
+				if (!ok) throw new Error(command);
+				if (startRecording) source.phase = "recording";
+				else source.autoCapture = enabled;
+			})
+			.catch(() => {
+				if (mounted.current) setError(startRecording ? "screenStartFailed" : "autoCaptureFailed");
+			})
+			.finally(() => {
+				delete source.pending;
+				publish();
+			});
 		publish();
 	}
+
+	function start(id: string) {
+		const source = entries.current.get(id);
+		if (source?.phase !== "preview" || source.pending) return;
+		setError(undefined);
+		if (source.nativeToken) return sendCommand(source, "screen_record_start");
+		try {
+			source.recording = recordMeetingClip(source.stream);
+			source.phase = "recording";
+			publish();
+		} catch {
+			setError("screenStartFailed");
+		}
+	}
+
+	function toggleAutoCapture(id: string) {
+		const source = entries.current.get(id);
+		if (
+			!source?.nativeToken ||
+			!onAutoPhoto ||
+			(photoLimitReached && !source.autoCapture) ||
+			source.pending ||
+			source.stop ||
+			source.phase === "failed"
+		)
+			return;
+		setError(undefined);
+		sendCommand(source, "screen_set_auto_capture");
+	}
+
+	const stopAutoAtLimit = useEffectEvent(() => {
+		for (const source of entries.current.values()) {
+			if (source.autoCapture) toggleAutoCapture(source.id);
+		}
+	});
+	useEffect(() => {
+		if (photoLimitReached) stopAutoAtLimit();
+	}, [photoLimitReached]);
+
+	const pollAutoPhoto = useEffectEvent(async () => {
+		if (!onAutoPhoto || photoLimitReached) return;
+		for (const source of entries.current.values()) {
+			if (!source.nativeToken || !source.autoCapture || source.photo || source.pending) continue;
+			if (source.phase !== "preview" && source.phase !== "recording") continue;
+			source.photo = invokeMeetingRecorder<ArrayBuffer | number[] | Uint8Array>("screen_auto_frame", {
+				token: source.nativeToken,
+			})
+				.then(async (raw) => {
+					if (!source.autoCapture) return;
+					const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : Uint8Array.from(raw);
+					if (bytes.byteLength) await onAutoPhoto(new Blob([bytes], { type: "image/jpeg" }));
+				})
+				.catch(() => {
+					if (mounted.current) setError("snapshotFailed");
+				})
+				.finally(() => {
+					delete source.photo;
+				});
+			await source.photo;
+		}
+	});
+	const autoCapturing = sources.some(
+		(source) => source.autoCapture && (source.phase === "preview" || source.phase === "recording"),
+	);
+	useEffect(() => {
+		if (!autoCapturing) return;
+		const timer = setInterval(() => {
+			void pollAutoPhoto();
+		}, 2000);
+		return () => clearInterval(timer);
+	}, [autoCapturing]);
 
 	function dismissFailed(id: string) {
 		const source = entries.current.get(id);
@@ -225,6 +348,7 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 		add,
 		start,
 		stop,
+		toggleAutoCapture,
 		dismissFailed,
 		dismissError: () => setError(undefined),
 		finish,

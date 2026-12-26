@@ -2,6 +2,7 @@ import { Button } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Component, type ErrorInfo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../lib/clipboard.ts";
 import { reportNavigationFailure } from "../lib/internal-errors.ts";
 
 function formatErrorDetail(error: unknown, componentStack?: string): string {
@@ -50,11 +51,10 @@ function ChunkError({ detail }: { detail: string }) {
 	const [confirming, setConfirming] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const copyDetail = () => {
-		if (!detail || !navigator.clipboard?.writeText) return;
-		void navigator.clipboard.writeText(detail).then(
-			() => setCopied(true),
-			() => {},
-		);
+		if (!detail) return;
+		void copyText(detail).then((ok) => {
+			if (ok) setCopied(true);
+		});
 	};
 	return (
 		<div role="alert" className="flex max-w-xl flex-col items-start gap-[var(--spacing-3)] p-[var(--spacing-4)]">

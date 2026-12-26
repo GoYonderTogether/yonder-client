@@ -147,19 +147,19 @@ for (const mobile of [false, true]) {
 			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toHaveAccessibleName("录音笔记");
 			const microphone = dialog.getByRole("button", { name: /^麦克风：/ });
-			const menu = dialog.getByRole("menu", { name: "麦克风" });
-			const internal = menu.getByRole("menuitemradio", { name: "内置麦克风" });
-			const headset = menu.getByRole("menuitemradio", { name: headsetName, exact: true });
+			const menu = page.getByRole("dialog", { name: "选择麦克风" });
+			const internal = menu.getByRole("button", { name: "内置麦克风" });
+			const headset = menu.getByRole("button", { name: headsetName, exact: true });
 			await expect(microphone).toHaveCount(0);
 			await expect(dialog.getByText(speech)).toBeVisible({ timeout: 15_000 });
 			const original = await recording();
 			await signal("connect-test-headset");
 			await expect(microphone).toHaveAccessibleName("麦克风：内置麦克风", { timeout: 8000 });
 			await microphone.click();
-			await expect(internal).toHaveAttribute("aria-checked", "true");
+			await expect(internal).toHaveAttribute("aria-pressed", "true");
 
 			await expect(headset).toBeVisible();
-			await expect(internal).toHaveAttribute("aria-checked", "true");
+			await expect(internal).toHaveAttribute("aria-pressed", "true");
 			expect(await opened()).toBe("default,internal");
 			await expectSingleRow(dialog, microphone);
 			await page.screenshot({ path: info.outputPath("microphone-picker.png"), animations: "disabled", scale: "css" });
@@ -170,10 +170,9 @@ for (const mobile of [false, true]) {
 				await microphone.click();
 				await signal("block-test-headset");
 				await headset.click();
-				await expect(dialog.getByRole("alert").filter({ hasText: "无法切换麦克风" })).toBeVisible();
+				await expect(menu.getByRole("alert").filter({ hasText: "无法切换麦克风" })).toBeVisible();
 				await signal("allow-test-headset");
-				await microphone.click();
-				await expect(internal).toHaveAttribute("aria-checked", "true");
+				await expect(internal).toHaveAttribute("aria-pressed", "true");
 			}
 			await headset.click();
 			await expect.poll(opened).toBe("default,internal,headset");
@@ -183,18 +182,19 @@ for (const mobile of [false, true]) {
 			await expect(menu).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("microphone-switched.png"), animations: "disabled", scale: "css" });
 			await microphone.click();
-			await expect(headset).toHaveAttribute("aria-checked", "true");
+			await expect(headset).toHaveAttribute("aria-pressed", "true");
 			await expect
 				.poll(async () => (await recording()).segments.length, { timeout: 15_000 })
 				.toBeGreaterThan(original.segments.length);
 			expect((await recording()).id).toBe(original.id);
 			expect(noteIds).toEqual(new Set([original.id]));
+			await menu.getByRole("button", { name: "取消" }).click();
 			if (!mobile) {
 				await signal("disconnect-test-headset");
 				const recovery = page.getByRole("region", { name: "已中断" });
 				await expect(recovery).toContainText("已录音频已保存，选择其他麦克风可继续");
 				await recovery.getByRole("button", { name: "选择麦克风", exact: true }).click();
-				await recovery.getByRole("menuitemradio", { name: "内置麦克风" }).click();
+				await menu.getByRole("button", { name: "内置麦克风" }).click();
 				await expect(dialog).toBeVisible();
 				expect((await recording()).id).toBe(original.id);
 				await page.setViewportSize({ width: 720, height: 700 });
@@ -228,16 +228,27 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	const panel = page.getByRole("region", { name: "Recording note", exact: true });
 	await expect(panel).toBeVisible();
 	const dialog = panel.getByRole("dialog", { name: "Recording notes", exact: true });
-	await expect(dialog.getByRole("radio", { name: "Live transcript", exact: true })).toBeChecked();
+	await expect(dialog.getByRole("radio", { name: "Transcript", exact: true })).toBeChecked();
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
 
 	await page.evaluate(() => window.dispatchEvent(new Event("connect-test-headset")));
 	await expect(toggle).toBeVisible({ timeout: 8000 });
+	const panelBox = await dialog.boundingBox();
+	if (!panelBox) throw new Error("Recording panel not visible");
+	for (const control of [
+		dialog.locator(".meeting-recording-tabs"),
+		dialog.locator(".meeting-recording-clock"),
+		dialog.locator("footer"),
+	]) {
+		const box = await control.boundingBox();
+		if (!box) throw new Error("Recording controls not visible");
+		expect(box.x + box.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+	}
 	await expectSingleRow(dialog, toggle);
 	await expect(dialog.getByText("1 device", { exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("recording-toolbar-320.png"), animations: "disabled", scale: "css" });
-	await toggle.press("ArrowDown");
-	const menu = dialog.getByRole("menu", { name: "Microphone" });
+	await toggle.click();
+	const menu = page.getByRole("dialog", { name: "Choose microphone" });
 	await expect(menu).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(menu).toHaveCount(0);

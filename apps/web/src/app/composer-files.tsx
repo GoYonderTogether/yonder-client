@@ -1,8 +1,8 @@
 import { UploadTile } from "@yonder/chat-presentation";
+import { FileTypeIcon } from "@yonder/ui-components";
 import { LoaderCircle, Play, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileTypeIcon } from "../lib/file-type-icon.tsx";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { isImageFile } from "../lib/prepare-image.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";

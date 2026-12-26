@@ -1,9 +1,9 @@
 import { AttachmentTile, MessageAttachmentsFrame } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
+import { FileTypeIcon } from "@yonder/ui-components";
 import { CircleAlert, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileTypeIcon } from "../lib/file-type-icon.tsx";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";

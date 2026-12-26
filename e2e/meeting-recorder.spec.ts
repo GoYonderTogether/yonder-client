@@ -171,7 +171,7 @@ for (const mobile of [false, true]) {
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
-			await expect(page.locator(".meeting-recording-bot img")).toHaveAttribute("src", avatarUrl);
+			await expect(page.locator(".meeting-recording-bot")).toHaveCount(0);
 			await expect(page.getByRole("textbox", { name: "录音标题" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
 			const setInput = (flags: Record<string, boolean>) =>
@@ -221,12 +221,11 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: "展开录音", exact: true }).click();
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect.poll(() => accepted).toBe(true);
-			await expect(page.locator(".meeting-recording-bot img")).toHaveAttribute("src", avatarUrl);
+			await expect(page.locator(".meeting-recording-bot")).toHaveCount(0);
 			if (mobile) {
 				const agent = members.find((member) => member.kind === "bot");
 				Object.assign(agent ?? {}, { avatarUrl: null, avatarColor: "3" });
 				chat.reloadConversation();
-				await expect(page.locator(".meeting-recording-bot [data-bot-face]")).toBeVisible();
 				await expect.poll(portraits).toHaveLength(2);
 				expect((await portraits())[1]?.avatar.slice(0, 3)).toEqual([255, 216, 255]);
 				Object.assign(agent ?? {}, { avatarColor: null });

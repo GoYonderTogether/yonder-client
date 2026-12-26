@@ -100,60 +100,61 @@ test.skip("mobile friend search sends a pending request and clearing search rest
 	await expect(page.getByText(`@${person.handle}`, { exact: true })).toHaveCount(0);
 });
 
-test("invitation rules, share card and downloaded PNG retain the real invitation QR", async ({ page }) => {
-	await mkdir(previewDir, { recursive: true });
-	await isolateChat(page);
-	// The browser's fallback opens the same poster used by the explicit invitation-card action.
-	await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
-	await page.route("**/v1/me", (route) =>
-		route.fulfill({
-			json: {
-				member: { ...person, displayName: "zoran" },
-				bot,
-				hasPassword: true,
-				signInMethods: [],
-				settings: { locale: "zh-CN", theme: "light" },
-			},
-		}),
-	);
-	const link = "https://yonder.zethai.cn/i/isolated-invite";
-	await page.route("**/v1/invite", (route) =>
-		route.fulfill({
-			json: {
-				code: "isolated-invite",
-				link,
-				stats: { invitedCount: 3, grantedTotal: 150 },
-				rewardRule: { newUserGets: 100, inviterGets: 50, maxInvites: null },
-			},
-		}),
-	);
-	await page.goto("/me/invite");
-	await expect(page.getByRole("button", { name: "分享", exact: true })).toBeVisible();
-	await page.screenshot({ path: `${previewDir}/invite-mobile.png`, animations: "disabled" });
-	await page.getByRole("button", { name: "规则", exact: true }).click();
-	const rules = page.getByRole("dialog", { name: "规则", exact: true });
-	await expect(rules.getByText(link, { exact: true })).toBeVisible();
-	await expect(rules.getByText("已有账号不重复获得新用户奖励。", { exact: true })).toBeVisible();
-	await rules.getByRole("button", { name: "关闭", exact: true }).click();
-	await page.getByRole("button", { name: "分享", exact: true }).click();
-	const card = page.getByRole("dialog", { name: "邀请卡", exact: true });
-	await expect(card.getByRole("img", { name: "邀请卡", exact: true })).toBeVisible();
-	await expect(card.getByText("带着你的上下文，", { exact: true })).toBeVisible();
-	await expect(card.getByText("一起奔向 AGI 时代。", { exact: true })).toBeVisible();
-	await expect(card.getByText("Yonder，你的上下文中心", { exact: true })).toBeVisible();
-	await expect(card.getByText("把散在各处的上下文收进一个 AI，", { exact: true })).toBeVisible();
-	await expectPosterTextInside(card.getByRole("img", { name: "邀请卡", exact: true }));
-	await page.screenshot({ path: `${previewDir}/invite-share-mobile.png`, animations: "disabled" });
-	const downloadPromise = page.waitForEvent("download");
-	await card.getByRole("button", { name: "保存图片" }).click();
-	const download = await downloadPromise;
-	expect(download.suggestedFilename()).toBe("yonder-invitation.png");
-	const posterPath = `${previewDir}/yonder-invitation.png`;
-	await download.saveAs(posterPath);
-	expect(await decodeQr(page, await readFile(posterPath))).toBe(link);
-	await card.getByRole("button", { name: "关闭", exact: true }).click();
-	await page.setViewportSize({ width: 1440, height: 1000 });
-	await page.screenshot({ path: `${previewDir}/invite-desktop.png`, animations: "disabled" });
+test.describe("desktop download", () => {
+	test.use({ userAgent: undefined });
+	test("invitation rules, share card and downloaded PNG retain the real invitation QR", async ({ page }) => {
+		await mkdir(previewDir, { recursive: true });
+		await isolateChat(page);
+		await page.route("**/v1/me", (route) =>
+			route.fulfill({
+				json: {
+					member: { ...person, displayName: "zoran" },
+					bot,
+					hasPassword: true,
+					signInMethods: [],
+					settings: { locale: "zh-CN", theme: "light" },
+				},
+			}),
+		);
+		const link = "https://yonder.zethai.cn/i/isolated-invite";
+		await page.route("**/v1/invite", (route) =>
+			route.fulfill({
+				json: {
+					code: "isolated-invite",
+					link,
+					stats: { invitedCount: 3, grantedTotal: 150 },
+					rewardRule: { newUserGets: 100, inviterGets: 50, maxInvites: null },
+				},
+			}),
+		);
+		await page.goto("/me/invite");
+		await expect(page.getByRole("button", { name: "立即分享", exact: true })).toBeVisible();
+		await page.screenshot({ path: `${previewDir}/invite-narrow.png`, animations: "disabled" });
+		await page.getByRole("button", { name: "规则", exact: true }).click();
+		const rules = page.getByRole("dialog", { name: "规则", exact: true });
+		await expect(rules.getByText(link, { exact: true })).toBeVisible();
+		await expect(rules.getByText("已有账号不重复获得新用户奖励。", { exact: true })).toBeVisible();
+		await rules.getByRole("button", { name: "关闭", exact: true }).click();
+		await page.getByRole("button", { name: "立即分享", exact: true }).click();
+		const card = page.getByRole("dialog", { name: "分享卡片", exact: true });
+		await expect(card.getByRole("img", { name: "分享卡片", exact: true })).toBeVisible();
+		await expect(card.getByText("收纳你的数字资产，", { exact: true })).toBeVisible();
+		await expect(card.getByText("让所有 AI 都认识你。", { exact: true })).toBeVisible();
+		await expect(card.getByText("Yonder，收纳你全部数字资产的 AI", { exact: true })).toBeVisible();
+		await expect(card.getByText("微信、相册、录音、笔记里的经历原样留存，", { exact: true })).toBeVisible();
+		await expectPosterTextInside(card.getByRole("img", { name: "分享卡片", exact: true }));
+		await page.screenshot({ path: `${previewDir}/invite-share-narrow.png`, animations: "disabled" });
+		const downloadPromise = page.waitForEvent("download");
+		await card.getByRole("button", { name: "保存图片" }).click();
+		const download = await downloadPromise;
+		expect(download.suggestedFilename()).toBe("yonder-invitation.png");
+		const posterPath = `${previewDir}/yonder-invitation.png`;
+		await download.saveAs(posterPath);
+		expect(await decodeQr(page, await readFile(posterPath))).toBe(link);
+		await card.getByRole("button", { name: "关闭", exact: true }).click();
+		await page.setViewportSize({ width: 1440, height: 1000 });
+		await page.screenshot({ path: `${previewDir}/invite-desktop.png`, animations: "disabled" });
+	});
 });
 
 // The memory page is mid-rewrite in the timeline session: the controls this spec drives no longer
@@ -216,22 +217,23 @@ test("invitation share actions remain opaque with English copy, a long name and 
 		}),
 	);
 	await page.goto("/me/invite");
-	await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
-	await expect(page.getByText(/Bring your context, and let's head into the AGI era/)).toBeVisible();
+	await expect(page.getByRole("button", { name: "Share now", exact: true })).toBeVisible();
+	await expect(page.getByText("So every AI knows you")).toBeVisible();
 	await page.screenshot({ path: `${previewDir}/invite-en-mobile-dark.png`, animations: "disabled" });
-	await page.getByRole("button", { name: "Invitation card", exact: true }).click();
-	const card = page.getByRole("dialog", { name: "Invitation card", exact: true });
-	const poster = card.getByRole("img", { name: "Invitation card", exact: true });
-	await expect(card.getByText("Bring your context,", { exact: true })).toBeVisible();
-	await expect(card.getByText("head into the AGI era.", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Share now", exact: true }).click();
+	const card = page.getByRole("dialog", { name: "Share card", exact: true });
+	const poster = card.getByRole("img", { name: "Share card", exact: true });
+	await expect(card.getByText("Keep all your records,", { exact: true })).toBeVisible();
+	await expect(card.getByText("so every AI knows you.", { exact: true })).toBeVisible();
 	await expectPosterTextInside(poster);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-mobile-dark.png`, animations: "disabled" });
 	const colors = await card.locator("button").evaluateAll((buttons) =>
 		buttons.map((button) => {
-			const style = getComputedStyle(button);
+			const style = getComputedStyle(button.querySelector("span") ?? button);
 			return { label: button.textContent?.trim(), background: style.backgroundColor, color: style.color };
 		}),
 	);
+	expect(colors.length).toBeGreaterThanOrEqual(4);
 	for (const color of colors) expect(color.background).toMatch(/^rgb\([^)]*\)$/);
 	await writeFile(`${previewDir}/invite-share-action-colors.json`, JSON.stringify(colors, null, 2));
 	await page.setViewportSize({ width: 1440, height: 1000 });
@@ -241,6 +243,14 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	});
 	await expectPosterTextInside(poster);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-desktop-light.png`, animations: "disabled" });
+	await card.getByRole("button", { name: "Save image", exact: true }).click();
+	const image = card.locator("img[alt='Share card']");
+	await expect(image).toBeVisible();
+	const data = await image.getAttribute("src");
+	expect(data).toMatch(/^data:image\/png;base64,/);
+	expect(await decodeQr(page, Buffer.from(data?.split(",")[1] ?? "", "base64"))).toBe(
+		"https://yonder.zethai.cn/i/isolated-invite",
+	);
 	await card.getByRole("button", { name: "Close", exact: true }).click();
 	await expect(card).not.toBeVisible();
 });
@@ -266,7 +276,8 @@ test("invitation actions and code fit their own column when the settings sidebar
 	const card = page.locator('[data-settings-detail="invite"] section').first();
 	for (const width of [320, 390, 977, 1170, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 850 });
-		await expect(card.getByText("isolated-invite", { exact: true })).toBeVisible();
+		await expect(card.getByRole("button", { name: "立即分享" })).toBeVisible();
+		await expect(card.getByRole("button", { name: "复制链接" })).toBeVisible();
 		await expect
 			.poll(() =>
 				card.evaluate((el) => {
@@ -276,7 +287,7 @@ test("invitation actions and code fit their own column when the settings sidebar
 					return (
 						heading &&
 						Math.abs(heading.left + heading.right - bounds.left - bounds.right) < 2 &&
-						controls.length >= 6 &&
+						controls.length === 3 &&
 						controls.every((control) => {
 							const box = control.getBoundingClientRect();
 							return (
@@ -287,5 +298,28 @@ test("invitation actions and code fit their own column when the settings sidebar
 				}),
 			)
 			.toBe(true);
+		await card.getByRole("button", { name: "规则", exact: true }).click();
+		const rules = page.getByRole("dialog", { name: "规则", exact: true });
+		await expect(rules.getByText("isolated-invite", { exact: true })).toBeVisible();
+		await expect(rules.getByRole("button", { name: "复制邀请码" })).toBeVisible();
+		await expect
+			.poll(() =>
+				rules.evaluate((el) => {
+					const bounds = el.getBoundingClientRect();
+					const controls = Array.from(el.querySelectorAll("button,[data-selectable]"));
+					return (
+						controls.length >= 3 &&
+						controls.every((control) => {
+							const box = control.getBoundingClientRect();
+							return (
+								box.left >= bounds.left && box.right <= bounds.right && control.scrollWidth <= control.clientWidth + 1
+							);
+						})
+					);
+				}),
+			)
+			.toBe(true);
+		await rules.getByRole("button", { name: "关闭", exact: true }).click();
+		await expect(rules).toBeHidden();
 	}
 });

@@ -29,6 +29,7 @@ enum Action {
     ListInputs(String, String),
     SetInput(String, String, String),
     Audio(String, String, usize),
+    RemoveEnded(String, String),
     PreviewAudio(String, String, String, bool),
     Finish,
     InterruptForRestart(bool),
@@ -37,6 +38,7 @@ enum Action {
 enum Reply {
     State(RecorderState),
     Audio(Vec<u8>),
+    Bool(bool),
     Inputs(RecorderInputs),
     Active(bool),
 }
@@ -277,6 +279,12 @@ impl DesktopRecorder {
             _ => unreachable!(),
         }
     }
+    pub fn remove_ended(&self, owner: String, id: String) -> Result<bool, String> {
+        match self.request(Action::RemoveEnded(owner, id))? {
+            Reply::Bool(removed) => Ok(removed),
+            _ => unreachable!(),
+        }
+    }
     pub fn read_preview_audio(
         &self,
         owner: String,
@@ -501,6 +509,21 @@ impl Worker {
             Action::Audio(owner, id, index) => {
                 self.authorize(&owner)?;
                 return self.store.read_audio(&owner, &id, index).map(Reply::Audio);
+            }
+            Action::RemoveEnded(owner, id) => {
+                self.authorize(&owner)?;
+                if self
+                    .active
+                    .as_ref()
+                    .is_some_and(|active| active.recording.id == id)
+                {
+                    return Ok(Reply::Bool(false));
+                }
+                let removed = self.store.remove_ended(&owner, &id)?;
+                if removed {
+                    self.cached_recordings = None;
+                }
+                return Ok(Reply::Bool(removed));
             }
             Action::PreviewAudio(owner, id, reader, release) => {
                 self.authorize(&owner)?;

@@ -61,6 +61,24 @@ static bool powerAvailable(void) {
     CFRelease(info);
     return pluggedIn;
 }
+
+static id<NSObject> recordingActivity = nil;
+void yonder_recording_activity(bool active) {
+    @autoreleasepool {
+        @synchronized ([NSProcessInfo processInfo]) {
+            if (active) {
+                if (!recordingActivity) {
+                    recordingActivity = [[NSProcessInfo processInfo]
+                        beginActivityWithOptions:NSActivityUserInitiated
+                        reason:@"Active meeting recording"];
+                }
+            } else if (recordingActivity) {
+                [[NSProcessInfo processInfo] endActivity:recordingActivity];
+                recordingActivity = nil;
+            }
+        }
+    }
+}
 #endif
 
 // Flag bits correspond to the optional work a device can take on now.

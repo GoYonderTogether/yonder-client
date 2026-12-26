@@ -222,6 +222,37 @@ impl Store {
         Ok(bytes)
     }
 
+    /// Remove committed segment `.wav` files once a recording has ended and been confirmed uploaded.
+    /// Keeps `recording.json` / job metadata so upload state remains auditable.
+    /// Never deletes active (`recording`) or resumable (`interrupted`) audio.
+    pub fn remove_ended(&self, owner: &str, id: &str) -> Result<bool, String> {
+        let path = self.recording_path(owner, id)?;
+        let manifest = path.join("recording.json");
+        if !manifest.exists() {
+            return Ok(false);
+        }
+        let recording: Recording =
+            serde_json::from_slice(&fs::read(&manifest).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        if recording.owner_id != owner || recording.id != id || recording.state != "ended" {
+            return Ok(false);
+        }
+        let mut removed = false;
+        for entry in fs::read_dir(&path).map_err(|e| e.to_string())? {
+            let Ok(entry) = entry else { continue };
+            let name = entry.file_name();
+            if name.to_string_lossy().ends_with(".wav") {
+                if fs::remove_file(entry.path()).is_ok() {
+                    removed = true;
+                }
+            }
+        }
+        if removed {
+            let _ = wav::sync_directory(&path);
+        }
+        Ok(removed)
+    }
+
     pub fn list(&self, owner: &str, active_id: Option<&str>) -> Result<Vec<Recording>, String> {
         let path = self.owner_path(owner)?;
         if !path.exists() {

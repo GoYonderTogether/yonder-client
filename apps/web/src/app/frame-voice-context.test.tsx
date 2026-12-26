@@ -52,6 +52,7 @@ function getDraft(scope: string): DraftEntry {
 vi.mock("@yonder/ui-data", () => ({
 	keys: { meetings: { liveScene: () => ["meetings", "live-scene"] } },
 	useData: () => ({ api: {} }),
+	useApi: () => ({}),
 	useSkills: () => ({ data: { items: [] } }),
 	useTaskSessionModelSaving: () => false,
 	useCompactConversation: () => ({

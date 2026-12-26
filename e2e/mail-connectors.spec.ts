@@ -384,8 +384,10 @@ test("history-only preview keeps grants read-only without claiming mailbox or de
 	await gmail.getByRole("button", { name: "关闭", exact: true }).click();
 	await page.getByRole("button", { name: "电脑文件", exact: true }).click();
 	const files = page.getByRole("dialog", { name: "电脑文件" });
-	await expect(files.getByRole("combobox")).toHaveValue("read");
-	await expect(files.getByRole("combobox")).toBeDisabled();
+	await expect(
+		files.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "仅查看" }),
+	).toBeChecked();
+	await expect(files.getByRole("radiogroup", { name: "电脑文件" })).toBeDisabled();
 	await expect(files.getByText(/离线|重试|等待授权|快照|状态未知/)).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("history-files.png"), animations: "disabled" });
 });

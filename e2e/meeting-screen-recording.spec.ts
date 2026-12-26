@@ -7,7 +7,7 @@ test.use({
 	launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
 });
 
-test("opens the recording sidebar menus with a pointer and saves two local screens before ending", async ({
+test("switches between transcript and visual controls while saving two screens before ending", async ({
 	page,
 }, info) => {
 	await isolateChat(page, { items: [] });
@@ -175,28 +175,33 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await expect(panel).toHaveAccessibleName("录音笔记");
 	await expect(panel.getByRole("heading")).toHaveCount(0);
 	const footer = panel.locator("footer");
-	const screen = footer.getByRole("button", { name: "录屏", exact: true });
+	const visual = panel.getByRole("radio", { name: /^画面/ });
+	const speech = panel.getByRole("radio", { name: "转写", exact: true });
 	const stage = panel.getByRole("region", { name: "本机画面预览" });
 	await expect(stage).toHaveCount(0);
+	await expect(panel.locator(".meeting-screen-dock")).toHaveCount(0);
 	await expect(panel.getByText("2 台设备", { exact: true })).toHaveCount(0);
-	for (const count of [1, 2]) {
-		await screen.click();
-		await expect(stage.getByText("仅预览", { exact: true })).toHaveCount(count);
-		await expect(stage.locator("video")).toHaveCount(count);
-	}
+	await visual.click();
+	await stage.getByRole("button", { name: "选择窗口或屏幕" }).click();
+	await expect(stage.getByText("仅预览", { exact: true })).toBeVisible();
 	expect(calls).toEqual([]);
+	await speech.click();
+	await expect(stage).toHaveCount(0);
+	await expect(panel.getByText("仅预览", { exact: true })).toBeVisible();
+	await visual.click();
+	await stage.getByRole("button", { name: "添加画面" }).click();
 	await expect(stage.getByText("我的 iPhone")).toHaveCount(0);
-	await stage.getByRole("button", { name: "画面预览设置" }).click();
-	await stage.getByRole("menuitemradio", { name: "宫格布局" }).click();
-	await expect(stage.locator("[data-layout=grid]")).toBeVisible();
+	await expect(stage.getByRole("menu")).toHaveCount(0);
+	await expect(stage.getByText("仅预览", { exact: true })).toHaveCount(2);
+	await expect(stage.locator("video")).toHaveCount(2);
 	const firstScreen = stage.getByRole("group", { name: displays[0], exact: true });
 	const secondScreen = stage.getByRole("group", { name: displays[1], exact: true });
 	await firstScreen.getByRole("button", { name: "截图", exact: true }).click();
 	await expect(stage.getByText("截图已加入录音。")).toBeVisible();
-	await firstScreen.getByRole("button", { name: "录制", exact: true }).click();
+	await firstScreen.getByRole("button", { name: "录屏", exact: true }).click();
 	await expect(firstScreen.getByText("正在录屏")).toBeVisible();
 	await expect(secondScreen.getByText("仅预览")).toBeVisible();
-	await secondScreen.getByRole("button", { name: "录制", exact: true }).click();
+	await secondScreen.getByRole("button", { name: "录屏", exact: true }).click();
 	const recordingLabels = stage.getByText("正在录屏", { exact: true });
 	await expect(recordingLabels).toHaveCount(2);
 	await expect(recordingLabels.first()).toBeVisible();
@@ -221,13 +226,19 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 		videos.evaluateAll((elements) => Math.min(...elements.map((video) => (video as HTMLVideoElement).currentTime)));
 	const start = await playback();
 	await expect.poll(playback).toBeGreaterThan(start + 0.5);
-	await expect(panel.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
-	await expect(footer.getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
+	await expect(footer.getByRole("button", { name: "录屏", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("two-local-screens.png"), animations: "disabled", scale: "css" });
+	await speech.click();
+	await expect(stage).toHaveCount(0);
+	await expect(panel.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
+	await expect(panel.getByText("录屏中", { exact: true })).toBeVisible();
+	await visual.click();
+	await expect(stage).toBeVisible();
+	await expect(recordingLabels).toHaveCount(2);
 	await firstScreen.getByRole("button", { name: `停止录屏 · ${displays[0]}`, exact: true }).click();
 	await expect.poll(() => clips.length).toBe(1);
 	await expect(stage.locator("video")).toHaveCount(1);
-	await expect(panel.getByRole("log").locator(".meeting-transcript-clip")).toHaveCount(1);
+	await expect(stage.locator("..").locator(".meeting-transcript-clip")).toHaveCount(1);
 	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
 	await page.getByRole("button", { name: "继续录音", exact: true }).click();
 	await expect(stage.locator("video")).toHaveCount(1);

@@ -106,7 +106,10 @@ for (const mobile of [false, true]) {
 			await expect(stop).toHaveText("结束");
 			await expect(stop).toHaveCSS("border-radius", "9999px");
 			await expect(dialog.locator("footer .meeting-recording-device-trigger")).toHaveCount(0);
-			await expect(dialog.locator("header .meeting-recording-device-trigger")).toBeVisible();
+			await expect(dialog.locator("header .meeting-recording-device-trigger")).toHaveCount(0);
+			const visuals = dialog.getByRole("radio", { name: "画面", exact: true });
+			await expect(visuals).toHaveCount(mobile ? 0 : 1);
+			await expect(dialog.getByRole("radio", { name: "转写", exact: true })).toBeChecked();
 			const tabs = await dialog.locator(".meeting-recording-tabs").boundingBox();
 			const status = await dialog.locator(".meeting-recording-header-end").boundingBox();
 			if (!tabs || !status) throw new Error("Recording header is incomplete");
@@ -174,6 +177,18 @@ for (const mobile of [false, true]) {
 			await gallery.locator("header").getByRole("button", { name: "关闭预览", exact: true }).click();
 			await expect(gallery).toHaveCount(0);
 			await expect(photoButton).toBeFocused();
+			await visuals.click();
+			await expect(visuals).toBeChecked();
+			await expect(log).toBeHidden();
+			const saved = dialog.locator(".meeting-visuals").getByRole("button", { name: /录音照片/ });
+			await saved.click();
+			await expect(gallery.getByRole("img")).toBeVisible();
+			await gallery.locator("header").getByRole("button", { name: "关闭预览", exact: true }).click();
+			await expect(saved).toBeFocused();
+			await dialog.getByRole("radio", { name: "纪要", exact: true }).click();
+			await expect(dialog.locator(".meeting-live-summary")).toBeVisible();
+			await dialog.getByRole("radio", { name: "转写", exact: true }).click();
+			await expect(log.getByText(lateSpeech)).toBeVisible();
 			await stop.click();
 			await page
 				.getByRole("dialog", { name: "结束这次录音？", exact: true })

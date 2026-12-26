@@ -7,7 +7,7 @@ import { reviewStable, verifyReceipt } from "./testflight-review.mjs";
 const sha = "a".repeat(40);
 const tag = "v0.3.26121501";
 const receipt = { bundleId: "net.yonderbot.app", version: tag.slice(1), buildNumber: "26121501.1", sha };
-const whatsNew = "请测试聊天截图中的日程识别与修改，使用示例内容，避免上传个人信息。";
+const whatsNew = "例行更新";
 const relationships = { build: { data: { type: "builds", id: "stable" } } };
 
 function fixture(overrides = {}) {

@@ -1,8 +1,7 @@
 import type { Attachment } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { Button, FileTypeIcon } from "@yonder/ui-components";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { FileText, Music } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentReader } from "./attachment-preview.tsx";
@@ -21,12 +20,7 @@ export function useOpenAttachmentDetail() {
 		side.open({
 			key: `attachment:${file.id}`,
 			title: file.name,
-			icon:
-				kind === "audio" ? (
-					<Music size={ICON_SIZE.sm} aria-hidden="true" />
-				) : (
-					<FileText size={ICON_SIZE.sm} aria-hidden="true" />
-				),
+			icon: <FileTypeIcon file={file} size={ICON_SIZE.sm} />,
 			content: (
 				<AttachmentDetail
 					file={file}

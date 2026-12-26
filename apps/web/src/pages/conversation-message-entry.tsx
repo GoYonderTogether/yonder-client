@@ -17,12 +17,12 @@ import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
-import { DeviceFileLink } from "./device-file-link.tsx";
+import { ConversationMessageBody } from "./conversation-message-body.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { MeetingMessageCard } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
 import { getAttachmentDownloadItem, MessageAttachments } from "./message-attachments.tsx";
-import { MessageContent } from "./message-content.tsx";
+import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
 import { ignoreMessagePart } from "./message-press-target.ts";
@@ -142,6 +142,8 @@ export function MessageEntry({
 		!voice &&
 		ordinaryAttachments.length > 0;
 	const menuEnabled = Boolean(onMenu) && (Boolean(menuRows?.length) || attachmentMenu);
+	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
+	const canOpenFullscreen = Boolean(showText && message.body && !question && !message.options?.length && !showVoice);
 	const { handlers, pressed } = useLongPress(
 		menuEnabled && onMenu
 			? (point) => {
@@ -151,7 +153,7 @@ export function MessageEntry({
 				}
 			: undefined,
 		ignoreMessagePart,
-		Boolean(menuRows?.some((row) => row.id === "copy")),
+		canOpenFullscreen ? (bubble) => setReaderOrigin(bubble) : undefined,
 	);
 	return (
 		<article
@@ -222,18 +224,14 @@ export function MessageEntry({
 						</blockquote>
 					) : null}
 					{message.body ? (
-						message.questionReply ? (
-							<span className="message-content whitespace-pre-wrap break-words">{message.body}</span>
-						) : (
-							<MessageContent
-								body={message.body}
-								sharedSources={sharedConversation ? sourceMessages : undefined}
-								fromPerson={message.senderKind === "person"}
-								enableReferences={message.senderKind === "bot" && Boolean(sourceMessages)}
-								streaming={message.streaming}
-								DeviceFileLink={deviceFiles ? DeviceFileLink : undefined}
-							/>
-						)
+						<ConversationMessageBody
+							message={message}
+							self={self}
+							sharedConversation={sharedConversation}
+							sourceMessages={sourceMessages}
+							deviceFiles={deviceFiles}
+							collapse
+						/>
 					) : (
 						<span role="status" className="text-caption text-[var(--color-text-secondary)]">
 							{t(disconnected ? "chat.reconnectingReply" : "chat.streaming")}
@@ -318,6 +316,22 @@ export function MessageEntry({
 				<SystemNotice as="div" tone="quiet" role="note">
 					{t("chat.subtaskBurst")}
 				</SystemNotice>
+			) : null}
+			{canOpenFullscreen && message.body ? (
+				<MessageFullscreenReader
+					open={Boolean(readerOrigin)}
+					origin={readerOrigin}
+					label={t("chat.messageReaderTitle")}
+					onClose={() => setReaderOrigin(null)}
+				>
+					<ConversationMessageBody
+						message={message}
+						self={self}
+						sharedConversation={sharedConversation}
+						sourceMessages={sourceMessages}
+						deviceFiles={deviceFiles}
+					/>
+				</MessageFullscreenReader>
 			) : null}
 		</article>
 	);

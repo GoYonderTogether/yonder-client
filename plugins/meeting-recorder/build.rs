@@ -7,7 +7,11 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=Network");
         if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
             println!("cargo:rustc-link-lib=framework=IOKit");
+            println!("cargo:rustc-link-lib=framework=AVFoundation");
+            println!("cargo:rustc-link-lib=framework=CoreAudio");
+            println!("cargo:rustc-link-lib=framework=AudioToolbox");
             println!("cargo:rerun-if-changed=src/screen_capture.m");
+            println!("cargo:rerun-if-changed=src/system_audio.m");
             println!("cargo:rustc-link-lib=framework=CoreImage");
             println!("cargo:rustc-link-lib=framework=CoreMedia");
             println!("cargo:rustc-link-lib=framework=CoreVideo");
@@ -16,6 +20,7 @@ fn main() {
             println!("cargo:rustc-link-lib=framework=ScreenCaptureKit");
             cc::Build::new()
                 .file("src/screen_capture.m")
+                .file("src/system_audio.m")
                 .flag("-fobjc-arc")
                 .flag("-fblocks")
                 .compile("meeting_screen");
@@ -30,7 +35,21 @@ fn main() {
     tauri_plugin::Builder::new(&[
         "screen_open",
         "screen_frame",
+        "screen_auto_frame",
+        "screen_set_auto_capture",
+        "screen_record_start",
+        "screen_record_stop",
+        "screen_record_read",
+        "screen_record_discard",
         "screen_close",
+        "system_audio_supported",
+        "system_audio_start",
+        "system_audio_stop",
+        "system_audio_state",
+        "read_system_audio",
+        "read_system_preview_audio",
+        "remove_system_audio_recording",
+        "remove_local_recording",
         "edge_status",
         "edge_start",
         "edge_feed",

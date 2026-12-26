@@ -10,9 +10,11 @@ internal class PreviewPcm(var readerId: String) {
 
     fun append(bytes: ByteArray, offset: Int, count: Int, atMs: Int) {
         if (count == 0) return
-        if (pcm.size() + count > 128_000) pcm.reset()
-        if (pcm.size() == 0) startMs = atMs
-        pcm.write(bytes, offset, count)
+        val limit = 960_000
+        if (pcm.size() + count > limit) pcm.reset()
+        val skip = maxOf(0, count - limit)
+        if (pcm.size() == 0) startMs = atMs + skip / 32
+        pcm.write(bytes, offset + skip, count - skip)
     }
 
     fun take(): ByteArray {

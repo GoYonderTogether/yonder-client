@@ -4,10 +4,10 @@
 	flex-direction: column;
 	background:
 		radial-gradient(circle at 18% 12%, #e8f1ff 0%, transparent 48%),
-		radial-gradient(circle at 86% 24%, #f5efe6 0%, transparent 44%),
-		linear-gradient(180deg, #f8f9fb 0%, #f1f2f5 100%);
+		radial-gradient(circle at 86% 24%, #f5efe6 0%, transparent 44%), linear-gradient(180deg, #f8f9fb 0%, #f1f2f5 100%);
 	color: #16161a;
-	font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+	font-family:
+		-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 	-webkit-font-smoothing: antialiased;
 }
 
@@ -134,7 +134,9 @@
 	border-radius: 20px;
 	background: #ffffff;
 	color: #16161a;
-	box-shadow: 0 12px 32px #10182814, 0 1px 2px #1018280a;
+	box-shadow:
+		0 12px 32px #10182814,
+		0 1px 2px #1018280a;
 	margin-bottom: 24px;
 	overflow: hidden;
 }
@@ -185,7 +187,9 @@
 
 .io-phone-pill:focus-within {
 	border-color: #0b63e5;
-	box-shadow: 0 0 0 3px #0b63e51f, 0 8px 24px #1018280f;
+	box-shadow:
+		0 0 0 3px #0b63e51f,
+		0 8px 24px #1018280f;
 }
 
 .io-dial {
@@ -225,7 +229,9 @@
 	color: #ffffff;
 	cursor: pointer;
 	flex-shrink: 0;
-	transition: opacity 0.15s ease, transform 0.15s ease;
+	transition:
+		opacity 0.15s ease,
+		transform 0.15s ease;
 }
 
 .io-arrow-btn:disabled {
@@ -311,7 +317,9 @@
 	font-weight: 700;
 	color: #16161a;
 	font-variant-numeric: tabular-nums;
-	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	transition:
+		border-color 0.15s ease,
+		box-shadow 0.15s ease;
 }
 
 .io-otp-cell-active {
@@ -349,7 +357,9 @@
 	text-decoration: none;
 	cursor: pointer;
 	box-shadow: 0 8px 20px #16161a1f;
-	transition: opacity 0.15s ease, transform 0.15s ease;
+	transition:
+		opacity 0.15s ease,
+		transform 0.15s ease;
 }
 
 .io-primary-btn:disabled {

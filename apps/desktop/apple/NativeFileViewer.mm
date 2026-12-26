@@ -18,14 +18,30 @@ static UIViewController *yonder_top_presenter(void *webview) {
     return presenter;
 }
 
-extern "C" bool yonder_ios_present_avplayer(void *webview, const char *url_utf8) {
-    if (webview == NULL || url_utf8 == NULL) return false;
-    NSString *urlString = [NSString stringWithUTF8String:url_utf8];
-    NSURL *url = urlString ? [NSURL URLWithString:urlString] : nil;
-    if (url == nil) return false;
+static __weak UIViewController *verifiedPreview;
 
-    UIViewController *presenter = yonder_top_presenter(webview);
-    if (presenter == nil) return false;
+@interface YonderPreviewLease : NSObject
+@property (nonatomic, strong) NSURL *file;
+@end
+
+@implementation YonderPreviewLease
+- (void)dealloc {
+    if (_file) [[NSFileManager defaultManager] removeItemAtURL:_file error:nil];
+}
+@end
+
+static void retainTemporaryFile(UIViewController *controller, NSURL *file) {
+    static const void *key = &key;
+    YonderPreviewLease *lease = [YonderPreviewLease new];
+    lease.file = file;
+    objc_setAssociatedObject(controller, key, lease, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    verifiedPreview = controller;
+}
+
+static bool presentPlayer(UIViewController *presenter, NSURL *url, bool temporary) {
+    if (!presenter || !url || presenter.presentedViewController ||
+        [presenter isKindOfClass:AVPlayerViewController.class] ||
+        [presenter isKindOfClass:QLPreviewController.class]) return false;
 
     NSError *audioError = nil;
     AVAudioSession *session = [AVAudioSession sharedInstance];
@@ -37,6 +53,7 @@ extern "C" bool yonder_ios_present_avplayer(void *webview, const char *url_utf8)
     AVPlayer *player = [AVPlayer playerWithPlayerItem:item];
 
     AVPlayerViewController *controller = [[AVPlayerViewController alloc] init];
+    if (temporary) retainTemporaryFile(controller, url);
     controller.player = player;
     controller.allowsPictureInPicturePlayback = YES;
     controller.modalPresentationStyle = UIModalPresentationFullScreen;
@@ -47,9 +64,15 @@ extern "C" bool yonder_ios_present_avplayer(void *webview, const char *url_utf8)
     return true;
 }
 
+extern "C" bool yonder_ios_present_avplayer(void *webview, const char *url_utf8) {
+    if (!webview || !url_utf8) return false;
+    NSString *urlString = [NSString stringWithUTF8String:url_utf8];
+    return urlString && presentPlayer(yonder_top_presenter(webview), [NSURL URLWithString:urlString], false);
+}
+
 @interface YonderQuickLookItem : NSObject <QLPreviewItem>
 @property (nonatomic, strong) NSURL *previewItemURL;
-@property (nonatomic, copy) NSString *previewItemTitle;
+@property (nonatomic, strong) NSString *previewItemTitle;
 @end
 
 @implementation YonderQuickLookItem
@@ -74,7 +97,16 @@ extern "C" bool yonder_ios_present_avplayer(void *webview, const char *url_utf8)
 
 static const void *kYonderQuickLookSourceKey = &kYonderQuickLookSourceKey;
 
-extern "C" bool yonder_ios_present_quicklook(void *webview, const char *file_path_utf8, const char *title_utf8) {
+
+extern "C" void yonder_ios_clear_verified_preview(void) {
+    UIViewController *preview = verifiedPreview;
+    if ([preview isKindOfClass:AVPlayerViewController.class]) {
+        [((AVPlayerViewController *)preview).player pause];
+    }
+    [preview dismissViewControllerAnimated:NO completion:nil];
+}
+
+extern "C" bool yonder_ios_present_quicklook(void *webview, const char *file_path_utf8, const char *title_utf8, bool temporary) {
     if (webview == NULL || file_path_utf8 == NULL) return false;
     NSString *path = [NSString stringWithUTF8String:file_path_utf8];
     if (path.length == 0 || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
@@ -84,16 +116,22 @@ extern "C" bool yonder_ios_present_quicklook(void *webview, const char *file_pat
     NSString *title = title_utf8 ? [NSString stringWithUTF8String:title_utf8] : path.lastPathComponent;
 
     UIViewController *presenter = yonder_top_presenter(webview);
-    if (presenter == nil) return false;
+    if (!presenter || [presenter isKindOfClass:AVPlayerViewController.class]) return false;
+    if (temporary && [@[@"mp4", @"mov", @"m4v"] containsObject:fileURL.pathExtension.lowercaseString]) {
+        return presentPlayer(presenter, fileURL, true);
+    }
 
     YonderQuickLookItem *item = [[YonderQuickLookItem alloc] init];
     item.previewItemURL = fileURL;
     item.previewItemTitle = title;
 
+    if ([presenter isKindOfClass:QLPreviewController.class] || presenter.presentedViewController ||
+        ![QLPreviewController canPreviewItem:item]) return false;
     YonderQuickLookSource *source = [[YonderQuickLookSource alloc] init];
     source.item = item;
 
     QLPreviewController *controller = [[QLPreviewController alloc] init];
+    if (temporary) retainTemporaryFile(controller, fileURL);
     controller.dataSource = source;
     objc_setAssociatedObject(controller, kYonderQuickLookSourceKey, source, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     controller.modalPresentationStyle = UIModalPresentationPageSheet;

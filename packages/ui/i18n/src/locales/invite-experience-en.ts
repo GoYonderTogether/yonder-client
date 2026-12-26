@@ -31,7 +31,6 @@ export const inviteExperienceEn = {
 	saved: "Image downloaded",
 	longPressToSave: "Press and hold the image to save it to Photos.",
 	longPressToWeChat: "Press and hold the image to save or send in WeChat.",
-	cardFootnote: "",
 	subtitle: "So every AI knows you",
 	shareFailed: "Could not share. You can copy the link or save the card instead.",
 	saveFailed: "Could not save the image. Try again.",
