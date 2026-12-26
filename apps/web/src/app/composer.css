@@ -246,6 +246,25 @@ body:has(> .composer-recording) [data-composer-mobile] .composer-box {
 	padding-block: var(--spacing-2);
 	border-top: 1px solid var(--color-border);
 }
+@media (prefers-reduced-motion: no-preference) {
+	[data-composer-mobile]:has(> .composer-mobile-attachment-grid:not([hidden])) {
+		animation: composer-rise var(--duration-slow) var(--ease-standard);
+	}
+	.composer-attachment-icons {
+		animation: composer-options-in var(--duration-slow) var(--ease-standard);
+	}
+}
+@keyframes composer-rise {
+	from {
+		translate: 0 var(--composer-rise, 0px);
+	}
+}
+@keyframes composer-options-in {
+	from {
+		translate: 0 max(0px, calc(100% - var(--composer-rise, 0px) + var(--dock-edge, 0px) + var(--spacing-4)));
+		opacity: 0;
+	}
+}
 .composer-attachment-icons {
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));

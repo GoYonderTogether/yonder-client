@@ -45,7 +45,8 @@ export function TimelineInline({ entry, actions }: { entry: MemoryEntry; actions
 	const quoted = entry.quote && brandOfQuoteSource(entry.quote.source);
 	const sources = new Map<string, MemorySource>();
 	for (const source of entry.sources) {
-		if (source.meetingId || (!source.origin && source.target?.type !== "conversation")) continue;
+		if (source.meetingId || (!source.origin && source.kind !== "task" && source.target?.type !== "conversation"))
+			continue;
 		if (
 			!source.target &&
 			((source.origin === "location" && (entry.place || entry.location)) ||

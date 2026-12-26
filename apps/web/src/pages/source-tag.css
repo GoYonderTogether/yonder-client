@@ -32,3 +32,7 @@
 .memory-citations .source-tag {
 	min-height: var(--control-sm);
 }
+.memory-sources .source-tag {
+	min-height: var(--control-sm);
+	margin-block: var(--spacing-1);
+}

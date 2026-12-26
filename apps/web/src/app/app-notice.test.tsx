@@ -12,7 +12,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function Controls() {
+function Controls({ undo }: { undo?: () => void }) {
 	const notify = useAppNotice();
 	const dismiss = useDismissAppNotice();
 	return (
@@ -23,6 +23,14 @@ function Controls() {
 			<button type="button" onClick={() => notify({ key: "b", text: "Minor message" })}>
 				Show info
 			</button>
+			{undo && (
+				<button
+					type="button"
+					onClick={() => notify({ key: "c", text: "Archived", action: { label: "Undo", run: undo } })}
+				>
+					Archive
+				</button>
+			)}
 			<button type="button" onClick={() => dismiss("b")}>
 				Dismiss info
 			</button>
@@ -55,7 +63,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	expect(status).not.toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(500));
 	expect(status).toHaveTextContent("Minor message");
-	act(() => vi.advanceTimersByTime(4499));
+	act(() => vi.advanceTimersByTime(999));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1));
 	expect(status).toBeEmptyDOMElement();
@@ -63,6 +71,48 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	fireEvent.click(screen.getByRole("button", { name: "Show info" }));
 	rerender(tree("second"));
 	act(() => vi.advanceTimersByTime(9000));
+	expect(status).toBeEmptyDOMElement();
+});
+
+test("queued action notices expire five seconds after becoming visible, even on hover", () => {
+	vi.useFakeTimers();
+	const undo = vi.fn();
+	render(
+		<AppNoticeProvider>
+			<Controls undo={undo} />
+		</AppNoticeProvider>,
+	);
+	const status = screen.getByRole("status");
+	fireEvent.click(screen.getByText("Show info"));
+	fireEvent.click(screen.getByText("Archive"));
+	expect(status).toHaveTextContent("Minor message");
+	act(() => vi.advanceTimersByTime(1000));
+	fireEvent.mouseEnter(screen.getByText("Undo"));
+	act(() => vi.advanceTimersByTime(4999));
+	expect(status).toHaveTextContent("Archived");
+	act(() => vi.advanceTimersByTime(1));
+	expect(status).toBeEmptyDOMElement();
+	expect(undo).not.toHaveBeenCalled();
+});
+
+test("Undo dismisses immediately and leaves the next notice its full second", () => {
+	vi.useFakeTimers();
+	const undo = vi.fn();
+	render(
+		<AppNoticeProvider>
+			<Controls undo={undo} />
+		</AppNoticeProvider>,
+	);
+	const status = screen.getByRole("status");
+	fireEvent.click(screen.getByText("Archive"));
+	fireEvent.click(screen.getByText("Show info"));
+	act(() => vi.advanceTimersByTime(4999));
+	fireEvent.click(screen.getByText("Undo"));
+	expect(undo).toHaveBeenCalledOnce();
+	expect(status).toHaveTextContent("Minor message");
+	act(() => vi.advanceTimersByTime(999));
+	expect(status).toHaveTextContent("Minor message");
+	act(() => vi.advanceTimersByTime(1));
 	expect(status).toBeEmptyDOMElement();
 });
 

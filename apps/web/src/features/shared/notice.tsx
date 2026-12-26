@@ -20,7 +20,7 @@ const NO_NOTICES = { show: (_notice: Notice) => {}, dismiss: (_key: string) => {
 const NoticeContext = createContext(NO_NOTICES);
 const TopNoticeTarget = createContext<HTMLDivElement | null>(null);
 const ICONS = { info: Info, warning: TriangleAlert, error: CircleAlert };
-const NOTICE_MS = 4_500;
+const NOTICE_MS = { info: 1_000, warning: 4_500, error: 4_500, action: 5_000 };
 
 export function useTopNoticeTarget() {
 	return useContext(TopNoticeTarget);
@@ -73,7 +73,7 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 		if (!visible) return;
 		const timer = setTimeout(
 			() => setQueue((pending) => (pending[0] === visible ? pending.slice(1) : pending)),
-			visible.action ? 15000 : NOTICE_MS,
+			NOTICE_MS[visible.action ? "action" : (visible.tone ?? "info")],
 		);
 		return () => clearTimeout(timer);
 	}, [visible]);

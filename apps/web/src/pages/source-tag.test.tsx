@@ -185,3 +185,24 @@ test("malformed identifiers and invalid dates never create a preview or deep lin
 	expect(screen.queryByRole("button")).toBeNull();
 	expect(screen.queryByRole("link")).toBeNull();
 });
+
+test("tasks without navigation keep their name unless the card already supplies it", () => {
+	const source = { kind: "task" as const, title: "检查回执", target: null, count: 1 };
+	const actions = entryActions();
+	const card = (title: string) => (
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<TimelineInline entry={entry("task", "note", title, { sources: [source] })} actions={actions} />
+		</I18nextProvider>
+	);
+	const view = render(card("整理通知"));
+	const tag = screen.getByText("任务 · 检查回执").closest("[data-source-tag=task]");
+	expect(tag).toBeVisible();
+	expect(tag?.querySelector("svg")).not.toBeNull();
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.queryByRole("link")).toBeNull();
+	fireEvent.click(screen.getByText("任务 · 检查回执"));
+	expect(actions.onSource).not.toHaveBeenCalled();
+	view.rerender(card(source.title));
+	expect(screen.getByText("任务")).toBeVisible();
+	expect(screen.queryByText(/检查回执/)).toBeNull();
+});

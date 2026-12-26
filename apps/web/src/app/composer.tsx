@@ -74,6 +74,7 @@ export function Composer({
 	const imagePicker = useRef<HTMLInputElement>(null);
 	const cameraPicker = useRef<HTMLInputElement>(null);
 	const addMenu = useRef<HTMLDivElement>(null);
+	const composer = useRef<HTMLDivElement>(null);
 	const menuPanel = useRef<HTMLFieldSetElement>(null);
 	const [menuScope, setMenuScope] = useState<string>();
 	const menu = menuScope === scope;
@@ -264,6 +265,21 @@ export function Composer({
 		onAttachmentPanelChange(true);
 		return () => onAttachmentPanelChange(false);
 	}, [attachmentPanelOpen, onAttachmentPanelChange]);
+	function toggleAttachments() {
+		const toggle = () => {
+			if (iosAttachments.iphone) iosAttachments.toggle();
+			else if (mobilePicker || hasMenuExtras) setMenuScope(menu ? undefined : scope);
+			else picker.current?.click();
+		};
+		const root = composer.current;
+		if (mobilePicker) input.current?.blur();
+		if (!mobilePicker || attachmentPanelOpen || !root) return toggle();
+		// Opening also removes the Bot tab bar. Move by the actual change in position.
+		root.style.removeProperty("--composer-rise");
+		const top = root.getBoundingClientRect().top;
+		flushSync(toggle);
+		root.style.setProperty("--composer-rise", `${Math.max(0, top - root.getBoundingClientRect().top)}px`);
+	}
 	const addControl = (
 		<div ref={addMenu} className="composer-add">
 			<button
@@ -276,12 +292,7 @@ export function Composer({
 				}
 				aria-label={t("chat.attach")}
 				aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
-				onClick={() => {
-					if (mobilePicker) input.current?.blur();
-					if (iosAttachments.iphone) iosAttachments.toggle();
-					else if (mobilePicker || hasMenuExtras) setMenuScope(menu ? undefined : scope);
-					else picker.current?.click();
-				}}
+				onClick={toggleAttachments}
 			>
 				<Plus className="icon-scaled" size={21} aria-hidden="true" />
 			</button>
@@ -290,7 +301,11 @@ export function Composer({
 	);
 
 	return (
-		<div data-composer-mobile={mobilePicker || undefined} className="relative flex flex-col gap-[var(--spacing-2)]">
+		<div
+			ref={composer}
+			data-composer-mobile={mobilePicker || undefined}
+			className="relative flex flex-col gap-[var(--spacing-2)]"
+		>
 			{visibleError ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t(visibleError)}
