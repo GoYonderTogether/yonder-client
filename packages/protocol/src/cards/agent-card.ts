@@ -40,7 +40,22 @@ export type CardPreview =
 	| { kind: "markdown"; text: string }
 	| { kind: "image"; attachmentId: string };
 
+export type PhotoInsight = {
+	kind: "away" | "return" | "days" | "video" | "change" | "still";
+	start: string;
+	end: string;
+	count: number;
+	extra: number;
+};
+
 export type CardBody =
+	| {
+			type: "photo_recap";
+			insights?: PhotoInsight[];
+			hours?: number[];
+			months: { month: string; photos: number; videos: number; favorites: number; screenshots?: number }[];
+			sections?: ("favorites" | "years" | "same_month" | "videos")[];
+	  }
 	| {
 			type: "rows";
 			rows: {

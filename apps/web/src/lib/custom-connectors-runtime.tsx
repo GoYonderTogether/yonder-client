@@ -121,7 +121,12 @@ export function CustomConnectorsRuntime(): null {
 		const invoke = (command: string, args: Record<string, unknown>) => invokeLocalFiles(command, { context, ...args });
 
 		const collect = async (connectionId: string) => {
-			if (!active || realtime.status !== "open") return;
+			if (!active) return;
+			if (realtime.status !== "open") {
+				// This timeout has fired. Reconnect must be able to schedule a replacement.
+				timers.delete(connectionId);
+				return;
+			}
 			const batchId = newBatchId(connectionId);
 			const revision = targets.find((c) => c.connectionId === connectionId)?.revision;
 			const report = (pollOutcome: "quiet" | "failed") => {
@@ -131,7 +136,7 @@ export function CustomConnectorsRuntime(): null {
 			try {
 				const result = await invoke("custom_connector_collect", { connectionId, batchId });
 				if (result && typeof result === "object" && "emitted" in result && result.emitted === null) report("quiet");
-				else if (result && typeof result === "object" && "blocked" in result) report("failed");
+				else if (result && typeof result === "object" && ("blocked" in result || "error" in result)) report("failed");
 			} catch (error) {
 				report("failed");
 				if (active) reportDeviceDiagnostic("connector_poll_failed", refusalCode(error));

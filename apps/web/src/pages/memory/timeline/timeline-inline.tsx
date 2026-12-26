@@ -4,20 +4,15 @@ import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../../../features/meetings/index.ts";
 import { SourceTag } from "../../source-tag.tsx";
 import type { EntryActions } from "../memory-actions.ts";
-import { AIMessageTag, isAIMessage } from "../memory-ai-message.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { Material, uniqueMaterials } from "../memory-material.tsx";
-import { sourceOrigin } from "../memory-source.tsx";
+import { hasSourceAction, importedMessageTag, sourceOrigin } from "../memory-source.tsx";
 import { brandOfQuoteSource } from "./timeline-quote.tsx";
 
 function Source({ source, entry, actions }: { source: MemorySource; entry: MemoryEntry; actions: EntryActions }) {
 	const { i18n } = useTranslation();
-	if (isAIMessage(source))
-		return (
-			<li className="min-w-0 max-w-full">
-				<AIMessageTag source={source} />
-			</li>
-		);
+	const tag = importedMessageTag(source, entry.sources);
+	if (tag) return <li className="min-w-0 max-w-full">{tag}</li>;
 	const { target, messageAt } = source;
 	const title = source.title.trim() === entry.title ? "" : source.title.trim();
 	const stamp =
@@ -48,7 +43,7 @@ export function TimelineInline({ entry, actions }: { entry: MemoryEntry; actions
 		if (source.meetingId || (!source.origin && source.kind !== "task" && source.target?.type !== "conversation"))
 			continue;
 		if (
-			!source.target &&
+			!hasSourceAction(source) &&
 			((source.origin === "location" && (entry.place || entry.location)) ||
 				(source.origin === "document" && files.some((file) => file.kind === "doc")) ||
 				(source.origin === "photo" && entry.media.length) ||
@@ -57,7 +52,8 @@ export function TimelineInline({ entry, actions }: { entry: MemoryEntry; actions
 		)
 			continue;
 		const key = source.origin ?? source.kind;
-		if (!sources.has(key) || (source.target && !sources.get(key)?.target)) sources.set(key, source);
+		const previous = sources.get(key);
+		if (!previous || (hasSourceAction(source) && !hasSourceAction(previous))) sources.set(key, source);
 	}
 	if (!recording && !materials.length && !sources.size) return null;
 	return (

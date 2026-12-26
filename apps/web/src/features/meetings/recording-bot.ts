@@ -1,4 +1,4 @@
-import { botFacePaths, type ConversationGroupContext, ownedBotFor } from "@yonder/chat-model";
+import { botBubblePath, botFacePaths, type ConversationGroupContext, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
 import { useEffect } from "react";
 import { LEGACY_API_ORIGIN, PRODUCTION_API_ORIGIN } from "../../lib/config.ts";
@@ -58,7 +58,7 @@ function preset(color: string): Blob {
 	const eyes = botFacePaths(1);
 	return new Blob(
 		[
-			`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${bg}"/><g transform="${eyes.transform}" fill="${fg}"><path d="${eyes.left}"/><path d="${eyes.right}"/></g></svg>`,
+			`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><g transform="translate(8 8) scale(.75)"><path d="${botBubblePath}" fill="${bg}"/><g transform="${eyes.transform}" fill="${fg}"><path d="${eyes.left}"/><path d="${eyes.right}"/></g></g></svg>`,
 		],
 		{ type: "image/svg+xml" },
 	);

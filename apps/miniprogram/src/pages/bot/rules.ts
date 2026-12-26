@@ -12,9 +12,9 @@ export function isBotColor(value: string): value is BotColor {
 	return (BOT_COLORS as readonly string[]).includes(value);
 }
 
-/** The colour a Bot is drawn in when it never picked one. */
-export function colorOf(bot: Pick<Member, "avatarColor">): BotColor {
-	return bot.avatarColor && isBotColor(bot.avatarColor) ? bot.avatarColor : "1";
+/** No saved tint means the same monochrome face used in chat. */
+export function colorOf(bot: Pick<Member, "avatarColor">): BotColor | "" {
+	return bot.avatarColor && isBotColor(bot.avatarColor) ? bot.avatarColor : "";
 }
 
 export function nameProblem(name: string): string | null {

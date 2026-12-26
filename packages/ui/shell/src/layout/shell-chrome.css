@@ -321,7 +321,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 	opacity: 0.55;
 }
 
-[data-liquid-layer="lens"] .bot-tab-avatar {
+[data-liquid-layer="lens"] .bot-tab-avatar:not([data-avatar-fallback]) {
 	box-shadow:
 		0 0 0 2px var(--color-bg-base),
 		0 0 0 3.5px var(--color-text-primary);

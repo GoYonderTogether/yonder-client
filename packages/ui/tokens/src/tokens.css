@@ -1,4 +1,5 @@
 @import "./memoir.css";
+@import "./photo-recap.css";
 @import "./controls.css";
 /* Let disabled controls override the default pointer cursor. */
 @import "./selection.css" layer(base);

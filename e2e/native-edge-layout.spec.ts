@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
-import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
+import { expectBotBubble, expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({
 	viewport: { width: 390, height: 844 },
@@ -193,17 +193,25 @@ for (const native of [false, true]) {
 		expect(avatarBox.y - headerBox.y).toBeCloseTo(native ? safeTop : 4, 0);
 		// The local control keeps its own size; it is not stretched by the identity beside it.
 		expect(avatarButtonBox.width).toBeCloseTo(avatarButtonBox.height, 0);
-		// All four controls share one opaque surface style. The image stays sharp.
+		// The built-in face is its own surface. The other controls retain their opaque rims.
+		await expectBotBubble(avatar);
+		await avatar.tap({ trial: true });
 		const rim = await name.evaluate((element) => getComputedStyle(element).boxShadow);
 		expect(rim).not.toBe("none");
-		for (const control of [menu, avatar, name, avatarButton]) {
+		for (const control of [menu, name, avatarButton]) {
 			await expect(control).toHaveCSS("border-radius", "9999px");
 			await expectSolidSurface(control);
 			await expect(control).toHaveCSS("box-shadow", rim);
 			await control.tap({ trial: true });
 		}
-		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("backdrop-filter", "none");
-		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("border-radius", "9999px");
+		const portrait = avatar.locator("svg[data-avatar-fallback]");
+		await expect(portrait).toHaveCSS("backdrop-filter", "none");
+		await expect(portrait).toHaveCSS("overflow", "visible");
+		await expect(portrait).toHaveCSS("clip-path", "none");
+		const head = portrait.locator("[data-bot-head]");
+		await expect(head).toHaveAttribute("transform", /rotate\(/);
+		await expect(head.locator("[data-bot-shell]")).toBeVisible();
+		await expect(head.locator("[data-bot-face] path")).toHaveCount(2);
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))
 			.toBeCloseTo(headerBox.height, 0);

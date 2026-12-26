@@ -1,10 +1,11 @@
-import bot from "../features/shared/bot-portraits/classic.9cc9461519bfa928.png?url&no-inline";
+import { classicBotPortrait as bot, botAvatarLook } from "../features/shared/bot-avatar-art.ts";
 import type { previewFor } from "./notification-preview.tsx";
 
 const logo = "/icon-192.png";
 
 export function webNotificationArtwork(preview: ReturnType<typeof previewFor>) {
-	const icon = preview.avatarUrl ?? (preview.kind === "bot" ? bot : undefined);
+	const icon =
+		preview.kind === "bot" && (!preview.avatarUrl || botAvatarLook(preview.avatarUrl)) ? bot : preview.avatarUrl;
 	return icon && preview.kind !== "system" ? { icon, badge: logo } : { icon: logo };
 }
 

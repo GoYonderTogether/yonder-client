@@ -164,6 +164,18 @@ test("Bot details show a read-only card and an edit link, with delete for extra 
 	await act(async () => second.root.unmount());
 });
 
+test("the editor keeps a monochrome Bot on the same bubble as chat until a tint is chosen", async () => {
+	mock.bot = bot({ avatarColor: null });
+	const { host, root } = await render("edit");
+	const preview = host.querySelector<HTMLElement>(".mini-bot-preview .mini-chat-avatar-bot");
+	expect(preview?.style.maskImage).toContain("data:image/svg+xml");
+	expect(preview?.style.backgroundColor).toBe("var(--color-avatar-bot-bg)");
+	expect(host.querySelector(".mini-bot-color-active")).toBeNull();
+	await act(async () => host.querySelector<HTMLElement>(".mini-bot-color")?.click());
+	expect(preview?.style.backgroundColor).toBe("var(--color-avatar-1-bg)");
+	await act(async () => root.unmount());
+});
+
 test("the dedicated settings entry keeps the Bot ID", async () => {
 	mock.from = "settings";
 	const { host, root } = await render();

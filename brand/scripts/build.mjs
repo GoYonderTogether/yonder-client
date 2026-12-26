@@ -1,14 +1,19 @@
-// Regenerate the brand assets and web icons from the selected geometry.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Regenerate web and native icons from the shared Bot geometry.
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import { faviconSVG, markSVG } from "../src/yonder-mark.js";
+import { botSVG, markSVG } from "../src/yonder-mark.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = join(root, "brand/assets");
 const web = join(root, "apps/web/public");
-const android = join(root, "apps/desktop/src-tauri/icons/android");
+const desktop = join(root, "apps/desktop");
+const icons = join(desktop, "src-tauri/icons");
+const tauri = createRequire(join(desktop, "package.json")).resolve("@tauri-apps/cli/tauri.js");
+const icon = (file, output) => execFileSync(process.execPath, [tauri, "icon", file, "-o", output]);
 for (const dir of ["svg", "png", "macos"]) mkdirSync(join(out, dir), { recursive: true });
 
 const svgs = {
@@ -18,7 +23,7 @@ const svgs = {
 	"macos/menubar-template.svg": markSVG({ color: "#000000" }),
 };
 for (const [name, svg] of Object.entries(svgs)) writeFileSync(join(out, name), svg);
-writeFileSync(join(web, "favicon.svg"), faviconSVG());
+writeFileSync(join(web, "favicon.svg"), botSVG({ adaptive: true }));
 
 const chrome = [
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -27,11 +32,12 @@ const chrome = [
 	"/usr/bin/chromium-browser",
 ].find(existsSync);
 const temp = mkdtempSync(join(root, "brand/.build-"));
+const native = join(temp, "icons");
 process.env.TMPDIR = temp;
 try {
 	const browser = await chromium.launch({ headless: true, ...(chrome ? { executablePath: chrome } : {}) });
 	try {
-		const black = svgs["svg/yonder-mark-black.svg"];
+		const avatar = botSVG();
 		const renderHTML = async (file, html, size, opaque = false) => {
 			// Resizing a reused page can produce clipped or repeated rows in Chromium screenshots.
 			const page = await browser.newPage({ deviceScaleFactor: 1, viewport: { width: size, height: size } });
@@ -49,11 +55,19 @@ try {
 				size,
 				opaque,
 			);
-		// App icons. The mark's 512 canvas is drawn at 85% of the tile, so the mark itself covers
-		// about 62% of the tile's width on every platform.
-		//
-		// iOS masks its own full-bleed opaque square.
-		await renderHTML(join(out, "png/yonder-tile-ink-1024.png"), appIconHTML({ size: 1024, tile: 1024 }), 1024, true);
+		// Desktop tiles include their own transparent margin. iOS masks an opaque full-bleed square.
+		const rounded = join(out, "png/yonder-app-icon-1024.png");
+		const square = join(out, "png/yonder-tile-ink-1024.png");
+		const appIcon = await renderHTML(rounded, appIconHTML({ size: 1024, tile: 824 }), 1024);
+		await renderHTML(square, appIconHTML({ size: 1024, tile: 1024 }), 1024, true);
+		for (const copy of ["apps", "apps/miniprogram"]) {
+			cpSync(rounded, join(root, copy, "brand/assets/png/yonder-app-icon-1024.png"));
+		}
+		// A direct src-tauri/icons output redirects Android assets into an existing gen/ tree.
+		icon(rounded, native);
+		cpSync(native, icons, { recursive: true });
+		icon(square, native);
+		cpSync(join(native, "ios"), join(icons, "ios"), { recursive: true });
 		// Android crops the 108dp adaptive layer to a 72dp viewport before masking it.
 		// Set the mark against that visible viewport, not against the full layer.
 		for (const [density, size] of [
@@ -63,25 +77,25 @@ try {
 			["xxhdpi", 324],
 			["xxxhdpi", 432],
 		]) {
-			const dir = join(android, `mipmap-${density}`);
+			const dir = join(icons, "android", `mipmap-${density}`);
 			mkdirSync(dir, { recursive: true });
 			await renderHTML(
 				join(dir, "ic_launcher_foreground.png"),
-				appIconHTML({ size, tile: size, markScale: 0.58 }),
+				appIconHTML({ size, tile: size, viewport: size * (72 / 108) }),
 				size,
 				true,
 			);
 		}
-		// Desktop and web app icons use the rounded tile on a transparent canvas.
-		const appIcon = await renderHTML(
-			join(out, "png/yonder-app-icon-1024.png"),
-			appIconHTML({ size: 1024, tile: 824 }),
-			1024,
+		await renderHTML(
+			join(root, "plugins/meeting-recorder/android/src/main/res/drawable-nodpi/yonder_classic.png"),
+			appIconHTML({ size: 384, tile: 384 }),
+			384,
+			true,
 		);
 		const webIconHTML = `<style>html,body{margin:0}img{width:100vw;height:100vh;display:block}</style><img src="data:image/png;base64,${appIcon.toString("base64")}" alt="">`;
 		for (const size of [192, 512]) await renderHTML(join(web, `icon-${size}.png`), webIconHTML, size);
-		for (const size of [16, 32, 48]) await render(join(web, `favicon-${size}.png`), black, size);
-		await render(join(web, "apple-touch-icon.png"), black, 180, true);
+		for (const size of [16, 32, 48]) await render(join(web, `favicon-${size}.png`), avatar, size);
+		await renderHTML(join(web, "apple-touch-icon.png"), appIconHTML({ size: 180, tile: 180 }), 180, true);
 		for (const [name, size] of [
 			["menubar-template.png", 18],
 			["menubar-template@2x.png", 36],
@@ -99,14 +113,15 @@ try {
  * An app icon page: a white tile of `tile` px centred on a `size` px canvas, holding the black mark.
  * A full-bleed tile (`tile === size`) has square corners for system masking.
  */
-function appIconHTML({ size, tile, markScale = 0.85 }) {
+function appIconHTML({ size, tile, viewport = tile }) {
 	const inset = (size - tile) / 2;
 	const rounded = tile < size;
 	const radius = rounded ? Math.round(tile * 0.2245) : 0;
-	const mark = Math.round(tile * markScale);
+	// The bubble fills 62 of its 64 units. Aim for 71% of the visible tile.
+	const mark = viewport * (64 / 62) * 0.71;
 	return `<style>html,body{margin:0;background:transparent}
 .t{position:absolute;left:${inset}px;top:${inset}px;width:${tile}px;height:${tile}px;border-radius:${radius}px;background:#fff;display:grid;place-items:center}
-svg{width:${mark}px;height:${mark}px;display:block}</style><div class="t">${markSVG({ color: "#111315" })}</div>`;
+svg{width:${mark}px;height:${mark}px;display:block}</style><div class="t">${botSVG()}</div>`;
 }
 
 const frames = [16, 32, 48].map((size) => ({ size, data: readFileSync(join(web, `favicon-${size}.png`)) }));
@@ -125,23 +140,6 @@ frames.forEach(({ size, data }, index) => {
 	offset += data.length;
 });
 writeFileSync(join(web, "favicon.ico"), Buffer.concat([header, ...frames.map(({ data }) => data)]));
-writeFileSync(
-	join(web, "site.webmanifest"),
-	`${JSON.stringify(
-		{
-			name: "Yonder",
-			icons: [
-				{ src: "icon-192.png", sizes: "192x192", type: "image/png" },
-				{ src: "icon-512.png", sizes: "512x512", type: "image/png" },
-			],
-			theme_color: "#f5f5f3",
-			background_color: "#ffffff",
-		},
-		null,
-		"\t",
-	)}\n`,
-);
-
 writeFileSync(
 	join(out, "preview.html"),
 	`<!doctype html>
@@ -171,4 +169,4 @@ for (const old of [
 	"svg/yonder-tile-small-ink.svg",
 ])
 	rmSync(join(out, old), { recursive: true, force: true });
-console.log("Generated brand assets and web icons.");
+console.log("Generated brand assets, web and native icons.");

@@ -32,6 +32,7 @@ export { Checkbox } from "./checkbox/checkbox.tsx";
 export type { ClassValue } from "./cn.ts";
 export { cn } from "./cn.ts";
 export { ConnectorArtwork } from "./connector-artwork/connector-artwork.tsx";
+export { MountainArtwork, PhotoAlbumGlyph, PhotoCoverArrow } from "./connector-artwork/photo-artwork.tsx";
 export { DEVICE_PLATFORM_ICONS, DeviceIcon } from "./device-icon/device-icon.tsx";
 export type { DisclosureProps } from "./disclosure/disclosure.tsx";
 export { Disclosure } from "./disclosure/disclosure.tsx";

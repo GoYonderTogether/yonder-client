@@ -1,4 +1,4 @@
-import { firstCharacter, tintFor } from "@yonder/chat-model";
+import { botAvatarLook, firstCharacter, tintFor } from "@yonder/chat-model";
 import { type ComponentType, createContext, type ImgHTMLAttributes, useContext, useState } from "react";
 import { cn } from "../cn.ts";
 import { BotFace, type BotFaceId } from "./bot-face.tsx";
@@ -13,7 +13,7 @@ export interface AvatarProps {
 	/** Content-addressed URL; when it changes, the cache is bypassed because the URL changed. */
 	src?: string | null | undefined;
 	size?: AvatarSize;
-	/** A Bot is a rounded square, a person a circle, so they are distinguishable at a glance. */
+	/** Bot pictures are rounded squares. Built-in Bot faces have their own silhouette. */
 	kind?: "person" | "bot" | undefined;
 	/** Which default face a Bot without a picture shows; the main Bot is 1. */
 	face?: BotFaceId | undefined;
@@ -41,7 +41,9 @@ const PIXELS: Record<AvatarSize, string> = {
  * A person or a Bot. Until its image loads, a person shows their initial and a Bot shows its face.
  */
 export function Avatar(props: AvatarProps) {
-	return <AvatarSurface key={props.src ?? ""} {...props} />;
+	const classic = props.kind === "bot" && botAvatarLook(props.src) === "classic";
+	const src = classic ? undefined : props.src;
+	return <AvatarSurface key={src ?? ""} {...props} src={src} color={classic ? undefined : props.color} />;
 }
 
 function AvatarSurface({
@@ -58,7 +60,7 @@ function AvatarSurface({
 	const Image = useContext(AvatarImage);
 	const [loaded, setLoaded] = useState(false);
 	const initial = firstCharacter(name);
-	// A Bot without its own picture is an ink tile with a face: it reads as a character, not a person.
+	const bubble = kind === "bot" && !loaded;
 	const tint =
 		color && /^[1-6]$/.test(color)
 			? { background: `var(--color-avatar-${color}-bg)`, foreground: `var(--color-avatar-${color}-fg)` }
@@ -68,8 +70,8 @@ function AvatarSurface({
 	return (
 		<span
 			className={cn(
-				"relative inline-flex shrink-0 items-center justify-center overflow-hidden",
-				// People are round; a Bot is a rounded square, the way apps and assistants are drawn.
+				"relative inline-flex shrink-0 items-center justify-center",
+				!bubble && "overflow-hidden",
 				kind === "bot" ? "rounded-[var(--radius-avatar-bot)]" : "rounded-full",
 				"select-none font-semibold",
 				PIXELS[size],
@@ -77,12 +79,12 @@ function AvatarSurface({
 					"ring-2 ring-transparent transition-shadow duration-[var(--duration-fast)] hover:ring-[var(--color-border-strong)]",
 				className,
 			)}
-			style={loaded ? undefined : { backgroundColor: tint.background, color: tint.foreground }}
+			style={loaded ? undefined : { backgroundColor: bubble ? undefined : tint.background, color: tint.foreground }}
 			aria-hidden="true"
 			data-avatar-fallback={loaded ? undefined : "true"}
 			data-bot-presence={kind === "bot" && face === 1 && !src ? presence : undefined}
 		>
-			{!loaded && (kind === "bot" ? <BotFace id={face} /> : initial)}
+			{!loaded && (kind === "bot" ? <BotFace id={face} background={tint.background} /> : initial)}
 			{src ? (
 				<Image
 					src={src}

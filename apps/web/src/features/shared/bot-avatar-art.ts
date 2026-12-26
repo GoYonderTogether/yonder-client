@@ -1,11 +1,7 @@
-import classic from "./bot-portraits/classic.9cc9461519bfa928.png?no-inline";
+import classic from "./bot-portraits/classic.83b642d9c7a14146.png?url&no-inline";
 
-// The image API identifies files by the first 16 hex digits of their SHA-256.
-// Previously selected portraits stay ordinary uploaded pictures.
-export function botAvatarLook(url?: string | null): "classic" | undefined {
-	const path = url?.split(/[?#]/, 1)[0];
-	return path && /\/avatars\/[^/]+\/9cc9461519bfa928\.png$/.test(path) ? "classic" : undefined;
-}
+export { botAvatarLook } from "@yonder/chat-model";
+export { classic as classicBotPortrait };
 
 // An existing tint survives clearAvatar. Use the original artwork to override it.
 export async function classicAvatarFile(): Promise<File> {

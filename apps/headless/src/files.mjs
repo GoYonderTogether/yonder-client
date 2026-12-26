@@ -134,13 +134,15 @@ export async function runFileOperation(command) {
 				if (globRe && !globRe.test(rel) && !globRe.test(path.basename(e.path))) return false;
 				return true;
 			});
+			const truncated = filtered.length > limit;
 			return {
 				ok: true,
 				result: {
 					kind: command.operation,
 					path: target,
 					entries: filtered.slice(0, limit),
-					truncated: filtered.length > limit,
+					truncated,
+					...(truncated ? { stopReason: "results" } : {}),
 				},
 			};
 		}

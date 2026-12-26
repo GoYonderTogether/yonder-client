@@ -9,6 +9,26 @@ import { runFileOperation } from "./files.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 describe("@yonder/headless file and terminal operations", () => {
+	for (const operation of ["search", "index"]) {
+		it(`reports a stop reason only when ${operation} has more matches than the limit`, async (t) => {
+			const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-page-"));
+			t.after(() => rm(dir, { recursive: true, force: true }));
+			const args = operation === "search" ? { query: "match", limit: 2 } : { limit: 2 };
+			if (operation === "search") await writeFile(path.join(dir, "other"), "");
+			for (const name of ["match1", "match2"]) await writeFile(path.join(dir, name), "");
+			const read = () => runFileOperation({ operation, path: dir, args });
+			const full = await read();
+			assert.equal(full.result.entries.length, 2);
+			assert.equal(full.result.truncated, false);
+			assert.equal(Object.hasOwn(full.result, "stopReason"), false);
+			await writeFile(path.join(dir, "match3"), "");
+			const clipped = await read();
+			assert.equal(clipped.result.entries.length, 2);
+			assert.equal(clipped.result.truncated, true);
+			assert.equal(clipped.result.stopReason, "results");
+		});
+	}
+
 	it("counts terminated lines like native reads and hashes the original bytes on every page", async (t) => {
 		const dir = await mkdtemp(path.join(os.tmpdir(), "yonder-headless-lines-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));

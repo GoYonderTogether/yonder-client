@@ -1,6 +1,7 @@
+import "./photo-connected.css";
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { ConnectorIntakeCard as IntakeFacts } from "@yonder/protocol";
-import { ConnectorArtwork } from "@yonder/ui-components";
+import { ConnectorArtwork, PhotoAlbumGlyph } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +46,29 @@ export function ConnectorIntakeMessageCard({
 	const status = facts?.state ?? facts?.result;
 	const context = !facts?.state ? facts?.checked : null;
 	const open = onOpen && sessionId ? () => onOpen(sessionId) : undefined;
+	if (intake.connectorId === "apple-photos" && !paused && !status && !context) {
+		const isZh = i18n.language?.toLowerCase().startsWith("zh") ?? false;
+		const title = isZh ? "已连接 Apple 相册" : "Connected Apple Photos";
+		const label = details ? `${title} · ${details}` : title;
+		return (
+			<InteractionCard
+				as="div"
+				data-connector-intake-card
+				className="photo-connected"
+				onOpen={open}
+				title={
+					<>
+						{isZh ? "已连接 " : "Connected "}
+						<span>{isZh ? "Apple 相册" : "Apple Photos"}</span>
+					</>
+				}
+				label={label}
+				glyph={<PhotoAlbumGlyph />}
+			>
+				{details ? <span className="sr-only">{details}</span> : null}
+			</InteractionCard>
+		);
+	}
 	return (
 		<InteractionCard
 			className="interaction-card-preview"

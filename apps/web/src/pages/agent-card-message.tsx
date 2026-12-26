@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { MessageOptions } from "./message-options.tsx";
 import { NamecardReviewCard } from "./namecard-review-card.tsx";
 
+import { PhotoRecapMessage } from "./photo-recap-message.tsx";
+
 const NAMECARD_PUBLISH = "publish-namecard";
 
 /**
@@ -34,6 +36,10 @@ export function AgentCardMessage({ id, disconnected }: { id: string; disconnecte
 			</InlineError>
 		);
 	if (!card) return null;
+	if (card.body?.type === "photo_recap")
+		return card.kind === "digest" && (card.state === "open" || card.state === "done") ? (
+			<PhotoRecapMessage body={card.body} />
+		) : null;
 
 	const error = mutation.variables?.version === card.version && card.state === "open" ? mutation.error : null;
 	const stale = error instanceof ApiError && (error.status === 409 || error.code === "conflict_version");

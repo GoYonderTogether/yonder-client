@@ -1,0 +1,46 @@
+.interaction-card.photo-connected {
+	width: fit-content;
+	max-width: 100%;
+	padding: 10px 15px 10px 12px;
+	border: none;
+	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail) var(--radius-bubble-body);
+	background: var(--color-bubble-sent);
+	color: var(--color-bubble-sent-ink);
+	box-shadow: none;
+}
+
+.interaction-card.photo-connected .interaction-card-header {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0;
+	margin: 0;
+}
+
+.interaction-card.photo-connected .interaction-card-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	min-height: 0;
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+
+.interaction-card.photo-connected .interaction-card-title {
+	font-size: 15px;
+	font-weight: var(--font-weight-recap-medium);
+	line-height: 1.35;
+	color: var(--color-bubble-sent-ink);
+	margin: 0;
+}
+
+:root[data-theme="dark"] .interaction-card.photo-connected {
+	background: var(--color-accent-subtle);
+	color: var(--color-bubble-sent-ink-dark);
+}
+
+:root[data-theme="dark"] .interaction-card.photo-connected .interaction-card-title {
+	color: var(--color-bubble-sent-ink-dark);
+}

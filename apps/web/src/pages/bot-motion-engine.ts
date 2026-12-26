@@ -27,11 +27,12 @@ const attr = (el: Element, key: string, value: string | number) => {
 };
 
 export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
+	const head = svg.querySelector("[data-bot-head]");
 	const light = svg.querySelector("[data-light]");
 	const gaze = svg.querySelector("[data-gaze]");
 	const lids = svg.querySelector("[data-blink]");
 	const mark = svg.querySelector("[data-symbol]");
-	if (!lids || !mark || !light || !gaze) return;
+	if (!head || !lids || !mark || !light || !gaze) return;
 	const glyphs = new Map(
 		Array.from(mark.children, (el) => {
 			attr(el, "display", "none");
@@ -101,7 +102,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			const nod = bump(t % 4.9, 1.2, 0.16) + 0.52 * bump(t % 4.9, 1.56, 0.14);
 			x = -3.4 + 0.52 * pulse;
 			y = -0.6 + 1.65 * nod;
-			lean = 7.4 + 1.3 * pulse - 2 * nod;
+			lean = 13 + 1.6 * pulse - 3.2 * nod;
 			open = 1.07 - 0.12 * nod;
 			wide = 0.96;
 			accent = 0.045;
@@ -127,7 +128,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			const glance = 0.75 * sin(2.15 * t - 0.68) + 0.25 * sin(3.4 * t - 0.5);
 			x = 0.7 + 2.8 * glance;
 			y = -3.1 + 0.56 * pulse;
-			lean = -2.5 + 3 * glance;
+			lean = -4.8 + 5.3 * glance;
 			open = 0.92 + 0.055 * pulse;
 			wide = 0.97;
 			accent = 0.065;
@@ -141,7 +142,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			const focus = hold(a, 1.74, 2.52, 0.18);
 			x = 5.35 * scan;
 			y = -0.4 + 1.14 * focus;
-			lean = 3.7 * scan - 3.5;
+			lean = 6 * scan - 3;
 			open = 0.91 - 0.16 * focus;
 			wide = 0.94;
 			theta = -90 + 23 * scan;
@@ -167,7 +168,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			const turn = Math.tanh(sin(3.15 * t + 0.4) * 2);
 			x = 4.1 * turn;
 			y = 1.35 + 0.78 * pulse;
-			lean = 4.7 * turn - 2.3;
+			lean = 7 * turn - 1.5;
 			open = 0.96;
 			wide = 0.95;
 			accent = 0.05;
@@ -181,7 +182,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			const tap = 0.8 * bump(a, 0.2, 0.08) + bump(a, 0.56, 0.09) + 0.7 * bump(a, 0.93, 0.08);
 			x = -3.6 + 2.25 * read;
 			y = 3.8 + tap + 0.52 * sin(2.15 * t);
-			lean = -3.8 + 1.4 * sin(4 * t);
+			lean = 3 + 2.8 * sin(4 * t) + tap;
 			open = 0.86 - 0.055 * tap;
 			wide = 0.98;
 			theta = -59 + 4 * (read - 1.5);
@@ -240,7 +241,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 				settle = bump(t, 0.68, 0.14);
 			x = -0.7 - 2.1 * lift;
 			y = 0.7 + 3.8 * dip - 2.9 * lift + 0.9 * settle;
-			lean = -4.3 * lift + 1.4 * settle;
+			lean = 4 * dip - 7 * lift + 2 * settle;
 			open = 1 - 0.6 * dip + 0.16 * lift;
 			wide = 1 + 0.04 * dip;
 			accent = 0.1 * lift;
@@ -254,25 +255,30 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 				right = hold(a, 6.3, 7.9, 0.28);
 			x = -2.85 * left + 2.55 * right;
 			y = -1.28 * right + 0.33 * left;
-			lean = -1.7 * left + 1.4 * right;
+			lean = -5 * left + 5 * right;
 			open = 1 + 0.016 * breath;
 		}
 		// A saccade leads; the head settles a fraction later. Blinks have their own clock.
 		const gx = follow("x", x, 27) * 0.71 + follow("pan", x, 10.5) * 0.29;
 		const gy = follow("y", y, 27) * 0.72 + follow("lift", y, 11) * 0.28 + 0.53 * breath;
-		const angle = follow("roll", lean, 12);
+		// A slower echo adds a small overshoot without restarting on state changes.
+		const target = reduced ? 0 : lean;
+		const roll = follow("roll", target, 12);
+		const angle = roll + 0.32 * (roll - follow("trail", target, 6));
+		const nod = follow("nod", !reduced && state === "done" ? (y - 0.7) * 0.42 : 0, 18);
+		attr(head, "transform", `translate(0 ${round(nod)}) rotate(${round(angle)} 32 32)`);
 		const sx = follow("w", wide, 16),
 			sy = follow("h", open, 22);
 		const blinkTime = u % 13.6;
 		const blink = (at: number) => ease((blinkTime - at) / 0.065) * (1 - ease((blinkTime - at - 0.072) / 0.115));
 		const eyelid = max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
-		attr(gaze, "transform", `translate(${round(gx)} ${round(gy)}) rotate(${round(angle)} 32 32)`);
+		attr(gaze, "transform", `translate(${round(gx)} ${round(gy)})`);
 		attr(
 			lids,
 			"transform",
 			`translate(32 32) scale(${round(sx)} ${round(sy * (1 - 0.89 * eyelid))}) translate(-32 -32)`,
 		);
-		attr(light, "opacity", round(0.245 + 0.04 * breath + follow("shine", accent, 12)));
+		attr(light, "opacity", round(0.07 + 0.025 * breath + follow("shine", accent, 12)));
 		// Never collapse a symbol. Clear the old outline before revealing its successor.
 		const next = glyphs.get(state) || null;
 		if (shown === undefined || reduced) {

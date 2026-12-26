@@ -340,10 +340,8 @@ function prepareProject() {
 	} else {
 		console.log("prepare-ios: communication notifications disabled; retaining standard APNs alerts");
 	}
-	copyFileSync(
-		join(root, "../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"),
-		join(apple, "RecordingBot.png"),
-	);
+	// The white app tile leaves room for the bubble tail inside the system's circular crop.
+	copyFileSync(brandIcon, join(apple, "RecordingBot.png"));
 	const schemes = existsSync(infoPlist)
 		? (JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
 				.CFBundleURLTypes ?? [])

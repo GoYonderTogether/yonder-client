@@ -172,7 +172,7 @@ test("Bot activity and conversation search are separate; returning to the chat k
 	const color = await shell.evaluate((node) => getComputedStyle(node).fill);
 	expect(color).toMatch(/^rgb\(/);
 	await identity.click();
-	await expect(status.locator("[data-avatar-fallback]")).toHaveCSS("background-color", color);
+	await expect(status.locator("[data-avatar-fallback] [data-bot-shell]")).toHaveCSS("fill", color);
 	const actions = page.getByRole("button", { name: "查找聊天记录" });
 	await actions.click();
 	await expect(status).toHaveCount(0);

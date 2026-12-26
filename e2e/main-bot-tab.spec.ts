@@ -44,6 +44,12 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	await expect(mainBot).toBeVisible();
 	await expect(mainBot).toHaveText("聊天");
 	await expect(mainBot.locator(".bot-tab-avatar")).toBeVisible();
+	const shell = page.locator("[data-chat-agent-avatar] [data-bot-shell]");
+	await expect(shell).toBeVisible();
+	await expect(mainBot.locator(".bot-tab-avatar [data-bot-shell]")).toHaveAttribute(
+		"d",
+		(await shell.getAttribute("d")) ?? "",
+	);
 	// The chat is already the Chat tab's own page; the header keeps the Bot's own name.
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-avatar]")).toHaveAttribute(

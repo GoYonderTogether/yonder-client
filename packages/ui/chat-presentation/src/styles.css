@@ -185,11 +185,28 @@
 	color: var(--color-text-primary);
 }
 
+.message-bubble-incoming,
+.message-bubble-outgoing {
+	font-size: 1rem;
+	line-height: 1.6;
+	letter-spacing: -0.01em;
+}
+
 .message-bubble-incoming {
-	background: var(--color-bg-subtle);
+	background: var(--color-bubble-received);
+	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail);
 }
 
 .message-bubble-outgoing {
+	background: var(--color-bubble-sent);
+	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail) var(--radius-bubble-body);
+}
+
+[data-theme="dark"] .message-bubble-incoming {
+	background: var(--color-bg-subtle);
+}
+
+[data-theme="dark"] .message-bubble-outgoing {
 	background: var(--color-accent-subtle);
 }
 

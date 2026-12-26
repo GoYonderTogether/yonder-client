@@ -1,3 +1,13 @@
+/** Shared 64-unit outline, optically centred around the two eyes. */
+export const botBubblePath =
+	"M32.5 1.2C50.3 1.2 63.5 14 63.5 31.4S50.3 61.2 32.5 61.2Q26.3 61.2 20.9 59.4L7.8 62.5Q5.1 63.2 5.8 60.5L8.7 49.8C4.3 44.8 1.5 38.9 1.5 31.4C1.5 14 14.7 1.2 32.5 1.2Z";
+
+// A selected classic portrait overrides a stored tint. Recognise both generations by content.
+export function botAvatarLook(url?: string | null): "classic" | undefined {
+	const path = url?.split(/[?#]/, 1)[0];
+	return path && /\/avatars\/[^/]+\/(?:9cc9461519bfa928|83b642d9c7a14146)\.png$/.test(path) ? "classic" : undefined;
+}
+
 export type BotFaceId = 1 | 2 | 3 | 4 | 5 | 6;
 
 interface FaceGeometry {

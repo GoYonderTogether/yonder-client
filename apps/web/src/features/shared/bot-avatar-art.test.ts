@@ -18,6 +18,7 @@ test("the uploaded classic PNG maps back to the original face by content", async
 	const id = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 	const path = `/files/avatars/account/${id}.png`;
 	expect(botAvatarLook(path)).toBe("classic");
+	expect(botAvatarLook("/files/avatars/account/9cc9461519bfa928.png")).toBe("classic");
 	expect(botAvatarLook(`https://cdn.example${path}?v=${id.slice(0, 12)}`)).toBe("classic");
 	expect(botAvatarLook(`/photos/${id}.png`)).toBeUndefined();
 	expect(botAvatarLook(`/files/avatars/account/custom.png?redirect=${path}`)).toBeUndefined();

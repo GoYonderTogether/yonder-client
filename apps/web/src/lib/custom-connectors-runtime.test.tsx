@@ -168,6 +168,34 @@ describe("wire messages", () => {
 });
 
 describe("runtime", () => {
+	test("a poll due offline resumes on reconnect and reports an entry failure", async () => {
+		vi.useFakeTimers();
+		native.connections = [connection()];
+		native.invoke.mockImplementation(async (command: string) => {
+			if (command === "custom_connector_poll")
+				return { installed: [{ connectionId: "con_c", revision: 3, everySeconds: 60 }], blocked: [] };
+			if (command === "custom_connector_collect") return { error: "invalid_result" };
+		});
+		const view = render(<CustomConnectorsRuntime />);
+		try {
+			await vi.advanceTimersByTimeAsync(1000);
+			native.status = "closed";
+			native.statuses[0]?.();
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(native.invoke).not.toHaveBeenCalledWith("custom_connector_collect", expect.anything());
+			native.status = "open";
+			native.statuses[0]?.();
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(native.invoke).toHaveBeenCalledWith("custom_connector_collect", expect.anything());
+			expect(native.send).toHaveBeenCalledTimes(1);
+			expect(native.send).toHaveBeenCalledWith(
+				expect.objectContaining({ type: "connector.event", connectionId: "con_c", pollOutcome: "failed", events: [] }),
+			);
+		} finally {
+			view.unmount();
+			vi.useRealTimers();
+		}
+	});
 	test.each(["quiet", "failed"])(
 		"reports a %s poll without inventing an event or advancing the cursor",
 		async (pollOutcome) => {

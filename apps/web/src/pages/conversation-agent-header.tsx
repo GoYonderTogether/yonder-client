@@ -106,7 +106,8 @@ export function ConversationAgentHeader({
 				data-chat-agent-avatar
 				title={title}
 				className={cn(
-					"glass-control relative flex shrink-0 p-[calc(var(--spacing-1)/2)]",
+					"relative flex shrink-0 rounded-[var(--radius-full)] p-[calc(var(--spacing-1)/2)]",
+					!classic && agent.avatarUrl && "glass-control",
 					inline ? "size-7" : "size-12",
 				)}
 			>

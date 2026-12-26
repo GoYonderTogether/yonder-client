@@ -52,7 +52,7 @@ export default function Bot() {
 	const [error, setError] = useState("");
 	const [name, setName] = useState("");
 	const [roleDraft, setRoleDraft] = useState<string | null>(null);
-	const [color, setColor] = useState<string>(BOT_COLORS[0]);
+	const [color, setColor] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [uploading, setUploading] = useState(false);
 	const [deleting, setDeleting] = useState(false);

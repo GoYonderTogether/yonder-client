@@ -98,7 +98,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 			"apps/desktop/prepare-ios.mjs",
 			"apps/desktop/apple/RecordingWidget",
 			"apps/desktop/apple/NotificationService",
-			"apps/web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png",
+			"brand/assets/png/yonder-tile-ink-1024.png",
 			"plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift",
 		])
 			cpSync(resolve(file), join(root, file), { recursive: true });
@@ -144,6 +144,10 @@ targets:
 		assert.equal(get(join(apple, "RecordingWidget/Info.plist"), "CFBundleVersion"), "127");
 		assert.match(readFileSync(project, "utf8"), /RecordingWidget.appex in Embed/);
 		assert.match(readFileSync(project, "utf8"), /RecordingBot.png in Resources/);
+		assert.deepEqual(
+			readFileSync(join(apple, "RecordingBot.png")),
+			readFileSync(resolve("brand/assets/png/yonder-tile-ink-1024.png")),
+		);
 		const spec = readFileSync(join(apple, "project-yonder.yml"), "utf8");
 		const script = spec.split("script: |\n")[1].split("\n    dependencies:")[0];
 		const mac = resolve("apps/desktop/src-tauri/Info.plist");

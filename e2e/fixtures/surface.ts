@@ -9,6 +9,12 @@ export async function expectSolidSurface(surface: Locator) {
 	await expect(surface).toHaveCSS("opacity", "1");
 }
 
+export async function expectBotBubble(avatar: Locator) {
+	await expect(avatar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+	await expect(avatar).toHaveCSS("box-shadow", "none");
+	await expect(avatar.locator("[data-bot-shell]")).toHaveCSS("fill", opaque);
+}
+
 export async function expectPrivacyCover(cover: Locator) {
 	await expect(cover).toHaveCSS("opacity", "1");
 	const { alpha, blur } = await cover.evaluate((node) => {

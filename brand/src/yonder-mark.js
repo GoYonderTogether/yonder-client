@@ -1,3 +1,5 @@
+import { botBubblePath, botFacePaths } from "../../packages/ui/chat-model/src/avatar.ts";
+
 // Geometry copied from the selected 512 × 512 logo kit.
 export const TRANSFORM = "translate(-21.431590039136083 42.94053913643775) rotate(12 256 256)";
 export const MASTER_PATH =
@@ -10,6 +12,10 @@ export function markSVG({ color = "currentColor", reverse = false } = {}) {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><title>Product logo</title><g transform="${TRANSFORM}"><path d="${path}" fill="${color}"/></g></svg>\n`;
 }
 
-export function faviconSVG() {
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>Product logo</title><style>.light{fill:#111315}.dark{display:none;fill:#fff}@media (prefers-color-scheme:dark){.light{display:none}.dark{display:inline}}</style><g transform="${TRANSFORM}"><path class="light" d="${MASTER_PATH}"/><path class="dark" d="${REVERSE_PATH}"/></g></svg>\n`;
+export function botSVG({ adaptive = false } = {}) {
+	const eyes = botFacePaths(1);
+	const style = adaptive
+		? "<style>@media (prefers-color-scheme:dark){path{fill:#fff}g path{fill:#1c1f23}}</style>"
+		: "";
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Yonder</title>${style}<path fill="#1c1f23" d="${botBubblePath}"/><g transform="${eyes.transform}" fill="#ffffff"><path d="${eyes.left}"/><path d="${eyes.right}"/></g></svg>\n`;
 }

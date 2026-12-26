@@ -16,7 +16,9 @@ private func allowedAvatarURL(_ raw: String) -> URL? {
           url.scheme?.lowercased() == "https",
           url.user == nil,
           url.password == nil,
-          url.port == nil else {
+          url.port == nil,
+          url.lastPathComponent != "9cc9461519bfa928.png",
+          url.lastPathComponent != "83b642d9c7a14146.png" else {
         return nil
     }
     return url

@@ -2,6 +2,19 @@ import type { MemoryEntry, MemorySource } from "@yonder/protocol";
 import { MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSourceTagIdentity } from "../source-tag.tsx";
+import { AIMessageTag, isAIMessage } from "./memory-ai-message.tsx";
+import { isWeChatMessage, WeChatMessageTag } from "./memory-wechat-message.tsx";
+
+export function importedMessageTag(source: MemorySource, sources: MemorySource[]) {
+	if (isAIMessage(source)) return <AIMessageTag source={source} />;
+	if (source.kind === "source" && source.origin === "wechat")
+		return <WeChatMessageTag source={source} sources={sources} />;
+	return null;
+}
+
+export function hasSourceAction(source: MemorySource) {
+	return source.kind === "source" && source.origin === "wechat" ? isWeChatMessage(source) : !!source.target;
+}
 
 export function sourceOrigin({ origin, kind, target }: MemorySource) {
 	return origin ?? (kind === "chat" && target?.type === "conversation" ? "yonder" : kind);

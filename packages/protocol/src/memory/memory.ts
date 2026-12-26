@@ -90,7 +90,7 @@ export interface MemorySource {
 		| "chatgpt"
 		| "claude"
 		| "antigravity";
-	/** Imported AI conversation. These are identifiers, never URLs. */
+	/** Imported AI IDs or a WeChat thread alias and local event ID. Never URLs. */
 	reference?: { threadId: string; messageId: string };
 	/** The conversation, meeting or task title. */
 	title: string;
@@ -101,6 +101,8 @@ export interface MemorySource {
 	messageAt?: string;
 	messageEdited?: boolean;
 	messageExcerpt?: string;
+	/** Direction of the imported WeChat message relative to the owner. */
+	messageDirection?: "incoming" | "outgoing" | "unknown";
 	/** Set on a meeting source: the card opens that meeting in its conversation (24 第七节). */
 	meetingId?: string;
 	/** Recorded audio duration when known, excluding pauses. */

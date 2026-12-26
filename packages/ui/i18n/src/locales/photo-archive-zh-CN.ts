@@ -1,5 +1,7 @@
 /** The photo archive's system lines in the chat (11-23). */
 export const photoArchiveZhCN = {
+	yearComparison:
+		"<strong>{{current}}</strong> 比 <strong>{{previous}}</strong> 多了 <strong>{{total}}</strong> 项，扣除截图反而少了 <strong>{{excluded}}</strong> 项。",
 	paused: "相册整理已暂停。",
 	resumed: "相册整理继续进行。",
 	chosen: "相册整理接下来先做 {{months}}。",

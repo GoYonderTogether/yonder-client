@@ -56,44 +56,26 @@
 	}
 }
 
-/* Keep the halo inside the tile, clear of the surrounding glass. */
-[data-bot-presence]::before {
-	content: "";
-	position: absolute;
-	inset: -12% -24%;
-	background: radial-gradient(
-		ellipse 60% 70% at 50% 100%,
-		color-mix(in srgb, var(--color-accent) 70%, currentColor),
-		transparent
-	);
-	opacity: 0.55;
-}
-
-[data-bot-presence] > svg {
-	position: relative;
-	transform-origin: center;
-}
-
+/* Pulse only the bubble; blinking must never squash its outline. */
 @media (prefers-reduced-motion: no-preference) {
-	[data-bot-presence]::before {
+	[data-bot-presence] > svg > [data-bot-shell] {
 		animation: bot-glow 4.8s ease-in-out infinite alternate;
 	}
-	[data-bot-presence="working"]::before {
+	[data-bot-presence="working"] > svg > [data-bot-shell] {
 		animation-duration: 1.4s;
 	}
-	[data-bot-presence] > svg {
+	[data-bot-presence] [data-bot-eyes] {
+		transform-origin: center;
 		animation: bot-blink 7s ease-in-out infinite;
 	}
 }
 
 @keyframes bot-glow {
 	from {
-		opacity: 0.42;
-		transform: translate(-12%, 12%);
+		opacity: 0.9;
 	}
 	to {
-		opacity: 0.84;
-		transform: translate(12%, -6%);
+		opacity: 1;
 	}
 }
 

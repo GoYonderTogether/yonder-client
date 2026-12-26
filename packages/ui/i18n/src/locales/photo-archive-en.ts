@@ -1,5 +1,7 @@
 /** The photo archive's system lines in the chat (11-23). */
 export const photoArchiveEn = {
+	yearComparison:
+		"<strong>{{current}}</strong> added <strong>{{total}}</strong> items over <strong>{{previous}}</strong>, yet excluding screenshots it dropped by <strong>{{excluded}}</strong>.",
 	paused: "Photo organizing is paused.",
 	resumed: "Photo organizing goes on.",
 	chosen: "Photo organizing does {{months}} next.",

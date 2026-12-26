@@ -1,5 +1,14 @@
 export { activeAgentSubtasks, agentChatStatus, isTwoPartyAgentChat } from "./agent-chat.ts";
-export { BOT_FACE_IDS, type BotFaceId, botFaceFor, botFacePaths, firstCharacter, tintFor } from "./avatar.ts";
+export {
+	BOT_FACE_IDS,
+	type BotFaceId,
+	botAvatarLook,
+	botBubblePath,
+	botFaceFor,
+	botFacePaths,
+	firstCharacter,
+	tintFor,
+} from "./avatar.ts";
 export { BOT_ROLE_LIMIT, botRoleProblem, conversationBotOwner, ownedBotFor } from "./bot-label.ts";
 export { chatHistoryTimeOffset, isNewChatHistoryCutoff } from "./chat-history-clear.ts";
 export { choiceCardView } from "./choice-card.ts";

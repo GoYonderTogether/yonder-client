@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
 import type { ItemSummary, SubtaskSummary } from "@yonder/protocol";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
-import { expectSolidSurface } from "./fixtures/surface.ts";
+import { expectBotBubble, expectSolidSurface } from "./fixtures/surface.ts";
 
 const path = "/ai";
 async function capture(page: Page, testInfo: TestInfo, name: string) {
@@ -205,7 +205,7 @@ for (const dark of [false, true]) {
 		const toolbar = page.locator("[data-floating-frame-trailing]").getByRole("button");
 		await expect(toolbar).toHaveCount(1);
 		await expect(page.locator("[data-bot-switcher]")).toHaveCount(0);
-		await expectSolidSurface(page.locator("[data-chat-agent-avatar]"));
+		await expectBotBubble(page.locator("[data-chat-agent-avatar]"));
 		await expectSolidSurface(toolbar);
 		await expect(toolbar).toHaveCSS("border-radius", "9999px");
 		await expect(toolbar).toHaveAccessibleName("查找聊天记录");

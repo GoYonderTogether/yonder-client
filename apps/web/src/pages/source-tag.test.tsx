@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { MemorySource } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -205,4 +206,81 @@ test("tasks without navigation keep their name unless the card already supplies 
 	view.rerender(card(source.title));
 	expect(screen.getByText("任务")).toBeVisible();
 	expect(screen.queryByText(/检查回执/)).toBeNull();
+});
+
+function wechat(index: number, direction: NonNullable<MemorySource["messageDirection"]>, thread = "a") {
+	return {
+		kind: "source",
+		origin: "wechat",
+		title: "微信",
+		count: 1,
+		target: null,
+		reference: { threadId: `wx_${thread.repeat(24)}`, messageId: `mev_${String(index).padStart(26, "0")}` },
+		messageDirection: direction,
+		messageAt: new Date(2026, 10, 16, 14, 32, index).toISOString(),
+		messageExcerpt: `消息 ${index} <a>原文</a>`,
+	} as const;
+}
+
+test("WeChat citations open only the cited conversation, in local time, focused on the selected original", () => {
+	Element.prototype.scrollIntoView = vi.fn();
+	const selected = wechat(2, "outgoing");
+	const other = wechat(4, "incoming", "b");
+	const sources = [wechat(3, "unknown"), selected, other, wechat(1, "incoming")];
+	const item = entry("wechat", "note", "见面", { sources });
+	const actions = entryActions();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<EntryDrawer entry={item} actions={actions} />
+		</I18nextProvider>,
+	);
+	expect(screen.getAllByRole("button", { name: /微信/ })).toHaveLength(4);
+	expect(screen.queryByText(selected.messageExcerpt)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "微信 · 你 · 11/16 14:32" }));
+	const dialog = within(screen.getByRole("dialog", { name: "微信 · 引用的消息" }));
+	const [incoming, outgoing, unknown] = dialog.getAllByRole("listitem");
+	expect(incoming).toHaveTextContent("对方");
+	expect(incoming).toHaveTextContent("消息 1");
+	expect(outgoing).toHaveAttribute("aria-current", "true");
+	expect(outgoing).toHaveTextContent("你");
+	expect(outgoing).toHaveTextContent("2026年11月16日 14:32:02");
+	expect(outgoing).toHaveTextContent(selected.messageExcerpt);
+	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(outgoing);
+	expect(unknown).toHaveTextContent("发送者未知");
+	expect(dialog.queryByText(other.messageExcerpt)).toBeNull();
+	expect(dialog.queryByRole("link")).toBeNull();
+	expect(document.body.innerHTML).not.toContain(selected.reference.messageId);
+	expect(document.body.innerHTML).not.toContain(selected.reference.threadId);
+	expect(actions.onSource).not.toHaveBeenCalled();
+	fireEvent.keyDown(window, { key: "Escape" });
+	const [otherTag] = screen.getAllByRole("button", { name: "微信 · 对方 · 11/16 14:32" });
+	if (!otherTag) throw new Error("missing incoming citation");
+	fireEvent.click(otherTag);
+	expect(screen.getByRole("dialog")).toHaveTextContent(other.messageExcerpt);
+	expect(screen.getByRole("dialog")).not.toHaveTextContent(selected.messageExcerpt);
+});
+
+test("the WeChat shortcut opens locally, incomplete sources never create an action or supply context", () => {
+	const message = wechat(1, "incoming");
+	const broken = [
+		{ ...wechat(2, "incoming"), messageAt: "not a date" },
+		{ ...wechat(3, "outgoing"), messageExcerpt: "  " },
+		{ ...wechat(4, "unknown"), reference: { ...message.reference, threadId: "invalid" } },
+		{ ...wechat(5, "incoming"), reference: { ...message.reference, messageId: "invalid" } },
+		{ ...wechat(6, "outgoing"), target: { type: "conversation", conversationId: "wrong", messageId: null } },
+		{ kind: "source", origin: "wechat", title: "微信", target: null, count: 1 },
+	] satisfies MemorySource[];
+	const actions = entryActions();
+	const item = entry("wechat", "note", "见面", { sources: [message, ...broken] });
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<TimelineInline entry={item} actions={actions} />
+			<EntryDrawer entry={{ ...item, sources: broken }} actions={actions} />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: /微信/ }));
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getAllByRole("listitem")).toHaveLength(1);
+	expect(dialog.getByText(message.messageExcerpt)).toBeVisible();
+	expect(actions.onSource).not.toHaveBeenCalled();
 });

@@ -8,7 +8,7 @@ import {
 } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import botPortrait from "../features/shared/bot-portraits/classic.9cc9461519bfa928.png?url&no-inline";
+import { botAvatarLook, classicBotPortrait as botPortrait } from "../features/shared/bot-avatar-art.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { openMacPermissionSettings } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
@@ -40,7 +40,7 @@ export function NotificationSettings() {
 	const primaryBot = conversations.data?.items
 		.find((item) => item.isPrimary)
 		?.members.find((member) => member.kind === "bot");
-	const sampleAvatar = primaryBot?.avatarUrl ?? botPortrait;
+	const sampleAvatar = botAvatarLook(primaryBot?.avatarUrl) ? botPortrait : (primaryBot?.avatarUrl ?? botPortrait);
 	const sampleName = primaryBot?.displayName?.trim() || t("notifications.sampleSender");
 	const update = useUpdateNotificationPreferences();
 	const [state, setState] = useState<NotificationPermissionState | null>(null);

@@ -52,13 +52,14 @@ test("only the fields that differ are sent, and a name keeps its inner spaces", 
 	expect(botChanges(bot(), " ".repeat(3), "9")).toEqual({});
 });
 
-test("a Bot with no colour is drawn in the first one, and a colour outside 1–6 is never offered", () => {
-	expect(colorOf({ avatarColor: null })).toBe(BOT_COLORS[0]);
-	expect(colorOf({})).toBe(BOT_COLORS[0]);
-	expect(colorOf({ avatarColor: "7" })).toBe(BOT_COLORS[0]);
+test("missing and invalid colours preserve the classic appearance until the user picks a tint", () => {
+	expect(colorOf({ avatarColor: null })).toBe("");
+	expect(colorOf({})).toBe("");
+	expect(colorOf({ avatarColor: "7" })).toBe("");
 	expect(colorOf({ avatarColor: "4" })).toBe("4");
 	// Picking a colour the Bot does not have is a change; picking the one it has is not.
-	expect(botChanges(bot({ avatarColor: null }), "Yonder", "1")).toEqual({});
+	expect(botChanges(bot({ avatarColor: null }), "Yonder", "")).toEqual({});
+	expect(botChanges(bot({ avatarColor: null }), "Yonder", BOT_COLORS[0])).toEqual({ avatarColor: "1" });
 });
 
 test("the default Bot has no delete button; every other Bot does", () => {

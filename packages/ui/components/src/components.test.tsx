@@ -4,6 +4,7 @@
  * loading state, and the empty state's structure.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
+import { botBubblePath } from "@yonder/chat-model";
 import {
 	Avatar,
 	BOT_FACE_IDS,
@@ -51,8 +52,17 @@ describe("Avatar", () => {
 	test("shows the Bot face instead of an initial for a Bot without an image", () => {
 		const { container } = render(<Avatar name="Aster" kind="bot" size={48} />);
 		expect(container.querySelector("[data-bot-face='1']")).toHaveAttribute("aria-hidden", "true");
-		expect(container.querySelectorAll("[data-bot-face] path")).toHaveLength(2);
+		expect(container.querySelector("[data-bot-shell]")).toHaveAttribute("d", botBubblePath);
+		expect(container.querySelectorAll("[data-bot-face] g path")).toHaveLength(2);
 		expect(screen.queryByText("A")).not.toBeInTheDocument();
+	});
+
+	test("recognises a previously saved classic instead of loading its old square or tint", () => {
+		const { container } = render(
+			<Avatar name="Bot" kind="bot" color="2" src="/files/avatars/id/9cc9461519bfa928.png" />,
+		);
+		expect(container.querySelector("img")).toBeNull();
+		expect(container.querySelector("[data-bot-shell]")).toHaveAttribute("fill", "var(--color-avatar-bot-bg)");
 	});
 
 	test("only animates the current conversation’s default Bot", () => {

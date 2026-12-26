@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Run } from "@yonder/protocol";
 import { bot as accountBot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
-import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
+import { expectBotBubble, expectHeaderFade } from "./fixtures/surface.ts";
 
 // The isolated chat fixture owns /v1 routes, including in WebKit.
 test.use({ serviceWorkers: "block" });
@@ -466,10 +466,9 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	const avatar = header.locator("[data-chat-agent-avatar]");
 	await expect(header.locator("[data-chat-agent-name]")).toHaveText(accountBot.displayName);
 	await expect(avatar).toHaveCSS("border-radius", "9999px");
-	await expect(avatar).toHaveCSS("box-shadow", /rgba?\(/);
+	await expectBotBubble(avatar);
 	const [headerBox, avatarBox] = await Promise.all([header.boundingBox(), avatar.boundingBox()]);
 	if (!headerBox || !avatarBox) throw new Error("Expected a visible floating Bot avatar");
-	await expectSolidSurface(avatar);
 	const inset = await expectHeaderFade(header);
 	expect(headerBox.y + inset).toBeCloseTo(avatarBox.y, 0);
 	await expect

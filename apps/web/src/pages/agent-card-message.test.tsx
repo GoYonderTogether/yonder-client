@@ -283,3 +283,105 @@ test("a disconnected owner can read cached details but cannot answer or retry", 
 	expect(screen.getByRole("button", { name: "Keep it" })).toBeDisabled();
 	expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("opens same_month photo recap story with 3 lines and no year rows", async () => {
+	const months = [
+		{ month: "2022-03", photos: 20, videos: 0, favorites: 0 },
+		{ month: "2023-03", photos: 25, videos: 0, favorites: 0 },
+		{ month: "2024-03", photos: 21, videos: 0, favorites: 0 },
+	];
+	state.card = {
+		id: "acd_question",
+		kind: "digest",
+		state: "open",
+		title: "Photo recap",
+		version: 1,
+		body: {
+			type: "photo_recap",
+			months,
+			sections: ["same_month"],
+		},
+	} as unknown;
+
+	const { container } = show();
+	const cover = container.querySelector(".recap-cover");
+	expect(cover).not.toBeNull();
+	if (cover) {
+		fireEvent.click(cover);
+	}
+
+	await waitFor(() => {
+		const story = document.body.querySelector(".recap-story");
+		expect(story).not.toBeNull();
+		expect(story?.querySelectorAll(".rs-line").length).toBe(3);
+		expect(story?.querySelectorAll(".rs-row").length).toBe(0);
+	});
+});
+
+test("hides photo recap when only favorites section is selected", () => {
+	const months = [
+		{ month: "2022-03", photos: 20, videos: 0, favorites: 5 },
+		{ month: "2023-03", photos: 25, videos: 0, favorites: 8 },
+		{ month: "2024-03", photos: 21, videos: 0, favorites: 3 },
+	];
+	state.card = {
+		id: "acd_question",
+		kind: "digest",
+		state: "open",
+		title: "Photo recap",
+		version: 1,
+		body: {
+			type: "photo_recap",
+			months,
+			sections: ["favorites"],
+		},
+	} as unknown;
+
+	const { container } = show();
+	expect(container.querySelector(".recap-cover")).toBeNull();
+	expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("hides photo recap when no sections are selected", () => {
+	const months = [
+		{ month: "2022-03", photos: 20, videos: 0, favorites: 0 },
+		{ month: "2023-03", photos: 25, videos: 0, favorites: 0 },
+		{ month: "2024-03", photos: 21, videos: 0, favorites: 0 },
+	];
+	state.card = {
+		id: "acd_question",
+		kind: "digest",
+		state: "open",
+		title: "Photo recap",
+		version: 1,
+		body: {
+			type: "photo_recap",
+			months,
+			sections: [],
+		},
+	} as unknown;
+
+	const { container } = show();
+	expect(container.querySelector(".recap-cover")).toBeNull();
+});
+
+test("expired photo recap renders null", () => {
+	state.card = {
+		id: "acd_question",
+		kind: "digest",
+		state: "expired",
+		title: "Photo recap",
+		version: 1,
+		body: {
+			type: "photo_recap",
+			months: [
+				{ month: "2024-03", photos: 16, videos: 2, favorites: 1 },
+				{ month: "2025-01", photos: 42, videos: 1, favorites: 6 },
+			],
+		},
+	};
+
+	const { container } = show();
+	expect(container.firstChild).toBeNull();
+	expect(state.mutate).not.toHaveBeenCalled();
+});

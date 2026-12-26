@@ -36,3 +36,9 @@
 	min-height: var(--control-sm);
 	margin-block: var(--spacing-1);
 }
+.source-tag[data-source-tag="wechat"][aria-haspopup="dialog"] > span {
+	white-space: normal;
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}

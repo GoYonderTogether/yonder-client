@@ -335,7 +335,7 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
     val senderKind = data["senderKind"]
     val senderAvatarUrl = data["senderAvatarUrl"]?.takeIf(String::isNotBlank)
     if (senderKind == "bot" || senderAvatarUrl != null) {
-      val avatar = senderAvatarUrl?.let(::fetchCircularAvatar) ?: loadFallbackCircularIcon()
+      val avatar = senderAvatarUrl?.let { fetchCircularAvatar(it, senderKind == "bot") } ?: loadFallbackCircularIcon()
       val personBuilder = Person.Builder().setName(title)
       if (avatar != null) {
         personBuilder.setIcon(IconCompat.createWithBitmap(avatar))
@@ -353,10 +353,11 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
     }
   }
 
-  private fun fetchCircularAvatar(rawUrl: String): Bitmap? {
+  private fun fetchCircularAvatar(rawUrl: String, bot: Boolean): Bitmap? {
     if (!AVATAR_URL_REGEX.matches(rawUrl)) return null
     val url = runCatching { URL(rawUrl) }.getOrNull() ?: return null
     if (url.protocol != "https" || url.userInfo != null || url.port != -1) return null
+    if (bot && (url.path.endsWith("/9cc9461519bfa928.png") || url.path.endsWith("/83b642d9c7a14146.png"))) return null
 
     var connection: HttpURLConnection? = null
     return try {

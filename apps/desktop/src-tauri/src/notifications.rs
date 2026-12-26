@@ -266,9 +266,8 @@ async fn show_desktop<R: Runtime>(
 }
 
 #[cfg(desktop)]
-pub(crate) const DEFAULT_BOT_PORTRAIT: &[u8] = include_bytes!(
-    "../../../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"
-);
+pub(crate) const DEFAULT_BOT_PORTRAIT: &[u8] =
+    include_bytes!("../../../../brand/assets/png/yonder-tile-ink-1024.png");
 
 // Only public, content-addressed Yonder portraits may be requested by the native process.
 // No webview credentials, arbitrary URLs, redirects or remote images in the tap payload.
@@ -286,7 +285,12 @@ pub(crate) fn avatar_allowed(url: &str) -> bool {
 
 #[cfg(desktop)]
 pub(crate) async fn portrait(url: &str) -> Option<Vec<u8>> {
-    if !avatar_allowed(url) {
+    // Legacy and current classic uploads should use the mask-safe bundled portrait.
+    let path = url.split('?').next()?;
+    if !avatar_allowed(url)
+        || path.ends_with("/9cc9461519bfa928.png")
+        || path.ends_with("/83b642d9c7a14146.png")
+    {
         return None;
     }
     #[cfg(target_os = "macos")]

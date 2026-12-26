@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import { botFacePaths } from "@yonder/chat-model";
+import { botBubblePath, botFacePaths } from "@yonder/chat-model";
 import { afterEach, expect, test, vi } from "vitest";
 import { type BotAction, BotMotion } from "./bot-motion.tsx";
 
 test("the same pair of brand eyes keeps its tilt through interruptions and returns to idle", () => {
 	const view = render(<BotMotion action="idle" />);
+	expect(view.container.querySelector("[data-bot-shell]")).toHaveAttribute("d", botBubblePath);
 	const face = view.container.querySelector("[data-bot-face]");
 	const actions: BotAction[] = ["typing", "working", "waiting", "listening", "working", "done", "idle"];
 	const { left, right } = botFacePaths(1);
@@ -21,6 +22,50 @@ test("the same pair of brand eyes keeps its tilt through interruptions and retur
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+test("the bubble turns with both eyes and the status glyph, then settles between glances", () => {
+	let frame: FrameRequestCallback | undefined;
+	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+		frame = callback;
+		return 99;
+	});
+	vi.stubGlobal("matchMedia", undefined);
+	const view = render(<BotMotion action="idle" />);
+	const head = view.container.querySelector("[data-bot-head]");
+	for (const child of ["[data-bot-shell]", "[data-bot-face]", "[data-symbol]"]) {
+		expect(head).toContainElement(view.container.querySelector(child));
+	}
+	const angle = () => Number(head?.getAttribute("transform")?.match(/rotate\(([-.\d]+)/)?.[1]);
+	let now = performance.now();
+	const advance = (frames: number) => {
+		for (let i = 0; i < frames; i++) {
+			now += 16;
+			frame?.(now);
+		}
+	};
+	advance(180);
+	expect(angle()).toBeLessThan(-4);
+	advance(120);
+	expect(Math.abs(angle())).toBeLessThan(0.1);
+	view.rerender(<BotMotion action="listening" />);
+	advance(1);
+	expect(Math.abs(angle())).toBeLessThan(1);
+	advance(42);
+	expect(angle()).toBeGreaterThan(11);
+	expect(angle()).toBeLessThan(16);
+	view.rerender(<BotMotion action="working" />);
+	advance(140);
+	expect(angle()).toBeLessThan(-5);
+	view.rerender(<BotMotion action="typing" />);
+	advance(25);
+	expect(angle()).toBeGreaterThan(2);
+	view.rerender(<BotMotion action="done" />);
+	advance(15);
+	expect(Number(head?.getAttribute("transform")?.split(" ")[1]?.split(")")[0])).toBeGreaterThan(0.3);
+	advance(100);
+	expect(Math.abs(angle())).toBeLessThan(0.1);
+	view.unmount();
+});
 
 test("a fast interruption preserves gaze and fades the outgoing outline in place", () => {
 	let frame: FrameRequestCallback | undefined;
@@ -79,6 +124,10 @@ test("reduced motion keeps each symbol legible without an animation loop", () =>
 	];
 	for (const action of actions) {
 		view.rerender(<BotMotion action={action} />);
+		expect(view.container.querySelector("[data-bot-head]")).toHaveAttribute(
+			"transform",
+			"translate(0 0) rotate(0 32 32)",
+		);
 		expect(view.container.querySelector('[data-glyph][display="inline"]')).toHaveAttribute("data-glyph", action);
 		expect(view.container.querySelector("[data-symbol]")).toHaveAttribute("opacity", "1");
 	}
