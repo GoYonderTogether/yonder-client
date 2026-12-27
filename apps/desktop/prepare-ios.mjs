@@ -135,6 +135,7 @@ function applyAppleFrameworks() {
 			"QuickLook",
 			"Vision",
 			"CoreLocation",
+			"MapKit",
 			"MediaPlayer",
 			"Contacts",
 			"CoreML",

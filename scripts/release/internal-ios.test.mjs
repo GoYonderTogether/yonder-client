@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { simulatorConfig } from "./internal-ios.mjs";
+import { iosFrameworks, simulatorConfig } from "./internal-ios.mjs";
 import { nativePlan } from "./internal-native.mjs";
 
 const plan = nativePlan("ios", { VITE_YONDER_ENVIRONMENT: "internal", VITE_API_BASE: "https://isolated.example.test" });
@@ -22,5 +22,11 @@ test("iOS simulator refuses production, wrong application scope, signing or dev 
 		{ platform: "macos" },
 	]) {
 		assert.throws(() => simulatorConfig({ ...plan, ...change }));
+	}
+});
+
+test("direct iOS device and simulator links include the Apple place search frameworks", () => {
+	for (const framework of ["CoreLocation", "MapKit"]) {
+		assert.equal(iosFrameworks.filter((name) => name === framework).length, 1, framework);
 	}
 });

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MessageEntry } from "../pages/conversation-message-entry.tsx";
 import { getAttachmentDownloadItem, MessageAttachments } from "../pages/message-attachments.tsx";
 import { AttachmentReader } from "./attachment-preview.tsx";
+import { PhotoViewer } from "./photo-viewer.tsx";
 
 const { cached, fetchContent, session, listeners } = vi.hoisted(() => ({
 	cached: new Map<string, Blob>(),
@@ -296,6 +297,33 @@ test("image toolbar stays collapsed by default and collapses on Escape or clicki
 });
 
 const side = { open: vi.fn(), push: vi.fn(), close: vi.fn(), back: vi.fn() };
+
+test("a stalled photo exit releases the modal once even if the animation finishes late", async () => {
+	vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+	const close = vi.fn();
+	render(<PhotoViewer src="blob:photo" alt={first.name} onClose={close} />);
+	const image = screen.getByAltText(first.name);
+	vi.spyOn(image, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 320, 180));
+	let resume!: () => void;
+	const finished = new Promise<void>((resolve) => {
+		resume = resolve;
+	});
+	Object.defineProperty(image, "animate", { value: () => ({ finished, cancel: vi.fn() }) });
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		fireEvent.click(screen.getByTitle("Close preview"));
+		expect(close).not.toHaveBeenCalled();
+		act(() => {
+			vi.advanceTimersByTime(500);
+		});
+		expect(close).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
+	resume();
+	await finished;
+	expect(close).toHaveBeenCalledOnce();
+});
 
 test("with a side panel, a pending image opens immediately without an anchor and a document still opens alongside", async () => {
 	side.open.mockClear();

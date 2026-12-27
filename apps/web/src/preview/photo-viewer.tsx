@@ -105,9 +105,16 @@ export function PhotoViewer(props: PhotoProps) {
 		if (!animation) return onClose();
 		motion.current = animation;
 		layer.current?.setAttribute("data-closing", "");
+		// Even reversing the full entrance takes at most 370 ms. A stalled animation
+		// must not leave an invisible modal intercepting input over the chat.
+		let settled = false;
 		const finish = () => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(deadline);
 			if (layer.current) onClose();
 		};
+		const deadline = setTimeout(finish, 500);
 		animation.finished.then(finish, finish);
 	}
 	usePreviewHistory(close);

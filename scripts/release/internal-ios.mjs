@@ -140,6 +140,11 @@ export function linkSimulator(dir, config, env) {
 	return linkIos(dir, config, env, simulator);
 }
 
+export const iosFrameworks =
+	"UIKit Foundation WebKit CoreGraphics QuartzCore Network CoreFoundation MediaPlayer AVFoundation AVKit QuickLook PhotosUI CoreLocation MapKit ImageIO Security UniformTypeIdentifiers BackgroundTasks EventKit Contacts Photos Vision UserNotifications AudioToolbox CoreMedia SystemConfiguration MobileCoreServices CoreText CoreVideo CoreAudio Accelerate".split(
+		" ",
+	);
+
 function linkIos(dir, config, env, target) {
 	const sim = target === simulator;
 	const app = join(dir, "Yonder Internal.app");
@@ -147,10 +152,6 @@ function linkIos(dir, config, env, target) {
 	const platform = sim ? "iphonesimulator" : "iphoneos";
 	const sdk = exec("xcrun", ["--sdk", platform, "--show-sdk-path"]);
 	const architecture = sim ? "arm64-apple-ios16.0-simulator" : "arm64-apple-ios16.0";
-	const libs =
-		"UIKit Foundation WebKit CoreGraphics QuartzCore Network CoreFoundation MediaPlayer AVFoundation AVKit QuickLook PhotosUI CoreLocation ImageIO Security UniformTypeIdentifiers BackgroundTasks EventKit Contacts Photos Vision UserNotifications AudioToolbox CoreMedia SystemConfiguration MobileCoreServices CoreText CoreVideo CoreAudio Accelerate".split(
-			" ",
-		);
 	const privacy = JSON.parse(
 		exec("plutil", ["-convert", "json", "-o", "-", join(root, "apps/desktop/src-tauri/Info.ios.plist")]),
 	);
@@ -206,7 +207,7 @@ function linkIos(dir, config, env, target) {
 		"-weak_framework",
 		"-Xlinker",
 		"AlarmKit",
-		...libs.flatMap((lib) => ["-framework", lib]),
+		...iosFrameworks.flatMap((lib) => ["-framework", lib]),
 		"-o",
 		join(app, "YonderInternal"),
 	]);

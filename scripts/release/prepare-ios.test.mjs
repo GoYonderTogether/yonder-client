@@ -73,6 +73,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 			"PhotosUI",
 			"AVKit",
 			"QuickLook",
+			"MapKit",
 			"-lc++",
 		]) {
 			assert.equal(prepared.split(`"${flag}"`).length - 1, 1, flag);
