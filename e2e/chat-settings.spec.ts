@@ -349,6 +349,8 @@ test.describe("phone chat settings", () => {
 		await page.screenshot({ path: info.outputPath("phone-bot-draft-detail.png"), animations: "disabled" });
 		// The selected page moves alone. A blocked swipe must restore the form before browser Back.
 		await expect(edit).toHaveCSS("transform", "none");
+		// Focusing the name during the slide must not scroll the whole app sideways.
+		expect(await page.locator("[data-layout-mode]").evaluate((shell) => shell.scrollLeft)).toBe(0);
 		await page.mouse.move(6, 370);
 		await page.mouse.down();
 		await page.mouse.move(186, 370, { steps: 6 });

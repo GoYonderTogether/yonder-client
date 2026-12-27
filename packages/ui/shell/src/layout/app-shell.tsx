@@ -84,7 +84,7 @@ function AppShellBody(props: AppShellProps) {
 			data-layout-mode={layout.mode}
 			data-window-layout={layout.mode}
 			data-keyboard={layout.keyboard || undefined}
-			className="relative flex h-[var(--app-height,100dvh)] w-full flex-col overflow-hidden"
+			className="relative flex h-[var(--app-height,100dvh)] w-full flex-col overflow-clip"
 			style={{ top: "var(--app-offset-top, 0px)" }}
 		>
 			{status ? <FloatingLayerSlot id="status" priority={0} content={status} collapsed={null} /> : null}
