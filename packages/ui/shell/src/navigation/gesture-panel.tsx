@@ -24,6 +24,7 @@ import {
 } from "./back-gesture.ts";
 import { shellHaptic } from "./feedback.ts";
 import { clearRecede, coversPageBelow, pageBelow, recede } from "./page-below.ts";
+import { panelReveal } from "./panel-reveal.ts";
 import { useDismiss } from "./use-dismiss.ts";
 
 export interface GesturePanelProps {
@@ -147,43 +148,12 @@ export function GesturePanel({
 	const hideUnder = useCallback(() => clearRecede(under.current), []);
 	const attachUnder = useCallback(
 		(element: HTMLElement) => {
-			const anchorEl = revealFrom?.();
-			const anchor = anchorEl?.getBoundingClientRect();
-			if (anchor && anchorEl) {
-				// Read the anchor once per transition, including after rotation. Drag frames only paint.
-				const bounds = element.getBoundingClientRect();
-				const insets = [
-					anchor.top - bounds.top,
-					bounds.right - anchor.right,
-					bounds.bottom - anchor.bottom,
-					anchor.left - bounds.left,
-				];
-				const parsedRadius = Number.parseFloat(getComputedStyle(anchorEl).borderRadius);
-				const radius = Math.min(
-					Math.min(anchor.width, anchor.height) / 2,
-					Number.isFinite(parsedRadius) && parsedRadius > 0 ? parsedRadius : Number.POSITIVE_INFINITY,
-				);
-				const target = element.querySelector<HTMLElement>("[data-reveal-target]");
-				if (target) target.style.transform = "";
-				const full = target?.getBoundingClientRect();
-				reveal.current = (progress) => {
-					const ratio = Math.max(0, Math.min(1, progress));
-					if (target && full?.width) {
-						const dx = anchor.left + anchor.width / 2 - full.left - full.width / 2;
-						const dy = anchor.top + anchor.height / 2 - full.top - full.height / 2;
-						target.style.transform = ratio
-							? `translate(${dx * ratio}px, ${dy * ratio}px) scale(${1 + (anchor.width / full.width - 1) * ratio})`
-							: "";
-					}
-					element.toggleAttribute("data-revealing", ratio > 0);
-					element.style.clipPath = ratio
-						? `inset(${insets.map((n) => `${n * ratio}px`).join(" ")} round ${radius * ratio}px)`
-						: "";
-				};
-			}
+			reveal.current?.(0);
+			const source = !reduced && revealFrom?.();
+			reveal.current = source ? panelReveal(element, source) : null;
 			under.current = recedeBackground && !vertical && coversPageBelow(element) ? pageBelow(element) : null;
 		},
-		[recedeBackground, revealFrom, vertical],
+		[recedeBackground, revealFrom, vertical, reduced],
 	);
 	function expansionRoom(element: HTMLElement, height: number) {
 		return Math.max(0, (element.parentElement?.clientHeight ?? height) - height - Math.min(0, x.get()));
@@ -199,7 +169,20 @@ export function GesturePanel({
 				onComplete();
 				return;
 			}
-			// Portal pages sit outside the shell. The menu and avatar keep their own transitions.
+			// Keep the portrait on its measured path without a spring overshoot. A
+			// partial drag settles only the remaining distance, including on cancel.
+			if (reveal.current) {
+				const fraction = Math.min(1, Math.abs(remaining) / Math.max(1, size.current));
+				const duration = (target ? 0.24 : 0.29) * Math.sqrt(fraction);
+				animate(x, target, {
+					type: "tween",
+					duration: Math.min(duration, Math.abs(remaining) / Math.max(1, Math.sign(remaining) * velocity)),
+					ease: [0.22, 0.72, 0.26, 1],
+					onUpdate: (value) => showUnder(direction * value),
+					onComplete,
+				});
+				return;
+			}
 			const slide = slidePage && document.querySelector('[data-layout-mode="mobile"], html[data-native-mobile="true"]');
 			animate(x, target, {
 				...(slide

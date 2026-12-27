@@ -25,14 +25,22 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(dialog.locator("[data-bot-choices]")).toHaveCount(0);
 	const pencil = dialog.locator("[data-reveal-target] .glass-control");
-	const frame = dialog.locator("..");
+	const source = trigger.locator("[data-reveal-source]");
+	const target = dialog.locator("[data-reveal-target]");
+	const portrait = await source.locator("[data-bot-action]").elementHandle();
+	const start = await portrait.boundingBox();
+	if (!start) throw new Error("Missing portrait");
 	const scroll = dialog.locator("[data-bot-status-scroll]");
 	await openBotStatus(page);
 	await expect(dialog).toHaveCSS("clip-path", "none");
 	await expect(dialog.getByText("会议纪要 1", { exact: true })).toBeVisible();
+	await expect(source.locator("[data-bot-action]")).toHaveCount(0);
+	expect(await portrait.boundingBox()).toEqual(await target.boundingBox());
 	await page.screenshot({ path: info.outputPath("status.png") });
 	const session = await page.context().newCDPSession(page);
 	const drag = async (end: "touchCancel" | "touchEnd") => {
+		const full = await target.boundingBox();
+		if (!full) throw new Error("Missing full portrait");
 		for (const x of [6, 28, 113, 236])
 			await session.send("Input.dispatchTouchEvent", {
 				type: x === 6 ? "touchStart" : "touchMove",
@@ -40,14 +48,19 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 			});
 		await expect(dialog).toHaveCSS("clip-path", /^inset/);
 		await expect(dialog).toHaveCSS("transform", "none");
-		await expect(pencil).toBeHidden();
-		await expect(frame).toHaveCSS("filter", /^drop-shadow\(/);
+		await expect(pencil).toHaveCSS("opacity", "0");
+		const midway = await portrait.boundingBox();
+		if (!midway) throw new Error("Lost portrait during gesture");
+		const progress = (236 - 6) / 390;
+		for (const key of ["x", "y", "width", "height"] as const)
+			expect(midway[key]).toBeCloseTo(full[key] + (start[key] - full[key]) * progress, 0);
 		await session.send("Input.dispatchTouchEvent", { type: end, touchPoints: [] });
 	};
 	await drag("touchCancel");
 	await expect(dialog).toHaveCSS("clip-path", "none");
 	await expect(pencil).toBeVisible();
-	await expect(frame).toHaveCSS("filter", "none");
+	await expect(pencil).toHaveCSS("opacity", "1");
+	expect(await portrait.boundingBox()).toEqual(await target.boundingBox());
 	await page.setViewportSize({ width: 844, height: 390 });
 	await expect(dialog).toHaveCSS("width", "844px");
 	await scroll.evaluate((element) => {
@@ -59,7 +72,9 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(dialog).toHaveCSS("width", "390px");
 	await drag("touchEnd");
-	await expect(dialog).toHaveCount(0);
+	await expect(target).toHaveCount(0);
+	await expect(source.locator("[data-bot-action]")).toHaveCount(1);
+	expect(await portrait.boundingBox()).toEqual(start);
 	await expect(trigger).toBeFocused();
 	await openBotStatus(page);
 	await page.goBack();
@@ -69,6 +84,22 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	await page.keyboard.press("Escape");
 	await expect(dialog).toHaveCount(0);
 	await expect(trigger).toBeFocused();
+});
+
+test("reduced motion moves the same portrait without a reveal or a delayed layer", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await isolateChat(page);
+	await page.goto("/ai");
+	const face = await page.locator("[data-reveal-source] [data-bot-action]").elementHandle();
+	await openBotStatus(page);
+	const target = page.locator("[data-reveal-target]");
+	await expect(target).toBeVisible();
+	expect(await face.boundingBox()).toEqual(await target.boundingBox());
+	await expect(target).toHaveCSS("transform", "none");
+	await expect(page.locator("[data-revealing]")).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(target).toHaveCount(0);
+	expect(await face.evaluate((node) => Boolean(node.closest("[data-reveal-source]")))).toBe(true);
 });
 
 test.describe("short desktop", () => {

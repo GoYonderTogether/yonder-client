@@ -10,6 +10,7 @@ import type { Schedule } from "./schedule.ts";
  */
 export interface ConnectorWatchItem {
 	connectorId: string;
+	brand?: string;
 	name: string;
 	deviceId: string | null;
 	deviceName: string | null;

@@ -231,9 +231,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 									paused={row.status === "paused"}
 								/>
 							}
-							leading={
-								<ConnectorArtwork id={row.connectorId} brand={row.connectorId.replace(/^custom:/, "")} size={26} />
-							}
+							leading={<ConnectorArtwork id={row.connectorId} brand={row.brand} size={26} />}
 							subtitle={
 								<span className="mt-[var(--spacing-1)] flex flex-wrap items-baseline gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)] whitespace-normal wrap-anywhere">
 									{device ? (

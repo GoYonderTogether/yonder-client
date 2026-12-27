@@ -20,7 +20,7 @@ export interface ConnectorPanelProps {
 	group?: ConnectorGroup;
 	snapshotUnavailable?: boolean;
 	details?: ReactNode;
-	preview?: { title: string; artwork: string; description: string; content: ReactNode };
+	preview?: { title: string; artwork: string; brand?: string | undefined; description: string; content: ReactNode };
 	/** Every device that can take at least one member of the group, the one opened from first. */
 	devices?: readonly DeviceSummary[];
 	instances?: readonly ConnectorInstance[];
@@ -108,7 +108,7 @@ export function ConnectorPanel({
 		>
 			<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-4)]">
 				<div className="flex items-center gap-[var(--spacing-3)]">
-					<ConnectorArtwork id={preview?.artwork ?? group?.id ?? "mail"} size={36} />
+					<ConnectorArtwork id={preview?.artwork ?? group?.id ?? "mail"} brand={preview?.brand} size={36} />
 					<p className="text-body text-[var(--color-text-secondary)]">
 						{preview?.description ?? (group && t(groupDescriptionKey(group, devices[0]?.id, instances)))}
 					</p>

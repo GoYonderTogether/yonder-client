@@ -14,9 +14,11 @@ use tauri::{async_runtime, plugin::TauriPlugin, AppHandle, Manager, Runtime};
 mod alarms;
 mod commands;
 mod confirmed;
+mod contacts;
 #[cfg(target_os = "ios")]
 mod directory;
-mod contacts;
+#[cfg(target_os = "ios")]
+mod directory_record;
 mod mac_automation;
 #[cfg(target_os = "macos")]
 mod note_writes;
@@ -92,7 +94,9 @@ impl AppleResources {
             .iter()
             .filter_map(|grant| {
                 #[cfg(target_os = "ios")]
-                if grant.connector_id == Source::AppleFiles.id() && directory.selection(grant).is_none() {
+                if grant.connector_id == Source::AppleFiles.id()
+                    && directory.selection(grant).is_none()
+                {
                     return None;
                 }
                 let (_, mode) = allowed_sources
@@ -199,13 +203,23 @@ async fn blocking<T: Send + 'static>(
 async fn statuses<R: Runtime>(_app: AppHandle<R>) -> Result<Value, String> {
     blocking(move || {
         #[cfg(target_os = "ios")]
-        let selected = _app.state::<AppleResources>().directory()?.active.is_some();
+        let selected = {
+            let state = _app.state::<AppleResources>();
+            let directory = state.directory()?;
+            if directory.unavailable {
+                "unavailable"
+            } else if directory.active.is_some() {
+                "granted"
+            } else {
+                "undetermined"
+            }
+        };
         let statuses = Source::ALL
             .into_iter()
             .map(|source| {
                 #[cfg(target_os = "ios")]
-                if source == Source::AppleFiles && selected {
-                    return (source.id().into(), Value::String("granted".into()));
+                if source == Source::AppleFiles {
+                    return (source.id().into(), Value::String(selected.into()));
                 }
                 (
                     source.id().into(),
@@ -222,10 +236,16 @@ async fn statuses<R: Runtime>(_app: AppHandle<R>) -> Result<Value, String> {
 async fn request_permission<R: Runtime>(
     _app: AppHandle<R>,
     connector_id: Source,
+    remember_directory: Option<bool>,
 ) -> Result<&'static str, String> {
+    #[cfg(not(target_os = "ios"))]
+    let _ = remember_directory;
     #[cfg(target_os = "ios")]
     if connector_id == Source::AppleFiles {
-        return _app.state::<AppleResources>().choose().await;
+        return _app
+            .state::<AppleResources>()
+            .choose(remember_directory == Some(true))
+            .await;
     }
     source::request_permission(connector_id).await
 }
@@ -251,7 +271,17 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
             state.invalidate_ready();
             #[cfg(target_os = "ios")]
             {
-                state.directory()?.clear();
+                let mut directory = state.directory()?;
+                directory.clear();
+                *directory = Default::default();
+                if different_owner
+                    || !store.grants.iter().any(|g| {
+                        g.connector_id == Source::AppleFiles.id()
+                            && store.context.as_ref().is_some_and(|ctx| g.matches(ctx))
+                    })
+                {
+                    directory_record::forget();
+                }
                 photo_delta_lifecycle(if different_owner { 2 } else { 0 });
             }
         }
@@ -261,16 +291,34 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
 }
 
 #[tauri::command]
-async fn reset<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(), String> {
+async fn reset<R: Runtime>(
+    app: AppHandle<R>,
+    context: Context,
+    forget_directory: Option<bool>,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "ios"))]
+    let _ = forget_directory;
     blocking(move || {
         let state = app.state::<AppleResources>();
         let mut store = state.lock()?;
+        // Runtime unmount may precede explicit sign-out.
+        #[cfg(target_os = "ios")]
+        if forget_directory == Some(true) && store.context.is_none() {
+            if let Some(grant) = store.grants.iter().find(|g| {
+                g.connector_id == Source::AppleFiles.id() && g.matches(&context)
+            }) {
+                directory_record::forget_matching(&context, grant);
+            }
+        }
         if store.context.as_ref() == Some(&context) {
             store.reset();
             state.invalidate_ready();
             #[cfg(target_os = "ios")]
             {
                 state.directory()?.clear();
+                if forget_directory == Some(true) {
+                    directory_record::forget();
+                }
                 photo_delta_lifecycle(0);
             }
         }
@@ -325,8 +373,8 @@ async fn authorize<R: Runtime>(
             }
         });
         store.grants.push(Grant {
-            owner_id: context.owner_id,
-            device_id: context.device_id,
+            owner_id: context.owner_id.clone(),
+            device_id: context.device_id.clone(),
             connection_id: id,
             root: PathBuf::new(),
             scope: "device".into(),
@@ -334,13 +382,31 @@ async fn authorize<R: Runtime>(
             capabilities: Default::default(),
             revision,
         });
+        #[cfg(target_os = "ios")]
+        if let Some((directory, active)) = &binding {
+            if directory.remember {
+                if let Err(error) =
+                    directory_record::save(&context, store.grants.last().unwrap(), &active.2)
+                {
+                    store.grants = previous;
+                    return Err(error);
+                }
+            } else {
+                directory_record::forget();
+            }
+        }
         if let Err(error) = store.persist(&file) {
+            #[cfg(target_os = "ios")]
+            if binding.is_some() {
+                directory_record::forget();
+            }
             store.grants = previous;
             return Err(error);
         }
         state.invalidate_ready();
         #[cfg(target_os = "ios")]
         if let Some((mut directory, active)) = binding {
+            directory.unavailable = false;
             directory.active = Some(active);
         }
         #[cfg(target_os = "ios")]
@@ -403,7 +469,7 @@ async fn ready<R: Runtime>(
 ) -> Result<Vec<Value>, String> {
     blocking(move || {
         let state = app.state::<AppleResources>();
-        let (epoch, sources) = {
+        let (epoch, sources, _selection) = {
             let store = state.lock()?;
             store.require(&context)?;
             let sources = Source::ALL
@@ -416,7 +482,21 @@ async fn ready<R: Runtime>(
                     })
                 })
                 .collect::<Vec<_>>();
-            (state.invalidate_ready(), sources)
+            #[cfg(target_os = "ios")]
+            let selection = {
+                let mut directory = state.directory()?;
+                if let Some(grant) = store
+                    .grants
+                    .iter()
+                    .find(|g| g.connector_id == Source::AppleFiles.id() && g.matches(&context))
+                {
+                    directory.restore(&context, grant);
+                }
+                directory.active.as_ref().map(|(_, _, data)| data.clone())
+            };
+            #[cfg(not(target_os = "ios"))]
+            let selection = ();
+            (state.invalidate_ready(), sources, selection)
         };
         // Notes and Voice Memos can restore their OS grants here without opening a permission UI.
         let allowed_sources: Vec<_> = sources
@@ -424,8 +504,17 @@ async fn ready<R: Runtime>(
             .filter_map(|source| {
                 #[cfg(target_os = "ios")]
                 if source == Source::AppleFiles {
-                    // The exact in-memory selection is checked under the lock in complete_ready.
-                    return Some((source.id(), "full"));
+                    // Do not hold a grant lock across a provider lookup.
+                    let status = directory_record::probe(_selection.as_ref()?);
+                    let _store = state.lock().ok()?;
+                    if state.ready_epoch.load(Ordering::Relaxed) != epoch {
+                        return None;
+                    }
+                    return state
+                        .directory()
+                        .ok()?
+                        .checked(status)
+                        .then_some((source.id(), "full"));
                 }
                 read_access_mode_granted(source).map(|mode| (source.id(), mode))
             })

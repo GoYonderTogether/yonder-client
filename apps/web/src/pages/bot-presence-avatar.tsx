@@ -1,10 +1,23 @@
 import { botAvatarLook } from "@yonder/chat-model";
 import { Avatar, type AvatarSize } from "@yonder/ui-components";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useContext } from "react";
+import { createPortal } from "react-dom";
+import { ChatPortrait } from "../app/chat-portrait.ts";
 import { type BotAction, BotMotion } from "./bot-motion.tsx";
 
 /** Fill the header's avatar slot. Uploaded pictures keep their own artwork. */
-export function BotPresenceAvatar({
+export function BotPresenceAvatar(props: Parameters<typeof Portrait>[0]) {
+	const portrait = useContext(ChatPortrait);
+	const face = <Portrait {...props} />;
+	if (!portrait) return face;
+	return (
+		<span ref={portrait.source} data-reveal-source className="flex size-full">
+			{createPortal(face, portrait.host)}
+		</span>
+	);
+}
+
+function Portrait({
 	name,
 	src,
 	color,

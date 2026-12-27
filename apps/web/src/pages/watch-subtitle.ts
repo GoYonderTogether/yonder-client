@@ -22,6 +22,7 @@ export function useIntakeWatch(sessionId?: string): ConnectorWatchItem | undefin
 }
 
 export function watchCheck(row: ConnectorWatchItem, t: TFunction): string | null {
+	if (row.connectorId.startsWith("custom:") && row.lastCheckOutcome === "error") return t("tasks.watchFailed");
 	if (!row.lastCheckedAt || !Number.isFinite(Date.parse(row.lastCheckedAt))) return null;
 	if (!row.lastCheckOutcome) return row.lastCheckCount > 0 ? t("tasks.watchPending") : null;
 	if (row.lastCheckOutcome === "enqueued" && !(row.lastCheckCount > 0)) return null;

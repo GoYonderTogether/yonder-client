@@ -289,6 +289,7 @@ export {
 	CUSTOM_POLL_MIN_SECONDS,
 } from "./connectors/custom.ts";
 export * from "./connectors/mail.ts";
+export { PlaceClusters } from "./connectors/place-clusters.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
 	DeviceLanEndpoint,

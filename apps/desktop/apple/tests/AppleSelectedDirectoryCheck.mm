@@ -54,6 +54,11 @@ int main() {
             assert(list(saved.bytes, @"", nil, deny).status == Status::denied);
             assert(readFile(saved.bytes, @"empty", 8, deny).status == Status::denied);
             assert(list(bytes, @"", nil, allow).status == Status::stale);
+            assert(detail::probe(bytes) == Status::stale);
+            assert(detail::openFailure(EACCES) == Status::denied);
+            assert(detail::openFailure(EPERM) == Status::denied);
+            assert(detail::openFailure(ENOTCONN) == Status::unavailable);
+            assert(detail::openFailure(ELOOP) == Status::stale);
             Result rootItems = detail::access(selection, @"", true, nil, 0, allow);
             assert(rootItems.status == Status::ok && rootItems.entries.count == 1);
             assert([rootItems.entries[0][@"relativePath"] isEqual:@"子目录"] && [rootItems.entries[0][@"directory"] boolValue]);

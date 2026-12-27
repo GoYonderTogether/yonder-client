@@ -68,5 +68,8 @@ export function permissionDeniedDisplayKey(platform: DeviceSummary["platform"], 
 
 /** A saved grant can outlive OS access. Android reports missing runtime permission as undetermined. */
 export function isGrantBlocked(id: ConnectorId, status?: ConnectorPermissionStatus): boolean {
-	return isBlockedPermissionStatus(status) || (id.startsWith("android-") && status === "undetermined");
+	return (
+		isBlockedPermissionStatus(status) ||
+		((id === "apple-files" || id.startsWith("android-")) && status === "undetermined")
+	);
 }

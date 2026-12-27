@@ -170,12 +170,6 @@ export function ConversationPage({
 		goBack,
 		reset: clearJump,
 	} = useMessageQuoteJump(conversationId, bottom, atBottom, messages);
-	// Enter at the jump-button threshold, settle only at the follow threshold.
-	// Keep the same header box so the transition cannot itself change either measurement.
-	const [readingChatId, setReadingChatId] = useState<string | null>(null);
-	const readingHistory = !atBottom && (showLatest || readingChatId === conversationId);
-	const nextReadingId = readingHistory ? conversationId : null;
-	if (readingChatId !== nextReadingId) setReadingChatId(nextReadingId);
 	const showJumpLatest = showLatest || Boolean(items?.length && conversation?.unreadCount && !atBottom);
 	const routeState = location.state as {
 		statusMessageId?: string;
@@ -325,7 +319,6 @@ export function ConversationPage({
 			status={item ? undefined : botSettings}
 			inline={Boolean(item || header?.title)}
 			avatarOnly={mobileTask || Boolean(header?.title)}
-			reading={floatingHeader && readingHistory}
 		/>
 	) : null;
 

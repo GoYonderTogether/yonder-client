@@ -1,28 +1,58 @@
-// Keep only the latest point until the next paint. Touch drags are handled
-// by the scroll target, so a finger never pulls the eyes against the text.
-export function observeGaze(svg: SVGSVGElement, wake: () => void) {
+// A short look has a fixed end. Motion can change its destination briefly,
+// but moving continuously never extends the look or its cooldown.
+export function observeGaze(svg: SVGSVGElement, wake: (look: boolean) => void, canHover: () => boolean) {
 	const controller = new AbortController();
 	const options = { passive: true, capture: true, signal: controller.signal };
 	type Point = { x: number; y: number };
 	let pending: Point | Element | undefined;
+	let touch: Point | undefined;
 	let hold = 0;
 	let strength = 1;
 	let x = 0;
 	let y = 0;
-	let scrollTimer = 0;
+	let lastInput = performance.now();
+	let nextLook = 0;
+	let trackUntil = 0;
+	const firstHover = lastInput + 2400;
 
-	function look(target: Point | Element | undefined, seconds: number, weight = 1) {
-		window.clearTimeout(scrollTimer);
+	function restartQuietTime() {
+		lastInput = performance.now();
+	}
+	function activity() {
+		restartQuietTime();
+		wake(false);
+	}
+	function look(target: Point | Element, hover = false) {
+		activity();
+		if (hover && lastInput < trackUntil && hold > 0) {
+			pending = target;
+			return;
+		}
+		if (lastInput < nextLook || (hover && (lastInput < firstHover || !canHover()))) return;
+		nextLook = lastInput + 5200 + Math.random() * 5200;
+		trackUntil = hover ? lastInput + 360 : 0;
 		pending = target;
-		hold = seconds;
-		strength = weight;
-		wake();
+		hold = (hover ? 0.56 : 0.82) + Math.random() * 0.36;
+		strength = hover ? 0.8 : 1;
+		wake(true);
 	}
 	function pointer(event: PointerEvent) {
-		const press = event.type === "pointerdown";
 		if (event.isPrimary === false) return;
-		if (!press && event.pointerType === "touch") return;
-		look({ x: event.clientX, y: event.clientY }, press ? 1.45 : 0.95, press ? 1 : 0.86);
+		const point = { x: event.clientX, y: event.clientY };
+		if (event.pointerType === "touch") {
+			// A touch isn't a tap until release. Never chase a swipe.
+			if (event.type === "pointerdown") {
+				touch = point;
+				activity();
+			} else if (touch) {
+				const moved = Math.hypot(point.x - touch.x, point.y - touch.y) > 9;
+				if (!moved && event.type === "pointerup") look(point);
+				if (moved || event.type !== "pointermove") touch = undefined;
+			}
+			return;
+		}
+		if (event.type === "pointerdown") look(point);
+		else if (event.type === "pointermove" && !event.buttons) look(point, true);
 	}
 	function focus(event: Event) {
 		const target = event.target;
@@ -30,20 +60,19 @@ export function observeGaze(svg: SVGSVGElement, wake: () => void) {
 			target instanceof Element &&
 			target.matches("input, textarea, [contenteditable=true], [role=textbox], :focus-visible")
 		) {
-			look(target, 1.6);
+			look(target);
 		}
 	}
-	function scroll(event: Event) {
-		const area = event.target instanceof Element ? event.target : document.documentElement;
-		window.clearTimeout(scrollTimer);
-		scrollTimer = window.setTimeout(() => look(area, 0.95, 0.65), 150);
+	function reset() {
+		touch = pending = undefined;
+		hold = trackUntil = 0;
 	}
-	const reset = () => look(undefined, 0);
-	window.addEventListener("pointermove", pointer, options);
-	window.addEventListener("pointerdown", pointer, options);
+	for (const type of ["pointermove", "pointerdown", "pointerup", "pointercancel"] as const)
+		window.addEventListener(type, pointer, options);
 	window.addEventListener("focusin", focus, options);
 	window.addEventListener("input", focus, options);
-	window.addEventListener("scroll", scroll, options);
+	window.addEventListener("scroll", activity, options);
+	window.addEventListener("keydown", activity, options);
 	window.addEventListener("blur", reset, { signal: controller.signal });
 	document.documentElement.addEventListener(
 		"pointerleave",
@@ -54,6 +83,10 @@ export function observeGaze(svg: SVGSVGElement, wake: () => void) {
 	);
 
 	return {
+		restartQuietTime,
+		quietFor() {
+			return performance.now() - lastInput;
+		},
 		sample(dt: number) {
 			if (pending) {
 				const face = svg.getBoundingClientRect();
@@ -79,7 +112,6 @@ export function observeGaze(svg: SVGSVGElement, wake: () => void) {
 		},
 		dispose() {
 			controller.abort();
-			window.clearTimeout(scrollTimer);
 		},
 	};
 }

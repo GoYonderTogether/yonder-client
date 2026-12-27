@@ -4,9 +4,10 @@ import { useBotStatus, useItems, useMessages } from "@yonder/ui-data";
 import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight, Pencil, Plus } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { ChatPortrait } from "../../app/chat-portrait.ts";
 import { useBotChoices } from "../../app/use-bot-choices.tsx";
 import { BotName } from "../../features/members/bots/bot-name.tsx";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
@@ -55,6 +56,7 @@ export function BotStatusPanel({
 	const side = useSidePanel();
 	const { mode, desktop } = useShellChrome();
 	const full = compact && !desktop;
+	const portrait = useContext(ChatPortrait);
 	const [preferences, setPreferences] = useState(initialPreferences);
 	const primary = bot.memberId === defaultBot?.id;
 	const scope = conversation?.kind === "group" ? conversation.id : undefined;
@@ -178,26 +180,37 @@ export function BotStatusPanel({
 								: "w-full text-start",
 						)}
 					>
-						<span data-reveal-target={full || undefined} className="relative inline-flex shrink-0">
-							<Avatar
-								name={bot.displayName}
-								src={bot.avatarUrl}
-								kind="bot"
-								color={bot.avatarColor}
-								size={full ? 48 : 32}
-								presence={full && primary ? (statusText ? "working" : "idle") : undefined}
-								className={cn(full && "size-14! rounded-full!")}
-							/>
+						<span
+							data-reveal-target={full || undefined}
+							className={cn("relative inline-flex shrink-0", full && "size-14")}
+						>
+							{full && portrait ? (
+								<span ref={portrait.target} className="flex size-full" />
+							) : (
+								<Avatar
+									name={bot.displayName}
+									src={bot.avatarUrl}
+									kind="bot"
+									color={bot.avatarColor}
+									size={full ? 48 : 32}
+									presence={full && primary ? (statusText ? "working" : "idle") : undefined}
+									className={cn(full && "size-full! rounded-full!")}
+								/>
+							)}
 							{full && owner ? (
 								<span
 									aria-hidden
-									className="glass-control absolute -bottom-[var(--spacing-1)] -end-[var(--spacing-1)] grid size-[var(--icon-lg)] place-items-center [[inert]_&]:invisible [[data-revealing]_&]:invisible"
+									data-reveal-layer="detail"
+									className="glass-control absolute -bottom-[var(--spacing-1)] -end-[var(--spacing-1)] grid size-[var(--icon-lg)] place-items-center"
 								>
 									<Pencil size={ICON_SIZE.sm} />
 								</span>
 							) : null}
 						</span>
-						<span className={cn("min-w-0 max-w-full truncate", full ? "text-h3 font-semibold" : "flex-1")}>
+						<span
+							data-reveal-layer={full ? "detail" : undefined}
+							className={cn("min-w-0 max-w-full truncate", full ? "text-h3 font-semibold" : "flex-1")}
+						>
 							{primary ? (
 								<BotName name={bot.displayName} ownedBot={defaultBot} compact={full ? "header" : "list"} />
 							) : (
@@ -223,6 +236,7 @@ export function BotStatusPanel({
 			)}
 			{settings && (
 				<Segmented
+					data-reveal-layer={full ? "body" : undefined}
 					aria-label={t("botStatus.title")}
 					size="page"
 					className="shrink-0"
@@ -237,6 +251,7 @@ export function BotStatusPanel({
 			<div
 				key={preferences ? "preferences" : "activity"}
 				data-bot-status-scroll={full || undefined}
+				data-reveal-layer={full ? "body" : undefined}
 				className={
 					full
 						? "flex min-h-0 flex-1 flex-col gap-[var(--spacing-3)] overflow-y-auto overscroll-contain pb-[calc(var(--spacing-6)+var(--safe-area-bottom,env(safe-area-inset-bottom)))] [&>*]:shrink-0"
@@ -345,11 +360,12 @@ function OtherBots({ current, close, full }: { current: string; close: () => voi
 			ref={attach}
 			key={others.length}
 			data-bot-choices
+			data-reveal-layer={full ? "detail" : undefined}
 			data-no-back-gesture
 			aria-label={t("bots.switchBot")}
 			className={cn(
 				"data-[previous]:mask-l-from-[calc(100%_-_var(--spacing-4))] data-[more]:mask-r-from-[calc(100%_-_var(--spacing-4))]",
-				"flex min-w-0 select-none touch-pan-x overflow-x-auto overscroll-x-contain [scrollbar-width:none] [[data-revealing]_&]:invisible",
+				"flex min-w-0 select-none touch-pan-x overflow-x-auto overscroll-x-contain [scrollbar-width:none]",
 				full
 					? "*:w-[var(--control-lg)] absolute top-[var(--spacing-2)] start-[calc(50%_+_var(--control-lg))] -end-[var(--spacing-4)] pe-[var(--spacing-4)]"
 					: "ms-[var(--spacing-2)] max-w-[40%] shrink-0",

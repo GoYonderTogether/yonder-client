@@ -12,6 +12,7 @@ import type {
 	ConnectorRequestDevicesResponse,
 	ConnectorRequestView,
 	CreateConnectorRequest,
+	CustomConnectorManifest,
 	LocalConfirmHandoffRequest,
 	LocalConfirmHandoffResponse,
 	UpdateConnectorRequest,
@@ -28,6 +29,17 @@ export type ConnectorFileContent =
 /** Connectors and the results a local connector reports back. */
 export function connectorEndpoints(client: ApiClient) {
 	return {
+		customConnectorDetails(id: string): Promise<{
+			manifest: CustomConnectorManifest;
+			readAt: string | null;
+			readOk: boolean | null;
+			pollAt: string | null;
+			pollFailed: boolean | null;
+			pollCount: number | null;
+			lastEventAt: string | null;
+		}> {
+			return client.request(`/v1/connectors/custom/${encodeURIComponent(id)}`);
+		},
 		connectorRequest(id: string): Promise<ConnectorRequestView> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}`);
 		},

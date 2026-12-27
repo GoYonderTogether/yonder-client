@@ -72,6 +72,11 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const written = new Map<string, ConnectorGrant>();
 		const revoked = new Set<string>();
 		let appleReady = new Set<string>();
+		// A mobile photo command belongs to one foreground interval. Keep only its ID and
+		// original deadline in this session, even if the socket replays it after completion.
+		const photoCommands = apple && !files ? new Map<string, number>() : undefined;
+		let photosSuspended = false;
+		let mobileGrants: Awaited<ReturnType<typeof readyAppleResourceGrants>> = [];
 		let readyAttempt = 0;
 		let trayConversations: Promise<{ items: Conversation[] }> | undefined;
 		const knownConnections = () =>
@@ -166,6 +171,10 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				void failRequest(requestId, grantError(fileResult.reason), dispatchSeq);
 			if (attempt !== readyAttempt || realtime.status !== "open") return;
 			const appleGrants = appleResult.status === "fulfilled" ? (appleResult.value ?? []) : [];
+			if (photoCommands) {
+				mobileGrants = connectionsRef.current?.some((item) => item.connectorId === "apple-photos") ? appleGrants : [];
+				photosSuspended = !isForeground();
+			}
 			appleReady = new Set(appleGrants.map(({ id, revision }) => `${id}:${revision}`));
 			realtime.send({
 				type: "connector.ready",
@@ -227,6 +236,17 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
+			const expiresAtMs = Date.parse(command.expiresAt);
+			if (photoCommands && command.connectorId === "apple-photos") {
+				const now = Date.now();
+				for (const [id, deadline] of photoCommands) {
+					if (deadline <= now && !pending.has(id)) photoCommands.delete(id);
+				}
+				if (photoCommands.has(command.id)) return;
+				if (Number.isFinite(expiresAtMs) && expiresAtMs > now) photoCommands.set(command.id, expiresAtMs);
+				// The server handles loss of readiness as a disconnect. Don't report a user cancellation.
+				if (photosSuspended || !isForeground()) return;
+			}
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
 			const terminalCommand = !appleCommand && (command.operation === "shell" || command.operation === "shell_job");
 			const desktopCommand = !appleCommand && DESKTOP_OPERATIONS.has(command.operation);
@@ -242,7 +262,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			const finishWork = beginDeviceWork(work);
 			try {
 				let result: ConnectorCommandResult;
-				const expiresAtMs = Date.parse(command.expiresAt);
 				if (
 					appleCommand
 						? !eligibleApple(command)
@@ -349,7 +368,10 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 		});
 		const stopStatus = realtime.subscribe(() => {
-			if (realtime.status !== "open") for (const state of pending.values()) cancel(state);
+			if (realtime.status !== "open") {
+				photosSuspended = true;
+				for (const state of pending.values()) cancel(state);
+			}
 			void refreshReady();
 		});
 		const stopGrants = onLocalFilesChanged((connectionId) => {
@@ -362,7 +384,25 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 			void refreshReady();
 		});
-		const stopForeground = files || apple ? subscribeForeground(() => void refreshReady()) : undefined;
+		const foregroundChanged = () => {
+			if (photoCommands && !isForeground() && !photosSuspended) {
+				photosSuspended = true;
+				for (const [id, state] of pending) if (photoCommands.has(id)) cancel(state);
+				// A fast resume can supersede the asynchronous native suspension. Withdraw
+				// Photos now while leaving other connectors on their normal refresh path.
+				const otherGrants = mobileGrants.filter(
+					({ id, revision }) =>
+						!revoked.has(id) &&
+						connectionsRef.current?.some(
+							(item) => item.id === id && item.revision === revision && item.connectorId !== "apple-photos",
+						),
+				);
+				if (otherGrants.length !== mobileGrants.length && realtime.status === "open")
+					realtime.send({ type: "connector.ready", connections: otherGrants });
+			}
+			void refreshReady();
+		};
+		const stopForeground = files || apple ? subscribeForeground(foregroundChanged) : undefined;
 		const stopNativeFocus = files || apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
 		// A job that finished while the window was closed still has to reach the Bot: the native
 		// watcher sends it once (recorded on disk), and this forwards it on the account socket.

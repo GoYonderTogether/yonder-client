@@ -68,7 +68,10 @@ export function DeviceAccess({
 				try {
 					if (skippedWrites.has(member.id)) throw new Error("permission_denied");
 					if (requiresOsPrepare(member.id)) {
-						const result = await localFiles.prepare?.(member.id);
+						const result =
+							member.id === "apple-files"
+								? await localFiles.prepare?.(member.id, { rememberDirectory: true })
+								: await localFiles.prepare?.(member.id);
 						const skipped = limitedReadSkippedWrite(member.id, result);
 						if (skipped) skippedWrites.add(skipped);
 					}

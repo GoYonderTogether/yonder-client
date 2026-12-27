@@ -16,6 +16,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { usePreviewHistory } from "../preview/use-preview-history.ts";
+import { ChatPortrait, createChatPortrait } from "./chat-portrait.ts";
 import { ReturnToActivity } from "./focus-return.ts";
 
 export type WebChatAnchor = {
@@ -73,6 +74,7 @@ export function WebChatPopover({
 	};
 	const sheet = trailing && !desktop;
 	const fullscreen = !trailing && !desktop;
+	const [portrait] = useState(() => (!trailing && typeof document !== "undefined" ? createChatPortrait() : null));
 	const anchored = open && desktop === true;
 	const root = useRef<HTMLDivElement>(null);
 	const anchor = useRef<HTMLElement>(null);
@@ -84,7 +86,7 @@ export function WebChatPopover({
 		anchor.current?.focus({ preventScroll: true });
 	};
 
-	const revealFrom = useCallback(() => anchor.current?.querySelector("[data-chat-agent-avatar]") ?? anchor.current, []);
+	const revealFrom = useCallback(() => anchor.current?.querySelector("[data-reveal-source]") ?? anchor.current, []);
 	usePreviewHistory(close, fullscreen && open && !covered);
 	useDismiss(anchored, close, 19);
 
@@ -115,29 +117,31 @@ export function WebChatPopover({
 
 	return (
 		<div ref={root} data-web-chat-popover className={trailing ? "relative" : "contents"}>
-			{trigger({
-				ref: (node) => {
-					anchor.current = node;
-				},
-				"aria-expanded": open,
-				"aria-controls": anchored ? id : undefined,
-				"aria-haspopup": "dialog",
-				// WebKit can focus an ancestor and dismiss the panel before the trigger's click.
-				onMouseDown: (event) => {
-					if (anchored && event.button === 0) event.preventDefault();
-				},
-				onClick: open
-					? close
-					: () => {
-							previous.current = { preferences: false, scroll: 0 };
-							setOpen(true);
-						},
-			})}
+			<ChatPortrait value={fullscreen ? portrait : null}>
+				{trigger({
+					ref: (node) => {
+						anchor.current = node;
+					},
+					"aria-expanded": open,
+					"aria-controls": anchored ? id : undefined,
+					"aria-haspopup": "dialog",
+					// WebKit can focus an ancestor and dismiss the panel before the trigger's click.
+					onMouseDown: (event) => {
+						if (anchored && event.button === 0) event.preventDefault();
+					},
+					onClick: open
+						? close
+						: () => {
+								previous.current = { preferences: false, scroll: 0 };
+								setOpen(true);
+							},
+				})}
+			</ChatPortrait>
 			{fullscreen ? (
 				createPortal(
 					<AnimatePresence>
 						{open ? (
-							<div className="pointer-events-none fixed inset-0 z-30 has-data-[revealing]:[filter:drop-shadow(var(--shadow-sm))_drop-shadow(var(--shadow-md))]">
+							<div className="pointer-events-none fixed inset-0 z-30">
 								<GesturePanel
 									open
 									modal
@@ -149,12 +153,14 @@ export function WebChatPopover({
 									onBack={close}
 									className="pointer-events-auto bg-[var(--color-bg-surface)] px-[max(var(--spacing-4),var(--safe-area-left,env(safe-area-inset-left)),var(--safe-area-right,env(safe-area-inset-right)))] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
 								>
-									<div className="glass-actions absolute z-10 mt-[var(--spacing-3)]">
+									<div data-reveal-layer="body" className="glass-actions absolute z-10 mt-[var(--spacing-3)]">
 										<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
 											<X size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />
 										</IconButton>
 									</div>
-									{children(close, statusText, childPage, previous.current.preferences)}
+									<ChatPortrait value={portrait}>
+										{children(close, statusText, childPage, previous.current.preferences)}
+									</ChatPortrait>
 								</GesturePanel>
 							</div>
 						) : null}

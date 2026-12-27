@@ -101,3 +101,49 @@ extern "C" void yonder_ios_directory_execute(bool read, const char *payload, con
         }
     });
 }
+
+// Only one folder may be selected on this installation. The record includes
+// a native scope digest; neither the URL nor the bookmark crosses into JS.
+static NSURL *directoryRecord(bool create) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *base = [fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask
+                    appropriateForURL:nil create:create error:nil];
+    NSURL *folder = [base URLByAppendingPathComponent:@"SelectedDirectory" isDirectory:YES];
+    if (create && (![fm createDirectoryAtURL:folder withIntermediateDirectories:YES
+                    attributes:@{NSFileProtectionKey:NSFileProtectionComplete} error:nil] ||
+                   ![folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil])) return nil;
+    return [folder URLByAppendingPathComponent:@"selection"];
+}
+
+extern "C" bool yonder_ios_directory_save(const uint8_t *bytes, size_t length) {
+    @autoreleasepool {
+        NSURL *file = directoryRecord(true);
+        return file && [[NSData dataWithBytesNoCopy:(void *)bytes length:length freeWhenDone:NO]
+            writeToURL:file options:NSDataWritingAtomic | NSDataWritingFileProtectionComplete error:nil];
+    }
+}
+
+extern "C" void yonder_ios_directory_forget() {
+    @autoreleasepool {
+        NSURL *file = directoryRecord(false);
+        if (file) [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    }
+}
+
+extern "C" void yonder_ios_directory_load(void *ctx, YonderAppleReply reply) {
+    @autoreleasepool {
+        NSURL *file = directoryRecord(false);
+        NSError *error = nil;
+        NSData *bytes = file ? [NSData dataWithContentsOfURL:file options:0 error:&error] : nil;
+        int32_t status = bytes ? AppleOK :
+            (error.code == NSFileReadNoSuchFileError ? AppleNotFound : AppleUnavailable);
+        reply(ctx, status, bytes.bytes, bytes.length);
+    }
+}
+
+extern "C" int32_t yonder_ios_directory_probe(const uint8_t *bytes, size_t length) {
+    @autoreleasepool {
+        NSData *record = [NSData dataWithBytesNoCopy:(void *)bytes length:length freeWhenDone:NO];
+        return resultCode(detail::probe(record));
+    }
+}

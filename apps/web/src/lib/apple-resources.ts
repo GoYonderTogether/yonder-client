@@ -45,8 +45,11 @@ export async function appleResourceStatuses(): Promise<Partial<Record<AppleConne
 	return statuses;
 }
 
-export const requestAppleResourcePermission = (connectorId: AppleConnectorId) =>
-	invokeAppleResource<AppleResourcePermission>("request_permission", { connectorId });
+export const requestAppleResourcePermission = (connectorId: AppleConnectorId, rememberDirectory = false) =>
+	invokeAppleResource<AppleResourcePermission>("request_permission", {
+		connectorId,
+		...(connectorId === "apple-files" && rememberDirectory ? { rememberDirectory: true } : {}),
+	});
 
 export const openAppleResourceSettings = (connectorId: AppleConnectorId) =>
 	invokeAppleResource<void>("open_settings", { connectorId });
@@ -54,7 +57,8 @@ export const openAppleResourceSettings = (connectorId: AppleConnectorId) =>
 export const activateAppleResources = (context: AppleResourceContext) =>
 	invokeAppleResource<void>("activate", { context });
 
-export const resetAppleResources = (context: AppleResourceContext) => invokeAppleResource<void>("reset", { context });
+export const resetAppleResources = (context: AppleResourceContext, forgetDirectory = false) =>
+	invokeAppleResource<void>("reset", { context, ...(forgetDirectory ? { forgetDirectory: true } : {}) });
 
 export const writeAppleResourceGrant = (
 	context: AppleResourceContext,
@@ -64,17 +68,25 @@ export const writeAppleResourceGrant = (
 export const revokeAppleResourceGrant = (context: AppleResourceContext, connectionId: string) =>
 	invokeAppleResource<void>("revoke", { context, connectionId });
 
-export const readyAppleResourceGrants = (
+export const readyAppleResourceGrants = async (
 	context: AppleResourceContext,
 	connections: readonly Revision[],
 	suspended = false,
-) =>
-	invokeAppleResource<(Revision & { toolsVersion?: number; accessMode?: ConnectorAccessMode })[]>("ready", {
-		context,
-		connections,
-		...(suspended ? { suspended } : {}),
-	});
+) => {
+	const ready = await invokeAppleResource<(Revision & { toolsVersion?: number; accessMode?: ConnectorAccessMode })[]>(
+		"ready",
+		{
+			context,
+			connections,
+			...(suspended ? { suspended } : {}),
+		},
+	);
 
+	// The status probe can finish before restoration. Refresh the view only, not the grant loop.
+	if (!suspended && connections.length && typeof window !== "undefined")
+		window.dispatchEvent(new Event("yonder:directory-checked"));
+	return ready;
+};
 export const executeAppleResource = (
 	context: AppleResourceContext,
 	command: ConnectorCommand & { expiresAtMs: number },

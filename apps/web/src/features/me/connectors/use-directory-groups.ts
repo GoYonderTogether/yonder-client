@@ -323,7 +323,9 @@ export function useDirectoryGroups({
 					: item.description,
 			status: item.status,
 			device: true,
-			brand: catalog.find((c) => c.id === item.id)?.brand,
+			brand:
+				item.choices.find((choice) => choice.bound[0]?.brand)?.bound[0]?.brand ??
+				catalog.find((c) => c.id === item.id)?.brand,
 			keywords: [...item.platforms.map((p) => t(`me.devices.platforms.${p}`)), ...item.choices.map((row) => row.name)],
 			onOpen: () =>
 				setSelection({

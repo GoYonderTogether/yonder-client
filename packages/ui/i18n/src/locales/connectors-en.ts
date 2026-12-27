@@ -1,4 +1,34 @@
 export const connectorMessagesEn = {
+	customDetails: {
+		loading: "Access details unavailable",
+		tools: "Approved tools",
+		events: "Event rules",
+		read: "Last query",
+		success: "Call succeeded",
+		failure: "Call failed",
+		unverified: "No query recorded",
+		query: "Read",
+		act: "Action",
+		pollTool: "Automatic check",
+		poll: "Last check",
+		updates: "Reported {{count}}",
+		pending: "No result yet",
+		lastEvent: "Last event",
+		every: "Check every {{interval}}",
+		manual: "On demand",
+		wake: "May wake the Bot on changes",
+		passive: "Does not wake the Bot",
+		level0: "Record only",
+		level1: "Available to organize",
+		direct: "Add to timeline",
+		review: "Timeline after review",
+		none: "No timeline entry",
+		private: "Private",
+		public: "Public",
+		secret: "Secret",
+		weight: "Weight {{value}}",
+		noEvents: "No event rules",
+	},
 	welcomeBenefits: {
 		files: "Find files by name or content",
 		browser: "Open pages and look things up",
@@ -371,10 +401,13 @@ export const connectorMessagesEn = {
 	},
 	appleFiles: {
 		name: "Files folder",
-		description: "Choose a folder on this device for your Bot to browse and read.",
+		description:
+			"Your Bot can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
+		expired: "Folder access expired. Disconnect and choose the folder again.",
+		unavailable: "The folder is temporarily unavailable. Try again later.",
 		trial: "List the files in my selected folder on “{{device}}”. If unavailable, tell me without switching devices.",
 		scope:
-			"Your Bot has read-only access to the selected folder and can upload originals to the chat. After restarting the app, disconnect and choose the folder again.",
+			"Your Bot can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
 	},
 	appleCalendar: {
 		iosPermissionDenied:

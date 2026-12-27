@@ -21,6 +21,7 @@ import { ConnectorDirectory, OfflineDevices } from "./connector-directory.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { needsFileRepair, snapshotUnavailable } from "./connector-status.ts";
+import { CustomConnectorPanel } from "./custom-connector-panel.tsx";
 import { DeviceAccess } from "./device-access.tsx";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 import { hasNativeQQMail, QQMailSetup } from "./qq-mail-setup.tsx";
@@ -169,14 +170,15 @@ export function ConnectorsSection({
 		}
 	}, [initialConnectorId, initialConnectorDeviceId, loading, failed, deviceRows, active]);
 	const selectedRow = rows.find(({ device }) => device.id === selected?.deviceId);
+	const selectedCustom = selectedRow?.custom.find((item) => item.connectorId === selected?.groupId);
 	const selectedCard = selectedRow?.cards.find((card) => card.id === selected?.groupId);
 	const selectedGroup =
 		selectedCard && applePairKey(selectedCard.id)
 			? (groupConnectors(catalog.data?.items ?? []).find(({ id }) => id === selectedCard.id) ?? selectedCard)
 			: selectedCard;
 	useEffect(() => {
-		if (selected && !selectedCard) setSelected(null);
-	}, [selected, selectedCard]);
+		if (selected && !selectedCard && !selectedCustom) setSelected(null);
+	}, [selected, selectedCard, selectedCustom]);
 
 	const catalogPlatforms = catalog.data?.items.flatMap((definition) => definition.platforms) ?? [];
 	const choices = [
@@ -349,11 +351,12 @@ export function ConnectorsSection({
 						{custom.map((item) => (
 							<ListRow
 								key={item.id}
-								disabled
+								chevron
+								onClick={() => setSelected({ groupId: item.connectorId, deviceId: device.id })}
 								leading={
 									<ConnectorArtwork
 										id={item.connectorId}
-										brand={catalog.data?.items.find(({ id }) => id === item.connectorId)?.brand}
+										brand={item.brand ?? catalog.data?.items.find(({ id }) => id === item.connectorId)?.brand}
 									/>
 								}
 								title={item.name}
@@ -442,7 +445,9 @@ export function ConnectorsSection({
 					</OfflineDevices>
 				)}
 			</div>
-			{selectedRow && selectedGroup ? (
+			{selectedCustom ? (
+				<CustomConnectorPanel item={selectedCustom} onClose={() => setSelected(null)} />
+			) : selectedRow && selectedGroup ? (
 				<ConnectorPanel
 					snapshotUnavailable={missing}
 					key={`${selectedRow.device.id}:${selectedGroup.id}`}

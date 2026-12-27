@@ -17,6 +17,8 @@ use std::{
 
 const PENDING: &str = "calendar.pending";
 
+const SOURCE: &str = "source.json";
+
 extern "C" {
     fn fixture_write(
         input: *const c_char,
@@ -59,6 +61,7 @@ fn native(input: &str, mode: &str) -> Result<String, NativeFailure> {
 }
 
 fn send(device: &mut Device<'_>, wire: Value, mode: &str) -> Result<Value, NativeFailure> {
+    let creating = wire["command"]["operation"] == "apple_calendar_create";
     let wire = wire.to_string();
     device.confirm_reviewed(&wire)?;
     let mut owned = false;
@@ -70,7 +73,10 @@ fn send(device: &mut Device<'_>, wire: Value, mode: &str) -> Result<Value, Nativ
         |input| {
             // Exclusive creation also rejects an empty or partially written marker.
             let mut pending = File::create_new(PENDING).map_err(|_| Unknown)?;
-            pending.write_all(b"pending").map_err(|_| Unknown)?;
+            if creating && fs::exists(SOURCE).map_err(|_| Unknown)? {
+                return Err(Unknown);
+            }
+            pending.write_all(wire.as_bytes()).map_err(|_| Unknown)?;
             pending.sync_all().map_err(|_| Unknown)?;
             File::open(".")
                 .and_then(|dir| dir.sync_all())
@@ -126,10 +132,79 @@ fn request(id: &str, previous: Option<&str>, title: &str) -> Value {
         "expiresAt":1000, "command":command})
 }
 
+// The original reviewed wire comes from the test driver, never the pending
+// file. A read-only lookup cannot clear the barrier or call native save.
+fn recover(reviewed: &Value) -> Result<Value, NativeFailure> {
+    let read = |path| -> Result<Value, NativeFailure> {
+        serde_json::from_slice(&fs::read(path).map_err(|_| Unknown)?).map_err(|_| Unknown)
+    };
+    let command = &reviewed["command"];
+    if read(PENDING)? != *reviewed {
+        return Err(Unknown);
+    }
+    let source = read(SOURCE)?;
+    let [event] = source["events"].as_array().ok_or(Unknown)?.as_slice() else {
+        return Err(Unknown);
+    };
+    let saved = &source["saved"];
+    for key in ["eventId", "revision"] {
+        if !saved[key].as_str().is_some_and(|v| !v.trim().is_empty()) {
+            return Err(Unknown);
+        }
+    }
+    match command["operation"].as_str() {
+        Some("apple_calendar_create")
+            if saved.get("previousId") == Some(&Value::Null)
+                && saved.get("previousRevision") == Some(&Value::Null) => {}
+        Some("apple_calendar_update")
+            if command["eventId"] == saved["eventId"]
+                && saved["previousId"] == command["eventId"]
+                && command["expectedRevision"]
+                    .as_str()
+                    .is_some_and(|v| !v.trim().is_empty())
+                && saved["previousRevision"] == command["expectedRevision"]
+                && saved["revision"] != command["expectedRevision"] => {}
+        _ => return Err(Unknown),
+    }
+    let mut expected = command.clone();
+    let fields = expected.as_object_mut().ok_or(Unknown)?;
+    fields.remove("operation");
+    fields.remove("requestId");
+    fields.remove("expectedRevision");
+    expected["eventId"] = saved["eventId"].clone();
+    expected["revision"] = saved["revision"].clone();
+    if source["command"] != *command || *event != expected {
+        return Err(Unknown);
+    }
+    let mut receipt = event.clone();
+    receipt["requestId"] = command["requestId"].clone();
+    receipt["kind"] = command["operation"].clone();
+    Ok(receipt)
+}
+
 fn child(mode: &str) {
     let mut device = fixture();
     let create = request("first", None, "隔离测试");
+    let update = request("change", Some("v1"), "改期");
     match mode {
+        "lost-update" => {
+            send(&mut device, create, "success").unwrap();
+            assert_eq!(send(&mut device, update, "lost"), Err(Unknown));
+        }
+        "recover-update" => {
+            let receipt = recover(&update).unwrap();
+            assert_eq!(receipt["kind"], "apple_calendar_update");
+            assert_eq!(receipt["requestId"], "change");
+            assert_eq!(receipt["title"], "改期");
+            assert_eq!(receipt["revision"], "v2");
+            assert_eq!(receipt["eventId"], "evt1");
+            for key in ["eventId", "expectedRevision"] {
+                let mut wrong = update.clone();
+                wrong["command"][key] = json!("wrong");
+                assert_eq!(recover(&wrong), Err(Unknown));
+            }
+        }
+        "invalid-update" => assert_eq!(recover(&update), Err(Unknown)),
         "success" => {
             let mut old = fixture();
             old.grant.as_mut().unwrap().connector_id = "apple-calendar";
@@ -169,6 +244,21 @@ fn child(mode: &str) {
             assert!(send(&mut device, create, mode).is_ok());
             assert!(!fs::exists(PENDING).unwrap());
         }
+        "recover" => {
+            let receipt = recover(&create).unwrap();
+            assert_eq!(
+                receipt,
+                json!({"kind":"apple_calendar_create","requestId":"first",
+                "calendarId":"cal1","eventId":"evt1","revision":"v1","title":"隔离测试",
+                "startsAt":"2027-01-02T02:00:00.000Z","endsAt":"2027-01-02T03:00:00.000Z",
+                "timeZone":"Asia/Shanghai"})
+            );
+            assert_eq!(
+                recover(&request("different", None, "隔离测试")),
+                Err(Unknown)
+            );
+        }
+        "unverified" => assert_eq!(recover(&create), Err(Unknown)),
         "blocked" => {
             let before = fs::read(PENDING).unwrap();
             assert_eq!(send(&mut device, create, mode), Err(Unknown));
@@ -188,7 +278,14 @@ fn main() {
     if let Some(mode) = std::env::args().nth(1) {
         return child(&mode);
     }
-    for case in ["success", "race", "lost", "mismatch", "crash"] {
+    for case in [
+        "success",
+        "race",
+        "lost",
+        "mismatch",
+        "crash",
+        "lost-update",
+    ] {
         fs::create_dir(case).unwrap();
         let spawn = |mode: &str| {
             Command::new(std::env::current_exe().unwrap())
@@ -199,8 +296,72 @@ fn main() {
                 .code()
         };
         assert_eq!(spawn(case), Some(if case == "crash" { 85 } else { 0 }));
-        if matches!(case, "lost" | "mismatch" | "crash") {
+        if matches!(case, "lost" | "mismatch" | "crash" | "lost-update") {
+            let updating = case == "lost-update";
+            let source = std::path::Path::new(case).join(SOURCE);
+            let original = fs::read(&source).unwrap();
             assert_eq!(spawn("blocked"), Some(0));
+            for _ in 0..2 {
+                assert_eq!(
+                    spawn(if updating {
+                        "recover-update"
+                    } else {
+                        "recover"
+                    }),
+                    Some(0)
+                );
+                assert_eq!(spawn("blocked"), Some(0));
+                assert_eq!(fs::read(&source).unwrap(), original);
+            }
+            if case == "lost" || updating {
+                let snapshot: Value = serde_json::from_slice(&original).unwrap();
+                assert_eq!(snapshot["saves"], if updating { 2 } else { 1 });
+                for fault in [
+                    "target",
+                    "previous",
+                    "saved-version",
+                    "missing",
+                    "ambiguous",
+                    "changed",
+                    "revision",
+                    "association",
+                    "incomplete",
+                ] {
+                    let mut damaged = snapshot.clone();
+                    match fault {
+                        "target" => damaged["saved"]["eventId"] = json!("wrong"),
+                        "previous" => damaged["saved"]["previousRevision"] = json!("wrong"),
+                        "saved-version" => damaged["saved"]["revision"] = json!("wrong"),
+                        "missing" => damaged["events"] = json!([]),
+                        "ambiguous" => damaged["events"]
+                            .as_array_mut()
+                            .unwrap()
+                            .push(snapshot["events"][0].clone()),
+                        "changed" => damaged["events"][0]["title"] = json!("changed"),
+                        "revision" => damaged["events"][0]["revision"] = json!("wrong"),
+                        "association" => damaged["command"]["requestId"] = json!("different"),
+                        "incomplete" => {
+                            damaged["events"][0]
+                                .as_object_mut()
+                                .unwrap()
+                                .remove("endsAt");
+                        }
+                        _ => unreachable!(),
+                    }
+                    fs::write(&source, damaged.to_string()).unwrap();
+                    assert_eq!(
+                        spawn(if updating {
+                            "invalid-update"
+                        } else {
+                            "unverified"
+                        }),
+                        Some(0)
+                    );
+                    assert_eq!(spawn("blocked"), Some(0));
+                    assert_eq!(fs::read_to_string(&source).unwrap(), damaged.to_string());
+                    println!("blocked: {fault}");
+                }
+            }
         }
         println!("passed: {case}");
     }

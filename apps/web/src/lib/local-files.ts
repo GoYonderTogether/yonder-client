@@ -30,6 +30,8 @@ import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions 
 export type { LocalFilesContext };
 
 const grantListeners = new Set<(revokedConnectionId?: string) => void>();
+// Unmount can run before sign-out. Retain only the last phone context to clear its scoped selection.
+let phoneContext: LocalFilesContext | undefined;
 const appleContexts = new Map<string, LocalFilesContext>();
 const appleContextKey = ({ ownerId, deviceId, sessionId }: LocalFilesContext) =>
 	JSON.stringify([ownerId, deviceId, sessionId]);
@@ -89,6 +91,7 @@ function canRequestAppleAccess(id: AppleConnectorId, status: AppleResourcePermis
 }
 
 export async function activateAppleConnectors(context: LocalFilesContext): Promise<void> {
+	if (!localFilesSupported()) phoneContext = context;
 	appleContexts.set(appleContextKey(context), context);
 	await activateAppleResources(context);
 }
@@ -103,7 +106,11 @@ export async function invokeLocalFiles<T>(command: string, args: Record<string, 
 }
 
 export async function resetLocalFiles(): Promise<void> {
+	const phone = phoneContext;
+	phoneContext = undefined;
+	if (phone) appleContexts.delete(appleContextKey(phone));
 	await Promise.all([
+		phone ? resetAppleResources(phone, true).catch(() => {}) : Promise.resolve(),
 		localFilesSupported() ? invokeLocalFiles("local_files_reset") : Promise.resolve(),
 		...Array.from(appleContexts.values(), (context) => resetAppleConnectors(context).catch(() => {})),
 	]);
@@ -139,14 +146,14 @@ export function createLocalFilesAdapter(
 				: isAndroidConnector(connectorId)
 					? android[connectorId]
 					: undefined,
-		async prepare(connectorId) {
+		async prepare(connectorId, options) {
 			if (isAndroidConnector(connectorId)) {
 				await prepareAndroidConnector(context, connectorId);
 				return;
 			}
 			if (!isAppleConnector(connectorId)) return;
 			if (connectorId === "apple-files") await activateAppleConnectors(context);
-			const status = await requestAppleResourcePermission(connectorId);
+			const status = await requestAppleResourcePermission(connectorId, options?.rememberDirectory);
 			notifyLocalFilesChanged();
 			if (status === "granted" || status === "limited") return status;
 			if ((connectorId === "apple-files" || connectorId === "apple-voice-memos") && status === "undetermined")
@@ -257,12 +264,14 @@ export function useLocalFilesSetup() {
 		});
 		const stopNativeFocus = subscribeNativeWindowFocus(refresh);
 		const stopChanges = onLocalFilesChanged(refresh);
+		if (apple && !localFilesSupported()) window.addEventListener("yonder:directory-checked", refresh);
 		refresh();
 		return () => {
 			active = false;
 			stop();
 			stopNativeFocus();
 			stopChanges();
+			if (apple) window.removeEventListener("yonder:directory-checked", refresh);
 		};
 	}, [apple, android]);
 	const localFiles = useMemo(

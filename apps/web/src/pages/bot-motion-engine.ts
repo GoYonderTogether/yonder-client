@@ -16,14 +16,8 @@ export type BotAction =
 	| "memory"
 	| "schedule";
 
-// Delay starts after the previous glance (or user interaction) has fully settled.
-const idleGestures = [
-	{ delay: 4250, look: 1 },
-	{ delay: 5700, look: 0 },
-	{ delay: 4760, look: 0, twice: true },
-	{ delay: 5200, look: -1 },
-	{ delay: 6300, look: 0 },
-] as const;
+const gestures = ["peek", "blink", "nod", "stretch"] as const;
+type Idle = (typeof gestures)[number] | "rest" | "attend" | "drowsy" | "sleep" | "wake";
 const isTerminal = (state: BotAction) => state === "done" || state === "failed" || state === "paused";
 const { sin, cos, exp, PI, max, min } = Math;
 const ease = (value: number) => {
@@ -100,6 +94,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		}
 		const terminal = isTerminal(state);
 		const breath = terminal || state === "idle" ? 0 : sin(u * 1.84) * 0.76 + sin(u * 1.03) * 0.24;
+		let dip = 0;
 		let x = 0,
 			y = 0,
 			lean = 0,
@@ -291,20 +286,53 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			size = 0.77 + 0.1 * lift - 0.04 * settle;
 			tilt = 8 + 14 * lift;
 		} else {
-			const point = attention?.sample(h);
+			const a = idleTime;
+			const point = gesture === "attend" && attention?.sample(h);
 			if (point) {
 				x = 8.6 * point.x;
 				y = 7 * point.y;
 				lean = 9 * point.x + 2 * point.y;
 				open = 1.04;
 				settle = 0.9;
-			} else if (idleTime < 1.6) {
-				const peek = gesture.look * hold(idleTime, 0.06, 1.18, 0.27);
-				const inhale = hold(idleTime, 0.02, 1.54, 0.64);
+			} else if (gesture === "peek") {
+				const peek = side * hold(a, 0.06, 1.18, 0.27);
+				const inhale = hold(a, 0.02, 1.54, 0.64);
 				x = 4.9 * peek;
 				y = -1.2 * inhale - 0.94 * peek;
 				lean = 7.6 * peek;
 				open = 1 + 0.06 * inhale;
+			} else if (gesture === "nod") {
+				const nod = bump(a, 0.38, 0.18) + 0.42 * bump(a, 0.86, 0.14);
+				dip = 1.5 * nod;
+				y = 2.4 * nod;
+				lean = -4.6 * nod;
+				open = 1 - 0.37 * nod;
+			} else if (gesture === "stretch") {
+				const reach = hold(a, 0, 1.65, 0.72);
+				dip = -1.75 * reach;
+				y = -2.7 * reach;
+				lean = -6.8 * reach;
+				open = 1 + 0.11 * reach;
+			} else if (gesture === "drowsy") {
+				// Droop, briefly catch oneself, then settle into the first breath.
+				const sink = 0.7 * hold(a, 0, 1.28, 0.52) + ease((a - 1.04) / 1.06);
+				dip = 1.9 * sink;
+				y = 2.8 * sink;
+				lean = 8.6 * sink;
+				open = 1 - 0.87 * sink;
+			} else if (gesture === "sleep") {
+				const inhale = (1 - cos((2 * PI * a) / 4.8)) / 2;
+				dip = 1.9 - 2 * inhale;
+				y = 2.8 - 0.55 * inhale;
+				lean = 8.6 - 3 * inhale;
+				open = 0.13;
+				wide = 1 + 0.08 * inhale;
+			} else if (gesture === "wake") {
+				const lift = bump(a, 0.38, 0.22);
+				dip = -1.55 * lift;
+				y = -1.1 * lift;
+				lean = -5.4 * lift;
+				open = 1 + 0.15 * lift;
 			}
 		}
 		// A saccade leads; the head settles a fraction later. Blinks have their own clock.
@@ -314,16 +342,23 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		const target = reduced ? 0 : lean;
 		const roll = follow("roll", target, 12);
 		const angle = roll + 0.32 * (roll - follow("trail", target, 6));
-		const nod = follow("nod", !reduced && state === "done" ? (y - 0.7) * 0.42 : 0, 18);
+		const nod = follow("nod", !reduced && state === "done" ? (y - 0.7) * 0.42 : dip, 18);
 		attr(head, "transform", `translate(0 ${round(nod)}) rotate(${round(angle)} 32 32)`);
 		const sx = follow("w", wide, 16),
 			sy = follow("h", open, 22);
 		const blinkTime = state === "idle" ? idleTime : u % 13.6;
 		const blink = (at: number) => ease((blinkTime - at) / 0.065) * (1 - ease((blinkTime - at - 0.072) / 0.115));
+		const idleBlink = () => {
+			if (gesture === "peek") return blink(0.81);
+			if (gesture === "blink") return max(blink(0.08), 0.86 * blink(0.37));
+			if (gesture === "wake") return blink(0.57);
+			if (gesture === "stretch") return blink(1.1);
+			return 0;
+		};
 		const eyelid = terminal
 			? 0
 			: state === "idle"
-				? max(blink(gesture.look ? 0.81 : 0.08), "twice" in gesture ? 0.86 * blink(0.37) : 0)
+				? idleBlink()
 				: max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
 		attr(gaze, "transform", `translate(${round(gx)} ${round(gy)})`);
 		attr(
@@ -365,22 +400,35 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 	let timer = 0;
 	let previous = 0;
 	let settle = 0;
-	let idleTime = Infinity;
+	let idleTime = 0;
+	let gesture: Idle = "rest";
+	let side = 1;
 	let index = 0;
-	let gesture: (typeof idleGestures)[number] = idleGestures[0];
-	function endGesture() {
-		if (!Number.isFinite(idleTime)) return;
-		index = (index + 1) % idleGestures.length;
-		gesture = idleGestures[index] ?? idleGestures[0];
-		idleTime = Infinity;
+	let napDelay = 0;
+	function setGesture(next: Idle, duration: number) {
+		gesture = next;
+		idleTime = 0;
+		settle = duration;
+		if (action() === "idle") attr(svg, "data-bot-idle", gesture);
+		else svg.removeAttribute("data-bot-idle");
 	}
 	function playIdle() {
-		idleTime = 0;
-		settle = 2.04;
+		if (!attention) return;
+		if (attention.quietFor() >= napDelay) {
+			setGesture("drowsy", 2.3);
+		} else {
+			const next = gestures[index] ?? "peek";
+			setGesture(next, next === "blink" ? 0.8 : 2.2);
+			index = (index + 1 + Math.floor(Math.random() * (gestures.length - 1))) % gestures.length;
+		}
 		wake();
 	}
-	function followInput() {
-		endGesture();
+	function followInput(look: boolean) {
+		if (gesture === "sleep" || gesture === "drowsy") {
+			setGesture("wake", 1.5);
+		} else if (look && gesture !== "wake") {
+			setGesture("attend", 0.9);
+		} else return;
 		window.clearTimeout(timer);
 		wake();
 	}
@@ -391,14 +439,32 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 	}
 	function tick(now: number) {
 		const dt = max(0, min((now - previous) / 1000, 0.1));
+		// Breathing spans several seconds. Leave the SVG untouched between small steps.
+		if (gesture === "sleep" && dt < 0.06) {
+			frame = window.requestAnimationFrame(tick);
+			return;
+		}
 		previous = now;
 		idleTime += dt;
 		settle -= dt;
 		const state = action();
 		render(state, dt, false);
 		if (attention && settle <= 0) {
-			endGesture();
-			timer = window.setTimeout(playIdle, gesture.delay);
+			if (gesture === "drowsy") {
+				setGesture("sleep", 14.4);
+				frame = window.requestAnimationFrame(tick);
+				return;
+			}
+			if (gesture === "sleep") {
+				setGesture("wake", 1.5);
+				attention.restartQuietTime();
+				napDelay = 32000 + 12000 * Math.random();
+				frame = window.requestAnimationFrame(tick);
+				return;
+			}
+			if (gesture === "peek") side *= -1;
+			setGesture("rest", 0);
+			timer = window.setTimeout(playIdle, 4100 + 2800 * Math.random());
 			render("idle", 0, true);
 			frame = 0;
 		} else if (isTerminal(state) && age > 1.8) {
@@ -413,7 +479,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		window.clearTimeout(timer);
 		attention?.dispose();
 		attention = undefined;
-		idleTime = Infinity;
+		setGesture("rest", 0);
 	}
 	function resume() {
 		stop();
@@ -423,7 +489,10 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		render(state, 0, suspended || resting);
 		if (suspended) return;
 		if (state === "idle") {
-			attention = observeGaze(svg, followInput);
+			attention = observeGaze(svg, followInput, () => gesture === "rest");
+			napDelay = 28000 + 10000 * Math.random();
+			index = Math.floor(Math.random() * gestures.length);
+			side = Math.random() < 0.5 ? 1 : -1;
 			if (resting) {
 				timer = window.setTimeout(playIdle, 1050);
 				return;

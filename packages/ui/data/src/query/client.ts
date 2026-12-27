@@ -45,6 +45,7 @@ export const dehydrateOptions: DehydrateOptions = {
 		!(query.queryKey[0] === "items" && query.queryKey[1] === "active-subtasks") &&
 		(query.queryKey[0] !== "memory" || (isTimeline(query.queryKey) && !!timelineSnapshot(query.state.data))) &&
 		![
+			"custom-connector-details",
 			"contact-search",
 			"channel-messages",
 			"channel-conversations",

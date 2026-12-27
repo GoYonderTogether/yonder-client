@@ -6,6 +6,7 @@ import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { connectedForDisplay } from "./connector-status.ts";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
+import { CustomConnectorPanel } from "./custom-connector-panel.tsx";
 import { DirectoryTile, directoryStatusLabels, WelcomeTile } from "./directory-tile.tsx";
 
 import { type DirectoryChoice, type DirectorySource, useDirectoryGroups } from "./use-directory-groups.ts";
@@ -59,6 +60,7 @@ export function ConnectorDirectory({
 	const showJumpLinks = category === "system" && !text && groups.length > 1;
 	const linuxOnly = current?.platforms.length === 1 && current.platforms[0] === "linux";
 	const isCustom = current?.id.startsWith("custom:");
+	const custom = isCustom && target?.bound.find((item) => item.connectorId === current?.id);
 
 	const add =
 		current && onAddDevice && current.platforms.length
@@ -240,7 +242,13 @@ export function ConnectorDirectory({
 				)}
 			</div>
 			{mail.panel}
-			{current && target && !current.capability && !current.id.startsWith("custom:") ? (
+			{custom && current ? (
+				<CustomConnectorPanel
+					item={custom}
+					onClose={close}
+					onChange={current.choices.length > 1 ? () => chooseDevice() : undefined}
+				/>
+			) : current && target && !current.capability && !isCustom ? (
 				<ConnectorPanel
 					snapshotUnavailable={missing}
 					key={target.device.id}

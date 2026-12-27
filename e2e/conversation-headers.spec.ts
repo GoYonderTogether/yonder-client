@@ -485,7 +485,17 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 		)
 		.toBe(true);
 	const scroll = detail.locator("[data-conversation-scroll]");
-	const heading = header.locator("[data-chat-agent-title]");
+	const name = header.locator("[data-chat-agent-name]");
+	const nameBox = await name.boundingBox();
+	if (!nameBox) throw new Error("Expected a visible Bot caption");
+	expect(avatarBox.x + avatarBox.width / 2).toBeCloseTo(headerBox.x + headerBox.width / 2, 0);
+	expect(nameBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
+	const expectFixedHeading = async () => {
+		expect(await avatar.boundingBox()).toEqual(avatarBox);
+		expect(await name.boundingBox()).toEqual(nameBox);
+		expect(await header.boundingBox()).toEqual(headerBox);
+		expect(await expectHeaderFade(header)).toBeCloseTo(inset, 0);
+	};
 	const toDistance = async (distance: number) => {
 		await scroll.evaluate((el, px) => {
 			el.scrollTo({ top: el.scrollHeight - el.clientHeight - px, behavior: "smooth" });
@@ -495,32 +505,16 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 			.toBeCloseTo(distance, 0);
 	};
 	await toDistance(200);
-	await expect(heading).toHaveAttribute("data-reading", "true");
-	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width * 0.625, 0);
-	expect(await header.boundingBox()).toEqual(headerBox);
-	expect(await expectHeaderFade(header)).toBeCloseTo(inset, 0);
-	const compact = await avatar.boundingBox();
-	if (!compact) throw new Error("Missing compact identity");
-	// The face arrives before the caption. Wait for the second half of the fold.
-	await expect
-		.poll(() =>
-			heading.locator("[data-chat-agent-name]").evaluate((node) => {
-				const box = node.getBoundingClientRect();
-				return box.y + box.height / 2;
-			}),
-		)
-		.toBeCloseTo(compact.y + compact.height / 2, 0);
+	await expectFixedHeading();
 	await scroll.evaluate((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
 	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
+	await expectFixedHeading();
 	expect(await scroll.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(headerBox.height, 0);
 	await toDistance(80);
-	await expect(heading).toHaveAttribute("data-reading", "true");
+	await expectFixedHeading();
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
 	await toDistance(0);
-	await expect(heading).not.toHaveAttribute("data-reading");
-	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width, 0);
-	expect(await header.boundingBox()).toEqual(headerBox);
-	expect(await expectHeaderFade(header)).toBeCloseTo(inset, 0);
+	await expectFixedHeading();
 	const dock = page.locator("[data-detail-dock]");
 	const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	const statusName = statusPanel.getByText(accountBot.displayName, { exact: true });

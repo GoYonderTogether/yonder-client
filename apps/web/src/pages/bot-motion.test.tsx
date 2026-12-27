@@ -145,7 +145,7 @@ test("reduced motion keeps each symbol legible without an animation loop", () =>
 	view.unmount();
 });
 
-test("a resting bot sleeps, responds to typing and settled scrolls, and disconnects off screen", () => {
+test("typing gets a glance, scrolling leaves the face still and going off screen stops the timer", () => {
 	vi.useFakeTimers();
 	try {
 		let intersect: (visible: boolean) => void = () => {};
@@ -187,7 +187,8 @@ test("a resting bot sleeps, responds to typing and settled scrolls, and disconne
 		vi.advanceTimersByTime(120);
 		expect(bounds).toHaveBeenCalledTimes(1);
 		vi.advanceTimersByTime(400);
-		expect(gaze?.getAttribute("transform")).toMatch(/^translate\(0 4/);
+		expect(gaze).toHaveAttribute("transform", "translate(0 0)");
+		expect(bounds).toHaveBeenCalledTimes(1);
 		intersect(false);
 		input.dispatchEvent(new Event("input"));
 		expect(vi.getTimerCount()).toBe(0);
@@ -199,6 +200,7 @@ test("a resting bot sleeps, responds to typing and settled scrolls, and disconne
 });
 
 test("idle glances, blinks, comes to rest and yields to a tap mid-gesture", () => {
+	const random = vi.spyOn(Math, "random").mockReturnValue(0.01);
 	vi.useFakeTimers();
 	try {
 		vi.stubGlobal("matchMedia", undefined);
@@ -234,6 +236,7 @@ test("idle glances, blinks, comes to rest and yields to a tap mid-gesture", () =
 		fresh.unmount();
 		expect(vi.getTimerCount()).toBe(0);
 	} finally {
+		random.mockRestore();
 		vi.useRealTimers();
 	}
 });
@@ -321,5 +324,111 @@ test("the pen writes along the lower edge and the eyes follow it across the line
 		view.unmount();
 	} finally {
 		vi.useRealTimers();
+	}
+});
+
+function idlePortrait() {
+	vi.useFakeTimers();
+	vi.stubGlobal("matchMedia", undefined);
+	const random = vi.spyOn(Math, "random").mockReturnValue(0.01);
+	const view = render(<BotMotion action="idle" />);
+	const svg = view.container.querySelector("svg");
+	if (!svg) throw new Error("Missing portrait");
+	const bounds = vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(280, 20, 40, 40));
+	return {
+		view,
+		svg,
+		bounds,
+		gesture: () => svg.getAttribute("data-bot-idle"),
+		dispose: () => {
+			view.unmount();
+			random.mockRestore();
+			vi.useRealTimers();
+		},
+	};
+}
+
+test("continuous mouse motion cannot interrupt a gesture or prolong a glance", () => {
+	const bot = idlePortrait();
+	try {
+		const move = () => window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 40 }));
+		vi.advanceTimersByTime(2600);
+		move();
+		expect(bot.gesture()).toBe("peek");
+		vi.advanceTimersByTime(800);
+		move();
+		expect(bot.gesture()).toBe("attend");
+		for (let i = 0; i < 25; i++) {
+			vi.advanceTimersByTime(100);
+			move();
+		}
+		expect(bot.gesture()).toBe("rest");
+		expect(bot.bounds.mock.calls.length).toBeLessThanOrEqual(4);
+		expect(bot.svg.querySelector("[data-gaze]")).toHaveAttribute("transform", "translate(0 0)");
+	} finally {
+		bot.dispose();
+	}
+});
+
+test("a swipe passes by unnoticed and a single tap gets only a short look", () => {
+	const bot = idlePortrait();
+	try {
+		const touch = (type: string, clientY: number) => {
+			const e = new MouseEvent(type, { clientX: 20, clientY });
+			Object.defineProperty(e, "pointerType", { value: "touch" });
+			window.dispatchEvent(e);
+		};
+		touch("pointerdown", 200);
+		touch("pointermove", 90);
+		touch("pointerup", 90);
+		expect(bot.gesture()).toBe("rest");
+		touch("pointerdown", 100);
+		touch("pointerup", 100);
+		expect(bot.gesture()).toBe("attend");
+		vi.advanceTimersByTime(2200);
+		touch("pointerdown", 100);
+		touch("pointerup", 100);
+		expect(bot.gesture()).toBe("rest");
+	} finally {
+		bot.dispose();
+	}
+});
+
+test("autonomous gestures give way to a slow droop and closed-eye breathing, then wake on activity", () => {
+	const bot = idlePortrait();
+	try {
+		const seen = new Set();
+		for (let i = 0; i < 350; i++) {
+			vi.advanceTimersByTime(100);
+			seen.add(bot.gesture());
+		}
+		expect([...seen]).toEqual(["rest", "peek", "blink", "nod", "stretch", "drowsy", "sleep"]);
+		const head = bot.svg.querySelector("[data-bot-head]");
+		const pose = head?.getAttribute("transform");
+		vi.advanceTimersByTime(1200);
+		expect(head?.getAttribute("transform")).not.toBe(pose);
+		expect(bot.svg.querySelector("[data-blink]")?.getAttribute("transform")).toContain(" 0.13)");
+		window.dispatchEvent(new MouseEvent("pointermove"));
+		expect(bot.gesture()).toBe("wake");
+		vi.advanceTimersByTime(1800);
+		expect(bot.gesture()).toBe("rest");
+		expect(bot.svg.querySelector("[data-blink]")?.getAttribute("transform")).toContain("scale(1 1)");
+	} finally {
+		bot.dispose();
+	}
+});
+
+test("an incoming task can interrupt sleep without leaving a sleeping face or a stray timer", () => {
+	const bot = idlePortrait();
+	try {
+		vi.advanceTimersByTime(35000);
+		expect(bot.gesture()).toBe("sleep");
+		bot.view.rerender(<BotMotion action="typing" />);
+		vi.advanceTimersByTime(600);
+		expect(bot.gesture()).toBeNull();
+		expect(bot.svg.querySelector('[data-glyph][display="inline"]')).toHaveAttribute("data-glyph", "typing");
+		expect(vi.getTimerCount()).toBe(1);
+	} finally {
+		bot.dispose();
 	}
 });

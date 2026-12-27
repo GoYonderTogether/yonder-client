@@ -148,15 +148,47 @@ static inline Result access(NSURL *root, NSString *path, bool list, NSString *qu
     });
 }
 
-static inline Result resolve(NSData *bookmark, NSString *path, bool list, NSString *query, NSUInteger limit, Check check) {
-    Status state = check ? check() : Status::denied;
-    if (state != Status::ok) return {state};
-    if (!bookmark.length) return {Status::invalid};
+static inline Status resolveFolder(NSData *bookmark, NSURL **selected) {
+    if (!bookmark.length) return Status::stale;
     BOOL stale = NO;
     NSError *error = nil;
     NSURL *url = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithoutUI
         relativeToURL:nil bookmarkDataIsStale:&stale error:&error];
-    if (stale || error || !url.isFileURL) return {Status::stale};
+    if (stale) return Status::stale;
+    if (error) {
+        if ([error.domain isEqual:NSCocoaErrorDomain] &&
+            (error.code == NSFileReadNoPermissionError || error.code == NSFileReadCorruptFileError))
+            return Status::stale;
+        return Status::unavailable;
+    }
+    if (!url.isFileURL) return Status::stale;
+    *selected = url;
+    return Status::ok;
+}
+
+static inline Status openFailure(int code) {
+    if (code == EACCES || code == EPERM) return Status::denied;
+    if (code == ELOOP || code == ENOTDIR) return Status::stale;
+    return Status::unavailable;
+}
+
+static inline Status probe(NSData *bookmark) {
+    NSURL *url = nil;
+    Status status = resolveFolder(bookmark, &url);
+    if (status != Status::ok) return status;
+    return scoped(url, ^{ return Status::ok; }, ^Result(NSURL *selected) {
+        FD dir(open(selected.path.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+        return {dir.value >= 0 ? Status::ok : openFailure(errno)};
+    }).status;
+}
+
+static inline Result resolve(NSData *bookmark, NSString *path, bool list, NSString *query, NSUInteger limit, Check check) {
+    Status state = check ? check() : Status::denied;
+    if (state != Status::ok) return {state};
+    if (!bookmark.length) return {Status::invalid};
+    NSURL *url = nil;
+    Status status = resolveFolder(bookmark, &url);
+    if (status != Status::ok) return {status};
     return access(url, path, list, query, limit, check);
 }
 } // namespace detail

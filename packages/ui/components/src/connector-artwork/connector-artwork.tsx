@@ -61,5 +61,6 @@ export function ConnectorArtwork({ id, brand, size = 40 }: { id: string; brand?:
 	const key = id.replace(/-write$/, "");
 	const src = Object.hasOwn(artwork, key) ? artwork[key as keyof typeof artwork] : custom;
 	const icon = <img aria-hidden alt="" draggable={false} className="shrink-0" src={src} width={size} height={size} />;
-	return src === custom && brand ? <BrandIcon name={brand} size={size} fallback={icon} /> : icon;
+	const name = brand || (id.startsWith("custom:") ? id.slice(7) : undefined);
+	return src === custom && name ? <BrandIcon name={name} size={size} fallback={icon} /> : icon;
 }

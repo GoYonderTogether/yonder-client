@@ -67,3 +67,18 @@ test("background suspension is explicit and leaves the authorized revision intac
 	await readyAppleResourceGrants(context, connections);
 	expect(invoke).toHaveBeenLastCalledWith(`${bridge}ready`, { context, connections });
 });
+
+test("remembering a folder requires the explicit local disclosure and session change forgets it", async () => {
+	const files = adapter();
+	invoke.mockResolvedValueOnce(undefined).mockResolvedValueOnce("granted");
+	await files.prepare?.(source, { rememberDirectory: true });
+	expect(invoke).toHaveBeenLastCalledWith(`${bridge}request_permission`, {
+		connectorId: source,
+		rememberDirectory: true,
+	});
+	const { resetLocalFiles, resetAppleConnectors } = await import("./local-files.ts");
+	await resetAppleConnectors(context);
+	expect(invoke).toHaveBeenLastCalledWith(`${bridge}reset`, { context });
+	await resetLocalFiles();
+	expect(invoke).toHaveBeenLastCalledWith(`${bridge}reset`, { context, forgetDirectory: true });
+});

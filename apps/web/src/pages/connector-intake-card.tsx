@@ -75,7 +75,7 @@ export function ConnectorIntakeMessageCard({
 			as="div"
 			data-connector-intake-card
 			title={name}
-			glyph={<ConnectorArtwork id={intake.connectorId} brand={intake.connectorId.replace(/^custom:/, "")} size={32} />}
+			glyph={<ConnectorArtwork id={intake.connectorId} brand={facts ? watch?.brand : undefined} size={32} />}
 			detail={<DeviceText embedded={!!open} name={intake.deviceName} text={details} deviceId={intake.deviceId} />}
 			{...(!open && { label: name })}
 			markerAside

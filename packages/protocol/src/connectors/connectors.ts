@@ -72,6 +72,7 @@ export interface ConnectorCapabilities {
 }
 
 export interface ConnectorInstance {
+	brand?: string;
 	id: string;
 	connectorId: ConnectorDefinition["id"];
 	scope: ConnectorScope;

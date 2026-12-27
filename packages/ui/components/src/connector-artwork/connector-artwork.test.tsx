@@ -23,3 +23,8 @@ test("custom sources keep a bundled brand or use the connector fallback", () => 
 	expect(image()).toHaveAttribute("src", custom);
 	expect(image()).toHaveAttribute("aria-hidden", "true");
 });
+
+test("an old custom grant without a brand may still match a bundled slug", () => {
+	const { container } = render(<ConnectorArtwork id="custom:apple-notes" />);
+	expect(container.querySelector("img")).toHaveAttribute("src", expect.stringContaining("apple-notes.png"));
+});

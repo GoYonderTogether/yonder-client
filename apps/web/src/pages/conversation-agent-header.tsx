@@ -25,63 +25,6 @@ import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 const caption =
 	"glass-control flex w-fit min-w-0 max-w-full items-center gap-[var(--spacing-1)] px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]";
 
-// Measure only at a threshold crossing. Keep the same image, gaze and controls
-// mounted, even if the user reverses direction before the movement finishes.
-function useReadingTransition(reading: boolean) {
-	const title = useRef<HTMLElement>(null);
-	useLayoutEffect(() => {
-		const node = title.current;
-		if (!node || node.hasAttribute("data-reading") === reading) return;
-		const frame = node.closest("[data-floating-title]");
-		const parts =
-			frame &&
-			window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches &&
-			typeof node.animate === "function"
-				? Array.from(
-						frame.querySelectorAll<HTMLElement>(
-							"[data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-header-status]:not(:empty)",
-						),
-					)
-				: [];
-		const from = parts.map((part) => part.getBoundingClientRect());
-		if (reading) node.dataset.reading = "true";
-		else delete node.dataset.reading;
-		for (const part of parts) {
-			for (const animation of part.getAnimations()) {
-				if (animation.id === "bot-header") animation.cancel();
-			}
-		}
-		const to = parts.map((part) => part.getBoundingClientRect());
-		parts.forEach((part, index) => {
-			const a = from[index],
-				b = to[index];
-			if (!a?.width || !b?.width) return;
-			const avatar = part.hasAttribute("data-chat-agent-avatar");
-			// An ellipsized name can grow wider as soon as it leaves the compact
-			// row. Keep its left edge clear of the face until it has moved down.
-			const reveal = !avatar && b.width > a.width;
-			const dx = a.left - b.left + (reveal ? 0 : (a.width - b.width) / 2);
-			const clipPath = reveal ? `inset(-8px ${b.width - a.width}px -8px -4px)` : "none";
-			const dy = a.top - b.top + (a.height - b.height) / 2;
-			const scale = avatar ? a.width / b.width : 1;
-			// Halfway through either direction, the face is already in the
-			// compact slot but the caption is still on its own line.
-			const middleX = reading ? 0 : dx;
-			const middleY = avatar === reading ? 0 : dy;
-			const easing = "cubic-bezier(0.25, 0.65, 0.35, 1)";
-			part.animate(
-				[
-					{ translate: `${dx}px ${dy}px`, scale, easing, clipPath },
-					{ translate: `${middleX}px ${middleY}px`, scale: reading ? 1 : scale, easing, clipPath },
-					{ translate: "0px 0px", scale: 1, clipPath: reveal ? "inset(-8px)" : "none" },
-				],
-				{ id: "bot-header", duration: 260 },
-			);
-		});
-	}, [reading]);
-	return title;
-}
-
 export function ConversationAgentHeader({
 	agent,
 	conversation,
@@ -97,7 +40,6 @@ export function ConversationAgentHeader({
 	onOpen,
 	inline = false,
 	avatarOnly = false,
-	reading = false,
 }: {
 	agent: ConversationMember;
 	conversation: Conversation;
@@ -114,7 +56,6 @@ export function ConversationAgentHeader({
 	onOpen?: (() => void) | undefined;
 	inline?: boolean;
 	avatarOnly?: boolean;
-	reading?: boolean;
 }) {
 	const { t } = useTranslation();
 	const taskLabel =
@@ -137,7 +78,6 @@ export function ConversationAgentHeader({
 		showWork(true);
 		return () => showWork(false);
 	}, [showWork, busy]);
-	const titleRef = useReadingTransition(reading);
 	const taskButton = taskLabel && onOpenTask && !inline;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
@@ -205,7 +145,6 @@ export function ConversationAgentHeader({
 	return (
 		<section
 			data-chat-agent-title
-			ref={titleRef}
 			aria-label={title}
 			className={cn(
 				"flex min-w-0 items-center justify-center gap-[var(--spacing-1)]",

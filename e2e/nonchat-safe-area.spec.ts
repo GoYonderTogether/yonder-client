@@ -60,22 +60,24 @@ for (const native of [false, true]) {
 			await expect(scroller.getByRole("log")).toBeVisible();
 			const heading = header.locator("[data-chat-agent-title]");
 			await expect(heading).toBeVisible();
-			await expect(heading).not.toHaveAttribute("data-reading");
-			const expanded = await expectHeaderFade(header, safeTop);
-			const expandedBox = await header.boundingBox();
+			const avatar = heading.locator("[data-chat-agent-avatar]");
+			await expect(avatar).toBeVisible();
+			const initialAvatar = await avatar.boundingBox();
+			const fadeTop = await expectHeaderFade(header, safeTop);
+			const initialBox = await header.boundingBox();
 			const surface = await header.evaluate((node) => getComputedStyle(node, "::before").backgroundColor);
 			const scrollTop = await scroller.evaluate((element) => {
 				element.scrollTop = 40;
 				return element.scrollTop;
 			});
 			expect(scrollTop).toBe(40);
-			await expect(heading).toHaveAttribute("data-reading", "true");
+			expect(await avatar.boundingBox()).toEqual(initialAvatar);
 			await page.screenshot({ path: info.outputPath("messages-list.png"), animations: "disabled" });
 			const top = await header.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
 			expect(top).toBeCloseTo(native ? safeTop : 4.4, 0);
-			expect(expanded).toBeCloseTo(safeTop, 0);
-			expect(await header.boundingBox()).toEqual(expandedBox);
-			expect(await expectHeaderFade(header, safeTop)).toBeCloseTo(expanded, 0);
+			expect(fadeTop).toBeCloseTo(safeTop, 0);
+			expect(await header.boundingBox()).toEqual(initialBox);
+			expect(await expectHeaderFade(header, safeTop)).toBeCloseTo(fadeTop, 0);
 
 			for (const path of ["/tasks", "/memory"]) {
 				await page.goto(path);

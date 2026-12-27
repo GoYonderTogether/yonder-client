@@ -460,3 +460,21 @@ test("a paused import with an empty enqueue keeps its check time without claimin
 	expect(screen.getByRole("button", { name: /Apple 备忘录.*已暂停.*MacBook Pro.*最近检查 20分钟前/ })).toBeVisible();
 	expect(screen.queryByText(/设备在线|发现新内容|没有新变化/)).toBeNull();
 });
+
+test("a custom source keeps its registered brand and shows a missed first report without fabricating a check", () => {
+	state.connectors = [
+		connector({
+			connectorId: "custom:project",
+			brand: "apple-notes",
+			name: "项目笔记",
+			status: "paused",
+			lastCheckedAt: null,
+			lastCheckOutcome: "error",
+		}),
+	];
+	show("zh-CN");
+	const row = screen.getByRole("button", { name: /项目笔记/ });
+	expect(row.querySelector("img")).toHaveAttribute("src", expect.stringContaining("apple-notes.png"));
+	expect(row).toHaveTextContent("检查失败");
+	expect(row).not.toHaveTextContent("最近检查");
+});

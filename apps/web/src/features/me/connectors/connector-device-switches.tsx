@@ -99,7 +99,18 @@ export function DeviceSwitches({
 			(member) => memberGrant(member, [item]) || (item.scope === "folder" && member.id === item.connectorId),
 		),
 	);
+	const folderStatus =
+		device.current && granted.some((item) => item.connectorId === "apple-files")
+			? localFiles?.permissionStatus?.("apple-files")
+			: undefined;
+	const folderHint =
+		folderStatus === "unavailable"
+			? t("connectors.appleFiles.unavailable")
+			: isGrantBlocked("apple-files", folderStatus)
+				? t("connectors.appleFiles.expired")
+				: undefined;
 	const waiting =
+		!folderHint &&
 		!snapshotUnavailable &&
 		device.status === "online" &&
 		granted.some(
@@ -197,7 +208,10 @@ export function DeviceSwitches({
 				if (skippedWrites.has(member.id)) continue;
 				if (localFiles?.prepare && requiresOsPrepare(member.id)) {
 					permissionTarget = member.id;
-					const status = await localFiles.prepare(permissionTarget);
+					const status =
+						permissionTarget === "apple-files"
+							? await localFiles.prepare(permissionTarget, { rememberDirectory: true })
+							: await localFiles.prepare(permissionTarget);
 					const skipped = limitedReadSkippedWrite(member.id, status);
 					if (skipped) skippedWrites.add(skipped);
 					permissionTarget = undefined;
@@ -338,7 +352,7 @@ export function DeviceSwitches({
 				// (TOOLS-V3 §4, desktop control design §5, browser.md §2).
 				subtitle={
 					<>
-						{hint ?? onDevice ?? (alone ? subtitle : t(`connectors.${key}.description`))}
+						{folderHint ?? hint ?? onDevice ?? (alone ? subtitle : t(`connectors.${key}.description`))}
 						{(memberWaiting || awaitingOsPrompt) && (
 							<span className="block text-[var(--color-text-secondary)]">
 								{t(memberWaiting && slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
