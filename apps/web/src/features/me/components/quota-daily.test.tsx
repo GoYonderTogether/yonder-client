@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { QuotaResponse } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { CardsPage, DailyHome, type DailyQuota, DailyRules } from "./quota-daily.tsx";
 import { QuotaPause } from "./quota-pause.tsx";
@@ -11,21 +12,19 @@ import { exhaustedPools } from "./quota-section.tsx";
 const data = vi.hoisted(() => ({
 	quota: undefined as QuotaResponse | undefined,
 	reset: vi.fn(),
+	refetch: vi.fn(),
+	invites: vi.fn(),
 	retry: vi.fn(),
 	full: false,
 }));
 vi.mock("@yonder/ui-data", () => ({
-	useInvite: () => ({ data: { cardRewards: { earnedThisMonth: 1, monthlyLimit: 10, capacityReached: data.full } } }),
-	useQuota: () => ({ data: data.quota }),
-	useResetQuota: (resume?: () => void) => ({
-		reset: vi.fn(),
-		mutate: (id: string, { onSuccess }: { onSuccess: () => void }) => {
-			data.reset(id);
-			onSuccess();
-			resume?.();
-		},
-	}),
-	useRunActions: () => ({ retry: { mutate: data.retry } }),
+	useInvite: () => {
+		data.invites();
+		return { data: { cardRewards: { earnedThisMonth: 1, monthlyLimit: 10, capacityReached: data.full } } };
+	},
+	useQuota: () => ({ data: data.quota, refetch: data.refetch }),
+	useResetQuota: () => ({ mutateAsync: data.reset, isSuccess: false }),
+	useRunActions: () => ({ retry: { mutateAsync: data.retry } }),
 }));
 function sample(remaining = 0, extra = 0): DailyQuota {
 	const d = { granted: 100, remaining, used: 100 - remaining, extraRemaining: extra };
@@ -46,8 +45,12 @@ function sample(remaining = 0, extra = 0): DailyQuota {
 }
 const display = (node: React.ReactNode) => render(<I18nextProvider i18n={createI18n("zh-CN")}>{node}</I18nextProvider>);
 beforeEach(() => {
-	data.reset.mockClear();
-	data.retry.mockClear();
+	data.reset.mockReset().mockResolvedValue(sample(100));
+	data.retry
+		.mockReset()
+		.mockResolvedValue({ message: { run: { id: "new", userMessageId: "prompt", status: "queued" } } });
+	data.refetch.mockReset().mockImplementation(async () => ({ data: data.quota }));
+	data.invites.mockClear();
 	data.full = false;
 	Object.defineProperty(window, "matchMedia", {
 		configurable: true,
@@ -88,23 +91,125 @@ test.each(["full", "empty", "limit"])("prevents spending when %s", (mode) => {
 	display(<CardsPage quota={q} open={vi.fn()} />);
 	expect(screen.queryByRole("button", { name: "使用重置卡" })).toBeNull();
 });
-test("quota-only continuation requires confirmation and resumes the exact failed turn once", () => {
-	data.quota = sample();
-	display(<QuotaPause messageId="result" userMessageId="prompt" runId="failedRun" legacy="legacy" />);
-	const open = screen.getByText("使用重置卡并继续");
-	fireEvent.click(open);
+function Route() {
+	const location = useLocation();
+	return <output>{location.pathname}</output>;
+}
+function pause(q: QuotaResponse | undefined, compact = false) {
+	data.quota = q;
+	return display(
+		<MemoryRouter>
+			<QuotaPause messageId="result" userMessageId="prompt" runId="failedRun" compact={compact} legacy="legacy" />
+			<Route />
+		</MemoryRouter>,
+	);
+}
+function confirmUse() {
+	fireEvent.click(screen.getByText("使用 1 张并继续"));
+	return screen.getByText("确认并继续");
+}
+
+test("confirms inline, cancels without spending and submits the exact failed turn once", async () => {
+	pause(sample());
+	expect(screen.getByText("重置卡 2 张").closest("[data-interaction-card]")).toBeTruthy();
+	expect(data.invites).not.toHaveBeenCalled();
+	confirmUse();
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(screen.getByText("用后剩 1 张")).toBeTruthy();
 	fireEvent.click(screen.getByText("取消"));
 	expect(data.retry).not.toHaveBeenCalled();
 	expect(data.reset).not.toHaveBeenCalled();
-	fireEvent.click(open);
-	fireEvent.click(screen.getAllByText("使用重置卡并继续").at(-1) as HTMLElement);
+	const submit = confirmUse();
+	fireEvent.click(submit);
+	fireEvent.click(submit);
+	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
 	expect(data.reset).toHaveBeenCalledExactlyOnceWith("first");
 	expect(data.retry).toHaveBeenCalledExactlyOnceWith({ messageId: "prompt", runId: "failedRun" });
+	expect(screen.queryByText("继续任务")).toBeNull();
 });
-test("when another device already restored quota the next step costs no additional card", () => {
-	data.quota = sample(100);
-	display(<QuotaPause messageId="result" userMessageId="prompt" runId="failedRun" legacy="legacy" />);
+test("restored allowance lets an earlier prompt continue without spending a card", async () => {
+	pause(sample(100), true);
 	fireEvent.click(screen.getByText("继续任务"));
+	expect(await screen.findByText("任务已继续")).toBeTruthy();
 	expect(data.retry).toHaveBeenCalledOnce();
 	expect(data.reset).not.toHaveBeenCalled();
+});
+test("a balance restored during confirmation quietly offers a free continuation", async () => {
+	pause(sample());
+	data.refetch.mockImplementationOnce(async () => {
+		data.quota = sample(100);
+		return { data: data.quota };
+	});
+	fireEvent.click(confirmUse());
+	expect(await screen.findByText("继续任务")).toBeTruthy();
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(data.reset).not.toHaveBeenCalled();
+	expect(data.retry).not.toHaveBeenCalled();
+});
+test.each(["expired", "changed", "day", "blocked"])(
+	"checks the selected card before charging when %s",
+	async (mode) => {
+		pause(sample());
+		const fresh = sample();
+		if (mode === "expired" && fresh.resetCards.items[0]) fresh.resetCards.items[0].expiresAt = "2000-01-01T00:00:00Z";
+		if (mode === "changed") fresh.resetCards.items.reverse();
+		if (mode === "day") fresh.cycle.resetsAt = "2099-03-02T20:00:00Z";
+		if (mode === "blocked") fresh.resetCards.canUse = false;
+		data.refetch.mockResolvedValueOnce({ data: fresh });
+		fireEvent.click(confirmUse());
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(data.reset).not.toHaveBeenCalled();
+		expect(data.retry).not.toHaveBeenCalled();
+	},
+);
+test("failed reset never resumes", async () => {
+	data.reset.mockRejectedValueOnce(new Error());
+	pause(sample());
+	fireEvent.click(confirmUse());
+	expect(await screen.findByText(/未能确认重置结果/)).toBeTruthy();
+	expect(data.retry).not.toHaveBeenCalled();
+});
+test.each(["failed", "cancelled", "other", "network"])("does not claim an unverified retry (%s)", async (mode) => {
+	if (mode === "network") data.retry.mockRejectedValueOnce(new Error());
+	else
+		data.retry.mockResolvedValueOnce({
+			message: {
+				run: {
+					id: "new",
+					userMessageId: mode === "other" ? "different" : "prompt",
+					status: mode === "other" ? "queued" : mode,
+				},
+			},
+		});
+	pause(sample(100));
+	fireEvent.click(screen.getByText("继续任务"));
+	expect(await screen.findByText(/未能继续/)).toBeTruthy();
+	expect(screen.queryByText("任务已继续")).toBeNull();
+	expect(screen.getByText("继续任务")).toBeTruthy();
+});
+test.each(["limit", "empty", "inviteFull"])("offers only valid destinations when %s", (mode) => {
+	const q = sample();
+	q.resetCards.canUse = false;
+	if (mode === "limit") q.resetCards.usedToday = 2;
+	else q.resetCards.items = [];
+	data.full = mode === "inviteFull";
+	pause(q);
+	expect(screen.queryByText("使用 1 张并继续")).toBeNull();
+	if (mode === "empty") {
+		fireEvent.click(screen.getByText("邀请好友得重置卡"));
+		expect(screen.getByText("/me/invite")).toBeTruthy();
+	} else expect(screen.queryByText("邀请好友得重置卡")).toBeNull();
+	fireEvent.click(screen.getByText("查看用量"));
+	expect(screen.getByText("/me/quota")).toBeTruthy();
+});
+test("earlier failed prompts stay compact while exhausted", () => {
+	pause(sample(), true);
+	expect(screen.getByText("任务已暂停")).toBeTruthy();
+	expect(screen.queryByText("使用 1 张并继续")).toBeNull();
+});
+test("legacy balances keep their original notice", () => {
+	const q: QuotaResponse = sample();
+	delete q.resetCards;
+	pause(q);
+	expect(screen.getByText("legacy")).toBeTruthy();
 });

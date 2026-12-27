@@ -285,3 +285,11 @@ test("an open foreground chat is read up to its newest message even while the re
 	expect(messageToMarkRead({ ...open, items: [] })).toBeUndefined();
 	expect(messageToMarkRead({ ...open, items: items.map((item) => ({ ...item, streaming: true })) })).toBeUndefined();
 });
+
+test("consecutive quota failures for different prompts keep separate retry targets", () => {
+	const blocks = groupMessages([
+		failed("a", "main_quota_exhausted", "2026-11-23T01:00:00Z"),
+		failed("b", "main_quota_exhausted", "2026-11-23T01:00:01Z"),
+	]);
+	expect(blocks.flatMap((block) => ("run" in block ? block.run.map((m) => m.id) : []))).toEqual(["a", "b"]);
+});

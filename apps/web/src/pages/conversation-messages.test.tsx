@@ -9,6 +9,7 @@ import { expect, test, vi } from "vitest";
 import { type AttachmentActions, AttachmentDecision, type AttachmentRequest } from "./attachment-decision.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import { messageJumpTarget } from "./message-jump-target.ts";
+import { quotaTurns } from "./quota-turns.ts";
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
@@ -883,4 +884,28 @@ test("quote jumps resolve the visible content instead of the sender row or a nes
 		if (!entry) throw new Error(id);
 		expect(messageJumpTarget(entry)).toBe(entry.querySelector(selector));
 	}
+});
+
+test("expand only the last eligible quota failure, retaining one continuation per actual prompt", () => {
+	const failure = (id: string, prompt: string, status: "failed" | "running" = "failed") =>
+		message(id, bot.id, {
+			senderKind: "bot",
+			body: null,
+			run: {
+				id: `run-${id}`,
+				messageId: id,
+				userMessageId: prompt,
+				conversationId: conversation.id,
+				status,
+				failureReason: "main_quota_exhausted",
+			},
+		});
+	const inputs = [message("a", person.id), message("b", person.id), message("peer", "alice")];
+	const items = [...inputs, failure("a1", "a"), failure("b1", "b"), failure("a2", "a"), failure("other", "peer")];
+	const turns = quotaTurns(items, person.id);
+	expect([...turns.cards]).toEqual(["b1", "a2"]);
+	expect(turns.expanded).toBe("a2");
+	const active = quotaTurns([...items, failure("a3", "a", "running")], person.id);
+	expect([...active.cards]).toEqual(["b1"]);
+	expect(active.expanded).toBe("b1");
 });

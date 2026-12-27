@@ -19,7 +19,7 @@ export { GeneralSection } from "./components/empty-sections.tsx";
 export { saveInviteCard as savePosterImage } from "./components/invite-card-image.ts";
 export { InviteRailButton, InviteSection } from "./components/invite-section.tsx";
 export { ProfileEditor } from "./components/profile-editor.tsx";
-export { QuotaPause } from "./components/quota-pause.tsx";
+export { QuotaPause, QuotaReceipt } from "./components/quota-pause.tsx";
 export type { QuotaLowBannerProps } from "./components/quota-section.tsx";
 export { exhaustedPools, QuotaLowBanner, QuotaSection } from "./components/quota-section.tsx";
 export { ConnectorSetup, useSetupConnectors } from "./connectors/connector-setup.tsx";

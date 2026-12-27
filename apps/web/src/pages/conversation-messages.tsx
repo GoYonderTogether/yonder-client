@@ -17,7 +17,7 @@ import { RotateCcw } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
-import { FeishuAttemptCard } from "../features/me/index.ts";
+import { FeishuAttemptCard, QuotaReceipt } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
@@ -39,6 +39,7 @@ import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
 import { messageTopics } from "./message-topics.ts";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
+import { quotaFailure, quotaTurns } from "./quota-turns.ts";
 import { SenderAvatar } from "./sender-avatar.tsx";
 
 export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-rows.tsx";
@@ -50,6 +51,7 @@ export function ConversationMessages({
 	conversation,
 	person,
 	bot,
+	turns = quotaTurns(items, person?.id),
 	contacts,
 	onOpenRelated,
 	onOpenMember,
@@ -67,6 +69,7 @@ export function ConversationMessages({
 > & {
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
+	turns?: ReturnType<typeof quotaTurns>;
 	hasFullHistory: boolean;
 	conversation: Conversation;
 	person?: Member | undefined;
@@ -130,12 +133,12 @@ export function ConversationMessages({
 	}
 	const delivered = new Set<string>();
 	const sourceMessages = new Map<string, CachedMessage>();
-	const latestRun = new Map<string, string>();
+	const [receipt, setReceipt] = useState<{ prompt: string; runId: string; usedCard: boolean }>();
+	const resumed = receipt && turns.latest.get(receipt.prompt)?.run;
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
 	const linkedTopics = messageTopics(items);
 	for (const item of items) {
-		if (item.run?.userMessageId && !item.recalled) latestRun.set(item.run.userMessageId, item.run.id);
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
 			voiceMessages.set(item.id, item.voice.transcription === "failed");
@@ -211,27 +214,25 @@ export function ConversationMessages({
 		const ownerNote = ownedBotChat && isRecordingNoteCard(first);
 		const standalone = Boolean(person && (ownerNote || isConnectorIntakeCard(first)));
 		const self = standalone || first.senderId === person?.id;
-		// A failed run is the chat's own fact, never a caption on a message: one centred system line
-		// after the run, whether the reply wrote nothing or stopped partway. A silent failure draws no
-		// bubble at all, so the line is the whole of what the owner sees for that turn.
-		const quotaFailure = (message: CachedMessage) =>
-			message.run?.failureReason === "main_quota_exhausted" || message.run?.failureReason === "main_quota_floor";
+		// Quota actions belong to the failed turn, even when the Bot wrote no reply.
 		const spoken = run.filter((message) => !isSilentFailure(message));
 		const notices = run
 			.filter((message) => {
 				const { run } = message;
 				if (run?.status !== "failed") return false;
-				if (quotaFailure(message) && latestRun.get(run.userMessageId) !== run.id) return false;
+				if (quotaFailure(message) && run.userMessageId && turns.latest.get(run.userMessageId)?.id !== message.id)
+					return false;
 				// Retrying creates another run. Old speech failures must stay hidden when the original clip becomes text.
 				const failed = voiceMessages.get(run.userMessageId);
 				return failed === undefined || (!failed && !run.failureReason?.startsWith("speech_"));
 			})
 			.map((message) => (
 				<RunFailureNotice
-					quotaRetry={
-						quotaFailure(message) &&
-						Boolean(person && message.run && sourceMessages.get(message.run.userMessageId)?.senderId === person.id)
-					}
+					quotaRetry={turns.cards.has(message.id)}
+					compactQuota={message.id !== turns.expanded}
+					onResumed={(runId, usedCard) => {
+						if (message.run) setReceipt({ prompt: message.run.userMessageId, runId, usedCard });
+					}}
 					key={message.id}
 					message={message}
 					repeats={block.repeats?.get(message.id)}
@@ -239,6 +240,15 @@ export function ConversationMessages({
 					onRetry={actions.onRetry}
 				/>
 			));
+		if (
+			receipt &&
+			resumed?.id === receipt.runId &&
+			resumed.status !== "failed" &&
+			resumed.status !== "cancelled" &&
+			run.some((message) => message.id === receipt.prompt && !message.recalled)
+		) {
+			notices.push(<QuotaReceipt key={receipt.runId} usedCard={receipt.usedCard} />);
+		}
 		const peer = conversation.members.find((member) => member.memberId === first.senderId);
 		const member = peer ?? (self ? person : first.senderId === bot?.id ? bot : undefined);
 		const name = member?.displayName || t("chat.unknownSender");

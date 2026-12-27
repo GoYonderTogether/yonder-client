@@ -46,6 +46,7 @@ import { ConversationTitle } from "./conversation-title.tsx";
 import { FocusedMessages } from "./focused-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
+import { quotaTurns } from "./quota-turns.ts";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
@@ -152,6 +153,7 @@ export function ConversationPage({
 		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
 		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
+	const turns = useMemo(() => quotaTurns(items ?? [], person?.id), [items, person?.id]);
 	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
@@ -404,7 +406,9 @@ export function ConversationPage({
 					>
 						{t("visits.selfPayQuota")}
 					</p>
-				) : quota.data && conversation.kind !== "system" ? (
+				) : quota.data &&
+					conversation.kind !== "system" &&
+					!(quota.data.resetCards && quota.data.pools.main.daily && turns.cards.size > 0) ? (
 					<QuotaLowBanner
 						quota={quota.data}
 						onOpenInvite={() => openSection("/me/invite")}
@@ -446,6 +450,7 @@ export function ConversationPage({
 						{items?.length ? (
 							<InteractiveConversationMessages
 								key={conversation.id}
+								turns={turns}
 								items={items}
 								selectionSlot={selectionSlot}
 								hasFullHistory={!messages.hasNextPage}

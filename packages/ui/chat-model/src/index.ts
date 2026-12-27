@@ -218,6 +218,9 @@ export function groupMessages<T extends Message>(
 			earlier &&
 			reason !== null &&
 			failedReason(earlier) === reason &&
+			// A separate prompt needs its own quota continuation action.
+			((reason !== "main_quota_exhausted" && reason !== "main_quota_floor") ||
+				earlier.run?.userMessageId === item.run?.userMessageId) &&
 			earlier.senderId === item.senderId
 		) {
 			const count = (last.repeats?.get(earlier.id) ?? 1) + 1;

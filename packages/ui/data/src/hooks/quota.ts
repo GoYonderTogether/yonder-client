@@ -50,14 +50,13 @@ export function useQuota() {
 	});
 }
 
-export function useResetQuota(onRedeemed?: () => void) {
+export function useResetQuota() {
 	const api = useApi();
 	const client = useQueryClient();
 	return useMutation({
 		retry: false,
 		networkMode: "always",
 		mutationFn: (cardId: string) => api.resetQuota(cardId),
-		onSuccess: () => onRedeemed?.(),
 		onSettled: (result) => {
 			if (result) client.setQueryData(keys.quota(), result);
 			void Promise.all([

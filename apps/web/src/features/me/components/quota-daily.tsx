@@ -12,15 +12,20 @@ export function dailyQuota(q: QuotaResponse): q is DailyQuota {
 	return Boolean(q.resetCards && q.pools.main.daily);
 }
 
-function InviteRow({ open }: { open: () => void }) {
+export function useCanEarnInviteCard() {
 	const invite = useInvite().data;
-	const { t } = useTranslation();
 	const reward = invite?.cardRewards;
-	const canEarn =
+	return (
 		reward &&
 		!reward.capacityReached &&
 		reward.earnedThisMonth < reward.monthlyLimit &&
-		invite?.activation?.remaining !== 0;
+		invite?.activation?.remaining !== 0
+	);
+}
+
+function InviteRow({ open }: { open: () => void }) {
+	const { t } = useTranslation();
+	const canEarn = useCanEarnInviteCard();
 	return (
 		<ListRow
 			title={t("inviteExperience.title")}
@@ -92,13 +97,13 @@ export function DailyRules({ quota }: { quota: DailyQuota }) {
 	);
 }
 
-export function ResetButton({ quota, resume }: { quota: DailyQuota; resume?: () => void }) {
+function ResetButton({ quota }: { quota: DailyQuota }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const mutation = useResetQuota(resume);
+	const mutation = useResetQuota();
 	const [selected, setSelected] = useState<string | null>(null);
 	const first = quota.resetCards.items[0];
-	const label = t(resume ? "me.quota.useContinue" : "me.quota.useCard");
+	const label = t("me.quota.useCard");
 	const daily = quota.pools.main.daily;
 	const valid = quota.resetCards.canUse && first && daily && daily.remaining < daily.granted;
 	function redeem() {
@@ -124,8 +129,8 @@ export function ResetButton({ quota, resume }: { quota: DailyQuota; resume?: () 
 		<>
 			{valid ? (
 				<Button
-					variant={resume ? "link" : daily.extraRemaining > 0 ? "secondary" : "primary"}
-					size={resume ? "sm" : "md"}
+					variant={daily.extraRemaining > 0 ? "secondary" : "primary"}
+					size="md"
 					loading={mutation.isPending}
 					onClick={() => {
 						mutation.reset();

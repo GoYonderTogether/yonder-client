@@ -371,6 +371,8 @@ function RecordingLink({ id, onOpen }: { id: string; onOpen: MessageEntryProps["
  */
 export function RunFailureNotice({
 	quotaRetry,
+	compactQuota = false,
+	onResumed,
 	message,
 	repeats,
 	retrying,
@@ -380,6 +382,8 @@ export function RunFailureNotice({
 	repeats: number | undefined;
 	retrying: boolean;
 	quotaRetry?: boolean;
+	compactQuota?: boolean;
+	onResumed?: (runId: string, usedCard: boolean) => void;
 	onRetry: (userMessageId: string) => void;
 }) {
 	const { t, i18n } = useTranslation();
@@ -407,6 +411,9 @@ export function RunFailureNotice({
 	if (quotaRetry && canRetry && message.run?.userMessageId)
 		return (
 			<QuotaPause
+				key={message.run.id}
+				compact={compactQuota}
+				onResumed={onResumed}
 				messageId={message.id}
 				userMessageId={message.run.userMessageId}
 				runId={message.run.id}
