@@ -1,4 +1,5 @@
 import { BrandedQrCode, Logo } from "@yonder/ui-components";
+import { useShellChrome } from "@yonder/ui-shell";
 import { Copy, Download, Link2, Share } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +50,7 @@ export function InviteShareCard({
 	const [message, setMessage] = useState<
 		"saved" | "longPressToSave" | "longPressToWeChat" | "saveFailed" | "shareFailed" | null
 	>(null);
+	const panorama = useShellChrome().mode === "wide" && !previewUrl;
 	const busy = full || saving || sharing;
 	async function save(hintKey: "longPressToSave" | "longPressToWeChat" = "longPressToSave") {
 		if (!poster.current) return;
@@ -93,12 +95,36 @@ export function InviteShareCard({
 	const shortName = [...name].length > 11 ? `${[...name].slice(0, 10).join("")}…` : name;
 	return (
 		<>
+			{panorama && (
+				<div className="invite-panorama">
+					<div className="invite-brand">
+						<Logo size={29} />
+						Yonder
+					</div>
+					<div className="invite-flight" aria-hidden="true" />
+					<p className="invite-by">
+						<b>{shortName}</b> {t("inviteExperience.headline")}
+					</p>
+					<h2>{t("inviteExperience.together")}</h2>
+					<div className="invite-scan">
+						<div>
+							<h3>{t("inviteExperience.scan")}</h3>
+							<p>
+								{t("inviteExperience.code")} <b>{code}</b>
+							</p>
+						</div>
+						<BrandedQrCode value={link} label={t("inviteExperience.scan")} size={174} />
+					</div>
+				</div>
+			)}
+			{/* The portrait artwork also supplies the PNG on wide screens. */}
 			<svg
 				ref={poster}
 				viewBox="0 0 600 760"
 				role="img"
 				aria-label={t("inviteExperience.shareCard")}
-				className={previewUrl ? "sr-only" : "invite-poster"}
+				aria-hidden={panorama || !!previewUrl}
+				className={panorama || previewUrl ? "sr-only" : "invite-poster"}
 				data-theme="light"
 				fill="var(--color-text-primary)"
 			>

@@ -2,6 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
+import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -28,10 +29,12 @@ vi.mock("./invite-card-image.ts", () => ({
 
 import { InviteSection } from "./invite-section.tsx";
 
-function show(locale: Locale = "zh-CN") {
+function show(locale: Locale = "zh-CN", mode: "mobile" | "wide" = "mobile") {
 	return render(
 		<I18nextProvider i18n={createI18n(locale)}>
-			<InviteSection />
+			<ShellProvider value={{ mode, meOpen: true, left: null }}>
+				<InviteSection />
+			</ShellProvider>
 		</I18nextProvider>,
 	);
 }
@@ -62,6 +65,18 @@ beforeEach(() => {
 });
 
 afterEach(() => setShare());
+
+test("wide layout shows a panorama but exports the same portrait card without stats", async () => {
+	const { container } = show("zh-CN", "wide");
+	expect(screen.getByRole("heading", { name: "一起使用 Yonder" })).toBeVisible();
+	expect(screen.getByRole("img", { name: "扫码加入" })).toBeVisible();
+	expect(screen.queryByRole("img", { name: "分享卡片" })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "保存图片" }));
+	const poster = container.querySelector('svg[viewBox="0 0 600 760"]');
+	expect(state.save).toHaveBeenCalledWith(poster);
+	expect(poster).toHaveTextContent(state.data.code);
+	expect(poster).not.toHaveTextContent("30M");
+});
 
 test("the shareable card is visible on entry and excludes private stats", () => {
 	show();

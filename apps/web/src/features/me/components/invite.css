@@ -177,3 +177,131 @@
 [data-settings-wide] .invite-poster {
 	max-width: clamp(238px, calc((90dvh - 360px) * 0.7895), 100%);
 }
+
+/* Use the panel width for the sky, independently of the centered action column. */
+[data-shell-frame]:has(.invite-panorama) {
+	background: var(--invite-sky);
+	container-type: inline-size;
+}
+.invite-brand {
+	display: flex;
+	align-items: center;
+	position: absolute;
+	left: 24px;
+	top: 16px;
+	font-size: calc(18 * var(--invite-unit));
+	font-weight: var(--font-weight-semibold);
+	letter-spacing: -0.5px;
+	gap: 3px;
+}
+.invite-body:has(.invite-panorama) {
+	max-width: 500px;
+	margin: 0 auto;
+}
+.invite-flight {
+	width: 100cqw;
+	position: relative;
+	left: 50%;
+	transform: translateX(-50%);
+	height: clamp(154px, 25dvh, 260px);
+	background: url("./invite-panorama.svg") center / 100% 100% no-repeat;
+	pointer-events: none;
+}
+[data-theme="dark"] .invite-flight {
+	filter: brightness(0.8);
+}
+.invite-by {
+	font-size: calc(20 * var(--invite-unit));
+	font-weight: var(--font-weight-medium);
+	margin-top: max(-49px, -4.7dvh);
+	overflow-wrap: anywhere;
+}
+.invite-by b {
+	color: var(--color-invite-highlight);
+	font-weight: var(--font-weight-semibold);
+}
+.invite-panorama h2 {
+	font-weight: var(--font-weight-semibold);
+	font-size: calc(36 * var(--invite-unit));
+	line-height: 1.35;
+	letter-spacing: var(--text-title--letter-spacing);
+	margin-top: 6px;
+}
+.invite-scan {
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 46px;
+	text-align: left;
+	margin: clamp(20px, 3.6dvh, 46px) auto;
+}
+.invite-scan h3 {
+	font-size: calc(19 * var(--invite-unit));
+	font-weight: var(--font-weight-semibold);
+	margin-bottom: 8px;
+}
+.invite-scan p {
+	font-size: calc(14 * var(--invite-unit));
+	color: var(--color-text-secondary);
+}
+.invite-scan b {
+	font-family: monospace;
+	letter-spacing: 0.5px;
+	color: var(--color-text-primary);
+	font-size: calc(15 * var(--invite-unit));
+}
+.invite-scan > svg {
+	width: clamp(98px, 13dvh, 132px);
+	height: auto;
+}
+.invite-body:has(.invite-panorama) {
+	.invite-stats {
+		border-top: 1px dashed var(--color-invite-divider);
+		padding-top: clamp(18px, 3.2dvh, 34px);
+		font-size: calc(17 * var(--invite-unit));
+		margin: 0 auto 26px;
+	}
+	.invite-stats b {
+		color: var(--color-invite-highlight);
+		font-weight: var(--font-weight-semibold);
+		font-size: calc(23 * var(--invite-unit));
+	}
+	.invite-stats p {
+		margin-top: 6px;
+	}
+	.invite-stats p,
+	.invite-actions button {
+		font-size: calc(14 * var(--invite-unit));
+	}
+	.invite-primary {
+		min-height: 50px;
+	}
+	.invite-actions {
+		margin-top: 24px;
+	}
+}
+@media (max-height: 960px) {
+	.invite-flight {
+		background-image: url("./invite-panorama.svg#compact");
+		height: 32.1cqw;
+		margin-bottom: calc(max(160px, 21dvh) - 32.1cqw);
+	}
+	.invite-by {
+		margin-top: -1dvh;
+	}
+	.invite-panorama h2 {
+		font-size: calc(30 * var(--invite-unit));
+	}
+	.invite-scan {
+		margin: 15px auto;
+	}
+	.invite-body:has(.invite-panorama) {
+		.invite-stats {
+			padding-top: 16px;
+			margin-bottom: 16px;
+		}
+		.invite-actions {
+			margin-top: 16px;
+		}
+	}
+}

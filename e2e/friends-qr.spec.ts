@@ -229,11 +229,14 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	for (const color of colors) expect(color.background).toMatch(/^rgb\([^)]*\)$/);
 	await writeFile(`${previewDir}/invite-share-action-colors.json`, JSON.stringify(colors, null, 2));
 	await page.setViewportSize({ width: 1440, height: 1000 });
+	await expect(card.locator(".invite-panorama h2")).toHaveText("join Yonder");
+	await expect(card.locator(".invite-scan svg").first()).toBeVisible();
+	await expect(poster).toHaveCount(0);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-desktop-dark.png`, animations: "disabled" });
 	await page.evaluate(() => {
 		document.documentElement.dataset.theme = "light";
 	});
-	await expectPosterTextInside(poster);
+	await expectPosterTextInside(card.locator("svg[viewBox='0 0 600 760']"));
 	await page.screenshot({ path: `${previewDir}/invite-share-en-desktop-light.png`, animations: "disabled" });
 	await card.getByRole("button", { name: "Save image", exact: true }).click();
 	const image = card.locator("img[alt='Share card']");
@@ -272,7 +275,7 @@ test("invitation actions and code fit their own column when the settings sidebar
 			.poll(() =>
 				card.evaluate((el) => {
 					const bounds = el.getBoundingClientRect();
-					const heading = el.querySelector("svg.invite-poster")?.getBoundingClientRect();
+					const heading = el.querySelector(".invite-panorama h2, svg.invite-poster")?.getBoundingClientRect();
 					const controls = Array.from(el.querySelectorAll("button,[data-selectable]"));
 					return (
 						heading &&

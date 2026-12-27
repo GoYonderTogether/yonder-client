@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 250" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" id="compact">
+<title>Paper plane above the clouds</title>
+<style>
+:target .plane { transform: translate(319px,30px) rotate(-8deg) scale(1.02) }
+:target .clouds { transform: scaleY(.78) }
+:target .trail { transform: scaleY(.92) }
+:target .low-star { display: none }
+</style>
+<defs>
+<linearGradient id="wing" x2="0.8" y2="1"><stop stop-color="#99d5ff"/><stop offset=".65" stop-color="#397cff"/><stop offset="1" stop-color="#2552e7"/></linearGradient>
+<path id="spark" d="M0 -15Q2 -2 12 0Q2 2 0 15Q-2 2 -12 0Q-2 -2 0 -15"/>
+</defs>
+<g class="clouds" fill="white">
+<path opacity=".56" d="M-10 57Q26 34 63 66C81 27 142 37 144 85Q185 73 204 109H-10Z"/>
+<path opacity=".86" d="M-10 112Q26 99 48 125C67 69 142 80 146 138Q183 126 206 164H-10Z"/>
+<path opacity=".52" d="M780 26Q734 10 715 51Q675 32 652 72Q622 65 608 88H780Z"/>
+<path opacity=".86" d="M800 112Q764 81 729 113C714 52 632 68 625 128Q577 112 556 164H800Z"/>
+</g>
+<path class="trail" d="M-10 189C152 244 330 111 271 100C219 92 228 211 361 133" stroke="#7baeff" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="6 9" fill="none"/>
+<g class="plane" transform="translate(302 16) rotate(-8 100 75) scale(1.27)"><path d="M0 43L138 0 58 68 42 91 38 58Z" fill="#7baaff"/><path d="M0 43L138 0 38 58Z" fill="url(#wing)"/><path d="M42 91L51 63 138 0Z" fill="#194bcc"/><path d="M51 63L138 0 93 86Z" fill="url(#wing)"/></g>
+<use href="#spark" transform="translate(268 42) scale(.8)" fill="#ffb849"/><use href="#spark" transform="translate(503 119) scale(.57)" fill="#ffb849"/><use class="low-star" href="#spark" transform="translate(172 170) scale(.48)" fill="#689bff"/><circle cx="533" cy="67" r="3.5" fill="white"/>
+</svg>
