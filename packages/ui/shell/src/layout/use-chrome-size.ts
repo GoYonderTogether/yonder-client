@@ -19,10 +19,10 @@ export function useChromeSize(
 			onHeightChange?.(height);
 		};
 		update();
-		const observer = new ResizeObserver(update);
-		observer.observe(element);
+		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : undefined;
+		observer?.observe(element);
 		return () => {
-			observer.disconnect();
+			observer?.disconnect();
 			if (reserveSpace) parent.style.removeProperty(property);
 		};
 	}, [property, active, onHeightChange, includeWeb]);

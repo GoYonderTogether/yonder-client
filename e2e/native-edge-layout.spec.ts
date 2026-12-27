@@ -215,8 +215,8 @@ for (const native of [false, true]) {
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))
 			.toBeCloseTo(headerBox.height, 0);
-		const inset = await expectHeaderFade(header);
-		expect(headerBox.y + inset).toBeCloseTo(avatarBox.y, 0);
+		const inset = await expectHeaderFade(header, safeTop);
+		expect(avatarBox.y).toBeGreaterThanOrEqual(headerBox.y + inset);
 		const first = scroll.locator(".message-bubble").first();
 		await expect(first).toBeAttached();
 		await scroll.evaluate((element) => {

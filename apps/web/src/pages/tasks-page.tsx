@@ -21,6 +21,7 @@ export function TasksList({
 	const { t } = useTranslation();
 	return (
 		<ListFrame
+			edgeFade
 			title={t("nav.tasks")}
 			action={
 				<IconButton size="sm" aria-label={t("tasks.create")} onClick={onAddGoal}>

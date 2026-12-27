@@ -11,6 +11,7 @@ export const workspaceCardSurface =
 
 /** Shared list and detail wrappers. The shell supplies the leading navigation control. */
 export function ListFrame({
+	edgeFade = false,
 	title,
 	leading,
 	afterTopBar,
@@ -19,6 +20,8 @@ export function ListFrame({
 	fullWidthOnPhone = false,
 	children,
 }: {
+	/** Float a primary navigation bar over its own scroll view. */
+	edgeFade?: boolean;
 	title?: ReactNode;
 	/** Available on list roots when the shell has no navigation control. */
 	leading?: ReactNode;
@@ -39,7 +42,7 @@ export function ListFrame({
 		}
 	}, [positions, scrollKey]);
 	const phone = mode === "mobile";
-	const header = useChromeSize("--frame-header-height", !standaloneAction);
+	const header = useChromeSize("--frame-header-height", !standaloneAction, undefined, edgeFade);
 	const centered = phone || (title && typeof title !== "string");
 	const heading =
 		typeof title === "string" ? (
@@ -55,7 +58,7 @@ export function ListFrame({
 					{detailAction}
 				</div>
 			) : (
-				<div ref={header} data-frame-header className="shrink-0">
+				<div ref={header} data-frame-header data-edge-fade={edgeFade || undefined} className="shrink-0">
 					<TopBar
 						headerStatusHost={headerStatusHost}
 						left={
@@ -105,6 +108,7 @@ export function ListFrame({
 }
 
 export function PageFrame({
+	edgeFade = false,
 	title,
 	titleAlign = "center",
 	leading,
@@ -119,6 +123,8 @@ export function PageFrame({
 	conversationHeader = false,
 	showDetailAction = true,
 }: {
+	/** Float a primary navigation bar over its own scroll view. */
+	edgeFade?: boolean;
 	title?: ReactNode;
 	titleAlign?: "start" | "center";
 	/** Beside the shell's leading control: the AI page's Bot switcher. */
@@ -144,7 +150,7 @@ export function PageFrame({
 	} = useShellChrome();
 	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
-	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
+	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader || edgeFade);
 	return (
 		<div
 			data-shell-frame
@@ -156,6 +162,7 @@ export function PageFrame({
 				<div
 					ref={header}
 					data-frame-header
+					data-edge-fade={floatingHeader || edgeFade || undefined}
 					data-floating-frame-header={floatingHeader || undefined}
 					data-conversation-header={conversationHeader || undefined}
 					className="shrink-0"

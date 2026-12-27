@@ -33,13 +33,18 @@ export async function expectPrivacyCover(cover: Locator) {
 	expect(blur).toBeGreaterThanOrEqual(30);
 }
 
-export async function expectHeaderFade(header: Locator, mode: "expanded" | "reading" = "expanded") {
+export async function expectHeaderFade(header: Locator, safeTop = 0) {
 	const edge = await header.evaluate((node) => {
 		const inset = getComputedStyle(node, "::before");
 		const fade = getComputedStyle(node, "::after");
 		const box = node.getBoundingClientRect();
-		const identity = node.querySelector("[data-chat-agent-title][data-reading] [data-chat-agent-identity]");
-		const row = identity?.getBoundingClientRect();
+		// Both layouts use the original fade, extending one spacing-4 below
+		// the stable frame, regardless of the avatar's current size.
+		const probe = document.createElement("div");
+		probe.style.cssText = "position:absolute;width:var(--spacing-4)";
+		node.append(probe);
+		const extension = probe.getBoundingClientRect().width;
+		probe.remove();
 		return {
 			background: inset.backgroundColor,
 			height: Number.parseFloat(inset.height),
@@ -47,24 +52,21 @@ export async function expectHeaderFade(header: Locator, mode: "expanded" | "read
 			headerWidth: box.width,
 			fadeTop: Number.parseFloat(fade.top),
 			fadeBottom: Number.parseFloat(fade.bottom),
-			rowBottom: row ? box.bottom - row.bottom : null,
+			extension,
+			duration: fade.transitionDuration,
 			gradient: fade.backgroundImage,
 			filters: [inset.backdropFilter, fade.backdropFilter],
 			pointerEvents: [inset.pointerEvents, fade.pointerEvents],
 		};
 	});
 	expect(edge.background).toMatch(opaque);
-	expect(edge.height).toBeGreaterThan(0);
+	expect(edge.height).toBeCloseTo(safeTop, 0);
 	expect(edge.width).toBeCloseTo(edge.headerWidth, 0);
 	expect(edge.fadeTop).toBeCloseTo(edge.height, 0);
-	if (mode === "reading") {
-		// The frame keeps its expanded height while its cover follows the compact row.
-		expect(edge.fadeBottom).toBeGreaterThan(0);
-		expect(edge.rowBottom).not.toBeNull();
-		expect(edge.fadeBottom).toBeLessThan(edge.rowBottom ?? 0);
-	} else {
-		expect(edge.fadeBottom).toBeLessThan(0);
-	}
+	expect(edge.extension).toBeGreaterThan(0);
+	expect(edge.fadeBottom).toBeCloseTo(-edge.extension, 0);
+	expect(edge.duration).toBe("0s");
+	expect(edge.gradient).toContain("50%");
 	expect(edge.gradient).toMatch(/^linear-gradient\(.+(?:transparent|rgba\([^)]+, 0\))\)$/);
 	expect(edge.filters).toEqual(["none", "none"]);
 	expect(edge.pointerEvents).toEqual(["none", "none"]);

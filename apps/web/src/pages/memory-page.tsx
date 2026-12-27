@@ -55,13 +55,14 @@ export function MemoryList({ view }: { view: MemoryView }) {
 	const [files, setFiles] = useState(false);
 	if (mode === "wide")
 		return (
-			<ListFrame title={t("memory.files")}>
+			<ListFrame edgeFade title={t("memory.files")}>
 				<MemoryColumn key={person?.id} view={view} />
 			</ListFrame>
 		);
 	const Toggle = files ? History : FolderOpen;
 	return (
 		<ListFrame
+			edgeFade
 			key={files ? "files" : "timeline"}
 			title={files ? t("memory.files") : <div data-memory-title />}
 			leading={files ? null : <div data-memory-action />}
@@ -166,7 +167,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 		);
 	if (view.kind === "timeline" || mode === "wide")
 		return (
-			<PageFrame width="full" title={<div data-memory-title />} action={<div data-memory-action />}>
+			<PageFrame edgeFade width="full" title={<div data-memory-title />} action={<div data-memory-action />}>
 				<FileQuoteHost timeline />
 				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			</PageFrame>

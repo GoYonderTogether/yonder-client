@@ -14,7 +14,9 @@ for (const native of [false, true]) {
 					}
 				: { viewport: { width: 1280, height: 900 } },
 		);
-		test("non-chat chrome stops at the top inset", async ({ page }, info) => {
+		test("primary pages share a fixed safe-area fade while legal pages keep their own chrome", async ({
+			page,
+		}, info) => {
 			const safeTop = native ? 59 : 0;
 			await page.emulateMedia({ reducedMotion: "reduce" });
 			if (native) {
@@ -59,7 +61,9 @@ for (const native of [false, true]) {
 			const heading = header.locator("[data-chat-agent-title]");
 			await expect(heading).toBeVisible();
 			await expect(heading).not.toHaveAttribute("data-reading");
-			const expanded = await expectHeaderFade(header);
+			const expanded = await expectHeaderFade(header, safeTop);
+			const expandedBox = await header.boundingBox();
+			const surface = await header.evaluate((node) => getComputedStyle(node, "::before").backgroundColor);
 			const scrollTop = await scroller.evaluate((element) => {
 				element.scrollTop = 40;
 				return element.scrollTop;
@@ -69,10 +73,38 @@ for (const native of [false, true]) {
 			await page.screenshot({ path: info.outputPath("messages-list.png"), animations: "disabled" });
 			const top = await header.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
 			expect(top).toBeCloseTo(native ? safeTop : 4.4, 0);
-			expect(expanded).toBeCloseTo(top, 0);
-			expect(await expectHeaderFade(header, "reading")).toBeCloseTo(top, 0);
+			expect(expanded).toBeCloseTo(safeTop, 0);
+			expect(await header.boundingBox()).toEqual(expandedBox);
+			expect(await expectHeaderFade(header, safeTop)).toBeCloseTo(expanded, 0);
 
-			// A non-chat page (the legal text) keeps its own header and the same top inset.
+			for (const path of ["/tasks", "/memory"]) {
+				await page.goto(path);
+				const bars = page.locator("[data-edge-fade]:visible");
+				await expect(bars).toHaveCount(path === "/memory" && !native ? 2 : 1);
+				for (const bar of await bars.all()) {
+					await expectHeaderFade(bar, safeTop);
+					if (native || path === "/tasks") {
+						expect(await bar.evaluate((node) => getComputedStyle(node, "::before").backgroundColor)).toBe(surface);
+					}
+					const bounds = await bar.evaluate((node) => {
+						const box = node.getBoundingClientRect();
+						const scroll = node.nextElementSibling;
+						if (!scroll) throw new Error("Missing primary page scroll view");
+						return {
+							height: box.height,
+							reserved: parseFloat(getComputedStyle(scroll).paddingTop),
+							anchor: parseFloat(getComputedStyle(scroll).scrollPaddingTop),
+							top: scroll.getBoundingClientRect().top - box.top,
+						};
+					});
+					expect(bounds.top).toBeCloseTo(0, 0);
+					expect(bounds.height).toBeGreaterThan(safeTop);
+					expect(bounds.reserved).toBeCloseTo(bounds.height, 0);
+					expect(bounds.anchor).toBeCloseTo(bounds.height, 0);
+				}
+			}
+
+			// The legal document keeps its own header and the same top inset.
 			await page.goto("/privacy");
 			const legal = page.locator("[data-native-legal-header]");
 			await expect(legal.getByRole("button")).toBeVisible();

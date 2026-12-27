@@ -171,9 +171,8 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(control).toHaveCSS("border-radius", "9999px");
 			}
 			await expect(header.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
-			// The veil is the floating header's safe-top allowance (`--spacing-1`), so it follows the
-			// interface size (通用 · 界面大小) instead of staying at a literal 4px. `--ui-scale` is a
-			// calc() and cannot be parsed as a number; measure a probe sized by the token instead.
+			// Even without a safe inset the controls keep their own top gap.
+			await expectHeaderFade(header);
 			const veil = await header.evaluate((element) => {
 				const probe = document.createElement("div");
 				probe.style.height = "var(--spacing-1)";
@@ -181,7 +180,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				const expected = probe.getBoundingClientRect().height;
 				probe.remove();
 				return {
-					height: Number.parseFloat(getComputedStyle(element, "::before").height),
+					height: Number.parseFloat(getComputedStyle(element).paddingTop),
 					expected,
 				};
 			});
@@ -467,7 +466,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	const [headerBox, avatarBox] = await Promise.all([header.boundingBox(), avatar.boundingBox()]);
 	if (!headerBox || !avatarBox) throw new Error("Expected a visible floating Bot avatar");
 	const inset = await expectHeaderFade(header);
-	expect(headerBox.y + inset).toBeCloseTo(avatarBox.y, 0);
+	expect(avatarBox.y).toBeGreaterThan(headerBox.y + inset);
 	await expect
 		.poll(() =>
 			header.evaluate((element) => {
@@ -499,10 +498,18 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(heading).toHaveAttribute("data-reading", "true");
 	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width * 0.625, 0);
 	expect(await header.boundingBox()).toEqual(headerBox);
+	expect(await expectHeaderFade(header)).toBeCloseTo(inset, 0);
 	const compact = await avatar.boundingBox();
-	const name = await heading.locator("[data-chat-agent-name]").boundingBox();
-	if (!compact || !name) throw new Error("Missing compact identity");
-	expect(compact.y + compact.height / 2).toBeCloseTo(name.y + name.height / 2, 0);
+	if (!compact) throw new Error("Missing compact identity");
+	// The face arrives before the caption. Wait for the second half of the fold.
+	await expect
+		.poll(() =>
+			heading.locator("[data-chat-agent-name]").evaluate((node) => {
+				const box = node.getBoundingClientRect();
+				return box.y + box.height / 2;
+			}),
+		)
+		.toBeCloseTo(compact.y + compact.height / 2, 0);
 	await scroll.evaluate((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
 	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
 	expect(await scroll.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(headerBox.height, 0);
@@ -513,6 +520,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(heading).not.toHaveAttribute("data-reading");
 	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width, 0);
 	expect(await header.boundingBox()).toEqual(headerBox);
+	expect(await expectHeaderFade(header)).toBeCloseTo(inset, 0);
 	const dock = page.locator("[data-detail-dock]");
 	const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	const statusName = statusPanel.getByText(accountBot.displayName, { exact: true });
