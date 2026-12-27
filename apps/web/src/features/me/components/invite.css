@@ -72,6 +72,16 @@
 	border-radius: var(--radius-invite-poster);
 	box-shadow: var(--shadow-xs);
 }
+/* Keep hidden export artwork at its native 600×760 geometry so SVG text metrics stay accurate. */
+.invite-poster-offscreen {
+	position: fixed;
+	left: -9999px;
+	top: 0;
+	width: 600px;
+	height: 760px;
+	opacity: 0;
+	pointer-events: none;
+}
 .invite-stats {
 	margin: 22px auto 18px;
 	font-size: var(--text-body);

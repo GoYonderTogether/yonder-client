@@ -124,7 +124,7 @@ export function InviteShareCard({
 				role="img"
 				aria-label={t("inviteExperience.shareCard")}
 				aria-hidden={panorama || !!previewUrl}
-				className={panorama || previewUrl ? "sr-only" : "invite-poster"}
+				className={panorama || previewUrl ? "invite-poster-offscreen" : "invite-poster"}
 				data-theme="light"
 				fill="var(--color-text-primary)"
 			>
