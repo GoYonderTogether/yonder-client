@@ -15,13 +15,17 @@ export type DiagnosticsTool =
 			arguments: { action: "update"; deviceId: string; policy?: DeviceDiagnosticsUpdatePolicy };
 	  };
 
-export async function hasDeveloperDiagnostics(client: ApiClient, signal: AbortSignal): Promise<boolean> {
+export async function readDeveloperDiagnosticsAccess(client: ApiClient, signal: AbortSignal): Promise<boolean | null> {
 	try {
 		const access = await client.request<{ enabled: boolean }>("/v1/device-diagnostics/access", { signal });
-		return !signal.aborted && access.enabled === true;
+		return !signal.aborted && typeof access.enabled === "boolean" ? access.enabled : null;
 	} catch {
-		return false;
+		return null;
 	}
+}
+
+export async function hasDeveloperDiagnostics(client: ApiClient, signal: AbortSignal): Promise<boolean> {
+	return (await readDeveloperDiagnosticsAccess(client, signal)) === true;
 }
 
 export async function runDiagnosticsTool(

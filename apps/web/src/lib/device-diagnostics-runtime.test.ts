@@ -10,6 +10,7 @@ import {
 } from "./device-diagnostics-preference.ts";
 import { attachDeviceDiagnostics } from "./device-diagnostics-runtime.tsx";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
+import { createPerformanceHours, isRecordingPollObserved, reportRecordingPoll } from "./performance-hours.ts";
 
 test("checks developer access and local opt-in on the realtime wire", async () => {
 	let rights = false;
@@ -184,6 +185,9 @@ test("opt-in is saved only for the current account and installation", () => {
 
 test("only trusted foreground presses in the current authorized connection contribute to status", async () => {
 	let enabled = true;
+	let offline = false;
+	const store = createMemoryStorage();
+	store.set("installation-id", "abc");
 	let rights = false;
 	let status: RealtimeConnection["status"] = "open";
 	let refresh!: () => void;
@@ -194,7 +198,10 @@ test("only trusted foreground presses in the current authorized connection contr
 		clientKind: "shell",
 		appVersion: "1.0",
 		tokens: { getAccessToken: () => "test-token", setAccessToken() {} },
-		fetch: async () => Response.json({ enabled: rights }),
+		fetch: async () => {
+			if (offline) throw new Error("offline");
+			return Response.json({ enabled: rights });
+		},
 	});
 	const add = vi.spyOn(window, "addEventListener");
 	const remove = vi.spyOn(window, "removeEventListener");
@@ -220,6 +227,8 @@ test("only trusted foreground presses in the current authorized connection contr
 			},
 		},
 		enabled: () => enabled,
+		mobile: true,
+		history: createPerformanceHours(store, "person", "1.0"),
 		status: () => ({ platform: "macos", appVersion: "1.0" }),
 		update: async () => ({ state: "unsupported" }),
 	});
@@ -239,13 +248,14 @@ test("only trusted foreground presses in the current authorized connection contr
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	};
 	const empty = { samples: 0, ge16: 0, ge50: 0, ge100: 0, ge250: 0 };
-	const counts = (pointerQueueMs: typeof empty) =>
+	const counts = (pointerQueueMs: typeof empty, performanceHours: unknown[] = []) =>
 		expect(send).toHaveBeenLastCalledWith(
-			expect.objectContaining({ result: { platform: "macos", appVersion: "1.0", pointerQueueMs } }),
+			expect.objectContaining({ result: { platform: "macos", appVersion: "1.0", pointerQueueMs, performanceHours } }),
 		);
 	try {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(listenerCount()).toBe(0);
+		expect(isRecordingPollObserved()).toBe(false);
 		rights = true;
 		await changed();
 		expect(listenerCount()).toBe(1);
@@ -268,8 +278,10 @@ test("only trusted foreground presses in the current authorized connection contr
 		const sent = send.mock.calls.length;
 		for (const delay of [0, 15.99, 16, 49.99, 50, 99.99, 100, 249.99, 250]) press(delay);
 		expect(send).toHaveBeenCalledTimes(sent);
+		reportRecordingPoll(30, 12, "active");
+		const hours = [expect.objectContaining({ pointer: [9, 7, 5, 3, 1], active: 1 })];
 		await request("first");
-		counts({ samples: 9, ge16: 7, ge50: 5, ge100: 3, ge250: 1 });
+		counts({ samples: 9, ge16: 7, ge50: 5, ge100: 3, ge250: 1 }, hours);
 		status = "reconnecting";
 		refresh();
 		expect(listenerCount()).toBe(0);
@@ -279,7 +291,20 @@ test("only trusted foreground presses in the current authorized connection contr
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(listenerCount()).toBe(1);
 		await request("reconnected");
-		counts(empty);
+		counts(empty, hours);
+		visibility.mockReturnValue("hidden");
+		document.dispatchEvent(new Event("visibilitychange"));
+		expect(isRecordingPollObserved()).toBe(false);
+		reportRecordingPoll(30, 0, "active");
+		offline = true;
+		visibility.mockReturnValue("visible");
+		document.dispatchEvent(new Event("visibilitychange"));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(isRecordingPollObserved()).toBe(false);
+		offline = false;
+		await changed();
+		await request("resumed");
+		counts(empty, hours);
 		press(0);
 		rights = false;
 		await request("revoked");

@@ -14,6 +14,7 @@ import {
 	meetingRecorderSupported,
 	readMeetingAudio,
 } from "../lib/meeting-recorder.ts";
+import { isRecordingPollObserved, reportRecordingPoll } from "../lib/performance-hours.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
 import { sameSegments } from "../lib/sync-meeting-live.ts";
 
@@ -111,6 +112,47 @@ type ActiveHistory = {
 	recordings: MeetingRecorderState["recordings"];
 };
 
+// Desktop already indexes the active row. On full-list plugins only sample when
+// the newest row is active, without searching older recordings for a resumed one.
+function activeRow(state: MeetingRecorderState, ownerId: string, index = 0) {
+	const row = state.recordings[index];
+	if (
+		state.supported &&
+		!state.paused &&
+		state.activeId &&
+		row?.id === state.activeId &&
+		row.ownerId === ownerId &&
+		row.state === "recording" &&
+		Array.isArray(row.segments) &&
+		Number.isSafeInteger(row.durationMs) &&
+		row.durationMs >= 0 &&
+		row.durationMs >= row.savedDurationMs
+	)
+		return row;
+}
+
+function pollClock() {
+	try {
+		if (isForeground()) return performance.now();
+	} catch {
+		// Timing is optional.
+	}
+}
+
+function recordPoll(
+	start: number,
+	end: number | undefined,
+	durationMs: number,
+	kind: Parameters<typeof reportRecordingPoll>[2],
+) {
+	if (end === undefined || !Number.isFinite(end - start) || end < start) return;
+	try {
+		reportRecordingPoll(end - start, durationMs, kind);
+	} catch {
+		// Diagnostics must not change capture or the next polling interval.
+	}
+}
+
 const ERROR_CODES = new Set([
 	"resume_expired",
 	"permission_denied",
@@ -147,6 +189,14 @@ export function useMeetingRecorder(
 	const wake = useRef<(() => void) | undefined>(undefined);
 	owner.current = ownerId;
 	const supported = meetingRecorderSupported();
+	const pollingRow = useEffectEvent((index?: number) => {
+		if (!ownerId || stateOwner !== ownerId || !ready || !state.activeId) return;
+		try {
+			if (isRecordingPollObserved() && isTauri()) return activeRow(state, ownerId, index);
+		} catch {
+			// A failed diagnostics check must not suppress a native poll.
+		}
+	});
 	const publish = useEffectEvent((next: MeetingRecorderState) => {
 		if (ready && stateOwner === ownerId && unchanged(state, next)) return state.recordings;
 		setState(next);
@@ -187,16 +237,22 @@ export function useMeetingRecorder(
 			const previous = history?.version === version ? history : undefined;
 			// A failed or stale read must not carry the old revision into the next request.
 			history = undefined;
+			const sampled = command === "get_state" && !actionPending.current ? pollingRow(previous?.index) : undefined;
+			let start: number | undefined;
+			let received = false;
 			try {
 				const current = previous?.recordings[previous.index];
 				const knownActive =
 					current?.state === "recording" && current.segments.length
 						? { id: current.id, segmentCount: current.segments.length, inputId: current.inputId }
 						: undefined;
+				if (sampled) start = pollClock();
 				const reply = await invokeMeetingRecorder<RecorderReply | null>(
 					command,
 					previous ? { ownerId, historyRevision: previous.revision, ...(knownActive && { knownActive }) } : { ownerId },
 				);
+				received = true;
+				const end = start === undefined ? undefined : pollClock();
 				if (signal.aborted || owner.current !== ownerId || version !== actionVersion.current) return 100;
 				if (previous && !Array.isArray(reply?.recordings)) return 100;
 				const next = recorderState(reply);
@@ -240,6 +296,16 @@ export function useMeetingRecorder(
 				}
 				const recordings = publish(next);
 				if (history) history.recordings = recordings;
+				if (start !== undefined && sampled && next.activeId === sampled.id) {
+					const row = activeRow(next, ownerId, history?.index);
+					if (row)
+						recordPoll(
+							start,
+							end,
+							row.durationMs,
+							durationMs !== undefined ? "progress" : reply?.activeOnly ? "active" : "full",
+						);
+				}
 				if (next.activeId) return 100;
 				// Another tab can write the browser store. A failed native update can resume an interruption.
 				if (
@@ -249,6 +315,15 @@ export function useMeetingRecorder(
 					return 1000;
 				return IDLE_MEETING_MS;
 			} catch {
+				if (
+					!received &&
+					start !== undefined &&
+					sampled &&
+					!signal.aborted &&
+					owner.current === ownerId &&
+					version === actionVersion.current
+				)
+					recordPoll(start, pollClock(), sampled.durationMs, "error");
 				if (!signal.aborted) setReady(true);
 				return 1000;
 			}

@@ -9,12 +9,17 @@ import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
 
-const { invoke, supported, mac, microphoneStatus, requestMicrophone } = vi.hoisted(() => ({
+const { invoke, report, supported, mac, microphoneStatus, requestMicrophone } = vi.hoisted(() => ({
 	invoke: vi.fn(),
-	supported: { value: true },
+	report: vi.fn(),
+	supported: { value: true, observe: false },
 	mac: { enabled: false },
 	microphoneStatus: vi.fn(),
 	requestMicrophone: vi.fn(),
+}));
+vi.mock("../lib/performance-hours.ts", () => ({
+	isRecordingPollObserved: () => supported.observe,
+	reportRecordingPoll: report,
 }));
 vi.mock("../lib/keychain.ts", async (original) => ({
 	...(await original<object>()),
@@ -42,6 +47,7 @@ afterEach(() => {
 	vi.clearAllMocks();
 	invoke.mockReset();
 	supported.value = true;
+	supported.observe = false;
 	mac.enabled = false;
 });
 
@@ -86,8 +92,16 @@ test("recovering native state never starts capture, and closing the view never s
 
 test("active capture samples levels every 100ms and discards a stale poll after stop", async () => {
 	vi.useFakeTimers();
+	supported.observe = true;
 	let finishPoll: (state: MeetingRecorderState) => void = () => {};
-	const active = { ...saved, activeId: "saved", audioLevel: 0.5 };
+	mac.enabled = true;
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const active: MeetingRecorderState = {
+		...saved,
+		activeId: "saved",
+		audioLevel: 0.5,
+		recordings: saved.recordings.map((row) => ({ ...row, state: "recording", endedAt: null })),
+	};
 	invoke.mockResolvedValueOnce(active).mockImplementationOnce(
 		() =>
 			new Promise((resolve) => {
@@ -103,8 +117,57 @@ test("active capture samples levels every 100ms and discards a stale poll after 
 	await act(async () => result.current.stop("saved"));
 	await act(async () => finishPoll(active));
 	expect(result.current.state.activeId).toBeNull();
+	expect(report).not.toHaveBeenCalled();
+	focus.mockRestore();
 	unmount();
 	vi.useRealTimers();
+});
+
+test("only foreground native polls of the same active recording report timing, even when diagnostics fail", async () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+	mac.enabled = true;
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const live = { ...saved.recordings[0], id: "live", state: "recording", endedAt: null };
+	const full = { ...saved, activeId: "live", historyRevision: 7, recordings: [...saved.recordings, live] };
+	const partial = { ...full, activeOnly: true, recordings: [], activeDurationMs: 4100 };
+	invoke.mockResolvedValue(full);
+	const { result, unmount } = renderHook(() => useMeetingRecorder("person"));
+	const tick = (ms = 100) => act(async () => vi.advanceTimersByTimeAsync(ms));
+	try {
+		await tick(0);
+		await tick();
+		expect(focus).not.toHaveBeenCalled();
+		expect(report).not.toHaveBeenCalled();
+		supported.observe = true;
+		invoke.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(full), 17)));
+		await tick(117);
+		expect(report).toHaveBeenLastCalledWith(17, 4000, "full");
+		invoke.mockResolvedValueOnce({ ...full, activeOnly: true, recordings: [live] });
+		await tick();
+		expect(report).toHaveBeenLastCalledWith(0, 4000, "active");
+		report.mockImplementationOnce(() => {
+			throw new Error("metrics unavailable");
+		});
+		invoke.mockResolvedValueOnce(partial);
+		await tick();
+		expect(report).toHaveBeenLastCalledWith(0, 4100, "progress");
+		expect(result.current.state.recordings[1]?.durationMs).toBe(4100);
+		invoke.mockRejectedValueOnce(new Error("unavailable"));
+		await tick();
+		expect(report).toHaveBeenLastCalledWith(0, 4100, "error");
+		focus.mockReturnValue(false);
+		await tick(1000);
+		focus.mockReturnValue(true);
+		invoke.mockResolvedValueOnce({ ...partial, activeDurationMs: 1 });
+		await tick();
+		invoke.mockResolvedValueOnce(saved);
+		await tick();
+		expect(report).toHaveBeenCalledTimes(4);
+	} finally {
+		focus.mockRestore();
+		unmount();
+		vi.useRealTimers();
+	}
 });
 
 test("desktop updates the active row every 100ms without replacing saved history", async () => {
