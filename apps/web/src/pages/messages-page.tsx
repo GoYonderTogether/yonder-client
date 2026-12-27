@@ -41,10 +41,12 @@ import {
 	type ConversationBotSettings,
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
+import { isOwnedBotChat } from "./conversation-message-menu-rows.tsx";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationTitle } from "./conversation-title.tsx";
 import { FocusedMessages } from "./focused-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
+import { useLowQuota } from "./low-quota.ts";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { quotaTurns } from "./quota-turns.ts";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
@@ -214,6 +216,12 @@ export function ConversationPage({
 		return () => window.removeEventListener("yonder:message-jump", jump);
 	}, [conversationId]);
 	const foreground = useForeground();
+	const lowQuota = useLowQuota(
+		!item && conversation && isOwnedBotChat(conversation, person, bot, contacts) ? person?.id : undefined,
+		quota.data,
+		serverItems,
+		readActive && !focus && !disconnected && foreground && !messages.isFetching && !quota.isFetching,
+	);
 	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
 	useMarkConversationRead(
 		person?.id,
@@ -460,6 +468,8 @@ export function ConversationPage({
 							<InteractiveConversationMessages
 								key={conversation.id}
 								turns={turns}
+								lowQuota={lowQuota?.conversationId === conversation.id ? lowQuota : undefined}
+								onOpenQuota={() => openSection("/me/quota")}
 								items={items}
 								selectionSlot={selectionSlot}
 								hasFullHistory={!messages.hasNextPage}

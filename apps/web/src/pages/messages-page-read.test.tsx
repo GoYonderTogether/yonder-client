@@ -60,6 +60,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	}),
 	useMarkConversationRead: (...args: unknown[]) => state.markRead(...args),
 	useQuota: () => ({ data: undefined }),
+	useData: () => ({ storage: undefined }),
 	useRunActions: () => ({ retry: { mutate: vi.fn(), isPending: false } }),
 	useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),
 	useStopReply: () => ({ mutate: vi.fn(), isPending: false, isError: false }),

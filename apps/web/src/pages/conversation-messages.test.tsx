@@ -909,3 +909,40 @@ test("expand only the last eligible quota failure, retaining one continuation pe
 	expect([...active.cards]).toEqual(["b1"]);
 	expect(active.expanded).toBe("b1");
 });
+
+test("a local quota line stays between same-sender replies and only opens usage in my own Bot chat", () => {
+	const direct: Conversation = {
+		...conversation,
+		kind: "direct",
+		members: [person, bot].map(({ id, kind, displayName, avatarUrl, handle }) => ({
+			memberId: id,
+			kind,
+			displayName,
+			avatarUrl,
+			handle,
+		})),
+	};
+	const open = vi.fn();
+	const rows = ["first", "next"].map((id) => message(id, bot.id, { senderKind: "bot" }));
+	const mount = (chat: Conversation, locale: "zh-CN" | "en" = "zh-CN") => (
+		<I18nextProvider i18n={createI18n(locale)}>
+			<ConversationMessages
+				{...props}
+				items={rows}
+				conversation={chat}
+				lowQuota={{ messageId: "first", percent: 20 }}
+				onOpenQuota={open}
+			/>
+		</I18nextProvider>
+	);
+	const { container, getByRole, rerender } = render(mount(direct));
+	expect(container.textContent).toContain("正文 first今日额度还剩 20%正文 next");
+	const notice = getByRole("button", { name: "今日额度还剩 20%" });
+	expect(notice.closest("[data-message-id]")).toBeNull();
+	fireEvent.click(notice);
+	expect(open).toHaveBeenCalledOnce();
+	rerender(mount(direct, "en"));
+	expect(getByRole("button", { name: "20% of today’s allowance left" })).toBeVisible();
+	rerender(mount(conversation));
+	expect(container.textContent).not.toContain("今日额度");
+});

@@ -17,6 +17,7 @@ import { RotateCcw } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
+import { share } from "../features/me/components/quota-share.ts";
 import { FeishuAttemptCard, QuotaReceipt } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
@@ -42,6 +43,8 @@ import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { quotaFailure, quotaTurns } from "./quota-turns.ts";
 import { SenderAvatar } from "./sender-avatar.tsx";
 
+const dividerClass = "mx-auto text-center text-caption text-[var(--color-text-tertiary)]";
+
 export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-rows.tsx";
 
 /** Sender identity belongs to a consecutive run, shared by text and attachment messages. */
@@ -52,6 +55,8 @@ export function ConversationMessages({
 	person,
 	bot,
 	turns = quotaTurns(items, person?.id),
+	lowQuota,
+	onOpenQuota,
 	contacts,
 	onOpenRelated,
 	onOpenMember,
@@ -70,6 +75,8 @@ export function ConversationMessages({
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
 	turns?: ReturnType<typeof quotaTurns>;
+	lowQuota?: { messageId: string; percent: number } | undefined;
+	onOpenQuota?: () => void;
 	hasFullHistory: boolean;
 	conversation: Conversation;
 	person?: Member | undefined;
@@ -183,10 +190,7 @@ export function ConversationMessages({
 					locale={locale}
 					atStart={block.atStart}
 					render={(text) => (
-						<time
-							dateTime={block.time.toISOString()}
-							className="mx-auto text-center text-caption text-[var(--color-text-tertiary)]"
-						>
+						<time dateTime={block.time.toISOString()} className={dividerClass}>
 							{text}
 						</time>
 					)}
@@ -418,6 +422,22 @@ export function ConversationMessages({
 				entry
 			);
 		});
+		if (lowQuota && onOpenQuota && ownedBotChat) {
+			const index = spoken.findIndex((m) => m.id === lowQuota.messageId);
+			if (index !== -1)
+				entries.splice(
+					index + 1,
+					0,
+					<button
+						key="quota-reminder"
+						type="button"
+						className={`${dividerClass} py-[var(--spacing-3)] cursor-pointer`}
+						onClick={onOpenQuota}
+					>
+						{t("me.quota.lowReminder", { amount: share(lowQuota.percent, 100, locale) })}
+					</button>,
+				);
+		}
 		if (!spoken.length) return <Fragment key={first.id}>{notices}</Fragment>;
 		if (standalone && person)
 			return (
