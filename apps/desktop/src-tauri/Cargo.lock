@@ -6164,7 +6164,7 @@ dependencies = [
 
 [[package]]
 name = "yonder-desktop"
-version = "0.3.26122705"
+version = "0.3.26122706"
 dependencies = [
  "base64 0.22.1",
  "cap-fs-ext",
