@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122701] - 2026-12-27
+
+### Changed
+
+- cache：limit durable writes to changed chats and restore readable full stores
+
 ## [0.3.26122605] - 2026-12-26
 
 ## [0.3.26122604] - 2026-12-26
