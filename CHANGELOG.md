@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26122708] - 2026-12-27
+
+### Fixed
+
+- invite：compact the desktop entry and center the card without duplicate headings
+
+### Added
+
+- invite：open a shareable paper-plane card directly below account settings
+
 ## [0.3.26122707] - 2026-12-27
 
 ## [0.3.26122706] - 2026-12-27
