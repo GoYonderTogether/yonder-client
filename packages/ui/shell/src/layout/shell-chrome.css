@@ -345,7 +345,8 @@ html[data-native-mobile="true"] [role="dialog"] [data-frame-header]:has(+ [data-
 	padding-inline: max(var(--spacing-5), var(--safe-area-left)) max(var(--spacing-5), var(--safe-area-right));
 }
 
-html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [data-frame-header] {
+/* Only the settings sidebar uses the chrome background for its header. */
+html[data-native-mobile="true"] [data-settings-sidebar] > [data-shell-frame] > [data-frame-header] {
 	--page-chrome-bg: var(--color-bg-chrome);
 }
 
