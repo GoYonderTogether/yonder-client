@@ -197,3 +197,129 @@ test("a resting bot sleeps, responds to typing and settled scrolls, and disconne
 		vi.useRealTimers();
 	}
 });
+
+test("idle glances, blinks, comes to rest and yields to a tap mid-gesture", () => {
+	vi.useFakeTimers();
+	try {
+		vi.stubGlobal("matchMedia", undefined);
+		const view = render(<BotMotion action="idle" />);
+		const head = view.container.querySelector("[data-bot-head]");
+		const lids = view.container.querySelector("[data-blink]");
+		const gaze = view.container.querySelector("[data-gaze]");
+		const angle = () => Number(head?.getAttribute("transform")?.match(/rotate\(([-.\d]+)/)?.[1]);
+		vi.advanceTimersByTime(1000);
+		expect(angle()).toBe(0);
+		vi.advanceTimersByTime(700);
+		expect(angle()).toBeGreaterThan(6);
+		vi.advanceTimersByTime(230);
+		expect(lids?.getAttribute("transform")).toMatch(/scale\(1 0\.[12]/);
+		vi.advanceTimersByTime(1400);
+		expect(angle()).toBe(0);
+		expect(gaze).toHaveAttribute("transform", "translate(0 0)");
+		const frame = vi.spyOn(window, "requestAnimationFrame");
+		vi.advanceTimersByTime(3500);
+		expect(frame).not.toHaveBeenCalled();
+		frame.mockRestore();
+		view.unmount();
+
+		const fresh = render(<BotMotion action="idle" />);
+		const svg = fresh.container.querySelector("svg");
+		if (!svg) throw new Error("Missing portrait");
+		vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(280, 20, 40, 40));
+		vi.advanceTimersByTime(1600);
+		window.dispatchEvent(new MouseEvent("pointerdown", { clientX: 20, clientY: 40 }));
+		vi.advanceTimersByTime(350);
+		expect(svg.querySelector("[data-gaze]")?.getAttribute("transform")).toMatch(/^translate\(-[78]/);
+		expect(svg.querySelector("[data-blink]")?.getAttribute("transform")).toContain("scale(1 1.");
+		fresh.unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test.each(["done", "failed", "paused"] as const)("%s settles once without replaying", (action) => {
+	vi.useFakeTimers();
+	try {
+		vi.stubGlobal("matchMedia", undefined);
+		const view = render(<BotMotion action={action} />);
+		vi.advanceTimersByTime(250);
+		const head = view.container.querySelector("[data-bot-head]");
+		const pose = head?.getAttribute("transform");
+		vi.advanceTimersByTime(2100);
+		expect(head?.getAttribute("transform")).not.toBe(pose);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(view.container.querySelector('[data-glyph][display="inline"]')).toHaveAttribute("data-glyph", action);
+		view.rerender(<BotMotion action="working" />);
+		vi.advanceTimersByTime(400);
+		expect(view.container.querySelector('[data-glyph][display="inline"]')).toHaveAttribute("data-glyph", "working");
+		view.unmount();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("each tool sits on the corresponding side of the face, even in the static pose", () => {
+	vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+	const view = render(<BotMotion action="idle" />);
+	const symbol = view.container.querySelector("[data-symbol]");
+	const position = (action: BotAction) => {
+		view.rerender(<BotMotion action={action} />);
+		const point = symbol?.getAttribute("transform")?.match(/translate\(([-.\d]+) ([-.\d]+)/);
+		return { x: Number(point?.[1]), y: Number(point?.[2]) };
+	};
+	for (const state of ["listening", "failed", "paused"] as const) {
+		const point = position(state);
+		expect(point.x).toBeGreaterThan(51);
+		expect(Math.abs(point.y - 32)).toBeLessThan(7);
+	}
+	for (const state of ["waiting", "search"] as const) {
+		const point = position(state);
+		expect(point.x).toBeLessThan(14);
+		expect(Math.abs(point.y - 32)).toBeLessThan(9);
+	}
+	for (const state of ["working", "parallel", "confirm", "done"] as const) {
+		expect(position(state).y).toBeLessThan(18);
+	}
+	for (const state of ["memory", "schedule", "organize"] as const) {
+		const point = position(state);
+		expect(point.x).toBeLessThan(32);
+		expect(point.y).toBeGreaterThan(47);
+	}
+	const pen = position("typing");
+	expect(pen.x).toBeGreaterThan(34);
+	expect(pen.y).toBeGreaterThan(50);
+	view.unmount();
+});
+
+test("the pen writes along the lower edge and the eyes follow it across the line and back", () => {
+	vi.useFakeTimers();
+	try {
+		vi.stubGlobal("matchMedia", undefined);
+		const view = render(<BotMotion action="typing" />);
+		const position = (selector: string) => {
+			const point = view.container
+				.querySelector(selector)
+				?.getAttribute("transform")
+				?.match(/translate\(([-.\d]+) ([-.\d]+)/);
+			return { x: Number(point?.[1]), y: Number(point?.[2]) };
+		};
+		const pen = () => position("[data-symbol]");
+		const eyes = () => position("[data-gaze]");
+		const start = pen();
+		const gaze = eyes();
+		vi.advanceTimersByTime(1100);
+		expect(pen().x - start.x).toBeGreaterThan(7);
+		expect(eyes().x - gaze.x).toBeGreaterThan(5);
+		expect(eyes().y).toBeGreaterThan(2);
+		vi.advanceTimersByTime(230);
+		expect(pen().y).toBeLessThan(start.y - 1);
+		vi.advanceTimersByTime(300);
+		expect(pen().x).toBeCloseTo(start.x, 1);
+		expect(eyes().x).toBeLessThan(-2);
+		expect(eyes().y).toBeGreaterThan(2);
+		view.unmount();
+	} finally {
+		vi.useRealTimers();
+	}
+});

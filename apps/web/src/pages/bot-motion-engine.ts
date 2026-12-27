@@ -16,6 +16,15 @@ export type BotAction =
 	| "memory"
 	| "schedule";
 
+// Delay starts after the previous glance (or user interaction) has fully settled.
+const idleGestures = [
+	{ delay: 4250, look: 1 },
+	{ delay: 5700, look: 0 },
+	{ delay: 4760, look: 0, twice: true },
+	{ delay: 5200, look: -1 },
+	{ delay: 6300, look: 0 },
+] as const;
+const isTerminal = (state: BotAction) => state === "done" || state === "failed" || state === "paused";
 const { sin, cos, exp, PI, max, min } = Math;
 const ease = (value: number) => {
 	const v = max(0, min(1, value));
@@ -60,6 +69,9 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			age = 0;
 			last = state;
 		}
+		const next = glyphs.get(state) || null;
+		// Fade the old tool in place before the eyes cross its position.
+		const leaving = shown && shown !== next;
 		const h = max(0, min(dt, 0.25));
 		if (!reduced) {
 			age += h;
@@ -77,7 +89,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			if (reduced) {
 				p[0] = target;
 				p[1] = 0;
-			} else if (h) {
+			} else if (h && !leaving) {
 				const diff = p[0] - target,
 					a = p[1] + w * diff,
 					k = exp(-w * h);
@@ -86,156 +98,183 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			}
 			return p[0];
 		}
-		const breath = sin(u * 1.84) * 0.76 + sin(u * 1.03) * 0.24;
-		const pulse = sin(t * 5.1) * 0.67 + sin(t * 3.4) * 0.33;
+		const terminal = isTerminal(state);
+		const breath = terminal || state === "idle" ? 0 : sin(u * 1.84) * 0.76 + sin(u * 1.03) * 0.24;
 		let x = 0,
 			y = 0,
 			lean = 0,
 			wide = 1,
 			open = 1,
 			accent = 0;
-		let theta = -48,
-			radius = 23,
+		// Offsets from the face centre, before head rotation.
+		let toolX = 0,
+			toolY = 0,
 			size = 1,
 			tilt = 0;
 		if (state === "listening") {
 			const voice = (j: number) =>
 				0.5 + 0.23 * sin(10 * t + j) + 0.17 * sin(16 * t - j * 1.2) + 0.1 * sin(6 * t + 2 * j);
-			const nod = bump(t % 4.9, 1.2, 0.16) + 0.52 * bump(t % 4.9, 1.56, 0.14);
-			x = -3.4 + 0.52 * pulse;
-			y = -0.6 + 1.65 * nod;
-			lean = 13 + 1.6 * pulse - 3.2 * nod;
+			const a = t % 8.2;
+			const nod = bump(a, 1.2, 0.16) + 0.48 * bump(a, 1.56, 0.14) + 0.85 * bump(a, 5.64, 0.23);
+			x = -3.4 + 0.36 * breath;
+			y = -0.6 + 2.05 * nod;
+			lean = 12.4 + 0.8 * breath - 4.5 * nod;
 			open = 1.07 - 0.12 * nod;
 			wide = 0.96;
 			accent = 0.045;
-			theta = -16;
-			radius = 22.6;
+			toolX = 22.1;
+			toolY = -2.8;
+			size = 0.96;
 			const heights = [6.5 + 4 * voice(1.7), 9.5 + 6 * voice(0), 6.5 + 3.8 * voice(-1)];
 			heights.forEach((length, i) => {
 				bar(glyphs.get(state)?.children[i], (i - 1) * 4.53, 0, 3.05, length);
 			});
 		} else if (state === "waiting") {
-			const sigh = sin(t * 1.64),
-				peep = hold(t % 6.3, 3.18, 4.9, 0.32);
-			x = -3.3 + 3.25 * peep;
+			const a = t % 6.8;
+			const sigh = hold(a, 0.12, 2.63, 1.1);
+			const peep = hold(a, 3.18, 4.9, 0.32);
+			x = 2.45 - 1.65 * peep;
 			y = 1.8 + 1.04 * sigh - 2.9 * peep;
 			lean = 5.2 - 3.6 * peep;
 			open = 0.69 - 0.12 * sigh + 0.27 * peep;
 			wide = 1.02;
-			theta = -77 - 5 * sigh;
-			radius = 22.2;
-			size = 0.95;
-			tilt = -6 + 7 * sigh;
+			toolX = -21.6;
+			toolY = -4 + 1.3 * sigh;
+			size = 0.88;
+			tilt = -4 + 8 * sigh + 180 * ease((a - 3.24) / 0.68);
 		} else if (state === "working") {
-			const glance = 0.75 * sin(2.15 * t - 0.68) + 0.25 * sin(3.4 * t - 0.5);
-			x = 0.7 + 2.8 * glance;
-			y = -3.1 + 0.56 * pulse;
-			lean = -4.8 + 5.3 * glance;
-			open = 0.92 + 0.055 * pulse;
+			// Look up to think, then hold still while the spark catches up.
+			const a = t % 5.6;
+			const glance = hold(a, 0.14, 1.52, 0.38) - hold(a, 1.8, 3.9, 0.46);
+			const spark = bump(a, 1.38, 0.26) + 0.72 * bump(a, 3.66, 0.34);
+			x = 0.6 + 3.45 * glance;
+			y = -2.6 - 1.12 * spark;
+			lean = -4 + 3.9 * glance;
+			open = 0.92 + 0.1 * spark;
 			wide = 0.97;
-			accent = 0.065;
-			theta = -64 + 6.8 * glance;
-			radius = 23.1;
-			size = 0.815 + 0.06 * sin(3.5 * t);
-			tilt = 12 + 19 * sin(t * 2.6);
+			accent = 0.035 + 0.055 * spark;
+			toolX = 8.9 + 2.1 * glance;
+			toolY = -20.6 + 0.85 * glance;
+			size = 0.78 + 0.17 * spark;
+			tilt = 12 + 24 * spark;
 		} else if (state === "search") {
-			const a = t % 3.7;
-			const scan = -1 + 1.08 * ease(a / 0.65) + 0.92 * ease((a - 1.02) / 0.68) - 2 * ease((a - 2.4) / 1.17);
-			const focus = hold(a, 1.74, 2.52, 0.18);
-			x = 5.35 * scan;
-			y = -0.4 + 1.14 * focus;
-			lean = 6 * scan - 3;
+			const a = t % 4.9;
+			const scan =
+				-1 +
+				1.08 * ease(a / 0.54) +
+				0.92 * ease((a - 1.02) / 0.68) -
+				1.34 * ease((a - 2.48) / 0.72) -
+				0.66 * ease((a - 4.1) / 0.48);
+			const focus = hold(a, 1.74, 2.52, 0.18) + 0.62 * hold(a, 3.2, 3.96, 0.25);
+			x = 0.5 - 1.55 * focus;
+			y = -1.4 + 3.6 * scan;
+			lean = 4.6 * scan - 2;
 			open = 0.91 - 0.16 * focus;
 			wide = 0.94;
-			theta = -90 + 23 * scan;
-			radius = 22.6;
-			size = 0.91 + 0.1 * focus;
+			toolX = -21.45;
+			toolY = -2.5 + 5.2 * scan;
+			size = 0.88 + 0.045 * focus;
 		} else if (state === "organize") {
-			const a = reduced ? 2.25 : t % 3.65;
-			const read = ease(a / 0.55) + ease((a - 0.69) / 0.55) + ease((a - 1.35) / 0.55) - 3 * ease((a - 2.99) / 0.59);
+			const a = reduced ? 2.25 : t % 4.85;
+			const read = ease(a / 0.55) + ease((a - 0.66) / 0.55) + ease((a - 1.53) / 0.55) - 3 * ease((a - 3.46) / 0.59);
 			x = -0.55 - 1.4 * cos(read * 2 * PI);
-			y = -0.2 + 1.58 * read;
+			y = 1.55 + 0.62 * read;
 			lean = -5.3 + read * 0.78;
 			open = 0.9;
 			wide = 0.98;
-			theta = -81;
-			radius = 22.55;
+			toolX = -1.7;
+			toolY = 21.25;
+			size = 0.93;
 			for (let j = 0; j < 3; j++) {
-				const align = hold(a, 0.05 + j * 0.48, 3.45 - j * 0.18, 0.43);
+				const align = hold(a, 0.05 + j * 0.67, 4.1 - j * 0.12, 0.43);
 				const w = ([9.9, 12.3, 7.4][j] ?? 0) + ([3.5, -1.1, 1.2][j] ?? 0) * align;
 				const px = ([-2.1, 0.85, 1.3][j] ?? 0) * (1 - align) + align * (w / 2 - 6.7);
 				bar(glyphs.get(state)?.children[j], px, (j - 1) * 4.55, w, 2.65);
 			}
 		} else if (state === "parallel") {
-			const turn = Math.tanh(sin(3.15 * t + 0.4) * 2);
-			x = 4.1 * turn;
-			y = 1.35 + 0.78 * pulse;
-			lean = 7 * turn - 1.5;
-			open = 0.96;
+			// Check each branch with the eyes, returning to centre between passes.
+			const a = t % 4.65;
+			const turn = hold(a, 0.12, 1.3, 0.24) - hold(a, 1.44, 3.25, 0.28);
+			const gather = bump(a, 3.65, 0.3);
+			x = 5.3 * turn;
+			y = -1.88 + 1.65 * gather;
+			lean = 4.5 * turn - 1.5;
+			open = 0.96 - 0.1 * gather;
 			wide = 0.95;
 			accent = 0.05;
-			theta = -90 + turn * 5;
-			radius = 22.25;
-			size = 0.94 + 0.03 * pulse;
+			toolX = turn * 2;
+			toolY = -22.25;
+			size = 0.94 + 0.06 * gather;
 		} else if (state === "typing") {
-			const line = t % 2.92,
-				a = line % 1.46;
-			const read = ease(a / 0.26) + ease((a - 0.38) / 0.23) + ease((a - 0.76) / 0.26) - 3 * ease((a - 1.16) / 0.23);
+			// A longer line, a short answer, then lift the pencil to reread.
+			const line = t % 4.24;
+			const a = line < 1.65 ? line : line - 1.65;
+			const length = line < 1.65 ? 1 : 0.66;
+			const read =
+				length * (ease(a / 0.26) + ease((a - 0.38) / 0.23) + ease((a - 0.76) / 0.26) - 3 * ease((a - 1.16) / 0.27));
 			const tap = 0.8 * bump(a, 0.2, 0.08) + bump(a, 0.56, 0.09) + 0.7 * bump(a, 0.93, 0.08);
-			x = -3.6 + 2.25 * read;
-			y = 3.8 + tap + 0.52 * sin(2.15 * t);
-			lean = 3 + 2.8 * sin(4 * t) + tap;
+			const lift = hold(a, 1.07, 1.59, 0.14) + hold(line, 3.25, 4.21, 0.32);
+			toolX = 3.5 + 2.6 * read;
+			toolY = 20.9 + 1.55 * tap - 1.35 * lift;
+			// The point of the pencil sits to the lower left of its centre.
+			x = toolX - 7;
+			y = 3.2 + 0.59 * tap - 0.8 * lift;
+			lean = 3.45 + 1.2 * read + tap;
 			open = 0.86 - 0.055 * tap;
 			wide = 0.98;
-			theta = -59 + 4 * (read - 1.5);
-			radius = 22.6 - 0.94 * tap;
-			size = 0.91;
-			tilt = 6 - 9 * tap;
+			size = 0.95;
+			tilt = 20 - 7 * tap + 6 * lift;
 		} else if (state === "memory") {
-			const turn = hold(t % 3.25, 1.1, 3.2, 0.56);
-			x = -3 + 6 * turn;
-			y = 1.7 + 0.75 * pulse;
-			lean = -4 + 3 * turn;
-			open = 0.88;
-			theta = -84;
-			radius = 22;
-			tilt = 8 * turn - 4;
+			const a = t % 5.24;
+			const page = hold(a, 1.24, 4.27, 0.38);
+			const read = hold(a, 0.18, 1.44, 0.56) + hold(a, 1.74, 3.32, 0.74);
+			x = -4.3 + 4.9 * page;
+			y = 2.05 + 1.45 * read;
+			lean = -5 + 4.2 * page;
+			open = 0.93 - 0.07 * read;
+			toolX = -5.2;
+			toolY = 20.8;
+			size = 0.92;
+			tilt = 7 * page - 8;
 		} else if (state === "schedule") {
-			const check = hold(t % 3.5, 0.6, 2.8, 0.4);
-			x = -1 + 2.6 * check;
-			y = 1.9 - 3 * check + 0.45 * pulse;
+			const a = t % 4.8;
+			const check = hold(a, 0.44, 2.8, 0.36);
+			const tick = bump(a, 1.03, 0.13) + 0.8 * bump(a, 2.12, 0.15);
+			x = 0.4 - 2.35 * check;
+			y = 0.8 + 0.85 * check + 0.55 * tick;
+			open = 0.86;
 			lean = -3 + 3 * check;
-			theta = -68;
-			radius = 22;
-			size = 0.94;
-			tilt = 4 - 6 * check;
+			toolX = -14.9 + 1.1 * check;
+			toolY = 16.75 + 0.8 * tick;
+			size = 0.86;
+			tilt = -9 + 5 * check;
 		} else if (state === "confirm") {
-			const curious = bump(t, 0.29, 0.18);
+			const curious = bump(t, 0.29, 0.18) + 0.48 * hold(t % 8.6, 5.4, 6.66, 0.42);
 			x = -0.6 + 0.28 * breath;
 			y = -0.8 - 0.9 * curious;
 			lean = 7.9 + 2.4 * curious;
 			open = 1.04 + 0.07 * curious;
-			theta = -69;
-			radius = 22.6;
-			size = 0.93;
+			toolX = 8;
+			toolY = -20.9;
+			size = 0.93 + 0.065 * curious;
 		} else if (state === "paused") {
 			const settle = bump(t, 0.27, 0.21);
 			x = -0.55;
 			y = 2.55 + 1.12 * settle;
-			lean = -5.8;
+			lean = -5.8 * hold(t, 0, 1.21, 0.31);
 			open = 0.52 - 0.12 * settle;
 			wide = 1.01;
-			theta = -49;
-			radius = 22.6;
+			toolX = 22.65;
+			toolY = 3.2;
 		} else if (state === "failed") {
 			const no = -3.6 * bump(t, 0.115, 0.085) + 3.65 * bump(t, 0.29, 0.095) - 1.6 * bump(t, 0.46, 0.1);
 			x = -1.52 + no;
 			y = 2.62 + 0.7 * bump(t, 0.38, 0.23);
-			lean = -4.35 + no;
+			lean = -4.35 * (1 - ease((t - 0.57) / 0.55)) + no;
 			open = 0.77 - 0.26 * bump(t, 0.31, 0.15);
 			wide = 0.99;
-			theta = -42;
-			radius = 22.4;
+			toolX = 22.9;
+			toolY = -1;
 			tilt = no * 2.7;
 		} else if (state === "done") {
 			const dip = bump(t, 0.13, 0.1),
@@ -247,8 +286,8 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			open = 1 - 0.6 * dip + 0.16 * lift;
 			wide = 1 + 0.04 * dip;
 			accent = 0.1 * lift;
-			theta = -48 + 5 * lift;
-			radius = 23.6;
+			toolX = 15.8 + 1.35 * lift;
+			toolY = -16.8 + 1.1 * lift;
 			size = 0.77 + 0.1 * lift - 0.04 * settle;
 			tilt = 8 + 14 * lift;
 		} else {
@@ -259,6 +298,13 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 				lean = 9 * point.x + 2 * point.y;
 				open = 1.04;
 				settle = 0.9;
+			} else if (idleTime < 1.6) {
+				const peek = gesture.look * hold(idleTime, 0.06, 1.18, 0.27);
+				const inhale = hold(idleTime, 0.02, 1.54, 0.64);
+				x = 4.9 * peek;
+				y = -1.2 * inhale - 0.94 * peek;
+				lean = 7.6 * peek;
+				open = 1 + 0.06 * inhale;
 			}
 		}
 		// A saccade leads; the head settles a fraction later. Blinks have their own clock.
@@ -272,9 +318,13 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		attr(head, "transform", `translate(0 ${round(nod)}) rotate(${round(angle)} 32 32)`);
 		const sx = follow("w", wide, 16),
 			sy = follow("h", open, 22);
-		const blinkTime = state === "idle" ? idleBlink : u % 13.6;
+		const blinkTime = state === "idle" ? idleTime : u % 13.6;
 		const blink = (at: number) => ease((blinkTime - at) / 0.065) * (1 - ease((blinkTime - at - 0.072) / 0.115));
-		const eyelid = state === "idle" ? blink(0) : max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
+		const eyelid = terminal
+			? 0
+			: state === "idle"
+				? max(blink(gesture.look ? 0.81 : 0.08), "twice" in gesture ? 0.86 * blink(0.37) : 0)
+				: max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
 		attr(gaze, "transform", `translate(${round(gx)} ${round(gy)})`);
 		attr(
 			lids,
@@ -283,7 +333,6 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		);
 		attr(light, "opacity", round(0.07 + 0.025 * breath + follow("shine", accent, 12)));
 		// Never collapse a symbol. Clear the old outline before revealing its successor.
-		const next = glyphs.get(state) || null;
 		if (shown === undefined || reduced) {
 			if (shown && shown !== next) attr(shown, "display", "none");
 			shown = next;
@@ -296,19 +345,15 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			}
 		} else {
 			shown = next;
-			fade = shown ? min(1, fade + h / 0.14) : 0;
+			fade = shown && (fade > 0 || age >= 0.21) ? min(1, fade + h / 0.095) : 0;
 		}
-		// A quick look towards the right leaves less space for a voiceprint.
-		// Reveal it only when the face has eased into its listening pose.
-		const space = shown === glyphs.get("listening") ? ease((-gx - 1.24) / 1.04) : 1;
-		attr(mark, "opacity", round(space * ease(fade)));
+		attr(mark, "opacity", round(ease(fade)));
 		if (shown && shown === next) {
 			attr(shown, "display", "inline");
-			const a = (theta * PI) / 180;
 			attr(
 				mark,
 				"transform",
-				`translate(${round(32 + radius * cos(a))} ${round(32 + radius * sin(a))}) rotate(${round(tilt)}) scale(${round(size)})`,
+				`translate(${round(32 + toolX)} ${round(32 + toolY)}) rotate(${round(tilt)}) scale(${round(size)})`,
 			);
 		}
 	};
@@ -320,7 +365,25 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 	let timer = 0;
 	let previous = 0;
 	let settle = 0;
-	let idleBlink = 1;
+	let idleTime = Infinity;
+	let index = 0;
+	let gesture: (typeof idleGestures)[number] = idleGestures[0];
+	function endGesture() {
+		if (!Number.isFinite(idleTime)) return;
+		index = (index + 1) % idleGestures.length;
+		gesture = idleGestures[index] ?? idleGestures[0];
+		idleTime = Infinity;
+	}
+	function playIdle() {
+		idleTime = 0;
+		settle = 2.04;
+		wake();
+	}
+	function followInput() {
+		endGesture();
+		window.clearTimeout(timer);
+		wake();
+	}
 	function wake() {
 		if (frame || !visible || document.hidden || media?.matches) return;
 		previous = max(previous, performance.now());
@@ -329,22 +392,20 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 	function tick(now: number) {
 		const dt = max(0, min((now - previous) / 1000, 0.1));
 		previous = now;
-		idleBlink += dt;
+		idleTime += dt;
 		settle -= dt;
-		render(action(), dt, false);
-		if (attention && settle <= 0 && idleBlink > 0.2) {
+		const state = action();
+		render(state, dt, false);
+		if (attention && settle <= 0) {
+			endGesture();
+			timer = window.setTimeout(playIdle, gesture.delay);
 			render("idle", 0, true);
+			frame = 0;
+		} else if (isTerminal(state) && age > 1.8) {
 			frame = 0;
 		} else {
 			frame = window.requestAnimationFrame(tick);
 		}
-	}
-	// Let a settled face sleep between blinks. Input wakes the existing
-	// spring rather than starting a second animation on the same SVG.
-	function blink() {
-		idleBlink = 0;
-		wake();
-		timer = window.setTimeout(blink, 5100);
 	}
 	function stop() {
 		window.cancelAnimationFrame(frame);
@@ -352,7 +413,7 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		window.clearTimeout(timer);
 		attention?.dispose();
 		attention = undefined;
-		idleBlink = 1;
+		idleTime = Infinity;
 	}
 	function resume() {
 		stop();
@@ -362,9 +423,11 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		render(state, 0, suspended || resting);
 		if (suspended) return;
 		if (state === "idle") {
-			attention = observeGaze(svg, wake);
-			timer = window.setTimeout(blink, 4300);
-			if (resting) return;
+			attention = observeGaze(svg, followInput);
+			if (resting) {
+				timer = window.setTimeout(playIdle, 1050);
+				return;
+			}
 		}
 		settle = 0.9;
 		wake();
