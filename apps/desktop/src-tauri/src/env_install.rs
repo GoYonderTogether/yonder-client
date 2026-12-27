@@ -14,6 +14,7 @@ use crate::env_paths::{progress as env_progress, Layout};
 use crate::env_scripts;
 use crate::env_shims;
 use crate::env_store::{now_iso, EnvJson, Installed, InstalledArtifact};
+use crate::local_files_text::link_like;
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::time::Duration;
@@ -26,10 +27,16 @@ fn lock_installation(layout: &Layout) -> Result<File, String> {
     Ok(lock)
 }
 
-/// Called under the install lock. Keep every current or installed archive, and give older
-/// releases a grace period during upgrades. Partial downloads are owned by the downloader.
+/// Called under the install lock. Only complete archives can be reused. The downloader
+/// always starts a .part from scratch, even for a hash in the current manifest.
 fn prune_download_cache(layout: &Layout, manifest: &Manifest, platform: &str) {
     const GRACE_PERIOD: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+    let downloads = layout.downloads();
+    for dir in [&layout.root, &layout.root.join("cache"), &downloads] {
+        if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir() && !link_like(&meta)) {
+            return;
+        }
+    }
     let installed = EnvJson::read(layout);
     let retained: HashSet<&str> = manifest.components.iter()
         .filter_map(|component| component.entry(platform))
@@ -38,15 +45,16 @@ fn prune_download_cache(layout: &Layout, manifest: &Manifest, platform: &str) {
         .filter_map(|source| source.sha256.as_deref())
         .chain(installed.components.values().flat_map(|component| &component.artifacts).map(|artifact| artifact.sha256.as_str()))
         .collect();
-    let Ok(entries) = fs::read_dir(layout.downloads()) else { return };
+    let Ok(entries) = fs::read_dir(downloads) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(hash) = name.to_str().filter(|name| is_sha256(name)) else { continue };
-        if retained.contains(hash) || !entry.file_type().is_ok_and(|value| value.is_file()) {
+        let Some(name) = name.to_str() else { continue };
+        if !is_sha256(name.strip_suffix(".part").unwrap_or(name)) || retained.contains(name) {
             continue;
         }
-        if entry.metadata().and_then(|metadata| metadata.modified()).ok()
-            .and_then(|modified| modified.elapsed().ok()).is_some_and(|age| age >= GRACE_PERIOD)
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.is_file() && !link_like(&meta)
+            && meta.modified().ok().and_then(|modified| modified.elapsed().ok()).is_some_and(|age| age >= GRACE_PERIOD)
         {
             let _ = fs::remove_file(entry.path());
         }

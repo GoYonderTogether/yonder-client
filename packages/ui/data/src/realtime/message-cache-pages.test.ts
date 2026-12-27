@@ -1,4 +1,4 @@
-import { type InfiniteData, QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { Message, MessagePage } from "@yonder/protocol";
 import { expect, test } from "vitest";
 import { keys } from "../query/keys.ts";
@@ -36,6 +36,35 @@ function history(...pages: Message[][]) {
 	const read = () => client.getQueryData<InfiniteData<MessagePage>>(key)?.pages ?? [];
 	return { client, read };
 }
+
+test("one message updates history and the list synchronously and notifies both views together", async () => {
+	const { client, read } = history([]);
+	const list = keys.conversations.list();
+	client.setQueryData(list, { items: [{ id: "c" }] });
+	const changed = new Set<typeof key | typeof list>();
+	const stops: (() => void)[] = [];
+	// Use the same notification boundary as useQuery. The first delivery must include both keys.
+	const firstBatch = new Promise<void>((resolve) => {
+		for (const queryKey of [key, list]) {
+			const observer = new QueryObserver(client, { queryKey, enabled: false });
+			const notify = notifyManager.batchCalls(() => {
+				changed.add(queryKey);
+				resolve();
+			});
+			stops.push(observer.subscribe(notify));
+		}
+	});
+	try {
+		const message = row("new");
+		updateMessage(client, message);
+		expect(read()[0]?.items).toEqual([message]);
+		expect(client.getQueryData(list)).toMatchObject({ items: [{ lastMessage: { body: message.body } }] });
+		await firstBatch;
+		expect(changed).toEqual(new Set([key, list]));
+	} finally {
+		for (const stop of stops) stop();
+	}
+});
 
 test("new messages, streaming and run events leave older pages intact before structural sharing", () => {
 	const { client, read } = history([row("first")], [row("older")], [row("oldest")]);

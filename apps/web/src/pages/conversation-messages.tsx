@@ -28,6 +28,7 @@ import {
 	isOwnedBotChat,
 	type MessageActions,
 	messageCanForward,
+	messageCanShowInChat,
 	messageHasMenu,
 	messageMenuRows,
 } from "./conversation-message-menu-rows.tsx";
@@ -70,7 +71,7 @@ export function ConversationMessages({
 	...actions
 }: Omit<
 	MessageEntryProps,
-	"quote" | "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"
+	"quote" | "message" | "self" | "showGroupBotStatus" | "optionReply" | "getMenuRows" | "onMenu"
 > & {
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
@@ -341,25 +342,26 @@ export function ConversationMessages({
 			const selectable = Boolean(!message.recordingSync && messageActions?.forwardMany && messageCanForward(message));
 			const failed =
 				attachmentActions && self && actions.onResend && failedAttachment(message, person?.id, conversation.id);
-			const rows: MessageMenuItem[] = failed
-				? [
+			const getMenuRows = (): MessageMenuItem[] => {
+				if (failed)
+					return [
 						{
 							id: "resend",
 							label: t("composerAttachments.resend"),
 							icon: <RotateCcw size={16} />,
 							run: () => actions.onResend?.(message),
 						},
-					]
-				: message.recordingSync
-					? []
-					: messageMenuRows(visibleMessage, t, menuContext);
-			if (selectable)
-				rows.push({
-					id: "select",
-					label: t("chat.selectMessages"),
-					icon: <MessageActionIcon name="select" />,
-					run: () => selection.toggle(message.id),
-				});
+					];
+				const rows = messageMenuRows(visibleMessage, t, menuContext);
+				if (selectable)
+					rows.push({
+						id: "select",
+						label: t("chat.selectMessages"),
+						icon: <MessageActionIcon name="select" />,
+						run: () => selection.toggle(message.id),
+					});
+				return rows;
+			};
 			const entry = (
 				<MessageEntry
 					key={message.id}
@@ -377,11 +379,11 @@ export function ConversationMessages({
 					onChooseOption={message.id === openOption ? actions.onChooseOption : undefined}
 					onResend={failed ? () => actions.onResend?.(message) : resend(message)}
 					optionReply={optionCards.replies.get(message.id)}
-					menuRows={selection.active ? undefined : rows}
 					{...(!selection.active &&
 					!message.recordingSync &&
-					(failed || onStop || messageHasMenu(message) || rows.some((row) => row.id === "viewInChat"))
+					(failed || onStop || messageHasMenu(message) || (onShowInChat && messageCanShowInChat(message, conversation)))
 						? {
+								getMenuRows,
 								onMenu: (target: MessageMenuTarget) => {
 									if (failed) return setMenu({ ...target, failed: message });
 									const fresh = messageMenuRows(message, t, menuContext);

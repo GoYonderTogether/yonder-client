@@ -1,6 +1,6 @@
 import { Button } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { messageCanForward } from "./conversation-message-menu-rows.tsx";
@@ -39,7 +39,6 @@ export function SelectableMessage({
 	onChange: () => void;
 	children: ReactNode;
 }) {
-	const { t } = useTranslation();
 	const control = useRef<HTMLInputElement>(null);
 	const previous = useRef(false);
 	useLayoutEffect(() => {
@@ -57,26 +56,27 @@ export function SelectableMessage({
 			<div className="message-selection-content" inert={active && selectable}>
 				{children}
 			</div>
+			{active && selectable ? <SelectionControl ref={control} checked={checked} onChange={onChange} /> : null}
 			{selectable ? (
-				<>
-					<input
-						data-focus-proxy
-						ref={control}
-						type="checkbox"
-						className="message-selection-control"
-						aria-label={t("chat.selectMessage")}
-						aria-hidden={!active || undefined}
-						disabled={!active}
-						tabIndex={active ? 0 : -1}
-						checked={checked}
-						onChange={onChange}
-					/>
-					<span className="message-selection-indicator" aria-hidden>
-						<MessageActionIcon name="check" />
-					</span>
-				</>
+				<span className="message-selection-indicator" aria-hidden>
+					{active && checked ? <MessageActionIcon name="check" /> : null}
+				</span>
 			) : null}
 		</div>
+	);
+}
+
+function SelectionControl(props: Pick<ComponentProps<"input">, "ref" | "checked" | "onChange">) {
+	const { t } = useTranslation();
+	return (
+		<input
+			{...props}
+			data-focus-proxy
+			type="checkbox"
+			className="message-selection-control"
+			aria-label={t("chat.selectMessage")}
+			tabIndex={0}
+		/>
 	);
 }
 

@@ -60,6 +60,17 @@ export function messageCanForward(message: CachedMessage) {
 	);
 }
 
+export function messageCanShowInChat(message: CachedMessage, conversation: Conversation) {
+	return (
+		message.conversationId === conversation.id &&
+		message.type === "text" &&
+		!message.recalled &&
+		!message.pending &&
+		!message.sendFailed &&
+		!message.id.startsWith("temp_")
+	);
+}
+
 export function messageMenuRows(
 	message: CachedMessage,
 	t: (key: string) => string,
@@ -89,15 +100,7 @@ export function messageMenuRows(
 ): MessageMenuItem[] {
 	if (conversation.kind === "system") return [];
 	const rows = onStop ? [pauseReplyMenuItem(t("botStatus.pauseReply"), onStop)] : [];
-	if (
-		onShowInChat &&
-		message.conversationId === conversation.id &&
-		message.type === "text" &&
-		!message.recalled &&
-		!message.pending &&
-		!message.sendFailed &&
-		!message.id.startsWith("temp_")
-	) {
+	if (onShowInChat && messageCanShowInChat(message, conversation)) {
 		rows.push({
 			id: "viewInChat",
 			label: t("tasks.viewInChat"),

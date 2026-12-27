@@ -9,11 +9,13 @@ import {
 	type RecordingUpload,
 	submittedRecordingKey,
 } from "../features/meetings/pending-recordings.ts";
+import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
+import { IDLE_MEETING_MS } from "./use-meeting-recorder.ts";
 
 export interface MeetingLiveStatus {
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
@@ -100,7 +102,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			return next ?? previous;
 		});
 	}, []);
-	const kick = useRef<() => void>(() => {});
+	const kick = useRef<(changed?: MeetingRecording[]) => void>(() => {});
 	const activeRecord = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
 	const activeAudioId = activeRecord?.durationMs ? activeRecord.id : undefined;
 	const run = useEffectEvent(
@@ -114,6 +116,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		) => {
 			const { ready, state } = latest.current;
 			if (owner.current !== id || signal.aborted || !ready || !state.supported) return;
+			if (!state.activeId && !state.recordings.length && !inFlight.size) return;
 			const now = Date.now();
 			const submittedKey = (recordingId: string) => submittedRecordingKey(id, recordingId);
 			const waiting = state.recordings.filter(
@@ -147,6 +150,10 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					launch(next);
 				}
 			}
+			// A retry or in-flight upload can temporarily leave the waiting list empty.
+			return state.activeId || inFlight.size || [...retry.values()].some((until) => until > now)
+				? 1000
+				: IDLE_MEETING_MS;
 
 			async function syncRecording(recording: MeetingRecording) {
 				const { conversationId } = recording;
@@ -286,30 +293,43 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		const retry = new Map<string, number>();
 		const inFlight = new Set<string>();
 		const backlogCursor = { after: null as string | null };
-		let timer: ReturnType<typeof setTimeout>;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let idle: MeetingRecording[] | undefined;
 		function tick() {
 			if (controller.signal.aborted) return;
 			clearTimeout(timer);
-			run(ownerId as string, controller.signal, ids, retry, inFlight, backlogCursor);
-			timer = setTimeout(tick, 1000);
+			const delay = run(ownerId as string, controller.signal, ids, retry, inFlight, backlogCursor);
+			idle = delay === 1000 ? undefined : latest.current.state.recordings;
+			if (delay) timer = setTimeout(tick, delay);
 		}
 		const reconnect = () => {
 			retry.clear();
 			tick();
 		};
-		kick.current = tick;
-		tick();
+		// Fresh history wakes a dormant loop. Never let level samples drive upload cadence.
+		kick.current = (changed) => {
+			if (!changed || (idle && idle !== changed)) tick();
+		};
+		const unsubscribe = subscribeForeground(() => {
+			if (idle?.length && isForeground()) tick();
+		});
 		window.addEventListener("online", reconnect);
 		return () => {
 			kick.current = () => {};
 			controller.abort();
 			clearTimeout(timer);
+			unsubscribe();
 			window.removeEventListener("online", reconnect);
 		};
 	}, [ownerId]);
 	useEffect(() => {
-		if (activeAudioId || recorder.state.activeId === null) kick.current();
-	}, [activeAudioId, recorder.state.activeId]);
+		if (ownerId !== owner.current || !recorder.ready || !recorder.state.supported) return;
+		// Wake on capture start and again on first audio, only for the current recording.
+		if ((activeAudioId ?? recorder.state.activeId) === latest.current.state.activeId) kick.current();
+	}, [ownerId, recorder.ready, recorder.state.supported, recorder.state.activeId, activeAudioId]);
+	useEffect(() => {
+		kick.current(recorder.state.recordings);
+	}, [recorder.state.recordings]);
 	const active =
 		snapshot?.ownerId === ownerId && snapshot?.recordingId === recorder.state.activeId ? snapshot : undefined;
 	const live = active?.status ?? EMPTY;

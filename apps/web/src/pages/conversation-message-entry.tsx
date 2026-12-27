@@ -54,7 +54,7 @@ export interface MessageEntryProps {
 	optionReply?: CachedMessage | undefined;
 	personId?: string | undefined;
 	deviceFiles?: boolean;
-	menuRows?: readonly MessageMenuItem[] | undefined;
+	getMenuRows?: () => readonly MessageMenuItem[];
 	onMenu?: (target: MessageMenuTarget) => void;
 }
 
@@ -77,7 +77,7 @@ export function MessageEntry({
 	optionReply,
 	personId,
 	deviceFiles = false,
-	menuRows,
+	getMenuRows,
 	onMenu,
 }: MessageEntryProps) {
 	const { t } = useTranslation();
@@ -85,8 +85,6 @@ export function MessageEntry({
 	const attachment = attachments[0];
 	const { voice, showVoice } = voicePresentation(message, attachments);
 	const showText = message.body?.trim() || (message.streaming && message.senderKind !== "bot");
-	const reaction =
-		message.senderKind === "person" ? <MessageReaction key={message.id} value={message.reaction} /> : null;
 	const failed = self && message.sendFailed && message.senderKind === "person" && personId === message.senderId;
 	const resend = failed && message.clientNonce?.trim() && onResend ? () => onResend(message) : undefined;
 	const question = message.questionCard;
@@ -96,6 +94,64 @@ export function MessageEntry({
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
 	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
+	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
+	const { ref, placeholder } = useMessageWindow(
+		windowed &&
+			!readerOrigin &&
+			!message.pending &&
+			!message.sendFailed &&
+			!message.streaming &&
+			!question &&
+			!message.options?.length &&
+			!message.attachments.length &&
+			!message.replyTo &&
+			message.body
+			? message.body
+			: undefined,
+	);
+	// The measured row remains keyboard-reachable. Build its actions only when the bubble is mounted.
+	const menuRows = placeholder ? undefined : getMenuRows?.();
+	const runStatus = showGroupBotStatus && message.run?.userMessageId === message.id ? message.run.status : undefined;
+	// An attachment's own long press or right-click offers its download row, so a message with no text still opens a menu.
+	const attachmentMenu =
+		Boolean(onMenu) &&
+		!question &&
+		!message.options?.length &&
+		!message.sendFailed &&
+		!voice &&
+		ordinaryAttachments.length > 0;
+	const menuEnabled = Boolean(onMenu) && (Boolean(menuRows?.length) || attachmentMenu);
+	const canOpenFullscreen = Boolean(showText && message.body && !question && !message.options?.length && !showVoice);
+	const { handlers, pressed } = useLongPress(
+		menuEnabled && onMenu
+			? (point) => {
+					const download = attachmentMenu ? getAttachmentDownloadItem(point.target) : undefined;
+					const items = [...(download ? [download] : []), ...(menuRows ?? [])];
+					if (items.length) onMenu({ ...point, items });
+				}
+			: undefined,
+		ignoreMessagePart,
+		canOpenFullscreen ? (bubble) => setReaderOrigin(bubble) : undefined,
+	);
+	if (placeholder)
+		return (
+			<article
+				key={message.id}
+				ref={ref}
+				data-message-id={message.id}
+				data-message-sender={self ? "self" : "other"}
+				data-message-placeholder=""
+				style={{ height: placeholder.height }}
+				tabIndex={onMenu ? 0 : undefined}
+				onFocus={(event) => {
+					const row = event.currentTarget;
+					revealMessageRow(row);
+					row.querySelector<HTMLElement>(".message-bubble")?.focus({ preventScroll: true });
+				}}
+			>
+				<span className="sr-only">{placeholder.text}</span>
+			</article>
+		);
 	const original = menuRows?.find((row) => row.id === "viewInChat");
 	const quickActions = original
 		? [original, ...messageQuickActions(menuRows)]
@@ -112,62 +168,8 @@ export function MessageEntry({
 				!message.connectorIntake
 			? messageQuickActions(menuRows)
 			: [];
-	const runStatus = showGroupBotStatus && message.run?.userMessageId === message.id ? message.run.status : undefined;
-	// An attachment's own long press or right-click offers its download row, so a message with no text still opens a menu.
-	const attachmentMenu =
-		Boolean(onMenu) &&
-		!question &&
-		!message.options?.length &&
-		!message.sendFailed &&
-		!voice &&
-		ordinaryAttachments.length > 0;
-	const menuEnabled = Boolean(onMenu) && (Boolean(menuRows?.length) || attachmentMenu);
-	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
-	const canOpenFullscreen = Boolean(showText && message.body && !question && !message.options?.length && !showVoice);
-	const { handlers, pressed } = useLongPress(
-		menuEnabled && onMenu
-			? (point) => {
-					const download = attachmentMenu ? getAttachmentDownloadItem(point.target) : undefined;
-					const items = [...(download ? [download] : []), ...(menuRows ?? [])];
-					if (items.length) onMenu({ ...point, items });
-				}
-			: undefined,
-		ignoreMessagePart,
-		canOpenFullscreen ? (bubble) => setReaderOrigin(bubble) : undefined,
-	);
-	const { ref, placeholder } = useMessageWindow(
-		windowed &&
-			!readerOrigin &&
-			!message.pending &&
-			!message.sendFailed &&
-			!message.streaming &&
-			!question &&
-			!message.options?.length &&
-			!message.attachments.length &&
-			!message.replyTo &&
-			message.body
-			? message.body
-			: undefined,
-	);
-	if (placeholder)
-		return (
-			<article
-				key={message.id}
-				ref={ref}
-				data-message-id={message.id}
-				data-message-sender={self ? "self" : "other"}
-				data-message-placeholder=""
-				style={{ height: placeholder.height }}
-				tabIndex={menuEnabled ? 0 : undefined}
-				onFocus={(event) => {
-					const row = event.currentTarget;
-					revealMessageRow(row);
-					row.querySelector<HTMLElement>(".message-bubble")?.focus({ preventScroll: true });
-				}}
-			>
-				<span className="sr-only">{placeholder.text}</span>
-			</article>
-		);
+	const reaction =
+		message.senderKind === "person" ? <MessageReaction key={message.id} value={message.reaction} /> : null;
 	return (
 		<article
 			ref={ref}

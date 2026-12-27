@@ -1,6 +1,7 @@
 use super::*;
 use crate::env_doctor;
 use crate::env_test_support::{fixture, Fixture};
+use std::time::SystemTime;
 
 fn names(fx: &Fixture, suffixes: &[&str], name: &str) -> Vec<String> {
     let _ = fx;
@@ -61,35 +62,104 @@ fn sign_in_defers_large_components_until_requested() {
     assert_eq!(fx.server.hits.lock().unwrap()["/browser.zip"], 1);
 }
 
-#[test]
-fn cache_cleanup_keeps_referenced_and_recent_archives_and_partial_downloads() {
-    use std::fs::FileTimes;
-    use std::time::SystemTime;
+fn cache_file(path: impl AsRef<std::path::Path>, modified: SystemTime) {
+    let file = OpenOptions::new().create(true).truncate(false).write(true).open(path).unwrap();
+    file.set_times(fs::FileTimes::new().set_modified(modified)).unwrap();
+}
 
+#[test]
+fn cache_cleanup_keeps_referenced_and_recent_archives() {
     let fx = fixture("prune");
     ensure_all(&fx);
     let current_hash = EnvJson::read(&fx.layout).components["prune-node"].artifacts[0].sha256.clone();
     let retained_hash = "a".repeat(64);
     let old_hash = "b".repeat(64);
     let recent_hash = "c".repeat(64);
-    let partial = format!("{}.part", "d".repeat(64));
     let mut env = EnvJson::read(&fx.layout);
     env.components.get_mut("prune-node").unwrap().artifacts[0].sha256 = retained_hash.clone();
     env.write(&fx.layout).unwrap();
     let cache = fx.layout.downloads();
     let old_time = SystemTime::now() - Duration::from_secs(31 * 24 * 60 * 60);
-    for name in [&current_hash, &retained_hash, &old_hash, &partial] {
-        let file = OpenOptions::new().create(true).truncate(false).write(true).open(cache.join(name)).unwrap();
-        file.set_times(FileTimes::new().set_modified(old_time)).unwrap();
+    for name in [&current_hash, &retained_hash, &old_hash] {
+        cache_file(cache.join(name), old_time);
     }
     fs::write(cache.join(&recent_hash), b"recent").unwrap();
 
     ensure_all(&fx);
     assert!(!cache.join(old_hash).exists());
-    for name in [current_hash, retained_hash, recent_hash, partial] {
+    for name in [current_hash, retained_hash, recent_hash] {
         assert!(cache.join(name).is_file());
     }
     assert!(fx.layout.component_dir("prune-node", "1").join("bin/node").is_file());
+}
+
+#[test]
+fn cache_cleanup_only_removes_stale_download_parts_on_sign_in() {
+    let fx = fixture("parts");
+    ensure_all(&fx);
+    let cache = fx.layout.downloads();
+    let hash = EnvJson::read(&fx.layout).components["parts-node"].artifacts[0].sha256.clone();
+    let hits = fx.server.hits.lock().unwrap().clone();
+    let day = Duration::from_secs(24 * 60 * 60);
+    let now = SystemTime::now();
+    let old = now - 31 * day;
+    cache_file(cache.join(&hash), old);
+    let stale = [format!("{hash}.part"), format!("{}.part", "A".repeat(64))];
+    let unknown = [format!("{}.part", "g".repeat(64)), format!("{}.part", "d".repeat(63)), format!("{hash}.part.part")];
+    for name in stale.iter().chain(&unknown) {
+        cache_file(cache.join(name), old);
+    }
+    let recent = cache.join(format!("{}.part", "b".repeat(64)));
+    let future = cache.join(format!("{}.part", "c".repeat(64)));
+    let directory = cache.join(format!("{}.part", "e".repeat(64)));
+    cache_file(&recent, now - 29 * day);
+    cache_file(&future, now + day);
+    fs::create_dir(&directory).unwrap();
+    #[cfg(unix)]
+    let link = {
+        let target = fx.layout.root.join("outside");
+        cache_file(&target, old);
+        let link = cache.join(format!("{}.part", "f".repeat(64)));
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        link
+    };
+
+    for _ in 0..2 {
+        ensure_components(&fx.layout, &fx.manifest, fx.platform, true);
+        assert!(stale.iter().all(|name| !cache.join(name).exists()));
+        assert!(unknown.iter().all(|name| cache.join(name).is_file()));
+        assert!(recent.is_file() && future.is_file() && directory.is_dir());
+        #[cfg(unix)]
+        assert!(link.is_symlink() && link.is_file());
+        assert!(cache.join(&hash).is_file());
+    }
+
+    // Recover a missing installation from the verified archive without another request.
+    let node = fx.layout.component_dir("parts-node", "1");
+    fs::rename(&node, fx.layout.root.join("moved-node")).unwrap();
+    ensure_components(&fx.layout, &fx.manifest, fx.platform, true);
+    assert!(node.join("bin/node").is_file());
+    assert_eq!(*fx.server.hits.lock().unwrap(), hits);
+}
+
+#[cfg(unix)]
+#[test]
+fn cache_cleanup_skips_linked_parents() {
+    for parent in ["runtime", "runtime/cache", "runtime/cache/downloads"] {
+        let base = crate::env_test_support::temp_layout("linked-cache");
+        let layout = Layout::new(base.root.join("runtime"));
+        let link = base.root.join(parent);
+        let outside = base.root.join("outside");
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(outside, link).unwrap();
+        fs::create_dir_all(layout.downloads()).unwrap();
+        let part = layout.downloads().join(format!("{}.part", "d".repeat(64)));
+        cache_file(&part, SystemTime::now() - Duration::from_secs(31 * 24 * 60 * 60));
+        let _lock = lock_installation(&layout).unwrap();
+        prune_download_cache(&layout, &Manifest::embedded(), "darwin-arm64");
+        assert!(part.is_file(), "{parent}");
+    }
 }
 
 #[test]

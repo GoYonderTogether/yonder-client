@@ -64,7 +64,7 @@ test("upgrade checks one fresh receipt per conversation and releases only confir
 		useRecordingRelease("owner", recorder(local, { ...local, id: "second" })),
 	);
 	await advance();
-	expect(meetings).toHaveBeenCalledExactlyOnceWith("chat", ["first", "second"], expect.any(AbortSignal));
+	expect(meetings).toHaveBeenCalledExactlyOnceWith("chat", ["first", "second"], expect.any(AbortSignal), "release");
 	expect(get).toHaveBeenCalledWith("meeting-live-submitted.owner.first");
 	expect(remove.mock.calls).toEqual([
 		["owner", "first"],
@@ -104,6 +104,38 @@ test.each(
 	unmount();
 });
 
+test("a completed, uploaded prefix cannot release even a one-millisecond local tail", async () => {
+	const tail = { index: 1, durationMs: 1, byteLength: 76 };
+	const timing = { durationMs: 2001, endedAt: 2124 };
+	const audio = { ...local, ...timing, savedDurationMs: 2001, segments: [...local.segments, tail] };
+	const complete = {
+		...cloud,
+		...timing,
+		uploadedDurationMs: 2001,
+		segments: [...cloud.segments, { ...tail, uploaded: true }],
+	} satisfies MeetingReceipt;
+	// Even matching aggregate counters cannot stand in for the last segment.
+	meetings
+		.mockResolvedValueOnce({ items: [{ ...cloud, endedAt: audio.endedAt }] })
+		.mockResolvedValueOnce({ items: [{ ...complete, segments: cloud.segments }] })
+		.mockResolvedValue({ items: [complete] });
+	const { unmount } = renderHook(() => useRecordingRelease("owner", recorder(audio)));
+	await advance();
+	expect(get).toHaveBeenCalledWith("meeting-live-submitted.owner.first");
+	expect(remove).not.toHaveBeenCalled();
+	window.dispatchEvent(new Event("online"));
+	await advance();
+	expect(meetings).toHaveBeenCalledTimes(2);
+	expect(remove).not.toHaveBeenCalled();
+	for (let count = 0; count < 2; count++) {
+		window.dispatchEvent(new Event("online"));
+		await advance();
+	}
+	expect(meetings).toHaveBeenCalledTimes(3);
+	expect(remove).toHaveBeenCalledExactlyOnceWith("owner", audio.id);
+	unmount();
+});
+
 test("skips interrupted, backup, active, wrong owner, damaged and unsubmitted recordings", async () => {
 	get.mockReturnValue(null);
 	const { unmount } = renderHook(() =>
@@ -122,6 +154,20 @@ test("skips interrupted, backup, active, wrong owner, damaged and unsubmitted re
 	await advance();
 	expect(get).toHaveBeenCalledTimes(1);
 	expect(meetings).not.toHaveBeenCalled();
+	unmount();
+});
+
+test("an omitted receipt stays local until a later online check returns fresh proof", async () => {
+	meetings.mockResolvedValueOnce({ items: [] }).mockRejectedValueOnce(new Error("offline"));
+	const { unmount } = renderHook(() => useRecordingRelease("owner", recorder(local)));
+	await advance(600_000);
+	expect(meetings).toHaveBeenCalledTimes(1);
+	window.dispatchEvent(new Event("online"));
+	await advance();
+	expect(remove).not.toHaveBeenCalled();
+	await advance(30_000);
+	expect(meetings).toHaveBeenCalledTimes(3);
+	expect(remove).toHaveBeenCalledExactlyOnceWith("owner", local.id);
 	unmount();
 });
 
@@ -285,7 +331,7 @@ test("invalid and duplicated local IDs cannot block valid recordings or release 
 		useRecordingRelease("owner", recorder({ ...local, id: "contains/slash" }, recording(2), recording(2), local)),
 	);
 	await advance();
-	expect(meetings).toHaveBeenCalledExactlyOnceWith("chat", [local.id], expect.any(AbortSignal));
+	expect(meetings).toHaveBeenCalledExactlyOnceWith("chat", [local.id], expect.any(AbortSignal), "release");
 	expect(remove).toHaveBeenCalledExactlyOnceWith("owner", local.id);
 	unmount();
 });

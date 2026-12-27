@@ -88,13 +88,28 @@ function unchanged(previous: MeetingRecorderState, next: MeetingRecorderState) {
 	const { recordings: before, ...oldControls } = previous;
 	const { recordings: after, ...controls } = next;
 	if (before.length !== after.length || JSON.stringify(oldControls) !== JSON.stringify(controls)) return false;
-	return before.every(({ segments, ...meta }, index) => {
+	return before.every((recording, index) => {
 		const candidate = after[index];
+		if (recording === candidate) return true;
 		if (!candidate) return false;
+		const { segments, ...meta } = recording;
 		const { segments: parts, ...nextMeta } = candidate;
-		return JSON.stringify(meta) === JSON.stringify(nextMeta) && sameSegments(segments, parts);
+		return JSON.stringify(meta) === JSON.stringify(nextMeta) && (segments === parts || sameSegments(segments, parts));
 	});
 }
+
+// Only desktop advertises revisions. Older plugins, mobile and browser always send full lists.
+type RecorderReply = MeetingRecorderState & {
+	historyRevision?: number;
+	activeOnly?: boolean;
+	activeDurationMs?: number;
+};
+type ActiveHistory = {
+	version: number;
+	revision: number;
+	index: number;
+	recordings: MeetingRecorderState["recordings"];
+};
 
 const ERROR_CODES = new Set([
 	"resume_expired",
@@ -133,10 +148,11 @@ export function useMeetingRecorder(
 	owner.current = ownerId;
 	const supported = meetingRecorderSupported();
 	const publish = useEffectEvent((next: MeetingRecorderState) => {
-		if (ready && stateOwner === ownerId && unchanged(state, next)) return;
+		if (ready && stateOwner === ownerId && unchanged(state, next)) return state.recordings;
 		setState(next);
 		setStateOwner(ownerId);
 		setReady(true);
+		return next.recordings;
 	});
 	const reload = useCallback(async () => {
 		if (!supported || !ownerId || owner.current !== ownerId || actionPending.current) return;
@@ -163,14 +179,67 @@ export function useMeetingRecorder(
 		setBusy(false);
 		if (!supported || !ownerId) return;
 		let first = true;
+		let history: ActiveHistory | undefined;
 		const observer = observeMeetingState(async (signal) => {
 			const version = actionVersion.current;
 			const command = first ? "set_owner" : "get_state";
 			first = false;
+			const previous = history?.version === version ? history : undefined;
+			// A failed or stale read must not carry the old revision into the next request.
+			history = undefined;
 			try {
-				const next = recorderState(await invokeMeetingRecorder<unknown>(command, { ownerId }));
-				if (signal.aborted || version !== actionVersion.current) return 100;
-				publish(next);
+				const current = previous?.recordings[previous.index];
+				const knownActive =
+					current?.state === "recording" && current.segments.length
+						? { id: current.id, segmentCount: current.segments.length, inputId: current.inputId }
+						: undefined;
+				const reply = await invokeMeetingRecorder<RecorderReply | null>(
+					command,
+					previous ? { ownerId, historyRevision: previous.revision, ...(knownActive && { knownActive }) } : { ownerId },
+				);
+				if (signal.aborted || owner.current !== ownerId || version !== actionVersion.current) return 100;
+				if (previous && !Array.isArray(reply?.recordings)) return 100;
+				const next = recorderState(reply);
+				const revision = reply?.historyRevision;
+				const durationMs = reply?.activeDurationMs;
+				if (reply?.activeOnly || durationMs !== undefined) {
+					if (
+						!reply?.activeOnly ||
+						!previous ||
+						revision !== previous.revision ||
+						!next.supported ||
+						!next.activeId ||
+						current?.id !== next.activeId
+					)
+						return 100;
+					let active = next.recordings[0];
+					if (durationMs !== undefined) {
+						if (
+							!knownActive ||
+							next.recordings.length ||
+							!Number.isSafeInteger(durationMs) ||
+							durationMs < current.savedDurationMs
+						)
+							return 100;
+						active = { ...current, durationMs };
+					} else if (
+						next.recordings.length !== 1 ||
+						active?.id !== next.activeId ||
+						active.ownerId !== ownerId ||
+						!Array.isArray(active.segments)
+					)
+						return 100;
+					next.recordings = previous.recordings.slice();
+					next.recordings[previous.index] = active;
+					history = previous;
+				} else if (next.activeId && revision !== undefined && Number.isSafeInteger(revision) && revision > 0) {
+					const index = next.recordings.findIndex((item) => item.id === next.activeId);
+					const active = next.recordings[index];
+					if (active?.ownerId !== ownerId || !Array.isArray(active.segments)) return 100;
+					history = { version, revision, index, recordings: next.recordings };
+				}
+				const recordings = publish(next);
+				if (history) history.recordings = recordings;
 				if (next.activeId) return 100;
 				// Another tab can write the browser store. A failed native update can resume an interruption.
 				if (

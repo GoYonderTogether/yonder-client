@@ -98,12 +98,161 @@ test("active capture samples levels every 100ms and discards a stale poll after 
 	await act(async () => {});
 	await act(async () => vi.advanceTimersByTimeAsync(100));
 	expect(invoke).toHaveBeenCalledTimes(2);
+	expect(invoke).toHaveBeenLastCalledWith("get_state", { ownerId: "person" });
 	invoke.mockResolvedValueOnce(saved);
 	await act(async () => result.current.stop("saved"));
 	await act(async () => finishPoll(active));
 	expect(result.current.state.activeId).toBeNull();
 	unmount();
 	vi.useRealTimers();
+});
+
+test("desktop updates the active row every 100ms without replacing saved history", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	const active = { ...saved.recordings[0], id: "live", state: "recording", endedAt: null, inputId: "headset" };
+	const full = { ...saved, activeId: "live", historyRevision: 7, recordings: [...saved.recordings, active] };
+	const updated = {
+		...active,
+		durationMs: 5010,
+		savedDurationMs: 5000,
+		segments: [...(saved.recordings[0]?.segments ?? []), { index: 1, durationMs: 1000, byteLength: 32044 }],
+	};
+	const poll = { ...full, activeOnly: true, audioLevel: 0.8, inputFallback: true, recordings: [updated] };
+	invoke.mockResolvedValueOnce(full).mockImplementation(async () => structuredClone(poll));
+	const { result, unmount } = renderHook(() => useMeetingRecorder("person"));
+	const tick = (ms = 100) => act(async () => vi.advanceTimersByTimeAsync(ms));
+	try {
+		await tick();
+		const snapshot = result.current.state;
+		expect(snapshot).toMatchObject({
+			audioLevel: 0.8,
+			inputFallback: true,
+			recordings: [...saved.recordings, updated],
+		});
+		expect(snapshot.recordings[0]).toBe(saved.recordings[0]);
+		await tick(900);
+		expect(invoke).toHaveBeenCalledTimes(11);
+		for (const [index, call] of invoke.mock.calls.slice(1).entries())
+			expect(call).toEqual([
+				"get_state",
+				{
+					ownerId: "person",
+					historyRevision: 7,
+					knownActive: { id: "live", inputId: "headset", segmentCount: index === 0 ? 1 : 2 },
+				},
+			]);
+		expect(result.current.state).toBe(snapshot);
+		// A background mutation replaces history, even with the same number of recordings.
+		const changed = { ...saved.recordings[0], conversationId: "bound" };
+		invoke.mockResolvedValueOnce({ ...full, historyRevision: 8, recordings: [changed, updated] });
+		await tick();
+		expect(result.current.state.recordings[0]).toEqual(changed);
+		invoke.mockResolvedValueOnce(saved);
+		await tick();
+		expect(invoke).toHaveBeenLastCalledWith("get_state", {
+			ownerId: "person",
+			historyRevision: 8,
+			knownActive: { id: "live", inputId: "headset", segmentCount: 2 },
+		});
+		expect(result.current.state.activeId).toBeNull();
+		expect(result.current.state.recordings).toEqual(saved.recordings);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("desktop progress reuses committed segments until a new row arrives", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	const active = { ...saved.recordings[0], id: "live", state: "recording", endedAt: null, inputId: "headset" };
+	const full = { ...saved, activeId: "live", historyRevision: 7, recordings: [...saved.recordings, active] };
+	const partial = { ...full, activeOnly: true, recordings: [], activeDurationMs: 4100, audioLevel: 0.3 };
+	invoke.mockResolvedValueOnce(full).mockResolvedValue(partial);
+	const { result, unmount } = renderHook(() => useMeetingRecorder("person"));
+	const tick = () => act(async () => vi.advanceTimersByTimeAsync(100));
+	try {
+		await tick();
+		const snapshot = result.current.state;
+		expect(snapshot.audioLevel).toBe(0.3);
+		expect(snapshot.recordings[0]).toBe(saved.recordings[0]);
+		expect(snapshot.recordings[1]?.segments).toBe(active.segments);
+		expect(snapshot.recordings[1]).toEqual({ ...active, durationMs: 4100 });
+		await tick();
+		expect(result.current.state).toBe(snapshot);
+		const replacement = {
+			...active,
+			inputId: "internal",
+			segments: [{ index: 0, durationMs: 4000, byteLength: 128046 }],
+		};
+		invoke.mockResolvedValueOnce({ ...full, activeOnly: true, inputFallback: true, recordings: [replacement] });
+		await tick();
+		expect(result.current.state.inputFallback).toBe(true);
+		expect(result.current.state.recordings[1]).toEqual(replacement);
+		invoke.mockResolvedValueOnce({ ...partial, paused: true, audioLevel: 0 });
+		await tick();
+		expect(invoke).toHaveBeenLastCalledWith("get_state", {
+			ownerId: "person",
+			historyRevision: 7,
+			knownActive: { id: "live", inputId: "internal", segmentCount: 1 },
+		});
+		expect(result.current.state.paused).toBe(true);
+		expect(result.current.state.recordings[1]?.segments).toBe(replacement.segments);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("invalid partial replies and failed reads keep the last full list and force a fresh read", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	const full = {
+		...saved,
+		activeId: "saved",
+		historyRevision: 9,
+		recordings: [{ ...saved.recordings[0], state: "recording" }],
+	};
+	const partial = { ...full, activeOnly: true, audioLevel: 0.9 };
+	invoke.mockResolvedValue(full);
+	const { result, rerender, unmount } = renderHook((owner: string) => useMeetingRecorder(owner), {
+		initialProps: "person",
+	});
+	const tick = (ms = 100) => act(async () => vi.advanceTimersByTimeAsync(ms));
+	try {
+		await tick(0);
+		const state = result.current.state;
+		for (const invalid of [
+			{ ...partial, historyRevision: 10 },
+			{ ...partial, recordings: [] },
+			{ ...full, recordings: [] },
+			{ ...partial, recordings: [], activeDurationMs: 3999 },
+			{ ...partial, recordings: [], activeDurationMs: Number.NaN },
+			{ ...partial, recordings: [], activeDurationMs: 4200, activeOnly: false },
+			{ ...partial, activeDurationMs: 4200 },
+			{ ...partial, recordings: [{ ...saved.recordings[0], ownerId: "other" }] },
+			{ ...partial, activeId: "different", recordings: [{ ...saved.recordings[0], id: "different" }] },
+		]) {
+			invoke.mockResolvedValueOnce(invalid);
+			await tick();
+			expect(result.current.state).toBe(state);
+			await tick();
+			expect(invoke).toHaveBeenLastCalledWith("get_state", { ownerId: "person" });
+		}
+		invoke.mockRejectedValueOnce(new Error("unavailable"));
+		await tick();
+		await tick(1000);
+		expect(invoke).toHaveBeenLastCalledWith("get_state", { ownerId: "person" });
+		invoke.mockResolvedValueOnce(partial).mockResolvedValue({ ...saved, recordings: [] });
+		rerender("other");
+		await tick();
+		expect(invoke).toHaveBeenLastCalledWith("get_state", { ownerId: "other" });
+		expect(result.current.state.recordings).toEqual([]);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
 });
 
 test("an idle native recorder polls four times per minute and a start restores 100ms levels", async () => {

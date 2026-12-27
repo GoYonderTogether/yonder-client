@@ -162,6 +162,7 @@ export function meetingEndpoints(client: ApiClient) {
 			conversationId: string,
 			clientRecordingIds: readonly string[],
 			signal: AbortSignal,
+			purpose?: "release",
 		): Promise<{ items: MeetingReceipt[] }> {
 			if (
 				!clientRecordingIds.length ||
@@ -170,9 +171,11 @@ export function meetingEndpoints(client: ApiClient) {
 			)
 				throw new RangeError("Expected a bounded batch of valid client recording IDs");
 			const filter = clientRecordingIds.map((id) => `&clientRecordingId=${encodeURIComponent(id)}`).join("");
-			return client.request(`/v1/meetings?conversationId=${encodeURIComponent(conversationId)}&view=receipt${filter}`, {
-				signal,
-			});
+			const scope = purpose === "release" ? "&purpose=release" : "";
+			return client.request(
+				`/v1/meetings?conversationId=${encodeURIComponent(conversationId)}&view=receipt${scope}${filter}`,
+				{ signal },
+			);
 		},
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);

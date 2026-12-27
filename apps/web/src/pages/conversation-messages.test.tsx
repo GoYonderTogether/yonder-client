@@ -7,6 +7,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { type AttachmentActions, AttachmentDecision, type AttachmentRequest } from "./attachment-decision.tsx";
+import * as messageActions from "./conversation-message-menu-rows.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import { messageJumpTarget } from "./message-jump-target.ts";
 import { quotaTurns } from "./quota-turns.ts";
@@ -819,6 +820,65 @@ test("touch holds keep failed attachment actions, then a receipt invalidates the
 	}
 });
 
+test("appending skips menus on measured rows until keyboard focus restores a real bubble", () => {
+	let intersect: (
+		entries: { target: Element; isIntersecting: boolean; boundingClientRect: { height: number } }[],
+	) => void;
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(callback: typeof intersect, options?: IntersectionObserverInit) {
+				if (options?.root) intersect = callback;
+			}
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+	);
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	const menu = vi.spyOn(messageActions, "messageMenuRows");
+	try {
+		const i18n = createI18n("zh-CN");
+		const show = (items: CachedMessage[]) => (
+			<I18nextProvider i18n={i18n}>
+				<div data-conversation-scroll="">
+					<ConversationMessages {...props} items={items} />
+				</div>
+			</I18nextProvider>
+		);
+		const items = Array.from({ length: 80 }, (_, i) => message(`row-${i}`, person.id));
+		const ui = render(show(items));
+		const rows = [...ui.container.querySelectorAll<HTMLElement>("[data-message-id]")];
+		const first = rows[0];
+		if (!first) throw new Error("Missing first message");
+		act(() =>
+			intersect(
+				rows.slice(0, -1).map((target) => ({ target, isIntersecting: false, boundingClientRect: { height: 48 } })),
+			),
+		);
+		expect(ui.container.querySelectorAll("[data-message-placeholder]")).toHaveLength(79);
+		menu.mockClear();
+		ui.rerender(show([...items, message("latest", person.id)]));
+		expect(menu.mock.calls.map(([item]) => item.id)).toEqual(["row-79", "latest"]);
+		expect(first).toHaveAttribute("tabindex", "0");
+		act(() => first.focus());
+		const bubble = first.querySelector<HTMLElement>(".message-bubble");
+		if (!bubble) throw new Error("Focus did not restore the first bubble");
+		expect(bubble).toHaveFocus();
+		fireEvent.keyDown(bubble, { key: "ContextMenu" });
+		expect(ui.getByRole("menuitem", { name: "复制" })).toBeVisible();
+	} finally {
+		menu.mockRestore();
+		vi.unstubAllGlobals();
+	}
+});
+
 test("focused shortcuts and touch menus jump to the exact original in this chat only", async () => {
 	vi.useFakeTimers();
 	try {
@@ -826,6 +886,7 @@ test("focused shortcuts and touch menus jump to the exact original in this chat 
 		const items = [
 			message("self-original", person.id),
 			message("bot-original", bot.id, { senderKind: "bot" }),
+			message("view-only", bot.id, { senderKind: "bot", streaming: true }),
 			message("other-thread", person.id, { conversationId: "private" }),
 			message("temp_pending", person.id),
 		];
@@ -835,9 +896,9 @@ test("focused shortcuts and touch menus jump to the exact original in this chat 
 			</I18nextProvider>,
 		);
 		const shortcuts = ui.container.querySelectorAll('[data-message-shortcut="viewInChat"]');
-		expect(shortcuts).toHaveLength(2);
+		expect(shortcuts).toHaveLength(3);
 		for (const button of shortcuts) fireEvent.click(button);
-		expect(onShowInChat.mock.calls).toEqual([["self-original"], ["bot-original"]]);
+		expect(onShowInChat.mock.calls).toEqual([["self-original"], ["bot-original"], ["view-only"]]);
 		fireEvent.pointerDown(ui.getByText("正文 self-original"), {
 			pointerType: "touch",
 			pointerId: 1,

@@ -87,7 +87,11 @@ test("checks developer access and local opt-in on the realtime wire", async () =
 				type: "device_diagnostics.result",
 				requestId: "status-1",
 				ok: true,
-				result: { platform: "macos", appVersion: "1.0" },
+				result: {
+					platform: "macos",
+					appVersion: "1.0",
+					pointerQueueMs: { samples: 0, ge16: 0, ge50: 0, ge100: 0, ge250: 0 },
+				},
 			}),
 		);
 		reportDeviceDiagnostic("connector_call_failed", "permission_denied");
@@ -176,4 +180,127 @@ test("opt-in is saved only for the current account and installation", () => {
 	expect(read("owner-a")).toBe(true);
 	expect(write("owner-a", false)).toBe(false);
 	expect(read("owner-a")).toBe(false);
+});
+
+test("only trusted foreground presses in the current authorized connection contribute to status", async () => {
+	let enabled = true;
+	let rights = false;
+	let status: RealtimeConnection["status"] = "open";
+	let refresh!: () => void;
+	let receive!: (event: ServerEvent) => void;
+	const send = vi.fn<(frame: ClientEvent) => boolean>(() => true);
+	const client = new ApiClient({
+		baseUrl: "https://example.invalid",
+		clientKind: "shell",
+		appVersion: "1.0",
+		tokens: { getAccessToken: () => "test-token", setAccessToken() {} },
+		fetch: async () => Response.json({ enabled: rights }),
+	});
+	const add = vi.spyOn(window, "addEventListener");
+	const remove = vi.spyOn(window, "removeEventListener");
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+	const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+	const listen = () => add.mock.calls.filter(([type]) => type === "pointerdown");
+	const listenerCount = () => listen().length - remove.mock.calls.filter(([type]) => type === "pointerdown").length;
+	const stop = attachDeviceDiagnostics({
+		client,
+		realtime: {
+			get status() {
+				return status;
+			},
+			send,
+			subscribe: (handler) => {
+				refresh = handler;
+				return () => {};
+			},
+			subscribeEvents: (handler) => {
+				receive = handler;
+				return () => {};
+			},
+		},
+		enabled: () => enabled,
+		status: () => ({ platform: "macos", appVersion: "1.0" }),
+		update: async () => ({ state: "unsupported" }),
+	});
+	const request = async (requestId: string) => {
+		receive({
+			type: "device_diagnostics.request",
+			requestId,
+			action: "status",
+			eventId: requestId,
+			at: new Date().toISOString(),
+			expiresAt: Date.now() + 15_000,
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	};
+	const changed = async () => {
+		window.dispatchEvent(new Event(DIAGNOSTICS_PREFERENCE_CHANGED));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+	};
+	const empty = { samples: 0, ge16: 0, ge50: 0, ge100: 0, ge250: 0 };
+	const counts = (pointerQueueMs: typeof empty) =>
+		expect(send).toHaveBeenLastCalledWith(
+			expect.objectContaining({ result: { platform: "macos", appVersion: "1.0", pointerQueueMs } }),
+		);
+	try {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(listenerCount()).toBe(0);
+		rights = true;
+		await changed();
+		expect(listenerCount()).toBe(1);
+		const [, handler, options] = listen()[0] ?? [];
+		expect(options).toEqual({ capture: true, passive: true });
+		if (typeof handler !== "function") throw new Error("missing pointer listener");
+		clock.mockReturnValue(2000);
+		const press = (delay: number, trusted = true) =>
+			handler.call(window, { isTrusted: trusted, timeStamp: 2000 - delay } as PointerEvent);
+		press(300, false);
+		press(-10);
+		press(Number.NaN);
+		press(1100);
+		visibility.mockReturnValue("hidden");
+		press(300);
+		visibility.mockReturnValue("visible");
+		focus.mockReturnValue(false);
+		press(300);
+		focus.mockReturnValue(true);
+		const sent = send.mock.calls.length;
+		for (const delay of [0, 15.99, 16, 49.99, 50, 99.99, 100, 249.99, 250]) press(delay);
+		expect(send).toHaveBeenCalledTimes(sent);
+		await request("first");
+		counts({ samples: 9, ge16: 7, ge50: 5, ge100: 3, ge250: 1 });
+		status = "reconnecting";
+		refresh();
+		expect(listenerCount()).toBe(0);
+		status = "open";
+		refresh();
+		refresh();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(listenerCount()).toBe(1);
+		await request("reconnected");
+		counts(empty);
+		press(0);
+		rights = false;
+		await request("revoked");
+		expect(send).toHaveBeenLastCalledWith({ type: "device_diagnostics.ready", enabled: false });
+		expect(listenerCount()).toBe(0);
+		rights = true;
+		await changed();
+		await request("allowed");
+		counts(empty);
+		press(0);
+		enabled = false;
+		await changed();
+		expect(listenerCount()).toBe(0);
+		enabled = true;
+		await changed();
+		await request("new-opt-in");
+		counts(empty);
+	} finally {
+		stop();
+		const remaining = listenerCount();
+		vi.restoreAllMocks();
+		expect(remaining).toBe(0);
+	}
 });

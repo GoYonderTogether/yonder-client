@@ -34,7 +34,7 @@ function renderEntry(withMenu: boolean, onMenu = vi.fn()) {
 				self={false}
 				disconnected={false}
 				onResend={vi.fn()}
-				{...(withMenu ? { menuRows: rows, onMenu } : {})}
+				{...(withMenu ? { getMenuRows: () => rows, onMenu } : {})}
 			/>
 		</I18nextProvider>,
 	);

@@ -10,7 +10,7 @@ import {
 import { withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
-const { api, drainPhotos, preview, submitted } = vi.hoisted(() => ({
+const { api, drainPhotos, preview, submitted, read } = vi.hoisted(() => ({
 	api: {
 		startLiveMeeting: vi.fn(),
 		liveMeeting: vi.fn(),
@@ -20,6 +20,7 @@ const { api, drainPhotos, preview, submitted } = vi.hoisted(() => ({
 	drainPhotos: vi.fn(async () => 0),
 	preview: vi.fn(() => ({ sentences: [], error: null })),
 	submitted: vi.fn(),
+	read: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({
 	keys: {
@@ -30,7 +31,10 @@ vi.mock("@yonder/ui-data", () => ({
 	useData: () => ({
 		api,
 		storage: {
-			get: (key: string) => submitted.mock.calls.find(([storedKey]) => storedKey === key)?.[1] ?? null,
+			get: (key: string) => {
+				read(key);
+				return submitted.mock.calls.find(([storedKey]) => storedKey === key)?.[1] ?? null;
+			},
 			set: submitted,
 			remove: vi.fn(),
 		},
@@ -81,6 +85,120 @@ function recorder(id: string): MeetingRecorderController {
 		readAudio: vi.fn().mockResolvedValue(new Uint8Array([1])),
 	};
 }
+
+test.each([0, 14])("62s of idle live sync with %i submitted recordings", async (count) => {
+	vi.useFakeTimers();
+	const local = recorder("sample");
+	const [sample] = local.state.recordings;
+	if (!sample) throw new Error("Missing recording");
+	local.state.activeId = null;
+	local.state.recordings = Array.from({ length: count }, (_, index): MeetingRecording => {
+		const id = `saved-${index}`;
+		submitted(`meeting-live-submitted.owner.${id}`, "1");
+		return { ...sample, id, state: "ended", endedAt: 4001 };
+	});
+	// Each poll reads ready once. Exclude mount and rendering the pending list.
+	const checks = vi.fn(() => true);
+	Object.defineProperty(local, "ready", { get: checks });
+	const { unmount } = renderHook(() => useMeetingLive("owner", local));
+	try {
+		await act(async () => undefined);
+		checks.mockClear();
+		read.mockClear();
+		await act(async () => vi.advanceTimersByTimeAsync(62_000));
+		expect({ checks: checks.mock.calls.length, storageReads: read.mock.calls.length }).toEqual({
+			checks: count ? 4 : 0,
+			storageReads: count * 4,
+		});
+		expect(api.startLiveMeeting).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		submitted.mockClear();
+		read.mockClear();
+	}
+});
+
+test("a late recorder and the first audio wake sync without following 100ms level updates", async () => {
+	vi.useFakeTimers();
+	const capture = recorder("live");
+	const [sample] = capture.state.recordings;
+	if (!sample) throw new Error("Missing recording");
+	const empty = { ...capture, state: { ...capture.state, activeId: null, recordings: [] } };
+	const { rerender, unmount } = renderHook<ReturnType<typeof useMeetingLive>, MeetingRecorderController>(
+		(device) => useMeetingLive("owner", device),
+		{
+			initialProps: { ...empty, ready: false },
+		},
+	);
+	const active = (durationMs: number) => ({
+		...capture,
+		state: { ...capture.state, recordings: [{ ...sample, durationMs, savedDurationMs: 0, segments: [] }] },
+	});
+	api.startLiveMeeting.mockResolvedValue(progress("live", "", 0));
+	api.liveMeeting.mockResolvedValue(progress("live", "", 0));
+	try {
+		rerender(empty);
+		rerender(active(0));
+		await act(async () => undefined);
+		expect(api.startLiveMeeting).not.toHaveBeenCalled();
+		rerender(active(100));
+		await act(async () => undefined);
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(1);
+		for (let i = 1; i <= 10; i++) {
+			rerender(active(100 + 100 * i));
+			await act(async () => vi.advanceTimersByTimeAsync(100));
+		}
+		expect(api.liveMeeting).toHaveBeenCalledTimes(1);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+	}
+});
+
+test("restored history wakes once, rechecks external markers and honors retry backoff", async () => {
+	vi.useFakeTimers();
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const local = recorder("restored");
+	const [sample] = local.state.recordings;
+	if (!sample) throw new Error("Missing recording");
+	const empty = { ...local, state: { ...local.state, activeId: null, recordings: [] } };
+	const { rerender, unmount } = renderHook<ReturnType<typeof useMeetingLive>, MeetingRecorderController>(
+		(device) => useMeetingLive("owner", device),
+		{
+			initialProps: empty,
+		},
+	);
+	const key = "meeting-live-submitted.owner.restored";
+	submitted(key, "1");
+	api.startLiveMeeting.mockRejectedValue(new Error("offline"));
+	try {
+		rerender({ ...local, state: { ...empty.state, recordings: [{ ...sample, state: "ended", endedAt: 4001 }] } });
+		read.mockClear();
+		window.dispatchEvent(new Event("focus"));
+		expect(read).toHaveBeenCalledExactlyOnceWith(key);
+		// The storage changed without a new recorder snapshot (e.g. in another tab).
+		submitted.mockClear();
+		await act(async () => vi.advanceTimersByTimeAsync(15_000));
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(1);
+		window.dispatchEvent(new Event("focus"));
+		await act(async () => vi.advanceTimersByTimeAsync(3999));
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(1));
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(2);
+		window.dispatchEvent(new Event("online"));
+		await act(async () => undefined);
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(3);
+	} finally {
+		unmount();
+		focus.mockRestore();
+		vi.useRealTimers();
+		api.startLiveMeeting.mockReset();
+		submitted.mockClear();
+		read.mockClear();
+	}
+});
 
 test("a stopped recording appears as an owner message before there is a cloud ID", () => {
 	const capture = recorder("local");

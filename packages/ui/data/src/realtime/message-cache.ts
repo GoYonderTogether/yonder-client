@@ -1,4 +1,4 @@
-import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
+import { type InfiniteData, notifyManager, type Query, type QueryClient } from "@tanstack/react-query";
 import { chatHistoryTimeOffset, isNewChatHistoryCutoff, mergeMessage } from "@yonder/chat-model";
 import type {
 	ChatHistoryCutoff,
@@ -226,6 +226,11 @@ export function isReceiptFor(receipt: Message, local: Message): boolean {
 
 /** Keep one message per server id (or client nonce while a send is being confirmed). */
 export function updateMessage(client: QueryClient, message: CachedMessage, submitted?: OutboxRecord): void {
+	// History and the list preview share a message. Notify their React subscribers in one turn.
+	notifyManager.batch(() => writeMessage(client, message, submitted));
+}
+
+function writeMessage(client: QueryClient, message: CachedMessage, submitted?: OutboxRecord): void {
 	const queryKey = keys.messages.latest(message.conversationId);
 	const query = client.getQueryCache().find({ queryKey, exact: true });
 	if (query && deletedMessages.get(query)?.has(message.id)) return;

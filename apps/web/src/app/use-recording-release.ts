@@ -97,7 +97,7 @@ export function useRecordingRelease(ownerId: string | null, recorder: MeetingRec
 				for (let offset = 0; offset < ids.length; offset += MEETING_RECEIPT_BATCH_SIZE) {
 					if (signal.aborted) return false;
 					const batch = ids.slice(offset, offset + MEETING_RECEIPT_BATCH_SIZE);
-					const { items } = await api.meetingReceipts(conversationId, batch, signal);
+					const { items } = await api.meetingReceipts(conversationId, batch, signal, "release");
 					if (signal.aborted) return false;
 					// Older servers return their entire recent list. Check it once, and leave missing audio intact.
 					const unfiltered = items.some((row) => !batch.includes(row.clientRecordingId));

@@ -187,6 +187,41 @@ test("selection moves existing incoming bubbles, highlights the full row and for
 	await expect.poll(async () => (await bubble(page, short).boundingBox())?.x ?? 0).toBeCloseTo(leftBefore.x, 0);
 });
 
+test("only selection mode mounts checkboxes and focuses the initially selected message", async ({ page }) => {
+	await page.setViewportSize({ width: 1180, height: 770 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const streaming = message("review-06", "正在补充进度。", false, true);
+	await setup(page, [own, short, streaming]);
+	const indicator = row(page, short).locator(".message-selection-indicator");
+	const original = await indicator.elementHandle();
+	const controls = page.locator(".message-selection-control");
+	const checks = page.locator(".message-selection-indicator svg");
+	await expect(controls).toHaveCount(0);
+	await expect(checks).toHaveCount(0);
+	for (const item of [short, own]) {
+		await bubble(page, item).click({ button: "right" });
+		await menu(page).getByRole("menuitem", { name: "多选" }).click();
+		const checkbox = row(page, item).getByRole("checkbox", { name: "选择消息" });
+		await expect(checkbox).toBeFocused();
+		await expect(checkbox).toBeChecked();
+		await expect(controls).toHaveCount(2);
+		await expect(checks).toHaveCount(1);
+		await expect(row(page, streaming)).toBeVisible();
+		await expect(row(page, streaming).locator("input, .message-selection-indicator")).toHaveCount(0);
+		expect(await original.evaluate((el) => el.isConnected)).toBe(true);
+		await page.keyboard.press("Space");
+		await expect(checkbox).not.toBeChecked();
+		await expect(checks).toHaveCount(0);
+		await page.keyboard.press("Space");
+		await expect(checkbox).toBeChecked();
+		await expect(checks).toHaveCount(1);
+		await page.getByRole("button", { name: "取消", exact: true }).click();
+		await expect(controls).toHaveCount(0);
+		await expect(checks).toHaveCount(0);
+		expect(await original.evaluate((el) => el.isConnected)).toBe(true);
+	}
+});
+
 test.describe("phone", () => {
 	const { viewport, userAgent } = devices["iPhone 15"];
 	test.use({ viewport, userAgent, isMobile: true, hasTouch: true });

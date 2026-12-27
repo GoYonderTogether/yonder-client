@@ -1,21 +1,22 @@
 use crate::{
     capture::Capture,
     model::{
-        now_ms, resume_deadline, upload_ready, valid_key, BackupSource, RecorderInputs,
-        RecorderState, Recording,
+        now_ms, resume_deadline, upload_ready, valid_key, BackupSource, KnownActive,
+        RecorderInputs, RecorderState, Recording,
     },
     persistence::Store,
     preview_pcm::PreviewPcm,
 };
 use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc, Arc};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 mod input;
 
 enum Action {
     Owner(Option<String>),
-    State(String),
+    State(String, Option<u64>, Option<KnownActive>),
     Manifests(String),
     BindUpload(String, String, String),
     Start(
@@ -68,11 +69,16 @@ struct Active {
     paused: bool,
     preview: Option<PreviewPcm>,
 }
+struct CachedRecordings {
+    loaded: Instant,
+    records: Arc<[Recording]>,
+    revision: u64,
+}
 struct Worker {
     store: Store,
     owner: Option<String>,
     active: Option<Active>,
-    cached_recordings: Option<(Instant, Arc<[Recording]>)>,
+    cached_recordings: Option<CachedRecordings>,
     preview_tail: Option<(String, PreviewPcm)>,
     restart: Option<Restart>,
     on_active: Box<dyn Fn(bool) + Send>,
@@ -224,7 +230,22 @@ impl DesktopRecorder {
         self.state_request(Action::Owner(owner))
     }
     pub fn get_state(&self, owner: String) -> Result<RecorderState, String> {
-        self.state_request(Action::State(owner))
+        self.state_since(owner, None)
+    }
+    pub fn state_since(
+        &self,
+        owner: String,
+        history_revision: Option<u64>,
+    ) -> Result<RecorderState, String> {
+        self.poll_state(owner, history_revision, None)
+    }
+    pub(crate) fn poll_state(
+        &self,
+        owner: String,
+        history_revision: Option<u64>,
+        known_active: Option<KnownActive>,
+    ) -> Result<RecorderState, String> {
+        self.state_request(Action::State(owner, history_revision, known_active))
     }
     /// Upload and tray checks only need committed records, never a live preview.
     pub(crate) fn manifests(&self, owner: String) -> Result<Arc<[Recording]>, String> {
@@ -338,9 +359,9 @@ impl Worker {
     fn manifests(&mut self) -> Result<Arc<[Recording]>, String> {
         // Mutations and explicit reloads invalidate this snapshot. An idle poll also retries
         // entries skipped by Store::list after a transient filesystem error.
-        if let Some((loaded, records)) = &self.cached_recordings {
-            if self.active.is_some() || loaded.elapsed() < Duration::from_secs(60) {
-                return Ok(Arc::clone(records));
+        if let Some(cache) = &self.cached_recordings {
+            if self.active.is_some() || cache.loaded.elapsed() < Duration::from_secs(60) {
+                return Ok(Arc::clone(&cache.records));
             }
         }
         let active = self.active.as_ref().map(|item| item.recording.id.as_str());
@@ -351,25 +372,75 @@ impl Worker {
             .transpose()?
             .unwrap_or_default()
             .into();
-        self.cached_recordings = Some((Instant::now(), Arc::clone(&records)));
+        // Another reader (including the upload queue) can refresh the cache before the next poll.
+        static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
+        self.cached_recordings = Some(CachedRecordings {
+            loaded: Instant::now(),
+            records: Arc::clone(&records),
+            revision: NEXT_REVISION.fetch_add(1, Ordering::Relaxed),
+        });
         Ok(records)
     }
 
     fn state(&mut self) -> Result<RecorderState, String> {
+        self.state_since(None, None)
+    }
+
+    fn state_since(
+        &mut self,
+        known: Option<u64>,
+        known_active: Option<KnownActive>,
+    ) -> Result<RecorderState, String> {
         let active_id = self
             .active
             .as_ref()
             .map(|active| active.recording.id.clone());
-        let mut recordings = self.manifests()?.to_vec();
+        let manifests = self.manifests()?;
+        let history_revision = self
+            .cached_recordings
+            .as_ref()
+            .filter(|_| active_id.is_some())
+            .map(|cache| cache.revision);
+        let active_only = known.is_some()
+            && known == history_revision
+            && known_active
+                .as_ref()
+                .is_none_or(|a| Some(&a.id) == active_id.as_ref());
+        let mut active_duration_ms = None;
+        let mut recordings = if active_only {
+            Vec::new()
+        } else {
+            manifests.to_vec()
+        };
         if let Some(active) = &self.active {
-            if let Some(item) = recordings
-                .iter_mut()
-                .find(|item| item.id == active.recording.id)
-            {
-                *item = active.recording.clone();
-                item.duration_ms += active.pending.len() as u64 * 1000
+            let item = &active.recording;
+            let duration = item.duration_ms
+                + active.pending.len() as u64 * 1000
                     / item.sample_rate as u64
                     / item.channels as u64;
+            // Committed segments only append during this capture. A route change can
+            // replace input_id without appending; in that case send the whole live row.
+            if active_only
+                && known_active.is_some_and(|a| {
+                    a.segment_count > 0
+                        && a.segment_count == item.segments.len()
+                        && a.input_id == item.input_id
+                })
+            {
+                active_duration_ms = Some(duration);
+            } else {
+                let mut snapshot = item.clone();
+                snapshot.duration_ms = duration;
+                if active_only {
+                    recordings = vec![snapshot];
+                } else if let Some(stored) = recordings.iter_mut().find(|r| r.id == item.id) {
+                    *stored = snapshot;
+                } else {
+                    // A transient manifest read can miss this live capture. Only fill the reply.
+                    self.authorize(&item.owner_id)?;
+                    let index = recordings.partition_point(|r| r.started_at >= item.started_at);
+                    recordings.insert(index, snapshot);
+                }
             }
         }
         let now = now_ms();
@@ -379,6 +450,9 @@ impl Worker {
                 .any(|recording| resume_deadline(recording).is_some_and(|end| now < end));
         Ok(RecorderState {
             supported: true,
+            history_revision,
+            active_only,
+            active_duration_ms,
             active_id,
             paused: self.active.as_ref().is_some_and(|active| active.paused),
             pause_supported: true,
@@ -411,7 +485,10 @@ impl Worker {
                 }
                 self.cached_recordings = None;
             }
-            Action::State(owner) => self.authorize(&owner)?,
+            Action::State(owner, revision, active) => {
+                self.authorize(&owner)?;
+                return self.state_since(revision, active).map(Reply::State);
+            }
             Action::Manifests(owner) => {
                 self.authorize(&owner)?;
                 return self.manifests().map(Reply::Manifests);

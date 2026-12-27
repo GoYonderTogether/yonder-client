@@ -55,10 +55,24 @@ impl Recording {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KnownActive {
+    pub id: String,
+    pub segment_count: usize,
+    pub input_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecorderState {
     pub supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active_only: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_duration_ms: Option<u64>,
     pub active_id: Option<String>,
     pub audio_level: f32,
     #[serde(default)]

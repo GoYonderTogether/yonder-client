@@ -78,10 +78,13 @@ async fn get_state<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
     owner_id: String,
+    history_revision: Option<u64>,
+    known_active: Option<model::KnownActive>,
 ) -> Result<RecorderState, String> {
     main_window(&window)?;
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        let _ = (history_revision, known_active);
         let state: RecorderState =
             mobile(&app, "getState", serde_json::json!({ "ownerId": owner_id }))?;
         edge::observe(&app, state.active_id.is_some());
@@ -91,7 +94,7 @@ async fn get_state<R: Runtime>(
     {
         let state = app
             .state::<desktop::DesktopRecorder>()
-            .get_state(owner_id)?;
+            .poll_state(owner_id, history_revision, known_active)?;
         edge::observe(&app, state.active_id.is_some());
         lifecycle::sync_tray(&app, state.active_id.is_some());
         Ok(state)

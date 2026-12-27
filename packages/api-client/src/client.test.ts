@@ -170,6 +170,7 @@ test("recording receipts append repeated IDs to the existing list route and supp
 	const { signal } = new AbortController();
 	await api.meetings("chat/1");
 	await api.meetingReceipts("chat/1", ["a_b", "two-three"], signal);
+	await api.meetingReceipts("chat/1", ["a_b"], signal, "release");
 	const list = "https://api.test/v1/meetings?conversationId=chat%2F1";
 	expect(fetchImpl.mock.calls).toEqual([
 		[list, expect.objectContaining({ method: "GET" })],
@@ -177,6 +178,7 @@ test("recording receipts append repeated IDs to the existing list route and supp
 			`${list}&view=receipt&clientRecordingId=a_b&clientRecordingId=two-three`,
 			expect.objectContaining({ method: "GET", signal }),
 		],
+		[`${list}&view=receipt&purpose=release&clientRecordingId=a_b`, expect.objectContaining({ method: "GET", signal })],
 	]);
 	expect(fetchImpl.mock.calls[1]?.[1]?.signal).toBe(signal);
 });

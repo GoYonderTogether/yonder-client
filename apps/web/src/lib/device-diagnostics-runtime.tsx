@@ -13,6 +13,7 @@ import {
 	reportDeviceDiagnostic,
 	subscribeDeviceDiagnostics,
 } from "./device-diagnostics-signals.ts";
+import { isForeground } from "./foreground.ts";
 
 type DiagnosticEvent = { at: string } & (
 	| { action: DeviceDiagnosticsAction; outcome: "ok" | "failed" }
@@ -37,7 +38,9 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 	const lifetime = new AbortController();
 	const events: DiagnosticEvent[] = [];
 	let generation = 0;
-	let live = false;
+	let liveSince: number | null = null;
+	const emptyQueue = () => ({ samples: 0, ge16: 0, ge50: 0, ge100: 0, ge250: 0 });
+	let pointerQueueMs = emptyQueue();
 	let lastRequestId: string | undefined;
 	let reconnecting = false;
 	const addEvent = (event: DiagnosticEvent) => {
@@ -50,9 +53,36 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 	const stopSignals = subscribeDeviceDiagnostics(recordSignal);
 	const available = () => enabled() && (!mobile || document.visibilityState === "visible");
 
+	// Cumulative thresholds for this authorized connection. No per-event storage access,
+	// payload, target or timestamp history. This measures input dispatch, not paint.
+	function onPointer(event: PointerEvent) {
+		const now = performance.now();
+		if (
+			liveSince === null ||
+			!event.isTrusted ||
+			event.timeStamp <= 0 ||
+			event.timeStamp < liveSince ||
+			!isForeground()
+		)
+			return;
+		const delay = now - event.timeStamp;
+		if (!Number.isFinite(delay) || delay < 0 || pointerQueueMs.samples >= 65_535) return;
+		pointerQueueMs.samples++;
+		if (delay >= 16) pointerQueueMs.ge16++;
+		if (delay >= 50) pointerQueueMs.ge50++;
+		if (delay >= 100) pointerQueueMs.ge100++;
+		if (delay >= 250) pointerQueueMs.ge250++;
+	}
+	function stopLive() {
+		if (liveSince === null) return;
+		window.removeEventListener("pointerdown", onPointer, true);
+		liveSince = null;
+		pointerQueueMs = emptyQueue();
+	}
+
 	function refresh() {
 		const current = ++generation;
-		live = false;
+		stopLive();
 		lastRequestId = undefined;
 		if (!enabled()) {
 			events.length = 0;
@@ -65,7 +95,11 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 		}
 		void hasDeveloperDiagnostics(client, lifetime.signal).then((allowed) => {
 			if (lifetime.signal.aborted || current !== generation || realtime.status !== "open") return;
-			live = allowed && available();
+			const live = allowed && available();
+			if (live) {
+				liveSince = performance.now();
+				window.addEventListener("pointerdown", onPointer, { capture: true, passive: true });
+			}
 			realtime.send({ type: "device_diagnostics.ready", enabled: live });
 		});
 	}
@@ -85,8 +119,21 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 		const { requestId, action, policy = "after_idle", expiresAt } = event;
 		const current = generation;
 		const isCurrent = () =>
-			!lifetime.signal.aborted && current === generation && realtime.status === "open" && live && available();
+			!lifetime.signal.aborted &&
+			current === generation &&
+			realtime.status === "open" &&
+			liveSince !== null &&
+			available();
 		const canStart = () => isCurrent() && Date.now() < expiresAt;
+		const authorized = async () => {
+			const allowed = await hasDeveloperDiagnostics(client, lifetime.signal);
+			if (!isCurrent()) return false;
+			if (!allowed) {
+				stopLive();
+				realtime.send({ type: "device_diagnostics.ready", enabled: false });
+			}
+			return allowed;
+		};
 		if (
 			typeof requestId !== "string" ||
 			!/^[a-z0-9_-]{1,100}$/i.test(requestId) ||
@@ -101,23 +148,17 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 
 		void (async () => {
 			try {
-				const allowed = await hasDeveloperDiagnostics(client, lifetime.signal);
-				if (!canStart()) return;
-				if (!allowed) {
-					live = false;
-					realtime.send({ type: "device_diagnostics.ready", enabled: false });
-					return;
-				}
+				if (!(await authorized()) || !canStart()) return;
 				let dispatched = false;
 				const result =
 					action === "status"
-						? status()
+						? { ...status(), pointerQueueMs: { ...pointerQueueMs } }
 						: action === "logs"
 							? { events: [...events] }
 							: await update(
 									policy,
 									() => dispatched && isCurrent(),
-									() => hasDeveloperDiagnostics(client, lifetime.signal),
+									authorized,
 									(signal) => recordSignal({ signal }),
 								);
 				if (!canStart()) return;
@@ -137,6 +178,7 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, sta
 	refresh();
 	return () => {
 		lifetime.abort();
+		stopLive();
 		window.removeEventListener(DIAGNOSTICS_PREFERENCE_CHANGED, refresh);
 		if (mobile) document.removeEventListener("visibilitychange", refresh);
 		unsubscribe();

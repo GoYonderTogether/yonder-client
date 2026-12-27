@@ -322,6 +322,8 @@ test("a horizontal swipe between Bots preserves the settings panel until a chat 
 	await expect(choices.getByRole("button", { name: /助手0/ })).toContainText("2");
 	const settings = dialog.getByRole("radio", { name: "设定" });
 	await settings.click();
+	// The center is clickable before the reveal uncovers the swipe's right-edge start point.
+	await expect(dialog).toHaveCSS("clip-path", "none");
 	const box = await choices.boundingBox();
 	if (!box) throw Error("No Bot choices");
 	const session = await page.context().newCDPSession(page);

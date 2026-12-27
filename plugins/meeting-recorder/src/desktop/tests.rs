@@ -124,6 +124,147 @@ fn fixture_worker(name: &str, capture: Capture) -> (Worker, PathBuf) {
 }
 
 #[test]
+fn active_polls_only_skip_history_while_the_same_snapshot_is_current() {
+    let capture = Capture::fixture("fixture", false, vec![vec![100; 40_000]]);
+    let (mut worker, root) = fixture_worker("active-cache", capture);
+    let mut saved = worker.store.create("owner", "Saved", 8000, 1).unwrap();
+    worker.store.append(&mut saved, &[5; 800]).unwrap();
+    worker.store.finish(&mut saved, None).unwrap();
+
+    let full = worker.state().unwrap();
+    let revision = full.history_revision;
+    assert!(revision.is_some() && !full.active_only);
+    assert_eq!(full.recordings.len(), 2);
+    let id = full.active_id.unwrap();
+    let known = |count: usize, input: Option<&str>| KnownActive {
+        id: id.clone(),
+        segment_count: count,
+        input_id: input.map(str::to_owned),
+    };
+    assert!(worker
+        .handle(Action::State(
+            "other".into(),
+            revision,
+            Some(known(0, None))
+        ))
+        .is_err());
+    let empty = worker.state_since(revision, Some(known(0, None))).unwrap();
+    assert!(empty.active_duration_ms.is_none() && empty.recordings.len() == 1);
+    worker
+        .drain_with(|_, _| panic!("unexpected fallback"))
+        .unwrap();
+    let poll = worker.state_since(revision, None).unwrap();
+    assert!(poll.active_only && poll.audio_level > 0.0);
+    assert_eq!(poll.history_revision, revision);
+    assert_eq!(poll.recordings.len(), 1);
+    assert_eq!(poll.recordings[0].id, id);
+    assert_eq!(poll.recordings[0].duration_ms, 5000);
+    assert_eq!(poll.recordings[0].saved_duration_ms, 4000);
+    assert_eq!(poll.recordings[0].segments.len(), 1);
+    let wire = serde_json::to_value(poll).unwrap();
+    assert_eq!(wire["activeOnly"], true);
+    assert_eq!(wire["historyRevision"], revision.unwrap());
+    assert!(wire.get("activeDurationMs").is_none());
+    assert_eq!(worker.state().unwrap().recordings.len(), 2);
+
+    let mut wrong = known(1, None);
+    wrong.id = "different".into();
+    assert_eq!(
+        worker
+            .state_since(revision, Some(wrong))
+            .unwrap()
+            .recordings
+            .len(),
+        2
+    );
+    let progress = worker.state_since(revision, Some(known(1, None))).unwrap();
+    assert!(progress.active_only && progress.recordings.is_empty());
+    assert_eq!(
+        progress.audio_level,
+        wire["audioLevel"].as_f64().unwrap() as f32
+    );
+    assert_eq!(
+        serde_json::to_value(progress).unwrap()["activeDurationMs"],
+        5000
+    );
+
+    // A route change between commits must update the input even at the same segment count.
+    worker
+        .active
+        .as_mut()
+        .unwrap()
+        .switch(
+            &worker.store,
+            Capture::fixture("internal", false, vec![]),
+            true,
+        )
+        .unwrap();
+    let changed = worker.state_since(revision, Some(known(1, None))).unwrap();
+    assert!(changed.input_fallback && changed.active_duration_ms.is_none());
+    assert_eq!(changed.recordings[0].input_id.as_deref(), Some("internal"));
+    assert_eq!(changed.recordings[0].segments.len(), 1);
+
+    worker
+        .handle(Action::Pause("owner".into(), id.clone()))
+        .unwrap();
+    let paused = worker
+        .state_since(revision, Some(known(1, Some("internal"))))
+        .unwrap();
+    assert!(paused.active_only && paused.paused);
+    assert_eq!(paused.recordings[0].saved_duration_ms, 5000);
+    assert_eq!(paused.recordings[0].segments.len(), 2);
+    let known = || Some(known(2, Some("internal")));
+    let progress = worker.state_since(revision, known()).unwrap();
+    assert!(progress.paused && progress.input_fallback && progress.recordings.is_empty());
+    assert_eq!(progress.active_duration_ms, Some(5000));
+    worker
+        .handle(Action::Resume("owner".into(), id.clone()))
+        .unwrap();
+    // An upload reader can repopulate the invalidated cache before the next poll.
+    worker
+        .handle(Action::RemoveEnded("owner".into(), saved.id))
+        .unwrap();
+    worker.manifests().unwrap();
+    let refreshed = worker.state_since(revision, known()).unwrap();
+    assert!(!refreshed.active_only && !refreshed.paused);
+    assert_ne!(refreshed.history_revision, revision);
+    assert_eq!(refreshed.recordings.len(), 1);
+    worker.finish(Some("input_disconnected".into())).unwrap();
+    let stopped = worker
+        .state_since(refreshed.history_revision, known())
+        .unwrap();
+    assert!(!stopped.active_only && stopped.history_revision.is_none());
+    assert_eq!(stopped.recordings[0].state, "interrupted");
+    assert_eq!(stopped.recordings[0].segments.len(), 2);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn full_state_keeps_the_live_row_when_its_manifest_is_unreadable() {
+    let (mut worker, root) =
+        fixture_worker("active-gap", Capture::fixture("fixture", false, vec![]));
+    let active = worker.active.as_mut().unwrap();
+    active.pending = vec![1; 800];
+    let id = active.recording.id.clone();
+    let mut newer = worker.store.create("owner", "Newer", 8000, 1).unwrap();
+    newer.started_at = active.recording.started_at + 1;
+    worker.store.finish(&mut newer, None).unwrap();
+    let file = root.join("owner").join(&id).join("recording.json");
+    std::fs::rename(&file, file.with_extension("unavailable")).unwrap();
+
+    let full = worker.state().unwrap();
+    assert_eq!(full.recordings.len(), 2);
+    assert_eq!(full.recordings[0].id, newer.id);
+    assert_eq!(full.recordings[1].id, id);
+    assert_eq!(full.recordings[1].duration_ms, 100);
+    assert_eq!(worker.manifests().unwrap().len(), 1);
+    assert!(!file.exists());
+    worker.active.as_mut().unwrap().recording.owner_id = "other".into();
+    assert_eq!(worker.state().unwrap_err(), "meeting_owner_mismatch");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn idle_polls_share_one_snapshot_until_reload_recovery_or_owner_change() {
     let (mut worker, root) =
         fixture_worker("idle-cache", Capture::fixture("fixture", false, vec![]));
@@ -141,7 +282,7 @@ fn idle_polls_share_one_snapshot_until_reload_recovery_or_owner_change() {
     worker.handle(Action::Owner(Some("owner".into()))).unwrap();
     assert!(worker.manifests().unwrap().is_empty());
     std::fs::rename(&unavailable, &manifest).unwrap();
-    worker.cached_recordings.as_mut().unwrap().0 -= Duration::from_secs(61);
+    worker.cached_recordings.as_mut().unwrap().loaded -= Duration::from_secs(61);
     assert_eq!(worker.state().unwrap().recordings[0].id, initial[0].id);
     worker.handle(Action::Owner(Some("other".into()))).unwrap();
     assert!(worker.state().unwrap().recordings.is_empty());
@@ -304,6 +445,9 @@ fn mobile_health_survives_the_native_bridge_and_old_clients_default_to_normal() 
     }
     let new: RecorderState = serde_json::from_value(payload).unwrap();
     let serialized = serde_json::to_value(new).unwrap();
+    assert!(serialized.get("activeOnly").is_none());
+    assert!(serialized.get("historyRevision").is_none());
+    assert!(serialized.get("activeDurationMs").is_none());
     for key in ["inputRecovering", "inputFallback", "audioSilent"] {
         assert_eq!(serialized[key], true);
     }
