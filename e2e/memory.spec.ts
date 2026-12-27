@@ -455,8 +455,10 @@ test.describe("memory on a phone", () => {
 		await page.goto("/memory/timeline");
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		const field = page.locator(".composer-box textarea");
-		await field.tap();
+		const surface = page.locator(".composer-box .composer-input-surface");
+		const field = surface.locator("textarea");
+		// The empty iOS editor receives taps through its hold-to-record surface.
+		await surface.tap();
 		const sheet = page.getByRole("dialog");
 		const editor = sheet.locator("textarea");
 		await expect(sheet.getByRole("log")).toBeVisible();

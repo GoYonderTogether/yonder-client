@@ -41,59 +41,20 @@ export function MeLayers({
 	sideWidth: number;
 	detailAction: ReactNode;
 }) {
-	const wide = mode === "wide";
-	const floating = desktop && wide;
+	const floating = desktop && mode === "wide";
+	// A shortcut bypasses the directory only when it would be a separate page.
+	const directLabel = floating ? undefined : me.standaloneLabel;
+	const direct = Boolean(directLabel);
+	const settingsMode = direct || (desktop && !floating) ? "mobile" : mode;
+	const wide = settingsMode === "wide";
 	const docked = floating && sideWidth > 0;
-	// Compact desktops share phone controls, but only a phone uses the sliding stack.
-	const phone = !desktop && mode === "mobile";
-	const settingsMode = desktop && !wide ? "mobile" : mode;
+	const slide = direct || (!desktop && mode === "mobile");
 	const hasPage = me.pages.length > 0;
 	const [listFolded, setListFolded] = useState(false);
 	const canFoldList = floating && hasPage;
 	const showList = !canFoldList || !listFolded;
 	const present = useIsPresent();
-	useDismiss(!me.standaloneLabel && floating && present && !covered && !sideWidth, me.onClose, 10);
-	if (me.standaloneLabel) {
-		return (
-			<div className="absolute inset-0 z-20" inert={!present || covered}>
-				{wide ? <OverlayBackdrop onClose={me.onClose} /> : null}
-				<GesturePanel
-					open
-					active={!covered && present}
-					layerKey="standalone"
-					onBack={onBack}
-					label={me.standaloneLabel}
-					modal
-					role="dialog"
-					priority={10}
-					className={cn(
-						"z-10 [--topbar-padding-end:calc(var(--spacing-3)+var(--window-controls-end,0px))]",
-						wide && "ms-auto w-[var(--side-panel-width)] shadow-[var(--shadow-lg)]",
-						desktop &&
-							!wide &&
-							titlebarInset &&
-							"[--topbar-padding-start:max(92px,calc(var(--spacing-3)+var(--rail-width)))]",
-					)}
-				>
-					<PageLayers
-						transition="hierarchy"
-						onBack={onBack}
-						priority={11}
-						pages={me.pages.map((page, index) => ({
-							key: page.key,
-							base: index === 0,
-							title: me.standaloneLabel ?? label,
-							content: (
-								<ShellProvider value={{ mode: "mobile", desktop, left: backButton, meOpen: true }}>
-									{page.content}
-								</ShellProvider>
-							),
-						}))}
-					/>
-				</GesturePanel>
-			</div>
-		);
-	}
+	useDismiss(floating && present && !covered && !sideWidth, me.onClose, 10);
 	const closeButton = (
 		<IconButton aria-label={me.closeLabel} size="sm" className="rounded-[var(--radius-full)]" onClick={me.onClose}>
 			<X className="size-[var(--icon-md)]" aria-hidden />
@@ -103,14 +64,14 @@ export function MeLayers({
 		<GesturePanel
 			open
 			inline={floating}
-			stationary={!phone}
+			stationary={!slide}
 			active={!covered && (!desktop || present)}
-			side="left"
+			side={direct ? "right" : "left"}
 			layerKey="me"
-			onBack={me.onClose}
-			label={label}
-			modal={!sideWidth && (mode === "mobile" || (desktop && !statusVisible))}
-			role={!sideWidth && (desktop || mode === "mobile") ? "dialog" : "region"}
+			onBack={direct ? onBack : me.onClose}
+			label={directLabel ?? label}
+			modal={direct || (!sideWidth && (mode === "mobile" || (desktop && !statusVisible)))}
+			role={direct || (!sideWidth && (desktop || mode === "mobile")) ? "dialog" : "region"}
 			priority={10}
 			className={cn(
 				docked
@@ -118,7 +79,7 @@ export function MeLayers({
 					: floating
 						? "z-10 h-full max-h-[var(--settings-window-height)] w-full max-w-[var(--settings-window-width)] overflow-hidden rounded-[var(--radius-panel)] bg-[var(--color-bg-base)] shadow-[var(--shadow-lg)] motion-safe:animate-pop-in"
 						: "z-20",
-				!desktop && mode !== "mobile" && "start-[var(--rail-width)]",
+				!direct && !desktop && mode !== "mobile" && "start-[var(--rail-width)]",
 				// Native traffic lights don't shrink with the WebView UI scale. Keep a physical inset
 				// on this shared compact settings header rather than moving each page individually.
 				desktop &&
@@ -172,7 +133,7 @@ export function MeLayers({
 							scroll: { key: "me", positions: scrollPositions },
 						}}
 					>
-						{me.list}
+						{!direct && me.list}
 					</ShellProvider>
 				</div>
 				<div
@@ -180,12 +141,13 @@ export function MeLayers({
 					className={cn(
 						"min-h-0 min-w-0 flex-1",
 						wide ? "relative" : "absolute inset-0",
+						direct && "flex flex-col",
 						floating && workspaceCardSurface,
 						!hasPage && "pointer-events-none",
 					)}
 				>
 					<PageLayers
-						transition={phone ? "hierarchy" : "instant"}
+						transition={slide ? "hierarchy" : "instant"}
 						active={!covered}
 						onBack={onBack}
 						priority={11}
@@ -194,7 +156,8 @@ export function MeLayers({
 							const showExpandList = !showList;
 							return {
 								key: page.key,
-								title: label,
+								base: direct && index === 0,
+								title: directLabel ?? label,
 								content: (
 									<ShellProvider
 										value={{

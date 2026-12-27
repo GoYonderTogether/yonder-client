@@ -99,7 +99,8 @@ export function useFrameBridge(
 				onClose: () => nav.navigation.back(nav.tabLocation),
 				defer: deferred,
 				onOpen: nav.directQuota
-					? (path, state) => nav.navigation.open(path, { ...state, fromChatQuota: true })
+					? (path, state) =>
+							nav.navigation.open(path, path.startsWith("/me/quota/") ? { ...state, fromChatQuota: true } : state)
 					: nav.navigation.open,
 				onBack: nav.navigation.back,
 				onBotDirtyChange: nav.setBotDirty,

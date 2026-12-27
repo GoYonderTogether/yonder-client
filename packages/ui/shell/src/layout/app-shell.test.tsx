@@ -486,7 +486,11 @@ test("on mobile main Bot, showContentBack replaces the settings button with Back
 	expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-test.each([390, 1400])("direct quota uses a right stack without the settings list at %ipx", (width) => {
+test.each([
+	{ width: 390, desktop: false },
+	{ width: 660, desktop: true },
+	{ width: 1400, desktop: true },
+])("direct quota uses the existing settings layout at $width px", ({ width, desktop }) => {
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
@@ -497,6 +501,7 @@ test.each([390, 1400])("direct quota uses a right stack without the settings lis
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
 	const close = vi.fn();
 	const props = {
+		desktop,
 		tab: {
 			current: "memory" as const,
 			onSelect: vi.fn(),
@@ -529,16 +534,24 @@ test.each([390, 1400])("direct quota uses a right stack without the settings lis
 			me={{
 				standaloneLabel: "Quota",
 				list: <span>settings list</span>,
-				pages: [{ key: "/me/quota", content: <span>quota body</span> }],
+				pages: [{ key: "/me/quota", content: <PageFrame title="Quota">quota body</PageFrame> }],
 				onClose: close,
 				closeLabel: "Close",
 			}}
 		/>,
 	);
-	expect(screen.queryByText("settings list")).toBeNull();
-	expect(screen.getByRole("dialog", { name: "Quota" })).toHaveAttribute("data-page-side", "right");
-	fireEvent.keyDown(window, { key: "Escape" });
-	expect(onBack).toHaveBeenCalledOnce();
+	expect(screen.getByText("quota body")).toBeVisible();
+	if (width === 1400) {
+		expect(screen.getByText("settings list")).toBeVisible();
+		expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		expect(close).toHaveBeenCalledOnce();
+	} else {
+		expect(screen.queryByText("settings list")).toBeNull();
+		expect(screen.getByRole("dialog", { name: "Quota" })).toHaveAttribute("data-page-side", "right");
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(onBack).toHaveBeenCalledOnce();
+	}
 	rerender(<AppShell {...props} meOpen={false} onBack={onBack} />);
 	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(draft);
 	expect(draft).toHaveValue("unfinished");
