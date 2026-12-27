@@ -9,6 +9,8 @@ export interface Storage {
 	get(key: string): string | null;
 	set(key: string, value: string): void;
 	remove(key: string): void;
+	/** Find records left by an interrupted write without reading their contents. */
+	keys?(prefix: string): string[];
 	/** Remove everything this app stored. Used when signing out. */
 	clear(): void;
 }
@@ -19,6 +21,7 @@ export function createMemoryStorage(): Storage {
 		get: (key) => values.get(key) ?? null,
 		set: (key, value) => void values.set(key, value),
 		remove: (key) => void values.delete(key),
+		keys: (prefix) => [...values.keys()].filter((name) => name.startsWith(prefix)),
 		clear: () => values.clear(),
 	};
 }
@@ -27,11 +30,11 @@ export function createBrowserStorage(
 	source: Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">,
 ): Storage {
 	const prefix = "yonder.";
-	const owned = () => {
+	const owned = (scope = "") => {
 		const names: string[] = [];
 		for (let index = 0; index < source.length; index += 1) {
 			const name = source.key(index);
-			if (name?.startsWith(prefix)) names.push(name);
+			if (name?.startsWith(prefix + scope)) names.push(name);
 		}
 		return names;
 	};
@@ -57,6 +60,13 @@ export function createBrowserStorage(
 				// Nothing to do.
 			}
 		},
+		keys(scope) {
+			try {
+				return owned(scope).map((name) => name.slice(prefix.length));
+			} catch {
+				return [];
+			}
+		},
 		clear() {
 			for (const name of owned()) {
 				try {
@@ -74,10 +84,20 @@ export function createDefaultStorage(): Storage {
 	try {
 		const candidate = globalThis.localStorage;
 		if (!candidate) return createMemoryStorage();
+		const storage = createBrowserStorage(candidate);
 		const probe = "yonder.probe";
-		candidate.setItem(probe, "1");
-		candidate.removeItem(probe);
-		return createBrowserStorage(candidate);
+		try {
+			candidate.setItem(probe, "1");
+			candidate.removeItem(probe);
+		} catch (error) {
+			// A full store can still restore an existing session, shrink it and erase it at sign-out.
+			if (
+				!(error instanceof DOMException && error.name === "QuotaExceededError") ||
+				!storage.keys?.("").some((key) => key !== "probe" && storage.get(key) !== null)
+			)
+				return createMemoryStorage();
+		}
+		return storage;
 	} catch {
 		return createMemoryStorage();
 	}

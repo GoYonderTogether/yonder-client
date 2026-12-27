@@ -149,7 +149,7 @@ export {
 	useLocalePreference,
 	useTheme,
 } from "./preferences/preferences.ts";
-export { CACHE_STORAGE_KEY } from "./query/client.ts";
+export { CACHE_STORAGE_KEY, clearQueryCache } from "./query/client.ts";
 export { keys } from "./query/keys.ts";
 export type { DataContextValue, DataProviderProps } from "./query/provider.tsx";
 export { DataProvider, useApi, useData, useDataQueryClient } from "./query/provider.tsx";

@@ -1,4 +1,4 @@
-import { CACHE_STORAGE_KEY, useData, useDataQueryClient, useHealth, useSessionStore } from "@yonder/ui-data";
+import { useData, useDataQueryClient, useHealth, useSessionStore } from "@yonder/ui-data";
 import { useEffect, useState } from "react";
 import { BUILD_VERSION } from "../../lib/config.ts";
 import { createDevSession } from "../dev-auto-login.tsx";
@@ -162,7 +162,7 @@ function RealtimeSection({ refresh }: { refresh: () => void }) {
 
 function CacheSection() {
 	const queryClient = useDataQueryClient();
-	const { storage } = useData();
+	const { clearQueryCache } = useData();
 	const [, setRevision] = useState(0);
 	useEffect(() => {
 		let disposed = false;
@@ -188,7 +188,7 @@ function CacheSection() {
 				<button type="button" onClick={() => void queryClient.invalidateQueries()}>
 					全部失效重拉
 				</button>
-				<button type="button" onClick={() => storage.remove(CACHE_STORAGE_KEY)}>
+				<button type="button" onClick={clearQueryCache}>
 					清空本地持久化缓存
 				</button>
 			</div>

@@ -20,7 +20,7 @@ import {
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { ApiError, NetworkError } from "@yonder/api-client";
-import type { ConnectorRequestView, MessagePage, QuotaResponse } from "@yonder/protocol";
+import type { ConnectorRequestView, MeResponse, MessagePage, QuotaResponse } from "@yonder/protocol";
 import type { CachedMessage } from "../realtime/cached-message.ts";
 import { deviceTimeZone, entrySnapshot, timelineSnapshot } from "./timeline-snapshot.ts";
 
@@ -72,6 +72,7 @@ export interface KeyValueStore {
 	get(key: string): string | null;
 	set(key: string, value: string): void;
 	remove(key: string): void;
+	keys?(prefix: string): string[];
 }
 
 export function createQueryClient(): QueryClient {
@@ -276,10 +277,115 @@ function unchanged(previous: PersistedClient, next: PersistedClient) {
 	);
 }
 
+// Keep v4 readable by older builds. Only server-backed histories may live outside the root:
+// a downgrade can fetch those again, but must still find the outbox and its complete page.
+const PAGE_PREFIX = `${CACHE_STORAGE_KEY}.page.`;
+type PageReference = [index: number, conversation: string, id: string];
+type PageRecord = { owner: string | null; query: SnapshotQuery };
+type SavedPages = Map<string, PageRecord & { id: string }>;
+
+function ownerOf(queries: SnapshotQuery[]) {
+	const me = queries.find(({ queryKey }) => queryKey.length === 1 && queryKey[0] === "me")?.state.data as
+		| MeResponse
+		| undefined;
+	return me?.member?.id ?? null;
+}
+
+function serverHistory(query: SnapshotQuery, conversation: string) {
+	const data = query.state.data as InfiniteData<MessagePage> | undefined;
+	const items = data?.pages?.[0]?.items;
+	return (
+		isMessageHistory(query.queryKey) &&
+		query.queryKey[1] === conversation &&
+		query.state.status === "success" &&
+		Array.isArray(data?.pages) &&
+		data.pages.length === 1 &&
+		Array.isArray(data.pageParams) &&
+		data.pageParams.length === 1 &&
+		Array.isArray(items) &&
+		items.length > 0 &&
+		items.every((item) => typeof item?.id === "string" && item.conversationId === conversation && !localRow(item))
+	);
+}
+
+// Use only our own keys, never arbitrary strings supplied by a corrupt index.
+function sweepPages(store: KeyValueStore, pages: SavedPages) {
+	const keep = new Set(Array.from(pages.values(), ({ id }) => PAGE_PREFIX + id));
+	for (const key of store.keys?.(PAGE_PREFIX) ?? []) {
+		if (key.startsWith(PAGE_PREFIX) && !keep.has(key)) store.remove(key);
+	}
+}
+
+export function clearQueryCache(store: KeyValueStore) {
+	store.remove(CACHE_STORAGE_KEY);
+	if (store.get(CACHE_STORAGE_KEY) === null) sweepPages(store, new Map());
+}
+
+// Browser adapters also return null on access errors. A listed but unreadable record
+// is not a deletion: keep the committed snapshot intact until a later launch.
+function readRecord(store: KeyValueStore, key: string) {
+	try {
+		const raw = store.get(key);
+		return raw === null && store.keys?.(key).includes(key) ? undefined : raw;
+	} catch {
+		return undefined;
+	}
+}
+
+function writeVerified(store: KeyValueStore, key: string, encoded: string) {
+	try {
+		store.set(key, encoded);
+		return store.get(key) === encoded;
+	} catch {
+		// A locked or full store may throw instead of silently declining a write.
+		return false;
+	}
+}
+
+function loadPages(store: KeyValueStore, client: PersistedClient & { chatPages?: PageReference[] }) {
+	const pages: SavedPages = new Map();
+	let complete = true;
+	const queries = client.clientState.queries;
+	const owner = ownerOf(queries);
+	const present = new Set(queries.filter((q) => isMessageHistory(q.queryKey)).map((q) => q.queryKey[1]));
+	for (const ref of Array.isArray(client.chatPages) ? client.chatPages : []) {
+		if (!Array.isArray(ref)) continue;
+		const [index, conversation, id] = ref;
+		if (
+			!Number.isSafeInteger(index) ||
+			index < 0 ||
+			typeof conversation !== "string" ||
+			present.has(conversation) ||
+			typeof id !== "string"
+		)
+			continue;
+		try {
+			const raw = readRecord(store, PAGE_PREFIX + id);
+			if (raw === undefined) complete = false;
+			if (!raw) continue;
+			const record = JSON.parse(raw) as PageRecord;
+			const { query } = record;
+			if (
+				record.owner !== owner ||
+				query.queryHash !== JSON.stringify(query.queryKey) ||
+				!serverHistory(query, conversation)
+			)
+				continue;
+			queries.splice(index, 0, query);
+			present.add(conversation);
+			pages.set(conversation, { id, owner, query });
+		} catch {
+			// Missing or damaged server data must not discard other chats or local messages.
+		}
+	}
+	delete client.chatPages;
+	return complete ? pages : undefined;
+}
+
 /** A persister over a key-value store, so the web (localStorage) and a shell (its own store) share one shape. */
 export function createPersister(
 	store: KeyValueStore,
-): Persister & { activate(): void; dispose(pending?: "flush" | "discard"): void; flush(): void } {
+): Persister & { activate(): void; dispose(pending?: "flush" | "discard"): void; flush(): void; resetSession(): void } {
 	let pending: PersistedClient | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let active = true;
@@ -289,13 +395,92 @@ export function createPersister(
 		pending = undefined;
 	};
 	let previous: PersistedClient | undefined;
-	const save = (client: PersistedClient, raw?: string) => {
-		const encoded = JSON.stringify(client);
-		if (raw !== encoded) {
-			store.set(CACHE_STORAGE_KEY, encoded);
-			if (store.get(CACHE_STORAGE_KEY) !== encoded) return;
+	let committed: string | null | undefined = null;
+	let pages: SavedPages = new Map();
+	let split = !!store.keys && typeof globalThis.crypto?.randomUUID === "function";
+	const resetSession = () => {
+		previous = undefined;
+		cancel();
+		clearQueryCache(store);
+		pages.clear();
+		committed = null;
+	};
+	const save = (client: PersistedClient) => {
+		if (committed === undefined || readRecord(store, CACHE_STORAGE_KEY) !== committed) return;
+		const { queries } = client.clientState;
+		const savePages = split && queries.filter((q) => isMessageHistory(q.queryKey)).length > 1;
+		const owner = ownerOf(queries);
+		const inline: SnapshotQuery[] = [];
+		const refs: PageReference[] = [];
+		const next: SavedPages = new Map();
+		const staged: string[] = [];
+		let publishing = false;
+		try {
+			for (const [index, query] of queries.entries()) {
+				const conversation = savePages && isMessageHistory(query.queryKey) && query.queryKey[1];
+				if (typeof conversation !== "string") {
+					inline.push(query);
+					continue;
+				}
+				const prior = pages.get(conversation);
+				let id: string;
+				if (
+					!prior ||
+					prior.owner !== owner ||
+					prior.query.state.isInvalidated !== query.state.isInvalidated ||
+					replaceEqualDeep(prior.query.state.data, query.state.data) !== prior.query.state.data
+				) {
+					if (!serverHistory(query, conversation)) {
+						inline.push(query);
+						continue;
+					}
+					id = crypto.randomUUID();
+					const key = PAGE_PREFIX + id;
+					const encoded = JSON.stringify({ owner, query });
+					staged.push(key);
+					if (!writeVerified(store, key, encoded)) {
+						if (pages.size) return;
+						// A legacy snapshot can fit on its own without enough room for a second copy.
+						// Roll back the attempt and keep updating the original format until restart.
+						split = false;
+						for (const key of staged) store.remove(key);
+						staged.length = 0;
+						next.clear();
+						refs.length = 0;
+						break;
+					}
+				} else id = prior.id;
+				next.set(conversation, { id, owner, query });
+				refs.push([index, conversation, id]);
+			}
+			const encoded = JSON.stringify(
+				refs.length
+					? {
+							...client,
+							clientState: { ...client.clientState, queries: inline },
+							chatPages: refs,
+						}
+					: client,
+			);
+			// Immutable pages first, the root last. Do not republish a superseded tab's snapshot.
+			if (staged.length && store.get(CACHE_STORAGE_KEY) !== committed) return;
+			if (committed !== encoded) {
+				publishing = true;
+				if (!writeVerified(store, CACHE_STORAGE_KEY, encoded)) return;
+			}
+			staged.length = 0;
+			const old = pages;
+			pages = next;
+			committed = encoded;
+			previous = client;
+			for (const [conversation, { id }] of old) {
+				if (next.get(conversation)?.id !== id) store.remove(PAGE_PREFIX + id);
+			}
+		} finally {
+			if (staged.length && (!publishing || readRecord(store, CACHE_STORAGE_KEY) === committed)) {
+				for (const key of staged) store.remove(key);
+			}
 		}
-		previous = client;
 	};
 	const flush = () => {
 		const client = pending;
@@ -318,10 +503,18 @@ export function createPersister(
 			if (timer === undefined) timer = setTimeout(flush, 1000);
 		},
 		restoreClient: async () => {
-			const raw = store.get(CACHE_STORAGE_KEY);
-			if (!raw) return undefined;
+			const raw = readRecord(store, CACHE_STORAGE_KEY);
+			committed = raw;
+			if (!raw) {
+				if (raw === null) sweepPages(store, new Map());
+				return undefined;
+			}
 			try {
 				const client = JSON.parse(raw) as PersistedClient;
+				const loaded = loadPages(store, client);
+				if (!loaded) committed = undefined;
+				else pages = loaded;
+				if (store.get(CACHE_STORAGE_KEY) !== raw) return undefined;
 				client.clientState.queries = client.clientState.queries.flatMap(snapshot).filter(({ queryKey, state }) => {
 					if (["member-profile", "social-library", "agent-card"].includes(String(queryKey[0]))) return false;
 					if (isMeetingEvidence(queryKey) || (queryKey[0] === "memory" && !isTimeline(queryKey))) return false;
@@ -334,9 +527,10 @@ export function createPersister(
 					({ mutationKey }) => mutationKey?.[0] !== "agent-card",
 				);
 				// Upgrade in place on the first offline launch, preserving the original expiry.
-				if (client.buster === CACHE_VERSION && Date.now() - client.timestamp <= CACHE_MAX_AGE_MS) {
+				if (loaded && client.buster === CACHE_VERSION && Date.now() - client.timestamp <= CACHE_MAX_AGE_MS) {
 					try {
-						save(client, raw);
+						sweepPages(store, pages);
+						save(client);
 					} catch {
 						// A failed migration write must not discard a readable offline snapshot.
 					}
@@ -344,15 +538,15 @@ export function createPersister(
 				return client;
 			} catch {
 				// A corrupt blob is dropped, not repaired: a broken cache must not block a start.
-				store.remove(CACHE_STORAGE_KEY);
+				if (store.get(CACHE_STORAGE_KEY) === raw) resetSession();
 				return undefined;
 			}
 		},
 		removeClient: async () => {
-			previous = undefined;
 			cancel();
-			store.remove(CACHE_STORAGE_KEY);
+			if (store.get(CACHE_STORAGE_KEY) === committed) resetSession();
 		},
+		resetSession,
 		flush,
 		activate: () => {
 			active = true;

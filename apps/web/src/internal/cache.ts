@@ -1,4 +1,4 @@
-import { CACHE_STORAGE_KEY, clearInvite, createDefaultStorage } from "@yonder/ui-data";
+import { clearInvite, clearQueryCache, createDefaultStorage } from "@yonder/ui-data";
 import { WEB_SESSION_EXPIRY } from "@yonder/ui-data/web-session";
 
 // Only these stores belong to the isolated Web app. Never clear an entire origin,
@@ -43,7 +43,7 @@ function emptyStores(name: string, stores: string[]) {
 
 export async function clearTestCache() {
 	const storage = createDefaultStorage();
-	storage.remove(CACHE_STORAGE_KEY);
+	clearQueryCache(storage);
 	storage.remove(WEB_SESSION_EXPIRY);
 	clearInvite(storage);
 	for (let index = localStorage.length - 1; index >= 0; index--) {

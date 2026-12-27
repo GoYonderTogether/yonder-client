@@ -1,5 +1,7 @@
-import { describe, expect, test } from "vitest";
-import { createBrowserStorage, createMemoryStorage } from "./index.ts";
+import { dehydrate } from "@tanstack/react-query";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { CACHE_STORAGE_KEY, createPersister, createQueryClient } from "../query/client.ts";
+import { createBrowserStorage, createDefaultStorage, createMemoryStorage } from "./index.ts";
 
 /** The smallest thing that behaves like Storage for the adapter. */
 function fakeStorage() {
@@ -47,6 +49,47 @@ describe("browser storage adapter", () => {
 		});
 		expect(() => storage.set("theme", "dark")).not.toThrow();
 		expect(storage.get("theme")).toBeNull();
+	});
+});
+
+describe("default storage when the probe fails", () => {
+	afterEach(() => vi.unstubAllGlobals());
+	test("a full store still restores v4, accepts a smaller replacement and clears on sign-out", async () => {
+		const raw = fakeStorage();
+		const client = createQueryClient();
+		client.setQueryData(["me"], { member: { id: "returning" } });
+		const root = `yonder.${CACHE_STORAGE_KEY}`;
+		raw.setItem(root, JSON.stringify({ buster: "4", timestamp: Date.now(), clientState: dehydrate(client) }));
+		const write = raw.setItem;
+		raw.setItem = (key, value) => {
+			if (value.length > (raw.getItem(key)?.length ?? 0)) throw new DOMException("full", "QuotaExceededError");
+			write(key, value);
+		};
+		vi.stubGlobal("localStorage", raw);
+		const store = createDefaultStorage();
+		const persister = createPersister(store);
+		expect((await persister.restoreClient())?.clientState.queries[0]?.state.data).toEqual({
+			member: { id: "returning" },
+		});
+		store.set(CACHE_STORAGE_KEY, "shorter");
+		expect(raw.getItem(root)).toBe("shorter");
+		persister.resetSession();
+		expect(raw.getItem(root)).toBeNull();
+		client.clear();
+	});
+
+	test.each(["empty", "unrelated", "denied"])("%s storage falls back to memory", (reason) => {
+		const raw = fakeStorage();
+		if (reason === "unrelated") raw.setItem("another-app", "keep");
+		if (reason === "denied") raw.setItem("yonder.theme", "old");
+		raw.setItem = () => {
+			throw new DOMException("blocked", reason === "denied" ? "SecurityError" : "QuotaExceededError");
+		};
+		vi.stubGlobal("localStorage", raw);
+		const store = createDefaultStorage();
+		store.set("theme", "new");
+		expect(store.get("theme")).toBe("new");
+		expect(raw.map.size).toBe(reason === "empty" ? 0 : 1);
 	});
 });
 

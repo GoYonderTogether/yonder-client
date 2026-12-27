@@ -17,14 +17,7 @@ import { RealtimeConnection } from "../realtime/connection.ts";
 import { clearChatCache, openChatCache } from "../storage/chat-cache.ts";
 import type { Storage } from "../storage/index.ts";
 import { createDefaultStorage } from "../storage/index.ts";
-import {
-	CACHE_MAX_AGE_MS,
-	CACHE_STORAGE_KEY,
-	CACHE_VERSION,
-	createPersister,
-	createQueryClient,
-	dehydrateOptions,
-} from "./client.ts";
+import { CACHE_MAX_AGE_MS, CACHE_VERSION, createPersister, createQueryClient, dehydrateOptions } from "./client.ts";
 import { keys } from "./keys.ts";
 
 export interface DataProviderProps {
@@ -53,6 +46,7 @@ export interface DataContextValue {
 	storage: Storage;
 	/** Immediately persist a confirmed message deletion. */
 	flushQueryCache: () => void;
+	clearQueryCache: () => void;
 	/** Development only: drop the access token without touching the refresh credential. */
 	expireAccessTokenForDev?: () => void;
 	/** Drop every trace of the signed-in user: token, cache, stored preferences. */
@@ -154,6 +148,7 @@ export function DataProvider({
 			api,
 			storage,
 			flushQueryCache: persister.flush,
+			clearQueryCache: persister.resetSession,
 			async startSession(session) {
 				cancelBootstrap.current?.();
 				await onSessionChange?.();
@@ -161,8 +156,7 @@ export function DataProvider({
 				persister.activate();
 				realtime.stop();
 				queryClient.clear();
-				await persister.removeClient();
-				storage.remove(CACHE_STORAGE_KEY);
+				persister.resetSession();
 				await client.setSession(session);
 				useSessionStore.setState({ status: "signed-in", booting: false });
 			},
@@ -178,7 +172,7 @@ export function DataProvider({
 						if (current && clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
 						realtime.stop();
 						queryClient.clear();
-						if (current) await persister.removeClient();
+						if (current) persister.resetSession();
 						useSessionStore.setState({ status: "signed-out", booting: false });
 					})
 					.finally(() => {
