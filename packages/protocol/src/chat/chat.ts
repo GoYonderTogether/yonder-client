@@ -1,6 +1,7 @@
 import type { InRecordingMessageRef } from "../meetings/live-sources.ts";
 import type { MemberKind } from "../member/member.ts";
 import type { ModelEffort } from "../models/provider.ts";
+import type { ReplyUI } from "./reply-ui.ts";
 
 export interface ConversationMember {
 	memberId: string;
@@ -253,6 +254,8 @@ export interface BriefResponse {
 }
 
 export interface Message {
+	/** Optional interactive presentation. The text remains readable on older clients. */
+	replyUI?: ReplyUI;
 	/** Optional short text for the conversation list, linked to this reply only. */
 	briefSummary?: string;
 	/** The viewer may request a preview of this reply. */

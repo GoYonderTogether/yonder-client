@@ -1,7 +1,11 @@
 import type { CachedMessage } from "@yonder/ui-data";
+import { lazy, Suspense } from "react";
+import { PreviewBoundary } from "../preview/preview-boundary.tsx";
 import { DeviceFileLink } from "./device-file-link.tsx";
 import { LongMessageCollapse } from "./long-message-collapse.tsx";
 import { MessageContent } from "./message-content.tsx";
+
+const ReplyUI = lazy(() => import("./reply-ui.tsx"));
 
 export function ConversationMessageBody({
 	message,
@@ -31,11 +35,26 @@ export function ConversationMessageBody({
 			DeviceFileLink={deviceFiles ? DeviceFileLink : undefined}
 		/>
 	);
-	return collapse ? (
+	const fallback = collapse ? (
 		<LongMessageCollapse self={self} streaming={Boolean(message.streaming)}>
 			{content}
 		</LongMessageCollapse>
 	) : (
 		content
+	);
+	if (
+		!message.replyUI ||
+		message.type !== "text" ||
+		message.senderKind !== "bot" ||
+		message.streaming ||
+		sharedConversation
+	)
+		return fallback;
+	return (
+		<PreviewBoundary key={`${message.id}:${message.version}`} fallback={fallback}>
+			<Suspense fallback={fallback}>
+				<ReplyUI value={message.replyUI} fallback={fallback} />
+			</Suspense>
+		</PreviewBoundary>
 	);
 }

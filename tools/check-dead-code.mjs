@@ -68,7 +68,7 @@ const PAUSED_FILES = new Set([
 /** Dependencies referenced indirectly (Vite polyfills, dynamic resolution, CSS tokens, etc.). */
 const RUNTIME_IMPLICIT_DEPS = {
 	"apps/desktop/artifact-scripts/package.json": new Set(["playwright"]),
-	"apps/web/package.json": new Set(["readable-stream"]),
+	"apps/web/package.json": new Set(["readable-stream", "zod"]),
 	"packages/ui/components/package.json": new Set(["@yonder/ui-tokens"]),
 };
 

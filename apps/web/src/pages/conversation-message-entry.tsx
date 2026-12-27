@@ -104,6 +104,7 @@ export function MessageEntry({
 			!question &&
 			!message.options?.length &&
 			!message.attachments.length &&
+			!message.replyUI &&
 			!message.replyTo &&
 			message.body
 			? message.body

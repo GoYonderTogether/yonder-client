@@ -121,6 +121,7 @@ export type {
 	QuestionPrompt,
 } from "./chat/questions.ts";
 export { QUESTION_ANSWER_MAX_LENGTH } from "./chat/questions.ts";
+export { parseReplyUI, type ReplyUI } from "./chat/reply-ui.ts";
 export type {
 	CreateScheduleRequest,
 	Schedule,
