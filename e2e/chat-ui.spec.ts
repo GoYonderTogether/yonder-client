@@ -24,7 +24,7 @@ async function openChat(page: Page) {
 		)
 		.toBeCloseTo(0, 2);
 }
-async function assertNoShadows(page: Page) {
+async function assertNoShadows(page: Page, reading = false) {
 	const allowed = await page.evaluate(() => {
 		const probe = document.createElement("div");
 		document.body.appendChild(probe);
@@ -35,6 +35,11 @@ async function assertNoShadows(page: Page) {
 		probe.remove();
 		return { control, cardShadow };
 	});
+	if (reading) {
+		// The compact identity picks up the control shadow after the face and caption move.
+		const identity = page.locator("[data-chat-agent-title][data-reading] [data-chat-agent-identity]");
+		await expect(identity).toHaveCSS("box-shadow", allowed.control);
+	}
 	const shadows = await page.locator("#root *").evaluateAll(
 		(elements, allowed) =>
 			elements.flatMap((element) => {
@@ -539,7 +544,7 @@ test("actual message viewport stops following while reading and jumps back to th
 		element.scrollTop = 0;
 	});
 	await expect(page.getByRole("button", { name: "跳至最新" })).toBeVisible();
-	await assertNoShadows(page);
+	await assertNoShadows(page, true);
 	api.update({ ...reply, body: `${body}新的末尾回复`, version: 2 });
 	await expect(latest).toContainText("新的末尾回复");
 	expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0);

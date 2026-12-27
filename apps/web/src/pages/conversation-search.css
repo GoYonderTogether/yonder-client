@@ -1,3 +1,11 @@
+/* Jumping to an older message contracts the Bot header. Keep the search
+   results at the expanded anchor. Narrow headers already use the full frame. */
+@container floating-chat-header (width >= 60rem) {
+	[data-web-chat-popover] > .menu-surface:has(.search-controls) {
+		margin-top: calc(var(--spacing-1) + (var(--control-lg) - var(--bot-row-height, var(--control-lg))) / 2);
+	}
+}
+
 [data-conversation-search] {
 	transition:
 		height var(--keyboard-duration, 0ms) var(--ease-keyboard),

@@ -56,15 +56,21 @@ for (const native of [false, true]) {
 			const header = page.locator("[data-floating-frame-header]").first();
 			const scroller = header.locator("xpath=following-sibling::*[@data-frame-scroll]");
 			await expect(scroller.getByRole("log")).toBeVisible();
+			const heading = header.locator("[data-chat-agent-title]");
+			await expect(heading).toBeVisible();
+			await expect(heading).not.toHaveAttribute("data-reading");
+			const expanded = await expectHeaderFade(header);
 			const scrollTop = await scroller.evaluate((element) => {
 				element.scrollTop = 40;
 				return element.scrollTop;
 			});
 			expect(scrollTop).toBe(40);
+			await expect(heading).toHaveAttribute("data-reading", "true");
 			await page.screenshot({ path: info.outputPath("messages-list.png"), animations: "disabled" });
 			const top = await header.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
 			expect(top).toBeCloseTo(native ? safeTop : 4.4, 0);
-			expect(await expectHeaderFade(header)).toBeCloseTo(top, 0);
+			expect(expanded).toBeCloseTo(top, 0);
+			expect(await expectHeaderFade(header, "reading")).toBeCloseTo(top, 0);
 
 			// A non-chat page (the legal text) keeps its own header and the same top inset.
 			await page.goto("/privacy");
@@ -74,6 +80,7 @@ for (const native of [false, true]) {
 			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(158);
 			await page.screenshot({ path: info.outputPath("privacy.png"), animations: "disabled" });
 			await expectSolidSurface(legal);
+			await expect(legal.locator("[data-chat-agent-avatar]")).toHaveCount(0);
 			expect(await legal.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
 			expect(await legal.evaluate((element) => getComputedStyle(element).paddingTop)).toBe(
 				native ? `${safeTop}px` : "0px",
