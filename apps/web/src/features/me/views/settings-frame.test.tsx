@@ -41,3 +41,18 @@ test.each(["wide", "medium", "compact", "mobile"] as const)("%s keeps the surfac
 	expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
 	expect(screen.queryByText(i18n.t("settingsDetail.account"))).toBeNull();
 });
+
+test("the wide invitation card keeps its accessible heading without duplicate display copy", () => {
+	const i18n = createI18n("en");
+	render(
+		<I18nextProvider i18n={i18n}>
+			<ShellProvider value={{ mode: "wide", meOpen: true, left: null }}>
+				<SettingsFrame section="invite" title="Invite friends">
+					Card
+				</SettingsFrame>
+			</ShellProvider>
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("heading", { name: "Invite friends" }).closest(".sr-only")).toBeTruthy();
+	expect(screen.queryByText(i18n.t("settingsDetail.invite"))).toBeNull();
+});
