@@ -113,6 +113,7 @@ export const accountMessagesZhCN = {
 			needCurrent: "先向当前号码要验证码。",
 		},
 		quota: {
+			viewQuota: "查看额度",
 			lowReminder: "今日额度还剩 {{amount}}",
 			todayLeft: "今日剩余",
 			cards: "重置卡",

@@ -15,6 +15,7 @@ export interface ShellTab {
 }
 
 export interface MeStack {
+	standaloneLabel?: string | undefined;
 	list: ReactNode;
 	pages: readonly { key: string; content: ReactNode }[];
 	onClose: () => void;

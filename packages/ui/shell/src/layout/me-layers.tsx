@@ -52,7 +52,48 @@ export function MeLayers({
 	const canFoldList = floating && hasPage;
 	const showList = !canFoldList || !listFolded;
 	const present = useIsPresent();
-	useDismiss(floating && present && !covered && !sideWidth, me.onClose, 10);
+	useDismiss(!me.standaloneLabel && floating && present && !covered && !sideWidth, me.onClose, 10);
+	if (me.standaloneLabel) {
+		return (
+			<div className="absolute inset-0 z-20" inert={!present || covered}>
+				{wide ? <OverlayBackdrop onClose={me.onClose} /> : null}
+				<GesturePanel
+					open
+					active={!covered && present}
+					layerKey="standalone"
+					onBack={onBack}
+					label={me.standaloneLabel}
+					modal
+					role="dialog"
+					priority={10}
+					className={cn(
+						"z-10 [--topbar-padding-end:calc(var(--spacing-3)+var(--window-controls-end,0px))]",
+						wide && "ms-auto w-[var(--side-panel-width)] shadow-[var(--shadow-lg)]",
+						desktop &&
+							!wide &&
+							titlebarInset &&
+							"[--topbar-padding-start:max(92px,calc(var(--spacing-3)+var(--rail-width)))]",
+					)}
+				>
+					<PageLayers
+						transition="hierarchy"
+						onBack={onBack}
+						priority={11}
+						pages={me.pages.map((page, index) => ({
+							key: page.key,
+							base: index === 0,
+							title: me.standaloneLabel ?? label,
+							content: (
+								<ShellProvider value={{ mode: "mobile", desktop, left: backButton, meOpen: true }}>
+									{page.content}
+								</ShellProvider>
+							),
+						}))}
+					/>
+				</GesturePanel>
+			</div>
+		);
+	}
 	const closeButton = (
 		<IconButton aria-label={me.closeLabel} size="sm" className="rounded-[var(--radius-full)]" onClick={me.onClose}>
 			<X className="size-[var(--icon-md)]" aria-hidden />

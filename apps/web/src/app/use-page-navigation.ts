@@ -7,6 +7,7 @@ export interface PageNavigationState {
 	fromTimeline?: boolean;
 	fromBotActivity?: boolean;
 	fromTaskSources?: boolean;
+	fromChatQuota?: boolean;
 	fromConnectorPage?: boolean;
 	deviceOrigin?: string;
 	connectorDeviceId?: string;

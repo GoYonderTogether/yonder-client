@@ -936,8 +936,9 @@ test("a local quota line stays between same-sender replies and only opens usage 
 		</I18nextProvider>
 	);
 	const { container, getByRole, rerender } = render(mount(direct));
-	expect(container.textContent).toContain("正文 first今日额度还剩 20%正文 next");
+	expect(container.textContent).toContain("正文 first今日额度还剩 20%查看额度正文 next");
 	const notice = getByRole("button", { name: "今日额度还剩 20%" });
+	expect(notice).toHaveAccessibleDescription("查看额度");
 	expect(notice.closest("[data-message-id]")).toBeNull();
 	fireEvent.click(notice);
 	expect(open).toHaveBeenCalledOnce();

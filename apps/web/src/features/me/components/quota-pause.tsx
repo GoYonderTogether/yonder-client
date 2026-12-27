@@ -10,6 +10,13 @@ import { dailyQuota, useCanEarnInviteCard } from "./quota-daily.tsx";
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
 
+export function useChatQuotaNavigation() {
+	const navigate = useNavigate();
+	const { pathname, search, hash } = useLocation();
+	return (target: "/me/quota" | "/me/invite") =>
+		navigate(target, { state: { tabLocation: pathname + search + hash, fromChatQuota: target === "/me/quota" } });
+}
+
 function spendableCard(q: QuotaResponse) {
 	if (!dailyQuota(q)) return;
 	const { items, canUse, usedToday, dailyLimit } = q.resetCards;
@@ -68,9 +75,7 @@ export function QuotaPause({
 	onResumed?: ((runId: string, usedCard: boolean) => void) | undefined;
 }) {
 	const { t, i18n } = useTranslation();
-	const navigate = useNavigate();
-	const location = useLocation();
-	const open = (target: string) => navigate(target, { state: { tabLocation: location.pathname } });
+	const open = useChatQuotaNavigation();
 	const { data, refetch } = useQuota();
 	const reset = useResetQuota();
 	const { retry } = useRunActions();

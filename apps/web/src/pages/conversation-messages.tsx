@@ -431,10 +431,17 @@ export function ConversationMessages({
 					<button
 						key="quota-reminder"
 						type="button"
-						className={`${dividerClass} py-[var(--spacing-3)] cursor-pointer`}
+						aria-description={t("me.quota.viewQuota")}
+						className={`${dividerClass} group/quota relative cursor-pointer rounded-[var(--radius-control-sm)] py-[var(--spacing-3)] transition-colors hover:text-[var(--color-text-secondary)] focus-visible:text-[var(--color-text-secondary)]`}
 						onClick={onOpenQuota}
 					>
 						{t("me.quota.lowReminder", { amount: share(lowQuota.percent, 100, locale) })}
+						<span
+							aria-hidden
+							className="pointer-events-none absolute bottom-[calc(100%-var(--spacing-1))] left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-control-sm)] bg-[var(--color-text-primary)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-[var(--color-bg-base)] shadow-[var(--shadow-sm)] group-hover/quota:block group-focus-visible/quota:block"
+						>
+							{t("me.quota.viewQuota")}
+						</span>
 					</button>,
 				);
 		}

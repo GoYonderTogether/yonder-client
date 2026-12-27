@@ -10,6 +10,7 @@ export function frameMeStack({
 	deviceOrigin,
 	channelOrigin,
 	locationKey,
+	standaloneLabel,
 	closeLabel,
 	onClose,
 	defer,
@@ -20,12 +21,14 @@ export function frameMeStack({
 	deviceOrigin: string | undefined;
 	channelOrigin: string | undefined;
 	locationKey: string;
+	standaloneLabel?: string | undefined;
 	closeLabel: string;
 	onClose: () => void;
 	defer: (node: ReactNode) => ReactNode;
 }): MeStack {
 	return {
-		list: (
+		standaloneLabel,
+		list: standaloneLabel ? null : (
 			<MeList
 				current={
 					section === "connectors" && detail[1] === "devices" && deviceOrigin === "/me/devices" ? "devices" : section

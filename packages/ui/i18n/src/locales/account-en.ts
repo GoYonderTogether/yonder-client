@@ -115,6 +115,7 @@ export const accountMessagesEn = {
 			needCurrent: "Ask the current number for a code first.",
 		},
 		quota: {
+			viewQuota: "View allowance",
 			lowReminder: "{{amount}} of today’s allowance left",
 			todayLeft: "Left today",
 			cards: "Reset cards",

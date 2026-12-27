@@ -90,6 +90,7 @@ export function useFrameBridge(
 	const me = nav.meOpen
 		? frameMeStack({
 				section: nav.section,
+				standaloneLabel: nav.directQuota ? t("me.sections.quota") : undefined,
 				detail: nav.settingsDetail,
 				deviceOrigin: nav.settingsState?.deviceOrigin,
 				channelOrigin: nav.settingsState?.channelOriginBotId,
@@ -97,7 +98,9 @@ export function useFrameBridge(
 				closeLabel: t("app.close"),
 				onClose: () => nav.navigation.back(nav.tabLocation),
 				defer: deferred,
-				onOpen: nav.navigation.open,
+				onOpen: nav.directQuota
+					? (path, state) => nav.navigation.open(path, { ...state, fromChatQuota: true })
+					: nav.navigation.open,
 				onBack: nav.navigation.back,
 				onBotDirtyChange: nav.setBotDirty,
 				onBotDeleted: nav.removedConversation,

@@ -28,7 +28,7 @@ import { ArrowDown, ChevronLeft, CornerUpLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { exhaustedPools, QuotaLowBanner } from "../features/me/index.ts";
+import { exhaustedPools, QuotaLowBanner, useChatQuotaNavigation } from "../features/me/index.ts";
 import { PendingRecordingsContext, withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { isForeground, useForeground } from "../lib/foreground.ts";
@@ -241,7 +241,7 @@ export function ConversationPage({
 	);
 	// The 「我」 sections are a detail layer over the tab: leaving them returns to this chat, so the
 	// tab's location travels with the push, as the frame does for its own 「我」 entries.
-	const openSection = (target: string) => navigate(target, { state: { tabLocation: location.pathname } });
+	const openSection = useChatQuotaNavigation();
 	if (!conversationId || !conversation)
 		return (
 			<PageFrame title={null} floatingHeader={floatingHeader} conversationHeader>

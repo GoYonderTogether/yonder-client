@@ -82,7 +82,8 @@ export function useFrameNavigation() {
 	const settingsDetail = meOpen ? located.detail : [];
 	const [first = null] = settingsDetail;
 	const section = first && isMeSection(first) ? first : null;
-	const meEntry = useMeEntry(storage, person?.id, section);
+	const directQuota = section === "quota" && settingsState?.fromChatQuota === true;
+	const meEntry = useMeEntry(storage, person?.id, directQuota ? null : section);
 	const splitMe = desktop && layoutMode === "wide";
 	useEffect(() => {
 		if (splitMe && meOpen && !first && person) {
@@ -191,6 +192,7 @@ export function useFrameNavigation() {
 		selection,
 		memoryView,
 		settingsDetail,
+		directQuota,
 		section,
 		meEntry,
 		splitMe,

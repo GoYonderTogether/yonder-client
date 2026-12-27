@@ -109,3 +109,26 @@ test("a cold task deep link still returns to the task list", () => {
 	expect(router.state.historyAction).toBe("REPLACE");
 	router.dispose();
 });
+
+test("direct quota Back restores the exact chat after visiting a child even after a remount", () => {
+	const state = { fromChatQuota: true, tabLocation: "/ai/other?focus=old#anchor" };
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], {
+		initialEntries: [state.tabLocation, { pathname: "/me/quota", state }, { pathname: "/me/quota/history", state }],
+	});
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname).toBe("/me/quota");
+	expect(router.state.location.state).toEqual(state);
+	fireEvent.click(screen.getByRole("button"));
+	const { pathname, search, hash } = router.state.location;
+	expect(pathname + search + hash).toBe(state.tabLocation);
+	router.dispose();
+});
+
+test("ordinary quota Back still opens the phone settings list", () => {
+	const router = createMemoryRouter([{ path: "*", element: <Frame /> }], { initialEntries: ["/me/quota"] });
+	render(<RouterProvider router={router} />);
+	fireEvent.click(screen.getByRole("button"));
+	expect(router.state.location.pathname).toBe("/me");
+	router.dispose();
+});

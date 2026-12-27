@@ -485,3 +485,61 @@ test("on mobile main Bot, showContentBack replaces the settings button with Back
 	fireEvent.click(backButton);
 	expect(onBack).toHaveBeenCalledTimes(1);
 });
+
+test.each([390, 1400])("direct quota uses a right stack without the settings list at %ipx", (width) => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+	const close = vi.fn();
+	const props = {
+		tab: {
+			current: "memory" as const,
+			onSelect: vi.fn(),
+			labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
+			ariaLabel: "Tabs",
+		},
+		meLabel: "Me",
+		settingsLabel: "Settings",
+		onOpenMe: vi.fn(),
+		meOpen: true,
+		backLabel: "Back",
+		list: <span>chats</span>,
+		content: <DraftDetail />,
+		detailOpen: true,
+		composer: null,
+		titlebarInset: false,
+		brand: null,
+		labels: { showList: "Show list", hideList: "Hide list", resizeList: "Resize list" },
+		locationKey: "/messages",
+	};
+	const onBack = vi.fn();
+
+	const { rerender } = render(<AppShell {...props} meOpen={false} onBack={onBack} />);
+	const draft = screen.getByRole("textbox", { name: "Draft" });
+	fireEvent.change(draft, { target: { value: "unfinished" } });
+	rerender(
+		<AppShell
+			{...props}
+			onBack={onBack}
+			me={{
+				standaloneLabel: "Quota",
+				list: <span>settings list</span>,
+				pages: [{ key: "/me/quota", content: <span>quota body</span> }],
+				onClose: close,
+				closeLabel: "Close",
+			}}
+		/>,
+	);
+	expect(screen.queryByText("settings list")).toBeNull();
+	expect(screen.getByRole("dialog", { name: "Quota" })).toHaveAttribute("data-page-side", "right");
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(onBack).toHaveBeenCalledOnce();
+	rerender(<AppShell {...props} meOpen={false} onBack={onBack} />);
+	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(draft);
+	expect(draft).toHaveValue("unfinished");
+});
