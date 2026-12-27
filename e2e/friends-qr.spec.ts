@@ -135,13 +135,9 @@ test.describe("desktop download", () => {
 		await expect(rules.getByText(link, { exact: true })).toBeVisible();
 		await expect(rules.getByText("已有账号不重复获得新用户奖励。", { exact: true })).toBeVisible();
 		await rules.getByRole("button", { name: "关闭", exact: true }).click();
-		await page.getByRole("button", { name: "立即分享", exact: true }).click();
-		const card = page.getByRole("dialog", { name: "分享卡片", exact: true });
-		await expect(card.getByRole("img", { name: "分享卡片", exact: true })).toBeVisible();
-		await expect(card.getByText("收纳你的数字资产，", { exact: true })).toBeVisible();
-		await expect(card.getByText("让所有 AI 都认识你。", { exact: true })).toBeVisible();
-		await expect(card.getByText("Yonder，收纳你全部数字资产的 AI", { exact: true })).toBeVisible();
-		await expect(card.getByText("微信、相册、录音、笔记里的经历原样留存，", { exact: true })).toBeVisible();
+		const card = page.locator(".invite-body");
+		await expect(card.getByText("一起使用 Yonder")).toBeVisible();
+		await expect(card.getByRole("button", { name: "微信" })).toBeVisible();
 		await expectPosterTextInside(card.getByRole("img", { name: "分享卡片", exact: true }));
 		await page.screenshot({ path: `${previewDir}/invite-share-narrow.png`, animations: "disabled" });
 		const downloadPromise = page.waitForEvent("download");
@@ -151,7 +147,7 @@ test.describe("desktop download", () => {
 		const posterPath = `${previewDir}/yonder-invitation.png`;
 		await download.saveAs(posterPath);
 		expect(await decodeQr(page, await readFile(posterPath))).toBe(link);
-		await card.getByRole("button", { name: "关闭", exact: true }).click();
+
 		await page.setViewportSize({ width: 1440, height: 1000 });
 		await page.screenshot({ path: `${previewDir}/invite-desktop.png`, animations: "disabled" });
 	});
@@ -218,13 +214,9 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	);
 	await page.goto("/me/invite");
 	await expect(page.getByRole("button", { name: "Share now", exact: true })).toBeVisible();
-	await expect(page.getByText("So every AI knows you")).toBeVisible();
-	await page.screenshot({ path: `${previewDir}/invite-en-mobile-dark.png`, animations: "disabled" });
-	await page.getByRole("button", { name: "Share now", exact: true }).click();
-	const card = page.getByRole("dialog", { name: "Share card", exact: true });
+	const card = page.locator(".invite-body");
 	const poster = card.getByRole("img", { name: "Share card", exact: true });
-	await expect(card.getByText("Keep all your records,", { exact: true })).toBeVisible();
-	await expect(card.getByText("so every AI knows you.", { exact: true })).toBeVisible();
+	await expect(poster).toContainText("join Yonder");
 	await expectPosterTextInside(poster);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-mobile-dark.png`, animations: "disabled" });
 	const colors = await card.locator("button").evaluateAll((buttons) =>
@@ -251,8 +243,6 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	expect(await decodeQr(page, Buffer.from(data?.split(",")[1] ?? "", "base64"))).toBe(
 		"https://yonder.zethai.cn/i/isolated-invite",
 	);
-	await card.getByRole("button", { name: "Close", exact: true }).click();
-	await expect(card).not.toBeVisible();
 });
 
 async function expectPosterTextInside(poster: Locator) {
@@ -273,7 +263,7 @@ async function expectPosterTextInside(poster: Locator) {
 test("invitation actions and code fit their own column when the settings sidebar changes width", async ({ page }) => {
 	await isolateChat(page);
 	await page.goto("/me/invite");
-	const card = page.locator('[data-settings-detail="invite"] section').first();
+	const card = page.locator(".invite-body").first();
 	for (const width of [320, 390, 977, 1170, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 850 });
 		await expect(card.getByRole("button", { name: "立即分享" })).toBeVisible();
@@ -282,12 +272,12 @@ test("invitation actions and code fit their own column when the settings sidebar
 			.poll(() =>
 				card.evaluate((el) => {
 					const bounds = el.getBoundingClientRect();
-					const heading = el.querySelector("h2")?.getBoundingClientRect();
+					const heading = el.querySelector("svg.invite-poster")?.getBoundingClientRect();
 					const controls = Array.from(el.querySelectorAll("button,[data-selectable]"));
 					return (
 						heading &&
 						Math.abs(heading.left + heading.right - bounds.left - bounds.right) < 2 &&
-						controls.length === 3 &&
+						controls.length === 5 &&
 						controls.every((control) => {
 							const box = control.getBoundingClientRect();
 							return (
@@ -298,27 +288,9 @@ test("invitation actions and code fit their own column when the settings sidebar
 				}),
 			)
 			.toBe(true);
-		await card.getByRole("button", { name: "规则", exact: true }).click();
+		await page.getByRole("button", { name: "规则", exact: true }).click();
 		const rules = page.getByRole("dialog", { name: "规则", exact: true });
-		await expect(rules.getByText("isolated-invite", { exact: true })).toBeVisible();
-		await expect(rules.getByRole("button", { name: "复制邀请码" })).toBeVisible();
-		await expect
-			.poll(() =>
-				rules.evaluate((el) => {
-					const bounds = el.getBoundingClientRect();
-					const controls = Array.from(el.querySelectorAll("button,[data-selectable]"));
-					return (
-						controls.length >= 3 &&
-						controls.every((control) => {
-							const box = control.getBoundingClientRect();
-							return (
-								box.left >= bounds.left && box.right <= bounds.right && control.scrollWidth <= control.clientWidth + 1
-							);
-						})
-					);
-				}),
-			)
-			.toBe(true);
+		await expect(rules.getByText(/example.test/)).toBeVisible();
 		await rules.getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(rules).toBeHidden();
 	}

@@ -120,6 +120,7 @@ export function MeSectionPage(props: MeSectionPageProps) {
 
 		case "quota": {
 			const sub = parseQuotaPage(page);
+			if (sub?.kind === "invite") return <InviteSection />;
 			if (page && !sub) return frame(null, null);
 			return frame(
 				heading(sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota")),
@@ -187,7 +188,7 @@ export function MeSectionPage(props: MeSectionPageProps) {
 			);
 
 		case "invite":
-			return frame(t("inviteExperience.title"), <InviteSection />);
+			return <InviteSection />;
 
 		case "general":
 			return frame(t("me.sections.general"), <GeneralSection>{props.generalExtra}</GeneralSection>);

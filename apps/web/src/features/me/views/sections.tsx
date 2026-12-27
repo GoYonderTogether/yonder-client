@@ -19,6 +19,7 @@ export const ME_GROUPS = [
 		sections: [
 			{ id: "profile", labelKey: "me.editProfile" },
 			{ id: "account", icon: ShieldCheck },
+			{ id: "invite", icon: Gift },
 		],
 	},
 	{
@@ -46,10 +47,7 @@ export const ME_GROUPS = [
 	},
 	{
 		id: "usage",
-		sections: [
-			{ id: "quota", icon: Gauge },
-			{ id: "invite", icon: Gift },
-		],
+		sections: [{ id: "quota", icon: Gauge }],
 	},
 ] as const;
 

@@ -5,6 +5,7 @@ import { ICON_STROKE } from "@yonder/ui-tokens";
 import { ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import { InviteEntry } from "../components/invite-section.tsx";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 import "./me-list.css";
 
@@ -90,12 +91,15 @@ export function MeList({ current, onOpen }: MeListProps) {
 							{t(`me.groups.${group.id}`)}
 						</h2>
 						<ul>
-							{group.sections.map((section) => (
-								<li key={section.id}>
-									{row(section.id, t(sectionLabelKey(section)), "icon" in section ? section.icon : null)}
-								</li>
-							))}
+							{group.sections
+								.filter((section) => section.id !== "invite")
+								.map((section) => (
+									<li key={section.id}>
+										{row(section.id, t(sectionLabelKey(section)), "icon" in section ? section.icon : null)}
+									</li>
+								))}
 						</ul>
+						{group.id === "account" && <InviteEntry current={current === "invite"} onOpen={() => onOpen("invite")} />}
 					</section>
 				))}
 				{row("about", t("me.sections.about"), Info)}

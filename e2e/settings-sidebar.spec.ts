@@ -188,7 +188,7 @@ test.describe("phone settings", () => {
 			expect(closeBox.height).toBe(closeBox.width);
 			expect(cardBox.y).toBeGreaterThan(closeBox.y + closeBox.height);
 			expect(cardBox.height).toBeLessThan(100);
-			await expect(dialog.getByRole("button", { name: "邀请和分享", exact: true })).toHaveCount(1);
+			await expect(dialog.getByRole("button", { name: /邀请好友.*去邀请/ })).toHaveCount(1);
 			await expect(dialog.locator("[data-bot-switcher]")).toHaveCount(0);
 			const appearance = await close.evaluate((element) => {
 				const style = getComputedStyle(element);
@@ -210,6 +210,37 @@ test.describe("phone settings", () => {
 			await expect(dialog).toHaveCount(0);
 		});
 	}
+
+	test("one tap below the account opens the invitation card", async ({ page }, testInfo) => {
+		await isolate(page);
+		await page.setViewportSize({ width: 402, height: 840 });
+		await page.route("**/v1/invite", (route) =>
+			route.fulfill({
+				json: {
+					code: "K7M2QX9PAD",
+					link: "https://yonder.example/i/K7M2QX9PAD",
+					stats: { invitedCount: 2, grantedTotal: 20000000 },
+					activation: { limit: 5, used: 2, remaining: 3 },
+					rewardRule: { newUserGets: 10000000, inviterGets: 10000000, maxInvites: null },
+				},
+			}),
+		);
+		await page.goto("/me");
+		const entry = page.getByRole("button", { name: /邀请好友.*去邀请/ });
+		await expect(entry).toContainText("10M");
+		await expect(page.getByRole("button", { name: "账号与安全" }).locator("xpath=ancestor::section[1]")).toContainText(
+			"去邀请",
+		);
+		await page.screenshot({ path: testInfo.outputPath("entry.png"), animations: "disabled" });
+		await entry.click();
+		await expect(page).toHaveURL(/\/me\/invite$/);
+		await expect(page.getByRole("img", { name: "分享卡片" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "复制邀请码" })).toBeInViewport();
+		await expect(page.getByText("还可邀请 3 人")).toBeVisible();
+		await page.screenshot({ path: testInfo.outputPath("invite.png"), animations: "disabled" });
+		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await expect(page).toHaveURL(/\/me$/);
+	});
 
 	test("keeps all settings directly accessible and root/section Back on an actual phone user agent", async ({
 		page,

@@ -7,16 +7,13 @@
 		"radius-raw": 0,
 		"font-weight-number": 0,
 		"window-confirm": 0,
-		"inline-svg": 17,
+		"inline-svg": 15,
 		"direct-clipboard": 0,
 		"hardcoded-cjk": 0
 	},
 	"files": {
-		"apps/web/src/features/me/components/invite-life-illustration.tsx": {
-			"inline-svg": 1
-		},
 		"apps/web/src/features/me/components/invite-share-card.tsx": {
-			"inline-svg": 2
+			"inline-svg": 1
 		},
 		"apps/web/src/features/me/components/theme-preview.tsx": {
 			"inline-svg": 1

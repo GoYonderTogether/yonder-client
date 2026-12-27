@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 530"><title>Paper plane above the clouds</title><defs>
+<linearGradient id="wing" x2="0.8" y2="1"><stop stop-color="#99d5ff"/><stop offset=".65" stop-color="#397cff"/><stop offset="1" stop-color="#2552e7"/></linearGradient>
+<linearGradient id="sky" x2=".23" y2="1"><stop stop-color="#dceeff"/><stop offset=".64" stop-color="#f2f8ff"/><stop offset="1" stop-color="white"/></linearGradient>
+<path id="spark" d="M0 -15Q2 -2 12 0Q2 2 0 15Q-2 2 -12 0Q-2 -2 0 -15"/>
+</defs>
+<rect width="600" height="530" fill="url(#sky)"/>
+<g fill="white" opacity=".84"><path d="M0 202Q34 168 76 198C88 140 175 157 171 211Q213 204 226 239H0Z"/><path d="M600 279Q550 256 521 285C496 240 435 266 434 303Q398 299 379 322H600Z"/></g>
+<path d="M-15 337C99 360 272 241 216 218C145 190 177 395 316 240" stroke="#77aaff" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 10" fill="none"/>
+<g transform="translate(241 104) rotate(-8 100 75) scale(1.56)"><path d="M0 43L138 0 58 68 42 91 38 58Z" fill="#7baaff"/><path d="M0 43L138 0 38 58Z" fill="url(#wing)"/><path d="M42 91L51 63 138 0Z" fill="#194bcc"/><path d="M51 63L138 0 93 86Z" fill="url(#wing)"/></g>
+<use href="#spark" transform="translate(206 123)" fill="#ffb849"/><use href="#spark" transform="translate(456 212) scale(.68)" fill="#ffb849"/><use href="#spark" transform="translate(124 277) scale(.6)" fill="#689bff"/><circle cx="484" cy="165" r="4" fill="white"/>
+</svg>

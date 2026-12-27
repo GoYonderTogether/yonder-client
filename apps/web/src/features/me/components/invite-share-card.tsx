@@ -1,10 +1,10 @@
-import { BrandedQrCode, BrandIcon, Button, Logo } from "@yonder/ui-components";
-import { GesturePanel, useDismiss } from "@yonder/ui-shell";
-import { ChevronLeft, Copy, Download, Share2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { BrandedQrCode, Logo } from "@yonder/ui-components";
+import { Copy, Download, Link2, Share } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INVITE_CARD_FILENAME, renderInviteCard, saveInviteCard } from "./invite-card-image.ts";
-import { InviteLifeIllustration } from "./invite-life-illustration.tsx";
+import sky from "./sky.svg?inline";
+import wechat from "./wechat.svg";
 
 /** The system share sheet, where the engine has one (iOS, Android, macOS WebKit, recent Chromium). */
 export function canShareNatively(): boolean {
@@ -26,7 +26,8 @@ export function InviteShareCard({
 	code,
 	link,
 	shareText,
-	onClose,
+	full,
+	children,
 	onCopy,
 	copied,
 }: {
@@ -34,9 +35,10 @@ export function InviteShareCard({
 	code: string;
 	link: string;
 	shareText: string;
-	onClose: () => void;
-	onCopy: () => void;
-	copied: boolean;
+	full: boolean;
+	children: ReactNode;
+	onCopy: (what: "link" | "code") => void;
+	copied: "link" | "code" | null;
 }) {
 	const { t, i18n } = useTranslation();
 	const english = !(i18n.resolvedLanguage ?? i18n.language).startsWith("zh");
@@ -47,7 +49,7 @@ export function InviteShareCard({
 	const [message, setMessage] = useState<
 		"saved" | "longPressToSave" | "longPressToWeChat" | "saveFailed" | "shareFailed" | null
 	>(null);
-	useDismiss(true, onClose, 30);
+	const busy = full || saving || sharing;
 	async function save(hintKey: "longPressToSave" | "longPressToWeChat" = "longPressToSave") {
 		if (!poster.current) return;
 		setSaving(true);
@@ -90,164 +92,97 @@ export function InviteShareCard({
 	}
 	const shortName = [...name].length > 11 ? `${[...name].slice(0, 10).join("")}…` : name;
 	return (
-		<div className="fixed inset-0 z-50 flex flex-col bg-invite-overlay backdrop-blur-xl">
-			<button type="button" tabIndex={-1} onClick={onClose} aria-label={t("app.close")} className="absolute inset-0" />
-			<GesturePanel
-				open
-				inline
-				modal
-				priority={30}
-				layerKey="invitation-card"
-				label={t("inviteExperience.shareCard")}
-				onBack={onClose}
-				className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto"
+		<>
+			<svg
+				ref={poster}
+				viewBox="0 0 600 760"
+				role="img"
+				aria-label={t("inviteExperience.shareCard")}
+				className={previewUrl ? "sr-only" : "invite-poster"}
+				data-theme="light"
+				fill="var(--color-text-primary)"
 			>
-				<div className="flex items-center justify-between px-[var(--spacing-4)] pb-[var(--spacing-2)] pt-[max(var(--spacing-4),env(safe-area-inset-top))]">
-					<button
-						type="button"
-						onClick={onClose}
-						aria-label={t("app.close")}
-						className="flex size-[var(--control-md)] items-center justify-center rounded-full bg-white text-invite-ink shadow-sm transition-transform active:scale-95"
-					>
-						<ChevronLeft className="size-[var(--icon-md)]" aria-hidden="true" />
-					</button>
-					<span className="text-body font-semibold text-white">{t("inviteExperience.shareCard")}</span>
-					<span className="size-[var(--control-md)]" aria-hidden="true" />
-				</div>
-				<div className="flex flex-1 flex-col items-center justify-between px-[var(--spacing-4)] pb-[max(var(--spacing-6),env(safe-area-inset-bottom))] pt-[var(--spacing-2)]">
-					<div className="my-auto flex flex-col items-center gap-[var(--spacing-3)]">
-						{previewUrl ? (
-							<img
-								src={previewUrl}
-								alt={t("inviteExperience.shareCard")}
-								className="h-auto max-w-full rounded-invite-poster shadow-[var(--shadow-floating-card)]"
-								style={{ width: "min(56dvh, calc(var(--spacing-16) * 5.8), calc(100vw - var(--spacing-8)))" }}
-							/>
-						) : null}
-						<svg
-							ref={poster}
-							viewBox="0 0 600 800"
-							role="img"
-							aria-label={t("inviteExperience.shareCard")}
-							className={
-								previewUrl ? "sr-only" : "h-auto max-w-full rounded-invite-poster shadow-[var(--shadow-floating-card)]"
-							}
-							style={{ width: "min(56dvh, calc(var(--spacing-16) * 5.8), calc(100vw - var(--spacing-8)))" }}
-						>
-							<title>{`${name} · ${t("inviteExperience.title")}`}</title>
-							<rect width="600" height="800" fill="var(--color-bg-surface)" />
-							<g transform="translate(36 28)">
-								<Logo size={34} />
-							</g>
-							<text x="80" y="54" fill="var(--color-text-primary)" fontSize="25" fontWeight="600">
-								Yonder
-							</text>
-							<text x="44" y="108" fill="var(--color-accent-text)" fontSize="22" fontWeight="500">
-								{t("inviteExperience.posterInvitedBy", { name: shortName })}
-							</text>
-							<text
-								x="44"
-								y="176"
-								fill="var(--color-text-primary)"
-								fontSize={english ? 40 : 46}
-								fontWeight="600"
-								letterSpacing="-1.2"
-							>
-								<tspan x="44">{t("inviteExperience.posterTitleLine1")}</tspan>
-								<tspan x="44" dy="55">
-									{t("inviteExperience.posterTitleLine2")}
-								</tspan>
-							</text>
-							<text x="44" y="273" fill="var(--color-text-secondary)" fontSize="22">
-								{t("inviteExperience.posterValue")}
-							</text>
-							<g transform="translate(40 293)">
-								<svg width="520" height="255" viewBox="0 0 520 285" aria-hidden="true">
-									<InviteLifeIllustration />
-								</svg>
-							</g>
-							<text x="44" y="573" fill="var(--color-text-secondary)" fontSize="20">
-								<tspan x="44">{t("inviteExperience.posterPositionLine1")}</tspan>
-								<tspan x="44" dy="30">
-									{t("inviteExperience.posterPositionLine2")}
-								</tspan>
-							</text>
-							<rect x="0" y="630" width="600" height="170" fill="var(--color-bg-chrome)" />
-							<text x="36" y="684" fill="var(--color-text-primary)" fontSize="25" fontWeight="600">
-								{t("inviteExperience.scan")}
-							</text>
-							<text x="36" y="726" fill="var(--color-text-secondary)" fontSize="18">
-								{t("me.invite.code")}
-							</text>
-							<text x="36" y="755" fill="var(--color-text-primary)" fontSize="18">
-								{code}
-							</text>
-							<g transform="translate(420 642)">
-								<BrandedQrCode value={link} label={t("inviteExperience.scan")} size={144} />
-							</g>
-						</svg>
-						{message ? (
-							<p
-								role={
-									message === "saved" || message === "longPressToSave" || message === "longPressToWeChat"
-										? "status"
-										: "alert"
-								}
-								className="rounded-full bg-white/95 px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption font-medium text-invite-ink shadow-sm"
-							>
-								{t(`inviteExperience.${message}`)}
-							</p>
-						) : null}
-					</div>
-					<div className="mt-[var(--spacing-4)] flex w-full max-w-[24rem] items-start justify-around gap-[var(--spacing-2)]">
-						<button
-							type="button"
-							disabled={sharing}
-							onClick={() => void shareImage(true)}
-							className="flex flex-col items-center gap-[var(--spacing-2)] text-caption text-white/95 transition-transform active:scale-95"
-						>
-							<span className="flex size-12 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm">
-								<BrandIcon name="wechat" size={48} />
-							</span>
-							<span>{t("inviteExperience.wechat")}</span>
-						</button>
-						<button
-							type="button"
-							disabled={saving}
-							onClick={() => void save("longPressToSave")}
-							className="flex flex-col items-center gap-[var(--spacing-2)] text-caption text-white/95 transition-transform active:scale-95"
-						>
-							<span className="flex size-12 items-center justify-center rounded-full bg-white text-invite-ink shadow-sm">
-								<Download size={22} aria-hidden="true" />
-							</span>
-							<span>{t("inviteExperience.saveImage")}</span>
-						</button>
-						<button
-							type="button"
-							onClick={onCopy}
-							className="flex flex-col items-center gap-[var(--spacing-2)] text-caption text-white/95 transition-transform active:scale-95"
-						>
-							<span className="flex size-12 items-center justify-center rounded-full bg-white text-invite-ink shadow-sm">
-								<Copy size={20} aria-hidden="true" />
-							</span>
-							<span>{copied ? t("app.copied") : t("inviteExperience.copyLink")}</span>
-						</button>
-						{canShareNatively() ? (
-							<button
-								type="button"
-								disabled={sharing}
-								onClick={() => void shareImage(false)}
-								className="flex flex-col items-center gap-[var(--spacing-2)] text-caption text-white/95 transition-transform active:scale-95"
-							>
-								<span className="flex size-12 items-center justify-center rounded-full bg-white text-invite-ink shadow-sm">
-									<Share2 size={20} aria-hidden="true" />
-								</span>
-								<span>{t("inviteExperience.moreShare")}</span>
-							</button>
-						) : null}
-					</div>
-				</div>
-			</GesturePanel>
-		</div>
+				<title>{shortName} · Yonder</title>
+				<rect width="600" height="760" fill="var(--color-app-icon-bg)" />
+				<image href={sky} width="600" height="530" />
+				<g transform="translate(33 28)" color="var(--color-app-icon-fg)">
+					<Logo size={46} />
+				</g>
+				<text x="83" y="61" fontSize="28" fontWeight="bold" letterSpacing="-1">
+					Yonder
+				</text>
+				<g textAnchor="middle">
+					<text x="300" y="405" fontSize={english ? 26 : 30}>
+						<tspan fill="var(--color-accent-text)" fontWeight="600">
+							{shortName}
+						</tspan>{" "}
+						{t("inviteExperience.headline")}
+					</text>
+					<text x="300" y="480" fontSize={english ? 44 : 52} fontWeight="bold">
+						{t("inviteExperience.together")}
+					</text>
+				</g>
+				<path d="M42 545H558" stroke="var(--color-border-strong)" strokeWidth="2" strokeDasharray="6 7" />
+				<text x="48" y="627" fontSize="30" fontWeight="600">
+					{t("inviteExperience.scan")}
+				</text>
+				<text x="48" y="682" fontSize={code.length > 12 ? 18 : 23} fill="var(--color-text-secondary)">
+					{t("inviteExperience.code")}{" "}
+					<tspan fontFamily="monospace" fontWeight="bold" letterSpacing="1">
+						{code}
+					</tspan>
+				</text>
+				<g transform="translate(396 564)">
+					<BrandedQrCode value={link} label={t("inviteExperience.scan")} size={174} />
+				</g>
+			</svg>
+			{previewUrl && (
+				<img
+					src={previewUrl}
+					className="invite-poster"
+					alt={t("inviteExperience.shareCard")}
+					style={{ userSelect: "auto" }}
+				/>
+			)}
+			{children}
+			<button className="invite-primary" type="button" disabled={busy} onClick={() => void shareImage()}>
+				<Share size={19} />
+				{t("inviteExperience.shareNow")}
+			</button>
+			<div className="invite-actions">
+				<button type="button" disabled={busy} onClick={() => void shareImage(true)}>
+					<span>
+						<img width="22" height="22" src={wechat} alt="" />
+					</span>
+					{t("inviteExperience.wechat")}
+				</button>
+				<button type="button" disabled={busy} onClick={() => void save()}>
+					<span>
+						<Download size={21} />
+					</span>
+					{t("inviteExperience.saveImage")}
+				</button>
+				<button type="button" disabled={full} onClick={() => onCopy("link")}>
+					<span>
+						<Link2 size={21} />
+					</span>
+					{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
+				</button>
+				<button type="button" disabled={full} onClick={() => onCopy("code")}>
+					<span>
+						<Copy size={21} />
+					</span>
+					{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
+				</button>
+			</div>
+			{message && (
+				<p
+					role={message === "saveFailed" || message === "shareFailed" ? "alert" : "status"}
+					className="mt-[var(--spacing-2)] text-caption"
+				>
+					{t(`inviteExperience.${message}`)}
+				</p>
+			)}
+		</>
 	);
 }

@@ -9,6 +9,7 @@ import { ME_SECTION_IDS } from "./sections.tsx";
 
 const chrome = vi.hoisted(() => ({ mode: "wide" }));
 vi.mock("@yonder/ui-data", () => ({
+	useInvite: () => ({ data: undefined }),
 	useMe: () => ({ data: { member: { displayName: "A person", handle: "person", bio: "Long profile biography" } } }),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
@@ -42,7 +43,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	expect(profile).not.toHaveTextContent("Long profile biography");
 	const rows = screen.getAllByRole("button");
 	expect(rows).toHaveLength(13);
-	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 13 : 0);
+	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 12 : 0);
 	expect(nav.querySelectorAll("svg.lucide:not(.lucide-chevron-right)")).toHaveLength(12);
 	expect(nav.classList.contains("me-phone-list")).toBe(mode === "mobile");
 	for (const row of rows) {
