@@ -189,6 +189,94 @@ fn interrupted_recording_waits_for_the_window_and_ending_it_releases_it() {
 }
 
 #[test]
+fn targeted_recovery_leaves_other_recordings_untouched() {
+    let root = directory();
+    let store = Store::new(root.clone()).unwrap();
+    let mut other = store.create("owner_a", "Other", 8000, 1).unwrap();
+    store.append(&mut other, &[7; 800]).unwrap();
+    let other_manifest = root.join("owner_a").join(&other.id).join("recording.json");
+    let original = fs::read(&other_manifest).unwrap();
+    let target = store.create("owner_a", "Target", 8000, 1).unwrap();
+    let path = root.join("owner_a").join(&target.id);
+    let audio = wav::encode(&[9; 800], 8000, 1);
+    // The WAV reached disk before the manifest update.
+    fs::write(path.join("00000000.wav"), &audio).unwrap();
+    let recovered = store.resumable("owner_a", &target.id).unwrap();
+    assert_eq!(recovered.saved_duration_ms, 100);
+    assert_eq!(fs::read(&other_manifest).unwrap(), original);
+
+    store.reopen("owner_a", &target.id).unwrap();
+    fs::write(path.join("00000001.wav"), &audio).unwrap();
+    store.conclude("owner_a", &target.id).unwrap();
+    let items = store.list("owner_a", Some(&other.id)).unwrap();
+    let ended = items.iter().find(|r| r.id == target.id).unwrap();
+    assert_eq!(ended.state, "ended");
+    assert_eq!(ended.saved_duration_ms, 200);
+    assert_eq!(store.read_audio("owner_a", &target.id, 1).unwrap(), audio);
+    assert_eq!(fs::read(&other_manifest).unwrap(), original);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn targeted_lookup_rejects_inaccessible_recordings_before_recovery() {
+    let root = directory();
+    let store = Store::new(root.clone()).unwrap();
+    let target = store.create("owner_a", "Target", 8000, 1).unwrap();
+    let path = root.join("owner_a").join(&target.id);
+    let manifest = path.join("recording.json");
+    let rejected = |owner: &str, id: &str| {
+        let before = fs::read(&manifest).unwrap();
+        let missing = "meeting_audio_not_found";
+        assert_eq!(store.resumable(owner, id).unwrap_err(), missing);
+        assert_eq!(store.conclude(owner, id).unwrap_err(), missing);
+        assert_eq!(fs::read(&manifest).unwrap(), before);
+    };
+    rejected("owner_b", &target.id);
+    rejected("owner_a", &format!("../owner_a/{}", target.id));
+    let mut wrong = target.clone();
+    wrong.owner_id = "owner_b".into();
+    fs::write(&manifest, serde_json::to_vec(&wrong).unwrap()).unwrap();
+    rejected("owner_a", &target.id);
+    wrong.owner_id = "owner_a".into();
+    wrong.id = "other".into();
+    fs::write(&manifest, serde_json::to_vec(&wrong).unwrap()).unwrap();
+    rejected("owner_a", &target.id);
+    fs::write(&manifest, b"{").unwrap();
+    rejected("owner_a", &target.id);
+    store.save(&target).unwrap();
+    fs::write(path.join("audio-released"), b"1").unwrap();
+    rejected("owner_a", &target.id);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn targeted_recovery_never_follows_directory_or_manifest_links() {
+    use std::os::unix::fs::symlink;
+    let root = directory();
+    let store = Store::new(root.clone()).unwrap();
+    let target = store.create("owner_a", "Target", 8000, 1).unwrap();
+    let path = root.join("owner_a").join(&target.id);
+    let original = fs::read(path.join("recording.json")).unwrap();
+    for entry in [
+        path.join("recording.json"),
+        path.clone(),
+        root.join("owner_a"),
+    ] {
+        let moved = root.join("moved");
+        fs::rename(&entry, &moved).unwrap();
+        symlink(&moved, &entry).unwrap();
+        assert!(store.resumable("owner_a", &target.id).is_err());
+        assert!(store.conclude("owner_a", &target.id).is_err());
+        assert!(store.list("owner_a", None).unwrap().is_empty());
+        assert_eq!(fs::read(path.join("recording.json")).unwrap(), original);
+        fs::remove_file(&entry).unwrap();
+        fs::rename(moved, &entry).unwrap();
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn corrupt_manifest_or_stray_directory_does_not_block_other_recordings() {
     let root = directory();
     let store = Store::new(root.clone()).unwrap();

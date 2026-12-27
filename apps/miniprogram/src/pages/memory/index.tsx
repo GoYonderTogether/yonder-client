@@ -273,12 +273,13 @@ function TimelineBlock({ block, now }: { block: MemoryBlock; now: number | undef
 function TimelineCard({ entry, now }: { entry: MemoryEntry; now: number | undefined }) {
 	const content = entry.body || entry.text;
 	const upcoming = now !== undefined && Date.parse(entry.at) > now;
-	const sourceLabels = {
-		chat: t("对话", "Conversation"),
-		meeting: t("录音笔记", "Recording notes"),
-		task: t("任务", "Task"),
-	};
-	const sources = entry.sources.map((source) => source.title || sourceLabels[source.kind]);
+	const sources = entry.sources.map(({ title, kind }) => {
+		if (title) return title;
+		if (kind === "chat") return t("对话", "Conversation");
+		if (kind === "meeting") return t("录音笔记", "Recording notes");
+		if (kind === "task") return t("任务", "Task");
+		return t("来源", "Source");
+	});
 	return (
 		<View className="mini-card">
 			<View className="mini-memory-heading">

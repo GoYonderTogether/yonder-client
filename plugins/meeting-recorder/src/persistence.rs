@@ -157,13 +157,21 @@ impl Store {
         self.save(recording)
     }
 
-    /// The interrupted recording that can still be continued, without changing it.
+    // The worker has ruled out a live capture. Recover only the requested recording.
+    fn inactive_recording(&self, owner: &str, id: &str) -> Result<Recording, String> {
+        let folder = self.owner_path(owner)?;
+        valid_key(id).map_err(|_| "meeting_audio_not_found")?;
+        let path = folder.join(id);
+        // Match list's DirEntry::file_type check without enumerating the owner's directory.
+        if folder.is_symlink() || !path.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            return Err("meeting_audio_not_found".into());
+        }
+        self.load(&path, owner, id, None)
+            .ok_or_else(|| "meeting_audio_not_found".into())
+    }
+
     pub fn resumable(&self, owner: &str, id: &str) -> Result<Recording, String> {
-        let recording = self
-            .list(owner, None)?
-            .into_iter()
-            .find(|item| item.id == id)
-            .ok_or("meeting_audio_not_found")?;
+        let recording = self.inactive_recording(owner, id)?;
         let deadline = crate::model::resume_deadline(&recording).ok_or("meeting_not_resumable")?;
         if now_ms() >= deadline {
             return Err("meeting_resume_expired".into());
@@ -195,11 +203,7 @@ impl Store {
 
     /// Ending an interrupted recording is the user saying it is over; it can then be processed.
     pub fn conclude(&self, owner: &str, id: &str) -> Result<(), String> {
-        let mut recording = self
-            .list(owner, None)?
-            .into_iter()
-            .find(|item| item.id == id)
-            .ok_or("meeting_audio_not_found")?;
+        let mut recording = self.inactive_recording(owner, id)?;
         if recording.state != "interrupted" || recording.segments.is_empty() {
             return Ok(());
         }
@@ -282,9 +286,30 @@ impl Store {
         Ok(true)
     }
 
+    fn load(
+        &self,
+        path: &Path,
+        owner: &str,
+        id: &str,
+        active_id: Option<&str>,
+    ) -> Option<Recording> {
+        let manifest = path.join("recording.json");
+        if !manifest.symlink_metadata().ok()?.is_file() || path.join("audio-released").exists() {
+            return None;
+        }
+        let mut item: Recording = serde_json::from_slice(&fs::read(manifest).ok()?).ok()?;
+        if item.owner_id != owner || item.id != id {
+            return None;
+        }
+        if active_id != Some(id) && item.state == "recording" {
+            self.recover(path, &mut item).ok()?;
+        }
+        Some(item)
+    }
+
     pub fn list(&self, owner: &str, active_id: Option<&str>) -> Result<Vec<Recording>, String> {
         let path = self.owner_path(owner)?;
-        if !path.exists() {
+        if !path.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
             return Ok(Vec::new());
         }
         let mut items = Vec::new();
@@ -300,25 +325,9 @@ impl Store {
             if valid_key(&id).is_err() {
                 continue;
             }
-            let manifest = entry.path().join("recording.json");
-            if !manifest.exists() || entry.path().join("audio-released").exists() {
-                continue;
+            if let Some(item) = self.load(&entry.path(), owner, &id, active_id) {
+                items.push(item);
             }
-            let Ok(bytes) = fs::read(&manifest) else {
-                continue;
-            };
-            let Ok(mut item) = serde_json::from_slice::<Recording>(&bytes) else {
-                continue;
-            };
-            if item.owner_id != owner || item.id != id {
-                continue;
-            }
-            if active_id != Some(id.as_str()) && item.state == "recording" {
-                if self.recover(&entry.path(), &mut item).is_err() {
-                    continue;
-                }
-            }
-            items.push(item);
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.started_at));
         Ok(items)
