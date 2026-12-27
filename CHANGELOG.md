@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122709] - 2026-12-27
+
+### Added
+
+- invite：fill the desktop settings pane with sky and center sharing controls
+
 ## [0.3.26122708] - 2026-12-27
 
 ### Fixed
