@@ -174,7 +174,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 		);
 	return (
 		<div className="flex flex-1 items-center justify-center">
-			<EmptyState icon={<FileText />} title={t("nav.memory")} />
+			<EmptyState className="animate-none!" icon={<FileText />} title={t("nav.memory")} />
 		</div>
 	);
 }

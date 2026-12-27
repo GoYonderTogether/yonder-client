@@ -449,6 +449,14 @@ test("an older weekly link loads the preceding timeline page", () => {
 	}
 });
 
+test("pending daily digests occupy an inline summary row without offering an unavailable action", () => {
+	data.query = pages([day(today.date, [], { digestPath: "/digests/day/2026-11-16.md" })]);
+	show();
+	const current = within(document.getElementById(`memory-day-${today.date}`) as HTMLElement);
+	expect(current.getByRole("status")).toHaveClass("tl-summary-loading");
+	expect(current.queryByRole("button", { name: /Summary so far/ })).toBeNull();
+});
+
 test("daily digest is the only opener, without a fabricated event or a duplicate date", () => {
 	const content = "# Daily report\n- 11-12 **Workshop** [started](entry:test). More details.";
 	data.query = pages([day(today.date, []), sampleDay([], { digestPath: "/digests/day/2026-11-12.md" })]);

@@ -108,10 +108,13 @@
 .tl-summary-only .tl-narration {
 	-webkit-line-clamp: 5;
 }
+.tl-summary-loading,
+.tl-day-summary {
+	min-height: var(--control-md);
+}
 .tl-day-summary {
 	width: 100%;
 	text-align: start;
-	min-height: var(--control-md);
 	cursor: pointer;
 }
 .tl-day-summary:hover {
@@ -1020,6 +1023,11 @@
 
 /* --- Responsive & reduced motion --- */
 @container (max-width: 560px) {
+	/* A short summary with its status often wraps to two lines in a narrow pane. */
+	.tl-summary-loading,
+	.tl-day-summary {
+		min-height: max(var(--control-md), calc(var(--text-body) * 3.2));
+	}
 	.tl-day-head time {
 		font-size: var(--text-h3);
 		line-height: var(--text-h3--line-height);

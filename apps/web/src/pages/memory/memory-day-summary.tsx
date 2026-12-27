@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { memoryFormat } from "./memory-format.ts";
 import { MemoryMarkdown } from "./memory-markdown.tsx";
-import { MemoryError, MemoryLoading } from "./memory-status.tsx";
+import { MemoryError } from "./memory-status.tsx";
 import { quoteText } from "./timeline/timeline-metadata.ts";
 
 /** Front matter is metadata. A later horizontal rule keeps the rest in the full document. */
@@ -77,7 +77,12 @@ export function DaySummary({
 	const label = t(current ? "memory.summarySoFar" : "memory.daySummary");
 	const title = [memoryFormat.date(date, i18n.language, true), label, context].filter(Boolean).join(" · ");
 	if (file.error && !file.data) return <MemoryError error={file.error} retry={() => void file.refetch()} />;
-	if (!file.data) return <MemoryLoading />;
+	if (!file.data)
+		return (
+			<p role="status" className="tl-summary-loading flex items-center text-caption text-[var(--color-text-tertiary)]">
+				{t("app.loading")}
+			</p>
+		);
 	return (
 		<>
 			<button

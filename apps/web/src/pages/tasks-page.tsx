@@ -10,10 +10,12 @@ import { ItemDetailPage } from "./items-detail.tsx";
 import { LocalTaskPage } from "./local-task-page.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
 export function TasksList({
+	active,
 	onOpenItem,
 	onAddGoal,
 	onManage,
 }: {
+	active?: boolean;
 	onOpenItem: (id: string) => void;
 	onAddGoal: () => void;
 	onManage: () => void;
@@ -30,7 +32,7 @@ export function TasksList({
 			}
 		>
 			<div className="mx-auto w-full max-w-[var(--width-reading)]">
-				<WatchesTab onManage={onManage} onOpenItem={onOpenItem} />
+				<WatchesTab active={active} onManage={onManage} onOpenItem={onOpenItem} />
 			</div>
 		</ListFrame>
 	);

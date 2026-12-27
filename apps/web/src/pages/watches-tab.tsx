@@ -4,8 +4,9 @@ import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
 import { CircleAlert, NotebookPen } from "lucide-react";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { revealPageOnce } from "../app/page-reveal.ts";
 import { ProductLinkContext } from "../app/product-links.ts";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
@@ -47,7 +48,15 @@ function watchedSources(rows: ConnectorWatchItem[] = []) {
 	return sources;
 }
 
-export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onManage: () => void }) {
+export function WatchesTab({
+	active,
+	onOpenItem,
+	onManage,
+}: {
+	active?: boolean | undefined;
+	onOpenItem: OpenItem;
+	onManage: () => void;
+}) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
@@ -128,16 +137,19 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 		}
 	}, [origin, goalRows, planRows, openPlan, openGoal]);
 	const now = useMinute();
-	if (
+	const failed = !!denied || (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
+	const loading =
 		!denied &&
-		((watches.isLoading && !watches.data) || (schedules.isLoading && !schedules.data && !snapshot?.schedules?.length))
-	)
+		((watches.isLoading && !watches.data) || (schedules.isLoading && !schedules.data && !snapshot?.schedules?.length));
+	useLayoutEffect(() => {
+		if (active && !loading && !failed) revealPageOnce("tasks", list.current);
+	}, [active, loading, failed]);
+	if (loading)
 		return (
 			<ListGroup>
 				<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">{t("app.loading")}</li>
 			</ListGroup>
 		);
-	const failed = !!denied || (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
 	const connectors = watchedSources(snapshot?.connectors);
 	const goals = goalRows?.filter((g) => !g.system && (g.state === "active" || g.state === "paused")) ?? [];
 	const plans = orderPlans(planRows ?? [], { mode: "list" }).filter(
@@ -250,7 +262,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 					);
 				})}
 				{!connectors.size && !failed && !plans.length && !goals.length ? (
-					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
+					<EmptyState className="animate-none!" as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
 				) : null}
 			</ListGroup>
 		</div>

@@ -132,3 +132,79 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 		await page.close();
 	}
 });
+
+for (const [tab, width, phone] of [
+	["memory", 1280, false],
+	["memory", 390, false],
+	["tasks", 1280, false],
+	["memory", 390, true],
+] as const) {
+	test.describe(`cold /${tab} at ${width} on ${phone ? "phone" : "desktop"}`, () => {
+		test.use({
+			viewport: { width, height: 844 },
+			...(phone ? { userAgent: devices["iPhone 13"].userAgent, isMobile: true, hasTouch: true } : {}),
+			serviceWorkers: "block",
+		});
+		test("the composer stays at the bottom while the page chunk is pending", async ({ page }) => {
+			await isolateNetwork(page);
+			await isolateChat(page, { items: [] });
+			const gate = Promise.withResolvers<void>();
+			await page.route(`**/assets/${tab}-page-*.js`, async (route) => {
+				await gate.promise;
+				await route.continue();
+			});
+			const dock = page.locator(phone ? "[data-mobile-dock]" : "[data-native-composer]");
+			const bottom = () => dock.evaluate((node) => node.getBoundingClientRect().bottom);
+			let pendingBottom: number;
+			try {
+				await page.goto(`/${tab}`, { waitUntil: "domcontentloaded" });
+				await expect(dock.locator("textarea.composer-text")).toBeVisible();
+				await expect(page.locator("[data-frame-scroll]")).toHaveCount(0);
+				pendingBottom = await bottom();
+			} finally {
+				gate.resolve();
+			}
+			await expect(page.locator("[data-frame-scroll]").first()).toBeVisible();
+			const paneBottom = await dock.evaluate((node) => node.parentElement?.getBoundingClientRect().bottom);
+			expect(Math.abs((paneBottom ?? 0) - pendingBottom)).toBeLessThanOrEqual(1); // Allow the pane border.
+			expect(pendingBottom).toBeCloseTo(await bottom(), 0);
+		});
+	});
+}
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+	test.describe(`first tab visit with motion set to ${reducedMotion}`, () => {
+		test.use({ reducedMotion, serviceWorkers: "block" });
+		test("only ready content fades, once per tab across navigation and reload", async ({ page }) => {
+			await isolateChat(page);
+			await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
+			await page.route("**/v1/watches", (route) =>
+				route.fulfill({ json: { goals: [], schedules: [], connectors: [] } }),
+			);
+			await page.addInitScript(() => {
+				document.addEventListener("animationstart", (event) => {
+					if (event.animationName === "yonder-fade-in") {
+						sessionStorage.setItem("test-fades", (sessionStorage.getItem("test-fades") ?? "") + location.pathname);
+					}
+				});
+			});
+			await page.goto("/ai");
+			const nav = page.getByRole("navigation", { name: "主导航" });
+			const fades = () => page.evaluate(() => sessionStorage.getItem("test-fades") ?? "");
+			const chat = page.getByRole("log");
+			await expect(chat).toBeVisible();
+			for (const [title, content] of [
+				["时间线", page.locator(".memory-timeline")],
+				["持续关注", page.getByText("自动整理", { exact: true })],
+				["聊天", chat],
+			] as const) {
+				await nav.getByRole("button", { name: title, exact: true }).click();
+				await expect(content).toBeVisible();
+			}
+			await page.reload();
+			await expect(chat).toBeVisible();
+			await chat.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+			expect(await fades()).toBe(reducedMotion === "reduce" ? "" : "/ai/memory/tasks");
+		});
+	});
+}

@@ -28,6 +28,7 @@ import { ArrowDown, ChevronLeft, CornerUpLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { revealPageOnce } from "../app/page-reveal.ts";
 import { exhaustedPools, QuotaLowBanner, useChatQuotaNavigation } from "../features/me/index.ts";
 import { PendingRecordingsContext, withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
@@ -53,6 +54,8 @@ import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
 import "./item-focus-motion.css";
+
+const revealChat = (node: HTMLElement | null) => revealPageOnce("ai", node);
 
 const jumpButtonClass =
 	"pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]";
@@ -242,6 +245,10 @@ export function ConversationPage({
 				{null}
 			</PageFrame>
 		);
+	const reveal =
+		mainBotHome && readActive && !focus && messages.data && location.pathname.startsWith("/ai")
+			? revealChat
+			: undefined;
 	const title =
 		conversation.kind === "system"
 			? t("friendRequests.notifications")
@@ -432,8 +439,9 @@ export function ConversationPage({
 					</Button>
 				) : null}
 				{!item?.intro && !showReplyDots && !messages.isLoading && !messages.isError && items?.length === 0 ? (
-					<div className="flex flex-1 items-center justify-center">
+					<div ref={reveal} className="flex flex-1 items-center justify-center">
 						<EmptyState
+							className={mainBotHome ? "animate-none!" : ""}
 							icon={item || agent ? null : <ConversationAvatar conversation={conversation} personId={person?.id} />}
 							title={t("chat.emptyTitle")}
 						/>
@@ -442,6 +450,7 @@ export function ConversationPage({
 				{item?.intro || items?.length || showReplyDots ? (
 					<div
 						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)]`}
+						ref={reveal}
 						role="log"
 						aria-label={t("nav.people")}
 					>

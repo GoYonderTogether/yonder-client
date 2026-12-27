@@ -625,8 +625,8 @@ test("the calendar, rail and sticky date agree after returning to today and scro
 	await checkDate(21);
 });
 
-test("late summaries keep the chosen day until the reader scrolls away", async ({ page }, info) => {
-	const items = await seedTimeline(page, false);
+async function openWithPendingSummaries(page: Page, content?: string) {
+	const items = await seedTimeline(page, false, content);
 	const summaries = Promise.withResolvers<void>();
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [] } }));
 	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
@@ -635,19 +635,50 @@ test("late summaries keep the chosen day until the reader scrolls away", async (
 		await route.fallback();
 	});
 	await page.goto("/memory");
+	await expect(page.locator(".memory-rail .memory-current strong")).toHaveText("21");
+	await expect(page.locator("#memory-day-2026-12-21 [role=status]")).toBeInViewport();
+	return async () => {
+		summaries.resolve();
+		await expect(page.locator(".tl-day-summary")).toHaveCount(items.length);
+	};
+}
+
+for (const [lines, width, height, content] of [
+	["single-line", 1470, 799, "已出发。"],
+	["two-line", 390, 844, undefined],
+] as const) {
+	test(`${lines} summaries keep the latest day in place on first open at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		const finish = await openWithPendingSummaries(page, content);
+		const latest = page.locator("#memory-day-2026-12-21");
+		const bounds = () =>
+			latest.evaluate((el) => {
+				const { top, height } = el.getBoundingClientRect();
+				return { top, height };
+			});
+		const before = await bounds();
+		await finish();
+		await expect.poll(bounds).toEqual(before);
+	});
+}
+
+test("late summaries keep the chosen day until the reader scrolls away", async ({ page }, info) => {
+	const finish = await openWithPendingSummaries(page, `${"沿着湖边的小路穿过树林，".repeat(12)}到了集合点。`);
 	const current = page.locator(".memory-rail .memory-current strong");
 	const scroll = timelineScroll(page);
-	await expect(current).toHaveText("21");
 	await page.locator("#memory-day-2026-12-21 .tl-day-calendar").click();
-	await page.locator(".memory-calendar").getByRole("button", { name: "12月20日", exact: true }).click();
-	await expect(current).toHaveText("20");
-	const before = await scroll.evaluate((el) => el.scrollTop);
-	summaries.resolve();
-	await expect(page.locator(".tl-day-summary")).toHaveCount(items.length);
-	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeLessThan(before);
+	await page.locator(".memory-calendar").getByRole("button", { name: "12月15日", exact: true }).click();
+	await expect(current).toHaveText("15");
+	const chosen = page.locator("#memory-day-2026-12-15");
+	const top = () => chosen.evaluate((el) => el.getBoundingClientRect().top);
+	const before = await top();
+	const rowHeight = await chosen.getByRole("status").evaluate((el) => el.clientHeight);
+	await finish();
+	expect(await chosen.locator(".tl-day-summary").evaluate((el) => el.clientHeight)).toBeGreaterThan(rowHeight);
+	await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(2);
 	await page.screenshot({ path: info.outputPath("after-summaries.png"), animations: "disabled" });
-	await expect(current).toHaveText("20");
+	await expect(current).toHaveText("15");
 	await scroll.hover();
 	await page.mouse.wheel(0, -750);
-	await expect.poll(() => current.evaluate((el) => Number(el.textContent))).toBeLessThan(20);
+	await expect.poll(() => current.evaluate((el) => Number(el.textContent))).toBeLessThan(15);
 });

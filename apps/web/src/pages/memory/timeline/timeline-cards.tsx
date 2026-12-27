@@ -18,6 +18,8 @@ import { SpanCard } from "./timeline-span.tsx";
 import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineDay, TimelineEvent } from "./timeline-types.ts";
 import { WeekSummary } from "./timeline-week.tsx";
+import "./timeline-cards.css";
+import "./timeline-part-icons.css";
 
 export { HostContext, Step, type TimelineHost, TimelineHostProvider } from "./timeline-step.tsx";
 

@@ -252,7 +252,11 @@ function WorkspaceComposer({
 }) {
 	const ref = useChromeSize("--native-dock-height", true, onHeightChange);
 	return (
-		<div ref={ref} data-native-composer className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]">
+		<div
+			ref={ref}
+			data-native-composer
+			className="relative mt-auto shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
+		>
 			<div className={cn("mx-auto w-full", reading ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]")}>
 				{children}
 			</div>

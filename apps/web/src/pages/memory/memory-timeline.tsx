@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
+import { revealPageOnce } from "../../app/page-reveal.ts";
 import { useMediaQuery } from "../../app/use-media-query.ts";
 import { useOpenAttachmentDetail } from "../../preview/attachment-detail.tsx";
 import { AttachmentPreview } from "../../preview/attachment-preview.tsx";
@@ -28,8 +29,6 @@ import { toTimelineDays } from "./timeline/timeline-model.ts";
 import { HorizontalStories, highlightDays, StoryLinks, timelineStories } from "./timeline/timeline-stories.tsx";
 import { VerticalStories } from "./timeline/vertical-stories.tsx";
 import { upcomingPlans } from "./upcoming-plans.tsx";
-import "./timeline/timeline-cards.css";
-import "./timeline/timeline-part-icons.css";
 
 function foldedEntry(scope: ParentNode, id: string) {
 	return [...scope.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find((button) =>
@@ -80,6 +79,15 @@ export function BasicMemoryTimeline({
 	}, [days, now, today, query.data]);
 	const stories = useMemo(() => timelineStories(chronological), [chronological]);
 	const [story, setStory] = useState<string | null>(null);
+	const location = useLocation();
+	const ready = location.pathname === "/memory" && !!query.data;
+	const attachTimeline = useCallback(
+		(node: HTMLElement | null) => {
+			setTimeline(node);
+			if (ready) revealPageOnce("memory", node);
+		},
+		[ready],
+	);
 	const portrait = useMediaQuery("(max-width: 40rem) and (orientation: portrait)");
 	const active = stories.find((s) => s.name === story);
 	const vertical = story !== null && !active && portrait;
@@ -165,7 +173,7 @@ export function BasicMemoryTimeline({
 	}, [scroller, loadOlder, byTime]);
 
 	// A date link may point into an older page. Stop loading at the first day of its range.
-	const hash = useLocation().hash || window.location.hash;
+	const hash = location.hash || window.location.hash;
 	const linkedWeek = /^#memory-week-(\d{4}-\d{2}-\d{2}--\d{4}-\d{2}-\d{2})$/u.exec(hash)?.[1];
 	const linkedDay = /^#memory-day-(\d{4}-\d{2}-\d{2})$/u.exec(hash)?.[1];
 	const start = linkedDay ?? linkedWeek?.slice(0, 10);
@@ -367,7 +375,7 @@ export function BasicMemoryTimeline({
 
 	return (
 		<section
-			ref={setTimeline}
+			ref={attachTimeline}
 			className={active ? "memory-timeline memory-story" : "memory-timeline"}
 			aria-label={t("memory.timeline")}
 			aria-busy={query.isPending}
