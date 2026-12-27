@@ -103,7 +103,6 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=AVKit");
         println!("cargo:rustc-link-lib=framework=QuickLook");
         println!("cargo:rustc-link-lib=framework=PhotosUI");
-        println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rustc-link-lib=framework=ImageIO");
         println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
@@ -127,6 +126,9 @@ fn main() {
         std::env::var("CARGO_CFG_TARGET_OS").as_deref(),
         Ok("ios" | "macos")
     ) {
+        println!("cargo:rerun-if-changed=../apple/ApplePlaceSearch.mm");
+        println!("cargo:rustc-link-lib=framework=MapKit");
+        println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rerun-if-changed=../apple/Notifications.mm");
         println!("cargo:rerun-if-changed=../apple/DeviceName.mm");
         println!("cargo:rerun-if-changed=../apple/AppleCalendar.mm");
@@ -156,6 +158,7 @@ fn main() {
         cc::Build::new()
             .cpp(true)
             .flag("-fobjc-arc")
+            .file("../apple/ApplePlaceSearch.mm")
             .file("../apple/Notifications.mm")
             .file("../apple/DeviceName.mm")
             .file("../apple/AppleCalendar.mm")
@@ -277,6 +280,7 @@ fn main() {
                         "cancel_place_reminder",
                         "prepare_location",
                         "current_location",
+                        "search_places",
                         "registerListener",
                         "removeListener",
                     ])

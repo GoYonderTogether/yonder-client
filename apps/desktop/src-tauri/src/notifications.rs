@@ -26,6 +26,10 @@ pub use ios::install_ios_delegate;
 #[path = "notifications_macos.rs"]
 mod macos;
 
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[path = "notifications_place_search.rs"]
+mod place_search;
+
 #[cfg(target_os = "ios")]
 #[path = "notifications_place.rs"]
 mod place;
@@ -435,7 +439,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         push_registration,
         take_open,
         show_desktop,
-        dismiss_desktop
+        dismiss_desktop,
+        #[cfg(target_os = "macos")]
+        place_search::search_places
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -460,7 +466,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         place_reminder_pending,
         cancel_place_reminder,
         prepare_location,
-        current_location
+        current_location,
+        place_search::search_places
     ]);
 
     builder

@@ -2,11 +2,17 @@
 .composer-recording *,
 .composer-hold-to-talk,
 .composer-hold-to-talk *,
-.composer-text[data-text-hold][data-empty]:not(:focus) {
+.composer-text[data-text-hold][data-empty]:not(:focus),
+[data-platform="ios"] .composer-input-surface:has(> .composer-text[data-text-hold][data-empty]:not(:focus)) {
 	touch-action: none;
 	-webkit-user-select: none;
 	user-select: none;
 	-webkit-touch-callout: none;
+}
+
+/* WKWebView can magnify even a nonselectable textarea. Hit its surface until a tap focuses it. */
+[data-platform="ios"] .composer-text[data-text-hold][data-empty]:not(:focus) {
+	pointer-events: none;
 }
 
 .composer-recording {

@@ -452,11 +452,24 @@ test("a tap still focuses the empty editor, while a hold sends only recognized t
 	const input = composer.getByRole("textbox");
 	await expect(composer.getByText(/可按住\s*转文字/)).toHaveCount(0);
 	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
-	await input.tap();
+	const hitsEditor = () =>
+		input.evaluate((editor) => {
+			const { x, y, width, height } = editor.getBoundingClientRect();
+			return document.elementFromPoint(x + width / 2, y + height / 2) === editor;
+		});
+	// A direct hit on the editable element lets iOS start its text magnifier before the hold.
+	expect(await hitsEditor()).toBe(false);
+	await composer.locator(".composer-input-surface").tap();
 	await expect(input).toBeFocused();
+	expect(await hitsEditor()).toBe(true);
 	await expect(page.locator("body")).not.toHaveAttribute("data-requested-audio");
 	await page.screenshot({ path: info.outputPath("02-text-focus.png"), caret: "initial", scale: "css" });
+	await input.fill("草稿");
 	await input.blur();
+	expect(await hitsEditor()).toBe(true);
+	await input.fill("");
+	await input.blur();
+	expect(await hitsEditor()).toBe(false);
 	const held = await pressToTalk(page, input);
 	await page.waitForTimeout(500);
 

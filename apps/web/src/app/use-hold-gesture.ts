@@ -39,7 +39,7 @@ export function useHoldGesture(
 	}, [disabled, held]);
 
 	useLayoutEffect(() => {
-		const target: HTMLElement | null = buttonMode ? button.current : editor.current;
+		const target: HTMLElement | null = buttonMode ? button.current : (editor.current?.parentElement ?? null);
 		if (!target) return;
 		const abort = () => stop();
 		function record(gesture: Gesture, context?: AudioContext) {
@@ -75,17 +75,21 @@ export function useHoldGesture(
 		}
 
 		function down(event: PointerEvent) {
-			if (current.current || event.button !== 0 || !event.isPrimary || !allowed()) return;
+			if (current.current || event.button !== 0 || !event.isPrimary) return;
 			const input = editor.current;
-			if (
-				!buttonMode &&
-				(event.pointerType === "mouse" ||
-					!input ||
-					input.value ||
-					document.activeElement === input ||
-					!globalThis.AudioContext)
-			)
-				return;
+			if (!buttonMode) {
+				// The surface also contains the fullscreen toggle and completion popup.
+				if (event.target !== target && event.target !== input) return;
+				if (!input || input.value || document.activeElement === input) return;
+				if (event.pointerType === "mouse" || !globalThis.AudioContext || !allowed()) {
+					if (event.target === target && input.dataset.textHold) {
+						event.preventDefault();
+						input.focus({ preventScroll: true });
+						input.click();
+					}
+					return;
+				}
+			} else if (!allowed()) return;
 			event.preventDefault();
 			const { pointerId: id, clientY: y, clientX: x } = event;
 			const gesture = begin(id, y);
