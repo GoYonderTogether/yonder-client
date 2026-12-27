@@ -67,6 +67,10 @@ test("inline slider updates the fact locally without duplicating or collapsing t
 	expect(ignoreMessagePart(view.getByText("420"), true)).toBe(false);
 	fireEvent.input(slider, { target: { value: "10" } });
 	expect(view.getByText("600")).toBeTruthy();
+	fireEvent.click(view.getByRole("button", { name: "Count +" }));
+	expect(view.getByText("660")).toBeTruthy();
+	fireEvent.click(view.getByRole("button", { name: "Count -" }));
+	expect(view.getByText("600")).toBeTruthy();
 	view.rerender(bubble({ id: "two" }));
 	expect(view.getByText("420")).toBeTruthy();
 	view.rerender(bubble({ senderKind: "person" }));
@@ -104,6 +108,33 @@ test("uses the library's local sort and chart without actions", () => {
 	expect(ignoreMessagePart(sort, true)).toBe(true);
 	fireEvent.click(sort);
 	expect(view.getAllByRole("cell")[0]?.textContent).toBe("Tue");
+	expect(view.queryByRole("button", { name: /自动换行|Wrap to fit/ })).toBeNull();
+});
+
+test("multi-column tables reuse the icon-only wrap toggle to switch scroll and wrap", () => {
+	const value = {
+		version: 1 as const,
+		spec: {
+			root: "t",
+			elements: {
+				t: {
+					type: "Table",
+					props: {
+						columns: [{ label: "方向" }, { label: "价值" }, { label: "难点" }],
+						rows: [["上下文层", "跨天接着干", "冷启动与纠错"]],
+					},
+				},
+			},
+		},
+	};
+	const view = render(<ReplyUI value={value} fallback="plain" />);
+	const toggle = view.getByRole("button", { name: /自动换行|Wrap to fit/ });
+	expect(ignoreMessagePart(toggle, true)).toBe(true);
+	expect(toggle.getAttribute("aria-pressed")).toBe("false");
+	expect(toggle.closest("[data-aui='table-wrap']")?.getAttribute("data-aui-table-wrapped")).toBeNull();
+	fireEvent.click(toggle);
+	expect(toggle.getAttribute("aria-pressed")).toBe("true");
+	expect(toggle.closest("[data-aui='table-wrap']")?.getAttribute("data-aui-table-wrapped")).toBe("true");
 });
 
 test.each([
