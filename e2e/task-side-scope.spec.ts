@@ -177,7 +177,7 @@ test("a watched session is marked read only when opened and leaves the source li
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 	api.reloadConversation();
 	await tab.click();
-	const row = page.getByRole("button", { name: new RegExp(task.title) });
+	const row = page.getByRole("button", { name: new RegExp(task.title) }).and(page.locator("[data-list-row]"));
 	await expect(row).toContainText("没有新变化");
 	await expect(row.getByRole("img", { name: /未读/ })).toHaveCount(0);
 	expect(reads).toBe(0);

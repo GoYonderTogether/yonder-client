@@ -76,6 +76,8 @@ export async function renderInviteCard(poster: SVGSVGElement): Promise<Blob> {
 		}
 		target.removeAttribute("class");
 	});
+	// The offscreen poster is hidden only in the page. Preserve opacity on its children.
+	copy.style.opacity = "1";
 	const source = URL.createObjectURL(
 		new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml;charset=utf-8" }),
 	);

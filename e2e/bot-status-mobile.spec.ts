@@ -116,7 +116,7 @@ test.describe("short desktop", () => {
 		const dialog = page.getByRole("dialog", { name: "Bot 状态" });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.locator("[data-bot-label] svg")).toBeVisible();
-		await expect(dialog.getByRole("status")).toContainText("正在输入");
+		await expect(dialog.locator('p[role="status"]')).toContainText("正在输入");
 		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "wide");
 	});
