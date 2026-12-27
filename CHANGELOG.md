@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122710] - 2026-12-27
+
+### Fixed
+
+- invite：keep offscreen export poster at native 600x760 geometry
+
 ## [0.3.26122709] - 2026-12-27
 
 ### Added
