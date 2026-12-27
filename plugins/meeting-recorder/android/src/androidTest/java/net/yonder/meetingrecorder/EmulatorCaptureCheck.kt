@@ -37,7 +37,9 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
         check(recorder.setAvatar(owner, id, "bot", avatar))
         val before = awaitState { record(it).getInt("durationMs") >= 1500 }
         check(!before.getBoolean("inputFallback") && !before.getBoolean("audioSilent"))
-        report.putInt("beforeMs", record(before).getInt("durationMs"))
+        val beforeMs = record(before).getInt("durationMs")
+        val beforeParts = record(before).getJSONArray("segments").length()
+        report.putInt("beforeMs", beforeMs)
 
         // Mimic disappearance of the selected input while the system routes to the phone.
         val lock = recorder.javaClass.getDeclaredField("lock").apply { isAccessible = true }.get(recorder)!!
@@ -50,6 +52,9 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
         // Some emulators add very low-level dither even with -noaudio. Check the recorded
         // PCM below against the reported status rather than assuming a particular driver.
         val observed = awaitState { record(it).getInt("durationMs") >= 11000 }
+        check(record(observed).getJSONArray("segments").length() > 0)
+        check(record(before).getInt("durationMs") == beforeMs)
+        check(record(before).getJSONArray("segments").length() == beforeParts)
         val elapsed = record(observed).getInt("durationMs")
         val silent = observed.getBoolean("audioSilent")
         report.putInt("observedMs", elapsed)
@@ -59,6 +64,7 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
         check(paused.getBoolean("paused") && !paused.getBoolean("audioSilent"))
         report.putBoolean("paused", true)
         val pausedMs = record(paused).getInt("durationMs")
+        check(pausedMs == record(paused).getInt("savedDurationMs"))
         recorder.resume(context, owner, id)
         awaitState { record(it).getInt("durationMs") >= pausedMs + 1200 }
         recorder.stop(null, owner, id)
@@ -68,6 +74,16 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
         val saved = record(last)
         check(last.isNull("activeId") && !last.getBoolean("inputFallback"))
         check(saved.getString("id") == id && saved.getString("state") == "ended")
+        // Simulate a new active row appearing while the previous writer was joining.
+        val active = recorder.javaClass.getDeclaredField("active").apply { isAccessible = true }
+        synchronized(lock) {
+            active.set(recorder, record(observed))
+            try {
+                val error = runCatching { recorder.setOwner(context, "$owner-other") }.exceptionOrNull()
+                check(error?.message == "recording_busy")
+            } finally { active.set(recorder, null) }
+        }
+        check(state().isNull("activeId"))
         val count = saved.getJSONArray("segments").length()
         check(count >= 4)
         var bytes = 0

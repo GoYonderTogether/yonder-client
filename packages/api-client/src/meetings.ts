@@ -22,23 +22,52 @@ import type {
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
+export type MeetingReceipt = Pick<
+	MeetingRecord,
+	| "id"
+	| "clientRecordingId"
+	| "conversationId"
+	| "sourceState"
+	| "startedAt"
+	| "endedAt"
+	| "durationMs"
+	| "uploadedDurationMs"
+	| "audioRetained"
+	| "status"
+	| "segments"
+>;
+export const MEETING_RECEIPT_BATCH_SIZE = 24;
+
+export function isClientRecordingId(id: unknown): id is string {
+	return typeof id === "string" && /^[-a-zA-Z0-9_]{1,128}$/.test(id);
+}
+
 export function meetingEndpoints(client: ApiClient) {
 	return {
 		/** The account's recording in progress, so any other device can offer to join it (DESIGN 4.2). */
 		currentLiveMeeting(signal?: AbortSignal): Promise<MeetingLiveCurrentResponse> {
 			return client.request("/v1/meetings/live/current", { ...(signal ? { signal } : {}) });
 		},
-		joinLiveMeetingSource(id: string, body: JoinLiveMeetingSourceRequest): Promise<JoinLiveMeetingSourceResponse> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources`, { body });
+		joinLiveMeetingSource(
+			id: string,
+			body: JoinLiveMeetingSourceRequest,
+			signal?: AbortSignal,
+		): Promise<JoinLiveMeetingSourceResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources`, {
+				body,
+				...(signal ? { signal } : {}),
+			});
 		},
 		updateLiveMeetingSource(
 			id: string,
 			sourceId: string,
 			body: UpdateLiveMeetingSourceRequest,
+			signal?: AbortSignal,
 		): Promise<UpdateLiveMeetingSourceResponse> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources/${encodeURIComponent(sourceId)}`, {
 				method: "PATCH",
 				body,
+				...(signal ? { signal } : {}),
 			});
 		},
 		setLiveMeetingState(id: string, body: SetLiveMeetingStateRequest): Promise<SetLiveMeetingStateResponse> {
@@ -128,6 +157,22 @@ export function meetingEndpoints(client: ApiClient) {
 		},
 		meetings(conversationId: string): Promise<{ items: MeetingRecord[] }> {
 			return client.request(`/v1/meetings?conversationId=${encodeURIComponent(conversationId)}`);
+		},
+		meetingReceipts(
+			conversationId: string,
+			clientRecordingIds: readonly string[],
+			signal: AbortSignal,
+		): Promise<{ items: MeetingReceipt[] }> {
+			if (
+				!clientRecordingIds.length ||
+				clientRecordingIds.length > MEETING_RECEIPT_BATCH_SIZE ||
+				!clientRecordingIds.every(isClientRecordingId)
+			)
+				throw new RangeError("Expected a bounded batch of valid client recording IDs");
+			const filter = clientRecordingIds.map((id) => `&clientRecordingId=${encodeURIComponent(id)}`).join("");
+			return client.request(`/v1/meetings?conversationId=${encodeURIComponent(conversationId)}&view=receipt${filter}`, {
+				signal,
+			});
 		},
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);

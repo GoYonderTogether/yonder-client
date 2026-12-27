@@ -33,9 +33,12 @@ async function openChat(page: Page) {
 	return { runs, own, incoming };
 }
 
-test("a long bubble wraps inside its column and keeps one corner radius", async ({ page }) => {
+test("a long bubble wraps inside its column and keeps a tighter lower-left corner for incoming text", async ({
+	page,
+}) => {
 	await openChat(page);
 	const bubble = page.locator('[data-message-id="menu-03"] .message-bubble');
+	await expect(bubble).toBeVisible();
 	const geometry = await bubble.evaluate((element) => {
 		const column = element.closest(".message-run-messages");
 		if (!column) throw new Error("Expected a message column");
@@ -46,12 +49,17 @@ test("a long bubble wraps inside its column and keeps one corner radius", async 
 			columnWidth: column.getBoundingClientRect().width,
 			width: element.getBoundingClientRect().width,
 			lines: new Set([...text.getClientRects()].map((line) => line.top)).size,
-			radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius],
+			radii: [
+				style.borderTopLeftRadius,
+				style.borderTopRightRadius,
+				style.borderBottomRightRadius,
+				style.borderBottomLeftRadius,
+			],
 		};
 	});
 	expect(geometry.lines).toBeGreaterThan(1);
 	expect(geometry.width).toBeLessThanOrEqual(geometry.columnWidth + 1);
-	expect(new Set(geometry.radii).size).toBe(1);
+	expect(geometry.radii).toEqual(["20px", "20px", "20px", "6px"]);
 });
 
 test("the header's Bot status control opens the Bot's own pane", async ({ page }) => {

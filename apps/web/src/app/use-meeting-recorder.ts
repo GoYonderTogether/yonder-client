@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type {
-	MeetingRecorderController,
-	MeetingRecorderInputs,
-	MeetingRecorderState,
+import {
+	type MeetingRecorderController,
+	type MeetingRecorderInputs,
+	type MeetingRecorderState,
+	resumeDeadline,
 } from "../features/meetings/index.ts";
+import { isForeground, subscribeForeground } from "../lib/foreground.ts";
+import { isTauri } from "../lib/keychain.ts";
 import { macPermissionStatus, requestMacMicrophone } from "../lib/mac-permissions.ts";
 import {
 	EMPTY_RECORDER,
@@ -13,6 +16,46 @@ import {
 } from "../lib/meeting-recorder.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
 import { sameSegments } from "../lib/sync-meeting-live.ts";
+
+// The native edge model preparation check runs at most once every 15 seconds.
+export const IDLE_MEETING_MS = 15_000;
+
+/** Keep one read in flight. A foreground, reconnect or user action can advance the next read. */
+export function observeMeetingState(read: (signal: AbortSignal) => Promise<number>) {
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let running = false;
+	let again = false;
+	async function poll() {
+		running = true;
+		const delay = await read(controller.signal).catch(() => 1000);
+		running = false;
+		if (!controller.signal.aborted) timer = setTimeout(poll, again ? 100 : delay);
+		again = false;
+	}
+	function wake() {
+		if (running) {
+			again = true;
+			return;
+		}
+		clearTimeout(timer);
+		timer = setTimeout(poll, 100);
+	}
+	const unsubscribe = subscribeForeground(() => {
+		if (isForeground()) wake();
+	});
+	window.addEventListener("online", wake);
+	void poll();
+	return {
+		wake,
+		dispose() {
+			controller.abort();
+			clearTimeout(timer);
+			unsubscribe();
+			window.removeEventListener("online", wake);
+		},
+	};
+}
 
 /** A shell without the plugin answers nothing, which is not a recording. */
 function recorderState(value: unknown): MeetingRecorderState {
@@ -86,6 +129,7 @@ export function useMeetingRecorder(
 	const owner = useRef(ownerId);
 	const actionVersion = useRef(0);
 	const actionPending = useRef(false);
+	const wake = useRef<(() => void) | undefined>(undefined);
 	owner.current = ownerId;
 	const supported = meetingRecorderSupported();
 	const publish = useEffectEvent((next: MeetingRecorderState) => {
@@ -95,18 +139,22 @@ export function useMeetingRecorder(
 		setReady(true);
 	});
 	const reload = useCallback(async () => {
-		if (!supported || !ownerId) return;
+		if (!supported || !ownerId || owner.current !== ownerId || actionPending.current) return;
+		const version = ++actionVersion.current;
 		try {
 			const next = recorderState(await invokeMeetingRecorder<unknown>("set_owner", { ownerId }));
-			if (owner.current !== ownerId) return;
+			if (owner.current !== ownerId || version !== actionVersion.current) return;
 			setState(next);
 			setStateOwner(ownerId);
 			setReady(true);
 		} catch {
 			// The recorder observer will check again.
+		} finally {
+			if (version === actionVersion.current) wake.current?.();
 		}
 	}, [ownerId, supported]);
 	useEffect(() => {
+		owner.current = ownerId;
 		actionVersion.current++;
 		actionPending.current = false;
 		setState(EMPTY_RECORDER);
@@ -114,33 +162,34 @@ export function useMeetingRecorder(
 		setReady(!supported);
 		setBusy(false);
 		if (!supported || !ownerId) return;
-		let disposed = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		async function observe(first: boolean) {
-			let recording = false;
+		let first = true;
+		const observer = observeMeetingState(async (signal) => {
 			const version = actionVersion.current;
+			const command = first ? "set_owner" : "get_state";
+			first = false;
 			try {
-				const next = recorderState(
-					await invokeMeetingRecorder<unknown>(first ? "set_owner" : "get_state", { ownerId }),
-				);
-				if (disposed) return;
-				if (version !== actionVersion.current) {
-					timer = setTimeout(() => void observe(false), 100);
-					return;
-				}
-				recording = Boolean(next.activeId);
+				const next = recorderState(await invokeMeetingRecorder<unknown>(command, { ownerId }));
+				if (signal.aborted || version !== actionVersion.current) return 100;
 				publish(next);
+				if (next.activeId) return 100;
+				// Another tab can write the browser store. A failed native update can resume an interruption.
+				if (
+					!isTauri() ||
+					next.recordings.some((item) => item.state === "recording" || (resumeDeadline(item) ?? 0) > Date.now())
+				)
+					return 1000;
+				return IDLE_MEETING_MS;
 			} catch {
-				if (disposed) return;
-				setReady(true);
+				if (!signal.aborted) setReady(true);
+				return 1000;
 			}
-			if (!disposed) timer = setTimeout(() => void observe(false), recording ? 100 : 1000);
-		}
-		void observe(true);
+		});
+		wake.current = observer.wake;
 		return () => {
-			disposed = true;
+			owner.current = null;
+			wake.current = undefined;
 			actionVersion.current++;
-			clearTimeout(timer);
+			observer.dispose();
 		};
 	}, [ownerId, supported]);
 	const listInputs = useCallback(
@@ -157,7 +206,7 @@ export function useMeetingRecorder(
 		args: Record<string, unknown>,
 		mayRequestPermission = true,
 	) {
-		if (!supported || !ownerId || actionPending.current) return false;
+		if (!supported || !ownerId || owner.current !== ownerId || actionPending.current) return false;
 		const version = ++actionVersion.current;
 		const isCurrent = () => owner.current === ownerId && actionVersion.current === version;
 		actionPending.current = true;
@@ -184,6 +233,7 @@ export function useMeetingRecorder(
 				actionVersion.current++;
 				actionPending.current = false;
 				setBusy(false);
+				wake.current?.();
 			}
 		}
 	}

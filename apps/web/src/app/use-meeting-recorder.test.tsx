@@ -40,6 +40,7 @@ vi.mock("./use-meeting-upload.ts", () => ({ useMeetingUpload: () => {} }));
 vi.mock("./use-meeting-backup.ts", () => ({ useMeetingBackup: () => ({}) }));
 afterEach(() => {
 	vi.clearAllMocks();
+	invoke.mockReset();
 	supported.value = true;
 	mac.enabled = false;
 });
@@ -103,6 +104,104 @@ test("active capture samples levels every 100ms and discards a stale poll after 
 	expect(result.current.state.activeId).toBeNull();
 	unmount();
 	vi.useRealTimers();
+});
+
+test("an idle native recorder polls four times per minute and a start restores 100ms levels", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	microphoneStatus.mockResolvedValue({ microphone: "granted" });
+	invoke.mockResolvedValue({ ...saved, recordings: [] });
+	const { result, unmount } = renderHook(() => useMeetingRecorder("person"));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(invoke.mock.calls.filter(([command]) => command === "get_state")).toHaveLength(4);
+		const active = { ...saved, activeId: "saved", audioLevel: 0.1 };
+		invoke.mockResolvedValueOnce(active).mockResolvedValue({ ...active, audioLevel: 0.8 });
+		await act(async () => result.current.start("Meeting"));
+		expect(result.current.state.audioLevel).toBe(0.1);
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(result.current.state.audioLevel).toBe(0.8);
+		invoke.mockResolvedValue({ ...saved, recordings: [] });
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(result.current.state.activeId).toBeNull();
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("native restart recovery is seen within a second even without foreground events", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	invoke
+		.mockResolvedValueOnce({
+			...saved,
+			recordings: saved.recordings.map((recording) => ({
+				...recording,
+				endedAt: Date.now(),
+				error: "meeting_app_restarting_live",
+			})),
+		})
+		.mockResolvedValue({ ...saved, activeId: "saved" });
+	const { result, unmount } = renderHook(() => useMeetingRecorder("person"));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(result.current.state.activeId).toBe("saved");
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("online and foreground wakes coalesce behind a pending poll and stay scoped to the owner", async () => {
+	vi.useFakeTimers();
+	mac.enabled = true;
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	let finish!: (state: MeetingRecorderState) => void;
+	const empty = { ...saved, recordings: [] };
+	invoke
+		.mockResolvedValueOnce(empty)
+		.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		)
+		.mockResolvedValue(empty);
+	const { result, rerender, unmount } = renderHook((user) => useMeetingRecorder(user), { initialProps: "person" });
+	try {
+		await act(async () => {});
+		window.dispatchEvent(new Event("yonder-foreground"));
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(invoke).toHaveBeenCalledTimes(2);
+		window.dispatchEvent(new Event("online"));
+		window.dispatchEvent(new Event("focus"));
+		await act(async () => vi.advanceTimersByTimeAsync(200));
+		expect(invoke).toHaveBeenCalledTimes(2);
+		await act(async () => finish(empty));
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(invoke).toHaveBeenCalledTimes(3);
+		invoke.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		);
+		window.dispatchEvent(new Event("online"));
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		const stale = result.current;
+		rerender("other");
+		await act(async () => finish(saved));
+		await act(async () => stale.reload());
+		await act(async () => stale.stop("saved"));
+		expect(result.current.state.recordings).toEqual([]);
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(invoke).toHaveBeenLastCalledWith("set_owner", { ownerId: "other" });
+	} finally {
+		unmount();
+		focus.mockRestore();
+		vi.useRealTimers();
+	}
 });
 
 test("a shell without the recorder plugin answers nothing and the frame keeps rendering", async () => {

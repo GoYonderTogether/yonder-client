@@ -151,9 +151,15 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	}
 
 	const microphoneOccupied = Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy);
+	const canQuote = !!pageConversation && !microphoneOccupied && !nav.meOpen && !preset.drawerOpen;
 	const composer =
 		chat.localTask || nav.composerKind === null ? null : (
 			<FrameComposer
+				readingSource={
+					canQuote ? (
+						<FrameReadingSource placement="timeline" chat={chat} onFocusDraft={() => showHistory(true)} />
+					) : null
+				}
 				chat={chat}
 				group={nav.groupsContext}
 				microphoneOccupied={microphoneOccupied}
@@ -170,6 +176,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 
 	return {
 		localFiles,
+		canQuote,
 		localContext,
 		meeting,
 		chat,
@@ -209,8 +216,8 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 export function FrameMeetingDockOverlays({ nav, dock }: { nav: FrameNavigationState; dock: FrameMeetingDockState }) {
 	return (
 		<>
-			{dock.composer && dock.pageConversation && !dock.microphoneOccupied && !nav.meOpen && !dock.preset.drawerOpen ? (
-				<FrameReadingSource chat={dock.chat} onFocusDraft={() => dock.showHistory(true)} />
+			{dock.composer && dock.canQuote ? (
+				<FrameReadingSource placement="document" chat={dock.chat} onFocusDraft={() => dock.showHistory(true)} />
 			) : null}
 			<BotPresetOverlay
 				preset={dock.preset}

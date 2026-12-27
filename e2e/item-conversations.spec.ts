@@ -535,10 +535,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			// its run time stacked to its right.
 			if (layout === "desktop") {
 				await expect(identity.locator("[data-bot-display-name]")).toHaveText(bot.displayName);
-				await expect(identity.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toHaveCSS(
-					"border-radius",
-					"9999px",
-				);
+				await expect(identity.locator("[data-chat-agent-avatar] [data-bot-action]")).toBeVisible();
 				await expect(identity.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
 				const topBar = header.locator("[data-shell-topbar]");
 				const [avatarBox, nameBox, titleBox, timeBox] = await Promise.all([
@@ -555,7 +552,16 @@ for (const layout of ["desktop", "mobile"] as const) {
 				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(timeBox.x);
 				expect(timeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
 			} else {
-				await expect(identity).toHaveCount(0);
+				await expect(identity.locator("[data-chat-agent-avatar] [data-bot-action]")).toBeVisible();
+				await expect(identity.locator("[data-chat-agent-name]")).toHaveCount(0);
+				const range = header.locator("time").last();
+				await expect(range).toBeVisible();
+				expect(
+					await range.evaluate((end) => {
+						const row = end.parentElement;
+						return row && row.scrollWidth <= row.clientWidth;
+					}),
+				).toBe(true);
 			}
 			await expect(page.getByText("internal_step_must_stay_hidden")).toHaveCount(0);
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });

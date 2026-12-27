@@ -1,14 +1,25 @@
-import type { MeetingRecord } from "@yonder/protocol";
+import { isClientRecordingId, MEETING_RECEIPT_BATCH_SIZE, type MeetingReceipt } from "@yonder/api-client";
 import { useData } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import type { MeetingRecorderController, MeetingRecording, MeetingUploadJob } from "../features/meetings/index.ts";
 import { submittedRecordingKey } from "../features/meetings/pending-recordings.ts";
 import { removeLocalMeetingRecording } from "../lib/meeting-recorder.ts";
 
+// Never choose one side of an ambiguous receipt or recording ID.
+function uniqueBy<T>(rows: T[], key: (row: T) => string) {
+	const index = new Map<string, T | null>();
+	for (const row of rows) {
+		const id = key(row);
+		index.set(id, index.has(id) ? null : row);
+	}
+	return index;
+}
+
 /** The remote copy can be losslessly compressed. Compare the complete timeline, not the encoded sizes. */
-function retained(local: MeetingRecording, remote: MeetingRecord) {
+function retained(local: MeetingRecording, remote: MeetingReceipt) {
 	return (
-		Boolean(remote.id) &&
+		typeof remote.id === "string" &&
+		remote.id.length > 0 &&
 		remote.status === "completed" &&
 		remote.audioRetained === true &&
 		remote.sourceState === "ended" &&
@@ -18,7 +29,13 @@ function retained(local: MeetingRecording, remote: MeetingRecord) {
 		remote.endedAt === local.endedAt &&
 		remote.uploadedDurationMs === local.savedDurationMs &&
 		remote.durationMs === local.savedDurationMs &&
+		local.durationMs === local.savedDurationMs &&
+		Number.isSafeInteger(local.startedAt) &&
+		Number.isSafeInteger(local.endedAt) &&
+		local.endedAt !== null &&
+		local.endedAt >= local.startedAt &&
 		local.savedDurationMs > 0 &&
+		Array.isArray(remote.segments) &&
 		local.segments.length === remote.segments.length &&
 		local.segments.reduce((total, part) => total + part.durationMs, 0) === local.savedDurationMs &&
 		local.segments.every((part, index) => {
@@ -27,7 +44,9 @@ function retained(local: MeetingRecording, remote: MeetingRecord) {
 				part.index === index &&
 				copy?.index === index &&
 				copy.uploaded === true &&
+				Number.isSafeInteger(part.durationMs) &&
 				part.durationMs > 0 &&
+				Number.isSafeInteger(part.byteLength) &&
 				copy.durationMs === part.durationMs &&
 				Number.isSafeInteger(copy.byteLength) &&
 				copy.byteLength > 0 &&
@@ -40,52 +59,73 @@ function retained(local: MeetingRecording, remote: MeetingRecord) {
 // Run once on upgrade/start, submission or reconnection. Never poll the server on recorder ticks.
 export function useRecordingRelease(ownerId: string | null, recorder: MeetingRecorderController) {
 	const { api, storage } = useData();
-	const nativeJobs = useRef(new Map<string, MeetingUploadJob>());
+	const nativeJobs = useRef(new Map<string, MeetingUploadJob | null>());
 	const kick = useRef<() => void>(() => {});
-	const idle = recorder.ready && recorder.state.supported && !recorder.state.activeId;
-	const check = useEffectEvent(async (owner: string, signal: AbortSignal) => {
-		const groups = new Map<string, MeetingRecording[]>();
-		for (const local of recorder.state.recordings) {
+	const idle = recorder.ready && !recorder.busy && recorder.state.supported && !recorder.state.activeId;
+	const latest = useEffectEvent((owner: string) => (ownerId === owner && idle ? recorder.state.recordings : null));
+	const check = useEffectEvent(async (owner: string, signal: AbortSignal, released: Set<string>) => {
+		const submitted = (local: MeetingRecording) => {
 			if (
 				local.ownerId !== owner ||
-				!local.conversationId ||
 				local.backup ||
 				local.state !== "ended" ||
 				local.endedAt === null ||
 				local.error ||
-				!local.segments.length
+				!local.segments.length ||
+				!isClientRecordingId(local.id)
 			)
-				continue;
-			if (local.transportMode) {
-				if (storage.get(submittedRecordingKey(owner, local.id)) !== "1") continue;
-			} else if (
-				!nativeJobs.current.has(local.id) &&
-				storage.get(`meeting-upload.${owner}.${local.id}`) !== "submitted"
-			)
-				continue;
+				return false;
+			const job = nativeJobs.current.get(local.id);
+			if (job === null || (job && (job.state !== "submitted" || job.conversationId !== local.conversationId)))
+				return false;
+			return local.transportMode
+				? storage.get(submittedRecordingKey(owner, local.id)) === "1"
+				: !!job || storage.get(`meeting-upload.${owner}.${local.id}`) === "submitted";
+		};
+		let snapshot = recorder.state.recordings;
+		let records = uniqueBy(snapshot, (local) => local.id);
+		const groups = new Map<string, string[]>();
+		for (const local of records.values()) {
+			if (!local?.conversationId || released.has(local.id) || !submitted(local)) continue;
 			const list = groups.get(local.conversationId) ?? [];
-			list.push(local);
+			list.push(local.id);
 			groups.set(local.conversationId, list);
 		}
 		let retry = false;
-		for (const [conversationId, recordings] of groups) {
-			if (signal.aborted) break;
+		for (const [conversationId, ids] of groups) {
 			try {
-				const { items } = await api.meetings(conversationId);
-				for (const local of recordings) {
-					if (signal.aborted) break;
-					const matches = items.filter((item) => item.clientRecordingId === local.id);
-					const remote = matches[0];
-					if (!remote || matches.length !== 1) continue;
-					const job = nativeJobs.current.get(local.id);
-					if (job && (job.meetingId !== remote.id || job.conversationId !== conversationId)) continue;
-					if (remote.status !== "completed") {
-						if (remote.status !== "failed" && remote.status !== "unknown") retry = true;
-						continue;
+				for (let offset = 0; offset < ids.length; offset += MEETING_RECEIPT_BATCH_SIZE) {
+					if (signal.aborted) return false;
+					const batch = ids.slice(offset, offset + MEETING_RECEIPT_BATCH_SIZE);
+					const { items } = await api.meetingReceipts(conversationId, batch, signal);
+					if (signal.aborted) return false;
+					// Older servers return their entire recent list. Check it once, and leave missing audio intact.
+					const unfiltered = items.some((row) => !batch.includes(row.clientRecordingId));
+					const receipts = uniqueBy(items, (item) => item.clientRecordingId);
+					const meetings = uniqueBy(items, (item) => item.id);
+					for (const id of unfiltered ? ids.slice(offset) : batch) {
+						const remote = receipts.get(id);
+						if (!remote || !meetings.get(remote.id)) continue;
+						// The owner, recorder or native queue can change while awaiting a batch or a removal.
+						const current = latest(owner);
+						if (!current || signal.aborted) return false;
+						if (snapshot !== current) {
+							snapshot = current;
+							records = uniqueBy(snapshot, (local) => local.id);
+						}
+						const local = records.get(id);
+						if (local?.conversationId !== conversationId || !submitted(local)) continue;
+						const job = nativeJobs.current.get(id);
+						if (job && job.meetingId !== remote.id) continue;
+						if (remote.status !== "completed") {
+							if (remote.status !== "failed" && remote.status !== "unknown") retry = true;
+							continue;
+						}
+						if (!retained(local, remote)) continue;
+						if (await removeLocalMeetingRecording(owner, id).catch(() => false)) released.add(id);
+						else retry = true;
 					}
-					if (!retained(local, remote)) continue;
-					const removed = await removeLocalMeetingRecording(owner, local.id).catch(() => false);
-					if (!removed) retry = true;
+					if (unfiltered) break;
 				}
 			} catch {
 				retry = true;
@@ -99,6 +139,7 @@ export function useRecordingRelease(ownerId: string | null, recorder: MeetingRec
 	useEffect(() => {
 		if (!idle || !ownerId) return;
 		const controller = new AbortController();
+		const released = new Set<string>();
 		let timer: ReturnType<typeof setTimeout>;
 		let running = false;
 		let again = false;
@@ -107,7 +148,7 @@ export function useRecordingRelease(ownerId: string | null, recorder: MeetingRec
 		async function run() {
 			if (controller.signal.aborted) return;
 			running = true;
-			const retry = await check(ownerId as string, controller.signal).catch(() => true);
+			const retry = await check(ownerId as string, controller.signal, released).catch(() => true);
 			running = false;
 			if (controller.signal.aborted) return;
 			if (again) schedule();
@@ -130,10 +171,7 @@ export function useRecordingRelease(ownerId: string | null, recorder: MeetingRec
 		};
 	}, [ownerId, idle]);
 	return useCallback((jobs?: MeetingUploadJob[]) => {
-		if (jobs)
-			nativeJobs.current = new Map(
-				jobs.filter((job) => job.state === "submitted").map((job) => [job.recordingId, job]),
-			);
+		if (jobs) nativeJobs.current = uniqueBy(jobs, (job) => job.recordingId);
 		kick.current();
 	}, []);
 }

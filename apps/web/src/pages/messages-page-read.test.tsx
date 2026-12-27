@@ -168,7 +168,7 @@ test("a lost connection does not mark the chat read", () => {
 	expect(marked()).toBeUndefined();
 });
 
-test("a Bot chat titled with its owner shows a caption line, and its intro block scrolls with the chat", () => {
+test("a Bot chat titled with its owner keeps its avatar beside the owner caption", () => {
 	state.botChat = true;
 	vi.stubGlobal(
 		"ResizeObserver",
@@ -184,8 +184,8 @@ test("a Bot chat titled with its owner shows a caption line, and its intro block
 	const titled = render_(page({ header: { title: "Owner", caption: "Ink · AI" } }));
 	expect(titled.getByText("Owner")).toBeInTheDocument();
 	expect(titled.getByText("Ink · AI")).toBeInTheDocument();
-	expect(titled.container.querySelector("[data-frame-header] [data-chat-agent-title]")).toBeNull();
-	expect(titled.container.querySelector("[data-frame-scroll] [data-chat-agent-title]")).not.toBeNull();
+	expect(titled.container.querySelector("[data-frame-header] [data-chat-agent-avatar]")).not.toBeNull();
+	expect(titled.container.querySelector("[data-frame-scroll] [data-chat-agent-title]")).toBeNull();
 	vi.unstubAllGlobals();
 });
 

@@ -1,8 +1,8 @@
 [data-bot-waiting] .message-bubble > span {
 	display: inline-flex;
 	align-items: center;
-	gap: 9px;
-	font-size: 15px;
+	gap: calc(9px * var(--web-ui-size-ratio, 1));
+	font-size: calc(15px * var(--web-ui-size-ratio, 1));
 	line-height: 1.45;
 	color: var(--color-waiting-label);
 }
@@ -10,14 +10,14 @@
 [data-bot-waiting] .bot-waiting-dots {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: calc(4px * var(--web-ui-size-ratio, 1));
 	flex-shrink: 0;
 }
 
 [data-bot-waiting] .bot-waiting-dots > i {
 	display: block;
-	width: 5px;
-	height: 5px;
+	width: calc(5px * var(--web-ui-size-ratio, 1));
+	height: calc(5px * var(--web-ui-size-ratio, 1));
 	border-radius: 50%;
 	background: var(--color-waiting-dot);
 	animation: bot-waiting-pulse 1.25s ease-in-out infinite both;

@@ -547,6 +547,7 @@ async fn system_audio_start<R: Runtime>(
     source_id: String,
     title: String,
     conversation_id: String,
+    first_segment_index: Option<usize>,
 ) -> Result<serde_json::Value, String> {
     main_window(&window)?;
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -557,12 +558,21 @@ async fn system_audio_start<R: Runtime>(
             source_id,
             title,
             conversation_id,
+            first_segment_index.unwrap_or(0),
         )?;
         return serde_json::to_value(state).map_err(|_| "system_audio_unavailable".into());
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let _ = (app, owner_id, meeting_id, source_id, title, conversation_id);
+        let _ = (
+            app,
+            owner_id,
+            meeting_id,
+            source_id,
+            title,
+            conversation_id,
+            first_segment_index,
+        );
         Err("system_audio_unsupported".into())
     }
 }

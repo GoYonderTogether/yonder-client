@@ -42,7 +42,7 @@ struct ActiveSystemAudio {
     preview: PreviewPcm,
     audio_level: f32,
     receiver: mpsc::Receiver<Vec<i16>>,
-    capture: PlatformCapture,
+    capture: Option<PlatformCapture>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -57,8 +57,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct SystemAudioRecorder {
     inner: Arc<Mutex<Inner>>,
-    #[allow(dead_code)]
-    root: PathBuf,
+    wake: mpsc::SyncSender<()>,
 }
 
 #[cfg(target_os = "macos")]
@@ -130,12 +129,17 @@ extern "C" fn on_macos_audio(
             return;
         };
         let (_, _, pcm) = match guard.as_mut() {
-            Some((r, c, _)) if *r == sample_rate && *c == channels as u16 => guard.as_mut().unwrap(),
+            Some((r, c, _)) if *r == sample_rate && *c == channels as u16 => {
+                guard.as_mut().unwrap()
+            }
             _ => {
                 *guard = Some((
                     sample_rate,
                     channels as u16,
-                    Pcm::new((sample_rate, channels as u16), (OUTPUT_RATE, OUTPUT_CHANNELS)),
+                    Pcm::new(
+                        (sample_rate, channels as u16),
+                        (OUTPUT_RATE, OUTPUT_CHANNELS),
+                    ),
                 ));
                 guard.as_mut().unwrap()
             }
@@ -300,10 +304,15 @@ impl PlatformCapture {
     }
 }
 
-fn drain_active(store: &Store, active: &mut ActiveSystemAudio, flush_partial: bool) -> Result<(), String> {
+fn drain_active(
+    store: &Store,
+    active: &mut ActiveSystemAudio,
+    flush_partial: bool,
+) -> Result<(), String> {
     while let Ok(samples) = active.receiver.try_recv() {
         let rate = active.recording.sample_rate as usize;
-        let start_ms = active.recording.saved_duration_ms + (active.pending.len() * 1000 / rate) as u64;
+        let start_ms =
+            active.recording.saved_duration_ms + (active.pending.len() * 1000 / rate) as u64;
         active.preview.push(start_ms as u32, &samples);
         let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
         active.audio_level = peak as f32 / 32768.0;
@@ -323,8 +332,8 @@ fn drain_active(store: &Store, active: &mut ActiveSystemAudio, flush_partial: bo
 
 impl SystemAudioRecorder {
     pub fn new(root: PathBuf) -> Result<Self, String> {
-        let sys_root = root.join("system-audio");
-        let store = Store::new(sys_root.clone())?;
+        let store = Store::new(root.join("system-audio"))?;
+        let (wake, started) = mpsc::sync_channel(1);
         let recorder = Self {
             inner: Arc::new(Mutex::new(Inner {
                 store,
@@ -333,21 +342,27 @@ impl SystemAudioRecorder {
                 last_error: None,
                 rms_bits: Arc::new(AtomicU32::new(0)),
             })),
-            root: sys_root,
+            wake,
         };
-        let bg = recorder.clone();
+        let bg = Arc::downgrade(&recorder.inner);
         std::thread::Builder::new()
             .name("system-audio-drain".into())
-            .spawn(move || loop {
-                if let Ok(mut guard) = bg.inner.lock() {
-                    let inner = &mut *guard;
-                    if let Some(active) = inner.active.as_mut() {
+            .spawn(move || {
+                // Sleep indefinitely between captures, including on unsupported desktops.
+                while started.recv().is_ok() {
+                    while let Some(state) = bg.upgrade() {
+                        let Ok(mut guard) = state.lock() else { return };
+                        let inner = &mut *guard;
+                        let Some(active) = inner.active.as_mut() else {
+                            break;
+                        };
                         if let Err(err) = drain_active(&inner.store, active, false) {
                             inner.last_error = Some(err);
                         }
+                        drop(guard);
+                        std::thread::sleep(Duration::from_millis(40));
                     }
                 }
-                std::thread::sleep(Duration::from_millis(40));
             })
             .map_err(|e| e.to_string())?;
         Ok(recorder)
@@ -367,6 +382,7 @@ impl SystemAudioRecorder {
         source_id: String,
         title: String,
         conversation_id: String,
+        first_segment_index: usize,
     ) -> Result<SystemAudioState, String> {
         valid_key(&owner)?;
         valid_key(&meeting_id)?;
@@ -392,7 +408,7 @@ impl SystemAudioRecorder {
                 meeting_id: meeting_id.clone(),
                 source_id: source_id.clone(),
                 clock_offset_ms: 0,
-                first_segment_index: 0,
+                first_segment_index,
             }),
         )?;
         let (sender, receiver) = mpsc::sync_channel(128);
@@ -419,9 +435,10 @@ impl SystemAudioRecorder {
             preview: PreviewPcm::new(String::new(), (OUTPUT_RATE, OUTPUT_CHANNELS)),
             audio_level: 0.0,
             receiver,
-            capture,
+            capture: Some(capture),
             stopped,
         });
+        let _ = self.wake.try_send(());
         Ok(self.build_state(&guard, &owner))
     }
 
@@ -434,13 +451,18 @@ impl SystemAudioRecorder {
                 return Err("meeting_owner_mismatch".into());
             }
             active.stopped.store(true, Ordering::Release);
-            let _ = drain_active(&guard.store, &mut active, true);
-            drop(active.capture);
+            // Stop callbacks before committing the tail and reporting the final segment count.
+            drop(active.capture.take());
+            if let Err(err) = drain_active(&guard.store, &mut active, true) {
+                guard.last_error = Some(err);
+            }
             if !active.preview.reader().is_empty() {
                 guard.preview_tail = Some((active.recording.id.clone(), active.preview));
             }
-            let _ = guard.store.finish(&mut active.recording, None);
             guard.rms_bits.store(0, Ordering::Release);
+            guard
+                .store
+                .finish(&mut active.recording, guard.last_error.clone())?;
             return Ok(SystemAudioState {
                 supported: supported(),
                 active: false,
@@ -463,7 +485,11 @@ impl SystemAudioRecorder {
     }
 
     fn build_state(&self, guard: &Inner, owner: &str) -> SystemAudioState {
-        if let Some(active) = guard.active.as_ref().filter(|a| a.recording.owner_id == owner) {
+        if let Some(active) = guard
+            .active
+            .as_ref()
+            .filter(|a| a.recording.owner_id == owner)
+        {
             return SystemAudioState {
                 supported: supported(),
                 active: true,
@@ -549,5 +575,67 @@ impl SystemAudioRecorder {
             return Ok(Vec::new());
         }
         Ok(active.preview.take())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_waits_for_start_and_reports_an_uncommitted_tail() {
+        let root = std::env::temp_dir().join(format!(
+            "yonder-system-audio-{}-{}",
+            std::process::id(),
+            crate::model::now_ms()
+        ));
+        let recorder = SystemAudioRecorder::new(root.clone()).unwrap();
+        let (samples, receiver) = mpsc::channel();
+        let recording_id = {
+            let mut guard = recorder.inner.lock().unwrap();
+            let recording = guard
+                .store
+                .create("owner", "Test", OUTPUT_RATE, OUTPUT_CHANNELS)
+                .unwrap();
+            let id = recording.id.clone();
+            guard.active = Some(ActiveSystemAudio {
+                recording,
+                meeting_id: "meeting".into(),
+                source_id: "system".into(),
+                pending: vec![],
+                preview: PreviewPcm::new(String::new(), (OUTPUT_RATE, OUTPUT_CHANNELS)),
+                audio_level: 0.0,
+                receiver,
+                capture: None,
+                stopped: Arc::new(AtomicBool::new(false)),
+            });
+            id
+        };
+        let folder = root.join("system-audio").join("owner").join(&recording_id);
+        samples.send(vec![1; PART_SAMPLES + 160]).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        let first = folder.join("00000000.wav");
+        assert!(!first.exists());
+        recorder.wake.try_send(()).unwrap();
+        for _ in 0..200 {
+            if first.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(first.exists());
+        // An unindexed segment must neither be overwritten nor authorize release.
+        let tail = folder.join("00000001.wav");
+        std::fs::write(&tail, b"preserve").unwrap();
+        let stopped = recorder.stop("owner".into()).unwrap();
+        assert_eq!(stopped.segment_count, 1);
+        assert_eq!(
+            stopped.error.as_deref(),
+            Some("meeting_segment_already_saved")
+        );
+        assert!(!recorder.remove_ended("owner".into(), recording_id).unwrap());
+        assert!(first.exists());
+        assert_eq!(std::fs::read(tail).unwrap(), b"preserve");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

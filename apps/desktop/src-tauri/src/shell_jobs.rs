@@ -10,7 +10,9 @@
 //! each change. That keeps the window between "process started" and "record on disk" as small as
 //! one call, which is what a restart has to survive.
 
+use crate::local_files_text::link_like;
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -87,13 +89,72 @@ impl Job {
     pub fn elapsed_ms(&self, now: u64) -> u64 {
         now.saturating_sub(self.started_ms)
     }
+
+    /// Only remove files the runner creates, after checking the entire directory. Never follow
+    /// a stored path or recursively remove unrelated files. Leave the original log until last.
+    fn remove_files(&self, root: &Path) -> bool {
+        let prefix = format!("job-{:x}-", self.started_ms);
+        if !self.id.strip_prefix(&prefix).is_some_and(|salt| {
+            salt.len() == 4
+                && salt
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        }) {
+            return false;
+        }
+        let dir = root.join(&self.id);
+        if self.log_path.as_os_str() != dir.join("output.log").as_os_str()
+            || crate::shell_process::alive(self.pid, &self.start_token)
+        {
+            return false;
+        }
+        match fs::symlink_metadata(&dir) {
+            Ok(meta) if meta.is_dir() && !link_like(&meta) => {}
+            // A previous pass may have removed the directory before jobs.json was saved.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
+            _ => return false,
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return false;
+        };
+        let mut files = Vec::new();
+        for entry in entries {
+            let Ok(entry) = entry else { return false };
+            if !entry
+                .metadata()
+                .is_ok_and(|meta| meta.is_file() && !link_like(&meta))
+            {
+                return false;
+            }
+            match entry.file_name().to_str() {
+                Some("output.log" | "output.exit" | "command.ps1" | "runner.cmd") => {}
+                Some(
+                    "command.sh" | "elevated.sh" | "elevated.cmd" | "elevated.marker"
+                    | "elevated.pid" | "elevated.group" | "elevation.kill",
+                ) if self.elevated => {}
+                _ => return false,
+            }
+            files.push(entry.path());
+        }
+        // On macOS the launcher may have exited while the privileged wrapper is still running.
+        if self.elevated
+            && crate::shell_elevation::recorded_pid(&dir)
+                .is_some_and(|pid| crate::shell_process::alive(pid, ""))
+        {
+            return false;
+        }
+        files.sort_by_key(|file| file == &self.log_path);
+        files.iter().all(|file| fs::remove_file(file).is_ok()) && fs::remove_dir(dir).is_ok()
+    }
 }
 
-/// Every record on this device plus the operations the runner needs. In-memory; [`load`] and
-/// [`save`] are the only disk contact.
+/// Every record on this device plus the operations the runner needs.
 #[derive(Default)]
 pub struct Jobs {
     pub items: Vec<Job>,
+    // Failed or protected entries get another pass on completion, notification or restart,
+    // without retrying directory reads on every 700 ms watcher tick.
+    last_prune: (usize, usize),
 }
 
 fn parse(bytes: &[u8]) -> Vec<Job> {
@@ -107,7 +168,10 @@ impl Jobs {
         let items = fs::read(file)
             .map(|bytes| parse(&bytes))
             .unwrap_or_default();
-        Jobs { items }
+        Jobs {
+            items,
+            ..Jobs::default()
+        }
     }
 
     pub fn save(&self, file: &Path) -> Result<(), String> {
@@ -169,40 +233,44 @@ impl Jobs {
             .count()
     }
 
-    /// Drop the oldest finished records beyond `keep`, with their job directories (the log included).
-    ///
-    /// Finished jobs are kept in memory for `shell_job` to answer about until the window rolls over;
-    /// there is no separate truncation step, so this also takes the log files. A running job is never
-    /// pruned, whatever its age: its record is the only handle on a live process.
-    pub fn prune(&mut self, keep: usize, jobs_root: &Path) -> Vec<String> {
-        let mut finished: Vec<(String, u64, PathBuf)> = self
-            .items
-            .iter()
-            .filter(|job| job.status.finished())
-            .map(|job| (job.id.clone(), job.started_ms, job.log_path.clone()))
-            .collect();
-        if finished.len() <= keep {
-            return Vec::new();
+    /// Keep the most recent finished jobs, plus anything that still owes a local notice.
+    pub fn prune(&mut self, keep: usize, jobs_root: &Path) -> HashSet<String> {
+        let mut dropped = HashSet::new();
+        let finished = self.items.iter().filter(|job| job.status.finished());
+        let excess = finished.clone().count().saturating_sub(keep);
+        if excess == 0 {
+            return dropped;
         }
-        finished.sort_by_key(|(_, started, _)| *started);
-        let remove = finished.len() - keep;
-        let mut drop_ids = std::collections::HashSet::new();
-        for (id, _, log) in finished.into_iter().take(remove) {
-            if let Some(dir) = log.parent() {
-                let _ = fs::remove_dir_all(dir);
+        let pending = finished
+            .clone()
+            .filter(|job| job.notify && !job.notified)
+            .count();
+        if self.last_prune == (excess, pending) {
+            return dropped;
+        }
+        self.last_prune = (excess, pending);
+        if !fs::symlink_metadata(jobs_root).is_ok_and(|meta| meta.is_dir() && !link_like(&meta)) {
+            return dropped;
+        }
+        let mut ids = HashMap::new();
+        let mut dirs = HashMap::new();
+        for job in &self.items {
+            *ids.entry(job.id.to_ascii_lowercase()).or_insert(0) += 1;
+            *dirs.entry(job.log_path.parent()).or_insert(0) += 1;
+        }
+        let mut finished: Vec<_> = finished.collect();
+        finished.sort_by_key(|job| job.started_ms);
+        for job in finished.into_iter().take(excess) {
+            if (!job.notify || job.notified)
+                && ids.get(&job.id) == Some(&1)
+                && dirs[&job.log_path.parent()] == 1
+                && job.remove_files(jobs_root)
+            {
+                dropped.insert(job.id.clone());
             }
-            drop_ids.insert(id);
         }
-        self.items.retain(|job| !drop_ids.contains(&job.id));
-        // Directories an interrupted run left behind are not records any more.
-        if let Ok(entries) = fs::read_dir(jobs_root) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if !self.items.iter().any(|job| job.id == name) {
-                    let _ = fs::remove_dir_all(entry.path());
-                }
-            }
-        }
-        drop_ids.into_iter().collect()
+        self.items.retain(|job| !dropped.contains(&job.id));
+        self.last_prune.0 -= dropped.len();
+        dropped
     }
 }

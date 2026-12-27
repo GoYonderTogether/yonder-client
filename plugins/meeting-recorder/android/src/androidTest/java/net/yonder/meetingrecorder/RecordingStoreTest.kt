@@ -27,7 +27,7 @@ class RecordingStoreTest : Instrumentation() {
         }
         var passed = 0
         val errors = mutableListOf<String>()
-        val tests = listOf(::recoverDurableAudioAfterManifestFailureAndBadTail,
+        val tests = listOf(::recoverDurableAudioAfterManifestFailureAndBadTail, ::recoverOnlyRequestedRecording,
             ::serviceDoesNotRestartRecordingWithoutExplicitStart, ::routingAndStalls, ::silencePreservesRecording,
             ::thumbnailScopeAndValidation)
         for (test in tests) {
@@ -143,6 +143,32 @@ class RecordingStoreTest : Instrumentation() {
             check(next.get("endedAt") == JSONObject.NULL)
             check(!next.has("conversationId"))
             check(!next.has("separateSpeakers"))
+        } finally { root.deleteRecursively() }
+    }
+
+    private fun recoverOnlyRequestedRecording() {
+        val root = File(targetContext.filesDir, "meeting-test-${UUID.randomUUID()}")
+        try {
+            val store = RecordingStore(root)
+            val target = store.create("owner", "Interrupted", 16000)
+            store.append(target, ByteArray(3200))
+            val id = target.getString("id")
+            val other = store.create("owner", "Other", 16000).getString("id")
+            val manifest = File(root, "owner/$other/recording.json")
+            val original = manifest.readText()
+            val recovered = store.resumable("owner", id)
+            check(recovered.getString("state") == "interrupted" && recovered.getLong("savedDurationMs") == 100L)
+            check(runCatching { store.resumable("wrong", id) }.isFailure)
+            check(runCatching { store.conclude("owner", "../$other") }.isFailure)
+            recovered.put("error", "audio_storage_failed")
+            RecordingStore(root).save(recovered)
+            check(runCatching { store.resumable("owner", id) }.isFailure)
+            recovered.put("error", "recording_interrupted")
+            store.save(recovered)
+            store.conclude("owner", id)
+            check(manifest.readText() == original)
+            check(store.removeEnded("owner", id))
+            check(runCatching { store.resumable("owner", id) }.isFailure)
         } finally { root.deleteRecursively() }
     }
 

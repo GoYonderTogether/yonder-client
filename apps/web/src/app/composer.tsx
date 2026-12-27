@@ -52,6 +52,7 @@ export function Composer({
 	onCompact,
 	commandStatus,
 	modelPicker,
+	readingSource,
 	visitRelay,
 	files = [],
 	onFiles,
@@ -377,6 +378,7 @@ export function Composer({
 						) : (
 							addControl
 						)}
+						{mobilePicker ? null : readingSource}
 						<ComposerFileInputs
 							files={picker}
 							images={imagePicker}
@@ -510,6 +512,7 @@ export function Composer({
 								onPause={pauseVoice}
 							/>
 						) : null}
+						{mobilePicker ? readingSource : null}
 						{mobilePicker && (!showSend || expanded) ? addControl : null}
 						{showModel ? <div className="composer-model">{modelPicker}</div> : null}
 						{showSend && (

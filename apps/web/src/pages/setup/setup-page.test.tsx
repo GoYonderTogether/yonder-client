@@ -7,7 +7,7 @@ import { useSessionStore } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const world = vi.hoisted(() => ({
 	definitions: [] as ConnectorDefinition[],
@@ -20,6 +20,8 @@ const world = vi.hoisted(() => ({
 	storage: new Map<string, string>(),
 
 	botLoaded: true,
+	botName: "Yonder",
+	uploadAvatar: vi.fn(),
 	updateBot: vi.fn(),
 	completeOnboarding: vi.fn(),
 	invalidateQueries: vi.fn(),
@@ -60,9 +62,9 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	}),
 	useApi: () => ({ completeOnboarding: world.completeOnboarding }),
 	useDataQueryClient: () => ({ invalidateQueries: world.invalidateQueries }),
-	useBot: () => (world.botLoaded ? bot : undefined),
+	useBot: () => (world.botLoaded ? { ...bot, displayName: world.botName } : undefined),
 	useUpdateBot: () => ({ mutateAsync: world.updateBot }),
-	useUploadBotAvatar: () => ({ mutateAsync: vi.fn() }),
+	useUploadBotAvatar: () => ({ mutateAsync: world.uploadAvatar }),
 	useContactActions: () => ({ createBot: { mutateAsync: vi.fn() } }),
 }));
 vi.mock("../../features/me/index.ts", () => ({
@@ -113,7 +115,16 @@ function open(path: string) {
 
 const location = () => screen.getAllByTestId("where").at(-1)?.textContent;
 
+afterEach(() => vi.unstubAllGlobals());
+
 beforeEach(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
 	world.apple = false;
 	world.skipWelcome = false;
 	world.loading = false;
@@ -122,6 +133,8 @@ beforeEach(() => {
 	world.installation = "phone";
 	world.storage.clear();
 	world.botLoaded = true;
+	world.botName = bot.displayName;
+	world.uploadAvatar.mockReset().mockResolvedValue(bot);
 	world.definitions = [{ id: "local-files", kind: "device", name: "x", description: "x", platforms: ["macos"] }];
 	world.updateBot.mockReset().mockResolvedValue(bot);
 	world.completeOnboarding.mockReset().mockResolvedValue({ conversationId: "owner-chat" });
@@ -135,8 +148,8 @@ test("unknown or legacy /setup/you steps start directly at /setup/bot", async ()
 test("renders immediately even while /v1/me bot data is still loading", async () => {
 	world.botLoaded = false;
 	open("/setup/bot");
-	expect(screen.getByRole("heading", { name: "Meet your Bot" })).toBeInTheDocument();
-	expect(screen.getByLabelText("Bot name")).toHaveValue("Yonder");
+	expect(screen.getByRole("heading", { name: "Hi, I’m Yonder." })).toBeInTheDocument();
+	expect(screen.queryByLabelText("Bot name")).not.toBeInTheDocument();
 });
 
 test("avatar sheet stays closed until the user clicks the avatar and supports preset selection", async () => {
@@ -153,12 +166,107 @@ test("avatar sheet stays closed until the user clicks the avatar and supports pr
 	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("skipping Bot step leaves it unchanged and proceeds to connect", async () => {
+test("accepting the default Bot leaves it unchanged and proceeds to connect", async () => {
 	const user = userEvent.setup();
 	open("/setup/bot");
-	await user.click(screen.getByRole("button", { name: "Skip" }));
+	await user.click(screen.getByRole("button", { name: "Continue" }));
 	await waitFor(() => expect(location()).toBe("/setup/connect"));
 	expect(world.updateBot).not.toHaveBeenCalled();
+});
+
+test("discarding name and avatar edits restores the moving portrait without saving", async () => {
+	const user = userEvent.setup();
+	open("/setup/bot");
+	const avatar = screen.getByRole("button", { name: "Change Bot avatar" });
+	const idle = () => avatar.querySelector('[data-bot-action="idle"]');
+	expect(idle()).toBeInTheDocument();
+	await user.click(avatar);
+	await user.click(screen.getByRole("button", { name: "Blue" }));
+	await user.click(screen.getByRole("button", { name: "Done" }));
+	expect(idle()).toBeNull();
+	await user.click(screen.getByRole("button", { name: "Hi, I’m Yonder." }));
+	expect(screen.getByLabelText("Bot name")).toHaveFocus();
+	await user.click(screen.getByRole("button", { name: "Discard unsaved changes" }));
+	expect(idle()).toBeInTheDocument();
+	expect(screen.queryByLabelText("Bot name")).not.toBeInTheDocument();
+	expect(world.updateBot).not.toHaveBeenCalled();
+});
+
+test("waits for a single save before advancing to connections", async () => {
+	const user = userEvent.setup();
+	let finish!: (value: Member) => void;
+	world.updateBot.mockReturnValueOnce(
+		new Promise<Member>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	await user.click(screen.getByRole("button", { name: "Blue" }));
+	await user.click(screen.getByRole("button", { name: "Done" }));
+	const next = screen.getByRole("button", { name: "Continue" });
+	await user.dblClick(next);
+	expect(next).toBeDisabled();
+	expect(location()).toBe("/setup/bot");
+	expect(world.updateBot).toHaveBeenCalledExactlyOnceWith({ id: "bot", avatarColor: "1" });
+	await act(async () => finish(bot));
+	await waitFor(() => expect(location()).toBe("/setup/connect"));
+});
+
+test("failed edits stay visible and retrying completion does not replay the profile save", async () => {
+	world.definitions = [];
+	world.updateBot.mockRejectedValueOnce(new Error("offline"));
+	world.completeOnboarding.mockRejectedValueOnce(new Error("offline"));
+	const user = userEvent.setup();
+	open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Hi, I’m Yonder." }));
+	const input = screen.getByLabelText("Bot name");
+	await user.clear(input);
+	await user.type(input, " Echo ");
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+	expect(input).toHaveValue(" Echo ");
+	expect(world.updateBot).toHaveBeenCalledExactlyOnceWith({ id: "bot", displayName: "Echo" });
+	expect(world.completeOnboarding).not.toHaveBeenCalled();
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not finish setup");
+	await user.click(screen.getByRole("button", { name: "Try again" }));
+	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
+	expect(world.updateBot).toHaveBeenCalledTimes(2);
+	expect(world.completeOnboarding).toHaveBeenCalledTimes(2);
+});
+
+test("a saved name survives an upload failure and only the file needs retrying", async () => {
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:preview";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	world.updateBot.mockImplementationOnce(async ({ displayName }) => {
+		world.botName = displayName;
+		return { ...bot, displayName };
+	});
+	world.uploadAvatar.mockRejectedValueOnce(new Error("offline"));
+	const user = userEvent.setup();
+	open("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Hi, I’m Yonder." }));
+	await user.keyboard("Echo");
+	await user.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	const file = new File(["test"], "portrait.png", { type: "image/png" });
+	await user.upload(screen.getByLabelText("Bot picture"), file);
+	await user.click(screen.getByRole("button", { name: "Done" }));
+	await user.click(screen.getByRole("button", { name: "Continue" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent("Name saved. Could not upload the picture.");
+	expect(location()).toBe("/setup/bot");
+	await user.click(screen.getByRole("button", { name: "Continue" }));
+	await waitFor(() => expect(location()).toBe("/setup/connect"));
+	expect(world.updateBot).toHaveBeenCalledExactlyOnceWith({ id: "bot", displayName: "Echo" });
+	expect(world.uploadAvatar).toHaveBeenCalledTimes(2);
+	expect(world.uploadAvatar).toHaveBeenLastCalledWith({ id: "bot", file });
 });
 
 test("device setup keeps the language switch and omits the back button", () => {
@@ -172,7 +280,7 @@ test("device connect step shows connectors and opens the app", async () => {
 	const user = userEvent.setup();
 	open("/setup/connect");
 	expect(screen.getByText("connector cards")).toBeInTheDocument();
-	await user.click(screen.getByRole("button", { name: "Continue" }));
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	expect(world.completeOnboarding).toHaveBeenCalledWith(["connect"]);
 });
@@ -181,29 +289,31 @@ test("where nothing can be connected the flow ends directly after the Bot step",
 	world.definitions = [];
 	const user = userEvent.setup();
 	const view = open("/setup/bot");
-	expect(screen.getByRole("button", { name: "Start chatting" })).toBeInTheDocument();
-	await user.click(screen.getByRole("button", { name: "Skip" }));
+	expect(screen.queryByRole("button", { name: "Discard unsaved changes" })).not.toBeInTheDocument();
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
+	expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith([]);
+	expect(world.updateBot).not.toHaveBeenCalled();
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	view.unmount();
 	open("/setup/connect");
 	await waitFor(() => expect(location()).toBe("/setup/bot"));
 });
 
-test("Mac onboarding can skip both steps without granting access", async () => {
+test("Mac onboarding can use defaults without granting access", async () => {
 	const user = userEvent.setup();
 	open("/setup/bot");
-	await user.click(screen.getByRole("button", { name: "Skip" }));
-	expect(await screen.findByRole("heading", { name: "Let Yonder get to know you better" })).toBeVisible();
 	await user.click(screen.getByRole("button", { name: "Continue" }));
+	expect(await screen.findByRole("heading", { name: "Let Yonder get to know you better" })).toBeVisible();
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
-	expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith(["bot", "connect"]);
+	expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith(["connect"]);
 });
 
 test("keeps setup open after a failed completion and retries cleanly", async () => {
 	world.completeOnboarding.mockRejectedValueOnce(new Error("offline"));
 	const user = userEvent.setup();
 	open("/setup/connect");
-	await user.click(screen.getByRole("button", { name: "Continue" }));
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not finish setup");
 	await user.click(screen.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
@@ -266,10 +376,10 @@ test("account setup includes Apple connectors even before device registration re
 	world.definitions = [];
 	const user = userEvent.setup();
 	const view = open("/setup/bot");
-	await user.click(screen.getByRole("button", { name: "Skip" }));
+	await user.click(screen.getByRole("button", { name: "Continue" }));
 	expect(location()).toBe("/setup/connect");
 	expect(screen.queryByText("connector cards")).not.toBeInTheDocument();
-	await user.click(screen.getByRole("button", { name: "Continue" }));
+	await user.click(screen.getByRole("button", { name: "Start chatting" }));
 	await waitFor(() => expect(location()).toBe("/messages/owner-chat"));
 	view.unmount();
 	render(home());
@@ -358,8 +468,8 @@ test("Bot setup can finish directly after the connector check, while explicit co
 	world.apple = true;
 	world.loading = true;
 	const view = open("/setup/bot");
-	expect(screen.getByRole("button", { name: "Skip" })).toBeDisabled();
-	expect(screen.getByLabelText("Bot name")).toBeEnabled();
+	expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Hi, I’m Yonder." })).toBeEnabled();
 	world.loading = false;
 	world.skipWelcome = true;
 	view.unmount();
@@ -382,6 +492,22 @@ test("an unavailable device snapshot bypasses welcome for this visit only", asyn
 	world.unavailable = false;
 	render(home());
 	expect(await screen.findByText("connector cards")).toBeVisible();
+});
+
+test.each([true, false])("account setup bypasses a stalled device check (Apple: %s)", async (apple) => {
+	world.apple = apple;
+	world.loading = true;
+	vi.useFakeTimers();
+	try {
+		open("/setup/bot");
+		expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+		await act(() => vi.advanceTimersByTimeAsync(3000));
+		await act(async () => screen.getByRole("button", { name: "Start chatting" }).click());
+		expect(location()).toBe("/messages/owner-chat");
+		expect(world.completeOnboarding).toHaveBeenCalledExactlyOnceWith([]);
+	} finally {
+		vi.useRealTimers();
+	}
 });
 
 test("a stalled device check releases the home screen without recording completion", async () => {

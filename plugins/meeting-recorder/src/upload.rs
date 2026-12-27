@@ -1,7 +1,6 @@
 use crate::{
     desktop::DesktopRecorder,
     model::{now_ms, upload_ready, valid_key},
-    persistence::Store,
     wav,
 };
 use serde::{Deserialize, Serialize};
@@ -89,7 +88,7 @@ impl UploadQueue {
     }
 
     pub fn configure(&self, owner: String, base: String, token: String) -> Result<(), String> {
-        let records = self.recorder.get_state(owner.clone())?.recordings;
+        let records = self.recorder.manifests(owner.clone())?;
         let url = reqwest::Url::parse(&base).map_err(|_| "meeting_upload_invalid_origin")?;
         let loopback = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
         if (url.scheme() != "https" && !(url.scheme() == "http" && loopback))
@@ -121,7 +120,10 @@ impl UploadQueue {
         });
         drop(state);
         // A fresh session resumes paused credentials, including jobs from a previous process.
-        for record in records {
+        for record in records
+            .iter()
+            .filter(|record| record.transport_mode.is_none())
+        {
             if let Some(mut job) = self.load(&owner, &record.id)? {
                 if job.state == "authentication_required" {
                     job.state = "queued".into();
@@ -189,10 +191,10 @@ impl UploadQueue {
         let Some(owner) = owner else {
             return false;
         };
-        let Ok(state) = self.recorder.get_state(owner.clone()) else {
+        let Ok(records) = self.recorder.manifests(owner.clone()) else {
             return false;
         };
-        state.recordings.iter().any(|record| {
+        records.iter().any(|record| {
             if record.transport_mode.is_some() || !upload_ready(record, now_ms()) {
                 return false;
             }
@@ -204,33 +206,16 @@ impl UploadQueue {
         })
     }
     pub fn jobs(&self, owner: String) -> Result<Vec<UploadJob>, String> {
-        let records = self.recorder.get_state(owner.clone())?.recordings;
+        let records = self.recorder.manifests(owner.clone())?;
         records
             .iter()
+            .filter(|record| record.transport_mode.is_none())
             .filter_map(|record| self.load(&owner, &record.id).transpose())
             .collect()
     }
     pub fn enqueue(&self, owner: String, id: String, conversation: String) -> Result<(), String> {
-        valid_key(&conversation)?;
-        let mut recording = self
-            .recorder
-            .get_state(owner.clone())?
-            .recordings
-            .into_iter()
-            .find(|r| r.id == id)
-            .ok_or("meeting_audio_not_found")?;
-        if recording.transport_mode.is_some() || !upload_ready(&recording, now_ms()) {
-            return Err("meeting_upload_not_ready".into());
-        }
-        if recording
-            .conversation_id
-            .as_ref()
-            .is_some_and(|bound| bound != &conversation)
-        {
-            return Err("meeting_conversation_mismatch".into());
-        }
-        recording.conversation_id = Some(conversation.clone());
-        Store::new(self.root.clone())?.save(&recording)?;
+        self.recorder
+            .bind_upload(owner.clone(), id.clone(), conversation.clone())?;
         let mut job = self.load(&owner, &id)?.unwrap_or(UploadJob {
             recording_id: id,
             conversation_id: conversation,
@@ -246,12 +231,12 @@ impl UploadQueue {
         self.save(&owner, &job)
     }
     fn tick(&self, client: &reqwest::blocking::Client, session: &Session) -> Result<(), String> {
-        let records = self.recorder.get_state(session.owner.clone())?.recordings;
-        for recording in records {
+        let records = self.recorder.manifests(session.owner.clone())?;
+        for recording in records.iter() {
             if !self.current(session) {
                 break;
             }
-            if recording.transport_mode.is_some() || !upload_ready(&recording, now_ms()) {
+            if recording.transport_mode.is_some() || !upload_ready(recording, now_ms()) {
                 continue;
             }
             let Some(conversation) = recording.conversation_id.clone() else {
@@ -279,7 +264,7 @@ impl UploadQueue {
                 self,
                 session,
                 &mut job,
-                &recording,
+                recording,
                 &self.recorder,
             );
             if !self.current(session) {

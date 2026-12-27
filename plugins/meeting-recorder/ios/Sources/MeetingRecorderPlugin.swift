@@ -94,7 +94,7 @@ final class MeetingRecorderPlugin: Plugin {
     return requested
   }
 
-  private func state(_ requested: String?) throws -> JsonObject {
+  private func state(_ requested: String?, restored: [MeetingRecording]? = nil) throws -> JsonObject {
     guard let requested = requested else { return ["supported": true, "activeId": NSNull(), "audioLevel": 0, "recordings": []] }
     _ = try requireOwner(requested)
     try reconcileInput()
@@ -102,7 +102,7 @@ final class MeetingRecorderPlugin: Plugin {
     if active != nil, let cached = cachedRecordings {
       records = cached
     } else {
-      let loaded = try storage().list(owner: requested, recover: true, activeId: active?.id)
+      let loaded = try restored ?? storage().list(owner: requested, recover: true, activeId: active?.id)
       cachedRecordings = active != nil ? loaded : nil
       records = loaded
     }
@@ -134,8 +134,9 @@ final class MeetingRecorderPlugin: Plugin {
         self.previewTail = nil
         self.cachedRecordings = nil
         self.interruptedRecording = nil
-        if let next = args.ownerId { _ = try self.storage().list(owner: next, recover: true) }
+        let restored = try args.ownerId.map { try self.storage().list(owner: $0, recover: true) }
         self.owner = args.ownerId
+        return try self.state(args.ownerId, restored: restored)
       }
       return try self.state(args.ownerId)
     }

@@ -8,15 +8,28 @@ import {
 } from "../features/meetings/index.ts";
 import { useMeetingUpload } from "./use-meeting-upload.ts";
 
-const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
+const { upload, invoke, client, query, native } = vi.hoisted(() => ({
+	upload: vi.fn(),
+	invoke: vi.fn(),
+	client: { accessToken: "initial", refreshSession: vi.fn() },
+	query: { invalidateQueries: vi.fn() },
+	native: { desktop: false },
+}));
 vi.mock("../lib/upload-meeting-audio.ts", () => ({ uploadMeetingAudio: upload }));
-vi.mock("../lib/keychain.ts", () => ({ isTauri: () => false }));
+vi.mock("../lib/keychain.ts", () => ({ isTauri: () => native.desktop }));
+vi.mock("../lib/meeting-recorder.ts", () => ({ invokeMeetingRecorder: invoke }));
 vi.mock("@yonder/ui-data", () => ({
 	keys: { items: { all: () => ["items"] } },
-	useData: () => ({ client: {}, api: {}, storage: { get: () => null, set: vi.fn() } }),
-	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
+	useData: () => ({ client, api: {}, storage: { get: () => null, set: vi.fn() } }),
+	useDataQueryClient: () => query,
 }));
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+	native.desktop = false;
+	client.accessToken = "initial";
+	client.refreshSession.mockReset();
+	invoke.mockReset();
+	vi.clearAllMocks();
+});
 
 function recording(id: string, patch: Partial<MeetingRecording>): MeetingRecording {
 	return {
@@ -48,6 +61,94 @@ function recorder(recordings: MeetingRecording[]): MeetingRecorderController {
 		readAudio: vi.fn(),
 	};
 }
+
+test("an empty desktop queue wakes four times a minute without invalidating the items list", async () => {
+	vi.useFakeTimers();
+	native.desktop = true;
+	invoke.mockResolvedValue([]);
+	const { unmount } = renderHook(() => useMeetingUpload("person", recorder([])));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(invoke.mock.calls.filter(([command]) => command === "get_upload_jobs")).toHaveLength(5);
+		expect(query.invalidateQueries).not.toHaveBeenCalled();
+		client.accessToken = "renewed";
+		const job = { recordingId: "id", state: "queued", meetingId: null };
+		invoke.mockResolvedValue([job]);
+		window.dispatchEvent(new Event("online"));
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(invoke).toHaveBeenLastCalledWith("configure_upload", expect.objectContaining({ accessToken: "renewed" }));
+		expect(query.invalidateQueries).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(query.invalidateQueries).toHaveBeenCalledTimes(1);
+		invoke.mockResolvedValue([{ ...job, state: "submitted" }]);
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(query.invalidateQueries).toHaveBeenCalledTimes(2);
+		const calls = invoke.mock.calls.length;
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(invoke).toHaveBeenCalledTimes(calls);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("a desktop stop checks for a newly created legacy upload before the next idle sweep", async () => {
+	vi.useFakeTimers();
+	native.desktop = true;
+	invoke.mockResolvedValue([]);
+	const live = recording("finished", { state: "recording", endedAt: null });
+	const capture = recorder([live]);
+	capture.state.activeId = live.id;
+	const { rerender, unmount } = renderHook((capture) => useMeetingUpload("person", capture), {
+		initialProps: capture,
+	});
+	try {
+		await act(async () => {});
+		rerender(recorder([recording(live.id, {})]));
+		await act(async () => vi.advanceTimersByTimeAsync(100));
+		expect(invoke.mock.calls.filter(([command]) => command === "get_upload_jobs")).toHaveLength(2);
+		invoke.mockResolvedValue([{ recordingId: live.id, meetingId: null, state: "queued" }]);
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(query.invalidateQueries).toHaveBeenCalledTimes(1);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("a failed desktop read retries in one second and an old authentication refresh cannot configure a new session", async () => {
+	vi.useFakeTimers();
+	native.desktop = true;
+	let finish!: () => void;
+	client.refreshSession.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	invoke
+		.mockRejectedValueOnce(new Error("storage_failed"))
+		.mockResolvedValueOnce([{ recordingId: "old", state: "authentication_required", meetingId: null }])
+		.mockResolvedValue([]);
+	const { rerender, unmount } = renderHook((owner) => useMeetingUpload(owner, recorder([])), {
+		initialProps: "person",
+	});
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(client.refreshSession).toHaveBeenCalledTimes(1);
+		client.accessToken = "next";
+		rerender("other");
+		await act(async () => finish());
+		const configurations = invoke.mock.calls.filter(([command]) => command === "configure_upload");
+		expect(configurations).toEqual([
+			["configure_upload", expect.objectContaining({ ownerId: "other", accessToken: "next" })],
+		]);
+		expect(query.invalidateQueries).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
 
 test("notes start for a finished recording and for an interruption whose window has closed, not before", async () => {
 	const now = Date.now();

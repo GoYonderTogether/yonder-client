@@ -60,10 +60,15 @@ vi.mock("./messages-page.tsx", () => ({
 	ConversationPage: ({
 		item,
 	}: {
-		item: { title: React.ReactNode; intro: React.ReactNode; action: React.ReactNode; waiting?: { activity?: string } };
+		item: {
+			renderTitle: () => React.ReactNode;
+			intro: React.ReactNode;
+			action: React.ReactNode;
+			waiting?: { activity?: string };
+		};
 	}) => (
 		<div data-testid="conversation">
-			{item.title}
+			{item.renderTitle()}
 			{item.action}
 			{item.intro}
 			{item.waiting ? <div data-testid="task-waiting">{item.waiting.activity}</div> : null}

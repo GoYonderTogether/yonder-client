@@ -55,13 +55,13 @@ type Register = (label: string, text: string, picked?: boolean) => RefCallback<E
 const Targets = createContext<Register>(() => undefined);
 const QuoteHost = createContext<RefCallback<HTMLDivElement> | undefined>(undefined);
 
-/** Register only the current viewer's action row. A hidden or missing host never falls back to the composer. */
+/** Documents host their menu here. Timelines only mark the active reading frame. */
 export function FileQuoteHost({ timeline = false }: { timeline?: boolean }) {
 	return (
 		<div
 			ref={useContext(QuoteHost)}
 			data-quote-host={timeline ? "timeline" : "document"}
-			className="flex items-center empty:hidden"
+			className={timeline ? "hidden" : "flex items-center empty:hidden"}
 		/>
 	);
 }
@@ -136,6 +136,7 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 const describe = (s: ReadingSourceItem) => `${s.label} · ${s.text}`;
 
 export interface ReadingSourceChipProps {
+	placement: "timeline" | "document";
 	readingQuote?: ReadingQuote | undefined;
 	onQuote: (quote: ReadingQuote) => void;
 	conversationId: string | undefined;
@@ -152,6 +153,7 @@ export interface ReadingSourceChipProps {
 }
 
 export function ReadingSourceChip({
+	placement,
 	readingQuote,
 	onQuote,
 	conversationId,
@@ -169,7 +171,8 @@ export function ReadingSourceChip({
 	const { t } = useTranslation();
 	const { host, sources: visible } = useContext(Current);
 	if (!conversationId || !host || host.closest("[inert]")) return null;
-	const timeline = host.dataset.quoteHost === "timeline";
+	if (host.dataset.quoteHost !== placement) return null;
+	const timeline = placement === "timeline";
 	const frame = host.closest("[data-shell-frame]");
 	const sources = visible.filter(
 		({ element, picked }) =>
@@ -195,9 +198,9 @@ export function ReadingSourceChip({
 	const menu = (
 		<Menu
 			label={label}
-			align="end"
-			side="bottom"
-			className="self-start"
+			align={timeline ? "start" : "end"}
+			side={timeline ? "top" : "bottom"}
+			className={timeline ? "composer-reading-source" : "self-start"}
 			surfaceClassName="min-w-0! w-[min(var(--width-menu),80vw)] max-h-[40dvh] overflow-y-auto overscroll-contain"
 			items={[...options].map(([id, s]) => ({
 				id,
@@ -223,7 +226,11 @@ export function ReadingSourceChip({
 					title={label}
 					aria-description={readingQuote ? describe(readingQuote) : undefined}
 					aria-label={label}
-					className="glass-control inline-flex size-[var(--control-sm)] items-center justify-center"
+					className={
+						timeline
+							? "composer-tool"
+							: "glass-control inline-flex size-[var(--control-sm)] items-center justify-center"
+					}
 					data-reading-source
 				>
 					<Reply size={ICON_SIZE.md} aria-hidden />
@@ -231,5 +238,5 @@ export function ReadingSourceChip({
 			)}
 		/>
 	);
-	return createPortal(menu, host);
+	return timeline ? menu : createPortal(menu, host);
 }

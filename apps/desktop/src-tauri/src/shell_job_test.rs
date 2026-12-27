@@ -139,70 +139,168 @@ fn the_watcher_notifies_once_and_records_it() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+fn finished_job(runner: &Runner, index: usize) -> Job {
+    let id = format!("job-{index:x}-0000");
+    let dir = runner.jobs_root.join(&id);
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("output.log"), "saved").unwrap();
+    Job {
+        id,
+        command: "echo".into(),
+        workdir: runner.jobs_root.clone(),
+        started_ms: index as u64,
+        pid: 0,
+        start_token: String::new(),
+        log_path: dir.join("output.log"),
+        notify: false,
+        notified: false,
+        status: JobStatus::Done,
+        exit_code: Some(0),
+        stdin: false,
+        connection_id: "con_shell".into(),
+        elevated: false,
+        justification: None,
+    }
+}
+
 #[test]
 fn retention_keeps_running_jobs_and_drops_the_oldest_finished_ones() {
     let (runner, root) = sandbox("retention");
+    let notify: Notify = std::sync::Arc::new(|_| panic!("no notices requested"));
+    let unknown = finished_job(&runner, 500); // e.g. awaiting elevation before registration
+    let mut running = finished_job(&runner, 0);
+    running.status = JobStatus::Running;
+    running.pid = std::process::id();
     {
         let mut state = runner.state.lock().unwrap();
-        for index in 0..SHELL_MAX_FINISHED_JOBS + 5 {
-            let dir = root.join("jobs").join(format!("job-{index}"));
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("output.log"), "x").unwrap();
-            state.jobs.items.push(Job {
-                id: format!("job-{index}"),
-                command: "echo".into(),
-                workdir: root.clone(),
-                started_ms: index as u64,
-                pid: 0,
-                start_token: String::new(),
-                log_path: dir.join("output.log"),
-                notify: false,
-                notified: true,
-                status: JobStatus::Done,
-                exit_code: Some(0),
-                stdin: false,
-                connection_id: "con_shell".into(),
-                elevated: false,
-                justification: None,
-            });
-        }
-        let running = root.join("jobs/job-running");
-        std::fs::create_dir_all(&running).unwrap();
-        state.jobs.items.push(Job {
-            id: "job-running".into(),
-            command: "sleep".into(),
-            workdir: root.clone(),
-            started_ms: 0,
-            pid: 0,
-            start_token: String::new(),
-            log_path: running.join("output.log"),
-            notify: false,
-            notified: false,
-            status: JobStatus::Running,
-            exit_code: None,
-            stdin: false,
-            connection_id: "con_shell".into(),
-            elevated: false,
-            justification: None,
-        });
-        let dropped = state
+        state.jobs.items.push(running.clone());
+        state.commands.insert("cmd".into(), "job-1-0000".into());
+        state
             .jobs
-            .prune(SHELL_MAX_FINISHED_JOBS, &root.join("jobs"));
-        assert_eq!(dropped.len(), 5);
-        assert!(dropped.contains(&"job-0".to_string()));
-        assert!(state.jobs.get("job-running").is_some());
-        assert_eq!(
-            state
-                .jobs
-                .items
-                .iter()
-                .filter(|job| job.status == JobStatus::Done)
-                .count(),
-            SHELL_MAX_FINISHED_JOBS
-        );
-        assert!(!root.join("jobs/job-0").exists());
+            .items
+            .extend((1..=51).rev().map(|i| finished_job(&runner, i)));
     }
-    let _ = std::fs::remove_dir_all(root);
+    settle_all(&runner, &notify);
+    assert!(!runner.jobs_root.join("job-1-0000").exists());
+    assert!(runner.state.lock().unwrap().commands.is_empty());
+    assert_eq!(
+        Jobs::load(&runner.jobs_file).items.len(),
+        SHELL_MAX_FINISHED_JOBS + 1
+    );
+    runner
+        .state
+        .lock()
+        .unwrap()
+        .jobs
+        .items
+        .extend((52..=151).map(|i| finished_job(&runner, i)));
+    settle_all(&runner, &notify);
+    settle_all(&runner, &notify);
+    let jobs = Jobs::load(&runner.jobs_file);
+    assert_eq!(jobs.items.len(), SHELL_MAX_FINISHED_JOBS + 1);
+    assert!(jobs.get(&running.id).is_some() && running.log_path.exists());
+    assert!(jobs.get("job-66-0000").unwrap().log_path.exists()); // 102..=151
+    assert!(!runner.jobs_root.join("job-65-0000").exists());
+    assert!(unknown.log_path.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn retention_after_restart_waits_for_the_lost_job_notice() {
+    let (runner, root) = sandbox("retention-restart");
+    let mut jobs = Jobs::default();
+    jobs.items
+        .extend((0..=52).map(|i| finished_job(&runner, i)));
+    jobs.items[0].notify = true;
+    jobs.items[0].status = JobStatus::Running;
+    let log = jobs.items[0].log_path.clone();
+    jobs.save(&runner.jobs_file).unwrap();
+    // The previous process removed a directory before its new index landed.
+    std::fs::remove_dir_all(runner.jobs_root.join(&jobs.items[1].id)).unwrap();
+    assert_eq!(resume(&runner), (0, 0, 1));
+    let unavailable: Notify = std::sync::Arc::new(|_| false);
+    settle_all(&runner, &unavailable);
+    assert!(log.exists());
+    assert!(!jobs.items[2].log_path.exists());
+    assert_eq!(Jobs::load(&runner.jobs_file).items.len(), 51);
+    let sent: Notify = std::sync::Arc::new(|job| {
+        assert_eq!(job.status, JobStatus::Lost);
+        assert_eq!(event(job)["outputTail"], "saved");
+        true
+    });
+    settle_all(&runner, &sent);
+    assert!(!log.exists());
+    assert_eq!(Jobs::load(&runner.jobs_file).items.len(), 50);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn retention_skips_ambiguous_directories_and_retries_when_work_finishes() {
+    let (runner, root) = sandbox("retention-boundaries");
+    let notify: Notify = std::sync::Arc::new(|_| false);
+    let mut jobs = Jobs::default();
+    jobs.items
+        .extend((0..=55).map(|i| finished_job(&runner, i)));
+    let outside = root.join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("output.log"), "untouched").unwrap();
+    jobs.items[0].log_path = outside.join("output.log");
+    jobs.items[1].id = "../outside".into();
+    jobs.items[1].log_path = runner.jobs_root.join("../outside/output.log");
+    jobs.items.push(jobs.items[2].clone());
+    jobs.items[3].status = JobStatus::Killed;
+    jobs.items[3].pid = std::process::id(); // a kill that did not stop the process
+    let extra = jobs.items[4].log_path.with_file_name("unrecognised");
+    std::fs::write(&extra, "keep").unwrap();
+    let log = jobs.items[4].log_path.clone();
+    jobs.items[5].log_path.set_file_name("other.log");
+    runner.state.lock().unwrap().jobs = jobs;
+    settle_all(&runner, &notify);
+    assert_eq!(
+        std::fs::read(outside.join("output.log")).unwrap(),
+        b"untouched"
+    );
+    for index in 0..6 {
+        assert!(runner
+            .jobs_root
+            .join(format!("job-{index}-0000/output.log"))
+            .exists());
+    }
+    std::fs::remove_file(extra).unwrap();
+    settle_all(&runner, &notify);
+    assert!(log.exists()); // no repeated filesystem work on unchanged ticks
+    runner
+        .state
+        .lock()
+        .unwrap()
+        .jobs
+        .items
+        .push(finished_job(&runner, 56));
+    settle_all(&runner, &notify);
+    assert!(!log.exists());
+    assert_eq!(Jobs::load(&runner.jobs_file).items.len(), 56);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn retention_rejects_links_to_job_directories_and_contents() {
+    use std::os::unix::fs::symlink;
+    let (runner, root) = sandbox("retention-symlink");
+    let mut jobs = Jobs::default();
+    jobs.items
+        .extend((0..=51).map(|i| finished_job(&runner, i)));
+    let first = runner.jobs_root.join(&jobs.items[0].id);
+    let outside = root.join("outside");
+    std::fs::rename(&first, &outside).unwrap();
+    symlink(&outside, &first).unwrap();
+    let log = &jobs.items[1].log_path;
+    std::fs::remove_file(log).unwrap();
+    symlink(outside.join("output.log"), log).unwrap();
+    assert!(jobs.prune(50, &runner.jobs_root).is_empty());
+    assert!(first.is_symlink() && jobs.items[1].log_path.is_symlink());
+    assert_eq!(std::fs::read(outside.join("output.log")).unwrap(), b"saved");
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

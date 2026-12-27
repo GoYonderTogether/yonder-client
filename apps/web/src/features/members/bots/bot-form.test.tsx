@@ -6,7 +6,7 @@ import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { SidePanelProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BotSettingsOverview } from "./bot-detail.tsx";
 import { BotForm } from "./bot-form.tsx";
 import { BotList } from "./bot-list.tsx";
@@ -90,7 +90,15 @@ const localised = (child: React.ReactNode) => (
 		<SidePanelProvider value={side}>{child}</SidePanelProvider>
 	</I18nextProvider>
 );
+afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
 	vi.clearAllMocks();
 	api.created = undefined;
 	api.contacts = [];
@@ -99,6 +107,12 @@ beforeEach(() => {
 	api.schedulesError = null;
 });
 
+function chooseAvatar(name: string) {
+	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	fireEvent.click(screen.getByRole("button", { name }));
+	fireEvent.click(screen.getByRole("button", { name: "Done" }));
+}
+
 test("creating reads the name from the field, counts characters and sends the chosen colour", async () => {
 	api.createBot.mockResolvedValue({ bot: bot(), conversation: direct });
 	const onCreated = vi.fn();
@@ -106,8 +120,7 @@ test("creating reads the name from the field, counts characters and sends the ch
 	const name = screen.getByRole("textbox", { name: "Name" });
 	fireEvent.change(name, { target: { value: "研究员" } });
 	expect(screen.getByRole("button", { name: "Another name" })).toBeInTheDocument();
-	fireEvent.click(screen.getByRole("button", { name: "Avatar color" }));
-	fireEvent.click(screen.getByRole("button", { name: "Rose" }));
+	chooseAvatar("Rose");
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("cnv_a"));
 	expect(api.createBot).toHaveBeenCalledWith({ displayName: "研究员", avatarColor: "5" });
@@ -122,7 +135,7 @@ test("a new Bot can be created with its duty note, and the note over the limit b
 	fireEvent.change(role, { target: { value: "  负责选题  " } });
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("cnv_a"));
-	expect(api.createBot).toHaveBeenCalledWith({ displayName: "研究员", avatarColor: "1", botRoleLabel: "负责选题" });
+	expect(api.createBot).toHaveBeenCalledWith({ displayName: "研究员", botRoleLabel: "负责选题" });
 });
 
 test("a duty note over twenty-four characters stops a new Bot from being created", () => {
@@ -191,6 +204,7 @@ test("editing a Bot with old aliases exposes only its name and responsibility an
 
 test("an upload rejects the wrong type and an oversized image before any request", () => {
 	render(localised(<BotForm mode="edit" bot={bot()} />));
+	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
 	const input = screen.getByLabelText("Bot picture");
 	fireEvent.change(input, { target: { files: [new File(["x"], "a.gif", { type: "image/gif" })] } });
 	expect(screen.getByRole("alert")).toHaveTextContent("Choose a PNG, JPEG or WebP image.");
@@ -200,13 +214,54 @@ test("an upload rejects the wrong type and an oversized image before any request
 	expect(api.uploadBot).not.toHaveBeenCalled();
 });
 
+test("closing discards a preview and returns focus, and Done keeps a fresh URL until the form is closed", async () => {
+	const createObjectURL = vi
+		.fn()
+		.mockReturnValueOnce("blob:discard")
+		.mockReturnValueOnce("blob:apply")
+		.mockReturnValueOnce("blob:form");
+	const revokeObjectURL = vi.fn();
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		},
+	);
+	const form = render(localised(<BotForm mode="edit" settings bot={bot()} />));
+	const change = screen.getByRole("button", { name: "Change Bot avatar" });
+	const save = screen.getByRole("button", { name: "Save profile" });
+	const file = new File(["ok"], "ok.png", { type: "image/png" });
+	function pick() {
+		change.focus();
+		fireEvent.click(change);
+		fireEvent.change(screen.getByLabelText("Bot picture"), { target: { files: [file] } });
+	}
+	pick();
+	fireEvent.keyDown(window, { key: "Escape" });
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(change).toHaveFocus();
+	expect(save).toBeDisabled();
+	expect(revokeObjectURL).toHaveBeenCalledWith("blob:discard");
+	pick();
+	fireEvent.click(screen.getByRole("button", { name: "Done" }));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(revokeObjectURL).toHaveBeenCalledWith("blob:apply");
+	expect(change.querySelector("img")).toHaveAttribute("src", "blob:form");
+	expect(revokeObjectURL).not.toHaveBeenCalledWith("blob:form");
+	expect(api.uploadBot).not.toHaveBeenCalled();
+	fireEvent.click(save);
+	await waitFor(() => expect(api.uploadBot).toHaveBeenCalledWith({ id: "bot_a", file }));
+	form.unmount();
+	expect(revokeObjectURL).toHaveBeenCalledWith("blob:form");
+});
+
 test("retired portraits remain ordinary photos when editing a Bot", async () => {
 	const avatarUrl = "/files/avatars/bot_a/8e3d23ec70c004de.png";
 	render(localised(<BotForm mode="edit" settings bot={bot({ avatarUrl })} />));
-	const upload = screen.getByRole("button", { name: "Upload picture" });
-	expect(upload).toHaveAttribute("aria-pressed", "true");
+	const upload = screen.getByRole("button", { name: "Change Bot avatar" });
 	expect(upload.querySelector("img")).toHaveAttribute("src", avatarUrl);
-	expect(screen.getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed"))).toHaveLength(2);
+	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
 	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Beta" } });
 	fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
@@ -223,8 +278,8 @@ test("choosing Classic over a photo on a tinted Bot replaces it without exposing
 	render(
 		localised(<BotForm mode="edit" settings bot={bot({ avatarUrl: "https://cdn.example/a.png" })} onSaved={onSaved} />),
 	);
-	fireEvent.click(screen.getByRole("button", { name: "Classic" }));
-	expect(screen.queryByRole("button", { name: "Avatar color" })).toBeNull();
+	chooseAvatar("Classic");
+	expect(api.uploadBot).not.toHaveBeenCalled();
 	expect(asset).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
 	await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -235,9 +290,14 @@ test("choosing Classic over a photo on a tinted Bot replaces it without exposing
 	});
 });
 
-test("retrying a failed portrait upload reuses the Bot already created", async ({ onTestFinished }) => {
-	const asset = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("portrait"));
-	onTestFinished(() => asset.mockRestore());
+test("retrying a failed portrait upload reuses the Bot already created", async () => {
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL = vi.fn(() => "blob:file");
+			static revokeObjectURL = vi.fn();
+		},
+	);
 	api.createBot.mockImplementationOnce(({ displayName }) => {
 		api.created = { bot: bot({ displayName }), conversation: direct };
 		return api.created;
@@ -245,7 +305,11 @@ test("retrying a failed portrait upload reuses the Bot already created", async (
 	api.uploadBot.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(bot());
 	const onCreated = vi.fn();
 	render(localised(<BotForm mode="create" onCreated={onCreated} />));
-	fireEvent.click(screen.getByRole("button", { name: "Classic" }));
+	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	fireEvent.change(screen.getByLabelText("Bot picture"), {
+		target: { files: [new File(["ok"], "ok.png", { type: "image/png" })] },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Done" }));
 	const save = screen.getByRole("button", { name: "Create" });
 	fireEvent.click(save);
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not upload the picture");
@@ -257,12 +321,24 @@ test("retrying a failed portrait upload reuses the Bot already created", async (
 	expect(api.updateBot).not.toHaveBeenCalled();
 });
 
+test("after a successful rename the form distinguishes a failed avatar upload", async ({ onTestFinished }) => {
+	const asset = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("portrait"));
+	onTestFinished(() => asset.mockRestore());
+	api.uploadBot.mockRejectedValueOnce(new ApiError({ code: "internal", status: 500, message: "internal" }));
+	render(localised(<BotForm mode="edit" settings bot={bot()} />));
+	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Beta" } });
+	chooseAvatar("Classic");
+	fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+	expect(await screen.findByRole("alert")).toHaveTextContent(
+		"Name saved. Could not upload the picture. Something went wrong on our side.",
+	);
+	expect(api.updateBot).toHaveBeenCalledWith({ id: "bot_a", displayName: "Beta" });
+});
+
 test("a stored picture is cleared before the colour is set, because one call changes one appearance", async () => {
 	api.updateBot.mockResolvedValue(bot({ avatarColor: "3", version: 3 }));
 	render(localised(<BotForm mode="edit" bot={bot({ avatarUrl: "https://cdn.example/a.png", avatarColor: "1" })} />));
-	fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
-	fireEvent.click(screen.getByRole("button", { name: "Avatar color" }));
-	fireEvent.click(screen.getByRole("button", { name: "Sand" }));
+	chooseAvatar("Sand");
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	await waitFor(() => expect(api.updateBot).toHaveBeenCalledTimes(2));
 	expect(api.updateBot.mock.calls[0]?.[0]).toEqual({ id: "bot_a", clearAvatar: true });

@@ -24,7 +24,13 @@ internal object MeetingRecorderRuntime {
     private val lock = Any()
     private var store: RecordingStore? = null
     private var owner: String? = null
+    // While recording, only the active row can change. Ending or replacing it drops the list.
+    private var cachedRecordings: JSONArray? = null
     private var active: JSONObject? = null
+        set(value) {
+            field = value
+            cachedRecordings = null
+        }
     private var preview: PreviewPcm? = null
     private var previewTail: Pair<String, PreviewPcm>? = null
     private var audio: AudioRecord? = null
@@ -68,13 +74,20 @@ internal object MeetingRecorderRuntime {
         return store ?: RecordingStore(File(context.filesDir, "meeting-recorder")).also { store = it }
     }
 
+    private fun requireIdle() {
+        check(active == null && worker == null) { "recording_busy" }
+    }
+
     fun setOwner(context: Context, next: String?): JSONObject {
         if (synchronized(lock) { owner != next }) {
             stop(null)
             synchronized(lock) {
-                if (next != null) storage(context).list(next, true)
+                // stop releases the lock to join the writer. A new capture may have won the race.
+                requireIdle()
+                val records = if (next == null) JSONArray() else storage(context).list(next, true)
                 previewTail = null
                 owner = next
+                return stateLocked(next, records)
             }
         }
         return state(context, next)
@@ -82,15 +95,25 @@ internal object MeetingRecorderRuntime {
 
     fun state(context: Context, requested: String?): JSONObject = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
+        val records = if (requested == null) JSONArray() else cachedRecordings
+            ?: storage(context).list(requested, true, active?.getString("id")).also {
+                if (active != null) cachedRecordings = it
+            }
+        stateLocked(requested, records)
+    }
+
+    private fun stateLocked(requested: String?, saved: JSONArray): JSONObject {
         val current = active
-        val records = if (requested == null) JSONArray() else storage(context).list(requested, true, current?.getString("id"))
-        for (index in 0 until records.length()) {
-            val record = records.getJSONObject(index)
-            if (record.getString("id") == current?.getString("id")) {
-                record.put("durationMs", record.getLong("savedDurationMs") + pendingBytes.toLong() * 1000 / (record.getInt("sampleRate") * 2))
+        val records = if (current == null) saved else JSONArray().apply {
+            // The bridge serializes after releasing the lock. Detach the mutable segment array.
+            val live = JSONObject(current.toString())
+            live.put("durationMs", live.getLong("savedDurationMs") + pendingBytes * 500L / live.getInt("sampleRate"))
+            for (index in 0 until saved.length()) {
+                val record = saved.getJSONObject(index)
+                put(if (record.getString("id") == current.getString("id")) live else record)
             }
         }
-        JSONObject().put("supported", true).put("activeId", current?.getString("id") ?: JSONObject.NULL)
+        return JSONObject().put("supported", true).put("activeId", current?.getString("id") ?: JSONObject.NULL)
             .put("audioLevel", if (current == null) 0.0 else audioLevel).put("paused", paused).put("pauseSupported", true)
             .put("inputFallback", current != null && inputFallback && !recovering)
             .put("inputRecovering", current != null && !paused && (recovering || switchingInputId != null))
@@ -250,7 +273,7 @@ internal object MeetingRecorderRuntime {
 
     fun start(context: Context, requested: String, title: String, conversationId: String?, separateSpeakers: Boolean, transportMode: String?, backup: JSONObject? = null): JSONObject = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
-        check(active == null && worker == null) { "recording_busy" }
+        requireIdle()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("microphone_denied")
         }
@@ -319,7 +342,7 @@ internal object MeetingRecorderRuntime {
     /** Continues an interrupted recording into the same record. Nothing is written until the microphone runs. */
     fun resumeInterrupted(context: Context, requested: String, id: String, selectedId: String? = null): JSONObject = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
-        check(active == null && worker == null) { "recording_busy" }
+        requireIdle()
         val record = storage(context).resumable(requested, id)
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("microphone_denied")
         val rate = record.getInt("sampleRate")
@@ -412,6 +435,11 @@ internal object MeetingRecorderRuntime {
         val buffer = ByteArray(3200)
         val rate = record.getInt("sampleRate")
         fun bytesFor(ms: Long): Int = ((rate * ms + 999) / 1000).toInt() * 2
+        fun savePending() = synchronized(lock) {
+            storage(context).append(record, pending.toByteArray())
+            pending.reset()
+            pendingBytes = 0
+        }
         val health = CaptureHealth(SystemClock.elapsedRealtime())
         try {
             captureLoop@ while (running.get() && RecordingStore.remainingMs(record) > 0) {
@@ -484,13 +512,10 @@ internal object MeetingRecorderRuntime {
                         }
                     }
                     pending.write(buffer, offset, available); offset += available; pendingBytes = pending.size()
-                    if (pending.size() == chunkSize) {
-                        synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
-                        pending.reset(); pendingBytes = 0
-                    }
+                    if (pending.size() == chunkSize) savePending()
                 }
             }
-            if (pending.size() >= bytesFor(1)) synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
+            if (pending.size() >= bytesFor(1)) savePending()
         } catch (_: Exception) {
             stopReason = "audio_capture_or_storage_failed"
         } finally {

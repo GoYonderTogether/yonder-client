@@ -88,6 +88,28 @@
 [data-composer-mobile] .composer-expanded:not(.composer-with-model) {
 	grid-template-areas: "text text text" "voice plus send";
 }
+/* Quote only consumes a column while this frame has visible timeline entries. */
+.composer-reading-source {
+	grid-area: quote;
+}
+.composer-layout:has(> .composer-reading-source) {
+	grid-template-columns: repeat(2, var(--composer-button-size)) minmax(0, 1fr) repeat(2, var(--composer-button-size));
+	grid-template-areas: "plus quote text voice send";
+}
+.composer-expanded:has(> .composer-reading-source) {
+	grid-template-areas: "text text text text text" "plus quote . voice send";
+}
+[data-composer-mobile] .composer-layout:has(> .composer-reading-source) {
+	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) repeat(2, var(--composer-button-size));
+	grid-template-areas: "voice text quote send";
+}
+[data-composer-mobile] .composer-expanded:has(> .composer-reading-source) {
+	grid-template-areas: "text text text text" "voice plus quote send";
+}
+[data-composer-mobile] .composer-reading-source > .menu-surface {
+	inset-inline: auto 0;
+	max-width: calc(100vw - var(--composer-button-size) - var(--composer-padding) - 2 * var(--spacing-4));
+}
 [data-composer-mobile] .composer-with-model:not(:has(.composer-send)) > .composer-mobile-toggle {
 	grid-area: send;
 }

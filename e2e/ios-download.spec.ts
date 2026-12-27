@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { isolateChat } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 
 const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
 const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
@@ -10,7 +10,7 @@ const join = (page: Page) => page.getByRole("link", { name: "加入 Yonder 内�
 const getLink = (page: Page) => page.getByRole("link", { name: "登录后获取内测链接" });
 
 async function loginFixture(page: Page, isNewAccount: boolean) {
-	await isolateChat(page);
+	await isolateChat(page, isNewAccount ? { items: [] } : {});
 	let signedIn = false;
 	await page.route("**/v1/auth/refresh", (route) =>
 		signedIn ? route.fallback() : route.fulfill({ status: 401, json: {} }),
@@ -61,12 +61,36 @@ for (const first of [false, true]) {
 	});
 }
 
-test("ordinary registration still enters setup", async ({ page }) => {
-	await loginFixture(page, true);
-	await page.goto("/sign-in?next=%2Fai");
-	await submitLogin(page);
-	await expect(page).toHaveURL(/\/setup\/you$/);
-});
+for (const first of [false, true]) {
+	const title = first
+		? "ordinary registration opens the Bot welcome once before chat"
+		: "returning accounts open chat directly";
+	test(title, async ({ page }) => {
+		await loginFixture(page, first);
+		const visits: string[] = [];
+		const writes: string[] = [];
+		page.on("framenavigated", (frame) => {
+			if (frame === page.mainFrame()) visits.push(new URL(frame.url()).pathname);
+		});
+		page.on("request", (request) => {
+			const path = new URL(request.url()).pathname;
+			if (request.method() !== "GET" && /^\/v1\/(bots(?:\/|$)|me\/onboarding\/complete$)/.test(path)) writes.push(path);
+		});
+		await page.route("**/v1/me/onboarding/complete", (route) =>
+			route.fulfill({ json: { conversationId: conversation.id } }),
+		);
+		await page.goto("/sign-in?next=%2Fai");
+		await submitLogin(page);
+		if (first) {
+			await expect(page).toHaveURL(/\/setup\/bot$/);
+			await page.getByRole("button", { name: "开始聊天", exact: true }).click();
+		}
+		await expect(page.locator(".composer-box")).toBeVisible();
+		await expect(page.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", bot.displayName);
+		expect(visits.filter((path) => path.startsWith("/setup/"))).toEqual(first ? ["/setup/bot"] : []);
+		expect(writes).toEqual(first ? ["/v1/me/onboarding/complete"] : []);
+	});
+}
 
 test("failed verification does not trust a cached expiry or load the invitation", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("yonder.session-expiry", String(Date.now() + 60000)));

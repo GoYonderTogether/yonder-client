@@ -20,6 +20,7 @@ export { BotList } from "./bots/bot-list.tsx";
 export type { BotModelSubpage } from "./bots/bot-model.tsx";
 export { BotModelPage } from "./bots/bot-model.tsx";
 export { BotName } from "./bots/bot-name.tsx";
+export { useBotAvatarDraft } from "./bots/use-bot-avatar-draft.ts";
 export type { ClosedGroupNoticeProps } from "./group/closed-group-notice.tsx";
 export { ClosedGroupNotice } from "./group/closed-group-notice.tsx";
 export { GroupAvatar } from "./group/group-avatar.tsx";

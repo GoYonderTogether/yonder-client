@@ -1,13 +1,13 @@
 import { botRoleProblem } from "@yonder/chat-model";
 import type { Member } from "@yonder/protocol";
 import { Button, cn, FormFooter, FormSection, TextField } from "@yonder/ui-components";
-import { useContactActions, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-data";
+import { useContactActions } from "@yonder/ui-data";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { botAvatarLook, classicAvatarFile } from "../../shared/bot-avatar-art.ts";
 import { BotAvatarPicker } from "./bot-avatar-picker.tsx";
-import { BOT_AVATAR_COLORS, BOT_NAME_MAX, randomBotName } from "./bot-defaults.ts";
+import { BOT_NAME_MAX, randomBotName } from "./bot-defaults.ts";
 import { describeBotError } from "./bot-error.ts";
+import { useBotAvatarDraft } from "./use-bot-avatar-draft.ts";
 
 export interface BotFormProps {
 	/** `create` names a new Bot and opens its chat; `edit` changes an existing one in place. */
@@ -24,30 +24,16 @@ export interface BotFormProps {
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }
 
-// Undefined keeps the stored picture, null restores the underlying face.
-type Picture = "classic" | { file: File; url: string } | null;
-
 /** The setup, chat and settings flows share the same Bot profile fields and mutations. */
 export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage, onDirtyChange }: BotFormProps) {
 	const { t, i18n } = useTranslation();
 	const { createBot } = useContactActions();
-	const update = useUpdateBot();
-	const upload = useUploadBotAvatar();
-
 	const [name, setName] = useState(() =>
 		mode === "create" ? randomBotName(i18n.resolvedLanguage ?? "en") : (bot?.displayName ?? ""),
 	);
 	// Keep the Bot if creation succeeded but its picture still needs to be retried.
 	const existing = bot ?? createBot.data?.bot;
-	const storedColor = existing?.avatarColor ?? (mode === "create" ? BOT_AVATAR_COLORS[0] : "");
-	const [color, setColor] = useState(storedColor);
-	const [picture, setPicture] = useState<Picture>();
-	const preview = typeof picture === "object" ? picture?.url : undefined;
-	const storedLook = botAvatarLook(bot?.avatarUrl);
-	const look = picture === undefined ? storedLook : typeof picture === "string" ? picture : undefined;
-	const custom = picture === undefined && !storedLook ? bot?.avatarUrl : preview;
-	const useClassicFile = look === "classic" && !storedLook;
-	const clear = Boolean(bot?.avatarUrl && picture === null);
+	const avatar = useBotAvatarDraft(existing);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [roleDraft, setRoleDraft] = useState<string | null>(null);
@@ -57,13 +43,6 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	useEffect(() => {
 		if (mode === "edit" && storedName) setName(storedName);
 	}, [mode, storedName]);
-
-	useEffect(
-		() => () => {
-			if (preview) URL.revokeObjectURL(preview);
-		},
-		[preview],
-	);
 
 	const trimmed = name.trim();
 	const tooLong = [...trimmed].length > BOT_NAME_MAX;
@@ -83,19 +62,11 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	const roleError = roleProblem === "length" ? t("bots.roleTooLong") : roleProblem ? t("bots.roleControls") : null;
 	const roleChanged = Boolean(showRole && role !== storedRole);
 	const renamed = trimmed !== existing?.displayName;
-	const recoloured = color !== storedColor;
-	const changed = renamed || recoloured || roleChanged || Boolean(preview) || useClassicFile || clear;
+	const changed = renamed || roleChanged || avatar.changed;
 	useEffect(() => {
 		onDirtyChange?.(changed);
 	}, [changed, onDirtyChange]);
 	const shuffle = () => setName(randomBotName(i18n.resolvedLanguage ?? "en"));
-
-	function choosePicture(value: Picture) {
-		setError(null);
-		setColor(storedColor);
-		// Without a legacy tint the built-in Yonder face needs no file.
-		setPicture(value === "classic" && !storedColor ? (storedLook ? undefined : null) : value);
-	}
 
 	async function submit() {
 		if (saving || (settings && !changed)) return;
@@ -106,36 +77,25 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 		if (roleError) return;
 		setError(null);
 		setSaving(true);
-		let step: "save" | "upload" = "upload";
+		let creating = false;
 		try {
-			const file = useClassicFile ? await classicAvatarFile() : typeof picture === "object" ? picture?.file : null;
-			step = "save";
 			let created = createBot.data;
 			if (mode === "create" && !created) {
+				creating = true;
 				created = await createBot.mutateAsync({
 					displayName: trimmed,
-					avatarColor: color,
+					...(avatar.value.color ? { avatarColor: avatar.value.color } : {}),
 					...(role ? { botRoleLabel: role } : {}),
 				});
+				creating = false;
+				await avatar.save({}, created.bot);
 			} else if (existing) {
-				const { id } = existing;
-				// Clearing and recolouring cannot share one request. Replacing a file never clears it first.
-				if (clear) await update.mutateAsync({ id, clearAvatar: true });
-				if (renamed || recoloured || roleChanged)
-					await update.mutateAsync({
-						id,
-						...(renamed ? { displayName: trimmed } : {}),
-						...(recoloured ? { avatarColor: color } : {}),
-						...(roleChanged ? { botRoleLabel: role || null } : {}),
-					});
+				await avatar.save({
+					...(renamed ? { displayName: trimmed } : {}),
+					...(roleChanged ? { botRoleLabel: role || null } : {}),
+				});
 				setRoleDraft(null);
-			}
-			const id = bot?.id ?? created?.bot.id;
-			if (!id) return;
-			if (file) {
-				step = "upload";
-				await upload.mutateAsync({ id, file });
-			}
+			} else return;
 			if (created) {
 				onCreated?.(created.conversation.id);
 				return;
@@ -143,9 +103,13 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 			onDirtyChange?.(false);
 			onSaved?.();
 		} catch (failure) {
-			const fallback =
-				step === "upload" ? "bots.uploadFailed" : mode === "create" ? "bots.createFailed" : "bots.saveFailed";
-			setError(describeBotError(failure, t, fallback));
+			setError(
+				creating
+					? describeBotError(failure, t, "bots.createFailed")
+					: failure instanceof Error
+						? failure.message
+						: t("bots.saveFailed"),
+			);
 		} finally {
 			setSaving(false);
 		}
@@ -165,16 +129,15 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 			<Fields>
 				<BotAvatarPicker
 					name={trimmed}
-					color={color}
-					classic={look === "classic"}
-					avatarUrl={custom ?? null}
-					onColor={(value) => {
-						setColor(value);
-						setPicture(null);
+					value={avatar.value}
+					onSelectColor={(color) => {
 						setError(null);
+						avatar.onSelectColor(color);
 					}}
-					onFile={(file) => choosePicture({ file, url: URL.createObjectURL(file) })}
-					onLook={choosePicture}
+					onSelectFile={(file) => {
+						setError(null);
+						avatar.onSelectFile(file);
+					}}
 					disabled={saving}
 					{...(mode === "create" ? { onShuffle: shuffle } : {})}
 				/>

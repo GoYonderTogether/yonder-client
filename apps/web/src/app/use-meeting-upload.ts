@@ -11,6 +11,7 @@ import { isTauri } from "../lib/keychain.ts";
 import { invokeMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { uploadMeetingAudio } from "../lib/upload-meeting-audio.ts";
+import { IDLE_MEETING_MS, observeMeetingState } from "./use-meeting-recorder.ts";
 import { useRecordingRelease } from "./use-recording-release.ts";
 
 const RETRY_MS = 30_000;
@@ -28,6 +29,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 	const submitting = useRef(false);
 	const pending = useRef<boolean | undefined>(undefined);
 	const wake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const checkJobs = useRef<(() => void) | undefined>(undefined);
 
 	useEffect(() => {
 		owner.current = ownerId;
@@ -38,51 +40,62 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 		};
 	}, [ownerId]);
 
+	const nativeUploadPending = useEffectEvent((jobs: MeetingUploadJob[]) => {
+		if (jobs.some((job) => job.state !== "submitted" && job.state !== "failed")) return true;
+		// A legacy recording can be ready before the native worker creates its upload job.
+		const known = new Set(jobs.map((job) => job.recordingId));
+		return state.recordings.some(
+			(item) =>
+				item.ownerId === ownerId &&
+				!item.transportMode &&
+				item.conversationId &&
+				item.state !== "recording" &&
+				item.segments.length &&
+				!known.has(item.id),
+		);
+	});
+	useEffect(() => {
+		if (!state.activeId) checkJobs.current?.();
+	}, [state.activeId]);
 	useEffect(() => {
 		if (!desktop || !ready || !state.supported || !ownerId) return;
-		let disposed = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
 		let configured: string | null = null;
 		let refreshed: string | null = null;
-		let previous = "";
-		async function observe() {
-			try {
-				const next = await invokeMeetingRecorder<MeetingUploadJob[]>("get_upload_jobs", { ownerId });
-				if (disposed) return;
-				if (
-					next.some((job) => job.state === "authentication_required") &&
-					client.accessToken &&
-					refreshed !== client.accessToken
-				) {
-					refreshed = client.accessToken;
-					await client.refreshSession();
-				}
-				if (disposed) return;
-				const token = client.accessToken;
-				if (token && token !== configured) {
-					await invokeMeetingRecorder("configure_upload", {
-						ownerId,
-						baseUrl: apiBaseUrl({ shell: true, dev: import.meta.env.DEV }) || window.location.origin,
-						accessToken: token,
-					});
-					configured = token;
-				}
-				if (disposed) return;
-				const signature = JSON.stringify(next.map((job) => [job.meetingId, job.state]));
-				if (signature !== previous) {
-					previous = signature;
-					release(next);
-					void query.invalidateQueries({ queryKey: keys.items.all() });
-				}
-			} catch {
-				// The native queue keeps saved audio while its session or network is unavailable.
+		let previous = "[]";
+		const observer = observeMeetingState(async (signal) => {
+			const next = await invokeMeetingRecorder<MeetingUploadJob[]>("get_upload_jobs", { ownerId });
+			if (signal.aborted) return 1000;
+			if (
+				next.some((job) => job.state === "authentication_required") &&
+				client.accessToken &&
+				refreshed !== client.accessToken
+			) {
+				refreshed = client.accessToken;
+				await client.refreshSession();
 			}
-			if (!disposed) timer = setTimeout(() => void observe(), 1000);
-		}
-		void observe();
+			if (signal.aborted) return 1000;
+			const token = client.accessToken;
+			if (token && token !== configured) {
+				await invokeMeetingRecorder("configure_upload", {
+					ownerId,
+					baseUrl: apiBaseUrl({ shell: true, dev: import.meta.env.DEV }) || window.location.origin,
+					accessToken: token,
+				});
+				configured = token;
+			}
+			if (signal.aborted) return 1000;
+			const signature = JSON.stringify(next.map((job) => [job.recordingId, job.meetingId, job.state]));
+			if (signature !== previous) {
+				previous = signature;
+				release(next);
+				if (next.length) void query.invalidateQueries({ queryKey: keys.items.all() });
+			}
+			return !token || nativeUploadPending(next) ? 1000 : IDLE_MEETING_MS;
+		});
+		checkJobs.current = observer.wake;
 		return () => {
-			disposed = true;
-			clearTimeout(timer);
+			checkJobs.current = undefined;
+			observer.dispose();
 		};
 	}, [desktop, ownerId, ready, state.supported, client, query, release]);
 

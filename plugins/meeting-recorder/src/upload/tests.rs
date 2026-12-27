@@ -1,4 +1,5 @@
 use super::*;
+use crate::persistence::Store;
 
 #[test]
 fn durable_upload_intent_retains_original_conversation_and_pauses_on_account_change() {
@@ -17,6 +18,8 @@ fn durable_upload_intent_retains_original_conversation_and_pauses_on_account_cha
         .unwrap();
     let recorder = DesktopRecorder::new(root.clone()).unwrap();
     recorder.set_owner(Some("owner".into())).unwrap();
+    let io = Arc::new(Mutex::new(()));
+    let observer = recorder.clone();
     let queue = UploadQueue {
         root: root.clone(),
         recorder: recorder.clone(),
@@ -24,8 +27,16 @@ fn durable_upload_intent_retains_original_conversation_and_pauses_on_account_cha
             session: None,
             generation: 0,
         })),
-        io: Arc::new(Mutex::new(())),
-        on_change: Arc::new(|| {}),
+        io: io.clone(),
+        on_change: Arc::new(move || {
+            assert!(io.try_lock().is_ok());
+            assert_eq!(
+                observer.manifests("owner".into()).unwrap()[0]
+                    .conversation_id
+                    .as_deref(),
+                Some("conversation_original")
+            );
+        }),
     };
     assert!(queue.jobs("owner".into()).unwrap().is_empty());
     assert!(queue
@@ -36,6 +47,18 @@ fn durable_upload_intent_retains_original_conversation_and_pauses_on_account_cha
         )
         .is_err());
     store.conclude("owner", &recording.id).unwrap();
+    let blocked = root
+        .join("owner")
+        .join(&recording.id)
+        .join("recording.pending");
+    fs::create_dir(&blocked).unwrap();
+    assert!(queue
+        .enqueue("owner".into(), recording.id.clone(), "failed".into())
+        .is_err());
+    assert!(recorder.manifests("owner".into()).unwrap()[0]
+        .conversation_id
+        .is_none());
+    fs::remove_dir(blocked).unwrap();
     queue
         .enqueue(
             "owner".into(),
@@ -105,7 +128,26 @@ fn durable_upload_intent_retains_original_conversation_and_pauses_on_account_cha
             .as_deref(),
         Some("conversation_original")
     );
+    let mut live = store
+        .create_bound(
+            "owner",
+            "Live",
+            16_000,
+            1,
+            Some("live".into()),
+            true,
+            Some("live".into()),
+            None,
+            None,
+        )
+        .unwrap();
+    store.finish(&mut live, None).unwrap();
+    // Modern captures never enter the native queue, even if an unrelated file exists.
+    fs::write(queue.path("owner", &live.id).unwrap(), b"not a native job").unwrap();
+    recorder.set_owner(Some("owner".into())).unwrap();
+    assert_eq!(queue.jobs("owner".into()).unwrap().len(), 1);
     recorder.set_owner(None).unwrap();
+    assert!(queue.jobs("owner".into()).is_err());
     fs::remove_dir_all(root).unwrap();
 }
 

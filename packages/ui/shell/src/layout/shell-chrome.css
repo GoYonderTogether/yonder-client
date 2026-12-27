@@ -108,9 +108,119 @@ html[data-native-mobile="true"] [data-frame-header],
 	inset-inline: var(--spacing-3) var(--topbar-padding-end, var(--spacing-3));
 }
 
-/* Keep both controls on the avatar's centre line as the status below it changes. */
+/* Contract the visible cover only. Keep the scroll range stable so native
+   momentum, smooth scrolling, and jumps to the latest line run uninterrupted. */
+[data-floating-frame-header]:has([data-chat-agent-avatar]) {
+	--bot-heading-height: calc(var(--control-lg) + 2 * var(--spacing-1) + var(--text-body--line-height));
+	--bot-heading-delta: calc(var(--bot-heading-height) - var(--control-md));
+	--bot-row-height: var(--control-lg);
+	min-height: calc(var(--floating-frame-top) + var(--bot-heading-height));
+}
+
+[data-floating-frame-header]:has([data-chat-agent-title][data-reading]) {
+	--bot-row-height: var(--control-md);
+}
+
+[data-floating-frame-header]:has([data-chat-agent-avatar])::after {
+	bottom: calc(-1 * var(--spacing-2));
+	background: linear-gradient(var(--color-bg-base) calc(100% - var(--spacing-2)), transparent);
+}
+
+[data-floating-frame-header]:has([data-chat-agent-title][data-reading])::after {
+	bottom: calc(var(--bot-heading-delta) - var(--spacing-2));
+}
+
+/* Keep the face still as status changes. Give the caption unused room on
+   single-action headers, without running into search or window controls. */
+[data-floating-title] {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	--title-edge: calc(var(--control-md) + var(--spacing-5));
+	padding-inline-start: max(var(--title-edge), 50% - var(--control-md) - var(--spacing-4));
+	padding-inline-end: calc(var(--title-edge) + var(--topbar-padding-end, var(--spacing-3)) - var(--spacing-3));
+}
+
+[data-floating-frame-controls]:has(
+		[data-floating-frame-trailing] > :nth-child(2),
+		[data-floating-frame-trailing] > div > :nth-child(2)
+	)
+	+ [data-floating-title] {
+	--title-edge: calc(2 * var(--control-md) + var(--spacing-5));
+}
+
+[data-floating-title]:has([data-chat-agent-title]:not([data-reading])) {
+	flex-direction: column;
+	padding-inline: var(--spacing-4);
+}
+
+[data-floating-title] [data-chat-agent-title]:not([data-reading]),
+[data-floating-title] [data-chat-agent-title]:not([data-reading]) [data-chat-agent-identity] {
+	flex-direction: column;
+	max-width: 100%;
+}
+
+[data-floating-title] [data-chat-agent-title]:not([data-reading]) [data-chat-agent-identity] {
+	background: transparent;
+	box-shadow: none;
+}
+
+[data-floating-title] [data-chat-agent-avatar] {
+	width: var(--bot-row-height);
+	height: var(--bot-row-height);
+}
+
+[data-floating-title] [data-chat-agent-title][data-reading] [data-chat-agent-identity] {
+	position: relative;
+	pointer-events: auto;
+}
+
+[data-floating-title] [data-reading] [data-chat-agent-identity] > :is([data-chat-agent-name], [data-chat-agent-task]) {
+	background: transparent;
+	box-shadow: none;
+	padding-inline: 0 var(--spacing-3);
+}
+
+[data-floating-title] [data-reading] [data-chat-agent-identity]::before {
+	position: absolute;
+	inset: 50% 0 auto;
+	height: var(--hit-target);
+	transform: translateY(-50%);
+	content: "";
+}
+
+[data-floating-title] [data-reading] [data-chat-agent-avatar] {
+	transform: scale(0.75);
+}
+
 [data-floating-frame-header]:has([data-chat-agent-avatar]) [data-floating-frame-controls] {
-	--floating-controls-top: calc(var(--floating-frame-top) + (var(--control-lg) - var(--corner-size)) / 2);
+	--floating-controls-top: calc(var(--floating-frame-top) + (var(--bot-row-height) - var(--corner-size)) / 2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Let the name and face arrive before the shared background appears. */
+	[data-floating-title] [data-chat-agent-identity],
+	[data-floating-title] [data-chat-agent-identity] > :is([data-chat-agent-name], [data-chat-agent-task]) {
+		transition:
+			background-color 125ms ease,
+			box-shadow 125ms ease;
+	}
+	[data-floating-title] [data-reading] [data-chat-agent-identity],
+	[data-floating-title]
+		[data-chat-agent-title]:not([data-reading])
+		[data-chat-agent-identity]
+		> :is([data-chat-agent-name], [data-chat-agent-task]) {
+		transition-delay: 100ms;
+	}
+	[data-floating-frame-header]:has([data-chat-agent-avatar])::after {
+		transition: bottom 130ms cubic-bezier(0.25, 0.65, 0.35, 1);
+	}
+	[data-floating-frame-header]:has([data-chat-agent-title][data-reading])::after {
+		transition-delay: 130ms;
+	}
+	[data-floating-frame-header]:has([data-chat-agent-avatar]) [data-floating-frame-controls] {
+		transition: top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
 }
 
 /* On narrow desktop headers, drop trailing popovers below the centred avatar and pill. */
@@ -335,6 +445,16 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 
 /* The avatar stays mounted and centred. A live action replaces just its caption,
    outside the identity button so each tap opens exactly one destination. */
+[data-floating-title]:has([data-reading]):has(> [data-header-status]:not(:empty)) {
+	padding-inline-start: var(--title-edge);
+	justify-content: center;
+}
+
+[data-floating-title]:has(> [data-header-status]:not(:empty)) [data-chat-agent-identity] {
+	background: transparent;
+	box-shadow: none;
+}
+
 [data-floating-title]:has(> [data-header-status]:not(:empty)) :is([data-chat-agent-name], [data-chat-agent-task]) {
 	display: none;
 }
@@ -342,5 +462,5 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 [data-floating-title] > [data-header-status]:not(:empty) {
 	display: flex;
 	justify-content: center;
-	margin-top: var(--spacing-1);
+	min-width: 0;
 }

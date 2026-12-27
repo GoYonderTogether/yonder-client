@@ -138,6 +138,62 @@ describe("errors", () => {
 	});
 });
 
+test("source joins and leaves forward cancellation without changing their request bodies", async () => {
+	const fetchImpl = vi.fn<typeof fetch>(async () => jsonResponse({ sources: [] }));
+	const api = createEndpoints(client(fetchImpl));
+	const { signal } = new AbortController();
+	const body = {
+		deviceId: "dev",
+		deviceName: "desktop",
+		role: "separate_audio",
+		sourceKind: "system_audio",
+		clientAtMs: 1,
+	} as const;
+	await api.joinLiveMeetingSource("m", body, signal);
+	await api.updateLiveMeetingSource("m", "s", { leave: true }, signal);
+	expect(fetchImpl.mock.calls).toEqual([
+		[
+			"https://api.test/v1/meetings/m/live/sources",
+			expect.objectContaining({ method: "POST", body: JSON.stringify(body), signal }),
+		],
+		[
+			"https://api.test/v1/meetings/m/live/sources/s",
+			expect.objectContaining({ method: "PATCH", body: '{"leave":true}', signal }),
+		],
+	]);
+	for (const [, request] of fetchImpl.mock.calls) expect(request?.signal).toBe(signal);
+});
+
+test("recording receipts append repeated IDs to the existing list route and support cancellation", async () => {
+	const fetchImpl = vi.fn<typeof fetch>(async () => jsonResponse({ items: [] }));
+	const api = createEndpoints(client(fetchImpl));
+	const { signal } = new AbortController();
+	await api.meetings("chat/1");
+	await api.meetingReceipts("chat/1", ["a_b", "two-three"], signal);
+	const list = "https://api.test/v1/meetings?conversationId=chat%2F1";
+	expect(fetchImpl.mock.calls).toEqual([
+		[list, expect.objectContaining({ method: "GET" })],
+		[
+			`${list}&view=receipt&clientRecordingId=a_b&clientRecordingId=two-three`,
+			expect.objectContaining({ method: "GET", signal }),
+		],
+	]);
+	expect(fetchImpl.mock.calls[1]?.[1]?.signal).toBe(signal);
+});
+
+test("receipt requests reject missing, malformed or excessive IDs before fetching", async () => {
+	const fetchImpl = vi.fn<typeof fetch>(async () => jsonResponse({ items: [] }));
+	const api = createEndpoints(client(fetchImpl));
+	const { signal } = new AbortController();
+	for (const ids of [[], [""], ["a", "two&three"], ["x".repeat(129)], Array(25).fill("clip")]) {
+		expect(() => api.meetingReceipts("chat", ids, signal)).toThrow(RangeError);
+	}
+	expect(fetchImpl).not.toHaveBeenCalled();
+	const ids = Array.from({ length: 24 }, (_, i) => String(i).padStart(128, "x"));
+	await api.meetingReceipts("chat", ids, signal);
+	expect(new URL(String(fetchImpl.mock.calls[0]?.[0])).searchParams.getAll("clientRecordingId")).toEqual(ids);
+});
+
 test("a missing recording-linked entry never retries without its scope", async () => {
 	const fetchImpl = vi.fn<typeof fetch>(async () => errorResponse("not_found", 404));
 	const api = createEndpoints(client(fetchImpl));

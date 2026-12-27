@@ -1,14 +1,5 @@
-import { Avatar, Button, TextField } from "@yonder/ui-components";
-import {
-	keys,
-	useApi,
-	useBot,
-	useData,
-	useDataQueryClient,
-	usePerson,
-	useUpdateBot,
-	useUploadBotAvatar,
-} from "@yonder/ui-data";
+import { Avatar, Button, TextInput } from "@yonder/ui-components";
+import { keys, useApi, useBot, useData, useDataQueryClient, usePerson } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
 import { Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,12 +7,13 @@ import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
-import { BOT_NAME_MAX, BotAvatarSheet } from "../../features/members/index.ts";
+import { BOT_NAME_MAX, BotAvatarSheet, useBotAvatarDraft } from "../../features/members/index.ts";
 import { appleResourcesSupported, useLocalFilesSetup } from "../../lib/local-files.ts";
 import { currentPlatform, isDesktopExperience } from "../../lib/platform.ts";
+import { BotMotion } from "../bot-motion.tsx";
 import { Splash } from "../splash.tsx";
 import { deviceWelcomeKey } from "./device-welcome-key.ts";
-import { isSetupStep, nextStep, SETUP_STEPS, type SetupStep, setupPath, stepsFor } from "./setup-steps.ts";
+import { isSetupStep, nextStep, SETUP_STEPS, type SetupStep, setupPath } from "./setup-steps.ts";
 
 function useDeviceSetup() {
 	const { localFiles, loading } = useLocalFilesSetup();
@@ -38,36 +30,34 @@ function useDeviceSetup() {
 		...setup,
 		localFiles,
 		pending: pending && !timedOut,
+		stalled: pending && timedOut,
 		unavailable: setup.unavailable || (pending && timedOut),
 	};
 }
 
-/**
- * `/setup/:step`. Minimal two-layer onboarding:
- * 1. Account-level (`bot`): title, clickable centered Bot avatar (opens BotAvatarSheet), name field, skip/next.
- * 2. Device-level (`connect`): optional highest-value connectors for this device.
- */
+const actionClass =
+	"max-w-[240px] bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90";
+
 export function SetupPage() {
 	const { step } = useParams();
-	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const api = useApi();
 	const { storage } = useData();
 	const key = deviceWelcomeKey(usePerson()?.id, storage.get("installation-id"));
 	const client = useDataQueryClient();
 	const [completion, setCompletion] = useState<"idle" | "pending" | "error">("idle");
-	const [skippedSteps, setSkippedSteps] = useState<SetupStep[]>([]);
+
 	const connectable = useDeviceSetup();
-	const { localFiles } = connectable;
+	const { localFiles, pending, stalled } = connectable;
 	// Do not finish account setup while the native adapter or connector catalog is still starting.
 	const canConnect =
-		(step === "connect" || !connectable.skipWelcome) &&
+		(step === "connect" || (!connectable.skipWelcome && !stalled)) &&
 		(connectable.definitions.length > 0 || appleResourcesSupported());
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
-	if (step === "connect" && !connectable.loading && !canConnect) return <Navigate to={setupPath("bot")} replace />;
+	if (step === "connect" && !pending && !canConnect && completion === "idle")
+		return <Navigate to={setupPath("bot")} replace />;
 
-	const go = (target: SetupStep) => navigate(setupPath(target), { replace: true });
-	const finish = async (skipped = skippedSteps) => {
+	const finish = async (skipped: SetupStep[] = []) => {
 		setCompletion("pending");
 		try {
 			const { conversationId } = await api.completeOnboarding(skipped);
@@ -81,206 +71,211 @@ export function SetupPage() {
 			setCompletion("error");
 		}
 	};
-	const forward = (skipped: boolean) => {
-		const nextSkipped = skippedSteps.filter((item) => item !== step);
-		if (skipped) nextSkipped.push(step);
-		setSkippedSteps(nextSkipped);
-		const next = nextStep(step, canConnect);
-		if (next) go(next);
-		else void finish(nextSkipped);
-	};
-	const steps = stepsFor(canConnect);
-	const retry =
-		completion === "error" ? (
-			<div role="alert" className="flex items-center justify-between gap-[var(--spacing-3)]">
-				<p className="text-caption text-[var(--color-danger)]">{t("setup.finishFailed")}</p>
-				<Button type="button" variant="secondary" size="sm" onClick={() => void finish()}>
-					{t("app.retry")}
-				</Button>
-			</div>
-		) : null;
-
-	return (
-		<AuthLayout
-			panel={step !== "connect"}
-			footer={
-				step === "connect" ? (
-					<>
-						{retry}
-						<ConnectActions
-							disabled={completion === "pending"}
-							onDone={forward}
-							hasConnections={connectable.instances.length > 0}
-						/>
-					</>
-				) : null
-			}
-		>
-			<div className="auth-stack">
-				<fieldset disabled={completion === "pending"} className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
-					{step === "bot" ? (
-						<BotStep
-							checking={connectable.pending && appleResourcesSupported()}
-							onDone={forward}
-							isLastStep={steps.length === 1}
-							finishing={completion === "pending"}
-						/>
-					) : null}
-					{step === "connect" ? <ConnectStep localFiles={localFiles} /> : null}
-					{step === "bot" ? retry : null}
+	if (step === "connect") {
+		return (
+			<AuthLayout
+				panel={false}
+				footer={
+					<ConnectActions
+						disabled={completion === "pending"}
+						failed={completion === "error"}
+						onDone={(skip) => void finish(skip ? ["connect"] : [])}
+						hasConnections={connectable.instances.length > 0}
+					/>
+				}
+			>
+				<fieldset disabled={completion === "pending"} className="min-w-0">
+					<ConnectStep localFiles={localFiles} />
 				</fieldset>
-			</div>
+			</AuthLayout>
+		);
+	}
+
+	const next = nextStep(step, canConnect);
+	return (
+		<AuthLayout panel={false}>
+			<BotStep
+				checking={pending}
+				onDone={() => (next ? navigate(setupPath(next), { replace: true }) : void finish())}
+				isLastStep={!next}
+				finishing={completion === "pending"}
+				retry={completion === "error" ? () => void finish() : undefined}
+			/>
 		</AuthLayout>
 	);
 }
 
-/** Minimal Bot setup: title + clickable centered avatar + name field + skip/next. */
 function BotStep({
 	checking,
 	onDone,
 	isLastStep,
 	finishing,
+	retry,
 }: {
-	onDone: (skipped: boolean) => void;
+	onDone: () => void;
 	checking: boolean;
 	isLastStep: boolean;
 	finishing: boolean;
+	retry: (() => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const bot = useBot();
-	const updateBot = useUpdateBot();
-	const uploadAvatar = useUploadBotAvatar();
-
-	const [name, setName] = useState(bot?.displayName ?? "Yonder");
-	const [editedName, setEditedName] = useState(false);
-	const [color, setColor] = useState(bot?.avatarColor ?? "");
-	const [pendingFile, setPendingFile] = useState<File | null>(null);
-	const [previewUrl, setPreviewUrl] = useState<string | null>(bot?.avatarUrl ?? null);
+	const draft = useBotAvatarDraft(bot);
+	const { color, avatarUrl } = draft.value;
+	const classic = !avatarUrl && !color;
+	const [name, setName] = useState<string | null>(null);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const storedName = bot?.displayName || "Yonder";
+	const trimmed = (name ?? storedName).trim();
+	const busy = saving || finishing;
+	const editing = name !== null;
+	const disabled = busy || !!retry;
 
-	useEffect(() => {
-		if (!bot || editedName) return;
-		setName(bot.displayName);
-		setColor(bot.avatarColor ?? "");
-		setPreviewUrl(bot.avatarUrl ?? null);
-	}, [bot, editedName]);
-
-	useEffect(() => {
-		if (!pendingFile) return;
-		const url = URL.createObjectURL(pendingFile);
-		setPreviewUrl(url);
-		return () => URL.revokeObjectURL(url);
-	}, [pendingFile]);
-
-	const trimmedName = name.trim() || "Yonder";
-
-	const handleSubmit = (event: React.FormEvent) => {
+	const handleSubmit = async (event: React.FormEvent) => {
 		event.preventDefault();
+		if (busy) return;
+		if (retry) return retry();
 		if (checking) return;
-		if (bot) {
-			const nextColor = pendingFile || previewUrl ? "" : color;
-			const nameChanged = trimmedName !== bot.displayName;
-			const colorChanged = nextColor !== (bot.avatarColor ?? "");
-			const avatarCleared = !pendingFile && !previewUrl && !!bot.avatarUrl;
-			if (avatarCleared) void updateBot.mutateAsync({ id: bot.id, clearAvatar: true }).catch(() => {});
-			if (nameChanged || colorChanged) {
-				void updateBot
-					.mutateAsync({
-						id: bot.id,
-						...(nameChanged ? { displayName: trimmedName } : {}),
-						...(colorChanged ? { avatarColor: nextColor } : {}),
-					})
-					.catch(() => {});
+		if (!trimmed) return setError(t("bots.nameRequired"));
+		const renamed = trimmed !== storedName;
+		if (renamed || draft.changed) {
+			if (!bot) return setError(t("bots.saveFailed"));
+			setSaving(true);
+			setError(null);
+			try {
+				await draft.save(renamed ? { displayName: trimmed } : {});
+			} catch (cause) {
+				setError(cause instanceof Error ? cause.message : t("bots.saveFailed"));
+				return;
+			} finally {
+				setSaving(false);
 			}
-			if (pendingFile) void uploadAvatar.mutateAsync({ id: bot.id, file: pendingFile }).catch(() => {});
 		}
-		onDone(false);
+		onDone();
 	};
 
 	return (
 		<>
-			<form className="flex flex-col items-center gap-[var(--spacing-6)] pt-[var(--spacing-2)]" onSubmit={handleSubmit}>
-				<h1 className="text-h1 text-center text-[var(--color-text-primary)]">{t("setup.botTitle")}</h1>
-
+			<form className="flex flex-col items-center gap-[var(--spacing-6)] text-center" onSubmit={handleSubmit}>
 				<button
 					type="button"
 					aria-label={t("setup.botAvatarEdit")}
 					aria-haspopup="dialog"
 					aria-expanded={sheetOpen}
+					disabled={disabled}
 					onClick={() => setSheetOpen(true)}
-					className="group relative rounded-[var(--radius-panel)] transition-transform hover:scale-[1.03]"
+					className="group relative size-24 rounded-full motion-safe:transition-transform motion-safe:enabled:hover:scale-[1.03]"
 				>
-					<Avatar
-						name={trimmedName}
-						src={previewUrl}
-						color={previewUrl ? undefined : color || undefined}
-						kind="bot"
-						size={80}
-					/>
+					{classic ? (
+						<BotMotion action="idle" />
+					) : (
+						<Avatar
+							name={trimmed || storedName}
+							src={avatarUrl}
+							color={avatarUrl ? undefined : color || undefined}
+							kind="bot"
+							size={80}
+							className="size-full!"
+						/>
+					)}
 					<span
 						aria-hidden="true"
-						className="absolute -right-1.5 -bottom-1.5 grid size-7 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm transition-opacity group-hover:text-[var(--color-text-primary)]"
+						className="absolute bottom-0 right-0 grid size-7 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm group-hover:text-[var(--color-text-primary)]"
 					>
 						<Pencil size={12} />
 					</span>
 				</button>
 
-				<div className="w-full">
-					<TextField
-						id="setup-bot-name"
-						label=""
-						aria-label={t("setup.botNameLabel")}
-						fieldSize="lg"
-						className="text-center"
-						value={name}
-						onChange={(event) => {
-							setEditedName(true);
-							setName(event.target.value);
-						}}
-						placeholder="Yonder"
-						maxLength={BOT_NAME_MAX}
-					/>
+				<div className="flex w-full flex-col items-center gap-[var(--spacing-2)]">
+					{editing ? (
+						<div className="w-full max-w-xs">
+							<TextInput
+								autoFocus
+								onFocus={(event) => event.currentTarget.select()}
+								aria-label={t("setup.botNameLabel")}
+								fieldSize="lg"
+								className="[&_input]:text-center"
+								value={name}
+								disabled={disabled}
+								onChange={(event) => {
+									setName(event.target.value);
+									setError(null);
+								}}
+								placeholder={storedName}
+								maxLength={BOT_NAME_MAX}
+							/>
+						</div>
+					) : (
+						<h1 className="max-w-full text-h1 text-[var(--color-text-primary)]">
+							<button
+								type="button"
+								className="max-w-full [overflow-wrap:anywhere] hover:underline underline-offset-4"
+								disabled={disabled}
+								onClick={() => setName(storedName)}
+								title={t("setup.rename")}
+							>
+								{t("setup.botTitle", { name: storedName })}
+								<Pencil
+									aria-hidden="true"
+									size={15}
+									className="inline-block align-middle text-[var(--color-text-secondary)]"
+								/>
+							</button>
+						</h1>
+					)}
+					<p className="text-body text-balance text-[var(--color-text-secondary)]">{t("setup.greeting")}</p>
 				</div>
 
-				<div className="flex w-full gap-[var(--spacing-2)] pt-[var(--spacing-2)]">
-					<Button
-						type="button"
-						variant="ghost"
-						size="lg"
-						className="shrink-0 whitespace-nowrap"
-						disabled={checking}
-						onClick={() => onDone(true)}
-					>
-						{t("setup.connectSkip")}
-					</Button>
+				<div className="flex w-full flex-col items-center gap-[var(--spacing-2)] pt-[var(--spacing-2)]">
+					{retry || error ? (
+						<p role="alert" className="text-caption text-[var(--color-danger)]">
+							{retry ? t("setup.finishFailed") : error}
+						</p>
+					) : null}
 					<Button
 						type="submit"
-						disabled={checking}
 						variant="primary"
 						size="lg"
-						className="flex-1 whitespace-nowrap"
-						loading={finishing}
+						pill
+						block
+						className={actionClass}
+						loading={busy || (checking && !retry)}
 					>
-						{isLastStep ? t("setup.start") : t("setup.next")}
+						{retry ? t("app.retry") : isLastStep ? t("setup.start") : t("setup.connectDone")}
 					</Button>
+					{!retry && (editing || draft.changed) ? (
+						<Button
+							type="button"
+							variant="ghost"
+							disabled={busy}
+							onClick={() => {
+								setName(null);
+								draft.reset();
+								setError(null);
+							}}
+						>
+							{t("setup.discard")}
+						</Button>
+					) : null}
 				</div>
 			</form>
 
 			<BotAvatarSheet
 				open={sheetOpen}
 				onClose={() => setSheetOpen(false)}
-				name={trimmedName}
-				value={{ color, avatarUrl: previewUrl }}
-				onSelectColor={(nextColor) => {
-					setPendingFile(null);
-					setPreviewUrl(null);
-					setColor(nextColor);
+				name={trimmed || storedName}
+				value={draft.value}
+				onSelectColor={(next) => {
+					draft.onSelectColor(next);
+					setError(null);
 				}}
 				onSelectFile={(file) => {
-					setColor("");
-					setPendingFile(file);
+					draft.onSelectFile(file);
+					setError(null);
 				}}
-				disabled={finishing}
+				disabled={disabled}
 			/>
 		</>
 	);
@@ -298,7 +293,10 @@ export function DeviceWelcome({ onDone, onSkip }: { onDone: () => void; onSkip?:
 	}, [started, pending, skipWelcome, unavailable, localFiles, onSkip]);
 	if (!started) return <Splash />;
 	return (
-		<AuthLayout panel={false} footer={<ConnectActions onDone={onDone} hasConnections={instances.length > 0} />}>
+		<AuthLayout
+			panel={false}
+			footer={<ConnectActions returning onDone={onDone} hasConnections={instances.length > 0} />}
+		>
 			<ConnectStep returning localFiles={localFiles} />
 		</AuthLayout>
 	);
@@ -322,6 +320,11 @@ function ConnectStep({
 	return (
 		<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
 			<h1 className="text-h2 sm:text-h1 text-center text-balance text-[var(--color-text-primary)]">{title}</h1>
+			{!returning ? (
+				<p className="text-body text-center text-balance text-[var(--color-text-secondary)]">
+					{t("setup.connectOptional")}
+				</p>
+			) : null}
 			<ShellProvider value={{ ...chrome, desktop: isDesktopExperience() }}>
 				{!localFiles && appleResourcesSupported() ? (
 					<p role="status">{t("app.loading")}</p>
@@ -336,25 +339,34 @@ function ConnectStep({
 function ConnectActions({
 	onDone,
 	hasConnections,
+	returning,
 	disabled,
+	failed,
 }: {
 	onDone: (skipped: boolean) => void;
 	hasConnections: boolean;
+	returning?: boolean;
 	disabled?: boolean;
+	failed?: boolean;
 }) {
 	const { t } = useTranslation();
 	return (
 		<div className="flex flex-col items-center gap-[var(--spacing-2)] text-center">
+			{failed ? (
+				<p role="alert" className="text-caption text-[var(--color-danger)]">
+					{t("setup.finishFailed")}
+				</p>
+			) : null}
 			<Button
 				variant="primary"
 				size="lg"
 				pill
 				block
-				className="max-w-[240px] bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90"
+				className={actionClass}
 				disabled={disabled}
 				onClick={() => onDone(!hasConnections)}
 			>
-				{t("setup.connectDone")}
+				{failed ? t("app.retry") : returning ? t("setup.connectDone") : t("setup.start")}
 			</Button>
 			<p className="text-caption text-balance text-[var(--color-text-secondary)]">{t("setup.connectPrivacy")}</p>
 		</div>

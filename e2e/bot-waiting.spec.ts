@@ -88,24 +88,14 @@ test("primary Bot shows three dots only for an accepted reply run, follows recon
 	api.updateRun(running.run);
 	await expect(waiting.locator(".message-bubble-incoming")).toBeVisible();
 	await expect(waiting.getByRole("status")).toHaveText("正在输入");
-	await expect(waiting.locator("i")).toHaveCount(3);
-	// The dot is calc(--spacing-1 + --spacing-hair). --ui-scale is a calc now, so the painted size is
-	// read from a probe element at var(--spacing-1) plus the constant hairline, not from a literal.
-	const dotSize = await waiting
-		.locator("i")
-		.first()
-		.evaluate((dot) => {
-			const style = getComputedStyle(dot);
-			const probe = document.createElement("div");
-			probe.style.height = "var(--spacing-1)";
-			document.body.append(probe);
-			const spacing1 = parseFloat(getComputedStyle(probe).height);
-			probe.remove();
-			return { width: parseFloat(style.width), height: parseFloat(style.height), spacing1 };
-		});
-	expect(dotSize.width).toBeCloseTo(dotSize.spacing1 + 2, 1);
-	expect(dotSize.height).toBeCloseTo(dotSize.width, 1);
-	await expect(waiting.locator("i").first()).toHaveCSS("animation-name", "bot-waiting-pulse");
+	const dots = waiting.locator("i");
+	await expect(dots).toHaveCount(3);
+	for (const dot of await dots.all()) {
+		await expect(dot).toBeVisible();
+		await expect(dot).toHaveCSS("width", "5px");
+		await expect(dot).toHaveCSS("height", "5px");
+		await expect(dot).toHaveCSS("animation-name", "bot-waiting-pulse");
+	}
 	// The waiting bubble has no timestamp or message ID. The Bot header owns Pause here.
 	await expect(waiting.locator("time, [data-message-id]")).toHaveCount(0);
 	await expect(waiting).not.toHaveAttribute("aria-haspopup");
@@ -113,6 +103,18 @@ test("primary Bot shows three dots only for an accepted reply run, follows recon
 	await expect(page.getByRole("menu")).toHaveCount(0);
 	await expect(page.locator('[data-message-id="reply-12"]')).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("primary-bot-waiting.png") });
+
+	api.updateRun({ ...running.run, current: { label: "正在核对清单" } });
+	const label = waiting.getByRole("status");
+	await expect(label).toHaveText("正在核对清单");
+	await expect(label).toBeInViewport();
+	await expect(label).toHaveCSS("font-size", "15px");
+	await page.keyboard.press("Meta+Equal");
+	await expect(label).toHaveCSS("font-size", "15.75px");
+	await expect(dots.first()).toHaveCSS("width", "5.25px");
+	await expect(dots.first()).toHaveCSS("height", "5.25px");
+	await page.keyboard.press("Meta+0");
+	await expect(label).toHaveCSS("font-size", "15px");
 
 	await api.disconnect();
 	await expect(waiting).toHaveCount(1);
@@ -447,9 +449,11 @@ test("background tasks stay in the header and never replace a pending reply", as
 		(route) => route.fulfill({ json: { items: running ? [...unrelated, task] : unrelated, nextCursor: null } }),
 	);
 	await page.route(`**/v1/items/${task.id}`, (r) => r.fulfill({ json: task }));
-	await page.route(`**/v1/items/${task.id}/session`, (r) =>
-		r.fulfill({ json: { conversation: { ...conversation, id: "child-session", isPrimary: false } } }),
-	);
+	let openedSession = false;
+	await page.route(`**/v1/items/${task.id}/session`, (route) => {
+		openedSession = true;
+		return route.abort();
+	});
 	await page.goto("/ai");
 	await expect.poll(api.connected).toBe(true);
 	const waiting = page.locator(dotsSelector);
@@ -473,10 +477,13 @@ test("background tasks stay in the header and never replace a pending reply", as
 	const dialog = page.getByRole("dialog", { name: "进行中的事项" });
 	await expect(dialog.getByRole("button", { name: "其他对话" })).toBeVisible();
 	await dialog.getByRole("button", { name: task.title }).click();
-	await expect(page).toHaveURL("/tasks/child-1");
-	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
+	await expect(page).toHaveURL(`/ai?activity=items&focus=${task.id}`);
+	const details = page.locator("[data-task-pane-reader]");
+	await expect(details.getByRole("heading", { name: task.title, exact: true })).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL("/ai");
+	await expect(details).toHaveCount(0);
+	expect(openedSession).toBe(false);
 	await expect(tasks).toHaveText("2 件事进行中");
 	await expect(waiting).toHaveCount(0);
 	running = false;

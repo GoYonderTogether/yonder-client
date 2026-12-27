@@ -117,7 +117,7 @@ final class RecordingStore {
 
   /// The interrupted recording that can still be continued; throws when it cannot.
   func resumable(owner: String, id: String) throws -> MeetingRecording {
-    guard let record = try list(owner: owner, recover: true).first(where: { $0.id == id }) else { throw RecorderFailure.missingRecording }
+    let record = try recording(owner: owner, id: id)
     let error = record.error ?? ""
     let unrecoverable = ["storage", "damaged", "corrupt", "owner_changed", "capture_start_failed"].contains { error.contains($0) }
     guard record.state == "interrupted", !record.segments.isEmpty, record.remainingMs > 0,
@@ -128,7 +128,7 @@ final class RecordingStore {
 
   /// Ending an interrupted recording is the user saying it is over; it can then be processed.
   func conclude(owner: String, id: String) throws {
-    guard var record = try list(owner: owner, recover: true).first(where: { $0.id == id }) else { throw RecorderFailure.missingRecording }
+    var record = try recording(owner: owner, id: id)
     guard record.state == "interrupted", !record.segments.isEmpty else { return }
     record.state = "ended"
     record.error = nil
@@ -169,29 +169,40 @@ final class RecordingStore {
     guard FileManager.default.fileExists(atPath: base.path) else { return [] }
     return try FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil).compactMap { folder in
       guard UUID(uuidString: folder.lastPathComponent) != nil else { return nil }
-      let manifest = folder.appendingPathComponent("recording.json")
-      guard FileManager.default.fileExists(atPath: manifest.path) else { return nil }
-      guard let data = try? Data(contentsOf: manifest),
-            var record = try? JSONDecoder().decode(MeetingRecording.self, from: data),
-            record.ownerId == owner, record.id == folder.lastPathComponent else {
+      return load(folder: folder, owner: owner, recover: recover && folder.lastPathComponent != activeId)
+    }.sorted { $0.startedAt > $1.startedAt }
+  }
+
+  private func load(folder: URL, owner: String, recover: Bool) -> MeetingRecording? {
+    let manifest = folder.appendingPathComponent("recording.json")
+    guard FileManager.default.fileExists(atPath: manifest.path) else { return nil }
+    guard let data = try? Data(contentsOf: manifest),
+          var record = try? JSONDecoder().decode(MeetingRecording.self, from: data),
+          record.ownerId == owner, record.id == folder.lastPathComponent else {
+      return nil
+    }
+    if recover && record.state == "recording" {
+      guard let recovered = try? recoveredSegments(folder: folder, rate: record.sampleRate) else {
         return nil
       }
-      if recover && record.state == "recording" && record.id != activeId {
-        guard let recovered = try? recoveredSegments(folder: folder, rate: record.sampleRate) else {
-          return nil
-        }
-        record.segments = recovered.segments
-        record.savedDurationMs = record.segments.reduce(0) { $0 + $1.durationMs }
-        record.durationMs = record.savedDurationMs
-        record.state = "interrupted"
-        // The window counts from the last durable write, not from when the app was reopened.
-        let written = (try? FileManager.default.attributesOfItem(atPath: manifest.path)[.modificationDate] as? Date) ?? nil
-        record.endedAt = written.map { Int64($0.timeIntervalSince1970 * 1000) } ?? Self.now
-        record.error = recovered.damaged ? "audio_segment_damaged" : "recording_interrupted"
-        do { try save(record) } catch { record.error = "audio_storage_failed" }
-      }
-      return record
-    }.sorted { $0.startedAt > $1.startedAt }
+      record.segments = recovered.segments
+      record.savedDurationMs = record.segments.reduce(0) { $0 + $1.durationMs }
+      record.durationMs = record.savedDurationMs
+      record.state = "interrupted"
+      // The window counts from the last durable write, not from when the app was reopened.
+      let written = (try? FileManager.default.attributesOfItem(atPath: manifest.path)[.modificationDate] as? Date) ?? nil
+      record.endedAt = written.map { Int64($0.timeIntervalSince1970 * 1000) } ?? Self.now
+      record.error = recovered.damaged ? "audio_segment_damaged" : "recording_interrupted"
+      do { try save(record) } catch { record.error = "audio_storage_failed" }
+    }
+    return record
+  }
+
+  private func recording(owner: String, id: String) throws -> MeetingRecording {
+    guard let record = load(folder: try directory(owner, id), owner: owner, recover: true) else {
+      throw RecorderFailure.missingRecording
+    }
+    return record
   }
 
   private func recoveredSegments(folder: URL, rate: Int) throws -> (segments: [RecordingSegment], damaged: Bool) {

@@ -47,6 +47,8 @@ struct RecordingStoreCheck {
     assert(otherOwner.isEmpty)
     do { _ = try store.directory("../escape"); assertionFailure("owner traversal accepted") } catch { }
     let next = try store.create(owner: "owner-one", title: "New recording", rate: 16000)
+    let sibling = try store.directory("owner-one", next.id).appendingPathComponent("recording.json")
+    let original = try Data(contentsOf: sibling)
     assert(next.id != record.id && next.segments.isEmpty)
     let metadata = try JSONSerialization.jsonObject(with: JSONEncoder().encode(next)) as! [String: Any]
     assert(metadata["endedAt"] is NSNull && metadata["error"] is NSNull)
@@ -56,12 +58,13 @@ struct RecordingStoreCheck {
     // Resume window: a clean interruption continues for ten minutes, damaged storage never does.
     var cut = try store.create(owner: "owner-one", title: "Cut", rate: 16000)
     try store.append(Data(count: 16000 * 2 * 4), to: &cut)
-    cut.state = "interrupted"; cut.endedAt = RecordingStore.now - 60_000; cut.error = "audio_interrupted"
-    try store.save(cut)
     let open = try store.resumable(owner: "owner-one", id: cut.id)
-    assert(open.id == cut.id)
+    assert(open.id == cut.id && open.state == "interrupted" && open.savedDurationMs == 4000)
+    do { _ = try store.resumable(owner: "owner-two", id: cut.id); assertionFailure("wrong owner accepted") } catch RecorderFailure.missingRecording { }
+    do { try store.conclude(owner: "owner-one", id: "../" + next.id); assertionFailure("path accepted") } catch RecorderFailure.missingRecording { }
+    cut = open
     cut.endedAt = RecordingStore.now - RecordingStore.resumeWindowMs - 1
-    try store.save(cut)
+    try RecordingStore(root: root).save(cut)
     do { _ = try store.resumable(owner: "owner-one", id: cut.id); assertionFailure("expired window accepted") } catch RecorderFailure.resumeExpired { }
     cut.endedAt = RecordingStore.now; cut.error = "audio_storage_failed"
     try store.save(cut)
@@ -71,6 +74,8 @@ struct RecordingStoreCheck {
     let saved = try store.removeEnded(owner: "owner-one", id: cut.id)
     assert(!saved)
     try store.conclude(owner: "owner-one", id: cut.id)
+    let unchanged = try Data(contentsOf: sibling)
+    assert(unchanged == original, "targeted recovery rewrote another recording")
     let concluded = try store.list(owner: "owner-one", recover: false).first { $0.id == cut.id }
     assert(concluded?.state == "ended" && concluded?.error == nil)
     let released = try store.removeEnded(owner: "owner-one", id: cut.id)

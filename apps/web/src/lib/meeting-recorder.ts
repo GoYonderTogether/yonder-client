@@ -74,6 +74,7 @@ export async function startSystemAudio(
 	sourceId: string,
 	title: string,
 	conversationId: string,
+	firstSegmentIndex: number,
 ): Promise<SystemAudioState> {
 	return invokeMeetingRecorder<SystemAudioState>("system_audio_start", {
 		ownerId,
@@ -81,7 +82,12 @@ export async function startSystemAudio(
 		sourceId,
 		title,
 		conversationId,
+		firstSegmentIndex,
 	});
+}
+
+export function systemAudioState(ownerId: string): Promise<SystemAudioState> {
+	return invokeMeetingRecorder<SystemAudioState>("system_audio_state", { ownerId });
 }
 
 export async function stopSystemAudio(ownerId: string): Promise<SystemAudioState> {

@@ -64,36 +64,42 @@ internal class RecordingStore(private val root: File) {
 
     fun list(owner: String, recover: Boolean, activeId: String? = null): JSONArray {
         val records = directory(owner).listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { folder ->
-            val manifest = File(folder, "recording.json")
-            if (!manifest.isFile) return@mapNotNull null
-            val record = JSONObject(manifest.readText())
-            require(record.getString("ownerId") == owner && record.getString("id") == folder.name)
-            if (recover && record.getString("state") == "recording" && record.getString("id") != activeId) {
-                val segments = JSONArray()
-                var duration = 0L
-                var damaged = false
-                folder.listFiles().orEmpty().filter { it.name.matches(Regex("[0-9]{6}\\.wav")) }
-                    .sortedBy { it.name }.forEach { file ->
-                        val bytes = try { file.readBytes() } catch (_: Exception) { damaged = true; return@forEach }
-                        if (!validWave(bytes, record.getInt("sampleRate"))) { damaged = true; return@forEach }
-                        val length = (bytes.size - 44).toLong() * 1000 / (record.getInt("sampleRate") * 2)
-                        segments.put(JSONObject().put("index", file.nameWithoutExtension.toInt()).put("durationMs", length).put("byteLength", bytes.size))
-                        duration += length
-                    }
-                record.put("segments", segments).put("durationMs", duration).put("savedDurationMs", duration)
-                    .put("state", "interrupted").put("endedAt", manifest.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis())
-                    .put("error", if (damaged) "audio_segment_damaged" else "recording_interrupted")
-                try { save(record) } catch (_: Exception) { record.put("error", "audio_storage_failed") }
-            }
-            record
+            load(owner, folder, recover && folder.name != activeId)
         }.sortedByDescending { it.getLong("startedAt") }
         return JSONArray(records)
     }
 
+    private fun load(owner: String, folder: File, recover: Boolean): JSONObject? {
+        val manifest = File(folder, "recording.json")
+        if (!manifest.isFile) return null
+        val record = JSONObject(manifest.readText())
+        require(record.getString("ownerId") == owner && record.getString("id") == folder.name)
+        if (recover && record.getString("state") == "recording") {
+            val segments = JSONArray()
+            var duration = 0L
+            var damaged = false
+            folder.listFiles().orEmpty().filter { it.name.matches(Regex("[0-9]{6}\\.wav")) }
+                .sortedBy { it.name }.forEach { file ->
+                    val bytes = try { file.readBytes() } catch (_: Exception) { damaged = true; return@forEach }
+                    if (!validWave(bytes, record.getInt("sampleRate"))) { damaged = true; return@forEach }
+                    val length = (bytes.size - 44).toLong() * 1000 / (record.getInt("sampleRate") * 2)
+                    segments.put(JSONObject().put("index", file.nameWithoutExtension.toInt()).put("durationMs", length).put("byteLength", bytes.size))
+                    duration += length
+                }
+            record.put("segments", segments).put("durationMs", duration).put("savedDurationMs", duration)
+                .put("state", "interrupted").put("endedAt", manifest.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis())
+                .put("error", if (damaged) "audio_segment_damaged" else "recording_interrupted")
+            try { save(record) } catch (_: Exception) { record.put("error", "audio_storage_failed") }
+        }
+        return record
+    }
+
+    private fun recording(owner: String, id: String) =
+        load(owner, directory(owner, id), true) ?: throw IllegalArgumentException("meeting_audio_not_found")
+
     /** The interrupted recording that can still be continued; throws when it cannot. */
     fun resumable(owner: String, id: String): JSONObject {
-        val record = (0 until list(owner, true).length()).map { list(owner, true).getJSONObject(it) }
-            .firstOrNull { it.getString("id") == id } ?: throw IllegalArgumentException("meeting_audio_not_found")
+        val record = recording(owner, id)
         val error = record.optString("error", "")
         val unrecoverable = Regex("storage|damaged|corrupt|owner_changed|capture_start_failed").containsMatchIn(error)
         require(record.getString("state") == "interrupted" && record.getJSONArray("segments").length() > 0 && remainingMs(record) > 0 && !unrecoverable && !record.isNull("endedAt")) { "meeting_not_resumable" }
@@ -103,8 +109,7 @@ internal class RecordingStore(private val root: File) {
 
     /** Ending an interrupted recording is the user saying it is over; it can then be processed. */
     fun conclude(owner: String, id: String) {
-        val record = (0 until list(owner, true).length()).map { list(owner, true).getJSONObject(it) }
-            .firstOrNull { it.getString("id") == id } ?: throw IllegalArgumentException("meeting_audio_not_found")
+        val record = recording(owner, id)
         if (record.getString("state") != "interrupted" || record.getJSONArray("segments").length() == 0) return
         record.put("state", "ended").put("error", JSONObject.NULL)
         save(record)

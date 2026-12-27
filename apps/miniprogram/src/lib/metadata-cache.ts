@@ -155,11 +155,15 @@ export function timelinePageAffected(page: MemoryDayPage, dates: string[] | unde
 export function writeSnapshot<T>(key: string, data: T): void {
 	try {
 		const deviceFile = (value: string) => value.slice(MINI_CACHE_PREFIX.length).split(".")[2] === "device-file";
+		const isFile = deviceFile(key);
 		const pages = Taro.getStorageInfoSync().keys.filter(
-			(name) => name.startsWith(MINI_CACHE_PREFIX) && name !== key && deviceFile(name) === deviceFile(key),
+			(name) => name.startsWith(MINI_CACHE_PREFIX) && name !== key && deviceFile(name) === isFile,
 		);
-		const oldest = pages.map((name) => ({ name, at: readSnapshot(name)?.savedAt ?? 0 })).sort((a, b) => a.at - b.at);
-		for (const { name } of oldest.slice(0, Math.max(0, oldest.length - MAX_PAGES + 1))) Taro.removeStorageSync(name);
+		// Reading a timestamp deserializes the entire page. Only do it when a page must go.
+		if (pages.length >= MAX_PAGES) {
+			const oldest = pages.map((name) => ({ name, at: readSnapshot(name)?.savedAt ?? 0 })).sort((a, b) => a.at - b.at);
+			for (const { name } of oldest.slice(0, pages.length - MAX_PAGES + 1)) Taro.removeStorageSync(name);
+		}
 	} catch {
 		// Saving can still work if the host does not expose a storage inventory.
 	}

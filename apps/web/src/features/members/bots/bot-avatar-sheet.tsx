@@ -1,8 +1,10 @@
-import { Avatar, cn, IconButton } from "@yonder/ui-components";
-import { Plus, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Avatar, Button } from "@yonder/ui-components";
+import { Overlay, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
+import { ImagePlus } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BOT_AVATAR_COLORS, BOT_AVATAR_MAX_BYTES, BOT_AVATAR_TYPES } from "./bot-defaults.ts";
+import { useAvatarChoice } from "./use-bot-avatar-draft.ts";
 
 export interface BotAvatarSheetValue {
 	/** `""` means classic ink tile; `"1"`–`"6"` are preset theme colors. */
@@ -22,158 +24,107 @@ export interface BotAvatarSheetProps {
 
 const PRESET_COLORS = ["", ...BOT_AVATAR_COLORS] as const;
 
-const tileBase = "grid aspect-square w-full place-items-center rounded-[var(--radius-card)] border-2 p-1.5";
-const tileInactive = "border-transparent bg-[var(--color-bg-subtle)] hover:border-[var(--color-border-strong)]";
-const tileActive = "border-[var(--color-text-primary)] bg-[var(--color-bg-surface)]";
-
-/**
- * Independent Dots-inspired avatar picker sheet.
- * Top: centered live preview + close button.
- * Body: balanced 4×2 grid (`+` upload tile + classic ink + 6 preset colors).
- * Selecting any preset immediately updates the preview and replaces any custom image.
- */
-export function BotAvatarSheet({
-	open,
-	onClose,
-	name,
-	value,
-	onSelectColor,
-	onSelectFile,
-	disabled = false,
-}: BotAvatarSheetProps) {
+export function BotAvatarSheet(props: BotAvatarSheetProps) {
 	const { t } = useTranslation();
-	const inputRef = useRef<HTMLInputElement>(null);
-	const [error, setError] = useState<string | null>(null);
-
-	useEffect(() => {
-		if (!open) return;
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") onClose();
-		};
-		window.addEventListener("keydown", onKeyDown);
-		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [open, onClose]);
-
-	if (!open) return null;
-
-	const hasCustomImage = !!value.avatarUrl;
-	const activeColor = hasCustomImage ? null : value.color || "";
-
-	function handleFile(file: File) {
-		if (!(BOT_AVATAR_TYPES as readonly string[]).includes(file.type)) {
-			setError(t("bots.avatarWrongType"));
-			return;
-		}
-		if (file.size > BOT_AVATAR_MAX_BYTES) {
-			setError(t("bots.avatarTooLarge"));
-			return;
-		}
-		setError(null);
-		onSelectFile(file);
-	}
-
+	const mode = useLayoutMode(useRef(document.documentElement), undefined, useShellChrome().desktop);
 	return (
-		<div className="fixed inset-0 z-50 grid place-items-center p-4">
-			<button
-				type="button"
-				tabIndex={-1}
-				aria-label={t("app.close")}
-				onClick={onClose}
-				className="fixed inset-0 bg-black/25 backdrop-blur-[2px]"
-			/>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label={t("setup.botAvatarEdit")}
-				className="relative z-10 flex w-full max-w-[336px] flex-col items-center gap-[var(--spacing-6)] rounded-[var(--radius-panel)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] p-[var(--spacing-6)] shadow-[0_24px_60px_rgba(15,23,42,0.16)]"
-			>
-				<div className="absolute top-4 right-4">
-					<IconButton
-						size="sm"
-						aria-label={t("app.close")}
-						onClick={onClose}
-						className="text-[var(--color-text-secondary)]"
-					>
-						<X size={18} aria-hidden="true" />
-					</IconButton>
-				</div>
+		<Overlay
+			open={props.open}
+			onClose={props.onClose}
+			title={t("bots.editAvatar")}
+			mode={mode}
+			size="small"
+			mobilePresentation="sheet"
+			closeLabel={t("app.close")}
+		>
+			<AvatarOptions {...props} />
+		</Overlay>
+	);
+}
 
-				<div className="pt-[var(--spacing-3)]">
-					<Avatar
-						name={name}
-						src={value.avatarUrl}
-						color={hasCustomImage ? undefined : value.color || undefined}
-						kind="bot"
-						size={80}
-					/>
-				</div>
-
-				<fieldset disabled={disabled} className="grid w-full grid-cols-4 gap-3" aria-label={t("bots.avatarSection")}>
-					<button
-						type="button"
-						aria-label={t("bots.changeAvatar")}
-						aria-pressed={hasCustomImage}
-						onClick={() => inputRef.current?.click()}
-						className={cn(tileBase, hasCustomImage ? tileActive : tileInactive)}
-					>
-						{hasCustomImage ? (
-							<Avatar
-								name={name}
-								src={value.avatarUrl}
-								kind="bot"
-								size={48}
-								className="size-full rounded-[var(--radius-control)]"
-							/>
-						) : (
-							<Plus size={22} className="text-[var(--color-text-secondary)]" aria-hidden="true" />
-						)}
-					</button>
-
-					{PRESET_COLORS.map((color) => {
-						const pressed = activeColor === color;
-						const label = color ? t(`bots.color${color}`) : t("bots.classicAvatar");
-						return (
-							<button
-								key={color || "classic"}
-								type="button"
-								aria-label={label}
-								aria-pressed={pressed}
-								onClick={() => {
-									setError(null);
-									onSelectColor(color);
-								}}
-								className={cn(tileBase, pressed ? tileActive : tileInactive)}
-							>
-								<Avatar
-									name={name}
-									kind="bot"
-									color={color || undefined}
-									size={48}
-									className="size-full rounded-[var(--radius-control)]"
-								/>
-							</button>
-						);
-					})}
-				</fieldset>
-
+function AvatarOptions({ name, value, disabled, onClose, onSelectColor, onSelectFile }: BotAvatarSheetProps) {
+	const { t } = useTranslation();
+	const input = useRef<HTMLInputElement>(null);
+	const [error, setError] = useState<string | null>(null);
+	const draft = useAvatarChoice(value);
+	const { color, avatarUrl } = draft.value;
+	function choose(file: File) {
+		if (!(BOT_AVATAR_TYPES as readonly string[]).includes(file.type)) return setError(t("bots.avatarWrongType"));
+		if (file.size > BOT_AVATAR_MAX_BYTES) return setError(t("bots.avatarTooLarge"));
+		setError(null);
+		draft.onSelectFile(file);
+	}
+	function apply() {
+		if (typeof draft.choice === "object") onSelectFile(draft.choice.file);
+		else if (typeof draft.choice === "string") onSelectColor(draft.choice);
+		onClose();
+	}
+	return (
+		<div className="mx-auto flex w-full max-w-sm flex-col items-center gap-6 px-5 pt-3 pb-6">
+			<Avatar name={name} src={avatarUrl} color={color || undefined} kind="bot" size={80} className="size-24" />
+			<fieldset disabled={disabled} aria-label={t("bots.avatarSection")} className="grid w-full min-w-0 grid-cols-7">
+				{PRESET_COLORS.map((preset) => {
+					const label = preset ? t(`bots.color${preset}`) : t("bots.classicAvatar");
+					return (
+						<button
+							key={preset}
+							type="button"
+							aria-label={label}
+							title={label}
+							aria-pressed={!avatarUrl && color === preset}
+							onClick={() => {
+								setError(null);
+								draft.onSelectColor(preset);
+							}}
+							className="grid aspect-square w-full place-items-center rounded-full border-2 border-transparent p-1 transition-colors enabled:hover:border-[var(--color-border-strong)] aria-pressed:border-[var(--color-text-primary)] aria-pressed:enabled:hover:border-[var(--color-text-primary)]"
+						>
+							<Avatar name={name} kind="bot" color={preset || undefined} size={32} className="size-full" />
+						</button>
+					);
+				})}
+			</fieldset>
+			<div className="flex w-full flex-col gap-3">
 				<input
-					ref={inputRef}
+					ref={input}
 					type="file"
-					accept={BOT_AVATAR_TYPES.join(",")}
 					hidden
+					disabled={disabled}
+					accept={BOT_AVATAR_TYPES.join(",")}
 					aria-label={t("bots.avatar")}
 					onChange={(event) => {
 						const file = event.target.files?.[0];
-						if (file) handleFile(file);
+						if (file) choose(file);
 						event.target.value = "";
 					}}
 				/>
-
-				{error ? (
-					<p role="alert" className="-mt-3 text-caption text-[var(--color-danger)]">
+				<Button
+					type="button"
+					variant="secondary"
+					size="lg"
+					block
+					pill
+					disabled={disabled}
+					onClick={() => input.current?.click()}
+				>
+					<ImagePlus size={18} aria-hidden="true" /> {t("bots.changeAvatar")}
+				</Button>
+				{error && (
+					<p role="alert" className="text-center text-caption text-[var(--color-danger)]">
 						{error}
 					</p>
-				) : null}
+				)}
+				<Button
+					type="button"
+					variant="primary"
+					size="lg"
+					block
+					pill
+					disabled={disabled}
+					className="bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90"
+					onClick={apply}
+				>
+					{t("app.done")}
+				</Button>
 			</div>
 		</div>
 	);

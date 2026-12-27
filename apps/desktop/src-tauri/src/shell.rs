@@ -262,48 +262,56 @@ pub const SHELL_JUSTIFICATION_CHARS: usize = 300;
 // Log output slicing & exit code helpers
 // ---------------------------------------------------------------------------
 
-/// Cut `bytes` to at most `max` at a UTF-8 character boundary: `from_end` keeps the tail, else the
-/// head.
-fn cut(bytes: &[u8], max: usize, from_end: bool) -> Vec<u8> {
-    if bytes.len() <= max {
-        return bytes.to_vec();
-    }
-    if from_end {
-        let mut start = bytes.len() - max;
-        while start < bytes.len() && (bytes[start] & 0xC0) == 0x80 {
-            start += 1;
-        }
-        bytes[start..].to_vec()
-    } else {
-        let mut end = max;
-        while end > 0 && (bytes[end] & 0xC0) == 0x80 {
-            end -= 1;
-        }
-        bytes[..end].to_vec()
-    }
-}
-
 fn clean_utf8(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).replace('\0', "")
 }
 
+/// Read both ends from one open file at its original length, even while the job appends.
+fn log_output(log: &Path, max: usize, head: usize) -> std::io::Result<(String, bool)> {
+    let file = std::fs::File::open(log)?;
+    let length = file.metadata()?.len();
+    let bytes = read_window(file, length, max, head)?;
+    Ok((clean_utf8(&bytes), length > max as u64))
+}
+
+fn read_window(
+    mut file: impl Read + Seek,
+    length: u64,
+    max: usize,
+    head: usize,
+) -> std::io::Result<Vec<u8>> {
+    let mut bytes = vec![0; length.min(max as u64) as usize];
+    if length <= max as u64 {
+        file.read_exact(&mut bytes)?;
+        return Ok(bytes);
+    }
+
+    let mut end = head;
+    if head > 0 {
+        // Probe one byte past the cut to detect a split UTF-8 character.
+        file.read_exact(&mut bytes[..=head])?;
+        while end > 0 && (bytes[end] & 0xC0) == 0x80 {
+            end -= 1;
+        }
+    }
+    file.seek(SeekFrom::Start(length - (max - head) as u64))?;
+    file.read_exact(&mut bytes[head..])?;
+    let mut start = head;
+    while start < max && (bytes[start] & 0xC0) == 0x80 {
+        start += 1;
+    }
+    bytes.drain(end..start);
+    Ok(bytes)
+}
+
 /// The result's `output`: the whole log up to the cap, else its first 16 KiB and last 48 KiB.
 pub fn bounded(log: &Path) -> (String, bool) {
-    let bytes = std::fs::read(log).unwrap_or_default();
-    if bytes.len() <= SHELL_OUTPUT_BYTES {
-        return (clean_utf8(&bytes), false);
-    }
-    let head = cut(&bytes, SHELL_OUTPUT_HEAD_BYTES, false);
-    let tail = cut(&bytes, SHELL_OUTPUT_BYTES - SHELL_OUTPUT_HEAD_BYTES, true);
-    let mut body = head;
-    body.extend_from_slice(&tail);
-    (clean_utf8(&body), true)
+    log_output(log, SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES).unwrap_or_default()
 }
 
 /// The completion event's tail, capped at `SHELL_EVENT_TAIL_BYTES`.
 pub fn tail(log: &Path, max: usize) -> String {
-    let bytes = std::fs::read(log).unwrap_or_default();
-    clean_utf8(&cut(&bytes, max, true))
+    log_output(log, max, 0).unwrap_or_default().0
 }
 
 /// One page of a log at an absolute byte offset, up to [`SHELL_LOG_BYTES`].
@@ -330,7 +338,87 @@ pub fn exit_code(path: &Path) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bounded, page, tail};
+    use super::{
+        bounded, clean_utf8, page, read_window, tail, SHELL_EVENT_TAIL_BYTES, SHELL_OUTPUT_BYTES,
+        SHELL_OUTPUT_HEAD_BYTES,
+    };
+    use std::io::{Cursor, Read, Seek, SeekFrom, Write};
+
+    #[test]
+    fn log_window_skips_split_characters_only_at_cuts() {
+        let log = b"ab\xe4\xb8\xad---\xe6\x96\x87c\0d\xff";
+        let length = log.len() as u64;
+        let both = read_window(Cursor::new(log), length, 9, 3).unwrap();
+        assert_eq!(clean_utf8(&both), "abcd�");
+        let suffix = read_window(Cursor::new(log), length, 6, 0).unwrap();
+        assert_eq!(clean_utf8(&suffix), "cd�");
+        let exact = read_window(Cursor::new(&log[9..]), 6, 6, 0).unwrap();
+        assert_eq!(clean_utf8(&exact), "��cd�");
+    }
+
+    #[test]
+    fn log_window_limits_io_and_sticks_to_the_snapshot_across_short_reads() {
+        struct Chunks<'a>(Cursor<&'a [u8]>, usize);
+        impl Read for Chunks<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let limit = buf.len().min(137);
+                let n = self.0.read(&mut buf[..limit])?;
+                self.1 += n;
+                Ok(n)
+            }
+        }
+        impl Seek for Chunks<'_> {
+            fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+                self.0.seek(pos)
+            }
+        }
+
+        let mut bytes = vec![b'x'; 2 * 1024 * 1024];
+        let length = bytes.len() as u64;
+        bytes.extend_from_slice(b"appended");
+        for (max, head) in [
+            (SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES),
+            (SHELL_EVENT_TAIL_BYTES, 0),
+        ] {
+            let mut file = Chunks(Cursor::new(bytes.as_slice()), 0);
+            let result = read_window(&mut file, length, max, head).unwrap();
+            assert_eq!(result, vec![b'x'; max]);
+            assert_eq!(file.1, max + usize::from(head > 0));
+        }
+        let short = read_window(Cursor::new(b"short"), length, 8, 2).unwrap_err();
+        assert_eq!(short.kind(), std::io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn sparse_log_keeps_byte_offsets_and_skips_the_middle() {
+        let log = std::env::temp_dir().join(format!("yonder-shell-sparse-{}", std::process::id()));
+        let mut file = std::fs::File::create_new(&log).unwrap();
+        file.write_all(b"first").unwrap();
+        file.seek(SeekFrom::Start(SHELL_OUTPUT_BYTES as u64))
+            .unwrap();
+        file.write_all(b"middle").unwrap();
+        // Exercise offsets above 4 GiB on sparse filesystems.
+        let offset = if cfg!(unix) {
+            (1u64 << 32) + 17
+        } else {
+            1 << 20
+        };
+        file.seek(SeekFrom::Start(offset)).unwrap();
+        file.write_all(b"last").unwrap();
+        drop(file);
+
+        assert_eq!(bounded(&log), ("firstlast".into(), true));
+        assert_eq!(tail(&log, SHELL_EVENT_TAIL_BYTES), "last");
+        assert_eq!(tail(&log, 0), "");
+        assert_eq!(
+            page(&log, offset).unwrap(),
+            ("last".into(), offset, offset + 4, false)
+        );
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), offset + 4);
+        std::fs::remove_file(&log).unwrap();
+        assert_eq!(bounded(&log), (String::new(), false));
+        assert_eq!(tail(&log, SHELL_EVENT_TAIL_BYTES), "");
+    }
 
     #[test]
     fn shell_output_helpers_strip_nul_and_preserve_utf8() {

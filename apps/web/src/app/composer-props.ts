@@ -35,6 +35,7 @@ export interface ComposerProps {
 	onCompact?: () => void;
 	commandStatus?: ReactNode;
 	modelPicker?: ReactNode;
+	readingSource?: ReactNode;
 	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;

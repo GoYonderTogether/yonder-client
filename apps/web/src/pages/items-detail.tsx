@@ -5,7 +5,7 @@ import { ApiError, useItem, type useItemSession } from "@yonder/ui-data";
 import { PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CircleCheck, CircleX, Clock3, SlidersHorizontal } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { itemUnavailable } from "./item-access.ts";
 import { IntakeSubtitle, ItemIntake } from "./item-intake.tsx";
@@ -92,9 +92,23 @@ export function ItemDetailPage({
 		<ItemTiming item={item} locale={locale} t={t} />
 	);
 	const title = (
-		<div className="flex min-w-0 flex-col gap-[calc(var(--spacing-1)/2)]">
-			<ItemSessionTitle key={item.id} id={item.id} title={item.title} canRename={canRename && !disconnected} />
-			{timing}
+		<ItemSessionTitle key={item.id} id={item.id} title={item.title} canRename={canRename && !disconnected} />
+	);
+	// On phones the Bot shares only the title line. Keep the full width for the time range below it.
+	const renderTitle = (identity?: ReactNode) => (
+		<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
+			{mode !== "mobile" && identity}
+			<div className="flex min-w-0 flex-col gap-[calc(var(--spacing-1)/2)]">
+				{mode === "mobile" && identity ? (
+					<div className="flex min-w-0 items-center gap-[var(--spacing-1)]">
+						{identity}
+						{title}
+					</div>
+				) : (
+					title
+				)}
+				{timing}
+			</div>
 		</div>
 	);
 	const detailsButton = side ? (
@@ -184,10 +198,10 @@ export function ItemDetailPage({
 			conversationId={conversation.id}
 			disconnected={disconnected}
 			readActive={readActive}
-			item={{ conversation, title, action, intro, waiting: work }}
+			item={{ conversation, renderTitle, action, intro, waiting: work }}
 		/>
 	) : (
-		<PageFrame title={title} titleAlign="start" action={action}>
+		<PageFrame title={renderTitle()} titleAlign="start" action={action}>
 			<div className="flex flex-col gap-[var(--spacing-4)]">
 				{intro}
 				{session.isError ? (

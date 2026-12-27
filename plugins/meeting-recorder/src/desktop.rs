@@ -1,20 +1,23 @@
 use crate::{
     capture::Capture,
     model::{
-        now_ms, resume_deadline, valid_key, BackupSource, RecorderInputs, RecorderState, Recording,
+        now_ms, resume_deadline, upload_ready, valid_key, BackupSource, RecorderInputs,
+        RecorderState, Recording,
     },
     persistence::Store,
     preview_pcm::PreviewPcm,
 };
 use std::path::PathBuf;
-use std::sync::{atomic::Ordering, mpsc};
-use std::time::Duration;
+use std::sync::{atomic::Ordering, mpsc, Arc};
+use std::time::{Duration, Instant};
 
 mod input;
 
 enum Action {
     Owner(Option<String>),
     State(String),
+    Manifests(String),
+    BindUpload(String, String, String),
     Start(
         String,
         String,
@@ -37,6 +40,7 @@ enum Action {
 }
 enum Reply {
     State(RecorderState),
+    Manifests(Arc<[Recording]>),
     Audio(Vec<u8>),
     Bool(bool),
     Inputs(RecorderInputs),
@@ -68,7 +72,7 @@ struct Worker {
     store: Store,
     owner: Option<String>,
     active: Option<Active>,
-    cached_recordings: Option<Vec<Recording>>,
+    cached_recordings: Option<(Instant, Arc<[Recording]>)>,
     preview_tail: Option<(String, PreviewPcm)>,
     restart: Option<Restart>,
     on_active: Box<dyn Fn(bool) + Send>,
@@ -179,7 +183,14 @@ impl DesktopRecorder {
                     if let Err(error) = worker.drain() {
                         let _ = worker.finish(Some(error));
                     }
-                    match receiver.recv_timeout(Duration::from_millis(20)) {
+                    let next = if worker.active.as_ref().is_some_and(|active| !active.paused) {
+                        receiver.recv_timeout(Duration::from_millis(20))
+                    } else {
+                        receiver
+                            .recv()
+                            .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+                    };
+                    match next {
                         Ok(request) => {
                             let _ = request.reply.send(worker.handle(request.action));
                         }
@@ -214,6 +225,22 @@ impl DesktopRecorder {
     }
     pub fn get_state(&self, owner: String) -> Result<RecorderState, String> {
         self.state_request(Action::State(owner))
+    }
+    /// Upload and tray checks only need committed records, never a live preview.
+    pub(crate) fn manifests(&self, owner: String) -> Result<Arc<[Recording]>, String> {
+        match self.request(Action::Manifests(owner))? {
+            Reply::Manifests(records) => Ok(records),
+            _ => unreachable!(),
+        }
+    }
+    pub(crate) fn bind_upload(
+        &self,
+        owner: String,
+        id: String,
+        conversation: String,
+    ) -> Result<(), String> {
+        self.request(Action::BindUpload(owner, id, conversation))
+            .map(|_| ())
     }
     pub fn start(&self, owner: String, title: String) -> Result<RecorderState, String> {
         self.start_for_conversation(owner, title, None, false, None, None)
@@ -308,28 +335,32 @@ impl Worker {
         Ok(())
     }
 
+    fn manifests(&mut self) -> Result<Arc<[Recording]>, String> {
+        // Mutations and explicit reloads invalidate this snapshot. An idle poll also retries
+        // entries skipped by Store::list after a transient filesystem error.
+        if let Some((loaded, records)) = &self.cached_recordings {
+            if self.active.is_some() || loaded.elapsed() < Duration::from_secs(60) {
+                return Ok(Arc::clone(records));
+            }
+        }
+        let active = self.active.as_ref().map(|item| item.recording.id.as_str());
+        let records: Arc<[Recording]> = self
+            .owner
+            .as_deref()
+            .map(|owner| self.store.list(owner, active))
+            .transpose()?
+            .unwrap_or_default()
+            .into();
+        self.cached_recordings = Some((Instant::now(), Arc::clone(&records)));
+        Ok(records)
+    }
+
     fn state(&mut self) -> Result<RecorderState, String> {
         let active_id = self
             .active
             .as_ref()
             .map(|active| active.recording.id.clone());
-        let mut recordings = match (&self.active, &self.cached_recordings) {
-            (Some(_), Some(cached)) => cached.clone(),
-            _ => {
-                let loaded = self
-                    .owner
-                    .as_deref()
-                    .map(|owner| self.store.list(owner, active_id.as_deref()))
-                    .transpose()?
-                    .unwrap_or_default();
-                if self.active.is_some() {
-                    self.cached_recordings = Some(loaded.clone());
-                } else {
-                    self.cached_recordings = None;
-                }
-                loaded
-            }
-        };
+        let mut recordings = self.manifests()?.to_vec();
         if let Some(active) = &self.active {
             if let Some(item) = recordings
                 .iter_mut()
@@ -376,11 +407,41 @@ impl Worker {
                 if self.owner != owner {
                     self.finish(None)?;
                     self.preview_tail = None;
-                    self.cached_recordings = None;
                     self.owner = owner;
                 }
+                self.cached_recordings = None;
             }
             Action::State(owner) => self.authorize(&owner)?,
+            Action::Manifests(owner) => {
+                self.authorize(&owner)?;
+                return self.manifests().map(Reply::Manifests);
+            }
+            Action::BindUpload(owner, id, conversation) => {
+                self.authorize(&owner)?;
+                valid_key(&conversation)?;
+                // Re-read before binding. The upload queue writes only upload.json, so all
+                // recording mutations stay serialized with stop, resume and release here.
+                self.cached_recordings = None;
+                let records = self.manifests()?;
+                let record = records
+                    .iter()
+                    .find(|r| r.id == id)
+                    .ok_or("meeting_audio_not_found")?;
+                if record.transport_mode.is_some() || !upload_ready(record, now_ms()) {
+                    return Err("meeting_upload_not_ready".into());
+                }
+                if let Some(bound) = &record.conversation_id {
+                    if bound != &conversation {
+                        return Err("meeting_conversation_mismatch".into());
+                    }
+                } else {
+                    let mut recording = record.clone();
+                    recording.conversation_id = Some(conversation);
+                    self.cached_recordings = None;
+                    self.store.save(&recording)?;
+                }
+                return Ok(Reply::Bool(true));
+            }
             Action::Start(
                 owner,
                 title,
@@ -394,6 +455,7 @@ impl Worker {
                     return Err("meeting_already_recording".into());
                 }
                 let capture = Capture::new(None, None)?;
+                self.cached_recordings = None;
                 let mut recording = self.store.create_bound(
                     &owner,
                     &title,
@@ -407,10 +469,8 @@ impl Worker {
                 )?;
                 if let Err(error) = capture.play() {
                     self.store.finish(&mut recording, Some(error.clone()))?;
-                    self.cached_recordings = None;
                     return Err(error);
                 }
-                self.cached_recordings = None;
                 let preview = (recording.transport_mode.as_deref() == Some("live")).then(|| {
                     PreviewPcm::new(String::new(), (recording.sample_rate, recording.channels))
                 });
@@ -437,8 +497,8 @@ impl Worker {
                     != Some(id.as_str())
                 {
                     if self.active.is_none() {
-                        self.store.conclude(&owner, &id)?;
                         self.cached_recordings = None;
+                        self.store.conclude(&owner, &id)?;
                         return self.state().map(Reply::State);
                     }
                     return Err("meeting_not_recording".into());
@@ -519,11 +579,8 @@ impl Worker {
                 {
                     return Ok(Reply::Bool(false));
                 }
-                let removed = self.store.remove_primary(&owner, &id)?;
-                if removed {
-                    self.cached_recordings = None;
-                }
-                return Ok(Reply::Bool(removed));
+                self.cached_recordings = None;
+                return self.store.remove_primary(&owner, &id).map(Reply::Bool);
             }
             Action::PreviewAudio(owner, id, reader, release) => {
                 self.authorize(&owner)?;
@@ -605,8 +662,8 @@ impl Worker {
         };
         let mut recording = self.store.resumable(&owner, &id)?;
         recording.error = Some("meeting_app_restart_failed".into());
-        self.store.save(&recording)?;
         self.cached_recordings = None;
+        self.store.save(&recording)?;
         if self.owner.as_deref() == Some(&owner) {
             self.resume_interrupted(&owner, &id, None)?;
         }
@@ -636,10 +693,10 @@ impl Worker {
         let capture = Capture::new(pinned, Some(format)).map_err(input_error)?;
         capture.prepare().map_err(input_error)?;
         // Only reopen the manifest after the backend starts the chosen device.
+        self.cached_recordings = None;
         let recording = self
             .store
             .reopen_with_input(owner, id, Some(capture.input_id.clone()))?;
-        self.cached_recordings = None;
         let preview = (recording.transport_mode.as_deref() == Some("live"))
             .then(|| PreviewPcm::new(String::new(), format));
         capture.accept_samples();
@@ -713,6 +770,7 @@ impl Worker {
         let Some(mut active) = self.active.take() else {
             return Ok(());
         };
+        self.cached_recordings = None;
         let Capture {
             stream, receiver, ..
         } = active.capture;
@@ -743,13 +801,10 @@ impl Worker {
                 let _ = self
                     .store
                     .finish(&mut active.recording, Some(failure.clone()));
-                self.cached_recordings = None;
                 return Err(failure);
             }
         }
-        let result = self.store.finish(&mut active.recording, error);
-        self.cached_recordings = None;
-        result
+        self.store.finish(&mut active.recording, error)
     }
 }
 

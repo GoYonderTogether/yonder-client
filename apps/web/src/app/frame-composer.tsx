@@ -18,16 +18,19 @@ import { VoiceRetry } from "./voice-retry.tsx";
 
 /** The mobile shell may retain two composer docks during a transition. Only the frame owns the header action. */
 export function FrameReadingSource({
+	placement,
 	chat,
 	onFocusDraft,
 }: {
 	chat: ReturnType<typeof useFrameChat>;
+	placement: "timeline" | "document";
 	onFocusDraft: () => void;
 }) {
 	const { draft } = chat;
 	const target = chat.target;
 	return (
 		<ReadingSourceChip
+			placement={placement}
 			readingQuote={draft.readingQuote}
 			onQuote={draft.setReadingQuote}
 			conversationId={chat.scope}
@@ -43,6 +46,7 @@ export function FrameReadingSource({
 }
 
 export function FrameComposer({
+	readingSource,
 	chat,
 	group,
 	microphoneOccupied,
@@ -55,6 +59,7 @@ export function FrameComposer({
 }: {
 	chat: ReturnType<typeof useFrameChat>;
 	group: ConversationGroupContext;
+	readingSource?: React.ReactNode;
 	microphoneOccupied: boolean;
 	onVoiceActivityChange: (active: boolean) => void;
 	onAttachmentPanelChange: ((open: boolean) => void) | undefined;
@@ -108,6 +113,7 @@ export function FrameComposer({
 				</div>
 			) : null}
 			<Composer
+				readingSource={readingSource}
 				modelPicker={
 					chat.task === "new" ? (
 						chat.newTaskModel && <ModelPicker {...chat.newTaskModel} allowLocal />

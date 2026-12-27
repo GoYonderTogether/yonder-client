@@ -187,7 +187,8 @@
 
 .message-bubble-incoming,
 .message-bubble-outgoing {
-	font-size: 1rem;
+	/* The bubble's base size already includes the default interface scale. */
+	font-size: calc(1rem * var(--web-ui-size-ratio, 1));
 	line-height: 1.6;
 	letter-spacing: -0.01em;
 }

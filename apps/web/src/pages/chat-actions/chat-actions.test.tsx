@@ -80,16 +80,24 @@ test("desktop menu preserves the requested order and keyboard selection; mobile 
 	expect(screen.getByRole("button", { name: "New chat" })).toHaveFocus();
 });
 
-test("a BOT can be created without editing any field, using a library name and default color", async () => {
+test("a BOT can be created without editing any field, using a library name and classic avatar", async () => {
 	const onCreated = vi.fn();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
 	render(localised(<CreateBot onCreated={onCreated} />));
 	const name = screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
 	expect(BOT_NAMES).toContain(name.value);
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("conversation-new"));
-	expect(createBot).toHaveBeenCalledWith({ displayName: name.value, avatarColor: "1" });
-	fireEvent.click(screen.getByRole("button", { name: "Avatar color" }));
+	expect(createBot).toHaveBeenCalledWith({ displayName: name.value });
+	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
 	fireEvent.click(screen.getByRole("button", { name: "Lilac" }));
+	fireEvent.click(screen.getByRole("button", { name: "Done" }));
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(createBot).toHaveBeenCalledTimes(2));
 	expect(createBot.mock.calls[1]?.[0].avatarColor).toBe("4");

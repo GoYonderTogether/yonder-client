@@ -298,11 +298,12 @@ pub fn settle_all(runner: &Runner, notify: &Notify) {
             }
         }
     }
-    let root = runner.jobs_root.clone();
-    if state.jobs.items.len() > SHELL_MAX_FINISHED_JOBS * 2 {
-        let dropped = state.jobs.prune(SHELL_MAX_FINISHED_JOBS, &root);
-        state.commands.retain(|_, job_id| !dropped.contains(job_id));
-        let _ = state.jobs.save(&runner.jobs_file);
+    if state.jobs.items.len() > SHELL_MAX_FINISHED_JOBS {
+        let dropped = state.jobs.prune(SHELL_MAX_FINISHED_JOBS, &runner.jobs_root);
+        if !dropped.is_empty() {
+            state.commands.retain(|_, job_id| !dropped.contains(job_id));
+            let _ = state.jobs.save(&runner.jobs_file);
+        }
     }
 }
 

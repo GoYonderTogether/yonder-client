@@ -9,6 +9,7 @@ import { IOS_DOWNLOAD_PATH } from "../features/landing/downloads.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { useDeviceInfo } from "../lib/device-info.ts";
+import { setupPath } from "./setup/setup-steps.ts";
 
 /**
  * `/sign-in`. One page for signing in and for creating an account: the server decides which it was
@@ -59,7 +60,7 @@ function RegularSignInPage() {
 			// The previous account's cache must not be visible for a moment under the new one.
 			await startSession(result);
 			if (next === IOS_DOWNLOAD_PATH) navigate(IOS_DOWNLOAD_PATH, { replace: true });
-			else if (result.isNewAccount) navigate("/setup/you", { replace: true });
+			else if (result.isNewAccount) navigate(setupPath("bot"), { replace: true });
 			else navigate(next?.startsWith("/") && !next.startsWith("//") ? next : defaultMessagePath(), { replace: true });
 		},
 		[navigate, next, startSession],

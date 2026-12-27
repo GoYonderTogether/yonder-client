@@ -91,7 +91,7 @@ export function ConversationPage({
 	leading?: ReactNode;
 	item?: {
 		conversation: Conversation;
-		title: ReactNode;
+		renderTitle: (identity: ReactNode) => ReactNode;
 		action: ReactNode;
 		intro: ReactNode;
 		waiting?: { activity?: string | undefined } | undefined;
@@ -111,9 +111,8 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	// A Bot chat titled with its owner keeps a regular top bar; its intro block scrolls with the chat.
+	// A chat titled with its owner keeps the regular top bar.
 	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.title);
-	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const activeTasks = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
@@ -169,6 +168,12 @@ export function ConversationPage({
 		goBack,
 		reset: clearJump,
 	} = useMessageQuoteJump(conversationId, bottom, atBottom, messages);
+	// Enter at the jump-button threshold, settle only at the follow threshold.
+	// Keep the same header box so the transition cannot itself change either measurement.
+	const [readingChatId, setReadingChatId] = useState<string | null>(null);
+	const readingHistory = !atBottom && (showLatest || readingChatId === conversationId);
+	const nextReadingId = readingHistory ? conversationId : null;
+	if (readingChatId !== nextReadingId) setReadingChatId(nextReadingId);
 	const showJumpLatest = showLatest || Boolean(items?.length && conversation?.unreadCount && !atBottom);
 	const routeState = location.state as {
 		statusMessageId?: string;
@@ -286,33 +291,38 @@ export function ConversationPage({
 
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
 
-	const agentHeader =
-		agent && showAgentIdentity ? (
-			<ConversationAgentHeader
-				agent={agent}
-				conversation={conversation}
-				ownedAgent={ownedAgent}
-				title={title}
-				statusText={item ? undefined : statusText}
-				activity={{
-					status: status?.kind ?? (tasks.length ? "processing" : undefined),
-					run: activeReply?.run ?? undefined,
-					items,
-					visible: readActive && foreground && !disconnected,
-				}}
-				tasks={tasks}
-				onOpenTask={openItem}
-				working={showReplyDots && !disconnected}
-				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
-				onOpen={item ? undefined : openIdentity}
-				status={item ? undefined : botSettings}
-				inline={Boolean(item)}
-			/>
-		) : null;
+	// Phone task headers show the face only. Their existing stop actions stay on the messages.
+	const mobileTask = Boolean(item && mode === "mobile");
+	const headerControls = Boolean(agent && !mobileTask);
+	const agentHeader = agent ? (
+		<ConversationAgentHeader
+			agent={agent}
+			conversation={conversation}
+			ownedAgent={ownedAgent}
+			title={title}
+			statusText={item ? undefined : statusText}
+			activity={{
+				status: status?.kind ?? (tasks.length ? "processing" : undefined),
+				run: activeReply?.run ?? undefined,
+				items,
+				visible: readActive && foreground && !disconnected,
+			}}
+			tasks={tasks}
+			onOpenTask={openItem}
+			working={showReplyDots && !disconnected}
+			reply={
+				headerControls && activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined
+			}
+			onOpen={item ? undefined : openIdentity}
+			status={item ? undefined : botSettings}
+			inline={Boolean(item || header?.title)}
+			avatarOnly={mobileTask || Boolean(header?.title)}
+			reading={floatingHeader && readingHistory}
+		/>
+	) : null;
 
-	// A Bot chat titled with its owner carries the intro block in its scroll content instead.
 	const afterTopBar = item
-		? agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
+		? headerControls && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
 		: header?.title
 			? null
 			: agentHeader;
@@ -333,13 +343,13 @@ export function ConversationPage({
 				}
 				title={
 					item ? (
-						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
-							{agentHeader}
-							{item.title}
-						</div>
+						item.renderTitle(agentHeader)
 					) : agent ? (
 						header?.title ? (
-							<ConversationTitle title={header.title} caption={header.caption ?? ""} />
+							<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
+								{agentHeader}
+								<ConversationTitle title={header.title} caption={header.caption ?? ""} />
+							</div>
 						) : null
 					) : openIdentity ? (
 						<button
@@ -393,7 +403,6 @@ export function ConversationPage({
 				}
 				width="full"
 			>
-				{header?.title && !item ? agentHeader : null}
 				<VisitBar conversation={conversation} />
 				{conversation.visit?.role === "visitor" &&
 				conversation.visit.state === "self_pay" &&
@@ -464,7 +473,7 @@ export function ConversationPage({
 								onOpenMember={onOpenMember}
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
-								{...(!agentHeader ? { onStopFor: stopFor } : {})}
+								{...(!headerControls ? { onStopFor: stopFor } : {})}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								attachmentActions={{
 									reviewQueued,
@@ -536,7 +545,7 @@ export function ConversationPage({
 										: undefined
 								}
 								activity={waitingTask?.activity}
-								onStop={waitingReply && !agentHeader ? stopFor(waitingReply) : undefined}
+								onStop={waitingReply && !headerControls ? stopFor(waitingReply) : undefined}
 							/>
 						) : null}
 						<div ref={bottom} className="h-px shrink-0" />

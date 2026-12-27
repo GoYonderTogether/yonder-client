@@ -162,15 +162,12 @@ for (const viewport of ["desktop", "phone"] as const) {
 			const detail = page.locator('[data-page-layer="detail"]');
 			const header = detail.locator("[data-frame-header]");
 			await expect(header.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toBeVisible();
+			await expectBotBubble(header.locator("[data-chat-agent-avatar]"));
 			await expect(header.locator("[data-chat-agent-name] [data-bot-display-name]")).toHaveText(bot.displayName);
 			const more = header.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(more).toBeInViewport();
 			await expect(header).toHaveAttribute("data-floating-frame-header");
-			for (const control of [
-				header.locator("[data-chat-agent-avatar]"),
-				header.locator("[data-chat-agent-avatar] [data-avatar-fallback]"),
-				header.locator("[data-chat-agent-name]"),
-			]) {
+			for (const control of [header.locator("[data-chat-agent-avatar]"), header.locator("[data-chat-agent-name]")]) {
 				await expect(control).toHaveCSS("border-radius", "9999px");
 			}
 			await expect(header.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
@@ -488,7 +485,34 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 			}),
 		)
 		.toBe(true);
+	const scroll = detail.locator("[data-conversation-scroll]");
+	const heading = header.locator("[data-chat-agent-title]");
+	const toDistance = async (distance: number) => {
+		await scroll.evaluate((el, px) => {
+			el.scrollTo({ top: el.scrollHeight - el.clientHeight - px, behavior: "smooth" });
+		}, distance);
+		await expect
+			.poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+			.toBeCloseTo(distance, 0);
+	};
+	await toDistance(200);
+	await expect(heading).toHaveAttribute("data-reading", "true");
+	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width * 0.625, 0);
+	expect(await header.boundingBox()).toEqual(headerBox);
+	const compact = await avatar.boundingBox();
+	const name = await heading.locator("[data-chat-agent-name]").boundingBox();
+	if (!compact || !name) throw new Error("Missing compact identity");
+	expect(compact.y + compact.height / 2).toBeCloseTo(name.y + name.height / 2, 0);
+	await scroll.evaluate((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
+	await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
+	expect(await scroll.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop))).toBeCloseTo(headerBox.height, 0);
+	await toDistance(80);
+	await expect(heading).toHaveAttribute("data-reading", "true");
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
+	await toDistance(0);
+	await expect(heading).not.toHaveAttribute("data-reading");
+	await expect.poll(async () => (await avatar.boundingBox())?.width).toBeCloseTo(avatarBox.width, 0);
+	expect(await header.boundingBox()).toEqual(headerBox);
 	const dock = page.locator("[data-detail-dock]");
 	const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	const statusName = statusPanel.getByText(accountBot.displayName, { exact: true });

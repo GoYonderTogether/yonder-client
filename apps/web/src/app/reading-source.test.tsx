@@ -89,15 +89,18 @@ function Harness({
 				{items.map(({ id, item }) => (
 					<SourceNode key={id} id={id} item={item} />
 				))}
-				<ReadingSourceChip
-					onQuote={onQuote}
-					conversationId="conv-main"
-					conversationKind="direct"
-					isMainBot
-					inPage
-					disabled={false}
-					{...chipProps}
-				/>
+				<footer>
+					<ReadingSourceChip
+						placement={host === "timeline" ? "timeline" : "document"}
+						onQuote={onQuote}
+						conversationId="conv-main"
+						conversationKind="direct"
+						isMainBot
+						inPage
+						disabled={false}
+						{...chipProps}
+					/>
+				</footer>
 			</ReadingSourceProvider>
 		</I18nextProvider>
 	);
@@ -261,16 +264,22 @@ describe("ReadingSourceChip interactions", () => {
 		{ id: "p-1", item: { label: "周报", text: "第一段" } },
 	];
 	const show = (ids: string[]) => act(() => getLatestObserver().emit(ids.map((id) => screen.getByTestId(id))));
-	test.each(["timeline", "document"] as const)("requires an explicit choice in the %s header", (host) => {
+	test.each(["timeline", "document"] as const)("requires an explicit choice for the %s viewer", (host) => {
 		const onQuote = vi.fn(),
 			onFocusDraft = vi.fn();
 		render(<Harness items={items} host={host} onQuote={onQuote} chipProps={{ onFocusDraft }} />);
 		expect(screen.queryByRole("button")).toBeNull();
 		show(["card-1", "card-2", "p-1"]);
 		const trigger = screen.getByRole("button", { name: "引用" });
-		expect(trigger.closest("header")).not.toBeNull();
+		expect(trigger.closest(host === "timeline" ? "footer" : "header")).not.toBeNull();
+		expect(trigger.classList.contains("composer-tool")).toBe(host === "timeline");
 		fireEvent.click(trigger);
 		expect(onQuote).not.toHaveBeenCalled();
+		fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+		expect(trigger).toHaveFocus();
+		expect(onQuote).not.toHaveBeenCalled();
+		expect(onFocusDraft).not.toHaveBeenCalled();
+		fireEvent.click(trigger);
 		const timeline = host === "timeline";
 		expect(screen.getAllByRole("menuitem")).toHaveLength(timeline ? 3 : 1);
 		fireEvent.click(screen.getByRole("menuitem", { name: timeline ? /看到的事/ : /第一段/ }));

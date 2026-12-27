@@ -1,3 +1,5 @@
+import { observeGaze } from "./bot-motion-gaze.ts";
+
 export type BotAction =
 	| "idle"
 	| "listening"
@@ -250,17 +252,18 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 			size = 0.77 + 0.1 * lift - 0.04 * settle;
 			tilt = 8 + 14 * lift;
 		} else {
-			const a = t % 10.3;
-			const left = hold(a, 2.18, 3.26, 0.19),
-				right = hold(a, 6.3, 7.9, 0.28);
-			x = -2.85 * left + 2.55 * right;
-			y = -1.28 * right + 0.33 * left;
-			lean = -5 * left + 5 * right;
-			open = 1 + 0.016 * breath;
+			const point = attention?.sample(h);
+			if (point) {
+				x = 8.6 * point.x;
+				y = 7 * point.y;
+				lean = 9 * point.x + 2 * point.y;
+				open = 1.04;
+				settle = 0.9;
+			}
 		}
 		// A saccade leads; the head settles a fraction later. Blinks have their own clock.
 		const gx = follow("x", x, 27) * 0.71 + follow("pan", x, 10.5) * 0.29;
-		const gy = follow("y", y, 27) * 0.72 + follow("lift", y, 11) * 0.28 + 0.53 * breath;
+		const gy = follow("y", y, 27) * 0.72 + follow("lift", y, 11) * 0.28 + (state === "idle" ? 0 : 0.53 * breath);
 		// A slower echo adds a small overshoot without restarting on state changes.
 		const target = reduced ? 0 : lean;
 		const roll = follow("roll", target, 12);
@@ -269,9 +272,9 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 		attr(head, "transform", `translate(0 ${round(nod)}) rotate(${round(angle)} 32 32)`);
 		const sx = follow("w", wide, 16),
 			sy = follow("h", open, 22);
-		const blinkTime = u % 13.6;
+		const blinkTime = state === "idle" ? idleBlink : u % 13.6;
 		const blink = (at: number) => ease((blinkTime - at) / 0.065) * (1 - ease((blinkTime - at - 0.072) / 0.115));
-		const eyelid = max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
+		const eyelid = state === "idle" ? blink(0) : max(blink(1.94), blink(5.48), 0.75 * blink(5.775), blink(10.34));
 		attr(gaze, "transform", `translate(${round(gx)} ${round(gy)})`);
 		attr(
 			lids,
@@ -311,28 +314,76 @@ export function animateBot(svg: SVGSVGElement, action: () => BotAction) {
 	};
 
 	const media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+	let attention: ReturnType<typeof observeGaze> | undefined;
+	let visible = typeof IntersectionObserver === "undefined";
 	let frame = 0;
+	let timer = 0;
 	let previous = 0;
+	let settle = 0;
+	let idleBlink = 1;
+	function wake() {
+		if (frame || !visible || document.hidden || media?.matches) return;
+		previous = max(previous, performance.now());
+		frame = window.requestAnimationFrame(tick);
+	}
 	function tick(now: number) {
-		const dt = previous ? (now - previous) / 1000 : 0;
+		const dt = max(0, min((now - previous) / 1000, 0.1));
 		previous = now;
-		render(action(), dt, media?.matches ?? false);
-		if (!media?.matches && !document.hidden) frame = window.requestAnimationFrame(tick);
+		idleBlink += dt;
+		settle -= dt;
+		render(action(), dt, false);
+		if (attention && settle <= 0 && idleBlink > 0.2) {
+			render("idle", 0, true);
+			frame = 0;
+		} else {
+			frame = window.requestAnimationFrame(tick);
+		}
+	}
+	// Let a settled face sleep between blinks. Input wakes the existing
+	// spring rather than starting a second animation on the same SVG.
+	function blink() {
+		idleBlink = 0;
+		wake();
+		timer = window.setTimeout(blink, 5100);
+	}
+	function stop() {
+		window.cancelAnimationFrame(frame);
+		frame = 0;
+		window.clearTimeout(timer);
+		attention?.dispose();
+		attention = undefined;
+		idleBlink = 1;
 	}
 	function resume() {
-		window.cancelAnimationFrame(frame);
-		previous = 0;
-		tick(performance.now());
+		stop();
+		const state = action();
+		const suspended = !!media?.matches || document.hidden || !visible;
+		const resting = state === "idle" && (!last || last === "idle");
+		render(state, 0, suspended || resting);
+		if (suspended) return;
+		if (state === "idle") {
+			attention = observeGaze(svg, wake);
+			timer = window.setTimeout(blink, 4300);
+			if (resting) return;
+		}
+		settle = 0.9;
+		wake();
 	}
+	const observer = visible
+		? undefined
+		: new IntersectionObserver(([entry]) => {
+				visible = !!entry?.isIntersecting;
+				resume();
+			});
+	observer?.observe(svg);
 	resume();
 	media?.addEventListener("change", resume);
 	document.addEventListener("visibilitychange", resume);
 	return {
-		update() {
-			if (media?.matches) resume();
-		},
+		update: resume,
 		dispose() {
-			window.cancelAnimationFrame(frame);
+			stop();
+			observer?.disconnect();
 			media?.removeEventListener("change", resume);
 			document.removeEventListener("visibilitychange", resume);
 		},

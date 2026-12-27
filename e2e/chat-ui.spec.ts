@@ -45,7 +45,7 @@ async function assertNoShadows(page: Page) {
 				const shadow = getComputedStyle(node).boxShadow;
 				if (
 					node.matches(
-						".composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-frame-header] .ghost-icon",
+						".composer-box, [data-chat-agent-identity].glass-control, [data-chat-agent-name].glass-control, [data-chat-agent-task].glass-control, [data-frame-header] .ghost-icon",
 					) &&
 					shadow === allowed.control
 				)
@@ -63,6 +63,8 @@ async function assertNoShadows(page: Page) {
 async function assertBubbles(page: Page) {
 	const incoming = page.locator(".message-bubble-incoming");
 	const outgoing = page.locator(".message-bubble-outgoing");
+	await expect(incoming).toBeVisible();
+	await expect(outgoing).toBeVisible();
 	await expect(incoming).toHaveText(bodies.answer.replaceAll("**", "").replaceAll("\n", ""));
 	await expect(outgoing).toHaveText(bodies.question);
 	await expect(page.getByRole("log").locator("[data-message-sender-avatar]")).toHaveCount(0);
@@ -92,26 +94,20 @@ async function assertBubbles(page: Page) {
 			outgoingRadii: radii(outgoingStyle),
 			incomingTail: getComputedStyle(incoming, "::after").content,
 			outgoingTail: getComputedStyle(outgoing, "::after").content,
-			cardRadius: (() => {
-				// The token is a `calc()`, so measure a probe rather than parse its text.
-				const probe = document.createElement("div");
-				probe.style.borderRadius = "var(--radius-card)";
-				document.body.appendChild(probe);
-				const value = Number.parseFloat(getComputedStyle(probe).borderRadius);
-				probe.remove();
-				return value;
-			})(),
+			body: incomingStyle.getPropertyValue("--radius-bubble-body").trim(),
+			tail: incomingStyle.getPropertyValue("--radius-bubble-tail").trim(),
 		};
 	});
 	expect(geometry.incomingLeft).toBeCloseTo(geometry.logLeft, 0);
 	expect(geometry.outgoingRight).toBeCloseTo(geometry.logRight, 0);
 	expect(geometry.incomingColor).not.toBe(geometry.outgoingColor);
 	expect(geometry.incomingColor).not.toBe("rgba(0, 0, 0, 0)");
-	// `--radius-card` follows the interface size (通用 · 界面大小): compare with the resolved token.
-	const card = geometry.cardRadius;
-	// A bubble is one whole rounded rectangle on every corner (6049ec9a); a quote now sits below it.
-	expect(geometry.incomingRadii).toEqual([`${card}px`, `${card}px`, `${card}px`, `${card}px`]);
-	expect(geometry.outgoingRadii).toEqual([`${card}px`, `${card}px`, `${card}px`, `${card}px`]);
+	// Only the lower corner facing the sender is tighter. No extra tail is painted.
+	const { body, tail } = geometry;
+	expect(Number.parseFloat(tail)).toBeGreaterThan(0);
+	expect(Number.parseFloat(body)).toBeGreaterThan(Number.parseFloat(tail));
+	expect(geometry.incomingRadii).toEqual([body, body, body, tail]);
+	expect(geometry.outgoingRadii).toEqual([body, body, tail, body]);
 	expect(geometry.incomingTail).toBe("none");
 	expect(geometry.outgoingTail).toBe("none");
 }

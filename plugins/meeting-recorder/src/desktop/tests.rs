@@ -124,6 +124,62 @@ fn fixture_worker(name: &str, capture: Capture) -> (Worker, PathBuf) {
 }
 
 #[test]
+fn idle_polls_share_one_snapshot_until_reload_recovery_or_owner_change() {
+    let (mut worker, root) =
+        fixture_worker("idle-cache", Capture::fixture("fixture", false, vec![]));
+    worker.finish(None).unwrap();
+    let initial = worker.manifests().unwrap();
+    let folder = root.join("owner").join(&initial[0].id);
+    let manifest = folder.join("recording.json");
+    let unavailable = folder.join("unavailable");
+    std::fs::rename(&manifest, &unavailable).unwrap();
+    for _ in 0..20 {
+        assert_eq!(worker.state().unwrap().recordings.len(), 1);
+        assert!(Arc::ptr_eq(&initial, &worker.manifests().unwrap()));
+    }
+    // An explicit same-owner reload checks disk immediately. Skipped files are retried.
+    worker.handle(Action::Owner(Some("owner".into()))).unwrap();
+    assert!(worker.manifests().unwrap().is_empty());
+    std::fs::rename(&unavailable, &manifest).unwrap();
+    worker.cached_recordings.as_mut().unwrap().0 -= Duration::from_secs(61);
+    assert_eq!(worker.state().unwrap().recordings[0].id, initial[0].id);
+    worker.handle(Action::Owner(Some("other".into()))).unwrap();
+    assert!(worker.state().unwrap().recordings.is_empty());
+    assert!(worker.handle(Action::Manifests("owner".into())).is_err());
+    worker.handle(Action::Owner(None)).unwrap();
+    assert!(worker.state().unwrap().recordings.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn live_progress_overlays_the_snapshot_and_interruption_and_stop_replace_it() {
+    let (mut worker, root) = fixture_worker(
+        "capture-cache",
+        Capture::fixture("fixture", false, vec![vec![1; 8000]]),
+    );
+    let initial = worker.manifests().unwrap();
+    let id = initial[0].id.clone();
+    worker
+        .handle(Action::Pause("owner".into(), id.clone()))
+        .unwrap();
+    assert_eq!(
+        worker.state().unwrap().recordings[0].saved_duration_ms,
+        1000
+    );
+    assert_eq!(initial[0].saved_duration_ms, 0);
+    worker
+        .handle(Action::Resume("owner".into(), id.clone()))
+        .unwrap();
+    worker.handle(Action::InterruptForRestart(false)).unwrap();
+    assert_eq!(worker.manifests().unwrap()[0].state, "interrupted");
+    assert!(worker.state().unwrap().input_selection_supported);
+    worker.handle(Action::Stop("owner".into(), id)).unwrap();
+    assert_eq!(worker.manifests().unwrap()[0].state, "ended");
+    assert!(!worker.state().unwrap().input_selection_supported);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn unplug_flushes_the_headset_tail_then_records_the_internal_mic_in_the_same_wav() {
     let headset = Capture::fixture("headset", true, vec![vec![111; 24_000]]);
     let (mut worker, root) = fixture_worker("input-fallback", headset);

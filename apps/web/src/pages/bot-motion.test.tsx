@@ -43,9 +43,19 @@ test("the bubble turns with both eyes and the status glyph, then settles between
 			frame?.(now);
 		}
 	};
-	advance(180);
+	const svg = view.container.querySelector("svg");
+	if (!svg) throw new Error("Missing portrait");
+	vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(280, 20, 40, 40));
+	const gaze = view.container.querySelector("[data-gaze]");
+	const offset = () => Number(gaze?.getAttribute("transform")?.match(/translate\(([-.\d]+)/)?.[1]);
+	window.dispatchEvent(new MouseEvent("pointerdown", { clientX: 10, clientY: 40 }));
+	advance(4);
+	expect(offset()).toBeLessThan(-2);
+	expect(Math.abs(angle())).toBeLessThan(2.5);
+	advance(30);
+	expect(offset()).toBeGreaterThan(-9);
 	expect(angle()).toBeLessThan(-4);
-	advance(120);
+	advance(125);
 	expect(Math.abs(angle())).toBeLessThan(0.1);
 	view.rerender(<BotMotion action="listening" />);
 	advance(1);
@@ -133,4 +143,57 @@ test("reduced motion keeps each symbol legible without an animation loop", () =>
 	}
 	expect(raf).not.toHaveBeenCalled();
 	view.unmount();
+});
+
+test("a resting bot sleeps, responds to typing and settled scrolls, and disconnects off screen", () => {
+	vi.useFakeTimers();
+	try {
+		let intersect: (visible: boolean) => void = () => {};
+		const disconnect = vi.fn();
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class {
+				constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+					intersect = (visible) => callback([{ isIntersecting: visible }]);
+				}
+				observe() {}
+				disconnect = disconnect;
+			},
+		);
+		vi.stubGlobal("matchMedia", undefined);
+		const view = render(
+			<>
+				<BotMotion action="idle" />
+				<textarea />
+			</>,
+		);
+		const gaze = view.container.querySelector("[data-gaze]");
+		const input = view.getByRole("textbox");
+		vi.spyOn(input, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600, 380, 40));
+		const svg = view.container.querySelector("svg");
+		if (!svg) throw new Error("Missing portrait");
+		const bounds = vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(new DOMRect(170, 20, 40, 40));
+		intersect(true);
+		expect(vi.getTimerCount()).toBe(1);
+		input.dispatchEvent(new Event("input"));
+		vi.advanceTimersByTime(400);
+		expect(gaze?.getAttribute("transform")).toMatch(/^translate\(0 [67]/);
+		vi.advanceTimersByTime(2600);
+		expect(gaze).toHaveAttribute("transform", "translate(0 0)");
+		expect(vi.getTimerCount()).toBe(1);
+		input.dispatchEvent(new Event("scroll"));
+		vi.advanceTimersByTime(100);
+		input.dispatchEvent(new Event("scroll"));
+		vi.advanceTimersByTime(120);
+		expect(bounds).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(400);
+		expect(gaze?.getAttribute("transform")).toMatch(/^translate\(0 4/);
+		intersect(false);
+		input.dispatchEvent(new Event("input"));
+		expect(vi.getTimerCount()).toBe(0);
+		view.unmount();
+		expect(disconnect).toHaveBeenCalledOnce();
+	} finally {
+		vi.useRealTimers();
+	}
 });
