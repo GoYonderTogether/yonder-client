@@ -191,7 +191,7 @@ jobs:
         if: ${{ !inputs.reuse_signed_apk }}
         run: |
           cd apps/desktop
-          node prepare-android.mjs --keystore "$YONDER_ANDROID_KEYSTORE" --alias "$YONDER_ANDROID_KEY_ALIAS"
+          node prepare-android.mjs --no-mirrors --keystore "$YONDER_ANDROID_KEYSTORE" --alias "$YONDER_ANDROID_KEY_ALIAS"
       # tauri android init 生成的 Gradle 构建任务会回调 `npm run tauri android android-studio-script`；
       # apps/desktop/package.json 一直带着这个脚本，构建前确认一次，缺了就直接失败。
       - name: 确认桌面包暴露 tauri 脚本
