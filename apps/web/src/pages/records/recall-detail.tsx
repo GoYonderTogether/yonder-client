@@ -47,13 +47,21 @@ function SaveRecord({ record: r }: { record: PersonalRecord }) {
 	);
 }
 
-export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
+export function RecallDetail({
+	record: r,
+	onOpen,
+	search,
+}: {
+	record: PersonalRecord;
+	onOpen: OpenRecord;
+	search?: string | undefined;
+}) {
 	const { t, i18n } = useTranslation();
 	const openOriginal = useOpenOriginal();
 	if (r.meetingId)
 		return (
 			<article className="recall-detail">
-				<RecallRecording id={r.meetingId} onOpen={onOpen} action={<SaveRecord record={r} />} />
+				<RecallRecording id={r.meetingId} search={search} onOpen={onOpen} action={<SaveRecord record={r} />} />
 			</article>
 		);
 	const action = originalAction(r);

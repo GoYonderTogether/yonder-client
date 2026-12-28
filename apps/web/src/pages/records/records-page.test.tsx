@@ -4,7 +4,7 @@ import type { PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordsPage } from "./records-page.tsx";
 
@@ -29,11 +29,28 @@ vi.mock("../memory/memory-home.tsx", () => ({ MemoryColumn: () => null }));
 vi.mock("./record-feed.tsx", () => ({ RecordFeed: () => <p>Saved notes</p> }));
 vi.mock("./record-picker.tsx", () => ({ RecordPicker: () => null }));
 vi.mock("./record-composer.tsx", () => ({ RecordComposer: () => null }));
-vi.mock("./recall-detail.tsx", () => ({ RecallDetail: () => <p>Note details</p> }));
+vi.mock("./recall-detail.tsx", () => ({
+	RecallDetail: ({ search }: { search?: string }) => {
+		const location = useLocation();
+		return <p title={location.search}>{search || "Note details"}</p>;
+	},
+}));
 vi.mock("./recall-view.tsx", () => ({
-	RecallView: ({ onOpen, searchOpen }: { searchOpen: boolean; onOpen: (record: PersonalRecord) => void }) => (
+	RecallView: ({
+		onOpen,
+		searchOpen,
+	}: {
+		searchOpen: boolean;
+		onOpen: (record: PersonalRecord, search?: string) => void;
+	}) => (
 		<>
 			{searchOpen && <input aria-label="Search history" />}
+			<button
+				type="button"
+				onClick={() => onOpen({ ...record, kind: "recording", meetingId: "m", id: "recording:m" }, "mountain")}
+			>
+				Open recording
+			</button>
 			<button type="button" onClick={() => onOpen(record)}>
 				Open result
 			</button>
@@ -83,3 +100,17 @@ test.each(["mobile", "wide"] as const)(
 		expect(scroll.scrollTop).toBe(135);
 	},
 );
+
+test("the transcript query stays out of the recording URL", async () => {
+	render(
+		<I18nextProvider i18n={i18n}>
+			<MemoryRouter initialEntries={["/memory?view=recall"]}>
+				<ShellProvider value={{ mode: "wide", left: null, meOpen: false }}>
+					<RecordsPage />
+				</ShellProvider>
+			</MemoryRouter>
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByText("Open recording"));
+	expect((await screen.findByText("mountain")).getAttribute("title")).not.toContain("mountain");
+});

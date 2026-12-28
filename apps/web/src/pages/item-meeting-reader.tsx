@@ -251,7 +251,7 @@ interface MeetingReadingProps {
 	source: string | null;
 	onRead: (mode: MeetingReadingMode, source?: string) => void;
 	/** An explicit request can revisit the same citation after the user scrolls elsewhere. */
-	anchorRequest?: { source?: string; startMs?: number; version?: string } | undefined;
+	anchorRequest?: { source?: string; startMs?: number; version?: string; search?: string } | undefined;
 	onRetry?: ((confirmUnknown: boolean) => Promise<void> | void) | undefined;
 	retrying?: boolean | undefined;
 }
@@ -401,7 +401,7 @@ export function MeetingReading({
 	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const { entries, fallback, showBatch } = useMemo(() => {
+	const { entries, fallback, paragraphs, showBatch } = useMemo(() => {
 		const entries = recordingEntries(meeting);
 		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
 		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
@@ -409,6 +409,7 @@ export function MeetingReading({
 		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
 		return {
 			entries,
+			paragraphs,
 			fallback: batches.length ? null : fallback,
 			showBatch: speakerBatches.size > 1,
 		};
@@ -457,29 +458,50 @@ export function MeetingReading({
 			!hasAudio ||
 			validStartMs >= audioDuration);
 	const topics = meeting.liveSummary;
+	// Use the actual displayed paragraph boundaries, including untimed legacy text and split batches.
+	const query = timeline ? anchorRequest?.search?.trim().toLowerCase() : undefined;
+	const cue = timeline && source?.startsWith("paragraph-") ? Number(source.slice("paragraph-".length)) : undefined;
+	const targetParagraph = useMemo(() => {
+		if (query) return paragraphs.findIndex((p) => p.text.toLowerCase().includes(query));
+		if (cue === undefined) return -1;
+		let closest = -1;
+		let at = -1;
+		for (const [index, p] of paragraphs.entries()) {
+			if (p.startMs === null || p.startMs > cue || p.startMs <= at) continue;
+			if (fallback && !p.sentences.every((s) => legacyPrimary(meeting, s))) continue;
+			closest = index;
+			at = p.startMs;
+		}
+		return closest;
+	}, [cue, query, paragraphs, fallback, meeting]);
 	const shown =
-		validStartMs !== undefined || mode === "original"
+		targetParagraph >= 0 || validStartMs !== undefined || mode === "original"
 			? "original"
 			: mode === "topics" && topics
 				? "topics"
 				: defaultMeetingReadingMode(meeting);
-	const available =
-		entries.some((entry) => entryId(entry) === source) || Boolean(timeline && source?.startsWith("paragraph-"));
+	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
 	useLayoutEffect(() => {
 		const id = typeof anchor === "string" ? anchor : anchor?.source;
-		if (!id || !available || shown !== "original") return;
+		if (shown !== "original" || (targetParagraph < 0 && (!id || !available))) return;
+		let node: HTMLElement | undefined | null;
 		// The legacy deep-link dialog enters the top layer in its parent layout effect.
 		const frame = requestAnimationFrame(() => {
-			const selector = id.startsWith("paragraph-")
-				? `[data-recording-at="${CSS.escape(id.slice("paragraph-".length))}"]`
-				: `[data-recording-source="${CSS.escape(id)}"]`;
-			const node = body.current?.querySelector<HTMLElement>(selector);
-			node?.focus({ preventScroll: true });
-			node?.scrollIntoView({ block: "start" });
+			node =
+				targetParagraph >= 0
+					? body.current?.querySelectorAll<HTMLElement>(".recording-reader-paragraph")[targetParagraph]
+					: body.current?.querySelector<HTMLElement>(`[data-recording-source="${CSS.escape(id ?? "")}"]`);
+			if (!node) return;
+			if (targetParagraph >= 0) node.dataset.recallTarget = query ? "search" : "cue";
+			node.focus({ preventScroll: true });
+			node.scrollIntoView({ block: "start" });
 		});
-		return () => cancelAnimationFrame(frame);
-	}, [anchor, shown, available]);
+		return () => {
+			cancelAnimationFrame(frame);
+			if (node) delete node.dataset.recallTarget;
+		};
+	}, [anchor, shown, available, targetParagraph, query]);
 	useLayoutEffect(() => {
 		if (validStartMs === undefined || startUnavailable || !hasAudio || shown !== "original") return;
 		if (soughtRequest.current === anchorRequest) return;
@@ -651,7 +673,12 @@ export function MeetingReading({
 									: []),
 							]}
 							value={shown}
-							onChange={(value) => onRead(value === "topics" || value === "notes" ? value : "original")}
+							onChange={(value) => {
+								if (value === "topics" || value === "notes") return onRead(value);
+								const ms = timeline && audio.current?.position?.();
+								if (ms) onRead("original", `paragraph-${ms}`);
+								else onRead("original");
+							}}
 							className="min-w-0 flex-1"
 						/>
 						{action}

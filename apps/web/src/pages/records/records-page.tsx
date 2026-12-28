@@ -154,11 +154,17 @@ export function RecordsPage() {
 		scroll.addEventListener("scroll", remember, { passive: true });
 		return () => scroll.removeEventListener("scroll", remember);
 	}, [section]);
-	const onOpen = (r: PersonalRecord) => {
+	const onOpen = (r: PersonalRecord, search?: string) => {
 		if (id === r.id) return;
 		const next = new URLSearchParams(params);
 		next.set("record", r.id);
-		navigate({ pathname: home, search: next.toString() }, { state: { recordParent: true } });
+		navigate(
+			{ pathname: home, search: next.toString() },
+			{
+				replace: Boolean(window.history.state?.attachmentPreview),
+				state: { recordParent: true, ...(r.meetingId && search && { recallSearch: search }) },
+			},
+		);
 	};
 	const back = () => {
 		if (id && location.state?.recordParent) {
@@ -253,7 +259,12 @@ export function RecordsPage() {
 				</div>
 				{id &&
 					(selected ? (
-						<RecallDetail key={id} record={selected} onOpen={onOpen} />
+						<RecallDetail
+							key={id}
+							record={selected}
+							onOpen={onOpen}
+							search={typeof location.state?.recallSearch === "string" ? location.state.recallSearch : undefined}
+						/>
 					) : (
 						<div className="record-status">
 							{query.isError ? (

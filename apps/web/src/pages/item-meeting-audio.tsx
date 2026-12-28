@@ -18,6 +18,7 @@ function time(ms: number) {
 
 export interface MeetingAudioControls {
 	seekTo: (ms: number) => void;
+	position: () => number;
 }
 
 export function MeetingAudio({
@@ -169,7 +170,10 @@ export function MeetingAudio({
 			setPosition(to);
 		}
 	}
-	useImperativeHandle(ref, () => ({ seekTo: (ms) => seek(Math.min(ms, duration)) }));
+	useImperativeHandle(ref, () => ({
+		seekTo: (ms) => seek(Math.min(ms, duration)),
+		position: () => playback.current?.position() ?? position,
+	}));
 
 	function finishScrub(to: number) {
 		const resume = scrub.current;
