@@ -93,13 +93,21 @@ for (const width of [1280, 820, 390]) {
 		await page.getByRole("button", { name: "管理连接器" }).click();
 		await expect(page).toHaveURL(/\/me\/connectors$/);
 		await page.goto("/memory");
+		const recordTabs = page.getByRole("radiogroup", { name: "记录" });
+		await expect(recordTabs.getByRole("radio", { name: "记录" })).toBeChecked();
+		await expect(page.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
+		await recordTabs.getByRole("radio", { name: "回看" }).click();
+		const views = page.getByRole("navigation", { name: "回看方式" });
+		await views.getByRole("button", { name: "主题" }).click();
+		await page.getByRole("link", { name: "完整时间轴" }).click();
+		await expect(page).toHaveURL(/\/memory\/timeline$/);
 		const memoryHeader = page.locator("[data-frame-header]");
 		if (width === 1280) {
 			await expect(memoryHeader.getByRole("heading", { name: "文件", exact: true })).toBeVisible();
 			await expect(page.getByRole("complementary").getByRole("button", { name: "时间线", exact: true })).toBeVisible();
 			await expect(page.getByRole("main").locator("[data-shell-topbar] .memory-modes")).toBeVisible();
 		} else {
-			await expect(memoryHeader.getByRole("button", { name: "文件", exact: true })).toBeVisible();
+			await expect(memoryHeader.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 		}
 		const modes = page.locator(".memory-modes");
 		await expect(modes.getByRole("button", { name: "时间线" })).toHaveAttribute("aria-current", "page");
@@ -108,7 +116,7 @@ for (const width of [1280, 820, 390]) {
 		await page.goto("/ideas");
 		await expect(page).toHaveURL(/\/ai$/);
 		const rail = page.getByRole("navigation", { name: "主导航" });
-		await expect(rail.locator("ul button")).toHaveText(["聊天", "时间线", "持续关注"]);
+		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "持续关注"]);
 		await expect(rail.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
 		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 	});
@@ -137,22 +145,22 @@ test.describe("phone header", () => {
 		await expect(me).toHaveCount(0);
 		for (const [path, label, screenshot] of [
 			["/tasks", "持续关注", "phone-tasks-header.png"],
-			["/memory", "时间线", "phone-memory-header.png"],
+			["/memory", "记录", "phone-memory-header.png"],
 		]) {
 			await page.goto(path);
 			const isMemory = path === "/memory";
 			const heading = isMemory
-				? page.locator(".memory-modes")
+				? page.getByRole("radiogroup", { name: label })
 				: page.getByRole("heading", { name: label, exact: true });
 			const topBar = page.locator("[data-shell-topbar]").filter({ has: heading });
 			await expect(heading).toBeVisible();
 			await expect(topBar.getByText("设置检查", { exact: true })).toHaveCount(0);
-			await expect(topBar.getByRole("button")).toHaveCount(isMemory ? 3 : 1);
+			await expect(topBar.getByRole("button")).toHaveCount(1);
 			if (isMemory) {
-				await expect(heading.getByRole("button", { name: "人生主线" })).toBeVisible();
-				await expect(topBar.getByRole("button", { name: "文件" })).toBeVisible();
+				await expect(heading.getByRole("radio", { name: "回看" })).toBeVisible();
+				await expect(topBar.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
 			}
-			for (const button of await topBar.locator("button:not(.memory-modes button)").all()) {
+			for (const button of await topBar.locator("button:not(.record-tabs button)").all()) {
 				await expect(button).toHaveCSS("border-radius", "9999px");
 				await expectSolidSurface(button);
 				await button.tap({ trial: true });

@@ -42,6 +42,14 @@ async function surfaceColors(locator: Locator) {
 	});
 }
 
+async function openFolders(page: Page) {
+	await page.goto("/memory");
+	await page.getByRole("radio", { name: "回看" }).click();
+	await page.getByRole("navigation", { name: "回看方式" }).getByRole("button", { name: "文件" }).click();
+	await page.getByRole("link", { name: "浏览目录" }).click();
+	await expect(page).toHaveURL(/\/memory\?view=folders$/);
+}
+
 async function setup(page: Page, dark = false) {
 	await isolateChat(page, { dark });
 	await page.route("**/v1/me", (route) =>
@@ -174,8 +182,7 @@ for (const layout of ["mobile", "desktop"] as const) {
 				const url = new URL(request.url());
 				if (url.pathname === "/v1/memory/files/content") fileRequests.push(url.searchParams.get("path") ?? "");
 			});
-			await page.goto("/memory");
-			if (layout === "mobile") await page.getByRole("button", { name: "文件", exact: true }).click();
+			await openFolders(page);
 			const entry = page.getByRole("button", { name: "AI 对我的了解", exact: true });
 			const snippet = entry.locator(".line-clamp-3");
 			await expect(entry).toBeVisible();
@@ -254,8 +261,7 @@ for (const status of [200, 403]) {
 			});
 		});
 		const request = page.waitForRequest(pattern);
-		await page.goto("/memory");
-		await page.getByRole("button", { name: "文件", exact: true }).click();
+		await openFolders(page);
 		await request;
 		const entry = page.getByRole("button", { name: "AI 对我的了解", exact: true });
 		await expect(entry).toHaveText("AI 对我的了解");
@@ -292,8 +298,7 @@ test("the narrow Memory home preserves the profile entry and file groups", async
 	await mkdir(previewDir, { recursive: true });
 	await page.setViewportSize({ width: 820, height: 900 });
 	await setup(page);
-	await page.goto("/memory");
-	await page.getByRole("button", { name: "文件", exact: true }).click();
+	await openFolders(page);
 	await expect(page.getByRole("button", { name: "AI 对我的了解" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "全部" })).toBeVisible();
 	await screenshot(page, "memory-private-landing-narrow");

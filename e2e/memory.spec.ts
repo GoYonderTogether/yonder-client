@@ -226,12 +226,11 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 		route.fulfill({ json: { items: [schedule, { ...schedule, id: "paused", title: "已暂停", status: "paused" }] } }),
 	);
 	await page.route(`**/v1/schedules/${schedule.id}`, (route) => route.fulfill({ json: schedule }));
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	await expect(page.locator(`[data-layout-mode="${phone ? "mobile" : "wide"}"]`)).toBeVisible();
 	const privateProfile = page.getByRole("button", { name: "AI 对我的了解" });
 	await expect(page.getByRole("region", { name: "我的名片" })).toHaveCount(0);
-	const files = page.getByRole("button", { name: "文件", exact: true });
-	if (phone) await expect(files).toBeVisible();
+	if (phone) await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	else await expect(privateProfile).toBeVisible();
 	// A private card carries no visibility mark.
 	await expect(page.getByRole("img", { name: "私人" })).toHaveCount(0);
@@ -276,7 +275,7 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(pane.locator("[data-recording-reader]")).toHaveCount(0);
 
 	// The owner profile renders the Markdown directly; its canonical editable file URL still works.
-	if (phone) await files.click();
+	if (phone) await page.goto("/memory?view=folders");
 	await privateProfile.click();
 	await expect(page).toHaveURL(/\/memory\/about$/);
 	await expect(page.getByRole("radio", { name: "印象" })).toBeChecked();
@@ -295,12 +294,11 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(impression.getByText("12 / 3,000")).toBeVisible();
 	await impression.getByRole("button", { name: "取消" }).click();
 
-	await page.goto("/memory");
-	if (phone) await files.click();
+	await page.goto(phone ? "/memory?view=folders" : "/memory/timeline");
 	const recordings = page.getByRole("button", { name: /^录音/ });
 	await recordings.click();
 	const directoryRoute = /\/memory\/g\/.+$/;
-	await expect(page).toHaveURL(phone ? directoryRoute : /\/memory$/);
+	await expect(page).toHaveURL(phone ? directoryRoute : /\/memory\/timeline$/);
 	if (!phone) {
 		await expect(recordings).toHaveAttribute("aria-expanded", "true");
 		await expect(page.getByRole("main").getByRole("button", { name: /会后决定/ })).toBeVisible();
@@ -364,7 +362,7 @@ test("desktop timeline opens Bot history beside both memory URLs", async ({ page
 	await page.goto("/messages/main");
 	await expect(page.locator(".composer-box")).toBeVisible();
 
-	for (const path of ["/memory", "/memory/timeline"]) {
+	for (const path of ["/memory?day=2026-11-18", "/memory/timeline"]) {
 		await page.goto(path);
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
 		const field = page.locator(".composer-box textarea");
@@ -389,18 +387,18 @@ test("opens, edits, publishes and deletes memory on desktop", async ({ page }, t
 test("opens nested notes in a single reader and returns to the folder", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await memoryApi(page);
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const main = page.getByRole("main");
 	const notes = page.getByRole("button", { name: /^笔记/ });
 	const folder = page.getByRole("button", { name: "纪要", exact: true });
 	const subfolder = page.getByRole("button", { name: "每周", exact: true });
-	const note = page.getByRole("button", { name: /项目决定/ });
+	const note = page.getByRole("complementary").getByRole("button", { name: "项目决定", exact: true });
 	await expect(notes).toHaveAttribute("aria-expanded", "false");
 	await notes.click();
 	await expect(note).toHaveCount(0);
 	await folder.click();
 	await subfolder.click();
-	await expect(page).toHaveURL(/\/memory$/);
+	await expect(page).toHaveURL(/\/memory\/timeline$/);
 	await expect(main.getByRole("button", { name: /会后决定/ })).toBeVisible();
 	await note.click();
 	await expect(main.getByRole("heading", { name: "项目决定" })).toBeVisible();
@@ -409,10 +407,18 @@ test("opens nested notes in a single reader and returns to the folder", async ({
 	await page.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(note).toBeVisible();
 
-	await page.goto(memoryFolderRoute("notes", "meetings/weekly"));
-	await expect(main.getByRole("button", { name: /会后决定/ })).toBeVisible();
+	const directory = memoryFolderRoute("notes", "meetings/weekly");
+	await expect(page).toHaveURL(new URL(directory, page.url()).href);
+	const row = main.getByRole("button", { name: /项目决定/ });
+	await expect(row).toBeVisible();
+	await page.goto(directory);
 	await expect(note).toBeVisible();
-	await expect(main.getByRole("button", { name: /项目决定/ })).toHaveCount(0);
+	await expect(row).toHaveCount(1);
+	await expect(main.getByRole("article")).toHaveCount(0);
+	await row.click();
+	await expect(main.getByRole("heading", { name: "项目决定" })).toHaveCount(1);
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(row).toBeVisible();
 	await page.getByRole("button", { name: /^总结/ }).click();
 	await page.getByRole("button", { name: "日总结", exact: true }).click();
 	await page.getByRole("button", { name: "日总结", exact: true }).and(page.getByTitle("日总结")).click();
@@ -425,8 +431,7 @@ test.describe("memory on a phone", () => {
 	test("a file swipe reveals its scrolled directory and never moves the memory root", async ({ page }) => {
 		await memoryApi(page, 25);
 		await page.emulateMedia({ reducedMotion: "no-preference" });
-		await page.goto("/memory");
-		await page.getByRole("button", { name: "文件", exact: true }).click();
+		await page.goto("/memory?view=folders");
 		await page.getByRole("button", { name: /^录音/ }).click();
 		const row = page.getByRole("button", { name: /周会纪要/ });
 		await row.scrollIntoViewIfNeeded();
@@ -510,7 +515,7 @@ test("calendar fills the previous month on demand, retries a failed page and lan
 		if (cursor === "older") return route.fulfill({ json: { items: second, nextCursor: "october" } });
 		return route.fulfill({ json: { items: days("10", [12, 1]), nextCursor: null } });
 	});
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const dateButton = page.locator("#memory-day-2026-12-21 .tl-day-calendar");
 	await expect(dateButton).toBeVisible();
 	expect(requests).toEqual([null]);

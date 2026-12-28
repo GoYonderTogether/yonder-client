@@ -257,18 +257,22 @@ test("oversized still photos are compressed before actual chat upload requests",
 	const photo = Buffer.concat([prepared, Buffer.alloc(ATTACHMENT_MAX_BYTES)]);
 	const photoPath = testInfo.outputPath("large.jpg");
 	await writeFile(photoPath, photo);
-	await page.getByLabel("上传文件", { exact: true }).setInputFiles(photoPath);
-	const tile = page.locator('[data-attachment-name="large.jpg"]');
-	await expect(tile.locator("img")).toBeVisible();
-	await tile.getByRole("button", { name: /预览/ }).click();
-	await expect(page.getByRole("dialog")).toBeVisible();
-	await expect(page.getByRole("checkbox", { name: /原图/ })).toHaveCount(0);
-	await page.keyboard.press("Escape");
-	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await rm(photoPath);
-	await page.screenshot({ path: testInfo.outputPath("oversized-photo-ready.png"), animations: "disabled" });
-	await page.getByRole("button", { name: "发送", exact: true }).click();
-	await expect.poll(() => uploads.length).toBe(1);
-	expect(uploads[0]?.bytes.length).toBeGreaterThan(0);
-	expect(uploads[0]?.bytes.length).toBeLessThanOrEqual(ATTACHMENT_MAX_BYTES);
+	// Chromium may still read the selected file when the outgoing queue prepares the upload.
+	try {
+		await page.getByLabel("上传文件", { exact: true }).setInputFiles(photoPath);
+		const tile = page.locator('[data-attachment-name="large.jpg"]');
+		await expect(tile.locator("img")).toBeVisible();
+		await tile.getByRole("button", { name: /预览/ }).click();
+		await expect(page.getByRole("dialog")).toBeVisible();
+		await expect(page.getByRole("checkbox", { name: /原图/ })).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath("oversized-photo-ready.png"), animations: "disabled" });
+		await page.getByRole("button", { name: "发送", exact: true }).click();
+		await expect.poll(() => uploads.length).toBe(1);
+		expect(uploads[0]?.bytes.length).toBeGreaterThan(0);
+		expect(uploads[0]?.bytes.length).toBeLessThanOrEqual(ATTACHMENT_MAX_BYTES);
+	} finally {
+		await rm(photoPath);
+	}
 });

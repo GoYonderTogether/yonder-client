@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { MemoryFileContent } from "@yonder/protocol";
 import { day, entry } from "../apps/web/src/pages/memory/memory-timeline-fixture.ts";
 import { conversation, isolateChat } from "./chat-fixture.ts";
@@ -117,7 +117,7 @@ for (const [width, height, native] of [
 					});
 				});
 			}
-			await page.goto("/memory");
+			await page.goto("/memory/timeline");
 			const actions = page.locator("[data-memory-action]");
 			const rail = page.locator(".memory-rail");
 			const oldest = page.locator(".tl-day").first();
@@ -152,7 +152,9 @@ for (const [width, height, native] of [
 			if (width < 400) {
 				await expect(page.locator("[data-shell-topbar] .memory-modes")).toHaveCount(1);
 				await expect(page.locator("[data-shell-topbar]").getByRole("heading", { name: "时间线" })).toHaveCount(0);
-				await expect(page.locator("[data-shell-topbar]").getByRole("button", { name: "文件" })).toBeVisible();
+				await expect(
+					page.locator("[data-shell-topbar]").getByRole("button", { name: "返回", exact: true }),
+				).toBeVisible();
 				const box = await modes.boundingBox();
 				expect(box).not.toBeNull();
 				expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)).toBeLessThan(width >= 390 ? 10 : 25);
@@ -242,7 +244,7 @@ for (const [width, height, native] of [
 					.filter(({ date }) => date !== "2026-12-01" && date !== "2026-12-07")
 					.map((item) => (item.date === "2026-12-06" ? { ...item, weekDigestPath: `/digests/week/${week}.md` } : item));
 				await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
-				await page.goto("/memory");
+				await page.goto("/memory/timeline");
 				const rail = page.locator(".memory-rail");
 				const summary = page.locator(`#memory-week-${week}`);
 				const tick = (day: number) => rail.locator(`[data-date="2026-12-0${day}"]`);
@@ -341,7 +343,7 @@ for (const [width, height, native] of [
 				await page.route("**/v1/attachments/route-map/content", (route) =>
 					route.fulfill({ contentType: "text/plain; charset=utf-8", body: "南门 → 湖边 → 山顶" }),
 				);
-				await page.goto("/memory");
+				await page.goto("/memory/timeline");
 				const card = page.locator("#memory-entry-route");
 				const more = card.locator(".tl-span-more");
 				const preview = card.locator(".tl-span-preview");
@@ -391,7 +393,7 @@ for (const [width, height, native] of [
 				await page.route("**/v1/memory/days**", (route) =>
 					route.fulfill({ json: { items: items.slice(0, 2), nextCursor: null } }),
 				);
-				await page.goto("/memory");
+				await page.goto("/memory/timeline");
 				const stories = page.locator(".memory-modes").getByRole("button", { name: "人生主线" });
 				if (width === 390) await stories.tap();
 				else await stories.click();
@@ -458,7 +460,7 @@ test("prepending history keeps the reader in place and a linked older day wins o
 		await history.promise;
 		return route.fulfill({ json: { items: items.slice(14), nextCursor: null } });
 	});
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	await expect(page.locator(".memory-rail")).toHaveAttribute("aria-valuenow", "14");
 	const scroll = timelineScroll(page);
 	const anchor = page.locator("#memory-day-2026-12-08 .tl-card").first();
@@ -507,7 +509,7 @@ test("snow follows the observed period, leaves with the event and respects reduc
 	noon.entry.at = `${day.date}T12:28:00`;
 	afternoon.entry.at = `${day.date}T15:30:00`;
 	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const layer = page.locator(`#memory-entry-${morning.entry.id} .tl-snow`);
 	await expect(page.locator(".tl-snow")).toHaveCount(1);
 	await expect(layer).not.toBeInViewport();
@@ -552,7 +554,7 @@ test("the daily excerpt opens the complete journal without repeating its section
 	await page.route("**/v1/memory/days**", (route) =>
 		route.fulfill({ json: { items: items.slice(0, 2), nextCursor: null } }),
 	);
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const today = page.locator("#memory-day-2026-12-21");
 	await expect(today.getByRole("button", { name: /阶段性总结/ })).toBeVisible();
 	await expect(today.getByRole("heading", { name: "湖边集合" })).toHaveCount(0);
@@ -581,7 +583,7 @@ test("a dense rail keeps a weekly target tappable without dropping the surroundi
 		);
 	});
 	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const rail = page.locator(".memory-rail");
 	await expect(rail).toHaveAttribute("aria-valuemax", "240");
 	await expect(rail.locator(".memory-tick")).not.toHaveCount(items.length);
@@ -598,7 +600,7 @@ test("the calendar, rail and sticky date agree after returning to today and scro
 	const items = await seedTimeline(page, false);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [] } }));
 	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	const rail = page.locator(".memory-rail");
 	const checkDate = async (day: number) => {
 		const label = `12月${day}日`;
@@ -634,7 +636,7 @@ async function openWithPendingSummaries(page: Page, content?: string) {
 		await summaries.promise;
 		await route.fallback();
 	});
-	await page.goto("/memory");
+	await page.goto("/memory/timeline");
 	await expect(page.locator(".memory-rail .memory-current strong")).toHaveText("21");
 	await expect(page.locator("#memory-day-2026-12-21 [role=status]")).toBeInViewport();
 	return async () => {
@@ -647,18 +649,24 @@ for (const [lines, width, height, content] of [
 	["single-line", 1470, 799, "已出发。"],
 	["two-line", 390, 844, undefined],
 ] as const) {
-	test(`${lines} summaries keep the latest day in place on first open at ${width}px`, async ({ page }) => {
-		await page.setViewportSize({ width, height });
-		const finish = await openWithPendingSummaries(page, content);
-		const latest = page.locator("#memory-day-2026-12-21");
-		const bounds = () =>
-			latest.evaluate((el) => {
-				const { top, height } = el.getBoundingClientRect();
-				return { top, height };
-			});
-		const before = await bounds();
-		await finish();
-		await expect.poll(bounds).toEqual(before);
+	test.describe(`summary layout at ${width}px`, () => {
+		if (width === 390) {
+			const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
+			test.use(phone);
+		}
+		test(`${lines} summaries keep the latest day in place on first open at ${width}px`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			const finish = await openWithPendingSummaries(page, content);
+			const latest = page.locator("#memory-day-2026-12-21");
+			const bounds = () =>
+				latest.evaluate((el) => {
+					const { top, height } = el.getBoundingClientRect();
+					return { top, height };
+				});
+			const before = await bounds();
+			await finish();
+			await expect.poll(bounds).toEqual(before);
+		});
 	});
 }
 

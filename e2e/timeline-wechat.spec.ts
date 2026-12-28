@@ -28,7 +28,7 @@ for (const width of [320, 390]) {
 		await page.route("**/v1/memory/days?*", (route) =>
 			route.fulfill({ json: { items: [day("2026-11-16", [{ type: "entry", entry: item }])], nextCursor: null } }),
 		);
-		await page.goto("/memory");
+		await page.goto("/memory/timeline");
 		await expectFullLabel(page.getByRole("button", { name: "微信 · 对方 · 11/16 12:30" }));
 		await page.getByRole("button", { name: "约好见面" }).click();
 		const tags = page.locator('.memory-sources button[data-source-tag="wechat"]');
