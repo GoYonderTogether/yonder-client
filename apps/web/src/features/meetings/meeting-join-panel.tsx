@@ -1,5 +1,6 @@
 import { formatMeetingTime, type MeetingLiveCurrent } from "@yonder/protocol";
-import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
+import { RecordingGlyph } from "@yonder/ui-components";
+import { applyLiveItemAdded, keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { type Ref, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
@@ -10,6 +11,7 @@ import {
 	deviceIdentity,
 	deviceShortName,
 	removeRecordingMedia,
+	retryMeetingMedia,
 	sceneTimelineItems,
 	uploadLiveClip,
 	useLiveSource,
@@ -46,7 +48,8 @@ export function MeetingJoinPanel({
 	const { t } = useTranslation();
 	const api = useApi();
 	const queryClient = useDataQueryClient();
-	const photos = useScenePhotos(scene.meetingId, scene.photos);
+	const [localPhotos, setLocalPhotos] = useState(() => new Map<string, Blob>());
+	const photos = useScenePhotos(scene.meetingId, scene.photos, localPhotos);
 	const messages = useMessages(scene.conversationId);
 	const source = useLiveSource(scene.meetingId);
 	const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
@@ -64,7 +67,8 @@ export function MeetingJoinPanel({
 		});
 	}
 	async function visualSource() {
-		if (currentSourceId) return { sourceId: currentSourceId, clockOffsetMs };
+		if (currentSourceId && !scene.sources.some((row) => row.id === currentSourceId && row.leftAt != null))
+			return { sourceId: currentSourceId, clockOffsetMs };
 		const joined = await source.join("camera");
 		if (!joined) throw new Error("camera_source_unavailable");
 		return joined;
@@ -77,14 +81,21 @@ export function MeetingJoinPanel({
 		const blob = await image;
 		const local = await visualSource();
 		const photoId = crypto.randomUUID();
-		await api.uploadMeetingLivePhoto(
-			scene.meetingId,
-			photoId,
-			Math.max(0, capturedAt - local.clockOffsetMs - scene.startedAtMs),
-			blob,
-			AbortSignal.timeout(30_000),
-			local.sourceId,
+		const elapsed = Math.max(0, capturedAt - local.clockOffsetMs - scene.startedAtMs);
+		await retryMeetingMedia(() =>
+			api.uploadMeetingLivePhoto(scene.meetingId, photoId, elapsed, blob, AbortSignal.timeout(30000), local.sourceId),
 		);
+		setLocalPhotos((previous) => new Map(previous).set(photoId, blob));
+		applyLiveItemAdded(queryClient, {
+			meetingId: scene.meetingId,
+			item: {
+				kind: "photo",
+				id: photoId,
+				sourceId: local.sourceId,
+				serverAtMs: scene.startedAtMs + elapsed,
+				byteLength: blob.size,
+			},
+		});
 	}
 	async function takePhotos() {
 		// An audio source can also contribute photos without changing its original recording role.
@@ -95,7 +106,7 @@ export function MeetingJoinPanel({
 	// on join turns it into the server's clock. It shows on the timeline when its commit returns.
 	async function uploadClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
 		const local = await visualSource();
-		await uploadLiveClip({
+		const saved = await uploadLiveClip({
 			api,
 			meetingId: scene.meetingId,
 			sourceId: local.sourceId,
@@ -104,7 +115,7 @@ export function MeetingJoinPanel({
 			serverAtMs: info.startedAtMs - local.clockOffsetMs,
 			durationMs: info.durationMs,
 		});
-		void queryClient.invalidateQueries({ queryKey: keys.meetings.liveScene() });
+		applyLiveItemAdded(queryClient, { meetingId: scene.meetingId, item: { kind: "clip", clip: saved } });
 	}
 	// A photo reaches the Bot only when the person sends it (DESIGN 3.5): it goes into the recording's
 	// conversation as an attachment, so the Bot sees the same picture the timeline shows.
@@ -148,13 +159,15 @@ export function MeetingJoinPanel({
 	const recording = activeBackup?.state === "recording";
 	return (
 		<MeetingRecordingPanel
+			contextId={scene.meetingId}
+			onJoinViewer={currentSourceId ? undefined : () => source.join("viewer")}
 			observer={
 				recording ? undefined : (
 					<span className="meeting-observer">
 						<span className="meeting-capsule-caption" title={observerLabel}>
 							<DeviceText name={device} text={observerLabel} />
 						</span>
-						{detail ? <span> · {detail}</span> : null}
+						{detail ? <span className={status ? undefined : "meeting-transcript-through"}> · {detail}</span> : null}
 					</span>
 				)
 			}
@@ -229,8 +242,8 @@ export function MeetingJoinCapsule({
 		return (
 			<section
 				ref={capsuleRef}
-				className="meeting-capsule"
-				style={{ width: "max-content", maxWidth: "min(46vw, 18rem)", minWidth: 0 }}
+				className="meeting-capsule meeting-observer-capsule"
+				data-inactive={Boolean(status) || undefined}
 				aria-label={label}
 			>
 				<button
@@ -242,6 +255,7 @@ export function MeetingJoinCapsule({
 					title={label}
 					onClick={onOpen}
 				>
+					<RecordingGlyph className="meeting-observer-glyph" aria-hidden="true" size={18} />
 					<span className="meeting-capsule-caption">
 						<DeviceText embedded name={audio?.deviceName} text={label} />
 					</span>

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import * as native from "../lib/mac-meeting-screen.ts";
 import * as bridge from "../lib/meeting-recorder.ts";
 import * as platform from "../lib/platform.ts";
-import { useMeetingScreenCapture } from "./use-meeting-screen-capture.ts";
+import { recordMeetingClip, useMeetingScreenCapture } from "./use-meeting-screen-capture.ts";
 
 function deferredChange() {
 	let resolve!: (value: boolean) => void;
@@ -219,4 +219,24 @@ test("native start can be retried, and ending during its acknowledgement still s
 	});
 	expect(save).toHaveBeenCalledOnce();
 	expect(result.current.sources).toEqual([]);
+});
+
+test("falls back when a WebView advertises a codec it cannot start for this stream", async () => {
+	const attempts: string[] = [];
+	class PartialRecorder extends Recorder {
+		constructor(_stream: MediaStream, options?: MediaRecorderOptions) {
+			super();
+			this.mimeType = options?.mimeType ?? "video/mp4";
+			attempts.push(this.mimeType);
+		}
+		override start() {
+			if (this.mimeType !== "video/mp4") throw new DOMException("unsupported", "NotSupportedError");
+			super.start();
+		}
+	}
+	vi.stubGlobal("MediaRecorder", PartialRecorder);
+	const { recorder, clip } = recordMeetingClip({} as MediaStream);
+	recorder.stop();
+	expect((await clip).contentType).toBe("video/mp4");
+	expect(attempts.at(-1)).toBe("video/mp4");
 });

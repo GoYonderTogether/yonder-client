@@ -490,6 +490,7 @@ export function useMeetingRecordingSurface(
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
+				contextId={ownerScene?.meetingId ?? live?.meetingId ?? undefined}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}

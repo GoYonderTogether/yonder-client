@@ -57,7 +57,9 @@ function Frame() {
 						composer={dock.preset.drawerOpen ? null : dock.dock}
 						composerAttachmentOpen={dock.composerAttachmentOpen}
 						headerStatus={
-							!dock.preset.drawerOpen && dock.recordingSurface.recordingPresent ? dock.recordingSurface.status : null
+							!dock.preset.drawerOpen && !(nav.phone && nav.meOpen) && dock.recordingSurface.recordingPresent
+								? dock.recordingSurface.status
+								: null
 						}
 						status={
 							!dock.preset.drawerOpen && !dock.recordingSurface.recordingPresent ? dock.recordingSurface.status : null

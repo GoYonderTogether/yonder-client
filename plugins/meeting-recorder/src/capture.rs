@@ -90,7 +90,8 @@ where
         .build_input_stream(
             config,
             move |data: &[T], _info| {
-                if !accepting_samples.load(Ordering::Acquire) {
+                // Once a packet was lost, the queue must contain only the contiguous prefix.
+                if !accepting_samples.load(Ordering::Acquire) || failed.load(Ordering::Acquire) {
                     return;
                 }
                 #[cfg(target_os = "macos")]

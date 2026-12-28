@@ -1,6 +1,20 @@
 import type { meetingRecorderEn } from "./meeting-recorder-en.ts";
 
 export const meetingRecorderZhCN: typeof meetingRecorderEn = {
+	cloudSpeakers: "录后云端分人",
+	cloudSpeakersInfo:
+		"仅这次录音。结束时若主轨没有说话人编号且额度足够，将整段音频交给云端语音服务区分说话人，会消耗额度。",
+	cloudSpeakersConfirm: "确认本次云端分人",
+	botSuggestion: "Bot 建议",
+
+	contextHint: "记一笔…",
+	contextSave: "保存随手记",
+	noteSaved: "已记下",
+	speakerSaved: "说话人已更正",
+	cloudSaved: "已开启本次云端分人",
+	contextError: "暂未保存，请重试",
+
+	correctName: "选择正确的说话人",
 	mergeQuestion: "两段录音时间重合，录的是同一场吗？",
 	mergeHint: "可以先听原录音。合并后会保留两份原件。",
 	mergeOriginal: "原录音 {{number}}",
@@ -71,8 +85,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	observerOffline: "本机离线",
 	transcriptThrough: "转写至 {{time}}",
 	summaryThrough: "已整理至 {{time}}",
-	draftParagraphUpdated: "本次更新",
-	currentChapter: "当前章节",
+
 	liveDraftStatus: {
 		disabled: "此录音未开启实时转写和整理",
 		waiting: "等待可整理的转写内容",

@@ -1,7 +1,7 @@
-import { useApi } from "@yonder/ui-data";
+import { useData, useSessionStore } from "@yonder/ui-data";
 import { useLayoutEffect, useRef, useState } from "react";
 import { isTauri } from "../lib/keychain.ts";
-import { nativeRecognizer } from "../lib/meeting-device-preview.ts";
+import { captionSaver, nativeRecognizer } from "../lib/meeting-device-preview.ts";
 import { readMeetingPreview } from "../lib/meeting-preview.ts";
 import { readMeetingPreviewAudio } from "../lib/meeting-recorder.ts";
 import { MEETING_FINISH_MS, type VoiceSentence } from "../lib/voice-transcript.ts";
@@ -18,7 +18,7 @@ export function useMeetingPreview(
 	closing: Map<string, Promise<unknown>>,
 	cloudAvailable = true,
 ) {
-	const api = useApi();
+	const { api, client } = useData();
 	const latest = useRef({ ownerId, recordingId, meetingId, paused, cloudAvailable });
 	latest.current = { ownerId, recordingId, meetingId, paused, cloudAvailable };
 	const [observation, setObservation] = useState<Observation>();
@@ -27,7 +27,7 @@ export function useMeetingPreview(
 	useLayoutEffect(() => {
 		if (!ownerId || !recordingId || !scope || !enabled) return;
 		const readerId = crypto.randomUUID();
-		const sameOwner = () => latest.current.ownerId === ownerId;
+		const sameOwner = () => latest.current.ownerId === ownerId && useSessionStore.getState().status === "signed-in";
 		const current = () => sameOwner() && latest.current.recordingId === recordingId;
 		function update(change: (state: Observation) => Observation) {
 			if (!current()) return;
@@ -39,10 +39,7 @@ export function useMeetingPreview(
 		}
 		const close = readMeetingPreview({
 			device: isTauri()
-				? nativeRecognizer(ownerId, readerId, async (id, sentence, signal) => {
-						if (!sameOwner()) throw new Error("meeting_owner_changed");
-						return api.saveDeviceCaption(id, { ...sentence, recordingId }, signal);
-					})
+				? nativeRecognizer(ownerId, readerId, captionSaver(client, api, recordingId, sameOwner))
 				: undefined,
 			cloudAvailable: () => latest.current.cloudAvailable,
 			discardDevice: () =>
@@ -101,7 +98,7 @@ export function useMeetingPreview(
 			});
 			closing.set(scope, end);
 		};
-	}, [api, closing, enabled, ownerId, recordingId, scope]);
+	}, [api, client, closing, enabled, ownerId, recordingId, scope]);
 
 	return observation?.scope === scope && observation
 		? { sentences: observation.sentences.map((sentence) => sentence.value), error: enabled ? observation.error : null }

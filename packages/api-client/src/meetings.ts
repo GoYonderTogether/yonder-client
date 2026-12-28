@@ -77,17 +77,26 @@ export function meetingEndpoints(client: ApiClient) {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/notes`, { body });
 		},
 		/** Sign a direct-to-object-storage upload for one clip of this source (DESIGN 4.3). */
-		signLiveMeetingClip(id: string, body: SignLiveMeetingClipRequest): Promise<SignLiveMeetingClipResponse> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips`, { body });
+		signLiveMeetingClip(
+			id: string,
+			body: SignLiveMeetingClipRequest,
+			signal?: AbortSignal,
+		): Promise<SignLiveMeetingClipResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips`, {
+				body,
+				...(signal ? { signal } : {}),
+			});
 		},
 		/** Confirm an uploaded clip so it lands on the recording's timeline. */
 		commitLiveMeetingClip(
 			id: string,
 			clipId: string,
 			body: CommitLiveMeetingClipRequest,
+			signal?: AbortSignal,
 		): Promise<CommitLiveMeetingClipResponse> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`, {
 				body,
+				...(signal ? { signal } : {}),
 			});
 		},
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {

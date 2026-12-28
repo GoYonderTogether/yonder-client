@@ -5,6 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { MeetingCamera } from "./meeting-camera.tsx";
+import { requestCameraFocus } from "./meeting-camera-frame.ts";
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
 
@@ -338,4 +339,25 @@ test("phone digital zoom crops the actual JPEG and a tap addresses the same sens
 	await waitFor(() => expect(onPhoto).toHaveBeenCalledOnce());
 	expect(drawImage).toHaveBeenCalledWith(lens, 700, 200, 200, 400, 0, 0, 200, 400);
 	expect(getUserMedia).toHaveBeenCalledOnce();
+});
+
+test("a camera that silently skips optional focus constraints does not confirm a tap", async () => {
+	const video = document.createElement("video");
+	Object.defineProperties(video, { videoWidth: { value: 800 }, videoHeight: { value: 600 } });
+	const applyConstraints = vi.fn().mockResolvedValue(undefined);
+	const track = {
+		applyConstraints,
+		getSettings: () => ({ pointsOfInterest: [], focusMode: "manual" }),
+		getCapabilities: () => ({ focusMode: ["single-shot"] }),
+	} as unknown as MediaStreamTrack;
+	const supported = { pointsOfInterest: false };
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: { getSupportedConstraints: () => supported },
+	});
+	expect(await requestCameraFocus(video, track, 1, 0.2, 0.3)).toBe(false);
+	expect(applyConstraints).not.toHaveBeenCalled();
+	supported.pointsOfInterest = true;
+	expect(await requestCameraFocus(video, track, 1, 0.2, 0.3)).toBe(false);
+	expect(applyConstraints).toHaveBeenCalledOnce();
 });

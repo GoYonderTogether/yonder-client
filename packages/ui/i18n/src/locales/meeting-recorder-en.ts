@@ -1,4 +1,18 @@
 export const meetingRecorderEn = {
+	cloudSpeakers: "Identify speakers after recording",
+	cloudSpeakersInfo:
+		"For this recording only, if the main track has no speaker labels and quota is available, the full recording will be sent to the cloud speech service. This uses quota.",
+	cloudSpeakersConfirm: "Confirm cloud speaker separation",
+	botSuggestion: "Bot suggestion",
+
+	contextHint: "Jot a note…",
+	contextSave: "Save note",
+	noteSaved: "Note saved",
+	speakerSaved: "Speaker updated",
+	cloudSaved: "Cloud speaker separation enabled for this recording",
+	contextError: "Could not save. Try again.",
+
+	correctName: "Select the correct speaker",
 	mergeQuestion: "These recordings overlap. Are they from the same event?",
 	mergeHint: "Listen first if unsure. Both originals will be kept.",
 	mergeOriginal: "Original {{number}}",
@@ -70,8 +84,7 @@ export const meetingRecorderEn = {
 	observerOffline: "Offline here",
 	transcriptThrough: "Transcribed to {{time}}",
 	summaryThrough: "Updated through {{time}}",
-	draftParagraphUpdated: "Updated this round",
-	currentChapter: "Current chapter",
+
 	liveDraftStatus: {
 		disabled: "Live transcription and notes are off",
 		waiting: "Waiting for transcript text to organize",

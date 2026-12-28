@@ -12,12 +12,12 @@ import {
 	chunkMessage,
 	type DeviceLocalRequest,
 	deviceLocalRequest,
+	deviceModelDeadline,
 	deviceModelError,
 	discoveryBody,
 	endMessage,
 	headMessage,
 	MAX_DISCOVER_BYTES,
-	MAX_LIFETIME_MS,
 	nativeRelayRequest,
 	OPENAI_TERMINAL,
 	readyEndpoints,
@@ -194,9 +194,9 @@ export function DeviceModelRuntime() {
 		async function model(request: DeviceLocalRequest) {
 			const { relayId, endpointId, expiresAt, operation, protocol } = request;
 			if (!context || !active || running.has(relayId) || realtime.status !== "open" || running.size >= 4) return;
-			const remaining = Date.parse(expiresAt) - Date.now();
-			if (remaining <= 0 || remaining > MAX_LIFETIME_MS || protocols.get(endpointId) !== protocol) {
-				send(endMessage(relayId, 0, remaining <= 0 ? "timeout" : "endpoint_unavailable"));
+			const deadline = deviceModelDeadline(Date.parse(expiresAt));
+			if (deadline === null || protocols.get(endpointId) !== protocol) {
+				send(endMessage(relayId, 0, deadline === null ? "timeout" : "endpoint_unavailable"));
 				return;
 			}
 			const title = known.find((item) => item.endpointId === endpointId)?.label;
@@ -257,7 +257,7 @@ export function DeviceModelRuntime() {
 				});
 				const response = await invokeDeviceModel<{ models?: string[] }>("execute", {
 					context,
-					request: nativeRelayRequest(request),
+					request: nativeRelayRequest(request, deadline),
 					channel,
 				});
 				if (!active || ended) return;

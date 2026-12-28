@@ -33,6 +33,7 @@ vi.mock("@yonder/ui-data", () => ({
 	useData: () => data,
 }));
 const data = {
+	client: { request: vi.fn(async () => ({})) },
 	api: { syncDeviceProviders: fixture.sync },
 	realtime: {
 		status: "open",
@@ -206,5 +207,53 @@ test.each([undefined, 1_048_576, 1_048_577, 16_777_216, 16_777_217, "16777216"])
 			expect(fixture.send).toHaveBeenCalledWith({ type: "device_model.ready", endpoints });
 		});
 		unmount();
+	},
+);
+
+test.each(["provider.relay", "device_model"])(
+	"%s caps legacy clock skew before native IPC, rejects expired and out-of-bounds deadlines",
+	async (wire) => {
+		const { endpointId, protocol } = fixture;
+		const endpoint = { endpointId, revision: 2, protocol, label: "Local" };
+		const body = { model: "gpt-6.3-astra", stream: true, store: false, input: [] };
+		const isLocal = wire === "provider.relay";
+		fixture.send.mockClear();
+		fixture.invoke.mockClear().mockImplementation(async (name: string, args) => {
+			if (name === "device_model_ready") return [endpoint];
+			if (name === "device_model_execute") {
+				args.channel.emit({ type: "done" });
+				return {};
+			}
+		});
+		const { unmount } = render(isLocal ? <DeviceModelRuntime /> : <DeviceModelWireRuntime />);
+		await waitFor(() => expect(fixture.send).toHaveBeenCalledWith({ type: `${wire}.ready`, endpoints: [endpoint] }));
+		const now = Date.now();
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+		try {
+			const issue = (id: string, offset: number) =>
+				fixture.receive({
+					type: `${wire}.request`,
+					...(isLocal ? { mode: "device-local", relayId: id, protocol } : { requestId: id }),
+					operation: "chat",
+					endpointId,
+					revision: 2,
+					expiresAt: new Date(now + offset).toISOString(),
+					body,
+				});
+			issue("old", 120_125);
+			issue("current", 119_125);
+			issue("expired", -1);
+			issue("too-far", 125_001);
+			const executed = () =>
+				fixture.invoke.mock.calls.filter(([name]) => name === "device_model_execute").map(([, args]) => args.request);
+			await waitFor(() => expect(executed()).toHaveLength(2));
+			expect(executed()).toMatchObject([
+				{ requestId: "old", expiresAtMs: now + 120_000 },
+				{ requestId: "current", expiresAtMs: now + 119_125 },
+			]);
+		} finally {
+			clock.mockRestore();
+			unmount();
+		}
 	},
 );

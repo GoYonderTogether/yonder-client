@@ -14,6 +14,7 @@ import { MeetingDevices } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
+import { CloudSpeakers, RecordingTools, useRecordingWriter } from "./recording-context.tsx";
 
 function recordingNotice(reason: string) {
 	switch (reason) {
@@ -54,6 +55,8 @@ export function MeetingRecordingPanel({
 	items,
 	offline,
 	previewError,
+	contextId,
+	onJoinViewer,
 	liveSummary,
 	liveSummaryState,
 	onRemoveMedia,
@@ -88,6 +91,8 @@ export function MeetingRecordingPanel({
 	items?: readonly LiveTimelineItem[] | undefined;
 	offline: boolean;
 	previewError?: string | undefined;
+	contextId?: string | undefined;
+	onJoinViewer?: (() => Promise<unknown>) | undefined;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
 	onRemoveMedia?: ((kind: "photo" | "clip", id: string) => Promise<void>) | undefined;
@@ -131,6 +136,7 @@ export function MeetingRecordingPanel({
 	const [photoNotice, setPhotoNotice] = useState(false);
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
+	const { writer, notice } = useRecordingWriter(contextId, onJoinViewer, offline);
 	const [view, setView] = useState("speech");
 	const current = sources.find((source) => source.id === currentSourceId && source.leftAt == null);
 	const localAudioRole =
@@ -271,10 +277,16 @@ export function MeetingRecordingPanel({
 						{t("meetingRecorder.photoSaved")}
 					</span>
 				) : null}
+				{writer && transcript.some((row) => row.timing) && !transcript.some((row) => row.timing?.speaker) && (
+					<div hidden={view !== "speech"}>
+						<CloudSpeakers key={contextId} writer={writer} />
+					</div>
+				)}
 				<div className="meeting-recording-content" data-view={view}>
 					<MeetingTranscriptScroll transcript={transcript} photos={photos}>
 						<div className="meeting-transcript-log" role="log" aria-live="off">
 							<MeetingTimeline
+								writer={writer}
 								transcript={transcript}
 								photos={photos}
 								items={items}
@@ -286,15 +298,15 @@ export function MeetingRecordingPanel({
 						</div>
 					</MeetingTranscriptScroll>
 					<section className="meeting-live-summary" aria-label={t("meetingRecorder.liveSummary")}>
+						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
 						<p role="status" className="meeting-summary-empty">
-							{t(
-								`meetingRecorder.liveDraftStatus.${offline ? "offline" : (liveSummaryState ?? (liveSummary ? "ready" : "waiting"))}`,
-							)}
+							{!liveSummary || offline || liveSummaryState === "disabled" || liveSummaryState === "failed"
+								? t(`meetingRecorder.liveDraftStatus.${offline ? "offline" : (liveSummaryState ?? "waiting")}`)
+								: null}
 							{liveSummary ? (
 								<small>{t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })}</small>
 							) : null}
 						</p>
-						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
 					</section>
 					{view === "visual" && (
 						<section className="meeting-visuals" aria-label={t("meetingRecorder.visualTab")}>
@@ -320,7 +332,27 @@ export function MeetingRecordingPanel({
 				</div>
 			</div>
 			<footer className="meeting-recording-footer">
-				<div className="meeting-recording-actions">
+				{notice && (
+					<p className="recording-feedback" role={notice.error ? "alert" : "status"}>
+						{notice.text}
+					</p>
+				)}
+				<RecordingTools
+					key={contextId}
+					writer={writer}
+					end={
+						<button
+							type="button"
+							className="meeting-recording-button meeting-recording-tool meeting-recording-end"
+							aria-label={t("meetingRecorder.stop")}
+							disabled={busy}
+							onClick={onEndRequest}
+						>
+							<Square size={12} fill="currentColor" aria-hidden="true" />
+							{t("meetingRecorder.endShort")}
+						</button>
+					}
+				>
 					{micPicker ??
 						(backupAction ? (
 							<button
@@ -350,17 +382,7 @@ export function MeetingRecordingPanel({
 						</button>
 					) : null}
 					{cameraControl}
-					<button
-						type="button"
-						className="meeting-recording-button meeting-recording-tool meeting-recording-end"
-						aria-label={t("meetingRecorder.stop")}
-						disabled={busy}
-						onClick={onEndRequest}
-					>
-						<Square size={12} fill="currentColor" aria-hidden="true" />
-						{t("meetingRecorder.endShort")}
-					</button>
-				</div>
+				</RecordingTools>
 			</footer>
 			{photoPreview ? (
 				<MeetingPhotoGallery

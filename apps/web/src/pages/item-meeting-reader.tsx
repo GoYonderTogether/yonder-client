@@ -693,7 +693,13 @@ export function MeetingReading({
 									>
 										<div className="recording-reader-paragraph-meta">
 											<time>{time}</time>
-											<strong>{t("meetingRecorder.quickNote")}</strong>
+											<strong>
+												{t(
+													entry.note.id.startsWith("suggestion:")
+														? "meetingRecorder.botSuggestion"
+														: "meetingRecorder.quickNote",
+												)}
+											</strong>
 										</div>
 										<p className="whitespace-pre-wrap wrap-anywhere">{entry.note.text}</p>
 									</section>

@@ -11,6 +11,7 @@ import {
 	type RecordingRow,
 } from "./live-transcript.ts";
 import { MeetingClip } from "./meeting-clip.tsx";
+import type { RecordingWriter } from "./recording-context.tsx";
 
 /**
  * The recording timeline. In the single-source case it is the plain transcript-plus-photos list it
@@ -26,7 +27,9 @@ export function MeetingTimeline({
 	onSendToBot,
 	onMessageOpen,
 	onRemoveMedia,
+	writer,
 }: {
+	writer?: RecordingWriter | undefined;
 	transcript: ReturnType<typeof liveTranscriptEntries>;
 	photos: MeetingPhoto[];
 	items?: readonly LiveTimelineItem[] | undefined;
@@ -35,11 +38,18 @@ export function MeetingTimeline({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	const rows = useMemo(() => liveRecordingRows(transcript, items ?? [], photos), [transcript, photos, items]);
+	const editable = Boolean(writer);
+	const rows = useMemo(() => {
+		const grouped = liveRecordingRows(transcript, items ?? [], photos);
+		return editable
+			? grouped.flatMap<RecordingRow>((row) => (row.kind === "speech" && row.turns ? row.turns : [row]))
+			: grouped;
+	}, [transcript, photos, items, editable]);
 	const batches = new Set(transcript.flatMap(({ timing }) => (timing?.speaker ? [timing.speaker.batch] : [])));
 	const latest = rows.findLast((entry) => entry.kind === "speech");
 	return rows.map((row, index) => (
 		<Row
+			writer={writer}
 			key={rowKey(row)}
 			row={row}
 			previous={rows[index - 1]}
@@ -68,7 +78,9 @@ function Row({
 	onSendToBot,
 	onMessageOpen,
 	onRemoveMedia,
+	writer,
 }: {
+	writer?: RecordingWriter | undefined;
 	row: RecordingRow;
 	previous: RecordingRow | undefined;
 	current: boolean;
@@ -90,7 +102,7 @@ function Row({
 			row.timing.speaker.number === last.speaker.number &&
 			row.timing.startMs - last.endMs < 30_000,
 	);
-	return <SpeechRow entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
+	return <SpeechRow writer={writer} entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
 }
 
 function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }) {
@@ -99,7 +111,9 @@ function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }
 		<div className="meeting-transcript-entry">
 			<div className="meeting-transcript-meta">
 				<time>[{formatMeetingTime(item.atMs)}]</time>
-				<strong>{t("meetingRecorder.quickNote")}</strong>
+				<strong>
+					{t(item.id.startsWith("suggestion:") ? "meetingRecorder.botSuggestion" : "meetingRecorder.quickNote")}
+				</strong>
 			</div>
 			<p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
 		</div>
@@ -107,28 +121,65 @@ function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }
 }
 
 function SpeechRow({
+	writer,
 	sameSpeaker,
 	entry,
 	current,
 	showBatch,
 }: {
+	writer?: RecordingWriter | undefined;
 	entry: Extract<RecordingRow, { kind: "speech" }>;
 	sameSpeaker: boolean;
 	current: boolean;
 	showBatch: boolean;
 }) {
 	const { t } = useTranslation();
+	const { timing, text } = entry;
+	const previous = Number(timing?.speaker?.number ?? 0);
+	const meta = timing && (
+		<>
+			{timing.speaker ? (
+				<span>{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", timing.speaker)}</span>
+			) : null}
+			<time>{formatMeetingTime(timing.startMs)}</time>
+		</>
+	);
 	return (
 		<div className="meeting-transcript-entry" data-current={current || undefined}>
-			{entry.timing && !sameSpeaker ? (
-				<div className="meeting-transcript-meta">
-					{entry.timing.speaker ? (
-						<span>
-							{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", entry.timing.speaker)}
-						</span>
-					) : null}
-					<time>{formatMeetingTime(entry.timing.startMs)}</time>
-				</div>
+			{timing && writer && timing.endMs > timing.startMs && text.length <= 900 ? (
+				<label className="meeting-transcript-meta recording-speaker">
+					{meta}
+					<select
+						aria-label={`${t("meetingRecorder.correctName")} · ${formatMeetingTime(timing.startMs)}`}
+						disabled={writer.disabled}
+						value={previous}
+						onChange={(e) =>
+							void writer.save({
+								text: "",
+								speakerCorrection: {
+									expectedText: text,
+									previous,
+									speaker: Number(e.target.value),
+									startMs: timing.startMs,
+									endMs: timing.endMs,
+								},
+							})
+						}
+					>
+						{!previous && (
+							<option value={0} disabled>
+								{t("meetingRecorder.correctName")}
+							</option>
+						)}
+						{Array.from({ length: 8 }, (_, i) => i + 1).map((number) => (
+							<option value={number} key={number} disabled={number === previous}>
+								{t("meetingRecorder.liveSpeaker", { number })}
+							</option>
+						))}
+					</select>
+				</label>
+			) : timing && !sameSpeaker ? (
+				<div className="meeting-transcript-meta">{meta}</div>
 			) : null}
 			<p>
 				{(entry.turns ?? [entry]).map((turn, index) => (

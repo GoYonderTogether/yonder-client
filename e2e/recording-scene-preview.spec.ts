@@ -643,6 +643,35 @@ async function joinFromAttachmentMenu(
 test.describe("iPhone 13 preview", () => {
 	test.use({ ...iphone, reducedMotion: "reduce" });
 
+	test("a remote recording leaves settings alone and opens from a compact phone header", async ({ page }) => {
+		await stageScene(page, scene());
+		await page.goto(`/messages/${conversation.id}`);
+		const entry = page.getByRole("button", { name: "展开录音" });
+		await expect(entry).toBeVisible();
+		await page.getByRole("button", { name: "设置", exact: true }).first().click();
+		await expect(page.getByRole("dialog", { name: "我", exact: true })).toBeVisible();
+		await expect(page.locator("[data-header-status-fallback]")).toHaveCount(0);
+		await expect(entry).toBeHidden();
+		for (const width of [320, 402]) {
+			await page.setViewportSize({ width, height: 844 });
+			for (const path of ["/tasks", "/memory"]) {
+				await page.goto(path);
+				const title =
+					path === "/tasks"
+						? page.getByRole("heading", { name: "持续关注", exact: true }).first()
+						: page.locator(".memory-modes");
+				await expect(title).toBeVisible();
+				await expect(entry).toHaveAccessibleDescription("录音笔记 · Mac");
+				await expect(entry.locator(".meeting-observer-glyph")).toBeVisible();
+				expect(apart(await title.boundingBox(), await entry.boundingBox())).toBe(true);
+				await expect(page.locator("[data-recording-quote-draft]")).toBeVisible();
+			}
+		}
+		await entry.tap();
+		await expect(page.locator("[data-recording-panel]")).toBeVisible();
+		await expect(page.getByRole("log").locator("img").first()).toBeVisible();
+	});
+
 	test("join entry in the capsule", async ({ page }, info) => {
 		await stageScene(page, scene());
 		await page.goto(`/messages/${conversation.id}`);

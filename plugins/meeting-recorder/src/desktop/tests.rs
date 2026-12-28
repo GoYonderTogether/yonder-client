@@ -313,6 +313,10 @@ fn live_progress_overlays_the_snapshot_and_interruption_and_stop_replace_it() {
         .unwrap();
     worker.handle(Action::InterruptForRestart(false)).unwrap();
     assert_eq!(worker.manifests().unwrap()[0].state, "interrupted");
+    assert_eq!(
+        worker.manifests().unwrap()[0].error.as_deref(),
+        Some("meeting_app_restarting_live")
+    );
     assert!(worker.state().unwrap().input_selection_supported);
     worker.handle(Action::Stop("owner".into(), id)).unwrap();
     assert_eq!(worker.manifests().unwrap()[0].state, "ended");
@@ -480,6 +484,43 @@ fn primary_release_rechecks_backup_and_error_on_disk_before_removing_audio() {
     record.error = None;
     store.save(&record).unwrap();
     assert!(release());
-    assert!(recorder.get_state("owner".into()).unwrap().recordings.is_empty());
+    assert!(recorder
+        .get_state("owner".into())
+        .unwrap()
+        .recordings
+        .is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn capture_interruption_preserves_only_queued_samples_before_the_gap() {
+    let (mut worker, root) = fixture_worker(
+        "capture-gap-tail",
+        Capture::fixture("fixture", false, vec![]),
+    );
+    let active = worker.active.as_mut().unwrap();
+    let id = active.recording.id.clone();
+    active.last_audio = Duration::from_secs(1);
+    active.pending = vec![10; 800];
+    let (sender, receiver) = mpsc::channel();
+    active.capture.receiver = receiver;
+    sender
+        .send((vec![11; 800], Duration::from_millis(1100)))
+        .unwrap();
+    sender
+        .send((vec![20; 800], Duration::from_secs(8)))
+        .unwrap();
+    worker
+        .finish(Some("meeting_audio_capture_interrupted".into()))
+        .unwrap();
+    let row = &worker.manifests().unwrap()[0];
+    assert_eq!(row.state, "interrupted");
+    assert_eq!(row.saved_duration_ms, 200);
+    let mut expected = vec![10; 800];
+    expected.extend(vec![11; 800]);
+    assert_eq!(
+        worker.store.read_audio("owner", &id, 0).unwrap(),
+        crate::wav::encode(&expected, 8000, 1)
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

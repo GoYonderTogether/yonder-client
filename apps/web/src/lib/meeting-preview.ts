@@ -89,6 +89,7 @@ export function readMeetingPreview({
 					forgetOldFrames();
 				},
 				() => discardDevice?.(),
+				() => !!device.reopen || cloudAvailable?.() === false,
 			)
 		: undefined;
 
@@ -106,9 +107,10 @@ export function readMeetingPreview({
 	}
 
 	function retain(frame: Frame) {
+		let gap = false;
 		if (lastEnd !== undefined && Math.abs(frame.startMs - lastEnd) <= CLOCK_TOLERANCE_MS) frame.startMs = lastEnd;
 		else if (lastEnd !== undefined) {
-			local?.abandon();
+			gap = true;
 			connectionLost("speech_preview_gap");
 			retained.length = 0;
 			retainedBytes = 0;
@@ -116,7 +118,7 @@ export function readMeetingPreview({
 		firstStart ??= frame.startMs;
 		lastEnd = endMs(frame);
 		retained.push(frame);
-		local?.push(frame);
+		local?.push(frame, gap);
 		retainedBytes += frame.pcm.byteLength;
 		forgetOldFrames();
 	}
@@ -181,7 +183,7 @@ export function readMeetingPreview({
 
 	function connectFromRetained(id: string) {
 		const first = retained[0];
-		if (!first || cloudAvailable?.() === false) return;
+		if (!first || local?.rejected || cloudAvailable?.() === false) return;
 		if (first.startMs > Math.max(durableThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
 			if (!stopped && !retryReason) onError("speech_preview_gap");
 		}
@@ -191,7 +193,7 @@ export function readMeetingPreview({
 	async function tick() {
 		if (stopped) return;
 		try {
-			for (let drained = 0; !stopped && drained < MAX_TICK_PACKETS; drained++) {
+			for (let drained = 0; !stopped && !local?.full && drained < MAX_TICK_PACKETS; drained++) {
 				pending = read();
 				const packet = await pending;
 				if (stopped) return;

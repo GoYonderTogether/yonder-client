@@ -21,8 +21,14 @@ const ENDPOINT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const RELAY_ID = /^[a-z0-9_-]{1,100}$/iu;
 const LABEL_FORBIDDEN = /[:/@\\]/u;
 
-/** The server refuses a call whose deadline is further out than this. */
-export const MAX_LIFETIME_MS = 120_000;
+/** Both device wires use server wall time. Accept the native bridge's 5s
+ * clock tolerance, without granting extra execution time or reviving expired work. */
+export function deviceModelDeadline(expiresAtMs: number) {
+	const now = Date.now();
+	if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now || expiresAtMs > now + 125_000) return null;
+	return Math.min(expiresAtMs, now + 120_000);
+}
+
 export const MAX_ENDPOINTS = 16;
 export const MAX_DISCOVER_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 64 * 1024;
@@ -78,13 +84,13 @@ export function deviceLocalRequest(event: unknown): DeviceLocalRequest | null {
 }
 
 /** The native command accepts only these fields; timestamps and IDs use IPC names. */
-export function nativeRelayRequest(request: DeviceLocalRequest) {
-	const { relayId, endpointId, revision, expiresAt, operation, protocol } = request;
+export function nativeRelayRequest(request: DeviceLocalRequest, expiresAtMs: number) {
+	const { relayId, endpointId, revision, operation, protocol } = request;
 	return {
 		requestId: relayId,
 		endpointId,
 		revision,
-		expiresAtMs: Date.parse(expiresAt),
+		expiresAtMs,
 		operation,
 		protocol,
 		...(request.operation === "chat" ? { body: request.body } : {}),

@@ -4,11 +4,11 @@ import { act, renderHook } from "@testing-library/react";
 import type { MeetingLiveCurrent, ServerEvent } from "@yonder/protocol";
 import { applyServerEvent } from "@yonder/ui-data";
 import { afterEach, expect, test, vi } from "vitest";
-import { useMeetingLiveScene } from "./meeting-live-scene.ts";
+import { uploadLiveClip, useMeetingLiveScene, useScenePhotos } from "./meeting-live-scene.ts";
 
 const query = new QueryClient();
 const listeners = new Set<(event: ServerEvent) => void>();
-const api = { currentLiveMeeting: vi.fn() };
+const api = { currentLiveMeeting: vi.fn(), meetingPhoto: vi.fn() };
 const realtime = {
 	status: "open",
 	subscribe: () => () => {},
@@ -344,4 +344,76 @@ test("a slow draft refresh keeps a new microphone and transcript received in the
 	expect(result.current?.sources).toEqual(sources);
 	expect(result.current?.transcript).toContain("latest");
 	expect(result.current?.liveSummary?.throughMs).toBe(2);
+});
+
+test("an authenticated photo read survives scene refresh and a lost response without leaking to the next recording", async () => {
+	vi.useFakeTimers();
+	const photo = { id: "one", sourceId: "camera", serverAtMs: 12, byteLength: 4 };
+	const bytes = new Blob(["jpeg"], { type: "image/jpeg" });
+	const fetch = vi.fn().mockRejectedValue(new Error("native relative URL"));
+	vi.stubGlobal("fetch", fetch);
+	let finish!: (blob: Blob) => void;
+	const pending = new Promise<Blob>((resolve) => {
+		finish = resolve;
+	});
+	api.meetingPhoto.mockRejectedValueOnce(new TypeError("offline")).mockReturnValueOnce(pending);
+	const { result, rerender, unmount } = renderHook((id) => useScenePhotos(id, [{ ...photo }]), {
+		initialProps: "remote",
+	});
+	try {
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1500);
+		});
+		rerender("remote");
+		await act(async () => finish(bytes));
+		expect(fetch).not.toHaveBeenCalled();
+		expect(api.meetingPhoto).toHaveBeenCalledTimes(2);
+		expect(api.meetingPhoto).toHaveBeenLastCalledWith("remote", "one", expect.any(AbortSignal));
+		expect(result.current.get("one")).toBe(bytes);
+		rerender("different");
+		expect(result.current.has("one")).toBe(false);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	}
+});
+
+test("a lost video PUT and a lost commit reply reuse the signed object and clip id", async () => {
+	vi.useFakeTimers();
+	const put = vi.fn().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue({ ok: true });
+	vi.stubGlobal("fetch", put);
+	const saved = { id: "clip" };
+	const transport = {
+		signLiveMeetingClip: vi.fn().mockResolvedValue({
+			uploadUrl: "https://test.invalid/clip",
+			clipId: "clip",
+			headers: { "content-type": "video/mp4" },
+		}),
+		commitLiveMeetingClip: vi.fn().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue(saved),
+	};
+	try {
+		const done = uploadLiveClip({
+			api: transport as unknown as Parameters<typeof uploadLiveClip>[0]["api"],
+			blob: new Blob(["clip"]),
+			contentType: 'video/mp4; codecs="avc1"',
+			meetingId: "remote",
+			sourceId: "camera",
+			serverAtMs: 12,
+			durationMs: 20,
+		});
+		const assertion = expect(done).resolves.toEqual(saved);
+		await vi.advanceTimersByTimeAsync(5000);
+		await assertion;
+		expect(transport.signLiveMeetingClip).toHaveBeenCalledTimes(1);
+		expect(transport.signLiveMeetingClip.mock.calls[0]?.[1]).toEqual({ sourceId: "camera", contentType: "video/mp4" });
+		expect(put).toHaveBeenCalledTimes(2);
+		expect(transport.commitLiveMeetingClip).toHaveBeenCalledTimes(2);
+		expect(transport.commitLiveMeetingClip.mock.calls[1]?.slice(0, 3)).toEqual(
+			transport.commitLiveMeetingClip.mock.calls[0]?.slice(0, 3),
+		);
+	} finally {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	}
 });
