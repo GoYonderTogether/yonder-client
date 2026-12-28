@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { createI18n } from "@yonder/ui-i18n";
+import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { MeetingLiveDocument } from "./meeting-live-document.tsx";
 
@@ -47,4 +49,38 @@ test("unavailable and out-of-range anchors preserve text without invalid seek ac
 	expect(screen.getByText("Opening")).toBeVisible();
 	expect(screen.getByText("Later")).toBeVisible();
 	expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("only consecutive suggestions collapse, separately within topics and after the last anchor", () => {
+	const ids = [
+		"suggestion:a",
+		"suggestion:b",
+		"note",
+		"suggestion:c",
+		"photo",
+		"suggestion:d",
+		"suggestion:e",
+		"suggestion:f",
+		"suggestion:g",
+	];
+	const { container } = render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<MeetingLiveDocument
+				summary={{ title: "Review", body: "**[00:00] A**\nText\n\n**[00:06] B**\nMore text", throughMs: 6_000 }}
+				items={ids.map((id, i) => ({ id, atMs: i * 1000, content: <p key={id}>{id}</p> }))}
+			/>
+		</I18nextProvider>,
+	);
+	expect(screen.getAllByText("查看之前的 1 条建议")).toHaveLength(2);
+	expect(screen.getByText("suggestion:a")).not.toBeVisible();
+	expect(screen.getByText("suggestion:f")).not.toBeVisible();
+	for (const id of ids.filter((id) => !["suggestion:a", "suggestion:f"].includes(id))) {
+		expect(screen.getByText(id)).toBeVisible();
+	}
+	for (const summary of container.querySelectorAll("summary")) fireEvent.click(summary);
+	expect(
+		Array.from(container.querySelectorAll("p"), (p) => p.textContent).filter((value) => ids.includes(value ?? "")),
+	).toEqual(ids);
+	expect(screen.getByText("suggestion:a")).toBeVisible();
+	expect(screen.getByText("suggestion:f")).toBeVisible();
 });

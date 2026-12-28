@@ -669,7 +669,13 @@ export function MeetingReading({
 							items={entries.flatMap((entry) =>
 								entry.kind === "batch"
 									? []
-									: [{ id: entryId(entry), atMs: entry.elapsedMs, content: renderInsert(entry) }],
+									: [
+											{
+												id: entry.kind === "note" ? entry.note.id : entryId(entry),
+												atMs: entry.elapsedMs,
+												content: renderInsert(entry),
+											},
+										],
 							)}
 						/>
 					</>

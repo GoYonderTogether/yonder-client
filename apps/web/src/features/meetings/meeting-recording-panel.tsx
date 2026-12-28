@@ -236,7 +236,13 @@ export function MeetingRecordingPanel({
 							onRemoveMedia={onRemoveMedia}
 						/>
 					);
-					return [{ id: `${row.kind}:${row.item.id}`, atMs: row.item.atMs, content: entry }];
+					return [
+						{
+							id: row.kind === "note" ? row.item.id : `${row.kind}:${row.item.id}`,
+							atMs: row.item.atMs,
+							content: entry,
+						},
+					];
 				})
 			: [];
 

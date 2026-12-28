@@ -2,6 +2,7 @@ import { messageMarkdownOptions } from "@yonder/chat-presentation";
 import { formatMeetingTime, type MeetingLiveSummary } from "@yonder/protocol";
 import Markdown from "markdown-to-jsx/react";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import "./meeting-live-document.css";
 
 const options = {
@@ -15,6 +16,41 @@ type Topic = { start: number | null; heading: string; paragraphs: ReactNode[]; i
 
 function topic(heading = "", start: number | null = null): Topic {
 	return { heading, start, paragraphs: [], items: [] };
+}
+
+function EarlierSuggestions({ items }: { items: Insert[] }) {
+	const { t } = useTranslation();
+	return (
+		<details className="meeting-earlier">
+			<summary>
+				<span>{t("meetingRecorder.earlierSuggestions", { count: items.length })}</span>
+				<span>{t("meetingRecorder.hideSuggestions")}</span>
+			</summary>
+			{items.map((item) => (
+				<div key={item.id}>{item.content}</div>
+			))}
+		</details>
+	);
+}
+
+// Note IDs are the protocol's original IDs. A personal note or media item always ends a run.
+function inserts({ items }: Topic) {
+	const rows: ReactNode[] = [];
+	let earlier: Insert[] = [];
+	for (const [index, item] of items.entries()) {
+		if (item.id.startsWith("suggestion:") && items[index + 1]?.id.startsWith("suggestion:")) {
+			earlier.push(item);
+			continue;
+		}
+		rows.push(
+			<div data-topic-paragraph key={earlier[0]?.id ?? item.id}>
+				{earlier.length > 0 && <EarlierSuggestions items={earlier} />}
+				{item.content}
+			</div>,
+		);
+		earlier = [];
+	}
+	return rows;
 }
 
 /** Only time headings from the draft can anchor a group. Untimed text stays with its preceding heading. */
@@ -63,12 +99,6 @@ export function MeetingLiveDocument({
 		const group = item.atMs <= through && timed.findLast((entry) => Number(entry.start) <= item.atMs);
 		(group || extra).items.push(item);
 	}
-	const inserts = (group: Topic) =>
-		group.items.map((item) => (
-			<div data-topic-paragraph key={item.id}>
-				{item.content}
-			</div>
-		));
 
 	return (
 		<article className="meeting-live-document">

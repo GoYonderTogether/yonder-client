@@ -96,3 +96,22 @@
 	align-self: start;
 	margin: 0;
 }
+[data-topic-paragraph]:has(> .meeting-earlier) {
+	display: grid;
+	gap: var(--spacing-2);
+}
+.meeting-earlier:not([open]) {
+	order: 1;
+}
+.meeting-earlier summary {
+	cursor: pointer;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.meeting-earlier[open] summary span:first-child,
+.meeting-earlier:not([open]) summary span:last-child {
+	display: none;
+}
+.meeting-earlier > div {
+	margin-top: var(--spacing-2);
+}

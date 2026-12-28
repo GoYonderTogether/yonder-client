@@ -5,6 +5,9 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	cloudSpeakersInfo:
 		"仅这次录音。结束时若主轨没有说话人编号且额度足够，将整段音频交给云端语音服务区分说话人，会消耗额度。",
 	cloudSpeakersConfirm: "确认本次云端分人",
+	earlierSuggestions_one: "查看之前的 {{count}} 条建议",
+	earlierSuggestions_other: "查看之前的 {{count}} 条建议",
+	hideSuggestions: "收起之前的建议",
 	botSuggestion: "Bot 建议",
 
 	contextHint: "记一笔…",
