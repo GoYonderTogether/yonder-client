@@ -175,6 +175,7 @@ export {
 	APPLE_LOCATION_SETTING,
 	APPLE_LOCATION_TOOLS_VERSION,
 	appleLocationTarget,
+	LOCATION_ADDRESS_TOOLS_VERSION,
 	validateAppleLocationResult,
 } from "./connectors/apple-location.ts";
 export * from "./connectors/availability.ts";

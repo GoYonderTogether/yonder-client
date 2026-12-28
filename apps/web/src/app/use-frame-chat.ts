@@ -87,16 +87,16 @@ export function useFrameChat({
 	const clearOmission = () => {
 		if (omitted && recording === omitted) omit((id) => (id === omitted ? null : id));
 	};
-	const allowReadingQuote = Boolean(
+	const privateChat = Boolean(
 		!task &&
 			!localTask &&
 			personId &&
-			target?.isPrimary &&
-			target.kind === "direct" &&
+			target?.kind === "direct" &&
 			!target.visit &&
 			!target.closedReason &&
 			target.members.some((member) => member.kind === "person" && member.memberId === personId),
 	);
+	const allowReadingQuote = privateChat && !!target?.isPrimary;
 	const draft = useChatDraft(personId, scope, allowReadingQuote, target?.id);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
 	const sheetEditor = useRef<HTMLTextAreaElement>(null);
@@ -105,7 +105,14 @@ export function useFrameChat({
 	const onDelivered = notificationSendCallback(personId);
 	const focused = useFocusedChat(focus, target, history);
 	const anchor = focused?.anchor;
-	async function deliver(input: Parameters<typeof send.enqueue>[0], topic?: DraftQuote["topic"]) {
+	const chatEpoch = useRef<{ scope: typeof scope; personId: typeof personId } | null>(null);
+	useEffect(() => {
+		chatEpoch.current = { scope, personId };
+		return () => {
+			chatEpoch.current = null;
+		};
+	}, [scope, personId]);
+	async function deliver(input: Parameters<typeof send.enqueue>[0], topic?: DraftQuote["topic"], retry = false) {
 		// A focused reply stays in this chat. Never let an item quote open a private worker session.
 		if (focus) {
 			if (!anchor || topic || (input.replyToId && input.replyToId !== anchor.id))
@@ -119,7 +126,30 @@ export function useFrameChat({
 				onDelivered,
 			);
 		}
-		if (!topic || task || !target?.isPrimary) return send.enqueue(input, onDelivered);
+		if (!topic || task || !target?.isPrimary) {
+			const epoch = chatEpoch.current;
+			if (
+				privateChat &&
+				target?.members.length === 2 &&
+				target.members.some((member) => member.kind === "bot") &&
+				epoch?.scope === scope &&
+				epoch?.personId === personId &&
+				!retry &&
+				!topic &&
+				!draft.readingQuote &&
+				!draft.quote &&
+				input.type === "text" &&
+				!input.voice &&
+				!input.replyToId &&
+				!input.recordingId &&
+				!input.files?.length &&
+				!input.attachmentIds?.length
+			) {
+				const location = meeting.locationForSend?.(() => epoch === chatEpoch.current);
+				if (location) return send.enqueue(input, onDelivered, location);
+			}
+			return send.enqueue(input, onDelivered);
+		}
 		await send.sendToItem(topic.id, input, onDelivered);
 		onTopicSent?.(topic.id);
 	}
@@ -298,7 +328,7 @@ export function useFrameChat({
 		try {
 			// A new task has no outbox until its first message creates the conversation.
 			if (creating && !unsent) await draft.setUnsentVoice(pending);
-			const createdId = await deliverVoice(pending, controller.signal);
+			const createdId = await deliverVoice(pending, controller.signal, isRetry);
 			if (creating || unsent) await draft.setUnsentVoice();
 			if (createdId && !controller.signal.aborted) onCreated(createdId);
 		} catch {
@@ -312,6 +342,7 @@ export function useFrameChat({
 	async function deliverVoice(
 		{ spoken, readingQuote, quote: referenced, recordingId }: NonNullable<typeof draft.unsentVoice>,
 		signal: AbortSignal,
+		retry: boolean,
 	) {
 		if (!creating && !target) throw new Error("voice_conversation_missing");
 		const files =
@@ -353,7 +384,7 @@ export function useFrameChat({
 					? readingQuote
 					: undefined;
 			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, readingBody(reading, input.body));
-			await deliver({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, referenced?.topic);
+			await deliver({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, referenced?.topic, retry);
 			if (recordingId) clearOmission();
 			if (reading) draft.setReadingQuote(undefined, reading);
 			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);

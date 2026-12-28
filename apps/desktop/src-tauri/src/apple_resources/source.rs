@@ -18,6 +18,7 @@ pub(super) enum Source {
     AppleMusicWrite,
     AppleMail,
     AppleMailWrite,
+    AppleLocation,
     ApplePhotos,
     AppleNotes,
     AppleNotesWrite,
@@ -25,7 +26,7 @@ pub(super) enum Source {
 }
 
 impl Source {
-    pub(super) const ALL: [Self; 16] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::AppleAlarms,
         Self::AppleAlarmsWrite,
         Self::AppleFiles,
@@ -38,6 +39,7 @@ impl Source {
         Self::AppleMusicWrite,
         Self::AppleMail,
         Self::AppleMailWrite,
+        Self::AppleLocation,
         Self::ApplePhotos,
         Self::AppleNotes,
         Self::AppleNotesWrite,
@@ -57,7 +59,7 @@ impl Source {
         {
             !matches!(
                 self,
-                Self::AppleAlarms | Self::AppleAlarmsWrite | Self::AppleFiles
+                Self::AppleAlarms | Self::AppleAlarmsWrite | Self::AppleFiles | Self::AppleLocation
             )
         }
         #[cfg(target_os = "ios")]
@@ -92,6 +94,7 @@ impl Source {
             Self::AppleMusicWrite => "apple-music-write",
             Self::AppleMail => "apple-mail",
             Self::AppleMailWrite => "apple-mail-write",
+            Self::AppleLocation => "apple-location",
             Self::ApplePhotos => "apple-photos",
             Self::AppleNotes => "apple-notes",
             Self::AppleNotesWrite => "apple-notes-write",
@@ -167,6 +170,8 @@ pub(super) fn permission_status(source: Source) -> &'static str {
         Source::AppleMail | Source::AppleMailWrite => {
             permission_name(super::mac_automation::status(source, false, false))
         }
+        #[cfg(target_os = "ios")]
+        Source::AppleLocation => permission_name(super::location::status()),
         Source::ApplePhotos => permission_name(unsafe { yonder_apple_photos_status() }),
         #[cfg(target_os = "macos")]
         Source::AppleNotes | Source::AppleNotesWrite => crate::selected_note::status(false),
@@ -184,6 +189,9 @@ extern "C" fn permission_reply(context: *mut c_void, status: i32) {
 pub(super) async fn request_permission(connector_id: Source) -> Result<&'static str, String> {
     if !connector_id.supported() {
         return Ok("unsupported");
+    }
+    if connector_id == Source::AppleLocation {
+        return blocking(move || Ok(permission_status(connector_id))).await;
     }
     #[cfg(target_os = "macos")]
     {

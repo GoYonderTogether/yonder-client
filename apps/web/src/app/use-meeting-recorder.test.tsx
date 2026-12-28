@@ -38,6 +38,7 @@ vi.mock("../lib/meeting-recorder.ts", async (original) => ({
 	invokeMeetingRecorder: invoke,
 	meetingRecorderSupported: () => supported.value,
 }));
+vi.mock("./use-device-location.ts", () => ({ useDeviceLocation: () => {} }));
 vi.mock("./use-meeting-live.ts", () => ({
 	useMeetingLive: () => ({ caption: null, offline: false, meetingId: null }),
 }));

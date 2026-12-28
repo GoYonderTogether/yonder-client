@@ -57,7 +57,8 @@ internal fun ContentResolver.page(
   read: (Cursor) -> JSONObject,
 ): JSONObject = query(uri, columns, selection, selectionArgs, order)?.use { cursor ->
   val items = mutableListOf<JSONObject>()
-  val offset = args.pageOffset()
+  val offset = if (operation == "android_photos_list" && args.has("photoOffset"))
+    args.long("photoOffset", 0, 10_000_000).toInt() else args.pageOffset()
   val limit = args.pageLimit()
   if (offset > 0 && !cursor.moveToPosition(offset - 1)) return@use result(operation)
   while (items.size < limit && cursor.moveToNext()) items += read(cursor)

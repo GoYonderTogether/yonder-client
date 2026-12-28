@@ -11,6 +11,7 @@ import type { ApiClient } from "./client.ts";
 import { commerceEndpoints } from "./commerce.ts";
 import { connectorEndpoints } from "./connectors.ts";
 import { conversationEndpoints } from "./conversations.ts";
+import { deviceLocationEndpoints } from "./device-location.ts";
 import { itemEndpoints } from "./items.ts";
 import { mailEndpoints } from "./mail.ts";
 import { meetingEndpoints } from "./meetings.ts";
@@ -34,6 +35,7 @@ export function createEndpoints(client: ApiClient) {
 		...itemEndpoints(client),
 		...conversationEndpoints(client),
 		...connectorEndpoints(client),
+		...deviceLocationEndpoints(client),
 		...mailEndpoints(client),
 		...channelEndpoints(client),
 		...skillEndpoints(client),

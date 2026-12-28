@@ -234,6 +234,10 @@ export type ConnectorOperation =
 	| "asset_original"
 	| "file_preview";
 export interface ConnectorCommandArgs {
+	/** Ask the selected phone to reverse-geocode this single current fix. */
+	includeAddress?: true;
+	/** Only set by the authorized metadata sweep, never ordinary photo list tools. */
+	photoOffset?: number;
 	/** One-time AlarmKit alarm time, Unix milliseconds. */
 	atMs?: number;
 	/** Initial duration of an AlarmKit countdown, in seconds. */

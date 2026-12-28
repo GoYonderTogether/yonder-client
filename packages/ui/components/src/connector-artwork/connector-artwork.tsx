@@ -53,7 +53,7 @@ const artwork = {
 	| "computer-control:terminal"
 	| "computer-control:desktop"
 	| "computer-control:browser"
-	| Exclude<ConnectorId, `custom:${string}` | `${string}-write`>,
+	| Exclude<ConnectorId, "apple-location" | `custom:${string}` | `${string}-write`>,
 	string
 >;
 

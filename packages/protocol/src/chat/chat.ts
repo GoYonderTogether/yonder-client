@@ -381,6 +381,8 @@ export interface SendMessageRequest {
 }
 
 export interface SendMessageResponse {
+	/** Only a fresh, foreground send receipt can invite an OS permission request. */
+	requestCurrentLocation?: true;
 	message: Message;
 	clientNonce: string;
 }

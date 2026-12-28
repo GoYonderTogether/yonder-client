@@ -30,6 +30,8 @@ pub(super) fn operation_kind(source: Source, operation: &str) -> Result<Operatio
     use Source::*;
     match (source, operation) {
         #[cfg(target_os = "ios")]
+        (AppleLocation, super::location::OPERATION) => Ok(Operation::Read),
+        #[cfg(target_os = "ios")]
         (AppleFiles, "apple_files_read") => Ok(Operation::Confirmed("apple_files_read")),
         #[cfg(target_os = "ios")]
         (AppleFiles, "apple_files_list") => Ok(Operation::Confirmed("apple_files_list")),
@@ -127,6 +129,10 @@ pub(super) fn valid_args(source: Source, operation: Operation, args: &Value) -> 
     if let Operation::Confirmed(name) = operation {
         return super::confirmed::valid(source, name, args);
     }
+    if source == Source::AppleLocation {
+        return operation == Operation::Read
+            && (args.is_empty() || (args.len() == 1 && args.get("includeAddress") == Some(&Value::Bool(true))));
+    }
     if operation == Operation::MusicRead {
         return args.is_empty();
     }
@@ -201,6 +207,9 @@ pub(super) fn valid_args(source: Source, operation: Operation, args: &Value) -> 
     }
     args.iter().all(|(key, value)| match key.as_str() {
         "limit" => value.as_u64().is_some_and(|n| (1..=50).contains(&n)),
+        "photoOffset" if source == Source::ApplePhotos => {
+            value.as_u64().is_some_and(|n| n <= 10_000_000)
+        }
         "offset" => value.as_u64().is_some_and(|n| n <= 5000),
         "dateFrom" | "dateTo" if matches!(source, Source::AppleCalendar | Source::ApplePhotos) => {
             value

@@ -34,6 +34,8 @@ export const prepareAndroidConnector = (context: LocalFilesContext, connectorId:
 	androidResource<void>("prepare", { context, connectorId });
 export const writeAndroidGrant = (context: LocalFilesContext, grant: Revision & { connectorId: AndroidConnectorId }) =>
 	androidResource<void>("authorize", { context, ...grant });
+export const restoreAndroidLocation = (context: LocalFilesContext, grant: Revision) =>
+	androidResource<void>("authorize", { context, ...grant, connectorId: "android-location", restoreLocation: true });
 export const revokeAndroidGrant = (context: LocalFilesContext, connectionId: string) =>
 	androidResource<void>("revoke", { context, connectionId });
 export const readyAndroidGrants = (

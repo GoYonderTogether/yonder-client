@@ -94,6 +94,8 @@ export interface RequestOptions {
 	ifNoneMatch?: string;
 	/** Let a 304 resolve to `undefined` rather than throw: the cached copy is still current. */
 	allowNotModified?: boolean;
+	/** One newly submitted message, only while the native sender is active. Never persist in the outbox. */
+	foregroundLocation?: true;
 	/** Internal: prevents a refresh loop. */
 	retried?: boolean;
 }
@@ -181,6 +183,7 @@ export class ApiClient {
 		headers["x-client-version"] = this.#options.appVersion;
 		headers["x-client-platform"] = this.#options.clientKind === "shell" ? "desktop" : this.#options.clientKind;
 		if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
+		if (options.foregroundLocation === true && this.#options.clientKind === "shell") headers["x-yonder-location"] = "1";
 		if (options.ifNoneMatch) headers["if-none-match"] = options.ifNoneMatch;
 		if (options.range) headers.range = options.range;
 		if (this.#options.clientKind !== "web") headers["x-yonder-client"] = this.#options.clientKind;

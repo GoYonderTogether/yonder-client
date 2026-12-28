@@ -14,7 +14,13 @@ import {
 	removeChatCache,
 } from "../storage/chat-cache.ts";
 import { usePerson } from "./account.ts";
-import { chatOutbox, type OutboxRecord, type SendInput, showOutgoingMessage } from "./chat-outbox.ts";
+import {
+	chatOutbox,
+	type ForegroundLocation,
+	type OutboxRecord,
+	type SendInput,
+	showOutgoingMessage,
+} from "./chat-outbox.ts";
 import { fetchHistoryPage, readMessagePage, shareMessageHistory } from "./message-history.ts";
 
 export type { CachedMessage };
@@ -180,10 +186,10 @@ export function useSendMessage(conversationId: string | null, personId: string |
 			await outbox.sendDirect(conversation.id, personId, generation, input, inFlightSends);
 			onDelivered?.();
 		},
-		enqueue: async (body: SendInput, onDelivered?: () => void) => {
+		enqueue: async (body: SendInput, onDelivered?: () => void, location?: ForegroundLocation) => {
 			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
 			if (generation !== chatCacheGeneration()) throw new Error("session_changed");
-			await outbox.enqueue(conversationId, personId, body, onDelivered);
+			await outbox.enqueue(conversationId, personId, body, onDelivered, location);
 		},
 		resolveQueued: (choice: Parameters<typeof outbox.resolve>[0], action: "continue" | "discard") =>
 			conversationId === choice.conversation && personId === choice.owner && generation === choice.generation

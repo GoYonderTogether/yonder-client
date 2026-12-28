@@ -1,5 +1,7 @@
 /** One foreground reading on the selected device. No history or subscription. */
 export const APPLE_LOCATION_TOOLS_VERSION = 14;
+/** Both mobile platforms expose optional native address lookup at this revision. */
+export const LOCATION_ADDRESS_TOOLS_VERSION = 16;
 export const APPLE_LOCATION_OPERATIONS = { "apple-location": ["apple_location_current"] } as const;
 export const APPLE_LOCATION_SETTING = {
 	"connector-apple-location": {
@@ -30,6 +32,7 @@ export interface AppleLocationResult {
 	horizontalAccuracyMeters: number;
 	acquiredAtMs: number;
 	approximate: boolean;
+	address?: string;
 }
 
 /** Wire shape and destination only. Freshness and grant revision belong to the active command. */
@@ -38,7 +41,13 @@ export function validateAppleLocationResult(value: unknown, deviceId: string): v
 	const fix = value as Record<string, unknown>;
 	const { latitude, longitude, horizontalAccuracyMeters, acquiredAtMs } = fix;
 	return (
-		Object.keys(fix).length === 7 &&
+		Object.keys(fix).length === (Object.hasOwn(fix, "address") ? 8 : 7) &&
+		(!Object.hasOwn(fix, "address") ||
+			(typeof fix.address === "string" &&
+				fix.address.trim() === fix.address &&
+				fix.address.length > 0 &&
+				fix.address.length <= 240 &&
+				!/[\r\n\t]/u.test(fix.address))) &&
 		fix.kind === "apple_location_current" &&
 		typeof deviceId === "string" &&
 		deviceId.trim().length > 0 &&

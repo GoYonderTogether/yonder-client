@@ -5,6 +5,7 @@ import { automaticResume, useResumableMeeting } from "../features/meetings/index
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { isTauri } from "../lib/keychain.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
+import { useDeviceLocation } from "./use-device-location.ts";
 import { useMeetingBackup } from "./use-meeting-backup.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
@@ -22,6 +23,10 @@ export function useFrameMeeting(ownerId: string | null) {
 	const backup = useMeetingBackup(ownerId, recorder, shortVoiceActive);
 	const primaryRecordings = recorder.state.recordings.filter((recording) => !recording.backup);
 	const active = primaryRecordings.find((recording) => recording.id === recorder.state.activeId);
+	const locationForSend = useDeviceLocation(
+		ownerId,
+		recorder.ready && !recorder.state.paused && active?.state === "recording" ? active : undefined,
+	);
 	const interrupted = useResumableMeeting(primaryRecordings);
 	const desktop = isTauri() && isDesktopExperience();
 	const previous = useRef<{ ownerId: string | null; recordingId: string | null; paused: boolean }>(null);
@@ -88,5 +93,5 @@ export function useFrameMeeting(ownerId: string | null) {
 		void recorder.start(t("meetingRecorder.defaultTitle"), target.id, true, "live");
 	}
 
-	return { recorder, live, active, backup, interrupted, shortVoiceActive, setShortVoiceActive, start };
+	return { recorder, live, active, backup, interrupted, shortVoiceActive, setShortVoiceActive, start, locationForSend };
 }

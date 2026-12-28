@@ -59,7 +59,13 @@ export function useConnectorCatalog(apple = false, android = false, appleFiles =
 }
 
 export function useConnectors(
-	options: { enabled?: boolean; apple?: boolean; android?: boolean; appleFiles?: boolean } = {},
+	options: {
+		enabled?: boolean;
+		apple?: boolean;
+		android?: boolean;
+		appleFiles?: boolean;
+		appleLocation?: boolean;
+	} = {},
 ) {
 	const api = useApi();
 	return useQuery({
@@ -68,8 +74,9 @@ export function useConnectors(
 			...(options.apple ? ["apple"] : []),
 			...(options.android ? ["android"] : []),
 			...(options.appleFiles ? ["appleFiles"] : []),
+			...(options.appleLocation ? ["appleLocation"] : []),
 		],
-		queryFn: () => api.connectors(options.apple, options.android, options.appleFiles),
+		queryFn: () => api.connectors(options.apple, options.android, options.appleFiles, options.appleLocation),
 		staleTime: 30_000,
 		enabled: options.enabled ?? true,
 	});

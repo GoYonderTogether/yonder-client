@@ -739,3 +739,58 @@ test("a prior unknown attachment submission stays non-discardable if later recov
 		stop();
 	}
 });
+
+test.each(["fresh", "realtime-first", "reply", "inactive", "lost", "other-body", "ordinary", "expired"])(
+	"location capability and receipt are confined to one foreground send: %s",
+	async (mode) => {
+		const writes: RequestInit[] = [];
+		const cache = query();
+		let active = mode !== "inactive";
+		const input = mode === "reply" ? { ...first, replyToId: "quote" } : first;
+		const client = new ApiClient({
+			baseUrl: "https://chat.test",
+			appVersion: "test",
+			clientKind: "shell",
+			tokens: { getAccessToken: () => "A", setAccessToken: () => {} },
+			async fetch(url, init) {
+				if (url.endsWith("/me")) return Response.json(alice);
+				writes.push(init);
+				if (mode === "lost" && writes.length === 1) throw new Error("network");
+				if (mode === "expired") active = false;
+				const message = confirmation("alice", input);
+				if (mode === "other-body") message.body = "different";
+				if (mode === "realtime-first") {
+					updateMessage(cache, message);
+					records.delete(outboxCacheKey("alice", "one", first.clientNonce));
+					await Promise.resolve();
+				}
+				return Response.json({ message, clientNonce: input.clientNonce, requestCurrentLocation: mode !== "ordinary" });
+			},
+		});
+		const outbox = chatOutbox(cache, createEndpoints(client));
+		const stop = outbox.start(
+			() => "A",
+			async () => false,
+		);
+		const request = vi.fn(async () => {});
+		const notifications = vi.fn();
+		try {
+			await outbox.enqueue("one", "alice", input, notifications, { active: () => active, request });
+			if (mode === "lost") {
+				await vi.waitFor(() => expect(writes).toHaveLength(1));
+				expect(JSON.stringify([...records.values()])).not.toContain("foregroundLocation");
+				outbox.resume();
+			}
+			await vi.waitFor(() => expect(records.size).toBe(0));
+			expect(writes.map((write) => new Headers(write.headers).get("x-yonder-location"))).toEqual(
+				mode === "lost" ? ["1", null] : [mode === "reply" || mode === "inactive" ? null : "1"],
+			);
+			const eligible = mode === "fresh" || mode === "realtime-first";
+			expect(request).toHaveBeenCalledTimes(eligible ? 1 : 0);
+			if (eligible) expect(request).toHaveBeenCalledWith(expect.any(Function), "posted");
+			expect(notifications).toHaveBeenCalledTimes(eligible ? 0 : 1);
+		} finally {
+			stop();
+		}
+	},
+);

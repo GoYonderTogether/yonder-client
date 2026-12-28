@@ -42,6 +42,10 @@ export type OutgoingFile = {
 	uploaded?: Attachment | undefined;
 };
 export type PrepareOutgoingFile = (file: OutgoingFile) => Promise<OutgoingFile>;
+export type ForegroundLocation = {
+	active: () => boolean;
+	request: (live: () => boolean, messageId: string) => Promise<void>;
+};
 export type SendInput = SendMessageRequest & {
 	attachments?: Attachment[];
 	replyTo?: NonNullable<Message["replyTo"]>;
@@ -133,7 +137,10 @@ class ChatOutbox {
 	private cleanup = new Set<string>();
 	private direct = new Set<string>();
 	private active = new Set<string>();
-	private deliveryCallbacks = new Map<string, () => void>();
+	private deliveryCallbacks = new Map<
+		string,
+		{ sent?: (() => void) | undefined; location?: ForegroundLocation | undefined }
+	>();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private retryDelay = MIN_RETRY_MS;
 	private lastEnqueuedAt = 0;
@@ -239,7 +246,13 @@ class ChatOutbox {
 		}
 	}
 
-	async enqueue(conversation: string, owner: string, input: SendInput, onDelivered?: () => void) {
+	async enqueue(
+		conversation: string,
+		owner: string,
+		input: SendInput,
+		onDelivered?: () => void,
+		location?: ForegroundLocation,
+	) {
 		const generation = chatCacheGeneration();
 		if (input.clientNonce.startsWith("option:")) throw new Error("immediate_answer_required");
 		if (this.owner() !== owner) throw new Error("session_changed");
@@ -268,7 +281,7 @@ class ChatOutbox {
 		];
 		await writeChatCache(key, { message, request, files, stage: "local" } satisfies OutboxRecord, generation);
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
-		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
+		if (onDelivered || location) this.deliveryCallbacks.set(key, { sent: onDelivered, location });
 		if (!this.confirmed(owner, conversation, request.clientNonce)) showOutgoingMessage(this.client, message);
 		this.flush();
 	}
@@ -337,7 +350,7 @@ class ChatOutbox {
 			generation !== chatCacheGeneration()
 		)
 			return false;
-		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
+		if (onDelivered) this.deliveryCallbacks.set(key, { sent: onDelivered });
 		if (!this.confirmed(owner, conversation, nonce)) updateMessage(this.client, record.message);
 		this.flush();
 		return true;
@@ -436,7 +449,7 @@ class ChatOutbox {
 			if (!currentSession()) return;
 			this.retryDelay = MIN_RETRY_MS;
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
-			const onDelivered = this.deliveryCallbacks.get(key);
+			const onDelivered = this.deliveryCallbacks.get(key)?.sent;
 			this.deliveryCallbacks.delete(key);
 			if (onDelivered)
 				void Promise.resolve()
@@ -521,13 +534,40 @@ class ChatOutbox {
 			postingWithCachedAttachments = !current.recoveredAttachments && current.files.some((file) => file.uploaded);
 			// A refresh cookie can belong to a different account in another tab. Let the next
 			// worker pass verify the refreshed identity before retrying this write.
+			// Only the first HTTP attempt has the in-memory capability. Replaying the outbox,
+			// restoring the chat or receiving a realtime event cannot prompt the device.
+			const callbacks = this.deliveryCallbacks.get(key);
+			const location = callbacks?.location;
+			if (callbacks) delete callbacks.location;
+			const foreground =
+				location?.active() &&
+				stage(current) === "local" &&
+				current.request.type === "text" &&
+				!hasAttachments(current) &&
+				!current.request.replyToId &&
+				!current.request.recordingId;
 			const result = await this.api.sendMessage(
 				conversationId,
 				{ ...current.request, ...(remoteIds.length ? { attachmentIds: remoteIds } : {}) },
-				{ retried: true },
+				{ retried: true, ...(foreground ? { foregroundLocation: true } : {}) },
 			);
 			if (!currentSession()) return;
-			await finish(verifiedReceipt(result, owner, conversationId, entry.request.clientNonce));
+			const message = verifiedReceipt(result, owner, conversationId, entry.request.clientNonce);
+			if (
+				location &&
+				foreground &&
+				result.requestCurrentLocation === true &&
+				authorized() &&
+				location.active() &&
+				callbacks &&
+				this.deliveryCallbacks.get(key) === callbacks &&
+				message.body === current.request.body
+			) {
+				// Don't race the post-send notification prompt with the location prompt.
+				delete callbacks.sent;
+				void location.request(authorized, message.id).catch(() => {});
+			}
+			await finish(message);
 		} catch (error) {
 			if (!currentSession()) return;
 			const confirmed = receipt();

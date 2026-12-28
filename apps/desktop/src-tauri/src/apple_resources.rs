@@ -19,6 +19,8 @@ mod contacts;
 mod directory;
 #[cfg(target_os = "ios")]
 mod directory_record;
+#[cfg(target_os = "ios")]
+mod location;
 mod mac_automation;
 #[cfg(target_os = "macos")]
 mod note_writes;
@@ -46,6 +48,10 @@ struct AppleResources {
 }
 
 fn tools_version(connector_id: &str) -> u64 {
+    #[cfg(target_os = "ios")]
+    if connector_id == location::SOURCE {
+        return location::TOOLS_VERSION;
+    }
     if cfg!(target_os = "ios") && matches!(connector_id, "apple-alarms" | "apple-alarms-write") {
         CLOCK_TOOLS_VERSION
     } else if confirmed::supported(connector_id) {

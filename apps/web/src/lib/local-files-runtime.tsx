@@ -9,7 +9,7 @@ import type {
 import { keys, useConnectors, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { cancelAppleResource, readyAppleResourceGrants } from "./apple-resources.ts";
+import { cancelAppleResource, readyAppleResourceGrants, writeAppleResourceGrant } from "./apple-resources.ts";
 import { browserActivityKey, browserEligible, cancelBrowser, isBrowserCommand } from "./browser.ts";
 import { isComputerAccessSuspended, sameSession } from "./computer-access.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
@@ -43,7 +43,12 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 	const query = useDataQueryClient();
 	const activityLabel = useRef(t);
 	activityLabel.current = t;
-	const connectors = useConnectors({ enabled: context !== null, apple, appleFiles: apple && !files });
+	const connectors = useConnectors({
+		enabled: context !== null,
+		apple,
+		appleFiles: apple && !files,
+		appleLocation: apple && !files,
+	});
 	// `null` means the list has not loaded yet, which is not the same as having no connections.
 	const connections = useMemo<ConnectorInstance[] | null>(
 		() =>
@@ -173,7 +178,39 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					.map(({ id, revision }) => ({ id, revision }));
 				await activateAppleConnectors(context);
 				if (!active || attempt !== readyAttempt) return [];
-				if (files || isForeground()) return readyAppleResourceGrants(context, listed);
+				if (files || isForeground()) {
+					const grants = await readyAppleResourceGrants(context, listed);
+					// A hidden iPhone connector can be granted from another device. Restore it
+					// only after rechecking this session's server binding and existing OS access.
+					const location = connectionsRef.current?.find(
+						(item) => item.connectorId === "apple-location" && listed.some((entry) => entry.id === item.id),
+					);
+					if (!files && location && !grants.some((entry) => entry.id === location.id)) {
+						try {
+							const policy = await api.deviceLocationPolicy(context.deviceId, AbortSignal.timeout(5000));
+							if (
+								active &&
+								attempt === readyAttempt &&
+								isForeground() &&
+								eligible(location.id) &&
+								policy.current === true &&
+								policy.connectionId === location.id &&
+								policy.connectionRevision === location.revision
+							) {
+								await writeAppleResourceGrant(context, {
+									connectorId: "apple-location",
+									id: location.id,
+									revision: location.revision,
+								});
+								if (active && attempt === readyAttempt && isForeground())
+									return readyAppleResourceGrants(context, listed);
+							}
+						} catch {
+							// Location availability must not invalidate unrelated grants.
+						}
+					}
+					return grants;
+				}
 				// Suspend execution without treating a background transition as a revoked folder.
 				await readyAppleResourceGrants(context, listed, true);
 				return [];

@@ -32,7 +32,7 @@ mod place_search;
 
 #[cfg(target_os = "ios")]
 #[path = "notifications_place.rs"]
-mod place;
+pub(crate) mod place;
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
@@ -467,6 +467,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         cancel_place_reminder,
         prepare_location,
         current_location,
+        place::location_samples,
         place_search::search_places
     ]);
 

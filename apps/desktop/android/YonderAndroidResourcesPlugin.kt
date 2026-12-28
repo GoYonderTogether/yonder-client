@@ -48,6 +48,19 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     AndroidPhotoCopySync.clear(host)
   }
 
+  private val samples by lazy { AndroidLocationSamples(host) }
+
+  @Command
+  fun locationSamples(invoke: Invoke) {
+    host.runOnUiThread {
+      onTool(invoke) {
+        val args = invoke.getArgs()
+        val batch = samples.exchange(args.getString("lease"), args.getString("mode"))
+        invoke.resolve(JSObject(batch.toString()))
+      }
+    }
+  }
+
   private val prefs = host.getSharedPreferences("yonder_android_resources", Activity.MODE_PRIVATE)
   private val worker = Executors.newSingleThreadExecutor()
   private val prepared = mutableMapOf<String, Pair<Uri?, Long>>()
@@ -217,8 +230,15 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     val id = connector(args.getString("connectorId"))
     val ref = connection(args.getString("id"))
     require(args.getInt("revision") > 0)
-    val (tree, expires) = synchronized(prepared) { prepared.remove(key + id) } ?: denied()
-    if (expires <= android.os.SystemClock.elapsedRealtime()) denied()
+    val tree = if (args.optBoolean("restoreLocation", false)) {
+      // Only an existing location permission may be rebound without a foreground permission request.
+      if (id != "location" || Build.VERSION.SDK_INT < 30 || !host.hasWindowFocus() || !granted(id)) denied()
+      null
+    } else {
+      val (selected, expires) = synchronized(prepared) { prepared.remove(key + id) } ?: denied()
+      if (expires <= android.os.SystemClock.elapsedRealtime()) denied()
+      selected
+    }
     if (tree != null) host.contentResolver.takePersistableUriPermission(tree, treeFlags)
     if (!granted(id, tree)) denied()
     val entry = JSONObject().put("connector", id).put("revision", args.getInt("revision")).put("tree", tree?.toString())
@@ -285,7 +305,8 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
       val id = connector(row.getString("connectorId"))
       if (id == grant.optString("connector") && row.getInt("revision") == grant.optInt("revision") &&
           granted(id, tree(grant)) && (id != "notifications" || YonderResourceNotificationListener.current != null)) {
-        val entry = JSONObject().put("id", ref).put("revision", grant.getInt("revision")).put("toolsVersion", 12)
+        val entry = JSONObject().put("id", ref).put("revision", grant.getInt("revision"))
+          .put("toolsVersion", if (id == "location") 16 else 12)
         if (id == "photos" && photosAccessMode() == "limited") entry.put("accessMode", "limited")
         out.put(entry)
       }
@@ -385,6 +406,13 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
             "contacts" -> androidContacts(host, operation, data)
             "files" -> androidFiles(host, tree!!, operation, data)
             "photos" -> androidPhotos(host, operation, data)
+            "location" -> {
+              if (operation != "android_location_current") denied()
+              val address = command.optJSONObject("args")?.opt("includeAddress") == true
+              currentLocation(host, operation, command.getLong("expiresAtMs"), address) {
+                !cancelled.get() && prefs.getString(key, null) == grant.toString() && granted(id, tree)
+              }
+            }
             else -> androidDeviceResources(host, operation, data)
           }
           if (cancelled.get() || command.getLong("expiresAtMs") <= System.currentTimeMillis())

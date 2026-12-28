@@ -117,7 +117,7 @@ export function groupConnectors(
 }
 
 /** The key a group's copy lives under in `connectors.<key>`; the computer card has its own copy. */
-const COPY_KEYS: Record<CatalogConnectorId, string> = {
+const COPY_KEYS: Record<Exclude<CatalogConnectorId, "apple-location">, string> = {
 	"local-files": "localFiles",
 	"computer-control": "computerControl",
 	"apple-calendar": "appleCalendar",
@@ -148,7 +148,7 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 };
 
 export function connectorKey(id: string) {
-	return Object.hasOwn(COPY_KEYS, id) ? COPY_KEYS[id as CatalogConnectorId] : undefined;
+	return Object.hasOwn(COPY_KEYS, id) ? COPY_KEYS[id as keyof typeof COPY_KEYS] : undefined;
 }
 
 export function memberKey(member: MemberDefinition) {

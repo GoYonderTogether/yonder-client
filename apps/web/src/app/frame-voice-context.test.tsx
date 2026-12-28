@@ -311,6 +311,51 @@ test("a focused chat without a reply target keeps its draft read-only until the 
 });
 
 describe("FrameComposer + useFrameChat voice context locking", () => {
+	test.each(["conv-a", "conv-b"])(
+		"a fresh spoken text in owner chat %s carries a transient location opportunity",
+		async (id) => {
+			const locationForSend = vi.fn((sameChat: () => boolean) => ({ active: sameChat, request: vi.fn() }));
+			const props = {
+				personId: "p1",
+				conversation: makeConversation(id),
+				meeting: { ...makeMeeting(id, null), locationForSend },
+				onOuterVoiceActivity: vi.fn(),
+			};
+			const screen = render(<VoiceHarness {...props} />);
+			act(() => mocks.captured.onVoiceActivityChange?.(true));
+			await runVoiceSend({ text: "我现在在哪", nonce: "new-question" });
+			expect(locationForSend).toHaveBeenCalledOnce();
+			const opportunity = locationForSend.mock.results[0]?.value;
+			expect(mocks.enqueue).toHaveBeenCalledWith(
+				expect.objectContaining({ body: "我现在在哪" }),
+				undefined,
+				opportunity,
+			);
+			expect(opportunity.active()).toBe(true);
+			screen.rerender(<VoiceHarness {...props} conversation={makeConversation("other")} />);
+			expect(opportunity.active()).toBe(false);
+		},
+	);
+
+	test.each(["group", "quote", "recording"])("a %s cannot request OS location from a send", async (kind) => {
+		const locationForSend = vi.fn();
+		const conversation = makeConversation("conv-a");
+		if (kind === "group") conversation.kind = "group";
+		if (kind === "quote") getDraft("p1:conv-a").quote = makeQuote("quoted");
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={conversation}
+				meeting={{ ...makeMeeting("conv-a", kind === "recording" ? "meeting" : null), locationForSend }}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ text: "我现在在哪", nonce: "new-question" });
+		expect(mocks.enqueue).toHaveBeenCalledOnce();
+		expect(locationForSend).not.toHaveBeenCalled();
+	});
+
 	test("a held text question only uses the reading selection locked for this owner", async () => {
 		mocks.drafts.set("p1:conv-a", {
 			text: "未发送文字",

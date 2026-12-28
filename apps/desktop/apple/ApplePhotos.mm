@@ -140,7 +140,8 @@ static void listPhotos(NSDictionary *args, void *context, YonderAppleReply reply
         NSDate *end = [YonderLocalCalendar() dateByAddingUnit:NSCalendarUnitDay value:1 toDate:last options:0];
         [filters addObject:[NSPredicate predicateWithFormat:@"creationDate < %@", end]];
     }
-    NSUInteger offset = [args[@"offset"] unsignedIntegerValue];
+    BOOL metadata = args[@"photoOffset"] != nil;
+    NSUInteger offset = [args[metadata ? @"photoOffset" : @"offset"] unsignedIntegerValue];
     NSUInteger limit = YonderListLimit(args);
     PHFetchOptions *options = [PHFetchOptions new];
     if (filters.count) options.predicate = [NSCompoundPredicate andPredicateWithSubpredicates:filters];
@@ -160,6 +161,15 @@ static void listPhotos(NSDictionary *args, void *context, YonderAppleReply reply
             @"height": @(asset.pixelHeight),
         } mutableCopy]];
         YonderDescribePhoto(photos.lastObject, asset, anchor);
+        if (metadata) {
+            CLLocation *location = asset.location;
+            if (location && CLLocationCoordinate2DIsValid(location.coordinate) && location.horizontalAccuracy >= 0) {
+                photos.lastObject[@"latitude"] = @(location.coordinate.latitude);
+                photos.lastObject[@"longitude"] = @(location.coordinate.longitude);
+                photos.lastObject[@"accuracyMeters"] = @(location.horizontalAccuracy);
+            }
+            if (asset.modificationDate) photos.lastObject[@"modifiedAt"] = [formatter stringFromDate:asset.modificationDate];
+        }
     }
     if (!hasPhotoAccess()) {
         reply(context, ApplePermissionDenied, nullptr, 0);
@@ -203,9 +213,12 @@ static void listPhotos(NSDictionary *args, void *context, YonderAppleReply reply
         reply(context, ApplePermissionDenied, nullptr, 0);
         return;
     }
-    YonderReplyJSON(context, reply, @{
-        @"kind": @"apple_photos_list", @"photos": photos, @"more": @(more),
-    });
+    NSMutableDictionary *page = [@{@"kind": @"apple_photos_list", @"photos": photos, @"more": @(more)} mutableCopy];
+    if (metadata) {
+        page[@"photoOffset"] = @(offset);
+        page[@"limited"] = @(yonder_apple_photos_status() == AppleLimited);
+    }
+    YonderReplyJSON(context, reply, page);
 }
 
 static VNImageRequestHandler *imageRequest(YonderOSImage *image) API_AVAILABLE(macos(10.15), ios(13.0)) {

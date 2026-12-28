@@ -78,6 +78,8 @@ function canRequestAppleAccess(id: AppleConnectorId, status: AppleResourcePermis
 	if (!appleResourcesSupported() || status === "unsupported") return false;
 	const mac = localFilesSupported();
 	switch (id) {
+		case "apple-location":
+			return !mac && (status === "granted" || status === "limited");
 		case "apple-files":
 		case "apple-alarms":
 		case "apple-alarms-write":

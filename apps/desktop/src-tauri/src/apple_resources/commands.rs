@@ -196,6 +196,7 @@ async fn execute_source(
                 yonder_apple_photos_execute(read, args.as_ptr(), context, result_reply)
             }
             Source::AppleFiles
+            | Source::AppleLocation
             | Source::AppleNotes
             | Source::AppleVoiceMemos
             | Source::AppleContacts
@@ -408,6 +409,21 @@ pub(super) async fn execute<R: Runtime>(
     context: Context,
     command: Command,
 ) -> Result<Value, String> {
+    #[cfg(target_os = "ios")]
+    if command.connector_id == Source::AppleLocation {
+        let local = context.device_id.clone();
+        let target = command.device_id.clone();
+        return perform(
+            app,
+            context,
+            command,
+            false,
+            move |_, _, args, cancelled, expires, _| async move {
+                super::location::read(&local, &target, &args, &cancelled, expires).await
+            },
+        )
+        .await;
+    }
     perform(app, context, command, false, execute_source).await
 }
 

@@ -92,6 +92,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleMusicIdentity.h");
         println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rerun-if-changed=../apple/ChatAttachmentPicker.mm");
+        println!("cargo:rerun-if-changed=../apple/LocationSamples.mm");
         println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
@@ -114,6 +115,7 @@ fn main() {
             .file("../apple/KeyboardFollow.mm")
             .file("../apple/AppleMusicIOS.mm")
             .file("../apple/ChatAttachmentPicker.mm")
+            .file("../apple/LocationSamples.mm")
             .file("../apple/PlaceReminder.mm")
             .file("../apple/ChatMicrophone.mm")
             .file("../apple/IosKeychain.mm")
@@ -192,6 +194,7 @@ fn main() {
                         "ready",
                         "execute",
                         "cancel",
+                        "locationSamples",
                         "configurePhotoCopySync",
                         "syncPhotoCopies",
                         "photoCopySyncStatus",
@@ -281,6 +284,7 @@ fn main() {
                         "cancel_place_reminder",
                         "prepare_location",
                         "current_location",
+                        "location_samples",
                         "search_places",
                         "registerListener",
                         "removeListener",

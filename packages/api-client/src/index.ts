@@ -8,6 +8,7 @@ export type { Inspiration } from "./account.ts";
 export type { ApiClientOptions, ApiResponse, RequestOptions, TokenStore } from "./client.ts";
 export { ApiClient, ApiError, NetworkError } from "./client.ts";
 export type { ConnectorFileContent, ExternalApproval, ExternalConnector } from "./connectors.ts";
+export type { LocationPolicy, LocationSample } from "./device-location.ts";
 export type { Endpoints, SessionSummary } from "./endpoints.ts";
 export { createEndpoints } from "./endpoints.ts";
 export { isClientRecordingId, MEETING_RECEIPT_BATCH_SIZE, type MeetingReceipt } from "./meetings.ts";

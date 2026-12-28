@@ -71,6 +71,7 @@ export const setup = {
 	data: {
 		client: { accessToken: "fixture" },
 		api: {
+			deviceLocationPolicy: vi.fn(),
 			submitConnectorResult: submit,
 			failConnectorRequest: fail,
 			conversations,
@@ -82,6 +83,7 @@ export const setup = {
 	submit,
 	fail,
 	invoke: vi.fn(),
+	writeApple: vi.fn(),
 	configureApple: vi.fn(async () => undefined),
 	readyApple: vi.fn(),
 	executeApple: vi.fn(),
@@ -132,6 +134,7 @@ vi.mock("./local-files.ts", () => ({
 	useLocalFilesContext: () => setup.account.current,
 }));
 vi.mock("./apple-resources.ts", () => ({
+	writeAppleResourceGrant: setup.writeApple,
 	configureApplePhotoCopySync: setup.configureApple,
 	readyAppleResourceGrants: setup.readyApple,
 	executeAppleResource: setup.executeApple,

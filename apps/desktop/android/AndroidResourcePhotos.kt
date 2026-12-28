@@ -104,7 +104,13 @@ internal fun androidPhotos(host: Activity, operation: String, args: JSONObject):
       selection,
       selectionArgs,
       order,
-    ) { photoRow(host, it, includeExif = false) }
+    ) { photoRow(host, it, includeExif = args.has("photoOffset")) }.also { page ->
+      if (args.has("photoOffset")) {
+        page.put("photoOffset", args.getInt("photoOffset"))
+        page.put("limited", Build.VERSION.SDK_INT >= 34 &&
+          host.checkSelfPermission("android.permission.READ_MEDIA_IMAGES") != PackageManager.PERMISSION_GRANTED)
+      }
+    }
   }
   "android_photos_read" -> {
     val id = args.providerId()

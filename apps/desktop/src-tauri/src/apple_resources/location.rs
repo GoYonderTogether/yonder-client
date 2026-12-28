@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub(super) const TOOLS_VERSION: u64 = 14;
+pub(super) const TOOLS_VERSION: u64 = 16;
 pub(super) const SOURCE: &str = "apple-location";
 pub(super) const OPERATION: &str = "apple_location_current";
 
@@ -37,7 +37,8 @@ pub(super) async fn read(
     cancelled: &AtomicBool,
     expires_at_ms: u64,
 ) -> Result<Value, String> {
-    if !args.as_object().is_some_and(|args| args.is_empty()) {
+    let include_address = args == &json!({"includeAddress": true});
+    if !include_address && !args.as_object().is_some_and(|args| args.is_empty()) {
         return Err("operation_failed".into());
     }
     if local.trim().is_empty() || local != target {
@@ -68,7 +69,7 @@ pub(super) async fn read(
     {
         return Err("unavailable".into());
     }
-    Ok(json!({
+    let mut receipt = json!({
         "kind": OPERATION,
         "deviceId": local,
         "latitude": fix.latitude,
@@ -76,5 +77,17 @@ pub(super) async fn read(
         "horizontalAccuracyMeters": fix.horizontal_accuracy_meters,
         "acquiredAtMs": fix.acquired_at_ms,
         "approximate": fix.approximate,
-    }))
+    });
+    // Leave time for the coordinate receipt even if the address service is unavailable.
+    let budget = expires_at_ms.saturating_sub(end as u64 + 500).min(2_500);
+    if include_address && !fix.approximate && budget > 0 {
+        if let Some(address) = place::current_address(&fix, budget).await {
+            receipt["address"] = Value::String(address);
+        }
+        checked_time(cancelled, expires_at_ms)?;
+        if status() != permission {
+            return Err("permission_denied".into());
+        }
+    }
+    Ok(receipt)
 }

@@ -31,6 +31,7 @@ test("requesting foreground location needs an explicit iOS destination even for 
 
 test("a fix belongs to the requested device, keeps reduced precision and cannot carry a history", () => {
 	expect(validateAppleLocationResult(fix, phone.deviceId)).toBe(true);
+	expect(validateAppleLocationResult({ ...fix, address: "Example Road" }, phone.deviceId)).toBe(true);
 	expect(validateAppleLocationResult(fix, mac.deviceId)).toBe(false);
 	for (const change of [
 		{ latitude: 91 },
@@ -44,6 +45,11 @@ test("a fix belongs to the requested device, keeps reduced precision and cannot 
 		{ acquiredAtMs: 0.5 },
 		{ kind: "android_location_current" },
 		{ visits: [] },
+		{ address: "" },
+		{ address: null },
+		{ address: "Road\nTown" },
+		{ address: "a".repeat(241) },
+		{ address: "Road", visits: [] },
 	])
 		expect(validateAppleLocationResult({ ...fix, ...change }, phone.deviceId)).toBe(false);
 });

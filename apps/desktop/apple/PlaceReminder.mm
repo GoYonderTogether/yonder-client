@@ -1,4 +1,6 @@
 #import <CoreLocation/CoreLocation.h>
+#import <Contacts/Contacts.h>
+#import <MapKit/MapKit.h>
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 #include <cmath>
@@ -12,6 +14,53 @@ static unsigned authorizationEpoch = 0;
 
 static bool authorized(CLAuthorizationStatus status) {
     return status == kCLAuthorizationStatusAuthorizedWhenInUse || status == kCLAuthorizationStatusAuthorizedAlways;
+}
+
+// Only the foreground single-fix command can request an address. No sampling or batch geocoding.
+extern "C" void yonder_ios_current_address(double latitude, double longitude, uint64_t timeoutMs, void *context,
+    void (*reply)(void *, const char *)) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CLLocationManager *manager = [CLLocationManager new];
+        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
+            !authorized(manager.authorizationStatus) ||
+            manager.accuracyAuthorization != CLAccuracyAuthorizationFullAccuracy) {
+            reply(context, nullptr);
+            return;
+        }
+        CLLocation *point = [[CLLocation alloc] initWithLatitude:latitude longitude:longitude];
+        __block bool done = false;
+        void (^finish)(NSString *) = ^(NSString *address) {
+            if (done) return;
+            done = true;
+            NSArray *parts = [address componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            NSString *line = [[parts componentsJoinedByString:@" "] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            reply(context, line.length && line.length <= 240 &&
+                UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? line.UTF8String : nullptr);
+        };
+        dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, timeoutMs * NSEC_PER_MSEC);
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+        if (@available(iOS 26.0, *)) {
+            MKReverseGeocodingRequest *request = [[MKReverseGeocodingRequest alloc] initWithLocation:point];
+            if (!request) { finish(nil); return; }
+            [request getMapItemsWithCompletionHandler:^(NSArray<MKMapItem *> *items, NSError *error) {
+                dispatch_async(dispatch_get_main_queue(), ^{ finish(error ? nil : items.firstObject.address.fullAddress); });
+            }];
+            dispatch_after(deadline, dispatch_get_main_queue(), ^{
+                if (!done) { finish(nil); [request cancel]; }
+            });
+            return;
+        }
+#endif
+        CLGeocoder *geocoder = [CLGeocoder new];
+        [geocoder reverseGeocodeLocation:point completionHandler:^(NSArray<CLPlacemark *> *places, NSError *error) {
+            CNPostalAddress *postal = places.firstObject.postalAddress;
+            finish(!error && postal ? [CNPostalAddressFormatter stringFromPostalAddress:postal
+                style:CNPostalAddressFormatterStyleMailingAddress] : nil);
+        }];
+        dispatch_after(deadline, dispatch_get_main_queue(), ^{
+            if (!done) { finish(nil); [geocoder cancelGeocode]; }
+        });
+    });
 }
 
 // Read-only Apple resource status. Do not request a fix, permission or an accuracy upgrade.

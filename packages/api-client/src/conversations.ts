@@ -149,7 +149,7 @@ export function conversationEndpoints(client: ApiClient) {
 		sendMessage(
 			conversationId: string,
 			body: SendMessageRequest,
-			options: Pick<RequestOptions, "retried"> = {},
+			options: Pick<RequestOptions, "retried" | "foregroundLocation"> = {},
 		): Promise<SendMessageResponse> {
 			return chatWrite(client, `/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
 				body,

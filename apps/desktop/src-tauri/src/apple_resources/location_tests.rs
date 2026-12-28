@@ -12,6 +12,7 @@ use std::{
 thread_local! {
     static STATUS: Cell<i32> = const { Cell::new(1) };
     static START: Cell<i64> = const { Cell::new(0) };
+    static GEOCODES: Cell<u32> = const { Cell::new(0) };
 }
 
 #[no_mangle]
@@ -21,7 +22,14 @@ extern "C" fn yonder_ios_location_status() -> i32 {
 
 mod notifications {
     pub mod place {
-        use super::super::{Poll, START, STATUS};
+        use super::super::{Poll, GEOCODES, START, STATUS};
+
+        pub async fn current_address(fix: &Fix, budget: u64) -> Option<String> {
+            assert!(!fix.approximate);
+            assert!(budget > 0 && budget <= 2500);
+            GEOCODES.set(GEOCODES.get() + 1);
+            (GEOCODES.get() == 1).then(|| "Example Road".into())
+        }
 
         pub struct Fix {
             pub latitude: f64,
@@ -83,7 +91,7 @@ fn read(
 
 #[test]
 fn returns_only_the_requested_device_sample() {
-    assert_eq!((location::SOURCE, location::TOOLS_VERSION), ("apple-location", 14));
+    assert_eq!((location::SOURCE, location::TOOLS_VERSION), ("apple-location", 16));
     for status in [1, 2] {
         STATUS.set(status);
         let receipt = read("phone", "phone", json!({}), u64::MAX, |_| {}).unwrap();
@@ -107,6 +115,8 @@ fn never_requests_for_wrong_target_model_args_expiry_or_denial() {
         json!({"deviceId":"other"}),
         json!({"history":true}),
         json!({"startMs":1}),
+        json!({"includeAddress":false}),
+        json!({"includeAddress":true,"history":true}),
     ] {
         assert!(read("phone", "phone", args, u64::MAX, never).is_err());
     }
@@ -115,6 +125,23 @@ fn never_requests_for_wrong_target_model_args_expiry_or_denial() {
         STATUS.set(status);
         assert!(read("phone", "phone", json!({}), u64::MAX, never).is_err());
     }
+}
+
+#[test]
+fn only_an_explicit_precise_fix_can_request_an_optional_address() {
+    GEOCODES.set(0);
+    let requested = json!({"includeAddress":true});
+    STATUS.set(2);
+    read("phone", "phone", requested.clone(), u64::MAX, |_| {}).unwrap();
+    STATUS.set(1);
+    read("phone", "phone", json!({}), u64::MAX, |_| {}).unwrap();
+    assert_eq!(GEOCODES.get(), 0);
+    let with = read("phone", "phone", requested.clone(), u64::MAX, |_| {}).unwrap();
+    assert_eq!(with["address"], "Example Road");
+    let missing = read("phone", "phone", requested, u64::MAX, |_| {}).unwrap();
+    assert!(missing.get("address").is_none());
+    assert_eq!(missing["horizontalAccuracyMeters"], 800.0);
+    assert_eq!(GEOCODES.get(), 2);
 }
 
 #[test]

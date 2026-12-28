@@ -121,8 +121,13 @@ export function connectorEndpoints(client: ApiClient) {
 		connectorCatalog(apple = false, android = false, appleFiles = false): Promise<ConnectorCatalogResponse> {
 			return client.request(connectorUrl("/v1/connectors/catalog", apple, android, appleFiles));
 		},
-		connectors(apple = false, android = false, appleFiles = false): Promise<ConnectorListResponse> {
-			return client.request(connectorUrl("/v1/connectors", apple, android, appleFiles));
+		connectors(
+			apple = false,
+			android = false,
+			appleFiles = false,
+			appleLocation = false,
+		): Promise<ConnectorListResponse> {
+			return client.request(connectorUrl("/v1/connectors", apple, android, appleFiles, appleLocation));
 		},
 		createConnector(body: CreateConnectorRequest): Promise<ConnectorInstance> {
 			return client.request("/v1/connectors", { body });
@@ -188,10 +193,17 @@ export function connectorEndpoints(client: ApiClient) {
 	};
 }
 
-function connectorUrl(path: string, apple: boolean, android: boolean, appleFiles: boolean): string {
+function connectorUrl(
+	path: string,
+	apple: boolean,
+	android: boolean,
+	appleFiles: boolean,
+	appleLocation = false,
+): string {
 	const query = new URLSearchParams();
 	if (apple) {
 		query.set("apple", "2");
+		if (appleLocation) query.set("appleLocation", "1");
 		if (appleFiles) query.set("appleFiles", "1");
 		query.set("appleContacts", "1");
 		query.set("appleContactActions", "1");

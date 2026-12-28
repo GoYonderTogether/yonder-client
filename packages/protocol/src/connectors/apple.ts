@@ -5,6 +5,7 @@
  */
 
 import type { Attachment } from "../chat/chat.ts";
+import { APPLE_LOCATION_OPERATIONS, type AppleLocationResult } from "./apple-location.ts";
 
 /** Device readiness version that supports Yonder countdown timers and stopwatch. */
 export const APPLE_CLOCK_TOOLS_VERSION = 13;
@@ -29,6 +30,7 @@ export function isAppleConfirmedOperation(operation: string): operation is Apple
 }
 
 export const APPLE_OPERATIONS = {
+	...APPLE_LOCATION_OPERATIONS,
 	"apple-files": ["apple_files_list", "apple_files_read"],
 	"apple-alarms": ["apple_alarms_list", "apple_timers_list", "apple_stopwatch_read"],
 	"apple-alarms-write": [
@@ -143,6 +145,7 @@ export interface AppleStopwatchSnapshot {
 }
 
 export type AppleConnectorResult =
+	| AppleLocationResult
 	| {
 			kind: "apple_files_list";
 			entries: { name: string; relativePath: string; directory: boolean; size: number }[];
@@ -217,11 +220,17 @@ export type AppleConnectorResult =
 	  }
 	| {
 			kind: "apple_photos_list";
+			photoOffset?: number;
+			limited?: boolean;
 			photos: {
 				id: string;
 				createdAt: string | null;
 				width: number;
 				height: number;
+				latitude?: number;
+				longitude?: number;
+				accuracyMeters?: number;
+				modifiedAt?: string;
 				/** PhotoKit metadata, not an attribution of ownership or authorship. */
 				traits?: (
 					| "screenshot"

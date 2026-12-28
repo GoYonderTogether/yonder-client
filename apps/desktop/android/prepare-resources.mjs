@@ -11,6 +11,7 @@ export function prepareAndroidResources(android, source) {
 		"AndroidResourceContacts.kt",
 		"AndroidResourceData.kt",
 		"AndroidResourceDevice.kt",
+		"AndroidLocationSamples.kt",
 		"AndroidResourceFiles.kt",
 		"AndroidResourcePhotos.kt",
 		"AndroidResourceWrite.kt",

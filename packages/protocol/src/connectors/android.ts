@@ -31,6 +31,8 @@ export type AndroidConnectorOperation = (typeof ANDROID_OPERATIONS)[AndroidConne
 export type AndroidResourceRecord = Record<string, string | number | boolean | null>;
 
 export interface AndroidConnectorResult {
+	photoOffset?: number;
+	limited?: boolean;
 	kind: AndroidConnectorOperation;
 	items: AndroidResourceRecord[];
 	more: boolean;

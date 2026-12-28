@@ -121,8 +121,40 @@ pub async fn current_location() -> LocationResult {
     response.recv().await.unwrap_or(Err("location_unavailable"))
 }
 
+pub async fn current_address(fix: &LocationFix, timeout_ms: u64) -> Option<String> {
+    use std::ffi::{c_char, CStr};
+    extern "C" {
+        fn yonder_ios_current_address(
+            latitude: f64,
+            longitude: f64,
+            timeout_ms: u64,
+            context: *mut c_void,
+            reply: extern "C" fn(*mut c_void, *const c_char),
+        );
+    }
+    extern "C" fn complete(context: *mut c_void, bytes: *const c_char) {
+        let sender = unsafe { Box::from_raw(context.cast::<Sender<Option<String>>>()) };
+        let address = if bytes.is_null() {
+            None
+        } else {
+            unsafe { CStr::from_ptr(bytes) }.to_str().ok().map(str::to_owned)
+        };
+        let _ = sender.try_send(address);
+    }
+    let (tx, mut rx) = channel::<Option<String>>(1);
+    unsafe {
+        yonder_ios_current_address(
+            fix.latitude,
+            fix.longitude,
+            timeout_ms,
+            Box::into_raw(Box::new(tx)).cast(),
+            complete,
+        )
+    };
+    rx.recv().await.flatten()
+}
+
 // The caller supplies its authenticated local device ID and the command's target and lower bound.
-#[allow(dead_code, reason = "Not registered until the Apple device route supports location")]
 pub async fn current_location_for(
     local_device_id: &str,
     target_device_id: &str,
@@ -132,4 +164,43 @@ pub async fn current_location_for(
     let fix = current_location().await?;
     policy::validate_sample(requested_at_ms, fix.acquired_at_ms)?;
     Ok(fix)
+}
+
+#[tauri::command]
+pub async fn location_samples(lease: String, mode: String) -> Result<serde_json::Value, &'static str> {
+    use std::ffi::{c_char, CStr, CString};
+    type Samples = Result<serde_json::Value, &'static str>;
+    extern "C" {
+        fn yonder_location_samples(
+            key: *const c_char,
+            mode: i32,
+            context: *mut c_void,
+            reply: extern "C" fn(*mut c_void, *const c_char),
+        );
+    }
+    extern "C" fn receive_batch(context: *mut c_void, bytes: *const c_char) {
+        let tx = unsafe { Box::from_raw(context.cast::<Sender<Samples>>()) };
+        let result = if bytes.is_null() {
+            Err("location_unavailable")
+        } else {
+            serde_json::from_slice(unsafe { CStr::from_ptr(bytes) }.to_bytes())
+                .map_err(|_| "location_unavailable")
+        };
+        let _ = tx.try_send(result);
+    }
+    let mode = match mode.as_str() {
+        "stop" => 0,
+        "history" => 1,
+        "recording" => 2,
+        _ => return Err("invalid_request"),
+    };
+    if lease.len() != 36 || !lease.is_ascii() {
+        return Err("invalid_request");
+    }
+    let key = CString::new(lease).map_err(|_| "invalid_request")?;
+    let (tx, mut rx) = channel::<Samples>(1);
+    unsafe {
+        yonder_location_samples(key.as_ptr(), mode, Box::into_raw(Box::new(tx)).cast(), receive_batch)
+    };
+    rx.recv().await.unwrap_or(Err("location_unavailable"))
 }
