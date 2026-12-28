@@ -33,10 +33,88 @@ function mount({ record, files }: { record?: PersonalRecord; files?: File[] } = 
 	);
 }
 
-afterEach(() => {
+afterEach(async () => {
 	cleanup();
+	await waitFor(() => expect(history.state?.attachmentPreview).toBeUndefined());
+	history.replaceState(null, "", "/");
 	vi.resetAllMocks();
 });
+const recall = "/memory?view=recall&mode=timeline";
+const tagged = { idx: 2, key: "recall", usr: { recallTag: "散步" } };
+
+test("browser Back closes only the empty composer and leaves the selected tag intact", async () => {
+	history.replaceState(tagged, "", recall);
+	mount();
+	history.back();
+	await waitFor(() => expect(calls.closed).toHaveBeenCalledOnce());
+	expect(history.state).toEqual(tagged);
+	expect(location.pathname + location.search).toBe(recall);
+	expect(calls.saved).not.toHaveBeenCalled();
+});
+
+test("Back keeps guarding a draft after cancelling by button or by another Back", async () => {
+	history.replaceState(tagged, "", recall);
+	mount();
+	const editor = screen.getByPlaceholderText("想记点什么？");
+	fireEvent.change(editor, { target: { value: "半句没写完" } });
+	history.back();
+	fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+	expect(editor).toHaveValue("半句没写完");
+	history.back();
+	await screen.findByRole("button", { name: "放弃" });
+	history.back();
+	await waitFor(() => expect(screen.queryByRole("button", { name: "放弃" })).toBeNull());
+	expect(calls.closed).not.toHaveBeenCalled();
+	expect(editor).toHaveValue("半句没写完");
+	history.back();
+	fireEvent.click(await screen.findByRole("button", { name: "放弃" }));
+	expect(calls.closed).toHaveBeenCalledOnce();
+	expect(calls.create).not.toHaveBeenCalled();
+});
+
+test("saving from Revisit consumes the composer before opening Records, so Back reaches the tagged page", async () => {
+	history.replaceState(tagged, "", recall);
+	const view = mount();
+	calls.saved.mockImplementationOnce(() => {
+		history.pushState({ idx: 3, key: "home" }, "", "/memory");
+	});
+	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "散步" } });
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
+	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+	view.unmount();
+	expect(location.search).toBe("");
+	history.back();
+	await waitFor(() => expect(location.pathname + location.search).toBe(recall));
+	expect(history.state).toEqual(tagged);
+	expect(calls.closed).not.toHaveBeenCalled();
+});
+
+test("Back while saving leaves the editor in place until the write finishes", async () => {
+	history.replaceState(tagged, "", recall);
+	let finish = () => {};
+	calls.create.mockReturnValueOnce(
+		new Promise<void>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	mount();
+	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "散步" } });
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
+	const popped = new Promise<void>((resolve) => {
+		window.addEventListener("popstate", () => resolve(), { once: true });
+	});
+	history.back();
+	await popped;
+	expect(history.state.attachmentPreview).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "放弃" })).toBeNull();
+	expect(calls.closed).not.toHaveBeenCalled();
+	expect(calls.saved).not.toHaveBeenCalled();
+	finish();
+	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+	expect(history.state).toEqual(tagged);
+	expect(calls.create).toHaveBeenCalledOnce();
+});
+
 test("save private text with separate tags and place, without creating a chat message", async () => {
 	mount();
 	expect(screen.getByText("仅自己可见")).toBeTruthy();
@@ -83,6 +161,9 @@ test("several uploads can be the entire post, and a failed save retries without 
 });
 
 test("an edit can clear an old location while retaining the original instant", async () => {
+	const parent = { idx: 3, key: "note", usr: { recordParent: true } };
+	const detail = `${recall}&record=note:n`;
+	history.replaceState(parent, "", detail);
 	mount({
 		record: {
 			id: "note:n",
@@ -101,6 +182,8 @@ test("an edit can clear an old location while retaining the original instant", a
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "After" } });
 	fireEvent.click(screen.getByRole("button", { name: "保存" }));
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledTimes(1));
+	expect(history.state).toEqual(parent);
+	expect(location.pathname + location.search).toBe(detail);
 	expect(calls.change.mock.calls[0]?.[0]).toMatchObject({ id: "note:n", location: null, text: "After" });
 	expect(calls.change.mock.calls[0]?.[0]).not.toHaveProperty("at");
 	expect(calls.create).not.toHaveBeenCalled();

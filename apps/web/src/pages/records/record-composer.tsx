@@ -16,10 +16,11 @@ import {
 	Pin,
 	X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStartRecording } from "../../features/meetings/meeting-recording-host.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
+import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import { recordPinChange } from "./record-marks.ts";
 import { dateKey, recordDate, wallTime } from "./record-time.ts";
 import { useRecordActions } from "./records-api.ts";
@@ -128,6 +129,19 @@ export function RecordComposer({
 			else onClose();
 		}
 	};
+	const preview = useRef<string>("");
+	const saved = useRef(false);
+	usePreviewHistory(() => {
+		if (saved.current) return onSaved();
+		if (!dirty && !sending.current) return onClose();
+		// Back consumed the guard. Keep the editor protected during confirmation and upload.
+		history.pushState({ ...history.state, attachmentPreview: preview.current }, "");
+		if (!sending.current) setDiscard((open) => !open);
+	});
+	useLayoutEffect(() => {
+		preview.current = history.state?.attachmentPreview;
+	}, []);
+
 	const addFiles = (files: FileList | null) => {
 		if (!files || saving) return;
 		const additions = Array.from(files, toUpload);
@@ -187,10 +201,12 @@ export function RecordComposer({
 			else await create.mutateAsync({ ...data, pinned, clientNonce: nonce });
 			if (pinned !== !!record?.pinned)
 				notice({ key: record?.id ?? nonce, text: t(pinned ? "records.pinnedToHome" : "records.unpinnedAndKept") });
-			onSaved();
+			// Pop only this editor before the parent may navigate from Revisit to Records.
+			saved.current = true;
+			if (preview.current && history.state?.attachmentPreview === preview.current) history.back();
+			else onSaved();
 		} catch {
 			setFailed(t("records.failed"));
-		} finally {
 			sending.current = false;
 			setSaving(false);
 		}
