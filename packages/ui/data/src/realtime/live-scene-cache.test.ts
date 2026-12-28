@@ -86,6 +86,37 @@ describe("meeting.live.* cache writers", () => {
 		client.clear();
 	});
 
+	test("overlapping sentences on one track revise in place and finish independently", () => {
+		const client = new QueryClient();
+		const key = keys.meetings.liveScene();
+		const captions = () => client.getQueryData<MeetingLiveCurrent>(key)?.captions;
+		client.setQueryData(key, scene());
+		const first = {
+			meetingId: "mtg",
+			sourceId: "mic",
+			streamId: "live",
+			sentenceId: 0,
+			startMs: 2000,
+			endMs: 4000,
+			text: "周五下午",
+			final: false,
+		};
+		const second = { ...first, sentenceId: 1, startMs: 3450, endMs: 5300 };
+		applyLiveCaption(client, first);
+		applyLiveCaption(client, second);
+		expect(captions()).toEqual([first, second]);
+		const revised = { ...first, text: "周五下午三点。" };
+		applyLiveCaption(client, revised);
+		expect(captions()).toEqual([revised, second]);
+		const closed = { ...first, text: "", final: true };
+		applyLiveCaption(client, closed);
+		applyLiveCaption(client, closed);
+		expect(captions()).toEqual([second]);
+		applyLiveCaption(client, { ...second, text: "", final: true });
+		expect(captions()).toEqual([]);
+		client.clear();
+	});
+
 	test("a closing caption removes only its own connection and leaves other live sources intact", () => {
 		const client = new QueryClient();
 		const key = keys.meetings.liveScene();
@@ -101,6 +132,7 @@ describe("meeting.live.* cache writers", () => {
 		applyLiveCaption(client, partial);
 		applyLiveCaption(client, { ...partial, sourceId: "two" });
 		applyLiveCaption(client, { ...partial, streamId: "new" });
+		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions).toHaveLength(3);
 		applyLiveCaption(client, { ...partial, final: true, text: "" });
 		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions?.map((caption) => caption.streamId)).toEqual([
 			"old",

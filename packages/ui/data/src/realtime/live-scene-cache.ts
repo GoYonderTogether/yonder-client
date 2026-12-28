@@ -119,9 +119,17 @@ export function applyLiveItemAdded(client: QueryClient, update: { meetingId: str
 export function applyLiveCaption(client: QueryClient, update: MeetingLiveCaptionChanged) {
 	patchScene(client, update.meetingId, (scene) => {
 		const previous = scene.captions ?? [];
-		const source = previous.find((caption) => caption.sourceId === update.sourceId);
-		if (update.final && (source?.streamId !== update.streamId || source.sentenceId !== update.sentenceId)) return scene;
-		const remaining = previous.filter((caption) => caption.sourceId !== update.sourceId);
-		return { ...scene, captions: update.final ? remaining : [...remaining, update] };
+		// A sentence can still be settling when the next one starts on the same track.
+		const index = previous.findIndex(
+			(caption) =>
+				caption.sourceId === update.sourceId &&
+				caption.streamId === update.streamId &&
+				caption.sentenceId === update.sentenceId,
+		);
+		if (index < 0) return update.final ? scene : { ...scene, captions: [...previous, update] };
+		const captions = previous.slice();
+		if (update.final) captions.splice(index, 1);
+		else captions[index] = update;
+		return { ...scene, captions };
 	});
 }
