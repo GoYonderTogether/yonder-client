@@ -218,7 +218,15 @@ for (const mobile of [false, true]) {
 			if (mobile) await page.getByRole("button", { name: "聊天", exact: true }).click();
 			await page.getByRole("button", { name: "设置", exact: true }).click();
 			await expect(page).toHaveURL(/\/me(?:\/|$)/);
-			await page.getByRole("button", { name: "展开录音", exact: true }).click();
+			const expand = page.getByRole("button", { name: "展开录音", exact: true });
+			if (mobile) {
+				const settings = page.getByRole("dialog", { name: "我", exact: true });
+				await expect(settings).toBeVisible();
+				await expect(expand).toBeHidden();
+				await settings.getByRole("button", { name: "关闭", exact: true }).click();
+				await expect(settings).toBeHidden();
+			}
+			await expand.click();
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect.poll(() => accepted).toBe(true);
 			await expect(page.locator(".meeting-recording-bot")).toHaveCount(0);
