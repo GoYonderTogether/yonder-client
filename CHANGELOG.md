@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122803] - 2026-12-28
+
+### Fixed
+
+- release：extract the verified BrowserSkill zip from disk on Windows
+
 ## [0.3.26122802] - 2026-12-28
 
 ### Added
