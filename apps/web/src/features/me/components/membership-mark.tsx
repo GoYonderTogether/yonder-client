@@ -18,7 +18,7 @@ const marks = {
 			[e, "translate(118 17) rotate(9 22 22)"],
 		],
 		frame: "scale(1.48 1.65) translate(1 0)",
-		colors: ["#76c6ff", "#b4e5ff", "#7acfff", "#57bcfa", "#a8e6ff"],
+		colors: ["#3393df", "#78cbff", "#36a9f2", "#1387d6", "#61bff4"],
 		edge: "#d3f5ff",
 	},
 	plus: {
@@ -35,7 +35,7 @@ const marks = {
 			],
 		],
 		frame: "scale(1.59 1.67) translate(1 1)",
-		colors: ["#fac36b", "#ffda91", "#ffcf75", "#ffc354", "#ffdc92"],
+		colors: ["#dc861c", "#ffc258", "#ffad2a", "#e6870a", "#ffb642"],
 		edge: "#ffedb7",
 	},
 	pro: {

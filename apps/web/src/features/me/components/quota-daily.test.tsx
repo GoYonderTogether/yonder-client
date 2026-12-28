@@ -340,9 +340,15 @@ test("offer preview switches tiers by keyboard and leaves existing quota control
 	expect(screen.getByText("64%")).toBeTruthy();
 	fireEvent.click(screen.getByText("使用记录"));
 	expect(open).toHaveBeenCalledWith("history");
-	fireEvent.click(screen.getByRole("button", { name: /查看 Pro.*12.34/ }));
+	expect(screen.queryByText("重置卡")).toBeNull();
+	expect(screen.getByText("1,197 点")).toBeTruthy();
+	expect(screen.getByText("33.35 倍")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: /对比方案.*12.34/ }));
 	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
-	expect(screen.getByText(/Pro · 1,234/)).toBeTruthy();
+	expect(screen.getByText("1,234 点")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: /免费版.*37 点/ }));
+	expect(screen.getByRole("radio", { name: "免费版", checked: true })).toBeTruthy();
+	expect(screen.queryByText("33.35 倍")).toBeNull();
 	expect(data.reset).not.toHaveBeenCalled();
 });
 
@@ -353,9 +359,10 @@ test("one-off credit quotes are read-only and independent of daily quota", () =>
 		packs: [{ points: 27, priceFen: 881 }],
 	};
 	display(<DailyHome quota={quota} open={vi.fn()} />);
-	fireEvent.click(screen.getByRole("button", { name: "充值" }));
-	expect(screen.getByText("27 点算力")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "加量" }));
+	expect(screen.getByText("27 点")).toBeTruthy();
 	expect(screen.getByText(/8\.81/)).toBeTruthy();
+	expect(screen.getByText(/326\.30/)).toBeTruthy();
 	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
 	expect(data.reset).not.toHaveBeenCalled();
 });

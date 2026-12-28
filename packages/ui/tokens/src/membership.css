@@ -1,0 +1,68 @@
+/* Membership offer surfaces follow the selected tier in either app theme. */
+.membership-page {
+	--membership-surface: #16161e;
+	--membership-bloom: #28366c66;
+	--membership-tint: rgb(255 255 255 / 6%);
+	--membership-glass: rgb(255 255 255 / 8%);
+	--membership-line: rgb(255 255 255 / 14%);
+	--membership-rule: rgb(255 255 255 / 7%);
+	--membership-ink: #fafafe;
+	--membership-sub: #b5b5c0;
+
+	--page-chrome-bg: transparent;
+	--membership-shadow: 0 4px 14px #1112, inset 0 1px 2px #fff1;
+	--membership-raised: inset 0 1px 4px #fff3, 0 1px 7px #0001;
+	--membership-button: linear-gradient(#1d1d24ed, #14141bf5);
+	--membership-button-edge: #fff5;
+	--membership-button-ink: #fff;
+	--membership-button-shadow: inset 0 2px 6px #ffffff30, 0 8px 20px #0002;
+
+	color: var(--membership-ink);
+	background:
+		radial-gradient(ellipse 45% 30% at 50% 24%, var(--membership-bloom), transparent),
+		linear-gradient(var(--membership-surface) 20%, #24242d);
+}
+.membership-page[data-tier="max"] {
+	--membership-surface: #09090a;
+	--membership-bloom: #344d5838;
+
+	background:
+		radial-gradient(ellipse 43% 30% at 50% 22%, var(--membership-bloom), transparent),
+		linear-gradient(#080809 23%, #18191d);
+}
+.membership-page:is([data-tier="max"], [data-tier="pro"])::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 44%;
+	pointer-events: none;
+	z-index: -1;
+	background:
+		radial-gradient(circle at 9% 44%, #fff5 1px, transparent 2px),
+		radial-gradient(circle at 73% 16%, #fff6 0.8px, transparent 2px),
+		radial-gradient(circle at 53% 67%, #fff4 0.6px, transparent 1px),
+		radial-gradient(circle at 23% 91%, #fff6 0.8px, transparent 1.2px);
+	background-size:
+		233px 217px,
+		301px 291px,
+		97px 123px,
+		179px 153px;
+	mask-image: linear-gradient(#000, transparent);
+}
+.membership-page:is([data-tier="free"], [data-tier="plus"]) {
+	--membership-surface: #e5eff2;
+	--membership-bloom: #9ce6fb99;
+	--membership-ink: #202026;
+	--membership-sub: #616267;
+	--membership-line: #ffffffb3;
+	--membership-rule: #0001;
+	--membership-glass: #ffffff40;
+	--membership-tint: #ffffffa8;
+
+	background:
+		radial-gradient(ellipse 42% 20% at 50% 22%, var(--membership-bloom), transparent),
+		linear-gradient(var(--membership-surface), #efefef 75%);
+}
+.membership-page[data-tier="plus"] {
+	--membership-surface: #f2e6cb;
+	--membership-bloom: #ffd68d99;
+}

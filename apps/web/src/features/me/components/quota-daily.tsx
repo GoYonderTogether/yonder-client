@@ -89,12 +89,14 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 	const controls = (
 		<>
 			<ListGroup>
-				<ListRow
-					title={t("me.quota.cards")}
-					trailing={t("me.quota.cardCount", { amount: quota.resetCards.items.length })}
-					chevron
-					onClick={() => open("cards")}
-				/>
+				{!quota.membership?.plans.length && (
+					<ListRow
+						title={t("me.quota.cards")}
+						trailing={t("me.quota.cardCount", { amount: quota.resetCards.items.length })}
+						chevron
+						onClick={() => open("cards")}
+					/>
+				)}
 				<InviteRow open={() => open("invite")} />
 			</ListGroup>
 			{quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} />}
