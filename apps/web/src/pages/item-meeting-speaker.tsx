@@ -3,7 +3,7 @@ import type { MeetingRecord, MeetingTranscriptSpeaker, Member } from "@yonder/pr
 import { Avatar, Button, TextInput } from "@yonder/ui-components";
 import { useContacts, useMeetingSpeaker, usePerson } from "@yonder/ui-data";
 import { Pencil } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 function Friends({ query, select }: { query: string; select: (friend: Member) => void }) {
@@ -55,6 +55,25 @@ function EditSpeaker({
 	const picking = !memberId && name.startsWith("@");
 	const tooLong = [...name.trim()].length > 50;
 	const valid = !picking && !tooLong && !!name.trim();
+	const editor = useRef<HTMLFieldSetElement>(null);
+	useLayoutEffect(() => {
+		const panel = editor.current;
+		if (!panel) return;
+		// The frame reserves the floating composer via scroll-padding. Keep outer panes still.
+		const options = { block: "center", container: "nearest" } as const;
+		const reveal = () => panel.scrollIntoView(options);
+		const onKeyboard = () => {
+			if (panel.contains(document.activeElement)) reveal();
+		};
+		reveal();
+		const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
+		observer?.observe(panel);
+		window.visualViewport?.addEventListener("resize", onKeyboard);
+		return () => {
+			observer?.disconnect();
+			window.visualViewport?.removeEventListener("resize", onKeyboard);
+		};
+	}, []);
 	function submit(reset: boolean) {
 		save.mutate(
 			{ ...speaker, name: reset ? "" : name.trim(), ...(!reset && memberId ? { memberId } : {}) },
@@ -63,6 +82,7 @@ function EditSpeaker({
 	}
 	return (
 		<fieldset
+			ref={editor}
 			disabled={save.isPending}
 			className="grid min-w-0 basis-full gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-surface)] p-[var(--spacing-3)]"
 		>
@@ -99,7 +119,7 @@ function EditSpeaker({
 							aria-label={t("meetingRecorder.pickFriend")}
 							onClick={() => {
 								setName(picking ? "" : "@");
-								document.getElementById(input)?.focus();
+								document.getElementById(input)?.focus({ preventScroll: true });
 							}}
 						>
 							@
