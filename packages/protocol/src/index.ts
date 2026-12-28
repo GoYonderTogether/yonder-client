@@ -483,6 +483,14 @@ export type {
 	UpdateProactivePreferencesRequest,
 } from "./memory/proactive.ts";
 export { PROACTIVE_CATEGORIES } from "./memory/proactive.ts";
+export {
+	gcj02ToWgs84,
+	type RecordMapRequest,
+	type RecordMapResult,
+	type RecordPlaceSearchRequest,
+	type RecordPlaceSearchResult,
+	wgs84ToGcj02,
+} from "./memory/record-map.ts";
 export type {
 	CreatePersonalRecordRequest,
 	PersonalRecord,
