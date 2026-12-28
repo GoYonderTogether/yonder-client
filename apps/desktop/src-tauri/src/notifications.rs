@@ -30,7 +30,7 @@ mod macos;
 #[path = "notifications_place_search.rs"]
 mod place_search;
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 #[path = "notifications_place.rs"]
 pub(crate) mod place;
 
@@ -58,7 +58,7 @@ async fn cancel_place_reminder() {
     place::cancel().await
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 #[tauri::command]
 async fn prepare_location() -> Result<(), &'static str> {
     place::prepare_location().await
@@ -440,6 +440,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         take_open,
         show_desktop,
         dismiss_desktop,
+        #[cfg(target_os = "macos")]
+        prepare_location,
         #[cfg(target_os = "macos")]
         place_search::search_places
     ]);

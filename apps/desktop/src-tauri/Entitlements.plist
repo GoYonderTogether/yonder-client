@@ -16,6 +16,8 @@
     <true/>
     <key>com.apple.security.personal-information.calendars</key>
     <true/>
+    <key>com.apple.security.personal-information.location</key>
+    <true/>
     <key>com.apple.security.personal-information.photos-library</key>
     <true/>
     <!-- Desktop control (design 2026-11-28 §4): Accessibility reads and acts on controls; Screen

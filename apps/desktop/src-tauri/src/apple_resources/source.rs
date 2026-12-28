@@ -59,7 +59,7 @@ impl Source {
         {
             !matches!(
                 self,
-                Self::AppleAlarms | Self::AppleAlarmsWrite | Self::AppleFiles | Self::AppleLocation
+                Self::AppleAlarms | Self::AppleAlarmsWrite | Self::AppleFiles
             )
         }
         #[cfg(target_os = "ios")]
@@ -170,7 +170,6 @@ pub(super) fn permission_status(source: Source) -> &'static str {
         Source::AppleMail | Source::AppleMailWrite => {
             permission_name(super::mac_automation::status(source, false, false))
         }
-        #[cfg(target_os = "ios")]
         Source::AppleLocation => permission_name(super::location::status()),
         Source::ApplePhotos => permission_name(unsafe { yonder_apple_photos_status() }),
         #[cfg(target_os = "macos")]

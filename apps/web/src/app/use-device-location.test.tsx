@@ -37,10 +37,14 @@ vi.mock("@yonder/ui-data", () => ({
 }));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
 vi.mock("../lib/local-files.ts", () => ({
+	appleResourcesSupported: () => platform === "macos" || platform === "ios",
 	useLocalFilesContext: () => context,
 	notifyLocalFilesChanged: () => changed(),
 }));
-vi.mock("../lib/platform.ts", () => ({ currentPlatform: () => platform, isDesktopExperience: () => false }));
+vi.mock("../lib/platform.ts", () => ({
+	currentPlatform: () => (platform === "macos" ? "desktop" : platform),
+	isDesktopExperience: () => platform === "macos" || platform === "desktop",
+}));
 afterEach(() => {
 	vi.clearAllMocks();
 	vi.restoreAllMocks();
@@ -86,6 +90,106 @@ const bound = {
 	connectionId: "con_location",
 	connectionRevision: 1,
 };
+
+test.each(["granted", "limited", "undetermined"])(
+	"Mac binds only for one accepted send (%s), never a recording",
+	async (status) => {
+		platform = "macos";
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const policy = { ...available, history: true, recording: true };
+		transport.mockResolvedValueOnce(Response.json(policy)).mockResolvedValueOnce(Response.json(bound));
+		invoke.mockResolvedValueOnce({ "apple-location": status });
+		if (status === "undetermined") {
+			invoke
+				.mockImplementationOnce(async () => {
+					focus.mockReturnValue(false);
+					window.dispatchEvent(new Event("blur"));
+				})
+				.mockResolvedValueOnce({ "apple-location": "granted" });
+		}
+		const row = { ownerId: "mem_a", id: "audio", state: "recording", durationMs: 350 } as MeetingRecording;
+		const ui = renderHook(() => useDeviceLocation("mem_a", row));
+		try {
+			window.dispatchEvent(new Event("focus"));
+			window.dispatchEvent(new Event("online"));
+			expect(transport).not.toHaveBeenCalled();
+			expect(invoke).not.toHaveBeenCalled();
+			const send = ui.result.current(() => true);
+			expect(send?.active()).toBe(true);
+			const receipt = send?.request(() => true, "original");
+			if (status === "undetermined") {
+				await waitFor(() => expect(invoke).toHaveBeenCalledWith("plugin:yonder-notifications|prepare_location"));
+				expect(transport).toHaveBeenCalledOnce();
+				focus.mockReturnValue(true);
+				window.dispatchEvent(new Event("focus"));
+			}
+			await receipt;
+			await send?.request(() => true, "replay");
+			expect(transport.mock.calls.map(([, request]) => request.method)).toEqual(["GET", "PUT"]);
+			expect(JSON.parse(String(transport.mock.calls[1]?.[1].body))).toEqual({ revision: 7, current: true });
+			expect(invoke.mock.calls.map(([name]) => name.split("|")[1])).toEqual(
+				status === "undetermined" ? ["statuses", "prepare_location", "statuses"] : ["statuses"],
+			);
+			expect(changed).toHaveBeenCalledOnce();
+		} finally {
+			ui.unmount();
+		}
+	},
+);
+
+test.each(["legacy", "refused", "revoked", "old-native", "switched", "offline", "signed-out", "expired"])(
+	"Mac stops a first-use request without binding when %s",
+	async (step) => {
+		platform = "macos";
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+		const ui = renderHook(() => useDeviceLocation("mem_a", undefined));
+		try {
+			expect(ui.result.current(() => true)).toBeUndefined();
+			focus.mockReturnValue(true);
+			let same = true;
+			const send = ui.result.current(() => same);
+			if (step === "expired") {
+				vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
+				await send?.request(() => true, "original");
+				expect(transport).not.toHaveBeenCalled();
+				return;
+			}
+			transport.mockResolvedValueOnce(
+				Response.json(step === "legacy" ? { ...available, canAutoConnect: undefined } : available),
+			);
+			const report = !["signed-out", "offline"].includes(step);
+			if (report) transport.mockResolvedValueOnce(Response.json({ accepted: 0 }));
+			if (step !== "legacy") {
+				invoke.mockImplementationOnce(async () => {
+					if (step === "offline") window.dispatchEvent(new Event("offline"));
+					if (step === "signed-out") ui.unmount();
+					if (step === "switched") same = false;
+					return step === "old-native" ? {} : { "apple-location": step === "revoked" ? "denied" : "undetermined" };
+				});
+			}
+			if (step === "refused") invoke.mockRejectedValueOnce(new Error("location_permission_required"));
+			await send?.request(() => true, "original");
+			expect(transport.mock.calls.map(([, request]) => request.method)).toEqual(report ? ["GET", "POST"] : ["GET"]);
+			if (report)
+				expect(JSON.parse(String(transport.mock.calls.at(-1)?.[1].body))).toEqual({ unavailableFor: "original" });
+			expect(invoke.mock.calls.filter(([name]) => name.endsWith("|prepare_location"))).toHaveLength(
+				step === "refused" ? 1 : 0,
+			);
+			expect(changed).not.toHaveBeenCalled();
+		} finally {
+			ui.unmount();
+		}
+	},
+);
+
+test("other desktop shells never advertise a location opportunity", () => {
+	platform = "desktop";
+	vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const ui = renderHook(() => useDeviceLocation("mem_a", undefined));
+	expect(ui.result.current(() => true)).toBeUndefined();
+	expect(transport).not.toHaveBeenCalled();
+	ui.unmount();
+});
 
 test.each(["ios", "android"])(
 	"foreground %s binds an existing permission and refreshes readiness without a GPS read",

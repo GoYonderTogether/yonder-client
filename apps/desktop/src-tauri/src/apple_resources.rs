@@ -19,7 +19,6 @@ mod contacts;
 mod directory;
 #[cfg(target_os = "ios")]
 mod directory_record;
-#[cfg(target_os = "ios")]
 mod location;
 mod mac_automation;
 #[cfg(target_os = "macos")]
@@ -48,7 +47,6 @@ struct AppleResources {
 }
 
 fn tools_version(connector_id: &str) -> u64 {
-    #[cfg(target_os = "ios")]
     if connector_id == location::SOURCE {
         return location::TOOLS_VERSION;
     }

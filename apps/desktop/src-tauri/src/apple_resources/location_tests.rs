@@ -16,7 +16,7 @@ thread_local! {
 }
 
 #[no_mangle]
-extern "C" fn yonder_ios_location_status() -> i32 {
+extern "C" fn yonder_apple_location_status() -> i32 {
     STATUS.get()
 }
 

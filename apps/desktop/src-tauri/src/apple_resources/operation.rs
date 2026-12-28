@@ -29,7 +29,6 @@ impl Operation {
 pub(super) fn operation_kind(source: Source, operation: &str) -> Result<Operation, String> {
     use Source::*;
     match (source, operation) {
-        #[cfg(target_os = "ios")]
         (AppleLocation, super::location::OPERATION) => Ok(Operation::Read),
         #[cfg(target_os = "ios")]
         (AppleFiles, "apple_files_read") => Ok(Operation::Confirmed("apple_files_read")),

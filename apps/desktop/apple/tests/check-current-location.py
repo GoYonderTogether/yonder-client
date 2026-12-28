@@ -1,4 +1,4 @@
-"""Exercise the real iOS fix delegate on macOS, offline with a synthetic manager."""
+"""Exercise the shared iOS and macOS fix delegate on macOS, offline with a synthetic manager."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -19,15 +19,21 @@ driver = r"""
 
 @interface UIApplication : NSObject
 @property NSInteger applicationState;
+@property BOOL isActive;
 + (instancetype)sharedApplication;
 @end
 @implementation UIApplication
 + (instancetype)sharedApplication { static UIApplication *app = [UIApplication new]; return app; }
 @end
+#if TEST_MAC
+#define NSApp UIApplication.sharedApplication
+#else
 constexpr NSInteger UIApplicationStateActive = 0;
 static NSString *UIApplicationWillResignActiveNotification = @"inactive";
 static NSString *UIApplicationDidEnterBackgroundNotification = @"background";
 
+#endif
+static int prompts;
 static CLAuthorizationStatus permission = kCLAuthorizationStatusAuthorizedAlways;
 static CLAccuracyAuthorization precision = CLAccuracyAuthorizationFullAccuracy;
 @interface TestManager : NSObject
@@ -38,6 +44,7 @@ static CLAccuracyAuthorization precision = CLAccuracyAuthorizationFullAccuracy;
 @implementation TestManager
 - (CLAuthorizationStatus)authorizationStatus { return permission; }
 - (CLAccuracyAuthorization)accuracyAuthorization { return precision; }
+- (void)requestWhenInUseAuthorization { prompts++; }
 - (void)startUpdatingLocation { _starts++; }
 - (void)requestLocation { _singles++; }
 - (void)stopUpdatingLocation { _stops++; }
@@ -52,13 +59,15 @@ static void now(dispatch_queue_t, dispatch_block_t block) { block(); }
 #define dispatch_async now
 #define CLLocationManager TestManager
 #define CLLocationManagerDelegate TestDelegate
+#undef TARGET_OS_OSX
+#define TARGET_OS_OSX TEST_MAC
+typedef void (*PlaceReply)(void *, int32_t);
 #define kCLAuthorizationStatusAuthorizedWhenInUse ((CLAuthorizationStatus)4)
 """
 
 production = (
-    section("static bool authorized(", 'extern "C" void yonder_ios_current_address')
-    + section("typedef void (*LocationReply)", 'extern "C" void yonder_ios_prepare_location')
-    + section('extern "C" void yonder_ios_current_location(', 'extern "C" void yonder_ios_prepare_place_reminder')
+    section("static bool authorized(", 'extern "C" void yonder_apple_current_address')
+    + section('extern "C" int32_t yonder_apple_location_status(', '\n#if !TARGET_OS_OSX\nextern "C" void yonder_ios_prepare_place_reminder')
 )
 
 cases = r"""
@@ -79,7 +88,7 @@ int main() {
         Receipt r{};
         auto begin = [&](int64_t at) {
             r = {};
-            yonder_ios_current_location(at, &r, receive);
+            yonder_apple_current_location(at, &r, receive);
             return pendingFix;
         };
         auto done = [&](TestManager *manager, int code) {
@@ -88,11 +97,40 @@ int main() {
             assert(r.calls == 1 && r.code == code && (code == 0 || r.time == 0));
         };
 
+#if TEST_MAC
+        auto prepare = []() {
+            static int result;
+            result = -1;
+            yonder_apple_prepare_location(nullptr, [](void *, int32_t status) { result = status; });
+            return &result;
+        };
+        permission = kCLAuthorizationStatusNotDetermined;
+        assert(yonder_apple_location_status() == 0);
+        assert(!begin(start) && r.code == 1 && prompts == 0);
+        assert(*prepare() == 4 && !prompts); // inactive app cannot request permission
+        NSApp.isActive = YES;
+        auto status = prepare();
+        assert(*status == -1 && prompts == 1);
+        timeout();
+        assert(*status == 4 && !pendingAuthorization);
+        status = prepare();
+        permission = kCLAuthorizationStatusDenied;
+        [pendingAuthorization locationManagerDidChangeAuthorization:pendingAuthorization.manager];
+        assert(*status == 1 && yonder_apple_location_status() == 3);
+        assert(*prepare() == 1 && prompts == 2);
+        permission = kCLAuthorizationStatusNotDetermined;
+        status = prepare();
+        permission = kCLAuthorizationStatusAuthorized;
+        [pendingAuthorization locationManagerDidChangeAuthorization:pendingAuthorization.manager];
+        assert(*status == 0 && prompts == 3 && yonder_apple_location_status() == 1);
+        assert(*prepare() == 0 && prompts == 3);
+        NSApp.isActive = NO; // an addressed command may arrive after another app gains focus
+#endif
         auto request = begin(start);
         auto manager = request.manager;
         assert(manager.starts == 1 && !manager.singles);
         Receipt busy{};
-        yonder_ios_current_location(start, &busy, receive);
+        yonder_apple_current_location(start, &busy, receive);
         assert(busy.calls == 1 && busy.code == 4 && pendingFix == request);
         [request locationManager:manager didUpdateLocations:@[sample(-2)]];
         [request locationManager:manager didFailWithError:
@@ -110,12 +148,14 @@ int main() {
         assert(!r.calls);
         done(request.manager, 6);
 
+#if !TEST_MAC
         request = begin(start);
         [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];
         done(request.manager, 4);
         UIApplication.sharedApplication.applicationState = 1;
         assert(!begin(start) && r.calls == 1 && r.code == 4);
         UIApplication.sharedApplication.applicationState = UIApplicationStateActive;
+#endif
 
         request = begin(start);
         [request locationManager:request.manager didFailWithError:
@@ -139,18 +179,24 @@ int main() {
         done(request.manager, 0);
         assert(r.reduced);
 
+#if TEST_MAC
+        assert(!begin(0) && r.code == 4 && prompts == 3);
+        assert(yonder_apple_location_status() == 2);
+#else
         request = begin(0); // manual place capture can still accept a recent cached fix
         assert(!request.manager.starts && request.manager.singles == 1);
         [request locationManager:request.manager didUpdateLocations:@[sample(-2)]];
         done(request.manager, 0);
         assert(r.time < start);
+#endif
     }
 }
 """
 
 with TemporaryDirectory(prefix="location-fixture-") as folder:
     binary = Path(folder) / "check"
-    run(["clang++", "-std=c++17", "-fobjc-arc", "-Wall", "-Werror", "-x", "objective-c++", "-",
-         "-framework", "Foundation", "-framework", "CoreLocation", "-o", binary],
-        input=driver + production + cases, text=True, check=True)
-    run([binary], check=True)
+    for mac in (0, 1):
+        run(["clang++", "-std=c++17", "-fobjc-arc", "-Wall", "-Werror", f"-DTEST_MAC={mac}",
+             "-x", "objective-c++", "-", "-framework", "Foundation", "-framework", "CoreLocation", "-o", binary],
+            input=driver + production + cases, text=True, check=True)
+        run([binary], check=True)

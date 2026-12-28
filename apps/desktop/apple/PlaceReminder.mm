@@ -1,29 +1,66 @@
 #import <CoreLocation/CoreLocation.h>
 #import <Contacts/Contacts.h>
 #import <MapKit/MapKit.h>
+#if TARGET_OS_OSX
+#import <AppKit/AppKit.h>
+#else
 #import <UIKit/UIKit.h>
+#endif
 #import <UserNotifications/UserNotifications.h>
 #include <cmath>
 
 typedef void (*PlaceReply)(void *, int32_t);
+#if !TARGET_OS_OSX
 static NSString *const Identifier = @"yonder.local.place-reminder";
 static const CLLocationDistance Radius = 200;
 static bool adding = false;
 static bool cancelled = false;
 static unsigned authorizationEpoch = 0;
+#endif
 
 static bool authorized(CLAuthorizationStatus status) {
+#if TARGET_OS_OSX
+    return status == kCLAuthorizationStatusAuthorized;
+#else
     return status == kCLAuthorizationStatusAuthorizedWhenInUse || status == kCLAuthorizationStatusAuthorizedAlways;
+#endif
 }
 
-// Only the foreground single-fix command can request an address. No sampling or batch geocoding.
-extern "C" void yonder_ios_current_address(double latitude, double longitude, uint64_t timeoutMs, void *context,
+static CLAuthorizationStatus locationPermission(CLLocationManager *manager) {
+    if (@available(macOS 11.0, *)) return manager.authorizationStatus;
+    return kCLAuthorizationStatusRestricted;
+}
+
+static CLAccuracyAuthorization locationAccuracy(CLLocationManager *manager) {
+    if (@available(macOS 11.0, *)) return manager.accuracyAuthorization;
+    return CLAccuracyAuthorizationReducedAccuracy;
+}
+
+static bool activeForPrompt() {
+#if TARGET_OS_OSX
+    return NSApp.isActive;
+#else
+    return UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+#endif
+}
+
+static bool canReadFix() {
+#if TARGET_OS_OSX
+    // An already authorized Mac can answer an addressed command while another app has focus.
+    return true;
+#else
+    return activeForPrompt();
+#endif
+}
+
+// Only the single-fix command can request an address. No sampling or batch geocoding.
+extern "C" void yonder_apple_current_address(double latitude, double longitude, uint64_t timeoutMs, void *context,
     void (*reply)(void *, const char *)) {
     dispatch_async(dispatch_get_main_queue(), ^{
         CLLocationManager *manager = [CLLocationManager new];
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive ||
-            !authorized(manager.authorizationStatus) ||
-            manager.accuracyAuthorization != CLAccuracyAuthorizationFullAccuracy) {
+        if (!canReadFix() ||
+            !authorized(locationPermission(manager)) ||
+            locationAccuracy(manager) != CLAccuracyAuthorizationFullAccuracy) {
             reply(context, nullptr);
             return;
         }
@@ -35,11 +72,12 @@ extern "C" void yonder_ios_current_address(double latitude, double longitude, ui
             NSArray *parts = [address componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             NSString *line = [[parts componentsJoinedByString:@" "] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
             reply(context, line.length && line.length <= 240 &&
-                UIApplication.sharedApplication.applicationState == UIApplicationStateActive ? line.UTF8String : nullptr);
+                canReadFix() && authorized(locationPermission(manager)) &&
+                locationAccuracy(manager) == CLAccuracyAuthorizationFullAccuracy ? line.UTF8String : nullptr);
         };
         dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW, timeoutMs * NSEC_PER_MSEC);
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
-        if (@available(iOS 26.0, *)) {
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000 || __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+        if (@available(iOS 26.0, macOS 26.0, *)) {
             MKReverseGeocodingRequest *request = [[MKReverseGeocodingRequest alloc] initWithLocation:point];
             if (!request) { finish(nil); return; }
             [request getMapItemsWithCompletionHandler:^(NSArray<MKMapItem *> *items, NSError *error) {
@@ -64,16 +102,17 @@ extern "C" void yonder_ios_current_address(double latitude, double longitude, ui
 }
 
 // Read-only Apple resource status. Do not request a fix, permission or an accuracy upgrade.
-extern "C" int32_t yonder_ios_location_status(void) {
+extern "C" int32_t yonder_apple_location_status(void) {
     __block int32_t status = 6;
     void (^check)(void) = ^{
         CLLocationManager *manager = [CLLocationManager new];
-        switch (manager.authorizationStatus) {
+        CLAuthorizationStatus permission = locationPermission(manager);
+        if (authorized(permission)) {
+            status = locationAccuracy(manager) == CLAccuracyAuthorizationFullAccuracy ? 1 : 2;
+            return;
+        }
+        switch (permission) {
             case kCLAuthorizationStatusNotDetermined: status = 0; break;
-            case kCLAuthorizationStatusAuthorizedAlways:
-            case kCLAuthorizationStatusAuthorizedWhenInUse:
-                status = manager.accuracyAuthorization == CLAccuracyAuthorizationFullAccuracy ? 1 : 2;
-                break;
             case kCLAuthorizationStatusDenied: status = 3; break;
             case kCLAuthorizationStatusRestricted: status = 4; break;
             default: break;
@@ -93,7 +132,7 @@ static YonderPlaceAuthorization *pendingAuthorization;
 
 @implementation YonderPlaceAuthorization
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
-    CLAuthorizationStatus status = manager.authorizationStatus;
+    CLAuthorizationStatus status = locationPermission(manager);
     if (status == kCLAuthorizationStatusNotDetermined || !self.finish) return;
     void (^reply)(int32_t) = self.finish;
     self.finish = nil;
@@ -104,13 +143,13 @@ static YonderPlaceAuthorization *pendingAuthorization;
 @end
 
 static void requestLocationPermission(void *context, PlaceReply reply) {
-    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || pendingAuthorization) {
+    if (!activeForPrompt() || pendingAuthorization) {
         reply(context, 4);
         return;
     }
     YonderPlaceAuthorization *pending = [YonderPlaceAuthorization new];
     pending.manager = [CLLocationManager new];
-    CLAuthorizationStatus status = pending.manager.authorizationStatus;
+    CLAuthorizationStatus status = locationPermission(pending.manager);
     if (status != kCLAuthorizationStatusNotDetermined) {
         reply(context, authorized(status) ? 0 : 1);
         return;
@@ -118,7 +157,20 @@ static void requestLocationPermission(void *context, PlaceReply reply) {
     pendingAuthorization = pending;
     pending.finish = ^(int32_t result) { reply(context, result); };
     pending.manager.delegate = pending;
-    [pending.manager requestWhenInUseAuthorization];
+    if (pendingAuthorization != pending) return;
+    if (@available(macOS 11.0, *)) [pending.manager requestWhenInUseAuthorization];
+#if TARGET_OS_OSX
+    // The system prompt can outlive the requesting message. Never retain its callback indefinitely.
+    __weak YonderPlaceAuthorization *weakPending = pending;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        YonderPlaceAuthorization *request = weakPending;
+        if (!request || request != pendingAuthorization) return;
+        request.manager.delegate = nil;
+        pendingAuthorization = nil;
+        request.finish(4);
+        request.finish = nil;
+    });
+#endif
 }
 
 // A fix is strictly local, one shot, and never prompts for additional accuracy.
@@ -143,13 +195,13 @@ static YonderLocationRequest *pendingFix;
     if (pendingFix != self) return;
     CLLocationManager *manager = self.manager;
     if (status == 0) {
-        if (!authorized(manager.authorizationStatus)) status = 1;
-        else if (manager.accuracyAuthorization != self.accuracyMode) status = 4;
-        else if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) status = 4;
+        if (!authorized(locationPermission(manager))) status = 1;
+        else if (locationAccuracy(manager) != self.accuracyMode) status = 4;
+        else if (!canReadFix()) status = 4;
     }
     manager.delegate = nil;
     [manager stopUpdatingLocation]; // also cancels an outstanding requestLocation
-    [NSNotificationCenter.defaultCenter removeObserver:self.backgroundObserver];
+    if (self.backgroundObserver) [NSNotificationCenter.defaultCenter removeObserver:self.backgroundObserver];
     self.backgroundObserver = nil;
     LocationReply callback = self.reply;
     void *context = self.context;
@@ -182,29 +234,32 @@ static YonderLocationRequest *pendingFix;
 }
 
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
-    if (!authorized(manager.authorizationStatus) || error.code == kCLErrorDenied) [self finish:1 location:nil];
+    if (!authorized(locationPermission(manager)) || error.code == kCLErrorDenied) [self finish:1 location:nil];
     else if (!self.requestedAtMs || ![error.domain isEqualToString:kCLErrorDomain] || error.code != kCLErrorLocationUnknown)
         [self finish:5 location:nil];
 }
 
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
-    if (!authorized(manager.authorizationStatus)) [self finish:1 location:nil];
-    else if (self.requestedAtMs && manager.accuracyAuthorization != self.accuracyMode) [self finish:4 location:nil];
+    if (!authorized(locationPermission(manager))) [self finish:1 location:nil];
+    else if (self.requestedAtMs && locationAccuracy(manager) != self.accuracyMode) [self finish:4 location:nil];
 }
 @end
 
-extern "C" void yonder_ios_prepare_location(void *context, PlaceReply reply) {
+extern "C" void yonder_apple_prepare_location(void *context, PlaceReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{ requestLocationPermission(context, reply); });
 }
 
-extern "C" void yonder_ios_current_location(int64_t requestedAtMs, void *context, LocationReply reply) {
+extern "C" void yonder_apple_current_location(int64_t requestedAtMs, void *context, LocationReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || pendingFix) {
+#if TARGET_OS_OSX
+        if (requestedAtMs <= 0) { reply(context, 4, 0, 0, 0, 0, false); return; }
+#endif
+        if (!canReadFix() || pendingFix) {
             reply(context, 4, 0, 0, 0, 0, false);
             return;
         }
         CLLocationManager *manager = [CLLocationManager new];
-        if (!authorized(manager.authorizationStatus)) {
+        if (!authorized(locationPermission(manager))) {
             reply(context, 1, 0, 0, 0, 0, false);
             return;
         }
@@ -212,27 +267,34 @@ extern "C" void yonder_ios_current_location(int64_t requestedAtMs, void *context
         request.context = context;
         request.reply = reply;
         request.manager = manager;
-        request.accuracyMode = manager.accuracyAuthorization;
+        request.accuracyMode = locationAccuracy(manager);
         request.requestedAtMs = requestedAtMs;
         pendingFix = request;
         __weak YonderLocationRequest *weakRequest = request;
+#if !TARGET_OS_OSX
         request.backgroundObserver = [NSNotificationCenter.defaultCenter
             addObserverForName:(requestedAtMs ? UIApplicationWillResignActiveNotification : UIApplicationDidEnterBackgroundNotification)
             object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) { [weakRequest finish:4 location:nil]; }];
-        manager.desiredAccuracy = request.accuracyMode == CLAccuracyAuthorizationReducedAccuracy
-            ? kCLLocationAccuracyReduced : kCLLocationAccuracyBest;
+#endif
+        if (@available(macOS 11.0, *)) {
+            manager.desiredAccuracy = request.accuracyMode == CLAccuracyAuthorizationReducedAccuracy
+                ? kCLLocationAccuracyReduced : kCLLocationAccuracyBest;
+        }
         manager.delegate = request;
         if (pendingFix != request) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, FixTimeout * NSEC_PER_SEC), dispatch_get_main_queue(),
             ^{ [weakRequest finish:6 location:nil]; });
         if (requestedAtMs) [manager startUpdatingLocation];
+#if !TARGET_OS_OSX
         else [manager requestLocation];
+#endif
     });
 }
 
+#if !TARGET_OS_OSX
 extern "C" void yonder_ios_prepare_place_reminder(void *context, PlaceReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+        if (!activeForPrompt()) {
             reply(context, 4);
             return;
         }
@@ -297,7 +359,7 @@ extern "C" void yonder_ios_schedule_place_transition(double latitude, double lon
             reply(context, 3);
             return;
         }
-        if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || adding) {
+        if (!activeForPrompt() || adding) {
             reply(context, 4);
             return;
         }
@@ -306,7 +368,7 @@ extern "C" void yonder_ios_schedule_place_transition(double latitude, double lon
         UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
         checkPlaceSlot(center, ^(int32_t status) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (cancelled || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) {
+                if (cancelled || !activeForPrompt()) {
                     adding = false;
                     reply(context, 4);
                     return;
@@ -377,3 +439,4 @@ extern "C" void yonder_ios_cancel_place_reminder(void *context, PlaceReply reply
         reply(context, 0);
     });
 }
+#endif

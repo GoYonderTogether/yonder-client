@@ -93,7 +93,6 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rerun-if-changed=../apple/ChatAttachmentPicker.mm");
         println!("cargo:rerun-if-changed=../apple/LocationSamples.mm");
-        println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
         println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
@@ -116,7 +115,6 @@ fn main() {
             .file("../apple/AppleMusicIOS.mm")
             .file("../apple/ChatAttachmentPicker.mm")
             .file("../apple/LocationSamples.mm")
-            .file("../apple/PlaceReminder.mm")
             .file("../apple/ChatMicrophone.mm")
             .file("../apple/IosKeychain.mm")
             .file("../apple/LiquidGlassIOS.mm")
@@ -129,6 +127,7 @@ fn main() {
         Ok("ios" | "macos")
     ) {
         println!("cargo:rerun-if-changed=../apple/ApplePlaceSearch.mm");
+        println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
         println!("cargo:rustc-link-lib=framework=MapKit");
         println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rerun-if-changed=../apple/Notifications.mm");
@@ -162,6 +161,7 @@ fn main() {
             .cpp(true)
             .flag("-fobjc-arc")
             .file("../apple/ApplePlaceSearch.mm")
+            .file("../apple/PlaceReminder.mm")
             .file("../apple/Notifications.mm")
             .file("../apple/DeviceName.mm")
             .file("../apple/CredentialPaste.mm")

@@ -3,6 +3,7 @@ use tauri::async_runtime::{channel, Sender};
 
 #[path = "notifications_place_policy.rs"]
 mod policy;
+#[cfg(target_os = "ios")]
 pub use policy::PlaceTransition;
 
 type Reply = extern "C" fn(*mut c_void, i32);
@@ -19,8 +20,12 @@ pub struct LocationFix {
 }
 
 extern "C" {
-    fn yonder_ios_prepare_location(context: *mut c_void, reply: Reply);
-    fn yonder_ios_current_location(requested_at_ms: i64, context: *mut c_void, reply: LocationReply);
+    fn yonder_apple_prepare_location(context: *mut c_void, reply: Reply);
+    fn yonder_apple_current_location(requested_at_ms: i64, context: *mut c_void, reply: LocationReply);
+}
+
+#[cfg(target_os = "ios")]
+extern "C" {
     fn yonder_ios_prepare_place_reminder(context: *mut c_void, reply: Reply);
     fn yonder_ios_schedule_place_transition(
         latitude: f64,
@@ -45,14 +50,17 @@ async fn invoke(call: impl FnOnce(*mut c_void, Reply)) -> i32 {
     response.recv().await.unwrap_or(5)
 }
 
+#[cfg(target_os = "ios")]
 pub async fn prepare() -> Result<(), &'static str> {
     policy::outcome(invoke(|context, reply| unsafe { yonder_ios_prepare_place_reminder(context, reply) }).await)
 }
 
+#[cfg(target_os = "ios")]
 pub async fn schedule(latitude: f64, longitude: f64, chinese: bool) -> Result<(), &'static str> {
     schedule_once(latitude, longitude, chinese, PlaceTransition::Arrival).await
 }
 
+#[cfg(target_os = "ios")]
 pub async fn schedule_once(
     latitude: f64,
     longitude: f64,
@@ -70,16 +78,18 @@ pub async fn schedule_once(
     )
 }
 
+#[cfg(target_os = "ios")]
 pub async fn pending() -> bool {
     invoke(|context, reply| unsafe { yonder_ios_place_reminder_pending(context, reply) }).await == 1
 }
 
+#[cfg(target_os = "ios")]
 pub async fn cancel() {
     let _ = invoke(|context, reply| unsafe { yonder_ios_cancel_place_reminder(context, reply) }).await;
 }
 
 pub async fn prepare_location() -> Result<(), &'static str> {
-    match invoke(|context, reply| unsafe { yonder_ios_prepare_location(context, reply) }).await {
+    match invoke(|context, reply| unsafe { yonder_apple_prepare_location(context, reply) }).await {
         0 => Ok(()),
         1 => Err("location_permission_required"),
         4 => Err("interrupted"),
@@ -115,6 +125,7 @@ extern "C" fn receive_location(
     let _ = sender.try_send(result);
 }
 
+#[cfg(target_os = "ios")]
 pub async fn current_location() -> LocationResult {
     // Manual place capture retains its existing one-shot, recent-fix policy.
     read_location(0).await
@@ -123,7 +134,7 @@ pub async fn current_location() -> LocationResult {
 async fn read_location(requested_at_ms: i64) -> LocationResult {
     let (sender, mut response) = channel::<LocationResult>(1);
     unsafe {
-        yonder_ios_current_location(
+        yonder_apple_current_location(
             requested_at_ms,
             Box::into_raw(Box::new(sender)).cast(),
             receive_location,
@@ -135,7 +146,7 @@ async fn read_location(requested_at_ms: i64) -> LocationResult {
 pub async fn current_address(fix: &LocationFix, timeout_ms: u64) -> Option<String> {
     use std::ffi::{c_char, CStr};
     extern "C" {
-        fn yonder_ios_current_address(
+        fn yonder_apple_current_address(
             latitude: f64,
             longitude: f64,
             timeout_ms: u64,
@@ -154,7 +165,7 @@ pub async fn current_address(fix: &LocationFix, timeout_ms: u64) -> Option<Strin
     }
     let (tx, mut rx) = channel::<Option<String>>(1);
     unsafe {
-        yonder_ios_current_address(
+        yonder_apple_current_address(
             fix.latitude,
             fix.longitude,
             timeout_ms,
@@ -177,6 +188,7 @@ pub async fn current_location_for(
     Ok(fix)
 }
 
+#[cfg(target_os = "ios")]
 #[tauri::command]
 pub async fn location_samples(lease: String, mode: String) -> Result<serde_json::Value, &'static str> {
     use std::ffi::{c_char, CStr, CString};

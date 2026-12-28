@@ -1,15 +1,18 @@
+#[cfg(any(target_os = "ios", test))]
 #[derive(PartialEq)]
 pub enum PlaceTransition {
     Arrival,
     Departure,
 }
 
+#[cfg(any(target_os = "ios", test))]
 impl PlaceTransition {
     pub fn on_exit(self) -> bool {
         self == Self::Departure
     }
 }
 
+#[cfg(any(target_os = "ios", test))]
 pub fn outcome(code: i32) -> Result<(), &'static str> {
     match code {
         0 => Ok(()),
