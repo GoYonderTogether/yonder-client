@@ -38,6 +38,10 @@ export function QuotaMembership({
 	const current = plan.id === catalog.wallet?.tier;
 	const renew = current && plan.id !== "free";
 	const prior = catalog.plans[catalog.plans.indexOf(plan) - 1];
+	const extra = (option: Catalog["plans"][number]) =>
+		option.dailyPoints !== undefined && option.monthlyPoints > 0
+			? t("me.quota.membership.extraPoints", { points: option.monthlyPoints.toLocaleString(locale) })
+			: undefined;
 	const title = t(
 		view === "packs"
 			? "me.quota.membership.topup"
@@ -113,9 +117,18 @@ export function QuotaMembership({
 							</div>
 							<div className="membership-facts">
 								{plan.dailyPoints !== undefined ? (
-									t("me.quota.membership.dailyHint")
+									plan.monthlyPoints > 0 ? (
+										<>
+											<span>{t("me.quota.membership.offerExtra")}</span>
+											<strong>
+												{t("me.quota.membership.points", { points: plan.monthlyPoints.toLocaleString(locale) })}
+											</strong>
+										</>
+									) : (
+										t("me.quota.membership.dailyHint")
+									)
 								) : prior?.dailyPoints !== undefined ? (
-									t("me.quota.membership.singlePlan")
+									t("me.quota.membership.planHint")
 								) : prior ? (
 									<>
 										<span>{t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}</span>
@@ -130,8 +143,8 @@ export function QuotaMembership({
 								)}
 							</div>
 							<div className="membership-shared">
-								<strong>{t("me.quota.membership.shared")}</strong>
-								<p>{t("me.quota.membership.common")}</p>
+								<strong>{t("me.quota.membership.autoModel")}</strong>
+								<p>{t(`me.quota.membership.serviceExamples.${plan.id}`)}</p>
 							</div>
 						</section>
 						<button className="membership-action" type="button" onClick={() => setView("plan")}>
@@ -159,7 +172,7 @@ export function QuotaMembership({
 							{catalog.wallet ? (
 								<PointsWallet
 									wallet={catalog.wallet}
-									dailyPoints={catalog.plans.find((option) => option.id === "free")?.dailyPoints}
+									dailyPoints={catalog.plans.find((option) => option.id === catalog.wallet?.tier)?.dailyPoints}
 								/>
 							) : (
 								<div>
@@ -214,7 +227,14 @@ export function QuotaMembership({
 											}}
 										>
 											<span>{t(`me.quota.membership.${option.id}`)}</span>
-											<strong className="text-end tabular-nums">{period(option)}</strong>
+											<strong className="text-end tabular-nums">
+												{period(option)}
+												{extra(option) && (
+													<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
+														{extra(option)}
+													</span>
+												)}
+											</strong>
 											<Check
 												aria-hidden
 												size={16}
@@ -229,7 +249,7 @@ export function QuotaMembership({
 								catalog.wallet.tier !== "free" && catalog.wallet.tier !== plan.id ? (
 									<p className="text-caption">{t("me.quota.membership.switchLater")}</p>
 								) : (
-									<PointsCheckout key={plan.id} plan={plan.id} />
+									<PointsCheckout key={plan.id} plan={plan.id} dailyPoints={plan.dailyPoints} />
 								)
 							) : catalog.wallet ? null : (
 								<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>

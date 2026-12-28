@@ -135,3 +135,13 @@ test("daily remaining is included once, independently of the original and purcha
 	expect(screen.getByText("11 点")).toBeTruthy();
 	expect(screen.getByText(/不累计/)).toBeTruthy();
 });
+
+test("a quoted plan separates its daily allowance from its extra points", () => {
+	checkout.order.data = undefined;
+	checkout.order.isError = false;
+	checkout.order.error = null;
+	checkout.quote.data = { points: 5000 };
+	render(display(<PointsCheckout plan="pro" dailyPoints={600} />));
+	expect(screen.getByText("600 点/天")).toBeVisible();
+	expect(screen.getByText("另有 5,000 点 / 30 天")).toBeVisible();
+});

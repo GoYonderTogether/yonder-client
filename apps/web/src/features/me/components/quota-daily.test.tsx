@@ -25,7 +25,7 @@ vi.mock("@yonder/ui-data", () => ({
 				data: {
 					pointRewards: {
 						points: 20,
-						kind: data.quota.membership.wallet.tier === "free" ? "card" : "points",
+						kind: "card",
 						earnedThisMonth: 0,
 						monthlyLimit: 10,
 					},
@@ -35,7 +35,7 @@ vi.mock("@yonder/ui-data", () => ({
 	},
 	usePointsCheckout: () => ({ quote: {}, order: {} }),
 	useQuota: () => ({ data: data.quota, refetch: data.refetch }),
-	useResetQuota: () => ({ mutateAsync: data.reset, isSuccess: false }),
+	useResetQuota: () => ({ mutateAsync: data.reset, reset: vi.fn(), isSuccess: false }),
 	useRunActions: () => ({ retry: { mutateAsync: data.retry } }),
 }));
 function sample(remaining = 0, extra = 0): DailyQuota {
@@ -382,9 +382,10 @@ function pointsAccount(tier: "free" | "pro") {
 	const q = sample();
 	q.membership = {
 		plans: [
-			{ id: "free", dailyPoints: 20, monthlyPoints: 0 },
-			{ id: "plus", monthlyPoints: 1300 },
-			{ id: "pro", monthlyPoints: 7000 },
+			{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
+			{ id: "plus", dailyPoints: 450, monthlyPoints: 1000 },
+			{ id: "pro", dailyPoints: 600, monthlyPoints: 5000 },
+			{ id: "max", dailyPoints: 900, monthlyPoints: 18000 },
 		],
 		packs: [],
 		wallet: {
@@ -393,19 +394,26 @@ function pointsAccount(tier: "free" | "pro") {
 			membership: 0,
 			gift: 0,
 			purchased: 0,
-			invitePoints: 20,
-			...(tier === "free" ? { daily: { remaining: 0, granted: 20, resetsAt: q.cycle.resetsAt } } : {}),
+			invitePoints: 300,
+			daily: { remaining: 0, granted: tier === "free" ? 300 : 600, resetsAt: q.cycle.resetsAt },
 		},
 	};
 	return q;
 }
 test("daily free grants are never compared to monthly plans as a monthly allowance", () => {
 	display(<DailyHome quota={pointsAccount("free")} open={vi.fn()} />);
-	expect(screen.getByText("每日免费点数")).toBeVisible();
+	expect(screen.getByText("每日点数")).toBeVisible();
 	expect(screen.getByText(/每天北京时间 04:00 补足/)).toBeTruthy();
 	expect(screen.queryByText("0 点/月")).toBeNull();
 	fireEvent.click(screen.getByRole("radio", { name: "Plus" }));
-	expect(screen.getByText(/可在 30 天内集中使用/)).toBeTruthy();
+	expect(screen.getByText("450 点")).toBeTruthy();
+	expect(screen.getByText("每 30 天另有")).toBeTruthy();
+	expect(screen.getByText("1,000 点")).toBeTruthy();
+	fireEvent.click(screen.getByRole("radio", { name: "Max" }));
+	expect(screen.getByText("900 点")).toBeTruthy();
+	expect(screen.getByText("18,000 点")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
+	expect(screen.getByText("另有 5,000 点 / 30 天")).toBeTruthy();
 	expect(screen.queryByText("比 免费版 每月多")).toBeNull();
 });
 test("active membership selects the current tier and offers renewal", () => {
@@ -424,15 +432,42 @@ test("free user without cards sees next reset, referral and top-up in the paused
 	expect(data.reset).not.toHaveBeenCalled();
 	expect(data.retry).not.toHaveBeenCalled();
 });
-test("a member can redeem an old card in place without renewing or resetting a monthly plan", async () => {
+test("a member restores only daily points in place without resetting a monthly plan", async () => {
 	const q = pointsAccount("pro");
 	q.resetCards.items = [{ id: "legacy", source: "weekly", points: 300, expiresAt: "2099-01-01T00:00:00Z" }];
-	if (q.pools.main.daily) q.pools.main.daily.granted = 0;
+	if (q.pools.main.daily) q.pools.main.daily.granted = 600;
 	pause(q);
-	expect(screen.getByText(/兑换 300 点/)).toBeTruthy();
-	expect(screen.queryByText(/04:00/)).toBeNull();
+	expect(screen.getByText(/最多 300 点/)).toBeTruthy();
+	expect(screen.getByText(/04:00/)).toBeTruthy();
 	fireEvent.click(useCardButton());
 	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
 	expect(data.reset).toHaveBeenCalledExactlyOnceWith({ cardId: "legacy", expectedResetsAt: q.cycle.resetsAt });
 	expect(data.retry).toHaveBeenCalledOnce();
 });
+
+test("paid members are offered cards too when no card is held", () => {
+	const q = pointsAccount("pro");
+	q.resetCards.items = [];
+	pause(q);
+	expect(screen.getByText("邀请好友得重置卡")).toBeVisible();
+	expect(screen.getByText("北京时间 04:00 补足")).toBeVisible();
+});
+
+test.each([
+	[590, 300, "预计补回 10 点，余下 290 点不保留。"],
+	[599.9999, 20, "预计补回 0.0001 点，余下 19.9999 点不保留。"],
+	[0, 300, "预计补回 300 点。"],
+] as const)(
+	"card confirmation prices only spent daily points (%s remaining, %s card)",
+	(remaining, points, expected) => {
+		const q = pointsAccount("pro");
+		const day = q.membership?.wallet?.daily;
+		if (!day) throw new Error("missing daily allowance");
+		day.remaining = remaining;
+		q.resetCards.items = [{ id: "card", source: "campaign", points, expiresAt: "2099-01-01T00:00:00Z" }];
+		display(<CardsPage quota={q} open={vi.fn()} />);
+		fireEvent.click(screen.getByText("使用重置卡"));
+		expect(screen.getByText(`${expected}实际按用卡时的余额计算。`)).toBeVisible();
+		expect(data.reset).not.toHaveBeenCalled();
+	},
+);

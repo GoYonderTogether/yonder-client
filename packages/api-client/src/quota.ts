@@ -54,12 +54,12 @@ export function quotaEndpoints(client: ApiClient) {
 	return {
 		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
 
-		quotePoints(selection: PointsSelection): Promise<{ points: number }> {
+		quotePoints(selection: PointsSelection): Promise<{ points: number; dailyPoints?: number }> {
 			return client.request("/v1/quota/quote", { body: selection });
 		},
 		createPointsOrder(
 			selection: PointsSelection & { requestKey: string },
-		): Promise<{ id: string; status: "pending"; expiresAt: string; points: number }> {
+		): Promise<{ id: string; status: "pending"; expiresAt: string; points: number; dailyPoints?: number }> {
 			return client.request("/v1/quota/orders", { body: selection });
 		},
 		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {

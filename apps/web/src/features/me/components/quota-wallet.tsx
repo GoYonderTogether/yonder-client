@@ -9,7 +9,7 @@ import { cycleTime } from "./quota-share.ts";
 type Wallet = NonNullable<NonNullable<QuotaResponse["membership"]>["wallet"]>;
 type PaidPlan = Exclude<Wallet["tier"], "free">;
 
-export function PointsCheckout({ plan }: { plan?: PaidPlan }) {
+export function PointsCheckout({ plan, dailyPoints }: { plan?: PaidPlan; dailyPoints?: number | undefined }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const [amount, setAmount] = useState("");
@@ -51,7 +51,18 @@ export function PointsCheckout({ plan }: { plan?: PaidPlan }) {
 			)}
 			{price && (
 				<strong role="status" className="text-h3 tabular-nums">
-					{t("me.quota.membership.points", { points: price.points.toLocaleString(locale) })}
+					{plan && (price.dailyPoints ?? dailyPoints) !== undefined ? (
+						<>
+							{t("me.quota.membership.dailyPoints", {
+								points: (price.dailyPoints ?? dailyPoints)?.toLocaleString(locale),
+							})}
+							<span className="block text-body">
+								{t("me.quota.membership.extraPoints", { points: price.points.toLocaleString(locale) })}
+							</span>
+						</>
+					) : (
+						t("me.quota.membership.points", { points: price.points.toLocaleString(locale) })
+					)}
 				</strong>
 			)}
 			{(quote.isError || order.isError) && (

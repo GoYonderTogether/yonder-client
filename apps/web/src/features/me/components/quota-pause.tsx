@@ -294,12 +294,7 @@ export function QuotaPause({
 				{notice && <div className="interaction-card-status">{taskDetails(false)}</div>}
 				{first && data.membership?.wallet && items[0]?.points ? (
 					<span className="interaction-card-status">
-						{t(
-							data.membership.wallet.tier === "free"
-								? "me.quota.membership.freeCard"
-								: "me.quota.membership.memberCard",
-							{ points: items[0].points },
-						)}
+						{t("me.quota.membership.freeCard", { points: items[0].points })}
 					</span>
 				) : (
 					first &&

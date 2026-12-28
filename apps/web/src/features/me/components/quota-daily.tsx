@@ -175,6 +175,18 @@ export function DailyRules({ quota }: { quota: DailyQuota }) {
 	);
 }
 
+function CardEstimate({ quota, points }: { quota: DailyQuota; points: number }) {
+	const { t, i18n } = useTranslation();
+	const day = quota.membership?.wallet?.daily;
+	if (!day || day.resetsAt !== quota.cycle.resetsAt || day.remaining < 0 || !(day.granted > day.remaining))
+		return t("me.quota.membership.freeCard", { points });
+	const restored = Math.min(points, day.granted - day.remaining);
+	const format = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language, { maximumFractionDigits: 6 });
+	return t(restored < points ? "me.quota.membership.partialRestore" : "me.quota.membership.fullRestore", {
+		amount: format.format(restored),
+		unused: format.format(points - restored),
+	});
+}
 function ResetButton({ quota }: { quota: DailyQuota }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -232,12 +244,7 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 					body={
 						quota.membership?.wallet ? (
 							first?.points ? (
-								t(
-									quota.membership.wallet.tier === "free"
-										? "me.quota.membership.freeCard"
-										: "me.quota.membership.memberCard",
-									{ points: first.points },
-								)
+								<CardEstimate quota={quota} points={first.points} />
 							) : (
 								t("me.quota.membership.oldCard")
 							)
@@ -283,9 +290,7 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 			) : null}
 			{wallet && (
 				<p className="text-caption text-[var(--color-text-secondary)]">
-					{wallet.tier === "free"
-						? t("me.quota.membership.cardRule", { limit: dailyLimit })
-						: t("me.quota.membership.memberRule")}
+					{t("me.quota.membership.cardRule", { limit: dailyLimit })}
 				</p>
 			)}
 			{items.length ? (
@@ -298,7 +303,7 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 									<>
 										{" "}
 										·{" "}
-										{t(wallet.tier === "free" ? "me.quota.membership.cardValue" : "me.quota.membership.points", {
+										{t("me.quota.membership.cardValue", {
 											points: card.points,
 										})}
 									</>
@@ -311,9 +316,7 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 					))}
 				</ListGroup>
 			) : null}
-			{wallet?.tier === "free" && quota.resetCards.autoReset && (
-				<AutoReset settings={quota.resetCards.autoReset} limit={dailyLimit} />
-			)}
+			{wallet && quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} limit={dailyLimit} />}
 			<ResetButton quota={quota} />
 			<p role="status" className="text-center text-caption text-[var(--color-text-secondary)]">
 				{usedToday >= dailyLimit
