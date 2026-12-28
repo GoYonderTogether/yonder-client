@@ -4,17 +4,20 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
 import { IOS_DOWNLOAD_PATH, resolveDownload } from "../downloads.ts";
+import { InstallGuide } from "./landing-download.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
 import { TestFlightSteps } from "./testflight-steps.tsx";
 import "./public.css";
 import "./downloads.css";
+
+export type DownloadSelection = { url: string; hero?: boolean } | null;
 
 export type DownloadListProps = PublicViewProps & {
 	arrival?: boolean;
 	handoff?: string | undefined;
 	signedIn?: boolean;
 	connectDevice?: boolean;
-	testFlightSelection?: [boolean, (show: boolean) => void];
+	downloadSelection?: [DownloadSelection, (selection: DownloadSelection) => void];
 	connectorPlatforms?: readonly string[];
 	onNativeOpen?: ((url: string) => Promise<void>) | undefined;
 };
@@ -37,6 +40,7 @@ function useDownloadArrival(
 	search: string,
 	url: string | null | undefined,
 	onNativeOpen: DownloadListProps["onNativeOpen"],
+	select: (selection: DownloadSelection) => void,
 ) {
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
@@ -53,9 +57,10 @@ function useDownloadArrival(
 			);
 		document.getElementById("get")?.scrollIntoView({ behavior: "instant", block: "start" });
 		if (!arriving || iosReturn || !url) return;
+		select({ url });
 		if (onNativeOpen) void onNativeOpen(url).catch(() => setFailed(true));
 		else window.location.assign(url);
-	}, [arrival, search, url, onNativeOpen]);
+	}, [arrival, search, url, onNativeOpen, select]);
 	return [failed, setFailed] as const;
 }
 
@@ -68,11 +73,11 @@ export function DownloadList({
 	handoff,
 	signedIn,
 	connectDevice,
-	testFlightSelection,
+	downloadSelection,
 }: DownloadListProps) {
 	const { t } = useTranslation();
-	const localSelection = useState(false);
-	const [showTestFlight, setShowTestFlight] = testFlightSelection ?? localSelection;
+	const localSelection = useState<DownloadSelection>(null);
+	const [selection, select] = downloadSelection ?? localSelection;
 	const { catalog, environment, recommended, testFlightPath, href } = resolveDownload(version, iosUrl);
 	const supports =
 		connectorPlatforms.length === 0 || (recommended && connectorPlatforms.includes(recommended.platform));
@@ -82,6 +87,7 @@ export function DownloadList({
 		share.search,
 		supports && href !== "#get" ? href : null,
 		onNativeOpen,
+		select,
 	);
 	const [copied, setCopied] = useState<boolean | null>(null);
 
@@ -108,7 +114,8 @@ export function DownloadList({
 		platform !== "web" && url ? [{ platform, url, version }] : [],
 	);
 	const compatible = installers.filter((entry) => connectorPlatforms.includes(entry.platform));
-	const chosen = showTestFlight && testFlightPath ? catalog.ios : supports ? recommended : compatible[0];
+	const chosen =
+		testFlightPath && selection?.url === testFlightPath ? catalog.ios : supports ? recommended : compatible[0];
 	const isTestFlight = testFlightPath && chosen?.url === testFlightPath;
 	const requirements = {
 		macos: t("landing.macRequirement"),
@@ -139,6 +146,7 @@ export function DownloadList({
 		});
 	function open(url: string) {
 		setFailed(false);
+		select({ url });
 		if (onNativeOpen) void onNativeOpen(url).catch(() => setFailed(true));
 		else window.location.assign(url);
 	}
@@ -167,6 +175,7 @@ export function DownloadList({
 					<a
 						className="public-action public-action-primary downloads-primary"
 						href={url}
+						onClick={() => select({ url })}
 						target={chosen.platform === "ios" ? "_blank" : undefined}
 						rel="noopener noreferrer"
 					>
@@ -174,6 +183,7 @@ export function DownloadList({
 					</a>
 				))
 			)}
+			{!failed && selection && !selection.hero && <InstallGuide catalog={catalog} url={selection.url} />}
 			{failed && <p role="alert">{t("landing.openDownloadFailed")}</p>}
 			<div className={chosen ? "downloads-links" : "downloads-choice"}>
 				<Menu
@@ -181,8 +191,8 @@ export function DownloadList({
 					items={options}
 					onSelect={(url) => {
 						setFailed(false);
-						setShowTestFlight(url === testFlightPath);
-						if (url !== testFlightPath) open(url);
+						if (url === testFlightPath) select({ url });
+						else open(url);
 					}}
 					align="start"
 					trigger={(props) => (

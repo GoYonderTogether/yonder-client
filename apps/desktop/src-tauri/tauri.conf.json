@@ -53,6 +53,8 @@
 		"resources": { "../artifact-scripts/": "artifact-scripts/", "../qq-mail/": "qq-mail/" },
 		"windows": {
 			"nsis": {
+				"languages": ["English", "SimpChinese"],
+				"displayLanguageSelector": true,
 				"installerHooks": "nsis/verify-install.nsh",
 				"installerIcon": "icons/icon.ico",
 				"uninstallerIcon": "icons/icon.ico"

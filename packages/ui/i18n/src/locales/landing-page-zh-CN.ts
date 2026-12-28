@@ -23,6 +23,11 @@ export const landingZhCN = {
 	testFlightStore: "下载 TestFlight",
 	testFlightLogin: "登录后获取内测链接",
 	testFlightInvite: "加入 Yonder 内测",
+	install: {
+		windows: "打开下载的 .exe 文件，选择简体中文或英语，按提示安装。",
+		macos: "打开下载的 .dmg 文件，将 Yonder 拖入「应用程序」。",
+		android: "打开下载的 APK 文件，点「安装」。",
+	},
 	androidPackage: "Android 安装包 · APK",
 	allDownloads: "全部下载",
 	backHome: "Yonder 首页",

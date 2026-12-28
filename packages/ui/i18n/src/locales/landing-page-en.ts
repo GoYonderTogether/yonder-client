@@ -21,6 +21,11 @@ export const landingEn = {
 	testFlightStore: "Download TestFlight",
 	testFlightLogin: "Sign in to get the beta link",
 	testFlightInvite: "Join the Yonder beta",
+	install: {
+		windows: "Open the .exe file, choose English or Simplified Chinese, then follow the prompts.",
+		macos: "Open the .dmg file and drag Yonder to Applications.",
+		android: "Open the downloaded APK and tap Install.",
+	},
 	androidPackage: "Android installer · APK",
 	allDownloads: "All downloads",
 	backHome: "Yonder home",

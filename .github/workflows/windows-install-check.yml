@@ -20,6 +20,11 @@ on:
         options:
           - windows-2025
           - windows-11-arm
+      wizard:
+        description: 安装前检查向导（baseline 仅旧版英文，bilingual 检查语言选择及中英文首页）
+        type: choice
+        default: disabled
+        options: [disabled, baseline, bilingual]
       candidate_asset_id:
         description: 草稿或预发布版安装包的附件 ID
         type: string
@@ -145,6 +150,12 @@ jobs:
           $expected = if ($env:RUNNER_LABEL -eq 'windows-11-arm') { 'Arm64' } else { 'X64' }
           if ($architecture -ne $expected) { throw "系统架构应为 $expected，实际为 $architecture" }
 
+      - uses: actions/checkout@v4
+        if: ${{ inputs.wizard == 'baseline' || inputs.wizard == 'bilingual' }}
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release
+
       - uses: actions/download-artifact@v4
         if: ${{ inputs.source_sha != '' }}
         with:
@@ -237,6 +248,15 @@ jobs:
             Write-Host "安装包签名已验证 ($($signature.SignerCertificate.Subject))"
           }
 
+      - name: 检查安装向导并截图
+        if: ${{ inputs.wizard == 'baseline' || inputs.wizard == 'bilingual' }}
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          NAME: ${{ steps.download.outputs.name }}
+          WIZARD_MODE: ${{ inputs.wizard }}
+        run: ./scripts/release/check-windows-wizard.ps1 -Installer "dist/$env:NAME" -Mode $env:WIZARD_MODE
+
       - name: 静默安装
         shell: pwsh
         run: |
@@ -248,6 +268,26 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "安装程序退出码 $($process.ExitCode)" }
         env:
           NAME: ${{ steps.download.outputs.name }}
+
+      - name: 验证没有语言偏好的被动覆盖更新不会等待点击
+        if: ${{ inputs.wizard == 'bilingual' }}
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          NAME: ${{ steps.download.outputs.name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # 旧版没有选择过语言，避免本轮 /S 留下的偏好使选择框意外跳过。
+          Get-ItemProperty -Path 'HKCU:\Software\*\Yonder' -Name 'Installer Language' -ErrorAction SilentlyContinue |
+            ForEach-Object { Remove-ItemProperty -LiteralPath $_.PSPath -Name 'Installer Language' }
+          $setup = Start-Process -FilePath (Join-Path $PWD "dist/$env:NAME") -ArgumentList '/P','/UPDATE' -PassThru
+          try {
+            if (!$setup.WaitForExit(120000)) { throw '/P /UPDATE 超时，检查是否弹出交互窗口' }
+            if ($setup.ExitCode -ne 0) { throw "被动更新退出码 $($setup.ExitCode)" }
+          } finally {
+            if (!$setup.HasExited) { $setup.Kill($true) }
+            $setup.Dispose()
+          }
 
       - name: 找到安装后的可执行文件
         id: app
