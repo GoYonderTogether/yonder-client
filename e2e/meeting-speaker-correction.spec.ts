@@ -68,7 +68,11 @@ test("a late speaker correction replaces the provisional sentence without repeat
 		`00:00:00.000–00:00:01.000 第1段说话人1：${original}`,
 		"00:00:02.000–00:00:03.000 第1段说话人2：这样看就顺了。",
 	].join("\n");
-	await expect(log.getByText("说话人 1", { exact: true })).toBeVisible({ timeout: 12_000 });
+	const speakers = log.locator(".meeting-transcript-meta > span");
+	await expect(speakers).toHaveText(["说话人 1", "说话人 2"], { timeout: 12_000 });
+	await expect(speakers.first()).toBeVisible();
+	await expect(log.getByRole("combobox", { name: "选择正确的说话人 · 00:00" })).toHaveValue("1");
+	await expect(log.getByRole("combobox", { name: "选择正确的说话人 · 00:02" })).toHaveValue("2");
 	await expect(log.getByText(original, { exact: false })).toHaveCount(1);
 	await expect(log.getByText("这样看就顺了。", { exact: false })).toBeVisible();
 	await page.screenshot({ path: info.outputPath("speaker-correction.png"), animations: "disabled", scale: "css" });

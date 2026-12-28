@@ -179,22 +179,40 @@ for (const mobile of [false, true]) {
 				await zoom.click();
 				await expect(zoom).toHaveAttribute("aria-pressed", "true");
 			}
-			await shutter.click({ delay: 800 });
+			const camera = page.locator(".meeting-camera");
+			const stop = camera.getByRole("button", { name: "停止录像" });
+			// The control changes before the encoder has received a frame. Film a second of
+			// live video before each save, including release of the long-press shutter.
+			const frameTime = () =>
+				camera
+					.locator("video")
+					.evaluate(
+						(video: HTMLVideoElement) =>
+							new Promise<number>((resolve) => video.requestVideoFrameCallback((_, frame) => resolve(frame.mediaTime))),
+					);
+			const recordVideo = async () => {
+				await expect(stop).toBeVisible();
+				const start = await frameTime();
+				await expect.poll(frameTime).toBeGreaterThanOrEqual(start + 1);
+			};
+			await shutter.hover();
+			await page.mouse.down();
+			await recordVideo();
+			await page.mouse.up();
 			await expect.poll(() => clips.length).toBe(1);
 			await expect(shutter).toBeEnabled();
 			if (mobile) await page.locator(".meeting-camera-zoom").getByRole("button", { name: "1×" }).click();
-			const camera = page.locator(".meeting-camera");
 			await camera.getByRole("button", { name: "视频", exact: true }).click();
 			await camera.getByRole("button", { name: "开始录像" }).click();
-			const stop = camera.getByRole("button", { name: "停止录像" });
-			await expect(stop).toBeVisible();
+			await recordVideo();
 			await page.screenshot({ path: info.outputPath("video-mode.png"), animations: "disabled", scale: "css" });
 			await stop.click();
 			await expect.poll(() => clips.length).toBe(2);
 			await camera.getByRole("button", { name: "开始录像" }).click();
-			await expect(stop).toBeVisible();
+			await recordVideo();
 			await camera.getByRole("button", { name: "关闭", exact: true }).click();
 			await expect.poll(() => clips.length).toBe(3);
+			await expect(camera).toHaveCount(0);
 			await expect(recording.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(2);
 			await expect(recording.getByRole("button", { name: "移除照片" })).toHaveCount(0);

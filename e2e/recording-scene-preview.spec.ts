@@ -703,7 +703,7 @@ test.describe("iPhone 13 preview", () => {
 		});
 	});
 
-	test("three sources, synchronized notes and no separate quick-note composer", async ({ page }, info) => {
+	test("three sources and an on-demand note saved to the recording without sending a chat", async ({ page }, info) => {
 		const { quickNotes, sentMessages } = await stageScene(
 			page,
 			scene({ liveSummary: { title: "产品评审", body: "手机端优先验证录音流程。", throughMs: 9000 } }),
@@ -714,7 +714,10 @@ test.describe("iPhone 13 preview", () => {
 		await expect(timeline.getByRole("button", { name: "发给 Bot", exact: true }).first()).toBeVisible();
 		await expectReadOnlyDevices(panel);
 		const footer = panel.locator("footer");
-		await expect(footer.getByRole("button", { name: "随手记" })).toHaveCount(0);
+		const pencil = footer.getByRole("button", { name: "随手记", exact: true });
+		const input = footer.getByRole("textbox", { name: "随手记" });
+		await expect(pencil).toHaveAttribute("aria-pressed", "false");
+		await expect(input).toHaveCount(0);
 		await panel.getByRole("radio", { name: "纪要", exact: true }).check();
 		await expect(panel.getByText("手机端优先验证录音流程。")).toBeVisible();
 		await expect(panel.getByText("已整理至 00:00:09")).toBeVisible();
@@ -723,6 +726,16 @@ test.describe("iPhone 13 preview", () => {
 		expect(quickNotes).toEqual([]);
 		expect(sentMessages).toEqual([]);
 		await page.screenshot({ path: info.outputPath("iphone-in-progress.png"), animations: "disabled", scale: "css" });
+		await pencil.tap();
+		await expect(input).toBeFocused();
+		const text = "下一步核对三台设备的时间。";
+		await input.fill(text);
+		await footer.getByRole("button", { name: "保存随手记" }).tap();
+		await expect(input).toHaveCount(0);
+		await expect(pencil).toHaveAttribute("aria-pressed", "false");
+		await expect(timeline.getByText(text, { exact: true })).toBeVisible();
+		expect(quickNotes).toEqual([{ text, clientNoteId: expect.any(String) }]);
+		expect(sentMessages).toEqual([]);
 	});
 
 	test("cancelling a global stop keeps recording until a local stop on the joined device", async ({ page }, info) => {

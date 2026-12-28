@@ -4,6 +4,7 @@ import { keys, useApi, useDataQueryClient } from "@yonder/ui-data";
 import { ArrowUp, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useScopedNotice } from "../shared/notice.tsx";
 
 type Entry = Omit<AddLiveMeetingNoteRequest, "clientNoteId">;
 export type RecordingWriter = { disabled: boolean; save: (entry: Entry) => Promise<boolean> };
@@ -18,16 +19,14 @@ export function useRecordingWriter(
 	const client = useDataQueryClient();
 	const pending = useRef(new Map<string, AddLiveMeetingNoteRequest>());
 	const [busy, setBusy] = useState(false);
-	const [notice, setNotice] = useState<{ id: string; error: boolean; text: string }>();
-	useEffect(() => {
-		if (!notice || notice.error) return;
-		const timer = setTimeout(() => setNotice(undefined), 2200);
-		return () => clearTimeout(timer);
-	}, [notice]);
+	const feedback = useScopedNotice(`recording:${id}`);
+	const [failure, setFailure] = useState<{ id: string; kind: string }>();
 	async function save(entry: Entry) {
 		if (!id || busy || offline) return false;
 		setBusy(true);
-		setNotice(undefined);
+		const kind = entry.speakerCorrection ? "speaker" : entry.cloudSpeakers ? "cloud" : "note";
+		feedback.dismiss(kind);
+		setFailure((previous) => (previous?.id === id && previous.kind === kind ? undefined : previous));
 		const key = JSON.stringify([id, entry]);
 		const request = pending.current.get(key) ?? { ...entry, clientNoteId: crypto.randomUUID() };
 		try {
@@ -39,9 +38,8 @@ export function useRecordingWriter(
 					: scene,
 			);
 			pending.current.delete(key);
-			setNotice({
-				id,
-				error: false,
+			feedback.show({
+				key: kind,
 				text: t(
 					entry.speakerCorrection
 						? "meetingRecorder.speakerSaved"
@@ -53,7 +51,7 @@ export function useRecordingWriter(
 			return true;
 		} catch {
 			pending.current.set(key, request);
-			setNotice({ id, error: true, text: t("meetingRecorder.contextError") });
+			setFailure({ id, kind });
 			return false;
 		} finally {
 			setBusy(false);
@@ -61,7 +59,7 @@ export function useRecordingWriter(
 	}
 	return {
 		writer: id ? { save, disabled: busy || offline } : undefined,
-		notice: notice?.id === id ? notice : undefined,
+		notice: failure && failure.id === id ? { id, error: true, text: t("meetingRecorder.contextError") } : undefined,
 	};
 }
 
