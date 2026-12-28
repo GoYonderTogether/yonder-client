@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122802] - 2026-12-28
+
+### Added
+
+- desktop：reconnect live Chrome and Edge profiles and keep device permissions independent
+
 ## [0.3.26122801] - 2026-12-28
 
 ### Fixed
