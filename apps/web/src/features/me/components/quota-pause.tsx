@@ -209,7 +209,7 @@ export function QuotaPause({
 					setError("quotaChanged");
 					return;
 				}
-				const restored = await reset.mutateAsync(card);
+				const restored = await reset.mutateAsync({ cardId: card, expectedResetsAt: deadline });
 				usedCard = true;
 				if (restored.pools.main.remaining <= 0) {
 					setError("quotaChanged");
@@ -254,6 +254,9 @@ export function QuotaPause({
 		<div data-message-id={messageId} data-message-system role="status" className={frame}>
 			<InteractionCard as="div" title={title} label={title} marker={marker} markerAside>
 				{notice && <div className="interaction-card-status">{taskDetails(false)}</div>}
+				{first && !canResume && !mixed && (
+					<span className="interaction-card-status">{t("me.quota.resetOnlyEffect")}</span>
+				)}
 				{!ready && (
 					<div className={actions}>
 						{first ? (

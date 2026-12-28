@@ -215,7 +215,7 @@ export function ConversationPage({
 	}, [conversationId]);
 	const foreground = useForeground();
 	const hasQuotaCard =
-		turns.cards.size > 0 ||
+		turns.expanded !== undefined ||
 		(replenishedAt &&
 			conversation &&
 			isOwnedBotChat(conversation, person, bot, contacts) &&

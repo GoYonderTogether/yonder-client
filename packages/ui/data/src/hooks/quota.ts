@@ -71,7 +71,8 @@ export function useResetQuota() {
 	return useMutation({
 		retry: false,
 		networkMode: "always",
-		mutationFn: (cardId: string) => api.resetQuota(cardId),
+		mutationFn: ({ cardId, expectedResetsAt }: { cardId: string; expectedResetsAt: string }) =>
+			api.resetQuota(cardId, expectedResetsAt),
 		onSettled: (result) => {
 			if (result) client.setQueryData(keys.quota(), result);
 			void Promise.all([

@@ -53,6 +53,7 @@ test("daily auto reset is opt-in and the exact recording stage remains visible u
 			return route.fulfill({ json: response() });
 		});
 		await page.route("**/v1/quota/reset", (route) => {
+			expect(route.request().postDataJSON()).toEqual({ cardId: "first", expectedResetsAt: response().cycle.resetsAt });
 			redemptions.push(route.request().postDataJSON().cardId);
 			remaining = 100;
 			return route.fulfill({ json: response() });

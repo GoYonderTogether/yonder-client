@@ -56,8 +56,8 @@ export function quotaEndpoints(client: ApiClient) {
 		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {
 			return client.request("/v1/quota/auto-reset", { method: "PUT", body: settings });
 		},
-		resetQuota(cardId: string): Promise<QuotaResponse> {
-			return client.request("/v1/quota/reset", { body: { cardId } });
+		resetQuota(cardId: string, expectedResetsAt: string): Promise<QuotaResponse> {
+			return client.request("/v1/quota/reset", { body: { cardId, expectedResetsAt } });
 		},
 		quota(): Promise<QuotaResponse> {
 			return client.request("/v1/quota");

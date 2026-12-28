@@ -128,7 +128,7 @@ test("one tap submits the exact failed turn once even when tapped twice", async 
 	fireEvent.click(submit);
 	fireEvent.click(submit);
 	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
-	expect(data.reset).toHaveBeenCalledExactlyOnceWith("first");
+	expect(data.reset).toHaveBeenCalledExactlyOnceWith({ cardId: "first", expectedResetsAt: "2099-03-01T20:00:00Z" });
 	expect(data.retry).toHaveBeenCalledExactlyOnceWith({ messageId: "prompt", runId: "failedRun" });
 	expect(screen.queryByText("继续任务")).toBeNull();
 });
@@ -247,13 +247,14 @@ test("a reserve pause explains the balance and opens quota without spending or r
 
 test("a task receipt can replenish once but cannot replay the task or claim continuation", async () => {
 	taskReceipt(0);
+	expect(screen.getByText(/任务进度请在原任务中查看/)).toBeTruthy();
 	const submit = screen.getByText("使用 1 张重置卡");
 	fireEvent.click(submit);
 	fireEvent.click(submit);
 	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
 	expect(screen.getByText("额度已恢复")).toBeTruthy();
 	expect(screen.getByText("库存检查")).toBeTruthy();
-	expect(data.reset).toHaveBeenCalledExactlyOnceWith("first");
+	expect(data.reset).toHaveBeenCalledExactlyOnceWith({ cardId: "first", expectedResetsAt: "2099-03-01T20:00:00Z" });
 	expect(data.retry).not.toHaveBeenCalled();
 	expect(screen.queryByText("任务已继续")).toBeNull();
 });

@@ -153,7 +153,7 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const mutation = useResetQuota();
-	const [selected, setSelected] = useState<string | null>(null);
+	const [selected, setSelected] = useState<{ cardId: string; expectedResetsAt: string } | null>(null);
 	const first = quota.resetCards.items[0];
 	const label = t("me.quota.useCard");
 	const daily = quota.pools.main.daily;
@@ -162,7 +162,8 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 		if (
 			!valid ||
 			!selected ||
-			selected !== first.id ||
+			selected.cardId !== first.id ||
+			selected.expectedResetsAt !== quota.cycle.resetsAt ||
 			mutation.isPending ||
 			Date.parse(first.expiresAt) <= Date.now() ||
 			Date.parse(quota.cycle.resetsAt) <= Date.now()
@@ -186,7 +187,7 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 					loading={mutation.isPending}
 					onClick={() => {
 						mutation.reset();
-						setSelected(first.id);
+						setSelected({ cardId: first.id, expectedResetsAt: quota.cycle.resetsAt });
 					}}
 				>
 					{label}

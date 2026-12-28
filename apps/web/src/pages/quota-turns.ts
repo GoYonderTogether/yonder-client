@@ -32,7 +32,8 @@ export function quotaTurns(items: readonly CachedMessage[], personId?: string, r
 			message.run?.canRetry !== false
 		) {
 			cards.add(message.id);
-			expanded = message.id;
+			// Older failures can still use a restored balance, but must not prompt a second charge.
+			if (!replenishedAt || Date.parse(message.createdAt) >= Date.parse(replenishedAt)) expanded = message.id;
 		}
 	}
 	return { latest, cards, expanded, notices: quotaNotices(items, replenishedAt) };

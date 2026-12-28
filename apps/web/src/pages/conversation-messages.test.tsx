@@ -969,6 +969,12 @@ test("expand only the last eligible quota failure, retaining one continuation pe
 	const active = quotaTurns([...items, failure("a3", "a", "running")], person.id);
 	expect([...active.cards]).toEqual(["b1"]);
 	expect(active.expanded).toBe("b1");
+	const older = quotaTurns(items, person.id, "2026-11-15T00:01:00Z");
+	expect(older.expanded).toBeUndefined();
+	expect([...older.cards]).toEqual(["b1", "a2"]);
+	const unsafe = failure("unsafe", "a");
+	if (unsafe.run) unsafe.run.canRetry = false;
+	expect(quotaTurns([...inputs, unsafe], person.id).cards.size).toBe(0);
 });
 
 test("a local quota line stays between same-sender replies and only opens usage in my own Bot chat", () => {
