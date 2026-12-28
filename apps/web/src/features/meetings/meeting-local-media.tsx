@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { type SaveMeetingClip, useMeetingScreenCapture } from "../../app/use-meeting-screen-capture.ts";
 import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
+import { requestPhotoOrientation } from "./camera-orientation.ts";
 import { MeetingCamera } from "./meeting-camera.tsx";
 import { cameraCanvas } from "./meeting-camera-frame.ts";
 import "./meeting-local-media.css";
@@ -36,6 +37,13 @@ export function useMeetingLocalMedia({
 	const [cameraFailed, setCameraFailed] = useState(false);
 	const finishCamera = useRef<() => Promise<void>>(null);
 	const cameraRequest = useRef(0);
+	// A permission dialog may outlive the recording panel.
+	useEffect(
+		() => () => {
+			cameraRequest.current++;
+		},
+		[],
+	);
 	// A joined device registers its source before the camera is mounted.
 	// Ignore a late join instead of unexpectedly reopening the camera.
 	useEffect(() => {
@@ -107,6 +115,8 @@ export function useMeetingLocalMedia({
 			return;
 		}
 		const request = ++cameraRequest.current;
+		if (!isDesktopExperience()) await requestPhotoOrientation();
+		if (request !== cameraRequest.current) return;
 		setOpeningCamera(true);
 		setCameraFailed(false);
 		try {

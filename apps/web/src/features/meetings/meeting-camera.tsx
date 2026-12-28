@@ -5,6 +5,7 @@ import type { SaveMeetingClip } from "../../app/use-meeting-screen-capture.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
+import { watchPhotoOrientation } from "./camera-orientation.ts";
 import { cameraCanvas, recordCameraClip, requestCameraFocus } from "./meeting-camera-frame.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import { recordingDuration } from "./meeting-recorder-capsule.tsx";
@@ -48,6 +49,7 @@ export function MeetingCamera({
 		close.current?.focus();
 	}, []);
 	const track = useRef<MediaStreamTrack | null>(null);
+	const orientation = useRef<ReturnType<typeof watchPhotoOrientation>>(undefined);
 	const active = useRef(true);
 	const previous = useRef<{ facing: Facing; deviceId: string | undefined } | undefined>(undefined);
 	const [requested, setRequested] = useState<Selection>();
@@ -107,6 +109,8 @@ export function MeetingCamera({
 			for (const part of stream?.getTracks() ?? []) part.stop();
 			stream = undefined;
 			if (element) element.srcObject = null;
+			orientation.current?.stop();
+			orientation.current = undefined;
 			track.current = null;
 		}
 		function ended() {
@@ -176,6 +180,7 @@ export function MeetingCamera({
 				if (removed || failed) return;
 				stopWaiting();
 				const facing = settings.facingMode;
+				if (mobile) orientation.current = watchPhotoOrientation(facing);
 				const canFlip =
 					mobile &&
 					(flipping ||
@@ -273,7 +278,7 @@ export function MeetingCamera({
 		setSaving(true);
 		setError(undefined);
 		try {
-			const { canvas } = cameraCanvas(element, digitalZoom, mobile);
+			const { canvas } = cameraCanvas(element, digitalZoom, mobile, orientation.current?.rotation(element));
 			setFlash((count) => count + 1);
 			const image = new Promise<Blob>((resolve, reject) =>
 				canvas.toBlob(
