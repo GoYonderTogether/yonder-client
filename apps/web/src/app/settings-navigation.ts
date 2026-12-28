@@ -1,4 +1,12 @@
+import type { SettingId } from "@yonder/protocol";
 import type { MessageChannel } from "../features/me/index.ts";
+import { localFilesSupported } from "../lib/local-files.ts";
+
+// Cards and links use the same public setting ID. Only a native desktop has the subscription editor.
+export function panelPath(id: SettingId, path: string, botId?: string) {
+	if (id === "model-add-openai" && localFilesSupported()) return "/me/models/suppliers/add-openai";
+	return `/me/${path.replace(":bot", () => encodeURIComponent(botId ?? ""))}`;
+}
 
 function settingsPath(detail: readonly string[]) {
 	return `/me/${detail.map(encodeURIComponent).join("/")}`;

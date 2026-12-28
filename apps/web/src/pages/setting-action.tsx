@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
 import { SoundSwitch } from "../app/notification-settings.tsx";
+import { panelPath } from "../app/settings-navigation.ts";
 import {
 	nativePermissionErrorKey,
 	permissionDeniedDisplayKey,
@@ -68,7 +69,7 @@ export function settingPath(setting: SettingId, botId?: string) {
 	if (target.path.includes(":bot") && (!botId || botId === "." || botId === "..")) {
 		return target.path.startsWith("channels/") ? "/me/channels" : "/me/bots";
 	}
-	return `/me/${target.path.replace(":bot", () => encodeURIComponent(botId ?? ""))}`;
+	return panelPath(setting, target.path, botId);
 }
 
 function connectorMemberForSetting(setting: SettingId, connectorId: ConnectorId): MemberDefinition {

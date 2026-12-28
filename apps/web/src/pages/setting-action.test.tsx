@@ -4,6 +4,7 @@ import { isSettingId, MODEL_SCENES, SETTINGS_CATALOG, type SettingId } from "@yo
 import { locate } from "@yonder/ui-shell";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
+import { productTarget } from "../app/product-links.ts";
 import { ME_SECTION_IDS } from "../features/me/views/sections.tsx";
 import { SettingAction, settingPath } from "./setting-action.tsx";
 
@@ -29,6 +30,7 @@ vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string, data?: { permission: string }) => data?.permission ?? key }),
 }));
 vi.mock("../lib/local-files.ts", () => ({
+	localFilesSupported: () => spies.desktop,
 	useLocalFilesAdapter: () => ({
 		supported: true,
 		screenRecording: { status: spies.status, openSettings: spies.openSettings, subscribeFocus: spies.listen },
@@ -293,6 +295,28 @@ test("an untargeted legacy card still grants only the current device", async () 
 	fireEvent.click(screen.getByText("questionCards.allowPermission"));
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
 	expect(spies.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deviceId: "here" }));
+});
+
+function CardDestinationPath() {
+	return <output>{useLocation().pathname}</output>;
+}
+test.each([
+	[true, "model-add-openai", "/me/models/suppliers/add-openai"],
+	[false, "model-add-openai", "/me/models/suppliers"],
+	[true, "model-suppliers", "/me/models/suppliers"],
+] as const)("desktop %s opens %s at the same destination by card and link", (desktop, setting, path) => {
+	spies.desktop = desktop;
+	const onApplied = vi.fn();
+	render(
+		<MemoryRouter>
+			<SettingAction setting={setting} skip={null} disabled={false} onApplied={onApplied} />
+			<CardDestinationPath />
+		</MemoryRouter>,
+	);
+	fireEvent.click(screen.getByText("questionCards.openSettings"));
+	expect(screen.getByRole("status").textContent).toBe(path);
+	expect(onApplied).toHaveBeenCalledOnce();
+	expect(productTarget(`https://yonderbot.net/open/${setting}`)?.path).toBe(path);
 });
 
 function Destination() {

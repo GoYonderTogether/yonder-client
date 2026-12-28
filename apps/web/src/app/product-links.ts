@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import type { ChatSourceRequest } from "../pages/chat-source-context.tsx";
+import { panelPath } from "./settings-navigation.ts";
 
 const RECORDING_LINK_PREFIX = "https://yonderbot.net/open/recording/";
 const RECORDING_LINK =
@@ -56,7 +57,7 @@ export function productTarget(value: string, botId?: string) {
 		const entry = SETTINGS_CATALOG[id];
 		if (entry.mode !== "panel" || (entry.path.includes(":bot") && !botId)) return null;
 		return {
-			path: `/me/${entry.path.replace(":bot", () => encodeURIComponent(botId ?? ""))}`,
+			path: panelPath(id, entry.path, botId),
 			connectorId: "connectorId" in entry ? entry.connectorId : undefined,
 		};
 	}
