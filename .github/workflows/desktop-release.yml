@@ -27,7 +27,7 @@ on:
         type: boolean
         default: false
       macos_recovery:
-        description: Rebuild only macOS on the macOS 15 arm64 runner
+        description: Recover macOS only (rebuild on macOS 15 arm64, or use reuse_signed_run_id)
         type: boolean
         default: false
       macos_intel_recovery:
@@ -76,7 +76,6 @@ jobs:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           STAGE_ONLY: ${{ inputs.stage_only }}
           REUSE_SIGNED_RUN_ID: ${{ inputs.reuse_signed_run_id }}
-          MACOS_RECOVERY: ${{ inputs.macos_recovery || inputs.macos_intel_recovery }}
           REQUIRE_OS_CODE_SIGNING: ${{ vars.DESKTOP_REQUIRE_OS_CODE_SIGNING }}
           WINDOWS_SIGNING_RUNNER: ${{ vars.WINDOWS_SIGNING_RUNNER }}
           WINDOWS_SIGNING_CERTIFICATE_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_CERTIFICATE_THUMBPRINT }}
@@ -85,7 +84,7 @@ jobs:
           set -euo pipefail
           if [ -n "$REUSE_SIGNED_RUN_ID" ]; then
             if [ "$GITHUB_REF" != refs/heads/main ] || [ "$STAGE_ONLY" != true ] ||
-               [ "$MACOS_RECOVERY" = true ] || ! [[ "$REUSE_SIGNED_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
+               ! [[ "$REUSE_SIGNED_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
               echo '::error::Reusing signed desktop artifacts requires stage_only on main and the original run ID'
               exit 1
             fi
@@ -150,6 +149,7 @@ jobs:
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
       TAG: ${{ needs.resolve.outputs.tag }}
+      MACOS_RECOVERY: ${{ inputs.macos_recovery || inputs.macos_intel_recovery }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,17 +167,37 @@ jobs:
         run: |
           set -euo pipefail
           run="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
-          attempt="$(gh api "$run" | jq -er --arg commit "$EXPECTED_COMMIT" '
+          source_run="$(gh api "$run")"
+          attempt="$(jq -er '
             select(.path == ".github/workflows/desktop-release.yml" and .event == "workflow_dispatch"
-              and .head_branch == "main" and .status == "completed" and .head_sha == $commit)
-            | .run_attempt | select(type == "number" and . >= 1)')"
+              and .head_branch == "main" and .status == "completed")
+            | .run_attempt | select(type == "number" and . >= 1)' <<< "$source_run")"
+          head="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$source_run")"
+          if [ "$head" != "$EXPECTED_COMMIT" ]; then
+            [ "$MACOS_RECOVERY" = true ]
+            for pair in "$EXPECTED_COMMIT...$head" "$head...main"; do
+              gh api "repos/$GITHUB_REPOSITORY/compare/$pair" | jq -e '.status == "identical" or .status == "ahead"' >/dev/null
+            done
+          fi
           jobs="$(gh api "$run/attempts/$attempt/jobs")"
+          if [ "$MACOS_RECOVERY" = true ]; then
+            jq -e '
+              any(.jobs[]; .name == "Resolve version and commit" and .conclusion == "success") and
+              any(.jobs[]; .name == "Windows nsis" and .conclusion == "skipped") and
+              any(.jobs[]; .name == "macOS dmg" and .status == "completed" and
+                ([.steps[] | select(.conclusion == "success") | .name] as $ok |
+                 (["Run actions/checkout@v4", "Build dmg", "Notarize dmg", "Collect artifact",
+                   "Sign updater archive", "Upload to GitHub Release"] - $ok | length) == 0))
+            ' <<< "$jobs" >/dev/null
+          fi
           mkdir -p desktop-recovery
           archive=Yonder.app.tar.gz
           dmg="Yonder_${VERSION}_aarch64.dmg"
           exe="Yonder_${VERSION}_x64-setup.exe"
           assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq .assets)"
-          for asset in "$dmg" "$exe"; do
+          installers=("$dmg")
+          if [ "$MACOS_RECOVERY" != true ]; then installers+=("$exe"); fi
+          for asset in "${installers[@]}"; do
             digest="$(jq -er --arg asset "$asset" '.[] | select(.name == $asset) | .digest' <<< "$assets")"
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir desktop-recovery
@@ -185,9 +205,13 @@ jobs:
           done
           base="https://dl.zethai.cn/desktop/$VERSION"
           curl --fail --silent --show-error --retry 3 "$base/$archive" -o "desktop-recovery/$archive"
-          for asset in "$dmg" "$exe"; do
-            curl --fail --silent --show-error --retry 3 "$base/$asset" | cmp -s "desktop-recovery/$asset"
-          done
+          # In Mac-only recovery the DMG can be missing. --stage-only checks
+          # existing bytes, forbids overwrite and verifies the public copy.
+          if [ "$MACOS_RECOVERY" != true ]; then
+            for asset in "${installers[@]}"; do
+              curl --fail --silent --show-error --retry 3 "$base/$asset" | cmp -s "desktop-recovery/$asset"
+            done
+          fi
           collect_signature() {
             local job_name="$1" step="$2" artifact="$3" job
             job="$(jq -er --arg name "$job_name" --arg step "$step" '.jobs[]
@@ -198,12 +222,23 @@ jobs:
             [[ "$job" =~ ^[1-9][0-9]*$ ]]
             gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$attempt" --job "$job" --log |
               python3 -c '
-          import base64, binascii, re, sys
+          import base64, binascii, os, re, sys
           job, step, version, destination = sys.argv[1:]
           signatures = set()
+          required = set()
+          if os.environ["MACOS_RECOVERY"] == "true":
+              sha = os.environ["EXPECTED_COMMIT"]
+              checkout = "Run actions/checkout@v4"
+              required = {(checkout, "ref: " + sha), (checkout, sha), (checkout, "VERSION: " + version),
+                          ("Upload updater archive and manifest", "PUBLISH_MODE: --stage-only"),
+                          ("Upload to GitHub Release", f"##[group]Run gh release upload \"v{version}\" \"dist/Yonder_{version}_aarch64.dmg\"")}
+
           for line in sys.stdin:
               columns = line.split("\t", 2)
-              if len(columns) != 3 or columns[:2] != [job, step]:
+              if len(columns) != 3 or columns[0] != job:
+                  continue
+              required.discard((columns[1], columns[2].partition(" ")[2].strip()))
+              if columns[1] != step:
                   continue
               for candidate in re.findall(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{140,1000}={0,2}(?![A-Za-z0-9+/=])", columns[2]):
                   try:
@@ -214,6 +249,8 @@ jobs:
                       and fields[2].startswith(b"trusted comment: ")
                       and ("version:" + version).encode() in fields[2].split(b"\t")):
                       signatures.add(candidate)
+          if required:
+              sys.exit("Cannot verify checkout, version or stable DMG upload in original job")
           if len(signatures) != 1:
               sys.exit("Expected one original updater signature for " + job)
           with open(destination, "x", encoding="ascii") as output:
@@ -221,7 +258,7 @@ jobs:
           ' "$job_name" "$step" "$VERSION" "desktop-recovery/$artifact.sig"
           }
           collect_signature "macOS dmg" "Sign updater archive" "$archive"
-          collect_signature "Windows nsis" "Sign updater installer" "$exe"
+          if [ "$MACOS_RECOVERY" != true ]; then collect_signature "Windows nsis" "Sign updater installer" "$exe"; fi
       - name: Stage immutable desktop candidates
         env:
           TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
@@ -238,9 +275,9 @@ jobs:
           windows=(--stage-only --version "$VERSION" --target windows-x86_64
             --artifact "$exe" --signature "$exe.sig")
           node scripts/release/desktop.mjs "${darwin[@]}" --dry-run
-          node scripts/release/desktop.mjs "${windows[@]}" --dry-run
+          if [ "$MACOS_RECOVERY" != true ]; then node scripts/release/desktop.mjs "${windows[@]}" --dry-run; fi
           node scripts/release/desktop.mjs "${darwin[@]}"
-          node scripts/release/desktop.mjs "${windows[@]}"
+          if [ "$MACOS_RECOVERY" != true ]; then node scripts/release/desktop.mjs "${windows[@]}"; fi
 
   macos:
     name: macOS dmg

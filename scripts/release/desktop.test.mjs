@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -306,4 +307,44 @@ test("Intel recovery only rebuilds the pinned Apple Silicon release", () => {
 	assert.ok(mac.includes("tauri build --target aarch64-apple-darwin"));
 	assert.ok(mac.includes('lipo "$contents/MacOS/$executable" -verify_arch arm64'));
 	assert.ok(mac.includes('lipo "$binary" -verify_arch arm64'));
+});
+
+test("Mac-only recovery binds the original signed archive to the tagged checkout and DMG upload", {
+	skip: process.platform === "win32",
+}, (t) => {
+	const workflow = readFileSync(new URL("../../.github/workflows/desktop-release.yml", import.meta.url), "utf8");
+	const parser = workflow
+		.split("python3 -c '\n")[1]
+		.split('\n          \' "$job_name"')[0]
+		.replace(/^ {10}/gm, "");
+	const tmp = mkdtempSync(join(tmpdir(), "mac-recovery-"));
+	t.after(() => rmSync(tmp, { recursive: true, force: true }));
+	const commit = "a".repeat(40);
+	const log = [
+		["Run actions/checkout@v4", `ref: ${commit}`],
+		["Run actions/checkout@v4", commit],
+		["Run actions/checkout@v4", `VERSION: ${version}`],
+		["Upload updater archive and manifest", "PUBLISH_MODE: --stage-only"],
+		["Upload to GitHub Release", `##[group]Run gh release upload "v${version}" "dist/Yonder_${version}_aarch64.dmg"`],
+		["Sign updater archive", signedArtifact(Buffer.from("archive")).signature],
+	]
+		.map(([step, value]) => `macOS dmg\t${step}\t2026-12-28T00:00:00Z ${value}`)
+		.join("\n");
+	function collect(input, name) {
+		return spawnSync("python3", ["-c", parser, "macOS dmg", "Sign updater archive", version, join(tmp, name)], {
+			env: { ...process.env, MACOS_RECOVERY: "true", EXPECTED_COMMIT: commit },
+			input,
+			encoding: "utf8",
+		});
+	}
+	const ok = collect(log, "original");
+	assert.equal(ok.status, 0, ok.stderr);
+	for (const [i, mismatch] of [
+		log.replace(commit, "b".repeat(40)),
+		log.replace(version, "0.0.0"),
+		log.replace("--stage-only", "--beta"),
+		log.replace("aarch64.dmg", "wrong.dmg"),
+	].entries()) {
+		assert.notEqual(collect(mismatch, String(i)).status, 0);
+	}
 });
