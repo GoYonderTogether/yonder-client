@@ -445,6 +445,10 @@ export const accountMessagesEn = {
 			privacy: "Privacy policy",
 		},
 		update: {
+			draftRisk:
+				"Updating restarts the app. Unsaved drafts and attachments may be lost. Back up anything important first.",
+			copyDraft: "Copy draft text",
+			forceRestart: "Update anyway",
 			draftFailed: "Couldn’t save the draft",
 			waitForIdle: "Updating when idle",
 			waitForTask: "Updating when tasks finish",

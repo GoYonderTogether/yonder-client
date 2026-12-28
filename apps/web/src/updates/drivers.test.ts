@@ -196,3 +196,25 @@ test("desktop promotion reuses only the authorized signed package, even when the
 	expect(update.download).toHaveBeenCalledOnce();
 	expect(update.install).toHaveBeenCalledOnce();
 });
+
+test("desktop rechecks the active session and draft before relaunching after installation", async () => {
+	const { check } = await import("@tauri-apps/plugin-updater");
+	const { relaunch } = await import("@tauri-apps/plugin-process");
+	const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
+	vi.mocked(relaunch).mockClear();
+	vi.mocked(invokeMeetingRecorder).mockResolvedValue(undefined);
+	let current = true;
+	const install = vi.fn(async () => {
+		current = false;
+	});
+	vi.mocked(check).mockResolvedValue({ version: "0.3.12", download: vi.fn(), install } as never);
+	const updater = createUpdater(updateDriver("desktop"));
+	await updater.check();
+	expect(await updater.install("0.3.12", () => current)).toBe(false);
+	expect(relaunch).not.toHaveBeenCalled();
+	expect(updater.getSnapshot().installIssue).toBe("restart");
+	current = true;
+	expect(await updater.install("0.3.12", () => current)).toBe(true);
+	expect(install).toHaveBeenCalledOnce();
+	expect(relaunch).toHaveBeenCalledOnce();
+});

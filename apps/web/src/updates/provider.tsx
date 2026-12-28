@@ -10,7 +10,8 @@ type Restart = {
 	updater: Updater;
 	version: string;
 	owner: string | undefined;
-	phase: "check" | "waiting" | "confirm" | "saving" | "draftFailed";
+	phase: "check" | "waiting" | "confirm" | "saving" | "draftFailed" | "force";
+	sameDraft?: () => boolean;
 	items: RestartItem[];
 };
 const UpdateContext = createContext<{

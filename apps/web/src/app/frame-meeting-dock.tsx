@@ -230,6 +230,8 @@ export function FrameMeetingDockOverlays({ nav, dock }: { nav: FrameNavigationSt
 			<UpdateTopNotice
 				context={dock.localContext}
 				draft={dock.draft.reloadSnapshot}
+				draftText={dock.draft.text}
+				canDiscardDraft={dock.draft.canDiscardDraft}
 				recordingInfo={
 					dock.meeting.active
 						? {

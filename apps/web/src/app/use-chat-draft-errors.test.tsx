@@ -119,6 +119,7 @@ test("cancelling an in-flight upload aborts it, restores the draft and keeps the
 	});
 	await waitFor(() => expect(local.upload).toHaveBeenCalledOnce());
 	expect(result.result.current.sending).toBe(true);
+	expect(result.result.current.canDiscardDraft()).toBe(false);
 	expect(signal).toBeInstanceOf(AbortSignal);
 	act(() => result.result.current.cancelSend());
 	expect(signal?.aborted).toBe(true);
@@ -248,4 +249,23 @@ test("an unsaved draft cannot return after the same user starts a new session", 
 	await waitFor(() => expect(result.current.loaded).toBe(true));
 	expect(result.current.text).toBe("");
 	expect(result.current.cacheFailed).toBe(false);
+});
+
+test("only an unchanged loaded draft in the current session can be discarded before restarting", async () => {
+	const { result, rerender } = renderHook((scope: string) => useChatDraft("alice", scope), { initialProps: "a" });
+	expect(result.current.canDiscardDraft()).toBe(false);
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	local.failWrite.mockReturnValue(true);
+	const empty = result.current.canDiscardDraft;
+	await act(async () => expect(await result.current.preserveBeforeReload()).toBe(false));
+	expect(empty()).toBe(true);
+	await act(async () => result.current.setText("仅此一条"));
+	expect(empty()).toBe(false);
+	const beforeSwitch = result.current.canDiscardDraft;
+	rerender("b");
+	expect(beforeSwitch()).toBe(false);
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.canDiscardDraft()).toBe(true);
+	local.generation++;
+	expect(result.current.canDiscardDraft()).toBe(false);
 });

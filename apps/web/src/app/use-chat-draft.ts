@@ -552,6 +552,12 @@ export function useChatDraft(
 		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
 		reloadSnapshot: state,
+		canDiscardDraft: () =>
+			state.loaded &&
+			current.current === state &&
+			liveKey.current === state.key &&
+			sessionGeneration === chatCacheGeneration() &&
+			!inFlightSend.current,
 		preserveBeforeReload,
 		error: state.key === key ? error : "",
 		cacheFailed:

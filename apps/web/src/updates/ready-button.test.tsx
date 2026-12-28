@@ -4,6 +4,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { ICON_STROKE } from "@yonder/ui-tokens";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
+import * as clipboard from "../lib/clipboard.ts";
 import { beginDeviceWork } from "../lib/device-work.ts";
 import type { DeviceUpdateGuard } from "./device-update-runtime.ts";
 import * as drivers from "./drivers.ts";
@@ -139,7 +140,7 @@ test("named background work waits and updates automatically when finished", asyn
 	}
 });
 
-test("failed draft save stays retryable without opening a dialog", async () => {
+test("failed save without a stable draft stays retryable without offering to discard it", async () => {
 	const install = vi.fn();
 	const persist = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
 	const { check } = renderDesktop(fixture(install), { persist });
@@ -273,3 +274,75 @@ test("failed downloads stay visible without exposing an install action", async (
 	expect(screen.getByRole("status")).toHaveTextContent("下载失败");
 	expect(screen.queryByRole("button")).toBeNull();
 });
+
+test("failed save offers an explicit one-time update and manual text copy", async () => {
+	const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
+	const install = vi.fn().mockRejectedValueOnce(new UpdateInstallError("offer"));
+	const persist = vi.fn().mockResolvedValue(false);
+	const { check } = renderDesktop(fixture(install), {
+		persist,
+		draftText: "待发送",
+		draft: {},
+		canDiscardDraft: () => true,
+	});
+	await check();
+	fireEvent.click(ready());
+	expect(await screen.findByRole("dialog")).toHaveTextContent("未保存的草稿和附件可能丢失");
+	expect(copy).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "复制草稿文字" }));
+	expect(await screen.findByText("已复制")).toBeInTheDocument();
+	expect(copy).toHaveBeenCalledWith("待发送", { fallback: true });
+	fireEvent.click(screen.getByRole("button", { name: "取消" }));
+	expect(install).not.toHaveBeenCalled();
+	fireEvent.click(ready());
+	fireEvent.click(await screen.findByRole("button", { name: "仍然更新" }));
+	fireEvent.click(await screen.findByRole("button", { name: "无法确认更新版本 · 重试" }));
+	expect(await screen.findByRole("dialog")).toBeInTheDocument();
+	expect(install).toHaveBeenCalledOnce();
+	expect(persist).toHaveBeenCalledTimes(3);
+});
+
+test.each(["owner", "version", "draft", "busy", "recording", "generation"])(
+	"force consent expires on changed %s",
+	async (change) => {
+		let stable = true,
+			blocked = false,
+			version = "0.3.12";
+		const install = vi.fn();
+		const guard = {
+			persist: async () => false,
+			draft: {},
+			canDiscardDraft: () => stable,
+			busy: () => blocked,
+			recording: false,
+			recordingInfo: recording.recordingInfo,
+		};
+		const { check, refresh, switchOwner } = renderDesktop(
+			async () => ({ version, required: false, download: async () => {}, install }),
+			guard,
+		);
+		await check();
+		fireEvent.click(ready());
+		await screen.findByRole("dialog");
+		expect(screen.queryByText("复制草稿文字")).toBeNull();
+		if (change === "owner") switchOwner();
+		if (change === "version") {
+			version = "0.3.13";
+			await check();
+		}
+		if (change === "draft") {
+			guard.draft = {};
+			refresh();
+		}
+		if (change === "busy") blocked = true;
+		if (change === "recording") {
+			guard.recording = true;
+			refresh();
+		}
+		if (change === "generation") stable = false;
+		const force = screen.queryByRole("button", { name: "仍然更新" });
+		if (force) fireEvent.click(force);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(install).not.toHaveBeenCalled();
+	},
+);

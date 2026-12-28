@@ -424,6 +424,9 @@ export const accountMessagesZhCN = {
 			privacy: "隐私政策",
 		},
 		update: {
+			draftRisk: "更新会重启应用，未保存的草稿和附件可能丢失。请先备份重要内容。",
+			copyDraft: "复制草稿文字",
+			forceRestart: "仍然更新",
 			draftFailed: "草稿保存失败",
 			waitForIdle: "当前操作完成后更新",
 			waitForTask: "任务完成后更新",

@@ -148,6 +148,7 @@ vi.mock("./use-chat-draft.ts", () => ({
 			loaded: Boolean(scope),
 			reloadSnapshot: { key: scope, value: { text: entry.text, files: [], revision: 0 }, loaded: Boolean(scope) },
 			preserveBeforeReload: async () => true,
+			canDiscardDraft: () => true,
 			error: "",
 			sending: false,
 			setText: (text: string) => {
