@@ -516,6 +516,7 @@ export function useMeetingRecordingSurface(
 				items={items}
 				offline={offline}
 				previewError={previewError}
+				onCollapse={collapse}
 				liveSummary={liveSummary}
 				liveSummaryState={
 					ownerScene?.liveSummaryState ??

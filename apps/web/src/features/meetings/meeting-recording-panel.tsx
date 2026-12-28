@@ -4,6 +4,7 @@ import { Mic, Square, TriangleAlert, Volume2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { useChatQuotaNavigation } from "../me/index.ts";
 import { recordingDuration } from "./index.ts";
 import type { LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingLiveDocument } from "./meeting-live-document.tsx";
@@ -20,6 +21,8 @@ function recordingNotice(reason: string) {
 	switch (reason) {
 		case "sync":
 			return "meetingRecorder.syncRetry";
+		case "background_quota_floor":
+			return "meetingRecorder.previewReserve";
 		case "background_quota_exhausted":
 		case "main_quota_exhausted":
 			return "meetingRecorder.previewQuota";
@@ -41,6 +44,22 @@ function recordingNotice(reason: string) {
 	}
 }
 
+function RecordingQuotaAction({ collapse }: { collapse?: (() => Promise<boolean>) | undefined }) {
+	const { t } = useTranslation();
+	const open = useChatQuotaNavigation();
+	return (
+		<button
+			type="button"
+			className="ms-2 text-[var(--color-text-primary)] underline"
+			onClick={async () => {
+				if (!collapse || (await collapse())) open("/me/quota");
+			}}
+		>
+			{t("me.quota.viewQuota")}
+		</button>
+	);
+}
+
 export function MeetingRecordingPanel({
 	title,
 	durationMs,
@@ -55,6 +74,7 @@ export function MeetingRecordingPanel({
 	items,
 	offline,
 	previewError,
+	onCollapse,
 	contextId,
 	onJoinViewer,
 	liveSummary,
@@ -91,6 +111,7 @@ export function MeetingRecordingPanel({
 	items?: readonly LiveTimelineItem[] | undefined;
 	offline: boolean;
 	previewError?: string | undefined;
+	onCollapse?: (() => Promise<boolean>) | undefined;
 	contextId?: string | undefined;
 	onJoinViewer?: (() => Promise<unknown>) | undefined;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
@@ -131,6 +152,7 @@ export function MeetingRecordingPanel({
 		| undefined;
 }) {
 	const { t } = useTranslation();
+	const warning = !offline && previewError ? recordingNotice(previewError) : undefined;
 	const [photoPreview, setPhotoPreview] = useState<string>();
 	const photoPreviewButton = useRef<HTMLButtonElement>(null);
 	const [photoNotice, setPhotoNotice] = useState(false);
@@ -252,9 +274,12 @@ export function MeetingRecordingPanel({
 						{t("meetingRecorder.offlineLive")}
 					</p>
 				) : null}
-				{!offline && previewError ? (
+				{warning ? (
 					<p className="meeting-recording-notice" role="status">
-						{t(recordingNotice(previewError))}
+						{t(warning)}
+						{(warning === "meetingRecorder.previewQuota" || warning === "meetingRecorder.previewReserve") && (
+							<RecordingQuotaAction collapse={onCollapse} />
+						)}
 					</p>
 				) : null}
 				{photoArchiveError ? (
