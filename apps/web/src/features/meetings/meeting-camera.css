@@ -128,7 +128,7 @@
 	object-fit: cover;
 }
 .meeting-camera-thumbnail img[data-new="true"] {
-	animation: meeting-photo-land 280ms ease-out both;
+	animation: meeting-photo-land 280ms ease-out;
 }
 .meeting-camera-flash {
 	position: absolute;

@@ -5,6 +5,7 @@ import type { SaveMeetingClip } from "../../app/use-meeting-screen-capture.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
+import { meetingPhotoId, PhotoThumbnail } from "../../preview/photo-rotation.tsx";
 import { watchPhotoOrientation } from "./camera-orientation.ts";
 import { cameraCanvas, recordCameraClip, requestCameraFocus } from "./meeting-camera-frame.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
@@ -552,7 +553,7 @@ export function MeetingCamera({
 							disabled={recordingClip}
 							onClick={() => setGallery(latest.id)}
 						>
-							<CameraThumbnail key={latest.id} image={latest.image} animate={animatePhoto} />
+							<CameraThumbnail key={latest.id} photo={latest} animate={animatePhoto} />
 						</button>
 					) : (
 						<span />
@@ -627,7 +628,7 @@ export function MeetingCamera({
 	);
 }
 
-function CameraThumbnail({ image, animate }: { image: Blob; animate: boolean }) {
-	const url = useObjectUrl(image);
-	return url ? <img data-new={animate} src={url} alt="" /> : null;
+function CameraThumbnail({ photo, animate }: { photo: MeetingPhoto; animate: boolean }) {
+	const url = useObjectUrl(photo.image);
+	return url ? <PhotoThumbnail photoId={meetingPhotoId(photo.id)} data-new={animate} src={url} alt="" /> : null;
 }
