@@ -159,6 +159,8 @@ export interface MeetingLiveNote {
 
 export interface AddLiveMeetingNoteRequest {
 	clientNoteId: string;
+	/** Empty text is required for a correction, so older services reject it instead of just adding a note. */
+	speakerCorrection?: { startMs: number; endMs: number; previous: number; speaker: number; expectedText: string };
 	text: string;
 }
 
