@@ -6,6 +6,7 @@ export type PersonalRecordKind =
 	| "attachment"
 	| "file"
 	| "memory"
+	| "event"
 	| "item"
 	| "message"
 	| "place"
@@ -33,6 +34,10 @@ export interface PersonalRecord {
 	schedule?: { kind: "daily" | "weekly"; atTime: string; weekdays: number[]; timezone: string };
 	path?: string;
 	entryId?: string;
+	/** Present only for a verified single source, never inferred from the subject. */
+	connector?: string;
+	/** Owner-scoped opaque grouping key. Never a contact name or the upstream thread ID. */
+	threadRef?: string;
 	itemId?: string;
 	conversationId?: string;
 	messageId?: string;
