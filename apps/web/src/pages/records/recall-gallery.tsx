@@ -5,14 +5,16 @@ import { useTranslation } from "react-i18next";
 import { AttachmentPreview } from "../../preview/attachment-preview.tsx";
 import { useAttachmentBlob } from "../../preview/use-attachment-blob.ts";
 import { MemoryThumb } from "../memory/memory-media.tsx";
-import { type OpenRecord, periodLabel, periods } from "./recall-model.ts";
+import { type OpenRecord, periodLabel, periods, recordPhotos } from "./recall-model.ts";
 import type { PersonalRecord } from "./records-api.ts";
 
-export function recordPhotos(r: PersonalRecord) {
-	return r.attachments.filter((a) => a.kind === "image" && a.mimeType !== "image/svg+xml");
-}
+export { recordPhotos };
 
 type Shot = { record: PersonalRecord; attachment: Attachment; key: string };
+
+function shotsOf(record: PersonalRecord) {
+	return recordPhotos(record).map((attachment) => ({ record, attachment, key: `${record.id}:${attachment.id}` }));
+}
 
 function GalleryPreview({
 	shots,
@@ -95,7 +97,7 @@ export function RecallGallery({
 		start,
 		groups: records.map((record) => ({
 			record,
-			images: recordPhotos(record).map((attachment) => ({ record, attachment, key: `${record.id}:${attachment.id}` })),
+			images: shotsOf(record),
 		})),
 	}));
 	const shots = sections.flatMap(({ groups }) => groups.flatMap(({ images }) => images));
@@ -135,6 +137,37 @@ export function RecallGallery({
 					</div>
 				</section>
 			))}
+			{shot && <GalleryPreview shots={shots} index={index} shot={shot} select={select} onOpen={onOpen} />}
+		</>
+	);
+}
+
+/** A time entry opens the same reader as the library, on the exact original. */
+export function MomentPhotos({ records, onOpen }: { records: PersonalRecord[]; onOpen: OpenRecord }) {
+	const { t } = useTranslation();
+	const [selected, select] = useState<string>();
+	const shots = records.flatMap(shotsOf);
+	const index = shots.findIndex((s) => s.key === selected);
+	const shot = shots[index];
+	if (!shots.length) return null;
+	return (
+		<>
+			<div className="recall-moment-photos" data-size={Math.min(shots.length, 3)}>
+				{shots.slice(0, 3).map(({ attachment, key }, i) => (
+					<button
+						type="button"
+						key={key}
+						aria-label={t("recall.openPhoto", { index: i + 1 })}
+						onClick={() => select(key)}
+					>
+						<MemoryThumb
+							media={{ attachment, durationMs: null }}
+							persistent={false}
+							more={i === 2 ? shots.length - 3 : 0}
+						/>
+					</button>
+				))}
+			</div>
 			{shot && <GalleryPreview shots={shots} index={index} shot={shot} select={select} onOpen={onOpen} />}
 		</>
 	);

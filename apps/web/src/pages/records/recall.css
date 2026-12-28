@@ -251,12 +251,6 @@
 	text-align: left;
 	border-radius: var(--radius-control-sm);
 }
-.recall-row time {
-	flex: none;
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-	font-variant-numeric: tabular-nums;
-}
 .recall-row .recall-cover,
 .recall-period .recall-cover {
 	display: grid;
@@ -396,9 +390,6 @@
 	.recall-scale button {
 		padding-inline: var(--spacing-1);
 	}
-	.recall-row[data-layout="time"] .recall-cover[data-kind] {
-		display: none;
-	}
 }
 .recall-gallery h2 {
 	font-weight: var(--font-weight-semibold);
@@ -447,79 +438,6 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
-.recall-row[data-layout="time"] {
-	align-items: flex-start;
-	gap: 0;
-	padding-block: var(--spacing-3);
-}
-.recall-row[data-layout="time"] time {
-	flex: 0 0 5.8ch;
-	width: auto;
-	white-space: nowrap;
-	line-height: 1.65;
-	color: var(--color-text-tertiary);
-	text-align: left;
-}
-.recall-dot {
-	width: 24px;
-	flex-shrink: 0;
-	position: relative;
-	align-self: stretch;
-	display: flex;
-	justify-content: center;
-}
-.recall-dot::before {
-	content: "";
-	position: absolute;
-	top: calc(-1 * var(--spacing-3));
-	bottom: calc(-1 * var(--spacing-3));
-	border-left: 1px solid var(--color-border-subtle);
-}
-.recall-dot::after {
-	content: "";
-	position: relative;
-	width: 7px;
-	height: 7px;
-	margin-top: 8px;
-	border-radius: var(--radius-full);
-	background: var(--color-border-strong);
-	box-shadow: 0 0 0 4px var(--color-bg-page);
-}
-.recall-dot:is([data-kind="recording"], [data-kind="note"], [data-kind="photo"])::after {
-	background: var(--color-accent);
-}
-.recall-row[data-layout="time"] .recall-summary {
-	padding-inline-start: var(--spacing-1);
-	gap: var(--spacing-1);
-}
-.recall-row[data-layout="time"] .recall-summary > span:first-child {
-	font-weight: var(--font-weight-normal);
-	line-height: 1.5;
-}
-.recall-row[data-layout="time"] .recall-summary small {
-	font-size: var(--text-caption);
-}
-.recall-summary > .recall-photos {
-	display: flex;
-	gap: var(--spacing-1);
-	min-width: 0;
-}
-.recall-photos .memory-thumb {
-	height: auto;
-	aspect-ratio: 1;
-	flex: 1;
-	max-width: 110px;
-	min-width: 0;
-}
-.recall-photos .memory-thumb:only-child {
-	aspect-ratio: 4 / 3;
-	max-width: 162px;
-}
-.recall-photos img {
-	object-fit: cover;
-	width: 100%;
-	height: 100%;
-}
 .recall-fold[data-archive] > button::after,
 .recall-fold[data-archive] > button::before {
 	display: none;
@@ -535,12 +453,6 @@
 	gap: var(--spacing-2);
 	font-weight: var(--font-weight-normal);
 	color: var(--color-text-secondary);
-}
-.recall-periods section .recall-row + .recall-fold[data-archive] > button {
-	padding-left: calc(5.8ch + 24px);
-}
-.recall-periods section .recall-row + .recall-fold[data-archive] > button > span {
-	color: var(--color-text-tertiary);
 }
 .recall-detail[data-photo] footer {
 	padding: 0;
@@ -560,7 +472,7 @@
 }
 .recall-period .recall-collection {
 	display: grid;
-	grid-template-columns: repeat(5, 1fr);
+	grid-template-columns: repeat(4, 1fr);
 	gap: var(--spacing-1);
 }
 .recall-period .recall-collection .recall-cover {
@@ -594,67 +506,117 @@
 .recall-detail > .recall-body .message-content {
 	font-size: var(--text-h3);
 }
-.recall-chat .recall-chat-toggle[data-layout="time"] {
-	color: var(--color-text-secondary);
-	align-items: center;
-	padding-block: var(--spacing-2);
-	min-height: 46px;
-	background: var(--color-bg-page);
+.recall-axis {
+	margin-inline-start: 4px;
+	padding-inline-start: var(--spacing-4);
+	border-inline-start: 1px solid var(--color-border-default);
 }
-.recall-chat .recall-chat-toggle[aria-expanded="true"] {
-	position: sticky;
-	top: var(--recall-tools-height, 0px);
-	z-index: 2;
+.recall-moment {
+	position: relative;
+	padding-block: var(--spacing-2) var(--spacing-4);
 }
-.recall-chat-toggle[aria-expanded="true"] .recall-chat-summary svg:last-child {
-	transform: rotate(180deg);
+.recall-moment:last-child {
+	padding-bottom: var(--spacing-2);
 }
-.recall-chat .recall-chat-toggle .recall-dot {
-	align-items: center;
+.recall-moment:not([data-during])::before {
+	content: "";
+	position: absolute;
+	left: calc(-1 * var(--spacing-4) - 4px);
+	top: calc(var(--spacing-2) + 7px);
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	box-shadow: 0 0 0 4px var(--color-bg-page);
 }
-.recall-chat .recall-chat-toggle .recall-dot::after {
-	margin-top: 0;
-}
-.recall-chat .recall-chat-toggle time {
-	line-height: 1.32;
-	color: var(--color-text-tertiary);
-}
-.recall-chat .recall-chat-toggle :where(small) {
-	display: block;
-	font-size: inherit;
-}
-.recall-chat-summary {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-2);
-	font-size: var(--text-caption);
-	padding-inline-start: var(--spacing-1);
-}
-.recall-chat .recall-chat-summary :where(svg) {
-	flex: none;
-}
-.recall-chat-line {
-	display: flex;
-	align-items: baseline;
-	gap: var(--spacing-4);
-	padding-block: var(--spacing-2);
+.recall-moment > :where(button) {
+	display: grid;
+	gap: var(--spacing-1);
 	width: 100%;
 	text-align: left;
+	min-height: 32px;
 }
-.recall-chat-line :where(time) {
-	color: var(--color-text-tertiary);
-	font-variant-numeric: tabular-nums;
+.recall-stamp {
+	display: flex;
+	gap: var(--spacing-2);
+	flex-wrap: wrap;
+	align-items: center;
 	font-size: var(--text-caption);
-	width: 5.8ch;
-	flex: none;
-	white-space: nowrap;
-}
-.recall-chat .recall-chat-line :where(span) {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	padding: var(--spacing-2) var(--spacing-3);
-	background: var(--color-bg-subtle);
-	border-radius: var(--radius-control);
+	color: var(--color-text-secondary);
 	line-height: 1.55;
+}
+.recall-stamp time {
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+.recall-moment .recall-stamp > :where(span) {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	overflow-wrap: anywhere;
+}
+.recall-moment .recall-stamp :where(svg) {
+	flex: none;
+}
+.recall-moment small {
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
+}
+.recall-moment-title {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.47;
+}
+.recall-moment-photos {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-rows: minmax(0, 1fr);
+	width: 100%;
+	max-width: 440px;
+	aspect-ratio: 2 / 1;
+	gap: 3px;
+	border-radius: var(--radius-control);
+	overflow: hidden;
+	margin-top: var(--spacing-1);
+}
+.recall-moment-photos[data-size="1"] {
+	max-width: 364px;
+	aspect-ratio: 4 / 3;
+	grid-template-columns: minmax(0, 1fr);
+}
+.recall-moment-photos[data-size="3"] {
+	grid-template-columns: 2fr 1fr;
+	grid-template-rows: repeat(2, minmax(0, 1fr));
+	aspect-ratio: 3 / 2;
+}
+.recall-moment-photos[data-size="3"] button:first-child {
+	grid-row: span 2;
+}
+.recall-moment-photos :where(button) {
+	display: block;
+	overflow: hidden;
+	min-width: 0;
+	min-height: 0;
+}
+.recall-moment-photos .memory-thumb,
+.recall-moment-photos img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: inherit;
+	object-fit: cover;
+}
+.recall-axis + .recall-fold[data-archive] > button {
+	padding-inline-start: calc(var(--spacing-4) + 5px);
+}
+.recall-fold[data-archive] > button > span {
+	color: var(--color-text-tertiary);
+}
+.recall-axis + .recall-fold[data-archive] > button[aria-expanded="true"] > span {
+	color: var(--color-accent-text);
 }

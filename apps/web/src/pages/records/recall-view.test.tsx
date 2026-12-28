@@ -7,7 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { RecallDetail } from "./recall-detail.tsx";
-import { dayBound, dayOf, daySteps, foldSteps, periodStart, periods } from "./recall-model.ts";
+import { dayBound, dayOf, foldSteps, periodStart, periods, timelineDays } from "./recall-model.ts";
 import { mapLink, places, project } from "./recall-projection.ts";
 import { markers, RecallRecording } from "./recall-recording.tsx";
 import { RecallView } from "./recall-view.tsx";
@@ -140,14 +140,14 @@ test("timeline keeps original chat records available without a second AI entry",
 	);
 	mount(<RecallView onOpen={open} />);
 	expect(screen.queryByText("entry 4")).toBeNull();
-	fireEvent.click(screen.getByText("10 messages"));
+	fireEvent.click(screen.getByText(/More sources/));
 	fireEvent.click(screen.getByText("entry 4"));
 	expect(open).toHaveBeenCalledWith(calls.records[4]);
-	fireEvent.click(screen.getByText("10 messages"));
+	fireEvent.click(screen.getByText("Collapse sources"));
 	expect(screen.queryByText("entry 4")).toBeNull();
 	fireEvent.click(screen.getByText("Year"));
-	fireEvent.click(screen.getByText("2024"));
-	expect(screen.getByText("February 2024")).toBeTruthy();
+	expect(screen.queryByText("2024")).toBeNull();
+	expect(screen.queryByText("entry 4")).toBeNull();
 	fireEvent.click(screen.getByText("Day"));
 	expect(calls.draft).not.toHaveBeenCalled();
 	expect(screen.queryByText("Ask Yonder")).toBeNull();
@@ -199,14 +199,15 @@ test("a recording without retained audio links exact events and avoids false mid
 	expect(markers(calls.meeting as MeetingRecord, calls.records, "photo").map((m) => m.ms)).toEqual([1000, 5000]);
 	mount(<RecallRecording id="m" onOpen={open} />);
 	expect(screen.queryByText("player")).toBeNull();
-	fireEvent.click(screen.getByLabelText("Zoom in"));
-	expect(screen.getByText("2×")).toBeTruthy();
+	expect(screen.getByText("Original audio unavailable")).toBeTruthy();
+	fireEvent.click(screen.getByText(/From this recording/));
+	expect(screen.getByText("00:01")).toBeTruthy();
 	fireEvent.click(screen.getByText("same time"));
 	expect(open).toHaveBeenCalledWith(calls.records[2]);
 });
 
 test("wide scales request a bounded history, and report a partial oldest bucket", () => {
-	calls.records = [row("one"), row("two")];
+	calls.records = [row("one", { kind: "note" }), row("two", { kind: "note" })];
 	calls.more = true;
 	mount(<RecallView onOpen={vi.fn()} />);
 	expect(calls.next).not.toHaveBeenCalled();
@@ -242,7 +243,7 @@ test("saved moments remain visible, and derived documents keep their own target"
 	mount(<RecallView onOpen={open} />);
 	expect(screen.queryByText("derived")).toBeNull();
 	expect(screen.getByText("saved")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: /From this recording/ }));
+	fireEvent.click(screen.getByRole("button", { name: /Other sources/ }));
 	fireEvent.click(screen.getByText("derived"));
 	expect(open).toHaveBeenCalledWith(calls.records[1]);
 });
@@ -278,14 +279,14 @@ test("an untitled photo post keeps its image count instead of a filename at ever
 	for (const label of ["Day", "Month", "Year", "Week"]) {
 		fireEvent.click(screen.getByText(label));
 		expect(screen.queryByText("image.jpg")).toBeNull();
-		expect(screen.getByText("3 photos")).toBeTruthy();
+		expect(screen.getByText(/3 photos/)).toBeTruthy();
 	}
 });
 
 function chat(id: string, at: string, patch: Partial<PersonalRecord> = {}) {
 	return row(id, { kind: "message", conversationId: "one", at, ...patch });
 }
-test("conversation runs stop at a 30 minute gap, another conversation, a chosen record, or midnight", () => {
+test("unmarked chats are not timeline events, even across days and threads", () => {
 	const instant = (day: number, hour: number, minute: number) => new Date(2024, 1, day, hour, minute).toISOString();
 	const rows = [
 		chat("a", instant(28, 3, 35)),
@@ -296,11 +297,14 @@ test("conversation runs stop at a 30 minute gap, another conversation, a chosen 
 		chat("f", instant(28, 0, 1)),
 		chat("g", instant(27, 23, 59)),
 	];
-	const steps = daySteps(rows);
-	expect(steps.flat()).toEqual(rows);
-	expect(steps.map((s) => (Array.isArray(s) ? s.length : s.id))).toEqual([2, 1, 1, "e", 1, 1]);
+	const { days, otherDays } = timelineDays(rows);
+	expect(days).toHaveLength(1);
+	expect(days[0]?.moments.map((m) => m.record.id)).toEqual(["e"]);
+	expect(days[0]?.archive.map((r) => r.id)).toEqual(["f", "d", "c", "b", "a"]);
+	expect(otherDays[0]?.archive.map((r) => r.id)).toEqual(["g"]);
+	expect(timelineDays(rows, true).days.map((d) => d.moments.length)).toEqual([6, 1]);
 });
-test("adjacent pages join once while a file remains directly available, before or after expansion", () => {
+test("adjacent pages join once and a collapsed chat attachment remains available with its original target", () => {
 	const open = vi.fn();
 	const recent = chat("message a", "2024-03-04T03:25:00Z");
 	const original = chat("paper", "2024-03-04T03:23:00Z", {
@@ -314,9 +318,11 @@ test("adjacent pages join once while a file remains directly available, before o
 	expect(group?.records).toEqual([recent, original, older]);
 	mount(<RecallView onOpen={open} />);
 	expect(screen.queryByText("message a")).toBeNull();
+	expect(screen.queryByText("paper")).toBeNull();
+	fireEvent.click(screen.getByText(/More sources/));
 	fireEvent.click(screen.getByText("paper"));
 	expect(open).toHaveBeenCalledWith(original);
-	fireEvent.click(screen.getByText(/2 messages · 1 attachment/));
+
 	expect(screen.getAllByText("paper")).toHaveLength(1);
 	fireEvent.click(screen.getByText("message b"));
 	expect(open).toHaveBeenLastCalledWith(older);
@@ -359,7 +365,7 @@ test("source filters reveal original lines and closing search preserves a cleara
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "message" }));
 	fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 	expect(screen.queryByText("first")).toBeNull();
-	expect(screen.getByText("2 messages")).toBeTruthy();
+	expect(screen.getByText(/More sources/)).toBeTruthy();
 });
 test("nearby pictures cluster on device, selection shows only that place and never loads a map service", () => {
 	const photo = (id: string, lng: number) =>
@@ -507,7 +513,7 @@ test("the photo library swipes between pictures in a post and across months whil
 });
 
 test("a two-finger gesture on a short timeline can leave the year view without zooming the page", () => {
-	calls.records = [row("one")];
+	calls.records = [row("one", { kind: "note" })];
 	mount(<RecallView onOpen={vi.fn()} />);
 	const target = screen.getByRole("button", { name: "Year" }).closest(".recall-timeline");
 	if (!target) throw new Error("Missing timeline");
@@ -520,4 +526,117 @@ test("a two-finger gesture on a short timeline can leave the year view without z
 	expect(fireEvent.touchMove(target, { touches: points(95) })).toBe(false);
 	fireEvent.touchEnd(target, { touches: [] });
 	expect(screen.getByRole("button", { name: "Month", pressed: true })).toBeTruthy();
+});
+
+test("days descend, intervals ascend and only genuine overlap receives a simultaneous label", () => {
+	const at = (day: number, h: number, m = 0) => new Date(2025, 0, day, h, m).toISOString();
+	const newer = row("Earlier note", { kind: "note", at: at(16, 7) });
+	const older = row("Train", { kind: "event", connector: "apple-calendar", at: at(15, 7), endsAt: at(15, 19) });
+	const morning = row("Talk", { kind: "recording", at: at(15, 8, 15), endsAt: at(15, 9, 40) });
+	const around = row("Notes", { kind: "note", at: at(15, 8, 55) });
+	const after = row("Walk", { kind: "place", at: at(15, 10) });
+	const dateOnly = row("No hour", { kind: "event", connector: "custom:private-key", at: "2025-01-16" });
+	calls.records = [after, around, newer, older, dateOnly, morning];
+	const view = mount(<RecallView onOpen={vi.fn()} />);
+	expect(Array.from(view.container.querySelectorAll(".recall-moment-title"), (el) => el.textContent)).toEqual([
+		"No hour",
+		"Earlier note",
+		"Train",
+		"Talk",
+		"Notes",
+		"Walk",
+	]);
+	expect(screen.getByText("08:15–09:40")).toBeTruthy();
+	expect(view.container.querySelectorAll("[data-during=true]")).toHaveLength(1);
+	expect(screen.getByText("Notes").closest("[data-during]")).toBeTruthy();
+	expect(screen.queryByText("00:00")).toBeNull();
+	expect(screen.queryByText(/private-key/)).toBeNull();
+	expect(screen.getByText("Apple Calendar · Scheduled")).toBeTruthy();
+});
+
+test("a loaded day has one disclosure for all other sources, including duplicate evidence", () => {
+	const at = "2025-01-16";
+	const each = (id: string, patch: Partial<PersonalRecord>) => row(id, { at, ...patch });
+	const main = each("Original", { kind: "recording", meetingId: "recording" });
+	const docs = [
+		each("First", { kind: "file", sourceMeetingId: "recording" }),
+		each("Second", { kind: "memory", sourceMeetingId: "recording", connector: "wechat-history" }),
+		each("Task", { kind: "item" }),
+		each("Unmarked chat", { kind: "message" }),
+	];
+	calls.records = [main, ...docs, each("Selected", { kind: "message", saved: true })];
+	const view = mount(<RecallView onOpen={vi.fn()} />);
+	expect(view.container.querySelectorAll(".recall-fold")).toHaveLength(1);
+	expect(screen.getByText("Selected")).toBeTruthy();
+	fireEvent.click(screen.getByText("Other sources · 4"));
+	for (const r of docs) expect(screen.getByText(r.title)).toBeTruthy();
+	fireEvent.click(screen.getByText("Collapse sources"));
+	for (const scale of ["Week", "Month", "Year", "Day"]) {
+		fireEvent.click(screen.getByText(scale));
+		for (const r of docs) expect(screen.queryByText(r.title)).toBeNull();
+	}
+});
+
+test("bursts preserve individual originals and stop at another place, a time gap or a selected photo", () => {
+	const photo = (id: string, m: number, lng = 10, saved = false) =>
+		row(id, {
+			kind: "photo",
+			saved,
+			at: new Date(2025, 0, 2, 9, m).toISOString(),
+			location: { lat: 34, lng },
+			attachments: [{ id, kind: "image", name: id, mimeType: "image/jpeg", size: 10 }],
+		});
+	calls.records = [
+		photo("marked", 13, 11, true),
+		photo("late", 12, 11),
+		photo("moved", 4, 11),
+		photo("second", 3),
+		photo("first", 1),
+	];
+	expect(timelineDays(calls.records).days[0]?.moments.map((m) => m.records.length)).toEqual([2, 1, 1, 1]);
+	const open = vi.fn();
+	mount(<RecallView onOpen={open} />);
+	fireEvent.click(
+		screen
+			.getByText("09:01–09:03")
+			.closest("article")
+			?.querySelector(".recall-moment-photos button") as HTMLButtonElement,
+	);
+	expect(screen.getByText("preview first")).toBeTruthy();
+	fireEvent.click(screen.getByText("Next image"));
+	expect(screen.getByText("preview second")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Record" }));
+	expect(open).toHaveBeenCalledWith(calls.records[3]);
+});
+
+test("two moments in one connector thread remain distinct while repeated evidence is accessible once per id", () => {
+	const entry = (id: string, minute: number, title: string) =>
+		row(id, {
+			kind: "memory",
+			at: new Date(2025, 0, 2, 9, minute).toISOString(),
+			title,
+			entryId: id,
+			connector: "wechat-history",
+			threadRef: "opaque",
+		});
+	const rows = [entry("third", 42, "Two"), entry("copy", 1, "One"), entry("first", 1, "One")];
+	const day = timelineDays(rows).days[0];
+	expect(day?.moments.map((m) => m.record.title)).toEqual(["One", "Two"]);
+	expect(day?.archive).toHaveLength(1);
+	expect(timelineDays(rows, true).days[0]?.moments).toHaveLength(3);
+});
+
+test("a full page of unselected chat still looks for experiences but stops after the bounded prefetch", () => {
+	calls.records = [chat("unselected", "2025-01-08T14:05:00Z"), chat("earlier", "2025-01-03T16:03:00Z")];
+	calls.more = true;
+	mount(<RecallView onOpen={vi.fn()} />);
+	expect(calls.next).toHaveBeenCalledOnce();
+	expect(screen.getByText("More sources · 2")).toBeTruthy();
+	cleanup();
+	calls.pageCount = 3;
+	mount(<RecallView onOpen={vi.fn()} />);
+	expect(calls.next).toHaveBeenCalledOnce();
+	fireEvent.click(screen.getByText("More sources · 2"));
+	expect(screen.getByText("unselected")).toBeTruthy();
+	expect(screen.getByText("earlier")).toBeTruthy();
 });

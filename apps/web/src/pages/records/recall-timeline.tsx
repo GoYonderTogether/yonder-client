@@ -2,20 +2,22 @@ import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dayName } from "../memory/memory-format.ts";
+import { MemoryThumb } from "../memory/memory-media.tsx";
 import { MemoryRail } from "../memory/memory-rail.tsx";
 import "../memory/memory-overlay.css";
 import {
 	dayOf,
-	isDayArchive,
+	type Moment,
 	type OpenRecord,
 	periodLabel,
 	periodStart,
-	periods,
 	photoCount,
+	recordPhotos,
 	type Scale,
 	scales,
+	timelineDays,
 } from "./recall-model.ts";
-import { RecordCover, TimelineDay } from "./recall-rows.tsx";
+import { Between, TimelineDay } from "./recall-rows.tsx";
 import type { PersonalRecord } from "./records-api.ts";
 
 /** A single gesture changes one level. Leave ordinary scrolling, including horizontal swipes, alone. */
@@ -98,13 +100,35 @@ export function RecallTimeline({
 	const controls = useRef<HTMLDivElement>(null);
 	const anchor = useRef<string | null>(null);
 	const parked = useRef<string | null>(null);
+	const { days, otherDays } = useMemo(() => timelineDays(records, searching), [records, searching]);
 	const groups = useMemo(() => {
 		const now = new Date();
-		const dates = periods(records, scale);
-		return dates.map(({ start, records }, i) => {
-			const last = dates[i - 1]?.start;
+		const buckets = new Map<string, Moment[]>();
+		for (const day of days) {
+			const date = periodStart(day.date, scale);
+			const group = buckets.get(date);
+			if (group) group.push(...day.moments);
+			else buckets.set(date, [...day.moments]);
+		}
+		const dates = [...buckets];
+		return dates.map(([start, moments], i) => {
+			const last = dates[i - 1]?.[0];
+			const records = moments.map((m) => m.record);
 			const lead =
-				records.find((r) => r.saved || r.pinned || r.meetingId) || records.find((r) => !isDayArchive(r)) || records[0];
+				moments.find(
+					({ record: r }) => r.kind === "recording" || r.saved || r.pinned || (r.kind === "note" && r.text),
+				) ||
+				moments.find(({ record: r }) => !photoCount(r)) ||
+				moments[0];
+			const day = scale === "day" ? days[i] : undefined;
+			const covers =
+				scale === "day"
+					? []
+					: [...new Map(moments.flatMap((m) => m.records.flatMap(recordPhotos)).map((a) => [a.id, a])).values()].slice(
+							0,
+							4,
+						);
+			const count = lead?.records.reduce((n, r) => n + photoCount(r), 0) ?? 0;
 			const label = periodLabel(start, scale, locale);
 			const name =
 				scale === "day"
@@ -112,20 +136,22 @@ export function RecallTimeline({
 					: { name: label, sub: t("recall.entries", { count: records.length }) };
 			return {
 				...name,
+				day,
+				covers,
 				date: start,
 				records,
 				label,
-				lead: lead && photoCount(lead) ? t("recall.photoCount", { count: photoCount(lead) }) : lead?.title || "",
+				lead: count ? t("recall.photoCount", { count }) : lead?.record.title || "",
 				monthStart: last?.slice(0, 7) !== start.slice(0, 7),
 				weekStart: !last || periodStart(last, "week") !== periodStart(start, "week"),
 				weekSummary: "",
 			};
 		});
-	}, [records, scale, t, locale]);
+	}, [days, scale, t, locale]);
 	// Fetch at most two extra pages for a wide view. Further paging is explicit.
 	useEffect(() => {
-		if (scale !== "day" && hasMore && !failed && !loading && pageCount < 3) void fetchNext();
-	}, [scale, hasMore, failed, loading, pageCount, fetchNext]);
+		if ((scale !== "day" || !days.length) && hasMore && !failed && !loading && pageCount < 3) void fetchNext();
+	}, [scale, days.length, hasMore, failed, loading, pageCount, fetchNext]);
 	const oldest = records.at(-1);
 	const active = groups[current] ?? groups[0];
 	const zoom = (next: Scale | undefined, date?: string) => {
@@ -206,10 +232,10 @@ export function RecallTimeline({
 				</div>
 			)}
 			<div className="recall-periods" data-scale={scale}>
-				{groups.map(({ date, name, sub, records, lead }) => {
+				{groups.map(({ date, name, sub, records, lead, day, covers }) => {
 					const first = records[0];
 					if (!first) return null;
-					const covers = records.filter((r) => r.attachments.some((a) => a.kind === "image")).slice(0, 5);
+
 					return (
 						<section key={date} data-period={date}>
 							{scale === "day" ? (
@@ -218,7 +244,7 @@ export function RecallTimeline({
 										{name}
 										<small>{sub}</small>
 									</h2>
-									<TimelineDay records={records} onOpen={onOpen} searching={searching} />
+									{day && <TimelineDay day={day} onOpen={onOpen} />}
 								</>
 							) : (
 								<button
@@ -237,8 +263,13 @@ export function RecallTimeline({
 									</b>
 									{covers.length > 0 && (
 										<span className="recall-collection">
-											{covers.map((r) => (
-												<RecordCover key={r.id} record={r} />
+											{covers.map((attachment) => (
+												<MemoryThumb
+													key={attachment.id}
+													media={{ attachment, durationMs: null }}
+													className="recall-cover"
+													persistent={false}
+												/>
 											))}
 										</span>
 									)}
@@ -248,6 +279,9 @@ export function RecallTimeline({
 						</section>
 					);
 				})}
+				{otherDays.length > 0 && (
+					<Between records={otherDays.flatMap((d) => d.archive)} days={otherDays.length} onOpen={onOpen} archive />
+				)}
 			</div>
 		</div>
 	);
