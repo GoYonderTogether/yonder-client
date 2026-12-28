@@ -36,6 +36,11 @@ test("personal records preserve a source ID, selected time window and edits with
 	await api.deleteRecord("note:n1");
 	await api.memoryRecords({ threadId: "t1" });
 	await api.memoryRecord("event:1");
+	const signal = new AbortController().signal;
+	const viewport = { center: { lat: 30, lng: 120 }, zoom: 14, width: 380, height: 300 };
+	await api.searchRecordPlaces({ keyword: "Lake" }, signal);
+	await api.recordMap(viewport, signal);
+	expect(calls.slice(-2).every((c) => !c.url.search)).toBe(true);
 	expect(calls.slice(1).map((c) => [c.method, c.url.pathname, c.body])).toEqual([
 		["GET", "/v1/memory/personal-records/message%3Am_1", null],
 		["PATCH", "/v1/memory/personal-records/message%3Am_1", { saved: true }],
@@ -44,5 +49,7 @@ test("personal records preserve a source ID, selected time window and edits with
 		["DELETE", "/v1/memory/personal-records/note%3An1", null],
 		["GET", "/v1/memory/records", null],
 		["GET", "/v1/memory/records/event%3A1", null],
+		["POST", "/v1/memory/places/search", { keyword: "Lake" }],
+		["POST", "/v1/memory/places/map", viewport],
 	]);
 });

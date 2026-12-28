@@ -22,7 +22,12 @@ export function mapLink(record: PersonalRecord) {
 	if (name) return `https://maps.apple.com/?q=${encodeURIComponent(name)}`;
 }
 
-type Place = { key: string; label: string; rows: PersonalRecord[]; point?: NonNullable<PersonalRecord["location"]> };
+export type Place = {
+	key: string;
+	label: string;
+	rows: PersonalRecord[];
+	point?: NonNullable<PersonalRecord["location"]>;
+};
 
 /** Group nearby fixes around the first recorded point, with the same 50 m
  * anchor radius used by other connectors. Never geocode a name. */
@@ -78,12 +83,25 @@ export function project(places: Place[], width: number, height: number, zoom: nu
 		x: (width * zoom) / 2 + (((lng - center + 540) % 360) - 180) * parallel * scale,
 		y: (height * zoom) / 2 + (mid - lat) * scale,
 	});
+	return {
+		pins: clusterPins(places, locate),
+		scale,
+		locate,
+		width,
+		height,
+		zoom,
+		center: { lat: mid, lng: ((center + 540) % 360) - 180 },
+	};
+}
+
+export function clusterPins(places: Place[], locate: (lng: number, lat: number) => { x: number; y: number }) {
 	const pins: Pin[] = [];
-	for (const p of points) {
-		const { x, y } = locate(p.lng, p.lat);
+	for (const place of places) {
+		if (!place.point) continue;
+		const { x, y } = locate(place.point.lng, place.point.lat);
 		const near = pins.find((pin) => Math.hypot(pin.x - x, pin.y - y) < 78);
-		if (near) near.places.push(p.place);
-		else pins.push({ x, y, places: [p.place] });
+		if (near) near.places.push(place);
+		else pins.push({ x, y, places: [place] });
 	}
-	return { pins, scale, locate, width, height, zoom };
+	return pins;
 }

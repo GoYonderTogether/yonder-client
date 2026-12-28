@@ -1,0 +1,170 @@
+.record-map {
+	max-width: 1024px;
+	margin-inline: auto;
+	background-size: 26px 26px;
+	background-image: radial-gradient(circle, var(--color-border-strong) 1px, transparent 1.2px);
+}
+.record-map-plane {
+	position: relative;
+	overflow: hidden;
+	height: clamp(245px, 42dvh, 375px);
+	touch-action: none;
+}
+.record-map-hit {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	cursor: grab;
+	touch-action: none;
+}
+.record-map-hit:active {
+	cursor: grabbing;
+}
+.record-map-image {
+	position: absolute;
+	max-width: none;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+.record-map-center {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--color-accent);
+	border-radius: var(--radius-full);
+	pointer-events: none;
+	box-shadow: 0 0 0 2px var(--color-bg-base);
+}
+.record-map-center[data-selected] {
+	background: var(--color-accent);
+	border-color: var(--color-bg-base);
+	box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+.record-map-layer,
+.record-map-loading,
+.record-map-error {
+	position: absolute;
+	z-index: 2;
+	inset-block-start: var(--spacing-2);
+	inset-inline-end: var(--spacing-2);
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	padding: var(--spacing-2) var(--spacing-3);
+	background: var(--color-bg-base);
+	border-radius: var(--radius-control);
+	box-shadow: 0 1px 4px var(--color-border-strong);
+	color: var(--color-text-primary);
+	font-size: var(--text-caption);
+}
+.record-map-layer[aria-pressed="true"] {
+	color: var(--color-accent-text);
+}
+.record-map-loading,
+.record-map-error {
+	inset-inline-end: auto;
+	inset-inline-start: var(--spacing-2);
+	max-width: 58%;
+}
+.record-map .recall-map-tools {
+	box-shadow: 0 1px 4px var(--color-border-strong);
+}
+.record-place-picker {
+	display: grid;
+	padding: var(--spacing-2) var(--spacing-4) var(--spacing-3);
+	grid-template-columns: minmax(0, 1fr);
+}
+.record-place-search,
+.record-place-name,
+.record-place-row {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	color: var(--color-text-secondary);
+}
+.record-place-search {
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-control);
+	padding-inline: var(--spacing-3);
+	min-height: 44px;
+	gap: var(--spacing-2);
+}
+.record-place-picker input,
+.record-place-name > div {
+	min-width: 0;
+	flex: 1;
+	width: 100%;
+	color: var(--color-text-primary);
+}
+.record-place-search button,
+.record-place-clear {
+	color: var(--color-accent-text);
+	min-height: 44px;
+}
+.record-place-picker button:disabled {
+	opacity: 0.5;
+}
+.record-place-name,
+.record-place-row {
+	text-align: left;
+	min-height: 58px;
+	padding-block: var(--spacing-2);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.record-place-name > svg {
+	color: var(--color-accent-text);
+}
+.record-place-row > span {
+	color: var(--color-text-primary);
+	overflow-wrap: anywhere;
+}
+.record-place-picker :is(small, p) {
+	display: block;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	margin-block-start: var(--spacing-1);
+}
+.record-place-picker .record-map {
+	width: 100%;
+	margin-block: var(--spacing-3) var(--spacing-1);
+}
+.record-place-picker .record-map-plane {
+	height: clamp(210px, 36dvh, 340px);
+}
+.record-place-clear {
+	justify-self: start;
+	font-size: var(--text-caption);
+}
+.record-map-empty {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding-inline: var(--spacing-12);
+	color: var(--color-text-secondary);
+	text-align: center;
+	font-size: var(--text-caption);
+	background: var(--color-bg-subtle);
+}
+.record-map:has(.recall-map-canvas, .record-map-image) .record-map-empty,
+.record-map:has(.record-map-empty):not(:has(.recall-map-canvas, .record-map-image))
+	:is(.record-map-center, .recall-map-tools > button:nth-child(-n + 2), .record-map-hit) {
+	display: none;
+}
+
+.record-place-results {
+	display: grid;
+	max-height: 35dvh;
+	overflow: auto;
+}
+.record-place-picker:not(:has(.recall-map-canvas, .record-map-image)) .record-place-hint {
+	display: none;
+}
+.record-place-picker
+	.record-map:not(:has(.recall-map-canvas, .record-map-image, .record-map-layer[aria-pressed="true"]))
+	.record-map-plane {
+	height: 160px;
+}

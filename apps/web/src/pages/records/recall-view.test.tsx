@@ -15,6 +15,7 @@ import { RecallView } from "./recall-view.tsx";
 const calls = vi.hoisted(() => ({
 	records: [] as PersonalRecord[],
 	query: vi.fn(),
+	recordMap: vi.fn(),
 	pageCount: 1,
 	more: false,
 	next: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("./records-api.ts", () => ({
 	},
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useApi: () => calls,
 	useBot: () => ({ id: "agent" }),
 	useConversations: () => ({ data: { items: [{ id: "main", isPrimary: true }] } }),
 	useMe: () => ({ data: { member: { id: "me" } } }),
@@ -385,6 +387,33 @@ test("nearby pictures cluster on device, selection shows only that place and nev
 	expect(mapLink(b)).toBe("https://maps.apple.com/?ll=20,10.0001&q=20,10.0001");
 	expect(mapLink(row("No fix", { place: "A & B" }))).toBe("https://maps.apple.com/?q=A%20%26%20B");
 	expect(mapLink(row("Bad", { location: { lat: 120, lng: 0 } }))).toBeUndefined();
+});
+
+test("Revisit only requests a single viewport on confirmation. Unavailable Amap retains local selection", async () => {
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "0");
+	calls.records = [
+		row("secret", { place: "Garden", location: { lat: 30, lng: 120 } }),
+		row("elsewhere", { place: "Lake", location: { lat: 30.2, lng: 120.1 } }),
+	];
+	calls.recordMap.mockRejectedValueOnce(new Error("503"));
+	mount(<RecallView onOpen={vi.fn()} />, "map");
+	fireEvent.click(screen.getByRole("button", { name: /Garden.*entries/, pressed: false }));
+	fireEvent.click(screen.getByRole("button", { name: "Amap" }));
+	expect(calls.recordMap).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Allow this time" }));
+	await screen.findByRole("button", { name: /Amap unavailable/ });
+	expect(calls.recordMap).toHaveBeenCalledOnce();
+	expect(calls.recordMap).toHaveBeenCalledWith(
+		{
+			center: { lat: expect.closeTo(30.1), lng: expect.closeTo(120.05) },
+			width: 380,
+			height: 300,
+			zoom: expect.any(Number),
+		},
+		expect.any(AbortSignal),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Turn off Amap" }));
+	expect(screen.getByRole("button", { name: /Garden.*entries/, pressed: true })).toBeTruthy();
 });
 
 test("an optional atlas stays same-origin, scales with the pins and never obscures photo fixes", async () => {

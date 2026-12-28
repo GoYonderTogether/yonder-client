@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { type RecordMapRequest, wgs84ToGcj02 } from "@yonder/protocol";
+import { createI18n } from "@yonder/ui-i18n";
+import { I18nextProvider } from "react-i18next";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { mapProjection } from "./record-map-projection.ts";
+import { RecordPlacePicker } from "./record-place-picker.tsx";
+
+const api = vi.hoisted(() => ({ recordMap: vi.fn(), searchRecordPlaces: vi.fn() }));
+vi.mock("@yonder/ui-data", () => ({ useApi: () => api }));
+const i18n = createI18n("zh-CN");
+const gps = { lat: 30.25, lng: 120.15 };
+const change = vi.fn(),
+	close = vi.fn(),
+	locate = vi.fn();
+function mount(place = "", location?: typeof gps) {
+	return render(
+		<I18nextProvider i18n={i18n}>
+			<RecordPlacePicker place={place} location={location} onChange={change} onClose={close} />
+		</I18nextProvider>,
+	);
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+beforeEach(() => {
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "0");
+	vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: locate } });
+	api.recordMap.mockImplementation(async (req: RecordMapRequest) => ({
+		...req,
+		centerGcj02: wgs84ToGcj02(req.center),
+		image: "data:image/png;base64,AAAA",
+	}));
+});
+afterEach(async () => {
+	cleanup();
+	await waitFor(() => expect(history.state?.attachmentPreview).toBeUndefined());
+	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.resetAllMocks();
+});
+
+test("without a basemap, a blank click cannot pin a default point and a name alone is allowed", () => {
+	mount();
+	fireEvent.click(document.querySelector(".record-map-hit") as Element);
+	expect(screen.getByRole("button", { name: "完成" })).toBeDisabled();
+	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: " 自己的花园 " } });
+	click("完成");
+	expect(change).toHaveBeenCalledWith("自己的花园", undefined);
+	expect(locate).not.toHaveBeenCalled();
+	expect(api.recordMap).not.toHaveBeenCalled();
+	expect(api.searchRecordPlaces).not.toHaveBeenCalled();
+});
+test("cancel after clearing returns to the unchanged draft", async () => {
+	mount("花园", gps);
+	click("清除位置");
+	expect(screen.getByLabelText("给地点起个名字")).toHaveValue("");
+	history.back();
+	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(change).not.toHaveBeenCalled();
+});
+test("clearing is committed only on Done, and a slow fix does not restore a removed point", () => {
+	mount("花园", gps);
+	click("使用当前位置");
+	expect(locate).toHaveBeenCalledOnce();
+	click("清除位置");
+	locate.mock.calls[0]?.[0]({ coords: { latitude: 10, longitude: 12 } });
+	click("完成");
+	expect(change).toHaveBeenCalledWith("", undefined);
+	expect(api.recordMap).not.toHaveBeenCalled();
+});
+test("search transmits only a confirmed keyword. Picking a hit requests only the new map center", async () => {
+	api.searchRecordPlaces.mockResolvedValue({ places: [{ name: "西湖", address: "杭州", location: gps }] });
+	mount("秘密地点", { lat: 31, lng: 120 });
+	fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "西湖" } });
+	click("搜索");
+	expect(api.searchRecordPlaces).not.toHaveBeenCalled();
+	click("本次开启");
+	const result = await screen.findByRole("button", { name: /西湖/ });
+	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "西湖" }, expect.any(AbortSignal));
+	expect(api.recordMap).not.toHaveBeenCalled();
+	fireEvent.click(result);
+	await waitFor(() => expect(api.recordMap).toHaveBeenCalledOnce());
+	expect(api.recordMap).toHaveBeenCalledWith(
+		{ center: gps, zoom: 16, width: 380, height: 300 },
+		expect.any(AbortSignal),
+	);
+	expect(change).not.toHaveBeenCalled();
+	click("完成");
+	expect(change).toHaveBeenCalledWith("西湖", gps);
+});
+test("online map can be dragged, tapped and zoomed. Disabling it cancels pending requests", async () => {
+	mount("地点", gps);
+	click("高德地图");
+	expect(api.recordMap).not.toHaveBeenCalled();
+	click("本次开启");
+	await waitFor(() => expect(document.querySelector(".record-map-image")).toBeTruthy());
+	const hit = document.querySelector(".record-map-hit") as Element;
+	const last = gps.lng.toFixed(5);
+	fireEvent.pointerDown(hit, { pointerId: 1, clientX: 190, clientY: 150, button: 0 });
+	fireEvent.pointerUp(hit, { pointerId: 1, clientX: 210, clientY: 150, button: 0 });
+	expect(screen.queryByText(new RegExp(last))).toBeNull();
+	fireEvent.pointerDown(hit, { pointerId: 1, clientX: 230, clientY: 150, button: 0 });
+	fireEvent.pointerUp(hit, { pointerId: 1, clientX: 230, clientY: 150, button: 0 });
+	click("放大");
+	await waitFor(() => expect(api.recordMap).toHaveBeenCalledTimes(2));
+	const [request, signal] = api.recordMap.mock.calls[1] ?? [];
+	expect(request.zoom).toBe(17);
+	expect(request.center.lng).toBeGreaterThan(gps.lng);
+	click("关闭高德地图");
+	expect(signal.aborted).toBe(true);
+	click("完成");
+	expect(change).toHaveBeenCalledWith("", request.center);
+});
+test("Amap unavailable leaves an existing fix intact and accepts an edited name", async () => {
+	api.recordMap.mockRejectedValueOnce(new Error("503"));
+	mount("地点", gps);
+	click("高德地图");
+	click("本次开启");
+	await screen.findByText(/高德地图不可用/);
+	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: "江边" } });
+	click("完成");
+	expect(change).toHaveBeenCalledWith("江边", gps);
+});
+
+test.each([false, true])("pixel offsets round-trip to the same WGS84 fixes, online=%s", (online) => {
+	const view = mapProjection({ center: gps, zoom: 16 }, 380, 300, online);
+	const point = view.offset(102, -64);
+	expect(point.lat).toBeGreaterThan(gps.lat);
+	const pos = view.locate(point.lng, point.lat);
+	expect(pos.x).toBeCloseTo(292, 4);
+	expect(pos.y).toBeCloseTo(86, 4);
+	expect(view.locate(gps.lng, gps.lat)).toEqual({ x: 190, y: 150 });
+});

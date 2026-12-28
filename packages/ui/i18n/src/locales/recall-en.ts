@@ -1,4 +1,25 @@
 export const recall = {
+	picker: {
+		empty: "Search, locate yourself, or enter a place name",
+		selectResult: "Select a place from the results",
+		title: "Choose a location",
+		name: "Name this place",
+		online: "Amap",
+		off: "Turn off Amap",
+		allow: "Use Amap this time?",
+		disclose:
+			"Amap will receive the map center, zoom and image dimensions while this map is open. Photos, records and full routes stay private.",
+		discloseSearch:
+			"Amap will receive the map center, zoom, image dimensions and search terms you submit. Using your current location centers the map there. Your private notes and place names are excluded.",
+		enable: "Allow this time",
+		pan: "Drag or tap the map to pick a location",
+		search: "Search for a place",
+		find: "Search",
+		mapError: "Amap unavailable",
+		searchError: "Search unavailable. Enter a place instead.",
+		noResults: "No places found",
+		clear: "Clear location",
+	},
 	otherSources: "Other sources · {{count}}",
 	moreDays: "More sources · {{count}}",
 	wechatHistory: "WeChat",

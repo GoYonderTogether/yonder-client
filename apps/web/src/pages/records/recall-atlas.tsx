@@ -4,7 +4,7 @@ import type { project } from "./recall-projection.ts";
 type Projection = ReturnType<typeof project>;
 type Label = { lng: number; lat: number; name: string; rank: number };
 type Layer = "water" | "park" | "river" | "minor" | "main" | "highway";
-interface Atlas {
+export interface Atlas {
 	west: number;
 	east: number;
 	north: number;
@@ -142,7 +142,15 @@ function draw(
 	ctx.restore();
 }
 
-export function LocalAtlas({ projection, view }: { projection: Projection; view: RefObject<HTMLDivElement | null> }) {
+export function LocalAtlas({
+	projection,
+	view,
+	onReady,
+}: {
+	projection: Projection;
+	view: RefObject<HTMLDivElement | null>;
+	onReady?: ((atlas: Atlas) => void) | undefined;
+}) {
 	const [atlas, setAtlas] = useState<Atlas | null>(null);
 	const canvas = useRef<HTMLCanvasElement>(null);
 	useEffect(() => {
@@ -156,6 +164,9 @@ export function LocalAtlas({ projection, view }: { projection: Projection; view:
 			});
 		return () => request.abort();
 	}, []);
+	useEffect(() => {
+		if (atlas) onReady?.(atlas);
+	}, [atlas, onReady]);
 	const { width, height, zoom, locate } = projection;
 	const nw = atlas && locate(atlas.west, atlas.north);
 	const se = atlas && locate(atlas.east, atlas.south);

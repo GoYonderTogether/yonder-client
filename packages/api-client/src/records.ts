@@ -3,6 +3,10 @@ import type {
 	PersonalRecord,
 	PersonalRecordPage,
 	PersonalRecordQuery,
+	RecordMapRequest,
+	RecordMapResult,
+	RecordPlaceSearchRequest,
+	RecordPlaceSearchResult,
 	UpdatePersonalRecordRequest,
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
@@ -12,6 +16,12 @@ const recordPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 export function recordEndpoints(client: ApiClient) {
 	return {
+		searchRecordPlaces(body: RecordPlaceSearchRequest, signal: AbortSignal): Promise<RecordPlaceSearchResult> {
+			return client.request("/v1/memory/places/search", { method: "POST", body, signal });
+		},
+		recordMap(body: RecordMapRequest, signal: AbortSignal): Promise<RecordMapResult> {
+			return client.request("/v1/memory/places/map", { method: "POST", body, signal });
+		},
 		records(query: PersonalRecordQuery = {}, signal?: AbortSignal): Promise<PersonalRecordPage> {
 			const params = new URLSearchParams();
 			for (const [key, value] of Object.entries(query))

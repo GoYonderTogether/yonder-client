@@ -9,6 +9,8 @@ import type { OpenRecord } from "./recall-model.ts";
 import { mapLink, places, project } from "./recall-projection.ts";
 import { FoldedRows } from "./recall-rows.tsx";
 import { usePinch } from "./recall-timeline.tsx";
+import { RecordMap, useMapAccess } from "./record-map.tsx";
+import { type Camera, fitZoom } from "./record-map-projection.ts";
 import type { PersonalRecord } from "./records-api.ts";
 import "./recall-map.css";
 
@@ -38,6 +40,7 @@ export function RecallMap({
 	initialId?: string;
 }) {
 	const { t } = useTranslation();
+	const [onlineCamera, setOnlineCamera] = useState<Camera>();
 	const groups = useMemo(() => places(records), [records]);
 	const [selected, setSelected] = useState(() =>
 		groups.filter((g) => g.rows.some((r) => r.id === initialId)).map((g) => g.key),
@@ -74,52 +77,88 @@ export function RecallMap({
 	const km = (111.2 * 64) / scale;
 	const distance =
 		km < 1 ? `${Math.round(km * 1000)} m` : `${km.toLocaleString(undefined, { maximumSignificantDigits: 2 })} km`;
+	const renderPins = (pins: typeof projection.pins) =>
+		pins.map(({ x, y, places }) => {
+			const first = places[0];
+			if (!first) return null;
+			const rows = places.flatMap((g) => g.rows);
+			const images = rows.flatMap(recordPhotos);
+			const cover = images[0];
+			const count = cover ? images.length : rows.length;
+			const label = places.length === 1 ? first.label : "";
+			return (
+				<button
+					className="recall-pin"
+					key={first.key}
+					type="button"
+					style={{ left: x, top: y }}
+					data-cover={!!cover || undefined}
+					title={label || undefined}
+					aria-label={[label, t(cover ? "recall.photoCount" : "recall.entries", { count })].filter(Boolean).join(" · ")}
+					aria-pressed={places.some((p) => selected.includes(p.key))}
+					onClick={() => {
+						const active = places.length === selected.length && places.every((g) => selected.includes(g.key));
+						setSelected(active ? [] : places.map((g) => g.key));
+					}}
+				>
+					{cover ? (
+						<>
+							<MemoryThumb media={{ attachment: cover, durationMs: null }} persistent={false} />
+							<b>{count}</b>
+						</>
+					) : count === 1 ? (
+						<MapPin size={18} />
+					) : (
+						count
+					)}
+					{label && pins.length <= 3 && <small>{label}</small>}
+				</button>
+			);
+		});
+	const fit = { center: projection.center, zoom: fitZoom(projection.scale / zoom, projection.center.lat) };
+	const access = useMapAccess(false, () => {
+		// Request only the visible viewport. A selected photo may be far from its center.
+		const dx = (view.current?.scrollLeft ?? 0) - (width * (zoom - 1)) / 2;
+		const dy = (view.current?.scrollTop ?? 0) - (height * (zoom - 1)) / 2;
+		const origin = projection.center;
+		const parallel = Math.max(0.01, Math.cos((origin.lat * Math.PI) / 180));
+		setOnlineCamera({
+			center: {
+				lat: Math.max(-85, Math.min(85, origin.lat - dy / scale)),
+				lng: ((origin.lng + dx / (scale * parallel) + 540) % 360) - 180,
+			},
+			zoom: fitZoom(scale, origin.lat),
+		});
+	});
 	return (
 		<div className="recall-map">
+			{located && access.online && (
+				<RecordMap
+					access={access}
+					camera={onlineCamera ?? fit}
+					onChange={setOnlineCamera}
+					pins={groups}
+					renderPins={renderPins}
+					options={
+						<IconButton
+							aria-label={t("recall.fit")}
+							onClick={() => {
+								setOnlineCamera(fit);
+								setSelected([]);
+							}}
+						>
+							<LocateFixed />
+						</IconButton>
+					}
+				/>
+			)}
 			{located && (
-				<section aria-label={t("recall.localMap")} className="recall-atlas">
+				<section aria-label={t("recall.localMap")} hidden={access.online} className="recall-atlas">
+					{!access.online && access.button}
 					{import.meta.env.VITE_YONDER_LOCAL_ATLAS === "1" && <LocalAtlas projection={projection} view={view} />}
 					<div ref={view} className="recall-pan">
 						<div className="recall-grid" style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}>
-							{pins.map(({ x, y, places }) => {
-								const first = places[0];
-								if (!first) return null;
-								const rows = places.flatMap((g) => g.rows);
-								const images = rows.flatMap(recordPhotos);
-								const cover = images[0];
-								const count = cover ? images.length : rows.length;
-								const label = places.length === 1 ? first.label : "";
-								return (
-									<button
-										className="recall-pin"
-										key={first.key}
-										type="button"
-										style={{ left: x, top: y }}
-										data-cover={!!cover || undefined}
-										title={label || undefined}
-										aria-label={[label, t(cover ? "recall.photoCount" : "recall.entries", { count })]
-											.filter(Boolean)
-											.join(" · ")}
-										aria-pressed={places.some((p) => selected.includes(p.key))}
-										onClick={() => {
-											const active = places.length === selected.length && places.every((g) => selected.includes(g.key));
-											setSelected(active ? [] : places.map((g) => g.key));
-										}}
-									>
-										{cover ? (
-											<>
-												<MemoryThumb media={{ attachment: cover, durationMs: null }} persistent={false} />
-												<b>{count}</b>
-											</>
-										) : count === 1 ? (
-											<MapPin size={18} />
-										) : (
-											count
-										)}
-										{label && pins.length <= 3 && <small>{label}</small>}
-									</button>
-								);
-							})}
+							{renderPins(pins)}
 						</div>
 					</div>
 					<div className="recall-compass">
