@@ -28,6 +28,9 @@ export interface PersonalRecord {
 	saved: boolean;
 	savedAt?: string;
 	meetingId?: string;
+	/** Related recording for a derived document or timeline entry. */
+	sourceMeetingId?: string;
+	schedule?: { kind: "daily" | "weekly"; atTime: string; weekdays: number[]; timezone: string };
 	path?: string;
 	entryId?: string;
 	itemId?: string;
@@ -46,7 +49,7 @@ export interface PersonalRecordPage {
 
 export interface PersonalRecordQuery {
 	view?: "home" | "all";
-	mode?: "files" | "map" | "topics" | "media";
+	mode?: "files" | "map" | "topics" | "media" | "schedules";
 	q?: string;
 	/** Inclusive lower and exclusive upper ISO bounds. */
 	from?: string;
