@@ -327,7 +327,9 @@ test("holding for a minute keeps listening and never auto-sends", async ({ page 
 
 const fallbackAudio = { id: "audio-01", kind: "audio" as const, name: "voice.wav", mimeType: "audio/wav", size: 12000 };
 
-test("a disconnect sends WAV instead of a partial transcript, leaving the draft untouched", async ({ page }) => {
+test("a disconnect preserves the draft and waits for permission to send audio without another transcription", async ({
+	page,
+}) => {
 	const wire = await speechWire(page);
 	const bytes = await mockRecognition(page, words, 1);
 	await page.route("**/v1/attachments", (route) => route.fulfill({ json: fallbackAudio }));
@@ -338,16 +340,27 @@ test("a disconnect sends WAV instead of a partial transcript, leaving the draft 
 	const press = await pressToTalk(page, page.getByRole("button", { name: "按住说话", exact: true }));
 	await expect.poll(bytes).toBeGreaterThan(7500);
 	await press.release();
+	const sendAudio = page.getByRole("button", { name: "仅发送原音" });
+	await expect(sendAudio).toBeVisible();
+	expect(wire.uploaded).toEqual([]);
+	expect(wire.sent).toEqual([]);
+	await expect(input).toHaveValue("原有草稿");
+	await sendAudio.tap();
 	await expect
 		.poll(() => wire.sent)
 		.toMatchObject([
-			{ body: { type: "voice", body: "", voice: { transcribe: true }, attachmentIds: [fallbackAudio.id] } },
+			{
+				body: { type: "voice", body: "", voice: { durationMs: expect.any(Number) }, attachmentIds: [fallbackAudio.id] },
+			},
 		]);
+	expect(wire.sent[0]?.body.voice?.transcribe).toBeUndefined();
 	await expect(input).toHaveValue("原有草稿");
 	expect(wire.uploaded).toEqual(["/v1/attachments"]);
 });
 
-test("no final transcript queues audio once and a failed send can play and retry the same clip", async ({ page }) => {
+test("no final transcript keeps audio local until approved and a failed send can play and retry the same clip", async ({
+	page,
+}) => {
 	const items: Message[] = [];
 	const wire = await speechWire(page, items);
 	const bytes = await mockRecognition(page, "   ");
@@ -370,8 +383,15 @@ test("no final transcript queues audio once and a failed send can play and retry
 	const press = await pressToTalk(page, page.locator(".composer-text:visible").first());
 	await expect.poll(bytes).toBeGreaterThan(18000);
 	await press.release();
+	const sendAudio = page.getByRole("button", { name: "仅发送原音" });
+	await expect(sendAudio).toBeVisible();
+	expect(wire.sent).toEqual([]);
+	expect(wire.uploaded).toEqual([]);
+	await sendAudio.tap();
 	const retry = page.getByRole("button", { name: "语音未发送，点击重试" });
 	await expect(retry).toBeVisible();
+	expect(wire.sent).toHaveLength(1);
+	expect(wire.sent[0]?.body.voice?.transcribe).toBeUndefined();
 	await page.reload();
 	await expect(retry).toBeVisible();
 	const play = page.locator("[data-voice-state]");
@@ -397,11 +417,16 @@ test("a timed out recognizer preserves an uncreated task through reload for user
 	const press = await pressToTalk(page, page.locator(".composer-text:visible").first());
 	await expect.poll(bytes).toBeGreaterThan(8000);
 	await press.release();
-	const retry = page.getByRole("button", { name: "语音未发送，点击重试" });
-	await expect(retry).toBeVisible({ timeout: 12000 });
+	const sendAudio = page.getByRole("button", { name: "仅发送原音" });
+	await expect(sendAudio).toBeVisible({ timeout: 12000 });
 	await page.reload();
-	await expect(retry).toBeVisible();
-	await retry.tap();
+	await expect(sendAudio).toBeVisible();
+	expect(wire.uploaded).toEqual([]);
+	expect(wire.sent).toEqual([]);
+	await sendAudio.tap();
+	await expect.poll(() => nonces.length).toBe(1);
+	await expect(sendAudio).toBeVisible();
+	await sendAudio.tap();
 	await expect.poll(() => nonces.length).toBe(2);
 	expect(nonces[0]).toBeTruthy();
 	expect(nonces[1]).toEqual(nonces[0]);
@@ -451,7 +476,7 @@ test("a tap still focuses the empty editor, while a hold sends only recognized t
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	await expect(composer.getByText(/可按住\s*转文字/)).toHaveCount(0);
-	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
+	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时保留原音，上移取消");
 	const hitsEditor = () =>
 		input.evaluate((editor) => {
 			const { x, y, width, height } = editor.getBoundingClientRect();
@@ -497,7 +522,7 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	const hint = composer.getByText(/可按住\s*转文字/);
 	await expect(hint).toHaveCount(0);
 	await expect(input).toHaveAttribute("data-text-hold", "true");
-	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
+	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时保留原音，上移取消");
 	// One card: the draft paints nothing of its own, so the text sits inside the box's own radius
 	// instead of in a second, smaller card whose corners cannot match the outer ones.
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
