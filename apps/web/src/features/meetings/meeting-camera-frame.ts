@@ -1,4 +1,5 @@
 import { recordMeetingClip } from "../../app/use-meeting-screen-capture.ts";
+import type { PhotoRotation } from "./camera-orientation.ts";
 
 // The phone uses object-fit:cover. Work in source coordinates, including the
 // portion of a landscape sensor that isn't visible in a portrait finder.
@@ -40,15 +41,23 @@ export async function requestCameraFocus(
 	return settings?.pointsOfInterest?.length !== 0 && settings?.focusMode !== "manual" && settings?.focusMode !== "none";
 }
 
-export function cameraCanvas(video: HTMLVideoElement, zoom: number, cover: boolean) {
+export function cameraCanvas(video: HTMLVideoElement, zoom: number, cover: boolean, rotation: PhotoRotation = 0) {
 	const { x, y, w, h } = viewfinderFrame(video, zoom, cover);
 	const canvas = document.createElement("canvas");
 	const scale = Math.min(1, 1920 / Math.max(w, h));
-	canvas.width = Math.max(1, Math.round(w * scale));
-	canvas.height = Math.max(1, Math.round(h * scale));
+	const width = Math.max(1, Math.round(w * scale));
+	const height = Math.max(1, Math.round(h * scale));
+	const sideways = Math.abs(rotation) === 90;
+	canvas.width = sideways ? height : width;
+	canvas.height = sideways ? width : height;
 	const context = canvas.getContext("2d");
 	if (!context) throw new Error("camera_canvas_unavailable");
-	const draw = () => context.drawImage(video, x, y, w, h, 0, 0, canvas.width, canvas.height);
+	if (rotation) {
+		context.translate(canvas.width / 2, canvas.height / 2);
+		context.rotate((rotation * Math.PI) / 180);
+		context.translate(-width / 2, -height / 2);
+	}
+	const draw = () => context.drawImage(video, x, y, w, h, 0, 0, width, height);
 	draw();
 	return { canvas, draw };
 }
