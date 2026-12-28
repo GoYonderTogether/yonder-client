@@ -1,5 +1,17 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreatePersonalRecordRequest, PersonalRecordQuery, UpdatePersonalRecordRequest } from "@yonder/protocol";
+import {
+	type InfiniteData,
+	type QueryClient,
+	useInfiniteQuery,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import type {
+	CreatePersonalRecordRequest,
+	PersonalRecordPage,
+	PersonalRecordQuery,
+	UpdatePersonalRecordRequest,
+} from "@yonder/protocol";
 import { useMemo } from "react";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
@@ -32,6 +44,23 @@ export function useRecord(id?: string | null) {
 	});
 }
 
+// Removing a mounted query makes its observer build it again on the next render.
+// Keep its last frame until navigation closes it, then discard the cached detail.
+function forgetDeletedRecord(client: QueryClient, owner: string, id: string) {
+	const cache = client.getQueryCache();
+	const query = cache.find({ queryKey: keys.memory.record(owner, id), exact: true });
+	if (!query) return;
+	if (!query.getObserversCount()) return cache.remove(query);
+	const unsubscribe = cache.subscribe((event) => {
+		if (event.query !== query) return;
+		if (event.type === "removed") unsubscribe();
+		if (event.type === "observerRemoved" && !query.getObserversCount()) {
+			unsubscribe();
+			cache.remove(query);
+		}
+	});
+}
+
 export function useRecordActions() {
 	const client = useQueryClient();
 	const api = useApi();
@@ -50,7 +79,21 @@ export function useRecordActions() {
 	const remove = useMutation({
 		mutationKey: keys.memory.records(owner),
 		mutationFn: (id: string) => api.deleteRecord(id),
-		onSuccess: refresh,
+		onSuccess: async (_result, id) => {
+			const lists = { queryKey: keys.memory.recordList(owner, {}) };
+			const detail = { queryKey: keys.memory.record(owner, id), exact: true };
+			await Promise.all([client.cancelQueries(lists), client.cancelQueries(detail)]);
+			client.setQueriesData<InfiniteData<PersonalRecordPage>>(
+				lists,
+				(data) =>
+					data && {
+						...data,
+						pages: data.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== id) })),
+					},
+			);
+			forgetDeletedRecord(client, owner, id);
+			void client.invalidateQueries(lists);
+		},
 	});
 	return { change, create, remove };
 }
