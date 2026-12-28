@@ -174,3 +174,14 @@ export function useUsageRunCalls(run: string | null) {
 		staleTime: 300_000,
 	});
 }
+
+export function useStorageQuota() {
+	const api = useApi();
+	return useQuery({ queryKey: ["storage-quota"], queryFn: ({ signal }) => api.getStorageQuota(signal) });
+}
+export function usePointsCheckout() {
+	const api = useApi();
+	const quote = useMutation({ mutationFn: api.quotePoints, retry: false });
+	const order = useMutation({ mutationFn: api.createPointsOrder, retry: false });
+	return { quote, order };
+}

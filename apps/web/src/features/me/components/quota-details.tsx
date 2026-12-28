@@ -198,6 +198,10 @@ function RunRow({
 	const { data: quota } = useQuota();
 	const failures = batch?.filter(chargedIncomplete).length ?? 0;
 	if (quota?.resetCards && quota.pools.main.daily) {
+		const lines = batch ?? [run];
+		const total = lines.every((item) => item.points !== undefined)
+			? lines.reduce((sum, item) => sum + (item.points ?? 0), 0)
+			: undefined;
 		const cost = (batch ?? [run]).reduce((sum, item) => sum + item.cost, 0);
 		const current = (batch ?? [run]).every(
 			(item) =>
@@ -221,7 +225,14 @@ function RunRow({
 					</span>
 				</span>
 				<span className="shrink-0 text-body tabular-nums">
-					{share(cost, denominator ?? (current ? quota.pools.main.daily.granted : undefined), locale)}
+					{quota.membership?.wallet
+						? total === undefined
+							? "—"
+							: t("me.quota.membership.points", {
+									points:
+										total > 0 && total < 0.01 ? "<0.01" : total.toLocaleString(locale, { maximumFractionDigits: 2 }),
+								})
+						: share(cost, denominator ?? (current ? quota.pools.main.daily.granted : undefined), locale)}
 				</span>
 			</li>
 		);

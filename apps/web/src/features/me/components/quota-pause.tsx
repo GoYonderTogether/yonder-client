@@ -5,7 +5,7 @@ import { useQuota, useResetQuota, useRunActions } from "@yonder/ui-data";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { dailyQuota, useCanEarnInviteCard } from "./quota-daily.tsx";
+import { dailyQuota, useInviteRewardLabel } from "./quota-daily.tsx";
 import { share } from "./quota-share.ts";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
@@ -29,7 +29,7 @@ function spendableCard(q: QuotaResponse) {
 		usedToday < dailyLimit &&
 		remaining <= 0 &&
 		daily &&
-		daily.remaining < daily.granted &&
+		(daily.remaining < daily.granted || (q.membership?.wallet && !daily.granted)) &&
 		first &&
 		Date.parse(first.expiresAt) > now &&
 		Date.parse(q.cycle.resetsAt) > now
@@ -38,10 +38,10 @@ function spendableCard(q: QuotaResponse) {
 }
 
 function InviteForCard({ open }: { open: () => void }) {
-	const { t } = useTranslation();
-	return useCanEarnInviteCard() ? (
+	const label = useInviteRewardLabel(true);
+	return label ? (
 		<Button variant="primary" size="sm" onClick={open}>
-			{t("me.quota.inviteForCard")}
+			{label}
 		</Button>
 	) : null;
 }
@@ -135,8 +135,9 @@ export function QuotaPause({
 	const time = Number.isFinite(at.valueOf())
 		? at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 		: "";
-	const resetAt =
-		at > now
+	const resetAt = data?.membership?.wallet
+		? undefined
+		: at > now
 			? t(at.toDateString() === now.toDateString() ? "me.quota.resetToday" : "me.quota.resetTomorrow", { time })
 			: t("me.quota.refreshing");
 
@@ -165,7 +166,10 @@ export function QuotaPause({
 		if (notice.reserved) {
 			const { remaining, daily } = data.pools.main;
 			if (!ready || remaining > (data.overflow?.background?.floor ?? Number.POSITIVE_INFINITY)) return past;
-			const percent = daily && !daily.extraRemaining ? share(daily.remaining, daily.granted, i18n.language) : undefined;
+			const percent =
+				!data.membership?.wallet && daily && !daily.extraRemaining
+					? share(daily.remaining, daily.granted, i18n.language)
+					: undefined;
 			return (
 				<div data-message-id={messageId} data-message-system role="status" className={frame}>
 					<InteractionCard as="div" title={t("me.quota.reserveTitle")} marker={resetAt} markerAside>
@@ -242,7 +246,9 @@ export function QuotaPause({
 		}
 	}
 
-	const title = t(ready ? "me.quota.restored" : "me.quota.paused");
+	const title = t(
+		ready ? "me.quota.restored" : data.membership?.wallet ? "me.quota.membership.empty" : "me.quota.paused",
+	);
 	const marker = ready ? (
 		<Button variant="link" size="sm" loading={busy} onClick={() => void resume()}>
 			{t("me.quota.continueTask")}
@@ -255,7 +261,9 @@ export function QuotaPause({
 			<InteractionCard as="div" title={title} label={title} marker={marker} markerAside>
 				{notice && <div className="interaction-card-status">{taskDetails(false)}</div>}
 				{first && !canResume && !mixed && (
-					<span className="interaction-card-status">{t("me.quota.resetOnlyEffect")}</span>
+					<span className="interaction-card-status">
+						{t(data.membership?.wallet ? "me.quota.membership.oldCard" : "me.quota.resetOnlyEffect")}
+					</span>
 				)}
 				{!ready && (
 					<div className={actions}>

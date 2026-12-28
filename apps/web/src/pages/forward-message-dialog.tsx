@@ -4,6 +4,7 @@ import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonde
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
@@ -134,7 +135,19 @@ export function ForwardMessageDialog({
 					</Button>
 				) : null}
 				{conversations.isSuccess && !visible.length ? (
-					<EmptyState variant="inline" title={t(eligible.length ? "people.noMatch" : "chat.forwardEmpty")} />
+					<>
+						<EmptyState variant="inline" title={t(eligible.length ? "people.noMatch" : "chat.forwardEmpty")} />
+						{!selected.length && !retry.length && (
+							<div className="text-center">
+								<Link to="/me/invite" onClick={dismiss} className="text-body text-[var(--color-accent)]">
+									{t("inviteExperience.title")}
+								</Link>
+								<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+									{t("chat.forwardInviteOnly")}
+								</p>
+							</div>
+						)}
+					</>
 				) : null}
 				{visible.length ? (
 					<ListGroup>

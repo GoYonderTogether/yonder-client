@@ -14,7 +14,7 @@ export const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 
 export interface StorageQuota {
 	attachments: { limitBytes: number; usedBytes: number };
-	meetings: { limitBytes: number; usedBytes: number };
+	meetings: { limitBytes: number | null; usedBytes: number };
 	maxAttachmentBytes: number;
 }
 
@@ -30,6 +30,8 @@ export function formatStorageBytes(bytes: number, locale: string): string {
 	const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(measure.amount);
 	return `${formatted} ${measure.unit}`;
 }
+
+export type PointsSelection = { yuan: number } | { plan: "plus" | "pro" | "max" };
 
 export interface UsageRunFilter {
 	range?: "cycle" | "7d";
@@ -52,6 +54,14 @@ export function quotaEndpoints(client: ApiClient) {
 	return {
 		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
 
+		quotePoints(selection: PointsSelection): Promise<{ points: number }> {
+			return client.request("/v1/quota/quote", { body: selection });
+		},
+		createPointsOrder(
+			selection: PointsSelection & { requestKey: string },
+		): Promise<{ id: string; status: "pending"; expiresAt: string; points: number }> {
+			return client.request("/v1/quota/orders", { body: selection });
+		},
 		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {
 			return client.request("/v1/quota/auto-reset", { method: "PUT", body: settings });
 		},

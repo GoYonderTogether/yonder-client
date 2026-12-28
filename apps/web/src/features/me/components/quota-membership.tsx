@@ -5,6 +5,7 @@ import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react"
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resetLabel, share } from "./quota-share.ts";
+import { PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
 import "./quota-membership.css";
 
 type Catalog = NonNullable<QuotaResponse["membership"]>;
@@ -13,14 +14,14 @@ export function QuotaMembership({
 	quota,
 	catalog,
 	reserved,
-	onCards,
+	onOpen,
 	children,
 }: {
 	quota: QuotaResponse;
 	catalog: Catalog;
 	reserved: boolean;
-	onCards: () => void;
-	children: ReactNode;
+	onOpen: (page: string) => void;
+	children: (navigate: (page: string) => void) => ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
@@ -41,16 +42,18 @@ export function QuotaMembership({
 	);
 	const tools = (
 		<div className="membership-tools">
-			{catalog.packs.length > 0 && (
+			{(catalog.wallet || catalog.packs.length > 0) && (
 				<button type="button" onClick={() => setView("packs")}>
 					<CirclePlus size={20} strokeWidth={1.75} aria-hidden />
 					{t("me.quota.membership.topup")}
 				</button>
 			)}
-			<button type="button" onClick={onCards}>
-				<WalletCards size={20} strokeWidth={1.75} aria-hidden />
-				{t("me.quota.membership.cards")}
-			</button>
+			{(!catalog.wallet || Boolean(quota.resetCards?.items.length)) && (
+				<button type="button" onClick={() => onOpen("cards")}>
+					<WalletCards size={20} strokeWidth={1.75} aria-hidden />
+					{t("me.quota.membership.cards")}
+				</button>
+			)}
 			<button type="button" onClick={() => setView("usage")}>
 				<ChartNoAxesColumn size={20} strokeWidth={1.75} aria-hidden />
 				{t("me.quota.membership.usage")}
@@ -132,24 +135,41 @@ export function QuotaMembership({
 				onClose={() => setView(null)}
 			>
 				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
-					{view === "usage" ? (
+					{view === "packs" && catalog.wallet ? (
+						<PointsCheckout />
+					) : view === "usage" ? (
 						<>
-							<div>
-								<p className="text-body">
-									{t(reserved && daily.remaining > 0 ? "me.quota.reservedLeft" : "me.quota.todayLeft")}{" "}
-									<strong className="tabular-nums">{share(daily.remaining, daily.granted, locale)}</strong>
-								</p>
-								<p className="text-caption text-[var(--color-text-secondary)]">{resetLabel(quota, locale, t)}</p>
-								{daily.remaining <= 0 && quota.pools.main.remaining > 0 ? (
-									<p className="text-caption">{t("me.quota.usingExtra")}</p>
-								) : null}
-							</div>
-							{children}
+							{catalog.wallet ? (
+								<PointsWallet wallet={catalog.wallet} />
+							) : (
+								<div>
+									<p className="text-body">
+										{t(reserved && daily.remaining > 0 ? "me.quota.reservedLeft" : "me.quota.todayLeft")}{" "}
+										<strong className="tabular-nums">{share(daily.remaining, daily.granted, locale)}</strong>
+									</p>
+									<p className="text-caption text-[var(--color-text-secondary)]">{resetLabel(quota, locale, t)}</p>
+									{daily.remaining <= 0 && quota.pools.main.remaining > 0 ? (
+										<p className="text-caption">{t("me.quota.usingExtra")}</p>
+									) : null}
+								</div>
+							)}
+							{children((page) => {
+								setView(null);
+								onOpen(page);
+							})}
 						</>
 					) : (
 						<>
 							<p className="text-body">
-								{t(view === "packs" ? "me.quota.membership.packInfo" : "me.quota.membership.same")}
+								{t(
+									view === "packs"
+										? "me.quota.membership.packInfo"
+										: catalog.wallet
+											? plan.id === "free"
+												? "me.quota.membership.planHint"
+												: "me.quota.membership.paidTerms"
+											: "me.quota.membership.same",
+								)}
 							</p>
 							{view === "packs" ? (
 								<ul className="flex flex-wrap gap-[var(--spacing-3)]">
@@ -168,7 +188,7 @@ export function QuotaMembership({
 											aria-pressed={option.id === plan.id}
 											onClick={() => {
 												select(option.id);
-												setView(null);
+												if (!catalog.wallet) setView(null);
 											}}
 										>
 											<span>{t(`me.quota.membership.${option.id}`)}</span>
@@ -183,7 +203,15 @@ export function QuotaMembership({
 									))}
 								</div>
 							)}
-							<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>
+							{catalog.wallet && plan.id !== "free" ? (
+								catalog.wallet.tier !== "free" && catalog.wallet.tier !== plan.id ? (
+									<p className="text-caption">{t("me.quota.membership.switchLater")}</p>
+								) : (
+									<PointsCheckout key={plan.id} plan={plan.id} />
+								)
+							) : (
+								<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>
+							)}
 						</>
 					)}
 				</div>

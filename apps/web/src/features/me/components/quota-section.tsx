@@ -54,7 +54,7 @@ export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBan
 				role="status"
 				className="flex flex-wrap items-center justify-center gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]"
 			>
-				<span>{resetLabel(quota, locale, t)}</span>
+				<span>{quota.membership?.wallet ? t("me.quota.membership.empty") : resetLabel(quota, locale, t)}</span>
 				<Button size="sm" variant="link" onClick={onOpenUsage}>
 					{t("me.quota.restoreAction")}
 				</Button>
@@ -268,6 +268,8 @@ function QuotaContent({
 	if (dailyQuota(quota.data)) {
 		switch (sub?.kind) {
 			case "history":
+				if (quota.data.membership?.wallet)
+					return <QuotaRunList filter={{ range: "7d" }} title={t("me.quota.membership.recent")} />;
 				return (
 					<div className="flex flex-col gap-[var(--spacing-4)]">
 						<RangeSwitch daily range={range} onRange={setRange} />

@@ -34,10 +34,25 @@ export interface QuotaCycle {
 }
 
 export interface QuotaResponse {
-	/** Read-only points preview. No prices or account entitlements. */
+	/** Only point amounts cross the preview boundary. */
 	membership?: {
 		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number }[];
 		packs: { points: number }[];
+		wallet?: {
+			tier: "free" | "plus" | "pro" | "max";
+			expiresAt: string | null;
+			gift: number;
+			membership: number;
+			purchased: number;
+			invitePoints: number;
+			legacy?: number;
+			entries?: {
+				points: number;
+				source: "gift" | "membership" | "purchased";
+				createdAt: string;
+				expiresAt: string | null;
+			}[];
+		};
 	};
 	/** Latest positive shared balance entry in daily mode, ISO. This does not imply any task resumed. */
 	replenishedAt?: string;
@@ -79,6 +94,7 @@ export interface QuotaConfigResponse {
 }
 
 export interface InviteResponse {
+	pointRewards?: { points: number; earnedThisMonth: number; monthlyLimit: number };
 	cardRewards?: { earned: number; earnedThisMonth: number; monthlyLimit: number; capacityReached: boolean };
 	code: string;
 	link: string;
@@ -224,6 +240,7 @@ export interface UsageOverview {
  * fallbacks and tool loops are several calls but one row here.
  */
 export interface UsageRun {
+	points?: number;
 	/** The run id, or the call id for a call that had no run. */
 	id: string;
 	at: string;
