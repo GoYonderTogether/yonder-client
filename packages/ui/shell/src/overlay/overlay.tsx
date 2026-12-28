@@ -22,6 +22,8 @@ export interface OverlayProps {
 	mode: LayoutMode;
 	children: ReactNode;
 	footer?: ReactNode;
+	/** Keeps a primary editor action visible above a mobile keyboard. */
+	headerAction?: ReactNode;
 	/**
 	 * `alert` is a reading/legacy card: 360 wide on desktop, bottom sheet on mobile, no page header or close control.
 	 * `confirm` is a decision card: centered on both mobile (`min(316px, 100vw - 56px)`) and desktop, no page header or close control.
@@ -48,6 +50,7 @@ export function Overlay({
 	mode,
 	children,
 	footer,
+	headerAction,
 	size,
 	closeLabel = "close",
 	mobileBackLabel,
@@ -71,7 +74,8 @@ export function Overlay({
 	const tallSheet = sheet && mobilePresentation === "tall-sheet";
 	const expandable = tallSheet && Boolean(onExpand);
 	const viewport = useRef<HTMLDivElement>(null);
-	useVisualViewport(viewport, open && (sheet || confirm));
+	const followKeyboard = sheet || confirm || (!centered && Boolean(headerAction));
+	useVisualViewport(viewport, open && followKeyboard);
 	const nativeFrame = !centered && !sheet;
 	const header = useChromeSize("--frame-header-height", open && nativeFrame);
 	useDismiss(open && centered, onClose, 20);
@@ -84,7 +88,7 @@ export function Overlay({
 					data-theme={theme}
 					className={cn(
 						"pointer-events-none fixed inset-x-0 z-50 flex [--dialog-max-height:85dvh] [&>[aria-modal=true]]:pointer-events-auto [&>[data-overlay-backdrop]]:pointer-events-auto",
-						sheet || confirm ? "top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)]" : "inset-y-0",
+						followKeyboard ? "top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)]" : "inset-y-0",
 						expandable && "overflow-hidden",
 					)}
 					role="presentation"
@@ -189,7 +193,8 @@ export function Overlay({
 									data-sheet-header={sheet || undefined}
 									data-frame-header={nativeFrame || undefined}
 									className={cn(
-										"relative flex shrink-0 items-center justify-between px-[var(--spacing-5)]",
+										"relative shrink-0 items-center justify-between px-[var(--spacing-5)]",
+										headerAction ? "grid grid-cols-[1fr_auto_1fr]" : "flex",
 										hideTitle ? "py-[var(--spacing-2)]" : "py-[var(--spacing-4)]",
 										sheet && "touch-none",
 									)}
@@ -203,7 +208,7 @@ export function Overlay({
 										className={cn(
 											"min-w-0 text-h3 text-[var(--color-text-primary)] [overflow-wrap:anywhere]",
 											hideTitle && "sr-only",
-											back && "w-full px-[var(--spacing-8)] text-center",
+											back && !headerAction && "w-full px-[var(--spacing-8)] text-center",
 										)}
 									>
 										{title}
@@ -216,7 +221,8 @@ export function Overlay({
 										className={cn(
 											"shrink-0",
 											hideTitle && "ms-auto rounded-full!",
-											back && "absolute! left-[max(var(--spacing-4),var(--safe-area-left,0px))]",
+											headerAction && "order-first justify-self-start",
+											back && !headerAction && "absolute! left-[max(var(--spacing-4),var(--safe-area-left,0px))]",
 										)}
 									>
 										{back ? (
@@ -225,6 +231,7 @@ export function Overlay({
 											<X className="size-[var(--icon-md)]" aria-hidden />
 										)}
 									</IconButton>
+									{headerAction && <div className="justify-self-end">{headerAction}</div>}
 								</div>
 							) : alert ? (
 								/* An alert has no visible header row: the accessible name comes from a hidden heading,

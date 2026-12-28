@@ -5,26 +5,24 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordFeed } from "./record-feed.tsx";
+import { useRecords } from "./records-api.ts";
 
 const calls = vi.hoisted(() => ({
 	records: [] as PersonalRecord[],
 	open: vi.fn(),
-	original: vi.fn(),
-	pick: vi.fn(),
-	select: vi.fn(),
+	add: vi.fn(),
+	query: vi.fn(),
+	change: vi.fn(),
 }));
-vi.mock("./records-api.ts", () => ({ useRecords: () => ({ records: calls.records }) }));
+vi.mock("./records-api.ts", () => ({
+	useRecords: (query: unknown) => {
+		calls.query(query);
+		return { records: calls.records };
+	},
+	useRecordActions: () => ({ change: { mutate: calls.change } }),
+}));
+vi.mock("@yonder/ui-data", () => ({ usePerson: () => ({ displayName: "Me" }) }));
 vi.mock("./recall-media.tsx", () => ({ RecordMedia: () => null }));
-vi.mock("./record-first.tsx", () => ({ FirstRecord: () => null }));
-vi.mock("./recall-original.tsx", () => ({
-	useOpenOriginal: () => calls.original,
-	originalAction: () => "recall.work",
-}));
-vi.mock("../schedule-panel.tsx", () => ({ SchedulePanel: () => null }));
-vi.mock("@yonder/ui-shell", async (importActual) => ({
-	...(await importActual<typeof import("@yonder/ui-shell")>()),
-	useSidePanel: () => ({ open: vi.fn() }),
-}));
 
 const i18n = createI18n("zh-CN");
 const sample: PersonalRecord = {
@@ -37,11 +35,15 @@ const sample: PersonalRecord = {
 	pinned: false,
 	saved: true,
 };
+function Feed() {
+	const page = useRecords({ view: "home", limit: 40 });
+	return <RecordFeed page={page} onOpen={calls.open} onAdd={calls.add} />;
+}
 function mount(...records: PersonalRecord[]) {
 	calls.records = records;
 	return render(
 		<I18nextProvider i18n={i18n}>
-			<RecordFeed onOpen={calls.open} onPick={calls.pick} onSelect={calls.select} onAdd={vi.fn()} onFiles={vi.fn()} />
+			<Feed />
 		</I18nextProvider>,
 	);
 }
@@ -50,7 +52,23 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-test("recurring cards show two verbatim items, their cadence and distinct ways back to the result and task", () => {
+test("empty home has a single writing prompt and hands selected photos to a draft", () => {
+	const { container } = mount();
+	expect(calls.query.mock.calls).toEqual([[{ view: "home", limit: 40 }]]);
+	expect(screen.getByText("想记点什么？")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "记一条" }));
+	expect(calls.add).toHaveBeenCalledOnce();
+	const picker = container.querySelector<HTMLInputElement>('input[type="file"]');
+	if (!picker) throw new Error("missing media input");
+	const open = vi.spyOn(picker, "click");
+	fireEvent.click(screen.getByRole("button", { name: "拍照或选图" }));
+	expect(open).toHaveBeenCalledOnce();
+	const photo = new File(["photo"], "snapshot.jpg", { type: "image/jpeg" });
+	fireEvent.change(picker, { target: { files: [photo] } });
+	expect(calls.add).toHaveBeenLastCalledWith([photo]);
+});
+
+test("a recurring plan opens as one card with two items and can be unpinned from its context action", () => {
 	const plan: PersonalRecord = {
 		...sample,
 		id: "item:sch_1",
@@ -66,13 +84,13 @@ test("recurring cards show two verbatim items, their cadence and distinct ways b
 	expect(screen.getByText("First event")).toBeTruthy();
 	expect(screen.getByText("Second event")).toBeTruthy();
 	expect(screen.queryByText(/Preamble|Later event/)).toBeNull();
-	expect(screen.getByText(/周一 09:00 · 已暂停/)).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "查看结果" }));
+	expect(screen.getAllByRole("button")).toHaveLength(1);
+	const card = screen.getByRole("button", { name: /Week/ });
+	fireEvent.click(card);
 	expect(calls.open).toHaveBeenCalledWith(plan);
-	fireEvent.click(screen.getByRole("button", { name: "查看事项" }));
-	expect(calls.original).toHaveBeenCalledWith(plan);
-	fireEvent.click(screen.getByRole("button", { name: "添加固定内容" }));
-	expect(calls.pick).toHaveBeenCalledOnce();
+	fireEvent.contextMenu(card);
+	fireEvent.click(screen.getByRole("button", { name: "取消固定" }));
+	expect(calls.change).toHaveBeenCalledWith({ id: plan.id, pinned: false }, expect.anything());
 });
 
 test.each(["photo", "recording", "note"] as const)(
@@ -96,7 +114,5 @@ test.each(["photo", "recording", "note"] as const)(
 		expect(container.querySelector(".record-date time")?.getAttribute("datetime")).toBe("2025-12-24");
 		fireEvent.click(screen.getByText(kind === "photo" ? /拍摄/ : /09:12/));
 		expect(calls.open).toHaveBeenCalledWith(record);
-		fireEvent.click(screen.getByRole("button", { name: "从回看选" }));
-		expect(calls.select).toHaveBeenCalledOnce();
 	},
 );

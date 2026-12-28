@@ -8,6 +8,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordsPage } from "./records-page.tsx";
 
+const pin = vi.hoisted(() => vi.fn());
 const record: PersonalRecord = {
 	id: "note:1",
 	kind: "note",
@@ -20,7 +21,8 @@ const record: PersonalRecord = {
 };
 vi.mock("./records-api.ts", () => ({
 	useRecord: () => ({ data: record }),
-	useRecordActions: () => ({ change: {}, remove: {} }),
+	useRecords: () => ({ records: [record] }),
+	useRecordActions: () => ({ change: { mutate: pin }, remove: {} }),
 }));
 vi.mock("@yonder/ui-data", () => ({ usePerson: () => undefined }));
 vi.mock("../memory/memory-home.tsx", () => ({ MemoryColumn: () => null }));
@@ -29,9 +31,9 @@ vi.mock("./record-picker.tsx", () => ({ RecordPicker: () => null }));
 vi.mock("./record-composer.tsx", () => ({ RecordComposer: () => null }));
 vi.mock("./recall-detail.tsx", () => ({ RecallDetail: () => <p>Note details</p> }));
 vi.mock("./recall-view.tsx", () => ({
-	RecallView: ({ onOpen }: { onOpen: (record: PersonalRecord) => void }) => (
+	RecallView: ({ onOpen, searchOpen }: { searchOpen: boolean; onOpen: (record: PersonalRecord) => void }) => (
 		<>
-			<input aria-label="Search history" />
+			{searchOpen && <input aria-label="Search history" />}
 			<button type="button" onClick={() => onOpen(record)}>
 				Open result
 			</button>
@@ -58,7 +60,12 @@ test.each(["mobile", "wide"] as const)(
 		if (!scroll) throw new Error("missing scrolling element");
 		scroll.scrollTop = 135;
 		fireEvent.scroll(scroll);
-		fireEvent.click(screen.getByRole("link", { name: "回看" }));
+		expect(screen.getByRole("radio", { name: "记录" })).toBeChecked();
+		expect(screen.getByRole("button", { name: "记一条" })).toBeEnabled();
+		fireEvent.click(screen.getByRole("radio", { name: "回看" }));
+		expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "记一条" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "搜索记录、文件或地点" }));
 		const search = await screen.findByLabelText("Search history");
 		fireEvent.change(search, { target: { value: "mountain" } });
 		scroll.scrollTop = 417;
@@ -66,10 +73,12 @@ test.each(["mobile", "wide"] as const)(
 		fireEvent.click(screen.getByText("Open result"));
 		await screen.findByText("Note details");
 		expect(scroll.scrollTop).toBe(0);
+		fireEvent.click(screen.getByRole("button", { name: "固定到记录" }));
+		expect(pin).toHaveBeenCalledWith({ id: record.id, pinned: true }, expect.anything());
 		fireEvent.click(screen.getByRole("button", { name: "返回" }));
 		expect(await screen.findByLabelText("Search history")).toHaveValue("mountain");
 		expect(scroll.scrollTop).toBe(417);
-		fireEvent.click(screen.getByRole("button", { name: "返回" }));
+		fireEvent.click(screen.getByRole("radio", { name: "记录" }));
 		await screen.findByText("Saved notes");
 		expect(scroll.scrollTop).toBe(135);
 	},

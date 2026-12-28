@@ -1,34 +1,15 @@
-import { Button, IconButton, Spinner } from "@yonder/ui-components";
-import { useSidePanel } from "@yonder/ui-shell";
-import {
-	ArrowUpRight,
-	AudioLines,
-	ChevronDown,
-	ChevronRight,
-	ChevronUp,
-	History,
-	MapPin,
-	Pin,
-	Plus,
-} from "lucide-react";
-import { useState } from "react";
+import { Avatar, Button, IconButton, Spinner } from "@yonder/ui-components";
+import { usePerson } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
+import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { documentPreview } from "../message-preview.ts";
-import { SchedulePanel } from "../schedule-panel.tsx";
+import { useLongPress } from "../use-long-press.ts";
 import { RecordMedia } from "./recall-media.tsx";
-import { originalAction, useOpenOriginal } from "./recall-original.tsx";
-import { FirstRecord } from "./record-first.tsx";
 import { pinPreview, recordTitle } from "./record-preview.ts";
-import {
-	dateKey,
-	durationLabel,
-	groupRecords,
-	recordDate,
-	scheduleLabel,
-	sourceTime,
-	wallTime,
-} from "./record-time.ts";
-import { type PersonalRecord, useRecords } from "./records-api.ts";
+import { dateKey, durationLabel, groupRecords, recordDate, sourceTime, wallTime } from "./record-time.ts";
+import { type PersonalRecord, useRecordActions, type useRecords } from "./records-api.ts";
 
 type OpenRecord = (record: PersonalRecord) => void;
 
@@ -122,80 +103,65 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 	);
 }
 
-function Pinned({ records, onOpen, onPick }: { records: PersonalRecord[]; onOpen: OpenRecord; onPick: () => void }) {
-	const [showAll, setAll] = useState(false);
+function PinnedRecord({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
 	const { t, i18n } = useTranslation();
-	const original = useOpenOriginal();
-	const side = useSidePanel();
+	const { change } = useRecordActions();
+	const [unpin, setUnpin] = useState(false);
+	const { handlers, pressed } = useLongPress(() => setUnpin(true));
+	const title = recordTitle(r, t);
+	const { paragraph, items } = pinPreview(r);
+	const updated = r.updatedAt && sourceTime(r.updatedAt, i18n.language, t, false);
+	return (
+		<>
+			<button
+				type="button"
+				className="record-pin"
+				data-pressed={pressed || undefined}
+				{...handlers}
+				onClick={() => onOpen(r)}
+			>
+				<span className="record-pin-title">
+					<Pin aria-hidden size={15} />
+					<strong>{title}</strong>
+					{updated && <time dateTime={r.updatedAt}>{t("records.updated", { time: updated })}</time>}
+				</span>
+				{items && (
+					<span className="record-items">
+						{items.map((value) => (
+							<span key={value}>{value}</span>
+						))}
+					</span>
+				)}
+				{paragraph && <span className="record-excerpt">{paragraph}</span>}
+			</button>
+			{unpin && (
+				<ConfirmDialog
+					open
+					title={t("records.unpin")}
+					body={title}
+					confirmLabel={t("records.unpin")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					backLabel={t("app.back")}
+					busy={change.isPending}
+					error={change.isError ? t("records.failed") : null}
+					onCancel={() => setUnpin(false)}
+					onConfirm={() => change.mutate({ id: r.id, pinned: false }, { onSuccess: () => setUnpin(false) })}
+				/>
+			)}
+		</>
+	);
+}
+
+function Pinned({ records, onOpen }: { records: PersonalRecord[]; onOpen: OpenRecord }) {
+	const [showAll, setAll] = useState(false);
+	const { t } = useTranslation();
 	const More = showAll ? ChevronUp : ChevronDown;
 	return (
-		<section className="record-pins">
-			<header>
-				<span>
-					<Pin size={14} aria-hidden />
-					{t("records.pinned")}
-				</span>
-				<IconButton aria-label={t("records.manage")} onClick={onPick}>
-					<Plus />
-				</IconButton>
-			</header>
-			{records.slice(0, showAll ? records.length : 1).map((r) => {
-				const openOriginal = originalAction(r);
-				const touched = r.updatedAt || r.at;
-				const state = r.kind === "item" && r.state ? t(`records.state.${r.state}`, { defaultValue: "" }) : "";
-				const frequency = scheduleLabel(r.schedule, t);
-				const label = sourceTime(touched, i18n.language, t);
-				const scheduleId = r.id.slice(r.id.indexOf(":") + 1);
-				const title = recordTitle(r, t);
-				const { paragraph, items } = pinPreview(r);
-				return (
-					<div className="record-pin" key={r.id}>
-						<button type="button" onClick={() => onOpen(r)}>
-							<strong>{title}</strong>
-							{(frequency || state) && (
-								<span className="record-cadence">{[frequency, state].filter(Boolean).join(" · ")}</span>
-							)}
-							{items && (
-								<span className="record-items">
-									{items.map((value) => (
-										<span key={value}>{value}</span>
-									))}
-								</span>
-							)}
-							{paragraph && <span className="record-excerpt">{paragraph}</span>}
-						</button>
-						<footer>
-							<time dateTime={touched}>{r.updatedAt ? t("records.updated", { time: label }) : label}</time>
-							{r.schedule && r.text && (
-								<button type="button" onClick={() => onOpen(r)}>
-									{t("records.lastResult")}
-								</button>
-							)}
-							{r.schedule && !r.itemId && (
-								<button
-									type="button"
-									onClick={() =>
-										side.open({
-											key: `schedule:${scheduleId}`,
-											title: r.title,
-											fillWorkspace: true,
-											content: <SchedulePanel scheduleId={scheduleId} />,
-										})
-									}
-								>
-									{t("tasks.scheduleDetails")}
-								</button>
-							)}
-							{(!r.schedule || r.itemId || r.messageId) && (
-								<button type="button" onClick={() => (openOriginal ? original(r) : onOpen(r))}>
-									{t(openOriginal ?? "records.open")}
-									<ArrowUpRight size={14} aria-hidden />
-								</button>
-							)}
-						</footer>
-					</div>
-				);
-			})}
+		<section className="record-pins" aria-label={t("records.pinned")}>
+			{records.slice(0, showAll ? records.length : 1).map((r) => (
+				<PinnedRecord key={r.id} record={r} onOpen={onOpen} />
+			))}
 			{records.length > 1 && (
 				<button type="button" className="record-expand" onClick={() => setAll(!showAll)}>
 					{showAll ? t("records.collapse") : t("records.pinnedCount", { count: records.length - 1 })}
@@ -206,21 +172,50 @@ function Pinned({ records, onOpen, onPick }: { records: PersonalRecord[]; onOpen
 	);
 }
 
+type AddRecord = (files?: File[]) => void;
+
+function FirstEntry({ onAdd }: { onAdd: AddRecord }) {
+	const person = usePerson();
+	const { t } = useTranslation();
+	const photo = useRef<HTMLInputElement>(null);
+	return (
+		<div className="record-blank">
+			<button type="button" aria-label={t("records.add")} onClick={() => onAdd()}>
+				{person && <Avatar size={36} src={person.avatarUrl} name={person.displayName} />}
+				<span>{t("records.placeholder")}</span>
+			</button>
+			<IconButton
+				aria-label={t("records.addPhoto")}
+				title={t("records.addPhoto")}
+				onClick={() => photo.current?.click()}
+			>
+				<Camera />
+			</IconButton>
+			<input
+				ref={photo}
+				type="file"
+				accept="image/*,video/*"
+				multiple
+				hidden
+				onChange={(e) => {
+					if (e.target.files?.length) onAdd(Array.from(e.target.files));
+					e.target.value = "";
+				}}
+			/>
+		</div>
+	);
+}
+
 export function RecordFeed({
+	page,
 	onOpen,
-	onPick,
 	onAdd,
-	onSelect,
-	onFiles,
 }: {
+	page: ReturnType<typeof useRecords>;
 	onOpen: OpenRecord;
-	onPick: () => void;
-	onAdd: () => void;
-	onSelect: () => void;
-	onFiles: (files: File[]) => void;
+	onAdd: AddRecord;
 }) {
 	const { t } = useTranslation();
-	const page = useRecords({ view: "home", limit: 40 });
 	const { pins, days } = groupRecords(page.records);
 	if (page.isPending)
 		return (
@@ -237,10 +232,8 @@ export function RecordFeed({
 		);
 	return (
 		<div className="record-feed">
-			{pins.length > 0 && <Pinned records={pins} onPick={onPick} onOpen={onOpen} />}
-			{!page.records.length && (
-				<FirstRecord onAdd={onAdd} onFiles={onFiles} onOpen={onOpen} onSelect={onSelect} onPick={onPick} />
-			)}
+			{pins.length > 0 && <Pinned records={pins} onOpen={onOpen} />}
+			{!page.records.length && <FirstEntry onAdd={onAdd} />}
 			{days.map((day) => (
 				<section className="record-day" key={day.key}>
 					<Day date={day.date} />
@@ -251,20 +244,6 @@ export function RecordFeed({
 					</div>
 				</section>
 			))}
-			{page.records.length > 0 && (
-				<div className="record-shortcuts">
-					<button type="button" onClick={onSelect}>
-						<History />
-						{t("records.select")}
-					</button>
-					{!pins.length && (
-						<button type="button" onClick={onPick}>
-							<Pin />
-							{t("records.manage")}
-						</button>
-					)}
-				</div>
-			)}
 			{page.hasNextPage && (
 				<button
 					type="button"

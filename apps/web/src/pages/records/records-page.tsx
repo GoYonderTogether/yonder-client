@@ -1,22 +1,8 @@
 import type { PersonalRecord } from "@yonder/protocol";
-import { Avatar, Button, IconButton, Menu, type MenuItem, Spinner } from "@yonder/ui-components";
+import { Avatar, Button, IconButton, Menu, type MenuItem, Segmented, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import {
-	ChevronLeft,
-	Clock3,
-	Ellipsis,
-	FolderOpen,
-	Hash,
-	History,
-	MapPinned,
-	NotebookText,
-	Pencil,
-	Pin,
-	PinOff,
-	Plus,
-	Trash2,
-} from "lucide-react";
+import { ChevronLeft, Ellipsis, Pencil, Pin, PinOff, Plus, Search, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -33,20 +19,11 @@ import "./records.css";
 
 const home = "/memory";
 const recall = "/memory?view=recall&mode=timeline";
-const nav = [
-	["home", NotebookText, "nav.memory"],
-	["timeline", Clock3, "recall.timeline"],
-	["map", MapPinned, "recall.map"],
-	["files", FolderOpen, "recall.files"],
-	["topics", Hash, "recall.topics"],
-] as const;
-
 export function RecordsSidebar() {
 	const { t } = useTranslation();
 	const [params] = useSearchParams();
 	const person = usePerson();
 	const { records } = useRecords({ view: "home", limit: 40 });
-	const mode = params.get("view") === "recall" ? (params.get("mode") ?? "timeline") : (params.get("view") ?? "home");
 	const pinned = records.filter((r) => r.pinned);
 	const recent = records.filter((r) => !r.pinned).slice(0, 7);
 	return (
@@ -64,16 +41,6 @@ export function RecordsSidebar() {
 			}
 		>
 			<nav className="record-nav" aria-label={t("nav.memory")}>
-				{nav.map(([id, Icon, label]) => (
-					<Link
-						key={id}
-						aria-current={mode === id ? "page" : undefined}
-						to={id === "home" ? home : `/memory?view=recall&mode=${id}`}
-					>
-						<Icon aria-hidden />
-						{t(label)}
-					</Link>
-				))}
 				{[
 					{ label: "records.pinned", list: pinned },
 					{ label: "records.recent", list: recent },
@@ -111,42 +78,51 @@ function RecordMenu({
 	const { change } = useRecordActions();
 	const notice = useAppNotice();
 	const items: MenuItem[] = [
-		{ id: "pin", label: t(r.pinned ? "records.unpin" : "records.pin"), icon: r.pinned ? <PinOff /> : <Pin /> },
+		{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
+		{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
 	];
-	if (r.kind === "note") {
-		items.push(
-			{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
-			{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
-		);
-	}
+	const pinLabel = t(r.pinned ? "records.unpin" : "records.pin");
 	return (
-		<Menu
-			label={t("records.more")}
-			items={items}
-			trigger={(props) => (
-				<IconButton {...props} aria-label={t("records.more")} disabled={change.isPending}>
-					<Ellipsis />
-				</IconButton>
+		<>
+			<IconButton
+				aria-label={pinLabel}
+				title={pinLabel}
+				disabled={change.isPending}
+				onClick={() =>
+					change.mutate(
+						{ id: r.id, pinned: !r.pinned },
+						{
+							onSuccess: () => notice({ key: r.id, text: t(r.pinned ? "records.unpinned" : "records.pinnedToHome") }),
+							onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
+						},
+					)
+				}
+			>
+				{r.pinned ? <PinOff /> : <Pin />}
+			</IconButton>
+			{r.kind === "note" && (
+				<Menu
+					label={t("records.more")}
+					items={items}
+					trigger={(props) => (
+						<IconButton {...props} aria-label={t("records.more")} disabled={change.isPending}>
+							<Ellipsis />
+						</IconButton>
+					)}
+					onSelect={(id) => {
+						if (id === "edit") onEdit();
+						if (id === "delete") onDelete();
+					}}
+				/>
 			)}
-			onSelect={(id) => {
-				if (id === "edit") return onEdit();
-				if (id === "delete") return onDelete();
-				change.mutate(
-					{ id: r.id, pinned: !r.pinned },
-					{
-						onSuccess: () => notice({ key: r.id, text: items.find((x) => x.id === id)?.label ?? t("app.done") }),
-						onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
-					},
-				);
-			}}
-		/>
+		</>
 	);
 }
 
 type OverlayState =
 	| { kind: "edit"; record: PersonalRecord }
 	| { kind: "new"; files?: File[]; place?: boolean }
-	| { kind: "pick" | "select" }
+	| { kind: "pick" }
 	| { kind: "delete"; record: PersonalRecord };
 
 export function RecordsPage() {
@@ -159,7 +135,9 @@ export function RecordsPage() {
 	const reviewing = params.get("view") === "recall";
 	const folders = params.get("view") === "folders";
 	const [sheet, setSheet] = useState<OverlayState>();
+	const [searchOpen, setSearchOpen] = useState(false);
 	const query = useRecord(id);
+	const page = useRecords({ view: "home", limit: 40 }, !reviewing && !folders);
 	const { remove } = useRecordActions();
 	const frame = useRef<HTMLElement>(null);
 	const offsets = useRef(new Map<string, number>());
@@ -195,24 +173,34 @@ export function RecordsPage() {
 		}
 		navigate(folders ? "/memory?view=recall&mode=files" : home, { replace: true });
 	};
-	const onAdd = () => setSheet({ kind: "new" });
+	const onAdd = (files?: File[]) => setSheet({ kind: "new", ...(files && { files }) });
 	const pick = () => setSheet({ kind: "pick" });
 	const onClose = () => setSheet(undefined);
-	const title = (
-		<span>{t(id ? "records.detail" : reviewing ? "records.recall" : folders ? "memory.files" : "nav.memory")}</span>
-	);
-	const leading =
-		id || reviewing || folders ? (
-			<button type="button" className="record-head" aria-label={t("app.back")} onClick={back}>
-				<ChevronLeft aria-hidden />
-				{t(id && reviewing ? "records.recall" : folders ? "recall.files" : "nav.memory")}
-			</button>
+	const title =
+		id || folders ? (
+			<span>{t(id ? "records.detail" : "memory.files")}</span>
 		) : (
-			<Link className="record-head" to={recall}>
-				<History aria-hidden />
-				{t("records.recall")}
-			</Link>
+			<Segmented
+				aria-label={t("nav.memory")}
+				size="page"
+				className="record-tabs"
+				value={reviewing ? "recall" : "home"}
+				options={[
+					{ value: "home", label: t("nav.memory") },
+					{ value: "recall", label: t("records.recall") },
+				]}
+				onChange={(value) => {
+					setSearchOpen(false);
+					navigate(value === "recall" ? recall : home, { replace: true });
+				}}
+			/>
 		);
+	const leading =
+		id || folders ? (
+			<IconButton aria-label={t("app.back")} onClick={back}>
+				<ChevronLeft />
+			</IconButton>
+		) : null;
 	const selected = query.isError ? undefined : query.data;
 	const action = id ? (
 		selected ? (
@@ -222,11 +210,14 @@ export function RecordsPage() {
 				onEdit={() => setSheet({ kind: "edit", record: selected })}
 			/>
 		) : null
-	) : (
-		<button className="record-head record-add" type="button" onClick={onAdd}>
-			<Plus aria-hidden />
-			{t("records.add")}
-		</button>
+	) : reviewing ? (
+		<IconButton aria-label={t("recall.search")} aria-expanded={searchOpen} onClick={() => setSearchOpen(!searchOpen)}>
+			<Search />
+		</IconButton>
+	) : folders || (!page.records.length && !page.isError) ? null : (
+		<IconButton aria-label={t("records.add")} title={t("records.add")} onClick={() => onAdd()}>
+			<Plus />
+		</IconButton>
 	);
 	const Frame = mode === "wide" ? PageFrame : ListFrame;
 	return (
@@ -247,17 +238,17 @@ export function RecordsPage() {
 			>
 				<div hidden={!!id}>
 					{reviewing ? (
-						<RecallView onOpen={onOpen} onAddPlace={() => setSheet({ kind: "new", place: true })} />
+						<RecallView
+							searchOpen={searchOpen}
+							onSearchOpenChange={setSearchOpen}
+							onPickPlan={pick}
+							onOpen={onOpen}
+							onAddPlace={() => setSheet({ kind: "new", place: true })}
+						/>
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (
-						<RecordFeed
-							onOpen={onOpen}
-							onPick={pick}
-							onAdd={onAdd}
-							onSelect={() => setSheet({ kind: "select" })}
-							onFiles={(files) => setSheet({ kind: "new", files })}
-						/>
+						<RecordFeed page={page} onOpen={onOpen} onAdd={onAdd} />
 					)}
 				</div>
 				{id &&
@@ -281,8 +272,6 @@ export function RecordsPage() {
 						startWithPlace={sheet.kind === "new" && !!sheet.place}
 						files={sheet.kind === "new" ? sheet.files : undefined}
 						onClose={onClose}
-						onPick={pick}
-						onSelect={() => setSheet({ kind: "select" })}
 						onSaved={() => {
 							onClose();
 							if (sheet.kind !== "new") return;
@@ -293,9 +282,7 @@ export function RecordsPage() {
 						}}
 					/>
 				)}
-				{(sheet?.kind === "pick" || sheet?.kind === "select") && (
-					<RecordPicker pin={sheet.kind === "pick"} onClose={onClose} />
-				)}
+				{sheet?.kind === "pick" && <RecordPicker onClose={onClose} />}
 				{sheet?.kind === "delete" && (
 					<ConfirmDialog
 						open

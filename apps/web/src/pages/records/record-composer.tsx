@@ -1,5 +1,5 @@
 import type { Attachment, CreatePersonalRecordRequest, PersonalRecord } from "@yonder/protocol";
-import { Avatar, Button, IconButton, Spinner, Switch } from "@yonder/ui-components";
+import { Avatar, IconButton, Spinner, Switch } from "@yonder/ui-components";
 import { useApi, usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import {
@@ -8,7 +8,6 @@ import {
 	Crosshair,
 	File,
 	Hash,
-	History,
 	ImagePlus,
 	Link2,
 	LockKeyhole,
@@ -73,16 +72,12 @@ export function RecordComposer({
 	files,
 	startWithPlace,
 	onClose,
-	onPick,
-	onSelect,
 	onSaved,
 }: {
 	record?: PersonalRecord | undefined;
 	files?: File[] | undefined;
 	startWithPlace: boolean;
 	onClose: () => void;
-	onPick: () => void;
-	onSelect: () => void;
 	onSaved: () => void;
 }) {
 	const { t } = useTranslation();
@@ -123,6 +118,7 @@ export function RecordComposer({
 		pinned !== !!record?.pinned ||
 		uploads.length !== (record?.attachments.length ?? 0) ||
 		uploads.some((u) => u.file);
+	const canRecord = !record && !dirty && startRecording;
 	const close = () => {
 		if (!saving) {
 			if (dirty) setDiscard(true);
@@ -152,7 +148,7 @@ export function RecordComposer({
 		);
 	}
 	async function save() {
-		if (!ready || sending.current) return;
+		if (!ready || locating || sending.current) return;
 		if (uploads.length > 20) {
 			setFailed(t("records.fileLimit"));
 			return;
@@ -206,21 +202,15 @@ export function RecordComposer({
 				size="wide"
 				closeLabel={t("app.close")}
 				mobileBackLabel={t("app.back")}
-				footer={
-					<div className="record-save">
-						<span>
-							<LockKeyhole size={14} aria-hidden />
-							{t("records.private")}
-						</span>
-						<Button
-							variant="primary"
-							loading={saving}
-							disabled={!ready || locating || saving}
-							onClick={() => void save()}
-						>
-							{t(record ? "records.saveChanges" : "app.save")}
-						</Button>
-					</div>
+				headerAction={
+					<button
+						type="button"
+						className="record-save"
+						disabled={!ready || locating || saving}
+						onClick={() => void save()}
+					>
+						{saving ? <Spinner /> : t("app.save")}
+					</button>
 				}
 			>
 				<fieldset
@@ -345,6 +335,17 @@ export function RecordComposer({
 							e.target.value = "";
 						}}
 					/>
+					<input
+						hidden
+						type="file"
+						accept="audio/*"
+						multiple
+						ref={audio}
+						onChange={(e) => {
+							addFiles(e.target.files);
+							e.target.value = "";
+						}}
+					/>
 					<div className="record-tools">
 						<button type="button" onClick={() => photo.current?.click()}>
 							<ImagePlus />
@@ -353,6 +354,20 @@ export function RecordComposer({
 						<button type="button" onClick={() => attachment.current?.click()}>
 							<Paperclip />
 							{t("records.file")}
+						</button>
+						<button
+							type="button"
+							onClick={() => {
+								if (!canRecord) {
+									audio.current?.click();
+									return;
+								}
+								onClose();
+								canRecord();
+							}}
+						>
+							<AudioLines />
+							{t(canRecord ? "records.voice" : "recall.audio")}
 						</button>
 						<button type="button" onClick={() => setField("url")}>
 							<Link2 />
@@ -378,55 +393,15 @@ export function RecordComposer({
 							{t("records.time")}
 						</button>
 					</div>
-					{record || dirty ? (
-						<label htmlFor={pinnedId} className="record-option">
-							<Pin />
-							{t("records.pinHere")}
-							<Switch
-								id={pinnedId}
-								className="ms-auto"
-								checked={pinned}
-								onChange={(e) => setPinned(e.target.checked)}
-							/>
-						</label>
-					) : (
-						<>
-							<input
-								hidden
-								type="file"
-								accept="audio/*"
-								multiple
-								ref={audio}
-								onChange={(e) => {
-									addFiles(e.target.files);
-									e.target.value = "";
-								}}
-							/>
-							<button
-								className="record-option"
-								type="button"
-								onClick={() => {
-									if (!startRecording) {
-										audio.current?.click();
-										return;
-									}
-									onClose();
-									startRecording();
-								}}
-							>
-								<AudioLines />
-								{t(startRecording ? "records.recording" : "recall.audio")}
-							</button>
-							<button className="record-option" type="button" onClick={onSelect}>
-								<History />
-								{t("records.select")}
-							</button>
-							<button className="record-option" type="button" onClick={onPick}>
-								<Pin />
-								{t("records.manage")}
-							</button>
-						</>
-					)}
+					<div className="record-privacy">
+						<LockKeyhole aria-hidden />
+						{t("records.private")}
+					</div>
+					<label htmlFor={pinnedId} className="record-option">
+						<Pin aria-hidden />
+						{t("records.pinHere")}
+						<Switch id={pinnedId} className="ms-auto" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+					</label>
 					{failed && <p role="alert">{failed}</p>}
 				</fieldset>
 			</Overlay>

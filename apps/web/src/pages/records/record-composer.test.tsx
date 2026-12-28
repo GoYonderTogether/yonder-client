@@ -28,8 +28,6 @@ function mount({ record, files }: { record?: PersonalRecord; files?: File[] } = 
 				startWithPlace={false}
 				onClose={calls.closed}
 				onSaved={calls.saved}
-				onPick={vi.fn()}
-				onSelect={vi.fn()}
 			/>
 		</I18nextProvider>,
 	);
@@ -44,6 +42,11 @@ test("save private text with separate tags and place, without creating a chat me
 	expect(screen.getByText("仅自己可见")).toBeTruthy();
 	const save = screen.getByRole("button", { name: "保存" });
 	expect(save).toBeDisabled();
+	expect(save.closest("[data-overlay-footer]")).toBeNull();
+	expect(save.closest("[data-overlay-body]")).toBeNull();
+	expect(screen.getByRole("switch", { name: "固定这条记录" })).not.toBeChecked();
+	expect(screen.getByRole("button", { name: "音频" })).toBeEnabled();
+	expect(screen.queryByText("从回看选")).toBeNull();
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: " 午后散步 " } });
 	fireEvent.click(screen.getByRole("button", { name: "标签" }));
 	fireEvent.change(screen.getByPlaceholderText("添加标签，用空格分隔"), { target: { value: "#散步 #周末 散步" } });
@@ -95,9 +98,23 @@ test("an edit can clear an old location while retaining the original instant", a
 	});
 	fireEvent.click(screen.getByRole("button", { name: "移除坐标" }));
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "After" } });
-	fireEvent.click(screen.getByRole("button", { name: "保存修改" }));
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledTimes(1));
 	expect(calls.change.mock.calls[0]?.[0]).toMatchObject({ id: "note:n", location: null, text: "After" });
 	expect(calls.change.mock.calls[0]?.[0]).not.toHaveProperty("at");
+	expect(calls.create).not.toHaveBeenCalled();
+});
+
+test("leaving a draft asks first, cancel keeps it and discard does not send it", async () => {
+	mount();
+	const editor = screen.getByPlaceholderText("想记点什么？");
+	fireEvent.change(editor, { target: { value: "半句没写完" } });
+	fireEvent.keyDown(document, { key: "Escape" });
+	fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+	expect(editor).toHaveValue("半句没写完");
+	expect(calls.closed).not.toHaveBeenCalled();
+	fireEvent.keyDown(document, { key: "Escape" });
+	fireEvent.click(await screen.findByRole("button", { name: "放弃" }));
+	expect(calls.closed).toHaveBeenCalledOnce();
 	expect(calls.create).not.toHaveBeenCalled();
 });

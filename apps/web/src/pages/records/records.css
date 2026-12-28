@@ -7,42 +7,23 @@
 	container-type: inline-size;
 	padding-bottom: var(--spacing-8);
 }
-.record-head,
+.record-tabs {
+	width: 146px;
+	max-width: 100%;
+}
 .record-owner,
 .record-place,
 .record-duration,
 .record-expand,
-.record-pins :where(header) > span,
-.record-options,
 .record-option,
-.record-save > span,
 .record-tools button,
 .record-draft :where(label) button {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 }
-.record-head {
-	white-space: nowrap;
-	color: var(--color-text-primary);
-	text-decoration: none;
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-	min-height: 38px;
-	cursor: pointer;
-	padding-inline: 5px;
-}
-.record-head svg {
-	width: 19px;
-	height: 19px;
-	stroke-width: 1.8;
-}
-.record-add,
-.record-head:hover,
 .record-place,
-.record-pin :where(footer) button,
-.record-option[aria-pressed="true"],
-.record-options > [aria-pressed="true"] {
+.record-option[aria-pressed="true"] {
 	color: var(--color-accent-text);
 }
 .record-owner {
@@ -89,7 +70,7 @@
 .record-option:hover {
 	background: var(--color-bg-hover);
 }
-.record-nav svg,
+.record-privacy svg,
 .record-tools svg,
 .record-option svg,
 .record-draft :where(label) > svg {
@@ -100,7 +81,7 @@
 }
 .record-nav section {
 	min-width: 0;
-	margin-block-start: 24px;
+	margin-block-start: 12px;
 }
 .record-nav h2 {
 	padding-inline: 12px;
@@ -180,7 +161,7 @@
 	border-top: 1px solid var(--color-border-subtle);
 }
 .record-open,
-.record-pin > button {
+.record-pin {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	justify-items: start;
@@ -246,8 +227,7 @@
 .record-duration svg {
 	color: var(--color-accent-text);
 }
-.record-meta,
-.record-pin footer {
+.record-meta {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -267,40 +247,62 @@
 .record-meta :where(button) span {
 	overflow-wrap: anywhere;
 }
-.record-pins {
-	background: var(--color-bg-subtle);
-	border-radius: var(--radius-card);
-	padding: 8px 16px 10px;
-	margin-bottom: 28px;
-}
-.record-pins header {
+.record-blank {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: 10px;
+	padding-bottom: 16px;
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.record-blank > button:first-child {
+	min-width: 0;
+	min-height: 48px;
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	text-align: start;
+	font-size: var(--text-h3);
+	color: var(--color-text-tertiary);
+}
+.record-blank > button:first-child:hover {
 	color: var(--color-text-secondary);
+}
+.record-pins {
+	margin-bottom: 28px;
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-card);
+}
+.record-pin {
+	width: 100%;
+	padding: 15px 16px;
+	border-radius: inherit;
+	-webkit-touch-callout: none;
+	user-select: none;
+}
+.record-pin-title {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	width: 100%;
+}
+.record-pin-title svg {
+	flex: none;
+	align-self: center;
+	color: var(--color-text-tertiary);
+}
+.record-pin-title time {
+	margin-inline-start: auto;
+	flex: none;
+	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);
 }
-.record-pins :where(header) button {
-	margin-inline-end: -9px;
-}
-.record-pins :where(button) svg {
-	width: 16px;
-	height: 16px;
+.record-pin[data-pressed],
+.record-pin:hover {
+	background: var(--color-bg-hover);
 }
 .record-pin + .record-pin {
 	border-top: 1px solid var(--color-border-subtle);
-	padding-top: 12px;
-}
-.record-pin > button {
-	width: 100%;
-	gap: 3px;
-}
-.record-pin footer {
-	margin-top: 6px;
-	font-size: var(--text-caption);
-}
-.record-pin footer button:first-of-type {
-	margin-inline-start: auto;
 }
 .record-pin .record-excerpt {
 	-webkit-line-clamp: 2;
@@ -334,7 +336,7 @@
 	border: none;
 	outline: none;
 	background: transparent;
-	resize: vertical;
+	resize: none;
 	font-size: var(--text-h3);
 	line-height: 1.6;
 	color: var(--color-text-primary);
@@ -343,7 +345,7 @@
 	min-height: 8rem;
 }
 .record-draft label,
-.record-save {
+.record-privacy {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -353,23 +355,34 @@
 .record-draft :where(label) button {
 	flex: none;
 }
+.record-privacy {
+	min-height: 36px;
+	padding-inline: 6px;
+}
 .record-save {
-	width: 100%;
-	justify-content: space-between;
+	min-height: 40px;
+	min-width: 44px;
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-semibold);
+	cursor: pointer;
+	color: var(--color-accent-text);
+}
+.record-save:disabled {
+	color: var(--color-text-tertiary);
+	cursor: default;
 }
 .record-tools {
-	display: flex;
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
 	align-items: center;
-	justify-content: space-between;
-	gap: 2px;
-	flex-wrap: wrap;
-	padding-block: 12px;
+	padding-block: 10px;
 	border-block: 1px solid var(--color-border-subtle);
 }
 .record-tools button {
 	border-radius: var(--radius-control-sm);
 	font-size: var(--text-body);
-	padding: 7px;
+	justify-content: center;
+	padding: 7px 0;
 	color: var(--color-text-secondary);
 }
 .record-option {
@@ -382,11 +395,6 @@
 }
 .record-option svg:last-child:not(:first-child) {
 	margin-inline-start: auto;
-}
-.record-options {
-	gap: 22px;
-	font-size: var(--text-body);
-	min-height: 36px;
 }
 .record-uploads {
 	display: flex;
@@ -466,68 +474,28 @@
 		margin-bottom: 8px;
 	}
 }
-@media (max-width: 500px) {
+@media (max-width: 680px) {
 	.record-draft,
 	.record-pick {
 		padding: 16px;
 	}
-	.record-tools button:not([aria-label]) {
+	.record-tools button {
 		flex-direction: column;
 		font-size: var(--text-caption);
 		gap: 4px;
-		padding: 5px;
+		padding: 5px 0;
 	}
 	.record-tools :where(button) > svg {
 		height: 21px;
 		width: 21px;
 	}
 }
-.record-shortcuts,
-.record-shortcuts button {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 20px;
-}
-.record-shortcuts button {
-	font-size: var(--text-caption);
-	min-height: 40px;
-	color: var(--color-text-tertiary);
-	gap: 5px;
-}
-.record-shortcuts button:hover {
-	color: var(--color-accent-text);
-}
-.record-shortcuts svg {
-	height: 15px;
-	width: 15px;
-}
-.record-pin footer button {
-	display: inline-flex;
-	align-items: center;
-	gap: 3px;
-	white-space: nowrap;
-	flex: none;
-	min-height: 32px;
-}
-.record-pin footer {
-	flex-wrap: wrap;
-	gap: 0 14px;
-}
-.record-pin footer time {
-	white-space: nowrap;
-}
-.record-pin .record-cadence {
-	color: var(--color-text-tertiary);
-	font-size: var(--text-caption);
-	line-height: 1.5;
-}
 .record-items {
 	width: 100%;
 	display: grid;
 	gap: 3px;
 	grid-template-columns: minmax(0, 1fr);
-	margin-block: 5px 2px;
+	line-height: 1.5;
 }
 .record-items > span {
 	display: block;
@@ -544,12 +512,4 @@
 }
 .record-draft label.record-option {
 	cursor: pointer;
-}
-@container (max-width: 320px) {
-	.record-pin footer time {
-		width: 100%;
-	}
-	.record-pin footer button:first-of-type {
-		margin-inline-start: 0;
-	}
 }
