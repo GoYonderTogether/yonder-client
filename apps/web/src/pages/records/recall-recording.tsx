@@ -72,8 +72,11 @@ function RecordingDocument({ meeting: m, action, onOpen, search }: Actions & { m
 				header={
 					<div className="recall-recording-heading">
 						<time dateTime={date.toISOString()}>
-							{date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
-							{m.durationMs > 0 && ` · ${durationLabel(m.durationMs)}`}
+							<span>{date.toLocaleDateString(i18n.language, { dateStyle: "medium" })}</span>
+							<span>
+								{date.toLocaleTimeString(i18n.language, { timeStyle: "short" })}
+								{m.durationMs > 0 && ` · ${durationLabel(m.durationMs)}`}
+							</span>
 						</time>
 						{action}
 						<h1>{title}</h1>
@@ -145,7 +148,20 @@ function RecordingTrack({
 		seekTo?.(p.ms);
 		onRead("original", p.source ?? `paragraph-${p.ms}`);
 	}
-	const n = Math.max(1, Math.min(zoom * (duration >= 3_600_000 ? 3 : 4), Math.floor(duration / 1000)));
+	// The reader can be narrower than the window. Reserve six font widths per time label.
+	const [columns, setColumns] = useState(2);
+	useLayoutEffect(() => {
+		const ruler = ref.current;
+		if (!ruler || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (!entry) return;
+			const labelWidth = Number.parseFloat(getComputedStyle(ruler).fontSize) * 6;
+			setColumns(Math.max(1, Math.floor(entry.contentRect.width / labelWidth)));
+		});
+		observer.observe(ruler);
+		return () => observer.disconnect();
+	}, [ref]);
+	const n = Math.max(1, Math.min(zoom * columns, Math.floor(duration / 1000)));
 	const ticks = Array.from({ length: n + 1 }, (_, i) => Math.round((duration * i) / n));
 	// Keep all exact events accessible while revealing more time stops on zoom.
 	const slots = new Map<number, Marker>();
@@ -155,52 +171,59 @@ function RecordingTrack({
 	}
 	const active = position ?? chosen?.ms;
 	return (
-		<section className="recall-track" aria-label={t("recall.clip")}>
-			<div className="recall-track-bar">
-				{player ?? <small>{t("recall.unavailableAudio")}</small>}
-				<IconButton aria-label={t("recall.zoomOut")} disabled={zoom === 1} onClick={() => changeZoom(false)}>
-					<Minus />
-				</IconButton>
-				<span>{zoom}×</span>
-				<IconButton aria-label={t("recall.zoomIn")} disabled={zoom === 16} onClick={() => changeZoom(true)}>
-					<Plus />
-				</IconButton>
-			</div>
-			<div className="recall-ruler" ref={ref}>
-				<div style={{ width: `${zoom * 100}%` }}>
-					{ticks.map((ms, i) => (
-						<button
-							type="button"
-							key={ms}
-							className="recall-tick"
-							style={{ left: `${(i / n) * 100}%` }}
-							disabled={!seekTo || ms === duration}
-							onClick={() => {
-								setChosen({ id: `tick:${ms}`, ms, label: "" });
-								seekTo?.(ms);
-								onRead("original", `paragraph-${ms}`);
-							}}
-						>
-							{formatMeetingTime(ms)}
-						</button>
-					))}
-					{Array.from(slots.values(), (p) => (
-						<button
-							key={p.id}
-							type="button"
-							className="recall-point"
-							data-source={!!p.source || !!p.record || undefined}
-							style={{ left: `${(p.ms / duration) * 100}%` }}
-							title={p.label}
-							aria-label={`${formatMeetingTime(p.ms)} · ${p.label.slice(0, 52)}`}
-							onClick={() => select(p)}
-						/>
-					))}
-					{active !== undefined && (
-						<span className="recall-playhead" style={{ left: `${Math.min(1, active / duration) * 100}%` }} />
-					)}
+		<>
+			<section className="recall-track" aria-label={t("recall.clip")}>
+				<div className="recall-track-bar">
+					{player ?? <small>{t("recall.unavailableAudio")}</small>}
+					<IconButton
+						size="sm"
+						aria-label={t("recall.zoomOut")}
+						disabled={zoom === 1}
+						onClick={() => changeZoom(false)}
+					>
+						<Minus />
+					</IconButton>
+					<span>{zoom}×</span>
+					<IconButton size="sm" aria-label={t("recall.zoomIn")} disabled={zoom === 16} onClick={() => changeZoom(true)}>
+						<Plus />
+					</IconButton>
 				</div>
-			</div>
+				<div className="recall-ruler" ref={ref}>
+					<div style={{ width: `${zoom * 100}%` }}>
+						{ticks.map((ms, i) => (
+							<button
+								type="button"
+								key={ms}
+								className="recall-tick"
+								style={{ left: `${(i / n) * 100}%` }}
+								disabled={!seekTo || ms === duration}
+								onClick={() => {
+									setChosen({ id: `tick:${ms}`, ms, label: "" });
+									seekTo?.(ms);
+									onRead("original", `paragraph-${ms}`);
+								}}
+							>
+								{formatMeetingTime(ms)}
+							</button>
+						))}
+						{Array.from(slots.values(), (p) => (
+							<button
+								key={p.id}
+								type="button"
+								className="recall-point"
+								data-source={!!p.source || !!p.record || undefined}
+								style={{ left: `${(p.ms / duration) * 100}%` }}
+								title={p.label}
+								aria-label={`${formatMeetingTime(p.ms)} · ${p.label.slice(0, 52)}`}
+								onClick={() => select(p)}
+							/>
+						))}
+						{active !== undefined && (
+							<span className="recall-playhead" style={{ left: `${Math.min(1, active / duration) * 100}%` }} />
+						)}
+					</div>
+				</div>
+			</section>
 			{(points.some((p) => p.record) || hasNextPage) && (
 				<div className="recall-related">
 					{points.map(
@@ -220,6 +243,6 @@ function RecordingTrack({
 					)}
 				</div>
 			)}
-		</section>
+		</>
 	);
 }

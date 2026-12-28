@@ -1,4 +1,5 @@
 .recall-recording {
+	container: recording / inline-size;
 	color: var(--color-text-primary);
 	width: 100%;
 	align-self: stretch;
@@ -9,10 +10,10 @@
 }
 .recall-recording .recording-reader-body {
 	overflow: visible;
-	padding: var(--spacing-5) 0;
+	padding: var(--spacing-3) 0;
 }
 .recall-recording :is(.recording-reader-entry, .recording-reader-paragraph) {
-	scroll-margin-block-start: 11rem;
+	scroll-margin-block-start: calc(var(--control-lg) * 2 + var(--spacing-4));
 }
 .recall-recording .recording-reader-paragraph[data-recall-target] {
 	background: var(--color-bg-active);
@@ -29,36 +30,67 @@
 	gap: var(--spacing-2);
 }
 .recall-recording-heading time {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 0.35em;
+	line-height: var(--text-caption--line-height);
+	white-space: nowrap;
 	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 	font-variant-numeric: tabular-nums;
 }
-.recall-recording-heading h1 {
+.recall-recording .recall-recording-heading h1 {
 	grid-column: 1 / -1;
 	font-size: var(--text-h1);
 	font-weight: var(--font-weight-semibold);
 	letter-spacing: -0.015em;
-	line-height: 1.35;
+	line-height: var(--text-h1--line-height);
 	overflow-wrap: anywhere;
+}
+@container recording (max-width: 28rem) {
+	.recall-recording .recall-recording-heading h1 {
+		font-size: var(--text-h2);
+		line-height: var(--text-h2--line-height);
+	}
+}
+@container recording (max-width: 19rem) {
+	.recall-recording .recall-recording-heading h1 {
+		font-size: var(--text-h3);
+		line-height: var(--text-h3--line-height);
+	}
+	.recall-recording-heading {
+		gap: var(--spacing-1);
+	}
+	.recall-recording-heading > button {
+		padding-inline: var(--spacing-2);
+	}
 }
 .recall-track {
 	position: sticky;
 	top: 0;
 	z-index: 2;
 	min-width: 0;
-	padding-block: var(--spacing-3) var(--spacing-1);
-	background: var(--color-bg-surface);
-	margin-block-end: var(--spacing-2);
+	padding-block: var(--spacing-2) var(--spacing-1);
+	background: var(--color-bg-page);
+}
+.recall-track::after {
+	content: "";
+	position: absolute;
+	inset: 100% 0 auto;
+	height: var(--spacing-2);
+	background: linear-gradient(var(--color-bg-page), transparent);
+	pointer-events: none;
 }
 .recall-track-bar {
 	display: flex;
 	align-items: center;
-	gap: var(--spacing-1);
+	gap: var(--spacing-hair);
 	font-size: var(--text-caption);
 	color: var(--color-text-secondary);
 }
 .recall-track-bar > span {
 	min-width: 2em;
+	white-space: nowrap;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 }
@@ -74,25 +106,39 @@
 	margin-inline-end: var(--spacing-2);
 	color: var(--color-text-primary);
 }
+.recall-track-bar .recording-audio > .flex {
+	gap: var(--spacing-2);
+}
+.recall-track-bar .recording-audio-times {
+	container: playback / inline-size;
+	white-space: nowrap;
+}
+@container playback (max-width: 17ch) {
+	/* Total duration remains visible above the player and on the last tick. */
+	.recording-audio-times > span:last-child {
+		display: none;
+	}
+}
 .recall-track-bar .recording-audio-title {
 	display: none;
 }
 .recall-ruler {
 	overflow-x: auto;
 	touch-action: pan-x pan-y;
-	padding-inline: 27px;
+	font-size: var(--text-micro);
+	padding-inline: 4.5ch;
 	scrollbar-width: thin;
 }
 .recall-ruler > div {
 	position: relative;
-	height: 58px;
+	height: var(--spacing-12);
 }
 .recall-ruler > div::before {
 	content: "";
 	position: absolute;
 	inset-inline: 0;
-	top: 30px;
-	height: 6px;
+	top: var(--spacing-6);
+	height: calc(var(--spacing-1) + var(--spacing-hair));
 	border-bottom: 1px solid var(--color-border-strong);
 	background: repeating-linear-gradient(to right, var(--color-border-strong) 0 1px, transparent 1px 10px);
 }
@@ -103,7 +149,7 @@
 .recall-tick {
 	white-space: nowrap;
 	width: max-content;
-	height: 30px;
+	height: var(--spacing-6);
 	font-size: var(--text-micro);
 	font-variant-numeric: tabular-nums;
 	color: var(--color-text-secondary);
@@ -112,35 +158,35 @@
 	content: "";
 	position: absolute;
 	left: 50%;
-	bottom: -6px;
-	height: 11px;
+	bottom: calc(-1 * (var(--spacing-1) + var(--spacing-hair)));
+	height: var(--spacing-3);
 	border-left: 1px solid currentColor;
 }
 .recall-point {
-	width: 21px;
-	height: 28px;
-	top: 30px;
+	width: var(--spacing-5);
+	height: var(--spacing-6);
+	top: var(--spacing-6);
 	display: grid;
 	place-items: center;
 }
 .recall-point::before {
 	content: "";
-	width: 6px;
-	height: 6px;
+	width: calc(var(--spacing-1) + var(--spacing-hair));
+	height: calc(var(--spacing-1) + var(--spacing-hair));
 	background: var(--color-accent);
 	border-radius: var(--radius-full);
 }
 .recall-point[data-source]::before {
-	width: 9px;
-	height: 9px;
+	width: var(--spacing-2);
+	height: var(--spacing-2);
 	border-radius: var(--radius-xs);
 	background: var(--color-text-primary);
 }
 .recall-playhead {
 	position: absolute;
-	top: 22px;
-	bottom: 2px;
-	width: 2px;
+	top: var(--spacing-5);
+	bottom: var(--spacing-hair);
+	width: var(--spacing-hair);
 	background: var(--color-accent);
 	pointer-events: none;
 }
@@ -148,7 +194,7 @@
 	display: flex;
 	gap: var(--spacing-2);
 	overflow-x: auto;
-	padding-block-end: var(--spacing-2);
+	padding-block-end: var(--spacing-3);
 	scrollbar-width: thin;
 }
 .recall-related button {
@@ -165,7 +211,7 @@
 	background: var(--color-bg-subtle);
 	font-size: var(--text-caption);
 }
-@container (min-width: 32rem) {
+@container recording (min-width: 32rem) {
 	.recall-related button {
 		max-width: calc((100% - var(--spacing-2)) / 2);
 	}
@@ -183,7 +229,29 @@
 .recall-related svg {
 	flex: none;
 }
-@media (max-height: 460px) {
+@media (pointer: coarse) {
+	.recall-track-bar {
+		/* Keep the zoom button’s expanded touch target inside the reader. */
+		padding-inline-end: max(0px, calc((var(--hit-target) - var(--control-sm)) / 2));
+	}
+}
+@media (max-height: 40rem) {
+	.recall-track {
+		padding-block: var(--spacing-1) 0;
+	}
+	.recall-related {
+		padding-block-end: var(--spacing-1);
+	}
+	.recall-recording .recording-reader-body {
+		padding-block-start: var(--spacing-1);
+	}
+	.recall-recording .recording-reader-body > p:has(+ .meeting-live-document) {
+		font-size: var(--text-micro);
+		line-height: var(--text-micro--line-height);
+		margin-bottom: var(--spacing-1);
+	}
+}
+@media (max-height: 30rem) {
 	.recall-track {
 		position: static;
 	}
