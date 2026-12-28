@@ -339,7 +339,7 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 		await expect(album).toBeVisible();
 		await expect(page.getByText(storageBalance)).toHaveCount(0);
 		await album.click();
-		const footer = page.getByRole("dialog", { name: "相册", exact: true }).locator("footer");
+		const footer = page.locator(".composer-ios-album-footer, .photo-picker-footer");
 		await expect(footer.getByRole("button", { name: "预览", exact: true })).toBeVisible();
 		await expect(page.getByText(storageBalance)).toHaveCount(0);
 		expect(quotaReads).toHaveLength(0);
