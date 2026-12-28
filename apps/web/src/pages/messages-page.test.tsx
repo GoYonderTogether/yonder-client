@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Conversation } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+});
 
 const data = vi.hoisted(() => ({
 	items: [] as Conversation[],
@@ -53,6 +56,7 @@ vi.mock("../pages/chat-actions/index.tsx", () => ({ ChatActions: () => null }));
 vi.mock("./conversation-messages.tsx", () => ({ ConversationMessages: () => null }));
 vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: undefined, showLatest: false }) }));
 
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { VisitsList } from "./ai/visits-list.tsx";
 import { PeopleList } from "./people/people-list.tsx";
 
@@ -128,7 +132,7 @@ test("row actions unpin and require confirmation before deleting from the visits
 	const row = screen.getByRole("button", { name: /Stranger/ });
 	fireEvent.contextMenu(row);
 	fireEvent.click(screen.getByRole("menuitem", { name: "Unpin conversation" }));
-	expect(data.pin).toHaveBeenCalledWith({ id: "visit-conversation", pinned: false });
+	expect(data.pin).toHaveBeenCalledWith({ id: "visit-conversation", pinned: false }, { onError: expect.any(Function) });
 	fireEvent.contextMenu(row);
 	fireEvent.click(screen.getByRole("menuitem", { name: "Delete conversation" }));
 	const dialog = within(screen.getByRole("dialog", { name: "Delete conversation?" }));
@@ -163,10 +167,10 @@ test("the row menu marks an unread chat read and a read chat unread; a muted cha
 	fireEvent.contextMenu(screen.getByRole("button", { name: /Unread chat/ }));
 	expect(screen.queryByRole("menuitem", { name: "Mark as unread" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("menuitem", { name: "Mark as read" }));
-	expect(data.markRead).toHaveBeenCalledWith("unread");
+	expect(data.markRead).toHaveBeenCalledWith("unread", { onError: expect.any(Function) });
 	fireEvent.contextMenu(screen.getByRole("button", { name: /Read chat/ }));
 	fireEvent.click(screen.getByRole("menuitem", { name: "Mark as unread" }));
-	expect(data.markUnread).toHaveBeenCalledWith("read");
+	expect(data.markUnread).toHaveBeenCalledWith("read", { onError: expect.any(Function) });
 	expect(screen.getByRole("button", { name: /Unread chat/ })).toHaveTextContent("3");
 	const quiet = within(screen.getByRole("button", { name: /Quiet chat/ })).getByRole("img", { name: /5 unread/ });
 	expect(quiet).toHaveClass("size-[var(--spacing-2)]");
@@ -191,3 +195,44 @@ test("an unread mention marks the row, muted or not, and stops once nothing is u
 	for (const name of ["Plain", "Stale"])
 		expect(screen.getByRole("button", { name: new RegExp(name) })).not.toHaveTextContent("[Mentioned you]");
 });
+
+test.each([
+	["Pin conversation", data.pin, 0, "Could not change the pin. Try again."],
+	["Mark as read", data.markRead, 1, "Could not change the read state. Try again."],
+	["Mark as unread", data.markUnread, 0, "Could not change the read state. Try again."],
+] as const)(
+	"%s shows one temporary notice, clears on retry and ignores late failures",
+	(action, mutate, unreadCount, text) => {
+		vi.useFakeTimers();
+		data.items = [
+			personChat("target", "Target chat", {
+				unreadCount,
+				lastMessage: { body: "hi", senderKind: "person", createdAt: "2026-11-29T01:00:00.000Z" },
+			}),
+		];
+		const view = (open: boolean) => localised(<AppNoticeProvider>{open && people()}</AppNoticeProvider>);
+		const { rerender } = render(view(true));
+		const run = () => {
+			fireEvent.contextMenu(screen.getByRole("button", { name: /Target chat/ }));
+			fireEvent.click(screen.getByRole("menuitem", { name: action }));
+			return mutate.mock.calls.at(-1)?.[1].onError;
+		};
+		const fail = run();
+		act(() => {
+			fail();
+			fail();
+		});
+		expect(screen.getByText(text).closest(".app-notice")).not.toBeNull();
+		expect(screen.queryByRole("alert")).toBeNull();
+		act(() => vi.advanceTimersByTime(4500));
+		expect(screen.queryByText(text)).toBeNull();
+		const failAgain = run();
+		act(() => failAgain());
+		expect(screen.getByText(text)).toBeVisible();
+		const lateFailure = run();
+		expect(screen.queryByText(text)).toBeNull();
+		rerender(view(false));
+		act(() => lateFailure());
+		expect(screen.queryByText(text)).toBeNull();
+	},
+);

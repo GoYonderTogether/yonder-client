@@ -9,14 +9,13 @@ export function VisitsList({ current, onOpen }: { current: string | null; onOpen
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const { items, visits, ctx } = useConversationGroups();
-	const { entry, notices, dialog } = useConversationEntries({
+	const { entry, dialog } = useConversationEntries({
 		current,
 		contacts: ctx.contacts,
 		onOpen: (conversation) => onOpen(conversation.id),
 	});
 	return (
 		<ListFrame title={t("visits.incoming")} fullWidthOnPhone>
-			{notices}
 			<ConversationList label={t("visits.incoming")} fullWidth={mode === "mobile"}>
 				{visits.map((visit) => entry(visit))}
 				{items && visits.length === 0 ? (

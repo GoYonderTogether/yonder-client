@@ -10,6 +10,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
 import { CHAT_ATTACHMENT_LIMIT, canAttachFile, type DraftFile, draftFile, outgoingFile } from "./draft-file.ts";
+import { useComposerNotice } from "./use-composer-notice.ts";
 
 type Upload = { recordingId?: string | null; nonce: string; files: DraftFile[]; quote?: DraftQuote | undefined };
 type Failure = { key: string; upload: Upload };
@@ -41,6 +42,7 @@ export function useDirectAttachmentSend({
 	knownNonce: (nonce: string) => boolean;
 }) {
 	const key = owner && conversation ? `direct-attachment-upload:${owner}:${conversation}` : "";
+	const selectionNotice = useComposerNotice(key, "selection");
 	const visibleKey = useRef(key);
 	visibleKey.current = key;
 	const [loadedKey, setLoadedKey] = useState("");
@@ -70,6 +72,7 @@ export function useDirectAttachmentSend({
 		return () => {
 			active = false;
 			setFailed(undefined);
+			setError(undefined);
 			setLoadedKey("");
 		};
 	}, [conversation, key, owner]);
@@ -86,6 +89,7 @@ export function useDirectAttachmentSend({
 	useEffect(() => {
 		if (!postedNonce) return;
 		setFailed((previous) => (previous === failed ? undefined : previous));
+		setError(undefined);
 		void removeUpload(key, postedNonce).catch(() => {});
 	}, [postedNonce, key, failed]);
 
@@ -141,9 +145,10 @@ export function useDirectAttachmentSend({
 		send: (files: File[], sendOriginal: boolean) => {
 			if (!files.length || uploadToRetry || visibleKey.current !== key) return;
 			if (files.length > CHAT_ATTACHMENT_LIMIT || files.some((file) => !canAttachFile(file, sendOriginal))) {
-				setError({ key, message: files.length > CHAT_ATTACHMENT_LIMIT ? "chat.tooManyFiles" : "chat.fileTooLarge" });
+				selectionNotice(files.length > CHAT_ATTACHMENT_LIMIT ? "chat.tooManyFiles" : "chat.fileTooLarge");
 				return;
 			}
+			selectionNotice();
 			void run({
 				nonce: crypto.randomUUID(),
 				recordingId: recordingId ?? null,

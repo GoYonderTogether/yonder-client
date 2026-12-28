@@ -1,5 +1,6 @@
 import type { Attachment, SendMessageRequest } from "@yonder/protocol";
 import {
+	ApiError,
 	attachmentCacheKey,
 	chatCacheGeneration,
 	type OutgoingFile,
@@ -37,6 +38,7 @@ import {
 } from "./draft-file.ts";
 import { type PresetDraft, takePreset, withPreset } from "./draft-preset.ts";
 import { AttachmentTooLargeError, sendErrorMessageKey } from "./draft-send-error.ts";
+import { useComposerNotice } from "./use-composer-notice.ts";
 
 export {
 	CHAT_ATTACHMENT_LIMIT,
@@ -80,6 +82,8 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 	const current = useRef({ key, value: empty(), loaded: false });
 	const [state, setState] = useState(current.current);
 	const [error, setError] = useState("");
+	const [cacheFailed, setCacheFailed] = useState(false);
+	const selectionNotice = useComposerNotice(key, "selection");
 	const [sending, setSending] = useState(false);
 	const [localUploading, setLocalUploading] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null);
 	const inFlightSend = useRef<{ controller: AbortController; preparingVoiceKey: string | undefined } | null>(null);
@@ -105,6 +109,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		preparations.current.clear();
 		setState(initial);
 		setError("");
+		setCacheFailed(false);
 		setLocalUploading(null);
 		if (key)
 			void readChatCache<Draft>(key)
@@ -127,7 +132,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 					if (!active) return;
 					current.current = { key, value: withPresetFor(key, empty()), loaded: true };
 					setState(current.current);
-					setError("chat.cacheFailed");
+					setCacheFailed(true);
 				});
 		return () => {
 			active = false;
@@ -146,23 +151,35 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		const restored = bindingHistory.current(scope, before, value, inputType);
 		if (restored) value = { ...value, bindings: restored };
 		// Persist each edited draft with the nonce it will send, including the attachment selection.
-		if (value.revision !== before.revision)
+		if (value.revision !== before.revision) {
 			value = { ...value, clientNonce: value.text || value.files.length ? crypto.randomUUID() : undefined };
-		current.current = { key: scope, value, loaded: true };
-		setState(current.current);
-		return writeChatCache(scope, value).catch(() => {
-			if (current.current.key === scope) setError("chat.cacheFailed");
-		});
+			if (!value.files.some((file) => file.status === "failed")) setError("");
+		}
+		const snapshot = { key: scope, value, loaded: true };
+		current.current = snapshot;
+		setState(snapshot);
+		const saved = (failed: boolean) => {
+			if (current.current === snapshot) setCacheFailed(failed);
+		};
+		return writeChatCache(scope, value).then(
+			() => saved(false),
+			() => saved(true),
+		);
 	}
 
 	function addFiles(files: File[], voiceTranscript?: string | null) {
 		if (!current.current.loaded || current.current.key !== key) return;
 		const accepted = files.filter((file) => canAttachFile(file));
 		const available = Math.max(0, CHAT_ATTACHMENT_LIMIT - current.current.value.files.length);
-		if (accepted.length !== files.length) setError("chat.fileTooLarge");
-		else if (accepted.length > available) setError("chat.tooManyFiles");
-		else setError("");
+		selectionNotice(
+			accepted.length !== files.length
+				? "chat.fileTooLarge"
+				: accepted.length > available
+					? "chat.tooManyFiles"
+					: undefined,
+		);
 		const additions = accepted.slice(0, available).map((file) => draftFile(file, voiceTranscript));
+		if (!additions.length) return;
 		change((draft) => ({
 			...draft,
 			revision: draft.revision + 1,
@@ -221,6 +238,9 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		if (signal?.aborted) throw new DOMException("Attachment upload canceled", "AbortError");
 		if (cacheGeneration !== chatCacheGeneration()) throw new Error("session_changed");
 		const selected = selectedDraftFile({ ...file, optimized });
+		// An optimized image and its original have distinct nonces. Reuse only the exact upload.
+		if (scope && file.uploaded && file.uploadedNonce === selected.nonce)
+			return { attachment: file.uploaded, blob: selected.blob };
 		if (scope)
 			change(
 				(draft) => ({
@@ -245,7 +265,9 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 					(draft) => ({
 						...draft,
 						files: draft.files.map((item) =>
-							item.id === file.id ? { ...item, status: "ready", uploaded: attachment } : item,
+							item.id === file.id
+								? { ...item, status: "ready", uploaded: attachment, uploadedNonce: selected.nonce }
+								: item,
 						),
 					}),
 					scope,
@@ -328,6 +350,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		setSending(true);
 		setError("");
 		if (localUploadingIds?.size) setLocalUploading({ key: scope, ids: localUploadingIds });
+		let submitted = false;
 		try {
 			const localCopyOnlyIds =
 				localCopyMode === "ready" && queueFiles && hasPlain
@@ -381,6 +404,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 					? pcm16WavDurationMs(recording.blob.size)
 					: 0;
 			pending.preparingVoiceKey = undefined;
+			submitted = true;
 			await send({
 				type: "text",
 				...quoteInput(draft.quote, [bodyText, ...transcripts].filter(Boolean).join("\n")),
@@ -427,7 +451,25 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		} catch (error) {
 			// Cancelling keeps the draft silently; any other failure says it was preserved, and a refusal
 			// the server named says its real reason instead of the generic sentence.
-			if (current.current.key === scope && !controller.signal.aborted) setError(sendErrorMessageKey(error));
+			if (current.current.key !== scope || controller.signal.aborted) return;
+			// Like outbox, discard expired server receipts without changing the original bytes or retry nonce.
+			if (submitted && error instanceof ApiError && error.status === 400 && error.code === "upload_invalid") {
+				change(
+					(value) => ({
+						...value,
+						files: value.files.map(({ uploaded: _upload, uploadedNonce: _nonce, ...file }) => file),
+					}),
+					scope,
+				);
+			}
+			const message = sendErrorMessageKey(error);
+			setError(
+				!submitted &&
+					message === "chat.sendPreserved" &&
+					current.current.value.files.some((file) => file.status === "failed")
+					? "chat.uploadFailed"
+					: message,
+			);
 		} finally {
 			finishSend(controller);
 		}
@@ -444,6 +486,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		const generation = chatCacheGeneration();
 		try {
 			await writeChatCache(snapshot.key, snapshot.value, generation);
+			if (current.current === snapshot) setCacheFailed(false);
 			return (
 				current.current === snapshot &&
 				liveKey.current === snapshot.key &&
@@ -451,6 +494,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 				!inFlightSend.current
 			);
 		} catch {
+			if (current.current === snapshot) setCacheFailed(true);
 			return false;
 		}
 	}
@@ -475,7 +519,8 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		loaded: state.key === key && state.loaded,
 		reloadSnapshot: state,
 		preserveBeforeReload,
-		error,
+		error: state.key === key ? error : "",
+		cacheFailed: state.key === key && cacheFailed,
 		sending,
 		setUnsentVoice: (unsentVoice?: Draft["unsentVoice"]) => change((draft) => ({ ...draft, unsentVoice })),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>

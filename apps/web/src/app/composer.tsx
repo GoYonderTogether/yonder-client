@@ -1,6 +1,6 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
 import { Button } from "@yonder/ui-components";
-import { ArrowUp, Keyboard, Mic, Plus } from "lucide-react";
+import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -20,8 +20,9 @@ import {
 import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, shouldConvertPasteToFile } from "./draft-file.ts";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
+import { useComposerNotice } from "./use-composer-notice.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
-import { VoiceControl } from "./voice-control.tsx";
+import { MicrophoneRecovery, VoiceControl } from "./voice-control.tsx";
 import "./composer.css";
 import "./composer-voice.css";
 import { useFilePicker } from "./composer-file-picker.ts";
@@ -63,6 +64,7 @@ export function Composer({
 	onMeeting,
 	scope = "composer",
 	error,
+	cacheFailed,
 	readOnly = false,
 	editorRef,
 	microphoneOccupied = false,
@@ -84,7 +86,15 @@ export function Composer({
 	const [voiceScope, setVoiceScope] = useState<string | null>(null);
 	const microphonePreparation = useRef<Promise<void> | undefined>(undefined);
 	const [voiceSendingScope, setVoiceSendingScope] = useState<string | null>(null);
-	const [holdError, setHoldError] = useState<{ scope: string; message: string }>();
+	const voiceNotice = useComposerNotice(scope, "speech");
+	const [micError, setMicError] = useState<string>();
+	const reportVoice = (message: string) => {
+		// An unavailable permission needs a local explanation until the user moves on.
+		const permission = message === "chat.microphoneDenied" || message === "chat.voiceUnsupported";
+		if (permission) haptic("error");
+		setMicError(permission ? message : undefined);
+		voiceNotice(permission ? undefined : message);
+	};
 	useEffect(() => {
 		const root = addMenu.current;
 		if (!menu || !root) return;
@@ -103,10 +113,11 @@ export function Composer({
 	// restore on an unrelated render would replace that marked text and move the caret.
 	const previous = useRef({ scope, draft });
 	useLayoutEffect(() => {
-		const field = input.current;
-		if (!field) return;
 		const prior = previous.current;
 		previous.current = { scope, draft };
+		if (prior.scope !== scope || prior.draft !== draft) setMicError(undefined);
+		const field = input.current;
+		if (!field) return;
 		// An IME can start after Send but before the draft clears. Keep any new native edit.
 		if (prior.scope !== scope || (draft === "" && prior.draft !== "" && field.value === prior.draft)) {
 			composing.current = false;
@@ -143,7 +154,7 @@ export function Composer({
 	const showModel = !holdMode && Boolean(modelPicker);
 	const expanded = showModel || (!holdMode && (files.length > 0 || (mobilePicker && editor.multiline)));
 	function toggleVoiceMode() {
-		setHoldError(undefined);
+		reportVoice("");
 		if (holdMode) {
 			flushSync(() => setVoiceScope(null));
 			input.current?.focus({ preventScroll: true });
@@ -185,6 +196,7 @@ export function Composer({
 		draft,
 		onDraftChange: setDraft,
 		onSend,
+		onError: reportVoice,
 		editor: input,
 		sending,
 		disabled: disabled || attachmentPending,
@@ -234,14 +246,9 @@ export function Composer({
 			else addDraftFiles(selected);
 		},
 	});
-	const issue = iosAttachments.issue;
-	const pickError =
-		issue === "fileTooLarge" || issue === "tooManyFiles" ? `chat.${issue}` : issue && `composerAttachments.${issue}`;
-	const visibleError = pickError || error || voice.error || (holdError?.scope === scope ? holdError.message : "");
-	// A send that did not go through is the one outcome worth feeling; success stays quiet.
 	useEffect(() => {
-		if (visibleError) haptic("error");
-	}, [visibleError]);
+		if (error) haptic("error");
+	}, [error]);
 	const attachmentMenu =
 		!iosAttachments.iphone && menu ? (
 			<ComposerAttachmentMenu
@@ -307,11 +314,20 @@ export function Composer({
 			data-composer-mobile={mobilePicker || undefined}
 			className="relative flex flex-col gap-[var(--spacing-2)]"
 		>
-			{visibleError ? (
-				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{t(visibleError)}
-				</p>
-			) : null}
+			{[cacheFailed && "chat.cacheFailed", error, micError].map(
+				(message) =>
+					message && (
+						<p
+							key={message}
+							role="alert"
+							className="flex items-start gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+						>
+							<TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[var(--color-danger)]" />
+							{t(message)}
+							{message === "chat.microphoneDenied" && <MicrophoneRecovery onGrant={() => setMicError(undefined)} />}
+						</p>
+					),
+			)}
 			<IosAttachmentSendStatus pickedFiles={pickedFiles} importing={iosAttachments.importing} disabled={disabled} />
 			{visitRelay?.status}
 			<fieldset
@@ -500,7 +516,7 @@ export function Composer({
 								disabled={holdDisabled}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
-								onError={(message) => setHoldError({ scope, message })}
+								onError={reportVoice}
 								onActivityChange={onVoiceActivityChange}
 							/>
 						) : null}

@@ -49,7 +49,9 @@ export default function Bot() {
 	const [bot, setBot] = useState<Member | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
-	const [error, setError] = useState("");
+	const [saveError, setSaveError] = useState("");
+	const [avatarError, setAvatarError] = useState("");
+	const [deleteError, setDeleteError] = useState("");
 	const [name, setName] = useState("");
 	const [roleDraft, setRoleDraft] = useState<string | null>(null);
 	const [color, setColor] = useState("");
@@ -105,7 +107,7 @@ export default function Bot() {
 		void action(async () => {
 			if (!bot || problem || roleError || !hasChanges(changes)) return;
 			setSaving(true);
-			setError("");
+			setSaveError("");
 			try {
 				const updated = await api.updateBot(bot.id, changes);
 				setBot(updated);
@@ -114,7 +116,7 @@ export default function Bot() {
 				setColor(colorOf(updated));
 				void Taro.showToast({ title: t("已保存", "Saved"), icon: "success" });
 			} catch (cause) {
-				setError(botFailure(cause));
+				setSaveError(botFailure(cause));
 			} finally {
 				setSaving(false);
 			}
@@ -126,12 +128,12 @@ export default function Bot() {
 			const file = await chooseAvatar();
 			if (!file) return;
 			setUploading(true);
-			setError("");
+			setAvatarError("");
 			try {
 				const updated = await uploadBotAvatar(bot.id, file);
 				setBot(updated);
 			} catch (cause) {
-				setError(botFailure(cause));
+				setAvatarError(botFailure(cause));
 			} finally {
 				setUploading(false);
 			}
@@ -141,11 +143,11 @@ export default function Bot() {
 		void action(async () => {
 			if (!bot) return;
 			setUploading(true);
-			setError("");
+			setAvatarError("");
 			try {
 				setBot(await api.updateBot(bot.id, { clearAvatar: true }));
 			} catch (cause) {
-				setError(botFailure(cause));
+				setAvatarError(botFailure(cause));
 			} finally {
 				setUploading(false);
 			}
@@ -162,12 +164,12 @@ export default function Bot() {
 			});
 			if (!confirmed.confirm) return;
 			setDeleting(true);
-			setError("");
+			setDeleteError("");
 			try {
 				await api.deleteBot(bot.id);
 				await Taro.reLaunch({ url: "/pages/conversations/index" });
 			} catch (cause) {
-				setError(botFailure(cause));
+				setDeleteError(botFailure(cause));
 				setDeleting(false);
 			}
 		});
@@ -191,7 +193,10 @@ export default function Bot() {
 								key={value}
 								className={`mini-bot-color ${value === color ? "mini-bot-color-active" : ""}`}
 								style={{ backgroundColor: `var(--color-avatar-${value}-bg)` }}
-								onClick={() => setColor(value)}
+								onClick={() => {
+									setSaveError("");
+									setColor(value);
+								}}
 								ariaRole="button"
 								ariaSelected={value === color}
 								ariaLabel={t(`颜色 ${value}`, `Colour ${value}`)}
@@ -206,15 +211,26 @@ export default function Bot() {
 							{t("清除头像", "Remove avatar")}
 						</Button>
 					) : null}
-					<Field label={t("名字", "Name")} value={name} onInput={setName} />
+					{avatarError ? <Text className="mini-error">{avatarError}</Text> : null}
+					<Field
+						label={t("名字", "Name")}
+						value={name}
+						onInput={(value) => {
+							setSaveError("");
+							setName(value);
+						}}
+					/>
+					{problem ? <Text className="mini-error">{problem}</Text> : null}
 					<Field
 						label={t("职责备注（仅自己可见）", "Responsibility note (only visible to you)")}
 						value={role}
-						onInput={setRoleDraft}
+						onInput={(value) => {
+							setSaveError("");
+							setRoleDraft(value);
+						}}
 					/>
-					{problem ? <Text className="mini-error">{problem}</Text> : null}
 					{roleError ? <Text className="mini-error">{roleError}</Text> : null}
-					{error ? <Text className="mini-error">{error}</Text> : null}
+					{saveError ? <Text className="mini-error">{saveError}</Text> : null}
 					<Button loading={saving} disabled={Boolean(problem || roleError) || !hasChanges(changes)} onClick={save}>
 						{t("保存", "Save")}
 					</Button>
@@ -241,7 +257,7 @@ export default function Bot() {
 						</View>
 					</View>
 					{conversationId ? <ConversationMute conversationId={conversationId} /> : null}
-					{error ? <Text className="mini-error">{error}</Text> : null}
+					{deleteError ? <Text className="mini-error">{deleteError}</Text> : null}
 					{canDelete(bot) ? (
 						<Button danger loading={deleting} onClick={remove}>
 							{t("删除这个 Bot", "Delete this bot")}

@@ -28,7 +28,11 @@
    live region stays mounted for accessibility without creating a second row. */
 .app-notice-status {
 	order: 1;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	align-self: center;
 }
+
 .app-notice-surface {
 	display: flex;
 	gap: var(--spacing-2);
@@ -47,6 +51,36 @@
 	margin-block-start: var(--spacing-2);
 }
 
+/* Float below the conversation identity. Never move messages or the interactive update offer. */
+[data-shell-frame]:not([inert]) > [data-floating-frame-header]:has([data-chat-agent-avatar]) {
+	anchor-name: --notice-chat-header;
+}
+
+html:has([data-shell-frame]:not([inert]) > [data-floating-frame-header] [data-chat-agent-avatar]) {
+	.app-notice-viewport:not(:has(.update-top-notice)) {
+		--notice-top: calc(
+			var(--safe-area-top, env(safe-area-inset-top, 0px)) +
+			var(--window-controls-top, 0px) +
+			var(--control-lg) +
+			var(--text-body--line-height) +
+			var(--spacing-6)
+		);
+		inset-block-start: var(--notice-top);
+		@supports (top: anchor(--notice-chat-header bottom)) {
+			inset-block-start: calc(anchor(--notice-chat-header bottom, var(--notice-top)) + var(--spacing-1));
+			inset-inline: calc(anchor(--notice-chat-header left, 0px) + var(--spacing-3))
+				calc(anchor(--notice-chat-header right, 0px) + var(--spacing-3));
+		}
+	}
+
+	.app-notice-viewport:has(.update-top-notice) .app-notice-status:not(:empty) {
+		margin-block-start: var(--control-lg);
+	}
+
+	.app-notice:not(:has(.app-notice-action)) {
+		padding-block: var(--spacing-1);
+	}
+}
 .app-notice {
 	align-items: start;
 	font-size: var(--text-body);

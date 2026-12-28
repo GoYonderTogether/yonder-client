@@ -98,7 +98,6 @@ function ProviderSettings({
 	const location = { devices: devices.data?.items, registerEndpoint };
 	const providers = useProviders({ liveDevices: page === "suppliers" });
 	const actions = useProviderActions();
-	const [notice, setNotice] = useState<{ id: string; ok: boolean } | null>(null);
 	const [deleting, setDeleting] = useState<Provider | null>(null);
 	const [deleteConflict, setDeleteConflict] = useState<{ provider: Provider; lines: string[] } | null>(null);
 	const [search, setSearch] = useState("");
@@ -164,6 +163,12 @@ function ProviderSettings({
 		} else {
 			const id = page.slice(page.indexOf("-") + 1);
 			const provider = userProviders.find((item) => item.id === id);
+			if (!provider && providers.isError)
+				return (
+					<Button variant="link" onClick={() => void providers.refetch()}>
+						{t("app.retry")}
+					</Button>
+				);
 			if (!provider || isLegacyDeviceProvider(provider))
 				return <p role="status">{providers.isLoading ? t("app.loading") : t("errors.not_found")}</p>;
 			editor = page.startsWith("edit-")
@@ -245,7 +250,11 @@ function ProviderSettings({
 					{t("models.chatGpt.retry")}
 				</Button>
 			) : null}
-			{providers.data && (!chatGptProvider || local !== undefined || localError) && !connect && total === 0 ? (
+			{providers.data &&
+			!providers.isError &&
+			(!chatGptProvider || local !== undefined || localError) &&
+			!connect &&
+			total === 0 ? (
 				<EmptyState variant="inline" title={t("models.empty")} />
 			) : null}
 			{!connect && total > 0 && filtered.length === 0 && !localMatches ? (
@@ -282,20 +291,11 @@ function ProviderSettings({
 						<ProviderRow
 							key={provider.id}
 							provider={provider}
-							notice={notice?.id === provider.id ? notice.ok : null}
 							onEdit={isLegacyDeviceProvider(provider) ? undefined : () => onOpenPage(`edit-${provider.id}`)}
 							onDuplicate={isLegacyDeviceProvider(provider) ? undefined : () => onOpenPage(`duplicate-${provider.id}`)}
-							onTest={() => {
-								setNotice(null);
-								actions.test.mutate(
-									{ id: provider.id },
-									{
-										onSuccess: (result) => setNotice({ id: provider.id, ok: result.ok }),
-										onError: () => setNotice({ id: provider.id, ok: false }),
-									},
-								);
-							}}
+							onTest={() => actions.test.mutateAsync({ id: provider.id })}
 							onDelete={() => {
+								actions.remove.reset();
 								setDeleteConflict(null);
 								setDeleting(provider);
 							}}

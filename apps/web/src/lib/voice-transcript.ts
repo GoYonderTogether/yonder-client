@@ -68,7 +68,13 @@ export function startVoiceTranscript(
 	const pending: ArrayBuffer[] = [];
 	let pendingBytes = 0;
 	const sentences = new Map<number, { text: string; final: boolean }>();
-	let timeout = setTimeout(stop, STARTUP_MS);
+	let failure: "timeout" | "connection" | undefined;
+	function fail(reason: NonNullable<typeof failure>) {
+		if (closed) return;
+		failure = reason;
+		stop();
+	}
+	let timeout = setTimeout(() => fail("timeout"), STARTUP_MS);
 
 	function stop() {
 		if (options && !closed && socket.readyState === WebSocket.OPEN) {
@@ -117,12 +123,13 @@ export function startVoiceTranscript(
 				...(options ? { startMs: options.startMs } : {}),
 			}),
 		);
-	socket.onclose = socket.onerror = stop;
+	socket.onclose = socket.onerror = () => fail("connection");
 	socket.onmessage = (event) => {
 		if (closed) return;
 		try {
 			const message: TranscriptEvent | null = JSON.parse(event.data);
 			if (message?.type === "error") {
+				if (message.sessionId !== undefined && message.sessionId !== sessionId) return;
 				if (typeof message.reason === "string" && /^[a-z0-9_]{1,80}$/u.test(message.reason))
 					options?.onError?.(message.reason);
 				stop();
@@ -184,6 +191,9 @@ export function startVoiceTranscript(
 	};
 
 	return {
+		get failure() {
+			return failure;
+		},
 		frame(data: ArrayBuffer) {
 			if (closed || finishing || data.byteLength === 0) return;
 			if (ready) {
@@ -202,7 +212,7 @@ export function startVoiceTranscript(
 				}
 				finishing = true;
 				clearTimeout(timeout);
-				timeout = setTimeout(stop, options ? MEETING_FINISH_MS : FINISH_MS);
+				timeout = setTimeout(() => fail("timeout"), options ? MEETING_FINISH_MS : FINISH_MS);
 				if (ready) send(JSON.stringify({ type: "finish" }));
 			}
 			return result;

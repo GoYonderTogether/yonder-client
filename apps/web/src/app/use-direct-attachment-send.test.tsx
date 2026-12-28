@@ -116,9 +116,9 @@ test("oversized compressible images can be queued; oversized documents and origi
 	const { result } = chat(send);
 	await waitFor(() => expect(result.current.direct.ready).toBe(true));
 	act(() => result.current.direct.send([new File([bytes], "notes.txt", { type: "text/plain" })], false));
-	expect(result.current.direct.error).toBe("chat.fileTooLarge");
+	expect(result.current.direct.error).toBe("");
 	act(() => result.current.direct.send([large], true));
-	expect(result.current.direct.error).toBe("chat.fileTooLarge");
+	expect(result.current.direct.error).toBe("");
 	expect(send).not.toHaveBeenCalled();
 
 	act(() => result.current.direct.send([large], false));

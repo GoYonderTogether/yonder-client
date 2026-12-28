@@ -26,10 +26,11 @@ import {
 } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, TriangleAlert, WifiOff, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
+import { useDismissAppNotice } from "../features/shared/notice.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
@@ -128,6 +129,12 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const deviceChoice = useId();
 	const focusPicker = useRef(false);
 	const row = request.data;
+	const dismiss = useDismissAppNotice();
+	useLayoutEffect(() => {
+		// A rendered continuation card already owns the explanation and the retry.
+		if (!request.isError && !row?.proposal && row?.state === "granted" && (row.continuation || row.continuationFailure))
+			dismiss(`connector-continuation:${id}`);
+	}, [dismiss, id, request.isError, row?.state, row?.proposal, row?.continuation, row?.continuationFailure]);
 	const retry = row?.state === "expired" || row?.state === "failed";
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
 	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;

@@ -36,6 +36,7 @@ const state = vi.hoisted(() => ({
 	},
 	save: vi.fn(),
 	failed: false,
+	saveFailed: false,
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
@@ -59,15 +60,18 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 			],
 		},
 	}),
-	useSceneActions: () => ({ save: { mutate: state.save, isPending: false } }),
+	useSceneActions: () => ({ save: { mutate: state.save, isPending: false, isError: state.saveFailed } }),
 }));
 
+import { AppNoticeProvider } from "../../shared/notice.tsx";
 import { SceneModelPage } from "./scenes-section.tsx";
 
 function show(scene: "chat" | "memory" | "proactive") {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
-			<SceneModelPage scene={scene} />
+			<AppNoticeProvider>
+				<SceneModelPage scene={scene} />
+			</AppNoticeProvider>
 		</I18nextProvider>,
 	);
 }
@@ -95,10 +99,12 @@ test("picking the official model or the own provider saves that id", async () =>
 
 test("a scene whose save failed shows the real failure, not 「已保存」", async () => {
 	state.save.mockReset();
-	state.save.mockImplementation((_body: unknown, handlers: { onError: () => void }) => handlers.onError());
+	state.saveFailed = true;
 	show("memory");
 	await userEvent.click(screen.getByRole("radio", { name: "Mine" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not save model settings");
+	expect(screen.queryByText("Saved")).toBeNull();
+	state.saveFailed = false;
 });
 
 test("only memory shows the payer control; chat has none", () => {

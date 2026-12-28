@@ -5,14 +5,21 @@ import {
 	useTaskSessionModel,
 	useTaskSessionModelActions,
 } from "@yonder/ui-data";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelPicker } from "../app/model-picker.tsx";
+import { useScopedNotice } from "../features/shared/notice.tsx";
 
 export function ItemModelPicker({ itemId }: { itemId: string }) {
 	const { t } = useTranslation();
 	const providers = useProviders({ liveDevices: true });
 	const current = useTaskSessionModel(itemId);
 	const { save } = useTaskSessionModelActions(itemId);
+	const feedback = useScopedNotice(`item-model:${itemId}`);
+	useEffect(() => {
+		if (save.isError) feedback.show({ key: "save", text: t("models.modelSaveFailed"), tone: "error" });
+		else feedback.dismiss("save");
+	}, [feedback, save.isError, t]);
 	const model = current.data;
 	const retryModel = current.isError && !model?.effective?.model;
 	const retryProviders = providers.isError && !providers.data;
@@ -59,24 +66,17 @@ export function ItemModelPicker({ itemId }: { itemId: string }) {
 		model.effectiveEffort === undefined ? (model.choice ? model.effort : model.assignedEffort) : model.effectiveEffort;
 
 	return (
-		<>
-			<ModelPicker
-				choices={eligible}
-				choice={selected}
-				effort={model.effort ?? null}
-				effectiveName={effective?.name ?? model.effective.model}
-				effectiveEffort={effort ?? null}
-				followLabel={t(assigned?.usable ? "models.taskModelAssigned" : "models.taskModelFollow")}
-				busy={save.isPending}
-				onChange={(next, effort) =>
-					save.mutate(next && next.id === selected?.id ? { effort } : { choice: next?.id ?? null, effort })
-				}
-			/>
-			{save.isError && (
-				<span role="alert" className="text-caption text-[var(--color-danger)]">
-					{t("models.modelSaveFailed")}
-				</span>
-			)}
-		</>
+		<ModelPicker
+			choices={eligible}
+			choice={selected}
+			effort={model.effort ?? null}
+			effectiveName={effective?.name ?? model.effective.model}
+			effectiveEffort={effort ?? null}
+			followLabel={t(assigned?.usable ? "models.taskModelAssigned" : "models.taskModelFollow")}
+			busy={save.isPending}
+			onChange={(next, effort) =>
+				save.mutate(next && next.id === selected?.id ? { effort } : { choice: next?.id ?? null, effort })
+			}
+		/>
 	);
 }

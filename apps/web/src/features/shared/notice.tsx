@@ -14,9 +14,10 @@ import "./notice.css";
 
 type Tone = "info" | "warning" | "error";
 type Notice = { key: string; text: string; tone?: Tone; action?: { label: string; run: () => void } };
-type ActiveNotice = Notice & { scope: string | undefined };
+type EventNotice = Notice & { owner?: symbol | undefined };
+type ActiveNotice = EventNotice & { scope: string | undefined; queuedAt: number; turn: { duration: number } };
 
-const NO_NOTICES = { show: (_notice: Notice) => {}, dismiss: (_key: string) => {} };
+const NO_NOTICES = { show: (_notice: EventNotice) => {}, dismiss: (_key: string | symbol) => {} };
 const NoticeContext = createContext(NO_NOTICES);
 const TopNoticeTarget = createContext<HTMLDivElement | null>(null);
 const ICONS = { info: Info, warning: TriangleAlert, error: CircleAlert };
@@ -34,30 +35,75 @@ export function useDismissAppNotice() {
 	return useContext(NoticeContext).dismiss;
 }
 
+/** Transient feedback belongs to a mounted page or operation, even when its promise outlives it. */
+export function useScopedNotice(scope: string) {
+	const { show, dismiss } = useContext(NoticeContext);
+	const source = useMemo(() => ({ owner: Symbol(scope), active: true, dismiss }), [scope, dismiss]);
+	useLayoutEffect(() => {
+		source.active = true;
+		return () => {
+			source.active = false;
+			source.dismiss(source.owner);
+		};
+	}, [source]);
+	return useMemo(
+		() => ({
+			show: (notice: Notice) => {
+				if (source.active) show({ ...notice, key: JSON.stringify([scope, notice.key]), owner: source.owner });
+			},
+			dismiss: (key: string) => {
+				if (source.active) dismiss(JSON.stringify([scope, key]));
+			},
+		}),
+		[source, scope, show, dismiss],
+	);
+}
+
+// A paused action may outlive the event behind it. Never replay a backlog of old prompts.
+function pendingAfter(queue: ActiveNotice[], now: number) {
+	return queue.slice(1).filter((item) => now - item.queuedAt < 2 * NOTICE_MS.action);
+}
+
 export function AppNoticeProvider({ children, scope }: { children: ReactNode; scope?: string | undefined }) {
 	const [queue, setQueue] = useState<ActiveNotice[]>([]);
 	const visible = queue[0]?.scope === scope ? queue[0] : undefined;
 	const [target, setTarget] = useState<HTMLDivElement | null>(null);
 	const currentScope = useRef(scope);
+	const action = useRef<HTMLButtonElement>(null);
 	useLayoutEffect(() => {
 		currentScope.current = scope;
 	}, [scope]);
 	const show = useCallback(
-		(next: Notice) => {
+		(next: EventNotice) => {
 			if (currentScope.current !== scope) return;
+			const queuedAt = Date.now();
 			setQueue((pending) => {
 				const sameScope = pending.filter((item) => item.scope === scope);
-				if (sameScope.some((item) => item.key === next.key)) return pending;
-				return [...sameScope, { ...next, scope }];
+				const prior = sameScope.find((item) => item.key === next.key);
+				// Two events may read the same yet retry different objects. Refresh the callback
+				// without restarting the timer or announcing the text again.
+				const repeat =
+					prior &&
+					prior.owner === next.owner &&
+					prior.text === next.text &&
+					prior.tone === next.tone &&
+					prior.action?.label === next.action?.label;
+				if (repeat && prior.action?.run === next.action?.run) return pending;
+				const turn = repeat ? prior.turn : { duration: NOTICE_MS[next.action ? "action" : (next.tone ?? "info")] };
+				const event = { ...next, scope, queuedAt, turn };
+				return prior ? sameScope.map((item) => (item === prior ? event : item)) : [...sameScope, event];
 			});
 		},
 		[scope],
 	);
 	const dismiss = useCallback(
-		(key: string) => {
+		(key: string | symbol) => {
+			const matches = (item: ActiveNotice) => item.scope === scope && (item.key === key || item.owner === key);
+			const now = Date.now();
 			setQueue((pending) => {
-				if (!pending.some((item) => item.key === key && item.scope === scope)) return pending;
-				return pending.filter((item) => item.key !== key || item.scope !== scope);
+				if (!pending.some(matches)) return pending;
+				const rest = pending[0] && matches(pending[0]) ? pendingAfter(pending, now) : pending;
+				return rest.filter((item) => !matches(item));
 			});
 		},
 		[scope],
@@ -69,14 +115,38 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 			return current.length === pending.length ? pending : current;
 		});
 	}, [scope]);
+	const turn = visible?.turn;
 	useEffect(() => {
-		if (!visible) return;
-		const timer = setTimeout(
-			() => setQueue((pending) => (pending[0] === visible ? pending.slice(1) : pending)),
-			NOTICE_MS[visible.action ? "action" : (visible.tone ?? "info")],
-		);
-		return () => clearTimeout(timer);
-	}, [visible]);
+		if (!turn) return;
+		// Only the optional shortcut is interactive. The rest of the surface passes clicks through.
+		const button = action.current;
+		let timer: ReturnType<typeof setTimeout>;
+		let hover = false;
+		const schedule = () => {
+			clearTimeout(timer);
+			if (hover || (button && button === document.activeElement)) return;
+			timer = setTimeout(() => {
+				const now = Date.now();
+				setQueue((pending) => (pending[0]?.turn === turn ? pendingAfter(pending, now) : pending));
+			}, turn.duration);
+		};
+		const pointer = (event: MouseEvent) => {
+			hover = event.type === "mouseenter";
+			schedule();
+		};
+		schedule();
+		button?.addEventListener("mouseenter", pointer);
+		button?.addEventListener("mouseleave", pointer);
+		button?.addEventListener("focus", schedule);
+		button?.addEventListener("blur", schedule);
+		return () => {
+			clearTimeout(timer);
+			button?.removeEventListener("mouseenter", pointer);
+			button?.removeEventListener("mouseleave", pointer);
+			button?.removeEventListener("focus", schedule);
+			button?.removeEventListener("blur", schedule);
+		};
+	}, [turn]);
 	const tone = visible?.tone ?? "info";
 	const Icon = ICONS[tone];
 	return (
@@ -90,6 +160,7 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 							<span>{visible.text}</span>
 							{visible.action ? (
 								<button
+									ref={action}
 									className="app-notice-action"
 									type="button"
 									onClick={() => {

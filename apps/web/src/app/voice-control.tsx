@@ -1,5 +1,9 @@
+import { Button } from "@yonder/ui-components";
 import { Mic, Square } from "lucide-react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { subscribeForeground } from "../lib/foreground.ts";
+import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions } from "../lib/mac-permissions.ts";
 
 export function VoiceControl({
 	disabled,
@@ -24,5 +28,58 @@ export function VoiceControl({
 		>
 			{listening ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
 		</button>
+	);
+}
+
+// Observe only a refusal. Restoring permission must never reopen the microphone.
+export function MicrophoneRecovery({ onGrant }: { onGrant: () => void }) {
+	const { t } = useTranslation();
+	const mac = supportsMacPermissions();
+	const [failed, setFailed] = useState(false);
+	const granted = useEffectEvent(onGrant);
+	useEffect(() => {
+		let active = true;
+		let status: PermissionStatus | undefined;
+		const check = () => {
+			if (status?.state === "granted") granted();
+		};
+		const refresh = () => {
+			if (mac && document.visibilityState === "visible") {
+				void macPermissionStatus()
+					.then((value) => {
+						if (active && value.microphone === "granted") granted();
+					})
+					.catch(() => {});
+			}
+		};
+		const unsubscribe = mac ? subscribeForeground(refresh) : undefined;
+		if (!mac) {
+			void navigator.permissions
+				?.query({ name: "microphone" as PermissionName })
+				.then((value) => {
+					if (!active) return;
+					status = value;
+					status.addEventListener("change", check);
+				})
+				.catch(() => {});
+		}
+		return () => {
+			active = false;
+			unsubscribe?.();
+			status?.removeEventListener("change", check);
+		};
+	}, [mac]);
+	if (!mac) return null;
+	return (
+		<Button
+			variant="link"
+			size="sm"
+			className="shrink-0"
+			onClick={() => {
+				void openMacPermissionSettings("microphone").catch(() => setFailed(true));
+			}}
+		>
+			{t(failed ? "me.macPermissions.failed" : "me.macPermissions.openSettings")}
+		</Button>
 	);
 }

@@ -11,6 +11,7 @@ export interface DraftFile {
 	blob: Blob;
 	status: "ready" | "preparing" | "uploading" | "failed";
 	uploaded?: Attachment;
+	uploadedNonce?: string;
 	optimized?: PreparedImage | undefined;
 	imagePrepared?: boolean;
 	imageError?: boolean;
