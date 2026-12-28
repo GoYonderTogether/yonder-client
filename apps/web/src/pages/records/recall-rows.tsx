@@ -30,6 +30,7 @@ const icons = {
 	attachment: Paperclip,
 	item: SquareCheck,
 	memory: BookOpen,
+	event: BookOpen,
 	photo: Image,
 };
 

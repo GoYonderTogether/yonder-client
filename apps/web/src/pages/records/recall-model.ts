@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { localDay } from "../items-format.ts";
 import { isDateOnly, parseDay } from "../memory/memory-format.ts";
 import type { PersonalRecord, PersonalRecordKind } from "./records-api.ts";
@@ -11,6 +12,7 @@ export const sources = [
 	"attachment",
 	"file",
 	"memory",
+	"event",
 	"item",
 	"message",
 	"place",
@@ -19,6 +21,27 @@ export const scales = ["year", "month", "week", "day"] as const;
 export type Scale = (typeof scales)[number];
 export const fileTypes = ["recent", "docs", "media", "audio", "links", "other"] as const;
 export type FileType = (typeof fileTypes)[number];
+
+export function sourceLabel(r: PersonalRecord, t: TFunction) {
+	switch (r.connector) {
+		case "wechat-history":
+			return t("recall.wechatHistory");
+		case "ai-history":
+			return t("recall.aiHistory");
+		case "apple-calendar":
+			return t("recall.appleCalendar");
+		case "apple-notes":
+			return t("recall.appleNotes");
+		case "apple-voice-memos":
+			return t("recall.appleVoice");
+		case "apple-photos":
+			return t("recall.applePhotos");
+		case "android-photos":
+			return t("recall.androidPhotos");
+		default:
+			return r.connector ? t("recall.connector") : t(`recall.kind.${r.kind}`);
+	}
+}
 
 export function dayOf(iso: string) {
 	return isDateOnly(iso) ? iso : localDay(new Date(iso));
