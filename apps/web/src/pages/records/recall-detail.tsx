@@ -1,50 +1,31 @@
-import { Button } from "@yonder/ui-components";
-import { ArrowUpRight, Bookmark, BookmarkCheck, MapPin } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { useAppNotice } from "../../features/shared/notice.tsx";
 import { memoryFormat } from "../memory/memory-format.ts";
 import { MessageContent } from "../message-content.tsx";
 import { messagePreview } from "../message-preview.ts";
 import { MapAction } from "./recall-map.tsx";
 import { RecordMedia } from "./recall-media.tsx";
-import { dayOf, type OpenRecord, periodLabel } from "./recall-model.ts";
+import { dayOf, type OpenRecord, periodLabel, sourceLabel } from "./recall-model.ts";
 import { originalAction, useOpenOriginal } from "./recall-original.tsx";
 import { mapLink } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
 import { sourceTime } from "./record-time.ts";
-import { type PersonalRecord, useRecordActions } from "./records-api.ts";
+import type { PersonalRecord } from "./records-api.ts";
 import "./recall.css";
 
-function SaveRecord({ record: r }: { record: PersonalRecord }) {
-	const { t } = useTranslation();
-	const { change } = useRecordActions();
-	const notice = useAppNotice();
-	const saved = r.saved || r.pinned;
-	const label = t(saved ? "recall.unsave" : "recall.add");
-	return (
-		<Button
-			size="sm"
-			pill
-			variant={saved ? "secondary" : "primary"}
-			title={label}
-			aria-label={label}
-			aria-pressed={saved}
-			loading={change.isPending}
-			onClick={() =>
-				change.mutate(
-					{ id: r.id, ...(saved ? { saved: false, pinned: false } : { saved: true }) },
-					{
-						onSuccess: () => notice({ key: r.id, text: t(saved ? "recall.removed" : "records.saved") }),
-						onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
-					},
-				)
-			}
-		>
-			{saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
-			{t(saved ? "recall.saved" : "recall.save")}
-		</Button>
-	);
+function detailTime(record: PersonalRecord, locale: string) {
+	const { at, endsAt } = record;
+	const day = dayOf(at);
+	const time = memoryFormat.time(at, locale);
+	const start = [periodLabel(day, "day", locale), time].filter(Boolean).join(" ");
+	if (!time || !endsAt || (record.kind !== "memory" && record.kind !== "event") || Date.parse(endsAt) <= Date.parse(at))
+		return start;
+	const endTime = memoryFormat.time(endsAt, locale);
+	if (!endTime) return start;
+	const endDay = dayOf(endsAt);
+	if (endDay === day) return time === endTime ? start : `${start}–${endTime}`;
+	return `${start} – ${periodLabel(endDay, "day", locale)} ${endTime}`;
 }
 
 export function RecallDetail({
@@ -61,14 +42,12 @@ export function RecallDetail({
 	if (r.meetingId)
 		return (
 			<article className="recall-detail">
-				<RecallRecording id={r.meetingId} search={search} onOpen={onOpen} action={<SaveRecord record={r} />} />
+				<RecallRecording id={r.meetingId} search={search} onOpen={onOpen} />
 			</article>
 		);
 	const action = originalAction(r);
 	const update = r.kind === "item" && r.text ? r.updatedAt : undefined;
 	const at = update || r.at;
-	const date = periodLabel(dayOf(at), "day", i18n.language);
-	const time = memoryFormat.time(at, i18n.language);
 	const title = messagePreview(r.title.trim()) || r.title.trim();
 	const text = r.text?.trim();
 	const place = mapLink(r);
@@ -87,12 +66,9 @@ export function RecallDetail({
 		<article className="recall-detail" data-photo={photo || undefined}>
 			<header>
 				<time dateTime={at}>
-					{update
-						? t("records.updated", { time: sourceTime(at, i18n.language, t) })
-						: [date, time].filter(Boolean).join(" ")}
+					{update ? t("records.updated", { time: sourceTime(at, i18n.language, t) }) : detailTime(r, i18n.language)}
 				</time>
-				{!photo && <span>{t(`recall.kind.${r.kind}`)}</span>}
-				{!photo && !note && <SaveRecord record={r} />}
+				{!photo && <span>{sourceLabel(r, t)}</span>}
 			</header>
 			{showHeading && <h1>{title}</h1>}
 			{photo && media}
@@ -122,15 +98,12 @@ export function RecallDetail({
 					))}
 				</div>
 			)}
-			{(photo || action) && (
+			{action && (
 				<footer>
-					{photo && <SaveRecord record={r} />}
-					{action && (
-						<button type="button" className="recall-action" onClick={() => openOriginal(r)}>
-							{t(action)}
-							<ArrowUpRight size={15} />
-						</button>
-					)}
+					<button type="button" className="recall-action" onClick={() => openOriginal(r)}>
+						{t(action)}
+						<ArrowUpRight size={15} />
+					</button>
 				</footer>
 			)}
 		</article>

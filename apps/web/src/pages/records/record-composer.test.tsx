@@ -44,7 +44,7 @@ test("save private text with separate tags and place, without creating a chat me
 	expect(save).toBeDisabled();
 	expect(save.closest("[data-overlay-footer]")).toBeNull();
 	expect(save.closest("[data-overlay-body]")).toBeNull();
-	expect(screen.getByRole("switch", { name: "固定这条记录" })).not.toBeChecked();
+	expect(screen.getByRole("switch", { name: "固定到记录顶部" })).not.toBeChecked();
 	expect(screen.getByRole("button", { name: "音频" })).toBeEnabled();
 	expect(screen.queryByText("从回看选")).toBeNull();
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: " 午后散步 " } });
@@ -52,9 +52,10 @@ test("save private text with separate tags and place, without creating a chat me
 	fireEvent.change(screen.getByPlaceholderText("添加标签，用空格分隔"), { target: { value: "#散步 #周末 散步" } });
 	fireEvent.click(screen.getByRole("button", { name: "地点" }));
 	fireEvent.change(screen.getByPlaceholderText("输入地点"), { target: { value: "公园" } });
-	fireEvent.click(screen.getByRole("switch", { name: "固定这条记录" }));
+	fireEvent.click(screen.getByRole("switch", { name: "固定到记录顶部" }));
 	fireEvent.click(save);
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledTimes(1));
+	expect(calls.create.mock.calls[0]?.[0]).not.toHaveProperty("saved");
 	expect(calls.create).toHaveBeenCalledWith(
 		expect.objectContaining({
 			clientNonce: expect.any(String),
@@ -117,4 +118,26 @@ test("leaving a draft asks first, cancel keeps it and discard does not send it",
 	fireEvent.click(await screen.findByRole("button", { name: "放弃" }));
 	expect(calls.closed).toHaveBeenCalledOnce();
 	expect(calls.create).not.toHaveBeenCalled();
+});
+
+test("editing a legacy pin-only note to unpin it keeps it on the home page", async () => {
+	mount({
+		record: {
+			id: "note:n",
+			kind: "note",
+			at: "2026-03-01",
+			title: "A trace",
+			text: "A trace",
+			saved: false,
+			pinned: true,
+			tags: [],
+			attachments: [],
+		},
+	});
+	const toggle = screen.getByRole("switch", { name: "固定到记录顶部" });
+	expect(toggle).toBeChecked();
+	fireEvent.click(toggle);
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
+	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+	expect(calls.change).toHaveBeenCalledWith(expect.objectContaining({ id: "note:n", saved: true, pinned: false }));
 });

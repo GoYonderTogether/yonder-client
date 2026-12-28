@@ -19,6 +19,8 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStartRecording } from "../../features/meetings/meeting-recording-host.tsx";
+import { useAppNotice } from "../../features/shared/notice.tsx";
+import { recordPinChange } from "./record-marks.ts";
 import { dateKey, recordDate, wallTime } from "./record-time.ts";
 import { useRecordActions } from "./records-api.ts";
 
@@ -86,6 +88,7 @@ export function RecordComposer({
 	const api = useApi();
 	const startRecording = useStartRecording();
 	const { change, create } = useRecordActions();
+	const notice = useAppNotice();
 	const pinnedId = useId();
 	const audio = useRef<HTMLInputElement>(null);
 	const photo = useRef<HTMLInputElement>(null);
@@ -179,10 +182,11 @@ export function RecordComposer({
 				tags: [...new Set(tags.split(/[\s,#，]+/).filter(Boolean))],
 				...(at && (!record || at !== localDate(record.at)) ? { at: new Date(at).toISOString() } : {}),
 				attachmentIds,
-				pinned,
 			};
-			if (record) await change.mutateAsync({ ...data, id: record.id, location: location ?? null });
-			else await create.mutateAsync({ ...data, clientNonce: nonce });
+			if (record) await change.mutateAsync({ ...data, ...recordPinChange(record, pinned), location: location ?? null });
+			else await create.mutateAsync({ ...data, pinned, clientNonce: nonce });
+			if (pinned !== !!record?.pinned)
+				notice({ key: record?.id ?? nonce, text: t(pinned ? "records.pinnedToHome" : "records.unpinnedAndKept") });
 			onSaved();
 		} catch {
 			setFailed(t("records.failed"));

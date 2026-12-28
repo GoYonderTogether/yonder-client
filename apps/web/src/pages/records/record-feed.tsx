@@ -4,9 +4,12 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../../features/shared/notice.tsx";
 import { documentPreview } from "../message-preview.ts";
 import { useLongPress } from "../use-long-press.ts";
 import { RecordMedia } from "./recall-media.tsx";
+import { sourceLabel } from "./recall-model.ts";
+import { recordPinChange } from "./record-marks.ts";
 import { pinPreview, recordTitle } from "./record-preview.ts";
 import { dateKey, durationLabel, groupRecords, recordDate, sourceTime, wallTime } from "./record-time.ts";
 import { type PersonalRecord, useRecordActions, type useRecords } from "./records-api.ts";
@@ -93,7 +96,7 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 			<footer className="record-meta">
 				<button type="button" onClick={() => onOpen(r)}>
 					{when && <time dateTime={r.at}>{when}</time>}
-					{!note && !recording && r.kind !== "photo" ? <span>{t(`recall.kind.${r.kind}`)}</span> : null}
+					{!note && !recording && r.kind !== "photo" ? <span>{sourceLabel(r, t)}</span> : null}
 					{r.tags.slice(0, 2).map((tag) => (
 						<span key={tag}>#{tag}</span>
 					))}
@@ -107,6 +110,7 @@ function PinnedRecord({ record: r, onOpen }: { record: PersonalRecord; onOpen: O
 	const { t, i18n } = useTranslation();
 	const { change } = useRecordActions();
 	const [unpin, setUnpin] = useState(false);
+	const notice = useAppNotice();
 	const { handlers, pressed } = useLongPress(() => setUnpin(true));
 	const title = recordTitle(r, t);
 	const { paragraph, items } = pinPreview(r);
@@ -146,7 +150,14 @@ function PinnedRecord({ record: r, onOpen }: { record: PersonalRecord; onOpen: O
 					busy={change.isPending}
 					error={change.isError ? t("records.failed") : null}
 					onCancel={() => setUnpin(false)}
-					onConfirm={() => change.mutate({ id: r.id, pinned: false }, { onSuccess: () => setUnpin(false) })}
+					onConfirm={() =>
+						change.mutate(recordPinChange(r, false), {
+							onSuccess: () => {
+								setUnpin(false);
+								notice({ key: r.id, text: t(r.schedule ? "records.unpinned" : "records.unpinnedAndKept") });
+							},
+						})
+					}
 				/>
 			)}
 		</>

@@ -3,6 +3,8 @@ import { Button, Spinner } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { CalendarClock, Check, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../../features/shared/notice.tsx";
+import { recordPinChange } from "./record-marks.ts";
 import { scheduleLabel } from "./record-time.ts";
 import { useRecordActions, useRecords } from "./records-api.ts";
 
@@ -11,6 +13,7 @@ export function RecordPicker({ onClose }: { onClose: () => void }) {
 	const { t } = useTranslation();
 	const page = useRecords({ view: "all", mode: "schedules", limit: 40 });
 	const { change } = useRecordActions();
+	const notice = useAppNotice();
 	const records = page.records.filter((r) => r.schedule && r.title.trim());
 	return (
 		<Overlay
@@ -42,7 +45,14 @@ export function RecordPicker({ onClose }: { onClose: () => void }) {
 							type="button"
 							aria-pressed={r.pinned}
 							disabled={change.isPending}
-							onClick={() => change.mutate({ id: r.id, pinned: !r.pinned }, { onSuccess: onClose })}
+							onClick={() =>
+								change.mutate(recordPinChange(r, !r.pinned), {
+									onSuccess: () => {
+										notice({ key: r.id, text: t(r.pinned ? "records.unpinned" : "records.pinnedToHome") });
+										onClose();
+									},
+								})
+							}
 						>
 							<span className="record-cycle">
 								<CalendarClock size={18} aria-hidden />

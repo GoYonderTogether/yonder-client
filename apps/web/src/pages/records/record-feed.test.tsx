@@ -76,6 +76,7 @@ test("a recurring plan opens as one card with two items and can be unpinned from
 		title: "Week",
 		pinned: true,
 		state: "paused",
+		saved: false,
 		itemId: "run",
 		text: "Preamble\n**Monday**\n- First event\n- Second event\n- Later event",
 		schedule: { kind: "weekly", weekdays: [1], atTime: "09:00:00", timezone: "Asia/Shanghai" },
@@ -116,3 +117,34 @@ test.each(["photo", "recording", "note"] as const)(
 		expect(calls.open).toHaveBeenCalledWith(record);
 	},
 );
+
+test("long-press unpin keeps a legacy pin-only source as an ordinary saved record", () => {
+	const recording: PersonalRecord = {
+		...sample,
+		id: "recording:s",
+		kind: "recording",
+		title: "Original",
+		saved: false,
+		pinned: true,
+	};
+	mount(recording);
+	fireEvent.contextMenu(screen.getByRole("button", { name: /Original/ }));
+	fireEvent.click(screen.getByRole("button", { name: "取消固定" }));
+	expect(calls.change).toHaveBeenCalledWith({ id: recording.id, pinned: false, saved: true }, expect.anything());
+});
+
+test("the date gutter uses the day of saving while the source row retains the verified name and instant", () => {
+	const at = "2025-05-06T16:45:00";
+	const { container } = mount({
+		...sample,
+		kind: "memory",
+		id: "memory:source",
+		connector: "wechat-history",
+		at,
+		savedAt: "2025-05-12T20:00:00",
+	});
+	expect(screen.getByText("微信")).toBeVisible();
+	expect(container.querySelector(".record-date time")?.getAttribute("datetime")).toBe("2025-05-12");
+	expect(container.querySelector(".record-meta time")?.getAttribute("datetime")).toBe(at);
+	expect(screen.getByText(/16:45/)).toBeVisible();
+});

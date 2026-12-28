@@ -2,7 +2,19 @@ import type { PersonalRecord } from "@yonder/protocol";
 import { Avatar, Button, IconButton, Menu, type MenuItem, Segmented, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ChevronLeft, Ellipsis, Pencil, Pin, PinOff, Plus, Search, Trash2 } from "lucide-react";
+import {
+	Bookmark,
+	BookmarkCheck,
+	BookmarkMinus,
+	ChevronLeft,
+	Ellipsis,
+	Pencil,
+	Pin,
+	PinOff,
+	Plus,
+	Search,
+	Trash2,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
@@ -12,6 +24,7 @@ import { RecallDetail } from "./recall-detail.tsx";
 import { RecallView } from "./recall-view.tsx";
 import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
+import { recordPinChange } from "./record-marks.ts";
 import { RecordPicker } from "./record-picker.tsx";
 import { recordTitle } from "./record-preview.ts";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
@@ -76,29 +89,69 @@ function RecordMenu({
 	const { t } = useTranslation();
 	const { change } = useRecordActions();
 	const notice = useAppNotice();
+	const pinOnly = r.kind === "note" || !!r.schedule;
+	const kept = r.saved || r.pinned;
+	const pinLabel = t(r.pinned ? "records.unpin" : "records.pin");
+	const bookmark = t(r.pinned ? "records.isPinned" : kept ? "recall.saved" : "records.save");
+	const setMark = (patch: { saved?: boolean; pinned?: boolean }, receipt: string) => {
+		change.mutate(
+			{ id: r.id, ...patch },
+			{
+				onSuccess: () => notice({ key: r.id, text: receipt }),
+				onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
+			},
+		);
+	};
+	const togglePin = () =>
+		setMark(
+			recordPinChange(r, !r.pinned),
+			t(!r.pinned ? "records.pinnedToHome" : r.schedule ? "records.unpinned" : "records.unpinnedAndKept"),
+		);
 	const items: MenuItem[] = [
 		{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
 		{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
 	];
-	const pinLabel = t(r.pinned ? "records.unpin" : "records.pin");
 	return (
 		<>
-			<IconButton
-				aria-label={pinLabel}
-				title={pinLabel}
-				disabled={change.isPending}
-				onClick={() =>
-					change.mutate(
-						{ id: r.id, pinned: !r.pinned },
+			{pinOnly ? (
+				<IconButton aria-label={pinLabel} title={pinLabel} disabled={change.isPending} onClick={togglePin}>
+					<Pin fill={r.pinned ? "currentColor" : "none"} />
+				</IconButton>
+			) : kept ? (
+				<Menu
+					label={bookmark}
+					items={[
 						{
-							onSuccess: () => notice({ key: r.id, text: t(r.pinned ? "records.unpinned" : "records.pinnedToHome") }),
-							onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
+							id: "pin",
+							label: r.pinned ? t("records.unpinAndKeep") : pinLabel,
+							icon: r.pinned ? <PinOff /> : <Pin />,
 						},
-					)
-				}
-			>
-				{r.pinned ? <PinOff /> : <Pin />}
-			</IconButton>
+						{ id: "remove", label: t("records.removeFromHome"), icon: <BookmarkMinus /> },
+					]}
+					onSelect={(id) => {
+						if (id === "pin") togglePin();
+						if (id === "remove") setMark({ saved: false, pinned: false }, t("records.removedFromHome"));
+					}}
+					trigger={(props) => (
+						<IconButton {...props} aria-label={bookmark} title={bookmark} disabled={change.isPending}>
+							{r.pinned ? (
+								<BookmarkCheck className="text-[var(--color-accent-text)]" />
+							) : (
+								<Bookmark fill="currentColor" className="text-[var(--color-accent-text)]" />
+							)}
+						</IconButton>
+					)}
+				/>
+			) : (
+				<IconButton
+					aria-label={bookmark}
+					title={bookmark}
+					disabled={change.isPending}
+					onClick={() => setMark({ saved: true }, t("records.saved"))}
+				>
+					<Bookmark />
+				</IconButton>
+			)}
 			{r.kind === "note" && (
 				<Menu
 					label={t("records.more")}
