@@ -7,6 +7,7 @@ import { outboxCacheKey } from "../storage/chat-cache.ts";
 import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput } from "./chat-outbox.ts";
 
 const records = vi.hoisted(() => new Map<string, unknown>());
+const refuseWrite = vi.hoisted(() => vi.fn<() => boolean>());
 const deleting = vi.hoisted(() => vi.fn());
 const cacheMedia = vi.hoisted(() => vi.fn());
 vi.mock("../storage/media-cache.ts", () => ({ loadMedia: cacheMedia }));
@@ -15,7 +16,11 @@ vi.mock("../storage/chat-cache.ts", async (original) => ({
 	listChatCache: async (prefix: string) =>
 		[...records.entries()].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value),
 	readChatCache: async (key: string) => records.get(key),
-	writeChatCache: async (key: string, record: unknown) => records.set(key, record),
+	chatCacheKeys: async (prefix: string) => [...records.keys()].filter((key) => key.startsWith(prefix)),
+	writeChatCache: async (key: string, record: unknown) => {
+		if (refuseWrite()) throw new DOMException("storage full", "QuotaExceededError");
+		records.set(key, record);
+	},
 	updateChatCache: async (key: string, apply: (value: unknown) => unknown) => {
 		const value = apply(records.get(key));
 		if (value === undefined) {
@@ -37,6 +42,7 @@ function query() {
 
 beforeEach(() => {
 	records.clear();
+	refuseWrite.mockReset().mockReturnValue(false);
 	deleting.mockReset();
 	cacheMedia.mockReset().mockResolvedValue(undefined);
 });
@@ -794,3 +800,58 @@ test.each(["fresh", "realtime-first", "reply", "inactive", "lost", "other-body",
 		}
 	},
 );
+
+test("a write refusal never lets a draft skip a queued send or cross accounts, and attachments stay local", async () => {
+	refuseWrite.mockReturnValue(true);
+	const sendMessage = vi.fn();
+	const me = vi.fn().mockResolvedValue(alice);
+	const outbox = chatOutbox(query(), { sendMessage, me } as unknown as Endpoints);
+	let token = "one";
+	const stop = outbox.start(
+		() => token,
+		async () => false,
+	);
+	try {
+		await expect(outbox.enqueue("chat", "alice", { ...first, attachmentIds: ["image"] })).rejects.toThrow(
+			"storage full",
+		);
+		const older = outboxCacheKey("alice", "chat", "earlier");
+		records.set(older, outgoingMessage("chat", "alice", { ...first, clientNonce: "earlier" }));
+		await expect(outbox.enqueue("chat", "alice", first)).rejects.toThrow("outbox_pending");
+		records.delete(older);
+		token = "two";
+		me.mockResolvedValue({ member: { id: "bob" } });
+		await expect(outbox.enqueue("chat", "alice", first)).rejects.toThrow("session_changed");
+		expect(sendMessage).not.toHaveBeenCalled();
+	} finally {
+		stop();
+	}
+});
+
+test("a missing HTTP receipt during a cache outage keeps the same quoted request for manual retry", async () => {
+	refuseWrite.mockReturnValue(true);
+	const input = { ...first, replyToId: "question" };
+	const sendMessage = vi
+		.fn()
+		.mockRejectedValueOnce(new Error("network"))
+		.mockResolvedValue({
+			message: { ...outgoingMessage("chat", "alice", input), id: "confirmed", pending: false, version: 1 },
+			clientNonce: input.clientNonce,
+		});
+	const outbox = chatOutbox(query(), { sendMessage, me: async () => alice } as unknown as Endpoints);
+	const stop = outbox.start(
+		() => "one",
+		async () => false,
+	);
+	const sent = vi.fn();
+	try {
+		await expect(outbox.enqueue("chat", "alice", input, sent)).rejects.toThrow("network");
+		expect(sent).not.toHaveBeenCalled();
+		await outbox.enqueue("chat", "alice", input, sent);
+		expect(sent).toHaveBeenCalledOnce();
+		expect(sendMessage.mock.calls.map((c) => c[1])).toEqual([input, input]);
+		expect(records.size).toBe(0);
+	} finally {
+		stop();
+	}
+});

@@ -554,7 +554,10 @@ export function useChatDraft(
 		reloadSnapshot: state,
 		preserveBeforeReload,
 		error: state.key === key ? error : "",
-		cacheFailed: state.key === key && cacheFailed,
+		cacheFailed:
+			state.key === key &&
+			cacheFailed &&
+			Boolean(value.text || value.files.length || value.unsentVoice || value.quote || value.readingQuote),
 		sending,
 		setUnsentVoice: (unsentVoice?: Draft["unsentVoice"]) => change((draft) => ({ ...draft, unsentVoice })),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>
