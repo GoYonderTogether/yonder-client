@@ -195,7 +195,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		composer,
 		dock,
 		chatVisible,
-		recordDock: nav.tab === "memory" && chatVisible && !!pageConversation && !historyVisible && !preset.drawerOpen,
+		recordDock: nav.tab === "memory" && dock === composer && !!pageConversation,
 		composerAttachmentOpen,
 		showHistory,
 	};
@@ -213,7 +213,12 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 					pending={dock.meeting.live.pendingRecordings}
 					listeningConversationId={dock.recordingSurface.listeningConversationId}
 				>
-					<RecordDockProvider enabled={dock.recordDock}>{children}</RecordDockProvider>
+					<RecordDockProvider
+						enabled={dock.recordDock}
+						covered={!dock.chatVisible || dock.historyVisible || dock.preset.drawerOpen}
+					>
+						{children}
+					</RecordDockProvider>
 				</MeetingPanelProvider>
 			</AskMainBotProvider>
 		</ComposerQuoteContext>

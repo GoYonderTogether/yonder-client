@@ -48,9 +48,9 @@ test.each([true, false])(
 		const open = vi.fn();
 		const send = vi.fn();
 		const i18n = createI18n("en");
-		const scene = (callback?: () => void, draft = "", enabled = true) => (
+		const scene = (callback?: () => void, draft = "", enabled = true, covered = false) => (
 			<I18nextProvider i18n={i18n}>
-				<RecordDockProvider enabled={enabled}>
+				<RecordDockProvider enabled={enabled} covered={covered}>
 					<Root open={callback} />
 					<Chat mobile={mobile} draft={draft} send={send} />
 				</RecordDockProvider>
@@ -93,6 +93,10 @@ test.each([true, false])(
 		view.rerender(scene(open, "", false));
 		expect(add()).not.toBeInTheDocument();
 		expect(screen.getByText("Page fallback")).toBeVisible();
+		view.rerender(scene(open, "", true, true));
+		expect(screen.queryByText("Page fallback")).not.toBeInTheDocument();
+		expect(add()).not.toBeInTheDocument();
+		expect(attach()).toBeEnabled();
 		view.rerender(scene(open));
 		expect(add()).toBeEnabled();
 		expect(attach()).not.toBeInTheDocument();

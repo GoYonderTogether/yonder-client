@@ -26,7 +26,15 @@ export function useRecordDockAction() {
 	return useContext(ActionContext);
 }
 
-export function RecordDockProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function RecordDockProvider({
+	enabled,
+	covered = false,
+	children,
+}: {
+	enabled: boolean;
+	covered?: boolean;
+	children: ReactNode;
+}) {
 	const [action, setAction] = useState<OpenRecord>();
 	const register = useCallback<Register>((open) => {
 		setAction(() => open);
@@ -34,8 +42,10 @@ export function RecordDockProvider({ enabled, children }: { enabled: boolean; ch
 		return () => setAction((current) => (current === open ? undefined : current));
 	}, []);
 	return (
+		// Keep the page registration while a conversation covers the dock. It must
+		// not sprout an extra header action behind the chat sheet.
 		<RegisterContext value={enabled ? register : null}>
-			<ActionContext value={enabled ? action : undefined}>{children}</ActionContext>
+			<ActionContext value={enabled && !covered ? action : undefined}>{children}</ActionContext>
 		</RegisterContext>
 	);
 }
