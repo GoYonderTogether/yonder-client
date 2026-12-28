@@ -74,7 +74,8 @@ export function Overlay({
 	const tallSheet = sheet && mobilePresentation === "tall-sheet";
 	const expandable = tallSheet && Boolean(onExpand);
 	const viewport = useRef<HTMLDivElement>(null);
-	const followKeyboard = sheet || confirm || (!centered && Boolean(headerAction));
+	const hasHeaderAction = Boolean(headerAction);
+	const followKeyboard = sheet || confirm || (!centered && hasHeaderAction);
 	useVisualViewport(viewport, open && followKeyboard);
 	const nativeFrame = !centered && !sheet;
 	const header = useChromeSize("--frame-header-height", open && nativeFrame);
@@ -194,7 +195,7 @@ export function Overlay({
 									data-frame-header={nativeFrame || undefined}
 									className={cn(
 										"relative shrink-0 items-center justify-between px-[var(--spacing-5)]",
-										headerAction ? "grid grid-cols-[1fr_auto_1fr]" : "flex",
+										hasHeaderAction ? "grid grid-cols-[1fr_auto_1fr]" : "flex",
 										hideTitle ? "py-[var(--spacing-2)]" : "py-[var(--spacing-4)]",
 										sheet && "touch-none",
 									)}
@@ -208,7 +209,7 @@ export function Overlay({
 										className={cn(
 											"min-w-0 text-h3 text-[var(--color-text-primary)] [overflow-wrap:anywhere]",
 											hideTitle && "sr-only",
-											back && !headerAction && "w-full px-[var(--spacing-8)] text-center",
+											back && !hasHeaderAction && "w-full px-[var(--spacing-8)] text-center",
 										)}
 									>
 										{title}
@@ -221,8 +222,8 @@ export function Overlay({
 										className={cn(
 											"shrink-0",
 											hideTitle && "ms-auto rounded-full!",
-											headerAction && "order-first justify-self-start",
-											back && !headerAction && "absolute! left-[max(var(--spacing-4),var(--safe-area-left,0px))]",
+											hasHeaderAction && "order-first justify-self-start",
+											back && !hasHeaderAction && "absolute! left-[max(var(--spacing-4),var(--safe-area-left,0px))]",
 										)}
 									>
 										{back ? (
@@ -231,7 +232,7 @@ export function Overlay({
 											<X className="size-[var(--icon-md)]" aria-hidden />
 										)}
 									</IconButton>
-									{headerAction && <div className="justify-self-end">{headerAction}</div>}
+									{hasHeaderAction && <div className="justify-self-end">{headerAction}</div>}
 								</div>
 							) : alert ? (
 								/* An alert has no visible header row: the accessible name comes from a hidden heading,
