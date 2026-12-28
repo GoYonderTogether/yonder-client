@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { Composer } from "./composer.tsx";
 
 const feedback = vi.hoisted(() => ({ haptic: vi.fn(), chatRecordingHaptics: vi.fn() }));
@@ -109,5 +110,79 @@ test("entering mobile voice mode prepares permission, and release during permiss
 		if (mediaDevices) Object.defineProperty(navigator, "mediaDevices", mediaDevices);
 		else Reflect.deleteProperty(navigator, "mediaDevices");
 		vi.unstubAllGlobals();
+	}
+});
+
+function feedbackFrame(scope: string, cacheFailed = false, error = "") {
+	return (
+		<I18nextProvider i18n={createI18n("en")}>
+			<AppNoticeProvider>
+				<Composer
+					scope={scope}
+					recipientName={null}
+					disabled={false}
+					disconnected={false}
+					sendOnEnter
+					draft=""
+					onDraftChange={vi.fn()}
+					onSend={vi.fn()}
+					cacheFailed={cacheFailed}
+					error={error}
+				/>
+			</AppNoticeProvider>
+		</I18nextProvider>
+	);
+}
+
+test("dictation ends on error and cannot cover cache or send risk, repeat alerts or leak to another chat", () => {
+	vi.useFakeTimers();
+	try {
+		const view = render(feedbackFrame("a", true, "chat.sendPreserved"));
+		const speak = screen.getByRole("button", { name: "Voice input" });
+		feedback.haptic.mockClear();
+		fireEvent.click(speak);
+		const end = voice.start.mock.lastCall?.[1];
+		act(() => end("chat.voiceFailed"));
+		act(() => end("chat.voiceFailed"));
+		expect(screen.getByText("Could not finish transcribing.").closest('[role="status"]')).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+		expect(screen.getAllByRole("alert")).toHaveLength(2);
+		view.rerender(feedbackFrame("a", false, "chat.sendPreserved"));
+		expect(screen.getAllByRole("alert")).toHaveLength(1);
+		expect(feedback.haptic).toHaveBeenCalledExactlyOnceWith("error");
+		act(() => vi.advanceTimersByTime(10000));
+		expect(screen.queryByText("Could not finish transcribing.")).toBeNull();
+		expect(screen.getByRole("alert")).toBeVisible();
+		fireEvent.click(speak);
+		act(() => voice.start.mock.lastCall?.[1]("chat.voiceFailed"));
+		expect(screen.getByText("Could not finish transcribing.")).toBeVisible();
+		view.rerender(feedbackFrame("b"));
+		act(() => end("chat.voiceFailed"));
+		expect(screen.queryByText("Could not finish transcribing.")).toBeNull();
+		expect(screen.queryByRole("alert")).toBeNull();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+test("a microphone grant dismisses its own warning without listening again", async () => {
+	const previous = Object.getOwnPropertyDescriptor(navigator, "permissions");
+	const status = Object.assign(new EventTarget(), { state: "denied" });
+	Object.defineProperty(navigator, "permissions", { configurable: true, value: { query: async () => status } });
+	try {
+		voice.start.mockClear();
+		render(feedbackFrame("a"));
+		fireEvent.click(screen.getByRole("button", { name: "Voice input" }));
+		await act(async () => voice.start.mock.lastCall?.[1]("chat.microphoneDenied"));
+		expect(screen.getByRole("alert")).toHaveTextContent(/microphone access/i);
+		status.state = "granted";
+		act(() => {
+			status.dispatchEvent(new Event("change"));
+		});
+		expect(screen.queryByRole("alert")).toBeNull();
+		expect(voice.start).toHaveBeenCalledTimes(1);
+	} finally {
+		if (previous) Object.defineProperty(navigator, "permissions", previous);
+		else Reflect.deleteProperty(navigator, "permissions");
 	}
 });

@@ -38,12 +38,15 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useProviderActions: () => ({ setDefault: { mutate: state.setDefault, isPending: state.isPending, isError: false } }),
 }));
 
+import { AppNoticeProvider } from "../../shared/notice.tsx";
 import { FallbackModelSection } from "./scenes-section.tsx";
 
 function show(locale: "en" | "zh-CN" = "en") {
 	return render(
 		<I18nextProvider i18n={createI18n(locale)}>
-			<FallbackModelSection />
+			<AppNoticeProvider>
+				<FallbackModelSection />
+			</AppNoticeProvider>
 		</I18nextProvider>,
 	);
 }
@@ -63,8 +66,12 @@ test("a legacy provider choice remains selected", () => {
 test("picking a row saves that choice at once", async () => {
 	state.defaultId = "mdl_standard";
 	show("en");
+	state.setDefault.mockImplementationOnce((_id, handlers) => handlers.onSuccess());
 	await userEvent.click(screen.getByRole("radio", { name: "轻量" }));
-	expect(state.setDefault).toHaveBeenCalledWith("mdl_light");
+	expect(state.setDefault).toHaveBeenCalledWith("mdl_light", { onSuccess: expect.any(Function) });
+	expect(screen.getByText("Saved").closest(".app-notice")).not.toBeNull();
+	await userEvent.click(screen.getByRole("radio", { name: "Mine" }));
+	expect(screen.queryByText("Saved")).toBeNull();
 });
 
 test("the list holds official models and own providers, and no vendor or model id", () => {

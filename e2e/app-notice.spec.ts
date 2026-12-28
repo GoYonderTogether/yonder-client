@@ -44,7 +44,14 @@ for (const mobile of [false, true]) {
 			const viewport = page.locator(".app-notice-viewport");
 			await expect(viewport).toHaveCSS("position", "fixed");
 			const inset = await viewport.evaluate((element) => Number.parseFloat(getComputedStyle(element).top));
-			expect(box.y).toBeCloseTo(inset, 1);
+			expect(Math.abs(box.y - inset)).toBeLessThan(1);
+			const header = await page
+				.locator("[data-floating-frame-header]:visible:has([data-chat-agent-avatar])")
+				.first()
+				.boundingBox();
+			if (!header) throw new Error("Missing conversation header");
+			expect(box.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+			expect(box.width).toBeLessThan((await viewport.boundingBox())?.width ?? 0);
 			if (mobile) expect(inset).toBeGreaterThan(59);
 			await page.screenshot({ path: info.outputPath(mobile ? "mobile.png" : "desktop.png"), scale: "css" });
 

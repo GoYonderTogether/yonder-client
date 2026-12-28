@@ -9,6 +9,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	save: vi.fn(),
+	saveError: false,
 	model: undefined as TaskSessionModel | undefined,
 	modelError: false,
 	providersError: false,
@@ -17,7 +18,7 @@ const state = vi.hoisted(() => ({
 	refetchProviders: vi.fn(),
 }));
 beforeEach(() => {
-	state.modelError = state.providersError = state.missingProviders = false;
+	state.saveError = state.modelError = state.providersError = state.missingProviders = false;
 	state.refetchModel.mockReset();
 	state.refetchProviders.mockReset();
 });
@@ -37,9 +38,10 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 				},
 	}),
 	useTaskSessionModel: () => ({ data: state.model, isError: state.modelError, refetch: state.refetchModel }),
-	useTaskSessionModelActions: () => ({ save: { mutate: state.save, isPending: false } }),
+	useTaskSessionModelActions: () => ({ save: { mutate: state.save, isPending: false, isError: state.saveError } }),
 }));
 
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { ItemModelPicker } from "./item-model-picker.tsx";
 
 function show(model: Partial<TaskSessionModel>) {
@@ -106,7 +108,7 @@ test("an incomplete session response identifies only the model as unavailable", 
 
 test("retry only fetches the failed session when providers are cached", async () => {
 	state.model = undefined;
-	state.modelError = state.providersError = true;
+	state.saveError = state.modelError = state.providersError = true;
 	renderPicker();
 	await userEvent.click(screen.getByRole("button", { name: "Retry loading models" }));
 	expect(state.refetchModel).toHaveBeenCalledTimes(1);
@@ -127,4 +129,23 @@ test("a background refresh failure keeps cached choices usable", async () => {
 	await userEvent.click(screen.getByRole("button", { name: "Model DeepSeek" }));
 	await userEvent.click(screen.getByRole("menuitemradio", { name: "GLM" }));
 	expect(state.save).toHaveBeenCalledWith({ choice: "mdl_alternative", effort: null });
+});
+
+test("a rejected model selection keeps the current picker available, then withdraws after recovery", () => {
+	state.model = { choice: null, effective: { model: "deepseek-flash", providerId: "mdl_standard", payer: "platform" } };
+	const i18n = createI18n("en");
+	const view = () => (
+		<I18nextProvider i18n={i18n}>
+			<AppNoticeProvider>
+				<ItemModelPicker itemId="item" />
+			</AppNoticeProvider>
+		</I18nextProvider>
+	);
+	state.saveError = true;
+	const { rerender } = render(view());
+	expect(screen.getByRole("button", { name: "Model DeepSeek" })).toBeEnabled();
+	expect(screen.getByText(i18n.t("models.modelSaveFailed")).closest(".app-notice")).not.toBeNull();
+	state.saveError = false;
+	rerender(view());
+	expect(screen.queryByText(i18n.t("models.modelSaveFailed"))).toBeNull();
 });

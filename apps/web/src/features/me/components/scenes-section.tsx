@@ -1,5 +1,5 @@
 import { MODEL_SCENES, type SaveSceneRequest, type Scene, type SceneModel, type ScenePayer } from "@yonder/protocol";
-import { ListGroup, ListRow, Segmented } from "@yonder/ui-components";
+import { Button, ListGroup, ListRow, Segmented } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
@@ -13,9 +13,9 @@ import {
 	useSceneModels,
 } from "@yonder/ui-data";
 import { shellHaptic } from "@yonder/ui-shell";
-import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelChoiceList, ModelOrderList } from "../../shared/index.ts";
+import { useScopedNotice } from "../../shared/notice.tsx";
 
 /** Who pays, as one of the three words the row shows. */
 export type ScenePayerWord = "key" | "platform" | "quota";
@@ -79,14 +79,13 @@ export function FallbackModelSection({
 	const current = defaultChoiceId(providers.data);
 	const ordered = providers.data?.modelOrder !== undefined;
 	const action = ordered ? actions.setDefaultOrder : actions.setDefault;
-	const saved = action.isSuccess && !action.isPending;
+	const feedback = useScopedNotice(subtask ? "subtask-model" : "fallback-model");
+	const saved = { onSuccess: () => feedback.show({ key: "saved", text: t("models.saved") }) };
 	const footer =
 		action.isError || providers.isError ? (
 			<span role="alert" className="text-[var(--color-danger)]">
 				{t(providers.isError ? "app.loadFailed" : "models.modelSaveFailed")}
 			</span>
-		) : saved ? (
-			<span role="status">{t("models.saved")}</span>
 		) : providers.isLoading ? (
 			<span role="status">{t("app.loading")}</span>
 		) : undefined;
@@ -112,7 +111,8 @@ export function FallbackModelSection({
 				footer={footer}
 				onChange={(next) => {
 					const value = next.length && (subtask || next.length !== 1 || next[0] !== baseline?.id) ? next : null;
-					return actions.setDefaultOrder.mutateAsync(subtask ? { subtaskModelOrder: value } : value);
+					feedback.dismiss("saved");
+					return actions.setDefaultOrder.mutateAsync(subtask ? { subtaskModelOrder: value } : value, saved);
 				}}
 			/>
 		);
@@ -125,7 +125,10 @@ export function FallbackModelSection({
 			value={findModelChoice(choices, current)?.id ?? ""}
 			busy={actions.setDefault.isPending}
 			footer={footer}
-			onSelect={(id) => actions.setDefault.mutate(id)}
+			onSelect={(id) => {
+				feedback.dismiss("saved");
+				actions.setDefault.mutate(id, saved);
+			}}
 		/>
 	);
 }
@@ -185,13 +188,26 @@ export function SceneModelPage({
 	const scenes = useSceneModels();
 	const providers = useProviders({ liveDevices: true });
 	const actions = useSceneActions();
-	const [notice, setNotice] = useState<string | null>(null);
+	const feedback = useScopedNotice(`scene-model:${scene}`);
 	const entry = sceneOf(scenes.data, scene);
 	const choices = modelChoices(providers.data);
+	if ((!entry && scenes.isError) || (!providers.data && providers.isError)) {
+		return (
+			<Button
+				variant="link"
+				onClick={() => {
+					if (scenes.isError) void scenes.refetch();
+					if (providers.isError) void providers.refetch();
+				}}
+			>
+				{t("app.retry")}
+			</Button>
+		);
+	}
 	if (!entry) {
 		return (
 			<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-				{scenes.isError ? t("app.loadFailed") : t("app.loading")}
+				{t("app.loading")}
 			</p>
 		);
 	}
@@ -202,23 +218,16 @@ export function SceneModelPage({
 		? !ranked.some((id) => findModelChoice(choices, id)?.source === "platform")
 		: sceneUsesOwnKey(entry, choices);
 	const allowDevice = scene === "chat" || scene === "task";
-	const noticeCallbacks = {
-		onSuccess: () => setNotice("models.saved"),
-		onError: () => setNotice("models.modelSaveFailed"),
-	};
+	const noticeCallbacks = { onSuccess: () => feedback.show({ key: "saved", text: t("models.saved") }) };
 	const save = (body: SaveSceneRequest) => {
-		setNotice(null);
+		feedback.dismiss("saved");
 		actions.save.mutate({ scene, body }, noticeCallbacks);
 	};
-	const footer: ReactNode =
-		notice === null ? undefined : (
-			<span
-				role={notice === "models.saved" ? "status" : "alert"}
-				className={notice === "models.saved" ? undefined : "text-[var(--color-danger)]"}
-			>
-				{t(notice)}
-			</span>
-		);
+	const footer = actions.save.isError ? (
+		<span role="alert" className="text-[var(--color-danger)]">
+			{t("models.modelSaveFailed")}
+		</span>
+	) : undefined;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			{entry.modelOrder !== undefined ? (
@@ -231,7 +240,7 @@ export function SceneModelPage({
 					inherited={{ title: t("models.followFallback"), name: fallback?.name }}
 					footer={footer}
 					onChange={(order) => {
-						setNotice(null);
+						feedback.dismiss("saved");
 						const body = order.length ? { modelOrder: order } : { modelOrder: null, choice: null };
 						return actions.save.mutateAsync({ scene, body }, noticeCallbacks);
 					}}

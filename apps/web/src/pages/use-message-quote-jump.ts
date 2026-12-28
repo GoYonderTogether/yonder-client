@@ -62,6 +62,11 @@ export function useMessageQuoteJump(
 		return () => dismiss(noticeKey);
 	}, [noticeKey, dismiss]);
 
+	// A manual history load can recover the same page before the shortcut expires.
+	useLayoutEffect(() => {
+		if (!isFetchNextPageError) dismiss(noticeKey);
+	}, [isFetchNextPageError, dismiss, noticeKey]);
+
 	useLayoutEffect(() => {
 		if (!request || request.conversationId !== conversationId || !data) return;
 		const row = bottom.current?.parentElement?.querySelector<HTMLElement>(

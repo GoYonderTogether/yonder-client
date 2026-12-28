@@ -1,4 +1,3 @@
-import type { PrivacySettings } from "@yonder/protocol";
 import { Button, ListGroup, ListSwitch, LoadingRow } from "@yonder/ui-components";
 import { usePrivacy, useUpdatePrivacy } from "@yonder/ui-data";
 import { useState } from "react";
@@ -16,11 +15,6 @@ type SwitchId = (typeof SWITCHES)[number];
 export function PrivacySwitches() {
 	const { t } = useTranslation();
 	const settings = usePrivacy();
-	const update = useUpdatePrivacy();
-	const [pending, setPending] = useState<SwitchId | null>(null);
-	const [draft, setDraft] = useState<Partial<PrivacySettings>>({});
-	const [error, setError] = useState<string | null>(null);
-
 	if (settings.isLoading) return <LoadingRow label={t("app.loading")} />;
 	if (!settings.data) {
 		return (
@@ -35,45 +29,42 @@ export function PrivacySwitches() {
 		);
 	}
 
-	const save = (key: SwitchId, value: boolean) => {
-		setError(null);
-		setPending(key);
-		setDraft((current) => ({ ...current, [key]: value }));
-		// Either answer settles this switch: the cache already holds the server's object on success,
-		// and on failure dropping the draft is what puts the switch back.
-		const settle = () => {
-			setDraft(({ [key]: _dropped, ...rest }) => rest as Partial<PrivacySettings>);
-			setPending(null);
-		};
-		update.mutate({ [key]: value } as Partial<PrivacySettings>, {
-			onSuccess: settle,
-			onError: (failure) => {
-				const reason = memberFailureText(failure, t);
-				if (reason) setError(reason);
-				settle();
-			},
-		});
-	};
-
+	const values = settings.data;
 	return (
 		<ListGroup>
 			{SWITCHES.map((key) => (
-				<ListSwitch
-					key={key}
-					title={t(`members.privacy.${key}`)}
-					checked={draft[key] ?? settings.data[key]}
-					busy={pending === key}
-					onChange={(value) => save(key, value)}
-				/>
+				<PrivacySwitch key={key} field={key} checked={values[key]} />
 			))}
-			{error ? (
-				<li
-					role="alert"
-					className="px-[var(--spacing-1)] pt-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
-				>
-					{error}
-				</li>
-			) : null}
 		</ListGroup>
+	);
+}
+
+// Each mutation observer owns one field. A second switch cannot drop the first save's callback.
+function PrivacySwitch({ field, checked }: { field: SwitchId; checked: boolean }) {
+	const { t } = useTranslation();
+	const update = useUpdatePrivacy();
+	const [draft, setDraft] = useState<boolean>();
+	const [error, setError] = useState("");
+	return (
+		<ListSwitch
+			title={t(`members.privacy.${field}`)}
+			checked={draft ?? checked}
+			busy={draft !== undefined}
+			error={error}
+			onChange={(value) => {
+				setDraft(value);
+				setError("");
+				update.mutate(
+					{ [field]: value },
+					{
+						onSuccess: () => setDraft(undefined),
+						onError: (failure) => {
+							setDraft(undefined);
+							setError(memberFailureText(failure, t));
+						},
+					},
+				);
+			}}
+		/>
 	);
 }

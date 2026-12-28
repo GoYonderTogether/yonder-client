@@ -205,6 +205,8 @@ test("a save sends only the changed field and shows the server's refusal, not a 
 	expect(mock.update).toHaveBeenCalledWith("bot_1", { displayName: "Second" });
 	expect(host.textContent).toContain("The default bot cannot be deleted");
 	expect(host.textContent).not.toContain("server says default_bot_protected");
+	await rename(host, "Third");
+	expect(host.textContent).not.toContain("The default bot cannot be deleted");
 	await act(async () => root.unmount());
 });
 

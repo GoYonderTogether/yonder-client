@@ -261,7 +261,12 @@ for (const name of ["mobile", "desktop"] as const) {
 			await page.mouse.up();
 			await expect(notice).toHaveCount(0);
 			await expect(passive).toBeVisible();
-			await expect.poll(async () => (await passive.boundingBox())?.y).toBeLessThanOrEqual(top + 26);
+			const header = await page
+				.locator("[data-floating-frame-header]:visible:has([data-chat-agent-avatar])")
+				.first()
+				.boundingBox();
+			if (!header) throw new Error("Missing conversation header");
+			await expect.poll(async () => (await passive.boundingBox())?.y).toBeGreaterThanOrEqual(header.y + header.height);
 			await expect.poll(layout).toEqual(withOffer);
 			await expect(passive).toHaveCount(0, { timeout: 5_000 });
 			await expect.poll(layout).toEqual(withOffer);

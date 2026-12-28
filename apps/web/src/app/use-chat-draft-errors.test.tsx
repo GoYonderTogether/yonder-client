@@ -143,3 +143,74 @@ test("cancelling an in-flight upload aborts it, restores the draft and keeps the
 	await act(() => result.result.current.submit(send));
 	expect(send).toHaveBeenCalledOnce();
 });
+
+test("cache risk survives a send refusal and clears only after saving the latest draft", async () => {
+	const { result } = renderHook(() => useChatDraft("alice", "cache"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	local.failWrite.mockReturnValue(true);
+	await act(async () => result.current.setText("keep this"));
+	expect(result.current.cacheFailed).toBe(true);
+	await act(() => result.current.submit(vi.fn().mockRejectedValue(new Error("no receipt"))));
+	expect(result.current.error).toBe("chat.sendPreserved");
+	expect(result.current.cacheFailed).toBe(true);
+	local.failWrite.mockReturnValue(false);
+	await act(async () => result.current.setText("edited"));
+	expect(result.current.cacheFailed).toBe(false);
+	expect(result.current.error).toBe("");
+	expect(local.values.get("draft:alice:cache")).toMatchObject({ text: "edited" });
+});
+
+test("a late write failure cannot re-open the warning for a newer saved draft", async () => {
+	const { result } = renderHook(() => useChatDraft("alice", "late"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	let fail!: () => void;
+	local.waitWrite.mockReturnValueOnce(
+		new Promise<void>((_, reject) => {
+			fail = () => reject(new Error("stale"));
+		}),
+	);
+	act(() => result.current.setText("first"));
+	await act(async () => result.current.setText("next"));
+	await act(async () => fail());
+	expect(result.current.cacheFailed).toBe(false);
+	expect(result.current.error).toBe("");
+});
+
+test("retry after the second upload fails reuses the first receipt and never sends a partial batch", async () => {
+	const { result } = renderHook(() => useChatDraft("alice", "retry"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	act(() => result.current.addFiles([new File(["a"], "a.txt"), new File(["b"], "b.txt")]));
+	local.upload
+		.mockResolvedValueOnce({ id: "a" })
+		.mockRejectedValueOnce(new Error("network"))
+		.mockResolvedValueOnce({ id: "b" });
+	const send = vi.fn().mockResolvedValue({});
+	await act(() => result.current.submit(send));
+	expect(send).not.toHaveBeenCalled();
+	expect(result.current.files.map((file) => file.status)).toEqual(["ready", "failed"]);
+	await act(() => result.current.submit(send));
+	expect(local.upload.mock.calls.map(([file]) => file.name)).toEqual(["a.txt", "b.txt", "b.txt"]);
+	expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attachmentIds: ["a", "b"] }));
+	expect(result.current.error).toBe("");
+});
+
+test("an expired file receipt is discarded and retried explicitly using the original nonces", async () => {
+	const { ApiError } = await import("@yonder/api-client");
+	const { result } = renderHook(() => useChatDraft("alice", "expired"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	act(() => result.current.addFiles([new File(["a"], "a.txt")]));
+	const send = vi
+		.fn()
+		.mockRejectedValueOnce(new Error("lost receipt"))
+		.mockRejectedValueOnce(new ApiError({ code: "upload_invalid", status: 400, message: "expired" }))
+		.mockResolvedValue({});
+	await act(() => result.current.submit(send));
+	await act(() => result.current.submit(send));
+	expect(local.upload).toHaveBeenCalledOnce();
+	expect(send).toHaveBeenCalledTimes(2);
+	expect(result.current.files[0]?.uploaded).toBeUndefined();
+	await act(() => result.current.submit(send));
+	expect(local.upload).toHaveBeenCalledTimes(2);
+	expect(local.upload.mock.calls[1]?.[1]).toBe(local.upload.mock.calls[0]?.[1]);
+	expect(send.mock.calls[2]?.[0].clientNonce).toBe(send.mock.calls[0]?.[0].clientNonce);
+});

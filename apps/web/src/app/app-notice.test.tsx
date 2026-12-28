@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import { AppNoticeProvider, useAppNotice, useDismissAppNotice } from "../features/shared/notice.tsx";
+import { AppNoticeProvider, useAppNotice, useDismissAppNotice, useScopedNotice } from "../features/shared/notice.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
 
 afterEach(() => {
@@ -74,7 +74,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	expect(status).toBeEmptyDOMElement();
 });
 
-test("queued action notices expire five seconds after becoming visible, even on hover", () => {
+test("action timers pause for both the keyboard and the pointer without keeping stale queued events", () => {
 	vi.useFakeTimers();
 	const undo = vi.fn();
 	render(
@@ -87,7 +87,16 @@ test("queued action notices expire five seconds after becoming visible, even on 
 	fireEvent.click(screen.getByText("Archive"));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1000));
-	fireEvent.mouseEnter(screen.getByText("Undo"));
+	const action = screen.getByText("Undo");
+	fireEvent.mouseEnter(action);
+	fireEvent.click(screen.getByText("Show info"));
+	act(() => vi.advanceTimersByTime(15000));
+	expect(status).toHaveTextContent("Archived");
+	act(() => action.focus());
+	fireEvent.mouseLeave(action);
+	act(() => vi.advanceTimersByTime(6000));
+	expect(action).toHaveFocus();
+	act(() => action.blur());
 	act(() => vi.advanceTimersByTime(4999));
 	expect(status).toHaveTextContent("Archived");
 	act(() => vi.advanceTimersByTime(1));
@@ -185,4 +194,55 @@ test("an outage is reported on any signed-in page, not only inside a conversatio
 	expect(notice).toHaveTextContent("Connection lost. Reconnecting.");
 	rerender(tree(false, false));
 	expect(notice).toBeEmptyDOMElement();
+});
+
+test("a scope change drops active and pending notices and invalidates late callbacks even after returning", () => {
+	const { result, rerender } = renderHook((scope) => useScopedNotice(scope), {
+		initialProps: "a",
+		wrapper: ({ children }) => <AppNoticeProvider>{children}</AppNoticeProvider>,
+	});
+	const old = result.current;
+	act(() => {
+		result.current.show({ key: "voice", text: "Lost" });
+		result.current.show({ key: "attachment", text: "Invalid" });
+	});
+	expect(screen.getByRole("status")).toHaveTextContent("Lost");
+	rerender("b");
+	expect(screen.getByRole("status")).toBeEmptyDOMElement();
+	rerender("a");
+	act(() => {
+		old.show({ key: "voice", text: "Stale" });
+		result.current.show({ key: "voice", text: "Denied" });
+		old.dismiss("voice");
+	});
+	expect(screen.getByRole("status")).toHaveTextContent("Denied");
+	act(() => result.current.show({ key: "voice", text: "Recovered" }));
+	expect(screen.getByRole("status")).toHaveTextContent("Recovered");
+	act(() => result.current.dismiss("voice"));
+	expect(screen.getByRole("status")).toBeEmptyDOMElement();
+});
+
+test("duplicate action labels use the latest target without extending the deadline", () => {
+	vi.useFakeTimers();
+	const first = vi.fn();
+	const second = vi.fn();
+	const tree = (undo: () => void) => (
+		<AppNoticeProvider>
+			<Controls undo={undo} />
+		</AppNoticeProvider>
+	);
+	const { rerender } = render(tree(first));
+	fireEvent.click(screen.getByText("Archive"));
+	act(() => vi.advanceTimersByTime(4000));
+	rerender(tree(second));
+	fireEvent.click(screen.getByText("Archive"));
+	fireEvent.click(screen.getByText("Undo"));
+	expect(first).not.toHaveBeenCalled();
+	expect(second).toHaveBeenCalledOnce();
+	fireEvent.click(screen.getByText("Archive"));
+	act(() => vi.advanceTimersByTime(4000));
+	rerender(tree(first));
+	fireEvent.click(screen.getByText("Archive"));
+	act(() => vi.advanceTimersByTime(1000));
+	expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });

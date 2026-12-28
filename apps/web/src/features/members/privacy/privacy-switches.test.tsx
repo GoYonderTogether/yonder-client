@@ -44,10 +44,12 @@ test("exactly the three switches, each bound to its own setting", () => {
 });
 
 test("flipping one switch saves immediately, and only that field", async () => {
-	const mutate = vi.fn((patch: Partial<PrivacySettings>, options?: { onError?: (error: unknown) => void }) => {
-		state.settings = { ...state.settings, ...patch };
-		options?.onError?.(undefined);
-	});
+	const mutate = vi.fn(
+		(patch: Partial<PrivacySettings>, options?: { onError?: (error: unknown) => void; onSuccess?: () => void }) => {
+			state.settings = { ...state.settings, ...patch };
+			options?.onError?.(undefined);
+		},
+	);
 	state.update = mutate;
 	render(localised(<PrivacySwitches />));
 	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by my ID" }));
@@ -56,14 +58,21 @@ test("flipping one switch saves immediately, and only that field", async () => {
 
 test("a failed save puts the switch back and says why", async () => {
 	const failure = new ApiError({ code: "internal", status: 500, message: "server" });
-	const mutate = vi.fn((_patch: Partial<PrivacySettings>, options?: { onError?: (error: unknown) => void }) => {
-		options?.onError?.(failure);
-	});
+	const mutate = vi.fn(
+		(_patch: Partial<PrivacySettings>, options?: { onError?: (error: unknown) => void; onSuccess?: () => void }) => {
+			options?.onError?.(failure);
+		},
+	);
 	state.update = mutate;
 	render(localised(<PrivacySwitches />));
 	const card = screen.getByRole("switch", { name: "Signed-in users can view my card" });
 	await userEvent.click(card);
-	expect(screen.getByRole("alert")).toBeVisible();
+	expect(card.closest("li")).toContainElement(screen.getByRole("alert"));
+	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by my ID" }));
+	expect(screen.getAllByRole("alert")).toHaveLength(2);
+	mutate.mockImplementationOnce((_value, options: { onSuccess?: () => void } | undefined) => options?.onSuccess?.());
+	await userEvent.click(card);
+	expect(card.closest("li")).not.toContainElement(screen.getByRole("alert"));
 	// The server's answer is unchanged, so the control shows the old state rather than the attempted one.
 	expect(card).toBeChecked();
 });

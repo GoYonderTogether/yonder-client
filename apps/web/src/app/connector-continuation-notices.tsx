@@ -1,4 +1,3 @@
-import type { ConnectorRequestView } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,16 +10,21 @@ export function ConnectorContinuationNotices() {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const dismiss = useDismissAppNotice();
-	const latest = useRef(new Map<string, NonNullable<ConnectorRequestView["continuation"]>>());
+	const latest = useRef(new Map<string, string>());
 	useEffect(
 		() =>
 			realtime.subscribeEvents((event) => {
-				if (event.type !== "connector_request.updated" || event.request.state !== "granted") return;
-				const { id, continuation, continuationFailure } = event.request;
-				const previous = latest.current.get(id);
-				if (!continuation || previous === continuation || previous === "started") return;
-				latest.current.set(id, continuation);
+				if (event.type !== "connector_request.updated") return;
+				const { id, state, continuation, continuationFailure } = event.request;
 				const key = `connector-continuation:${id}`;
+				if (state !== "granted" || !continuation) {
+					if (latest.current.delete(id)) dismiss(key);
+					return;
+				}
+				const previous = latest.current.get(id);
+				const status = continuation === "failed" ? (continuationFailure ?? continuation) : continuation;
+				if (previous === status || previous === "started") return;
+				latest.current.set(id, status);
 				if (continuation !== "failed") dismiss(key);
 				else if (isForeground())
 					notify({

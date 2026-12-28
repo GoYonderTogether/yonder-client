@@ -9,17 +9,15 @@ import { NetworkIcon, ProviderActivity } from "./provider-activity.tsx";
 
 export function ProviderRow({
 	provider,
-	notice,
 	onEdit,
 	onDuplicate,
 	onTest,
 	onDelete,
 }: {
 	provider: Provider;
-	notice: boolean | null;
 	onEdit?: (() => void) | undefined;
 	onDuplicate?: (() => void) | undefined;
-	onTest: () => void;
+	onTest: () => Promise<{ ok: boolean }>;
 	onDelete: () => void;
 }) {
 	const { t } = useTranslation();
@@ -27,6 +25,17 @@ export function ProviderRow({
 
 	const [panel, setPanel] = useState<"actions" | "activity" | null>(null);
 
+	// A test result belongs to this row, not to the next provider or an edited connection.
+	const [test, setTest] = useState<boolean | "busy" | null>(null);
+	async function check() {
+		if (test === "busy") return;
+		setTest("busy");
+		try {
+			setTest((await onTest()).ok);
+		} catch {
+			setTest(false);
+		}
+	}
 	if (provider.scope !== "user") return null;
 
 	const configured = provider.keyConfigured || !!provider.endpointId;
@@ -40,7 +49,7 @@ export function ProviderRow({
 	const model = provider.defaultModel ?? (provider.models.length === 1 ? provider.models[0] : null);
 	const actions = [
 		{ label: t("models.activity"), run: () => setPanel("activity") },
-		{ label: t("models.test"), run: onTest },
+		{ label: t("models.test"), run: check, disabled: test === "busy" },
 		...(onDuplicate ? [{ label: t("models.duplicate"), run: onDuplicate }] : []),
 		{
 			label: t(provider.isDefault ? "models.cannotDeleteDefault" : "models.delete"),
@@ -56,8 +65,8 @@ export function ProviderRow({
 			channels={provider.transports?.length ? provider.transports : [provider.origin]}
 			deviceName={provider.deviceName}
 			model={model}
-			notice={notice}
-			status={status}
+			notice={status || test === "busy" ? null : test}
+			status={test === "busy" ? t("app.loading") : status}
 			onEdit={onEdit}
 		>
 			{mode === "mobile" ? (

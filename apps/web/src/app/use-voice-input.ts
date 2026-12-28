@@ -7,6 +7,7 @@ const MAX_LISTENING_MS = 120_000;
 const FLUSH_MS = 250;
 
 type Session = {
+	onEnd: ((error?: string) => void) | undefined;
 	transcript?: ReturnType<typeof startVoiceTranscript>;
 	stream?: MediaStream;
 	context?: AudioContext;
@@ -33,7 +34,6 @@ const releaseAudio = (s: Session) => {
 export function useVoiceInput(scope: string) {
 	const api = useApi();
 	const [isListening, setListening] = useState(false);
-	const [error, setError] = useState("");
 	const current = useRef<Session | null>(null);
 
 	const end = useCallback((s: Session, error?: string) => {
@@ -44,8 +44,8 @@ export function useVoiceInput(scope: string) {
 		releaseAudio(s);
 		s.transcript?.stop();
 		setListening(false);
-		if (error) setError(error);
 		s.resolve();
+		s.onEnd?.(error);
 	}, []);
 	const cancel = useCallback(() => {
 		if (current.current) end(current.current);
@@ -70,30 +70,29 @@ export function useVoiceInput(scope: string) {
 		return s.done;
 	}, [end]);
 	const start = useCallback(
-		async (onText: (text: string) => void) => {
+		async (onText: (text: string) => void, onEnd?: Session["onEnd"]) => {
 			if (current.current) return;
 			let resolve = () => {};
 			const done = new Promise<void>((settle) => {
 				resolve = settle;
 			});
-			const s: Session = { finishing: false, resolve, done };
+			const s: Session = { finishing: false, resolve, done, onEnd };
 			current.current = s;
 			setListening(true);
-			setError("");
-			const fail = () => end(s, "chat.voiceFailed");
+			const interrupt = () => end(s, "chat.voiceInterrupted");
 			try {
 				if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext || !globalThis.AudioWorkletNode)
-					throw new Error("unsupported");
+					return end(s, "chat.voiceUnsupported");
 				const context = new AudioContext();
 				s.context = context;
 				const hide = () => {
-					if (document.hidden) fail();
+					if (document.hidden) interrupt();
 				};
 				document.addEventListener("visibilitychange", hide);
-				window.addEventListener("pagehide", fail);
+				window.addEventListener("pagehide", interrupt);
 				s.cleanup = () => {
 					document.removeEventListener("visibilitychange", hide);
-					window.removeEventListener("pagehide", fail);
+					window.removeEventListener("pagehide", interrupt);
 				};
 				const blob = URL.createObjectURL(new Blob([voiceWorklet], { type: "text/javascript" }));
 				const microphone = navigator.mediaDevices.getUserMedia({ audio: voiceMicrophone }).then((stream) => {
@@ -107,9 +106,9 @@ export function useVoiceInput(scope: string) {
 					context.audioWorklet.addModule(blob).finally(() => URL.revokeObjectURL(blob)),
 				]);
 				if (current.current !== s) return;
-				for (const track of stream.getAudioTracks()) track.onended = fail;
+				for (const track of stream.getAudioTracks()) track.onended = interrupt;
 				context.onstatechange = () => {
-					if (context.state === "suspended" && !s.finishing) fail();
+					if (context.state === "suspended" && !s.finishing) interrupt();
 				};
 				const node = new AudioWorkletNode(context, "voice-input");
 				s.node = node;
@@ -117,7 +116,9 @@ export function useVoiceInput(scope: string) {
 				s.transcript = transcript;
 				void transcript.result.then((text) => {
 					if (text !== undefined) end(s);
-					else fail();
+					else if (transcript.failure === "connection") end(s, "chat.voiceConnectionLost");
+					else if (transcript.failure === "timeout") end(s, "chat.voiceTimeout");
+					else end(s, "chat.voiceFailed");
 				});
 				node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer | "flushed">) => {
 					if (current.current !== s) return;
@@ -128,14 +129,16 @@ export function useVoiceInput(scope: string) {
 						void transcript.finish();
 					}
 				};
-				s.timer = setTimeout(fail, MAX_LISTENING_MS);
+				s.timer = setTimeout(finish, MAX_LISTENING_MS);
 				context.createMediaStreamSource(stream).connect(node).connect(context.destination);
 			} catch (error) {
 				if (error instanceof DOMException && error.name === "NotAllowedError") end(s, "chat.microphoneDenied");
-				else fail();
+				else if (error instanceof DOMException && (error.name === "NotReadableError" || error.name === "NotFoundError"))
+					end(s, "chat.microphoneUnavailable");
+				else end(s, "chat.voiceFailed");
 			}
 		},
-		[api, end],
+		[api, end, finish],
 	);
-	return { isListening, error, start, finish, cancel };
+	return { isListening, start, finish, cancel };
 }

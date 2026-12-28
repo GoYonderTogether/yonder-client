@@ -4,6 +4,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useScopedNotice } from "../features/shared/notice.tsx";
 import { conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationEntry } from "./conversation-row.tsx";
 
@@ -28,6 +29,7 @@ export function useConversationEntries({
 	onOpen: (conversation: Conversation, drop?: EntryDrop) => void;
 }) {
 	const { t, i18n } = useTranslation();
+	const feedback = useScopedNotice("conversation-list");
 	const person = usePerson();
 	const bot = useBot();
 	const { pin, remove, markRead, markUnread } = useConversationListActions();
@@ -40,6 +42,10 @@ export function useConversationEntries({
 
 	const entry = (conversation: Conversation, pair?: Conversation, ownerOfBot = false) => {
 		const halves = pair ? [conversation, pair] : [conversation];
+		const feedbackFor = (key: "messages.pinFailed" | "messages.markFailed") => {
+			feedback.dismiss(key);
+			return { onError: () => feedback.show({ key, text: t(key), tone: "error" }) };
+		};
 		const actions = halves.flatMap((half) => {
 			const name = half.kind === "system" ? t("friendRequests.notifications") : conversationTitle(half, person?.id);
 			const title = half === pair ? t("people.botCaption", { name }) : name;
@@ -48,20 +54,20 @@ export function useConversationEntries({
 				{
 					label: label(t(half.pinned ? "messages.unpin" : "messages.pin")),
 					icon: half.pinned ? <PinOff /> : <Pin />,
-					onSelect: () => pin.mutate({ id: half.id, pinned: !half.pinned }),
+					onSelect: () => pin.mutate({ id: half.id, pinned: !half.pinned }, feedbackFor("messages.pinFailed")),
 					disabled: busy,
 				},
 				half.unreadCount > 0
 					? {
 							label: label(t("messages.markRead")),
 							icon: <MailOpen />,
-							onSelect: () => markRead.mutate(half.id),
+							onSelect: () => markRead.mutate(half.id, feedbackFor("messages.markFailed")),
 							disabled: busy,
 						}
 					: {
 							label: label(t("messages.markUnread")),
 							icon: <Mail />,
-							onSelect: () => markUnread.mutate(half.id),
+							onSelect: () => markUnread.mutate(half.id, feedbackFor("messages.markFailed")),
 							disabled: busy || !half.lastMessage,
 						},
 				{
@@ -116,20 +122,6 @@ export function useConversationEntries({
 		}
 	}
 
-	const notices = (
-		<>
-			{pin.isError ? (
-				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
-					{t("messages.pinFailed")}
-				</p>
-			) : null}
-			{markRead.isError || markUnread.isError ? (
-				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
-					{t("messages.markFailed")}
-				</p>
-			) : null}
-		</>
-	);
 	const dialog = deleting ? (
 		<ConfirmDialog
 			open
@@ -147,5 +139,5 @@ export function useConversationEntries({
 			onConfirm={() => void confirmDelete(deleting.id)}
 		/>
 	) : null;
-	return { entry, notices, dialog };
+	return { entry, dialog };
 }

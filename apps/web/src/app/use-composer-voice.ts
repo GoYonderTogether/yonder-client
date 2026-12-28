@@ -21,6 +21,7 @@ export interface ComposerVoiceOptions {
 	draft: string;
 	onDraftChange: (value: string, edit?: TextEditRange) => void;
 	onSend: () => void;
+	onError: (message: string) => void;
 	/** The editor whose selection dictation replaces. */
 	editor: RefObject<HTMLTextAreaElement | null>;
 	sending: boolean;
@@ -41,6 +42,7 @@ export function useComposerVoice({
 	draft,
 	onDraftChange,
 	onSend,
+	onError,
 	editor,
 	sending,
 	disabled,
@@ -82,32 +84,38 @@ export function useComposerVoice({
 		interrupt();
 		const start = target.selectionStart;
 		const end = target.selectionEnd;
-		const current = { scope, start, end, text: "", expectedStart: start, expectedEnd: end };
+		const current: VoiceSession = { scope, start, end, text: "", expectedStart: start, expectedEnd: end };
 		session.current = current;
 		setActive(true);
-		void voice.start((text) => {
-			if (session.current !== current || (!text && !current.text)) return;
-			const value = latestDraft.current;
-			const next = value.slice(0, current.start) + text + value.slice(current.end);
-			const edit = { start: current.start, end: current.end };
-			current.end = current.start + text.length;
-			current.text = text;
-			current.expectedStart = current.expectedEnd = current.end;
-			latestDraft.current = next;
-			// Restore the caret before the browser reports the controlled value's selection change.
-			flushSync(() => onDraftChange(next, edit));
-			if (session.current === current) editor.current?.setSelectionRange(current.end, current.end);
-		});
+		onError("");
+		void voice.start(
+			(text) => {
+				if (session.current !== current || (!text && !current.text)) return;
+				const value = latestDraft.current;
+				const next = value.slice(0, current.start) + text + value.slice(current.end);
+				const edit = { start: current.start, end: current.end };
+				current.end = current.start + text.length;
+				current.text = text;
+				current.expectedStart = current.expectedEnd = current.end;
+				latestDraft.current = next;
+				// Restore the caret before the browser reports the controlled value's selection change.
+				flushSync(() => onDraftChange(next, edit));
+				if (session.current === current) editor.current?.setSelectionRange(current.end, current.end);
+			},
+			(error) => {
+				if (session.current !== current) return;
+				if (error) onError(error);
+				// A deliberate Send owns its deadline and may still send the visible text.
+				if (current.deadline !== undefined) return;
+				session.current = null;
+				setActive(false);
+			},
+		);
 	}
 	function pauseVoice() {
 		const current = session.current;
 		if (!current || current.deadline !== undefined) return;
-		void voice.finish().finally(() => {
-			if (session.current === current && current.deadline === undefined) {
-				session.current = null;
-				setActive(false);
-			}
-		});
+		void voice.finish();
 	}
 	function send() {
 		if (sending || session.current?.deadline !== undefined || disabled || (!canSend && !session.current)) return;

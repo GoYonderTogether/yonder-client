@@ -6,6 +6,8 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { beforeEach, expect, test, vi } from "vitest";
 
+const dismiss = vi.hoisted(() => vi.fn());
+vi.mock("../features/shared/notice.tsx", () => ({ useDismissAppNotice: () => dismiss }));
 const state = vi.hoisted(() => ({
 	request: null as unknown,
 	localDevice: null as string | null,
@@ -214,7 +216,9 @@ test.each(["pending", "started", undefined] as const)(
 
 test("a recoverable continuation failure continues the task without granting again", () => {
 	state.request = view({ state: "granted", continuation: "failed" });
+	dismiss.mockClear();
 	show();
+	expect(dismiss).toHaveBeenCalledWith("connector-continuation:request");
 	expect(screen.getByText("Allowed")).toBeVisible();
 	expect(screen.getByRole("group", { name: "Task could not resume" })).toHaveClass("interaction-card-fault");
 	click("Continue task");

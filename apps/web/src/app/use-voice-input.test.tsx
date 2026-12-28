@@ -130,3 +130,66 @@ test("final sentence does not regress when an older partial arrives", async () =
 	expect(receive).toHaveBeenCalledExactlyOnceWith("final");
 	hook.unmount();
 });
+
+test("a dropped stream ends the composer session without discarding text or sending", async () => {
+	const { useComposerVoice } = await import("./use-composer-voice.ts");
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [], getAudioTracks: () => [] }) },
+	});
+	calls.open.mockImplementation(() => new Socket());
+	const onSend = vi.fn();
+	const onDraftChange = vi.fn();
+	const onError = vi.fn();
+	const editor = { current: document.createElement("textarea") };
+	const { result } = renderHook(() =>
+		useComposerVoice({
+			scope: "chat",
+			draft: "",
+			onDraftChange,
+			onSend,
+			onError,
+			editor,
+			sending: false,
+			disabled: false,
+			canSend: false,
+			hasFiles: false,
+			microphoneOccupied: false,
+		}),
+	);
+	await act(async () => result.current.startVoice());
+	expect(result.current.active).toBe(true);
+	await act(async () => {
+		Socket.instance.ready();
+		Socket.instance.message({ type: "transcript", sessionId: "session", sentenceId: 1, text: "hello" });
+		Socket.instance.onclose?.();
+	});
+	expect(result.current.active).toBe(false);
+	expect(onDraftChange).toHaveBeenCalledExactlyOnceWith("hello", { start: 0, end: 0 });
+	act(() => result.current.send());
+	expect(onSend).not.toHaveBeenCalled();
+	expect(onError).toHaveBeenLastCalledWith("chat.voiceConnectionLost");
+});
+
+test("a foreign server error is ignored and timeout is reported once", async () => {
+	vi.useFakeTimers();
+	try {
+		Object.defineProperty(navigator, "mediaDevices", {
+			configurable: true,
+			value: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [], getAudioTracks: () => [] }) },
+		});
+		calls.open.mockImplementation(() => new Socket());
+		const end = vi.fn();
+		const { result } = renderHook(() => useVoiceInput("chat"));
+		await act(async () => result.current.start(vi.fn(), end));
+		await act(async () => Socket.instance.message({ type: "error", sessionId: "other" }));
+		expect(end).not.toHaveBeenCalled();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+		expect(end).toHaveBeenCalledExactlyOnceWith("chat.voiceTimeout");
+		expect(result.current.isListening).toBe(false);
+	} finally {
+		vi.useRealTimers();
+	}
+});

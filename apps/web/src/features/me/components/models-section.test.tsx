@@ -10,6 +10,7 @@ import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider
 
 const setDefault = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
+const checkConnection = vi.hoisted(() => vi.fn());
 const providerData = vi.hoisted(() => ({
 	items: [
 		{
@@ -69,8 +70,8 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useDevices: () => ({ data: { items: [] } }),
 	useProviderActions: () => ({
 		setDefault: { mutate: setDefault, isPending: false, isError: false, isSuccess: false },
-		remove: { mutate: remove, isPending: false, isError: false, error: null },
-		test: {},
+		remove: { mutate: remove, reset: vi.fn(), isPending: false, isError: false, error: null },
+		test: { mutateAsync: checkConnection },
 	}),
 	useProviderReferences: () => ({
 		data: { references: { scenes: [], bots: [], taskSessions: [] } },
@@ -184,7 +185,10 @@ test("the global picker saves the exact model and distinguishes platform quota a
 	const personal = screen.getByRole("radio", { name: "Personal Flash" });
 	expect(personal).toHaveAccessibleDescription("Personal provider · You pay your provider for inference. Your own");
 	await userEvent.click(personal);
-	expect(setDefault).toHaveBeenCalledWith("mdl_personal_cheap");
+	expect(setDefault).toHaveBeenCalledWith(
+		"mdl_personal_cheap",
+		expect.objectContaining({ onSuccess: expect.any(Function) }),
+	);
 });
 
 test("deleting asks first, then a 409 lists the places still using the provider", async () => {
@@ -598,4 +602,19 @@ test("retrying an unavailable local provider reads it again and restores the edi
 	expect(await screen.findByRole("textbox", { name: "Note" })).toBeVisible();
 	expect(read).toHaveBeenCalledTimes(2);
 	expect(subscribe).toHaveBeenCalledTimes(1);
+});
+
+test("a failed connection check belongs to its provider and a new check replaces the failure", async () => {
+	checkConnection.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: true });
+	show("en", "suppliers");
+	const check = async () => {
+		await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+		await userEvent.click(screen.getByRole("menuitem", { name: "Test connection" }));
+	};
+	await check();
+	const row = screen.getByText("Personal provider").closest("li");
+	expect(row).toContainElement(await screen.findByText("Connection failed"));
+	await check();
+	expect(row).toContainElement(await screen.findByText("Connection succeeded"));
+	expect(screen.queryByText("Connection failed")).toBeNull();
 });

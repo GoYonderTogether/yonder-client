@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 
@@ -74,7 +75,9 @@ function renderIphone(major: number, overrides: Partial<ComposerProps> = {}, nat
 	const i18n = createI18n("en");
 	const composer = (scope: string) => (
 		<I18nextProvider i18n={i18n}>
-			<Composer {...props} scope={scope} />
+			<AppNoticeProvider>
+				<Composer {...props} scope={scope} />
+			</AppNoticeProvider>
 		</I18nextProvider>
 	);
 	const view = render(composer("chat-a"));
@@ -306,8 +309,10 @@ test("confirmed Album selections and Files send independently, while Camera fail
 	fireEvent.click(await screen.findByRole("button", { name: "Camera" }));
 	expect(await screen.findByText("Camera unavailable on this device.")).toBeVisible();
 	expect(directSend).toHaveBeenCalledTimes(1);
+	expect(screen.queryByRole("alert")).toBeNull();
 
 	fireEvent.click(screen.getByRole("button", { name: "Send file" }));
+	expect(screen.queryByText("Camera unavailable on this device.")).toBeNull();
 	await waitFor(() =>
 		expect(directSend).toHaveBeenNthCalledWith(2, [expect.objectContaining({ name: "file.png" })], true),
 	);

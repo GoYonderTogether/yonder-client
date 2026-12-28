@@ -30,7 +30,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("../lib/foreground.ts", () => ({ isForeground: () => state.foreground }));
 
 test("only live terminal continuation failures notify once per foreground episode", () => {
-	const send = (id: string, continuation: NonNullable<ConnectorRequestView["continuation"]>) =>
+	const send = (id: string, continuation: ConnectorRequestView["continuation"]) =>
 		state.listener?.({
 			type: "connector_request.updated",
 			at: new Date().toISOString(),
@@ -38,7 +38,7 @@ test("only live terminal continuation failures notify once per foreground episod
 			request: {
 				id,
 				state: "granted",
-				continuation,
+				...(continuation ? { continuation } : {}),
 				connectorIds: ["local-files"],
 				deviceId: "desktop",
 				deviceName: "Desktop",
@@ -67,6 +67,9 @@ test("only live terminal continuation failures notify once per foreground episod
 	send("request", "started");
 	send("request", "failed");
 	expect(state.show).toHaveBeenCalledTimes(1);
+	send("cleared", "failed");
+	send("cleared", undefined);
+	expect(state.dismiss).toHaveBeenCalledWith("connector-continuation:cleared");
 	card.unmount();
 	expect(state.listener).toBeUndefined();
 });

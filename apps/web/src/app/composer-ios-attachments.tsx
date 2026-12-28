@@ -12,6 +12,7 @@ import {
 import { ComposerFiles } from "./composer-files.tsx";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
 import type { ComposerProps } from "./composer-props.ts";
+import { useComposerNotice } from "./use-composer-notice.ts";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 import { SendRetry } from "./voice-retry.tsx";
 
@@ -42,18 +43,27 @@ export function useIosComposerAttachments({
 	const [albumOpen, setAlbumOpen] = useState(false);
 	const [request, setRequest] = useState<PickerRequest>();
 	const [importedRequest, setImportedRequest] = useState<PickerRequest>();
-	const [issue, setIssue] = useState<{ scope: string; value: IosAttachmentIssue }>();
+	const [issue, setIssue] = useState<IosAttachmentIssue>();
+	const pickNotice = useComposerNotice(scope, "picker");
 	const panel = useRef<HTMLFieldSetElement>(null);
 	const open = enabled && iphone && panelScope === scope;
 	const active = open && request?.scope === scope ? request : undefined;
 	const importing = Boolean(active && (active.mode === "photos" || active === importedRequest));
 	if (panelScope !== undefined && !open) {
+		setIssue(undefined);
 		setPanelScope(undefined);
 		setAlbumOpen(false);
 		setRequest(undefined);
 		setImportedRequest(undefined);
 	}
-	const report = useEffectEvent((value: IosAttachmentIssue) => setIssue({ scope, value }));
+	function showIssue(value: IosAttachmentIssue, closed = false) {
+		if (albumOpen && !closed) setIssue(value);
+		else
+			pickNotice(
+				value === "fileTooLarge" || value === "tooManyFiles" ? `chat.${value}` : `composerAttachments.${value}`,
+			);
+	}
+	const report = useEffectEvent(showIssue);
 	const receive = useEffectEvent((files: File[], original: boolean, draft: boolean) => onFiles(files, original, draft));
 
 	useLayoutEffect(() => {
@@ -91,11 +101,12 @@ export function useIosComposerAttachments({
 				setRequest(undefined);
 				setImportedRequest(undefined);
 				if (!result) return;
-				if (result.files.length && (draftOnly || !direct || !result.issue)) {
+				const received = result.files.length > 0 && (draftOnly || !direct || !result.issue);
+				if (received) {
 					setPanelScope(undefined);
 					receive(result.files, active.sendOriginal, draftOnly);
 				}
-				if (result.issue) report(result.issue);
+				if (result.issue) report(result.issue, received);
 			},
 			() => {
 				if (controller.signal.aborted) return;
@@ -122,11 +133,12 @@ export function useIosComposerAttachments({
 	function choose(mode: PickerMode, photoIds?: string[], sendOriginal = false) {
 		if (active) return;
 		if (!limit || (photoIds && photoIds.length > limit)) {
-			setIssue({ scope, value: "tooManyFiles" });
+			showIssue("tooManyFiles");
 			return;
 		}
 		if (mode === "photos" && !photoIds?.length) return;
 		setIssue(undefined);
+		pickNotice();
 		setRequest({
 			scope,
 			mode,
@@ -147,7 +159,7 @@ export function useIosComposerAttachments({
 		importing,
 		limit,
 		panel,
-		issue: issue?.scope === scope ? issue.value : undefined,
+		issue,
 		close() {
 			if (!active) {
 				setAlbumOpen(false);
@@ -157,6 +169,7 @@ export function useIosComposerAttachments({
 		choose,
 		toggle() {
 			if (active) return;
+			pickNotice();
 			setIssue(undefined);
 			setAlbumOpen(false);
 			setPanelScope(open ? undefined : scope);

@@ -146,7 +146,8 @@ export function FrameComposer({
 				mobilePicker={mobilePicker}
 				onAttachmentPanelChange={onAttachmentPanelChange}
 				onMeeting={onMeeting}
-				error={draft.error || chat.directAttachments.error}
+				error={draft.error}
+				cacheFailed={draft.cacheFailed || chat.directAttachments.error === "chat.cacheFailed"}
 				disabled={savingModel || chat.blocked || (chat.task === "new" && disconnected)}
 				disconnected={disconnected}
 				sendOnEnter={!mobilePicker}

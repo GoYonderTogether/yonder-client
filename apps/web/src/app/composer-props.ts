@@ -52,6 +52,7 @@ export interface ComposerProps {
 	onMeeting?: (() => void) | undefined;
 	scope?: string;
 	error?: string | undefined;
+	cacheFailed?: boolean | undefined;
 	readOnly?: boolean;
 	editorRef?: RefObject<HTMLTextAreaElement | null>;
 	microphoneOccupied?: boolean;

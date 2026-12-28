@@ -170,6 +170,7 @@ export function useChatVoiceCapture({
 			capture.node = node;
 			const interrupted = () => {
 				if (current.current !== capture) return;
+				onError("chat.voiceInterrupted");
 				cancel();
 			};
 			stream.getAudioTracks().forEach((track) => {
@@ -265,7 +266,7 @@ export function useChatVoiceCapture({
 			await send(text ? { text, nonce: recording.nonce } : recording, signal);
 		} catch {
 			if (current.current === capture) cancel();
-			else if (mounted.current && !signal.aborted) onError("chat.cacheFailed");
+			else if (mounted.current && !signal.aborted) onError("chat.recordingFailed");
 		} finally {
 			if (recognition) signal.removeEventListener("abort", recognition.stop);
 			recognition?.stop();

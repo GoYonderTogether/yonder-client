@@ -92,7 +92,7 @@ function PeopleChats({
 	const { peopleRows: rows } = useConversationGroups();
 	const [query, setQuery] = useState("");
 	const shown = rows.filter((row) => matches(row, query, person?.id));
-	const { entry, notices, dialog } = useConversationEntries({
+	const { entry, dialog } = useConversationEntries({
 		current,
 		contacts: contacts.data?.items,
 		acceptImageDrop,
@@ -112,7 +112,6 @@ function PeopleChats({
 					{t("app.retry")}
 				</Button>
 			) : null}
-			{notices}
 			<ConversationList label={t("nav.people")} fullWidth={mode === "mobile"}>
 				{shown.map((row) => entry(row.chat, row.pair ?? undefined, row.kind === "foreign-bot"))}
 				{conversations.data && shown.length === 0 ? (
