@@ -1,4 +1,5 @@
 import type { CustomConnectorId } from "./connectors.ts";
+import type { CustomRecordContext, CustomRecordPreset } from "./records.ts";
 
 /**
  * A connector the Bot wrote for the owner's own device (20261128-people-archive 03, 03b).
@@ -31,6 +32,7 @@ export interface CustomConnectorToolSpec {
 export interface CustomConnectorEventSpec {
 	/** Full text only for an explicitly declared private source with an authorized poll. */
 	recordFormat?: "text";
+	preset?: CustomRecordPreset;
 	level: 0 | 1;
 	timeline: "direct" | "review" | "none";
 	weight: 0 | 1 | 2 | 3;
@@ -64,7 +66,14 @@ export interface CustomConnectorManifest {
 /** Scope bound to the proposal, independent of subsequent device manifest edits. */
 export function customRecordScope(manifest: CustomConnectorManifest): { recordEvents?: string[] } {
 	const recordEvents = Object.keys(manifest.events).filter((type) => manifest.events[type]?.recordFormat === "text");
-	return recordEvents.length ? { recordEvents } : {};
+	return recordEvents.length
+		? {
+				recordEvents: recordEvents.map((type) => {
+					const preset = manifest.events[type]?.preset;
+					return preset ? `${type}:${preset}` : type;
+				}),
+			}
+		: {};
 }
 
 /** A custom connector as the owner's screens and the Bot read it. */
@@ -91,6 +100,7 @@ export interface CustomConnectorEventInput {
 	body: string;
 	/** Private source copy. All events in a connector.record batch must supply one. */
 	record?: { kind: "text"; text: string };
+	context?: CustomRecordContext;
 	/**
 	 * Which of the manifest's declared event types this is. Required when the manifest declares more
 	 * than one; a package that declares exactly one may omit it.

@@ -294,6 +294,13 @@ export {
 } from "./connectors/custom.ts";
 export * from "./connectors/mail.ts";
 export { PlaceClusters } from "./connectors/place-clusters.ts";
+export {
+	CUSTOM_RECORD_PRESETS,
+	type CustomRecordContext,
+	type CustomRecordIdentity,
+	type CustomRecordPreset,
+	type CustomRecordView,
+} from "./connectors/records.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
 	DeviceLanEndpoint,

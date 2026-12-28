@@ -227,7 +227,16 @@ export interface Run {
 	activity?: {
 		label: string;
 		sources?: { title: string; url: string; site?: string | null }[];
-		memorySources?: { title: string; path?: string; factId?: string; conversationId?: string; messageId?: string }[];
+		memorySources?: {
+			eventId?: string;
+			brand?: string;
+			occurredAt?: string;
+			title: string;
+			path?: string;
+			factId?: string;
+			conversationId?: string;
+			messageId?: string;
+		}[];
 		ref?: { kind: "schedule" | "goal" | "item"; id: string; title: string; at?: string };
 	}[];
 }
