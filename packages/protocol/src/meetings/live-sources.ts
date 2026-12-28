@@ -159,6 +159,10 @@ export interface MeetingLiveNote {
 
 export interface AddLiveMeetingNoteRequest {
 	clientNoteId: string;
+	/** Owner opts into billed cloud diarization for this recording only if the local transcript is unlabelled. */
+	cloudSpeakers?: true;
+	/** Empty text is required for a correction, so older services reject it instead of just adding a note. */
+	speakerCorrection?: { startMs: number; endMs: number; previous: number; speaker: number; expectedText: string };
 	text: string;
 }
 
