@@ -6,6 +6,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { botBubblePath } from "@yonder/chat-model";
 import {
+	AppIcon,
 	Avatar,
 	BOT_FACE_IDS,
 	Button,
@@ -102,6 +103,15 @@ describe("Avatar", () => {
 		render(<Avatar name="   " />);
 		expect(screen.getByText("?")).toBeInTheDocument();
 	});
+});
+
+test("the Yonder app tile shows the default bubble and is decorative unless titled", () => {
+	const { rerender } = render(<AppIcon size={18} title="Yonder" />);
+	const tile = screen.getByRole("img", { name: "Yonder" });
+	expect(tile.querySelector("[data-bot-face='1'] [data-bot-shell]")).toHaveAttribute("d", botBubblePath);
+	expect(tile.querySelectorAll("[data-bot-eyes] path")).toHaveLength(2);
+	rerender(<AppIcon size={18} />);
+	expect(screen.queryByRole("img")).not.toBeInTheDocument();
 });
 
 describe("Logo", () => {
