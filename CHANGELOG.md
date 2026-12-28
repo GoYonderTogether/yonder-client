@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26122806] - 2026-12-28
+
+### Fixed
+
+- clear stale errors, preserve drafts and retry only unfinished operations
+- windows：reserve a full title bar and align navigation with content
+
 ## [0.3.26122805] - 2026-12-28
 
 ### Added
