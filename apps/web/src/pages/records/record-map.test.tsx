@@ -26,7 +26,7 @@ function MapView({ gps = false }: { gps?: boolean }) {
 		<I18nextProvider i18n={i18n}>
 			<RecordMap
 				camera={camera}
-				access={{ online: true, ask: vi.fn(), button: <></> }}
+				access={{ online: true, ask: vi.fn(), disable: vi.fn(), button: <></> }}
 				currentLocation={gps ? center : undefined}
 				onChange={(next, picked) => {
 					change(next, picked);

@@ -29,13 +29,17 @@ export function useMapAccess(searchable = false, onEnable?: () => void) {
 		if (online) after();
 		else setRequest(() => after);
 	}
+	function disable() {
+		setRequest(null);
+		setOnline(false);
+	}
 	const button = (
 		<>
 			<button
 				type="button"
 				className="record-map-layer"
 				aria-pressed={online}
-				onClick={() => (online ? setOnline(false) : ask(() => onEnable?.()))}
+				onClick={() => (online ? disable() : ask(() => onEnable?.()))}
 			>
 				<Layers size={15} aria-hidden />
 				{t(online ? "recall.picker.off" : "recall.picker.online")}
@@ -60,7 +64,7 @@ export function useMapAccess(searchable = false, onEnable?: () => void) {
 			)}
 		</>
 	);
-	return { online, button, ask };
+	return { online, button, ask, disable };
 }
 
 type Projection = ReturnType<typeof mapProjection>;
