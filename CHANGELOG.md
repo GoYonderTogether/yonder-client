@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26122818] - 2026-12-28
+
+### Fixed
+
+- meetings：keep overlapping live captions separate per stream and sentence
+- chat：恢复本地附件的图片、视频和文件卡片，收紧文件卡片高度
+
 ## [0.3.26122817] - 2026-12-28
 
 ### Fixed
