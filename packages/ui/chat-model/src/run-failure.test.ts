@@ -1,13 +1,22 @@
-import { runFailureText } from "@yonder/chat-model";
+import { runFailureText, scheduleFailureText } from "@yonder/chat-model";
 import { describe, expect, it } from "vitest";
 
 describe("run failure sentences", () => {
 	it("says a pool that ran out, so the owner knows what to top up", () => {
-		expect(runFailureText("main_quota_exhausted", "zh-CN")).toEqual({ text: "主额度已用完", tone: "action" });
+		expect(runFailureText("main_quota_exhausted", "zh-CN")).toEqual({ text: "可用额度已用完", tone: "action" });
 		expect(runFailureText("background_quota_floor", "en")).toEqual({
-			text: "Background quota is used up",
+			text: "Automatic tasks paused. The remaining allowance is for chats and tasks you start.",
 			tone: "action",
 		});
+	});
+
+	it("distinguishes an automatic pause from a spent allowance for scheduled tasks", () => {
+		expect(scheduleFailureText("background_quota_floor", "日报", "zh-CN").text).toBe(
+			"「日报」已暂停，剩余额度留给你发起的对话和任务",
+		);
+		expect(scheduleFailureText("main_quota_exhausted", "日报", "zh-CN").text).toBe(
+			"「日报」本次未完成，可用额度已用完",
+		);
 	});
 
 	it("says a bot that stalled or looped stopped, never how", () => {

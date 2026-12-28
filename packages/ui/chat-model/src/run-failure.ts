@@ -19,11 +19,18 @@ interface Copy {
 	tone: FailureTone;
 }
 
+const EXHAUSTED: Copy = { zh: "可用额度已用完", en: "No allowance left", tone: "action" };
+const RESERVED: Copy = {
+	zh: "自动任务已暂停，剩余额度留给你发起的对话和任务",
+	en: "Automatic tasks paused. The remaining allowance is for chats and tasks you start.",
+	tone: "action",
+};
+
 const RUN_FAILURE: Record<string, Copy> = {
 	model_not_configured: { zh: "模型没有配置", en: "No model configured", tone: "action" },
-	main_quota_exhausted: { zh: "主额度已用完", en: "Main quota is used up", tone: "action" },
-	background_quota_exhausted: { zh: "后台额度已用完", en: "Background quota is used up", tone: "action" },
-	background_quota_floor: { zh: "后台额度已用完", en: "Background quota is used up", tone: "action" },
+	main_quota_exhausted: EXHAUSTED,
+	background_quota_exhausted: EXHAUSTED,
+	background_quota_floor: RESERVED,
 	coding_quota_exhausted: { zh: "执行额度已用完", en: "Execution quota is used up", tone: "action" },
 	coding_quota_floor: { zh: "执行额度已用完", en: "Execution quota is used up", tone: "action" },
 	external_quota_exhausted: { zh: "对外额度已用完", en: "External quota is used up", tone: "action" },
@@ -46,15 +53,17 @@ const RUN_FAILURE: Record<string, Copy> = {
 /** What the owner reads when the reason is one of our own internal failures. */
 const QUIET: Copy = { zh: "这次没有回复", en: "No reply this time", tone: "quiet" };
 
+const SCHEDULE_EXHAUSTED: Copy = {
+	zh: "「{title}」本次未完成，可用额度已用完",
+	en: "“{title}” did not finish because the allowance ran out.",
+	tone: "action",
+};
 const SCHEDULE_FAILURE: Record<string, Copy> = {
-	background_quota_exhausted: {
-		zh: "「{title}」没有运行：后台额度已用完",
-		en: "「{title}」 did not run: background quota is used up",
-		tone: "action",
-	},
+	main_quota_exhausted: SCHEDULE_EXHAUSTED,
+	background_quota_exhausted: SCHEDULE_EXHAUSTED,
 	background_quota_floor: {
-		zh: "「{title}」没有运行：后台额度已用完",
-		en: "「{title}」 did not run: background quota is used up",
+		zh: "「{title}」已暂停，剩余额度留给你发起的对话和任务",
+		en: "“{title}” paused. The remaining allowance is for chats and tasks you start.",
 		tone: "action",
 	},
 	idle_timeout: { zh: "「{title}」这次没有完成", en: "「{title}」 did not finish", tone: "quiet" },

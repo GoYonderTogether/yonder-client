@@ -71,7 +71,7 @@ describe("what an item says", () => {
 	});
 
 	test("a reason code reads as a sentence, and an unknown one is the quiet failure", () => {
-		expect(itemFailure("background_quota_exhausted", "zh-CN")).toEqual({ text: "后台额度已用完", tone: "action" });
+		expect(itemFailure("background_quota_exhausted", "zh-CN")).toEqual({ text: "可用额度已用完", tone: "action" });
 		expect(itemFailure("idle_timeout", "zh-CN")).toEqual({ text: "Bot 长时间没有进展，已停下", tone: "quiet" });
 		expect(itemFailure("cancelled_by_bot", "zh-CN")).toEqual({ text: "已取消", tone: "quiet" });
 		// Our own machinery never shows its code, in either language.

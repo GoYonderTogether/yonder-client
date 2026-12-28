@@ -118,6 +118,7 @@ export const accountMessagesEn = {
 			viewQuota: "View allowance",
 			lowReminder: "{{amount}} of today’s allowance left",
 			todayLeft: "Left today",
+			reservedLeft: "Left today for chats and tasks you start",
 			cards: "Reset cards",
 			both: "A reset card for each of you",
 			cardCount: "{{amount}}",
@@ -137,6 +138,8 @@ export const accountMessagesEn = {
 			noCards: "No reset cards available",
 			dailyRule:
 				"Chats, tasks and tools share one allowance. It resets at 04:00 Beijing time each day and does not roll over.",
+			reserveRule:
+				"Automatic tasks pause when your total balance falls to {{floor}} of the daily allowance. Tasks you start can use the rest even in the background.",
 			weeklyRule: "Your cards are topped up to 2 each Monday. Cards expire 30 days after issue.",
 			cardRule: "Use up to {{limit}} cards per day and hold up to {{capacity}}. A reset keeps your extra balance.",
 			ownRule: "Your own model provider bills you directly. Paid platform tools still use your allowance.",

@@ -30,6 +30,7 @@ function sample(remaining = 0, extra = 0): DailyQuota {
 	const d = { granted: 100, remaining, used: 100 - remaining, extraRemaining: extra };
 	return {
 		pools: { main: { daily: d, remaining: remaining + extra } },
+		overflow: { background: { overflow: true, rate: 1, floor: 20 } },
 		cycle: { resetsAt: "2099-03-01T20:00:00Z" },
 		resetCards: {
 			items: [
@@ -69,6 +70,14 @@ test("allowance home shows one balance, hides internal pools and keeps history s
 	expect(open).toHaveBeenCalledWith("invite");
 	expect(exhaustedPools(quota)).toEqual([]);
 });
+test.each([
+	[20, 0, true],
+	[19, 2, false],
+	[0, 0, false],
+] as const)("only labels a positive total at the reserve (%i + %i)", (remaining, extra, reserved) => {
+	display(<DailyHome quota={sample(remaining, extra)} open={vi.fn()} />);
+	expect(Boolean(screen.queryByText("今日剩余，供你发起对话和任务"))).toBe(reserved);
+});
 test("remaining reserves keep old accounts working and are expressed as multiples", () => {
 	data.full = true;
 	const q = sample(0, 10064);
@@ -79,6 +88,8 @@ test("remaining reserves keep old accounts working and are expressed as multiple
 		</>,
 	);
 	expect(screen.getByText("正在使用额外余额")).toBeTruthy();
+	expect(screen.getByText(/04:00 刷新/)).toBeTruthy();
+	expect(screen.getByText(/20%.*自动任务暂停.*转到后台/)).toBeTruthy();
 	expect(screen.getByText(/100.6 倍/)).toBeTruthy();
 	expect(screen.queryByText(/双方各得/)).toBeNull();
 	expect(exhaustedPools(q)).toEqual([]);

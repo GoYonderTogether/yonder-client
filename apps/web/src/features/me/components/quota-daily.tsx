@@ -40,10 +40,14 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const main = quota.pools.main.daily ?? quota.pools.main;
+	const remaining = quota.pools.main.remaining;
+	const reserved = remaining > 0 && remaining <= (quota.overflow?.background?.floor ?? 0);
 	return (
 		<div className="mx-auto flex w-full max-w-[36rem] flex-col gap-[var(--spacing-5)]">
 			<div className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-5)]">
-				<span className="text-body">{t("me.quota.todayLeft")}</span>
+				<span className="text-body">
+					{t(reserved && main.remaining > 0 ? "me.quota.reservedLeft" : "me.quota.todayLeft")}
+				</span>
 				<strong className="text-display font-semibold tabular-nums">
 					{share(main.remaining, main.granted, locale)}
 				</strong>
@@ -73,6 +77,7 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 export function DailyRules({ quota }: { quota: DailyQuota }) {
 	const { t, i18n } = useTranslation();
 	const daily = quota.pools.main.daily;
+	const floor = quota.overflow?.background?.floor;
 	return (
 		<ListGroup>
 			{daily && daily.extraRemaining > 0 ? (
@@ -85,6 +90,9 @@ export function DailyRules({ quota }: { quota: DailyQuota }) {
 			) : null}
 			{[
 				t("me.quota.dailyRule"),
+				...(daily && floor && floor > 0
+					? [t("me.quota.reserveRule", { floor: share(floor, daily.granted, i18n.resolvedLanguage ?? i18n.language) })]
+					: []),
 				t("me.quota.weeklyRule"),
 				t("me.quota.cardRule", { limit: quota.resetCards.dailyLimit, capacity: quota.resetCards.capacity }),
 				t("me.quota.ownRule"),
