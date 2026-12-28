@@ -238,7 +238,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		expect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
 		expect(height - (bounds.y + bounds.height)).toBeLessThan(40);
 		for (const [label, path] of [
-			["时间线", "/memory"],
+			["记录", "/memory"],
 			["持续关注", "/tasks"],
 			["聊天", "/ai"],
 		]) {
@@ -253,7 +253,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		await page.screenshot({ scale: "css", path: `${evidence}/mobile-sent-cards.png` });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		await draft(page, "mobile");
-		await bar.getByRole("button", { name: "时间线", exact: true }).click();
+		await bar.getByRole("button", { name: "记录", exact: true }).click();
 		await expect(page).toHaveURL(/\/memory$/);
 		await expect(page.locator("[data-mobile-dock]").getByRole("navigation", { name: "主导航" })).toBeVisible();
 	} finally {

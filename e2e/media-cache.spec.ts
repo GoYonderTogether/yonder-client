@@ -110,7 +110,10 @@ test("one authorized thumbnail survives refresh, a timeline visit and a full bro
 			await first.page.reload();
 			await assertDecoded(first.page, ".message-attachment-image:is(img)");
 			expect(requests).toEqual([]);
-			await first.page.getByRole("button", { name: "时间线", exact: true }).click();
+			await first.page.getByRole("button", { name: "记录", exact: true }).click();
+			await first.page.getByRole("radio", { name: "回看" }).click();
+			await first.page.getByRole("button", { name: "主题", exact: true }).click();
+			await first.page.getByRole("link", { name: "完整时间轴" }).click();
 			await assertDecoded(first.page, ".memory-thumb img");
 			expect(requests).toEqual([]);
 		} finally {

@@ -58,7 +58,8 @@ for (const variant of ["desktop", "narrow", "phone"] as const) {
 		// A narrow window folds the home into its list; wider windows keep the list column. On a phone
 		// (已停用的 Contacts 入口 retired with the paused People area) the tab strip leads to the files.
 		await page.goto("/memory/g/notes");
-		const first = page.getByText("Note 0", { exact: true });
+		// Desktop also lists the same documents in the file tree. Test the content list.
+		const first = page.getByRole("main").getByText("Note 0", { exact: true });
 		await expect(first).toBeVisible();
 		const scroller = first.locator("xpath=ancestor::*[@data-frame-scroll or @data-overlay-body][1]");
 		await expect.poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);

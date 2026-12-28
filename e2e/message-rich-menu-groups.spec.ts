@@ -49,7 +49,7 @@ const attachment: Message = {
 };
 const normal = message("grouped-regular-03", "先整理清单，再把笔记发给大家。");
 
-test("recording cards open their note and never a menu; recording summary text gains copy but not forwarding", async ({
+test("recording cards offer a context menu and open their note on click; recording summary text gains copy but not forwarding", async ({
 	page,
 }) => {
 	await isolateChat(page, { items: [draftNote, botNote, botSummary] });
@@ -69,6 +69,9 @@ test("recording cards open their note and never a menu; recording summary text g
 			uploadedDurationMs: 0,
 			audioRetained: false,
 			status: "completed",
+			progress: { completedBatches: 1, totalBatches: 1, percent: 100 },
+			failedStage: null,
+			errorCode: null,
 			segments: [],
 			batches: [],
 			transcript: "今天先整理计划，最后复核清单。",
@@ -118,7 +121,7 @@ test("file-only bubble has download but not copy; question card does not inherit
 	const tile = entry(page, attachment).locator('[data-attachment-id="grouped-txt"] button');
 	await tile.click({ button: "right" });
 	const files = actionGroups(page).filter({ has: page.getByRole("menuitem", { name: "下载", exact: true }) });
-	await expect(files.getByRole("menuitem")).toHaveText(["下载", "引用", "转发", "多选"]);
+	await expect(files.getByRole("menuitem")).toHaveText(["下载", "引用", "转发", "记下", "多选"]);
 	await expect(menu(page).getByRole("menuitem", { name: "复制", exact: true })).toHaveCount(0);
 	const downloaded = page.waitForEvent("download", { timeout: 8000 });
 	await menu(page).getByRole("menuitem", { name: "下载", exact: true }).click();
@@ -144,7 +147,7 @@ test.describe("320px phone", () => {
 		await session.detach();
 		// content, feedback and manage: a Bot's message in the Bot's own chat.
 		await expect(actionGroups(page)).toHaveCount(3);
-		await expect(actionGroups(page)).toHaveText(["复制引用选取文字转发多选", "点赞点踩", "删除"]);
+		await expect(actionGroups(page)).toHaveText(["复制引用选取文字转发记下多选", "点赞点踩", "删除"]);
 		expect(
 			await actionGroups(page)
 				.first()

@@ -22,9 +22,9 @@ test("the hold owns its finger until release or interruption, even before the mi
 	const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
 	const tab = await page
 		.locator("[data-liquid-lens-bar]")
-		.getByRole("button", { name: "时间线", exact: true })
+		.getByRole("button", { name: "记录", exact: true })
 		.boundingBox();
-	if (!tab) throw Error("missing memory tab");
+	if (!tab) throw Error("missing records tab");
 	const other = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2, id: 2 };
 	for (const interruption of ["blur", "pagehide", "touchend", "lostpointercapture", "second finger", "native tab"]) {
 		await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });

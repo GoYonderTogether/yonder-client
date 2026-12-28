@@ -83,6 +83,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 		"引用",
 		"选取文字",
 		"转发",
+		"记下",
 		"多选",
 		"点赞",
 		"点踩",
@@ -94,7 +95,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	await page.keyboard.press("Escape");
 	await expect(incoming.locator(".message-bubble")).toBeFocused();
 	await page.locator('[data-message-id="menu-02"]').click({ button: "right" });
-	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "删除"]);
+	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "记下", "多选", "删除"]);
 	await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
 });
 
@@ -294,6 +295,7 @@ test.describe("touch", () => {
 				"引用",
 				"选取文字",
 				"转发",
+				"记下",
 				"多选",
 				"点赞",
 				"点踩",

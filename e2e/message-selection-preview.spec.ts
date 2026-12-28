@@ -63,7 +63,7 @@ test("custom quote and forward icons work across hover and a single-level menu",
 	}
 	await page.screenshot({ path: info.outputPath("01-custom-icons.png") });
 	await shortcut.getByRole("button", { name: "更多" }).click();
-	await expect(menu(page).getByRole("menuitem")).toHaveText(["多选", "点赞", "点踩", "删除"]);
+	await expect(menu(page).getByRole("menuitem")).toHaveText(["记下", "多选", "点赞", "点踩", "删除"]);
 	await expect(menu(page).getByRole("menuitem", { name: "更多" })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 650, height: 780 });
@@ -76,6 +76,7 @@ test("custom quote and forward icons work across hover and a single-level menu",
 		"引用",
 		"选取文字",
 		"转发",
+		"记下",
 		"多选",
 		"点赞",
 		"点踩",
@@ -243,6 +244,7 @@ test.describe("phone", () => {
 			"引用",
 			"选取文字",
 			"转发",
+			"记下",
 			"多选",
 			"点赞",
 			"点踩",

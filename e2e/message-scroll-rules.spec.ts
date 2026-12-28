@@ -169,14 +169,31 @@ test("opening an unread Bot clears its badge before any focus or read acknowledg
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 });
 
-/**
- * The foreground half — a chat held open in a background window keeps its badge and defers the read
- * acknowledgement until the window is focused again — depends on a real document focus. The app
- * reads it through useForeground, and a mocked `document.hasFocus` no longer drives it: the badge
- * stayed hidden with the chat open in every configuration tried (2026-12-11), so the test cannot
- * observe the branch it was written for.
- */
-test.skip("foreground gating: unread badge and read acknowledgement wait for window focus", () => {});
+test("the active chat hides its badge but waits for focus to acknowledge incoming messages", async ({ page }) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(document, "hasFocus", { value: () => false, configurable: true }),
+	);
+	const reply = message("message-81", "等待窗口重新获得焦点");
+	const api = await isolateChat(page, { items: [reply] });
+	const reads: string[] = [];
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [{ ...conversation, unreadCount: 1 }] } }),
+	);
+	await page.route("**/v1/conversations/*/read", (route) => {
+		reads.push(route.request().postDataJSON().messageId);
+		return route.fulfill({ json: { ok: true } });
+	});
+	await openChat(page);
+	await expect.poll(api.connected).toBe(true);
+	await expect(page.getByRole("log").getByText("等待窗口重新获得焦点")).toBeVisible();
+	await expect(page.getByRole("button", { name: "聊天", exact: true })).not.toHaveAttribute("aria-describedby");
+	expect(reads).toEqual([]);
+	await page.evaluate(() => {
+		Reflect.deleteProperty(document, "hasFocus");
+		window.dispatchEvent(new Event("focus"));
+	});
+	await expect.poll(() => reads).toEqual([reply.id]);
+});
 
 test("an unread chat is marked read once on open and muted conversations stay unread", async ({ page }, info) => {
 	await simulateDesktopListHost(page);

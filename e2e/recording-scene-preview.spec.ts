@@ -725,7 +725,7 @@ test.describe("iPhone 13 preview", () => {
 				const title =
 					path === "/tasks"
 						? page.getByRole("heading", { name: "持续关注", exact: true }).first()
-						: page.locator(".memory-modes");
+						: page.getByRole("radiogroup", { name: "记录", exact: true });
 				await expect(title).toBeVisible();
 				await expect(entry).toHaveAccessibleDescription("录音笔记 · Mac");
 				await expect(entry.locator(".meeting-observer-glyph")).toBeVisible();

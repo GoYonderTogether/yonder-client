@@ -235,7 +235,7 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 	const mainBot = nav.getByRole("button", { name: "聊天", exact: true });
 	const root = page.locator('[data-page-layer="detail"]').filter({ has: page.locator("[data-chat-agent-title]") });
 
-	for (const title of ["持续关注", "时间线"]) {
+	for (const title of ["持续关注", "记录"]) {
 		await expect(root).toBeVisible();
 		const previousRoot = await root.elementHandle();
 		const tab = nav.getByRole("button", { name: title, exact: true });

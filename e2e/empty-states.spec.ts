@@ -36,8 +36,15 @@ const scenarios: Scenario[] = [
 	// `/ai/visits` folds back to `/ai` (a91a09a5c); the empty visit list has no live route.
 	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
 	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: openBotStatus },
-	{ id: "memory", path: "/memory", label: "还没有记忆文件", kind: "inline", phoneOnly: true, open: getButton("文件") },
-	{ id: "memory-desktop", path: "/memory", label: "尚未总结", kind: "page", desktopOnly: true },
+	{
+		id: "memory",
+		path: "/memory?view=recall&mode=files",
+		label: "还没有记忆文件",
+		kind: "inline",
+		phoneOnly: true,
+		open: (page) => page.getByRole("link", { name: "浏览目录" }).click(),
+	},
+	{ id: "memory-desktop", path: "/memory", label: "想记点什么？", kind: "page", desktopOnly: true },
 	{ id: "memory-timeline", path: "/memory/timeline", label: "尚未总结", kind: "page" },
 	{ id: "memory-archive", path: "/memory/g/archived", label: "还没有记忆文件", kind: "page" },
 	{ id: "memory-about", path: "/memory/about", label: "还没有内容", kind: "page" },
@@ -270,10 +277,13 @@ for (const layout of ["desktop", "phone"] as const) {
 					}
 					await page.waitForTimeout(350);
 				} else {
-					const timeline = s.id === "memory-timeline" || s.id === "memory-desktop";
-					const empty = timeline
-						? page.locator(".tl-now")
-						: page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
+					const timeline = s.id === "memory-timeline";
+					const empty =
+						s.id === "memory-desktop"
+							? page.locator(".record-feed").getByRole("button", { name: "记一条", exact: true })
+							: timeline
+								? page.locator(".tl-now")
+								: page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
 					await expect(empty).toBeVisible({ timeout: 3500 });
 					expect(await empty.textContent()).toContain(s.label);
 					if (s.id === "bot-activity") {

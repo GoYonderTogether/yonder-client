@@ -57,11 +57,10 @@ test.describe("phone", () => {
 		);
 		await page.goto("/ai/willow-chat");
 		await expect(page.getByRole("log")).toContainText(body);
-		await page.getByRole("button", { name: "时间线", exact: true }).tap();
-		await page
-			.locator(".composer-input-surface")
-			.filter({ has: page.getByRole("textbox", { name: /和 Willow/ }) })
-			.tap();
+		await page.getByRole("button", { name: "记录", exact: true }).tap();
+		const target = page.getByRole("textbox", { name: /和 Willow/ });
+		await expect(target).toBeEditable();
+		await page.locator(".composer-input-surface").filter({ has: target }).tap();
 		const sheet = page.getByRole("dialog", { name: other.displayName });
 		await expect(sheet.getByRole("log")).toContainText(body);
 		await expect(sheet.getByRole("textbox")).toBeFocused();

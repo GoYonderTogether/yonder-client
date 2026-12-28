@@ -65,7 +65,7 @@ test("wide desktop settings use grouped navigation and only deeper pages show Ba
 	await isolate(page);
 	await page.goto("/me/models");
 	const sidebar = page.getByRole("navigation", { name: "我", exact: true });
-	const models = sidebar.getByRole("button", { name: "模型", exact: true });
+	const models = sidebar.getByRole("button", { name: "模型与服务", exact: true });
 	await expect(models).toHaveAttribute("aria-current", "page");
 	await expect(sidebar.getByRole("heading", { name: "我的助理" })).toBeVisible();
 	expect((await models.boundingBox())?.height).toBeCloseTo(35.2, 1);
@@ -97,7 +97,7 @@ test("wide desktop settings use grouped navigation and only deeper pages show Ba
 	await page.mouse.move(1200, 850);
 	await page.screenshot({ path: testInfo.outputPath("desktop-settings-list.png"), fullPage: true });
 
-	await page.getByRole("button", { name: "供应商", exact: true }).click();
+	await page.getByRole("button", { name: "我的供应商与设备", exact: true }).click();
 	await page.getByRole("button", { name: "添加供应商", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/models\/suppliers\/add$/);
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(1);
@@ -124,7 +124,7 @@ test("narrow desktop uses the phone-style settings list and Back at both levels"
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	const back = page.getByRole("button", { name: "返回", exact: true });
 	const close = page.getByRole("button", { name: "关闭", exact: true });
-	const models = page.getByRole("button", { name: "模型", exact: true });
+	const models = page.getByRole("button", { name: "模型与服务", exact: true });
 	await expect(page.getByRole("dialog", { name: "我", exact: true }).locator("[data-shell-topbar]")).toHaveText("设置");
 	// The list enters from the left and leaves to the left: a round close, never a back arrow.
 	await expect(close).toBeVisible();
@@ -248,7 +248,7 @@ test.describe("phone settings", () => {
 		await isolate(page);
 		await page.goto("/me");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
-		const models = page.getByRole("button", { name: "模型", exact: true });
+		const models = page.getByRole("button", { name: "模型与服务", exact: true });
 		await expect(models).toBeVisible();
 		await expect(page.getByRole("button", { name: "关闭", exact: true })).toHaveCount(1);
 		await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
@@ -256,8 +256,8 @@ test.describe("phone settings", () => {
 		await models.click();
 		await expect(page).toHaveURL(/\/me\/models$/);
 		await page.getByRole("button", { name: /^全局默认模型/ }).click();
-		await expect(page.getByText("DeepSeek-V4.1-Flash-1017", { exact: true })).toBeVisible();
-		await expect(page.getByRole("radio", { name: "glm-5.3-flash", exact: true })).toBeChecked();
+		await expect(page.getByText(/DeepSeek-V4.1-Flash-1017|glm-5.3-flash/)).toHaveCount(0);
+		await expect(page.getByRole("radio", { name: "Yonder 智能调度", exact: true })).toBeChecked();
 		await page.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/models$/);
 		const modelHome = page.locator('[data-page-layer="/me/models"]');

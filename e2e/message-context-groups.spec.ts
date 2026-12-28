@@ -9,8 +9,8 @@ import { conversation, isolateChat, message } from "./chat-fixture.ts";
  * The permission matrix this file used to draw covered group chats, human chats and stranger-Bot
  * visits. All three lived under 「人」 or the visits folder, which a91a09a5c paused: `/people`,
  * `/contacts`, `/messages/bot-visits/*` and `/ai/visits/*` now redirect to `/ai`, and
- * `conversationPath` sends every non-own-Bot conversation there too. `test.skip` below keeps that
- * record instead of deleting it.
+ * `conversationPath` sends every non-own-Bot conversation there too. The redirect test below checks that old links
+ * expose only the current owned Bot menu.
  */
 const now = new Date("2026-12-05T10:00:00Z");
 const item = (suffix: string, self: boolean, offsetMinutes: number, body = `测试消息 ${suffix}`): Message => ({
@@ -42,7 +42,7 @@ async function expectMenu(page: Page, scenario: MenuCase, screenshot?: string) {
 	const menu = page.getByRole("menu", { name: "消息菜单" });
 	const groups = menu.locator("[data-message-menu-group]");
 	const expected: [name: string, actions: string[]][] = [
-		["content", ["复制", "引用", "选取文字", "转发", "多选"]],
+		["content", ["复制", "引用", "选取文字", "转发", "记下", "多选"]],
 		...(scenario.feedback ? [["feedback", ["点赞", "点踩"]] as [string, string[]]] : []),
 		["manage", ["删除"]],
 	];
@@ -80,10 +80,12 @@ for (const { chat, cases, title } of scenarios) {
 	});
 }
 
-/**
- * The group, human and stranger-Bot cases this file was written for. Their routes redirect to `/ai`
- * since a91a09a5c paused 「人」 and the visits folder, so there is nothing left to assert against.
- */
-test.describe("paused surfaces", () => {
-	test.skip("group owner and member menus, human direct chat and a stranger's Bot visit are unreachable (a91a09a5c)", () => {});
+test("retired social links expose only the owned Bot chat menu", async ({ page }) => {
+	const reply = item("09", false, 10);
+	await isolateChat(page, { items: [reply] });
+	for (const old of ["/people/group", "/contacts/friend", "/messages/bot-visits/stranger", "/ai/visits/stranger"]) {
+		await page.goto(old);
+		await expect(page).toHaveURL(/\/ai$/);
+		await expectMenu(page, { item: reply, feedback: true, ownedBotChat: true });
+	}
 });

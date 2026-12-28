@@ -96,7 +96,7 @@ for (const mobile of [true, false])
 					},
 				}),
 			);
-			await page.goto("/memory");
+			await page.goto("/memory/timeline");
 			const source = page.locator("[data-reading-source]:visible").last();
 			const editor = page.locator("textarea.composer-text:visible").last();
 			await expect(source).toHaveAccessibleName("引用");

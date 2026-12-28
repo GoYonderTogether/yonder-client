@@ -600,8 +600,8 @@ for (const width of [1280, 390]) {
 		await page.goto("/tasks");
 		const entry = page.getByRole("button", { name: "设置", exact: true });
 		await entry.click();
-		await page.getByRole("button", { name: "模型", exact: true }).click();
-		await page.getByRole("button", { name: "供应商", exact: true }).click();
+		await page.getByRole("button", { name: "模型与服务", exact: true }).click();
+		await page.getByRole("button", { name: "我的供应商与设备", exact: true }).click();
 		const back = (path: string) =>
 			page.locator(`[data-page-layer="${path}"]`).getByRole("button", { name: "返回", exact: true });
 		const open = async () => {

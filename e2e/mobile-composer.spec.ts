@@ -267,11 +267,11 @@ test("sliding up, cancelling a touch or changing tabs cannot send", async ({ pag
 
 	const releaseAfterNavigation = await pressToTalk(page, hold);
 	await page.waitForTimeout(700);
-	// The phone's dock is 聊天 / 时间线 / 持续关注 now (the Messages tab retired with a91a09a5c): leaving the
+	// The phone's dock is 聊天 / 记录 / 持续关注 now (the Messages tab retired with a91a09a5c): leaving the
 	// chat for a tab root must still cancel the press without sending.
 	await page
 		.locator("[data-liquid-lens-bar]")
-		.getByRole("button", { name: "时间线", exact: true })
+		.getByRole("button", { name: "记录", exact: true })
 		.evaluate((button: HTMLButtonElement) => button.click());
 	await expect(page).toHaveURL(/\/memory$/);
 	await releaseAfterNavigation.release();

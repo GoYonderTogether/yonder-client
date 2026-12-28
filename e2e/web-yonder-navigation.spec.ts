@@ -108,7 +108,7 @@ for (const width of [1440, 880, 390]) {
 		// The rail's three tabs, first to last; People was retired from the rail with the paused area.
 		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
 			"聊天",
-			"时间线",
+			"记录",
 			"持续关注",
 		]);
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
@@ -199,7 +199,7 @@ test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages
 		const cells = bar.locator("ul[data-liquid-track] li button");
 		expect(await cells.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([
 			"聊天",
-			"时间线",
+			"记录",
 			"持续关注",
 		]);
 		await expect(cells.first()).toHaveAttribute("aria-current", "page");

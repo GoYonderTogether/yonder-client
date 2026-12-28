@@ -108,7 +108,7 @@ async function drag(page: Page, seam: Locator, delta: number) {
 // Contacts is paused; its row comes back with it.
 for (const [workspace, path, mainText] of [
 	["tasks", "/tasks/fold-review", "整理周末读书会计划"],
-	["memory", "/memory", "读书会笔记"],
+	["memory", "/memory/timeline", "读书会笔记"],
 ] as const) {
 	test(`${workspace} uses the shared list threshold and restores beside the same content`, async ({ page }, info) => {
 		await page.setViewportSize({ width: 1440, height: 900 });

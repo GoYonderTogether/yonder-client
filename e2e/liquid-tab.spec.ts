@@ -38,7 +38,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			const lens = bar.locator("[data-liquid-lens]");
 			await expect(lens).toBeVisible();
 			const ai = await center(bar.getByRole("button", { name: "聊天", exact: true }));
-			const tab = bar.getByRole("button", { name: "时间线", exact: true });
+			const tab = bar.getByRole("button", { name: "记录", exact: true });
 			const memory = await center(tab);
 			await expect(bar.locator("[data-liquid-glass]")).toHaveCount(0);
 			await expect(bar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -60,7 +60,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			} else await expectAligned(lens, ai);
 			const icon = lens
 				.locator("[data-liquid-layer]")
-				.filter({ hasText: /^时间线$/ })
+				.filter({ hasText: /^记录$/ })
 				.locator("svg");
 			await expect(icon).toBeVisible();
 			const base = await center(tab.locator("svg"));
@@ -92,7 +92,7 @@ test("accessible glass stays legible on a cancelled touch and accepts the next t
 	await isolateChat(page);
 	await page.goto("/ai");
 	const bar = page.getByRole("navigation", { name: "主导航" });
-	const memory = bar.getByRole("button", { name: "时间线", exact: true });
+	const memory = bar.getByRole("button", { name: "记录", exact: true });
 	const lens = bar.locator("[data-liquid-lens]");
 	const ai = await center(bar.getByRole("button", { name: "聊天", exact: true }));
 	const cdp = await page.context().newCDPSession(page);
