@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight, LocateFixed, MapPin, Minus, Plus, X } from "luci
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemoryThumb } from "../memory/memory-media.tsx";
+import { LocalAtlas } from "./recall-atlas.tsx";
 import { RecallGallery, recordPhotos } from "./recall-gallery.tsx";
 import type { OpenRecord } from "./recall-model.ts";
 import { mapLink, places, project } from "./recall-projection.ts";
@@ -44,7 +45,8 @@ export function RecallMap({
 	const [zoom, setZoom] = useState(1);
 	const view = usePinch((closer) => setZoom((z) => Math.max(1, Math.min(32, closer ? z * 2 : z / 2))));
 	const [{ width, height }, resize] = useState({ width: 380, height: 300 });
-	const { pins, scale } = useMemo(() => project(groups, width, height, zoom), [groups, width, height, zoom]);
+	const projection = useMemo(() => project(groups, width, height, zoom), [groups, width, height, zoom]);
+	const { pins, scale } = projection;
 	const picked = groups.filter((g) => selected.includes(g.key));
 	const visible = picked.length ? picked : groups;
 	const visibleIds = new Set(visible.flatMap((g) => g.rows.map((r) => r.id)));
@@ -76,6 +78,7 @@ export function RecallMap({
 		<div className="recall-map">
 			{located && (
 				<section aria-label={t("recall.localMap")} className="recall-atlas">
+					{import.meta.env.VITE_YONDER_LOCAL_ATLAS === "1" && <LocalAtlas projection={projection} view={view} />}
 					<div ref={view} className="recall-pan">
 						<div className="recall-grid" style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%` }}>
 							{pins.map(({ x, y, places }) => {

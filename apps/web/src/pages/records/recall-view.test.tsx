@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { MeetingRecord, PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { type ReactNode, useState } from "react";
@@ -111,6 +111,8 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 
@@ -386,4 +388,75 @@ test("nearby pictures cluster on device, selection shows only that place and nev
 	expect(mapLink(b)).toBe("https://maps.apple.com/?ll=20,10.0001&q=20,10.0001");
 	expect(mapLink(row("No fix", { place: "A & B" }))).toBe("https://maps.apple.com/?q=A%20%26%20B");
 	expect(mapLink(row("Bad", { location: { lat: 120, lng: 0 } }))).toBeUndefined();
+});
+
+test("an optional atlas stays same-origin, scales with the pins and never obscures photo fixes", async () => {
+	const transport = vi.fn().mockResolvedValue({
+		ok: true,
+		json: async () => ({
+			west: 9.99,
+			east: 10.01,
+			north: 20.01,
+			south: 19.99,
+			layers: { water: "M0 0L20 20Z", minor: "M0 0L10 10", main: "M0 0L12 20" },
+			labels: [
+				{ lng: 10, lat: 20, name: "Behind a pin", rank: 0 },
+				{ lng: 10.0025, lat: 20, name: "Lower rank", rank: 2 },
+				{ lng: 10.0025, lat: 20, name: "City", rank: 0 },
+			],
+		}),
+	});
+	vi.stubGlobal("Path2D", class {});
+	vi.stubGlobal("fetch", transport);
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "0");
+	calls.records = [row("Secret", { location: { lng: 10, lat: 20 } })];
+	const off = mount(<RecallView onOpen={vi.fn()} />, "map");
+	expect(transport).not.toHaveBeenCalled();
+	off.unmount();
+	const ctx = {
+		canvas: document.createElement("canvas"),
+		save: vi.fn(),
+		restore: vi.fn(),
+		translate: vi.fn(),
+		scale: vi.fn(),
+		setTransform: vi.fn(),
+		fill: vi.fn(),
+		fillRect: vi.fn(),
+		stroke: vi.fn(),
+		fillText: vi.fn(),
+		strokeText: vi.fn(),
+		measureText: () => ({ width: 35 }),
+	};
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "1");
+	mount(<RecallView onOpen={vi.fn()} />, "map");
+	const link = await screen.findByRole("link", { name: /OpenStreetMap/ });
+	expect(link.getAttribute("href")).toBe("https://www.openstreetmap.org/copyright");
+	expect(transport).toHaveBeenCalledWith(
+		"/atlas.json",
+		expect.objectContaining({ mode: "same-origin", redirect: "error", referrerPolicy: "no-referrer" }),
+	);
+	expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(["City"]);
+	const [x, y] = ctx.translate.mock.calls[0] ?? [];
+	const [sx, sy] = ctx.scale.mock.calls[0] ?? [];
+	expect(x + 5000 * sx).toBeCloseTo(190);
+	expect(y + 5000 * sy).toBeCloseTo(150);
+	expect(ctx.stroke).toHaveBeenCalledTimes(1);
+	ctx.stroke.mockClear();
+	fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+	expect(ctx.stroke).toHaveBeenCalledTimes(2);
+	expect(transport).toHaveBeenCalledTimes(1);
+});
+test("a missing local atlas leaves the point selection accessible and does not fetch external tiles", async () => {
+	const transport = vi.fn().mockResolvedValue({ ok: false });
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "1");
+	vi.stubGlobal("Path2D", class {});
+	vi.stubGlobal("fetch", transport);
+	calls.records = [row("here", { place: "Hill", location: { lng: 10, lat: 20 } })];
+	await act(async () => {
+		mount(<RecallView onOpen={vi.fn()} />, "map");
+	});
+	expect(screen.queryByRole("link", { name: /OpenStreetMap/ })).toBeNull();
+	expect(screen.getByRole("button", { name: /Hill.*entries/, pressed: false })).toBeTruthy();
+	expect(transport).toHaveBeenCalledTimes(1);
 });

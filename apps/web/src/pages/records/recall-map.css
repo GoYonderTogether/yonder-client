@@ -151,3 +151,32 @@
 	overflow-wrap: anywhere;
 	min-width: 0;
 }
+
+.recall-map-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+.recall-map-canvas ~ .recall-pan .recall-grid {
+	background-image: none;
+}
+.recall-map-attribution {
+	position: absolute;
+	z-index: 2;
+	bottom: var(--spacing-2);
+	left: 50%;
+	transform: translateX(-50%);
+	white-space: nowrap;
+	font-size: var(--text-micro);
+	color: var(--color-text-secondary);
+	padding: var(--spacing-1) var(--spacing-2);
+	background: color-mix(in srgb, var(--color-bg-base) 78%, transparent);
+	border-radius: var(--radius-control-sm);
+}
+.recall-atlas:has(.recall-map-canvas) :is(.recall-compass, .recall-distance) {
+	text-shadow:
+		0 0 3px var(--color-bg-base),
+		0 0 6px var(--color-bg-base);
+}

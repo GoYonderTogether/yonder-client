@@ -73,13 +73,17 @@ export function project(places: Place[], width: number, height: number, zoom: nu
 			0.01,
 			Math.min((width - 144) / Math.max(0.005, span * parallel), (height - 120) / Math.max(0.005, north - south)),
 		) * zoom;
+	const center = start + span / 2;
+	const locate = (lng: number, lat: number) => ({
+		x: (width * zoom) / 2 + (((lng - center + 540) % 360) - 180) * parallel * scale,
+		y: (height * zoom) / 2 + (mid - lat) * scale,
+	});
 	const pins: Pin[] = [];
 	for (const p of points) {
-		const x = (width * zoom) / 2 + ((p.lng < start ? p.lng + 360 : p.lng) - start - span / 2) * parallel * scale;
-		const y = (height * zoom) / 2 + (mid - p.lat) * scale;
+		const { x, y } = locate(p.lng, p.lat);
 		const near = pins.find((pin) => Math.hypot(pin.x - x, pin.y - y) < 78);
 		if (near) near.places.push(p.place);
 		else pins.push({ x, y, places: [p.place] });
 	}
-	return { pins, scale };
+	return { pins, scale, locate, width, height, zoom };
 }
