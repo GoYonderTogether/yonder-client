@@ -505,3 +505,19 @@ test("the photo library swipes between pictures in a post and across months whil
 	fireEvent.click(screen.getByText("clip.mov"));
 	expect(open).toHaveBeenLastCalledWith(calls.records[0]);
 });
+
+test("a two-finger gesture on a short timeline can leave the year view without zooming the page", () => {
+	calls.records = [row("one")];
+	mount(<RecallView onOpen={vi.fn()} />);
+	const target = screen.getByRole("button", { name: "Year" }).closest(".recall-timeline");
+	if (!target) throw new Error("Missing timeline");
+	const points = (radius: number) => [
+		{ pageX: 180 + radius, pageY: 320 },
+		{ pageX: 180 - radius, pageY: 320 },
+	];
+	fireEvent.click(screen.getByRole("button", { name: "Year" }));
+	expect(fireEvent.touchStart(target, { touches: points(30) })).toBe(false);
+	expect(fireEvent.touchMove(target, { touches: points(95) })).toBe(false);
+	fireEvent.touchEnd(target, { touches: [] });
+	expect(screen.getByRole("button", { name: "Month", pressed: true })).toBeTruthy();
+});

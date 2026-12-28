@@ -185,6 +185,8 @@
 }
 .recall-timeline {
 	position: relative;
+	/* A single year can be shorter than one gesture. Keep the whole reading area pinchable. */
+	min-height: calc(100dvh - var(--frame-header-height, 56px) - 120px);
 	touch-action: pan-y;
 }
 .recall {
