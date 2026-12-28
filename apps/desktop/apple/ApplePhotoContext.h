@@ -2,6 +2,22 @@
 #import <CoreLocation/CoreLocation.h>
 #import <Photos/Photos.h>
 
+#if TARGET_OS_IOS
+#import <UIKit/UIKit.h>
+
+// PhotoKit may return a transform on UIImage that is absent from its raw CGImage.
+// Bake it into the requested-size pixels before ImageIO strips metadata.
+static inline UIImage *YonderUprightPhoto(UIImage *image) {
+    if (image.imageOrientation == UIImageOrientationUp || !image.CGImage) return image;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = image.scale;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:image.size format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *) {
+        [image drawAtPoint:CGPointZero];
+    }];
+}
+#endif
+
 // Per page, newest first. Only the anchor's existing photo id can leave the device.
 struct YonderPhotoAnchor {
     NSString *identifier;

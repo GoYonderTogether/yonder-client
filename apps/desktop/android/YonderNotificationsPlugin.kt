@@ -392,7 +392,7 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
       ) return null
 
       val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-      val circular = makeCircularBitmap(decoded)
+      val circular = makeCircularBitmap(decoded, bitmapOrientation { bytes.inputStream() })
       if (circular !== decoded) decoded.recycle()
       circular
     } catch (_: Exception) {
@@ -414,7 +414,7 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
     circular
   }.getOrNull()
 
-  private fun makeCircularBitmap(source: Bitmap): Bitmap {
+  private fun makeCircularBitmap(source: Bitmap, matrix: Matrix = Matrix()): Bitmap {
     val minSide = minOf(source.width, source.height).coerceAtLeast(1)
     val size = minOf(minSide, AVATAR_OUTPUT_SIZE)
     val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -422,12 +422,9 @@ class YonderFirebaseMessagingService : FirebaseMessagingService() {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     val scale = size.toFloat() / minSide.toFloat()
-    val dx = (size - source.width * scale) / 2f
-    val dy = (size - source.height * scale) / 2f
-    val matrix = Matrix().apply {
-      setScale(scale, scale)
-      postTranslate(dx, dy)
-    }
+    matrix.preTranslate(-source.width / 2f, -source.height / 2f)
+    matrix.postScale(scale, scale)
+    matrix.postTranslate(size / 2f, size / 2f)
     shader.setLocalMatrix(matrix)
     paint.shader = shader
     val radius = size / 2f
