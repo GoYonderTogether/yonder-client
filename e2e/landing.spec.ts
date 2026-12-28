@@ -101,6 +101,23 @@ for (const width of [320, 390, 1440]) {
 		page,
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme: width === 390 ? "dark" : "light" });
+		const checkMarks = async () => {
+			for (const [selector, ratio] of [
+				[".bar", 1],
+				[".intro h1", 0.93],
+			] as const) {
+				const icon = page.locator(`${selector} .wordmark img`);
+				await expect(icon).toHaveAttribute("src", "/favicon.svg");
+				await expect(icon).toHaveCSS("filter", "none");
+				await expect(icon).toHaveCSS("color-scheme", "light");
+				const size = await icon.evaluate((img) => {
+					const style = getComputedStyle(img);
+					return Number.parseFloat(style.width) / Number.parseFloat(style.fontSize);
+				});
+				expect(size).toBeCloseTo(ratio, 2);
+			}
+		};
 		const images: string[] = [];
 		page.on("request", (request) => {
 			if (/\/coast[^/]*\.webp/.test(request.url())) images.push(new URL(request.url()).pathname);
@@ -137,10 +154,12 @@ for (const width of [320, 390, 1440]) {
 						? expect.stringMatching(/^\/assets\/coast-mobile-/)
 						: expect.stringMatching(/^\/assets\/coast-(?!mobile-)/),
 				]);
+			await checkMarks();
 			const before = await geometry();
 			resume();
 			await expect(page.locator(".lp-hero")).toBeVisible();
 			await page.waitForLoadState("load");
+			await checkMarks();
 			expect(await geometry()).toEqual(before);
 			expect(images).toHaveLength(1);
 		} finally {

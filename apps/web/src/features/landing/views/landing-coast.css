@@ -139,10 +139,9 @@ html:has(.landing) {
 	font-family: "Helvetica Neue", Arial, sans-serif;
 }
 :where(.landing) .wordmark img {
-	translate: 0 -1px;
-	width: 28px;
-	height: 28px;
-	filter: brightness(0) opacity(0.88);
+	color-scheme: light;
+	width: 1em;
+	height: 1em;
 }
 :where(.landing) .bar nav {
 	gap: clamp(16px, 2vw, 30px);
@@ -225,13 +224,14 @@ html:has(.landing) {
 }
 :where(.landing) .intro h1 .wordmark {
 	font-size: 0.99em;
-	gap: 0.1em;
+	gap: 0.17em;
 	letter-spacing: -0.055em;
 	line-height: 1;
 }
 :where(.landing) .intro h1 img {
-	width: 1.18em;
-	height: 1.18em;
+	width: 0.93em;
+	height: 0.93em;
+	translate: 0 -0.025em;
 }
 :where(.landing) .hero-actions {
 	display: flex;
@@ -1020,10 +1020,6 @@ body:has(.landing dialog[open]) {
 	:where(.landing) .wordmark {
 		font-size: 19px;
 		gap: 5px;
-	}
-	:where(.landing) .wordmark img {
-		width: 24px;
-		height: 24px;
 	}
 	:where(.landing) .tools {
 		gap: 12px;
