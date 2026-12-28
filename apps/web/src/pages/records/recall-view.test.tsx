@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { RecallDetail } from "./recall-detail.tsx";
 import { dayBound, dayOf, foldSteps, periodStart } from "./recall-model.ts";
 import { places, project } from "./recall-projection.ts";
 import { markers, RecallRecording } from "./recall-recording.tsx";
@@ -22,6 +23,7 @@ const calls = vi.hoisted(() => ({
 	original: vi.fn(),
 }));
 vi.mock("./records-api.ts", () => ({
+	useRecordActions: () => ({ change: { isPending: false, mutate: vi.fn() } }),
 	useRecords: (q: unknown) => {
 		calls.query(q);
 		return {
@@ -209,4 +211,18 @@ test("saved moments remain visible, and derived documents keep their own target"
 	fireEvent.click(screen.getByRole("button", { name: /From this recording/ }));
 	fireEvent.click(screen.getByText("derived"));
 	expect(open).toHaveBeenCalledWith(calls.records[1]);
+});
+
+test("a reported task shows its update time, readable Markdown, and a source action", () => {
+	const report = row("report", {
+		kind: "item",
+		itemId: "task",
+		updatedAt: "2024-03-18T01:31:00Z",
+		text: "**Next**\n- Visit\n- Read",
+	});
+	const view = mount(<RecallDetail record={report} onOpen={vi.fn()} />);
+	expect(view.container.querySelector("time")?.dateTime).toBe(report.updatedAt);
+	expect(screen.getByText("Next").tagName).toBe("STRONG");
+	expect(screen.getAllByRole("listitem")).toHaveLength(2);
+	expect(screen.getByRole("button", { name: /View task/ })).toBeTruthy();
 });

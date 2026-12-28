@@ -11,6 +11,7 @@ import { dayOf, type OpenRecord, periodLabel } from "./recall-model.ts";
 import { AskYonder, originalAction, useOpenOriginal } from "./recall-original.tsx";
 import { placeName } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
+import { sourceTime } from "./record-time.ts";
 import { type PersonalRecord, useRecordActions } from "./records-api.ts";
 import "./recall.css";
 
@@ -49,8 +50,10 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 	const { t, i18n } = useTranslation();
 	const openOriginal = useOpenOriginal();
 	const action = originalAction(r);
-	const date = periodLabel(dayOf(r.at), "day", i18n.language);
-	const time = memoryFormat.time(r.at, i18n.language);
+	const update = r.kind === "item" && r.text ? r.updatedAt : undefined;
+	const at = update || r.at;
+	const date = periodLabel(dayOf(at), "day", i18n.language);
+	const time = memoryFormat.time(at, i18n.language);
 	const title = messagePreview(r.title.trim()) || r.title.trim();
 	const text = r.text?.trim();
 	const place = placeName(r);
@@ -68,8 +71,10 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 	return (
 		<article className="recall-detail" data-photo={photo || undefined}>
 			<header>
-				<time dateTime={r.at}>
-					{date} {time}
+				<time dateTime={at}>
+					{update
+						? t("records.updated", { time: sourceTime(at, i18n.language, t) })
+						: [date, time].filter(Boolean).join(" ")}
 				</time>
 				{!photo && <span>{t(`recall.kind.${r.kind}`)}</span>}
 				{!photo && !note && <SaveRecord record={r} />}
