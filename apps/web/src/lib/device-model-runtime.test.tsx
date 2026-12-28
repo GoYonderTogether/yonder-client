@@ -16,6 +16,7 @@ const fixture = vi.hoisted(() => ({
 	refetch: vi.fn(),
 	receive: (_event: unknown) => {},
 }));
+vi.mock("./chatgpt-provider-native.ts", () => ({ useChatGptProvider: () => undefined }));
 vi.mock("./local-files.ts", () => ({ useLocalFilesContext: () => fixture.context }));
 vi.mock("./device-work.ts", () => ({ beginDeviceWork: () => vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({

@@ -1,4 +1,4 @@
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 /** One rate-limit window: how much is used and when it resets (unix seconds). */
 export interface ChatGptQuotaWindow {
@@ -46,12 +46,12 @@ export interface ChatGptProviderAdapter {
 		save(proxy: string | null): Promise<void>;
 	};
 	read(): Promise<ChatGptProvider | null>;
-	subscribe(onChanged: () => void): () => void;
+	subscribe(onChanged: (proxy?: string | null) => void): () => void;
 	authorize(accountId?: string, details?: ChatGptDetails): Promise<ChatGptProvider>;
 	cancel(): Promise<void>;
 	save(settings: ChatGptSettings): Promise<ChatGptProvider>;
 	setEffort?(accountId: string, model: string, effort: string | null): Promise<ChatGptProvider>;
-	makePrimary?(accountId: string, model: string): Promise<void>;
+	makePrimary?(accountId: string, model: string, signal?: AbortSignal): Promise<void>;
 	share?(accountId: string, model: string | null): Promise<ChatGptProvider>;
 	disconnect(accountId: string): Promise<ChatGptProvider>;
 	test(accountId: string, model: string): Promise<{ text: string }>;
@@ -106,6 +106,20 @@ export function useChatGptSettings(
 	const [writing, setWriting] = useState<ChatGptSettings | null>(null);
 	const saved = useRef(settings(provider));
 	const queue = useRef<{ next: ChatGptSettings; promise: Promise<boolean> } | null>(null);
+
+	// Changes from another local editor or a Bot must not replace a field still being typed.
+	useLayoutEffect(() => {
+		if (writing) return;
+		const previous = saved.current;
+		const next = settings(provider);
+		if (same(previous, next)) return;
+		saved.current = next;
+		setDraft((current) => ({
+			...next,
+			name: current.name === previous.name ? next.name : current.name,
+			note: current.note === previous.note ? next.note : current.note,
+		}));
+	}, [provider, writing]);
 
 	function accept(next: ChatGptProvider, replace = false) {
 		const snapshot = settings(next);

@@ -3,6 +3,7 @@ import { defaultChoiceId, modelChoices, orderedModelIds } from "@yonder/ui-data"
 import type { ChatGptProvider } from "../features/me/components/chatgpt-provider-settings.ts";
 
 export async function promoteSubscription(input: {
+	signal?: AbortSignal | undefined;
 	accountId: string;
 	model: string;
 	deviceId: string;
@@ -37,6 +38,7 @@ export async function promoteSubscription(input: {
 	// The device sync and the relay's online announcement arrive separately.
 	for (let attempt = 0; attempt < 12; attempt++) {
 		if (attempt) await new Promise((resolve) => setTimeout(resolve, Math.min(1000, 200 * attempt)));
+		input.signal?.throwIfAborted();
 		const list = await input.providers();
 		const id = choice(list);
 		if (!id) continue;
@@ -47,6 +49,7 @@ export async function promoteSubscription(input: {
 			list.modelOrder,
 			current === list.baselineChoice ? null : current,
 		);
+		input.signal?.throwIfAborted();
 		const saved = await input.saveOrder([id, ...order.filter((other) => other !== id)]);
 		if (saved.modelOrder?.[0] !== id || saved.defaultChoice !== id || choice(saved) !== id) break;
 		const chat = await input.chat();
@@ -59,6 +62,7 @@ export async function promoteSubscription(input: {
 		if (!chat.choice && !chat.modelOrder?.length) break;
 		const previous = orderedModelIds(modelChoices(saved), chat.modelOrder, chat.choice);
 		if (endpoint !== (await approvedEndpoint())) break;
+		input.signal?.throwIfAborted();
 		const updated = await input.saveChat([id, ...previous.filter((other) => other !== id)]);
 		if (updated.modelOrder?.[0] === id && effective(updated)) return;
 		break;

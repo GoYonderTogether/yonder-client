@@ -31,6 +31,7 @@ import type {
 } from "../meetings/live-sources.ts";
 import type { FriendRequest } from "../member/friend-request.ts";
 import type { Member } from "../member/member.ts";
+import type { ChatGptRequest } from "../models/chatgpt.ts";
 import type {
 	DeviceLocalRelayRequest,
 	DeviceModelEndpoint,
@@ -60,7 +61,7 @@ export type ClientEvent =
 	 */
 	| { type: "presence"; foreground: boolean; conversationId?: string }
 	/** A device advertising the device-model wire reports its endpoints here. */
-	| { type: "device_model.ready"; endpoints: DeviceModelEndpoint[] }
+	| { type: "device_model.ready"; endpoints: DeviceModelEndpoint[]; chatgpt?: true }
 	| { type: "connector.ready"; connectionIds: string[] }
 	/** `toolsVersion` is the device's connector command version; a device that omits it is V1. */
 	| {
@@ -138,6 +139,7 @@ export type ServerEvent =
 	  }
 	/** The device-model wire: the device discovers or infers, then POSTs numbered batches back. */
 	| (DeviceModelRequest & { eventId: string; at: string })
+	| (ChatGptRequest & { eventId: string; at: string })
 	| { type: "device_model.cancel"; requestId: string; eventId: string; at: string }
 	| { type: "friend_request.updated"; eventId: string; at: string; request: FriendRequest }
 	| { type: "connectors.changed"; eventId: string; at: string }

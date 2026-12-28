@@ -287,6 +287,7 @@ export function ChatGptProviderEditor({
 					<ChatGptProxy
 						key={adapter.scope}
 						proxy={adapter.proxy}
+						subscribe={adapter.subscribe}
 						disabled={pending !== null}
 						onDirtyChange={setProxyDirty}
 						onSaved={() => {

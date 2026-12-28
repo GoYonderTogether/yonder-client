@@ -8,6 +8,8 @@
 import type { ServerEvent } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect } from "react";
+import { chatGptDevice } from "./chatgpt-device.ts";
+import { useChatGptProvider } from "./chatgpt-provider-native.ts";
 import { deviceModelDeadline, deviceModelError, nativeRequestLimit } from "./device-local-wire.ts";
 import { deviceModelBatches } from "./device-model-batches.ts";
 import { type DeviceModelEndpoint, invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
@@ -66,10 +68,14 @@ export function deviceModelWireRequest(event: unknown): DeviceModelWireRequest |
  * route. Only the main window of a desktop device runs this.
  */
 export function DeviceModelWireRuntime() {
+	const adapter = useChatGptProvider();
 	const context = useLocalFilesContext();
 	const { client, realtime } = useData();
 	useEffect(() => {
 		if (!context) return;
+		const chatGpt = chatGptDevice(context, adapter, (id, body, signal) =>
+			client.request(`/v1/device-model/requests/${encodeURIComponent(id)}/chatgpt`, { body, signal }),
+		);
 		let active = true;
 		let readiness = 0;
 		let ready = new Map<string, DeviceModelEndpoint>();
@@ -83,6 +89,7 @@ export function DeviceModelWireRuntime() {
 		};
 		const allCancel = () => {
 			ready.clear();
+			chatGpt?.cancel();
 			for (const requestId of pending.keys()) cancel(requestId);
 		};
 		const refresh = async () => {
@@ -93,6 +100,7 @@ export function DeviceModelWireRuntime() {
 			ready = new Map(endpoints.map((entry) => [entry.endpointId, entry]));
 			const message = {
 				type: "device_model.ready" as const,
+				...(chatGpt ? { chatgpt: true as const } : {}),
 				endpoints: endpoints.map(({ endpointId, revision, label, protocol, maxRequestBytes }) => ({
 					endpointId,
 					revision,
@@ -169,6 +177,11 @@ export function DeviceModelWireRuntime() {
 		}
 
 		const disposeEvents = realtime.subscribeEvents((event: ServerEvent) => {
+			if (event.type === "device_model.chatgpt") {
+				if (active && realtime.status === "open") void chatGpt?.run(event);
+				return;
+			}
+			if (event.type === "device_model.cancel") chatGpt?.cancel(event.requestId);
 			const request = deviceModelWireRequest(event);
 			if (request) void run(request);
 			else if (event.type === "device_model.cancel" && pending.has(event.requestId)) cancel(event.requestId);
@@ -186,6 +199,6 @@ export function DeviceModelWireRuntime() {
 			disposeStatus();
 			disposeLocal();
 		};
-	}, [context, client, realtime]);
+	}, [context, client, realtime, adapter]);
 	return null;
 }

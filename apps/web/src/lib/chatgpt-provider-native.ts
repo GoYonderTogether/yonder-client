@@ -7,11 +7,11 @@ import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
 type Adapter = NonNullable<MeSectionPageProps["chatGptProvider"]>;
-const listeners = new Set<(scope: string) => void>();
+const listeners = new Set<(scope: string, proxy?: string | null) => void>();
 const modelRequests = new Map<string, ReturnType<Adapter["models"]>>();
 
-export function notifyChatGptProviderChanged(scope: string) {
-	for (const listener of listeners) listener(scope);
+export function notifyChatGptProviderChanged(scope: string, proxy?: string | null) {
+	for (const listener of listeners) listener(scope, proxy);
 	notifyDeviceModelEndpointsChanged();
 }
 
@@ -39,15 +39,18 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			proxy: {
 				read: () => call("proxy_read"),
 				test: (proxy) => call("proxy_test", { proxy }),
-				save: (proxy) => call("proxy_save", { proxy }),
+				async save(proxy) {
+					await call("proxy_save", { proxy });
+					notifyChatGptProviderChanged(scope, proxy);
+				},
 			},
 			async read() {
 				await waitForDeviceModelScope();
 				return call("read");
 			},
 			subscribe(onChanged) {
-				const listener = (current: string) => {
-					if (scope === current) onChanged();
+				const listener = (current: string, proxy?: string | null) => {
+					if (scope === current) onChanged(proxy);
 				};
 				listeners.add(listener);
 				return () => void listeners.delete(listener);
@@ -57,8 +60,9 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			save: (settings) => change("save", { settings }),
 			share: (accountId, model) => change("share", { accountId, model }),
 			setEffort: (accountId, model, effort) => change("set_effort", { accountId, model, effort }),
-			async makePrimary(accountId, model) {
+			async makePrimary(accountId, model, signal) {
 				await promoteSubscription({
+					signal,
 					accountId,
 					model,
 					deviceId: context.deviceId,
@@ -81,7 +85,15 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 				modelRequests.set(key, request);
 				return request;
 			},
-			remove: () => change("delete"),
+			async remove() {
+				try {
+					await call("delete");
+				} catch (cause) {
+					if (cause === "revocation_unconfirmed") notifyChatGptProviderChanged(scope, null);
+					throw cause;
+				}
+				notifyChatGptProviderChanged(scope, null);
+			},
 			// The subscription's own remaining quota, read from ChatGPT instead of opening a page.
 			quota: (accountId) => call("quota", { accountId }),
 		};

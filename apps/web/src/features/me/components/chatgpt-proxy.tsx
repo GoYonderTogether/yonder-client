@@ -6,11 +6,13 @@ import { type ChatGptProviderAdapter, chatGptError } from "./chatgpt-provider-se
 
 export function ChatGptProxy({
 	proxy,
+	subscribe,
 	disabled,
 	onDirtyChange,
 	onSaved,
 }: {
 	proxy: NonNullable<ChatGptProviderAdapter["proxy"]>;
+	subscribe: ChatGptProviderAdapter["subscribe"];
 	disabled: boolean;
 	onDirtyChange: (dirty: boolean) => void;
 	onSaved: () => void;
@@ -33,6 +35,19 @@ export function ChatGptProxy({
 	useEffect(() => {
 		if (disabled) setNotice(null);
 	}, [disabled]);
+	const receive = useEffectEvent((value: string | null) => {
+		if (!open || draft.trim() === (saved ?? "")) setDraft(value ?? "");
+		setSaved(value);
+		setError(null);
+		setNotice(null);
+	});
+	useEffect(
+		() =>
+			subscribe((value) => {
+				if (value !== undefined) receive(value);
+			}),
+		[subscribe],
+	);
 	const read = useEffectEvent(() => proxy.read());
 	useEffect(() => {
 		if (saved !== undefined || error) return;
