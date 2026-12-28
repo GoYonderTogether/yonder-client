@@ -13,10 +13,9 @@
 	cursor: pointer;
 }
 .recall-options,
-.recall-filtered,
-.recall-search,
+.recall-links,
+.recall-date-heading,
 .recall-heading,
-.recall-time-tools,
 .recall-detail > header,
 .recall-detail > footer,
 .recall-tags {
@@ -24,93 +23,68 @@
 	align-items: center;
 	gap: var(--spacing-2);
 }
-.recall-switch {
+.recall-modes {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-1);
+}
+.recall-modes button {
+	position: relative;
+	min-height: 42px;
 	display: inline-flex;
 	align-items: center;
-	gap: var(--spacing-1);
-	min-height: 40px;
-	padding-inline-end: var(--spacing-2);
+	justify-content: center;
+	padding-inline: var(--spacing-1);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-tertiary);
+	white-space: nowrap;
+}
+.recall-modes button[aria-current] {
 	color: var(--color-text-primary);
 	font-weight: var(--font-weight-semibold);
-	font-size: var(--text-h3);
-	white-space: nowrap;
 }
-.recall-switch svg {
-	color: var(--color-text-secondary);
+.recall-modes button[aria-current]::after {
+	content: "";
+	position: absolute;
+	bottom: 1px;
+	width: 20px;
+	height: 3px;
+	background: var(--color-accent);
+	border-radius: var(--radius-full);
 }
-.recall-switch:where([aria-expanded="true"]) svg {
-	transform: rotate(180deg);
+.recall-links {
+	justify-content: space-between;
+	flex-wrap: wrap;
 }
-.recall-search button:is([data-active], [aria-expanded="true"]) {
+.recall-links > :only-child {
+	margin-inline-start: auto;
+}
+.recall-tag {
+	display: flex;
+	align-items: center;
+	width: fit-content;
+	max-width: 100%;
+	gap: var(--spacing-2);
+	min-height: 36px;
 	color: var(--color-accent-text);
+	font-size: var(--text-caption);
 }
-.recall-filtered button:first-child {
-	min-width: 0;
-}
-.recall-filtered :where(button:first-child) span {
+.recall-tag span {
 	overflow: hidden;
-	white-space: nowrap;
 	text-overflow: ellipsis;
-	min-width: 0;
+	white-space: nowrap;
 }
-.recall-filtered button svg {
+.recall-tag svg {
 	flex: none;
 }
-.recall-search,
-.recall-filter {
-	padding-inline: var(--spacing-3);
-	border-radius: var(--radius-control);
-	background: var(--color-bg-subtle);
-	color: var(--color-text-secondary);
-	margin-bottom: var(--spacing-2);
-}
-.recall-search input {
-	min-width: 0;
-	flex: 1;
-	font-size: var(--text-h3);
-	color: var(--color-text-primary);
-	background: transparent;
-	outline: none;
-}
-.recall-search:focus-within {
-	box-shadow: 0 0 0 1px var(--focus-color);
-}
-.recall-filter {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--spacing-3);
-	padding-block: var(--spacing-3);
-}
-.recall-filter label {
-	display: grid;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-}
-.recall-filter :is(input, select) {
-	width: 100%;
-	min-width: 0;
-	color: var(--color-text-primary);
-	font-size: var(--text-body);
-	height: 40px;
-	padding-inline: var(--spacing-2);
-	border-radius: var(--radius-control-sm);
-	background: var(--color-bg-base);
-}
-.recall-filter button {
-	justify-self: start;
-	grid-column: 1 / -1;
-}
-.recall-filtered {
-	color: var(--color-accent-text);
-	justify-content: space-between;
-	font-size: var(--text-caption);
-	margin-bottom: var(--spacing-2);
-}
-.recall-filtered button:first-child {
-	display: flex;
-	gap: var(--spacing-1);
-	align-items: center;
-	min-height: 36px;
+@container (min-width: 500px) {
+	.recall-modes {
+		justify-content: flex-start;
+		gap: var(--spacing-8);
+	}
 }
 .recall-status {
 	color: var(--color-text-tertiary);
@@ -156,12 +130,11 @@
 	background: var(--color-bg-selected);
 	color: var(--color-accent-text);
 }
-.recall-heading,
-.recall-time-tools {
+.recall-heading {
 	justify-content: space-between;
 }
 .recall-heading h2,
-.recall-periods h2,
+.recall-date-heading h2,
 .recall-period b {
 	font-size: var(--text-h2);
 	font-weight: var(--font-weight-semibold);
@@ -170,20 +143,36 @@
 	align-items: baseline;
 	flex-wrap: wrap;
 }
-.recall-periods h2 {
+.recall-date-heading {
 	padding-block: var(--spacing-5) var(--spacing-2);
+	justify-content: space-between;
 }
-.recall-periods :where(section:first-child) h2 {
-	padding-top: var(--spacing-3);
+.recall-date-heading h2 {
+	min-width: 0;
+	row-gap: 0;
 }
-.recall-periods :where(h2) small,
+.recall-date-heading small {
+	white-space: nowrap;
+}
+.recall-time-tools .recall-date-heading {
+	padding-block: var(--spacing-3) var(--spacing-1);
+}
+.recall-time-tools h2 {
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+.recall-time-tools :where(h2) small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.recall-date-heading :where(h2) small,
 .recall-period small {
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-normal);
 	color: var(--color-text-secondary);
 }
 .recall-timeline {
-	--recall-tools-height: calc(40px + var(--spacing-1) + var(--spacing-2));
+	--recall-tools-height: calc(42px + 36px + var(--spacing-3) + 2 * var(--spacing-1));
 	position: relative;
 	/* A single year can be shorter than one gesture. Keep the whole reading area pinchable. */
 	min-height: calc(100dvh - var(--frame-header-height, 56px) - 120px);
@@ -193,10 +182,12 @@
 	position: sticky;
 	top: 0;
 	z-index: 5;
-	padding-block: var(--spacing-1) var(--spacing-2);
+	padding-block-end: var(--spacing-1);
 	background: var(--color-bg-page);
 }
 .recall-scale {
+	margin-inline-start: auto;
+	flex: none;
 	display: inline-flex;
 	padding: 3px;
 	gap: 2px;
@@ -204,8 +195,8 @@
 	background: var(--color-bg-subtle);
 }
 .recall-scale button {
-	min-width: clamp(38px, 11cqw, 50px);
-	padding-inline: var(--spacing-2);
+	min-width: clamp(28px, 9cqw, 44px);
+	padding-inline: var(--spacing-1);
 	min-height: 30px;
 	font-size: var(--text-caption);
 	border-radius: var(--radius-control-sm);
@@ -219,7 +210,7 @@
 }
 .recall-rail {
 	position: sticky;
-	top: calc(var(--recall-tools-height) + var(--spacing-6));
+	top: var(--recall-tools-height);
 	width: 100%;
 	height: 0;
 	z-index: 4;
@@ -387,8 +378,11 @@
 	}
 }
 @container (max-width: 350px) {
-	.recall-scale button {
-		padding-inline: var(--spacing-1);
+	.recall-modes button {
+		font-size: var(--text-caption);
+	}
+	.recall-date-heading h2 {
+		font-size: var(--text-h3);
 	}
 }
 .recall-gallery h2 {

@@ -15,6 +15,7 @@ export const recall = {
 	connector: "Connector",
 	openPhoto: "Photo {{index}}",
 	closeSources: "Collapse sources",
+	album: "Photos",
 	photoPlaces: "Photo locations",
 	pinPlan: "Pin a recurring task",
 	appleShot: "Open latest photo location in Apple Maps",

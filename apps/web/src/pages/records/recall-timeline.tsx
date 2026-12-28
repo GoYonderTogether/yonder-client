@@ -202,23 +202,36 @@ export function RecallTimeline({
 		frame.addEventListener("scroll", sync, { passive: true });
 		return () => frame.removeEventListener("scroll", sync);
 	}, [root, scale, groups]);
+	const scaleControl = (
+		<fieldset className="recall-scale" aria-label={t("recall.scale")}>
+			{scales.map((s) => (
+				<button key={s} type="button" aria-pressed={scale === s} onClick={() => zoom(s)}>
+					{t(`recall.${s}`)}
+				</button>
+			))}
+		</fieldset>
+	);
+
+	const range = hasMore && oldest && scale !== "day" && (
+		<small className="recall-scope" role="status">
+			{t("recall.loaded", { date: periodLabel(dayOf(oldest.at), "day", locale) })}
+		</small>
+	);
 	return (
 		<div className="recall-timeline" ref={root}>
 			<div className="recall-time-tools" ref={controls}>
 				{navigation}
-				<fieldset className="recall-scale" aria-label={t("recall.scale")}>
-					{scales.map((s) => (
-						<button key={s} type="button" aria-pressed={scale === s} onClick={() => zoom(s)}>
-							{t(`recall.${s}`)}
-						</button>
-					))}
-				</fieldset>
+				<div className="recall-date-heading">
+					{scale === "day" && active && (
+						<h2>
+							{active.name}
+							<small>{active.sub}</small>
+						</h2>
+					)}
+					{range}
+					{scaleControl}
+				</div>
 			</div>
-			{hasMore && oldest && scale !== "day" && (
-				<small className="recall-scope" role="status">
-					{t("recall.loaded", { date: periodLabel(dayOf(oldest.at), "day", locale) })}
-				</small>
-			)}
 			{scroll && groups.length > 1 && (
 				<div className="recall-rail">
 					<MemoryRail
@@ -232,22 +245,27 @@ export function RecallTimeline({
 				</div>
 			)}
 			<div className="recall-periods" data-scale={scale}>
-				{groups.map(({ date, name, sub, records, lead, day, covers }) => {
+				{groups.map(({ date, name, sub, records, lead, day, covers }, index) => {
 					const first = records[0];
 					if (!first) return null;
 
 					return (
-						<section key={date} data-period={date}>
+						<section key={date}>
 							{scale === "day" ? (
 								<>
-									<h2>
-										{name}
-										<small>{sub}</small>
-									</h2>
-									{day && <TimelineDay day={day} onOpen={onOpen} />}
+									{index > 0 && (
+										<div className="recall-date-heading">
+											<h2>
+												{name}
+												<small>{sub}</small>
+											</h2>
+										</div>
+									)}
+									<div data-period={date}>{day && <TimelineDay day={day} onOpen={onOpen} />}</div>
 								</>
 							) : (
 								<button
+									data-period={date}
 									className="recall-period"
 									type="button"
 									onClick={() => zoom(scales[scales.indexOf(scale) + 1], first.at)}

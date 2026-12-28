@@ -5,7 +5,7 @@ import { isDateOnly, parseDay, timelineOrder } from "../memory/memory-format.ts"
 import type { PersonalRecord, PersonalRecordKind } from "./records-api.ts";
 
 export type OpenRecord = (record: PersonalRecord) => void;
-export const modes = ["timeline", "topics", "map", "files"] as const;
+export const modes = ["timeline", "media", "map", "topics", "files"] as const;
 export const sources = [
 	"note",
 	"photo",
@@ -20,7 +20,7 @@ export const sources = [
 ] as const satisfies readonly PersonalRecordKind[];
 export const scales = ["year", "month", "week", "day"] as const;
 export type Scale = (typeof scales)[number];
-export const fileTypes = ["recent", "docs", "media", "audio", "links", "other"] as const;
+export const fileTypes = ["recent", "docs", "audio", "links", "other"] as const;
 export type FileType = (typeof fileTypes)[number];
 
 export function sourceLabel(r: PersonalRecord, t: TFunction) {
@@ -286,6 +286,10 @@ export function timelineDays(records: PersonalRecord[], searching = false) {
 				if (m.until && m.record.connector !== "apple-calendar") until = Math.max(until, Date.parse(m.until));
 			}
 		}
+		// Build bursts and overlaps forwards. Reverse only the presentation of
+		// their start times, never the shots or endpoints inside a burst.
+		day.moments.sort((a, b) => timelineOrder(b.record.at) - timelineOrder(a.record.at));
+		day.archive.sort((a, b) => timelineOrder(b.at) - timelineOrder(a.at));
 		(day.moments.length ? days : otherDays).push(day);
 	}
 	return { days, otherDays };

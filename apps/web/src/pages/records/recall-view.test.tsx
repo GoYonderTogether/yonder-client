@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { MeetingRecord, PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -86,10 +86,10 @@ function row(id: string, patch: Partial<PersonalRecord> = {}): PersonalRecord {
 		...patch,
 	};
 }
-function mount(child: ReactNode, mode = "timeline") {
+function mount(child: ReactNode, mode = "timeline", state?: { recallTag?: string }) {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
-			<MemoryRouter initialEntries={[`/memory?view=recall&mode=${mode}`]}>
+			<MemoryRouter initialEntries={[{ pathname: "/memory", search: `?view=recall&mode=${mode}`, state }]}>
 				<div data-frame-scroll>{child}</div>
 			</MemoryRouter>
 		</I18nextProvider>,
@@ -156,7 +156,7 @@ test("gallery asks the server for media before paging and keeps a metadata-only 
 	const open = vi.fn();
 	calls.records = [row("photo title", { kind: "photo" })];
 	mount(<RecallView onOpen={open} />, "files");
-	fireEvent.click(screen.getByText("Photos & videos"));
+	fireEvent.click(screen.getByRole("button", { name: "Photos" }));
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "media" }));
 	fireEvent.click(screen.getByText("photo title"));
 	expect(open).toHaveBeenCalledWith(calls.records[0]);
@@ -300,7 +300,7 @@ test("unmarked chats are not timeline events, even across days and threads", () 
 	const { days, otherDays } = timelineDays(rows);
 	expect(days).toHaveLength(1);
 	expect(days[0]?.moments.map((m) => m.record.id)).toEqual(["e"]);
-	expect(days[0]?.archive.map((r) => r.id)).toEqual(["f", "d", "c", "b", "a"]);
+	expect(days[0]?.archive.map((r) => r.id)).toEqual(["a", "b", "c", "d", "f"]);
 	expect(otherDays[0]?.archive.map((r) => r.id)).toEqual(["g"]);
 	expect(timelineDays(rows, true).days.map((d) => d.moments.length)).toEqual([6, 1]);
 });
@@ -327,45 +327,36 @@ test("adjacent pages join once and a collapsed chat attachment remains available
 	fireEvent.click(screen.getByText("message b"));
 	expect(open).toHaveBeenLastCalledWith(older);
 });
-test("a single compact menu includes the plan selector without changing the recall mode", () => {
-	calls.records = [row("my note", { kind: "note" })];
+test("all five destinations are visible, and topics provides plan management without invoking search", () => {
+	calls.records = [row("my note", { kind: "note", tags: ["Trips"] })];
 	const pick = vi.fn();
 	mount(<RecallView onOpen={vi.fn()} onPickPlan={pick} />);
+	const nav = screen.getByRole("navigation");
+	expect(Array.from(nav.querySelectorAll("button"), (b) => b.textContent)).toEqual([
+		"Timeline",
+		"Photos",
+		"Map",
+		"Topics",
+		"Files",
+	]);
 	expect(screen.queryByRole("searchbox")).toBeNull();
-	fireEvent.click(screen.getByText("Timeline"));
+	expect(screen.getByRole("button", { name: "Timeline" })).toHaveAttribute("aria-current", "page");
+	fireEvent.click(screen.getByText("Topics"));
 	fireEvent.click(screen.getByText("Pin a recurring task"));
 	expect(pick).toHaveBeenCalledOnce();
+	expect(screen.getByText("Topics")).toHaveAttribute("aria-current", "page");
+	fireEvent.click(screen.getByText("Timeline"));
 	expect(screen.getByText("my note")).toBeTruthy();
 });
-function FilteredRecall() {
-	const [searchOpen, setSearch] = useState(true);
-	const [detail, setDetail] = useState(false);
-	return (
-		<>
-			<div hidden={detail}>
-				<RecallView onOpen={() => setDetail(true)} searchOpen={searchOpen} onSearchOpenChange={setSearch} />
-			</div>
-			{detail && (
-				<button type="button" onClick={() => setDetail(false)}>
-					Back
-				</button>
-			)}
-		</>
-	);
-}
-test("source filters reveal original lines and closing search preserves a clearable filter after returning", () => {
-	calls.records = [chat("first", "2024-03-04T01:25:00Z"), chat("second", "2024-03-04T01:23:00Z")];
-	mount(<FilteredRecall />);
-	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-	fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "message" } });
-	fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
-	fireEvent.click(screen.getByText("first"));
-	fireEvent.click(screen.getByText("Back"));
-	expect(screen.getByText("second")).toBeTruthy();
-	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "message" }));
+test("a linked tag remains active until explicitly cleared", () => {
+	calls.records = [row("Note", { kind: "note", tags: ["Trips"] })];
+	mount(<RecallView onOpen={vi.fn()} />, "topics", { recallTag: "Trips" });
+	expect(screen.getByText("#Trips")).toBeTruthy();
+	fireEvent.click(screen.getByText("Timeline"));
+	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ tag: "Trips" }));
 	fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-	expect(screen.queryByText("first")).toBeNull();
-	expect(screen.getByText(/More sources/)).toBeTruthy();
+	expect(screen.queryByText("#Trips")).toBeNull();
+	expect(calls.query).toHaveBeenLastCalledWith({ view: "all", limit: 500 });
 });
 test("nearby pictures cluster on device, selection shows only that place and never loads a map service", () => {
 	const photo = (id: string, lng: number) =>
@@ -467,21 +458,19 @@ test("a missing local atlas leaves the point selection accessible and does not f
 	expect(transport).toHaveBeenCalledTimes(1);
 });
 
-test("only a matching recording receives the current search for its transcript", async () => {
-	const open = vi.fn();
-	calls.records = [
-		row("Conference", { kind: "recording", meetingId: "test" }),
-		row("Conference notes", { kind: "note" }),
-	];
-	mount(<RecallView onOpen={open} searchOpen />);
-	fireEvent.change(screen.getByRole("searchbox"), { target: { value: " conference " } });
-	await act(async () => {
-		await new Promise((resolve) => setTimeout(resolve, 300));
-	});
-	fireEvent.click(screen.getByText("Conference"));
-	expect(open).toHaveBeenCalledWith(calls.records[0], "conference");
-	fireEvent.click(screen.getByText("Conference notes"));
-	expect(open).toHaveBeenLastCalledWith(calls.records[1]);
+test("old and current photo links open the library directly, with no duplicate files filter", () => {
+	calls.records = [row("image", { kind: "photo" })];
+	for (const mode of ["files&type=media", "media"]) {
+		mount(<RecallView onOpen={vi.fn()} />, mode);
+		expect(screen.getByText("Photos")).toHaveAttribute("aria-current", "page");
+		expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "media" }));
+		fireEvent.click(screen.getByText("Files"));
+		expect(screen.getByText("Files")).toHaveAttribute("aria-current", "page");
+		expect(screen.queryByText("Photos & videos")).toBeNull();
+		expect(screen.getAllByRole("button", { name: "Photos" })).toHaveLength(1);
+		expect(calls.query).toHaveBeenLastCalledWith({ view: "all", mode: "files", limit: 500 });
+		cleanup();
+	}
 });
 
 test("the photo library swipes between pictures in a post and across months while retaining other media", () => {
@@ -499,7 +488,7 @@ test("the photo library swipes between pictures in a post and across months whil
 		row("Older", { kind: "photo", at: "2024-01-16", attachments: [picture("third.jpg")] }),
 	];
 	mount(<RecallView onOpen={open} />, "files");
-	fireEvent.click(screen.getByText("Photos & videos"));
+	fireEvent.click(screen.getByRole("button", { name: "Photos" }));
 	fireEvent.click(screen.getByRole("button", { name: "first.jpg" }));
 	expect(screen.getByText("preview first.jpg")).toBeTruthy();
 	fireEvent.click(screen.getByText("Next image"));
@@ -528,7 +517,7 @@ test("a two-finger gesture on a short timeline can leave the year view without z
 	expect(screen.getByRole("button", { name: "Month", pressed: true })).toBeTruthy();
 });
 
-test("days descend, intervals ascend and only genuine overlap receives a simultaneous label", () => {
+test("days and intervals descend after genuine overlap has been identified", () => {
 	const at = (day: number, h: number, m = 0) => new Date(2025, 0, day, h, m).toISOString();
 	const newer = row("Earlier note", { kind: "note", at: at(16, 7) });
 	const older = row("Train", { kind: "event", connector: "apple-calendar", at: at(15, 7), endsAt: at(15, 19) });
@@ -539,12 +528,12 @@ test("days descend, intervals ascend and only genuine overlap receives a simulta
 	calls.records = [after, around, newer, older, dateOnly, morning];
 	const view = mount(<RecallView onOpen={vi.fn()} />);
 	expect(Array.from(view.container.querySelectorAll(".recall-moment-title"), (el) => el.textContent)).toEqual([
-		"No hour",
 		"Earlier note",
-		"Train",
-		"Talk",
-		"Notes",
+		"No hour",
 		"Walk",
+		"Notes",
+		"Talk",
+		"Train",
 	]);
 	expect(screen.getByText("08:15–09:40")).toBeTruthy();
 	expect(view.container.querySelectorAll("[data-during=true]")).toHaveLength(1);
@@ -593,7 +582,7 @@ test("bursts preserve individual originals and stop at another place, a time gap
 		photo("second", 3),
 		photo("first", 1),
 	];
-	expect(timelineDays(calls.records).days[0]?.moments.map((m) => m.records.length)).toEqual([2, 1, 1, 1]);
+	expect(timelineDays(calls.records).days[0]?.moments.map((m) => m.records.length)).toEqual([1, 1, 1, 2]);
 	const open = vi.fn();
 	mount(<RecallView onOpen={open} />);
 	fireEvent.click(
@@ -621,7 +610,7 @@ test("two moments in one connector thread remain distinct while repeated evidenc
 		});
 	const rows = [entry("third", 42, "Two"), entry("copy", 1, "One"), entry("first", 1, "One")];
 	const day = timelineDays(rows).days[0];
-	expect(day?.moments.map((m) => m.record.title)).toEqual(["One", "Two"]);
+	expect(day?.moments.map((m) => m.record.title)).toEqual(["Two", "One"]);
 	expect(day?.archive).toHaveLength(1);
 	expect(timelineDays(rows, true).days[0]?.moments).toHaveLength(3);
 });
@@ -709,34 +698,15 @@ test("only dated Apple notes and voice memos surface as originals, with no inven
 	expect(screen.queryByText("Imported")).toBeNull();
 });
 
-test("a date narrows the ordinary axis, while tags, sources and keywords request individual originals", async () => {
-	const hidden = chat("Correspondence", new Date(2024, 1, 29, 8).toISOString(), { tags: ["paper"] });
-	calls.records = [hidden, row("Diary", { kind: "note" })];
-	mount(<RecallView onOpen={vi.fn()} searchOpen />);
-	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-	fireEvent.change(screen.getByLabelText("From"), { target: { value: "2024-02-29" } });
-	expect(screen.queryByText("Correspondence")).toBeNull();
-	fireEvent.change(screen.getByLabelText("To"), { target: { value: "2024-02-29" } });
-	expect(screen.getByText("Other sources · 1")).toBeTruthy();
-	expect(screen.queryByText("Correspondence")).toBeNull();
-	expect(calls.query).toHaveBeenLastCalledWith(
-		expect.objectContaining({ from: dayBound("2024-02-29"), to: dayBound("2024-02-29", true) }),
-	);
-	for (const [name, value] of [
-		["Source", "message"],
-		["Tag", "paper"],
-	] as const) {
-		const select = screen.getByRole("combobox", { name });
-		fireEvent.change(select, { target: { value } });
-		expect(screen.getByText("Correspondence")).toBeTruthy();
-		fireEvent.change(select, { target: { value: "" } });
-		expect(screen.queryByText("Correspondence")).toBeNull();
-	}
-	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Correspondence" } });
-	expect(await screen.findByText("Correspondence")).toBeTruthy();
+test("a focused timeline shows matches in reverse order even if fully folded on the ordinary axis", () => {
+	const older = chat("A", new Date(2024, 1, 29, 8).toISOString());
+	const newer = chat("B", new Date(2024, 1, 29, 21).toISOString());
+	const records = [older, newer];
+	expect(timelineDays(records).days).toHaveLength(0);
+	expect(timelineDays(records, true).days[0]?.moments.map((m) => m.record)).toEqual([newer, older]);
 });
 
-test("an unselected all-day calendar entry stays in sources and is searchable without affecting other dates", async () => {
+test("an unselected all-day calendar entry stays in sources and is searchable without affecting other dates", () => {
 	const event = (id: string, patch: Partial<PersonalRecord> = {}) =>
 		row(id, { kind: "event", connector: "apple-calendar", ...patch });
 	const floating = event("Date only");
@@ -747,19 +717,36 @@ test("an unselected all-day calendar entry stays in sources and is searchable wi
 	calls.records = [floating, midnight, kept, pinned, another];
 	const { days, otherDays } = timelineDays(calls.records);
 	expect(days[0]?.archive).toEqual([floating]);
-	expect(days[0]?.moments.map((m) => m.record)).toEqual([kept, pinned, midnight]);
+	expect(days[0]?.moments.map((m) => m.record)).toEqual([midnight, kept, pinned]);
 	expect(otherDays[0]?.archive).toEqual([another]);
-	mount(<RecallView onOpen={vi.fn()} searchOpen />);
+	mount(<RecallView onOpen={vi.fn()} />);
 	expect(screen.queryByText("Date only")).toBeNull();
 	fireEvent.click(screen.getByText("Month"));
 	expect(screen.queryByText("January 2024")).toBeNull();
 	fireEvent.click(screen.getByText("Day"));
-	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-	const source = screen.getByRole("combobox", { name: "Source" });
-	fireEvent.change(source, { target: { value: "event" } });
-	expect(screen.getByText("Date only")).toBeTruthy();
-	fireEvent.change(source, { target: { value: "" } });
-	expect(screen.queryByText("Date only")).toBeNull();
-	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Date only" } });
-	expect(await screen.findByText("Date only")).toBeTruthy();
+	expect(timelineDays(calls.records, true).days.flatMap((d) => d.moments.map((m) => m.record))).toContain(floating);
+});
+
+test("the scale control remains with the active date after scrolling past the newest day", () => {
+	calls.records = [
+		row("latest", { kind: "note", at: "2025-06-28" }),
+		row("earlier", { kind: "note", at: "2025-04-13" }),
+	];
+	const view = mount(<RecallView onOpen={vi.fn()} />);
+	const tools = view.container.querySelector<HTMLElement>(".recall-time-tools");
+	const frame = view.container.querySelector<HTMLElement>("[data-frame-scroll]");
+	const previous = view.container.querySelector<HTMLElement>('[data-period="2025-04-13"]');
+	if (!tools || !frame || !previous) throw new Error("Missing date controls");
+	expect(tools.textContent).toContain("June 28");
+	Object.defineProperty(tools, "offsetHeight", { value: 98 });
+	tools.getBoundingClientRect = () => new DOMRect(0, 0, 335, 98);
+	previous.getBoundingClientRect = () => new DOMRect(0, 97, 335, 650);
+	fireEvent.scroll(frame);
+	expect(tools.textContent).toContain("April 13");
+	for (const scale of ["Week", "Month", "Year", "Day"]) {
+		const control = screen.getByRole("button", { name: scale });
+		expect(tools.contains(control)).toBe(true);
+		fireEvent.click(control);
+		expect(screen.getByRole("button", { name: scale, pressed: true })).toBeTruthy();
+	}
 });
