@@ -86,6 +86,7 @@ export {
 export type { RowAction } from "./list/row-action-item.tsx";
 export type { LogoProps } from "./logo/logo.tsx";
 export { AppIcon, Logo } from "./logo/logo.tsx";
+export { MembershipMark } from "./logo/membership-mark.tsx";
 export type { MenuItem, MenuProps, MenuSurfaceProps, MenuTriggerProps } from "./menu/menu.tsx";
 export { MENU_ITEM, MENU_SURFACE, Menu, MenuSurface } from "./menu/menu.tsx";
 export type { BrandedQrCodeProps } from "./qr-code/branded-qr-code.tsx";

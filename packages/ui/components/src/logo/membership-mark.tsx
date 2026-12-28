@@ -18,8 +18,6 @@ const marks = {
 			[e, "translate(118 17) rotate(9 22 22)"],
 		],
 		frame: "scale(1.48 1.65) translate(1 0)",
-		colors: ["#3393df", "#78cbff", "#36a9f2", "#1387d6", "#61bff4"],
-		edge: "#d3f5ff",
 	},
 	plus: {
 		letters: [
@@ -35,8 +33,6 @@ const marks = {
 			],
 		],
 		frame: "scale(1.59 1.67) translate(1 1)",
-		colors: ["#dc861c", "#ffc258", "#ffad2a", "#e6870a", "#ffb642"],
-		edge: "#ffedb7",
 	},
 	pro: {
 		letters: [
@@ -45,8 +41,6 @@ const marks = {
 			["M1 23 C1 -7 46 -7 46 23 C46 53 1 53 1 23 Z M15 23 C15 36 32 36 32 23 C32 10 15 10 15 23 Z", "translate(76 15)"],
 		],
 		frame: "scale(1.92 1.71) translate(1 0)",
-		colors: ["#619aff", "#245ac1", "#133d94", "#2b62cd", "#669de9"],
-		edge: "#7ec3ff",
 	},
 	max: {
 		letters: [
@@ -64,19 +58,19 @@ const marks = {
 			],
 		],
 		frame: "scale(1.62 1.68) translate(1 0)",
-		colors: ["#10212b", "#426479", "#ade9ff", "#fff2bf", "#ffe9ef", "#f2efff"],
-		edge: "#f4feff",
 	},
 } as const;
 
 export function MembershipMark({ tier }: { tier: keyof typeof marks }) {
 	const id = useId().replace(/:/g, "");
-	const { letters, frame, colors, edge } = marks[tier];
+	const { letters, frame } = marks[tier];
+	const edge = "var(--membership-edge)";
 	const metal = tier === "max";
 	const stops = metal ? [0, 0.22, 0.42, 0.54, 0.7, 1] : [0, 0.28, 0.5, 0.74, 1];
 	return (
 		<svg
 			aria-hidden="true"
+			data-membership-mark={tier}
 			width="100%"
 			viewBox="0 0 240 112"
 			style={{ display: "block", height: "auto", aspectRatio: "240 / 112", overflow: "visible" }}
@@ -90,14 +84,14 @@ export function MembershipMark({ tier }: { tier: keyof typeof marks }) {
 					x2={metal ? 103 : 94}
 					y2="112"
 				>
-					{colors.map((color, i) => (
-						<stop key={color} offset={stops[i]} stopColor={color} />
+					{stops.map((offset, i) => (
+						<stop key={offset} offset={offset} stopColor={`var(--membership-stop-${i})`} />
 					))}
 				</linearGradient>
 				<linearGradient id={`${id}shine`} x1="0" y1="0" x2="1" y2=".3">
 					<stop stopColor={edge} stopOpacity=".25" />
 					<stop offset=".25" stopColor="white" stopOpacity="0" />
-					<stop offset=".5" stopColor={metal ? "#ffe2ef" : edge} stopOpacity={metal ? 0.34 : 0.14} />
+					<stop offset=".5" stopColor={metal ? "var(--membership-shine)" : edge} stopOpacity={metal ? 0.34 : 0.14} />
 					<stop offset=".75" stopColor="white" stopOpacity="0" />
 					<stop offset="1" stopColor={edge} stopOpacity=".23" />
 				</linearGradient>

@@ -66,3 +66,41 @@
 	--membership-surface: #f2e6cb;
 	--membership-bloom: #ffd68d99;
 }
+
+[data-membership-mark="free"] {
+	--membership-stop-0: #3393df;
+	--membership-stop-1: #78cbff;
+	--membership-stop-2: #36a9f2;
+	--membership-stop-3: #1387d6;
+	--membership-stop-4: #61bff4;
+	--membership-edge: #d3f5ff;
+}
+
+[data-membership-mark="plus"] {
+	--membership-stop-0: #dc861c;
+	--membership-stop-1: #ffc258;
+	--membership-stop-2: #ffad2a;
+	--membership-stop-3: #e6870a;
+	--membership-stop-4: #ffb642;
+	--membership-edge: #ffedb7;
+}
+
+[data-membership-mark="pro"] {
+	--membership-stop-0: #619aff;
+	--membership-stop-1: #245ac1;
+	--membership-stop-2: #133d94;
+	--membership-stop-3: #2b62cd;
+	--membership-stop-4: #669de9;
+	--membership-edge: #7ec3ff;
+}
+
+[data-membership-mark="max"] {
+	--membership-stop-0: #10212b;
+	--membership-stop-1: #426479;
+	--membership-stop-2: #ade9ff;
+	--membership-stop-3: #fff2bf;
+	--membership-stop-4: #ffe9ef;
+	--membership-stop-5: #f2efff;
+	--membership-edge: #f4feff;
+	--membership-shine: #ffe2ef;
+}

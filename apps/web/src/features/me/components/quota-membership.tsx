@@ -1,10 +1,9 @@
 import type { QuotaResponse } from "@yonder/protocol";
-import { Segmented } from "@yonder/ui-components";
+import { MembershipMark, Segmented } from "@yonder/ui-components";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MembershipMark } from "./membership-mark.tsx";
 import { resetLabel, share } from "./quota-share.ts";
 import "./quota-membership.css";
 
