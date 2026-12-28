@@ -42,7 +42,7 @@ function openMeeting(overrides: Partial<MeetingRecord>, search?: string) {
 	} as MeetingRecord;
 	render(
 		<I18nextProvider i18n={i18n}>
-			<RecallRecording id="m" search={search} onOpen={vi.fn()} action={<button type="button">记下</button>} />
+			<RecallRecording id="m" search={search} onOpen={vi.fn()} />
 		</I18nextProvider>,
 	);
 }
@@ -69,7 +69,7 @@ test("archive topics, the zoom ruler and transcript share one in-place player", 
 	expect(screen.getByText("周一出发")).toBeTruthy();
 	expect(screen.queryByText("周会整理稿")).toBeNull();
 	expect(screen.queryByRole("dialog")).toBeNull();
-	expect(screen.getByRole("button", { name: "记下" })).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "记下" })).toBeNull();
 	const player = screen.getByTestId("audio");
 	fireEvent.click(screen.getByRole("button", { name: "00:05" }));
 	expect(state.seek).toHaveBeenCalledWith(5000);

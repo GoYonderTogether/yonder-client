@@ -40,19 +40,19 @@ export function markers(meeting: MeetingRecord, rows: PersonalRecord[], photo: s
 }
 
 type Read = (mode: MeetingReadingMode, source?: string) => void;
-type Actions = { onOpen: OpenRecord; action?: ReactNode; search?: string | undefined };
+type Actions = { onOpen: OpenRecord; search?: string | undefined };
 
-export function RecallRecording({ id, onOpen, action, search }: Actions & { id: string }) {
+export function RecallRecording({ id, onOpen, search }: Actions & { id: string }) {
 	const { t } = useTranslation();
 	const owner = usePerson()?.id;
 	const { data, isError, error, isFetchedAfterMount, isFetching } = useMeeting(id, true);
 	if (isFetching && !isFetchedAfterMount) return <Spinner />;
 	if (!owner || !data || !isFetchedAfterMount || isError || meetingAccessLost(error))
 		return <p role="status">{t("recall.missing")}</p>;
-	return <RecordingDocument key={`${owner}:${id}`} meeting={data} search={search} action={action} onOpen={onOpen} />;
+	return <RecordingDocument key={`${owner}:${id}`} meeting={data} search={search} onOpen={onOpen} />;
 }
 
-function RecordingDocument({ meeting: m, action, onOpen, search }: Actions & { meeting: MeetingRecord }) {
+function RecordingDocument({ meeting: m, onOpen, search }: Actions & { meeting: MeetingRecord }) {
 	const { i18n, t } = useTranslation();
 	const [reading, setReading] = useState<{ mode: MeetingReadingMode; source?: string; search?: string }>(() => ({
 		...(search && { search }),
@@ -78,7 +78,6 @@ function RecordingDocument({ meeting: m, action, onOpen, search }: Actions & { m
 								{m.durationMs > 0 && ` · ${durationLabel(m.durationMs)}`}
 							</span>
 						</time>
-						{action}
 						<h1>{title}</h1>
 					</div>
 				}
