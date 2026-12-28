@@ -115,15 +115,15 @@ fn preview_hash(value: &Value) -> Result<&str, &'static str> {
 
 /// Who may have a file's bytes: a read-only `local-files` grant for both operations, and a whole-
 /// device `computer-control` grant for `asset_original` only. That is how a file the Bot made on this
-/// computer comes back into the chat (`computer_files_send`); it needs a grant that already lets the
-/// Bot read or run things here, and the preview browser stays a `local-files` feature.
+/// computer comes back into the chat (`computer_files_send`); it requires file access. A terminal,
+/// browser or desktop grant alone never permits uploading originals.
 fn original_allowed(grant: &Grant, operation: &str) -> bool {
     match grant.connector_id.as_str() {
         "local-files" => !grant.capabilities.file_tools,
         "computer-control" => {
             operation == "asset_original"
                 && grant.scope == "device"
-                && (grant.capabilities.file_tools || grant.capabilities.terminal)
+                && grant.capabilities.file_tools
         }
         _ => false,
     }
@@ -420,13 +420,14 @@ mod tests {
                 now_ms() + 5000,
             )
         };
-        for (file_tools, terminal) in [(true, false), (false, true), (true, true)] {
-            let grant = device_grant("computer-control", "device", file_tools, terminal);
+        for terminal in [false, true] {
+            let grant = device_grant("computer-control", "device", true, terminal);
             let raw = ask(&grant, "asset_original").unwrap();
             assert_eq!(unpack(&raw).1, b"made on this computer");
             assert_eq!(ask(&grant, "file_preview"), Err("permission_denied"));
         }
-        // A grant that can neither change files nor run commands is not a reason to hand bytes out.
+        let shell = device_grant("computer-control", "device", false, true);
+        assert_eq!(ask(&shell, "asset_original"), Err("permission_denied"));
         let idle = device_grant("computer-control", "device", false, false);
         assert_eq!(ask(&idle, "asset_original"), Err("permission_denied"));
         // A folder grant of `computer-control` does not exist, and would not be served either.

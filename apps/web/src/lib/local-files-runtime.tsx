@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cancelAppleResource, readyAppleResourceGrants } from "./apple-resources.ts";
 import { browserActivityKey, browserEligible, cancelBrowser, isBrowserCommand } from "./browser.ts";
+import { isComputerAccessSuspended, sameSession } from "./computer-access.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
@@ -264,6 +265,15 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			const terminalCommand = !appleCommand && (command.operation === "shell" || command.operation === "shell_job");
 			const desktopCommand = !appleCommand && DESKTOP_OPERATIONS.has(command.operation);
 			const browserCommand = !appleCommand && isBrowserCommand(command.operation);
+			const capability = terminalCommand
+				? "terminal"
+				: desktopCommand
+					? "desktop"
+					: browserCommand
+						? "browser"
+						: "fileTools";
+			const suspended = () =>
+				!appleCommand && command.scope === "device" && isComputerAccessSuspended(context, capability);
 			const state: PendingCommand = {
 				cancelled: false,
 				connectionId: command.connectionId,
@@ -278,7 +288,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (
 					appleCommand
 						? !eligibleApple(command)
-						: !files || !eligible(command.connectionId) || command.deviceId !== context.deviceId
+						: !files || !eligible(command.connectionId) || command.deviceId !== context.deviceId || suspended()
 				)
 					result = { ok: false, error: "permission_denied" };
 				else if (terminalCommand && !eligibleCapability(command, "terminal"))
@@ -339,6 +349,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							stillAllowed: () =>
 								active &&
 								!state.cancelled &&
+								!suspended() &&
 								realtime.status === "open" &&
 								(appleCommand ? eligibleApple(command) : eligible(command.connectionId)) &&
 								expiresAtMs > Date.now(),
@@ -347,7 +358,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 						result = toConnectorErrorResult(error);
 					}
 				}
-				if (appleCommand && result.ok && (!eligibleApple(command) || expiresAtMs <= Date.now()))
+				if (result.ok && (suspended() || (appleCommand && (!eligibleApple(command) || expiresAtMs <= Date.now()))))
 					result = { ok: false, error: "cancelled" };
 				if (appleCommand && !result.ok && result.error === "permission_denied") void refreshReady();
 				if (active && !state.cancelled && realtime.status === "open") {
@@ -387,7 +398,22 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 			void refreshReady();
 		});
-		const stopGrants = onLocalFilesChanged((connectionId) => {
+		const stopGrants = onLocalFilesChanged((connectionId, saved) => {
+			if (saved) {
+				if (!files || !sameSession(context, saved.context)) return;
+				// Use the exact receipt just persisted by Settings, as with a chat grant.
+				// Reading the previous list here temporarily takes every sibling offline.
+				const { grant } = saved;
+				const id = grant.connectionId;
+				const listed = connectionsRef.current?.find((item) => item.id === id);
+				if (
+					revoked.has(id) ||
+					(listed && listed.revision > grant.revision) ||
+					(written.get(id)?.revision ?? 0) > grant.revision
+				)
+					return;
+				if (!listed || listed.revision < grant.revision) written.set(id, grant);
+			}
 			if (connectionId) {
 				revoked.add(connectionId);
 				written.delete(connectionId);
@@ -432,7 +458,8 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		syncListRef.current = (listed) => {
 			const current = new Map(listed.map((connection) => [connection.id, connection.revision]));
 			for (const [id, grant] of written) {
-				if (current.get(id) !== grant.revision) written.delete(id);
+				const revision = current.get(id);
+				if (revision === undefined || revision >= grant.revision) written.delete(id);
 			}
 			for (const state of pending.values()) {
 				if ((written.get(state.connectionId)?.revision ?? current.get(state.connectionId)) !== state.revision)

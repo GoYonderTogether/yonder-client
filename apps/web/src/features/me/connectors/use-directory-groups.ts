@@ -287,27 +287,25 @@ export function useDirectoryGroups({
 			group: { id, members: [{ id, name: source.name, description: "", platforms: [], kind: "device" }] },
 		});
 	}
-	const items = (failedDevices || loadingDevices ? [] : entries)
-		.map((entry) => {
-			const choices = deviceChoices(
-				entry,
-				recommendedOnly ? rows.filter((r) => r.device.current) : rows,
-				instances,
-				missing,
-				controls,
-				localFiles,
-			).filter((row) => !recommendedOnly || canConfigureHere(row.device, row.group, entry.capability, localFiles));
-			const localChoice = choices.find((choice) => choice.device.current);
-			// A limited or partial local grant should not look like full access on the welcome card,
-			// and device-scoped entries in the directory must reflect the current device's own state.
-			const status = recommendedOnly
-				? (choices[0]?.status ?? combineStatuses(choices.map((choice) => choice.status)))
-				: forThisDevice
-					? (localChoice?.status ?? { kind: "available" as const, connected: false, ready: false })
-					: combineStatuses(choices.map((choice) => choice.status));
-			return { ...entry, choices, localChoice, status };
-		})
-		.sort(connectedFirst);
+	const items = (failedDevices || loadingDevices ? [] : entries).map((entry) => {
+		const choices = deviceChoices(
+			entry,
+			recommendedOnly ? rows.filter((r) => r.device.current) : rows,
+			instances,
+			missing,
+			controls,
+			localFiles,
+		).filter((row) => !recommendedOnly || canConfigureHere(row.device, row.group, entry.capability, localFiles));
+		const localChoice = choices.find((choice) => choice.device.current);
+		// A limited or partial local grant should not look like full access on the welcome card,
+		// and device-scoped entries in the directory must reflect the current device's own state.
+		const status = recommendedOnly
+			? (choices[0]?.status ?? combineStatuses(choices.map((choice) => choice.status)))
+			: forThisDevice
+				? (localChoice?.status ?? { kind: "available" as const, connected: false, ready: false })
+				: combineStatuses(choices.map((choice) => choice.status));
+		return { ...entry, choices, localChoice, status };
+	});
 	type Item = (typeof items)[number];
 	function scoped(item: Item, system?: (typeof systems)[number]) {
 		if (!system) return item;
@@ -381,7 +379,7 @@ export function useDirectoryGroups({
 	});
 	const otherDevices = deviceItems.filter((item) => !apps.some((app) => app.id === item.id));
 	const accounts = recommendedOnly ? [] : mail.items;
-	const all = [...otherDevices, ...accounts, ...apps, ...external.custom].sort(connectedFirst);
+	const all = [...otherDevices, ...accounts, ...apps, ...external.custom];
 	const appGroups: [string, typeof apps][] = (["dining", "news", "macPage", "developer"] as const).map((section) => [
 		t(`connectors.external.${section}`),
 		apps.filter((app) => app.section === section).sort(connectedFirst),
@@ -401,7 +399,7 @@ export function useDirectoryGroups({
 					(item) =>
 						!item.id.startsWith("custom:") && item.platforms.some((platform) => system.platforms.includes(platform)),
 				);
-				return [title, supported.map((item) => deviceTile(scoped(item, system), system)).sort(connectedFirst), system];
+				return [title, supported.map((item) => deviceTile(scoped(item, system), system)), system];
 			});
 		if (category === "external") return appGroups;
 		if (category === "mail")

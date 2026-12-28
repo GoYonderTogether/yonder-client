@@ -8,7 +8,8 @@ import { vi } from "vitest";
 const context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
 let onEvent: ((event: ServerEvent) => void) | undefined;
 let onStatus: (() => void) | undefined;
-let onGrantChange: ((revokedConnectionId?: string) => void) | undefined;
+type GrantListener = Parameters<typeof import("./local-files.ts").onLocalFilesChanged>[0];
+let onGrantChange: GrantListener | undefined;
 const realtime = {
 	status: "open",
 	send: vi.fn(() => true),
@@ -102,6 +103,7 @@ export const setup = {
 	}),
 	event: (event: ServerEvent) => onEvent?.(event),
 	revoke: (id: string) => onGrantChange?.(id),
+	saved: (value: Parameters<GrantListener>[1]) => onGrantChange?.(undefined, value),
 };
 
 vi.mock("@yonder/ui-data", async () => {
@@ -120,7 +122,7 @@ vi.mock("./local-files.ts", () => ({
 	isAppleConnector: (id: string | undefined) => id?.startsWith("apple-") === true,
 	invokeLocalFiles: setup.invoke,
 	notifyLocalFilesChanged: () => onGrantChange?.(),
-	onLocalFilesChanged: (listener: (revokedConnectionId?: string) => void) => {
+	onLocalFilesChanged: (listener: GrantListener) => {
 		onGrantChange = listener;
 		return () => {
 			onGrantChange = undefined;

@@ -31,6 +31,7 @@ import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { DesktopPermissions } from "./screen-recording-permission.tsx";
+import { useComputerSwitches } from "./use-computer-switches.ts";
 
 export interface ConnectorQuestion {
 	cardId: string;
@@ -121,7 +122,7 @@ function Switches({
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
-	const { enableAll, disable } = deviceGrantActions(
+	const writer = deviceGrantActions(
 		device,
 		instances,
 		localFiles,
@@ -129,6 +130,8 @@ function Switches({
 		connectorQuestion && members[0] ? { id: connectorQuestion.cardId, connectorId: members[0].id } : undefined,
 	);
 
+	const { enableAll, disable } = writer;
+	const computer = useComputerSwitches(writer, device.current ? localFiles : undefined, actions.refresh);
 	const granted = instances.filter((item) =>
 		members.some(
 			(member) => memberGrant(member, [item]) || (item.scope === "folder" && member.id === item.connectorId),
@@ -234,10 +237,6 @@ function Switches({
 		let permissionTarget: ConnectorId | undefined;
 		try {
 			if (!on) {
-				if (id === "files") {
-					for (const member of targets) await disable(member);
-					return;
-				}
 				const results = await Promise.allSettled(targets.map(disable));
 				if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 				return;
@@ -339,7 +338,8 @@ function Switches({
 		const key = memberKey(member);
 		// A paired switch revokes any existing access, even when only one scope is present.
 		const instance = grantOf(member);
-		const granted = optimistic[id] ?? (paired ? members.some(grantOf) : Boolean(instance));
+		const control = direct && computerCapability(member);
+		const granted = computer.pending[id]?.on ?? optimistic[id] ?? (paired ? members.some(grantOf) : Boolean(instance));
 		const subtitle =
 			instance && selectedPhotosOnly(instance)
 				? `${deviceLine} · ${t("connectors.selectedPhotosOnly")}`
@@ -400,7 +400,10 @@ function Switches({
 				busy={busy === id}
 				disabled={snapshotUnavailable || busy !== null || (!granted && !connectable)}
 				error={errorOf(id)}
-				onChange={(on) => void run(id, paired ? (on ? addable : members) : [member], on)}
+				onChange={(on) => {
+					if (control) computer.change(id, [member], on);
+					else void run(id, paired ? (on ? addable : members) : [member], on);
+				}}
 			/>
 		);
 	}
@@ -490,7 +493,7 @@ function Switches({
 	const hasRead = !!read && !!grantOf(read);
 	const hasWrite = !!write && !!grantOf(write);
 	const legacy = hasWrite && !hasRead;
-	const filesOn = optimistic.files ?? (hasRead || hasWrite);
+	const filesOn = computer.pending.files?.on ?? (hasRead || hasWrite);
 	// Closing must revoke write before read. A partial legacy grant is never expanded just by displaying it.
 	const fileMembers = [read, write].filter((m): m is MemberDefinition => !!m);
 	const files = (
@@ -503,34 +506,50 @@ function Switches({
 					? "connectors.fileAccess.repair"
 					: !write
 						? "connectors.readScope"
-						: hasRead && !hasWrite && busy !== "files"
+						: hasRead && !hasWrite
 							? "connectors.fileAccess.readHint"
 							: "connectors.fileAccess.writeHint",
 			)}
 			checked={filesOn}
-			disabled={snapshotUnavailable || busy !== null || (!filesOn && (!read || !fileMembers.every(canGrant)))}
-			busy={busy === "files"}
-			error={errorOf("files")}
-			onChange={(on) => void run("files", on ? fileMembers : fileMembers.filter(grantOf).reverse(), on)}
+			disabled={snapshotUnavailable || (!filesOn && (!read || !fileMembers.every(canGrant)))}
+			onChange={(on) => {
+				// Undoing a pending close must not turn a legacy read-only grant into read/write.
+				const previous = computer.pending.files?.targets;
+				const targets = previous ?? (on ? fileMembers : fileMembers.filter(grantOf));
+				computer.change("files", targets, on);
+			}}
 		/>
 	);
 	if (direct)
 		return (
 			<>
-				{members.flatMap((member) => {
-					if (member === write) return read ? [] : [files];
-					if (member === read)
-						return [
-							files,
-							<DeviceFolders
-								snapshotUnavailable={snapshotUnavailable}
-								key="folders"
-								device={device}
-								instances={instances}
-								localFiles={localFiles}
-							/>,
-						];
-					const row = memberSwitch(member);
+				{members.map((member) => {
+					if (member === write) return read ? null : files;
+					return member === read ? files : memberSwitch(member);
+				})}
+				{Object.entries(computer.errors).map(([id, message]) => {
+					const member = members.find((item) => item.id === id);
+					if (!message || (!member && id !== "files")) return null;
+					const name = member ? t(`connectors.${memberKey(member)}.name`) : t("connectors.fileAccess.name");
+					return (
+						<li
+							key={id}
+							role="alert"
+							className="px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+						>
+							{name} · {t(message)}
+						</li>
+					);
+				})}
+				{read && (
+					<DeviceFolders
+						snapshotUnavailable={snapshotUnavailable}
+						device={device}
+						instances={instances}
+						localFiles={localFiles}
+					/>
+				)}
+				{members.map((member) => {
 					const browserGrant = member.id === BROWSER_MEMBER && grantOf(member);
 					if (
 						browserGrant &&
@@ -539,10 +558,10 @@ function Switches({
 						device.status === "online" &&
 						!snapshotUnavailable
 					)
-						return [row, <BrowserEngineSetting key={browserGrant.id} grant={browserGrant} />];
+						return <BrowserEngineSetting key={browserGrant.id} grant={browserGrant} />;
 					if (member.id === DESKTOP_MEMBER && screenRecording)
-						return [row, <DesktopPermissions key="screenRecording" access={screenRecording} />];
-					return [row];
+						return <DesktopPermissions key="screenRecording" access={screenRecording} />;
+					return null;
 				})}
 				{extras}
 				{!snapshotUnavailable && onTry && (

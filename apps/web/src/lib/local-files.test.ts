@@ -46,6 +46,16 @@ test("explicit authorization preserves scope, capabilities and revision without 
 		revision: 2,
 	};
 	await adapter.authorize(config);
+	expect(listener).toHaveBeenCalledWith(undefined, {
+		context,
+		grant: {
+			connectionId: config.id,
+			connectorId: config.connectorId,
+			scope: config.scope,
+			capabilities: config.capabilities,
+			revision: config.revision,
+		},
+	});
 	expect(invoke).toHaveBeenCalledWith("local_files_activate", { context });
 	expect(invoke).toHaveBeenCalledWith("local_files_authorize", { context, config });
 	expect(invoke.mock.calls.some(([name]) => name === "local_files_choose")).toBe(false);

@@ -50,13 +50,14 @@ export function deviceGrantActions(
 				await localFiles.authorize(saved);
 				localGrants = localGrants.map((item) => (item.id === saved.id ? saved : item));
 			} catch (failure) {
-				await actions.update
+				const restored = await actions.update
 					.mutateAsync({
 						id: existing.id,
 						expectedRevision: saved.revision,
 						capabilities: existing.capabilities,
 					})
-					.catch(() => {});
+					.catch(() => undefined);
+				if (restored) localGrants = localGrants.map((item) => (item.id === restored.id ? restored : item));
 				throw failure;
 			}
 			return;
@@ -102,6 +103,9 @@ export function deviceGrantActions(
 	}
 	return {
 		enable,
+		get grants() {
+			return localGrants;
+		},
 		async enableAll(
 			targets: readonly MemberDefinition[],
 			onTarget: (id: ConnectorId | undefined) => void,

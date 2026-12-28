@@ -2,6 +2,7 @@
 import { act, render, waitFor } from "@testing-library/react";
 import type { ConnectorCommand } from "@yonder/protocol";
 import { afterEach, expect, test } from "vitest";
+import { suspendComputerAccess } from "./computer-access.ts";
 import { setup } from "./local-files-runtime.mock.ts";
 
 import { LocalFilesRuntime } from "./local-files-runtime.tsx";
@@ -204,4 +205,145 @@ test("a freshly written file-only grant never enables the terminal", async () =>
 	);
 	expect(setup.executeShell).not.toHaveBeenCalled();
 	unmount();
+});
+
+test("a pending switch blocks just that capability, scoped to this device session until the last hold ends", async () => {
+	setup.connections.set([shell]);
+	setup.executeShell.mockResolvedValue({ ok: true, result: { kind: "shell", status: "done" } });
+	const { unmount } = render(<LocalFilesRuntime />);
+	await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+	const siblings = [
+		suspendComputerAccess(setup.context, "fileTools"),
+		suspendComputerAccess(setup.context, "browser"),
+		suspendComputerAccess(setup.context, "desktop"),
+		suspendComputerAccess({ ...setup.context, sessionId: "other" }, "terminal"),
+	];
+	const first = suspendComputerAccess(setup.context, "terminal");
+	const second = suspendComputerAccess(setup.context, "terminal");
+	try {
+		first();
+		first();
+		dispatch(command());
+		await waitFor(() =>
+			expect(setup.submit).toHaveBeenCalledWith("cmd_shell", { ok: false, error: "permission_denied" }),
+		);
+		expect(setup.executeShell).not.toHaveBeenCalled();
+		second();
+		dispatch(command({ id: "new" }));
+		await waitFor(() => expect(setup.executeShell).toHaveBeenCalledOnce());
+	} finally {
+		for (const release of [...siblings, first, second]) release();
+		unmount();
+	}
+});
+
+test("a settings receipt makes the new sibling revision usable before refetch, never a stale command", async () => {
+	setup.connections.set([shell]);
+	setup.executeShell.mockResolvedValue({ ok: true, result: { kind: "shell", status: "done" } });
+	const { unmount } = render(<LocalFilesRuntime />);
+	await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+	const grant = {
+		...shell,
+		connectionId: shell.id,
+		revision: 4,
+		capabilities: { ...shell.capabilities, desktop: true },
+	};
+	setup.invoke.mockClear();
+	act(() => setup.saved({ context: { ...setup.context, ownerId: "other" }, grant }));
+	expect(setup.invoke).not.toHaveBeenCalled();
+	act(() => setup.saved({ context: setup.context, grant }));
+	await waitFor(() =>
+		expect(setup.invoke).toHaveBeenCalledWith("local_files_ready", {
+			context: setup.context,
+			connections: [{ id: shell.id, revision: 4 }],
+		}),
+	);
+	dispatch(command());
+	await waitFor(() =>
+		expect(setup.submit).toHaveBeenCalledWith("cmd_shell", { ok: false, error: "permission_denied" }),
+	);
+	dispatch(command({ id: "new", revision: 4, capabilities: grant.capabilities }));
+	await waitFor(() => expect(setup.executeShell).toHaveBeenCalledOnce());
+	act(() => setup.connections.set([]));
+	dispatch(command({ id: "removed", revision: 4, capabilities: grant.capabilities }));
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("removed", { ok: false, error: "permission_denied" }));
+	expect(setup.executeShell).toHaveBeenCalledOnce();
+	unmount();
+});
+
+test.each([
+	["fileTools", "read"],
+	["terminal", "shell"],
+	["desktop", "desktop_windows"],
+	["browser", "browser_status"],
+] as const)(
+	"turning off %s while its first grant is still being created blocks dispatch",
+	async (capability, operation) => {
+		const file = capability === "fileTools";
+		const grant = {
+			...shell,
+			connectorId: file ? ("local-files" as const) : ("computer-control" as const),
+			capabilities: { fileTools: false, terminal: true, desktop: true, browser: true },
+		};
+		if (file) grant.capabilities = { fileTools: false, terminal: false, desktop: false, browser: false };
+		setup.connections.set([grant]);
+		const release = suspendComputerAccess(setup.context, capability);
+		const { unmount } = render(<LocalFilesRuntime />);
+		try {
+			await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+			setup.executeBrowser.mockClear();
+			setup.executeDesktop.mockClear();
+			dispatch(
+				command({
+					operation,
+					connectorId: grant.connectorId,
+					capabilities: grant.capabilities,
+					origin: { conversationId: "chat_a", botId: "bot_a" },
+				}),
+			);
+			await waitFor(() =>
+				expect(setup.submit).toHaveBeenCalledWith("cmd_shell", { ok: false, error: "permission_denied" }),
+			);
+			expect(setup.invoke).not.toHaveBeenCalledWith("local_files_execute", expect.anything());
+			expect(setup.executeBrowser).not.toHaveBeenCalled();
+			expect(setup.executeDesktop).not.toHaveBeenCalled();
+			expect(setup.executeShell).not.toHaveBeenCalled();
+		} finally {
+			release();
+			unmount();
+		}
+	},
+);
+
+test("pausing device file access leaves explicitly selected folders alone", async () => {
+	const folder = {
+		...shell,
+		connectorId: "local-files" as const,
+		scope: "folder" as const,
+		capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
+	};
+	setup.connections.set([folder]);
+	setup.invoke.mockImplementation(async (name: string) => {
+		if (name === "local_files_ready") return [{ id: folder.id, revision: folder.revision }];
+		if (name === "local_files_execute") return { ok: true, result: { kind: "read", content: "test" } };
+	});
+	const release = suspendComputerAccess(setup.context, "fileTools");
+	const { unmount } = render(<LocalFilesRuntime />);
+	try {
+		await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+		dispatch(
+			command({
+				operation: "read",
+				path: "folder.txt",
+				scope: folder.scope,
+				connectorId: folder.connectorId,
+				capabilities: folder.capabilities,
+			}),
+		);
+		await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("cmd_shell", expect.objectContaining({ ok: true })));
+		expect(setup.invoke).toHaveBeenCalledWith("local_files_execute", expect.anything());
+	} finally {
+		release();
+		unmount();
+	}
 });

@@ -1,4 +1,10 @@
-import { type AndroidConnectorId, type AppleConnectorId, isAndroidConnector, isAppleConnector } from "@yonder/protocol";
+import {
+	type AndroidConnectorId,
+	type AppleConnectorId,
+	type ConnectorGrant,
+	isAndroidConnector,
+	isAppleConnector,
+} from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
 import type { LocalFilesAdapter } from "../features/me/index.ts";
@@ -21,6 +27,7 @@ import {
 	revokeAppleResourceGrant,
 	writeAppleResourceGrant,
 } from "./apple-resources.ts";
+import { suspendComputerAccess } from "./computer-access.ts";
 import { isContactWindow } from "./contact-window.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
@@ -29,13 +36,17 @@ import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions 
 
 export type { LocalFilesContext };
 
-const grantListeners = new Set<(revokedConnectionId?: string) => void>();
+type GrantListener = (
+	revokedConnectionId?: string,
+	saved?: { context: LocalFilesContext; grant: ConnectorGrant },
+) => void;
+const grantListeners = new Set<GrantListener>();
 // Unmount can run before sign-out. Retain only the last phone context to clear its scoped selection.
 let phoneContext: LocalFilesContext | undefined;
 const appleContexts = new Map<string, LocalFilesContext>();
 const appleContextKey = ({ ownerId, deviceId, sessionId }: LocalFilesContext) =>
 	JSON.stringify([ownerId, deviceId, sessionId]);
-export function onLocalFilesChanged(listener: (revokedConnectionId?: string) => void): () => void {
+export function onLocalFilesChanged(listener: GrantListener): () => void {
 	grantListeners.add(listener);
 	return () => {
 		grantListeners.delete(listener);
@@ -174,6 +185,7 @@ export function createLocalFilesAdapter(
 			if (isAndroidConnector(connectorId)) await openAndroidResourceSettings(connectorId);
 			else if (isAppleConnector(connectorId)) await openAppleResourceSettings(connectorId);
 		},
+		suspend: (capability) => suspendComputerAccess(context, capability),
 		async authorize(config) {
 			if (isAndroidConnector(config.connectorId)) {
 				await writeAndroidGrant(context, { id: config.id, connectorId: config.connectorId, revision: config.revision });
@@ -187,6 +199,10 @@ export function createLocalFilesAdapter(
 			} else {
 				await invokeLocalFiles("local_files_activate", { context });
 				await invokeLocalFiles("local_files_authorize", { context, config });
+				const { id: connectionId, connectorId, capabilities, scope, revision } = config;
+				const grant = { connectionId, connectorId, capabilities, scope, revision };
+				for (const listener of grantListeners) listener(undefined, { context, grant });
+				return;
 			}
 			notifyLocalFilesChanged();
 		},

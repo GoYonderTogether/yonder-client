@@ -41,6 +41,8 @@ export interface LocalFilesAdapter {
 	authorize(
 		connection: Pick<ConnectorInstance, "id" | "connectorId" | "scope" | "capabilities" | "revision">,
 	): Promise<void>;
+	/** Block just this tool until its owner-initiated switch change settles. No OS permission changes. */
+	suspend?(capability: "fileTools" | "terminal" | "desktop" | "browser"): () => void;
 	revoke(connectionId: string, connectorId?: ConnectorId): Promise<void>;
 }
 
