@@ -6,6 +6,7 @@ export function prepareAndroidResources(android, source) {
 	copyFileSync(join(source, "work-database.pro"), join(app, "work-database.pro"));
 	for (const file of [
 		"YonderAndroidResourcesPlugin.kt",
+		"AndroidImageOrientation.kt",
 		"AndroidPhotoCopyUploader.kt",
 		"AndroidResourceCalendar.kt",
 		"AndroidResourceContacts.kt",

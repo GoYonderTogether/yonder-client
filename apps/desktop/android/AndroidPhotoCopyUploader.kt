@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.media.ExifInterface
 import android.os.Build
 import android.provider.MediaStore
@@ -171,17 +170,6 @@ class PhotoCopyUploadWorker(
     }
   }
 
-  private fun readExifOrientation(id: Long): Int {
-    val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-    return try {
-      applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
-        ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-      } ?: ExifInterface.ORIENTATION_NORMAL
-    } catch (_: Exception) {
-      ExifInterface.ORIENTATION_NORMAL
-    }
-  }
-
   private fun compressPhoto(id: Long): Pair<ByteArray, String>? {
     val resolver = applicationContext.contentResolver
     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
@@ -195,13 +183,7 @@ class PhotoCopyUploadWorker(
     val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
     var bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) } ?: return null
 
-    val orientation = readExifOrientation(id)
-    val matrix = Matrix()
-    when (orientation) {
-      ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-      ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-      ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-    }
+    val matrix = bitmapOrientation { resolver.openInputStream(uri) }
     val longEdge = maxOf(bitmap.width, bitmap.height)
     if (longEdge > PHOTO_SYNC_MAX_EDGE) {
       val scale = PHOTO_SYNC_MAX_EDGE.toFloat() / longEdge.toFloat()

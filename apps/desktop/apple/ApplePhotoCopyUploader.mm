@@ -94,6 +94,7 @@ static NSURL *uploadCacheDir(void) {
 }
 
 static NSData *encodeCompressedJPEG(UIImage *image) {
+    image = YonderUprightPhoto(image);
     CGImageRef cgImage = image.CGImage;
     if (cgImage == nullptr) return nil;
     NSArray<NSNumber *> *qualities = @[@0.78, @0.68, @0.56, @0.44, @0.34];

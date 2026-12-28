@@ -311,13 +311,12 @@ static void readPhoto(NSString *identifier, void *context, YonderAppleReply repl
 }
 
 // Encodes the fetched image at the read edge as JPEG for a model to look at (D3). Uses ImageIO so
-// the encode happens without decoding the full original again; orientation is applied by the
-// thumbnail transform, and EXIF (including where the photo was taken) never travels.
+// the encode happens without decoding the full original again or sending EXIF metadata.
 static NSData *encodePhotoJPEG(YonderOSImage *image) API_AVAILABLE(macos(10.15), ios(13.0)) {
 #if TARGET_OS_OSX
     CGImageRef pixels = [image CGImageForProposedRect:nullptr context:nil hints:nil];
 #else
-    // The UIImage from PhotoKit is already at the requested edge.
+    image = YonderUprightPhoto(image);
     CGImageRef pixels = image.CGImage;
 #endif
     if (pixels == nullptr) return nil;
