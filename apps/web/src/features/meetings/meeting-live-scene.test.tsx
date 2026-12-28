@@ -337,12 +337,13 @@ test("a slow draft refresh keeps a new microphone and transcript received in the
 			eventId: "two",
 			at: "now",
 			meetingId: "remote",
-			item: { kind: "transcript", sourceId: "mic", startMs: 3, endMs: 5, text: "latest" },
+			item: { kind: "transcript", captionId: "latest-id", sourceId: "mic", startMs: 3, endMs: 5, text: "latest" },
 		});
 		finish({ live: { ...remote, liveSummary: { title: "Notes", body: "draft", throughMs: 2 } } });
 	});
 	expect(result.current?.sources).toEqual(sources);
 	expect(result.current?.transcript).toContain("latest");
+	expect(result.current?.recentCaptionIds).toEqual(["latest-id"]);
 	expect(result.current?.liveSummary?.throughMs).toBe(2);
 });
 

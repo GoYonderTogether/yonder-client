@@ -50,6 +50,12 @@ test("sign-out fences off an old tab even after the same owner signs back in", a
 	expect(await readLate(observer)).toBeUndefined();
 	await page.evaluate(() => window.cache.clearChatCache("login"));
 	await page.evaluate(() => window.cache.writeChatCache("draft:A:c", "after"));
+	// Losing the IndexedDB handle must not let the stale document adopt a new login.
+	await old.evaluate(async () => {
+		const db = (await window.cache.openChatCache()).transaction("records").db;
+		db.close();
+		db.dispatchEvent(new Event("close"));
+	});
 	await writeLate();
 	expect(await readLate(page)).toBeUndefined();
 	await old.evaluate(() => window.cache.clearChatCache());

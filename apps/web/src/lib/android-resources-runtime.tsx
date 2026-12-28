@@ -18,6 +18,8 @@ import { isForeground, subscribeForeground } from "./foreground.ts";
 import { onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
 import { toConnectorErrorResult } from "./local-files-executors.ts";
 
+export { androidResourcesSupported } from "./android-resources.ts";
+
 export function AndroidResourcesRuntime() {
 	const context = useLocalFilesContext();
 	const { api, realtime } = useData();

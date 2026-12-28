@@ -55,6 +55,7 @@ export function AddMembers({ conversation, personId, adding, error, inPage, onAd
 				>
 					<span className="flex min-w-0 items-center gap-[var(--spacing-3)]">
 						<Avatar
+							memberId={member.id}
 							name={member.displayName}
 							src={member.avatarUrl}
 							kind={member.kind}

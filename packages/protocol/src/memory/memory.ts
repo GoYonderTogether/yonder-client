@@ -1,5 +1,6 @@
 import type { Attachment } from "../chat/chat.ts";
 import type { Timestamp } from "../common/error.ts";
+import type { CustomRecordView } from "../connectors/records.ts";
 
 import type { EntityType } from "./entities.ts";
 
@@ -75,6 +76,7 @@ export type MemoryTarget =
 
 /** The raw events an entry was organized from, grouped by where they came from. */
 export interface MemorySource {
+	record?: CustomRecordView;
 	kind: "chat" | "meeting" | "task" | "source";
 	/** Only when the evidence itself identifies the source. */
 	origin?:

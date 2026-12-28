@@ -289,9 +289,18 @@ export {
 	CUSTOM_CALL_RESULT_MAX_BYTES,
 	CUSTOM_EVENT_BODY_MAX,
 	CUSTOM_POLL_MIN_SECONDS,
+	CUSTOM_RECORD_TEXT_MAX_BYTES,
+	customRecordScope,
 } from "./connectors/custom.ts";
 export * from "./connectors/mail.ts";
 export { PlaceClusters } from "./connectors/place-clusters.ts";
+export {
+	CUSTOM_RECORD_PRESETS,
+	type CustomRecordContext,
+	type CustomRecordIdentity,
+	type CustomRecordPreset,
+	type CustomRecordView,
+} from "./connectors/records.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
 	DeviceLanEndpoint,

@@ -82,6 +82,8 @@ pub struct ConfirmInput {
     #[serde(default)]
     pub poll_tool: Option<String>,
     #[serde(default)]
+    pub record_events: std::collections::BTreeSet<String>,
+    #[serde(default)]
     pub allow_wake: bool,
     /// Empty for a first confirmation: nothing created this connection yet, so the device makes
     /// the id and the server's ready report creates the row with it (03 §3).
@@ -103,8 +105,11 @@ pub struct PollTarget {
 /// The webview forwards this message unchanged. The cursor stays on the device
 /// until the server acknowledges this batch.
 #[derive(Clone, Serialize)]
-#[serde(tag = "type", rename = "connector.event", rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct PolledBatch {
+    r#type: &'static str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    truncated: bool,
     connection_id: String,
     revision: u64,
     batch_id: String,
@@ -115,6 +120,8 @@ pub struct PolledBatch {
 fn polled_batch_serializes_as_the_realtime_event() {
     let event = json!({ "sourceId": "note-1", "occurredAt": "2026-12-01T00:00:00Z" });
     let batch = PolledBatch {
+        r#type: "connector.event",
+        truncated: false,
         connection_id: "con_c".into(),
         revision: 3,
         batch_id: "con_c-2".into(),
@@ -151,8 +158,7 @@ pub fn confirmed_package(packages_root: &std::path::Path, slug: &str, entry_sha2
         return Err("entry_invalid".into());
     }
     let package = custom_connectors::load(slug, &packages_root.join(slug))?;
-    // The hash the owner saw is the whole authorization: a package that changed after the card was
-    // posted is not the one they agreed to, and nothing is written for it.
+    // Reject an entry that changed after the card was posted. Record scope is checked separately.
     if package.sha256 != entry_sha256 {
         return Err("needs_reauth".into());
     }
@@ -165,6 +171,22 @@ fn grant_file() -> Result<std::path::PathBuf, String> {
 
 fn cursors_file() -> Result<std::path::PathBuf, String> {
     custom_connectors::cursors_file()
+}
+
+// The entry hash does not cover the manifest. Bind full-text scope separately so a
+// manifest-only edit cannot turn a previously confirmed excerpt poll into a record source.
+fn record_scope(package: &Package) -> std::collections::BTreeSet<String> {
+    package.manifest.events.iter()
+        .filter(|(_, spec)| spec["recordFormat"] == "text")
+        .map(|(name, spec)| match spec.get("preset").and_then(Value::as_str) {
+            Some(preset) => format!("{name}:{preset}"),
+            None => name.clone(),
+        })
+        .collect()
+}
+
+fn scope_matches(package: &Package, grant: &Grant) -> bool {
+    package.sha256 == grant.entry_sha256 && record_scope(package) == grant.record_events
 }
 
 /// confirm / execute / collect / ack share one body: read grants, then act. Kept here so each
@@ -193,7 +215,13 @@ pub fn confirm_in(
             return Err("permission_denied".into());
         }
     }
+    if record_scope(&package) != input.record_events
+        || (!input.record_events.is_empty() && (input.allowed_tools.is_none() || input.poll_tool.is_none()))
+    {
+        return Err("needs_reauth".into());
+    }
     let grant = Grant {
+        record_events: input.record_events.clone(),
         allowed_tools: input.allowed_tools.clone(),
         poll_tool: input.poll_tool.clone(),
         allow_wake: input.allow_wake,
@@ -270,7 +298,7 @@ pub fn check_call(
     let package = custom_connectors::load(&grant.slug, &packages_root.join(&grant.slug))?;
     // A package whose entry changed is never run: that is exactly the case the owner's confirmation
     // exists for, and the server turns the connector to needs_reauth on the report that follows.
-    if package.sha256 != grant.entry_sha256 {
+    if !scope_matches(&package, &grant) {
         return Err("needs_reauth".into());
     }
     if package.manifest.tool(&call.tool).is_none() {
@@ -416,8 +444,11 @@ pub(crate) fn poll_in(
             continue;
         }
         if let Ok(package) = custom_connectors::load(&grant.slug, &packages_root.join(&grant.slug)) {
-            ready.push(scoped_ready(grant, &package.sha256));
-            if package.sha256 == grant.entry_sha256 {
+            let matches = scope_matches(&package, grant);
+            if package.sha256 != grant.entry_sha256 || matches {
+                ready.push(scoped_ready(grant, &package.sha256));
+            }
+            if matches {
                 installed.push(json!({
                     "connectionId": target.connection_id,
                     "revision": target.revision,
@@ -452,6 +483,21 @@ static POLL_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 // The webview's newBatchId prefixes each id with the connection id and a dash.
 fn batch_for(batch_id: &str, connection_id: &str) -> bool {
     batch_id.strip_prefix(connection_id).is_some_and(|suffix| suffix.starts_with('-'))
+}
+
+// A renewed record grant hides records from the previous revision on the server.
+// Replay from the beginning and isolate late acks too. Wire IDs remain unchanged.
+pub(crate) fn poll_keys(grant: &custom_connector_store::Grant, batch: &str) -> Result<(String, String), String> {
+    let id = &grant.connection_id;
+    if !batch_for(batch, id) {
+        return Err("invalid_arguments".into());
+    }
+    if grant.record_events.is_empty() {
+        return Ok((id.clone(), batch.to_owned()));
+    }
+    let key = format!("{id}:{}", grant.revision);
+    let pending = format!("{key}{}", &batch[id.len()..]);
+    Ok((key, pending))
 }
 
 pub(crate) fn record_poll(
@@ -503,16 +549,17 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
         return Err("permission_denied".into());
     };
     let package = custom_connectors::load(&grant.slug, &custom_connectors::package_root(&grant.slug)?)?;
-    if package.sha256 != grant.entry_sha256 {
+    if !scope_matches(&package, grant) {
         return Ok(json!({ "blocked": "needs_reauth" }));
     }
     if !package.manifest.poll.as_ref().is_some_and(|p| grant.allows_poll(&p.tool)) {
         return Err("permission_denied".into());
     }
+    let (cursor_key, pending_key) = poll_keys(grant, batch_id)?;
     let cursors = custom_connector_store::load_cursors(&cursors_file()?)?;
     let cancelled = AtomicBool::new(false);
-    match custom_connector_runner::poll(&package, &cursors, connection_id, &cancelled) {
-        Ok((output, next)) => {
+    match custom_connector_runner::poll(&package, &cursors, &cursor_key, &cancelled) {
+        Ok((output, next, truncated)) => {
             let events = output.as_array().ok_or("invalid_result")?;
             if !custom_connector_store::load_grants(&grant_file()?)?.contains(grant) {
                 return Err("permission_denied".into());
@@ -520,15 +567,18 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
             if !record_poll(
                 &cursors_file()?,
                 &custom_connectors::batches_file()?,
-                connection_id,
-                batch_id,
-                &custom_connector_store::cursor_of(&cursors, connection_id),
+                &cursor_key,
+                &pending_key,
+                &custom_connector_store::cursor_of(&cursors, &cursor_key),
                 next.as_deref(),
                 !events.is_empty(),
             )? {
                 return Ok(json!({ "emitted": Value::Null }));
             }
             let batch = PolledBatch {
+                // An older server ignores this discriminator, so cannot ack records as excerpts.
+                r#type: if events[0].get("record").is_some() { "connector.record" } else { "connector.event" },
+                truncated,
                 connection_id: connection_id.to_owned(),
                 revision: grant.revision,
                 batch_id: batch_id.to_owned(),
@@ -549,39 +599,37 @@ pub async fn custom_connector_ack(
     context: Context,
     connection_id: String,
     batch_id: String,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     main_window(&window)?;
     off_thread(move || {
         if !context.valid() {
             return Err("permission_denied".into());
         }
         let grants = custom_connector_store::load_grants(&grant_file()?)?;
-        if !grants
-            .iter()
-            .any(|item| item.matches(&context) && item.connection_id == connection_id)
-        {
-            return Err("permission_denied".into());
-        }
-        ack_in(&cursors_file()?, &custom_connectors::batches_file()?, &connection_id, &batch_id)
+        let grant = grants.iter().find(|item| item.matches(&context) && item.connection_id == connection_id)
+            .ok_or("permission_denied")?;
+        let (cursor_key, pending_key) = poll_keys(grant, &batch_id)?;
+        ack_in(&cursors_file()?, &custom_connectors::batches_file()?, &cursor_key, &pending_key)
     })
     .await
 }
 
 /// The ack's own body: the batch's cursor is recorded by the collect that emitted it, keyed by the
 /// batch id, so a restart before the ack sends the same batch again instead of skipping it.
-pub fn ack_in(file: &std::path::Path, batches: &std::path::Path, connection_id: &str, batch_id: &str) -> Result<(), String> {
+pub fn ack_in(file: &std::path::Path, batches: &std::path::Path, connection_id: &str, batch_id: &str) -> Result<bool, String> {
     if !batch_for(batch_id, connection_id) {
-        return Ok(());
+        return Ok(false);
     }
     let _lock = POLL_STATE.lock().map_err(|_| "read_failed".to_string())?;
     let mut pending = custom_connector_store::load_pending(batches)?;
     let Some(cursor) = pending.remove(batch_id) else {
-        return Ok(());
+        return Ok(false);
     };
     // A pre-upgrade file can contain multiple retries for this connection.
     pending.retain(|id, _| !batch_for(id, connection_id));
     let mut cursors: Cursors = custom_connector_store::load_cursors(file)?;
     custom_connector_store::commit_ack(&mut cursors, connection_id, &cursor);
     custom_connector_store::save_cursors(file, &cursors)?;
-    custom_connector_store::save_pending(batches, &pending)
+    custom_connector_store::save_pending(batches, &pending)?;
+    Ok(true)
 }

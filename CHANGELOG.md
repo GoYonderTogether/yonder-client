@@ -2,6 +2,40 @@
 
 ## [Unreleased]
 
+## [0.3.26122822] - 2026-12-28
+
+## [0.3.26122821] - 2026-12-28
+
+### Added
+
+- Mac 上可在私聊中按需查询本机位置和估计地址。首次使用由 macOS 请求定位权限。
+- mobile：hand off selected attachments to native background transfers with live progress
+- macos：support one-shot location and address in owner chats
+- desktop：add compact tray context menu and register the icon before the panel
+
+### Fixed
+
+- ui：use the current Yonder bubble for timeline chat citations
+
+## [0.3.26122820] - 2026-12-28
+
+## [0.3.26122819] - 2026-12-28
+
+### Fixed
+
+- meetings：reconcile caption echoes by ID and preserve simultaneous tracks
+
+### Added
+
+- protocol：correlate finalized captions with live meeting snapshots
+
+## [0.3.26122818] - 2026-12-28
+
+### Fixed
+
+- meetings：keep overlapping live captions separate per stream and sentence
+- chat：恢复本地附件的图片、视频和文件卡片，收紧文件卡片高度
+
 ## [0.3.26122817] - 2026-12-28
 
 ### Fixed

@@ -122,7 +122,9 @@ export function useMeetingLiveScene(
 							? { captureState: previous.captureState, pausedBy: previous.pausedBy }
 							: {}),
 						sources: initial.sources !== previous.sources ? previous.sources : next.sources,
-						transcript: initial.transcript !== previous.transcript ? previous.transcript : next.transcript,
+						...(initial.transcript !== previous.transcript
+							? { transcript: previous.transcript, recentCaptionIds: previous.recentCaptionIds ?? [] }
+							: {}),
 						photos: initial.photos !== previous.photos ? previous.photos : next.photos,
 						clips: initial.clips !== previous.clips ? previous.clips : next.clips,
 					});

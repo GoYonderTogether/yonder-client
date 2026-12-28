@@ -4,11 +4,11 @@ import UIKit
 
 // One publisher per logical activity, called from its owner's serial queue.
 // Look up matching activities at execution time, after any preceding request.
-final class LiveActivityPublisher {
-  let enabled: Bool
+public final class LiveActivityPublisher {
+  public let enabled: Bool
   private(set) var pending: Task<Void, Never>?
 
-  init(enabled: Bool = Bundle.main.object(forInfoDictionaryKey: "NSSupportsLiveActivities") as? Bool == true) {
+  public init(enabled: Bool = Bundle.main.object(forInfoDictionaryKey: "NSSupportsLiveActivities") as? Bool == true) {
     self.enabled = enabled
   }
 
@@ -21,7 +21,7 @@ final class LiveActivityPublisher {
   }
 
   @available(iOS 16.2, *)
-  func publish<A: ActivityAttributes & Sendable>(_ attributes: A, matching: @escaping (A) -> Bool,
+  public func publish<A: ActivityAttributes & Sendable>(_ attributes: A, matching: @escaping (A) -> Bool,
                                                  content: ActivityContent<A.ContentState>, allowStart: Bool) {
     enqueue {
       if let current = Activity<A>.activities.first(where: { matching($0.attributes) }) {
@@ -35,7 +35,7 @@ final class LiveActivityPublisher {
   }
 
   @available(iOS 16.2, *)
-  func end<A: ActivityAttributes & Sendable>(_ type: A.Type, matching: @escaping (A) -> Bool) {
+  public func end<A: ActivityAttributes & Sendable>(_ type: A.Type, matching: @escaping (A) -> Bool) {
     enqueue {
       let current = Activity<A>.activities.filter { matching($0.attributes) }
       guard !current.isEmpty else { return }

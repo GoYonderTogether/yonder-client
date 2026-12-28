@@ -168,6 +168,7 @@ function DesktopLocalConfirmOverlay() {
 					entrySha256: custom.entrySha256,
 					allowedTools: custom.allowedTools,
 					...(custom.pollTool ? { pollTool: custom.pollTool } : {}),
+					...(custom.recordEvents ? { recordEvents: custom.recordEvents } : {}),
 					allowWake: custom.allowWake,
 				},
 			});

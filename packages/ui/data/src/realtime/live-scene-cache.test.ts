@@ -2,7 +2,13 @@ import { QueryClient } from "@tanstack/react-query";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { describe, expect, test } from "vitest";
 import { keys } from "../query/keys.ts";
-import { applyLiveCaption, applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
+import {
+	applyLiveCaption,
+	applyLiveItem,
+	applyLiveItemAdded,
+	applyLiveSources,
+	applyLiveState,
+} from "./live-scene-cache.ts";
 
 function scene(overrides: Partial<MeetingLiveCurrent> = {}): MeetingLiveCurrent {
 	return {
@@ -86,6 +92,77 @@ describe("meeting.live.* cache writers", () => {
 		client.clear();
 	});
 
+	const sentence = { kind: "transcript" as const, sourceId: "mic", startMs: 1000, endMs: 2000, text: "第一句。" };
+
+	test("a speaker-labelled snapshot arriving first wins over the later wire rendering", () => {
+		const client = new QueryClient();
+		const key = keys.meetings.liveScene();
+		const snapshot = scene({ recentCaptionIds: ["first"] });
+		client.setQueryData(key, snapshot);
+		applyLiveItemAdded(client, {
+			meetingId: "mtg",
+			item: { ...sentence, captionId: "first", text: "说话人 1：第一句。" },
+		});
+		expect(client.getQueryData(key)).toEqual(snapshot);
+		client.clear();
+	});
+
+	test("replayed IDs are ignored, but different tracks can have identical text and timing", () => {
+		const first = applyLiveItem(scene({ transcript: "" }), { ...sentence, captionId: "first" });
+		const both = applyLiveItem(first, { ...sentence, sourceId: "remote", captionId: "second" });
+		expect(both.recentCaptionIds).toEqual(["first", "second"]);
+		expect(both.transcript.split("\n")).toEqual([first.transcript, first.transcript]);
+		expect(applyLiveItem(both, { ...sentence, captionId: "first", text: "第一句", endMs: 2100 })).toBe(both);
+	});
+
+	test("the last 64 IDs cover the oldest retained caption without trimming any transcript rows", () => {
+		let live = scene({ transcript: "" });
+		const ids = Array.from({ length: 65 }, (_, index) => String(index));
+		for (const captionId of ids) live = applyLiveItem(live, { ...sentence, captionId });
+		expect(live.recentCaptionIds).toEqual(ids.slice(1));
+		expect(live.transcript.split("\n")).toHaveLength(65);
+		expect(applyLiveItem(live, { ...sentence, captionId: "1" })).toBe(live);
+	});
+
+	test("legacy captions without IDs still filter only exact duplicate lines", () => {
+		const first = applyLiveItem(scene({ transcript: "" }), sentence);
+		expect(first.recentCaptionIds).toBeUndefined();
+		expect(applyLiveItem(first, sentence)).toEqual(first);
+		const repeat = applyLiveItem(first, { ...sentence, startMs: 2000, endMs: 3000 });
+		expect(repeat.transcript.split("\n")).toHaveLength(2);
+	});
+
+	test("overlapping sentences on one track revise in place and finish independently", () => {
+		const client = new QueryClient();
+		const key = keys.meetings.liveScene();
+		const captions = () => client.getQueryData<MeetingLiveCurrent>(key)?.captions;
+		client.setQueryData(key, scene());
+		const first = {
+			meetingId: "mtg",
+			sourceId: "mic",
+			streamId: "live",
+			sentenceId: 0,
+			startMs: 2000,
+			endMs: 4000,
+			text: "周五下午",
+			final: false,
+		};
+		const second = { ...first, sentenceId: 1, startMs: 3450, endMs: 5300 };
+		applyLiveCaption(client, first);
+		applyLiveCaption(client, second);
+		expect(captions()).toEqual([first, second]);
+		const revised = { ...first, text: "周五下午三点。" };
+		applyLiveCaption(client, revised);
+		expect(captions()).toEqual([revised, second]);
+		const closed = { ...first, text: "", final: true };
+		applyLiveCaption(client, closed);
+		applyLiveCaption(client, closed);
+		expect(captions()).toEqual([second]);
+		applyLiveCaption(client, { ...second, text: "", final: true });
+		expect(captions()).toEqual([]);
+		client.clear();
+	});
+
 	test("a closing caption removes only its own connection and leaves other live sources intact", () => {
 		const client = new QueryClient();
 		const key = keys.meetings.liveScene();
@@ -101,6 +178,7 @@ describe("meeting.live.* cache writers", () => {
 		applyLiveCaption(client, partial);
 		applyLiveCaption(client, { ...partial, sourceId: "two" });
 		applyLiveCaption(client, { ...partial, streamId: "new" });
+		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions).toHaveLength(3);
 		applyLiveCaption(client, { ...partial, final: true, text: "" });
 		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions?.map((caption) => caption.streamId)).toEqual([
 			"old",

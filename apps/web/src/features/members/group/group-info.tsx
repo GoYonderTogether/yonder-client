@@ -138,6 +138,7 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 					{conversation.members.slice(0, FACE_LIMIT).map((member) => (
 						<Avatar
 							key={member.memberId}
+							memberId={member.memberId}
 							name={member.displayName}
 							src={member.avatarUrl}
 							color={member.avatarColor}
@@ -220,6 +221,7 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 									key={member.memberId}
 									leading={
 										<Avatar
+											memberId={member.memberId}
 											name={member.displayName}
 											src={member.avatarUrl}
 											color={member.avatarColor}

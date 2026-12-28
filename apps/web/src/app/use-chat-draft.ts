@@ -10,7 +10,7 @@ import {
 	useApi,
 	writeChatCache,
 } from "@yonder/ui-data";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { looksLikeMcp } from "../features/me/connectors/mcp-config.ts";
 import { pcm16WavDurationMs } from "../lib/browser-meeting-wav.ts";
 import type { Spoken } from "../lib/chat-voice.ts";
@@ -89,6 +89,16 @@ export function useChatDraft(
 	const [state, setState] = useState(current.current);
 	const [error, setError] = useState("");
 	const [cacheFailed, setCacheFailed] = useState(false);
+	// An edit must survive a chat switch even while its disk write is pending or refused.
+	const sessionGeneration = chatCacheGeneration();
+	const unsaved = useMemo(
+		() => ({
+			owner,
+			generation: sessionGeneration,
+			drafts: new Map<string, { value: Draft; saved: Promise<boolean> }>(),
+		}),
+		[owner, sessionGeneration],
+	);
 	const selectionNotice = useComposerNotice(key, "selection");
 	const [sending, setSending] = useState(false);
 	const [localUploading, setLocalUploading] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null);
@@ -117,8 +127,9 @@ export function useChatDraft(
 		setError("");
 		setCacheFailed(false);
 		setLocalUploading(null);
+		const pendingDraft = unsaved.drafts.get(key);
 		if (key)
-			void readChatCache<Draft>(key)
+			void (pendingDraft ? Promise.resolve(pendingDraft.value) : readChatCache<Draft>(key))
 				.then((saved) => {
 					if (!active) return;
 					const loaded = saved
@@ -132,6 +143,12 @@ export function useChatDraft(
 						: empty();
 					current.current = { key, value: withPresetFor(key, loaded), loaded: true };
 					setState(current.current);
+					if (pendingDraft) {
+						const snapshot = current.current;
+						void pendingDraft.saved.then((ok) => {
+							if (active && current.current === snapshot) setCacheFailed(!ok);
+						});
+					}
 					resumeImages(current.current.value.files, key);
 				})
 				.catch(() => {
@@ -148,7 +165,20 @@ export function useChatDraft(
 				finishSend(pending.controller);
 			}
 		};
-	}, [key, finishSend]);
+	}, [key, finishSend, unsaved]);
+
+	function persist(scope: string, value: Draft) {
+		if (!unsaved.owner || unsaved.generation !== chatCacheGeneration()) return Promise.resolve(false);
+		const saved = writeChatCache(scope, value, unsaved.generation).then(
+			() => {
+				if (unsaved.drafts.get(scope)?.saved === saved) unsaved.drafts.delete(scope);
+				return true;
+			},
+			() => false,
+		);
+		unsaved.drafts.set(scope, { value, saved });
+		return saved;
+	}
 
 	function change(update: (draft: Draft) => Draft, scope = key, inputType?: string) {
 		if (!scope || current.current.key !== scope || !current.current.loaded) return;
@@ -165,13 +195,9 @@ export function useChatDraft(
 		const snapshot = { key: scope, value, loaded: true };
 		current.current = snapshot;
 		setState(snapshot);
-		const saved = (failed: boolean) => {
-			if (current.current === snapshot) setCacheFailed(failed);
-		};
-		return writeChatCache(scope, value).then(
-			() => saved(false),
-			() => saved(true),
-		);
+		return persist(scope, value).then((saved) => {
+			if (current.current === snapshot) setCacheFailed(!saved);
+		});
 	}
 
 	function addFiles(files: File[], voiceTranscript?: string | null) {
@@ -454,7 +480,11 @@ export function useChatDraft(
 			});
 			if (cacheGeneration !== chatCacheGeneration()) return;
 			if (current.current.key === scope) change(clearSent, scope);
-			else await updateChatCache<Draft>(scope, clearSent, cacheGeneration);
+			else {
+				const pendingDraft = unsaved.drafts.get(scope)?.value;
+				if (pendingDraft) await persist(scope, clearSent(pendingDraft));
+				else await updateChatCache<Draft>(scope, clearSent, cacheGeneration);
+			}
 			return true;
 		} catch (error) {
 			// Cancelling keeps the draft silently; any other failure says it was preserved, and a refusal
@@ -492,19 +522,15 @@ export function useChatDraft(
 		if (inFlightSend.current || snapshot.key !== liveKey.current || !snapshot.loaded) return false;
 		if (!snapshot.key) return true;
 		const generation = chatCacheGeneration();
-		try {
-			await writeChatCache(snapshot.key, snapshot.value, generation);
-			if (current.current === snapshot) setCacheFailed(false);
-			return (
-				current.current === snapshot &&
-				liveKey.current === snapshot.key &&
-				chatCacheGeneration() === generation &&
-				!inFlightSend.current
-			);
-		} catch {
-			if (current.current === snapshot) setCacheFailed(true);
-			return false;
-		}
+		const saved = await persist(snapshot.key, snapshot.value);
+		if (current.current === snapshot) setCacheFailed(!saved);
+		return (
+			saved &&
+			current.current === snapshot &&
+			liveKey.current === snapshot.key &&
+			chatCacheGeneration() === generation &&
+			!inFlightSend.current
+		);
 	}
 	const value = state.key === key ? state.value : empty();
 	const files =
@@ -526,9 +552,18 @@ export function useChatDraft(
 		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
 		reloadSnapshot: state,
+		canDiscardDraft: () =>
+			state.loaded &&
+			current.current === state &&
+			liveKey.current === state.key &&
+			sessionGeneration === chatCacheGeneration() &&
+			!inFlightSend.current,
 		preserveBeforeReload,
 		error: state.key === key ? error : "",
-		cacheFailed: state.key === key && cacheFailed,
+		cacheFailed:
+			state.key === key &&
+			cacheFailed &&
+			Boolean(value.text || value.files.length || value.unsentVoice || value.quote || value.readingQuote),
 		sending,
 		setUnsentVoice: (unsentVoice?: Draft["unsentVoice"]) => change((draft) => ({ ...draft, unsentVoice })),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>

@@ -140,8 +140,9 @@ export function MeetingJoinPanel({
 		[scene, photos, messages.data],
 	);
 	const transcript = useMemo(
-		() => liveTranscriptEntries(mergeMeetingPreview(scene.transcript ?? "", scene.captions ?? [])),
-		[scene.captions, scene.transcript],
+		() =>
+			liveTranscriptEntries(mergeMeetingPreview(scene.transcript ?? "", scene.captions ?? [], scene.recentCaptionIds)),
+		[scene.captions, scene.transcript, scene.recentCaptionIds],
 	);
 	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
 	const primary = scene.sources.find((source) => source.role === "primary_audio");

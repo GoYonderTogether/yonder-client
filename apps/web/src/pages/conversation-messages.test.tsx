@@ -14,9 +14,12 @@ import { quotaTurns } from "./quota-turns.ts";
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useConnectors: () => ({ data: { items: [] } }),
 	useWatches: () => ({ isSuccess: false }),
 	useDevices: () => ({ data: { items: [] } }),
 }));
+
+vi.mock("../lib/use-native-file-open.ts", () => ({ useNativeFileOpen: () => vi.fn() }));
 
 vi.mock("../preview/use-attachment-blob.ts", () => {
 	const state = {
@@ -1050,4 +1053,31 @@ test("only adjacent structured quota receipts merge; hand-ins, different causes 
 	expect(notices.get("new")?.tasks.map((t) => t.title)).toEqual(["库存检查"]);
 	expect(notices.get("reserve")?.reserved).toBe(true);
 	expect(notices.has("user")).toBe(false);
+});
+
+test("re-rendering an attachment-only local message keeps a single set of cards beside its reaction", () => {
+	const privateChat: Conversation = {
+		...conversation,
+		kind: "direct",
+		members: [person, bot].map(({ id, kind, handle, displayName, avatarUrl }) => ({
+			memberId: id,
+			kind,
+			handle,
+			displayName,
+			avatarUrl,
+		})),
+	};
+	const links = ["photo.jpg", "movie.mp4", "book.pdf", "table.xlsx"]
+		.map((name, index) => `[${name}](yonder-file:con_mac/~%2FYonder%2F${String(index).repeat(32)}%2F${name})`)
+		.join("\n");
+	const chat = (body: string) => view([message("copy", person.id, { body })], { conversation: privateChat });
+	const { container, rerender } = render(chat(links));
+	for (let i = 0; i < 3; i++) rerender(chat(links));
+	expect(container.querySelectorAll(".message-attachment-open")).toHaveLength(4);
+	expect(container.querySelector(".message-bubble")).toBeNull();
+	rerender(chat(`附上资料\n\n${links}`));
+	expect(container.querySelectorAll(".message-attachment-open")).toHaveLength(4);
+	expect(container.querySelector(".message-bubble")?.textContent).toBe("附上资料");
+	rerender(view([message("copy", person.id, { body: links })]));
+	expect(container.querySelector(".message-attachments")).toBeNull();
 });

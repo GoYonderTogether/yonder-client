@@ -119,6 +119,7 @@ test("cancelling an in-flight upload aborts it, restores the draft and keeps the
 	});
 	await waitFor(() => expect(local.upload).toHaveBeenCalledOnce());
 	expect(result.result.current.sending).toBe(true);
+	expect(result.result.current.canDiscardDraft()).toBe(false);
 	expect(signal).toBeInstanceOf(AbortSignal);
 	act(() => result.result.current.cancelSend());
 	expect(signal?.aborted).toBe(true);
@@ -213,4 +214,58 @@ test("an expired file receipt is discarded and retried explicitly using the orig
 	expect(local.upload).toHaveBeenCalledTimes(2);
 	expect(local.upload.mock.calls[1]?.[1]).toBe(local.upload.mock.calls[0]?.[1]);
 	expect(send.mock.calls[2]?.[0].clientNonce).toBe(send.mock.calls[0]?.[0].clientNonce);
+});
+
+test("a failed cache write and send survive a round trip through another chat with the same retry nonce", async () => {
+	const { result, rerender } = renderHook((scope: string) => useChatDraft("alice", scope), { initialProps: "main" });
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	await act(async () => result.current.setText("earlier text on disk"));
+	local.failWrite.mockReturnValue(true);
+	await act(async () => result.current.setText("latest correction"));
+	const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+	await act(() => result.current.submit(send));
+	rerender("item");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("");
+	rerender("main");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("latest correction");
+	expect(result.current.cacheFailed).toBe(true);
+	local.failWrite.mockReturnValue(false);
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+	expect(result.current.text).toBe("");
+	expect(result.current.cacheFailed).toBe(false);
+	expect(local.values.get("draft:alice:main")).toMatchObject({ text: "" });
+});
+
+test("an unsaved draft cannot return after the same user starts a new session", async () => {
+	const { result, rerender } = renderHook(() => useChatDraft("alice", "main"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	local.failWrite.mockReturnValue(true);
+	await act(async () => result.current.setText("private"));
+	local.generation++;
+	rerender();
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("");
+	expect(result.current.cacheFailed).toBe(false);
+});
+
+test("only an unchanged loaded draft in the current session can be discarded before restarting", async () => {
+	const { result, rerender } = renderHook((scope: string) => useChatDraft("alice", scope), { initialProps: "a" });
+	expect(result.current.canDiscardDraft()).toBe(false);
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	local.failWrite.mockReturnValue(true);
+	const empty = result.current.canDiscardDraft;
+	await act(async () => expect(await result.current.preserveBeforeReload()).toBe(false));
+	expect(empty()).toBe(true);
+	await act(async () => result.current.setText("仅此一条"));
+	expect(empty()).toBe(false);
+	const beforeSwitch = result.current.canDiscardDraft;
+	rerender("b");
+	expect(beforeSwitch()).toBe(false);
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.canDiscardDraft()).toBe(true);
+	local.generation++;
+	expect(result.current.canDiscardDraft()).toBe(false);
 });

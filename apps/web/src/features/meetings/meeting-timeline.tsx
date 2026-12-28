@@ -91,10 +91,11 @@ function Row({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
-	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
-	if (row.kind === "note") return <MeetingNote item={row.item} />;
+	if (row.kind !== "speech")
+		return (
+			<MeetingMaterial row={row} onPhotoOpen={onPhotoOpen} onSendToBot={onSendToBot} onRemoveMedia={onRemoveMedia} />
+		);
 	const last = previous?.kind === "speech" ? previous.timing : undefined;
 	const sameSpeaker = Boolean(
 		last?.speaker &&
@@ -104,6 +105,22 @@ function Row({
 			row.timing.startMs - last.endMs < 30_000,
 	);
 	return <SpeechRow writer={writer} entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
+}
+
+export function MeetingMaterial({
+	row,
+	onPhotoOpen,
+	onSendToBot,
+	onRemoveMedia,
+}: {
+	row: Exclude<RecordingRow, { kind: "speech" | "message" }>;
+	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
+	onSendToBot?: ((photoId: string) => void) | undefined;
+	onRemoveMedia?: RemoveMedia | undefined;
+}) {
+	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
+	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
+	return <MeetingNote item={row.item} />;
 }
 
 export function MeetingNote({ item }: { item: { id: string; atMs: number | null; text: string } }) {

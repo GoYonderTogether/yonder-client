@@ -54,7 +54,7 @@ pub fn package(name: &str, body: &str) -> (PathBuf, custom_connectors::Package) 
 
 pub fn grant_for(package: &custom_connectors::Package) -> store::Grant {
     store::Grant {
-        allowed_tools: None, poll_tool: None, allow_wake: false,
+        record_events: Default::default(), allowed_tools: None, poll_tool: None, allow_wake: false,
         owner_id: "mem_a".into(),
         device_id: "dev_a".into(),
         connection_id: "con_a".into(),

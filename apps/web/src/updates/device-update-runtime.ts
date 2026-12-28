@@ -18,6 +18,8 @@ export type DeviceUpdateGuard = {
 	recordingInfo?: { id: string; title: string; paused: boolean } | undefined;
 	context?: LocalFilesContext | null;
 	draft?: unknown;
+	draftText?: string;
+	canDiscardDraft?: () => boolean;
 	shortVoice: boolean;
 	busy: () => boolean;
 	persist: () => Promise<boolean>;

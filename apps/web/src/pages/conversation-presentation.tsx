@@ -82,6 +82,7 @@ export function ConversationAvatar({
 				<GroupAvatar members={conversation.members} />
 			) : (
 				<Avatar
+					memberId={owner ? undefined : botPeer?.memberId}
 					name={peer?.displayName ?? ""}
 					src={peer?.avatarUrl}
 					color={peer?.avatarColor}

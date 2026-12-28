@@ -306,14 +306,20 @@ export function readMeetingPreview({
 	};
 }
 
-export function mergeMeetingPreview(durable: string, sentences: readonly VoiceSentence[]): string {
+export function mergeMeetingPreview(
+	durable: string,
+	sentences: readonly VoiceSentence[],
+	recentCaptionIds?: readonly string[],
+): string {
 	const formatTime = (ms: number) => new Date(ms).toISOString().slice(11, 23);
 	const plain = (text: string) =>
 		text
 			.replace(/^说话人 [1-8]：/u, "")
 			.replace(/\s+/gu, "")
 			.normalize("NFC");
-	const rows = [...new Set(durable.split("\n").filter(Boolean))].map((line) => ({
+	// The cache already filtered identified echoes. Identical lines can belong to different tracks.
+	const lines = durable.split("\n").filter(Boolean);
+	const rows = (recentCaptionIds?.length ? lines : [...new Set(lines)]).map((line) => ({
 		line,
 		timed: parseMeetingTranscript(line)[0],
 	}));

@@ -21,7 +21,25 @@ export type ApiResponse = Pick<Response, "status" | "ok" | "json" | "blob"> & {
 	body?: { cancel?: () => void | Promise<void> } | null;
 };
 
+/** The host owns byte transfer only. The authenticated client still authorizes and commits the upload. */
+export interface BackgroundTasks {
+	/** Undefined means the host declined before sending anything. */
+	relay(request: {
+		url: string;
+		headers: Record<string, string>;
+		body: FormData | Blob;
+		signal: AbortSignal;
+	}): Promise<Response | undefined>;
+	upload(request: {
+		file: File;
+		partSize: number;
+		parts: readonly { number: number; url: string }[];
+		signal: AbortSignal;
+	}): Promise<"ok" | "unsupported" | "expired" | "cancelled" | "failed">;
+}
+
 export interface ApiClientOptions {
+	backgroundTasks?: BackgroundTasks;
 	/** Private preview builds require a fresh, server-confirmed test account on every login or rotation. */
 	preview?: {
 		request: (
@@ -82,8 +100,10 @@ export class NetworkError extends Error {
 export interface RequestOptions {
 	method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 	body?: unknown;
-	/** `raw` bodies (an avatar) skip JSON encoding. */
-	raw?: { bytes: BodyInit; contentType?: string };
+	/** Raw bodies skip JSON encoding. Only explicitly opted-in uploads may be offered to the host. */
+	raw?:
+		| { bytes: BodyInit; contentType?: string; background?: false }
+		| { bytes: FormData | Blob; contentType?: string; background: true };
 	responseType?: "blob" | "response";
 	range?: string;
 	signal?: AbortSignal;
@@ -116,6 +136,7 @@ export class ApiClient {
 	readonly #options: ApiClientOptions;
 	#refreshing: Promise<boolean> | null = null;
 	#generation = 0;
+	#backgroundSession: AbortController | undefined;
 	#expiresAt = Infinity;
 	#renewAt = Infinity;
 	#renewing = false;
@@ -123,6 +144,10 @@ export class ApiClient {
 
 	constructor(options: ApiClientOptions) {
 		this.#options = options;
+	}
+
+	get supportsBackgroundUploads(): boolean {
+		return !!this.#options.backgroundTasks && typeof globalThis.AbortSignal?.any === "function";
 	}
 
 	get requiresPreviewApproval(): boolean {
@@ -141,7 +166,7 @@ export class ApiClient {
 			const refreshed = await this.#refreshOnce();
 			this.#assertSession(generation);
 			if (refreshed) return this.request<T>(path, { ...options, retried: true });
-			this.#options.onSessionLost?.();
+			this.#sessionLost();
 			throw await toApiError(response);
 		}
 		if (!response.ok) {
@@ -225,14 +250,29 @@ export class ApiClient {
 		}
 
 		try {
-			return await (this.#options.fetch ?? fetch)(`${this.#options.baseUrl}${path}`, {
-				method: options.method ?? (body ? "POST" : "GET"),
+			const url = `${this.#options.baseUrl}${path}`;
+			const method = options.method ?? (body ? "POST" : "GET");
+			let signal = options.signal;
+			if (
+				options.raw?.background &&
+				method === "POST" &&
+				headers.authorization &&
+				this.#options.backgroundTasks &&
+				this.supportsBackgroundUploads
+			) {
+				signal = this.#backgroundSignal(signal);
+				const response = await this.#options.backgroundTasks.relay({ url, headers, body: options.raw.bytes, signal });
+				signal.throwIfAborted();
+				if (response) return response;
+			}
+			return await (this.#options.fetch ?? fetch)(url, {
+				method,
 				headers,
 				body,
 				// The refresh cookie must travel, and only the refresh cookie needs to.
 				credentials: preview ? "omit" : "include",
 				...(preview ? { redirect: "error" as const } : {}),
-				...(options.signal ? { signal: options.signal } : {}),
+				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
 			if ((error as { name?: string }).name === "AbortError") throw error;
@@ -330,10 +370,42 @@ export class ApiClient {
 		return true;
 	}
 
+	#backgroundSignal(source?: AbortSignal) {
+		this.#backgroundSession ??= new AbortController();
+		const session = this.#backgroundSession;
+		const signal = source ? AbortSignal.any([source, session.signal]) : session.signal;
+		signal.throwIfAborted();
+		return signal;
+	}
+
+	async uploadInBackground(request: Parameters<BackgroundTasks["upload"]>[0]) {
+		if (!this.#options.backgroundTasks) return "unsupported";
+		const signal = this.#backgroundSignal(request.signal);
+		const result = await this.#options.backgroundTasks.upload({ ...request, signal });
+		signal.throwIfAborted();
+		return result;
+	}
+
+	/** Stop native work synchronously, before the asynchronous local sign-out sweep. */
+	cancelBackgroundTasks() {
+		if (!this.#options.backgroundTasks) return;
+		this.#backgroundSession ??= new AbortController();
+		this.#backgroundSession.abort();
+	}
+
+	#sessionLost() {
+		this.cancelBackgroundTasks();
+		this.#options.onSessionLost?.();
+	}
+
 	/** Guard a multi-request operation across sign-out or account switches, allowing token renewal. */
 	captureSession(): () => void {
 		const generation = this.#generation;
-		return () => this.#assertSession(generation);
+		return () => {
+			this.#assertSession(generation);
+			// Revocation precedes the asynchronous cache and token sweep.
+			this.#backgroundSession?.signal.throwIfAborted();
+		};
 	}
 
 	#assertSession(generation: number): void {
@@ -342,6 +414,7 @@ export class ApiClient {
 
 	/** Drop the in-memory token. The refresh cookie is cleared by the sign-out endpoint. */
 	clearTokens(): void | Promise<void> {
+		this.cancelBackgroundTasks();
 		this.#generation += 1;
 		this.#refreshing = null;
 		this.#setAccessToken(null);
@@ -351,6 +424,8 @@ export class ApiClient {
 	/** Save the newly authenticated session after the previous account's cache is cleared. */
 	setSession(session: { accessToken: string; refreshToken?: string; expiresIn?: number }): void | Promise<void> {
 		if (this.#options.preview && !permittedPreviewSession(session, true)) throw previewDenied();
+		this.#backgroundSession?.abort();
+		this.#backgroundSession = undefined;
 		this.#generation += 1;
 		this.#refreshing = null;
 		this.#setAccessToken(session.accessToken, session.expiresIn);
@@ -392,7 +467,7 @@ export class ApiClient {
 		const generation = this.#generation;
 		void this.#refreshOnce().then(
 			(ok) => {
-				if (!ok && this.#renewing && generation === this.#generation) this.#options.onSessionLost?.();
+				if (!ok && this.#renewing && generation === this.#generation) this.#sessionLost();
 			},
 			() => {
 				if (generation === this.#generation) this.#scheduleRenewal(30_000);

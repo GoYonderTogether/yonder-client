@@ -11,7 +11,7 @@ import { useMeetingUpload } from "./use-meeting-upload.ts";
 const { upload, invoke, client, query, native } = vi.hoisted(() => ({
 	upload: vi.fn(),
 	invoke: vi.fn(),
-	client: { accessToken: "initial", refreshSession: vi.fn() },
+	client: { accessToken: "initial", refreshSession: vi.fn(), captureSession: vi.fn(() => () => {}) },
 	query: { invalidateQueries: vi.fn() },
 	native: { desktop: false },
 }));
@@ -212,6 +212,7 @@ test.each(["person", "next"])("a pending upload replays the newest snapshot once
 		rerender({ user: owner, items: [first, next] });
 		rerender({ user: owner, items: [first, next] });
 		expect(upload).toHaveBeenCalledTimes(1);
+		expect(upload.mock.calls[0]?.[5].aborted).toBe(owner !== "person");
 		await act(async () => finish());
 		expect(upload.mock.calls.map(([, item]) => [item.ownerId, item.id])).toEqual([
 			["person", "a"],

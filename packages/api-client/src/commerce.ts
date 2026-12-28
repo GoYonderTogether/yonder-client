@@ -28,9 +28,13 @@ export function commerceEndpoints(client: ApiClient) {
 				signal,
 			}),
 		billingCatalog: (signal: AbortSignal) =>
-			client.request<{ products: BillingProduct[] }>("/v1/billing/catalog", { authenticated: false, signal }),
+			client.request<{ products: BillingProduct[] }>("/v1/billing/catalog", { signal }),
 		createBillingOrder: (productId: string, provider: BillingProvider, signal: AbortSignal) =>
-			client.request<CheckoutOrder>("/v1/billing/orders", { body: { productId, provider }, signal }),
+			client.request<CheckoutOrder>("/v1/billing/orders", {
+				body: { productId, provider },
+				idempotencyKey: crypto.randomUUID(),
+				signal,
+			}),
 		billingOrder: (id: string, signal: AbortSignal) =>
 			client.request<BillingOrder>(`/v1/billing/orders/${encodeURIComponent(id)}`, { signal }),
 	};

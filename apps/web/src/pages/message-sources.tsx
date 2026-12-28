@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
+import { RecordButton } from "./memory/record-source.tsx";
 import {
 	messageSourceGroups,
 	type SourceEntry,
@@ -76,7 +77,7 @@ function SourceGlyph({ kind, url, inRow = false }: { kind: SourceKind; url?: str
 	} else if (kind === "memory") {
 		inner = <SolidDocIcon size={12} />;
 	} else {
-		inner = <BrandIcon name={kind} size={13} />;
+		inner = <BrandIcon name={kind.replace(/^record:/u, "")} size={13} />;
 	}
 
 	return inRow ? (
@@ -118,6 +119,7 @@ export function MessageSources({
 	const visible = groups.slice(0, 3);
 
 	function name(kind: SourceKind) {
+		if (kind.startsWith("record:")) return kind.slice(7);
 		if (kind === "web") return t("me.devices.platforms.web");
 		if (kind === "recording") return t("meetingRecorder.name");
 		if (kind === "message") return t("nav.messages");
@@ -265,7 +267,11 @@ function MemoryRows({
 		);
 		return (
 			<li key={entry.key}>
-				{!(id && messageId) && !path ? (
+				{entry.source.eventId ? (
+					<RecordButton eventId={entry.source.eventId} className="message-sources-row cursor-pointer">
+						{content}
+					</RecordButton>
+				) : !(id && messageId) && !path ? (
 					<span className="message-sources-row">{content}</span>
 				) : (
 					<button

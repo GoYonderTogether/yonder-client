@@ -1,0 +1,21 @@
+body:has([data-tray-menu]) {
+	background: transparent;
+}
+
+[data-tray-menu] {
+	border-radius: var(--radius-card);
+	background: linear-gradient(
+		to bottom,
+		color-mix(in srgb, var(--color-bg-surface) 98%, transparent),
+		color-mix(in srgb, var(--color-bg-surface) 91%, var(--color-border-subtle))
+	);
+	box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+	-webkit-backdrop-filter: blur(20px) saturate(140%);
+	backdrop-filter: blur(20px) saturate(140%);
+
+	@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+		background: var(--color-bg-surface);
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+}

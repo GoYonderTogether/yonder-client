@@ -14,6 +14,7 @@ import type { CachedMessage } from "../realtime/cached-message.ts";
 import { removeMessage, updateMessage } from "../realtime/message-cache.ts";
 import {
 	chatCacheGeneration,
+	chatCacheKeys,
 	LOCAL_OUTBOX_ATTACHMENT,
 	listChatCache,
 	outboxCacheKey,
@@ -124,6 +125,18 @@ function verifiedReceipt(result: SendMessageResponse, owner: string, conversatio
 	return message;
 }
 
+// Native transfers can continue after JS suspension. Bound staging and never decode several photos at once.
+function uploadBatch(files: OutgoingFile[], first: number, background: boolean) {
+	let end = first;
+	if (background) {
+		for (; end < files.length && end < first + 3; end++) {
+			const file = files[end];
+			if (!file || file.optimize || file.blob.size > 4 * 1024 * 1024) break;
+		}
+	}
+	return files.slice(first, Math.max(first + 1, end));
+}
+
 class ChatOutbox {
 	constructor(
 		private readonly client: QueryClient,
@@ -133,6 +146,7 @@ class ChatOutbox {
 	private accessToken: (() => string | null) | undefined;
 	private refreshSession: (() => Promise<boolean>) | undefined;
 	private prepare: PrepareOutgoingFile | undefined;
+	private backgroundUploads = false;
 	private authenticated: { token: string; generation: number; member: Promise<string | undefined> } | undefined;
 	private cleanup = new Set<string>();
 	private direct = new Set<string>();
@@ -145,10 +159,16 @@ class ChatOutbox {
 	private retryDelay = MIN_RETRY_MS;
 	private lastEnqueuedAt = 0;
 
-	start(accessToken: () => string | null, refreshSession: () => Promise<boolean>, prepare?: PrepareOutgoingFile) {
+	start(
+		accessToken: () => string | null,
+		refreshSession: () => Promise<boolean>,
+		prepare?: PrepareOutgoingFile,
+		backgroundUploads = false,
+	) {
 		this.accessToken = accessToken;
 		this.refreshSession = refreshSession;
 		this.prepare = prepare;
+		this.backgroundUploads = backgroundUploads;
 		this.resume();
 		return () => {
 			this.accessToken = undefined;
@@ -190,7 +210,14 @@ class ChatOutbox {
 			throw new Error("answer_expired");
 	}
 
-	async sendDirect(conversation: string, owner: string, generation: number, input: SendInput, inFlight: Set<string>) {
+	async sendDirect(
+		conversation: string,
+		owner: string,
+		generation: number,
+		input: SendInput,
+		retry: Set<string> | "draft",
+	) {
+		const inFlight = retry === "draft" ? undefined : retry;
 		const { attachments: _attachments, files: _files, replyTo: _replyTo, ...request } = input;
 		const nonce = request.clientNonce;
 		const key = outboxCacheKey(owner, conversation, nonce);
@@ -200,7 +227,7 @@ class ChatOutbox {
 		if (!token || !current()) throw new Error("session_changed");
 		if (this.direct.has(lock)) throw new Error("send_in_progress");
 		this.direct.add(lock);
-		inFlight.add(nonce);
+		inFlight?.add(nonce);
 		let interrupted = !onlineManager.isOnline() || globalThis.navigator?.onLine === false;
 		const unsubscribe = onlineManager.subscribe((online) => {
 			if (!online) interrupted = true;
@@ -210,13 +237,21 @@ class ChatOutbox {
 			let receipt = this.confirmed(owner, conversation, nonce);
 			if (!receipt) {
 				const pending = outgoingMessage(conversation, owner, input);
-				// A full or blocked local store must not prevent an immediate answer.
-				void writeChatCache(key, pending, generation).catch(() => {});
-				showOutgoingMessage(this.client, pending);
+				// A failed enqueue leaves the draft as the only retry surface until a receipt arrives.
+				if (inFlight) {
+					void writeChatCache(key, pending, generation).catch(() => {});
+					showOutgoingMessage(this.client, pending);
+				}
 				try {
 					if (interrupted) throw new Error("offline");
 					if ((await this.getAuthenticatedMember(token)) !== owner || !current() || this.accessToken?.() !== token)
 						throw new Error("session_changed");
+					if (!inFlight) {
+						// Recheck the original tab's session fence after authentication. Never pass an older queued send.
+						const keys = await chatCacheKeys(outboxCacheKey(owner, conversation));
+						if (keys.length) throw new Error("outbox_pending");
+						if (!current() || this.accessToken?.() !== token) throw new Error("session_changed");
+					}
 					if (interrupted || globalThis.navigator?.onLine === false) throw new Error("offline");
 					receipt = this.confirmed(owner, conversation, nonce);
 					if (!receipt) {
@@ -228,21 +263,21 @@ class ChatOutbox {
 					if (!current()) throw error;
 					receipt = this.confirmed(owner, conversation, nonce);
 					if (!receipt) {
-						updateMessage(this.client, { ...pending, pending: false, sendFailed: true });
+						if (inFlight) updateMessage(this.client, { ...pending, pending: false, sendFailed: true });
 						throw error;
 					}
 				}
 			}
 			if (!current() || this.accessToken?.() !== token) throw new Error("session_changed");
 			updateMessage(this.client, receipt);
-			void updateChatCache(key, () => undefined, generation).catch(() => {});
+			if (inFlight) void updateChatCache(key, () => undefined, generation).catch(() => {});
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
 			if (nonce.startsWith("option:") && receipt.body !== request.body) throw new Error("answer_conflict");
 			return { message: receipt, clientNonce: nonce };
 		} finally {
 			unsubscribe();
 			this.direct.delete(lock);
-			inFlight.delete(nonce);
+			inFlight?.delete(nonce);
 		}
 	}
 
@@ -279,7 +314,23 @@ class ChatOutbox {
 				size: blob.size,
 			})),
 		];
-		await writeChatCache(key, { message, request, files, stage: "local" } satisfies OutboxRecord, generation);
+		try {
+			await writeChatCache(key, { message, request, files, stage: "local" } satisfies OutboxRecord, generation);
+		} catch (error) {
+			if (
+				request.type !== "text" ||
+				request.voice ||
+				request.recordingId ||
+				files.length ||
+				request.attachmentIds?.length ||
+				attachments?.length ||
+				(error instanceof Error && error.message === "session_changed")
+			)
+				throw error;
+			await this.sendDirect(conversation, owner, generation, input, "draft");
+			onDelivered?.();
+			return;
+		}
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
 		if (onDelivered || location) this.deliveryCallbacks.set(key, { sent: onDelivered, location });
 		if (!this.confirmed(owner, conversation, request.clientNonce)) showOutgoingMessage(this.client, message);
@@ -481,7 +532,7 @@ class ChatOutbox {
 				if (prior) return finish(prior);
 			}
 			const remoteIds = [...(current.request.attachmentIds ?? [])];
-			for (const [index, file] of current.files.entries()) {
+			const upload = async (file: OutgoingFile, index: number, signal?: AbortSignal) => {
 				const save = (update: OutgoingFile) =>
 					updateChatCache<OutboxRecord>(
 						key,
@@ -496,20 +547,38 @@ class ChatOutbox {
 				const prepared = !file.uploaded && this.prepare ? await this.prepare(file) : file;
 				if (prepared !== file && !(await save(prepared))) return;
 				const stored = await readChatCache(key);
-				if (!authorized()) return;
-				const received = receipt();
-				if (received) return finish(received);
-				if (!stored) return;
+				if (!authorized() || receipt() || !stored || signal?.aborted) return;
 				const attachment =
 					prepared.uploaded ??
 					(await this.api.uploadAttachment(
 						new File([prepared.blob], prepared.name, { type: prepared.mimeType }),
 						prepared.nonce,
-						undefined,
+						signal,
 						{ retried: true },
 					));
 				if (!currentSession() || (!prepared.uploaded && !(await save({ ...prepared, uploaded: attachment })))) return;
-				remoteIds.push(attachment.id);
+				return attachment.id;
+			};
+			for (let index = 0; index < current.files.length; ) {
+				const batch = uploadBatch(current.files, index, this.backgroundUploads);
+				const controller = batch.length > 1 ? new AbortController() : undefined;
+				const pending = batch.map((file, offset) => upload(file, index + offset, controller?.signal));
+				try {
+					const ids = await Promise.all(pending);
+					if (!authorized()) return;
+					const received = receipt();
+					if (received) return finish(received);
+					for (const id of ids) {
+						if (!id) return;
+						remoteIds.push(id);
+					}
+				} catch (error) {
+					controller?.abort();
+					// Do not re-enter this conversation until successful siblings have persisted their receipts.
+					await Promise.allSettled(pending);
+					throw error;
+				}
+				index += batch.length;
 			}
 			const stored = await updateChatCache<OutboxRecord>(
 				key,

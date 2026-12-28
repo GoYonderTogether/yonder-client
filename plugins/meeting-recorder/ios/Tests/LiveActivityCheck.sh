@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm "$tmp"/* && rmdir "$tmp"' EXIT
-sources=(Sources/{LiveActivityPublisher,RecordingActivityAttributes,RecordingActivity}.swift)
+sources=(../../ios-activity/Sources/LiveActivityPublisher.swift Sources/{RecordingActivityAttributes,RecordingActivity}.swift)
 xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios13.0 \
   -swift-version 5 -warnings-as-errors -typecheck "${sources[@]}"
 

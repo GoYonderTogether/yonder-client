@@ -166,6 +166,7 @@ async function joinedPanel(page: Page) {
 	await capsule.click();
 	const panel = page.locator("[data-recording-panel]");
 	await expect(panel).toBeVisible();
+	await panel.getByRole("radio", { name: "转写", exact: true }).check();
 	// Photos arrive as blobs and decode after the text; wait for them so the picture is complete.
 	await expect(panel.getByRole("log").locator("img")).toHaveCount(1);
 	for (const image of await panel.getByRole("log").locator("img").all()) await image.scrollIntoViewIfNeeded();
@@ -243,6 +244,71 @@ const sizes = [
 ] as const;
 
 const { defaultBrowserType: _iphoneBrowser, ...iphone } = devices["iPhone 13"];
+
+for (const [name, screen] of [
+	["desktop", { viewport: sizes[0].viewport }],
+	["phone", iphone],
+] as const) {
+	test.describe(name, () => {
+		test.use({ ...screen, reducedMotion: "reduce" });
+
+		test("live topics with notes and photos", async ({ page }, info) => {
+			await stageScene(
+				page,
+				scene({
+					liveSummary: {
+						title: "多设备录音体验",
+						body: "**[00:02] 手机端录音**\n先用手机拍照，确认照片与讨论同步保存。\n\n**[00:45] 断线恢复**\n切换网络后，检查转写和照片是否完整。",
+						throughMs: 85_000,
+					},
+					notes: [
+						{ id: "n1", sourceId: "src-mac", serverAtMs: start + 21_000, text: "补测锁屏后继续录音。" },
+						{
+							id: "suggestion:1",
+							sourceId: "src-mac",
+							serverAtMs: start + 72_000,
+							text: "切回无线网络后，确认同一张照片没有重复出现。",
+						},
+					],
+					clips: [],
+				}),
+				[],
+			);
+			const panel = await joinedPanel(page);
+			await panel.getByRole("radio", { name: "纪要", exact: true }).check();
+			const summary = panel.locator(".meeting-live-summary");
+			await expect(summary.getByText("多设备录音体验")).toBeVisible();
+			await expect(summary.getByText("补测锁屏后继续录音。")).toBeVisible();
+			await expect(summary.getByText("Bot 建议")).toBeVisible();
+			const image = summary.getByRole("img");
+			await expect(image).toBeVisible();
+			await expect
+				.poll(() =>
+					image.evaluate(
+						(img: HTMLImageElement) =>
+							img.complete && img.naturalWidth > 0 && img.clientWidth > 0 && img.clientHeight > 0,
+					),
+				)
+				.toBe(true);
+			await summary.evaluate((node) => {
+				node.scrollTop = 0;
+			});
+			await expect(image).toBeInViewport();
+			await page.screenshot({ path: info.outputPath(`${name}-topics.png`), animations: "disabled", scale: "css" });
+			await panel.getByRole("button", { name: "随手记", exact: true }).click();
+			await panel.getByRole("textbox", { name: "随手记" }).fill("记录网络切换的时间。");
+			await panel.getByRole("button", { name: "保存随手记" }).click();
+			await expect(summary.getByText("记录网络切换的时间。")).toBeVisible();
+			await summary.getByRole("button", { name: "00:02", exact: true }).click();
+			const log = panel.getByRole("log");
+			await expect(log.locator('[data-transcript-start-ms="2000"]')).toBeInViewport();
+			await expect(log).not.toContainText("Bot 建议");
+			await panel.getByRole("radio", { name: "纪要", exact: true }).check();
+			await panel.locator(".meeting-latest-caption").click();
+			await expect(log).toContainText("先把手机端录音流程走一遍");
+		});
+	});
+}
 
 for (const size of sizes) {
 	test.describe(`${size.name} preview`, () => {

@@ -298,7 +298,7 @@ export const en = {
 		dropFiles: "Drop files to attach",
 		fileTooLarge: "Each file must be 50 MiB or smaller.",
 		tooManyFiles: "You can attach up to 10 files.",
-		cacheFailed: "Local storage is unavailable or full. Keep this window open to preserve your draft.",
+		cacheFailed: "Local cache access failed. Keep this window open to avoid losing unsent content.",
 		sendPreserved:
 			"Sending was not confirmed. Your draft and files are preserved; retrying will not duplicate this message.",
 		downloadFile: "Download {{name}}",

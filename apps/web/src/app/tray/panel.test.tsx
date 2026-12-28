@@ -195,3 +195,54 @@ test("a successful snapshot clears a previous native read failure", async () => 
 	expect(screen.getByText("No active tasks on this device")).toBeInTheDocument();
 	expect(screen.queryByText("Task status unavailable")).not.toBeInTheDocument();
 });
+
+test("right click exposes only update and quit, with Escape, blur and quit confirmation", () => {
+	const onAction = vi.fn();
+	render(panel({ compact: true, activity: [], recording: { active: true, paused: false, elapsedMs: 1000 }, onAction }));
+	expect(screen.getAllByRole("button")).toHaveLength(2);
+	fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+	expect(onAction.mock.calls).toEqual([["check-updates"]]);
+	const quit = () => fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+	quit();
+	expect(screen.getByRole("alertdialog")).toHaveTextContent("Quitting may interrupt");
+	expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	quit();
+	fireEvent.blur(window);
+	expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(onAction.mock.calls).toEqual([["check-updates"], ["dismiss"]]);
+	quit();
+	quit();
+	expect(onAction.mock.calls.at(-1)).toEqual(["quit"]);
+});
+
+test("switching the shared tray window between mouse buttons clears either confirmation", async () => {
+	const media = Object.assign(new EventTarget(), { matches: false });
+	vi.stubGlobal("matchMedia", () => media);
+	bridge.observe.mockImplementation(async (next: (snapshot: TraySnapshot) => void) => {
+		next({ groups: [], unattributed: false, recording: { active: true, elapsedMs: 0, paused: false } });
+		return () => {};
+	});
+	try {
+		render(<TrayPanel />);
+		fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
+		expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+		media.matches = true;
+		act(() => {
+			media.dispatchEvent(new Event("change"));
+		});
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+		expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+		media.matches = false;
+		act(() => {
+			media.dispatchEvent(new Event("change"));
+		});
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "End recording" })).toBeInTheDocument();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

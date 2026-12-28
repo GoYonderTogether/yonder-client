@@ -1,4 +1,6 @@
 export const trayZhCN = {
+	quitApp: "退出应用",
+	confirmQuit: "退出",
 	quitTitle: "退出 Yonder？",
 	quitWarning: "退出可能中断录音、上传和本机任务。",
 	connector: {

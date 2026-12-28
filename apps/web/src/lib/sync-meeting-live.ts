@@ -198,7 +198,7 @@ export async function syncMeetingLive({
 	}
 	observe();
 	const segmentCount = Math.max(localCount, status.nextSegmentIndex);
-	const finalizeReady = (photoCount: number) => {
+	const localCaptureEnded = (photoCount: number) => {
 		const now = Date.now();
 		const knownPhotos = Math.max(localPhotoCount, photoCount);
 		if (
@@ -206,7 +206,6 @@ export async function syncMeetingLive({
 			!Number.isFinite(recording.endedAt) ||
 			recording.state === "recording" ||
 			!readyToSeal(recording, now, knownPhotos) ||
-			status.nextSegmentIndex !== segmentCount ||
 			!hasContiguousSegments(segments, segmentCount) ||
 			!hasConsistentDuration(recording, segmentCount)
 		) {
@@ -223,6 +222,8 @@ export async function syncMeetingLive({
 			hasConsistentDuration(latestRecording, segmentCount)
 		);
 	};
+	const finalizeReady = (photoCount: number) =>
+		status.nextSegmentIndex === segmentCount && localCaptureEnded(photoCount);
 	// A previous seal may have succeeded even if its response was lost or another device ended it.
 	if (!status.recording) return finalizeReady(localPhotoCount);
 	if (recording.transportMode === "live") {
@@ -245,7 +246,13 @@ export async function syncMeetingLive({
 		await reconcileCapture(false);
 		if (!status.recording) return finalizeReady(localPhotoCount);
 		assertCurrent();
-		status = await api.uploadLiveMeetingSegment(verifiedId, index, new Blob([new Uint8Array(bytes)]), signal);
+		status = await api.uploadLiveMeetingSegment(
+			verifiedId,
+			index,
+			new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
+			signal,
+			localCaptureEnded(localPhotoCount) ? { background: true } : undefined,
+		);
 		observe();
 		if (!status.recording) return finalizeReady(localPhotoCount);
 		if (status.nextSegmentIndex <= index) throw new Error("unacknowledged_live_segment");

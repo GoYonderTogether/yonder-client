@@ -81,6 +81,15 @@ test("an observer never sees a microphone indicator when the primary pauses, lea
 	expect(container.querySelector("header")).toHaveTextContent("录音笔记 · Mac");
 });
 
+test("the observer preserves identical finalized lines from distinct captions while legacy echoes collapse", () => {
+	const line = "00:00:02.000–00:00:04.000 归属待确认：周五下午三点。";
+	const snapshot = { ...scene, transcript: `${line}\n${line}` };
+	const { rerender, container } = render(observer(snapshot));
+	expect(container.textContent?.match(/周五下午三点。/gu)).toHaveLength(1);
+	rerender(observer({ ...snapshot, recentCaptionIds: ["mic", "remote"] }));
+	expect(container.textContent?.match(/周五下午三点。/gu)).toHaveLength(2);
+});
+
 test("the observer sees the last timed sentence end, not a wall clock or an untimed caption", () => {
 	const { rerender, container } = render(observer({ ...scene, transcript: "没有时间的文字" }));
 	expect(container.querySelector("header")).not.toHaveTextContent("转写至");

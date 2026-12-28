@@ -47,7 +47,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		enabled: context !== null,
 		apple,
 		appleFiles: apple && !files,
-		appleLocation: apple && !files,
+		appleLocation: apple,
 	});
 	// `null` means the list has not loaded yet, which is not the same as having no connections.
 	const connections = useMemo<ConnectorInstance[] | null>(
@@ -180,18 +180,18 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (!active || attempt !== readyAttempt) return [];
 				if (files || isForeground()) {
 					const grants = await readyAppleResourceGrants(context, listed);
-					// A hidden iPhone connector can be granted from another device. Restore it
-					// only after rechecking this session's server binding and existing OS access.
+					// Restore only this device's server binding. Native authorize checks the
+					// existing OS permission without prompting, even on an unfocused Mac.
 					const location = connectionsRef.current?.find(
 						(item) => item.connectorId === "apple-location" && listed.some((entry) => entry.id === item.id),
 					);
-					if (!files && location && !grants.some((entry) => entry.id === location.id)) {
+					if (location && !grants.some((entry) => entry.id === location.id)) {
 						try {
 							const policy = await api.deviceLocationPolicy(context.deviceId, AbortSignal.timeout(5000));
 							if (
 								active &&
 								attempt === readyAttempt &&
-								isForeground() &&
+								(files || isForeground()) &&
 								eligible(location.id) &&
 								policy.current === true &&
 								policy.connectionId === location.id &&
@@ -202,7 +202,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 									id: location.id,
 									revision: location.revision,
 								});
-								if (active && attempt === readyAttempt && isForeground())
+								if (active && attempt === readyAttempt && (files || isForeground()))
 									return readyAppleResourceGrants(context, listed);
 							}
 						} catch {

@@ -47,7 +47,14 @@ export function MemberCardMessage({ handle }: { handle: string }) {
 			onOpen={open}
 			title={card.displayName}
 			glyph={
-				<Avatar name={card.displayName} src={card.avatarUrl} color={card.avatarColor} kind={card.kind} size={32} />
+				<Avatar
+					memberId={profile.data.memberId}
+					name={card.displayName}
+					src={card.avatarUrl}
+					color={card.avatarColor}
+					kind={card.kind}
+					size={32}
+				/>
 			}
 			marker={<ChevronRight aria-hidden size={ICON_SIZE.sm} />}
 			detail={

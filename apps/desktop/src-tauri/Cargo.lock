@@ -4449,6 +4449,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-background-tasks"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-plugin-clipboard-manager"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6164,7 +6173,7 @@ dependencies = [
 
 [[package]]
 name = "yonder-desktop"
-version = "0.3.26122817"
+version = "0.3.26122822"
 dependencies = [
  "base64 0.22.1",
  "cap-fs-ext",
@@ -6192,6 +6201,7 @@ dependencies = [
  "tar",
  "tauri",
  "tauri-build",
+ "tauri-plugin-background-tasks",
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-haptics",
  "tauri-plugin-meeting-recorder",

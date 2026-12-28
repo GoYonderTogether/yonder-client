@@ -7,6 +7,11 @@ on:
         description: 已通过验收的正式候选或测试版 tag，例如 v0.3.26112812
         required: true
         type: string
+      web_only:
+        description: 只晋升 Web，不改动原生渠道、GitHub Latest 或 TestFlight
+        required: false
+        default: false
+        type: boolean
 
 env:
   YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
@@ -84,6 +89,7 @@ jobs:
           printf 'check %s\n' "$WEB_RELEASE" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "root@$DEPLOY_HOST"
       - name: 晋升既有桌面及 Android 签名包
+        if: ${{ !inputs.web_only }}
         env:
           ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
           ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
@@ -97,6 +103,7 @@ jobs:
           printf 'promote %s\n' "$WEB_RELEASE" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "root@$DEPLOY_HOST"
       - name: 切换 GitHub 正式 Latest
+        if: ${{ !inputs.web_only }}
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,7 +113,7 @@ jobs:
   # Keep the internal binary isolated. The stable binary uses the same SHA and a distinct build number.
   ios:
     needs: promote
-    if: needs.promote.outputs.uploaded == 'false'
+    if: ${{ !inputs.web_only && needs.promote.outputs.uploaded == 'false' }}
     uses: ./.github/workflows/ios-release.yml
     with:
       version: ${{ needs.promote.outputs.version }}
@@ -127,7 +134,7 @@ jobs:
   beta-review:
     needs: [promote, ios]
     if: >-
-      !cancelled() && needs.promote.result == 'success' &&
+      !inputs.web_only && !cancelled() && needs.promote.result == 'success' &&
       (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.promote.outputs.uploaded == 'true'))
     runs-on: ubuntu-24.04
     permissions:

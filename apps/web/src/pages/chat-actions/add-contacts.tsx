@@ -91,6 +91,7 @@ export function AddContacts({
 					className="flex min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)]"
 				>
 					<Avatar
+						memberId={member.id}
 						name={member.displayName}
 						src={member.avatarUrl}
 						kind={member.kind}

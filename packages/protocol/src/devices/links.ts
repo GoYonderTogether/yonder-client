@@ -88,6 +88,7 @@ export interface LocalConfirmRequestPayload {
 		revision: number;
 		allowedTools: string[];
 		pollTool?: string;
+		recordEvents?: string[];
 		allowWake: boolean;
 	};
 	setting?: {

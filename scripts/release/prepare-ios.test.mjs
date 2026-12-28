@@ -101,6 +101,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 			"apps/desktop/apple/NotificationService",
 			"brand/assets/png/yonder-tile-ink-1024.png",
 			"plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift",
+			"plugins/background-tasks/ios/Sources/TransferActivityAttributes.swift",
 		])
 			cpSync(resolve(file), join(root, file), { recursive: true });
 		writeFileSync(

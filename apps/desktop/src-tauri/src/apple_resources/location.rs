@@ -10,11 +10,11 @@ pub(super) const SOURCE: &str = "apple-location";
 pub(super) const OPERATION: &str = "apple_location_current";
 
 extern "C" {
-    fn yonder_ios_location_status() -> i32;
+    fn yonder_apple_location_status() -> i32;
 }
 
 pub(super) fn status() -> i32 {
-    unsafe { yonder_ios_location_status() }
+    unsafe { yonder_apple_location_status() }
 }
 
 fn checked_time(cancelled: &AtomicBool, expires_at_ms: u64) -> Result<i64, String> {

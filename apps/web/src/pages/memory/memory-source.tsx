@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useSourceTagIdentity } from "../source-tag.tsx";
 import { AIMessageTag, isAIMessage } from "./memory-ai-message.tsx";
 import { isWeChatMessage, WeChatMessageTag } from "./memory-wechat-message.tsx";
+import { RecordTag } from "./record-source.tsx";
 
 export function importedMessageTag(source: MemorySource, sources: MemorySource[]) {
+	if (source.record) return <RecordTag record={source.record} />;
 	if (isAIMessage(source)) return <AIMessageTag source={source} />;
 	if (source.kind === "source" && source.origin === "wechat")
 		return <WeChatMessageTag source={source} sources={sources} />;
@@ -13,6 +15,7 @@ export function importedMessageTag(source: MemorySource, sources: MemorySource[]
 }
 
 export function hasSourceAction(source: MemorySource) {
+	if (source.record) return true;
 	return source.kind === "source" && source.origin === "wechat" ? isWeChatMessage(source) : !!source.target;
 }
 

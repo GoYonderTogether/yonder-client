@@ -145,7 +145,11 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 					installed = true;
 				}
 				const { relaunch } = await import("@tauri-apps/plugin-process");
-				await relaunch().catch(() => relaunch());
+				if (isCurrent && !isCurrent()) throw new UpdateInstallError("restart");
+				await relaunch().catch((error) => {
+					if (isCurrent && !isCurrent()) throw error;
+					return relaunch();
+				});
 			} catch (error) {
 				await invokeMeetingRecorder("interrupt_for_restart", { restore: true }).catch(() => undefined);
 				if (installed) throw new UpdateInstallError("restart");

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, renderHook } from "@testing-library/react";
-import { ApiError } from "@yonder/api-client";
+import { ApiClient, ApiError } from "@yonder/api-client";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
 import {
@@ -12,14 +12,23 @@ import {
 import { withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
+const client = new ApiClient({
+	clientKind: "shell",
+	baseUrl: "https://example.test",
+	appVersion: "1",
+	tokens: { getAccessToken: () => null, setAccessToken: () => {} },
+	backgroundTasks: { relay: vi.fn(), upload: vi.fn() },
+	refreshAccessToken: async () => "renewed",
+});
 const { api, drainPhotos, preview, submitted, read } = vi.hoisted(() => ({
 	api: {
 		startLiveMeeting: vi.fn(),
 		liveMeeting: vi.fn(),
 		uploadLiveMeetingSegment: vi.fn(),
+		uploadMeetingLivePhoto: vi.fn(),
 		finalizeLiveMeeting: vi.fn(),
 	},
-	drainPhotos: vi.fn(async () => 0),
+	drainPhotos: vi.fn<typeof import("../lib/meeting-photos.ts").drainMeetingPhotos>(async () => 0),
 	preview: vi.fn(() => ({ sentences: [], error: null })),
 	submitted: vi.fn(),
 	read: vi.fn(),
@@ -32,6 +41,7 @@ vi.mock("@yonder/ui-data", () => ({
 	},
 	useData: () => ({
 		api,
+		client,
 		storage: {
 			get: (key: string) => {
 				read(key);
@@ -817,5 +827,94 @@ test("a suspended timer catches up on foreground and a stuck fetch releases its 
 		vi.useRealTimers();
 		for (const mock of Object.values(api)) mock.mockReset();
 		submitted.mockClear();
+	}
+});
+
+test.each(["revoke", "replace", "refresh"])(
+	"a delayed disk read is bound to its original login during %s",
+	async (action) => {
+		const capture = recorder("slow");
+		const recording = capture.state.recordings[0];
+		if (!recording) throw new Error("Missing recording");
+		recording.endedAt = 4001;
+		recording.state = "ended";
+		capture.state.activeId = null;
+		const initial = progress("slow", "", 0);
+		api.startLiveMeeting.mockResolvedValue(initial);
+		api.liveMeeting.mockResolvedValue(initial);
+		api.uploadLiveMeetingSegment.mockResolvedValue(progress("slow", "", 1));
+		api.finalizeLiveMeeting.mockResolvedValue({});
+		let release!: () => void;
+		const pending = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		capture.readAudio = vi.fn(async () => {
+			await pending;
+			return new Uint8Array([1]);
+		});
+		await client.setSession({ accessToken: "first" });
+		const { unmount } = renderHook(() => useMeetingLive("owner", capture));
+		try {
+			await act(async () => {});
+			expect(capture.readAudio).toHaveBeenCalledTimes(1);
+			if (action === "replace") await client.setSession({ accessToken: "second" });
+			else if (action === "revoke") client.cancelBackgroundTasks();
+			else expect(await client.refreshSession()).toBe(true);
+			await act(async () => release());
+			if (action !== "refresh") {
+				expect(api.uploadLiveMeetingSegment).not.toHaveBeenCalled();
+				expect(submitted).not.toHaveBeenCalled();
+				// The owner may sign in again without remounting the recorder.
+				await client.setSession({ accessToken: "reauthorized" });
+				await act(async () => {
+					window.dispatchEvent(new Event("online"));
+				});
+			}
+			expect(api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(1);
+			expect(submitted).toHaveBeenCalledExactlyOnceWith("meeting-live-submitted.owner.slow", "1");
+		} finally {
+			unmount();
+			for (const mock of Object.values(api)) mock.mockReset();
+			submitted.mockReset();
+		}
+	},
+);
+
+test("a stopped primary recording waits for its background photo before sealing", async () => {
+	const capture = recorder("photo");
+	const recording = capture.state.recordings[0];
+	if (!recording) throw new Error("Missing recording");
+	recording.state = "ended";
+	recording.endedAt = 4001;
+	capture.state.activeId = null;
+	const image = new Blob(["photo"], { type: "image/jpeg" });
+	drainPhotos.mockImplementationOnce(async (ownerId, recordingId, upload) => {
+		await upload({ id: "photo", ownerId, recordingId, elapsedMs: 5, image });
+		return 1;
+	});
+	api.startLiveMeeting.mockResolvedValue(progress("photo", ""));
+	let release!: () => void;
+	api.uploadMeetingLivePhoto.mockReturnValue(
+		new Promise<void>((resolve) => {
+			release = resolve;
+		}),
+	);
+	const { unmount } = renderHook(() => useMeetingLive("owner", capture));
+	try {
+		await act(async () => {});
+		expect(api.uploadMeetingLivePhoto).toHaveBeenCalledWith("cloud-photo", "photo", 5, image, expect.any(AbortSignal), {
+			background: true,
+		});
+		expect(api.finalizeLiveMeeting).not.toHaveBeenCalled();
+		await act(async () => release());
+		expect(api.finalizeLiveMeeting).toHaveBeenCalledWith(
+			"cloud-photo",
+			expect.objectContaining({ photoCount: 1 }),
+			expect.any(AbortSignal),
+		);
+	} finally {
+		unmount();
+		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockReset();
 	}
 });

@@ -27,6 +27,9 @@ pub struct Grant {
     pub allowed_tools: Option<Vec<String>>,
     #[serde(default)]
     pub poll_tool: Option<String>,
+    /// Empty for grants created before full-text records were supported.
+    #[serde(default)]
+    pub record_events: std::collections::BTreeSet<String>,
     #[serde(default)]
     pub allow_wake: bool,
     pub owner_id: String,

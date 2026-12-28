@@ -155,12 +155,9 @@ function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: 
 			{sources.map((source) => {
 				const tag = importedMessageTag(source, sources);
 				if (tag) {
-					const key = JSON.stringify([
-						source.origin,
-						source.reference?.threadId,
-						source.reference?.messageId,
-						source.messageAt,
-					]);
+					const key =
+						source.record?.eventId ??
+						JSON.stringify([source.origin, source.reference?.threadId, source.reference?.messageId, source.messageAt]);
 					return <li key={key}>{tag}</li>;
 				}
 				const content = <SourceContent source={source} stamp={stamp} />;

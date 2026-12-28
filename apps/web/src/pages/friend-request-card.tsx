@@ -22,7 +22,11 @@ export function FriendRequestCard({ id }: { id: string }) {
 			className={accepted ? "interaction-card-receipt" : undefined}
 			label={title}
 			title={peer?.displayName || title}
-			glyph={peer ? <Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} /> : undefined}
+			glyph={
+				peer ? (
+					<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} />
+				) : undefined
+			}
 			detail={peer ? title : undefined}
 			markerAside
 			marker={

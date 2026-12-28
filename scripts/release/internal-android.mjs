@@ -158,10 +158,14 @@ export function internalAndroid(source, planOnly, shared) {
 				{ cwd, env, stdio: capture ? "pipe" : "inherit", encoding: "utf8" },
 			);
 		try {
-			const paths = execFileSync("git", ["ls-files", "-z", "--cached", "apps/desktop", "plugins/meeting-recorder"], {
-				cwd: root,
-				encoding: "utf8",
-			}).split("\0");
+			const paths = execFileSync(
+				"git",
+				["ls-files", "-z", "--cached", "apps/desktop", "plugins/meeting-recorder", "plugins/background-tasks"],
+				{
+					cwd: root,
+					encoding: "utf8",
+				},
+			).split("\0");
 			paths.push(
 				...execFileSync(
 					"git",

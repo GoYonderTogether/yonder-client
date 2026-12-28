@@ -9,7 +9,15 @@ import { AccountDeviceReference } from "../features/shared/device-reference.tsx"
 import { useNativeFileOpen } from "../lib/use-native-file-open.ts";
 import { deviceFilePage } from "./device-file-reader.tsx";
 
-export function DeviceFileLink({ reference, label }: { reference: DeviceFileReference; label?: ReactNode }) {
+export function DeviceFileLink({
+	reference,
+	label,
+	renderTrigger,
+}: {
+	reference: DeviceFileReference;
+	label?: ReactNode;
+	renderTrigger?: (source: ConnectorInstance | undefined, onOpen: () => void, disabled: boolean) => ReactNode;
+}) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const openNative = useNativeFileOpen();
@@ -27,7 +35,7 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 	const title = /^~\/Yonder\/[0-9a-f]{32}\/[^/]+$/.test(reference.path)
 		? deviceFileName(reference.path)
 		: reference.path;
-	if (!side) return <>{name}</>;
+	if (!side) return <>{renderTrigger ? renderTrigger(undefined, () => {}, true) : name}</>;
 	function open(selected: ConnectorInstance) {
 		setChoosing(false);
 		const openingNative = openNative(selected, reference.path);
@@ -46,21 +54,27 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 		}
 		side?.open(deviceFilePage(selected, reference.path));
 	}
+	function onOpen() {
+		if (source) open(source);
+		else setChoosing(true);
+	}
+	const disabled = query.isPending || opening;
 	return (
 		<>
-			<button
-				type="button"
-				className="message-content-link"
-				data-device-file-link
-				title={title}
-				disabled={query.isPending || opening}
-				onClick={() => {
-					if (source) open(source);
-					else setChoosing(true);
-				}}
-			>
-				{name}
-			</button>
+			{renderTrigger ? (
+				renderTrigger(source, onOpen, disabled)
+			) : (
+				<button
+					type="button"
+					className="message-content-link"
+					data-device-file-link
+					title={title}
+					disabled={disabled}
+					onClick={onOpen}
+				>
+					{name}
+				</button>
+			)}
 			{choosing ? (
 				<Overlay
 					open

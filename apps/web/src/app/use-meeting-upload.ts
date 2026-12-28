@@ -25,6 +25,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 	const { ready, state } = recorder;
 	const owner = useRef(ownerId);
 	owner.current = ownerId;
+	const uploads = useRef<AbortSignal | null>(null);
 	const attempts = useRef(new Map<string, number>());
 	const submitting = useRef(false);
 	const pending = useRef<boolean | undefined>(undefined);
@@ -33,7 +34,10 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 
 	useEffect(() => {
 		owner.current = ownerId;
+		const controller = new AbortController();
+		uploads.current = controller.signal;
 		return () => {
+			controller.abort();
 			owner.current = null;
 			pending.current = undefined;
 			clearTimeout(wake.current);
@@ -100,20 +104,29 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 	}, [desktop, ownerId, ready, state.supported, client, query, release]);
 
 	const submitSaved = useEffectEvent(async (reconnected: boolean) => {
-		if (desktop || !ownerId || !ready || !state.supported) return;
+		const signal = uploads.current;
+		if (desktop || !ownerId || !ready || !state.supported || !signal || signal.aborted) return;
 		if (submitting.current) {
 			// Coalesce changed snapshots and reconnects. Read the newest owner and records on replay.
 			pending.current = pending.current || reconnected;
 			return;
 		}
+		const checkSession = client.captureSession();
 		submitting.current = true;
 		clearTimeout(wake.current);
 		let nextAttempt = Infinity;
 		try {
 			for (const recording of state.recordings) {
-				if (owner.current !== ownerId) break;
+				if (signal.aborted || owner.current !== ownerId) break;
 				const { id, conversationId } = recording;
-				if (recording.ownerId !== ownerId || recording.transportMode || !conversationId) continue;
+				if (
+					recording.ownerId !== ownerId ||
+					recording.transportMode ||
+					recording.backup ||
+					state.activeId === id ||
+					!conversationId
+				)
+					continue;
 				if (!meetingUploadReady(recording, Date.now())) {
 					nextAttempt = Math.min(nextAttempt, resumeDeadline(recording) ?? Infinity);
 					continue;
@@ -126,11 +139,13 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 				}
 				attempts.current.set(key, Infinity);
 				if (storage.get(key) === "submitted") continue;
-				function assertOwner() {
+				const assertOwner = () => {
+					checkSession();
+					signal.throwIfAborted();
 					if (owner.current !== ownerId) throw new Error("owner_mismatch");
-				}
+				};
 				try {
-					await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner);
+					await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner, signal);
 					assertOwner();
 					storage.set(key, "submitted");
 					release();
@@ -154,8 +169,9 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 		}
 	});
 	useEffect(() => {
-		if (!desktop && ownerId && ready && state.supported && state.recordings.length) void submitSaved(false);
-	}, [desktop, ownerId, ready, state.supported, state.recordings]);
+		if (!desktop && ownerId && ready && state.supported && state.recordings.some((item) => item.id !== state.activeId))
+			void submitSaved(false);
+	}, [desktop, ownerId, ready, state.supported, state.activeId, state.recordings]);
 	useEffect(() => {
 		if (desktop) return;
 		const resume = () => void submitSaved(true);

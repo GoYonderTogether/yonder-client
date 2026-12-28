@@ -95,6 +95,8 @@ export type ClientEvent =
 			events: CustomEventBatch["events"];
 			pollOutcome?: "quiet" | "failed";
 	  }
+	/** Separate discriminator prevents an excerpt-only server from acknowledging full records. */
+	| ({ type: "connector.record" } & CustomEventBatch)
 	/** The device answers one relayed provider call: a head, then body parts, then an end. */
 	| { type: "provider.relay.head"; relayId: string; status: number; contentType?: string }
 	| { type: "provider.relay.chunk"; relayId: string; part: string }

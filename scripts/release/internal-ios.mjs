@@ -103,6 +103,16 @@ exec /usr/bin/swift "$@"
 		"env-manifest.json",
 	]);
 	stage("apps/desktop", ["apple"]);
+	stage("plugins/ios-activity", ["Package.swift", "Sources"]);
+	stage("plugins/background-tasks", [
+		"src",
+		"Cargo.toml",
+		"build.rs",
+		"permissions/default.toml",
+		"ios/Sources",
+		"ios/Package.swift",
+		"ios/Package.resolved",
+	]);
 	stage("plugins/meeting-recorder", [
 		"src",
 		"Cargo.toml",

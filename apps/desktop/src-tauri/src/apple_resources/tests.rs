@@ -101,6 +101,61 @@ fn limited_access_mode_is_reported_on_ready_entry() {
 }
 
 #[test]
+fn location_only_accepts_an_on_demand_read_for_the_bound_device() {
+    let source = Source::AppleLocation;
+    assert!(source.supported());
+    assert_eq!(tools_version(source.id()), 16);
+    let read = operation::operation_kind(source, "apple_location_current").unwrap();
+    assert_eq!(read, operation::Operation::Read);
+    assert!(operation::operation_kind(source, "apple_location_history").is_err());
+    assert!(operation::valid_args(source, read, &json!({})));
+    assert!(operation::valid_args(source, read, &json!({"includeAddress":true})));
+    assert!(!operation::valid_args(source, read, &json!({"deviceId":"other"})));
+
+    let context = Context {
+        owner_id: "member".into(),
+        device_id: "mac".into(),
+        session_id: "session".into(),
+    };
+    let state = AppleResources::default();
+    {
+        let mut store = state.store.lock().unwrap();
+        store.context = Some(context.clone());
+        store.grants.push(Grant {
+            owner_id: context.owner_id.clone(),
+            device_id: context.device_id.clone(),
+            connection_id: "location".into(),
+            connector_id: source.id().into(),
+            scope: "device".into(),
+            root: PathBuf::new(),
+            capabilities: Default::default(),
+            revision: 2,
+        });
+    }
+    let refresh = |revision| {
+        state.complete_ready(
+            &context,
+            state.invalidate_ready(),
+            &[(source.id(), "limited")],
+            &[Revision { id: "location".into(), revision }],
+        ).unwrap()
+    };
+    assert!(refresh(1).is_empty());
+    assert_eq!(refresh(2), vec![json!({
+        "id": "location", "revision": 2, "toolsVersion": 16, "accessMode": "limited"
+    })]);
+    let store = state.store.lock().unwrap();
+    assert!(store.grant_for(&context, "location").is_ok());
+    for other in [
+        Context { owner_id: "other".into(), ..context.clone() },
+        Context { device_id: "phone".into(), ..context.clone() },
+        Context { session_id: "old".into(), ..context.clone() },
+    ] {
+        assert!(store.grant_for(&other, "location").is_err());
+    }
+}
+
+#[test]
 fn platform_support_and_tools_version_match_target_os() {
     #[cfg(target_os = "macos")]
     {

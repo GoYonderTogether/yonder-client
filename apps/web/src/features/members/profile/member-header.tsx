@@ -6,6 +6,7 @@ import { BotName } from "../bots/bot-name.tsx";
 export interface MemberHeaderProps {
 	/** Public profile information for a person or Bot. */
 	card: MemberCard;
+	memberId?: string | undefined;
 	/** `onOpenOwner` makes the owner line tappable; without it the line is plain text. */
 	onOpenOwner?: ((handle: string) => void) | undefined;
 }
@@ -15,12 +16,19 @@ export interface MemberHeaderProps {
  * every action on a profile is the one button below it, so nothing here is a control except the
  * owner line of a Bot, which opens the person behind it.
  */
-export function MemberHeader({ card, onOpenOwner }: MemberHeaderProps) {
+export function MemberHeader({ card, memberId, onOpenOwner }: MemberHeaderProps) {
 	const { t } = useTranslation();
 	const owner = card.owner;
 	return (
 		<div className="flex flex-col items-center gap-[var(--spacing-3)] px-[var(--spacing-5)] pt-[var(--spacing-6)] pb-[var(--spacing-4)]">
-			<Avatar name={card.displayName} src={card.avatarUrl} color={card.avatarColor} kind={card.kind} size={80} />
+			<Avatar
+				memberId={memberId}
+				name={card.displayName}
+				src={card.avatarUrl}
+				color={card.avatarColor}
+				kind={card.kind}
+				size={80}
+			/>
 			<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-1)]">
 				<h1
 					className={cn(

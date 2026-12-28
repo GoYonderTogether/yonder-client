@@ -409,7 +409,6 @@ pub(super) async fn execute<R: Runtime>(
     context: Context,
     command: Command,
 ) -> Result<Value, String> {
-    #[cfg(target_os = "ios")]
     if command.connector_id == Source::AppleLocation {
         let local = context.device_id.clone();
         let target = command.device_id.clone();

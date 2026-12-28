@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import type { LocalFilesContext } from "../lib/local-files.ts";
 import {
+	appendLocalCopyLinks,
 	canUseLocalChatCopy,
 	escapeMarkdownLinkLabel,
 	findLocalFilesConnection,
@@ -9,6 +10,7 @@ import {
 	hasLocalFilesConnection,
 	prepareLocalCopyInput,
 	resolveLocalCopyMode,
+	splitLocalCopyLinks,
 	validateLocalCopyPath,
 } from "./local-chat-copy.ts";
 
@@ -503,5 +505,34 @@ describe("prepareLocalCopyInput", () => {
 				),
 			/local_chat_copy_invalid_path/,
 		);
+	});
+});
+
+describe("local attachments in the message body", () => {
+	const files = ["第一张.jpg", "会议 (v2) [3].mov", "费用.xlsx"].map((name, index) => ({
+		name,
+		connectionId: "con_mac",
+		path: `~/Yonder/${String(index).repeat(32)}/${name}`,
+	}));
+	const links = files.map(({ connectionId, path }) => formatLocalCopyLink(connectionId, path));
+	it("round-trips the emitted block, preserving captions, escaping and attachment order", () => {
+		for (const body of ["", "正文\n\n另起一段", `文字里的 ${links[1]} 引用`])
+			assert.deepEqual(splitLocalCopyLinks(appendLocalCopyLinks(body, links)), { body, files });
+	});
+	it("does not promote prose, ordinary paths, renamed links or malformed blocks", () => {
+		const [first] = links;
+		assert.ok(first);
+		for (const body of [
+			`正文 ${first}`,
+			`正文\n${first}`,
+			`${first}\n说明`,
+			first.replace("第一张", "其他"),
+			first.replace("~%2FYonder", "Documents"),
+			first.replace("0".repeat(32), "short"),
+			first.replace("%2F", "%zz"),
+			first.replace("con_mac", ".."),
+			`${first}\n[foo](https://example.com)`,
+		])
+			assert.equal(splitLocalCopyLinks(body), undefined);
 	});
 });

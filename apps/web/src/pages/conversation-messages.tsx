@@ -478,6 +478,7 @@ export function ConversationMessages({
 		const owner = first.senderKind === "person" && first.senderId === conversation.ownerId;
 		const face = (
 			<SourceAvatar
+				memberId={member ? first.senderId : undefined}
 				source={source}
 				name={name}
 				src={member?.avatarUrl}

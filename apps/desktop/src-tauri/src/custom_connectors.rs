@@ -232,9 +232,12 @@ pub fn load(slug: &str, root: &Path) -> Result<Package, String> {
     if bytes.len() > 256 * 1024 {
         return Err("manifest_invalid".into());
     }
-    let manifest: Manifest = serde_json::from_slice(&bytes).map_err(|_| "manifest_invalid".to_string())?;
+    let mut manifest: Manifest = serde_json::from_slice(&bytes).map_err(|_| "manifest_invalid".to_string())?;
     if !manifest.valid(slug) {
         return Err("manifest_invalid".into());
+    }
+    if manifest.brand.is_empty() {
+        manifest.brand = slug.to_owned();
     }
     let entry = entry_file(&canonical, &manifest)?;
     let entry = entry

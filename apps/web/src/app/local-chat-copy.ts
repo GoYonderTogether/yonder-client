@@ -194,6 +194,27 @@ export function appendLocalCopyLinks(body: string, links: readonly string[]): st
 	return `${body.replace(/\s+$/, "")}\n\n${block}`;
 }
 
+/** Only the exact trailing block emitted by appendLocalCopyLinks is an attachment list. */
+export function splitLocalCopyLinks(body: string) {
+	if (!body.endsWith(")") || !body.includes("](yonder-file:")) return;
+	const boundary = body.lastIndexOf("\n\n");
+	const lines = body.slice(boundary < 0 ? 0 : boundary + 2).split("\n");
+	const files = [];
+	for (const line of lines) {
+		const target = /\]\(yonder-file:([^/]+)\/([^)]*)\)$/.exec(line);
+		if (!target?.[1] || !target[2]) return;
+		const connectionId = target[1];
+		try {
+			const path = decodeURIComponent(target[2]);
+			if (!/^~\/Yonder\/[0-9a-f]{32}\/[^/]+$/.test(path) || formatLocalCopyLink(connectionId, path) !== line) return;
+			files.push({ connectionId, path, name: path.slice(path.lastIndexOf("/") + 1) });
+		} catch {
+			return;
+		}
+	}
+	return { body: boundary < 0 ? "" : body.slice(0, boundary), files };
+}
+
 export function blobToBase64(blob: Blob): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();

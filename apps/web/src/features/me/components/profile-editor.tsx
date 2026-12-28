@@ -1,30 +1,10 @@
 import type { MeResponse, UpdateMeRequest } from "@yonder/protocol";
-import { Avatar, Button, TextField } from "@yonder/ui-components";
-import { AvatarImageTooLargeError, useMe, useUpdateMe, useUploadAvatar } from "@yonder/ui-data";
-import { Camera, ChevronRight, X } from "lucide-react";
-import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
+import { Button, TextField } from "@yonder/ui-components";
+import { AvatarImageTooLargeError, useMe, useUpdateMe } from "@yonder/ui-data";
+import { ChevronRight, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-function ProfileAvatarButton({ children, label, ...props }: ComponentProps<"button"> & { label: string }) {
-	return (
-		<button
-			type="button"
-			className="group flex flex-col items-center gap-2 text-caption text-[var(--color-text-primary)]"
-			{...props}
-		>
-			<span className="relative block size-20 [@media(max-height:600px)]:size-16 motion-safe:transition-transform motion-safe:group-hover:scale-[1.03]">
-				{children}
-				<span
-					aria-hidden="true"
-					className="absolute bottom-0 end-0 grid size-6 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm"
-				>
-					<Camera size={13} />
-				</span>
-			</span>
-			<span className="group-hover:underline underline-offset-4">{label}</span>
-		</button>
-	);
-}
+import { PersonAvatarPicker, usePersonAvatar } from "./person-avatar-picker.tsx";
 
 interface ProfileEditorProps {
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
@@ -48,7 +28,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
 	);
 }
 
-const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const daysInMonth = (month: string) => (month ? new Date(2000, Number(month), 0).getDate() : 31);
 
 function Birthday({ value, change }: { value: string; change: (value: string) => void }) {
@@ -135,12 +114,10 @@ function Birthday({ value, change }: { value: string; change: (value: string) =>
 function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeResponse }) {
 	const { t } = useTranslation();
 	const update = useUpdateMe();
-	const upload = useUploadAvatar();
-	const input = useRef<HTMLInputElement>(null);
+	const avatar = usePersonAvatar(me.member);
 	const person = me.member;
 	const [name, setName] = useState<string | null>(null);
 	const [date, setDate] = useState<string | null>(null);
-	const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
 	const [error, setError] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [saved, setSaved] = useState(false);
@@ -148,20 +125,14 @@ function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeRespons
 	const birthday = date ?? me.birthday ?? "";
 	const renamed = displayName !== person.displayName;
 	const changedDate = me.birthday !== undefined && birthday !== (me.birthday ?? "");
-	const dirty = renamed || changedDate || Boolean(photo);
-	useEffect(
-		() => () => {
-			if (photo) URL.revokeObjectURL(photo.url);
-		},
-		[photo],
-	);
+	const dirty = renamed || changedDate || avatar.changed;
 	useEffect(() => {
 		onDirtyChange?.(dirty || saving);
 		return () => onDirtyChange?.(false);
 	}, [dirty, saving, onDirtyChange]);
 
-	function edit() {
-		setError("");
+	function edit(error = "") {
+		setError(error);
 		setSaved(false);
 	}
 	async function submit() {
@@ -181,10 +152,9 @@ function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeRespons
 				setName(null);
 				setDate(null);
 			}
-			if (photo) {
+			if (avatar.changed) {
 				try {
-					await upload.mutateAsync(photo.file);
-					setPhoto(null);
+					await avatar.save();
 				} catch (cause) {
 					const reason = t(
 						cause instanceof AvatarImageTooLargeError ? "profile.avatarTooLarge" : "profile.uploadFailed",
@@ -209,46 +179,8 @@ function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeRespons
 		>
 			<fieldset disabled={saving} className="flex min-w-0 flex-col gap-4 [@media(max-height:600px)]:gap-2">
 				<div className="flex flex-col items-center gap-1">
-					<ProfileAvatarButton
-						onClick={() => input.current?.click()}
-						label={t(photo || person.avatarUrl ? "profile.changeAvatar" : "profile.setAvatar")}
-					>
-						<Avatar
-							name={displayName || person.displayName}
-							src={photo?.url ?? person.avatarUrl}
-							size={80}
-							className="size-full!"
-						/>
-					</ProfileAvatarButton>
-					{photo && (
-						<Button
-							variant="ghost"
-							size="sm"
-							type="button"
-							onClick={() => {
-								edit();
-								setPhoto(null);
-							}}
-						>
-							{t("profile.undoAvatar")}
-						</Button>
-					)}
+					<PersonAvatarPicker draft={avatar} name={displayName || person.displayName} onEdit={edit} />
 					<p className="text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
-					<input
-						hidden
-						type="file"
-						ref={input}
-						accept={TYPES.join(",")}
-						aria-label={t("profile.avatar")}
-						onChange={(event) => {
-							const file = event.target.files?.[0];
-							event.target.value = "";
-							if (!file) return;
-							edit();
-							if (!TYPES.includes(file.type)) return setError(t("profile.avatarWrongType"));
-							setPhoto({ file, url: URL.createObjectURL(file) });
-						}}
-					/>
 				</div>
 				<TextField
 					label={t("profile.name")}

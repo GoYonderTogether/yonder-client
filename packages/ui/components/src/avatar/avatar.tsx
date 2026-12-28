@@ -2,6 +2,7 @@ import { botAvatarLook, firstCharacter, tintFor } from "@yonder/chat-model";
 import { type ComponentType, createContext, type ImgHTMLAttributes, useContext, useState } from "react";
 import { cn } from "../cn.ts";
 import { BotFace, type BotFaceId } from "./bot-face.tsx";
+import { personPreset } from "./person-presets.ts";
 
 export const AvatarImage = createContext<"img" | ComponentType<ImgHTMLAttributes<HTMLImageElement>>>("img");
 
@@ -10,6 +11,8 @@ export type AvatarSize = 16 | 24 | 28 | 32 | 36 | 40 | 48 | 64 | 80;
 export interface AvatarProps {
 	/** The person's or Bot's display name; people fall back to its first character. */
 	name: string;
+	/** Internal member identifier only. External contacts and anonymous cards keep initials. */
+	memberId?: string | undefined;
 	/** Content-addressed URL; when it changes, the cache is bypassed because the URL changed. */
 	src?: string | null | undefined;
 	size?: AvatarSize;
@@ -42,7 +45,8 @@ const PIXELS: Record<AvatarSize, string> = {
  */
 export function Avatar(props: AvatarProps) {
 	const classic = props.kind === "bot" && botAvatarLook(props.src) === "classic";
-	const src = classic ? undefined : props.src;
+	const preset = props.kind !== "bot" && !props.src && props.memberId ? personPreset(props.memberId) : undefined;
+	const src = classic ? undefined : props.src || preset;
 	return <AvatarSurface key={src ?? ""} {...props} src={src} color={classic ? undefined : props.color} />;
 }
 

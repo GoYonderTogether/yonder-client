@@ -1,5 +1,5 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
-import type { ConnectorRequestView } from "@yonder/protocol";
+import { type ConnectorRequestView, customRecordScope } from "@yonder/protocol";
 import { Badge, Button, ConnectorArtwork, InlineError } from "@yonder/ui-components";
 import { useConnectorRequestActions, useDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
@@ -112,6 +112,7 @@ function GrantCard({
 					entrySha256: proposal.entrySha256,
 					allowedTools: allowed,
 					pollTool: poll?.tool,
+					...customRecordScope(proposal.manifest),
 					allowWake: Boolean(polling && wake),
 				},
 			});

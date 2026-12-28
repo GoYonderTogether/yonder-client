@@ -16,6 +16,7 @@
 import type { ClientEvent, ConnectorInstance, CustomCallRequest, ServerEvent } from "@yonder/protocol";
 import { useConnectors, useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
+import { prepareRecordImages } from "./custom-record-images.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isTauri } from "./keychain.ts";
@@ -38,8 +39,10 @@ export interface CustomPollReport {
 	ready?: CustomReadyNotice[];
 }
 
-/** A polled batch the shell made ready; it goes on the socket as it stands. */
-export type CustomEventNotice = Extract<ClientEvent, { type: "connector.event" }>;
+/** The shell's pagination hint stays on this device. Only the batch travels on the socket. */
+export type CustomEventNotice = Extract<ClientEvent, { type: "connector.event" | "connector.record" }> & {
+	truncated?: boolean;
+};
 
 /** What the shell emits when a ready report was written after a card's confirmation. */
 export type CustomReadyNotice = Extract<ClientEvent, { type: "connector.custom.ready" }>;
@@ -97,7 +100,7 @@ export function pollIntervals(report: CustomPollReport): Map<string, number | nu
 }
 
 export function CustomConnectorsRuntime(): null {
-	const { realtime } = useData();
+	const { api, realtime } = useData();
 	const context = useLocalFilesContext();
 	const connectors = useConnectors({ enabled: context !== null });
 	const connectionsRef = useRef<readonly ConnectorInstance[]>([]);
@@ -113,20 +116,21 @@ export function CustomConnectorsRuntime(): null {
 	useEffect(() => {
 		if (!context || !deviceId) return;
 		let active = true;
+		const uploads = new AbortController();
 		const running = new Set<string>();
 		const timers = new Map<string, ReturnType<typeof setTimeout>>();
 		const plan = new Map<string, number | null>();
+		const collecting = new Set<string>();
+		const continuation = new Map<string, string>();
+		const pageCounts = new Map<string, number>();
 		const targets: CustomPollTarget[] = JSON.parse(pollTargets);
 
 		const invoke = (command: string, args: Record<string, unknown>) => invokeLocalFiles(command, { context, ...args });
 
 		const collect = async (connectionId: string) => {
-			if (!active) return;
-			if (realtime.status !== "open") {
-				// This timeout has fired. Reconnect must be able to schedule a replacement.
-				timers.delete(connectionId);
-				return;
-			}
+			if (!active || realtime.status !== "open" || collecting.has(connectionId)) return;
+			collecting.add(connectionId);
+			continuation.delete(connectionId);
 			const batchId = newBatchId(connectionId);
 			const revision = targets.find((c) => c.connectionId === connectionId)?.revision;
 			const report = (pollOutcome: "quiet" | "failed") => {
@@ -141,10 +145,11 @@ export function CustomConnectorsRuntime(): null {
 				report("failed");
 				if (active) reportDeviceDiagnostic("connector_poll_failed", refusalCode(error));
 			}
-			schedule(connectionId);
+			collecting.delete(connectionId);
+			if (!timers.has(connectionId)) schedule(connectionId);
 		};
 
-		const schedule = (connectionId: string) => {
+		const schedule = (connectionId: string, nextPage = false) => {
 			timers.get(connectionId) && clearTimeout(timers.get(connectionId));
 			timers.delete(connectionId);
 			if (!active) return;
@@ -152,7 +157,14 @@ export function CustomConnectorsRuntime(): null {
 			if (!every) return;
 			timers.set(
 				connectionId,
-				setTimeout(() => void collect(connectionId), every * 1_000),
+				setTimeout(
+					() => {
+						timers.delete(connectionId);
+						if (!nextPage) pageCounts.delete(connectionId);
+						void collect(connectionId);
+					},
+					nextPage ? 250 : every * 1000,
+				),
 			);
 		};
 
@@ -173,7 +185,9 @@ export function CustomConnectorsRuntime(): null {
 				}
 				plan.clear();
 				for (const [connectionId, every] of next) plan.set(connectionId, every);
-				for (const connectionId of plan.keys()) if (!timers.has(connectionId)) schedule(connectionId);
+				for (const connectionId of plan.keys()) {
+					if (!timers.has(connectionId) && !collecting.has(connectionId)) schedule(connectionId);
+				}
 			} catch {
 				// The shell may not have the list yet; the next socket status change asks again.
 			}
@@ -207,7 +221,16 @@ export function CustomConnectorsRuntime(): null {
 		};
 
 		const ack = (connectionId: string, batchId: string) => {
-			void invoke("custom_connector_ack", { connectionId, batchId }).catch(() => {});
+			void invoke("custom_connector_ack", { connectionId, batchId })
+				.then((committed) => {
+					if (committed !== true || continuation.get(connectionId) !== batchId || !active) return;
+					continuation.delete(connectionId);
+					// Only drain confirmed pages. Cap one burst at 128 pages (8 MiB), then honor the poll interval.
+					const count = (pageCounts.get(connectionId) ?? 0) + 1;
+					pageCounts.set(connectionId, count);
+					if (count < 128 && realtime.status === "open") schedule(connectionId, true);
+				})
+				.catch(() => {});
 		};
 
 		const stopEvents = realtime.subscribeEvents((event: ServerEvent) => {
@@ -220,8 +243,31 @@ export function CustomConnectorsRuntime(): null {
 		void import("@tauri-apps/api/event")
 			.then(({ listen }) =>
 				Promise.all([
-					listen<CustomEventNotice>("custom-connector-event", ({ payload }) => {
-						if (active && realtime.status === "open") realtime.send(payload);
+					listen<CustomEventNotice>("custom-connector-event", async ({ payload }) => {
+						if (!active || realtime.status !== "open") return;
+						const { truncated, ...batch } = payload;
+						if (batch.type === "connector.record") {
+							if (!targets.some((t) => t.connectionId === batch.connectionId && t.revision === batch.revision)) return;
+							if (batch.events.some((e) => e.context)) {
+								try {
+									await prepareRecordImages(batch.connectionId, batch.events, api.uploadAttachment, uploads.signal);
+								} catch {
+									if (active && realtime.status === "open")
+										realtime.send({
+											type: "connector.event",
+											connectionId: batch.connectionId,
+											revision: batch.revision,
+											batchId: batch.batchId,
+											events: [],
+											pollOutcome: "failed",
+										});
+									return;
+								}
+								if (!active || realtime.status !== "open") return;
+							}
+							if (truncated) continuation.set(batch.connectionId, batch.batchId);
+						}
+						realtime.send(batch);
 					}),
 					listen<CustomReadyNotice>("custom-connector-ready", ({ payload }) => {
 						if (active && realtime.status === "open") realtime.send(payload);
@@ -252,6 +298,7 @@ export function CustomConnectorsRuntime(): null {
 
 		return () => {
 			active = false;
+			uploads.abort();
 			for (const callId of running) void invoke("custom_connector_cancel", { callId }).catch(() => {});
 			for (const timer of timers.values()) clearTimeout(timer);
 			timers.clear();
@@ -260,7 +307,7 @@ export function CustomConnectorsRuntime(): null {
 			stopBatches?.();
 			stopReady?.();
 		};
-	}, [context, deviceId, realtime, pollTargets]);
+	}, [api, context, deviceId, realtime, pollTargets]);
 
 	return null;
 }

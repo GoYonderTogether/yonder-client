@@ -445,6 +445,10 @@ export const accountMessagesEn = {
 			privacy: "Privacy policy",
 		},
 		update: {
+			draftRisk:
+				"Updating restarts the app. Unsaved drafts and attachments may be lost. Back up anything important first.",
+			copyDraft: "Copy draft text",
+			forceRestart: "Update anyway",
 			draftFailed: "Couldn’t save the draft",
 			waitForIdle: "Updating when idle",
 			waitForTask: "Updating when tasks finish",
@@ -501,7 +505,8 @@ export const accountMessagesEn = {
 		privateBirthday: "Month and day · Only you",
 		invalidBirthday: "Enter a valid month and day.",
 		askAvatar: "Add a profile photo",
-		upload: "Upload",
+		upload: "Upload photo",
+		avatarPreset: "Portrait {{number}}",
 		publicAvatar: "Others can see this photo.",
 		setAvatar: "Add photo",
 		undoAvatar: "Undo selection",

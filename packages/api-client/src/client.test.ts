@@ -94,6 +94,37 @@ describe("requests", () => {
 	});
 });
 
+test("authenticates the catalog and preserves one order key across refresh, not across purchases", async () => {
+	const tokens = createMemoryTokenStore();
+	tokens.setAccessToken("initial");
+	const orders: Headers[] = [];
+	const api = createEndpoints(
+		client(async (url, init) => {
+			const headers = new Headers(init?.headers);
+			if (String(url).endsWith("/v1/auth/refresh")) return jsonResponse({ accessToken: "fresh" });
+			if (String(url).endsWith("/v1/billing/catalog")) {
+				expect(headers.get("authorization")).toBe("Bearer initial");
+				return jsonResponse({ products: [] });
+			}
+			expect(url).toBe("https://api.test/v1/billing/orders");
+			expect(init?.method).toBe("POST");
+			expect(JSON.parse(String(init?.body))).toEqual({ productId: "sample", provider: "alipay" });
+			orders.push(headers);
+			return orders.length === 1 ? errorResponse("unauthorized", 401) : jsonResponse({ id: "sample_order" });
+		}, tokens),
+	);
+	const { signal } = new AbortController();
+	await api.billingCatalog(signal);
+	await api.createBillingOrder("sample", "alipay", signal);
+	await api.createBillingOrder("sample", "alipay", signal);
+	expect(orders.map((h) => h.get("authorization"))).toEqual(["Bearer initial", "Bearer fresh", "Bearer fresh"]);
+	const [initial, retry, next] = orders.map((h) => h.get("idempotency-key"));
+	expect(initial).toBeTruthy();
+	expect(retry).toBe(initial);
+	expect(next).toBeTruthy();
+	expect(next).not.toBe(initial);
+});
+
 describe("errors", () => {
 	test("an unavailable memory file route exposes the response's real reason", async () => {
 		const fetchImpl = async () => errorResponse("not_found", 404, { message: "Memory file endpoint is unavailable" });

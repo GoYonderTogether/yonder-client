@@ -1,0 +1,56 @@
+name: Probe
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Probe:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: "${PROBE_SOURCE}/Tests/Probe.swift"
+      - path: "${PROBE_SOURCE}/Sources"
+        excludes:
+          - BackgroundTasksPlugin.swift
+      - path: "${PROBE_SOURCE}/../../ios-activity/Sources"
+      - path: "${PROBE_SOURCE}/../../../e2e/fixtures/meeting-check-photo.jpg"
+    dependencies:
+      - target: RecordingWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.yonder.test.transfer-probe
+    info:
+      path: Probe-Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSSupportsLiveActivities: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: ProbeScene
+  RecordingWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: "${PROBE_SOURCE}/../../../apps/desktop/apple/RecordingWidget"
+      - path: "${PROBE_SOURCE}/Sources/TransferActivityAttributes.swift"
+      - path: RecordingBot.png
+      - path: "${PROBE_SOURCE}/../../meeting-recorder/ios/Sources/RecordingActivityAttributes.swift"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.yonder.test.transfer-probe.widget
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Widget-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

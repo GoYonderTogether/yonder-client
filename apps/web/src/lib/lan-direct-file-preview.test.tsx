@@ -2,7 +2,7 @@
 
 import { Blob as NodeBlob } from "node:buffer";
 import { createHash } from "node:crypto";
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import type { ConnectorInstance, DeviceLanPeerCandidate, ServerEvent } from "@yonder/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -634,4 +634,12 @@ test("a known directory can become a file and starts using verified caching only
 		expect.anything(),
 	);
 	view.unmount();
+});
+
+test("an uncached chat thumbnail never asks the remote device for an original", async () => {
+	const { result } = renderHook(() => useDeviceFilePreview(state.source, "photo.jpg", false, true));
+	await waitFor(() => expect(result.current.progress.checking).toBe(false));
+	expect(state.cacheRead).toHaveBeenCalled();
+	expect(state.api.connectorFilePreview).not.toHaveBeenCalled();
+	expect(state.invoke).not.toHaveBeenCalled();
 });

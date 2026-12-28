@@ -52,6 +52,7 @@ export function PeopleConversation({
 				onClick={() => onSwitch(other.id)}
 			>
 				<Avatar
+					memberId={otherPeer.memberId}
 					name={otherPeer.displayName}
 					src={otherPeer.avatarUrl}
 					color={otherPeer.avatarColor}

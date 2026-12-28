@@ -18,6 +18,7 @@ export type { AvatarProps, AvatarSize } from "./avatar/avatar.tsx";
 export { Avatar, AvatarImage } from "./avatar/avatar.tsx";
 export type { BotFaceId } from "./avatar/bot-face.tsx";
 export { BOT_FACE_IDS, BotFace, botFaceFor } from "./avatar/bot-face.tsx";
+export { PERSON_PRESETS, personPreset } from "./avatar/person-presets.ts";
 export type { BadgeProps, BadgeTone } from "./badge/badge.tsx";
 export { Badge } from "./badge/badge.tsx";
 export { UnreadBadge } from "./badge/unread-badge.tsx";

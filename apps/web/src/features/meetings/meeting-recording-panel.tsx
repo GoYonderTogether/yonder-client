@@ -1,18 +1,18 @@
 import type { MeetingLiveCurrent, MeetingLiveSource } from "@yonder/protocol";
 import { Banner, Segmented } from "@yonder/ui-components";
-import { Mic, Square, TriangleAlert, Volume2 } from "lucide-react";
+import { Captions, Mic, Square, TriangleAlert, Volume2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { useChatQuotaNavigation } from "../me/index.ts";
 import { recordingDuration } from "./index.ts";
-import type { LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
+import { type LiveTimelineItem, liveRecordingRows, type liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingLiveDocument } from "./meeting-live-document.tsx";
 import { useMeetingLocalMedia } from "./meeting-local-media.tsx";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import type { InputStatus } from "./meeting-recorder-capsule.tsx";
 import { MeetingDevices } from "./meeting-sources.tsx";
-import { MeetingTimeline } from "./meeting-timeline.tsx";
+import { MeetingMaterial, MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
 import { CloudSpeakers, RecordingTools, useRecordingWriter } from "./recording-context.tsx";
@@ -161,7 +161,27 @@ export function MeetingRecordingPanel({
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
 	const { writer, notice } = useRecordingWriter(contextId, onJoinViewer, offline);
-	const [view, setView] = useState("speech");
+	const [selection, setView] = useState<string>();
+	// Legacy servers and recordings without a live writer still open on their usable transcript.
+	const drafting = liveSummary || (!offline && (liveSummaryState === "waiting" || liveSummaryState === "updating"));
+	const view = selection ?? (drafting ? "summary" : "speech");
+	const content = useRef<HTMLDivElement>(null);
+	const latest = transcript.at(-1)?.text;
+	function showSpeech(ms?: number) {
+		setView("speech");
+		requestAnimationFrame(() => {
+			const scroll = content.current?.querySelector<HTMLElement>(".meeting-transcript");
+			if (!scroll) return;
+			const start =
+				ms === undefined
+					? undefined
+					: transcript.find((entry) => entry.timing && entry.timing.endMs >= ms)?.timing?.startMs;
+			const target = scroll.querySelector<HTMLElement>(`[data-transcript-start-ms="${start}"]`);
+			if (target) target.scrollIntoView({ block: "center" });
+			else scroll.scrollTop = scroll.scrollHeight;
+			scroll.focus({ preventScroll: true });
+		});
+	}
 	const current = sources.find((source) => source.id === currentSourceId && source.leftAt == null);
 	const localAudioRole =
 		backupRecording || (backupRecording === undefined && current?.role === "backup_audio")
@@ -189,12 +209,12 @@ export function MeetingRecordingPanel({
 	});
 	const savedCount = photos.length + (items?.filter((item) => item.kind === "clip").length ?? 0);
 	const hasVisuals = screenSupported || savedCount > 0;
-	if (view === "visual" && !hasVisuals) setView("speech");
+	if (view === "visual" && !hasVisuals) setView(undefined);
 	const multipleDevices =
 		new Set(sources.filter((source) => source.leftAt == null).map((source) => source.deviceId)).size > 1;
 	const options = [
-		{ value: "speech", label: t("meetingRecorder.speechTab") },
 		{ value: "summary", label: t("meetingRecorder.summaryTab") },
+		{ value: "speech", label: t("meetingRecorder.speechTab") },
 	];
 	if (hasVisuals) options.push({ value: "visual", label: t("meetingRecorder.visualTab") });
 
@@ -202,6 +222,29 @@ export function MeetingRecordingPanel({
 		photoPreviewButton.current = button;
 		setPhotoPreview(photoId);
 	}
+
+	const material =
+		view === "summary"
+			? liveRecordingRows([], items ?? [], photos).flatMap((row) => {
+					if (row.kind === "speech" || row.kind === "message") return [];
+					const entry = (
+						<MeetingMaterial
+							key={row.item.id}
+							row={row}
+							onPhotoOpen={openPhoto}
+							onSendToBot={onSendToBot}
+							onRemoveMedia={onRemoveMedia}
+						/>
+					);
+					return [
+						{
+							id: row.kind === "note" ? row.item.id : `${row.kind}:${row.item.id}`,
+							atMs: row.item.atMs,
+							content: entry,
+						},
+					];
+				})
+			: [];
 
 	useEffect(() => {
 		onLocalMediaFinish?.(finish);
@@ -312,14 +355,18 @@ export function MeetingRecordingPanel({
 							<CloudSpeakers key={contextId} writer={writer} />
 						</div>
 					)}
-				<div className="meeting-recording-content" data-view={view}>
-					<MeetingTranscriptScroll transcript={transcript} photos={photos}>
+				<div className="meeting-recording-content" data-view={view} ref={content}>
+					<MeetingTranscriptScroll content={transcript} photos={photos}>
 						<div className="meeting-transcript-log" role="log" aria-live="off">
 							<MeetingTimeline
 								writer={writer}
 								transcript={transcript}
 								photos={photos}
-								items={items}
+								items={
+									liveSummary
+										? items?.filter((item) => item.kind !== "note" || !item.id.startsWith("suggestion:"))
+										: items
+								}
 								onPhotoOpen={openPhoto}
 								onSendToBot={onSendToBot}
 								onRemoveMedia={onRemoveMedia}
@@ -327,8 +374,12 @@ export function MeetingRecordingPanel({
 							/>
 						</div>
 					</MeetingTranscriptScroll>
-					<section className="meeting-live-summary" aria-label={t("meetingRecorder.liveSummary")}>
-						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
+					<MeetingTranscriptScroll summary content={liveSummary} photos={photos}>
+						<MeetingLiveDocument
+							summary={liveSummary}
+							items={material}
+							onSeek={transcript.some((row) => row.timing) ? showSpeech : undefined}
+						/>
 						<p role="status" className="meeting-summary-empty">
 							{!liveSummary || offline || liveSummaryState === "disabled" || liveSummaryState === "failed"
 								? t(`meetingRecorder.liveDraftStatus.${offline ? "offline" : (liveSummaryState ?? "waiting")}`)
@@ -337,7 +388,7 @@ export function MeetingRecordingPanel({
 								<small>{t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })}</small>
 							) : null}
 						</p>
-					</section>
+					</MeetingTranscriptScroll>
 					{view === "visual" && (
 						<section className="meeting-visuals" aria-label={t("meetingRecorder.visualTab")}>
 							{visualContent}
@@ -360,6 +411,19 @@ export function MeetingRecordingPanel({
 						</section>
 					)}
 				</div>
+				{view === "summary" && latest && (
+					<button
+						type="button"
+						className="meeting-latest-caption"
+						onClick={() => showSpeech()}
+						title={t("meetingRecorder.liveTitle")}
+					>
+						<Captions size={16} aria-hidden="true" />
+						<span>
+							<bdi>{latest}</bdi>
+						</span>
+					</button>
+				)}
 			</div>
 			<footer className="meeting-recording-footer">
 				{notice && (

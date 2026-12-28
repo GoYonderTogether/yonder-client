@@ -12,8 +12,8 @@ import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
-import { androidResourcesSupported } from "../lib/android-resources.ts";
-import { AndroidResourcesRuntime } from "../lib/android-resources-runtime.tsx";
+import { AndroidResourcesRuntime, androidResourcesSupported } from "../lib/android-resources-runtime.tsx";
+import { mobileBackgroundTasks } from "../lib/background-tasks.ts";
 import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
 import { createContactStorage } from "../lib/contact-preferences.ts";
 import {
@@ -32,14 +32,13 @@ import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
 import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
 import { HostBridgeRuntime, stopHostBridge } from "../lib/host-bridge-runtime.tsx";
-import type { KeychainStorage } from "../lib/keychain.ts";
-import { createKeychainStorage, isTauri } from "../lib/keychain.ts";
+import { createKeychainStorage, isTauri, type KeychainStorage } from "../lib/keychain.ts";
 import { LanDirectRuntime, stopLanDirect } from "../lib/lan-direct-runtime.tsx";
 import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from "../lib/local-files.ts";
 import { LocalFilesRuntime } from "../lib/local-files-runtime.tsx";
 import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
-import { isIosHomeScreenWebApp } from "../lib/platform.ts";
+import { currentPlatform, isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
 import { PhotoRotations, photoRotations } from "../preview/photo-rotation.tsx";
 import { BetaWebAccess } from "../updates/beta-web-access.tsx";
@@ -96,6 +95,7 @@ export function App() {
 	const resolvedApiBase = apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV });
 	return (
 		<DataProvider
+			backgroundTasks={isTauri() && currentPlatform() !== "desktop" ? mobileBackgroundTasks : undefined}
 			preview={preview}
 			baseUrl={resolvedApiBase}
 			appVersion={BUILD_VERSION}

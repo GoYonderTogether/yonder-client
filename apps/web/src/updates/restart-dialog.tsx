@@ -1,6 +1,8 @@
+import { Button } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { type RefObject, useLayoutEffect } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../lib/clipboard.ts";
 import { canRestartWith, type DeviceUpdateGuard, readRestartImpact } from "./device-update-runtime.ts";
 import { useUpdateSession } from "./provider.tsx";
 import type { UpdateState } from "./state.ts";
@@ -49,6 +51,18 @@ export function useRestartAction(state: UpdateState) {
 	return { busy, waiting, failed, message, action, run };
 }
 
+function CopyDraft({ text }: { text: string }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState<boolean>();
+	return (
+		<div aria-live="polite">
+			<Button variant="link" size="sm" onClick={async () => setCopied(await copyText(text, { fallback: true }))}>
+				{t(copied === undefined ? "me.update.copyDraft" : copied ? "app.copied" : "landing.copyFailed")}
+			</Button>
+		</div>
+	);
+}
+
 export function useRestartDialog(state: UpdateState, guard: RefObject<DeviceUpdateGuard>) {
 	const { t } = useTranslation();
 	const { restart, setRestart } = useUpdateSession();
@@ -62,24 +76,31 @@ export function useRestartDialog(state: UpdateState, guard: RefObject<DeviceUpda
 			const timer = setTimeout(() => setRestart({ ...restart, phase: "check", items: [] }), 1000);
 			return () => clearTimeout(timer);
 		}
+		const force = phase === "force";
+		if (force && (!restart.sameDraft?.() || !canRestartWith(guard.current, items))) return setRestart(undefined);
 		const impact = readRestartImpact(guard.current);
 		if (impact.blocked) return setRestart({ ...restart, phase: "waiting", items: impact.items });
 		if (!canRestartWith(guard.current, items)) return setRestart({ ...restart, phase: "confirm", items: impact.items });
 		let active = true;
-		const draft = guard.current.draft;
+		const { draft, canDiscardDraft } = guard.current;
 		const current = () =>
 			active &&
 			updater.getSnapshot().version === version &&
 			guard.current.draft === draft &&
+			(!force || restart.sameDraft?.() === true) &&
 			canRestartWith(guard.current, items);
 		const install = async () => {
 			// Strict Mode may tear down this request before its first asynchronous step.
 			await Promise.resolve();
 			if (!active) return;
-			const saved = await guard.current.persist().catch(() => false);
+			const saved = force || (await guard.current.persist().catch(() => false));
 			if (!active) return;
-			if (!saved || draft !== guard.current.draft) return setRestart({ ...restart, phase: "draftFailed" });
-			if (!current()) return setRestart({ ...restart, phase: "check", items: [] });
+			if (draft !== guard.current.draft) return setRestart(undefined);
+			if (!saved) {
+				const sameDraft = () => guard.current.draft === draft && canDiscardDraft?.() === true;
+				return setRestart({ ...restart, phase: "draftFailed", ...(sameDraft() ? { sameDraft } : {}) });
+			}
+			if (!current()) return setRestart(force ? undefined : { ...restart, phase: "check", items: [] });
 			await updater.install(version, current);
 			if (active) setRestart(undefined);
 		};
@@ -88,6 +109,27 @@ export function useRestartDialog(state: UpdateState, guard: RefObject<DeviceUpda
 			active = false;
 		};
 	}, [guard, restart, setRestart, staged, state.version]);
+	if (restart?.phase === "draftFailed" && restart.sameDraft?.()) {
+		return (
+			<ConfirmDialog
+				compact
+				open
+				title={t("me.update.draftFailed")}
+				body={
+					<>
+						{t("me.update.draftRisk")}
+						{guard.current.draftText ? <CopyDraft text={guard.current.draftText} /> : null}
+					</>
+				}
+				confirmLabel={t("me.update.forceRestart")}
+				cancelLabel={t("app.cancel")}
+				closeLabel={t("app.close")}
+				tone="danger"
+				onCancel={() => setRestart(undefined)}
+				onConfirm={() => setRestart({ ...restart, phase: "force" })}
+			/>
+		);
+	}
 	if (restart?.phase !== "confirm") return null;
 	return (
 		<ConfirmDialog

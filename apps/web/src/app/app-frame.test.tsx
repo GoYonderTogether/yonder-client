@@ -52,6 +52,7 @@ vi.mock("@yonder/ui-data", () => {
 		useTaskSessionModelSaving: () => false,
 		modelChoices: () => [],
 		useOutwardActions: () => ({ ask: { mutate: () => {}, isPending: false, isSuccess: false, error: null } }),
+		chatCacheGeneration: () => 0,
 		readChatCache: async () => undefined,
 		writeChatCache: async () => {},
 		useData: () => ({ realtime, storage }),

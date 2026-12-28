@@ -17,6 +17,7 @@ export function GroupAvatar({ members }: { members: readonly ConversationMember[
 			{members.slice(0, 4).map((member) => (
 				<Avatar
 					key={member.memberId}
+					memberId={member.memberId}
 					name={member.displayName}
 					src={member.avatarUrl}
 					kind={member.kind}

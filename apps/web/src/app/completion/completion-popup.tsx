@@ -47,7 +47,7 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 						>
 							<span className="composer-completion-name">
 								{item.kind === "member" ? (
-									<Avatar name={item.name} src={item.avatarUrl} kind={item.memberKind} size={24} />
+									<Avatar memberId={item.id} name={item.name} src={item.avatarUrl} kind={item.memberKind} size={24} />
 								) : null}
 								<span>{item.name}</span>
 								<small>

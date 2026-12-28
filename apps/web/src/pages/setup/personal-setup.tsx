@@ -1,9 +1,8 @@
 import type { MeResponse } from "@yonder/protocol";
-import { Avatar } from "@yonder/ui-components";
-import { AvatarImageTooLargeError, useMe, useUpdateMe, useUploadAvatar } from "@yonder/ui-data";
-import { Camera, Pencil } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { AvatarImageTooLargeError, useMe, useUpdateMe } from "@yonder/ui-data";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PersonAvatarPicker, usePersonAvatar } from "../../features/me/components/person-avatar-picker.tsx";
 import { SetupFrame } from "./setup-frame.tsx";
 
 interface PersonalSetupProps {
@@ -36,7 +35,6 @@ function focusQuestion(node: HTMLInputElement | null) {
 	node?.focus({ preventScroll: true });
 }
 
-const types = ["image/png", "image/jpeg", "image/webp"];
 const dateText = (digits: string) => (digits.length <= 2 ? digits : `${digits.slice(0, 2)} ${digits.slice(2)}`);
 function validDay(digits: string) {
 	const month = Number(digits.slice(0, 2));
@@ -47,8 +45,7 @@ function validDay(digits: string) {
 function Questions({ me, initialStep = 0, initialSkipped = true, onDone }: PersonalSetupProps & { me: MeResponse }) {
 	const { t } = useTranslation();
 	const update = useUpdateMe();
-	const upload = useUploadAvatar();
-	const picker = useRef<HTMLInputElement>(null);
+	const avatar = usePersonAvatar(me.member);
 	const hint = useId();
 	const [step, setStep] = useState<0 | 1 | 2>(initialStep);
 	const [skipped, setSkipped] = useState(initialStep === 0 || initialSkipped);
@@ -56,19 +53,11 @@ function Questions({ me, initialStep = 0, initialSkipped = true, onDone }: Perso
 	const [error, setError] = useState<string | null>(null);
 	const [name, setName] = useState<string | null>(null);
 	const [date, setDate] = useState<string | null>(null);
-	const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
-	useEffect(
-		() => () => {
-			if (photo) URL.revokeObjectURL(photo.url);
-		},
-		[photo],
-	);
 	const saved = me.member.displayName;
 	const nickname = name ?? (/^用户\d{5}$/.test(saved) || saved === me.member.handle ? "" : saved);
 	const digits = date ?? me.birthday?.replace("-", "") ?? "";
-	const src = photo?.url ?? me.member.avatarUrl;
 	const invalid = step === 1 && digits.length === 4 && !validDay(digits);
-	const disabled = step === 0 ? !nickname.trim() : step === 1 ? digits.length !== 4 || invalid : !src;
+	const disabled = step === 0 ? !nickname.trim() : step === 1 && (digits.length !== 4 || invalid);
 	const supported = me.birthday !== undefined;
 
 	function move(next: 0 | 1 | 2) {
@@ -99,8 +88,8 @@ function Questions({ me, initialStep = 0, initialSkipped = true, onDone }: Perso
 				const birthday = dateText(digits).replace(" ", "-");
 				if (birthday !== me.birthday && (await update.mutateAsync({ birthday })).birthday !== birthday)
 					return setError(t("profile.saveFailed"));
-			} else if (step === 2 && photo) {
-				await upload.mutateAsync(photo.file);
+			} else if (step === 2) {
+				await avatar.save();
 			}
 			advance(false);
 		} catch (cause) {
@@ -190,45 +179,7 @@ function Questions({ me, initialStep = 0, initialSkipped = true, onDone }: Perso
 					}}
 				/>
 			) : (
-				<>
-					<button
-						type="button"
-						disabled={busy}
-						className="setup-portrait"
-						aria-label={t(src ? "profile.changeAvatar" : "profile.setAvatar")}
-						onClick={() => picker.current?.click()}
-					>
-						{src ? (
-							<>
-								<Avatar name={saved} src={src} size={80} className="size-full!" />
-								<span className="setup-portrait-edit">
-									<Pencil size={13} aria-hidden="true" />
-								</span>
-							</>
-						) : (
-							<span className="flex flex-col items-center gap-2 text-white/60">
-								<Camera size={32} strokeWidth={1.6} aria-hidden="true" />
-								<span className="text-caption">{t("profile.upload")}</span>
-							</span>
-						)}
-					</button>
-					<input
-						hidden
-						type="file"
-						ref={picker}
-						accept={types.join(",")}
-						aria-label={t("profile.avatar")}
-						disabled={busy}
-						onChange={(event) => {
-							const file = event.target.files?.[0];
-							event.target.value = "";
-							if (!file) return;
-							if (!types.includes(file.type)) return setError(t("profile.avatarWrongType"));
-							setError(null);
-							setPhoto({ file, url: URL.createObjectURL(file) });
-						}}
-					/>
-				</>
+				<PersonAvatarPicker draft={avatar} name={saved} onEdit={setError} disabled={busy} setup />
 			)}
 			<p id={hint} className="setup-hint">
 				{step === 0 ? t("profile.publicName") : step === 1 ? t("profile.privateBirthday") : t("profile.publicAvatar")}

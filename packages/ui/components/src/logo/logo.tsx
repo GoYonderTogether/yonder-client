@@ -1,3 +1,4 @@
+import { BotFace } from "../avatar/bot-face.tsx";
 import "./logo.css";
 
 export interface LogoProps {
@@ -42,18 +43,17 @@ export function Logo({ size, title, fit = "canvas" }: LogoProps) {
 	);
 }
 
-/**
- * The app icon as the system draws it in the Dock, on the home screen and in the taskbar: a white
- * rounded square (radius 22.45%, Apple's grid) with the black mark at 85% of the tile. It stays white
- * in dark mode, like every other app icon. Use `<Logo>` for the brand mark on an existing surface.
- */
+/** The launcher’s default bubble fills 72% of its white tile in either theme. */
 export function AppIcon({ size, title }: { size: number; title?: string }) {
 	return (
 		<span
-			className="yonder-logo-light inline-flex shrink-0 items-center justify-center rounded-[var(--radius-app-icon)] bg-[var(--color-app-icon-bg)] text-[var(--color-app-icon-fg)]"
-			style={{ width: size, height: size }}
+			className="inline-flex shrink-0 rounded-[var(--radius-app-icon)] bg-[var(--color-app-icon-bg)] text-[var(--color-app-icon-bg)]"
+			style={{ width: size, height: size, padding: size * 0.14 }}
+			role="img"
+			aria-label={title}
+			aria-hidden={title ? undefined : true}
 		>
-			<Logo size={Math.round(size * 0.85)} {...(title ? { title } : {})} />
+			<BotFace background="var(--color-app-icon-fg)" />
 		</span>
 	);
 }
