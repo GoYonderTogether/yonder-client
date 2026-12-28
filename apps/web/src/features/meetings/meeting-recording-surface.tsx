@@ -47,6 +47,7 @@ interface LiveMeetingView {
 	asrErrorCode?: string | null;
 	syncFailed?: boolean;
 	previewEnabled?: boolean | undefined;
+	cloudSpeakersAvailable?: boolean | undefined;
 }
 const NO_PHOTOS: MeetingPhoto[] = [];
 const START_CHECK_MS = 2000;
@@ -491,6 +492,9 @@ export function useMeetingRecordingSurface(
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
 				contextId={ownerScene?.meetingId ?? live?.meetingId ?? undefined}
+				cloudSpeakersAvailable={
+					live?.cloudSpeakersAvailable === true && !offline && (!ownerScene || ownerScene.meetingId === live.meetingId)
+				}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}

@@ -1,5 +1,6 @@
 const SAMPLE_RATE = 16_000;
 const STARTUP_MS = 5_000;
+export const MEETING_STARTUP_MS = 16_000;
 const FINISH_MS = 10_000;
 export const MEETING_FINISH_MS = 41_000;
 const MAX_BACKLOG_BYTES = (SAMPLE_RATE * 2 * STARTUP_MS) / 1000;
@@ -75,7 +76,7 @@ export function startVoiceTranscript(
 		failure = reason;
 		stop();
 	}
-	let timeout = setTimeout(() => fail("timeout"), STARTUP_MS);
+	let timeout = setTimeout(() => fail("timeout"), options ? MEETING_STARTUP_MS : STARTUP_MS);
 
 	function stop() {
 		if (options && !closed && socket.readyState === WebSocket.OPEN) {

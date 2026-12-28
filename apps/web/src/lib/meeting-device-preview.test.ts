@@ -532,3 +532,26 @@ test("segment 645 survives 401, 408 at +68s and 200 at +163s while captions wait
 	expect(cloud).not.toHaveBeenCalled();
 	await close(true, true);
 });
+
+test.each([true, false])(
+	"a live recording requesting speakers chooses one negotiated recognizer (stream available %s)",
+	async (available) => {
+		const { device, options, socket } = setup();
+		options.meetingId.mockReturnValue(undefined);
+		options.read.mockResolvedValueOnce(wav(0));
+		const close = readMeetingPreview({ ...options, preferCloud: true, cloudAvailable: () => available });
+		await vi.advanceTimersByTimeAsync(160);
+		expect(device.start).not.toHaveBeenCalled();
+		options.meetingId.mockReturnValue("meeting");
+		await vi.advanceTimersByTimeAsync(180);
+		expect(device.start).toHaveBeenCalledTimes(Number(!available));
+		expect(cloud).toHaveBeenCalledTimes(Number(available));
+		if (available) {
+			cloud.mock.calls[0]?.[2]?.onPosition?.("ready", { startMs: 0 });
+			await vi.advanceTimersByTimeAsync(80);
+			expect(socket.frame).toHaveBeenCalledExactlyOnceWith(wav(0).slice(4).buffer);
+			expect(device.feed).not.toHaveBeenCalled();
+		} else expect(device.feed).toHaveBeenCalledOnce();
+		await close(false);
+	},
+);

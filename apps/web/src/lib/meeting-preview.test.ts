@@ -93,7 +93,7 @@ test("buffers the first local packet before a bound meeting and flushes the nati
 	}
 });
 
-test("reconnect skips the durable boundary while replaying forwarded PCM from an uncommitted sentence", async () => {
+test("reconnect skips acknowledged PCM even if the final sentence was not saved", async () => {
 	vi.useFakeTimers();
 	openTransport.mockClear();
 	peers.length = 0;
@@ -125,11 +125,11 @@ test("reconnect skips the durable boundary while replaying forwarded PCM from an
 			2,
 			expect.any(Function),
 			expect.any(Function),
-			expect.objectContaining({ startMs: 100 }),
+			expect.objectContaining({ startMs: 200 }),
 		);
 		peers[1]?.position("ready", { startMs: 150, durableThroughMs: 150 });
 		await vi.advanceTimersByTimeAsync(80);
-		expect(peers[1]?.frame.mock.calls).toEqual([[second.slice(4 + 1_600).buffer], [third.slice(4).buffer]]);
+		expect(peers[1]?.frame.mock.calls).toEqual([[third.slice(4).buffer]]);
 		await close(false);
 	} finally {
 		vi.useRealTimers();
@@ -161,7 +161,7 @@ test("stopping during the handshake preserves queued audio and waits for the fin
 			}),
 		);
 		const closing = close(true, true);
-		await vi.advanceTimersByTimeAsync(80);
+		await vi.advanceTimersByTimeAsync(6_080);
 		expect(peer.finish).not.toHaveBeenCalled();
 		peer.position("ready", { startMs: 0 });
 		await vi.advanceTimersByTimeAsync(80);
@@ -364,7 +364,7 @@ test("repeated disconnects back off until durable progress, even when the socket
 		peers[2]?.position("ack", { throughMs: 100, durableThroughMs: 50 });
 		peers[2]?.disconnected();
 		await vi.advanceTimersByTimeAsync(1_040);
-		expect(peers).toHaveLength(4);
+		expect(peers).toHaveLength(3); // no new audio, no reason to open a fourth stream
 	} finally {
 		await close(false);
 		vi.useRealTimers();
@@ -412,4 +412,34 @@ test("timed previews keep their timestamps and deduplicate through the six-hour 
 	expect(
 		mergeMeetingPreview("", [{ sentenceId: 2, final: true, startMs: 21600000, endMs: 21600001, text: "超限" }]),
 	).toBe("超限");
+});
+
+test("repeated native packets and a resumed overlap never retransmit the same samples", async () => {
+	vi.useFakeTimers();
+	peers.length = 0;
+	const first = packet(0, 1);
+	const overlap = packet(50, 2);
+	const read = vi
+		.fn()
+		.mockResolvedValue(new Uint8Array())
+		.mockResolvedValueOnce(first)
+		.mockResolvedValueOnce(first)
+		.mockResolvedValueOnce(overlap);
+	const close = readMeetingPreview({
+		read,
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "bound",
+		open: vi.fn(),
+		onError: vi.fn(),
+		onSentence: vi.fn(),
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		peers[0]?.position("ready", { startMs: 0 });
+		await vi.advanceTimersByTimeAsync(80);
+		expect(peers[0]?.frame.mock.calls).toEqual([[first.slice(4).buffer], [overlap.slice(4 + 1600).buffer]]);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
 });

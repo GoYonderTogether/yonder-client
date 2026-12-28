@@ -11,7 +11,8 @@ const RETAINED_BYTES = PCM_BYTES_PER_MS * 30_000;
 const HANDSHAKE_HEADROOM_BYTES = PCM_BYTES_PER_MS * 15_000;
 const MAX_TICK_PACKETS = 64;
 const UNACKNOWLEDGED_MS = 5_000;
-const STOP_DRAIN_MS = 1_800;
+// Include the server's upstream handshake window before draining final PCM.
+export const STOP_DRAIN_MS = 18_000;
 
 type Frame = { startMs: number; pcm: ArrayBuffer };
 type Connection = {
@@ -33,6 +34,7 @@ function audioPacket(packet: Uint8Array): Frame | undefined {
 export function readMeetingPreview({
 	read,
 	device,
+	preferCloud = false,
 	cloudAvailable,
 	discardDevice,
 	release,
@@ -43,6 +45,7 @@ export function readMeetingPreview({
 }: {
 	read: () => Promise<Uint8Array>;
 	device?: DeviceRecognizer | undefined;
+	preferCloud?: boolean;
 	cloudAvailable?: () => boolean;
 	discardDevice?: () => void;
 	release: () => Promise<unknown>;
@@ -58,6 +61,9 @@ export function readMeetingPreview({
 	let lastEnd: number | undefined;
 	let firstStart: number | undefined;
 	let boundMeeting: string | undefined;
+	// Unlike durable captions, this boundary includes speech already accepted by the
+	// provider but still awaiting a final sentence. Never pay for that audio twice.
+	let acceptedThroughMs = 0;
 	let durableThroughMs = 0;
 	let retryAt = 0;
 	let retryDelay = RETRY_MS;
@@ -73,14 +79,26 @@ export function readMeetingPreview({
 			const end = endMs(retained[0]);
 			const unsent = connection && end > connection.nextMs;
 			const limit = unsent ? RETAINED_BYTES + HANDSHAKE_HEADROOM_BYTES : RETAINED_BYTES;
-			if (end > durableThroughMs && retainedBytes <= limit) break;
+			if (end > Math.max(durableThroughMs, acceptedThroughMs) && retainedBytes <= limit) break;
 			retainedBytes -= retained.shift()?.pcm.byteLength ?? 0;
 		}
 	}
 
+	// During negotiation the recorder is already capturing. Queue frames in the
+	// existing device pipeline, then select a single recognizer for this reader.
 	const local = device
 		? startDevicePreview(
-				device,
+				preferCloud
+					? {
+							...device,
+							async start() {
+								for (let attempt = 0; attempt < 20 && !stopped && !meetingId(); attempt++)
+									await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
+								if (stopped || (meetingId() && cloudAvailable?.() === true)) return false;
+								return device.start();
+							},
+						}
+					: device,
 				(sentence) => {
 					if (!stopped) onError(null);
 					onSentence(0, sentence);
@@ -109,6 +127,12 @@ export function readMeetingPreview({
 
 	function retain(frame: Frame) {
 		let gap = false;
+		if (lastEnd !== undefined && endMs(frame) <= lastEnd) return;
+		if (lastEnd !== undefined && frame.startMs < lastEnd - CLOCK_TOLERANCE_MS) {
+			// The native reader can return a partially overlapping packet after a resume.
+			frame.pcm = frame.pcm.slice(Math.round(((lastEnd - frame.startMs) * PCM_BYTES_PER_MS) / 2) * 2);
+			frame.startMs = lastEnd;
+		}
 		if (lastEnd !== undefined && Math.abs(frame.startMs - lastEnd) <= CLOCK_TOLERANCE_MS) frame.startMs = lastEnd;
 		else if (lastEnd !== undefined) {
 			gap = true;
@@ -163,10 +187,13 @@ export function readMeetingPreview({
 					}
 					if (kind === "ready") {
 						peer.ready = true;
-						peer.nextMs = position.startMs ?? startMs;
+						peer.nextMs = Math.max(startMs, position.startMs ?? startMs);
 						peer.throughMs = peer.nextMs;
 					}
-					if (position.throughMs !== undefined) peer.throughMs = Math.max(peer.throughMs, position.throughMs);
+					if (position.throughMs !== undefined)
+						peer.throughMs = Math.max(peer.throughMs, Math.min(position.throughMs, peer.nextMs));
+					acceptedThroughMs = Math.max(acceptedThroughMs, peer.throughMs);
+					forgetOldFrames();
 				},
 				onSentence(sentence) {
 					if (connection !== peer || (stopped && !sentence.final)) return;
@@ -185,10 +212,11 @@ export function readMeetingPreview({
 	function connectFromRetained(id: string) {
 		const first = retained[0];
 		if (!first || local?.rejected || cloudAvailable?.() === false) return;
-		if (first.startMs > Math.max(durableThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
+		if (first.startMs > Math.max(durableThroughMs, acceptedThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
 			if (!stopped && !retryReason) onError("speech_preview_gap");
 		}
-		connect(id, Math.floor(Math.max(durableThroughMs, first.startMs)));
+		const next = Math.max(durableThroughMs, acceptedThroughMs, first.startMs);
+		if (lastEnd !== undefined && lastEnd > next) connect(id, Math.ceil(next));
 	}
 
 	async function tick() {

@@ -167,3 +167,18 @@ test("a short dictation keeps the conversation and has a separate finalization b
 	socket.receive({ type: "done", sessionId: start.sessionId });
 	expect(await done).toBe("不要发布。");
 });
+
+test("a slow meeting handshake can complete before the upstream admission deadline", async () => {
+	vi.useFakeTimers();
+	const socket = new TestSocket();
+	const stream = startVoiceTranscript(() => socket as unknown as WebSocket, vi.fn(), {
+		startMs: 50,
+		onSentence: vi.fn(),
+	});
+	socket.open();
+	const start = JSON.parse(socket.send.mock.calls[0]?.[0] as string);
+	vi.advanceTimersByTime(14_500);
+	socket.receive({ type: "ready", sessionId: start.sessionId, startMs: 50 });
+	expect(await stream.ready).toBe(true);
+	stream.stop();
+});

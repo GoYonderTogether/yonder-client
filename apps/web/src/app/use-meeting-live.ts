@@ -35,6 +35,7 @@ export interface MeetingLiveStatus {
 	previewEnabled: boolean | undefined;
 	previewServerReady?: boolean;
 	previewTransport?: "stream" | undefined;
+	cloudSpeakersAvailable?: boolean;
 }
 
 const EMPTY: MeetingLiveStatus = {
@@ -262,6 +263,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 										: undefined,
 								previewServerReady: progress.previewEnabled === true && progress.captureState === "recording",
 								previewTransport: progress.previewTransport,
+								cloudSpeakersAvailable: progress.cloudSpeakersAvailable === true,
 								audioAccepted: progress.nextSegmentIndex > 0,
 								caption: text
 									? {
@@ -376,6 +378,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		Boolean(recorder.state.paused),
 		previewClosing,
 		live.previewTransport === "stream",
+		activeRecord?.separateSpeakers === true,
 	);
 	const transcript = preview.sentences.length
 		? mergeMeetingPreview(live.transcript, preview.sentences)

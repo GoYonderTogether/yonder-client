@@ -2,7 +2,7 @@ import { useData, useSessionStore } from "@yonder/ui-data";
 import { useLayoutEffect, useRef, useState } from "react";
 import { isTauri } from "../lib/keychain.ts";
 import { captionSaver, nativeRecognizer } from "../lib/meeting-device-preview.ts";
-import { readMeetingPreview } from "../lib/meeting-preview.ts";
+import { readMeetingPreview, STOP_DRAIN_MS } from "../lib/meeting-preview.ts";
 import { readMeetingPreviewAudio } from "../lib/meeting-recorder.ts";
 import { MEETING_FINISH_MS, type VoiceSentence } from "../lib/voice-transcript.ts";
 
@@ -17,6 +17,7 @@ export function useMeetingPreview(
 	paused: boolean,
 	closing: Map<string, Promise<unknown>>,
 	cloudAvailable = true,
+	preferCloud = false,
 ) {
 	const { api, client } = useData();
 	const latest = useRef({ ownerId, recordingId, meetingId, paused, cloudAvailable });
@@ -38,6 +39,7 @@ export function useMeetingPreview(
 			);
 		}
 		const close = readMeetingPreview({
+			preferCloud,
 			device: isTauri()
 				? nativeRecognizer(ownerId, readerId, captionSaver(client, api, recordingId, sameOwner))
 				: undefined,
@@ -90,7 +92,7 @@ export function useMeetingPreview(
 			const end = Promise.race([
 				Promise.all([closing.get(scope), pending]),
 				new Promise<void>((resolve) => {
-					timeout = setTimeout(resolve, MEETING_FINISH_MS + 3_000);
+					timeout = setTimeout(resolve, MEETING_FINISH_MS + STOP_DRAIN_MS + 3_000);
 				}),
 			]).finally(() => {
 				clearTimeout(timeout);
@@ -98,7 +100,7 @@ export function useMeetingPreview(
 			});
 			closing.set(scope, end);
 		};
-	}, [api, client, closing, enabled, ownerId, recordingId, scope]);
+	}, [api, client, closing, enabled, ownerId, recordingId, scope, preferCloud]);
 
 	return observation?.scope === scope && observation
 		? { sentences: observation.sentences.map((sentence) => sentence.value), error: enabled ? observation.error : null }

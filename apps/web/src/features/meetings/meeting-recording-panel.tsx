@@ -77,6 +77,7 @@ export function MeetingRecordingPanel({
 	onCollapse,
 	contextId,
 	onJoinViewer,
+	cloudSpeakersAvailable,
 	liveSummary,
 	liveSummaryState,
 	onRemoveMedia,
@@ -113,6 +114,7 @@ export function MeetingRecordingPanel({
 	previewError?: string | undefined;
 	onCollapse?: (() => Promise<boolean>) | undefined;
 	contextId?: string | undefined;
+	cloudSpeakersAvailable?: boolean | undefined;
 	onJoinViewer?: (() => Promise<unknown>) | undefined;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
@@ -302,11 +304,14 @@ export function MeetingRecordingPanel({
 						{t("meetingRecorder.photoSaved")}
 					</span>
 				) : null}
-				{writer && transcript.some((row) => row.timing) && !transcript.some((row) => row.timing?.speaker) && (
-					<div hidden={view !== "speech"}>
-						<CloudSpeakers key={contextId} writer={writer} />
-					</div>
-				)}
+				{cloudSpeakersAvailable &&
+					writer &&
+					transcript.some((row) => row.timing) &&
+					!transcript.some((row) => row.timing?.speaker) && (
+						<div hidden={view !== "speech"}>
+							<CloudSpeakers key={contextId} writer={writer} />
+						</div>
+					)}
 				<div className="meeting-recording-content" data-view={view}>
 					<MeetingTranscriptScroll transcript={transcript} photos={photos}>
 						<div className="meeting-transcript-log" role="log" aria-live="off">

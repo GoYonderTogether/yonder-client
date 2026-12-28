@@ -70,6 +70,7 @@ function Harness({
 	recovery,
 	offline,
 	liveSummary,
+	cloudSpeakersAvailable,
 	recorder,
 }: {
 	owner?: string;
@@ -78,6 +79,7 @@ function Harness({
 	recovery?: boolean;
 	offline?: boolean;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
+	cloudSpeakersAvailable?: boolean;
 	recorder: MeetingRecorderController;
 }) {
 	const surface = useMeetingRecordingSurface(
@@ -90,13 +92,18 @@ function Harness({
 			start,
 			live: {
 				liveSummary,
-				transcript: [
-					"00:00:00.000–00:00:01.500 第1段说话人1：First line.",
-					"00:00:01.600–00:00:02.900 归属待确认：我说了归属待确认。",
-					"第2段 · 说话人归属待确认",
-					"12:30 is the next checkpoint.",
-					"00:00:12.000–00:00:13.000 归属待确认：Last line.",
-				].join("\n"),
+				cloudSpeakersAvailable,
+				...(cloudSpeakersAvailable !== undefined ? { meetingId: "cloud-id" } : {}),
+				transcript:
+					cloudSpeakersAvailable !== undefined
+						? "00:00:01.600–00:00:02.900 归属待确认：你好。"
+						: [
+								"00:00:00.000–00:00:01.500 第1段说话人1：First line.",
+								"00:00:01.600–00:00:02.900 归属待确认：我说了归属待确认。",
+								"第2段 · 说话人归属待确认",
+								"12:30 is the next checkpoint.",
+								"00:00:12.000–00:00:13.000 归属待确认：Last line.",
+							].join("\n"),
 				caption: {
 					recordingId: active.id,
 					conversationId: "source",
@@ -130,6 +137,22 @@ function Harness({
 
 const i18n = createI18n("en");
 const showSource = vi.fn();
+
+test("speaker processing is offered only when the server allows a first cloud pass", async () => {
+	const recorder = controller(active);
+	const view = (allowed: boolean) => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source="source" recorder={recorder} cloudSpeakersAvailable={allowed} />
+		</I18nextProvider>
+	);
+	const { rerender } = render(view(false));
+	await screen.findByRole("dialog", { name: "Meeting" });
+	expect(screen.queryByText("Identify speakers after recording")).toBeNull();
+	rerender(view(true));
+	expect(await screen.findByText("Identify speakers after recording")).toBeVisible();
+	rerender(view(false));
+	expect(screen.queryByText("Identify speakers after recording")).toBeNull();
+});
 
 test("the listening pose stays with its source chat and stops during pause or a live outage", () => {
 	const recorder = controller(active);
