@@ -35,7 +35,18 @@ export function mapProjection(
 			? gcj02ToWgs84({ lng, lat: latitude(mercator(focus.lat) - dy / unit) })
 			: { lng, lat: limit(focus.lat - dy / scale, 90) };
 	}
-	return { width, height, zoom: 1, center, locate, projectGcj, offset, scale, pins: clusterPins(places, locate) };
+	return {
+		width,
+		height,
+		level: zoom,
+		zoom: 1,
+		center,
+		locate,
+		projectGcj,
+		offset,
+		scale,
+		pins: clusterPins(places, locate),
+	};
 }
 
 export function fitZoom(scale: number, lat: number) {
