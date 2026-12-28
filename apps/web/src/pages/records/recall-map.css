@@ -15,10 +15,8 @@
 .recall-grid {
 	position: relative;
 	overflow: hidden;
-	background-size: 32px 32px;
-	background-image:
-		linear-gradient(to right, var(--color-border-subtle) 1px, transparent 1px),
-		linear-gradient(to bottom, var(--color-border-subtle) 1px, transparent 1px);
+	background-size: 26px 26px;
+	background-image: radial-gradient(circle, var(--color-border-strong) 1px, transparent 1.2px);
 }
 .recall-compass,
 .recall-distance {
@@ -66,7 +64,7 @@
 	color: var(--color-on-accent);
 	z-index: 1;
 }
-.recall-pin span {
+.recall-pin > small {
 	position: absolute;
 	top: calc(100% + 3px);
 	max-width: 108px;
@@ -94,4 +92,62 @@
 .recall-place small {
 	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
+}
+
+.recall-pin[data-cover] {
+	width: 58px;
+	height: 58px;
+	border: 3px solid var(--color-bg-base);
+	border-radius: var(--radius-control);
+	box-shadow: 0 2px 7px var(--color-border-strong);
+}
+.recall-pin[data-cover][aria-pressed="true"] {
+	border-color: var(--color-accent);
+}
+.recall-pin[data-cover] .memory-thumb {
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	border-radius: var(--radius-control-sm);
+}
+.recall-pin[data-cover] img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.recall-pin[data-cover] b {
+	position: absolute;
+	right: -7px;
+	bottom: -7px;
+	min-width: 22px;
+	padding-inline: 5px;
+	color: var(--color-on-accent);
+	background: var(--color-accent);
+	box-shadow: 0 0 0 2px var(--color-bg-base);
+	border-radius: var(--radius-full);
+	font-size: var(--text-micro);
+	font-weight: var(--font-weight-semibold);
+	line-height: 22px;
+}
+.recall-map .recall-heading {
+	justify-content: flex-start;
+	flex-wrap: wrap;
+	align-items: baseline;
+}
+.recall-map .recall-heading .recall-action {
+	margin-left: auto;
+}
+.recall-map .recall-heading small {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.recall-place-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-2);
+	justify-content: space-between;
+}
+.recall-place-links :where(.recall-action) {
+	overflow-wrap: anywhere;
+	min-width: 0;
 }

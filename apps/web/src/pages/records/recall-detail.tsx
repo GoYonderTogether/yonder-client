@@ -6,10 +6,11 @@ import { useAppNotice } from "../../features/shared/notice.tsx";
 import { memoryFormat } from "../memory/memory-format.ts";
 import { MessageContent } from "../message-content.tsx";
 import { messagePreview } from "../message-preview.ts";
+import { MapAction } from "./recall-map.tsx";
 import { RecordMedia } from "./recall-media.tsx";
 import { dayOf, type OpenRecord, periodLabel } from "./recall-model.ts";
-import { AskYonder, originalAction, useOpenOriginal } from "./recall-original.tsx";
-import { placeName } from "./recall-projection.ts";
+import { originalAction, useOpenOriginal } from "./recall-original.tsx";
+import { mapLink } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
 import { sourceTime } from "./record-time.ts";
 import { type PersonalRecord, useRecordActions } from "./records-api.ts";
@@ -49,6 +50,12 @@ function SaveRecord({ record: r }: { record: PersonalRecord }) {
 export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
 	const { t, i18n } = useTranslation();
 	const openOriginal = useOpenOriginal();
+	if (r.meetingId)
+		return (
+			<article className="recall-detail">
+				<RecallRecording id={r.meetingId} onOpen={onOpen} action={<SaveRecord record={r} />} />
+			</article>
+		);
 	const action = originalAction(r);
 	const update = r.kind === "item" && r.text ? r.updatedAt : undefined;
 	const at = update || r.at;
@@ -56,7 +63,7 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 	const time = memoryFormat.time(at, i18n.language);
 	const title = messagePreview(r.title.trim()) || r.title.trim();
 	const text = r.text?.trim();
-	const place = placeName(r);
+	const place = mapLink(r);
 	const note = r.kind === "note";
 	const photo = r.kind === "photo";
 	const image = r.attachments.some((a) => a.kind === "image");
@@ -65,7 +72,7 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 		title !== r.url &&
 		!(photo || ((note || r.kind === "message") && text) || (image && title === r.attachments[0]?.name));
 	const media = <RecordMedia record={r} />;
-	const body = text && !r.meetingId && (!showHeading || text !== title) ? text : undefined;
+	const body = text && (!showHeading || text !== title) ? text : undefined;
 	const heading = showHeading && body ? /^#\s+([^\n]+)(?:\n|$)/u.exec(body) : null;
 	const content = heading && heading[1]?.trim() === title ? body?.slice(heading[0].length).trimStart() : body;
 	return (
@@ -82,7 +89,7 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 			{showHeading && <h1>{title}</h1>}
 			{photo && media}
 			{photo && !r.attachments.length && <small>{t("recall.missing")}</small>}
-			{r.meetingId && <RecallRecording id={r.meetingId} onOpen={onOpen} />}
+
 			{content && (
 				<div className="recall-body">
 					<MessageContent body={content} enableReferences fromPerson={note || r.kind === "message"} />
@@ -90,10 +97,13 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 			)}
 			{!photo && media}
 			{place && (
-				<Link className="recall-action" to="/memory?view=recall&mode=map" state={{ recallPlace: place }}>
-					<MapPin size={15} />
-					{place}
-				</Link>
+				<div className="recall-place-links">
+					<Link className="recall-action" to="/memory?view=recall&mode=map" state={{ recallLocationId: r.id }}>
+						<MapPin size={15} />
+						{r.place || t("recall.openMap")}
+					</Link>
+					<MapAction record={r} />
+				</div>
 			)}
 			{r.tags.length > 0 && (
 				<div className="recall-tags">
@@ -104,16 +114,17 @@ export function RecallDetail({ record: r, onOpen }: { record: PersonalRecord; on
 					))}
 				</div>
 			)}
-			<footer>
-				{photo && <SaveRecord record={r} />}
-				{action && (
-					<button type="button" className="recall-action" onClick={() => openOriginal(r)}>
-						{t(action)}
-						<ArrowUpRight size={15} />
-					</button>
-				)}
-				<AskYonder draft={t("recall.askItem", { title, date })} />
-			</footer>
+			{(photo || action) && (
+				<footer>
+					{photo && <SaveRecord record={r} />}
+					{action && (
+						<button type="button" className="recall-action" onClick={() => openOriginal(r)}>
+							{t(action)}
+							<ArrowUpRight size={15} />
+						</button>
+					)}
+				</footer>
+			)}
 		</article>
 	);
 }

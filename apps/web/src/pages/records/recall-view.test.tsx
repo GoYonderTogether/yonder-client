@@ -2,13 +2,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { MeetingRecord, PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { RecallDetail } from "./recall-detail.tsx";
-import { dayBound, dayOf, foldSteps, periodStart } from "./recall-model.ts";
-import { places, project } from "./recall-projection.ts";
+import { dayBound, dayOf, daySteps, foldSteps, periodStart, periods } from "./recall-model.ts";
+import { mapLink, places, project } from "./recall-projection.ts";
 import { markers, RecallRecording } from "./recall-recording.tsx";
 import { RecallView } from "./recall-view.tsx";
 
@@ -43,11 +43,34 @@ vi.mock("@yonder/ui-data", () => ({
 	usePerson: () => ({ id: "me" }),
 }));
 vi.mock("../conversation-presentation.tsx", () => ({ primaryConversation: (items: unknown[]) => items[0] }));
+vi.mock("../item-meeting-photos.tsx", () => ({ MeetingArchiveImage: () => null }));
 vi.mock("../item-meeting-audio.tsx", () => ({ MeetingAudio: () => <span>player</span> }));
 vi.mock("../meeting-detail.tsx", () => ({ useOpenMeetingDetail: () => calls.original }));
 vi.mock("../task-detail.tsx", () => ({ useOpenTaskDetail: () => vi.fn() }));
 vi.mock("../memory/memory-navigation.ts", () => ({ useSourceNavigation: () => ({ target: vi.fn() }) }));
 vi.mock("../memory/memory-media.tsx", () => ({ MemoryThumb: () => <span>thumbnail</span> }));
+vi.mock("../../preview/use-attachment-blob.ts", () => ({
+	useAttachmentBlob: () => ({ load: vi.fn(), loadCached: vi.fn() }),
+}));
+vi.mock("../../preview/attachment-preview.tsx", () => ({
+	AttachmentPreview: ({
+		file,
+		actions,
+		imageNavigation,
+	}: {
+		file: { name: string };
+		actions: ReactNode;
+		imageNavigation: { move: (direction: 1) => void };
+	}) => (
+		<>
+			<span>preview {file.name}</span>
+			{actions}
+			<button type="button" onClick={() => imageNavigation.move(1)}>
+				Next image
+			</button>
+		</>
+	),
+}));
 vi.mock("../../app/draft-preset.ts", () => ({ requestPreset: calls.draft }));
 
 function row(id: string, patch: Partial<PersonalRecord> = {}): PersonalRecord {
@@ -104,23 +127,28 @@ test("folding preserves all explicit choices and restores the full original orde
 	expect(steps).toContain(rows[6]);
 	expect(steps).toContain(rows[12]);
 });
-test("timeline zoom, focus, open and Ask use the original date and an unsent draft", () => {
+test("timeline keeps original chat records available without a second AI entry", () => {
 	const open = vi.fn();
-	calls.records = Array.from({ length: 10 }, (_, i) => row(`entry ${i}`, { kind: "message" }));
+	calls.records = Array.from({ length: 10 }, (_, i) =>
+		row(`entry ${i}`, {
+			kind: "message",
+			conversationId: "thread",
+			at: new Date(2024, 1, 29, 8, 12 - i).toISOString(),
+		}),
+	);
 	mount(<RecallView onOpen={open} />);
 	expect(screen.queryByText("entry 4")).toBeNull();
-	fireEvent.click(screen.getByText("Show 5 in between"));
+	fireEvent.click(screen.getByText("10 messages"));
 	fireEvent.click(screen.getByText("entry 4"));
 	expect(open).toHaveBeenCalledWith(calls.records[4]);
-	fireEvent.click(screen.getByText("Collapse records"));
+	fireEvent.click(screen.getByText("10 messages"));
 	expect(screen.queryByText("entry 4")).toBeNull();
 	fireEvent.click(screen.getByText("Year"));
 	fireEvent.click(screen.getByText("2024"));
 	expect(screen.getByText("February 2024")).toBeTruthy();
 	fireEvent.click(screen.getByText("Day"));
 	expect(calls.draft).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByText("Ask Yonder"));
-	expect(calls.draft).toHaveBeenCalledWith("me", "main", expect.stringContaining("Feb 29, 2024"));
+	expect(screen.queryByText("Ask Yonder")).toBeNull();
 });
 test("gallery asks the server for media before paging and keeps a metadata-only photo accessible", () => {
 	const open = vi.fn();
@@ -151,6 +179,9 @@ test("a recording without retained audio links exact events and avoids false mid
 	const start = Date.parse("2024-02-29T00:00:00Z");
 	calls.meeting = {
 		id: "m",
+		title: "recorder",
+		status: "completed",
+		transcript: "",
 		startedAt: start,
 		durationMs: 60000,
 		photos: [{ clientPhotoId: "camera", elapsedMs: 5000, byteLength: 2048 }],
@@ -195,6 +226,7 @@ test("file types and exact topic filters are applied before server pagination", 
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "files", fileType: "links" }));
 	fireEvent.click(screen.getByText("Audio"));
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ fileType: "audio" }));
+	fireEvent.click(screen.getByText("Files"));
 	fireEvent.click(screen.getByText("Topics"));
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "topics", tag: "topic" }));
 });
@@ -246,4 +278,112 @@ test("an untitled photo post keeps its image count instead of a filename at ever
 		expect(screen.queryByText("image.jpg")).toBeNull();
 		expect(screen.getByText("3 photos")).toBeTruthy();
 	}
+});
+
+function chat(id: string, at: string, patch: Partial<PersonalRecord> = {}) {
+	return row(id, { kind: "message", conversationId: "one", at, ...patch });
+}
+test("conversation runs stop at a 30 minute gap, another conversation, a chosen record, or midnight", () => {
+	const instant = (day: number, hour: number, minute: number) => new Date(2024, 1, day, hour, minute).toISOString();
+	const rows = [
+		chat("a", instant(28, 3, 35)),
+		chat("b", instant(28, 3, 5)),
+		chat("c", instant(28, 2, 34)),
+		chat("d", instant(28, 2, 20), { conversationId: "two" }),
+		chat("e", instant(28, 2, 10), { saved: true }),
+		chat("f", instant(28, 0, 1)),
+		chat("g", instant(27, 23, 59)),
+	];
+	const steps = daySteps(rows);
+	expect(steps.flat()).toEqual(rows);
+	expect(steps.map((s) => (Array.isArray(s) ? s.length : s.id))).toEqual([2, 1, 1, "e", 1, 1]);
+});
+test("adjacent pages join once while a file remains directly available, before or after expansion", () => {
+	const open = vi.fn();
+	const recent = chat("message a", "2024-03-04T03:25:00Z");
+	const original = chat("paper", "2024-03-04T03:23:00Z", {
+		kind: "attachment",
+		messageId: "sent",
+		attachments: [{ id: "doc", name: "paper.pdf", mimeType: "application/pdf", size: 500, kind: "file" }],
+	});
+	const older = chat("message b", "2024-03-04T03:19:00Z");
+	calls.records = [recent, original, original, older];
+	const [group] = periods(calls.records, "day");
+	expect(group?.records).toEqual([recent, original, older]);
+	mount(<RecallView onOpen={open} />);
+	expect(screen.queryByText("message a")).toBeNull();
+	fireEvent.click(screen.getByText("paper"));
+	expect(open).toHaveBeenCalledWith(original);
+	fireEvent.click(screen.getByText(/2 messages · 1 attachment/));
+	expect(screen.getAllByText("paper")).toHaveLength(1);
+	fireEvent.click(screen.getByText("message b"));
+	expect(open).toHaveBeenLastCalledWith(older);
+});
+test("a single compact menu includes the plan selector without changing the recall mode", () => {
+	calls.records = [row("my note", { kind: "note" })];
+	const pick = vi.fn();
+	mount(<RecallView onOpen={vi.fn()} onPickPlan={pick} />);
+	expect(screen.queryByRole("searchbox")).toBeNull();
+	fireEvent.click(screen.getByText("Timeline"));
+	fireEvent.click(screen.getByText("Pin a recurring task"));
+	expect(pick).toHaveBeenCalledOnce();
+	expect(screen.getByText("my note")).toBeTruthy();
+});
+function FilteredRecall() {
+	const [searchOpen, setSearch] = useState(true);
+	const [detail, setDetail] = useState(false);
+	return (
+		<>
+			<div hidden={detail}>
+				<RecallView onOpen={() => setDetail(true)} searchOpen={searchOpen} onSearchOpenChange={setSearch} />
+			</div>
+			{detail && (
+				<button type="button" onClick={() => setDetail(false)}>
+					Back
+				</button>
+			)}
+		</>
+	);
+}
+test("source filters reveal original lines and closing search preserves a clearable filter after returning", () => {
+	calls.records = [chat("first", "2024-03-04T01:25:00Z"), chat("second", "2024-03-04T01:23:00Z")];
+	mount(<FilteredRecall />);
+	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+	fireEvent.change(screen.getByRole("combobox", { name: "Source" }), { target: { value: "message" } });
+	fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+	fireEvent.click(screen.getByText("first"));
+	fireEvent.click(screen.getByText("Back"));
+	expect(screen.getByText("second")).toBeTruthy();
+	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "message" }));
+	fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+	expect(screen.queryByText("first")).toBeNull();
+	expect(screen.getByText("2 messages")).toBeTruthy();
+});
+test("nearby pictures cluster on device, selection shows only that place and never loads a map service", () => {
+	const photo = (id: string, lng: number) =>
+		row(id, {
+			kind: "photo",
+			location: { lat: 20, lng },
+			attachments: [{ id, kind: "image", name: id, mimeType: "image/jpeg", size: 1000 }],
+		});
+	const a = photo("One", 10),
+		b = photo("Two", 10.0001),
+		c = photo("Far", 11);
+	calls.records = [a, b, c];
+	expect(places(calls.records).length).toBe(2);
+	const open = vi.fn();
+	const view = mount(<RecallView onOpen={open} />, "map");
+	expect(view.container.querySelector("iframe,img[src*='maps.apple.com']")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "2 photos" }));
+	expect(screen.queryByRole("button", { name: "Far" })).toBeNull();
+	expect(screen.getByRole("link", { name: /latest photo location/ }).getAttribute("href")).toBe(mapLink(a));
+	fireEvent.click(screen.getByRole("button", { name: "One" }));
+	expect(screen.getByText("preview One")).toBeTruthy();
+	fireEvent.click(screen.getByText("Next image"));
+	expect(screen.getByText("preview Two")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Record" }));
+	expect(open).toHaveBeenCalledWith(b);
+	expect(mapLink(b)).toBe("https://maps.apple.com/?ll=20,10.0001&q=20,10.0001");
+	expect(mapLink(row("No fix", { place: "A & B" }))).toBe("https://maps.apple.com/?q=A%20%26%20B");
+	expect(mapLink(row("Bad", { location: { lat: 120, lng: 0 } }))).toBeUndefined();
 });

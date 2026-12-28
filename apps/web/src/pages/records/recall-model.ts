@@ -53,7 +53,10 @@ export function periodLabel(start: string, scale: Scale, locale: string) {
 
 export function periods(rows: PersonalRecord[], scale: Scale) {
 	const groups = new Map<string, PersonalRecord[]>();
+	const seen = new Set<string>();
 	for (const r of rows) {
+		if (seen.has(r.id)) continue;
+		seen.add(r.id);
 		const start = periodStart(dayOf(r.at), scale);
 		const group = groups.get(start);
 		if (group) group.push(r);
@@ -100,4 +103,48 @@ export function photoCount(record: PersonalRecord) {
 	if (record.kind === "photo") return Math.max(1, images.length);
 	if (record.kind === "note" && !record.text?.trim()) return images.length;
 	return record.kind === "attachment" && images.length === record.attachments.length ? images.length : 0;
+}
+
+const conversationGap = 30 * 60 * 1000;
+
+/** Group only adjacent messages of one conversation. Rows stay in source order
+ * and a page boundary never becomes an artificial conversation boundary. */
+export function daySteps(records: PersonalRecord[]) {
+	const steps: (PersonalRecord | PersonalRecord[])[] = [];
+	let chat: PersonalRecord[] = [];
+	function flush() {
+		if (chat.some((r) => r.kind === "message")) steps.push(chat);
+		else steps.push(...chat);
+		chat = [];
+	}
+	for (const r of records) {
+		const candidate =
+			!r.saved &&
+			!r.pinned &&
+			!r.meetingId &&
+			((r.kind === "message" && !r.attachments.length) ||
+				(r.kind === "attachment" && r.conversationId && r.messageId && r.attachments.length > 0));
+		if (!candidate) {
+			flush();
+			steps.push(r);
+			continue;
+		}
+		const last = chat.at(-1);
+		if (last) {
+			const elapsed = Date.parse(last.at) - Date.parse(r.at);
+			if (
+				!r.conversationId ||
+				last.conversationId !== r.conversationId ||
+				isDateOnly(last.at) ||
+				isDateOnly(r.at) ||
+				dayOf(last.at) !== dayOf(r.at) ||
+				elapsed < 0 ||
+				elapsed > conversationGap
+			)
+				flush();
+		}
+		chat.push(r);
+	}
+	flush();
+	return steps;
 }

@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dayName } from "../memory/memory-format.ts";
 import { MemoryRail } from "../memory/memory-rail.tsx";
@@ -15,7 +15,6 @@ import {
 	type Scale,
 	scales,
 } from "./recall-model.ts";
-import { AskYonder } from "./recall-original.tsx";
 import { RecordCover, TimelineDay } from "./recall-rows.tsx";
 import type { PersonalRecord } from "./records-api.ts";
 
@@ -71,6 +70,7 @@ export function usePinch(step: (inward: boolean) => void) {
 }
 
 export function RecallTimeline({
+	navigation,
 	records,
 	onOpen,
 	searching,
@@ -80,6 +80,7 @@ export function RecallTimeline({
 	failed,
 	fetchNext,
 }: {
+	navigation: ReactNode;
 	records: PersonalRecord[];
 	onOpen: OpenRecord;
 	searching: boolean;
@@ -178,6 +179,7 @@ export function RecallTimeline({
 	return (
 		<div className="recall-timeline" ref={root}>
 			<div className="recall-time-tools" ref={controls}>
+				{navigation}
 				<fieldset className="recall-scale" aria-label={t("recall.scale")}>
 					{scales.map((s) => (
 						<button key={s} type="button" aria-pressed={scale === s} onClick={() => zoom(s)}>
@@ -185,7 +187,6 @@ export function RecallTimeline({
 						</button>
 					))}
 				</fieldset>
-				{active && <AskYonder draft={t("recall.askDraft", { range: active.label })} />}
 			</div>
 			{hasMore && oldest && scale !== "day" && (
 				<small className="recall-scope" role="status">

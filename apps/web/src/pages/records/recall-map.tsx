@@ -1,31 +1,58 @@
 import { IconButton } from "@yonder/ui-components";
-import { ArrowUp, LocateFixed, MapPin, Minus, Plus, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, LocateFixed, MapPin, Minus, Plus, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemoryThumb } from "../memory/memory-media.tsx";
+import { RecallGallery, recordPhotos } from "./recall-gallery.tsx";
 import type { OpenRecord } from "./recall-model.ts";
-import { places, project } from "./recall-projection.ts";
+import { mapLink, places, project } from "./recall-projection.ts";
 import { FoldedRows } from "./recall-rows.tsx";
 import { usePinch } from "./recall-timeline.tsx";
 import type { PersonalRecord } from "./records-api.ts";
 import "./recall-map.css";
 
+export function MapAction({ record, latest }: { record: PersonalRecord; latest?: boolean }) {
+	const { t } = useTranslation();
+	const href = mapLink(record);
+	if (!href) return null;
+	return (
+		<a className="recall-action" href={href} target="_blank" rel="noreferrer noopener">
+			{t(latest ? "recall.appleShot" : record.location ? "recall.appleMaps" : "recall.appleFind")}
+			<ArrowUpRight size={14} aria-hidden />
+		</a>
+	);
+}
+
+function photoOf(row: PersonalRecord) {
+	return recordPhotos(row)[0];
+}
+
 export function RecallMap({
 	records,
 	onOpen,
-	initialPlace,
+	initialId,
 }: {
 	records: PersonalRecord[];
 	onOpen: OpenRecord;
-	initialPlace?: string;
+	initialId?: string;
 }) {
 	const { t } = useTranslation();
 	const groups = useMemo(() => places(records), [records]);
-	const [selected, setSelected] = useState(() => groups.filter((g) => g.label === initialPlace).map((g) => g.key));
+	const [selected, setSelected] = useState(() =>
+		groups.filter((g) => g.rows.some((r) => r.id === initialId)).map((g) => g.key),
+	);
 	const [zoom, setZoom] = useState(1);
 	const view = usePinch((closer) => setZoom((z) => Math.max(1, Math.min(32, closer ? z * 2 : z / 2))));
 	const [{ width, height }, resize] = useState({ width: 380, height: 300 });
 	const { pins, scale } = useMemo(() => project(groups, width, height, zoom), [groups, width, height, zoom]);
 	const picked = groups.filter((g) => selected.includes(g.key));
+	const visible = picked.length ? picked : groups;
+	const visibleIds = new Set(visible.flatMap((g) => g.rows.map((r) => r.id)));
+	const photos = records.filter((r) => visibleIds.has(r.id) && photoOf(r));
+	const others = visible
+		.map((g) => ({ ...g, rows: g.rows.filter((r) => !photoOf(r)) }))
+		.filter((g) => g.rows.length > 0);
+	const anchor = picked.length || visible.length === 1 ? photos[0] : undefined;
 	const chosen = pins.find((p) => p.places.some((g) => selected.includes(g.key)));
 	const x = chosen?.x ?? (width * zoom) / 2;
 	const y = chosen?.y ?? (height * zoom) / 2;
@@ -54,21 +81,39 @@ export function RecallMap({
 							{pins.map(({ x, y, places }) => {
 								const first = places[0];
 								if (!first) return null;
-								const count = places.reduce((n, p) => n + p.rows.length, 0);
-								const label = places.map((p) => p.label).join(" · ");
+								const rows = places.flatMap((g) => g.rows);
+								const images = rows.flatMap(recordPhotos);
+								const cover = images[0];
+								const count = cover ? images.length : rows.length;
+								const label = places.length === 1 ? first.label : "";
 								return (
 									<button
 										className="recall-pin"
 										key={first.key}
 										type="button"
 										style={{ left: x, top: y }}
-										title={label}
-										aria-label={t("recall.placeRecords", { name: label, count })}
+										data-cover={!!cover || undefined}
+										title={label || undefined}
+										aria-label={[label, t(cover ? "recall.photoCount" : "recall.entries", { count })]
+											.filter(Boolean)
+											.join(" · ")}
 										aria-pressed={places.some((p) => selected.includes(p.key))}
-										onClick={() => setSelected(places.map((p) => p.key))}
+										onClick={() => {
+											const active = places.length === selected.length && places.every((g) => selected.includes(g.key));
+											setSelected(active ? [] : places.map((g) => g.key));
+										}}
 									>
-										{count === 1 ? <MapPin size={18} /> : count}
-										{pins.length <= 3 && <span>{first.label}</span>}
+										{cover ? (
+											<>
+												<MemoryThumb media={{ attachment: cover, durationMs: null }} persistent={false} />
+												<b>{count}</b>
+											</>
+										) : count === 1 ? (
+											<MapPin size={18} />
+										) : (
+											count
+										)}
+										{label && pins.length <= 3 && <small>{label}</small>}
 									</button>
 								);
 							})}
@@ -99,7 +144,14 @@ export function RecallMap({
 				</section>
 			)}
 			<div className="recall-heading">
-				<h2>{t("recall.locations")}</h2>
+				<h2>{photos.length ? t("recall.photoPlaces") : t("recall.locations")}</h2>
+				{photos.length > 0 && (
+					<small>
+						{t("recall.photoCount", {
+							count: photos.reduce((n, r) => n + recordPhotos(r).length, 0),
+						})}
+					</small>
+				)}
 				{picked.length > 0 ? (
 					<button type="button" className="recall-action" onClick={() => setSelected([])}>
 						{t("recall.showAll")}
@@ -107,7 +159,13 @@ export function RecallMap({
 					</button>
 				) : null}
 			</div>
-			{(picked.length ? picked : groups).map(({ key, label, rows, point }) => (
+			{photos.length > 0 && (
+				<>
+					{anchor && <MapAction record={anchor} latest={photos.some((r) => mapLink(r) !== mapLink(anchor))} />}
+					<RecallGallery records={photos} onOpen={onOpen} groupBy="day" />
+				</>
+			)}
+			{others.map(({ key, label, rows, point }) => (
 				<section className="recall-place" key={key}>
 					<button
 						type="button"
@@ -115,10 +173,15 @@ export function RecallMap({
 						aria-expanded={picked.length > 0 || groups.length === 1}
 					>
 						<MapPin size={16} />
-						<span>{label}</span>
+						<span>{label || t("recall.kind.place")}</span>
 						<small>{point ? t("recall.entries", { count: rows.length }) : t("recall.noCoords")}</small>
 					</button>
-					{(picked.length > 0 || groups.length === 1) && <FoldedRows records={rows} onOpen={onOpen} compact />}
+					{(picked.length > 0 || groups.length === 1) && (
+						<>
+							{rows[0] && <MapAction record={rows[0]} />}
+							<FoldedRows records={rows} onOpen={onOpen} compact />
+						</>
+					)}
 				</section>
 			))}
 		</div>

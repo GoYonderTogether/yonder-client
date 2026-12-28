@@ -1,29 +1,48 @@
+import { PlaceClusters } from "@yonder/protocol";
 import type { PersonalRecord } from "./records-api.ts";
 
-export function placeName(r: PersonalRecord) {
-	return r.place?.trim() || (r.location ? `${r.location.lat.toFixed(4)}, ${r.location.lng.toFixed(4)}` : "");
+function validPoint(position: PersonalRecord["location"]) {
+	return position &&
+		Number.isFinite(position.lat) &&
+		Number.isFinite(position.lng) &&
+		Math.abs(position.lat) <= 90 &&
+		Math.abs(position.lng) <= 180
+		? position
+		: undefined;
 }
 
-export function places(records: PersonalRecord[]) {
-	const groups = new Map<
-		string,
-		{ label: string; rows: PersonalRecord[]; point?: NonNullable<PersonalRecord["location"]> }
-	>();
-	for (const r of records) {
-		const label = placeName(r);
-		const pos = r.location;
-		const point = pos && Math.abs(pos.lat) <= 90 && Math.abs(pos.lng) <= 180 ? pos : null;
-		if (!point && !r.place?.trim()) continue;
-		// Never infer a missing coordinate from another visit with the same place name.
-		const key = JSON.stringify([label, point?.lat, point?.lng]);
-		const group = groups.get(key);
-		if (group) group.rows.push(r);
-		else groups.set(key, { label, rows: [r], ...(point && { point }) });
+/** Only a single user-selected place leaves this page. Never put a title, owner, or record ID in a map link. */
+export function mapLink(record: PersonalRecord) {
+	const point = validPoint(record.location);
+	if (point) {
+		const position = `${point.lat},${point.lng}`;
+		return `https://maps.apple.com/?ll=${position}&q=${position}`;
 	}
-	return [...groups].map(([key, g]) => ({ key, ...g }));
+	const name = record.place?.trim();
+	if (name) return `https://maps.apple.com/?q=${encodeURIComponent(name)}`;
 }
 
-type Place = ReturnType<typeof places>[number];
+type Place = { key: string; label: string; rows: PersonalRecord[]; point?: NonNullable<PersonalRecord["location"]> };
+
+/** Group nearby fixes around the first recorded point, with the same 50 m
+ * anchor radius used by other connectors. Never geocode a name. */
+export function places(records: PersonalRecord[]) {
+	const clusters = new PlaceClusters();
+	const groups = new Map<string, Place>();
+	for (const r of records) {
+		const point = validPoint(r.location);
+		const label = r.place?.trim() ?? "";
+		if (!point && !label) continue;
+		const key = point ? `point:${clusters.add(point.lat, point.lng)}` : `name:${label}`;
+		const group = groups.get(key);
+		if (group) {
+			group.rows.push(r);
+			// Do not attribute a neighbouring photo to a named place.
+			if (group.label !== label) group.label = "";
+		} else groups.set(key, { key: r.id, label, rows: [r], ...(point && { point }) });
+	}
+	return [...groups.values()];
+}
 type Pin = { x: number; y: number; places: Place[] };
 
 // Adapted from the local atlas. Project the smallest occupied longitude arc,
@@ -52,13 +71,13 @@ export function project(places: Place[], width: number, height: number, zoom: nu
 	const scale =
 		Math.max(
 			0.01,
-			Math.min((width - 124) / Math.max(0.005, span * parallel), (height - 112) / Math.max(0.005, north - south)),
+			Math.min((width - 144) / Math.max(0.005, span * parallel), (height - 120) / Math.max(0.005, north - south)),
 		) * zoom;
 	const pins: Pin[] = [];
 	for (const p of points) {
 		const x = (width * zoom) / 2 + ((p.lng < start ? p.lng + 360 : p.lng) - start - span / 2) * parallel * scale;
 		const y = (height * zoom) / 2 + (mid - p.lat) * scale;
-		const near = pins.find((pin) => Math.hypot(pin.x - x, pin.y - y) < 44);
+		const near = pins.find((pin) => Math.hypot(pin.x - x, pin.y - y) < 78);
 		if (near) near.places.push(p.place);
 		else pins.push({ x, y, places: [p.place] });
 	}

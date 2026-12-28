@@ -1,9 +1,4 @@
-import { useBot, useConversations, useMe } from "@yonder/ui-data";
-import { ArrowUpRight } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { requestPreset } from "../../app/draft-preset.ts";
-import { primaryConversation } from "../conversation-presentation.tsx";
 import { useOpenMemoryFile } from "../memory/memory-file-detail.tsx";
 import { useSourceNavigation } from "../memory/memory-navigation.ts";
 import { useOpenTaskDetail } from "../task-detail.tsx";
@@ -32,27 +27,4 @@ export function originalAction(r: PersonalRecord) {
 	if (r.conversationId) return "recall.conversation";
 	if (r.entryId) return "recall.event";
 	return undefined;
-}
-
-/** Reuse the chat draft handoff. Never sends a message. */
-export function AskYonder({ draft }: { draft: string }) {
-	const { t } = useTranslation();
-	const navigate = useNavigate();
-	const me = useMe().data;
-	const bot = useBot();
-	const main = primaryConversation(useConversations().data?.items, bot?.id);
-	if (!me || !main) return null;
-	return (
-		<button
-			className="recall-action"
-			type="button"
-			onClick={() => {
-				requestPreset(me.member.id, main.id, draft);
-				navigate("/ai");
-			}}
-		>
-			{t("recall.ask")}
-			<ArrowUpRight size={15} />
-		</button>
-	);
 }

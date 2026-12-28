@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { memoryFormat } from "../memory/memory-format.ts";
 import { MemoryThumb } from "../memory/memory-media.tsx";
 import { messagePreview } from "../message-preview.ts";
-import { dayOf, foldSteps, isDayArchive, type OpenRecord, photoCount } from "./recall-model.ts";
+import { dayOf, daySteps, foldSteps, isDayArchive, type OpenRecord, photoCount } from "./recall-model.ts";
 import { durationLabel } from "./record-time.ts";
 import type { PersonalRecord } from "./records-api.ts";
 
@@ -111,20 +111,7 @@ export function RecordRow({
 }
 
 /** Preserve the fold opener's offset, including after collapsing from its sticky position. */
-function Between({
-	records,
-	onOpen,
-	compact,
-	archive = false,
-	related = false,
-}: {
-	records: PersonalRecord[];
-	onOpen: OpenRecord;
-	compact: boolean;
-	archive?: boolean;
-	related?: boolean;
-}) {
-	const { t } = useTranslation();
+function useFold() {
 	const id = useId();
 	const [open, setOpen] = useState(false);
 	const group = useRef<HTMLDivElement>(null);
@@ -143,6 +130,76 @@ function Between({
 		if (!open && wrap && scroll) origin.current = wrap.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
 		setOpen(!open);
 	}
+	return { id, group, open, toggle };
+}
+
+function ConversationRun({ records, onOpen }: { records: PersonalRecord[]; onOpen: OpenRecord }) {
+	const { t, i18n } = useTranslation();
+	const { id, group, open, toggle } = useFold();
+	const last = records[0];
+	const first = records.at(-1);
+	if (!last || !first) return null;
+	const newest = memoryFormat.time(last.at, i18n.language);
+	const oldest = memoryFormat.time(first.at, i18n.language);
+	const messages = records.filter((r) => r.kind === "message").length;
+	const files = new Set(records.flatMap((r) => r.attachments.map((a) => a.id))).size;
+	return (
+		<div className="recall-chat" ref={group}>
+			<button
+				type="button"
+				className="recall-row recall-chat-toggle"
+				data-layout="time"
+				onClick={toggle}
+				aria-controls={id}
+				aria-expanded={open}
+			>
+				<time dateTime={last.at}>
+					{newest}
+					{oldest !== newest && <small>{oldest}</small>}
+				</time>
+				<span className="recall-dot" />
+				<span className="recall-chat-summary">
+					<MessageCircle size={15} aria-hidden />
+					<span>
+						{t("recall.messages", { count: messages })}
+						{files > 0 && <> · {t("recall.chatFiles", { count: files })}</>}
+					</span>
+					<ChevronDown size={15} aria-hidden />
+				</span>
+			</button>
+			<div id={id}>
+				{records.map((r) =>
+					r.kind === "message" ? (
+						open && (
+							<button key={r.id} type="button" className="recall-chat-line" onClick={() => onOpen(r)}>
+								<time dateTime={r.at}>{memoryFormat.time(r.at, i18n.language)}</time>
+								<span>{r.text || r.title}</span>
+							</button>
+						)
+					) : (
+						<RecordRow key={r.id} record={r} onOpen={onOpen} />
+					),
+				)}
+			</div>
+		</div>
+	);
+}
+
+function Between({
+	records,
+	onOpen,
+	compact,
+	archive = false,
+	related = false,
+}: {
+	records: PersonalRecord[];
+	onOpen: OpenRecord;
+	compact: boolean;
+	archive?: boolean;
+	related?: boolean;
+}) {
+	const { t } = useTranslation();
+	const { id, group, open, toggle } = useFold();
 	const counts = new Map<PersonalRecord["kind"], number>();
 	if (archive) for (const r of records) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
 	return (
@@ -184,9 +241,13 @@ export function FoldedRows({
 	expanded?: boolean;
 	related?: Map<string, PersonalRecord[]>;
 }) {
-	return (expanded ? records : foldSteps(records, compact)).map((row) =>
+	return (expanded ? records : compact ? foldSteps(records, compact) : daySteps(records)).map((row) =>
 		Array.isArray(row) ? (
-			<Between key={row[0]?.id} records={row} compact={compact} onOpen={onOpen} />
+			compact ? (
+				<Between key={row[0]?.id} records={row} compact onOpen={onOpen} />
+			) : (
+				<ConversationRun key={row[0]?.id} records={row} onOpen={onOpen} />
+			)
 		) : (
 			<Fragment key={row.id}>
 				<RecordRow record={row} onOpen={onOpen} style={compact ? "date" : "time"} />
