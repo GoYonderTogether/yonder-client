@@ -42,6 +42,7 @@ export interface QuotaResponse {
 	/** Latest positive shared balance entry in daily mode, ISO. This does not imply any task resumed. */
 	replenishedAt?: string;
 	resetCards?: {
+		autoReset?: { enabled: boolean; dailyLimit: number; usedToday: number };
 		items: { id: string; source: "signup" | "weekly" | "invite" | "inviter"; expiresAt: string }[];
 		usedToday: number;
 		dailyLimit: number;
