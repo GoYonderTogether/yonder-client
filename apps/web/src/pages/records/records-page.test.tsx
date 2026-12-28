@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { PersonalRecord } from "@yonder/protocol";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { PersonalRecord, PersonalRecordQuery } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter, useLocation } from "react-router";
+import { BrowserRouter, MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
+import { RecordDockProvider } from "../../app/record-dock.tsx";
 import { RecordsPage } from "./records-page.tsx";
 
 const pin = vi.hoisted(() => vi.fn());
@@ -22,9 +23,22 @@ const record: PersonalRecord = {
 	pinned: false,
 };
 let opened = record;
+const searchQuery = vi.hoisted(() => vi.fn());
+const hit: PersonalRecord = {
+	...record,
+	id: "recording:m",
+	kind: "recording",
+	meetingId: "m",
+	title: "Trip plan",
+	tags: ["hike"],
+};
 vi.mock("./records-api.ts", () => ({
 	useRecord: () => ({ data: opened }),
-	useRecords: () => ({ records: [record] }),
+	useRecords: (query: PersonalRecordQuery, enabled = true) => {
+		if (query.view === "home") return { records: [record] };
+		if (enabled && query.mode !== "topics") searchQuery(query);
+		return { records: enabled && query.q !== "absent" ? [hit] : [] };
+	},
 	useRecordActions: () => ({ change: { mutate: pin }, remove: {} }),
 }));
 vi.mock("@yonder/ui-data", () => ({ usePerson: () => undefined }));
@@ -39,28 +53,14 @@ vi.mock("./recall-detail.tsx", () => ({
 	},
 }));
 vi.mock("./recall-view.tsx", () => ({
-	RecallView: ({
-		onOpen,
-		searchOpen,
-	}: {
-		searchOpen: boolean;
-		onOpen: (record: PersonalRecord, search?: string) => void;
-	}) => (
-		<>
-			{searchOpen && <input aria-label="Search history" />}
-			<button
-				type="button"
-				onClick={() => onOpen({ ...record, kind: "recording", meetingId: "m", id: "recording:m" }, "mountain")}
-			>
-				Open recording
-			</button>
-			<button type="button" onClick={() => onOpen(record)}>
-				Open result
-			</button>
-		</>
+	RecallView: ({ onOpen }: { onOpen: (r: PersonalRecord) => void }) => (
+		<button type="button" onClick={() => onOpen(record)}>
+			Open result
+		</button>
 	),
 }));
-vi.mock("./record-preview.ts", () => ({ recordTitle: () => record.title }));
+vi.mock("./recall-rows.tsx", () => ({ RecordCover: () => null }));
+vi.mock("./record-preview.ts", () => ({ recordTitle: (r: PersonalRecord) => r.title }));
 const i18n = createI18n("zh-CN");
 afterEach(() => {
 	cleanup();
@@ -88,10 +88,8 @@ test.each(["mobile", "wide"] as const)(
 		expect(screen.getByRole("button", { name: "记一条" })).toBeEnabled();
 		fireEvent.click(screen.getByRole("radio", { name: "回看" }));
 		expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "记一条" })).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "搜索记录、文件或地点" }));
-		const search = await screen.findByLabelText("Search history");
-		fireEvent.change(search, { target: { value: "mountain" } });
+		expect(screen.getByRole("button", { name: "记一条" })).toBeEnabled();
+		expect(screen.getByRole("button", { name: "搜索记录、文件或地点" })).toBeEnabled();
 		scroll.scrollTop = 417;
 		fireEvent.scroll(scroll);
 		fireEvent.click(screen.getByText("Open result"));
@@ -100,7 +98,7 @@ test.each(["mobile", "wide"] as const)(
 		fireEvent.click(screen.getByRole("button", { name: "固定到顶部" }));
 		expect(pin).toHaveBeenCalledWith({ id: record.id, pinned: true }, expect.anything());
 		fireEvent.click(screen.getByRole("button", { name: "返回" }));
-		expect(await screen.findByLabelText("Search history")).toHaveValue("mountain");
+		await screen.findByText("Open result");
 		expect(scroll.scrollTop).toBe(417);
 		fireEvent.click(screen.getByRole("radio", { name: "记录" }));
 		await screen.findByText("Saved notes");
@@ -108,18 +106,102 @@ test.each(["mobile", "wide"] as const)(
 	},
 );
 
-test("the transcript query stays out of the recording URL", async () => {
+async function launchSearch(mode: "wide" | "mobile") {
+	if (mode === "mobile") {
+		Object.assign(HTMLDialogElement.prototype, {
+			showModal(this: HTMLDialogElement) {
+				this.open = true;
+			},
+			close(this: HTMLDialogElement) {
+				this.open = false;
+			},
+			getAnimations() {
+				return [];
+			},
+		});
+	}
+	window.history.replaceState(null, "", mode === "mobile" ? "/memory?view=recall&mode=map" : "/memory");
+	opened = hit;
 	render(
 		<I18nextProvider i18n={i18n}>
-			<MemoryRouter initialEntries={["/memory?view=recall"]}>
-				<ShellProvider value={{ mode: "wide", left: null, meOpen: false }}>
-					<RecordsPage />
-				</ShellProvider>
-			</MemoryRouter>
+			<BrowserRouter>
+				<RecordDockProvider enabled>
+					<ShellProvider value={{ mode, desktop: mode === "wide", left: null, meOpen: false }}>
+						<RecordsPage />
+					</ShellProvider>
+				</RecordDockProvider>
+			</BrowserRouter>
 		</I18nextProvider>,
 	);
-	fireEvent.click(screen.getByText("Open recording"));
-	expect((await screen.findByText("mountain")).getAttribute("title")).not.toContain("mountain");
+	expect(screen.queryByRole("button", { name: "记一条" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "搜索记录、文件或地点" }));
+	const input = await screen.findByRole("searchbox");
+	expect(input).toHaveFocus();
+	expect(searchQuery).not.toHaveBeenCalled();
+	expect(screen.queryByText("Trip plan")).toBeNull();
+	return input;
+}
+
+test.each(["mobile", "wide"] as const)(
+	"search in %s keeps its filters, query and scroll on detail back, with no query in the URL",
+	async (mode) => {
+		const input = await launchSearch(mode);
+		fireEvent.change(input, { target: { value: "mountain" } });
+		fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+		fireEvent.change(screen.getByLabelText("标签"), { target: { value: "hike" } });
+		const result = await screen.findByRole("button", { name: /Trip plan/ });
+		expect(searchQuery).toHaveBeenLastCalledWith({ view: "all", q: "mountain", tag: "hike", limit: 50 });
+		const list = result.closest(".overflow-y-auto");
+		if (!list) throw new Error("missing search results scroller");
+		list.scrollTop = 135;
+		fireEvent.click(result);
+		const detail = await screen.findByText("mountain");
+		expect(detail.title).not.toContain("mountain");
+		expect(detail.title).not.toContain("hike");
+		fireEvent.click(screen.getByRole("button", { name: "返回" }));
+		expect(await screen.findByRole("searchbox")).toHaveValue("mountain");
+		expect(screen.getByLabelText("标签")).toHaveValue("hike");
+		expect(screen.getByRole("button", { name: /Trip plan/ }).closest(".overflow-y-auto")?.scrollTop).toBe(135);
+		if (mode === "mobile") window.history.back();
+		else fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+		await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+		expect(window.location.search).toBe(mode === "mobile" ? "?view=recall&mode=map" : "");
+	},
+);
+
+test("the last selected source or segment wins, dates are validated and filter reset keeps the query", async () => {
+	const input = await launchSearch("wide");
+	fireEvent.click(screen.getByRole("button", { name: "录音" }));
+	expect(searchQuery).toHaveBeenLastCalledWith({ view: "all", kind: "recording", limit: 50 });
+	fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+	fireEvent.change(screen.getByLabelText("来源"), { target: { value: "note" } });
+	expect(screen.getByRole("button", { name: "全部" })).toHaveAttribute("aria-current", "page");
+	expect(searchQuery).toHaveBeenLastCalledWith({ view: "all", kind: "note", limit: 50 });
+	fireEvent.click(screen.getByRole("button", { name: "文件" }));
+	expect(screen.getByLabelText("来源")).toHaveValue("");
+	expect(searchQuery).toHaveBeenLastCalledWith({ view: "all", mode: "files", limit: 50 });
+	fireEvent.change(screen.getByLabelText("从"), { target: { value: "2026-12-23" } });
+	fireEvent.change(screen.getByLabelText("到"), { target: { value: "2026-12-21" } });
+	expect(screen.getByRole("alert")).toHaveTextContent("结束日期不能早于开始日期");
+	expect(screen.queryByText("Trip plan")).toBeNull();
+	fireEvent.change(screen.getByLabelText("到"), { target: { value: "2026-12-24" } });
+	expect(searchQuery).toHaveBeenLastCalledWith({
+		view: "all",
+		mode: "files",
+		limit: 50,
+		from: new Date(2026, 11, 23).toISOString(),
+		to: new Date(2026, 11, 25).toISOString(),
+	});
+	fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+	expect(screen.getByText(/从 2026-12-23/)).toBeVisible();
+	fireEvent.change(input, { target: { value: "absent" } });
+	fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
+	expect(await screen.findByText("没有找到符合条件的记录")).toBeVisible();
+	expect(searchQuery).toHaveBeenLastCalledWith({ view: "all", q: "absent", limit: 50 });
+	fireEvent.click(screen.getByRole("button", { name: "清除搜索内容" }));
+	expect(input).toHaveValue("");
+	expect(input).toHaveFocus();
+	expect(screen.queryByText("Trip plan")).toBeNull();
 });
 
 function openRecord(overrides: Partial<PersonalRecord>) {

@@ -9,15 +9,15 @@ import {
 	ChevronLeft,
 	Ellipsis,
 	Pencil,
+	PenLine,
 	Pin,
 	PinOff,
-	Plus,
-	Search,
 	Trash2,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useRegisterRecordComposer } from "../../app/record-dock.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { MemoryColumn } from "../memory/memory-home.tsx";
 import { RecallDetail } from "./recall-detail.tsx";
@@ -27,6 +27,7 @@ import { RecordFeed } from "./record-feed.tsx";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordPicker } from "./record-picker.tsx";
 import { recordTitle } from "./record-preview.ts";
+import { RecordSearch, type RecordSearchReturn } from "./record-search.tsx";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
 import "./records.css";
 
@@ -187,7 +188,7 @@ export function RecordsPage() {
 	const reviewing = params.get("view") === "recall";
 	const folders = params.get("view") === "folders";
 	const [sheet, setSheet] = useState<OverlayState>();
-	const [searchOpen, setSearchOpen] = useState(false);
+	const resume = useRef<RecordSearchReturn | null>(null);
 	const query = useRecord(id);
 	const page = useRecords({ view: "home", limit: 40 }, !reviewing && !folders);
 	const { remove } = useRecordActions();
@@ -232,6 +233,7 @@ export function RecordsPage() {
 		navigate(folders ? "/memory?view=recall&mode=files" : home, { replace: true });
 	};
 	const onAdd = (files?: File[]) => setSheet({ kind: "new", ...(files && { files }) });
+	const docked = useRegisterRecordComposer(!id && !folders ? onAdd : undefined);
 	const pick = () => setSheet({ kind: "pick" });
 	const onClose = () => setSheet(undefined);
 	const title =
@@ -248,7 +250,7 @@ export function RecordsPage() {
 					{ value: "recall", label: t("records.recall") },
 				]}
 				onChange={(value) => {
-					setSearchOpen(false);
+					resume.current = null;
 					navigate(value === "recall" ? recall : home, { replace: true });
 				}}
 			/>
@@ -257,6 +259,10 @@ export function RecordsPage() {
 		id || folders ? (
 			<IconButton aria-label={t("app.back")} onClick={back}>
 				<ChevronLeft />
+			</IconButton>
+		) : !docked && (reviewing || page.records.length > 0 || page.isError) ? (
+			<IconButton aria-label={t("records.add")} title={t("records.add")} onClick={() => onAdd()}>
+				<PenLine />
 			</IconButton>
 		) : null;
 	const selected = query.isError ? undefined : query.data;
@@ -268,14 +274,8 @@ export function RecordsPage() {
 				onEdit={() => setSheet({ kind: "edit", record: selected })}
 			/>
 		) : null
-	) : reviewing ? (
-		<IconButton aria-label={t("recall.search")} aria-expanded={searchOpen} onClick={() => setSearchOpen(!searchOpen)}>
-			<Search />
-		</IconButton>
-	) : folders || (!page.records.length && !page.isError) ? null : (
-		<IconButton aria-label={t("records.add")} title={t("records.add")} onClick={() => onAdd()}>
-			<Plus />
-		</IconButton>
+	) : folders ? null : (
+		<RecordSearch resume={resume} onOpen={onOpen} />
 	);
 	const Frame = mode === "wide" ? PageFrame : ListFrame;
 	return (
@@ -296,13 +296,7 @@ export function RecordsPage() {
 			>
 				<div hidden={!!id}>
 					{reviewing ? (
-						<RecallView
-							searchOpen={searchOpen}
-							onSearchOpenChange={setSearchOpen}
-							onPickPlan={pick}
-							onOpen={onOpen}
-							onAddPlace={() => setSheet({ kind: "new", place: true })}
-						/>
+						<RecallView onPickPlan={pick} onOpen={onOpen} onAddPlace={() => setSheet({ kind: "new", place: true })} />
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (
