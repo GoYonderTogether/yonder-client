@@ -304,6 +304,6 @@ test("Intel recovery only rebuilds the pinned Apple Silicon release", () => {
 	assert.ok(mac.includes("&& (inputs.macos_recovery || inputs.macos_intel_recovery)"));
 	assert.match(mac, /ref: \$\{\{ needs\.resolve\.outputs\.commit \}\}/);
 	assert.ok(mac.includes("tauri build --target aarch64-apple-darwin"));
-	assert.ok(mac.includes('lipo -verify_arch arm64 "$contents/MacOS/$executable"'));
-	assert.ok(mac.includes('lipo -verify_arch arm64 "$binary"'));
+	assert.ok(mac.includes('lipo "$contents/MacOS/$executable" -verify_arch arm64'));
+	assert.ok(mac.includes('lipo "$binary" -verify_arch arm64'));
 });

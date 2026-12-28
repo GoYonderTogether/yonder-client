@@ -416,10 +416,10 @@ jobs:
           test -f "$bundle/dmg/$name"
           contents="$bundle/macos/Yonder.app/Contents"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
-          lipo -verify_arch arm64 "$contents/MacOS/$executable"
+          lipo "$contents/MacOS/$executable" -verify_arch arm64
           for helper in bsk bsk-previous; do
             binary="$contents/Resources/browser/$helper"
-            lipo -verify_arch arm64 "$binary"
+            lipo "$binary" -verify_arch arm64
             test -x "$binary"
             codesign --verify --strict "$binary"
           done
