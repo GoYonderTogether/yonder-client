@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 mod input;
 
+const MAX_PACKET_GAP: Duration = Duration::from_secs(5);
+
 enum Action {
     Owner(Option<String>),
     State(String, Option<u64>, Option<KnownActive>),
@@ -853,16 +855,21 @@ impl Worker {
         } = active.capture;
         drop(stream);
         (self.on_active)(false);
-        if error.as_deref() != Some("meeting_audio_capture_interrupted") {
-            while let Ok((samples, _)) = receiver.try_recv() {
-                push_preview(
-                    &active.recording,
-                    active.pending.len(),
-                    &mut active.preview,
-                    &samples,
-                );
-                active.pending.extend(samples);
+        // A full channel or backend error may precede the worker reading already
+        // accepted packets. Save them, but never splice post-sleep audio across a gap.
+        let interrupted = error.as_deref() == Some("meeting_audio_capture_interrupted");
+        while let Ok((samples, received_at)) = receiver.try_recv() {
+            if interrupted && received_at.saturating_sub(active.last_audio) > MAX_PACKET_GAP {
+                break;
             }
+            active.last_audio = received_at;
+            push_preview(
+                &active.recording,
+                active.pending.len(),
+                &mut active.preview,
+                &samples,
+            );
+            active.pending.extend(samples);
         }
         self.preview_tail = active
             .preview

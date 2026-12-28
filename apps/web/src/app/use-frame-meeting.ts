@@ -25,14 +25,33 @@ export function useFrameMeeting(ownerId: string | null) {
 	const interrupted = useResumableMeeting(primaryRecordings);
 	const desktop = isTauri() && isDesktopExperience();
 	const previous = useRef<{ ownerId: string | null; recordingId: string | null; paused: boolean }>(null);
-	const attempted = useRef(new Set<string>());
+	const attempted = useRef<{ ownerId: string; id: string; saved: number } | null>(null);
 	useEffect(() => {
 		if (!ownerId || !recorder.ready || !recorder.state.supported) return;
 		const last = previous.current;
 		const { activeId, paused, recordings } = recorder.state;
 		previous.current = { ownerId, recordingId: activeId, paused: Boolean(paused) };
-		if (!last && desktop && !activeId && interrupted?.error === "meeting_app_restarting_live") {
-			attempted.current.add(interrupted.id);
+		// A successful resume must write new audio before another interruption can
+		// trigger recovery. A stale snapshot or a failing microphone cannot loop.
+		const prior = attempted.current;
+		if (
+			prior &&
+			prior.ownerId === ownerId &&
+			active?.ownerId === ownerId &&
+			active.id === prior.id &&
+			active.state === "recording" &&
+			!paused &&
+			active.savedDurationMs > prior.saved
+		)
+			attempted.current = null;
+		if (
+			!last &&
+			desktop &&
+			!activeId &&
+			interrupted?.ownerId === ownerId &&
+			interrupted.error === "meeting_app_restarting_live"
+		) {
+			attempted.current = { ownerId, id: interrupted.id, saved: interrupted.savedDurationMs };
 			void recorder.recover(interrupted.id);
 			return;
 		}
@@ -42,10 +61,15 @@ export function useFrameMeeting(ownerId: string | null) {
 		notify({ key: `meeting:${last.recordingId}:interrupted`, text: t("meetingRecorder.interrupted"), tone: "warning" });
 		// Unexpected interruptions can only recover a live desktop capture observed under this owner.
 		if (!desktop || activeId || last.paused || recorder.busy || interrupted?.id !== last.recordingId) return;
-		if (!automaticResume(interrupted) || attempted.current.has(interrupted.id)) return;
-		attempted.current.add(interrupted.id);
+		if (
+			interrupted.ownerId !== ownerId ||
+			!automaticResume(interrupted) ||
+			(attempted.current?.ownerId === ownerId && attempted.current.id === interrupted.id)
+		)
+			return;
+		attempted.current = { ownerId, id: interrupted.id, saved: interrupted.savedDurationMs };
 		void recorder.recover(interrupted.id);
-	}, [desktop, interrupted, ownerId, recorder, notify, t]);
+	}, [active, desktop, interrupted, ownerId, recorder, notify, t]);
 
 	function start(target: Conversation | undefined) {
 		if (recorder.busy || recorder.state.activeId || interrupted) return;

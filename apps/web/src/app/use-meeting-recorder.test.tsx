@@ -659,3 +659,63 @@ test("unchanged native snapshots never rerender the frame, same-size changes and
 		vi.useRealTimers();
 	}
 });
+
+test.each(["progress", "no progress", "paused", "permission lost"])(
+	"an updated Mac can recover a later capture interruption only after fresh saved audio: %s",
+	async (mode) => {
+		mac.enabled = true;
+		vi.useFakeTimers();
+		microphoneStatus.mockResolvedValue({ microphone: "granted" });
+		const interruption = (error: string): MeetingRecorderState => ({
+			...saved,
+			recordings: saved.recordings.map((r) => ({ ...r, error, endedAt: Date.now() })),
+		});
+		const active = (progress: boolean): MeetingRecorderState => ({
+			...saved,
+			activeId: "saved",
+			paused: mode === "paused",
+			recordings: saved.recordings.map((r) => ({
+				...r,
+				state: "recording",
+				endedAt: null,
+				...(progress
+					? {
+							durationMs: 8000,
+							savedDurationMs: 8000,
+							segments: [...r.segments, { index: 1, durationMs: 4000, byteLength: 128044 }],
+						}
+					: {}),
+			})),
+		});
+		let snapshot = interruption("meeting_app_restarting_live");
+		invoke.mockImplementation(async (command) => {
+			if (command === "resume") snapshot = active(false);
+			return snapshot;
+		});
+		const { result, unmount } = renderHook(() => useFrameMeeting("person"), { wrapper: NoticeContext });
+		try {
+			await act(async () => {});
+			const resumes = () => invoke.mock.calls.filter(([command]) => command === "resume");
+			expect(resumes()).toHaveLength(1);
+			expect(result.current.active?.id).toBe("saved");
+			snapshot = active(mode !== "no progress");
+			await act(async () => vi.advanceTimersByTimeAsync(110));
+			if (mode === "permission lost") microphoneStatus.mockResolvedValue({ microphone: "default" });
+			snapshot = {
+				...saved,
+				recordings: snapshot.recordings.map((r) => ({
+					...r,
+					state: "interrupted",
+					error: "meeting_audio_capture_interrupted",
+					endedAt: Date.now(),
+				})),
+			};
+			await act(async () => vi.advanceTimersByTimeAsync(110));
+			expect(resumes()).toHaveLength(mode === "progress" ? 2 : 1);
+			expect(requestMicrophone).not.toHaveBeenCalled();
+		} finally {
+			unmount();
+			vi.useRealTimers();
+		}
+	},
+);

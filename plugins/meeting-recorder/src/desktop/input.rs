@@ -50,7 +50,7 @@ impl Active {
         if let Some(error) = fault {
             return Err(error);
         }
-        if gap > Duration::from_secs(5) {
+        if gap > MAX_PACKET_GAP {
             return Err(self.capture.interruption());
         }
         Ok(())
@@ -65,7 +65,7 @@ impl Active {
             self.replace_capture(replacement);
         }
         while let Ok((samples, received_at)) = self.capture.receiver.try_recv() {
-            if received_at.saturating_sub(self.last_audio) > Duration::from_secs(5) {
+            if received_at.saturating_sub(self.last_audio) > MAX_PACKET_GAP {
                 return Err(self.capture.interruption());
             }
             let peak = samples
