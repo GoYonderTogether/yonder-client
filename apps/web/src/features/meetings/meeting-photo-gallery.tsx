@@ -2,6 +2,7 @@ import { formatMeetingTime } from "@yonder/protocol";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { meetingPhotoId } from "../../preview/photo-rotation.tsx";
 import { PhotoViewer } from "../../preview/photo-viewer.tsx";
 
 import { RemoveButton, type RemoveMedia } from "./meeting-timeline.tsx";
@@ -48,7 +49,7 @@ export function MeetingPhotoGallery({
 				) : undefined
 			}
 			origin={id === initialPhotoId ? origin : null}
-			file={photo ? { name, id: photo.id, mimeType: photo.image.type, blob: photo.image } : undefined}
+			file={photo ? { name, id: meetingPhotoId(photo.id), mimeType: photo.image.type, blob: photo.image } : undefined}
 			onClose={onClose}
 			canPrevious={index > 0}
 			canNext={index < photos.length - 1}

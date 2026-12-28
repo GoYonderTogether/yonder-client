@@ -16,6 +16,7 @@ import {
 } from "../preview/attachment-preview.tsx";
 import { type PreviewFile, previewKind } from "../preview/file-kind.ts";
 import { MediaPreview } from "../preview/media-preview.tsx";
+import { PhotoThumbnail } from "../preview/photo-rotation.tsx";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
 import { useAttachmentRevoked } from "../preview/use-media-blob.ts";
@@ -161,7 +162,12 @@ function MessageAttachment({
 				{media ? (
 					<>
 						{url ? (
-							<img className="message-attachment-image" src={url} alt={attachment.name} />
+							<PhotoThumbnail
+								photoId={inlineImage ? attachment.id : undefined}
+								className="message-attachment-image"
+								src={url}
+								alt={attachment.name}
+							/>
 						) : (
 							<span className="message-attachment-image message-attachment-placeholder">
 								<FileTypeIcon file={attachment} size={24} />

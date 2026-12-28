@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
+import { meetingPhotoId, PhotoThumbnail } from "../../preview/photo-rotation.tsx";
 import {
 	type LiveTimelineItem,
 	liveRecordingRows,
@@ -256,7 +257,11 @@ function PhotoRow({
 					className="meeting-transcript-photo"
 					onClick={(event) => onOpen(photo.id, event.currentTarget)}
 				>
-					<img src={url} alt={t("meetingRecorder.cameraPhoto", { time })} />
+					<PhotoThumbnail
+						photoId={meetingPhotoId(photo.id)}
+						src={url}
+						alt={t("meetingRecorder.cameraPhoto", { time })}
+					/>
 				</button>
 			) : null}
 			{/* A photo is not sent to the Bot by taking it; only this explicit action spends image understanding. */}
