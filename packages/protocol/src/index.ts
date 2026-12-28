@@ -474,6 +474,14 @@ export type {
 	UpdateProactivePreferencesRequest,
 } from "./memory/proactive.ts";
 export { PROACTIVE_CATEGORIES } from "./memory/proactive.ts";
+export type {
+	CreatePersonalRecordRequest,
+	PersonalRecord,
+	PersonalRecordKind,
+	PersonalRecordPage,
+	PersonalRecordQuery,
+	UpdatePersonalRecordRequest,
+} from "./memory/records.ts";
 export type { ChatGptAction, ChatGptReply, ChatGptRequest } from "./models/chatgpt.ts";
 export { CHATGPT_ERRORS, isChatGptAction } from "./models/chatgpt.ts";
 export type {

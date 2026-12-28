@@ -1,0 +1,76 @@
+import type { Attachment } from "../chat/chat.ts";
+
+export type PersonalRecordKind =
+	| "note"
+	| "recording"
+	| "attachment"
+	| "file"
+	| "memory"
+	| "item"
+	| "message"
+	| "place"
+	| "photo";
+
+/** A private note or a live reference to an original the owner can still access. */
+export interface PersonalRecord {
+	id: string;
+	kind: PersonalRecordKind;
+	/** ISO instant, or YYYY-MM-DD when only the local day is known. */
+	at: string;
+	endsAt?: string;
+	title: string;
+	text?: string;
+	place?: string;
+	location?: { lat: number; lng: number };
+	tags: string[];
+	attachments: Attachment[];
+	pinned: boolean;
+	saved: boolean;
+	savedAt?: string;
+	meetingId?: string;
+	path?: string;
+	entryId?: string;
+	itemId?: string;
+	conversationId?: string;
+	messageId?: string;
+	state?: string;
+	durationMs?: number;
+	updatedAt?: string;
+	url?: string;
+}
+
+export interface PersonalRecordPage {
+	items: PersonalRecord[];
+	nextCursor: string | null;
+}
+
+export interface PersonalRecordQuery {
+	view?: "home" | "all";
+	mode?: "files" | "map" | "topics";
+	q?: string;
+	/** Inclusive lower and exclusive upper ISO bounds. */
+	from?: string;
+	to?: string;
+	kind?: PersonalRecordKind;
+	place?: string;
+	cursor?: string;
+	limit?: number;
+}
+
+export interface CreatePersonalRecordRequest {
+	clientNonce: string;
+	text?: string;
+	url?: string;
+	place?: string;
+	location?: { lat: number; lng: number };
+	attachmentIds?: string[];
+	tags?: string[];
+	at?: string;
+	pinned?: boolean;
+}
+
+export interface UpdatePersonalRecordRequest
+	extends Partial<Omit<CreatePersonalRecordRequest, "clientNonce" | "location">> {
+	location?: { lat: number; lng: number } | null;
+	saved?: boolean;
+}
