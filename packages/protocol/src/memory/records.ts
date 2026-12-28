@@ -51,6 +51,8 @@ export interface PersonalRecordQuery {
 	view?: "home" | "all";
 	mode?: "files" | "map" | "topics" | "media" | "schedules";
 	q?: string;
+	tag?: string;
+	fileType?: "links" | "audio" | "docs" | "other";
 	/** Inclusive lower and exclusive upper ISO bounds. */
 	from?: string;
 	to?: string;
