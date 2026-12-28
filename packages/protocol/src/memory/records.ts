@@ -46,7 +46,7 @@ export interface PersonalRecordPage {
 
 export interface PersonalRecordQuery {
 	view?: "home" | "all";
-	mode?: "files" | "map" | "topics";
+	mode?: "files" | "map" | "topics" | "media";
 	q?: string;
 	/** Inclusive lower and exclusive upper ISO bounds. */
 	from?: string;
