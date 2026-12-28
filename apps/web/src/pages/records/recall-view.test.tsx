@@ -460,3 +460,20 @@ test("a missing local atlas leaves the point selection accessible and does not f
 	expect(screen.getByRole("button", { name: /Hill.*entries/, pressed: false })).toBeTruthy();
 	expect(transport).toHaveBeenCalledTimes(1);
 });
+
+test("only a matching recording receives the current search for its transcript", async () => {
+	const open = vi.fn();
+	calls.records = [
+		row("Conference", { kind: "recording", meetingId: "test" }),
+		row("Conference notes", { kind: "note" }),
+	];
+	mount(<RecallView onOpen={open} searchOpen />);
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: " conference " } });
+	await act(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 300));
+	});
+	fireEvent.click(screen.getByText("Conference"));
+	expect(open).toHaveBeenCalledWith(calls.records[0], "conference");
+	fireEvent.click(screen.getByText("Conference notes"));
+	expect(open).toHaveBeenLastCalledWith(calls.records[1]);
+});

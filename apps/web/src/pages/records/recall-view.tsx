@@ -21,17 +21,17 @@ import { RecallMap } from "./recall-map.tsx";
 import { dayBound, type FileType, fileTypes, modes, type OpenRecord, sources } from "./recall-model.ts";
 import { FoldedRows, RecordRow } from "./recall-rows.tsx";
 import { RecallTimeline } from "./recall-timeline.tsx";
-import { type PersonalRecordQuery, useRecords } from "./records-api.ts";
+import { type PersonalRecord, type PersonalRecordQuery, useRecords } from "./records-api.ts";
 import "./recall.css";
 
 export function RecallView({
-	onOpen,
+	onOpen: openRecord,
 	onAddPlace,
 	onPickPlan,
 	searchOpen,
 	onSearchOpenChange,
 }: {
-	onOpen: OpenRecord;
+	onOpen: (record: PersonalRecord, search?: string) => void;
 	onAddPlace?: () => void;
 	onPickPlan?: () => void;
 	searchOpen?: boolean;
@@ -49,6 +49,7 @@ export function RecallView({
 	const [filter, setFilter] = useState(false);
 	const [text, setText] = useState("");
 	const [q, setQuery] = useState("");
+	const onOpen: OpenRecord = (record) => (q && record.meetingId ? openRecord(record, q) : openRecord(record));
 	const [from, setFrom] = useState("");
 	const [to, setTo] = useState("");
 	const [source, setSource] = useState("");
