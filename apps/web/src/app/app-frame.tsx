@@ -2,7 +2,7 @@ import { Logo } from "@yonder/ui-components";
 import { AppShell, locate, tabPath } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isMacDesktopShell, isWindowsDesktopShell } from "../lib/platform.ts";
+import { isMacDesktopShell } from "../lib/platform.ts";
 import { FrameMeetingDockOverlays, FrameMeetingDockProviders, useFrameMeetingDock } from "./frame-meeting-dock.tsx";
 import { FrameNavigationOverlays, FrameNavigationProviders, useFrameNavigation } from "./frame-navigation-provider.tsx";
 import { FrameNotificationBridge, useFrameBridge } from "./frame-notification-bridge.tsx";
@@ -62,7 +62,7 @@ function Frame() {
 						status={
 							!dock.preset.drawerOpen && !dock.recordingSurface.recordingPresent ? dock.recordingSurface.status : null
 						}
-						titlebarInset={isMacDesktopShell() || isWindowsDesktopShell()}
+						titlebarInset={isMacDesktopShell()}
 						brand={<Logo size={32} title="Yonder" />}
 						labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}
 						locationKey={

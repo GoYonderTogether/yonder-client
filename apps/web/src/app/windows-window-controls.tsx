@@ -7,11 +7,7 @@ import { isWindowsDesktopShell } from "../lib/platform.ts";
 const BUTTON =
 	"flex h-full w-[var(--window-control-width)] items-center justify-center transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]";
 
-/**
- * Windows draws no system title bar (`decorations: false`), so the caption buttons sit in the
- * top-right corner, mirroring where macOS puts its traffic lights on the left. Pages keep that
- * corner free through `--window-controls-end`.
- */
+/** Replace the native Windows frame only when the main window bridge is ready. */
 export function WindowsWindowControls() {
 	const { t } = useTranslation();
 	const [caption, setCaption] = useState<NativeWindow>();
@@ -57,9 +53,14 @@ export function WindowsWindowControls() {
 	return (
 		<div
 			data-window-controls
-			className="fixed end-0 top-0 z-[90] flex h-[var(--window-control-height)] select-none items-stretch text-[var(--color-text-primary)]"
+			className="yonder-chrome fixed inset-x-0 top-0 z-[90] flex h-[var(--window-controls-top)] select-none items-stretch text-[var(--color-text-primary)]"
 		>
-			<div data-tauri-drag-region className="flex-1" />
+			<div
+				data-tauri-drag-region
+				className="flex flex-1 items-center ps-[var(--spacing-4)] text-caption font-medium text-[var(--color-text-secondary)]"
+			>
+				Yonder
+			</div>
 			<button
 				type="button"
 				aria-label={t("windowControls.minimize")}
