@@ -194,6 +194,7 @@ export function Composer({
 		latestDraft,
 		selectionMoved,
 	} = useComposerVoice({
+		conversationId: speech?.conversationId,
 		scope,
 		draft,
 		onDraftChange: setDraft,

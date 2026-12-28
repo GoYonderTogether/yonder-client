@@ -75,7 +75,12 @@ interface Draft {
 	readingQuote?: ReadingQuote | undefined;
 }
 const empty = (): Draft => ({ text: "", files: [], revision: 0 });
-export function useChatDraft(owner: string | undefined, conversation: string | undefined, allowReadingQuote = false) {
+export function useChatDraft(
+	owner: string | undefined,
+	conversation: string | undefined,
+	allowReadingQuote = false,
+	conversationId?: string,
+) {
 	const api = useApi();
 	const key = owner && conversation ? `draft:${owner}:${conversation}` : "";
 	const liveKey = useRef(key);
@@ -386,7 +391,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 				let transcript = file.voiceTranscript;
 				if (transcript === null) {
 					const pcm = await savedVoicePcm(file.blob);
-					const recognized = await replayVoice(pcm, api.openVoiceSocket, controller.signal);
+					const recognized = await replayVoice(pcm, api.openVoiceSocket, controller.signal, undefined, conversationId);
 					if (cacheGeneration !== chatCacheGeneration()) return;
 					transcript = recognized;
 					const saveTranscript = (value = empty()): Draft => ({

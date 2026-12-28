@@ -8,10 +8,11 @@ export async function replayVoice(
 	openSocket: () => WebSocket,
 	signal: AbortSignal,
 	onText: (text: string) => void = () => {},
+	conversationId?: string,
 ): Promise<string> {
 	signal.throwIfAborted();
 	if (!pcm.size || pcm.size % 2) throw new Error("voice_audio_invalid");
-	const stream = startVoiceTranscript(openSocket, onText);
+	const stream = startVoiceTranscript(openSocket, onText, undefined, conversationId);
 	signal.addEventListener("abort", stream.stop, { once: true });
 	let closed = false;
 	void stream.result.then(() => {

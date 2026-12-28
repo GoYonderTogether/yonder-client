@@ -6,7 +6,7 @@ import { useVoiceInput } from "./use-voice-input.ts";
 
 /** The span the current dictation revises; `text` is what the engine has produced so far. */
 interface VoiceSession {
-	deadline?: ReturnType<typeof setTimeout>;
+	sending?: boolean;
 	scope: string;
 	start: number;
 	end: number;
@@ -18,6 +18,7 @@ interface VoiceSession {
 export interface ComposerVoiceOptions {
 	/** A draft belongs to one conversation; a new scope ends any session in progress. */
 	scope: string;
+	conversationId?: string | undefined;
 	draft: string;
 	onDraftChange: (value: string, edit?: TextEditRange) => void;
 	onSend: () => void;
@@ -35,10 +36,11 @@ export interface ComposerVoiceOptions {
 /**
  * Dictation inside the composer: the live session, its insertion span, and the wait that lets a
  * spoken sentence finish before the message leaves. Editing, a caret move or a new scope interrupts
- * the session, and a send that is waiting for the engine keeps the text the user can see.
+ * the session, and only a completed recognition may release a pending send.
  */
 export function useComposerVoice({
 	scope,
+	conversationId,
 	draft,
 	onDraftChange,
 	onSend,
@@ -52,7 +54,7 @@ export function useComposerVoice({
 	onActivityChange,
 }: ComposerVoiceOptions) {
 	const [active, setActive] = useState(false);
-	const voice = useVoiceInput(scope);
+	const voice = useVoiceInput(scope, conversationId);
 	useLayoutEffect(() => {
 		onActivityChange?.(voice.isListening);
 	}, [voice.isListening, onActivityChange]);
@@ -67,7 +69,6 @@ export function useComposerVoice({
 		const current = session.current;
 		if (!current) return;
 		session.current = null;
-		clearTimeout(current.deadline);
 		setActive(false);
 		cancel();
 	}, [cancel]);
@@ -78,7 +79,7 @@ export function useComposerVoice({
 		[scope, interrupt],
 	);
 	function startVoice() {
-		if (microphoneOccupied) return;
+		if (microphoneOccupied || session.current?.sending) return;
 		const target = editor.current;
 		if (!target) return;
 		interrupt();
@@ -105,8 +106,8 @@ export function useComposerVoice({
 			(error) => {
 				if (session.current !== current) return;
 				if (error) onError(error);
-				// A deliberate Send owns its deadline and may still send the visible text.
-				if (current.deadline !== undefined) return;
+				// A failed or empty recognition must not send stale text or a previous draft.
+				if (current.sending && !error && current.text.trim()) return;
 				session.current = null;
 				setActive(false);
 			},
@@ -114,24 +115,22 @@ export function useComposerVoice({
 	}
 	function pauseVoice() {
 		const current = session.current;
-		if (!current || current.deadline !== undefined) return;
+		if (!current || current.sending) return;
 		void voice.finish();
 	}
 	function send() {
-		if (sending || session.current?.deadline !== undefined || disabled || (!canSend && !session.current)) return;
+		if (sending || session.current?.sending || disabled || (!canSend && !session.current)) return;
 		const current = session.current;
 		if (!current) {
 			onSend();
 			editor.current?.focus({ preventScroll: true });
 			return;
 		}
-		const deadline = new Promise<void>((resolve) => {
-			current.deadline = setTimeout(resolve, 2000);
-		});
-		void Promise.race([voice.finish(), deadline]).then(() => {
+		current.sending = true;
+		void voice.finish().then(() => {
 			if (session.current !== current) return;
 			interrupt();
-			if (latestDraft.current.trim() || hasFiles) latestSend.current();
+			if (current.text.trim() && (latestDraft.current.trim() || hasFiles)) latestSend.current();
 			editor.current?.focus({ preventScroll: true });
 		});
 	}

@@ -130,7 +130,7 @@ test.each(["partial", "timeout", "closed"] as const)("finish falls back after a 
 	socket.receive({ type: "transcript", sessionId, sentenceId: 1, text: "还没有说完" });
 	const final = stream.finish();
 	if (failure === "partial") socket.receive({ type: "done", sessionId });
-	else if (failure === "timeout") vi.advanceTimersByTime(3000);
+	else if (failure === "timeout") vi.advanceTimersByTime(10_000);
 	else socket.onclose?.();
 	await expect(final).resolves.toBeUndefined();
 });
@@ -147,4 +147,23 @@ test("recording preview exposes only a reason code on admission failure", async 
 	socket.receive({ type: "error", reason: "background_quota_exhausted", message: "internal diagnostic" });
 	expect(onError).toHaveBeenCalledWith("background_quota_exhausted");
 	expect(await stream.result).toBeUndefined();
+});
+
+test("a short dictation keeps the conversation and has a separate finalization budget after a delayed handshake", async () => {
+	vi.useFakeTimers();
+	const socket = new TestSocket();
+	const stream = startVoiceTranscript(() => socket as unknown as WebSocket, vi.fn(), undefined, "chat-id");
+	socket.open();
+	const start = JSON.parse(socket.send.mock.calls[0]?.[0] as string);
+	expect(start.conversationId).toBe("chat-id");
+	const frame = new ArrayBuffer(640);
+	stream.frame(frame);
+	const done = stream.finish();
+	vi.advanceTimersByTime(4500);
+	socket.receive({ type: "ready", sessionId: start.sessionId });
+	vi.advanceTimersByTime(7500);
+	expect(socket.send.mock.calls.slice(1)).toEqual([[frame], [JSON.stringify({ type: "finish" })]]);
+	socket.receive({ type: "transcript", sessionId: start.sessionId, sentenceId: 1, final: true, text: "不要发布。" });
+	socket.receive({ type: "done", sessionId: start.sessionId });
+	expect(await done).toBe("不要发布。");
 });

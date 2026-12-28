@@ -502,6 +502,26 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("原有文字");
 	});
 
+	test("a recognition failure keeps audio local until explicit send, without asking the bot to transcribe again", async () => {
+		mocks.drafts.set("p1:conv-a", { text: "保留草稿", quote: undefined, unsentVoice: undefined });
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], audioOnly: true, nonce: "audio" });
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+		expect(mocks.drafts.get("p1:conv-a")?.unsentVoice?.spoken).toMatchObject({ audioOnly: true, nonce: "audio" });
+		fireEvent.click(screen.getByRole("button", { name: "仅发送原音" }));
+		await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce());
+		expect(mocks.enqueue.mock.calls[0]?.[0]?.voice).toEqual({ durationMs: 200 });
+		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("保留草稿");
+	});
+
 	test("clears implicit recording binding when recording changes in same conversation", async () => {
 		const q1 = makeQuote("m1");
 		mocks.drafts.set("p1:conv-a", { text: "保留草稿", quote: q1, unsentVoice: undefined });

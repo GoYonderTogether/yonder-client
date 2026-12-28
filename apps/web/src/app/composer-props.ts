@@ -20,6 +20,7 @@ export interface ComposerProps {
 	onEditorTap?: (() => void) | undefined;
 	onSendVoice?: (input: Spoken, signal: AbortSignal) => Promise<unknown>;
 	speech?: {
+		conversationId?: string | undefined;
 		transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 	};
 	/** A send (upload included) is in flight before it can be committed. */

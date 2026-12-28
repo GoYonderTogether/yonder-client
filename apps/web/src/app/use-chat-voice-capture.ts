@@ -49,11 +49,13 @@ function prepareAudio(context = new AudioContext()) {
 export function useChatVoiceCapture({
 	visible,
 	pendingPermission,
+	conversationId,
 	onError,
 	onActivityChange,
 	openVoiceSocket,
 }: {
 	visible: boolean;
+	conversationId?: string | undefined;
 	pendingPermission: () => Promise<void> | undefined;
 	onError: (key: string) => void;
 	onActivityChange?: ((active: boolean) => void) | undefined;
@@ -210,7 +212,8 @@ export function useChatVoiceCapture({
 				if (capture.bytes >= VOICE_MAX_BYTES && !operation.current) release(capture);
 			};
 			context.createMediaStreamSource(stream).connect(node).connect(context.destination);
-			if (openVoiceSocket) capture.recognition = startVoiceTranscript(openVoiceSocket, () => {});
+			if (openVoiceSocket)
+				capture.recognition = startVoiceTranscript(openVoiceSocket, () => {}, undefined, conversationId);
 			return true;
 		} catch (error) {
 			if (current.current !== capture) return false;
@@ -252,7 +255,10 @@ export function useChatVoiceCapture({
 			current.current = null;
 			release(capture);
 			activity.current?.(false);
-			if (capture.bytes < VOICE_MIN_BYTES) return;
+			if (capture.bytes < VOICE_MIN_BYTES) {
+				if (!flushed) onError("chat.voiceFailed");
+				return;
+			}
 			// finish() is bounded by the recognizer's deadline. Avoid replaying a long clip in real time.
 			const text = flushed ? (await recognition?.finish())?.trim() : undefined;
 			if (
@@ -263,7 +269,15 @@ export function useChatVoiceCapture({
 			)
 				return;
 			if (!text) checkpoint(capture);
-			await send(text ? { text, nonce: recording.nonce } : recording, signal);
+			// A failed recognizer does not grant permission to send audio or pay for another pass.
+			await send(
+				text
+					? { text, nonce: recording.nonce }
+					: recognition || !flushed
+						? { ...recording, audioOnly: true }
+						: recording,
+				signal,
+			);
 		} catch {
 			if (current.current === capture) cancel();
 			else if (mounted.current && !signal.aborted) onError("chat.recordingFailed");

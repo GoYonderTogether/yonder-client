@@ -13,6 +13,7 @@ export function HoldToTalk({
 	visible,
 	disabled,
 	pendingMicrophonePermission,
+	conversationId,
 	onSend,
 	onError,
 	onActivityChange,
@@ -20,6 +21,7 @@ export function HoldToTalk({
 	textEditor,
 }: {
 	visible: boolean;
+	conversationId?: string | undefined;
 	disabled: boolean;
 	pendingMicrophonePermission: () => Promise<void> | undefined;
 	onSend: NonNullable<ComposerProps["onSendVoice"]>;
@@ -35,6 +37,7 @@ export function HoldToTalk({
 		onError,
 		onActivityChange,
 		openVoiceSocket: transcription?.openVoiceSocket,
+		conversationId,
 	});
 	const held = voice.phase === "starting" || voice.phase === "held";
 	const pressedAt = useRef(0);

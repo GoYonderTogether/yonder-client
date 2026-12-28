@@ -6,12 +6,18 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { Composer } from "./composer.tsx";
 
-const voice = vi.hoisted(() => ({ receive: (_text: string) => {}, finish: vi.fn(), cancel: vi.fn() }));
+const voice = vi.hoisted(() => ({
+	receive: (_text: string) => {},
+	end: (_error?: string) => {},
+	finish: vi.fn(),
+	cancel: vi.fn(),
+}));
 vi.mock("./use-voice-input.ts", () => ({
 	useVoiceInput: () => ({
 		isListening: false,
 		error: "",
-		start: (receive: (text: string) => void) => {
+		start: (receive: (text: string) => void, end: (error?: string) => void) => {
+			voice.end = end;
 			voice.receive = receive;
 		},
 		finish: voice.finish,
@@ -90,7 +96,7 @@ test("send waits for done, then sends the latest inserted text once", async () =
 	expect(input.value).toBe("hello!! world");
 });
 
-test("deadline sends displayed text, and editing cancels a pending send", async () => {
+test("a slow final never sends a partial, and editing cancels the pending send", async () => {
 	vi.useFakeTimers();
 	voice.finish.mockImplementation(() => new Promise<void>(() => {}));
 	const { input, sent } = setup();
@@ -100,18 +106,41 @@ test("deadline sends displayed text, and editing cancels a pending send", async 
 	await act(async () => {
 		vi.advanceTimersByTime(2000);
 	});
-	expect(sent).toEqual(["hello! world"]);
+	expect(sent).toEqual([]);
 	act(() => voice.receive("late"));
-	expect(input.value).toBe("hello! world");
-	begin(input, 0);
+	expect(input.value).toBe("hellolate world");
 	fireEvent.click(screen.getByRole("button", { name: "Send" }));
 	fireEvent.change(input, { target: { value: "edited" } });
 	await act(async () => {
 		vi.advanceTimersByTime(2000);
 	});
-	expect(sent).toHaveLength(1);
+	expect(sent).toHaveLength(0);
 	expect(input.value).toBe("edited");
 });
+
+test.each(["chat.voiceTimeout", "chat.voiceConnectionLost", "chat.voiceFailed"])(
+	"keeps the partial draft and cancels the pending send on %s",
+	async (error) => {
+		const { input, sent } = setup("");
+		begin(input, 0);
+		act(() => voice.receive("这个版本先"));
+		let finish!: () => void;
+		voice.finish.mockImplementationOnce(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		await act(async () => {
+			voice.end(error);
+			finish();
+		});
+		act(() => voice.receive("迟到"));
+		expect(input.value).toBe("这个版本先");
+		expect(sent).toEqual([]);
+	},
+);
 
 test("switching conversations cancels pending dictation and ignores its final text after reconnect", async () => {
 	const i18n = createI18n("en");

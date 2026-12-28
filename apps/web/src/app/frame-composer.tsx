@@ -85,6 +85,13 @@ export function FrameComposer({
 	// A run linked to an existing chat has no task-session model settings of its own.
 	const modelSession = chat.task === chat.target?.id ? chat.task : null;
 	const savingModel = useTaskSessionModelSaving(modelSession);
+	const retryDisabled =
+		savingModel ||
+		chat.blocked ||
+		disconnected ||
+		chat.directAttachments.failed ||
+		chat.directAttachments.busy ||
+		chat.directAttachments.ready === false;
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
@@ -94,17 +101,18 @@ export function FrameComposer({
 		<>
 			{unsent ? (
 				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
-					<VoiceRetry
-						retry={chat.retryVoice}
-						disabled={
-							savingModel ||
-							chat.blocked ||
-							disconnected ||
-							chat.directAttachments.failed ||
-							chat.directAttachments.busy ||
-							chat.directAttachments.ready === false
-						}
-					/>
+					{"parts" in unsent && unsent.audioOnly ? (
+						<button
+							type="button"
+							className="shrink-0 text-[var(--color-accent)]"
+							onClick={chat.retryVoice}
+							disabled={retryDisabled}
+						>
+							{t("chat.sendOriginalVoice")}
+						</button>
+					) : (
+						<VoiceRetry retry={chat.retryVoice} disabled={retryDisabled} />
+					)}
 					<span className="message-bubble message-bubble-outgoing truncate">
 						{"text" in unsent ? unsent.text : `${t("chat.voiceMessage")} · ${Math.ceil(voiceDuration(unsent) / 1000)}″`}
 					</span>
@@ -170,7 +178,7 @@ export function FrameComposer({
 				onCompact={compact.run}
 				commandStatus={<ComposerStatus compact={compact} />}
 				onSendVoice={chat.submitVoice}
-				speech={{ transcription: api }}
+				speech={{ transcription: api, conversationId: chat.target?.id }}
 				onSend={() => {
 					void chat.submit();
 					onShowHistory?.();

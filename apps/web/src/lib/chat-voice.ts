@@ -1,6 +1,6 @@
 import { MEETING_RATE, pcm16WavHeader } from "./browser-meeting-wav.ts";
 
-export type ChatVoice = { nonce: string; parts: Blob[] };
+export type ChatVoice = { nonce: string; parts: Blob[]; audioOnly?: true };
 
 export type Spoken = ChatVoice | { text: string; nonce: string };
 

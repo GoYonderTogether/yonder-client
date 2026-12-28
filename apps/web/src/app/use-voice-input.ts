@@ -27,11 +27,14 @@ const releaseAudio = (s: Session) => {
 		track.stop();
 	}
 	delete s.stream;
-	if (s.context) void s.context.close().catch(() => {});
+	if (s.context) {
+		s.context.onstatechange = null;
+		void s.context.close().catch(() => {});
+	}
 	delete s.context;
 };
 
-export function useVoiceInput(scope: string) {
+export function useVoiceInput(scope: string, conversationId?: string) {
 	const api = useApi();
 	const [isListening, setListening] = useState(false);
 	const current = useRef<Session | null>(null);
@@ -108,11 +111,11 @@ export function useVoiceInput(scope: string) {
 				if (current.current !== s) return;
 				for (const track of stream.getAudioTracks()) track.onended = interrupt;
 				context.onstatechange = () => {
-					if (context.state === "suspended" && !s.finishing) interrupt();
+					if (context.state !== "running" && !s.finishing) interrupt();
 				};
-				const node = new AudioWorkletNode(context, "voice-input");
+				const node = new AudioWorkletNode(context, "voice-input", { processorOptions: { firstFrameSamples: 320 } });
 				s.node = node;
-				const transcript = startVoiceTranscript(api.openVoiceSocket, onText);
+				const transcript = startVoiceTranscript(api.openVoiceSocket, onText, undefined, conversationId);
 				s.transcript = transcript;
 				void transcript.result.then((text) => {
 					if (text !== undefined) end(s);
@@ -138,7 +141,7 @@ export function useVoiceInput(scope: string) {
 				else end(s, "chat.voiceFailed");
 			}
 		},
-		[api, end, finish],
+		[api, end, finish, conversationId],
 	);
 	return { isListening, start, finish, cancel };
 }

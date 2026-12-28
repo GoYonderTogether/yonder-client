@@ -97,7 +97,7 @@ export function useFrameChat({
 			!target.closedReason &&
 			target.members.some((member) => member.kind === "person" && member.memberId === personId),
 	);
-	const draft = useChatDraft(personId, scope, allowReadingQuote);
+	const draft = useChatDraft(personId, scope, allowReadingQuote, target?.id);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
 	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const history = useMessages(target?.id ?? null);
@@ -286,6 +286,10 @@ export function useFrameChat({
 							recordingId: locked.recordingId === live.recordingId ? locked.recordingId : null,
 						}
 					: { spoken, readingQuote: live.readingQuote, quote: live.quote, recordingId: live.recordingId };
+		if (!isRetry && "parts" in spoken && spoken.audioOnly) {
+			await draft.setUnsentVoice(pending);
+			return;
+		}
 		const controller = new AbortController();
 		voiceFlight.current = controller;
 		setVoiceBusy(true);
@@ -324,7 +328,7 @@ export function useFrameChat({
 						type: "voice",
 						body: "",
 						clientNonce: spoken.nonce,
-						voice: { durationMs: voiceDuration(spoken), ...(hasBot ? { transcribe: true } : {}) },
+						voice: { durationMs: voiceDuration(spoken), ...(hasBot && !spoken.audioOnly ? { transcribe: true } : {}) },
 					};
 		signal.throwIfAborted();
 		if (creating) {

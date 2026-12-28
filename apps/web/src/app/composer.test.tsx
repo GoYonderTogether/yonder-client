@@ -292,7 +292,7 @@ test.each([false, true])(
 		expect(screen.queryByText("Hold to dictate")).not.toBeInTheDocument();
 		if (mobilePicker)
 			expect(textbox).toHaveAccessibleDescription(
-				"Release to send text or, if transcription fails, audio. Slide up to cancel.",
+				"Release to send text. If transcription fails, audio stays in the draft. Slide up to cancel.",
 			);
 		expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
 		view.unmount();

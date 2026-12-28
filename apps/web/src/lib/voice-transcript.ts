@@ -1,6 +1,6 @@
 const SAMPLE_RATE = 16_000;
 const STARTUP_MS = 5_000;
-const FINISH_MS = 3_000;
+const FINISH_MS = 10_000;
 export const MEETING_FINISH_MS = 41_000;
 const MAX_BACKLOG_BYTES = (SAMPLE_RATE * 2 * STARTUP_MS) / 1000;
 
@@ -41,6 +41,7 @@ export function startVoiceTranscript(
 		onError?: (reason: string) => void;
 		onPosition?: (kind: "ready" | "ack", position: VoiceStreamPosition) => void;
 	},
+	conversationId?: string,
 ) {
 	let resolve: (text: string | undefined) => void = () => {};
 	const result = new Promise<string | undefined>((settle) => {
@@ -120,7 +121,7 @@ export function startVoiceTranscript(
 				sessionId,
 				format: "pcm",
 				sampleRate: SAMPLE_RATE,
-				...(options ? { startMs: options.startMs } : {}),
+				...(options ? { startMs: options.startMs } : conversationId ? { conversationId } : {}),
 			}),
 		);
 	socket.onclose = socket.onerror = () => fail("connection");
@@ -148,7 +149,8 @@ export function startVoiceTranscript(
 			if (message.type === "ready" && !ready) {
 				ready = true;
 				resolveReady(true);
-				if (!finishing) clearTimeout(timeout);
+				clearTimeout(timeout);
+				if (finishing) timeout = setTimeout(() => fail("timeout"), FINISH_MS);
 				for (const data of pending) send(data);
 				pending.length = 0;
 				if (finishing) send(JSON.stringify({ type: "finish" }));
@@ -211,9 +213,11 @@ export function startVoiceTranscript(
 					return result;
 				}
 				finishing = true;
-				clearTimeout(timeout);
-				timeout = setTimeout(() => fail("timeout"), options ? MEETING_FINISH_MS : FINISH_MS);
-				if (ready) send(JSON.stringify({ type: "finish" }));
+				if (ready) {
+					clearTimeout(timeout);
+					timeout = setTimeout(() => fail("timeout"), options ? MEETING_FINISH_MS : FINISH_MS);
+					send(JSON.stringify({ type: "finish" }));
+				}
 			}
 			return result;
 		},
