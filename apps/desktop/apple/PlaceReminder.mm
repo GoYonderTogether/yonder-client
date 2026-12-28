@@ -132,6 +132,7 @@ static const NSTimeInterval MaxFixAge = 10;
 @property(nonatomic, assign) void *context;
 @property(nonatomic, assign) LocationReply reply;
 @property(nonatomic, assign) CLAccuracyAuthorization accuracyMode;
+@property(nonatomic, assign) int64_t requestedAtMs;
 - (void)finish:(int32_t)status location:(CLLocation *)location;
 @end
 
@@ -170,20 +171,25 @@ static YonderLocationRequest *pendingFix;
         double timestamp = location.timestamp.timeIntervalSince1970;
         double accuracy = location.horizontalAccuracy;
         if (CLLocationCoordinate2DIsValid(location.coordinate) && std::isfinite(accuracy) && accuracy >= 0 &&
-            std::isfinite(timestamp) && timestamp > 0 && timestamp <= 8.64e12 && age >= 0 && age <= MaxFixAge) {
+            std::isfinite(timestamp) && timestamp > 0 && timestamp <= 8.64e12 && age >= 0 && age <= MaxFixAge &&
+            static_cast<int64_t>(timestamp * 1000) >= self.requestedAtMs) {
             [self finish:0 location:location];
             return;
         }
     }
-    [self finish:5 location:nil];
+    // Core Location may deliver a cached batch first. A device command needs a new sample.
+    if (!self.requestedAtMs) [self finish:5 location:nil];
 }
 
 - (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
-    [self finish:(!authorized(manager.authorizationStatus) || error.code == kCLErrorDenied) ? 1 : 5 location:nil];
+    if (!authorized(manager.authorizationStatus) || error.code == kCLErrorDenied) [self finish:1 location:nil];
+    else if (!self.requestedAtMs || ![error.domain isEqualToString:kCLErrorDomain] || error.code != kCLErrorLocationUnknown)
+        [self finish:5 location:nil];
 }
 
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
     if (!authorized(manager.authorizationStatus)) [self finish:1 location:nil];
+    else if (self.requestedAtMs && manager.accuracyAuthorization != self.accuracyMode) [self finish:4 location:nil];
 }
 @end
 
@@ -191,7 +197,7 @@ extern "C" void yonder_ios_prepare_location(void *context, PlaceReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{ requestLocationPermission(context, reply); });
 }
 
-extern "C" void yonder_ios_current_location(void *context, LocationReply reply) {
+extern "C" void yonder_ios_current_location(int64_t requestedAtMs, void *context, LocationReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive || pendingFix) {
             reply(context, 4, 0, 0, 0, 0, false);
@@ -207,17 +213,20 @@ extern "C" void yonder_ios_current_location(void *context, LocationReply reply) 
         request.reply = reply;
         request.manager = manager;
         request.accuracyMode = manager.accuracyAuthorization;
+        request.requestedAtMs = requestedAtMs;
         pendingFix = request;
         __weak YonderLocationRequest *weakRequest = request;
         request.backgroundObserver = [NSNotificationCenter.defaultCenter
-            addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue
-            usingBlock:^(NSNotification *notification) { [weakRequest finish:4 location:nil]; }];
+            addObserverForName:(requestedAtMs ? UIApplicationWillResignActiveNotification : UIApplicationDidEnterBackgroundNotification)
+            object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) { [weakRequest finish:4 location:nil]; }];
         manager.desiredAccuracy = request.accuracyMode == CLAccuracyAuthorizationReducedAccuracy
             ? kCLLocationAccuracyReduced : kCLLocationAccuracyBest;
         manager.delegate = request;
+        if (pendingFix != request) return;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, FixTimeout * NSEC_PER_SEC), dispatch_get_main_queue(),
             ^{ [weakRequest finish:6 location:nil]; });
-        [manager requestLocation];
+        if (requestedAtMs) [manager startUpdatingLocation];
+        else [manager requestLocation];
     });
 }
 

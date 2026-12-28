@@ -20,7 +20,7 @@ pub struct LocationFix {
 
 extern "C" {
     fn yonder_ios_prepare_location(context: *mut c_void, reply: Reply);
-    fn yonder_ios_current_location(context: *mut c_void, reply: LocationReply);
+    fn yonder_ios_current_location(requested_at_ms: i64, context: *mut c_void, reply: LocationReply);
     fn yonder_ios_prepare_place_reminder(context: *mut c_void, reply: Reply);
     fn yonder_ios_schedule_place_transition(
         latitude: f64,
@@ -116,8 +116,19 @@ extern "C" fn receive_location(
 }
 
 pub async fn current_location() -> LocationResult {
+    // Manual place capture retains its existing one-shot, recent-fix policy.
+    read_location(0).await
+}
+
+async fn read_location(requested_at_ms: i64) -> LocationResult {
     let (sender, mut response) = channel::<LocationResult>(1);
-    unsafe { yonder_ios_current_location(Box::into_raw(Box::new(sender)).cast(), receive_location) };
+    unsafe {
+        yonder_ios_current_location(
+            requested_at_ms,
+            Box::into_raw(Box::new(sender)).cast(),
+            receive_location,
+        )
+    };
     response.recv().await.unwrap_or(Err("location_unavailable"))
 }
 
@@ -161,7 +172,7 @@ pub async fn current_location_for(
     requested_at_ms: i64,
 ) -> LocationResult {
     policy::validate_target(local_device_id, target_device_id, requested_at_ms)?;
-    let fix = current_location().await?;
+    let fix = read_location(requested_at_ms).await?;
     policy::validate_sample(requested_at_ms, fix.acquired_at_ms)?;
     Ok(fix)
 }
