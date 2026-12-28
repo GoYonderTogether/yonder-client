@@ -140,6 +140,8 @@ export interface LiveMeetingProgress {
 	recording: boolean;
 	previewEnabled?: boolean;
 	previewTransport?: "stream";
+	/** Only the server can verify that the primary track has never been submitted to cloud ASR. */
+	cloudSpeakersAvailable?: boolean;
 	captureState: LiveMeetingCaptureState | "ended";
 	lastClientSeenAt: number;
 	errorCode: string | null;
