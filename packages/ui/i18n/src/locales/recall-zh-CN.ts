@@ -5,6 +5,7 @@ export const recall = {
 	aiHistory: "AI 对话",
 	appleMail: "Apple 邮件",
 	appleReminders: "Apple 提醒事项 · 截止时间",
+	replay: "回听录音",
 	relatedAudio: "关联录音",
 	appleCalendar: "Apple 日历 · 日程",
 	appleNotes: "Apple 备忘录",

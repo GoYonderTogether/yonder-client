@@ -667,3 +667,44 @@ test("verified conversation evidence leads its linked recording with both origin
 	expect(open).toHaveBeenLastCalledWith(recording);
 	expect(timelineDays(calls.records, true).days[0]?.moments).toHaveLength(2);
 });
+
+test("a linked recording with identical endpoints shows only its actual playback duration below the moment", () => {
+	const range = { at: new Date(2025, 0, 1, 9, 30).toISOString(), endsAt: new Date(2025, 0, 1, 9, 54).toISOString() };
+	const audio = row("Recording", { ...range, kind: "recording", meetingId: "a", durationMs: 1200000 });
+	const experience = row("Call", { ...range, kind: "memory", sourceMeetingId: "a", connector: "wechat-history" });
+	calls.records = [experience, audio];
+	const open = vi.fn();
+	mount(<RecallView onOpen={open} />);
+	expect(screen.getAllByText("09:30–09:54")).toHaveLength(1);
+	fireEvent.click(screen.getByRole("button", { name: /Listen to recording.*20:00/ }));
+	expect(open).toHaveBeenCalledWith(audio);
+});
+
+test("only pinned rows use a pin, including when the record is also bookmarked", () => {
+	calls.records = [
+		row("kept", { saved: true }),
+		row("important", { pinned: true, saved: true }),
+		row("plain", { kind: "note" }),
+	];
+	mount(<RecallView onOpen={vi.fn()} />);
+	expect(screen.getByLabelText("Saved")).toHaveClass("lucide-bookmark");
+	expect(screen.getByLabelText("Pinned")).toHaveClass("lucide-pin");
+});
+
+test("only dated Apple notes and voice memos surface as originals, with no invented hour or import timestamp", () => {
+	const note = row("Note A", { kind: "file", connector: "apple-notes", path: "/sources/apple-notes/a.md" });
+	const memo = row("Memo A", { kind: "file", connector: "apple-voice-memos", path: "/sources/apple-voice-memos/b.md" });
+	const imported = row("Imported", { kind: "file", connector: "apple-notes", at: "2024-02-29T03:00:00Z" });
+	const generic = row("Other", { kind: "file", path: "/sources/apple-notes/c.md" });
+	const index = row("Index", { kind: "file", connector: "apple-notes", path: "/sources/apple-notes/index.md" });
+	const invalid = row("Invalid", { kind: "file", connector: "apple-notes", at: "2023-02-29" });
+	calls.records = [note, memo, imported, generic, index, invalid];
+	const { days } = timelineDays(calls.records);
+	expect(days).toHaveLength(1);
+	expect(days[0]?.moments.map((m) => m.record)).toEqual([note, memo]);
+	const view = mount(<RecallView onOpen={vi.fn()} />);
+	expect(view.container.querySelectorAll(".recall-stamp time")).toHaveLength(0);
+	expect(screen.getByText("Note A")).toBeTruthy();
+	expect(screen.getByText("Memo A")).toBeTruthy();
+	expect(screen.queryByText("Imported")).toBeNull();
+});

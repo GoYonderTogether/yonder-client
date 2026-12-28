@@ -1,5 +1,6 @@
 import {
 	AudioLines,
+	Bookmark,
 	BookOpen,
 	ChevronDown,
 	ChevronRight,
@@ -34,6 +35,12 @@ const icons = {
 	event: BookOpen,
 	photo: Image,
 };
+
+function RecordMark({ record: r }: { record: PersonalRecord }) {
+	const { t } = useTranslation();
+	if (r.pinned) return <Pin size={12} aria-label={t("records.isPinned")} />;
+	return r.saved ? <Bookmark size={12} fill="currentColor" aria-label={t("recall.saved")} /> : null;
+}
 
 export function RecordCover({ record }: { record: PersonalRecord }) {
 	const image = record.attachments.find((a) => a.kind === "image" && a.mimeType !== "image/svg+xml");
@@ -79,7 +86,7 @@ export function RecordRow({
 			<span className="recall-summary">
 				<span>{count ? t("recall.photoCount", { count }) : messagePreview(r.title) || r.title || r.text || kind}</span>
 				<small>
-					{r.pinned ? <Pin size={12} aria-label={t("recall.saved")} /> : null}
+					<RecordMark record={r} />
 					{meta}
 				</small>
 			</span>
@@ -174,6 +181,13 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 	const { record: r, records, during } = moment;
 	const when = timeRange(r, moment.until, i18n.language);
 	const audio = moment.recording;
+	const sameRange =
+		audio &&
+		moment.until &&
+		audio.endsAt &&
+		Date.parse(r.at) === Date.parse(audio.at) &&
+		Date.parse(moment.until) === Date.parse(audio.endsAt);
+	const audioRange = audio && !sameRange ? timeRange(audio, audio.endsAt, i18n.language) : "";
 	const images = records.reduce((n, row) => n + recordPhotos(row).length, 0);
 	const count = images || photoCount(r);
 	const source = sourceLabel(r, t);
@@ -196,7 +210,7 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 						<Icon size={14} strokeWidth={1.7} aria-hidden />
 						{caption}
 					</span>
-					{r.saved || r.pinned ? <Pin size={12} aria-label={t("recall.saved")} /> : null}
+					<RecordMark record={r} />
 				</span>
 				{title && <span className="recall-moment-title">{title}</span>}
 				{r.kind === "recording" && r.durationMs && !moment.until ? <small>{durationLabel(r.durationMs)}</small> : null}
@@ -206,8 +220,8 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 			{audio && (
 				<button type="button" className="recall-related-audio" onClick={() => onOpen(audio)}>
 					<AudioLines size={16} aria-hidden />
-					{t("recall.relatedAudio")}
-					<span>{timeRange(audio, audio.endsAt, i18n.language) || durationLabel(audio.durationMs)}</span>
+					{t(sameRange ? "recall.replay" : "recall.relatedAudio")}
+					<span>{audioRange || durationLabel(audio.durationMs)}</span>
 					<ChevronRight size={14} aria-hidden />
 				</button>
 			)}

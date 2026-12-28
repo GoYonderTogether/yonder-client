@@ -132,6 +132,18 @@ export function photoCount(record: PersonalRecord) {
 	return record.kind === "attachment" && images.length === record.attachments.length ? images.length : 0;
 }
 
+/** The files API returns the source day only for confirmed dated Apple
+ * notes and voice memos. Timestamped files carry import time, not source time. */
+function hasSourceDay(r: PersonalRecord) {
+	return (
+		r.kind === "file" &&
+		(r.connector === "apple-notes" || r.connector === "apple-voice-memos") &&
+		isDateOnly(r.at) &&
+		localDay(parseDay(r.at)) === r.at &&
+		!/(?:^|\/)_?index(?:\.md)?$/i.test(r.path ?? "")
+	);
+}
+
 /** Only selected records and directly sourced experiences belong on the axis.
  * Ordinary chats, generated output and unsupported summaries remain searchable. */
 function onAxis(r: PersonalRecord) {
@@ -143,6 +155,7 @@ function onAxis(r: PersonalRecord) {
 		r.kind === "place" ||
 		r.kind === "photo" ||
 		r.kind === "event" ||
+		hasSourceDay(r) ||
 		(r.kind === "memory" && !!r.connector)
 	);
 }
