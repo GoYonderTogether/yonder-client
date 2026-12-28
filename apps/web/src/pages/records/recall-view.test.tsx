@@ -735,3 +735,31 @@ test("a date narrows the ordinary axis, while tags, sources and keywords request
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Correspondence" } });
 	expect(await screen.findByText("Correspondence")).toBeTruthy();
 });
+
+test("an unselected all-day calendar entry stays in sources and is searchable without affecting other dates", async () => {
+	const event = (id: string, patch: Partial<PersonalRecord> = {}) =>
+		row(id, { kind: "event", connector: "apple-calendar", ...patch });
+	const floating = event("Date only");
+	const midnight = event("Timed", { at: new Date(2024, 1, 29, 0).toISOString() });
+	const kept = event("Kept", { saved: true });
+	const pinned = event("Important", { pinned: true });
+	const another = event("Another calendar day", { at: "2024-01-14" });
+	calls.records = [floating, midnight, kept, pinned, another];
+	const { days, otherDays } = timelineDays(calls.records);
+	expect(days[0]?.archive).toEqual([floating]);
+	expect(days[0]?.moments.map((m) => m.record)).toEqual([kept, pinned, midnight]);
+	expect(otherDays[0]?.archive).toEqual([another]);
+	mount(<RecallView onOpen={vi.fn()} searchOpen />);
+	expect(screen.queryByText("Date only")).toBeNull();
+	fireEvent.click(screen.getByText("Month"));
+	expect(screen.queryByText("January 2024")).toBeNull();
+	fireEvent.click(screen.getByText("Day"));
+	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+	const source = screen.getByRole("combobox", { name: "Source" });
+	fireEvent.change(source, { target: { value: "event" } });
+	expect(screen.getByText("Date only")).toBeTruthy();
+	fireEvent.change(source, { target: { value: "" } });
+	expect(screen.queryByText("Date only")).toBeNull();
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Date only" } });
+	expect(await screen.findByText("Date only")).toBeTruthy();
+});

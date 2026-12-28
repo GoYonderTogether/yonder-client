@@ -147,9 +147,9 @@ function hasSourceDay(r: PersonalRecord) {
 /** Only selected records and directly sourced experiences belong on the axis.
  * Ordinary chats, generated output and unsupported summaries remain searchable. */
 function onAxis(r: PersonalRecord) {
+	if (r.saved || r.pinned) return true;
+	if (r.connector === "apple-calendar" && isDateOnly(r.at)) return false;
 	return (
-		r.saved ||
-		r.pinned ||
 		r.kind === "note" ||
 		r.kind === "recording" ||
 		r.kind === "place" ||
