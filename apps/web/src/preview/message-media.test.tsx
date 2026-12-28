@@ -3,9 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { Attachment } from "@yonder/protocol";
 import { SidePanelProvider } from "@yonder/ui-shell";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { MeetingPhotoGallery } from "../features/meetings/meeting-photo-gallery.tsx";
 import { MessageEntry } from "../pages/conversation-message-entry.tsx";
+import { MeetingArchiveImage } from "../pages/item-meeting-photos.tsx";
 import { getAttachmentDownloadItem, MessageAttachments } from "../pages/message-attachments.tsx";
 import { AttachmentReader } from "./attachment-preview.tsx";
+import { PhotoRotations, photoRotations } from "./photo-rotation.tsx";
 import { PhotoViewer } from "./photo-viewer.tsx";
 
 const { cached, fetchContent, session, listeners } = vi.hoisted(() => ({
@@ -51,7 +54,12 @@ vi.mock("../lib/image-display.ts", () => ({
 	ensureDisplayBlob: async (blob: Blob) => blob,
 }));
 
-const api = { attachmentContent: fetchContent, attachmentDownload: vi.fn().mockResolvedValue({ url: null }) };
+const api = {
+	meetingPhotoDownload: vi.fn().mockResolvedValue({ url: null }),
+	meetingPhoto: fetchContent,
+	attachmentContent: fetchContent,
+	attachmentDownload: vi.fn().mockResolvedValue({ url: null }),
+};
 const file: Attachment = { id: "report", name: "report.txt", kind: "file", mimeType: "text/plain", size: 4096 };
 const first: Attachment = { ...file, id: "first", name: "first.png", mimeType: "image/png" };
 const second: Attachment = { ...first, id: "second", name: "second.png" };
@@ -491,4 +499,42 @@ test("AVI does not leave a player behind on a platform with no AVI support", asy
 	);
 	expect(await screen.findByRole("status")).toHaveTextContent("cannot play");
 	expect(container.querySelector("video")).toBeNull();
+});
+
+test("a live photo opens with its corrected angle from the archived transcript in a modal", async () => {
+	const { createMemoryStorage } = await vi.importActual<typeof import("@yonder/ui-data")>("@yonder/ui-data");
+	const storage = createMemoryStorage();
+	const image = new Blob(["camera"], { type: "image/jpeg" });
+	const live = { id: "shot", ownerId: session.id, recordingId: "local", elapsedMs: 2000, image };
+	const capture = render(
+		<PhotoRotations.Provider value={photoRotations(storage, session.id)}>
+			<MeetingPhotoGallery photos={[live]} initialPhotoId={live.id} onClose={() => {}} />
+		</PhotoRotations.Provider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "View tools" }));
+	fireEvent.click(screen.getByRole("button", { name: "Rotate clockwise" }));
+	capture.unmount();
+	fetchContent.mockResolvedValue(image);
+	const archive = render(
+		<PhotoRotations.Provider value={photoRotations(storage, session.id)}>
+			<dialog open>
+				<MeetingArchiveImage
+					meetingId="server"
+					zoomable
+					photo={{ clientPhotoId: live.id, elapsedMs: live.elapsedMs, byteLength: image.size }}
+				/>
+			</dialog>
+		</PhotoRotations.Provider>,
+	);
+	const thumbnail = await screen.findByRole("img");
+	fireEvent.click(thumbnail);
+	await waitFor(() =>
+		expect(
+			archive.container.querySelector<HTMLImageElement>("dialog .attachment-image-area img")?.style.transform,
+		).toBe("rotate(90deg)"),
+	);
+	expect(api.meetingPhotoDownload).toHaveBeenCalledWith("server", "shot", "original");
+	fireEvent.click(screen.getByTitle("Close preview"));
+	await waitFor(() => expect(archive.container.querySelector(".photo-viewer")).toBeNull());
+	expect(thumbnail).toBeInTheDocument();
 });

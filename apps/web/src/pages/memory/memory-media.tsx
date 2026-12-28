@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { useVideoPoster } from "../../lib/use-video-poster.ts";
 import type { PreviewFile } from "../../preview/file-kind.ts";
+import { PhotoThumbnail } from "../../preview/photo-rotation.tsx";
 import { useAttachmentBlob } from "../../preview/use-attachment-blob.ts";
 import { memoryFormat } from "./memory-format.ts";
 
@@ -55,7 +56,9 @@ export function MemoryThumb({
 	}, [near, video, loadOriginal, load]);
 	const body = (
 		<>
-			{url ? <img src={url} alt="" draggable={false} /> : null}
+			{url ? (
+				<PhotoThumbnail photoId={video ? undefined : media.attachment.id} src={url} alt="" draggable={false} />
+			) : null}
 			{media.durationMs != null ? (
 				<span className="memory-thumb-video">
 					<Play size={10} aria-hidden />

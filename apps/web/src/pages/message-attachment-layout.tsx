@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import type { ImageNavigation } from "../preview/attachment-preview.tsx";
 import { previewKind } from "../preview/file-kind.ts";
+import { PhotoThumbnail } from "../preview/photo-rotation.tsx";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import "./message-attachments.css";
 export function useTileVisible(card: React.RefObject<HTMLElement | null>, hidden: boolean, once = false) {
@@ -56,7 +57,7 @@ export function AttachmentButton({
 	expanded,
 	showPlay,
 }: {
-	attachment: Pick<Attachment, "name" | "mimeType">;
+	attachment: Pick<Attachment, "name" | "mimeType"> & { id?: string };
 	media: boolean;
 	url?: string;
 	original?: TileStatus;
@@ -83,7 +84,12 @@ export function AttachmentButton({
 			{media ? (
 				<>
 					{url ? (
-						<img className="message-attachment-image" src={url} alt={attachment.name} />
+						<PhotoThumbnail
+							photoId={kind === "image" ? attachment.id : undefined}
+							className="message-attachment-image"
+							src={url}
+							alt={attachment.name}
+						/>
 					) : (
 						<span className="message-attachment-image message-attachment-placeholder">
 							<FileTypeIcon file={attachment} size={24} />

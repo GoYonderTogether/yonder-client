@@ -5,6 +5,7 @@ import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import type { PreviewFile } from "./file-kind.ts";
 import { FloatingMediaToolbar } from "./floating-media-toolbar.tsx";
+import { usePhotoRotation } from "./photo-rotation.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 import { useImageZoom } from "./use-image-zoom.ts";
 
@@ -28,7 +29,7 @@ export function ImagePreview({
 	const [display, setDisplay] = useState<Blob>();
 	const [imageSize, setImageSize] = useState<{ url: string; width: number; height: number }>();
 	const [error, setError] = useState(false);
-	const [quarterTurns, setQuarterTurns] = useState(0);
+	const { turns: quarterTurns, rotate } = usePhotoRotation("id" in file ? file.id : undefined);
 	const { desktop } = useShellChrome();
 	const { scale, requested, zoom } = useImageZoom(area, desktop === true);
 	const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -117,7 +118,7 @@ export function ImagePreview({
 						aria-label={t("rotate")}
 						title={t("rotate")}
 						onClick={() => {
-							setQuarterTurns((value) => (value + 1) % 4);
+							rotate();
 							reset();
 						}}
 					>

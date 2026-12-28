@@ -293,7 +293,7 @@ export function MeetingReader({
 			aria-labelledby={heading}
 			onCancel={(event) => {
 				event.preventDefault();
-				onOpen(null);
+				if (!event.currentTarget.querySelector(".photo-viewer")) onOpen(null);
 			}}
 		>
 			<MeetingReading
@@ -761,6 +761,7 @@ export function MeetingReading({
 									<MeetingArchiveImage
 										meetingId={meeting.id}
 										photo={entry.photo}
+										zoomable
 										original={source === id}
 										lazy={source !== id}
 									/>

@@ -5,26 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
+import { meetingPhotoId, PhotoThumbnail } from "../preview/photo-rotation.tsx";
+import { PhotoViewer } from "../preview/photo-viewer.tsx";
 import { useMediaBlob } from "../preview/use-media-blob.ts";
 
-export function MeetingArchiveImage({
-	meetingId,
-	photo,
-	thumb = false,
-	lazy = false,
-	original = false,
-}: {
-	meetingId: string;
-	photo: MeetingPhoto;
-	thumb?: boolean;
-	lazy?: boolean;
-	original?: boolean;
-}) {
+function useArchivePhoto(meetingId: string, photoId: string, variant: "thumb" | "original") {
 	const api = useApi();
-	const { t } = useTranslation();
-	const photoId = photo.clientPhotoId;
-	const variant = original ? "original" : "thumb";
-	const { blob, error, load } = useMediaBlob(
+	return useMediaBlob(
 		useMemo(
 			() => ({
 				resource: { meetingId, photoId },
@@ -36,6 +23,57 @@ export function MeetingArchiveImage({
 			[api, meetingId, photoId, variant],
 		),
 	);
+}
+
+function FullPhoto({
+	meetingId,
+	photoId,
+	name,
+	origin,
+	preview,
+	close,
+}: {
+	meetingId: string;
+	photoId: string;
+	name: string;
+	origin: HTMLElement;
+	preview: Blob;
+	close: () => void;
+}) {
+	const { blob, load } = useArchivePhoto(meetingId, photoId, "original");
+	useEffect(() => {
+		void load();
+	}, [load]);
+	const image = blob ?? preview;
+	return (
+		<PhotoViewer
+			file={{ name, id: meetingPhotoId(photoId), mimeType: image.type, blob: image }}
+			alt={name}
+			origin={origin}
+			onClose={close}
+		/>
+	);
+}
+
+export function MeetingArchiveImage({
+	meetingId,
+	photo,
+	thumb = false,
+	lazy = false,
+	original = false,
+	zoomable = false,
+}: {
+	meetingId: string;
+	photo: MeetingPhoto;
+	thumb?: boolean;
+	lazy?: boolean;
+	original?: boolean;
+	zoomable?: boolean;
+}) {
+	const { t } = useTranslation();
+	const photoId = photo.clientPhotoId;
+	const { blob, error, load } = useArchivePhoto(meetingId, photoId, original ? "original" : "thumb");
+	const [origin, open] = useState<HTMLElement>();
 	const url = useObjectUrl(blob);
 	const placeholder = useRef<HTMLSpanElement>(null);
 	const [visible, setVisible] = useState(false);
@@ -66,15 +104,35 @@ export function MeetingArchiveImage({
 				{t(error ? "meetingRecorder.archivePhotoFailed" : "app.loading")}
 			</span>
 		);
-	return (
-		<img
+	const name = t("meetingRecorder.archivePhoto", { time: recordingDuration(photo.elapsedMs) });
+	const tile = (
+		<PhotoThumbnail
+			photoId={meetingPhotoId(photoId)}
 			src={url}
-			alt={thumb ? "" : t("meetingRecorder.archivePhoto", { time: recordingDuration(photo.elapsedMs) })}
+			alt={thumb ? "" : name}
 			className={
 				thumb
 					? "size-full object-cover"
 					: "max-h-[calc(var(--control-lg)*6)] w-full rounded-[var(--radius-control)] object-contain"
 			}
 		/>
+	);
+	if (!zoomable || !blob) return tile;
+	return (
+		<>
+			<button type="button" className="block w-full cursor-zoom-in" onClick={(event) => open(event.currentTarget)}>
+				{tile}
+			</button>
+			{origin ? (
+				<FullPhoto
+					meetingId={meetingId}
+					photoId={photoId}
+					name={name}
+					origin={origin}
+					preview={blob}
+					close={() => open(undefined)}
+				/>
+			) : null}
+		</>
 	);
 }

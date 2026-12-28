@@ -191,6 +191,6 @@ export function PhotoViewer(props: PhotoProps) {
 				) : null}
 			</GesturePanel>
 		</div>,
-		document.body,
+		origin?.closest("dialog[open]") ?? document.body,
 	);
 }

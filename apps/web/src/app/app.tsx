@@ -42,6 +42,7 @@ import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
 import { currentPlatform, isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
+import { PhotoRotations, photoRotations } from "../preview/photo-rotation.tsx";
 import { BetaWebAccess } from "../updates/beta-web-access.tsx";
 import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
@@ -124,6 +125,10 @@ function Localised() {
 	const { client, storage } = useData();
 	const signedIn = useSessionStore((state) => state.status === "signed-in");
 	const personId = useMe({ enabled: signedIn }).data?.member.id;
+	const rotations = useMemo(
+		() => photoRotations(storage, signedIn ? personId : undefined),
+		[storage, signedIn, personId],
+	);
 	const device = useDeviceInfo(storage, BUILD_VERSION);
 	const registration = useDeviceRegistration(isContactWindow() ? null : device);
 	const { locale } = useLocalePreference();
@@ -198,7 +203,9 @@ function Localised() {
 							/>
 						) : null}
 						<BetaWebAccess owner={signedIn ? personId : undefined}>
-							<AppRouter />
+							<PhotoRotations.Provider value={rotations}>
+								<AppRouter />
+							</PhotoRotations.Provider>
 						</BetaWebAccess>
 					</UpdateProvider>
 				</UpdateOfferProvider>
