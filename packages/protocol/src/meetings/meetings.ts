@@ -68,6 +68,8 @@ export interface MeetingRecord {
 		/** Merged audio is available, but transcription has not been requested. */
 		canTranscribe?: boolean;
 	};
+	/** Private labels for speakers in this recording. A label grants no access. */
+	speakerLabels?: Array<{ batch: string; number: string; name: string; memberId?: string }>;
 	/** Owner detail only. Confirmed participants, without attributing transcript voices. */
 	relatedPeople?: {
 		id: string;
