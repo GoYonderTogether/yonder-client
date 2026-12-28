@@ -95,6 +95,7 @@ export interface MeetingRecord {
 	/** Only the recording owner can request playback URLs. */
 	clips?: Array<{ id: string; elapsedMs: number; durationMs: number }>;
 	notes?: MeetingLiveNote[];
+	liveSummary?: MeetingLiveSummary;
 	batches: MeetingTranscriptBatch[];
 	/** Completed batches in source order; batch coverage remains authoritative. */
 	transcript: string;
