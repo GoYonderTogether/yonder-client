@@ -1,6 +1,6 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
 import { Button } from "@yonder/ui-components";
-import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
+import { ArrowUp, Keyboard, Mic, Paperclip, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -21,6 +21,7 @@ import {
 import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, shouldConvertPasteToFile } from "./draft-file.ts";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
+import { RecordDockHint } from "./record-dock.tsx";
 import { useComposerNotice } from "./use-composer-notice.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
 import { MicrophoneRecovery, VoiceControl } from "./voice-control.tsx";
@@ -55,6 +56,7 @@ export function Composer({
 	commandStatus,
 	modelPicker,
 	readingSource,
+	recordAction,
 	visitRelay,
 	files = [],
 	onFiles,
@@ -305,30 +307,52 @@ export function Composer({
 		flushSync(toggle);
 		root.style.setProperty("--composer-rise", `${Math.max(0, top - root.getBoundingClientRect().top)}px`);
 	}
-	const addControl = (
-		<div ref={addMenu} className="composer-add">
-			<button
-				type="button"
-				className="composer-tool"
-				disabled={
-					disabled ||
-					(mobilePicker && attachmentPending) ||
-					(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
-				}
-				aria-label={t("chat.attach")}
-				aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
-				onClick={toggleAttachments}
-			>
-				<Plus className="icon-scaled" size={21} aria-hidden="true" />
-			</button>
-			{!mobilePicker ? attachmentMenu : null}
-		</div>
-	);
+	const [editing, setEditing] = useState(false);
+	const hasRecordAction = Boolean(recordAction);
+	useLayoutEffect(() => {
+		if (hasRecordAction) setEditing(input.current === document.activeElement);
+	}, [hasRecordAction, input]);
+	const record =
+		hasRecordAction &&
+		!editing &&
+		!holdMode &&
+		!voiceActive &&
+		!editor.fullscreen &&
+		!menu &&
+		!dragging &&
+		!attachmentPanelOpen &&
+		!iosAttachments.busy &&
+		!attachmentPending &&
+		!sending &&
+		!voiceSending;
+	const AddIcon = record ? Paperclip : Plus;
+	const addControl =
+		record && !hasContent ? null : (
+			<div ref={addMenu} className="composer-add">
+				<button
+					type="button"
+					className="composer-tool"
+					disabled={
+						disabled ||
+						(mobilePicker && attachmentPending) ||
+						(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
+					}
+					aria-label={t("chat.attach")}
+					aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
+					onMouseDown={recordAction && editing ? (event) => event.preventDefault() : undefined}
+					onClick={toggleAttachments}
+				>
+					<AddIcon className="icon-scaled" size={21} aria-hidden="true" />
+				</button>
+				{!mobilePicker ? attachmentMenu : null}
+			</div>
+		);
 
 	return (
 		<div
 			ref={composer}
 			data-composer-mobile={mobilePicker || undefined}
+			data-record-dock={record || undefined}
 			className="relative flex flex-col gap-[var(--spacing-2)]"
 		>
 			{mcp.panel}
@@ -351,6 +375,9 @@ export function Composer({
 			<fieldset
 				aria-label={t("chat.attach")}
 				className="min-w-0"
+				onBlurCapture={(event) => {
+					if (editing && !event.currentTarget.contains(event.relatedTarget)) setEditing(false);
+				}}
 				onDragEnter={(event) => {
 					if (isFileDrag(event) && !disabled) {
 						event.preventDefault();
@@ -453,6 +480,7 @@ export function Composer({
 										onEditorTap?.();
 								}}
 								onFocus={() => {
+									if (recordAction) setEditing(true);
 									iosAttachments.close();
 									if (mobilePicker && !readOnly) haptic("light");
 								}}
@@ -528,6 +556,9 @@ export function Composer({
 								data-text-hold={textHoldAvailable || undefined}
 								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-none bg-transparent"
 							/>
+							{record && !draft && placeholder && recipientName ? (
+								<RecordDockHint text={placeholder} name={recipientName} />
+							) : null}
 						</ComposerEditor>
 						{mobilePicker && onSendVoice ? (
 							<HoldToTalk
@@ -571,6 +602,7 @@ export function Composer({
 					</ComposerLayout>
 				</ComposerFrame>
 			</fieldset>
+			{record && recordAction}
 			{sending && onCancelSend ? (
 				<Button variant="link" size="sm" className="self-end" onClick={onCancelSend}>
 					{t("chat.stopSend")}

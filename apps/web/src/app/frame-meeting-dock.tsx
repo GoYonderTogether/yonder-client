@@ -15,6 +15,7 @@ import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { chatDockFor } from "./frame-chrome.tsx";
 import { FrameComposer, FrameReadingSource } from "./frame-composer.tsx";
 import type { FrameNavigationState } from "./frame-navigation-provider.tsx";
+import { RecordDockProvider } from "./record-dock.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useFrameChat } from "./use-frame-chat.ts";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
@@ -194,6 +195,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		composer,
 		dock,
 		chatVisible,
+		recordDock: nav.tab === "memory" && chatVisible && !!pageConversation && !historyVisible && !preset.drawerOpen,
 		composerAttachmentOpen,
 		showHistory,
 	};
@@ -211,7 +213,7 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 					pending={dock.meeting.live.pendingRecordings}
 					listeningConversationId={dock.recordingSurface.listeningConversationId}
 				>
-					{children}
+					<RecordDockProvider enabled={dock.recordDock}>{children}</RecordDockProvider>
 				</MeetingPanelProvider>
 			</AskMainBotProvider>
 		</ComposerQuoteContext>
