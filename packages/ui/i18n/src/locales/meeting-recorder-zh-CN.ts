@@ -1,6 +1,19 @@
 import type { meetingRecorderEn } from "./meeting-recorder-en.ts";
 
 export const meetingRecorderZhCN: typeof meetingRecorderEn = {
+	botSuggestion: "Bot 建议",
+	addContext: "补充信息",
+	contextSource: "来源",
+	sourceNote: "笔记",
+	sourceWechat: "微信",
+	sourceExternal: "外部消息",
+	sourceSpeaker: "说话人更正",
+	contextHint: "填写要加入这次录音的内容",
+	contextSave: "加入时间线",
+	contextError: "暂未保存，请重试",
+	digestCadence: "每 3 分钟整理新增内容",
+	correctLine: "选择要更正的原话",
+	correctName: "选择正确的说话人",
 	mergeQuestion: "两段录音时间重合，录的是同一场吗？",
 	mergeHint: "可以先听原录音。合并后会保留两份原件。",
 	mergeOriginal: "原录音 {{number}}",

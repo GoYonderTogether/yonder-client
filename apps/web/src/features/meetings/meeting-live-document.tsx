@@ -29,7 +29,7 @@ export function MeetingLiveDocument({ summary }: { summary: MeetingLiveSummary }
 							);
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: the server marks revisions by paragraph position.
-								<div key={paragraphIndex} data-recent-change={changed || undefined}>
+								<div key={`${paragraphIndex}:${paragraph}`} data-recent-change={changed || undefined}>
 									<Markdown options={options}>{paragraph}</Markdown>
 									{changed ? <small>{t("meetingRecorder.draftParagraphUpdated")}</small> : null}
 								</div>

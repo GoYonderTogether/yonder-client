@@ -148,6 +148,8 @@ export function MeetingJoinPanel({
 	const recording = activeBackup?.state === "recording";
 	return (
 		<MeetingRecordingPanel
+			contextId={scene.meetingId}
+			onJoinViewer={currentSourceId ? undefined : () => source.join("viewer")}
 			observer={
 				recording ? undefined : (
 					<span className="meeting-observer">

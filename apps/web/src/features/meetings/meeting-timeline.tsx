@@ -99,7 +99,9 @@ function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }
 		<div className="meeting-transcript-entry">
 			<div className="meeting-transcript-meta">
 				<time>[{formatMeetingTime(item.atMs)}]</time>
-				<strong>{t("meetingRecorder.quickNote")}</strong>
+				<strong>
+					{t(item.id.startsWith("suggestion:") ? "meetingRecorder.botSuggestion" : "meetingRecorder.quickNote")}
+				</strong>
 			</div>
 			<p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
 		</div>

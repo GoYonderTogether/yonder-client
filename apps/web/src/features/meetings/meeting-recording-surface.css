@@ -402,6 +402,19 @@
 	border-inline-start: 2px solid var(--color-accent);
 	padding-inline-start: var(--spacing-2);
 }
+@media (prefers-reduced-motion: no-preference) {
+	.meeting-live-document [data-recent-change] {
+		animation: meeting-draft-reveal 320ms ease-out;
+	}
+}
+@keyframes meeting-draft-reveal {
+	from {
+		opacity: 0.25;
+	}
+	to {
+		opacity: 1;
+	}
+}
 .meeting-live-document .meeting-document-label {
 	margin-inline-start: var(--spacing-2);
 }
@@ -665,4 +678,26 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 }
 .meeting-recording-status:has(.meeting-level-bars)::before {
 	display: none;
+}
+.recording-context fieldset {
+	display: grid;
+	gap: var(--spacing-2);
+	min-width: 0;
+}
+.recording-context :is(select, textarea) {
+	min-width: 0;
+	width: 100%;
+	background: var(--color-bg-card);
+	color: inherit;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-control-sm);
+	padding: var(--spacing-2);
+	font: inherit;
+}
+.recording-context fieldset button {
+	justify-self: end;
+}
+.meeting-live-document p > strong:first-child {
+	display: block;
+	font-weight: var(--font-weight-semibold);
 }

@@ -14,6 +14,7 @@ import { MeetingDevices } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
+import { RecordingContext } from "./recording-context.tsx";
 
 function recordingNotice(reason: string) {
 	switch (reason) {
@@ -54,6 +55,8 @@ export function MeetingRecordingPanel({
 	items,
 	offline,
 	previewError,
+	contextId,
+	onJoinViewer,
 	liveSummary,
 	liveSummaryState,
 	onRemoveMedia,
@@ -88,6 +91,8 @@ export function MeetingRecordingPanel({
 	items?: readonly LiveTimelineItem[] | undefined;
 	offline: boolean;
 	previewError?: string | undefined;
+	contextId?: string | undefined;
+	onJoinViewer?: (() => Promise<unknown>) | undefined;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
 	onRemoveMedia?: ((kind: "photo" | "clip", id: string) => Promise<void>) | undefined;
@@ -287,6 +292,7 @@ export function MeetingRecordingPanel({
 					</MeetingTranscriptScroll>
 					<section className="meeting-live-summary" aria-label={t("meetingRecorder.liveSummary")}>
 						<p role="status" className="meeting-summary-empty">
+							{!offline && liveSummaryState !== "disabled" && <small>{t("meetingRecorder.digestCadence")}</small>}
 							{t(
 								`meetingRecorder.liveDraftStatus.${offline ? "offline" : (liveSummaryState ?? (liveSummary ? "ready" : "waiting"))}`,
 							)}
@@ -294,6 +300,16 @@ export function MeetingRecordingPanel({
 								<small>{t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })}</small>
 							) : null}
 						</p>
+						{contextId && (
+							<RecordingContext
+								key={contextId}
+								id={contextId}
+								transcript={transcript}
+								join={onJoinViewer}
+								disabled={offline}
+								saved={() => setView("speech")}
+							/>
+						)}
 						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
 					</section>
 					{view === "visual" && (

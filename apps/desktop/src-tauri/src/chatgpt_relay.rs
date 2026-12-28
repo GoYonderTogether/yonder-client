@@ -106,7 +106,7 @@ impl Provider {
         let (account, _, model, _) = self
             .approved()
             .find(|(_, grant, _, _)| grant.endpoint_id == endpoint_id && grant.revision == revision)
-            .ok_or("endpoint_unavailable")?;
+            .ok_or("upstream_rejected")?;
         if body.get("model").and_then(Value::as_str) != Some(&model.id) {
             return Err("model_not_found");
         }
@@ -175,13 +175,13 @@ pub(crate) async fn run(
     emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
     if protocol != Protocol::OpenaiResponses {
-        return Err("endpoint_unavailable");
+        return Err("upstream_rejected");
     }
     check_responses_body(&body)?;
     let store = Storage::new(app, context)?;
     let approved = || {
         device.in_scope(context, generation, || {
-            let provider = store.read()?.ok_or("endpoint_unavailable")?;
+            let provider = store.read()?.ok_or("upstream_rejected")?;
             Ok(provider
                 .authorize_relay(endpoint_id, revision, &body)?
                 .id
@@ -200,10 +200,11 @@ pub(crate) async fn run(
         &account_id,
         Some((model, effort)),
     )
-    .await?;
+    .await
+    .map_err(relay_error)?;
     // A queued call may have waited for a token refresh while the user revoked this particular endpoint.
     if approved()? != account_id {
-        return Err("endpoint_unavailable");
+        return Err("upstream_rejected");
     }
     let mut body = body;
     if let Some(value) = selected_effort {
@@ -211,19 +212,33 @@ pub(crate) async fn run(
     }
     response_frames(&token, workspace.as_deref(), body, emit)
         .await
-        .map_err(|error| match error {
-            "model_unavailable" => "model_not_found",
-            "network_error" => "endpoint_unavailable",
-            "usage_limit" => "quota_exhausted",
-            "invalid_response" | "cancelled" | "endpoint_unavailable" | "timeout" |
-            "quota_exhausted" | "insufficient_quota" | "rate_limited" | "connection_interrupted" => error,
-            _ => "upstream_rejected",
-        })
+        .map_err(relay_error)
+}
+
+// A refresh and a model request use the same wire errors. Never classify a
+// revoked grant or an expired credential as a transient transport failure.
+fn relay_error(error: Error) -> Error {
+    match error {
+        "model_unavailable" => "model_not_found",
+        "network_error" => "connection_interrupted",
+        "usage_limit" => "quota_exhausted",
+        "invalid_response" | "cancelled" | "endpoint_unavailable" | "timeout"
+        | "quota_exhausted" | "insufficient_quota" | "rate_limited" | "connection_interrupted" => error,
+        _ => "upstream_rejected",
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transient_relay_errors_are_distinct_from_revoked_access() {
+        assert_eq!(relay_error("network_error"), "connection_interrupted");
+        assert_eq!(relay_error("needs_reauth"), "upstream_rejected");
+        assert_eq!(relay_error("authorization_ineligible"), "upstream_rejected");
+        assert_eq!(relay_error("usage_limit"), "quota_exhausted");
+    }
 
     fn profile() -> Provider {
         let accounts: Vec<Value> = ["one", "two"].iter().map(|id| json!({
