@@ -186,6 +186,10 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		historyVisible,
 		history,
 		recordingSurface,
+		startRecording:
+			primaryRecordingTarget && meeting.recorder.state.supported
+				? () => recordingSurface.start(primaryRecordingTarget)
+				: undefined,
 		microphoneOccupied,
 		composer,
 		dock,
@@ -203,6 +207,7 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 			<AskMainBotProvider value={dock.preset.ask}>
 				<MeetingPanelProvider
 					value={dock.recordingSurface.panel}
+					start={dock.startRecording}
 					pending={dock.meeting.live.pendingRecordings}
 					listeningConversationId={dock.recordingSurface.listeningConversationId}
 				>

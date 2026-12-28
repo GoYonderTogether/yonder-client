@@ -1,0 +1,555 @@
+.records {
+	margin-inline: auto;
+	width: 100%;
+	min-height: 100%;
+	max-width: 44rem;
+	min-width: 0;
+	container-type: inline-size;
+	padding-bottom: var(--spacing-8);
+}
+.record-head,
+.record-owner,
+.record-place,
+.record-duration,
+.record-expand,
+.record-pins :where(header) > span,
+.record-options,
+.record-option,
+.record-save > span,
+.record-tools button,
+.record-draft :where(label) button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.record-head {
+	white-space: nowrap;
+	color: var(--color-text-primary);
+	text-decoration: none;
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	min-height: 38px;
+	cursor: pointer;
+	padding-inline: 5px;
+}
+.record-head svg {
+	width: 19px;
+	height: 19px;
+	stroke-width: 1.8;
+}
+.record-add,
+.record-head:hover,
+.record-place,
+.record-pin :where(footer) button,
+.record-option[aria-pressed="true"],
+.record-options > [aria-pressed="true"] {
+	color: var(--color-accent-text);
+}
+.record-owner {
+	font-size: var(--text-h3);
+	gap: 10px;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.records button,
+.record-draft button,
+.record-pick button {
+	cursor: pointer;
+}
+.records button:disabled,
+.record-draft button:disabled,
+.record-pick button:disabled {
+	opacity: 0.48;
+	cursor: default;
+}
+.record-nav {
+	padding: 12px 6px 40px;
+	display: grid;
+	gap: 2px;
+}
+.record-nav a {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	text-decoration: none;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+	min-height: 42px;
+	padding: 6px 12px;
+	border-radius: var(--radius-control-sm);
+}
+.record-nav a[aria-current] {
+	background: var(--color-bg-subtle);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-semibold);
+}
+.record-nav a:hover,
+.record-tools button:hover,
+.record-option:hover {
+	background: var(--color-bg-hover);
+}
+.record-nav svg,
+.record-tools svg,
+.record-option svg,
+.record-draft :where(label) > svg {
+	width: 19px;
+	height: 19px;
+	stroke-width: 1.65;
+	flex: none;
+}
+.record-nav section {
+	min-width: 0;
+	margin-block-start: 24px;
+}
+.record-nav h2 {
+	padding-inline: 12px;
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
+	margin-block-end: 6px;
+}
+.record-nav section a {
+	font-size: var(--text-body);
+	min-height: 38px;
+}
+.record-nav :where(section) span,
+.record-preview > span,
+.record-option span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.record-status {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	min-height: 28vh;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+}
+.record-status strong {
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-primary);
+}
+.record-feed {
+	max-width: 39rem;
+	margin: auto;
+	padding: 12px 2px;
+}
+.record-day {
+	display: grid;
+	grid-template-columns: 74px minmax(0, 1fr);
+	gap: 16px;
+	margin-block: 0 32px;
+}
+.record-date time {
+	display: flex;
+	gap: 5px;
+	align-items: baseline;
+	flex-wrap: wrap;
+	color: var(--color-text-primary);
+	line-height: 1.16;
+	font-variant-numeric: tabular-nums;
+}
+.record-date b {
+	font-size: var(--text-h1);
+	font-weight: var(--font-weight-semibold);
+	letter-spacing: -0.035em;
+}
+.record-date span {
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+}
+.record-date strong {
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-semibold);
+	line-height: 1.5;
+}
+.record-entry {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 7px;
+}
+.record-entry + .record-entry {
+	margin-top: 20px;
+	padding-top: 20px;
+	border-top: 1px solid var(--color-border-subtle);
+}
+.record-open,
+.record-pin > button {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 6px;
+	text-align: start;
+	overflow-wrap: anywhere;
+	color: var(--color-text-primary);
+}
+.record-open:empty {
+	position: absolute;
+	inset: 0;
+}
+.record-open:after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.record-caption,
+.record-name,
+.record-excerpt,
+.record-pin strong {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	line-height: 1.62;
+	text-align: start;
+	font-size: var(--text-h3);
+	white-space: pre-line;
+	-webkit-line-clamp: 5;
+}
+.record-name,
+.record-pin strong {
+	-webkit-line-clamp: 2;
+	font-weight: var(--font-weight-semibold);
+}
+.record-caption {
+	white-space: pre-wrap;
+}
+.record-excerpt {
+	font-size: var(--text-body);
+	color: var(--color-text-secondary);
+	-webkit-line-clamp: 3;
+}
+.record-entry .recall-media,
+.record-place,
+.record-meta {
+	position: relative;
+}
+.record-place {
+	justify-self: start;
+	font-size: var(--text-caption);
+	text-align: start;
+}
+.record-duration {
+	margin-top: 4px;
+	padding: 6px 12px;
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-control-sm);
+	font-size: var(--text-caption);
+	gap: 10px;
+	font-variant-numeric: tabular-nums;
+}
+.record-duration svg {
+	color: var(--color-accent-text);
+}
+.record-meta,
+.record-pin footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
+	min-height: 22px;
+	gap: 12px;
+}
+.record-meta button {
+	width: 100%;
+	min-height: 30px;
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 9px;
+}
+.record-meta :where(button) span {
+	overflow-wrap: anywhere;
+}
+.record-pins {
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-card);
+	padding: 8px 16px 10px;
+	margin-bottom: 28px;
+}
+.record-pins header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.record-pins :where(header) button {
+	margin-inline-end: -9px;
+}
+.record-pins :where(button) svg {
+	width: 16px;
+	height: 16px;
+}
+.record-pin + .record-pin {
+	border-top: 1px solid var(--color-border-subtle);
+	padding-top: 12px;
+}
+.record-pin > button {
+	width: 100%;
+	gap: 3px;
+}
+.record-pin footer {
+	margin-top: 6px;
+	font-size: var(--text-caption);
+}
+.record-pin footer button:first-of-type {
+	margin-inline-start: auto;
+}
+.record-pin .record-excerpt {
+	-webkit-line-clamp: 2;
+}
+.record-expand {
+	font-size: var(--text-body);
+	display: flex;
+	justify-content: center;
+	margin: auto;
+	color: var(--color-text-tertiary);
+	min-height: 36px;
+}
+.record-draft,
+.record-pick {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 12px;
+	padding: 20px;
+	min-width: 0;
+}
+.record-write {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+.record-write textarea,
+.record-draft label > input {
+	width: 100%;
+	min-width: 0;
+	padding: 5px 0;
+	border: none;
+	outline: none;
+	background: transparent;
+	resize: vertical;
+	font-size: var(--text-h3);
+	line-height: 1.6;
+	color: var(--color-text-primary);
+}
+.record-write textarea {
+	min-height: 8rem;
+}
+.record-draft label,
+.record-save {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+}
+.record-draft :where(label) button {
+	flex: none;
+}
+.record-save {
+	width: 100%;
+	justify-content: space-between;
+}
+.record-tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 2px;
+	flex-wrap: wrap;
+	padding-block: 12px;
+	border-block: 1px solid var(--color-border-subtle);
+}
+.record-tools button {
+	border-radius: var(--radius-control-sm);
+	font-size: var(--text-body);
+	padding: 7px;
+	color: var(--color-text-secondary);
+}
+.record-option {
+	min-height: 42px;
+	gap: 12px;
+	text-align: start;
+	padding-inline: 6px;
+	border-radius: var(--radius-control-sm);
+	font-size: var(--text-body);
+}
+.record-option svg:last-child:not(:first-child) {
+	margin-inline-start: auto;
+}
+.record-options {
+	gap: 22px;
+	font-size: var(--text-body);
+	min-height: 36px;
+}
+.record-uploads {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.record-preview {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	gap: 6px;
+	background: var(--color-bg-subtle);
+	padding-inline: 10px 3px;
+	border-radius: var(--radius-control-sm);
+	position: relative;
+}
+.record-preview:has(img) {
+	padding: 0;
+}
+.record-preview img {
+	width: 92px;
+	height: 92px;
+	object-fit: cover;
+	border-radius: inherit;
+}
+.record-preview :where(img) + button {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	background: transparent;
+}
+.record-preview :where(img + button) svg {
+	width: 21px;
+	height: 21px;
+	padding: 3px;
+	stroke-width: 2;
+	border-radius: var(--radius-full);
+	background: var(--color-bg-overlay);
+	color: var(--color-on-accent);
+}
+.record-draft [role="alert"],
+.record-pick [role="alert"] {
+	font-size: var(--text-body);
+	color: var(--color-danger);
+}
+@container (max-width: 470px) {
+	.record-day {
+		grid-template-columns: 54px minmax(0, 1fr);
+		gap: 12px;
+		margin-bottom: 28px;
+	}
+	.record-date strong {
+		font-size: var(--text-h3);
+	}
+	.record-date b {
+		font-size: var(--text-h1);
+	}
+	.record-date span {
+		font-size: var(--text-caption);
+	}
+	.record-date time {
+		gap: 3px;
+	}
+	.record-feed {
+		padding: 16px 0;
+	}
+}
+@container (max-width: 310px) {
+	.record-day {
+		display: block;
+	}
+	.record-date {
+		margin-bottom: 8px;
+	}
+}
+@media (max-width: 500px) {
+	.record-draft,
+	.record-pick {
+		padding: 16px;
+	}
+	.record-tools button:not([aria-label]) {
+		flex-direction: column;
+		font-size: var(--text-caption);
+		gap: 4px;
+		padding: 5px;
+	}
+	.record-tools :where(button) > svg {
+		height: 21px;
+		width: 21px;
+	}
+}
+.record-shortcuts,
+.record-shortcuts button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 20px;
+}
+.record-shortcuts button {
+	font-size: var(--text-caption);
+	min-height: 40px;
+	color: var(--color-text-tertiary);
+	gap: 5px;
+}
+.record-shortcuts button:hover {
+	color: var(--color-accent-text);
+}
+.record-shortcuts svg {
+	height: 15px;
+	width: 15px;
+}
+.record-pin footer button {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	white-space: nowrap;
+	flex: none;
+	min-height: 32px;
+}
+.record-pin footer {
+	flex-wrap: wrap;
+	gap: 0 14px;
+}
+.record-pin footer time {
+	white-space: nowrap;
+}
+.record-pin .record-cadence {
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
+	line-height: 1.5;
+}
+.record-items {
+	width: 100%;
+	display: grid;
+	gap: 3px;
+	grid-template-columns: minmax(0, 1fr);
+	margin-block: 5px 2px;
+}
+.record-items > span {
+	display: block;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+}
+.record-items > span::before {
+	content: "•";
+	color: var(--color-text-tertiary);
+	margin-inline-end: 8px;
+}
+.record-draft label.record-option {
+	cursor: pointer;
+}
+@container (max-width: 320px) {
+	.record-pin footer time {
+		width: 100%;
+	}
+	.record-pin footer button:first-of-type {
+		margin-inline-start: 0;
+	}
+}

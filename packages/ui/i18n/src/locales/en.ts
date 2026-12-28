@@ -22,6 +22,8 @@ import { pagesEn } from "./pages-en.ts";
 import { photoArchiveEn } from "./photo-archive-en.ts";
 import { pricingMessagesEn } from "./pricing-en.ts";
 import { questionCardsEn } from "./question-cards.ts";
+import { recall } from "./recall-en.ts";
+import { recordsEn } from "./records.ts";
 import { settingsDetailEn } from "./settings-detail.ts";
 import { setupMessagesEn } from "./setup-en.ts";
 import { skillMessagesEn } from "./skills-en.ts";
@@ -89,7 +91,7 @@ export const en = {
 		people: "People",
 		messages: "Messages",
 		tasks: "Following",
-		memory: "Timeline",
+		memory: "Records",
 		me: "Me",
 		mainConversation: "Main conversation",
 		backToMain: "Main conversation",
@@ -358,6 +360,8 @@ export const en = {
 	botStatus: botStatusEn,
 
 	memory: memoryMessagesEn,
+	recall,
+	records: recordsEn,
 	me: accountMessagesEn.me,
 	models: modelMessagesEn,
 

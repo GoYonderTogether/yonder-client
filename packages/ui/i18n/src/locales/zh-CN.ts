@@ -23,6 +23,8 @@ import { pagesZhCN } from "./pages-zh-CN.ts";
 import { photoArchiveZhCN } from "./photo-archive-zh-CN.ts";
 import { pricingMessagesZhCN } from "./pricing-zh-CN.ts";
 import { questionCardsZhCN } from "./question-cards.ts";
+import { recall } from "./recall-zh-CN.ts";
+import { recordsZhCN } from "./records.ts";
 import { settingsDetailZhCN } from "./settings-detail.ts";
 import { setupMessagesZhCN } from "./setup-zh-CN.ts";
 import { skillMessagesZhCN } from "./skills-zh-CN.ts";
@@ -94,7 +96,7 @@ export const zhCN: Messages = {
 		people: "人",
 		messages: "消息",
 		tasks: "持续关注",
-		memory: "时间线",
+		memory: "记录",
 		me: "我",
 		mainConversation: "主对话",
 		backToMain: "主对话",
@@ -363,6 +365,8 @@ export const zhCN: Messages = {
 	botStatus: botStatusZhCN,
 
 	memory: memoryMessagesZhCN,
+	recall,
+	records: recordsZhCN,
 
 	me: accountMessagesZhCN.me,
 

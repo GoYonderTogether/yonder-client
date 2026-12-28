@@ -9,23 +9,32 @@ import { ListeningConversationContext, PendingRecordingsContext } from "./pendin
 /** The one side page that hosts the live recording panel while a panel is open. */
 export const RECORDING_PAGE_KEY = "recording:live";
 
+const StartRecordingContext = createContext<(() => void) | undefined>(undefined);
+export function useStartRecording() {
+	return useContext(StartRecordingContext);
+}
+
 const MeetingPanelContext = createContext<ReactNode>(null);
 export function MeetingPanelProvider({
 	value,
+	start,
 	pending,
 	listeningConversationId,
 	children,
 }: {
 	value: ReactNode;
+	start?: (() => void) | undefined;
 	pending?: ContextType<typeof PendingRecordingsContext> | undefined;
 	listeningConversationId: string | undefined;
 	children: ReactNode;
 }) {
 	return (
 		<MeetingPanelContext value={value}>
-			<ListeningConversationContext value={listeningConversationId}>
-				{pending ? <PendingRecordingsContext value={pending}>{children}</PendingRecordingsContext> : children}
-			</ListeningConversationContext>
+			<StartRecordingContext value={start}>
+				<ListeningConversationContext value={listeningConversationId}>
+					{pending ? <PendingRecordingsContext value={pending}>{children}</PendingRecordingsContext> : children}
+				</ListeningConversationContext>
+			</StartRecordingContext>
 		</MeetingPanelContext>
 	);
 }

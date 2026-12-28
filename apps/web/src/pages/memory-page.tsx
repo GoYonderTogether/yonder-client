@@ -1,7 +1,7 @@
-import { EmptyState, IconButton } from "@yonder/ui-components";
+import { EmptyState } from "@yonder/ui-components";
 import { useMemoryFolders, usePerson } from "@yonder/ui-data";
 import { ListFrame, locate, PageFrame, PageLayers, ShellProvider, useShellChrome } from "@yonder/ui-shell";
-import { FileText, FolderOpen, History } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -14,7 +14,6 @@ import { MemoryColumn, useGroupName } from "./memory/memory-home.tsx";
 import {
 	archivedFolderName,
 	groupPrefix,
-	isInlineMemoryGroup,
 	type MemoryView,
 	memoryDetailParent,
 	memoryFileParent,
@@ -23,6 +22,7 @@ import {
 	memoryFolderRoute,
 	readMemoryView,
 } from "./memory/memory-view.ts";
+import { RecordsPage, RecordsSidebar } from "./records/records-page.tsx";
 import "./memory/memory.css";
 import "./memory/memory-entry.css";
 import "./memory/memory-drawer.css";
@@ -50,34 +50,20 @@ export function MemoryList({ view }: { view: MemoryView }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const person = usePerson();
-	const { state } = useLocation();
+	const { state, search } = useLocation();
 	const entryId = typeof state?.memoryEntry === "string" ? state.memoryEntry : undefined;
-	const [files, setFiles] = useState(false);
-	if (mode === "wide")
+	if (view.kind === "home" && !entryId && !new URLSearchParams(search).has("day"))
+		return mode === "wide" ? <RecordsSidebar key={person?.id} /> : <RecordsPage key={person?.id} />;
+	if (mode === "wide" || view.kind !== "home")
 		return (
 			<ListFrame edgeFade title={t("memory.files")}>
-				<MemoryColumn key={person?.id} view={view} />
+				<MemoryColumn compact={mode !== "wide"} key={person?.id} view={view} />
 			</ListFrame>
 		);
-	const Toggle = files ? History : FolderOpen;
 	return (
-		<ListFrame
-			edgeFade
-			key={files ? "files" : "timeline"}
-			title={files ? t("memory.files") : <div data-memory-title />}
-			leading={files ? null : <div data-memory-action />}
-			action={
-				<IconButton aria-label={t(files ? "memory.timeline" : "memory.files")} onClick={() => setFiles(!files)}>
-					<Toggle aria-hidden />
-				</IconButton>
-			}
-		>
-			{!files && view.kind === "home" ? <FileQuoteHost timeline /> : null}
-			{files ? (
-				<MemoryColumn compact key={person?.id} view={view} />
-			) : view.kind === "timeline" ? null : (
-				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
-			)}
+		<ListFrame edgeFade title={<div data-memory-title />} leading={<div data-memory-action />}>
+			<FileQuoteHost timeline />
+			<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 		</ListFrame>
 	);
 }
@@ -90,7 +76,15 @@ interface MemoryPageProps {
 export function MemoryPage(props: MemoryPageProps) {
 	const chrome = useShellChrome();
 	const { detail } = chrome;
-	const { state } = useLocation();
+	const { state, search } = useLocation();
+	const person = usePerson();
+	if (
+		props.view.kind === "home" &&
+		chrome.mode === "wide" &&
+		!state?.memoryEntry &&
+		!new URLSearchParams(search).has("day")
+	)
+		return <RecordsPage key={person?.id} />;
 	if (!detail || chrome.mode !== "mobile" || chrome.desktop || props.view.kind === "home")
 		return <MemoryContent {...props} />;
 	const parent = state?.memoryParent as string | undefined;
@@ -152,7 +146,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 				/>
 			</PageFrame>
 		);
-	if (view.kind === "group" && (mode !== "wide" || !isInlineMemoryGroup(view.group)))
+	if (view.kind === "group")
 		return (
 			<PageFrame title={groupTitle(view.group, view.directory, groupName, folderName)}>
 				<MemoryFileList

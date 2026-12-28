@@ -1,0 +1,324 @@
+import type { PersonalRecord } from "@yonder/protocol";
+import { Avatar, Button, IconButton, Menu, type MenuItem, Spinner } from "@yonder/ui-components";
+import { usePerson } from "@yonder/ui-data";
+import { ConfirmDialog, ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
+import {
+	ChevronLeft,
+	Clock3,
+	Ellipsis,
+	FolderOpen,
+	Hash,
+	History,
+	MapPinned,
+	NotebookText,
+	Pencil,
+	Pin,
+	PinOff,
+	Plus,
+	Trash2,
+} from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useAppNotice } from "../../features/shared/notice.tsx";
+import { MemoryColumn } from "../memory/memory-home.tsx";
+import { RecallDetail } from "./recall-detail.tsx";
+import { RecallView } from "./recall-view.tsx";
+import { RecordComposer } from "./record-composer.tsx";
+import { RecordFeed } from "./record-feed.tsx";
+import { RecordPicker } from "./record-picker.tsx";
+import { recordTitle } from "./record-preview.ts";
+import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
+import "./records.css";
+
+const home = "/memory";
+const recall = "/memory?view=recall&mode=timeline";
+const nav = [
+	["home", NotebookText, "nav.memory"],
+	["timeline", Clock3, "recall.timeline"],
+	["map", MapPinned, "recall.map"],
+	["files", FolderOpen, "recall.files"],
+	["topics", Hash, "recall.topics"],
+] as const;
+
+export function RecordsSidebar() {
+	const { t } = useTranslation();
+	const [params] = useSearchParams();
+	const person = usePerson();
+	const { records } = useRecords({ view: "home", limit: 40 });
+	const mode = params.get("view") === "recall" ? (params.get("mode") ?? "timeline") : (params.get("view") ?? "home");
+	const pinned = records.filter((r) => r.pinned);
+	const recent = records.filter((r) => !r.pinned).slice(0, 7);
+	return (
+		<ListFrame
+			edgeFade
+			title={
+				person ? (
+					<span className="record-owner">
+						<Avatar size={28} src={person.avatarUrl} name={person.displayName} />
+						{person.displayName}
+					</span>
+				) : (
+					t("nav.memory")
+				)
+			}
+		>
+			<nav className="record-nav" aria-label={t("nav.memory")}>
+				{nav.map(([id, Icon, label]) => (
+					<Link
+						key={id}
+						aria-current={mode === id ? "page" : undefined}
+						to={id === "home" ? home : `/memory?view=recall&mode=${id}`}
+					>
+						<Icon aria-hidden />
+						{t(label)}
+					</Link>
+				))}
+				{[
+					{ label: "records.pinned", list: pinned },
+					{ label: "records.recent", list: recent },
+				].map(({ label, list }) =>
+					list.length ? (
+						<section key={label}>
+							<h2>{t(label)}</h2>
+							{list.map((r) => (
+								<Link
+									key={r.id}
+									to={`/memory?record=${encodeURIComponent(r.id)}`}
+									aria-current={params.get("record") === r.id ? "page" : undefined}
+								>
+									<span>{recordTitle(r, t)}</span>
+								</Link>
+							))}
+						</section>
+					) : null,
+				)}
+			</nav>
+		</ListFrame>
+	);
+}
+
+function RecordMenu({
+	record: r,
+	onEdit,
+	onDelete,
+}: {
+	record: PersonalRecord;
+	onEdit: () => void;
+	onDelete: () => void;
+}) {
+	const { t } = useTranslation();
+	const { change } = useRecordActions();
+	const notice = useAppNotice();
+	const items: MenuItem[] = [
+		{ id: "pin", label: t(r.pinned ? "records.unpin" : "records.pin"), icon: r.pinned ? <PinOff /> : <Pin /> },
+	];
+	if (r.kind === "note") {
+		items.push(
+			{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
+			{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
+		);
+	}
+	return (
+		<Menu
+			label={t("records.more")}
+			items={items}
+			trigger={(props) => (
+				<IconButton {...props} aria-label={t("records.more")} disabled={change.isPending}>
+					<Ellipsis />
+				</IconButton>
+			)}
+			onSelect={(id) => {
+				if (id === "edit") return onEdit();
+				if (id === "delete") return onDelete();
+				change.mutate(
+					{ id: r.id, pinned: !r.pinned },
+					{
+						onSuccess: () => notice({ key: r.id, text: items.find((x) => x.id === id)?.label ?? t("app.done") }),
+						onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
+					},
+				);
+			}}
+		/>
+	);
+}
+
+type OverlayState =
+	| { kind: "edit"; record: PersonalRecord }
+	| { kind: "new"; files?: File[]; place?: boolean }
+	| { kind: "pick" | "select" }
+	| { kind: "delete"; record: PersonalRecord };
+
+export function RecordsPage() {
+	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const navigate = useNavigate();
+	const location = useLocation();
+	const [params] = useSearchParams();
+	const id = params.get("record");
+	const reviewing = params.get("view") === "recall";
+	const folders = params.get("view") === "folders";
+	const [sheet, setSheet] = useState<OverlayState>();
+	const query = useRecord(id);
+	const { remove } = useRecordActions();
+	const frame = useRef<HTMLElement>(null);
+	const offsets = useRef(new Map<string, number>());
+	const section = id ?? (reviewing ? "recall" : folders ? "folders" : "home");
+	useLayoutEffect(() => {
+		const scroll = frame.current?.closest<HTMLElement>("[data-frame-scroll]");
+		if (!scroll) return;
+		const positions = offsets.current;
+		const remember = () => {
+			positions.set(section, scroll.scrollTop);
+		};
+		if (positions.size) scroll.scrollTop = positions.get(section) ?? 0;
+		remember();
+		scroll.addEventListener("scroll", remember, { passive: true });
+		return () => scroll.removeEventListener("scroll", remember);
+	}, [section]);
+	const onOpen = (r: PersonalRecord) => {
+		if (id === r.id) return;
+		const next = new URLSearchParams(params);
+		next.set("record", r.id);
+		navigate({ pathname: home, search: next.toString() }, { state: { recordParent: true } });
+	};
+	const back = () => {
+		if (id && location.state?.recordParent) {
+			navigate(-1);
+			return;
+		}
+		if (id) {
+			const previous = new URLSearchParams(params);
+			previous.delete("record");
+			navigate({ pathname: home, search: previous.toString() }, { replace: true });
+			return;
+		}
+		navigate(folders ? "/memory?view=recall&mode=files" : home, { replace: true });
+	};
+	const onAdd = () => setSheet({ kind: "new" });
+	const pick = () => setSheet({ kind: "pick" });
+	const onClose = () => setSheet(undefined);
+	const title = (
+		<span>{t(id ? "records.detail" : reviewing ? "records.recall" : folders ? "memory.files" : "nav.memory")}</span>
+	);
+	const leading =
+		id || reviewing || folders ? (
+			<button type="button" className="record-head" aria-label={t("app.back")} onClick={back}>
+				<ChevronLeft aria-hidden />
+				{t(id && reviewing ? "records.recall" : folders ? "recall.files" : "nav.memory")}
+			</button>
+		) : (
+			<Link className="record-head" to={recall}>
+				<History aria-hidden />
+				{t("records.recall")}
+			</Link>
+		);
+	const selected = query.isError ? undefined : query.data;
+	const action = id ? (
+		selected ? (
+			<RecordMenu
+				record={selected}
+				onDelete={() => setSheet({ kind: "delete", record: selected })}
+				onEdit={() => setSheet({ kind: "edit", record: selected })}
+			/>
+		) : null
+	) : (
+		<button className="record-head record-add" type="button" onClick={onAdd}>
+			<Plus aria-hidden />
+			{t("records.add")}
+		</button>
+	);
+	const Frame = mode === "wide" ? PageFrame : ListFrame;
+	return (
+		<Frame edgeFade title={title} leading={leading} action={action}>
+			<section
+				className="records"
+				aria-label={t("nav.memory")}
+				ref={frame}
+				onDragOver={(e) => {
+					if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+				}}
+				onDrop={(e) => {
+					if (!e.dataTransfer.files.length || sheet) return;
+					e.preventDefault();
+					e.stopPropagation();
+					setSheet({ kind: "new", files: Array.from(e.dataTransfer.files) });
+				}}
+			>
+				<div hidden={!!id}>
+					{reviewing ? (
+						<RecallView onOpen={onOpen} onAddPlace={() => setSheet({ kind: "new", place: true })} />
+					) : folders ? (
+						<MemoryColumn compact view={{ kind: "home" }} />
+					) : (
+						<RecordFeed
+							onOpen={onOpen}
+							onPick={pick}
+							onAdd={onAdd}
+							onSelect={() => setSheet({ kind: "select" })}
+							onFiles={(files) => setSheet({ kind: "new", files })}
+						/>
+					)}
+				</div>
+				{id &&
+					(selected ? (
+						<RecallDetail key={id} record={selected} onOpen={onOpen} />
+					) : (
+						<div className="record-status">
+							{query.isError ? (
+								<>
+									{t("recall.missing")}
+									<Button onClick={() => void query.refetch()}>{t("app.retry")}</Button>
+								</>
+							) : (
+								<Spinner />
+							)}
+						</div>
+					))}
+				{(sheet?.kind === "new" || sheet?.kind === "edit") && (
+					<RecordComposer
+						record={sheet.kind === "edit" ? sheet.record : undefined}
+						startWithPlace={sheet.kind === "new" && !!sheet.place}
+						files={sheet.kind === "new" ? sheet.files : undefined}
+						onClose={onClose}
+						onPick={pick}
+						onSelect={() => setSheet({ kind: "select" })}
+						onSaved={() => {
+							onClose();
+							if (sheet.kind !== "new") return;
+							offsets.current.set("home", 0);
+							const scroll = frame.current?.closest<HTMLElement>("[data-frame-scroll]");
+							if (scroll) scroll.scrollTop = 0;
+							if (section !== "home") navigate(home);
+						}}
+					/>
+				)}
+				{(sheet?.kind === "pick" || sheet?.kind === "select") && (
+					<RecordPicker pin={sheet.kind === "pick"} onClose={onClose} />
+				)}
+				{sheet?.kind === "delete" && (
+					<ConfirmDialog
+						open
+						title={t("records.remove")}
+						body={t("records.removeBody")}
+						confirmLabel={t("records.remove")}
+						cancelLabel={t("app.cancel")}
+						closeLabel={t("app.close")}
+						backLabel={t("app.back")}
+						busy={remove.isPending}
+						error={remove.isError ? t("records.failed") : null}
+						onCancel={onClose}
+						onConfirm={() =>
+							remove.mutate(sheet.record.id, {
+								onSuccess: () => {
+									onClose();
+									back();
+								},
+							})
+						}
+					/>
+				)}
+			</section>
+		</Frame>
+	);
+}
