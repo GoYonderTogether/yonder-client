@@ -380,6 +380,30 @@ test("switching desktop presets clears device credentials and headers", () => {
 	expect(screen.queryByRole("textbox", { name: "Header name" })).toBeNull();
 });
 
+function enterDeviceHeader() {
+	fireEvent.click(screen.getByRole("button", { name: "Add header" }));
+	fireEvent.change(screen.getByRole("textbox", { name: "Header name" }), { target: { value: "X-Realm" } });
+	fireEvent.change(screen.getByRole("textbox", { name: "Header value" }), { target: { value: "fixture" } });
+}
+
+test("a manual local URL edit cannot register the previous destination's custom headers", async () => {
+	const invoke = startLocal({ native: true });
+	const url = screen.getByRole("textbox", { name: "Request URL" });
+	fireEvent.change(url, { target: { value: "http://localhost:8788/v1" } });
+	enterDeviceHeader();
+	fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+	fireEvent.change(url, { target: { value: "http://localhost:11434/v1" } });
+	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
+	await waitFor(() =>
+		expect(invoke).toHaveBeenCalledExactlyOnceWith({
+			deviceId: myDevice.id,
+			baseUrl: "http://localhost:11434/v1",
+			label: "Local model",
+			protocol: "openai-chat",
+		}),
+	);
+});
+
 test("a local key is discarded when its address changes, and switching to cloud never copies the local credential or address", () => {
 	const invoke = startLocal({ native: true });
 	chooseDevice(/My Mac.*Online/);
@@ -416,6 +440,7 @@ test("changing protocol at the same local URL requires a separately approved end
 	fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
 
 	fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-old-protocol-key" } });
+	enterDeviceHeader();
 	fireEvent.click(screen.getByRole("button", { name: /^Protocol:/ }));
 	fireEvent.click(screen.getByRole("option", { name: "Anthropic Messages" }));
 

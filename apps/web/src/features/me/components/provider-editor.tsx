@@ -224,6 +224,12 @@ export function ProviderEditor({
 		nextVersion();
 	}
 
+	// Custom request headers can carry credentials for one address and protocol.
+	function clearLocalCredentials() {
+		setLocalKey("");
+		setHeaderRows([]);
+	}
+
 	function choosePreset(next: ProviderPreset) {
 		setSelectedPreset(next);
 		setName(next.name);
@@ -231,9 +237,8 @@ export function ProviderEditor({
 		setLocalUrl(onDevice ? next.baseUrl : "");
 		setProtocol(presetProtocol(next.protocol) ?? "openai-chat");
 		setSlots(presetSlots(next.models));
-		setLocalKey("");
+		clearLocalCredentials();
 		setCloudKey(null);
-		setHeaderRows([]);
 		resetDiscovery();
 	}
 
@@ -243,8 +248,7 @@ export function ProviderEditor({
 			setLocalUrl(baseUrl);
 			setBaseUrl("");
 		}
-		setLocalKey("");
-		setHeaderRows([]);
+		clearLocalCredentials();
 		setCloudKey(null);
 		setAlsoCloud(false);
 		setDeviceId(value);
@@ -426,7 +430,7 @@ export function ProviderEditor({
 							value={selectedEndpointId}
 							onChange={(value) => {
 								setEndpointId(value);
-								setLocalKey("");
+								clearLocalCredentials();
 								setCloudKey(null);
 								resetDiscovery();
 							}}
@@ -446,7 +450,7 @@ export function ProviderEditor({
 							value={onDevice ? localUrl : baseUrl}
 							onChange={(event) => {
 								if (onDevice) {
-									setLocalKey("");
+									clearLocalCredentials();
 									setLocalUrl(event.target.value);
 									resetDiscovery();
 								} else changeCloudUrl(event.target.value);
@@ -464,7 +468,7 @@ export function ProviderEditor({
 						value={onDevice ? deviceProtocol : protocol}
 						disabled={saving || (onDevice && (Boolean(endpoint) || Boolean(fixedDeviceProtocol)))}
 						onChange={(value) => {
-							setLocalKey("");
+							clearLocalCredentials();
 							setCloudKey(null);
 							setProtocol(value as ProviderProtocol);
 							resetDiscovery();
