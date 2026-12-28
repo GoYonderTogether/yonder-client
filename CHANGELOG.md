@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.26122814] - 2026-12-28
+
+### Fixed
+
+- release：pass Mach-O inputs before the lipo architecture list
+- release：allow pinned Apple Silicon DMG recovery on an Intel runner
+- release：skip regional Maven mirrors on Android GitHub builds
+- release：select macOS 26 SDK for recovery DMG builds
+
 ## [0.3.26122813] - 2026-12-28
 
 ### Fixed
