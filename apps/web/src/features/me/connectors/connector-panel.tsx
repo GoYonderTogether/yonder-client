@@ -36,7 +36,7 @@ export interface ConnectorPanelProps {
  * What one connector does and where it is on: a sentence, then one entry per device with its
  * switches (docs/settings-forms.md). The switch is the grant, closing one device only removes that
  * device's grant, and "close on all devices" removes every grant of the connector after a
- * confirmation. A device with nothing granted also carries a connect button; "try it" names the
+ * confirmation. "Try it" names the
  * device when several are ready and says why it is unavailable when none is.
  */
 export function ConnectorPanel({
@@ -121,7 +121,7 @@ export function ConnectorPanel({
 				) : group ? (
 					<>
 						<ListGroup title={t("connectors.sheet.devices")}>
-							{devices.map((device, index) => (
+							{devices.map((device) => (
 								<DeviceSwitches
 									connectorQuestion={connectorQuestion}
 									snapshotUnavailable={snapshotUnavailable}
@@ -135,7 +135,6 @@ export function ConnectorPanel({
 									instances={instances.filter((item) => item.deviceId === device.id)}
 									localFiles={localFiles}
 									onRetry={onRetry}
-									connectButton={index === 0}
 								/>
 							))}
 						</ListGroup>

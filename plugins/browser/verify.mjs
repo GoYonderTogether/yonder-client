@@ -40,6 +40,7 @@ path="main.rs"
 [dependencies]
 serde_json="=1.0.145"
 tempfile="=3.27.0"
+libc="0.2"
 `,
 	);
 	writeFileSync(

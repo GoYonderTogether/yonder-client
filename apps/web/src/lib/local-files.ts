@@ -118,10 +118,8 @@ export async function resetLocalFiles(): Promise<void> {
 }
 
 const screenRecording: NonNullable<LocalFilesAdapter["screenRecording"]> = {
-	async status() {
-		return (await macPermissionStatus()).screenRecording ?? "unknown";
-	},
-	openSettings: () => openMacPermissionSettings("screenRecording"),
+	status: macPermissionStatus,
+	openSettings: openMacPermissionSettings,
 	subscribeFocus: subscribeNativeWindowFocus,
 };
 

@@ -9,8 +9,8 @@ export const macPermissionsEn = {
 		unknown: "Status unavailable",
 	},
 	microphone: { description: "Microphone for voice input and recording" },
-	screenRecording: { description: "Screen Recording for screenshots" },
-	accessibility: { description: "Accessibility for desktop control" },
+	screenRecording: { title: "Screen Recording", description: "Screen Recording for screenshots" },
+	accessibility: { title: "Accessibility", description: "Accessibility for desktop control" },
 	notifications: { description: "Notifications for new messages" },
 	diskAccess: { description: "Full Disk Access for files protected by macOS" },
 	startup: {
@@ -34,8 +34,8 @@ export const macPermissionsZhCN: typeof macPermissionsEn = {
 		unknown: "无法读取状态",
 	},
 	microphone: { description: "麦克风，用于语音输入和录音" },
-	screenRecording: { description: "录屏，用于截屏" },
-	accessibility: { description: "辅助功能，用于操作桌面应用" },
+	screenRecording: { title: "屏幕录制", description: "录屏，用于截屏" },
+	accessibility: { title: "辅助功能", description: "辅助功能，用于操作桌面应用" },
 	notifications: { description: "通知，用于接收新消息提醒" },
 	diskAccess: { description: "完全磁盘访问，用于访问受 macOS 保护的文件" },
 	startup: {

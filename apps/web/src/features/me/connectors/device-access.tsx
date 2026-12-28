@@ -8,8 +8,7 @@ import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { isBlockedPermissionStatus, limitedReadSkippedWrite, requiresOsPrepare } from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
-import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
-import { FileAccessSelect } from "./file-access-select.tsx";
+import { applePairKey, type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { PermissionChoice } from "./permission-choice.tsx";
 
@@ -26,7 +25,7 @@ export function DeviceAccess({
 }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
-	const actions = useConnectorActions();
+	const actions = useConnectorActions({ deferRefresh: true });
 	const [choice, setChoice] = useState<Set<string> | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [done, setDone] = useState<Set<string>>(new Set());
@@ -46,8 +45,7 @@ export function DeviceAccess({
 			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
 			return limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id;
 		});
-	const offerRead = available.some((member) => member.id === "local-files");
-	const offerWrite = available.some((member) => member.id === "computer-control");
+
 	const selected = available.filter(
 		(member) =>
 			choice?.has(member.id) &&
@@ -95,10 +93,13 @@ export function DeviceAccess({
 				try {
 					await enable(first, rest);
 				} catch {
+					if (!hasRead && choice?.has("local-files") && controls.some((m) => m.id === "computer-control"))
+						failures.push("localFiles");
 					failures.push(...controls.map(memberKey));
 				}
 			}
 		} finally {
+			await actions.refresh();
 			setBusy(false);
 			setFailed(failures);
 			setDone(
@@ -117,13 +118,22 @@ export function DeviceAccess({
 	}
 	const remaining = available.filter(
 		(member) =>
-			!done.has(member.id) && (member.id !== "computer-control" || hasRead || offerRead || done.has("local-files")),
+			!done.has(member.id) &&
+			(member.id !== "computer-control" ||
+				hasRead ||
+				available.some((m) => m.id === "local-files") ||
+				done.has("local-files")),
 	);
-	const total =
-		selected.length -
-		(selected.some((item) => item.id === "local-files") && selected.some((item) => item.id === "computer-control")
-			? 1
-			: 0);
+	// The switch selects a capability. Its underlying read and write grants stay ordered and independently revocable.
+	const byScope = new Map<string, typeof remaining>();
+	for (const member of remaining) {
+		const key = member.id === "computer-control" ? "local-files" : (applePairKey(member.id) ?? member.id);
+		const row = byScope.get(key) ?? [];
+		row.push(member);
+		byScope.set(key, row);
+	}
+	const rows = [...byScope.values()];
+	const total = rows.filter((group) => group.some((m) => choice?.has(m.id))).length;
 	const all = () => new Set(remaining.map((member) => member.id));
 	return (
 		<>
@@ -190,55 +200,33 @@ export function DeviceAccess({
 							</p>
 						)}
 						<ul className="interaction-card-auth interaction-card-choices">
-							{remaining.map((member) => {
-								if (member.id === "computer-control" && !hasRead && offerRead && !done.has("local-files")) return null;
-								if (member.id === "local-files" && offerWrite)
-									return (
-										<li key={member.id} className="interaction-card-choice flex-col">
-											<div className="flex flex-wrap items-center justify-between gap-2">
-												<span>{t("connectors.fileAccess.name")}</span>
-												<FileAccessSelect
-													disabled={busy}
-													value={choice.has("computer-control") ? "write" : choice.has("local-files") ? "read" : "off"}
-													onChange={(value) => {
-														const next = new Set(choice);
-														next.delete("computer-control");
-														next.delete("local-files");
-														if (value !== "off") next.add("local-files");
-														if (value === "write") next.add("computer-control");
-														setChoice(next);
-													}}
-												/>
-											</div>
-											<span className="text-caption text-[var(--color-text-secondary)]">
-												{t(
-													choice.has("computer-control")
-														? "connectors.fileAccess.writeHint"
-														: choice.has("local-files")
-															? "connectors.fileAccess.readHint"
-															: "connectors.fileAccess.offHint",
-												)}
-											</span>
-										</li>
-									);
+							{rows.map((group) => {
+								const member = group[0];
+								if (!member) return null;
 								const key = memberKey(member);
-								const description =
-									member.id === "local-files"
-										? "readScope"
-										: member.id === "computer-control"
-											? "fileToolsScope"
-											: `${key}.description`;
+								const files = member.id === "local-files" && group.length > 1;
+								const selected = choice.has(member.id);
 								return (
 									<PermissionChoice
 										key={member.id}
-										title={t(`connectors.${key}.name`)}
-										subtitle={t(`connectors.${description}`)}
+										title={files ? t("connectors.fileAccess.name") : t(`connectors.${key}.name`)}
+										subtitle={
+											files
+												? t("connectors.fileAccess.writeHint")
+												: member.id === "computer-control"
+													? t("connectors.fileAccess.addWrite")
+													: member.id === "local-files"
+														? t("connectors.readScope")
+														: t(`connectors.${key}.description`)
+										}
 										disabled={busy}
-										checked={choice.has(member.id)}
+										checked={selected}
 										onSelect={() => {
 											const next = new Set(choice);
-											if (next.has(member.id)) next.delete(member.id);
-											else next.add(member.id);
+											for (const item of group) {
+												if (selected) next.delete(item.id);
+												else next.add(item.id);
+											}
 											setChoice(next);
 										}}
 									/>

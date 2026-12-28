@@ -61,9 +61,9 @@ test("the unsigned Windows installer check and release use the same build and ar
 			.split(/\r?\n {8}run: >-\r?\n/)[1]
 			?.trim()
 			.replace(/\s+/g, " ");
-		// Only the release injects updater settings. The unsigned check builds with the default config.
+		// Only the release injects updater settings. Both packages include the pinned helper.
 		const config = name === "desktop-release" ? ' --config "$env:RUNNER_TEMP/yonder-updater-config.json"' : "";
-		assert.equal(run, command + config, name);
+		assert.equal(run, `${command + config} --config "$env:RUNNER_TEMP/yonder-browser/tauri.browser.conf.json"`, name);
 		assert.ok(workflow.includes(`apps/desktop/src-tauri/target/${target}/release`));
 	}
 });

@@ -86,10 +86,16 @@ export function connectedForDisplay(status: ConnectorStatus) {
 	return status.ready || status.kind === "connected";
 }
 
+export interface ControlReadiness {
+	desktop?: boolean | undefined;
+	browser?: boolean | undefined;
+}
+
 export function deviceStatus({
 	device,
 	bound,
 	permissionStatus,
+	controls,
 	capability,
 	snapshotUnavailable,
 	members,
@@ -97,6 +103,7 @@ export function deviceStatus({
 	device: DeviceSummary;
 	bound: readonly ConnectorInstance[];
 	permissionStatus?: LocalFilesAdapter["permissionStatus"];
+	controls?: ControlReadiness | undefined;
 	capability?: "files" | "terminal" | "browser" | "desktop" | undefined;
 	snapshotUnavailable?: boolean | undefined;
 	members?: readonly MemberDefinition[] | undefined;
@@ -114,6 +121,19 @@ export function deviceStatus({
 	if (!grants.length) return { ...available };
 	const states = grants.map((item) => connectorAvailability(item, device.status, snapshotUnavailable));
 	const ready = states.some((state) => state === "ready" || state === "limited");
+	if (ready && capability === "desktop" && device.platform === "macos") {
+		const permitted =
+			device.current && controls?.desktop !== undefined
+				? controls.desktop
+				: grants.some(
+						(item) =>
+							item.status === "online" &&
+							item.desktopPermissions?.accessibility &&
+							item.desktopPermissions.screenRecording,
+					);
+		if (!permitted) return issue("fault");
+	}
+	if (ready && capability === "browser" && device.current && controls?.browser === false) return issue("fault");
 	if (capability === "files" && needsFileRepair(grants))
 		return issue(
 			"repair",

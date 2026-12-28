@@ -91,11 +91,17 @@ jobs:
           npm run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Stage Windows BrowserSkill helper
+        shell: pwsh
+        env:
+          BROWSER_OPTIONAL: "true"
+        run: node scripts/release/stage-browser.mjs x86_64-pc-windows-msvc "$env:RUNNER_TEMP/yonder-browser"
       - name: 构建未签名安装包
         working-directory: apps/desktop
         shell: pwsh
         run: >-
           node ../../scripts/release/build-windows-nsis.mjs
+          --config "$env:RUNNER_TEMP/yonder-browser/tauri.browser.conf.json"
       - name: 记录安装包
         id: bundle
         shell: pwsh
@@ -262,7 +268,7 @@ jobs:
           }
           if (-not $exe) {
             $exe = Get-ChildItem -LiteralPath $roots -Filter '*.exe' -File -Recurse -ErrorAction SilentlyContinue |
-              Where-Object { $_.Name -ne 'uninstall.exe' } | Select-Object -First 1
+              Where-Object { $_.Name -notin @('uninstall.exe', 'bsk.exe') } | Select-Object -First 1
           }
           if (-not $exe) {
             "dir=$($roots[0])" >> $env:GITHUB_OUTPUT
@@ -271,7 +277,10 @@ jobs:
           }
           "dir=$($exe.DirectoryName)" >> $env:GITHUB_OUTPUT
           if ($env:SIGNER_THUMBPRINT) {
-            foreach ($file in @($exe.FullName, (Join-Path $exe.DirectoryName 'uninstall.exe'))) {
+            $files = @($exe.FullName, (Join-Path $exe.DirectoryName 'uninstall.exe'))
+            $browser = Join-Path $exe.DirectoryName 'browser-skill/bsk.exe'
+            if (Test-Path -LiteralPath $browser) { $files += $browser }
+            foreach ($file in $files) {
               $signature = Get-AuthenticodeSignature -LiteralPath $file
               if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
                   $signature.SignerCertificate.Thumbprint -ne $env:SIGNER_THUMBPRINT -or -not $signature.TimeStamperCertificate) {

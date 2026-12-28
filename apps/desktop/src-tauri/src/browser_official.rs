@@ -4,14 +4,22 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-const PORT: u16 = 52800;
-const CLIENTS: [(&str, &str); 2] = [("bsk", "0.7.1"), ("bsk-previous", "0.7.0")];
+pub(super) const PORT: u16 = 52800;
+pub(super) const CLIENTS: [(&str, &str); 2] = [("bsk", "0.7.1"), ("bsk-previous", "0.7.0")];
 
 fn command(bin: &Path, home: &Path) -> Command {
     let mut cmd = Command::new(bin);
+    for (key, _) in std::env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("BSK_")
+        {
+            cmd.env_remove(key);
+        }
+    }
     cmd.env("BSK_HOME", home)
         .env("BSK_AUTO_START", "0")
         .env("BSK_BROWSER_WAIT_MS", "0")
@@ -23,14 +31,36 @@ fn command(bin: &Path, home: &Path) -> Command {
     cmd
 }
 fn status(bin: &Path, home: &Path) -> Option<Value> {
-    let result = command(bin, home)
-        .args(["status", "--json"])
-        .output()
+    use std::io::Read;
+    let mut child = Owned(
+        command(bin, home)
+            .args(["status", "--json"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?,
+    );
+    let stdout = child.0.stdout.take()?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if stdout.take(1024 * 1024).read_to_end(&mut bytes).is_ok() {
+            let _ = tx.send(bytes);
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let bytes = rx
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .ok()?;
-    if !result.status.success() {
-        return None;
+    while Instant::now() < deadline {
+        if let Some(exit) = child.0.try_wait().ok()? {
+            return exit
+                .success()
+                .then(|| serde_json::from_slice(&bytes).ok())
+                .flatten();
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
-    serde_json::from_slice(&result.stdout).ok()
+    None
 }
 
 fn client_for(resources: &Path, info: &Value) -> Option<PathBuf> {
@@ -52,7 +82,7 @@ fn client_for(resources: &Path, info: &Value) -> Option<PathBuf> {
         .map(|(name, _)| resources.join(name))
 }
 
-struct Owned(Child);
+pub(super) struct Owned(pub(super) Child);
 impl Drop for Owned {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -60,13 +90,37 @@ impl Drop for Owned {
     }
 }
 
-struct Connection {
-    client: PathBuf,
-    home: PathBuf,
-    owned: Option<Owned>,
+pub(super) struct Connection {
+    pub(super) client: PathBuf,
+    pub(super) home: PathBuf,
+    pub(super) owned: Option<Owned>,
 }
 
-fn connect(
+// A crashed companion can leave both files on disk. Only a confirmed absent
+// process allows private startup. Never unlink shared files or stop their owner.
+pub(super) fn shared_stopped(home: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(home.join("daemon.json")) else {
+        return false;
+    };
+    use std::io::Read;
+    let Ok(state) = serde_json::from_reader::<_, Value>(file.take(4096)) else {
+        return false;
+    };
+    let Some(pid) = state["pid"]
+        .as_u64()
+        .and_then(|id| i32::try_from(id).ok())
+        .filter(|id| *id > 0)
+    else {
+        return false;
+    };
+    // Signal zero checks liveness without sending a signal.
+    unsafe {
+        libc::kill(pid, 0) != 0
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    }
+}
+
+pub(super) fn connect(
     resources: &Path,
     shared: &Path,
     private: &Path,
@@ -76,19 +130,32 @@ fn connect(
     use std::os::unix::fs::DirBuilderExt;
     use std::sync::mpsc::TryRecvError;
     let available = || matches!(stop.try_recv(), Err(TryRecvError::Empty));
-    if shared.join("run/daemon.sock").try_exists().ok()?
-        || shared.join("daemon.json").try_exists().ok()?
-    {
+    // A crash can leave our own valid service listening. Reconnect as a
+    // borrower: a previous process's PID never gives us permission to kill it.
+    for home in [private, shared] {
+        if !(home.join("run/daemon.sock").try_exists().ok()?
+            || home.join("daemon.json").try_exists().ok()?)
+            || shared_stopped(home)
+        {
+            continue;
+        }
         // An unresponsive, inaccessible or incompatible service must never be displaced.
         for (name, _) in CLIENTS {
             if !available() {
                 return None;
             }
-            if let Some(info) = status(&resources.join(name), shared) {
-                let client = client_for(resources, &info)?;
+            if let Some(info) = status(&resources.join(name), home) {
+                if home == private
+                    && (info["ws_port"] != port || !home.join("run/daemon.sock").exists())
+                {
+                    continue;
+                }
+                let Some(client) = client_for(resources, &info) else {
+                    continue;
+                };
                 return Some(Connection {
                     client,
-                    home: shared.to_owned(),
+                    home: home.to_owned(),
                     owned: None,
                 });
             }
@@ -126,7 +193,8 @@ fn connect(
             continue;
         };
         let mut owned = Owned(child);
-        for _ in 0..40 {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
             if !matches!(
                 stop.recv_timeout(Duration::from_millis(75)),
                 Err(mpsc::RecvTimeoutError::Timeout)
@@ -157,77 +225,6 @@ fn connect(
         }
     }
     None
-}
-
-pub(super) struct Worker {
-    pub key: String,
-    stop: mpsc::Sender<()>,
-    task: Option<thread::JoinHandle<()>>,
-}
-impl Worker {
-    pub fn active(&self) -> bool {
-        self.task.as_ref().is_some_and(|t| !t.is_finished())
-    }
-    pub fn start(key: String) -> Option<Self> {
-        let exe = std::env::current_exe().ok()?;
-        let resources = exe.parent()?.parent()?.join("Resources/browser");
-        if !CLIENTS
-            .iter()
-            .any(|(name, _)| resources.join(name).is_file())
-        {
-            return None;
-        }
-        let home = PathBuf::from(std::env::var_os("HOME")?);
-        let shared = std::env::var_os("BSK_HOME")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".bsk"));
-        let private = home.join(".yonder/browser").join(&key);
-        if !shared.is_absolute() || !private.is_absolute() || shared == private {
-            return None;
-        }
-        let (stop, rx) = mpsc::channel();
-        let task = thread::spawn(move || loop {
-            let Some(mut conn) = connect(&resources, &shared, &private, PORT, &rx) else {
-                return;
-            };
-            loop {
-                if !matches!(
-                    rx.recv_timeout(Duration::from_secs(3)),
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                ) {
-                    return;
-                }
-                if let Some(child) = conn.owned.as_mut() {
-                    if !matches!(child.0.try_wait(), Ok(None)) {
-                        break;
-                    }
-                } else if !conn.home.join("run/daemon.sock").exists() || !conn.client.is_file() {
-                    return;
-                }
-            }
-            drop(conn);
-            if !matches!(
-                rx.recv_timeout(Duration::from_secs(3)),
-                Err(mpsc::RecvTimeoutError::Timeout)
-            ) {
-                return;
-            }
-        });
-        Some(Self {
-            key,
-            stop,
-            task: Some(task),
-        })
-    }
-}
-impl Drop for Worker {
-    fn drop(&mut self) {
-        let _ = self.stop.send(());
-        if let Some(task) = self.task.take() {
-            let _ = task.join();
-        }
-    }
 }
 
 #[cfg(test)]
@@ -265,13 +262,19 @@ mod tests {
         }
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(root.join("bsk"), fs::Permissions::from_mode(0o600)).unwrap();
-        let a = connect(root, &shared, &private, port(), &rx).unwrap();
+        let private_port = port();
+        let a = connect(root, &shared, &private, private_port, &rx).unwrap();
         assert_eq!(a.client, root.join("bsk-previous"));
         assert_eq!(
             status(&a.client, &private).unwrap()["daemon_version"],
             "0.7.0"
         );
         fs::set_permissions(root.join("bsk"), fs::Permissions::from_mode(0o700)).unwrap();
+        let again = connect(root, &shared, &private, private_port, &rx).unwrap();
+        assert!(again.owned.is_none());
+        assert_eq!(again.client, a.client);
+        assert_eq!(again.home, private);
+        drop(again);
         let b = connect(root, &private, &shared, port(), &rx).unwrap();
         assert!(b.owned.is_none());
         assert_eq!(b.client, a.client);
@@ -289,6 +292,32 @@ mod tests {
         );
         drop(c);
         assert!(!shared.exists());
+        // An interrupted exit leaves metadata and a dead socket. Do not modify
+        // either. Use the current signed companion in our private directory.
+        fs::create_dir_all(shared.join("run")).unwrap();
+        let socket = shared.join("run/daemon.sock");
+        drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        let metadata = shared.join("daemon.json");
+        let stale = fs::read(private.join("daemon.json")).unwrap();
+        fs::write(&metadata, &stale).unwrap();
+        let occupied = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        assert!(connect(
+            root,
+            &shared,
+            &private,
+            occupied.local_addr().unwrap().port(),
+            &rx
+        )
+        .is_none());
+        let recovered = connect(root, &shared, &private, port(), &rx).unwrap();
+        assert!(recovered.owned.is_some());
+        assert_eq!(fs::read(&metadata).unwrap(), stale);
+        assert!(socket.exists());
+        drop(recovered);
+        fs::write(&metadata, json!({"pid":std::process::id()}).to_string()).unwrap();
+        assert!(!shared_stopped(&shared));
+        fs::write(&metadata, b"broken").unwrap();
+        assert!(!shared_stopped(&shared));
     }
     #[test]
     #[ignore = "read-only check of an existing Chrome connection"]

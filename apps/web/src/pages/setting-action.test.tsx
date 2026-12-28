@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { isSettingId, MODEL_SCENES, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
 import { locate } from "@yonder/ui-shell";
 import { MemoryRouter, useLocation } from "react-router";
@@ -9,6 +9,11 @@ import { SettingAction, settingPath } from "./setting-action.tsx";
 
 const spies = vi.hoisted(() => ({
 	platform: "macos",
+	desktop: false,
+	revision: 1,
+	status: vi.fn(),
+	listen: vi.fn(),
+	catalog: [] as string[],
 	snapshot: "",
 	preview: vi.fn(),
 	create: vi.fn(),
@@ -20,10 +25,13 @@ const spies = vi.hoisted(() => ({
 	locale: vi.fn(),
 	theme: vi.fn(),
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({
+	useTranslation: () => ({ t: (key: string, data?: { permission: string }) => data?.permission ?? key }),
+}));
 vi.mock("../lib/local-files.ts", () => ({
 	useLocalFilesAdapter: () => ({
 		supported: true,
+		screenRecording: { status: spies.status, openSettings: spies.openSettings, subscribeFocus: spies.listen },
 		supports: () => true,
 		authorize: spies.authorize,
 		prepare: spies.prepare,
@@ -40,8 +48,26 @@ vi.mock("@yonder/ui-data", () => ({
 			],
 		},
 	}),
-	useConnectors: () => ({ data: { items: [], snapshotUnavailable: spies.snapshot === "connections" } }),
-	useConnectorActions: () => ({ create: { mutateAsync: spies.create } }),
+	useConnectorCatalog: () => ({ data: { items: spies.catalog.map((id) => ({ id, platforms: ["macos"] })) } }),
+	useConnectors: () => ({
+		data: {
+			items: spies.desktop
+				? [
+						{
+							id: "grant",
+							revision: spies.revision,
+							status: "online",
+							deviceId: "here",
+							connectorId: "computer-control",
+							scope: "device",
+							capabilities: { desktop: true },
+						},
+					]
+				: [],
+			snapshotUnavailable: spies.snapshot === "connections",
+		},
+	}),
+	useConnectorActions: () => ({ refresh: spies.refetch, create: { mutateAsync: spies.create } }),
 	useData: () => ({
 		storage: {
 			get: (key: string) => spies.storage.get(key),
@@ -58,15 +84,26 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	spies.platform = "macos";
 	spies.snapshot = "";
+	spies.desktop = false;
+	spies.revision = 1;
+	spies.catalog = [];
 	spies.storage.clear();
 });
-function show(setting: SettingId, disabled = false, deviceId?: string) {
+function show(
+	setting: SettingId,
+	disabled = false,
+	deviceId?: string,
+	settingPermission?: "accessibility" | "screen_recording",
+	resumeKey?: string,
+) {
 	const applied = vi.fn();
 	render(
 		<MemoryRouter>
 			<SettingAction
 				settingCardId="msg_photo"
+				resumeKey={resumeKey}
 				setting={setting}
+				settingPermission={settingPermission}
 				deviceId={deviceId}
 				disabled={disabled}
 				skip={<button type="button">skip</button>}
@@ -236,7 +273,9 @@ test.each([
 	spies.platform = platform;
 	spies.create.mockResolvedValueOnce({ id: "con_apple", connectorId });
 	const applied = show(`connector-${connectorId}`, false, "here");
-	fireEvent.click(screen.getByText("questionCards.allowPermission"));
+	fireEvent.click(
+		screen.getByText(connectorId.endsWith("-write") ? "questionCards.allowChanges" : "questionCards.allowPermission"),
+	);
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
 	expect(spies.create.mock.calls[0]?.[0].settingCardId).toBe(bound ? "msg_photo" : undefined);
 });
@@ -286,4 +325,111 @@ test.each([
 	expect(state.connectorQuestion).toEqual(bound ? { ...question, cardId: "msg_origin" } : undefined);
 	expect(onApplied).not.toHaveBeenCalled();
 	expect(spies.create).not.toHaveBeenCalled();
+});
+
+test.each([
+	["connector-desktop", "accessibility", "accessibility"],
+	["system-permissions", "screen_recording", "screenRecording"],
+] as const)(
+	"a %s card targets only the requested macOS pane and waits for a verified return",
+	async (setting, permission, key) => {
+		spies.desktop = true;
+		spies.status.mockResolvedValue({ screenRecording: "off", accessibility: "off" });
+		spies.openSettings.mockResolvedValue(undefined);
+		const applied = show(setting, false, "here", permission);
+		expect(screen.queryByText("questionCards.openSettings")).toBeNull();
+		fireEvent.click(screen.getByText(`me.macPermissions.${key}.title`));
+		await waitFor(() => expect(spies.openSettings).toHaveBeenCalledExactlyOnceWith(key));
+		const focus = spies.listen.mock.calls[0]?.[0];
+		await act(async () => focus());
+		expect(applied).not.toHaveBeenCalled();
+		spies.status.mockResolvedValue({ [key]: "granted" });
+		await act(async () => focus());
+		await act(async () => focus());
+		expect(applied).toHaveBeenCalledOnce();
+		expect(spies.create).not.toHaveBeenCalled();
+	},
+);
+
+test("an older system card shows missing permissions instead of assuming screen recording", async () => {
+	spies.desktop = true;
+	spies.status.mockResolvedValue({ screenRecording: "granted", accessibility: "off" });
+	const applied = show("system-permissions", false, "here");
+	await waitFor(() => expect(screen.queryByText("me.macPermissions.screenRecording.title")).toBeNull());
+	expect(screen.getByText("me.macPermissions.accessibility.title")).toBeVisible();
+	expect(applied).not.toHaveBeenCalled();
+});
+
+test("an explicit system card cannot replace a missing desktop grant", () => {
+	show("connector-desktop", false, "here", "accessibility");
+	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
+	expect(spies.create).not.toHaveBeenCalled();
+	expect(spies.openSettings).not.toHaveBeenCalled();
+});
+
+test("a new Apple grant advertises the pair and binds the original card only to the read", async () => {
+	spies.catalog = ["apple-mail", "apple-mail-write"];
+	spies.create.mockImplementation(async (input) => ({ ...input, id: input.connectorId }));
+	const applied = show("connector-apple-mail", false, "here");
+	fireEvent.click(screen.getByText("questionCards.allowChanges"));
+	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+	expect(spies.create.mock.calls.map(([body]) => [body.connectorId, body.settingCardId])).toEqual([
+		["apple-mail", "msg_photo"],
+		["apple-mail-write", undefined],
+	]);
+});
+
+test.each(["devices", "connections"])(
+	"a stale %s snapshot does not reroute a desktop permission to the app panel",
+	(source) => {
+		spies.desktop = true;
+		spies.snapshot = source;
+		show("connector-desktop", false, "here");
+		expect(screen.queryByText("questionCards.openSettings")).toBeNull();
+		expect(spies.openSettings).not.toHaveBeenCalled();
+		expect(spies.create).not.toHaveBeenCalled();
+	},
+);
+
+test("only the clicked card may resume once after a Mac restarts with its original grant", async () => {
+	spies.desktop = true;
+	spies.status.mockResolvedValue({ screenRecording: "off" });
+	spies.openSettings.mockResolvedValue(undefined);
+	const card = (key: string) => show("system-permissions", false, "here", "screen_recording", key);
+	const first = card("owner-card");
+	fireEvent.click(screen.getByText("me.macPermissions.screenRecording.title"));
+	await waitFor(() => expect(spies.storage.size).toBe(1));
+	cleanup();
+	expect(first).not.toHaveBeenCalled();
+	spies.status.mockResolvedValue({ screenRecording: "granted" });
+	const other = card("other-card");
+	await screen.findByText("questionCards.confirmAccess");
+	expect(other).not.toHaveBeenCalled();
+	cleanup();
+	spies.revision = 2;
+	const changed = card("owner-card");
+	await screen.findByText("questionCards.confirmAccess");
+	expect(changed).not.toHaveBeenCalled();
+	cleanup();
+	spies.revision = 1;
+	const resumed = card("owner-card");
+	await waitFor(() => expect(resumed).toHaveBeenCalledOnce());
+	expect(spies.storage.size).toBe(0);
+	cleanup();
+	const later = card("owner-card");
+	await screen.findByText("questionCards.confirmAccess");
+	expect(later).not.toHaveBeenCalled();
+	expect(spies.openSettings).toHaveBeenCalledOnce();
+	expect(spies.create).not.toHaveBeenCalled();
+});
+
+test("opening a failed native pane never leaves a resume intent", async () => {
+	spies.desktop = true;
+	spies.status.mockResolvedValue({ accessibility: "off" });
+	spies.openSettings.mockRejectedValueOnce(new Error("failed"));
+	const applied = show("connector-desktop", false, "here", "accessibility", "owner-card");
+	fireEvent.click(screen.getByText("me.macPermissions.accessibility.title"));
+	await screen.findByText("connectors.openSystemSettingsFailed");
+	expect(spies.storage.size).toBe(0);
+	expect(applied).not.toHaveBeenCalled();
 });

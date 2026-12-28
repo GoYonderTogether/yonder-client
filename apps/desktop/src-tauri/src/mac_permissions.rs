@@ -17,10 +17,6 @@ extern "C" {
     );
     fn yonder_mac_login_item_status() -> i32;
     fn yonder_mac_set_login_item(enabled: bool) -> bool;
-    // The two desktop permissions' prompting halves, defined in apple/DesktopControl.mm: each raises
-    // macOS's own authorization dialog and answers what the system says afterwards.
-    fn yonder_desktop_accessibility_request() -> bool;
-    fn yonder_desktop_screen_capture_request() -> bool;
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -30,6 +26,7 @@ enum Permission {
     Notifications,
     ScreenRecording,
     Accessibility,
+    DiskAccess,
 }
 
 #[derive(Serialize)]
@@ -132,10 +129,11 @@ async fn open_settings<R: Runtime>(
             Permission::Notifications => 1,
             Permission::ScreenRecording => 2,
             Permission::Accessibility => 3,
+            Permission::DiskAccess => 4,
         };
         if matches!(
             permission,
-            Permission::ScreenRecording | Permission::Accessibility
+            Permission::ScreenRecording | Permission::Accessibility | Permission::DiskAccess
         ) && !settings_window.is_focused().unwrap_or(false)
         {
             return Err("foreground_yonder_window_required");
@@ -161,30 +159,6 @@ async fn request_microphone<R: Runtime>(window: WebviewWindow<R>) -> Result<bool
     })
     .await?;
     receiver.recv().await.ok_or("microphone_request_failed")
-}
-
-/// Ask macOS for one desktop permission (`accessibility` or `screen-recording`).
-///
-/// `required` means the system has not granted access at the time of the call. macOS decides
-/// whether to show a dialog, and Accessibility prompts do not wait for an answer.
-#[tauri::command]
-async fn permission_request<R: Runtime>(
-    window: WebviewWindow<R>,
-    kind: String,
-) -> Result<&'static str, &'static str> {
-    let settings_window = window.clone();
-    on_main(window, move || unsafe {
-        if !settings_window.is_focused().unwrap_or(false) {
-            return Err("foreground_yonder_window_required");
-        }
-        let granted = match kind.as_str() {
-            "accessibility" => yonder_desktop_accessibility_request(),
-            "screen-recording" => yonder_desktop_screen_capture_request(),
-            _ => return Err("permission_kind_unsupported"),
-        };
-        Ok(if granted { "granted" } else { "required" })
-    })
-    .await?
 }
 
 fn current_login_item_status() -> &'static str {
@@ -228,7 +202,6 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("yonder-mac-permissions")
         .invoke_handler(tauri::generate_handler![
             permission_status,
-            permission_request,
             open_settings,
             request_microphone,
             login_item_status,

@@ -160,17 +160,14 @@ test("Mac device management requests one permission at a time and refreshes on r
 	await expect(microphone.getByRole("button", { name: "打开设置" })).toBeEnabled();
 	await page.screenshot({ path: info.outputPath("mac-permissions-dialog.png") });
 	await recording.getByRole("button", { name: "开启权限" }).click();
-	await expect.poll(requested).toEqual(["screen-recording"]);
-	expect(await opened()).toEqual([]);
+
 	await expect(recording.getByText("未开启", { exact: true })).toBeVisible();
-	await recording.getByRole("button", { name: "开启权限" }).click();
 	await expect.poll(opened).toEqual(["screenRecording"]);
 	await accessibility.getByRole("button", { name: "开启权限" }).click();
-	await expect.poll(requested).toEqual(["screen-recording", "accessibility"]);
+	await expect.poll(opened).toEqual(["screenRecording", "accessibility"]);
+	expect(await requested()).toEqual([]);
 	await disk.getByRole("button", { name: "开启权限" }).click();
-	await expect
-		.poll(opened)
-		.toEqual(["screenRecording", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"]);
+	await expect.poll(opened).toEqual(["screenRecording", "accessibility", "diskAccess"]);
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { focusListeners: Set<number> }).focusListeners.size))
 		.toBe(1);

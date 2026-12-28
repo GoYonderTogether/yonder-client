@@ -53,7 +53,7 @@ export function useSetupConnectors(localFiles?: LocalFilesAdapter) {
 		device,
 		definitions,
 		instances,
-		loading: catalog.isFetching || connections.isFetching || devices.isFetching,
+		loading: catalog.isLoading || connections.isLoading || devices.isLoading,
 	};
 }
 

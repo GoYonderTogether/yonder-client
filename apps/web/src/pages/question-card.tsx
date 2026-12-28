@@ -2,15 +2,16 @@ import { emptyQuestionDraftAnswer, questionDraftAnswers, questionDraftPageReady 
 import { InteractionCardActions, useQuestionCountdown } from "@yonder/chat-presentation";
 import {
 	type Attachment,
+	type DesktopPermission,
 	isSettingId,
 	type QuestionCard as QuestionCardView,
 	SETTINGS_CATALOG,
 } from "@yonder/protocol";
 import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
-import { useDevices, useQuestionCardAction, useQuestionCardLocalHandoff, useSessions } from "@yonder/ui-data";
+import { useData, useDevices, useQuestionCardAction, useQuestionCardLocalHandoff, useSessions } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { TriangleAlert, WifiOff } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
@@ -140,6 +141,7 @@ function OnDevice({
 }
 
 export function QuestionCard({
+	createdAt,
 	id,
 	conversationId,
 	personId,
@@ -153,6 +155,7 @@ export function QuestionCard({
 	personId: string | undefined;
 	botId?: string;
 	card: QuestionCardView;
+	createdAt?: string;
 	attachments: readonly Attachment[];
 	disconnected: boolean;
 }) {
@@ -160,8 +163,29 @@ export function QuestionCard({
 	const mutation = useQuestionCardAction(id, conversationId, personId);
 	const submitting = useRef(false);
 	const attempt = useRef<{ signature: string; nonce: string } | null>(null);
+	const { storage } = useData();
+	const permission = (card as QuestionCardView & { settingPermission?: DesktopPermission }).settingPermission;
+	const desktop =
+		card.settingDevice &&
+		(card.setting === "system-permissions" || (card.setting === "connector-desktop" && permission === "accessibility"));
+	// The continuation is created just after its message. Start the same ten-minute window conservatively.
+	const expires = desktop && createdAt ? Date.parse(createdAt) + 10 * 60_000 : NaN;
 	const remaining = useQuestionCountdown(card.state === "waiting" ? card.deadlineAt : undefined);
+	const expired = Date.now() >= expires;
+	const [, recheck] = useReducer((n: number) => n + 1, 0);
+	useEffect(() => {
+		if (card.state !== "open" || !Number.isFinite(expires) || expired) return;
+		const timer = setTimeout(recheck, Math.max(0, expires - Date.now()));
+		return () => clearTimeout(timer);
+	}, [expires, expired, card.state]);
+	const resumeKey =
+		desktop && personId && Number.isFinite(expires)
+			? JSON.stringify(["desktop-permission", personId, conversationId, id, card.settingDevice?.id])
+			: undefined;
 	const settled = card.state !== "waiting" && card.state !== "open";
+	useEffect(() => {
+		if (resumeKey && (settled || expired)) storage.remove(resumeKey);
+	}, [storage, resumeKey, settled, expired]);
 	const { draft, save } = useQuestionDraft(
 		card.setting !== undefined ? undefined : personId,
 		conversationId,
@@ -216,6 +240,8 @@ export function QuestionCard({
 
 	function submit(action: "answer" | "skip") {
 		if (submitting.current || settled || disconnected || disabled || (action === "answer" && !canSubmit)) return;
+		if (action === "answer" && Date.now() >= expires) return;
+		if (resumeKey && action === "skip") storage.remove(resumeKey);
 		const signature = JSON.stringify(action === "answer" ? outgoing : action);
 		if (attempt.current?.signature !== signature) attempt.current = { signature, nonce: crypto.randomUUID() };
 		const core = { version: card.version, clientNonce: attempt.current.nonce };
@@ -248,7 +274,7 @@ export function QuestionCard({
 				card.state === "answered" && setting ? (
 					<CardReceipt
 						label={t(
-							"connectorId" in SETTINGS_CATALOG[setting]
+							"connectorId" in SETTINGS_CATALOG[setting] || permission || desktop
 								? "questionCards.permissionGranted"
 								: SETTINGS_CATALOG[setting].mode === "panel"
 									? "questionCards.settingsOpened"
@@ -262,7 +288,11 @@ export function QuestionCard({
 						{t(`questionCards.${card.state}`)}
 					</p>
 				)
-			) : setting && mutation.isError && mutation.variables?.action === "answer" ? (
+			) : expired ? (
+				<p className="interaction-card-status" role="status">
+					{t("questionCards.permissionExpired")}
+				</p>
+			) : setting && !desktop && mutation.isError && mutation.variables?.action === "answer" ? (
 				<InteractionCardActions as="div">
 					<Button disabled={disabled || disconnected} onClick={() => submit("answer")}>
 						{t("app.retry")}
@@ -276,6 +306,8 @@ export function QuestionCard({
 				>
 					<SettingAction
 						settingCardId={id}
+						resumeKey={resumeKey}
+						settingPermission={permission}
 						panelQuestion={personId ? { conversationId, personId, version: card.version } : undefined}
 						deviceId={card.settingDevice?.id}
 						setting={setting}

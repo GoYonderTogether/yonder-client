@@ -8,8 +8,8 @@ import { adapter, base, both, firstDevice, show, state } from "./connectors-sect
 test("file access and three independent controls are visible directly on the device with no master switch", () => {
 	show(adapter());
 	const region = within(screen.getByRole("region", { name: "Windows PC" }));
-	expect(region.getAllByRole("switch")).toHaveLength(3);
-	for (const name of ["Terminal", "Desktop control", "Browser control"])
+	expect(region.getAllByRole("switch")).toHaveLength(4);
+	for (const name of ["Computer files", "Terminal", "Desktop control", "Browser control"])
 		expect(region.getByRole("switch", { name: new RegExp(name) })).not.toBeChecked();
 	expect(screen.queryByText(/Computer access/)).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
@@ -18,9 +18,9 @@ test("file access and three independent controls are visible directly on the dev
 test("selecting view and modify grants read before write", async () => {
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	const files = within(dialog).getByRole("radiogroup", { name: "Computer files" });
-	expect(within(files).getByRole("radio", { name: "Off" })).toBeChecked();
-	fireEvent.click(within(files).getByRole("radio", { name: "View and modify" }));
+	const files = within(dialog).getByRole("switch", { name: /Computer files/ });
+	expect(files).not.toBeChecked();
+	fireEvent.click(files);
 	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls[0]?.[0].connectorId).toBe("local-files");
 	expect(state.create).toHaveBeenCalledWith(
@@ -31,34 +31,43 @@ test("selecting view and modify grants read before write", async () => {
 	);
 });
 
-test.each([false, true])("changing file tools from %s preserves the three other capabilities", async (fileTools) => {
-	const grant: ConnectorInstance = {
-		...base,
-		id: "con_b",
-		connectorId: "computer-control",
-		capabilities: { fileTools, terminal: true, desktop: true, browser: true },
-	};
-	const capabilities = { ...grant.capabilities, fileTools: !fileTools };
-	state.instances = [base, grant];
-	state.update.mockResolvedValue({ ...grant, capabilities, revision: 2 });
-	const native = adapter();
-	show(native);
-	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	const files = within(dialog).getByRole("radiogroup", { name: "Computer files" });
-	expect(within(files).getByRole("radio", { name: fileTools ? "View and modify" : "View only" })).toBeChecked();
-	fireEvent.click(within(files).getByRole("radio", { name: fileTools ? "View only" : "View and modify" }));
-	await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: grant.id, expectedRevision: 1, capabilities }));
-	expect(state.create).not.toHaveBeenCalled();
-	expect(state.remove).not.toHaveBeenCalled();
-	expect(native.authorize).toHaveBeenCalledWith(expect.objectContaining({ capabilities }));
-});
+test.each([false, true])(
+	"revoking file access (write: %s) preserves the three other capabilities",
+	async (fileTools) => {
+		const grant: ConnectorInstance = {
+			...base,
+			id: "con_b",
+			connectorId: "computer-control",
+			capabilities: { fileTools, terminal: true, desktop: true, browser: true },
+		};
+		const capabilities = { ...grant.capabilities, fileTools: !fileTools };
+		state.instances = [base, grant];
+		state.update.mockResolvedValue({ ...grant, capabilities, revision: 2 });
+		const native = adapter();
+		show(native);
+		const dialog = screen.getByRole("region", { name: "Windows PC" });
+		const files = within(dialog).getByRole("switch", { name: /Computer files/ });
+		expect(files).toBeChecked();
+		if (!fileTools) expect(files).toHaveAccessibleName(/Read-only/);
+		fireEvent.click(files);
+		await waitFor(() => expect(state.remove).toHaveBeenCalledExactlyOnceWith("con_a"));
+		if (fileTools) {
+			expect(state.update).toHaveBeenCalledWith({ id: grant.id, expectedRevision: 1, capabilities });
+			expect(native.authorize).toHaveBeenCalledWith(expect.objectContaining({ capabilities }));
+		} else {
+			expect(state.update).not.toHaveBeenCalled();
+			expect(native.authorize).not.toHaveBeenCalled();
+		}
+		expect(state.create).not.toHaveBeenCalled();
+	},
+);
 
 test("turning off file access revokes locally and removes every grant", async () => {
 	state.instances = both;
 	const native = adapter();
 	show(native);
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.click(within(dialog).getByRole("radio", { name: "Off" }));
+	fireEvent.click(within(dialog).getByRole("switch", { name: /Computer files/ }));
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(native.revoke).toHaveBeenCalledWith("con_a", "local-files");
 	expect(native.revoke).toHaveBeenCalledWith("con_b", "computer-control");
@@ -172,7 +181,7 @@ test("desktop control is granted by its own switch", async () => {
 	expect(within(dialog).getByText("View the screen and control the mouse and keyboard.")).toBeVisible();
 });
 
-test("only this Mac shows Screen Recording and refreshes it after opening settings", async () => {
+test("only this Mac shows both desktop permissions and refreshes them after opening settings", async () => {
 	const mac = { ...firstDevice, name: "This Mac", platform: "macos" as const };
 	state.devices = [mac, { ...mac, id: "dev_other", name: "Other Mac", current: false }];
 	state.catalog = (["local-files", "computer-control"] as const).map((id) => ({
@@ -183,10 +192,9 @@ test("only this Mac shows Screen Recording and refreshes it after opening settin
 		platforms: ["macos"],
 	}));
 	const status = vi
-		.fn<() => Promise<"off" | "granted">>()
+		.fn()
 		.mockRejectedValueOnce(new Error("probe"))
-		.mockResolvedValueOnce("off")
-		.mockResolvedValue("granted");
+		.mockResolvedValue({ screenRecording: "granted", accessibility: "off" });
 	const openSettings = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 	const stop = vi.fn();
 	let focus = () => {};
@@ -202,17 +210,16 @@ test("only this Mac shows Screen Recording and refreshes it after opening settin
 		},
 	});
 	const dialog = screen.getByRole("region", { name: "This Mac" });
-	const retry = await within(dialog).findByRole("button", { name: /Screen Recording.*Try again/i });
-	fireEvent.click(retry);
 	const settings = await within(dialog).findByRole("button", { name: /Screen Recording.*Open System Settings/ });
-	expect(settings).toHaveTextContent("Off for Yonder");
 	expect(openSettings).not.toHaveBeenCalled();
 	fireEvent.click(settings);
-	expect(openSettings).toHaveBeenCalledOnce();
+	expect(openSettings).toHaveBeenCalledExactlyOnceWith("screenRecording");
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.update).not.toHaveBeenCalled();
 	await act(async () => focus());
-	expect(within(dialog).getByText("Allowed")).toBeVisible();
+	expect(within(dialog).getByText("Enabled")).toBeVisible();
+	fireEvent.click(within(dialog).getByRole("button", { name: /Accessibility.*Open System Settings/ }));
+	expect(openSettings).toHaveBeenLastCalledWith("accessibility");
 	expect(
 		within(dialog).queryByRole("button", { name: /Screen Recording.*Open System Settings/ }),
 	).not.toBeInTheDocument();
@@ -254,7 +261,7 @@ test("turning desktop control off keeps the same grant's file tools and terminal
 test("a folder-only grant remains visible without silently expanding to all files", () => {
 	state.instances = [{ ...base, scope: "folder" }];
 	show(adapter());
-	expect(screen.getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(screen.getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	expect(screen.getByText(/Only the previously selected folder/)).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -329,8 +336,8 @@ const secondGrants: ConnectorInstance[] = both.map((item) => ({
 test("batch connection performs no writes until the owner has made a choice and confirmed", () => {
 	show(adapter());
 	fireEvent.click(screen.getByRole("button", { name: "Connect in bulk" }));
-	expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-	for (const box of screen.getAllByRole("checkbox")) expect(box).not.toBeChecked();
+	expect(within(screen.getByRole("dialog")).getAllByRole("switch")).toHaveLength(4);
+	for (const box of within(screen.getByRole("dialog")).getAllByRole("switch")) expect(box).not.toBeChecked();
 	expect(screen.getByRole("button", { name: /Allow selected/ })).toBeDisabled();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -339,7 +346,7 @@ test("an offline device shows a dropped-connection mark and a retry on the devic
 	state.devices = [{ ...firstDevice, current: false, status: "offline" }];
 	state.instances = both.map((item) => ({ ...item, status: "offline" as const, currentDevice: false }));
 	show(adapter());
-	expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
+	expect(screen.getByRole("switch", { name: /Computer files/ })).toBeChecked();
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
 	fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
 	expect(state.refetch).toHaveBeenCalled();
@@ -350,7 +357,7 @@ test("closing one device leaves the other device's grants alone", async () => {
 	state.instances = [...both, ...secondGrants];
 	show(adapter());
 	const dialog = screen.getByRole("region", { name: "Windows PC" });
-	fireEvent.click(within(dialog).getByRole("radio", { name: "Off" }));
+	fireEvent.click(within(dialog).getByRole("switch", { name: /Computer files/ }));
 	await waitFor(() => expect(state.remove).toHaveBeenCalledTimes(2));
 	expect(state.remove).not.toHaveBeenCalledWith("con_a_b");
 	expect(state.remove).not.toHaveBeenCalledWith("con_b_b");
@@ -363,7 +370,7 @@ test("remote grants can be revoked without touching a local grant or allowing mo
 	show(native);
 	const other = within(screen.getByRole("region", { name: "Office PC" }));
 	expect(other.getByRole("switch", { name: /Terminal/ })).toBeDisabled();
-	fireEvent.click(other.getByRole("radio", { name: "Off" }));
+	fireEvent.click(other.getByRole("switch", { name: /Computer files/ }));
 	await waitFor(() => expect(state.remove.mock.calls).toEqual([["con_b_b"], ["con_a_b"]]));
 	expect(native.revoke).not.toHaveBeenCalled();
 });
@@ -421,7 +428,7 @@ test("a device-bound deep link focuses only that device without granting access"
 	show(native, undefined, "computer-control", firstDevice.id);
 	const dialog = await screen.findByRole("region", { name: "Windows PC" });
 	expect(dialog).toHaveFocus();
-	expect(within(dialog).getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(within(dialog).getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	expect(screen.queryByRole("region", { name: "Another PC" })).toBeNull();
 	expect(native.authorize).not.toHaveBeenCalled();
 	expect(state.create).not.toHaveBeenCalled();

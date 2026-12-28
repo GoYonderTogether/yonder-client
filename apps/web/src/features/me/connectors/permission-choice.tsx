@@ -1,4 +1,4 @@
-import { Checkbox } from "@yonder/ui-components";
+import { Switch } from "@yonder/ui-components";
 import { useId } from "react";
 
 export function PermissionChoice({
@@ -14,24 +14,31 @@ export function PermissionChoice({
 	disabled: boolean;
 	onSelect: () => void;
 }) {
-	const description = useId();
+	const id = useId();
+	const description = `${id}-description`;
 	return (
 		<li data-list-row="">
-			<Checkbox
-				className={checked ? "interaction-card-choice interaction-card-choice-selected" : "interaction-card-choice"}
-				aria-label={title}
-				aria-describedby={subtitle ? description : undefined}
-				checked={checked}
-				disabled={disabled}
-				onChange={onSelect}
+			<label
+				htmlFor={id}
+				className="flex cursor-pointer items-center gap-[var(--spacing-3)] px-[var(--spacing-3)] py-[var(--spacing-2)]"
 			>
-				{title}
-				{subtitle && (
-					<span id={description} className="block font-normal text-[var(--color-text-secondary)]">
-						{subtitle}
-					</span>
-				)}
-			</Checkbox>
+				<span className="min-w-0 flex-1">
+					{title}
+					{subtitle && (
+						<span id={description} className="block text-caption font-normal text-[var(--color-text-secondary)]">
+							{subtitle}
+						</span>
+					)}
+				</span>
+				<Switch
+					id={id}
+					aria-label={title}
+					aria-describedby={subtitle ? description : undefined}
+					checked={checked}
+					disabled={disabled}
+					onChange={onSelect}
+				/>
+			</label>
 		</li>
 	);
 }

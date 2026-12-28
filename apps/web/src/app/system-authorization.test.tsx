@@ -19,8 +19,6 @@ const native = vi.hoisted(() => ({
 	macStatus: vi.fn(),
 	openSettings: vi.fn(),
 	requestMicrophone: vi.fn(),
-	requestDesktop: vi.fn(),
-	openDisk: vi.fn(),
 	notificationStatus: vi.fn(),
 	openNotification: vi.fn(),
 	requestNotification: vi.fn(),
@@ -34,8 +32,6 @@ vi.mock("../lib/mac-permissions.ts", () => ({
 	macPermissionStatus: native.macStatus,
 	openMacPermissionSettings: native.openSettings,
 	requestMacMicrophone: native.requestMicrophone,
-	requestMacDesktopPermission: native.requestDesktop,
-	openMacDiskAccessSettings: native.openDisk,
 }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	nativeNotificationPermission: native.notificationStatus,
@@ -114,7 +110,6 @@ test("macOS permission states share the same button labels and only act on the s
 	const disk = row(/完全磁盘访问/);
 	expect(dialog.getAllByRole("group")).toHaveLength(4);
 	expect(native.notificationStatus).not.toHaveBeenCalled();
-	expect(native.requestDesktop).not.toHaveBeenCalled();
 	expect(await microphone.findByText("已开启")).toBeVisible();
 	expect(microphone.getByRole("button", { name: "打开设置" })).toHaveClass("bg-[var(--color-bg-subtle)]");
 	expect(disk.getByText("未开启")).toBeVisible();
@@ -122,13 +117,10 @@ test("macOS permission states share the same button labels and only act on the s
 
 	const enableRecording = recording.getByRole("button", { name: "开启权限" });
 	fireEvent.click(enableRecording);
-	await waitFor(() => expect(native.requestDesktop.mock.calls).toEqual([["screenRecording"]]));
-	await waitFor(() => expect(enableRecording).toBeEnabled());
-	fireEvent.click(enableRecording);
 	await waitFor(() => expect(native.openSettings).toHaveBeenCalledWith("screenRecording"));
 	await waitFor(() => expect(disk.getByRole("button", { name: "开启权限" })).toBeEnabled());
 	fireEvent.click(disk.getByRole("button", { name: "开启权限" }));
-	await waitFor(() => expect(native.openDisk).toHaveBeenCalledTimes(1));
+	await waitFor(() => expect(native.openSettings).toHaveBeenLastCalledWith("diskAccess"));
 	expect(native.requestMicrophone).not.toHaveBeenCalled();
 	expect(accessibility.getByRole("button", { name: "开启权限" })).toBeVisible();
 
@@ -147,7 +139,7 @@ test("an older shell without a disk status shows a neutral link to its settings"
 	const dialog = await open("macos");
 	const disk = within(dialog.getByRole("group", { name: /完全磁盘访问/ }));
 	expect(await disk.findByText("无法读取状态")).toBeVisible();
-	native.openDisk.mockRejectedValueOnce(new Error("blocked"));
+	native.openSettings.mockRejectedValueOnce(new Error("blocked"));
 	fireEvent.click(disk.getByRole("button", { name: "打开设置" }));
 	expect(await dialog.findByRole("alert")).toHaveTextContent("无法打开此权限，请重试。");
 });

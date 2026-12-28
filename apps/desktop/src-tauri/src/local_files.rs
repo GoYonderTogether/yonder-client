@@ -13,9 +13,8 @@ mod preview;
 pub(crate) mod quicklook;
 
 #[cfg(target_os = "macos")]
-fn grants_changed(app: &AppHandle) {
+pub(crate) fn sync_browser_host(app: &AppHandle) {
     use sha2::{Digest, Sha256};
-    quicklook::grants_changed(app);
     let host = app.state::<crate::browser_host::BrowserHost>();
     let state = app.state::<LocalFilesState>();
     let Ok(store) = state.lock() else {
@@ -51,11 +50,18 @@ fn main_window(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn grant_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn grant_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|p| p.join("local-file-grants.json"))
         .map_err(|_| "read_failed".into())
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn browser_grants_changed(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    { quicklook::grants_changed(app); sync_browser_host(app); }
+    crate::task_browser::grants_changed(app);
 }
 
 /// The grant file touches the disk (`read`, `create_dir_all`, `sync_all`, `rename`), so every
@@ -85,8 +91,8 @@ pub async fn local_files_activate(
         let mut store = state.lock().map_err(|_| "read_failed".to_string())?;
         let result = store.activate(&file, context);
         drop(store);
-        #[cfg(target_os = "macos")]
-        grants_changed(&app);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         result
     })
     .await
@@ -96,13 +102,14 @@ pub async fn local_files_activate(
 pub async fn local_files_reset(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     main_window(&window)?;
     off_thread(move || {
-        app.state::<LocalFilesState>()
+        let file = grant_file(&app)?;
+        let result = app.state::<LocalFilesState>()
             .lock()
             .map_err(|_| "read_failed".to_string())?
-            .reset();
-        #[cfg(target_os = "macos")]
-        grants_changed(&app);
-        Ok(())
+            .end_session(&file);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
+        result
     })
     .await
 }
@@ -181,11 +188,7 @@ pub async fn local_files_authorize(
         if scope == "folder" && (!root.is_dir() || connector != "local-files") {
             return Err("permission_denied".into());
         }
-        store.cancel_connection(Some(&id));
-        store.allowed.remove(&id);
-        let previous = store.grants.clone();
-        store.grants.retain(|g| g.connection_id != id);
-        store.grants.push(Grant {
+        store.authorize(&file, Grant {
             owner_id: context.owner_id,
             device_id: context.device_id,
             connection_id: id,
@@ -194,14 +197,10 @@ pub async fn local_files_authorize(
             scope,
             capabilities: caps,
             revision,
-        });
-        if let Err(e) = store.persist(&file) {
-            store.grants = previous;
-            return Err(e);
-        }
+        })?;
         drop(store);
-        #[cfg(target_os = "macos")]
-        grants_changed(&app);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         Ok(())
     })
     .await
@@ -247,10 +246,13 @@ pub async fn local_files_revoke(
         store
             .grants
             .retain(|g| !(g.matches(&context) && g.connection_id == connection_id));
+        if !store.grants.iter().any(|g| g.connection_id == connection_id) {
+            store.browser_profiles.retain(|(key, _), _| key != &connection_id);
+        }
         let result = store.persist(&file);
         drop(store);
-        #[cfg(target_os = "macos")]
-        grants_changed(&app);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         result
     })
     .await
@@ -282,6 +284,10 @@ pub async fn local_files_ready(
                 #[allow(unused_mut)]
                 let mut ready = json!({"id":g.connection_id,"revision":g.revision,"toolsVersion":local_files_operations::TOOLS_VERSION});
                 #[cfg(any(target_os = "macos", windows))]
+                if g.capabilities.browser {
+                    ready["browserFeatures"] = json!(["provider_selection"]);
+                }
+                #[cfg(any(target_os = "macos", windows))]
                 if g.capabilities.desktop {
                     ready["desktopPermissions"] = crate::desktop_command::permissions();
                 }
@@ -292,13 +298,10 @@ pub async fn local_files_ready(
             .iter()
             .filter_map(|c| c["id"].as_str().map(str::to_owned))
             .collect::<std::collections::HashSet<_>>();
-        for old in store.allowed.difference(&allowed) {
-            store.cancel_connection(Some(old));
-        }
-        store.allowed = allowed;
+        store.apply_ready(allowed, &connections);
         drop(store);
-        #[cfg(target_os = "macos")]
-        grants_changed(&app);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         Ok(ready)
     })
     .await

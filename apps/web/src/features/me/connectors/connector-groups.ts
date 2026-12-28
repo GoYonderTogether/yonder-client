@@ -16,6 +16,7 @@ export interface ConnectorGroup {
 }
 
 const PAIRED_APPLE_CONNECTORS = new Set<string>([
+	"apple-alarms",
 	"apple-contacts",
 	"apple-reminders",
 	"apple-notes",

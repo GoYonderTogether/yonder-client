@@ -48,6 +48,7 @@ vi.mock("@yonder/ui-data", () => ({
 		refetch: state.refetch,
 	}),
 	useConnectorActions: () => ({
+		refresh: state.refetch,
 		create: { mutateAsync: state.create },
 		update: { mutateAsync: state.update },
 		remove: { mutateAsync: state.remove },

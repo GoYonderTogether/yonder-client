@@ -91,6 +91,12 @@ mod desktop_windows;
 mod local_chat_copy;
 #[cfg(desktop)]
 mod local_files;
+#[cfg(any(target_os = "macos", windows))]
+mod browser_skill;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser_bsk;
 #[cfg(desktop)]
 mod local_files_access;
 #[cfg(desktop)]
@@ -286,6 +292,23 @@ pub fn run() {
             local_files::local_files_revoke,
             local_files::local_files_ready,
             local_files::local_files_execute,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_engines,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_connect,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_select_engine,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::task_browser_execute,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::task_browser_state,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::task_browser_cancel,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::task_browser_approve_origin,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::task_browser_stop,
+
             #[cfg(target_os = "macos")]
             local_files::quicklook::local_files_quicklook,
             #[cfg(target_os = "macos")]
@@ -370,6 +393,8 @@ pub fn run() {
     // plugin, and iOS registers its own UNUserNotificationCenter delegate.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    #[cfg(any(target_os = "macos", windows))]
+    let builder = builder.manage(browser_skill::BrowserSkillState::default());
     let context = tauri::generate_context!();
     let builder = builder.plugin(web_navigation::guard());
     let app = builder

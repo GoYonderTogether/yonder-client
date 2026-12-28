@@ -6,10 +6,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceReference, DeviceText } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
+import { BrowserEngineSetting } from "./browser-engine-setting.tsx";
 import {
 	hasPermissionSettings,
 	isGrantBlocked,
-	limitedReadSkippedWrite,
 	nativePermissionErrorKey,
 	needsSettingsWhenOffline,
 	permissionDeniedDisplayKey,
@@ -29,9 +29,8 @@ import {
 import { mobileGrant } from "./connector-status.ts";
 import { DeviceFolders } from "./device-folders.tsx";
 import { DeviceTrial } from "./device-trial.tsx";
-import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
-import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
-import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
+import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { DesktopPermissions } from "./screen-recording-permission.tsx";
 
 export interface ConnectorQuestion {
 	cardId: string;
@@ -50,8 +49,6 @@ export interface DeviceSwitchesProps {
 	snapshotUnavailable?: boolean | undefined;
 	/** Refetch devices and grants; the retry mark on a dropped device calls it. */
 	onRetry?: (() => void) | undefined;
-	/** Draw the "连接" button when this device has nothing granted yet (the device the panel was opened from). */
-	connectButton?: boolean | undefined;
 	direct?: boolean;
 	capabilityFilter?: "files" | "terminal" | "browser" | "desktop";
 	onTry?: ((draft: string) => void) | undefined;
@@ -101,12 +98,11 @@ function Switches({
 	localFiles: adapter,
 	snapshotUnavailable = false,
 	onRetry,
-	connectButton,
 	direct,
 	onTry,
 }: DeviceSwitchesProps & { onApplied?: () => Promise<unknown> }) {
 	const { t } = useTranslation();
-	const actions = useConnectorActions();
+	const actions = useConnectorActions({ deferRefresh: true });
 	const localFiles = snapshotUnavailable ? undefined : adapter;
 	const members = !capabilityFilter
 		? allMembers
@@ -125,7 +121,13 @@ function Switches({
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
-	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions, connectorQuestion?.cardId);
+	const { enableAll, disable } = deviceGrantActions(
+		device,
+		instances,
+		localFiles,
+		actions,
+		connectorQuestion && members[0] ? { id: connectorQuestion.cardId, connectorId: members[0].id } : undefined,
+	);
 
 	const granted = instances.filter((item) =>
 		members.some(
@@ -218,6 +220,7 @@ function Switches({
 		} catch {
 			setError({ id: "cancel", key: "connectors.disconnectFailed" });
 		} finally {
+			await actions.refresh();
 			setBusy(null);
 		}
 	}
@@ -231,29 +234,24 @@ function Switches({
 		let permissionTarget: ConnectorId | undefined;
 		try {
 			if (!on) {
+				if (id === "files") {
+					for (const member of targets) await disable(member);
+					return;
+				}
 				const results = await Promise.allSettled(targets.map(disable));
 				if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 				return;
 			}
-			const prepared: MemberDefinition[] = [];
-			const skippedWrites = new Set<string>();
-			for (const member of targets) {
-				if (skippedWrites.has(member.id)) continue;
-				if (localFiles?.prepare && requiresOsPrepare(member.id)) {
-					permissionTarget = member.id;
-					const status =
-						permissionTarget === "apple-files"
-							? await localFiles.prepare(permissionTarget, { rememberDirectory: true })
-							: await localFiles.prepare(permissionTarget);
-					const skipped = limitedReadSkippedWrite(member.id, status);
-					if (skipped) skippedWrites.add(skipped);
-					permissionTarget = undefined;
-				}
-				prepared.push(member);
-			}
-			if (needsOsPrepare) setOptimistic((prev) => ({ ...prev, [id]: true }));
-			for (const member of prepared) await enable(member);
-			if (prepared.length === 1) await onApplied?.();
+			await enableAll(
+				targets,
+				(target) => {
+					permissionTarget = target;
+				},
+				() => {
+					if (needsOsPrepare) setOptimistic((prev) => ({ ...prev, [id]: true }));
+				},
+			);
+			await onApplied?.();
 		} catch (failure) {
 			if (shouldSwallowCancel(permissionTarget, failure)) return;
 			const key =
@@ -274,6 +272,7 @@ function Switches({
 						: undefined,
 			});
 		} finally {
+			await actions.refresh();
 			setOptimistic((prev) => {
 				if (!(id in prev)) return prev;
 				const next = { ...prev };
@@ -348,7 +347,7 @@ function Switches({
 					? `${deviceLine} · ${t("connectors.connectedPartially")}`
 					: deviceLine;
 		const connectable = paired ? addable.length > 0 : canGrant(member);
-		const memberWaiting = direct && waiting && instance && !memberGrant(member, online);
+		const memberWaiting = direct && waiting && instance && !memberGrant(member, online) && slow;
 		const awaitingOsPrompt =
 			busy === id &&
 			Boolean(localFiles?.prepare) &&
@@ -392,7 +391,7 @@ function Switches({
 						{folderHint ?? hint ?? onDevice ?? (alone ? subtitle : t(`connectors.${key}.description`))}
 						{(memberWaiting || awaitingOsPrompt) && (
 							<span className="block text-[var(--color-text-secondary)]">
-								{t(memberWaiting && slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
+								{t(memberWaiting ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
 							</span>
 						)}
 					</>
@@ -484,36 +483,6 @@ function Switches({
 					{t(error.key)}
 				</li>
 			) : null}
-			{error?.id === "master" ? (
-				<li
-					role="alert"
-					className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
-				>
-					{errorOf("master")}
-				</li>
-			) : null}
-			{!direct &&
-			!applePair &&
-			device.platform !== "android" &&
-			connectButton &&
-			!granted.length &&
-			addable.length > 0 ? (
-				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
-					{(() => {
-						const connectTargetId = members.length === 1 && members[0] ? members[0].id : "master";
-						return (
-							<Button
-								variant="primary"
-								loading={busy === connectTargetId}
-								disabled={busy !== null}
-								onClick={() => void run(connectTargetId, addable, true)}
-							>
-								{t("connectors.sheet.connectNow")}
-							</Button>
-						);
-					})()}
-				</li>
-			) : null}
 		</>
 	);
 	const read = members.find((member) => member.id === "local-files");
@@ -521,64 +490,29 @@ function Switches({
 	const hasRead = !!read && !!grantOf(read);
 	const hasWrite = !!write && !!grantOf(write);
 	const legacy = hasWrite && !hasRead;
-	const canRead = hasRead || (!!read && canGrant(read));
-	const canWrite = canRead && ((hasWrite && !legacy) || (!!write && canGrant(write)));
-	async function changeFiles(level: FileAccess) {
-		if (snapshotUnavailable || busy || (level !== "off" && !canRead) || (level === "write" && !canWrite)) return;
-		setBusy("files");
-		setError(null);
-		let granting = false;
-		try {
-			if ((legacy || level !== "write") && hasWrite && write) await disable(write);
-			if (level === "off") {
-				if (read && hasRead) await disable(read);
-				return;
-			}
-			granting = true;
-			if (!hasRead && read) await enable(read);
-			if (level === "write" && (!hasWrite || legacy) && write) await enable(write);
-		} catch {
-			setError({ id: "files", key: granting ? "connectors.connectFailed" : "connectors.disconnectFailed" });
-		} finally {
-			setBusy(null);
-		}
-	}
+	const filesOn = optimistic.files ?? (hasRead || hasWrite);
+	// Closing must revoke write before read. A partial legacy grant is never expanded just by displaying it.
+	const fileMembers = [read, write].filter((m): m is MemberDefinition => !!m);
 	const files = (
-		<li key="files" className="flex flex-col gap-1 px-[var(--spacing-4)] py-[var(--spacing-3)]">
-			<div className="flex flex-wrap items-center gap-[var(--spacing-3)]">
-				<ConnectorArtwork id="local-files" size={28} />
-				<span className="flex-1 whitespace-nowrap text-body font-medium">{t("connectors.fileAccess.name")}</span>
-				<FileAccessSelect
-					value={legacy ? "legacy" : hasWrite ? "write" : hasRead ? "read" : "off"}
-					disabled={snapshotUnavailable || busy !== null || (!hasWrite && !canRead)}
-					canRead={canRead}
-					canWrite={canWrite}
-					onChange={(value) => void changeFiles(value)}
-				/>
-			</div>
-			<div className="text-caption text-[var(--color-text-secondary)]">
-				{t(
-					legacy
-						? "connectors.fileAccess.repair"
-						: hasWrite
-							? "connectors.fileAccess.writeHint"
-							: hasRead
-								? "connectors.fileAccess.readHint"
-								: "connectors.fileAccess.offHint",
-				)}
-				{waiting &&
-					((read && hasRead && !memberGrant(read, online)) || (write && hasWrite && !memberGrant(write, online))) && (
-						<span className="block">
-							{t(slow ? "connectors.sheet.waitingTimeout" : "connectors.sheet.waitingAuth")}
-						</span>
-					)}
-			</div>
-			{error?.id === "files" && (
-				<span role="alert" className="text-caption text-[var(--color-danger)]">
-					{errorOf("files")}
-				</span>
+		<ListSwitch
+			key="files"
+			leading={<ConnectorArtwork id="local-files" size={28} />}
+			title={t("connectors.fileAccess.name")}
+			subtitle={t(
+				legacy
+					? "connectors.fileAccess.repair"
+					: !write
+						? "connectors.readScope"
+						: hasRead && !hasWrite && busy !== "files"
+							? "connectors.fileAccess.readHint"
+							: "connectors.fileAccess.writeHint",
 			)}
-		</li>
+			checked={filesOn}
+			disabled={snapshotUnavailable || busy !== null || (!filesOn && (!read || !fileMembers.every(canGrant)))}
+			busy={busy === "files"}
+			error={errorOf("files")}
+			onChange={(on) => void run("files", on ? fileMembers : fileMembers.filter(grantOf).reverse(), on)}
+		/>
 	);
 	if (direct)
 		return (
@@ -597,8 +531,17 @@ function Switches({
 							/>,
 						];
 					const row = memberSwitch(member);
+					const browserGrant = member.id === BROWSER_MEMBER && grantOf(member);
+					if (
+						browserGrant &&
+						device.current &&
+						(device.platform === "macos" || device.platform === "windows") &&
+						device.status === "online" &&
+						!snapshotUnavailable
+					)
+						return [row, <BrowserEngineSetting key={browserGrant.id} grant={browserGrant} />];
 					if (member.id === DESKTOP_MEMBER && screenRecording)
-						return [row, <ScreenRecordingPermission key="screenRecording" access={screenRecording} />];
+						return [row, <DesktopPermissions key="screenRecording" access={screenRecording} />];
 					return [row];
 				})}
 				{extras}

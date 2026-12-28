@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ConnectorRequestDevice, ConnectorRequestView } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -487,25 +487,25 @@ const dual: Partial<ConnectorRequestView> = {
 	deviceHintId: mac.id,
 };
 
-test("new file cards start checked, disable empty consent and submit only the chosen subset once", () => {
+test("one file switch controls the whole requested pair and disables empty consent", () => {
 	state.request = view(dual);
 	state.devices.items.push(pc);
 	show("zh-CN");
-	const files = screen.getByRole("radiogroup", { name: "电脑文件" });
-	expect(within(files).getByRole("radio", { name: "查看与修改" })).toBeChecked();
+	const files = screen.getByRole("switch", { name: "电脑文件" });
+	expect(files).toBeChecked();
 	expect(choose("切换设备")).toBeNull();
 	expect(choose("允许 1 项")).toBeEnabled();
-	fireEvent.click(within(files).getByRole("radio", { name: "未开启" }));
+	fireEvent.click(files);
 	expect(choose("允许 0 项")).toBeDisabled();
 	expect(state.confirm).not.toHaveBeenCalled();
-	fireEvent.click(within(files).getByRole("radio", { name: "仅查看" }));
+	fireEvent.click(files);
 	click("允许 1 项");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{
 			id: "request",
 			deviceId: mac.id,
 			requestedCapabilities: dual.requestedCapabilities,
-			selectedCapabilities: ["readFiles"],
+			selectedCapabilities: ["readFiles", "fileTools"],
 			dispatchSeq: 0,
 		},
 		expect.anything(),
@@ -519,12 +519,12 @@ test("remote owner can confirm controls or narrow the grant to files", () => {
 	});
 	state.localDevice = pc.id;
 	show();
-	expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-	expect(screen.getByRole("radio", { name: "View and modify" })).toBeChecked();
-	for (const box of screen.getAllByRole("checkbox")) expect(box).toBeChecked();
+	expect(screen.getAllByRole("switch")).toHaveLength(4);
+	expect(screen.getByRole("switch", { name: "Computer files" })).toBeChecked();
+	for (const box of screen.getAllByRole("switch")) expect(box).toBeChecked();
 	for (const name of ["Browser control", "Desktop control", "Terminal"]) {
 		expect(screen.getByRole("button", { name: /^Allow \(/ })).toBeEnabled();
-		fireEvent.click(screen.getByRole("checkbox", { name }));
+		fireEvent.click(screen.getByRole("switch", { name }));
 	}
 	click("Allow (1)");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
@@ -542,7 +542,7 @@ test.each([mac.id, pc.id, null])("owner on %s can grant browser only to the name
 	});
 	show();
 	expect(screen.getByText(/Requires existing read access on this computer/)).toBeVisible();
-	expect(screen.getByRole("checkbox", { name: "Modify files" })).toHaveAccessibleDescription(
+	expect(screen.getByRole("switch", { name: "Modify files" })).toHaveAccessibleDescription(
 		/Requires existing read access/,
 	);
 	fireEvent.click(screen.getByText(/Requires existing read access on this computer/));
@@ -566,7 +566,7 @@ test.each(["dispatched", "granted"] as const)("%s receipt shows only the selecte
 	show();
 	expect(screen.getByText("Read files")).toBeVisible();
 	expect(screen.queryByText(/Modify files|read and modify/i)).toBeNull();
-	expect(screen.queryByRole("checkbox")).toBeNull();
+	expect(screen.queryByRole("switch")).toBeNull();
 	expect(screen.queryByRole("button", { name: /^Allow/ })).toBeNull();
 });
 
@@ -581,8 +581,8 @@ test("failed partial approval can retry without reintroducing omitted capabiliti
 		failure: "operation_failed",
 	});
 	show();
-	expect(screen.getByRole("checkbox", { name: "Read files" })).toBeChecked();
-	expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+	expect(screen.getByRole("switch", { name: "Read files" })).toBeChecked();
+	expect(screen.getAllByRole("switch")).toHaveLength(1);
 	click("Allow (1)");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		{

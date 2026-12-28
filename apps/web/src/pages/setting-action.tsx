@@ -1,14 +1,15 @@
 import { InteractionCardActions } from "@yonder/chat-presentation";
 import {
 	type ConnectorId,
+	type DesktopPermission,
 	isSettingId,
 	SETTINGS_CATALOG,
 	type SettingId,
-	supportsAppleSettingContinuation,
 } from "@yonder/protocol";
 import { Button, InlineError, ListGroup, ListOption, LoadingRow } from "@yonder/ui-components";
 import {
 	useConnectorActions,
+	useConnectorCatalog,
 	useConnectors,
 	useData,
 	useDevices,
@@ -19,7 +20,7 @@ import {
 } from "@yonder/ui-data";
 import { THEME_CHOICES } from "@yonder/ui-tokens";
 import { SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
@@ -27,25 +28,35 @@ import { SoundSwitch } from "../app/notification-settings.tsx";
 import {
 	nativePermissionErrorKey,
 	permissionDeniedDisplayKey,
-	requiresOsPrepare,
 	shouldSwallowCancel,
 } from "../features/me/connectors/connector-descriptors.ts";
 import { deviceGrantActions } from "../features/me/connectors/connector-device-grants.ts";
-import { DESKTOP_MEMBER, memberGrant, TERMINAL_MEMBER } from "../features/me/connectors/connector-groups.ts";
+import {
+	applePairKey,
+	DESKTOP_MEMBER,
+	groupConnectors,
+	memberGrant,
+	TERMINAL_MEMBER,
+} from "../features/me/connectors/connector-groups.ts";
 import { snapshotUnavailable } from "../features/me/connectors/connector-status.ts";
 import {
 	BROWSER_MEMBER,
 	canConfigureConnector,
 	type MemberDefinition,
+	type ScreenRecordingAccess,
 } from "../features/me/connectors/local-files-adapter.ts";
+import { desktopPermissions, useDesktopPermissions } from "../features/me/connectors/screen-recording-permission.tsx";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
+import type { MacDesktopPermission } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 
 type Actions = { disabled: boolean; skip: ReactNode; onApplied: () => void };
 type Props = Actions & {
+	resumeKey?: string | undefined;
 	panelQuestion?: { conversationId: string; personId: string; version: number } | undefined;
 	settingCardId?: string | undefined;
 	setting: SettingId;
+	settingPermission?: DesktopPermission | undefined;
 	botId?: string | undefined;
 	deviceId?: string | undefined;
 };
@@ -66,7 +77,7 @@ function connectorMemberForSetting(setting: SettingId, connectorId: ConnectorId)
 			? BROWSER_MEMBER
 			: setting === "connector-terminal"
 				? TERMINAL_MEMBER
-				: setting === "connector-desktop"
+				: setting === "connector-desktop" || setting === "system-permissions"
 					? DESKTOP_MEMBER
 					: connectorId;
 	return {
@@ -81,8 +92,80 @@ function connectorMemberForSetting(setting: SettingId, connectorId: ConnectorId)
 	};
 }
 
+// Only a foreground user action can open a native pane. A successful URL launch
+// is not consent: the same permission has to be verified again on return.
+function DesktopPermissionAction({
+	access,
+	permission,
+	resumeKey,
+	grantVersion,
+	disabled,
+	skip,
+	onApplied,
+}: Actions & {
+	access: ScreenRecordingAccess;
+	resumeKey?: string | undefined;
+	grantVersion: string;
+	permission?: MacDesktopPermission | undefined;
+}) {
+	const { t } = useTranslation();
+	const status = useDesktopPermissions(access);
+	const { storage } = useData();
+	const [pending, setPending] = useState<MacDesktopPermission | undefined>(() => {
+		if (!resumeKey) return;
+		const saved = storage.get(resumeKey);
+		return desktopPermissions.find((key) => (!permission || key === permission) && saved === grantVersion + key);
+	});
+	const [failed, setFailed] = useState(false);
+	const choices = permission ? [permission] : desktopPermissions.filter((key) => status[key] !== "granted");
+	useEffect(() => {
+		if (!disabled && pending && status[pending] === "granted") {
+			if (resumeKey && storage.get(resumeKey) !== grantVersion + pending) return;
+			if (resumeKey) storage.remove(resumeKey);
+			setPending(undefined);
+			onApplied();
+		}
+	}, [disabled, pending, status, onApplied, resumeKey, grantVersion, storage]);
+	async function open(key: MacDesktopPermission) {
+		setFailed(false);
+		if (status[key] === "granted") return onApplied();
+		try {
+			// macOS can relaunch the app before the native call returns.
+			if (resumeKey) storage.set(resumeKey, grantVersion + key);
+			await access.openSettings(key);
+			setPending(key);
+		} catch {
+			if (resumeKey) storage.remove(resumeKey);
+			setFailed(true);
+		}
+	}
+	return (
+		<>
+			{failed && <InlineError>{t("connectors.openSystemSettingsFailed")}</InlineError>}
+			<InteractionCardActions as="div">
+				{skip}
+				{choices.map((key) => (
+					<Button key={key} variant="primary" disabled={disabled} onClick={() => void open(key)}>
+						{status[key] === "granted"
+							? t("questionCards.confirmAccess")
+							: t("questionCards.openPermission", { permission: t(`me.macPermissions.${key}.title`) })}
+					</Button>
+				))}
+				{choices.length === 0 && (
+					<Button variant="primary" disabled={disabled} onClick={onApplied}>
+						{t("questionCards.confirmAccess")}
+					</Button>
+				)}
+			</InteractionCardActions>
+		</>
+	);
+}
+
 function ConnectorSettingAction({
 	setting,
+	settingPermission,
+	resumeKey,
+	panelQuestion,
 	connectorId,
 	settingCardId,
 	deviceId,
@@ -90,6 +173,9 @@ function ConnectorSettingAction({
 	...actions
 }: Actions & {
 	setting: SettingId;
+	settingPermission?: DesktopPermission | undefined;
+	resumeKey?: string | undefined;
+	panelQuestion?: Props["panelQuestion"];
 	settingCardId?: string | undefined;
 	connectorId: Exclude<ConnectorId, `custom:${string}`>;
 	deviceId?: string | undefined;
@@ -98,16 +184,18 @@ function ConnectorSettingAction({
 	const { t } = useTranslation();
 	const devices = useDevices();
 	const connections = useConnectors({ apple: true, android: true });
-	const connectorActions = useConnectorActions();
+	const connectorActions = useConnectorActions({ deferRefresh: true });
+	const catalog = useConnectorCatalog(true, true);
 	const localFiles = useLocalFilesAdapter();
 	const [busy, setBusy] = useState(false);
 	const [failureKey, setFailureKey] = useState<string>();
+	const [denied, setDenied] = useState<ConnectorId>();
 
 	const device = devices.data?.items.find((item) => (deviceId === undefined ? item.current : item.id === deviceId));
 	const instances = (connections.data?.items ?? []).filter((item) => item.deviceId === device?.id);
 	const member = connectorMemberForSetting(setting, connectorId);
 
-	const canAuthorize =
+	const available =
 		device &&
 		localFiles &&
 		device.status === "online" &&
@@ -117,29 +205,93 @@ function ConnectorSettingAction({
 		connections.data &&
 		!connections.isError &&
 		!connections.isPaused &&
-		!snapshotUnavailable(connections.data) &&
+		!snapshotUnavailable(connections.data);
+	const grant = memberGrant(member, instances);
+	const macCard = (setting === "connector-desktop" || setting === "system-permissions") && deviceId !== undefined;
+	if (macCard && (devices.isPending || connections.isPending)) return <LoadingRow label={t("app.loading")} />;
+	if (
+		macCard &&
+		available &&
+		device.current &&
+		device.platform === "macos" &&
+		localFiles.screenRecording &&
+		grant?.capabilities.desktop
+	) {
+		const grantVersion = JSON.stringify([panelQuestion?.version, grant.id, grant.revision, setting, settingPermission]);
+		return (
+			<DesktopPermissionAction
+				key={resumeKey + grantVersion}
+				resumeKey={resumeKey}
+				grantVersion={grantVersion}
+				{...actions}
+				disabled={actions.disabled || grant.status !== "online"}
+				access={localFiles.screenRecording}
+				permission={
+					setting === "connector-desktop"
+						? "accessibility"
+						: settingPermission === "screen_recording"
+							? "screenRecording"
+							: undefined
+				}
+			/>
+		);
+	}
+	if (
+		macCard &&
+		(settingPermission ||
+			!available ||
+			!device.current ||
+			setting === "system-permissions" ||
+			(device.platform === "macos" && grant))
+	) {
+		return (
+			<>
+				<InlineError
+					retryLabel={t("app.retry")}
+					onRetry={() => {
+						void devices.refetch();
+						void connections.refetch();
+					}}
+				>
+					{t("connectors.unavailable")}
+				</InlineError>
+				{actions.skip}
+			</>
+		);
+	}
+	const pair = applePairKey(connectorId);
+	const files = setting === "connector-local-files" || setting === "connector-computer-control";
+	const members =
+		device && (pair || files)
+			? (groupConnectors(catalog.data?.items ?? [], device.platform)
+					.find((group) => group.id === (files ? "computer" : pair))
+					?.members.filter(
+						(m) =>
+							(!files || m.id === "local-files" || m.id === "computer-control") &&
+							canConfigureConnector(device, m, localFiles),
+					) ?? [])
+			: [];
+	const targets = (members.length ? members : [member]).filter((m) => !memberGrant(m, instances));
+	const canAuthorize =
+		setting !== "system-permissions" &&
+		available &&
 		canConfigureConnector(device, member, localFiles) &&
-		!memberGrant(member, instances);
+		!grant &&
+		(!(pair || files) || (!catalog.isPending && !catalog.isError));
 
 	async function authorizeInline() {
 		if (actions.disabled || busy) return;
-		if (!canAuthorize || !device || !localFiles) {
-			openPanel();
-			return;
-		}
+		if (!canAuthorize || !device || !localFiles) return;
 		setBusy(true);
 		setFailureKey(undefined);
 		try {
-			if (requiresOsPrepare(connectorId)) {
-				if (!localFiles.prepare) throw new Error("unsupported");
-				await localFiles.prepare(connectorId);
+			const card = deviceId === device.id && settingCardId ? { id: settingCardId, connectorId } : undefined;
+			const { enableAll } = deviceGrantActions(device, instances, localFiles, connectorActions, card);
+			try {
+				await enableAll(targets, setDenied);
+			} finally {
+				await connectorActions.refresh();
 			}
-			const inlineCard =
-				deviceId === device.id && supportsAppleSettingContinuation(connectorId, device.platform)
-					? settingCardId
-					: undefined;
-			const { enable } = deviceGrantActions(device, instances, localFiles, connectorActions, inlineCard);
-			await enable(member);
 			actions.onApplied();
 		} catch (failure) {
 			if (!shouldSwallowCancel(connectorId, failure)) setFailureKey(nativePermissionErrorKey(failure));
@@ -156,25 +308,27 @@ function ConnectorSettingAction({
 						retryLabel={t("connectors.openSystemSettings")}
 						onRetry={() => {
 							void localFiles
-								.openPermissionSettings?.(connectorId)
+								.openPermissionSettings?.(denied ?? connectorId)
 								.catch(() => setFailureKey("connectors.openSystemSettingsFailed"));
 						}}
 					>
-						{t(permissionDeniedDisplayKey(device.platform, connectorId))}
+						{t(permissionDeniedDisplayKey(device.platform, denied ?? connectorId))}
 					</InlineError>
 				) : (
 					<InlineError>{t(failureKey)}</InlineError>
 				))}
 			<InteractionCardActions as="div">
-				<button
-					type="button"
-					className="me-auto inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] disabled:opacity-50"
-					disabled={actions.disabled || busy}
-					onClick={openPanel}
-				>
-					<SlidersHorizontal size={13} aria-hidden="true" />
-					{t("questionCards.openSettings")}
-				</button>
+				{!macCard || !canAuthorize ? (
+					<button
+						type="button"
+						className="me-auto inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] disabled:opacity-50"
+						disabled={actions.disabled || busy}
+						onClick={openPanel}
+					>
+						<SlidersHorizontal size={13} aria-hidden="true" />
+						{t("questionCards.openSettings")}
+					</button>
+				) : null}
 				{actions.skip}
 				{canAuthorize ? (
 					<Button
@@ -183,7 +337,11 @@ function ConnectorSettingAction({
 						disabled={actions.disabled || busy}
 						onClick={() => void authorizeInline()}
 					>
-						{t("questionCards.allowPermission")}
+						{t(
+							members.length > 1 || connectorId.endsWith("-write")
+								? "questionCards.allowChanges"
+								: "questionCards.allowPermission",
+						)}
 					</Button>
 				) : null}
 			</InteractionCardActions>
@@ -213,11 +371,12 @@ export function SettingAction({ setting, botId, deviceId, panelQuestion, ...acti
 			navigate(path, { state });
 			if (!("connectorId" in target)) actions.onApplied();
 		};
-		if ("connectorId" in target) {
+		if ("connectorId" in target || (setting === "system-permissions" && deviceId)) {
 			return (
 				<ConnectorSettingAction
+					panelQuestion={panelQuestion}
 					setting={setting}
-					connectorId={target.connectorId}
+					connectorId={"connectorId" in target ? target.connectorId : "computer-control"}
 					deviceId={deviceId}
 					openPanel={openPanel}
 					{...actions}

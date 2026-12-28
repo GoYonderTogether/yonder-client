@@ -22,20 +22,7 @@ export const macPermissionStatus = (options?: { includeDiskAccess: boolean }) =>
 			Record<MacDesktopPermission | "diskAccess", MacDesktopPermissionStatus>
 		>
 	>("permission_status", options);
-export const openMacPermissionSettings = (permission: Exclude<MacPermission, "diskAccess">) =>
-	command<void>("open_settings", { permission });
+export const openMacPermissionSettings = (permission: MacPermission) => command<void>("open_settings", { permission });
 export const requestMacMicrophone = () => command<boolean>("request_microphone");
-export const requestMacDesktopPermission = (permission: MacDesktopPermission) =>
-	command<"granted" | "required">("permission_request", {
-		kind: permission === "screenRecording" ? "screen-recording" : permission,
-	});
 export const macLoginItemStatus = () => command<MacLoginItemStatus>("login_item_status");
 export const setMacLoginItem = (enabled: boolean) => command<MacLoginItemStatus>("set_login_item", { enabled });
-
-/** The System Settings pane for Full Disk Access; the native plugin has no entry for it, so the opener plugin opens the URL. */
-export const MAC_DISK_ACCESS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
-
-export async function openMacDiskAccessSettings(): Promise<void> {
-	const { invoke } = await import("@tauri-apps/api/core");
-	await invoke<void>("plugin:opener|open_url", { url: MAC_DISK_ACCESS_URL });
-}

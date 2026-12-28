@@ -30,36 +30,38 @@ test("computer access only changes the selected device and permission", async ({
 	await page.route("**/v1/me/sessions", (route) =>
 		route.fulfill({ json: { items: [{ id: "ses_local", current: true }] } }),
 	);
-	let grant: ConnectorInstance | undefined;
+	const grants: ConnectorInstance[] = [];
 	await page.route(
 		(url) => url.pathname === "/v1/connectors",
 		(route) => {
 			if (route.request().method() === "POST") {
 				const input = route.request().postDataJSON();
+				const write = grants.length === 1;
 				expect(input).toEqual({
 					deviceId: target.id,
-					connectorId: "local-files",
+					connectorId: write ? "computer-control" : "local-files",
 					name: target.name,
 					scope: "device",
-					capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
+					capabilities: { fileTools: write, terminal: false, desktop: false, browser: false },
 				});
-				grant = {
+				const grant: ConnectorInstance = {
 					...input,
-					id: "con_read",
+					id: write ? "con_write" : "con_read",
 					deviceName: target.name,
 					currentDevice: true,
 					revision: 1,
 					status: "online",
 					createdAt: new Date().toISOString(),
 				};
+				grants.push(grant);
 				return route.fulfill({ json: grant });
 			}
-			return route.fulfill({ json: { items: grant ? [grant] : [] } });
+			return route.fulfill({ json: { items: grants } });
 		},
 	);
-	await page.route("**/v1/connectors/con_read", (route) => {
+	await page.route("**/v1/connectors/con_*", (route) => {
 		expect(route.request().method()).toBe("DELETE");
-		grant = undefined;
+		expect(route.request().url().split("/").at(-1)).toEqual(grants.pop()?.id);
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.addInitScript(() => {
@@ -91,22 +93,23 @@ test("computer access only changes the selected device and permission", async ({
 
 	const panel = page.getByRole("region", { name: target.name });
 	const remote = page.getByRole("region", { name: work.name });
-	await expect(panel.getByRole("switch")).toHaveCount(3);
-	await expect(panel.getByRole("checkbox")).toHaveCount(0);
-	const files = panel.getByRole("radiogroup", { name: "电脑文件" });
-	await expect(remote.getByRole("radiogroup", { name: "电脑文件" })).toBeDisabled();
-	await expect(files.getByRole("radio", { name: "未开启" })).toBeChecked();
-	await files.getByRole("radio", { name: "仅查看" }).click();
+	await expect(panel.getByRole("switch")).toHaveCount(4);
+	await expect(panel.getByRole("radiogroup")).toHaveCount(0);
+	const files = panel.getByRole("switch", { name: /电脑文件/ });
+	const other = remote.getByRole("switch", { name: /电脑文件/ });
+	await expect(other).toBeDisabled();
+	await expect(files).not.toBeChecked();
+	await files.click();
 	const fileCalls = () => page.evaluate(() => Reflect.get(window, "fileCalls") as string[]);
-	await expect.poll(fileCalls).toEqual(["local_files_authorize"]);
-	await expect(files.getByRole("radio", { name: "仅查看" })).toBeChecked();
-	await expect(
-		remote.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "未开启" }),
-	).toBeChecked();
+	await expect.poll(fileCalls).toEqual(["local_files_authorize", "local_files_authorize"]);
+	await expect(files).toBeChecked();
+	await expect(other).not.toBeChecked();
 	await page.screenshot({ path: info.outputPath("computer-permissions-mac.png"), animations: "disabled" });
-	await files.getByRole("radio", { name: "未开启" }).click();
-	await expect.poll(fileCalls).toEqual(["local_files_authorize", "local_files_revoke"]);
-	await expect(files.getByRole("radio", { name: "未开启" })).toBeChecked();
+	await files.click();
+	await expect
+		.poll(fileCalls)
+		.toEqual(["local_files_authorize", "local_files_authorize", "local_files_revoke", "local_files_revoke"]);
+	await expect(files).not.toBeChecked();
 });
 
 test("the terminal is its own switch: a full warning, no master sweep, and a capability-only change", async ({

@@ -113,6 +113,23 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 26 when Intel recovery needs a newer macOS SDK
+        if: github.event_name == 'workflow_dispatch' && inputs.macos_intel_recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          if (( ${sdk%%.*} >= 26 )); then exit 0; fi
+          for developer in /Applications/Xcode_26*.app/Contents/Developer; do
+            [[ -d "$developer" ]] || continue
+            sdk=$(DEVELOPER_DIR="$developer" xcrun --sdk macosx --show-sdk-version) || continue
+            if (( ${sdk%%.*} >= 26 )); then
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Intel recovery requires a macOS 26 SDK"
+          exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -132,7 +149,10 @@ jobs:
       - working-directory: apps/desktop
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: npx --no-install tauri build --bundles app
+          BROWSER_OPTIONAL: "true"
+        run: |
+          node ../../scripts/release/stage-browser.mjs "$(rustc -vV | sed -n 's/^host: //p')" "$RUNNER_TEMP/yonder-browser"
+          npx --no-install tauri build --bundles app --config "$RUNNER_TEMP/yonder-browser/tauri.browser.conf.json"
       - run: |
           set -eu
           app="apps/desktop/src-tauri/target/release/bundle/macos/Yonder.app"

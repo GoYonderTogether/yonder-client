@@ -34,19 +34,24 @@ export function useConnectors(
 	});
 }
 
-export function useConnectorActions() {
+export function useConnectorActions({ deferRefresh = false } = {}) {
 	const api = useApi();
 	const client = useQueryClient();
 	const refresh = () => client.invalidateQueries({ queryKey: keys.connectors.list() });
+	// A device grant is usable only after its local receipt. Refresh after that transaction.
+	const onSuccess = () => {
+		if (!deferRefresh) return refresh();
+	};
 	return {
+		refresh,
 		update: useMutation({
 			mutationFn: ({ id, ...body }: UpdateConnectorRequest & { id: string }) => api.updateConnector(id, body),
-			onSuccess: refresh,
+			onSuccess,
 		}),
 		create: useMutation({
 			mutationFn: (body: CreateConnectorRequest) => api.createConnector(body),
-			onSuccess: refresh,
+			onSuccess,
 		}),
-		remove: useMutation({ mutationFn: (id: string) => api.deleteConnector(id), onSuccess: refresh }),
+		remove: useMutation({ mutationFn: (id: string) => api.deleteConnector(id), onSuccess }),
 	};
 }

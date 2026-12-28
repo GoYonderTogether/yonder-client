@@ -353,6 +353,8 @@ jobs:
           config = {"bundle": {"macOS": {"entitlements": str(path), "files": files}}}
           (directory / "communication.json").write_text(json.dumps(config))
           PYTHON
+      - name: Stage signed macOS BrowserSkill helpers
+        run: node scripts/release/stage-browser.mjs aarch64-apple-darwin "$RUNNER_TEMP/yonder-browser"
       - name: Build dmg
         # Tauri notarizes and staples the app before including it in the dmg.
         working-directory: apps/desktop
@@ -360,6 +362,7 @@ jobs:
           set -euo pipefail
           profile="$RUNNER_TEMP/yonder-macos-signing/communication.json"
           args=(--config "$RUNNER_TEMP/yonder-updater-config.json")
+          args+=(--config "$RUNNER_TEMP/yonder-browser/tauri.browser.conf.json")
           if [ -f "$profile" ]; then args+=(--config "$profile"); fi
           npx --no-install tauri build --target aarch64-apple-darwin "${args[@]}" --bundles app,dmg
           if [ -f "$profile" ]; then
@@ -389,6 +392,11 @@ jobs:
           name="Yonder_${VERSION}_aarch64.dmg"
           bundle="apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle"
           test -f "$bundle/dmg/$name"
+          for helper in bsk bsk-previous; do
+            binary="$bundle/macos/Yonder.app/Contents/Resources/browser/$helper"
+            test -x "$binary"
+            codesign --verify --strict "$binary"
+          done
           codesign --verify --deep --strict "$bundle/macos/Yonder.app"
           if [ "${{ steps.signing.outputs.enabled }}" = true ]; then
             dmg="$bundle/dmg/$name"
@@ -512,12 +520,19 @@ jobs:
         run: npm run build
       - name: Install Tauri CLI
         run: npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Stage Windows BrowserSkill helper
+        shell: pwsh
+        env:
+          SIGNING_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+          WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
+        run: node scripts/release/stage-browser.mjs x86_64-pc-windows-msvc "$env:RUNNER_TEMP/yonder-browser"
       - name: Build nsis installer
         working-directory: apps/desktop
         shell: pwsh
         run: >-
           node ../../scripts/release/build-windows-nsis.mjs
           --config "$env:RUNNER_TEMP/yonder-updater-config.json"
+          --config "$env:RUNNER_TEMP/yonder-browser/tauri.browser.conf.json"
       - name: Collect artifact
         id: artifact
         shell: pwsh

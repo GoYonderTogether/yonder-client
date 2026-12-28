@@ -28,7 +28,6 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, TriangleAlert, WifiOff, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FileAccessSelect } from "../features/me/connectors/file-access-select.tsx";
 import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
@@ -179,13 +178,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const { requestedCapabilities, dispatchSeq } = row;
 	const choices = row.selectedCapabilities ?? requestedCapabilities;
 	const pairedFiles = choices?.includes("readFiles") && choices.includes("fileTools");
-	const checked = choices?.filter(
-		(key) =>
-			!excluded.includes(key) &&
-			(key !== "fileTools" ||
-				!requestedCapabilities?.includes("readFiles") ||
-				(choices.includes("readFiles") && !excluded.includes("readFiles"))),
-	);
+	const checked = choices?.filter((key) => !excluded.includes(pairedFiles && key === "fileTools" ? "readFiles" : key));
 	const total = (checked?.length ?? 0) - (pairedFiles && checked?.includes("fileTools") ? 1 : 0);
 	const fixedDevice = row.selectFolder || (requestedCapabilities && row.deviceHintId);
 	const selectable =
@@ -445,44 +438,11 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						<ul className="interaction-card-choices">
 							{choices.map((key) => {
 								if (pairedFiles && key === "fileTools") return null;
-								if (pairedFiles && key === "readFiles")
-									return (
-										<li key={key} className="interaction-card-choice">
-											<div className="w-full min-w-0">
-												<div className="flex flex-wrap items-center justify-between gap-2">
-													<span className="font-medium">{t("connectors.fileAccess.name")}</span>
-													<FileAccessSelect
-														disabled={busy}
-														value={
-															checked.includes("fileTools") ? "write" : checked.includes("readFiles") ? "read" : "off"
-														}
-														onChange={(value) =>
-															setExcluded((previous) => {
-																const next: ConnectorRequestCapability[] = previous.filter(
-																	(item) => item !== "readFiles" && item !== "fileTools",
-																);
-																if (value !== "write") next.push("fileTools");
-																if (value === "off") next.push("readFiles");
-																return next;
-															})
-														}
-													/>
-												</div>
-												<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
-													{t(
-														checked.includes("fileTools")
-															? "connectors.fileAccess.writeHint"
-															: checked.includes("readFiles")
-																? "connectors.fileAccess.readHint"
-																: "connectors.fileAccess.offHint",
-													)}
-												</span>
-											</div>
-										</li>
-									);
-								const name = t(`connectors.${capabilityNames[key]}.name`);
-								const description =
-									key === "readFiles"
+								const files = pairedFiles && key === "readFiles";
+								const name = files ? t("connectors.fileAccess.name") : t(`connectors.${capabilityNames[key]}.name`);
+								const description = files
+									? t("connectors.fileAccess.writeHint")
+									: key === "readFiles"
 										? t("connectors.readScope")
 										: key === "fileTools"
 											? t("connectors.fileAccess.addWrite")

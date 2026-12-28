@@ -7,13 +7,10 @@ import { useTranslation } from "react-i18next";
 import { isContactWindow } from "../lib/contact-window.ts";
 import { subscribeForeground } from "../lib/foreground.ts";
 import {
-	type MacDesktopPermission,
 	type MacPermission,
 	type MacPermissionStatus,
 	macPermissionStatus,
-	openMacDiskAccessSettings,
 	openMacPermissionSettings,
-	requestMacDesktopPermission,
 	requestMacMicrophone,
 	supportsMacPermissions,
 } from "../lib/mac-permissions.ts";
@@ -69,7 +66,6 @@ function AuthorizationCards() {
 	const mac = supportsMacPermissions();
 	const management: readonly MacPermission[] = mac ? MAC_PERMISSIONS : ["notifications"];
 	const [statuses, setStatuses] = useState<Partial<Record<MacPermission, PermissionStatus>> | null>(null);
-	const [requested, setRequested] = useState<Partial<Record<MacDesktopPermission, true>>>({});
 	const [busy, setBusy] = useState<MacPermission | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const revision = useRef(0);
@@ -110,22 +106,13 @@ function AuthorizationCards() {
 		setBusy(permission);
 		setError(null);
 		try {
-			if (permission === "diskAccess") {
-				await openMacDiskAccessSettings();
-			} else if (permission === "microphone" && status === "default") {
+			if (permission === "microphone" && status === "default") {
 				await requestMacMicrophone();
 			} else if (permission === "notifications" && status === "default") {
 				await requestNativeNotificationPermission();
 				window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 			} else if (permission === "notifications") {
 				if (!(await openNativeNotificationSettings())) setError("me.macPermissions.failed");
-			} else if (
-				status === "off" &&
-				(permission === "screenRecording" || permission === "accessibility") &&
-				!requested[permission]
-			) {
-				await requestMacDesktopPermission(permission);
-				setRequested((previous) => ({ ...previous, [permission]: true }));
 			} else {
 				await openMacPermissionSettings(permission);
 			}

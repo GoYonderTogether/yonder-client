@@ -1,5 +1,95 @@
 #[path = "browser_official.rs"]
 mod official;
+mod worker {
+    use super::official::{connect, CLIENTS, PORT};
+    use std::{
+        path::PathBuf,
+        sync::{mpsc, Arc, Mutex},
+        thread,
+        time::Duration,
+    };
+    pub(super) struct Worker {
+        pub key: String,
+        pub endpoint: Arc<Mutex<Option<(PathBuf, PathBuf)>>>,
+        stop: mpsc::Sender<()>,
+        task: Option<thread::JoinHandle<()>>,
+    }
+    impl Worker {
+        pub fn active(&self) -> bool {
+            self.task.as_ref().is_some_and(|t| !t.is_finished())
+        }
+        pub fn start(key: String) -> Option<Self> {
+            let exe = std::env::current_exe().ok()?;
+            let resources = exe.parent()?.parent()?.join("Resources/browser");
+            if !CLIENTS
+                .iter()
+                .any(|(name, _)| resources.join(name).is_file())
+            {
+                return None;
+            }
+            let home = PathBuf::from(std::env::var_os("HOME")?);
+            let shared = std::env::var_os("BSK_HOME")
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".bsk"));
+            let private = home.join(".yonder/browser").join(&key);
+            if !shared.is_absolute() || !private.is_absolute() || shared == private {
+                return None;
+            }
+            let (stop, rx) = mpsc::channel();
+            let endpoint = Arc::new(Mutex::new(None));
+            let shared_endpoint = endpoint.clone();
+            let task = thread::spawn(move || loop {
+                let Some(mut conn) = connect(&resources, &shared, &private, PORT, &rx) else {
+                    return;
+                };
+                if let Ok(mut slot) = shared_endpoint.lock() {
+                    *slot = Some((conn.client.clone(), conn.home.clone()));
+                }
+                loop {
+                    if !matches!(
+                        rx.recv_timeout(Duration::from_secs(3)),
+                        Err(mpsc::RecvTimeoutError::Timeout)
+                    ) {
+                        return;
+                    }
+                    if let Some(child) = conn.owned.as_mut() {
+                        if !matches!(child.0.try_wait(), Ok(None)) {
+                            break;
+                        }
+                    } else if !conn.home.join("run/daemon.sock").exists() || !conn.client.is_file()
+                    {
+                        return;
+                    }
+                }
+                if let Ok(mut slot) = shared_endpoint.lock() {
+                    *slot = None;
+                }
+                drop(conn);
+                if !matches!(
+                    rx.recv_timeout(Duration::from_secs(3)),
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                ) {
+                    return;
+                }
+            });
+            Some(Self {
+                key,
+                stop,
+                task: Some(task),
+                endpoint,
+            })
+        }
+    }
+    impl Drop for Worker {
+        fn drop(&mut self) {
+            let _ = self.stop.send(());
+            if let Some(task) = self.task.take() {
+                let _ = task.join();
+            }
+        }
+    }
+}
 
 // macOS Chrome invokes the signed Yonder executable directly, before Tauri opens any window.
 // A build without its own store ID or packaged companion cannot register or pair.
@@ -190,8 +280,21 @@ impl Drop for Service {
 }
 
 #[derive(Default)]
-pub(crate) struct BrowserHost(Mutex<Option<Service>>, Mutex<Option<official::Worker>>);
+pub(crate) struct BrowserHost(Mutex<Option<Service>>, Mutex<Option<worker::Worker>>);
 impl BrowserHost {
+    // Task commands share the grant-owned companion. Never race it for the port.
+    pub(crate) fn endpoint(&self) -> Option<(PathBuf, PathBuf)> {
+        if STORE_ID.is_some() {
+            let package = Package::installed()?;
+            let service = self.0.lock().ok()?;
+            return Some((package.binary, package.root.join(&service.as_ref()?.key)));
+        }
+        let slot = self.1.lock().ok()?;
+        let worker = slot.as_ref().filter(|w| w.active())?;
+        let endpoint = worker.endpoint.lock().ok()?.clone();
+        endpoint
+    }
+
     pub(crate) fn stop(&self) {
         if let Ok(mut worker) = self.1.lock() {
             worker.take();
@@ -210,7 +313,7 @@ impl BrowserHost {
                 return;
             }
             slot.take();
-            *slot = key.and_then(official::Worker::start);
+            *slot = key.and_then(worker::Worker::start);
             return;
         }
         let Ok(mut service) = self.0.lock() else {

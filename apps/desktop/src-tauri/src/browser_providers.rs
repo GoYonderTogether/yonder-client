@@ -1,0 +1,249 @@
+use super::{
+    choices, profiles, scan_profiles, start, Bsk, Engine, Profile, ProfileScan, Selection,
+};
+use crate::task_browser::Scope;
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::AppHandle;
+
+const OPERATIONS: &[&str] = &[
+    "browser_status",
+    "browser_session",
+    "browser_navigate",
+    "browser_observe",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    Chrome,
+    Edge,
+}
+
+impl Provider {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Chrome => "browserskill_chrome",
+            Self::Edge => "browserskill_edge",
+        }
+    }
+
+    fn row(self, status: &str, mode: Option<&str>) -> Value {
+        let mut row = json!({"id":self.id(),"status":status,"operations":OPERATIONS});
+        if let Some(mode) = mode.filter(|_| status == "ready") {
+            row["sessionMode"] = json!(mode);
+        }
+        row
+    }
+}
+
+pub fn requested(operation: &str, args: &Value) -> Result<Option<Provider>, String> {
+    let Some(value) = args.get("provider") else {
+        return Ok(None);
+    };
+    if operation == "browser_session" && args["action"] == "start" {
+        for provider in [Provider::Chrome, Provider::Edge] {
+            if value.as_str() == Some(provider.id()) {
+                return Ok(Some(provider));
+            }
+        }
+    }
+    Err("invalid_request".into())
+}
+
+fn matching_profile(selection: &Selection, connected: &[Profile]) -> bool {
+    connected.iter().any(|profile| {
+        profile.id == selection.profile.id && profile.engine == selection.profile.engine
+    })
+}
+
+fn external_status(
+    engine: Engine,
+    selected: Option<&Selection>,
+    connected: Result<&ProfileScan, &str>,
+) -> &'static str {
+    match connected {
+        Err("browser_not_installed") => "not_installed",
+        Err("unavailable") => "incompatible",
+        Err(_) => "not_connected",
+        Ok(scan) => {
+            let connected = &scan.profiles;
+            if selected.is_some_and(|selection| {
+                selection.profile.engine == engine && matching_profile(selection, connected)
+            }) {
+                "ready"
+            } else if connected.iter().any(|profile| profile.engine == engine) {
+                // Upstream discovery cannot attest incognito access. Require a local selection
+                // before a Bot opens a window on any connected browser profile.
+                "needs_selection"
+            } else if scan.incompatible.contains(&engine) {
+                "incompatible"
+            } else {
+                "not_connected"
+            }
+        }
+    }
+}
+
+fn external_row(
+    engine: Engine,
+    selected: Option<&Selection>,
+    connected: Result<&ProfileScan, &str>,
+) -> Value {
+    let mode = selected
+        .filter(|selection| selection.profile.engine == engine)
+        .map(|selection| {
+            if selection.private {
+                "private"
+            } else {
+                "signed_in"
+            }
+        });
+    engine
+        .provider()
+        .row(external_status(engine, selected, connected), mode)
+}
+
+pub fn status(app: &AppHandle, scope: &Scope) -> Value {
+    let scan = Bsk::installed(app).and_then(|cli| scan_profiles(&cli));
+    let connected = scan.as_ref().map_err(|error| *error);
+    let choices = choices(
+        app,
+        &scope.context,
+        connected.map_or(&[], |s| s.profiles.as_slice()),
+    );
+    let providers = [Engine::Chrome, Engine::Edge].map(|engine| {
+        external_row(
+            engine,
+            choices.iter().find(|s| s.profile.engine == engine),
+            connected,
+        )
+    });
+    let ready = providers.iter().any(|p| p["status"] == "ready");
+    json!({"kind":"browser_status","installed":!matches!(scan,Err("browser_not_installed")),
+        "daemonRunning":scan.is_ok(),"connected":ready,"browsers":[],"hint":"","providers":providers})
+}
+
+pub fn start_external(
+    app: &AppHandle,
+    scope: &Scope,
+    requested: Provider,
+    cancel: &AtomicBool,
+) -> Result<Value, String> {
+    scope.require(app)?;
+    if cancel.load(Ordering::SeqCst) {
+        return Err("cancelled".into());
+    }
+    let cli = Bsk::installed(app)?;
+    let daemon = cli.ready_daemon()?;
+    let connected = profiles(&cli)?;
+    let selected = choices(app, &scope.context, &connected)
+        .into_iter()
+        .find(|s| s.profile.engine.provider() == requested);
+    let selected = selected_profile(selected, &connected, Some(requested))?;
+    start::start(app, &cli, scope, &selected, daemon, cancel)
+}
+
+fn selected_profile(
+    selected: Option<Selection>,
+    connected: &[Profile],
+    requested: Option<Provider>,
+) -> Result<Selection, &'static str> {
+    selected
+        .filter(|selection| matching_profile(selection, connected))
+        .ok_or_else(|| {
+            if connected
+                .iter()
+                .any(|profile| Some(profile.engine.provider()) == requested)
+            {
+                "permission_denied"
+            } else {
+                "browser_disconnected"
+            }
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_only_selects_at_session_start() {
+        assert!(requested(
+            "browser_session",
+            &json!({"action":"start","provider":"builtin"})
+        )
+        .is_err());
+        let start = json!({"action":"start","provider":"browserskill_chrome"});
+        assert_eq!(
+            requested("browser_session", &start),
+            Ok(Some(Provider::Chrome))
+        );
+        assert_eq!(
+            requested(
+                "browser_session",
+                &json!({"action":"start","provider":"browserskill_edge"})
+            ),
+            Ok(Some(Provider::Edge))
+        );
+        assert!(requested("browser_navigate", &start).is_err());
+        assert!(requested(
+            "browser_session",
+            &json!({"action":"stop","provider":"builtin"})
+        )
+        .is_err());
+        assert!(requested(
+            "browser_session",
+            &json!({"action":"start","provider":"unknown"})
+        )
+        .is_err());
+        assert_eq!(
+            requested("browser_session", &json!({"action":"start"})),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_connected_profile_is_not_automatically_authorized() {
+        let profile = Profile {
+            engine: Engine::Chrome,
+            id: "private-profile".into(),
+            label: String::new(),
+            version: String::new(),
+            extension_version: String::new(),
+        };
+        let mut scan = ProfileScan {
+            profiles: vec![profile],
+            ..Default::default()
+        };
+        let connected = &scan.profiles;
+        assert_eq!(
+            external_status(Engine::Chrome, None, Ok(&scan)),
+            "needs_selection"
+        );
+        assert_eq!(
+            external_status(Engine::Edge, None, Ok(&scan)),
+            "not_connected"
+        );
+        assert_eq!(
+            external_status(Engine::Chrome, None, Err("unavailable")),
+            "incompatible"
+        );
+        assert_eq!(
+            selected_profile(None, connected, Some(Provider::Chrome)).err(),
+            Some("permission_denied")
+        );
+        assert_eq!(
+            selected_profile(None, connected, Some(Provider::Edge)).err(),
+            Some("browser_disconnected")
+        );
+        scan.incompatible = vec![Engine::Chrome, Engine::Edge];
+        assert_eq!(
+            external_status(Engine::Chrome, None, Ok(&scan)),
+            "needs_selection"
+        );
+        assert_eq!(
+            external_status(Engine::Edge, None, Ok(&scan)),
+            "incompatible"
+        );
+    }
+}

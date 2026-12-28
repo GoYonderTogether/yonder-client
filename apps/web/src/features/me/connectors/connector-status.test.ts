@@ -201,3 +201,37 @@ test("lost Android permissions need attention while limited iOS access still sho
 		}),
 	).toMatchObject({ reason: "limited", ready: false });
 });
+
+test("a live control grant cannot substitute for native readiness, and its other capabilities are independent", () => {
+	const shared = {
+		...write,
+		capabilities: { ...write.capabilities, desktop: true, browser: true },
+		desktopPermissions: { accessibility: true, screenRecording: true },
+	};
+	const bound = [shared];
+	const controls = { desktop: false, browser: false };
+	for (const capability of ["desktop", "browser"] as const) {
+		expect(deviceStatus({ device, bound, capability, controls })).toMatchObject({ kind: "issue", ready: false });
+		expect(deviceStatus({ device, bound, capability, controls: { ...controls, [capability]: true } }).kind).toBe(
+			"ready",
+		);
+		expect(deviceStatus({ device, bound: [], capability, controls: { ...controls, [capability]: true } }).kind).toBe(
+			"available",
+		);
+	}
+	expect(deviceStatus({ device, bound, capability: "terminal", controls }).kind).toBe("ready");
+	const remote = { ...device, current: false };
+	for (const access of [
+		{ accessibility: false, screenRecording: true },
+		{ accessibility: true, screenRecording: false },
+	]) {
+		expect(
+			deviceStatus({
+				device: remote,
+				bound: [{ ...shared, desktopPermissions: access }],
+				capability: "desktop",
+				controls: { desktop: true },
+			}).ready,
+		).toBe(false);
+	}
+});

@@ -33,7 +33,13 @@ function Path() {
 	return <output>{useLocation().pathname}</output>;
 }
 
-function show(setting: Card["setting"], state: Card["state"] = "open", disconnected = false, target?: string) {
+function show(
+	setting: Card["setting"],
+	state: Card["state"] = "open",
+	disconnected = false,
+	target?: string,
+	createdAt = new Date().toISOString(),
+) {
 	mutate.mockClear();
 	const card: Card = {
 		...(setting ? { setting } : {}),
@@ -55,6 +61,7 @@ function show(setting: Card["setting"], state: Card["state"] = "open", disconnec
 				<DataProvider baseUrl="" appVersion="test" clientKind="web">
 					<QuestionCard
 						card={card}
+						createdAt={createdAt}
 						botId="bot"
 						conversationId="conv"
 						id="msg"
@@ -170,4 +177,15 @@ test("an offline phone is not sent to a computer for activation", () => {
 	expect(screen.getByText(/离线/)).toBeVisible();
 	expect(screen.queryByText(/电脑/)).toBeNull();
 	expect(mutate).not.toHaveBeenCalled();
+});
+
+test("an expired Mac permission card cannot confirm or open settings again", () => {
+	show("system-permissions", "open", false, "here", new Date(Date.now() - 600_100).toISOString());
+	expect(screen.getByText("授权请求已过期，请在聊天中重新发起。")).toBeVisible();
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(mutate).not.toHaveBeenCalled();
+});
+test("a named Mac permission receipt never claims it merely opened settings", () => {
+	show("system-permissions", "answered", false, "here");
+	expect(screen.queryByText("已打开设置")).toBeNull();
 });

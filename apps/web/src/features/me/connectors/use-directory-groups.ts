@@ -2,10 +2,12 @@ import type { ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yon
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { currentPlatform } from "../../../lib/platform.ts";
+import { useBrowserReady } from "./browser-engine-setting.tsx";
 import { type ConnectorGroup, groupConnectors, groupKey } from "./connector-groups.ts";
-import { combineStatuses, connectedForDisplay, deviceStatus } from "./connector-status.ts";
+import { type ControlReadiness, combineStatuses, connectedForDisplay, deviceStatus } from "./connector-status.ts";
 import { connectedFirst, useDirectoryMail } from "./directory-tile.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { useDesktopPermissions } from "./screen-recording-permission.tsx";
 
 interface Row {
 	device: DeviceSummary;
@@ -56,6 +58,7 @@ function deviceChoices(
 	rows: Row[],
 	instances: ConnectorInstance[],
 	missing: boolean,
+	controls: ControlReadiness,
 	localFiles?: LocalFilesAdapter,
 ) {
 	return rows.flatMap((row) => {
@@ -68,6 +71,7 @@ function deviceChoices(
 		if (entry.id.startsWith("custom:") && !bound.length) return [];
 		const status = deviceStatus({
 			device: row.device,
+			controls,
 			permissionStatus: localFiles?.permissionStatus,
 			bound,
 			capability: entry.capability,
@@ -198,6 +202,25 @@ export function useDirectoryGroups({
 	const local = rows.find((r) => r.device.current);
 	const forThisDevice = Boolean(local && local.device.platform !== "miniprogram");
 	const platform = local?.device.platform ?? hostPlatform();
+	const localControl = (capability: "browser" | "desktop") =>
+		!missing &&
+		local?.device.status === "online" &&
+		instances.find(
+			(i) =>
+				i.deviceId === local.device.id &&
+				i.connectorId === "computer-control" &&
+				i.scope === "device" &&
+				i.capabilities[capability],
+		);
+	const access = localControl("desktop") && platform === "macos" && localFiles?.screenRecording;
+	const desktop = useDesktopPermissions(access);
+	const browserGrant = localControl("browser");
+	const browser = !!browserGrant && (platform === "macos" || platform === "windows") && !!localFiles?.supported;
+	const browserReady = useBrowserReady(browser, browserGrant || undefined);
+	const controls: ControlReadiness = {
+		desktop: access ? desktop.accessibility === "granted" && desktop.screenRecording === "granted" : undefined,
+		browser: browser ? browserReady === true : undefined,
+	};
 	const [selection, setSelection] = useState<{
 		id: string;
 		system?: string | undefined;
@@ -267,6 +290,7 @@ export function useDirectoryGroups({
 				recommendedOnly ? rows.filter((r) => r.device.current) : rows,
 				instances,
 				missing,
+				controls,
 				localFiles,
 			).filter((row) => !recommendedOnly || canShowOnWelcome(row.device, row.group, entry.capability, localFiles));
 			const localChoice = choices.find((choice) => choice.device.current);

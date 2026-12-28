@@ -18,9 +18,12 @@ export interface MemberDefinition {
 	brand?: BrandId;
 }
 
+export type DesktopStatuses = Partial<
+	Record<import("../../../lib/mac-permissions.ts").MacDesktopPermission, "granted" | "off" | "unknown">
+>;
 export interface ScreenRecordingAccess {
-	status(): Promise<"granted" | "off" | "unknown">;
-	openSettings(): Promise<void>;
+	status(): Promise<DesktopStatuses>;
+	openSettings(permission: import("../../../lib/mac-permissions.ts").MacDesktopPermission): Promise<void>;
 	subscribeFocus(change: () => void): () => void;
 }
 

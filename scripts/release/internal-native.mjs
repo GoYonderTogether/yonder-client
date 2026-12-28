@@ -76,9 +76,7 @@ export function nativePlan(platform, env) {
 				security: {
 					csp,
 					devCsp: csp,
-					capabilities: ios
-						? [capability, "apple-resources"]
-						: [capability, "contacts", "apple-resources", "disk-access-settings"],
+					capabilities: ios ? [capability, "apple-resources"] : [capability, "contacts", "apple-resources"],
 				},
 			},
 		},

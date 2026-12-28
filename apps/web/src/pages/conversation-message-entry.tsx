@@ -199,6 +199,7 @@ export function MessageEntry({
 					conversationId={message.conversationId}
 					personId={personId}
 					card={question}
+					createdAt={message.createdAt}
 					attachments={message.attachments}
 					disconnected={disconnected}
 				/>

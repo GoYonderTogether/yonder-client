@@ -62,8 +62,7 @@ test("offline write-only access is flagged in both collapsed lists, unrelated ca
 	expect(summary.closest("details")).not.toHaveAttribute("open");
 	fireEvent.click(summary);
 	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
-	for (const radio of within(dialog.getByRole("radiogroup", { name: "Computer files" })).getAllByRole("radio"))
-		expect(radio).not.toBeChecked();
+	expect(dialog.getByRole("switch", { name: /Computer files/ })).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
 	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
 	expect(screen.getByText(/Offline devices/)).toHaveTextContent("Choose permissions again on 1");
@@ -75,8 +74,8 @@ test("a single eligible device skips the picker and exposes only the requested p
 
 	fireEvent.click(screen.getByRole("button", { name: /Not ready.*Computer files/ }));
 	const dialog = within(screen.getByRole("dialog"));
-	expect(dialog.getByRole("radio", { name: "View only" })).toBeChecked();
-	expect(dialog.queryByRole("switch")).toBeNull();
+	expect(dialog.getByRole("switch", { name: /Computer files.*Read-only/ })).toBeChecked();
+	expect(dialog.getAllByRole("switch")).toHaveLength(1);
 	expect(dialog.getByText("Available on Windows")).toBeVisible();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -95,7 +94,7 @@ test("selecting a device limits folder details to its own grants without enablin
 	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
 	expect(dialog.getByText("Second folder")).toBeVisible();
 	expect(dialog.queryByText("First folder")).toBeNull();
-	expect(dialog.getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(dialog.getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
 });
@@ -176,16 +175,14 @@ test("a history-only snapshot shows saved file permissions without offline recov
 	expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
 	fireEvent.click(button);
 	const dialog = within(screen.getByRole("dialog"));
-	expect(dialog.getByRole("radio", { name: "View only" })).toBeChecked();
-	for (const radio of within(dialog.getByRole("radiogroup", { name: "Computer files" })).getAllByRole("radio"))
-		expect(radio).toBeDisabled();
+	expect(dialog.getByRole("switch", { name: /Computer files.*Read-only/ })).toBeChecked();
+	expect(dialog.getByRole("switch", { name: /Computer files/ })).toBeDisabled();
 	expect(dialog.queryByText(/offline|retry|snapshot|status unknown/i)).toBeNull();
 	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
 	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
 	expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
 	expect(screen.queryByText(/offline|retry/i)).toBeNull();
-	for (const radio of within(screen.getByRole("radiogroup", { name: "Computer files" })).getAllByRole("radio"))
-		expect(radio).toBeDisabled();
+	expect(screen.getByRole("switch", { name: /Computer files/ })).toBeDisabled();
 });
 
 test("a ready account wins over other paused or expired accounts and leaves a single quiet icon", () => {
@@ -217,14 +214,13 @@ test("one read grant serves the directory while a write-only peer remains indepe
 
 	fireEvent.click(screen.getByRole("button", { name: "Connected · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
-	expect(panel.getByRole("radio", { name: "View only" })).toBeChecked();
+	expect(panel.getByRole("switch", { name: /Computer files.*Read-only/ })).toBeChecked();
 	fireEvent.click(panel.getByRole("button", { name: "Change device" }));
 	expect(panel.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Connected");
 	const laptop = panel.getByRole("button", { name: /Laptop/ });
 	expect(laptop).toHaveTextContent("Read access required");
 	fireEvent.click(laptop);
-	for (const radio of within(panel.getByRole("radiogroup", { name: "Computer files" })).getAllByRole("radio"))
-		expect(radio).not.toBeChecked();
+	expect(panel.getByRole("switch", { name: /Computer files/ })).toBeChecked();
 	expect(state.update).not.toHaveBeenCalled();
 });
 test("a limited photo grant works while the device picker retains its scope and shows a disconnected peer", () => {
@@ -264,7 +260,7 @@ test("setup recommendations only use this device and open its permission without
 	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
-	expect(panel.getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(panel.getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	expect(panel.queryByText("Laptop")).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -335,7 +331,7 @@ test("iPhone welcome retains limited photo access and excludes unsupported grant
 	expect(state.create).not.toHaveBeenCalled();
 });
 
-test("the iPhone welcome keeps a read-only alarm grant separate from setting alarms", () => {
+test("the iPhone welcome shows one alarm switch without upgrading an old read-only grant", () => {
 	state.devices = [{ ...firstDevice, platform: "ios" }];
 	state.catalog = (["apple-alarms", "apple-alarms-write"] as const).map((id) => ({
 		id,
@@ -346,13 +342,10 @@ test("the iPhone welcome keeps a read-only alarm grant separate from setting ala
 	}));
 	state.instances = [{ ...base, connectorId: "apple-alarms" }];
 	showDirectory({ ...adapter(), supports: () => true }, undefined, undefined, undefined, undefined, true);
-	expect(screen.getByRole("button", { name: "Connected · Yonder alarms" })).toHaveAccessibleDescription(
-		"Check Yonder alarms and timers",
-	);
-	const write = screen.getByRole("button", { name: "Connect · Set Yonder alarms" });
-	expect(write).toHaveAccessibleDescription("Set or cancel alarms with approval");
-	fireEvent.click(write);
-	expect(screen.getByRole("dialog", { name: "Set Yonder alarms" })).toBeVisible();
+	const alarms = screen.getByRole("button", { name: /Yonder alarms/ });
+	expect(alarms).toHaveAccessibleDescription("Check and set Yonder alarms and timers");
+	fireEvent.click(alarms);
+	expect(screen.getByRole("switch")).toBeChecked();
 	expect(state.create).not.toHaveBeenCalled();
 });
 
@@ -441,7 +434,7 @@ test("shared capabilities stay within their system when computing status and ope
 	fireEvent.click(system(/Apple devices/).getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
 	expect(panel.getByRole("heading", { name: "Laptop" })).toBeVisible();
-	expect(panel.getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(panel.getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	expect(panel.queryByText("Windows PC")).toBeNull();
 });
 test("the custom section only drafts a Bot request and never grants permissions", () => {
@@ -551,7 +544,7 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
 	const dialog = within(screen.getByRole("dialog"));
 	expect(dialog.getByText("Windows PC")).toBeVisible();
-	expect(dialog.getByRole("radio", { name: "Off" })).toBeChecked();
+	expect(dialog.getByRole("switch", { name: /Computer files/ })).not.toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Change device" }));
 	expect(dialog.getByRole("button", { name: /Windows PC/ })).toHaveTextContent("Not connected");
 	expect(dialog.getByRole("button", { name: /MacBook Pro/ })).toHaveTextContent("Connected");

@@ -23,7 +23,7 @@ function phones() {
 test("bulk review grants nothing until confirmed and submits only checked controls in one revision", async () => {
 	show(adapter());
 	const dialog = bulk();
-	const terminal = dialog.getByRole("checkbox", { name: "Terminal" });
+	const terminal = dialog.getByRole("switch", { name: "Terminal" });
 	expect(terminal).toBeChecked();
 	expect(dialog.getByText(/turned off/)).toHaveTextContent("Computer control");
 	expect(dialog.getByText(/turned off/)).toHaveTextContent("write");
@@ -53,9 +53,9 @@ test("bulk review retains existing scopes and leaves unchecked capabilities off"
 	state.update.mockResolvedValue({ ...both[1], revision: 2 });
 	show(adapter());
 	const dialog = bulk();
-	expect(dialog.getAllByRole("checkbox")).toHaveLength(3);
+	expect(dialog.getAllByRole("switch")).toHaveLength(3);
 	fireEvent.click(dialog.getByRole("button", { name: "Clear all" }));
-	fireEvent.click(dialog.getByRole("checkbox", { name: "Terminal" }));
+	fireEvent.click(dialog.getByRole("switch", { name: "Terminal" }));
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (1)" }));
 	await waitFor(() =>
 		expect(state.update).toHaveBeenCalledWith({
@@ -74,7 +74,7 @@ test("current phone precedes same-platform and other devices; custom grants stay
 	expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["iPhone", "Old", "Mac"]);
 	expect(screen.getByText("Message archive")).toBeVisible();
 	expect(screen.getByText(/authorization request in chat on iPhone/)).toBeVisible();
-	expect(bulk().getAllByRole("checkbox")).toHaveLength(1);
+	expect(bulk().getAllByRole("switch")).toHaveLength(1);
 });
 
 test("a denied permission goes to system settings instead of a new prompt", async () => {
@@ -102,9 +102,9 @@ test("bulk review skips a denied source and never enables contact writes under l
 	native.prepare.mockResolvedValue("limited");
 	show({ ...native, permissionStatus: (id) => (id === "apple-photos" ? "denied" : "undetermined") });
 	const dialog = bulk();
-	expect(dialog.getAllByRole("checkbox")).toHaveLength(2);
+	expect(dialog.getAllByRole("switch")).toHaveLength(1);
 	expect(native.prepare).not.toHaveBeenCalled();
-	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (2)" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (1)" }));
 	expect(await dialog.findByRole("alert")).toBeVisible();
 	expect(native.prepare.mock.calls).toEqual([["apple-contacts"]]);
 	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual(["apple-contacts"]);
@@ -114,7 +114,7 @@ test("closing all selected permissions before confirmation leaves OS and account
 	const native = phones();
 	show(native);
 	const dialog = bulk();
-	expect(dialog.getByRole("checkbox")).toBeChecked();
+	expect(dialog.getByRole("switch")).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: /^close$/i }));
 	expect(native.prepare).not.toHaveBeenCalled();
 	expect(native.authorize).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ test("when one grant fails, retry submits only the failure before the cache refr
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	expect(await dialog.findByRole("alert")).toHaveTextContent("Read files");
 	expect(state.create).toHaveBeenCalledOnce();
-	expect(dialog.getByRole("radio", { name: "View and modify" })).toBeChecked();
+	expect(dialog.getByRole("switch", { name: "Computer files" })).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (4)" }));
 	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
 	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual([

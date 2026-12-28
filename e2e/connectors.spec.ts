@@ -112,10 +112,7 @@ test("device management opens permissions for the selected computer only", async
 	const nav = page.getByRole("navigation", { name: "设备" });
 	await expect(nav.getByRole("button", { name: work.name, pressed: true })).toBeVisible();
 	await expect(
-		page
-			.getByRole("region", { name: work.name })
-			.getByRole("radiogroup", { name: "电脑文件" })
-			.getByRole("radio", { name: "仅查看" }),
+		page.getByRole("region", { name: work.name }).getByRole("switch", { name: /电脑文件.*仅可读取/ }),
 	).toBeChecked();
 	await expect(page.getByRole("region", { name: mac.name })).toHaveCount(0);
 });
@@ -154,10 +151,8 @@ test("device filters list only supported devices, then adding a device", async (
 	await expect(nav.getByRole("button")).toHaveText(["全部", mac.name, "连接其他设备"]);
 	await expect(nav.getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
 	const section = page.getByRole("region", { name: mac.name });
-	await expect(section.getByRole("switch")).toHaveCount(3);
-	await expect(
-		section.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "未开启" }),
-	).toBeChecked();
+	await expect(section.getByRole("switch")).toHaveCount(4);
+	await expect(section.getByRole("switch", { name: /电脑文件/ })).not.toBeChecked();
 	await expect(page.getByRole("region", { name: /Chrome|iPhone/ })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("connectors-overview.png") });
 });
@@ -202,22 +197,22 @@ test("file access and independent controls per device, including offline revocat
 	const offline = page.getByRole("region", { name: home.name });
 	await expect(offline.getByRole("heading", { name: home.name })).toBeVisible();
 	await expect(offline.getByText(/离线/).first()).toBeVisible();
-	const offlineFiles = offline.getByRole("radiogroup", { name: "电脑文件" });
-	await expect(offlineFiles.getByRole("radio", { name: "查看与修改" })).toBeChecked();
+	const offlineFiles = offline.getByRole("switch", { name: /电脑文件/ });
+	await expect(offlineFiles).toBeChecked();
 	await expect(offline.getByRole("switch", { name: /终端/ })).toBeDisabled();
 	const device = page.getByRole("region", { name: mac.name });
-	await expect(device.getByRole("switch")).toHaveCount(3);
-	const read = device.getByRole("radiogroup", { name: "电脑文件" });
-	await expect(read.getByRole("radio", { name: "仅查看" })).toBeChecked();
-	await expect(read.getByRole("radio", { name: "查看与修改" })).toBeDisabled();
+	await expect(device.getByRole("switch")).toHaveCount(4);
+	const read = device.getByRole("switch", { name: /电脑文件/ });
+	await expect(read).toBeChecked();
+	await expect(read).toHaveAccessibleName(/仅可读取/);
 	await expect(device.getByRole("checkbox")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("computer-access-sheet.png") });
-	await read.getByRole("radio", { name: "未开启" }).click();
+	await read.click();
 	await expect.poll(() => removed).toEqual(["con_read"]);
-	await expect(read.getByRole("radio", { name: "未开启" })).toBeChecked();
-	await offlineFiles.getByRole("radio", { name: "未开启" }).click();
+	await expect(read).not.toBeChecked();
+	await offlineFiles.click();
 	await expect.poll(() => removed).toEqual(["con_read", "con_home_w", "con_home"]);
-	await expect(offlineFiles.getByRole("radio", { name: "未开启" })).toBeChecked();
+	await expect(offlineFiles).not.toBeChecked();
 });
 
 const mergedAppleCatalog = [
@@ -714,13 +709,9 @@ test("one usable computer keeps the directory connected while each peer exposes 
 	await dialog.getByText(/离线设备/).click();
 	await expect(row(home.name)).toContainText("离线");
 	await row(work.name).click();
-	await expect(dialog.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { checked: true })).toHaveCount(
-		0,
-	);
-	await expect(dialog.getByText("旧授权缺少读取权限，请重新选择权限或关闭。")).toBeVisible();
+	await expect(dialog.getByRole("switch", { name: /电脑文件/ })).toBeChecked();
+	await expect(dialog.getByText("旧授权不完整，关闭后可重新开启。")).toBeVisible();
 	await dialog.getByRole("button", { name: "切换设备" }).click();
 	await row(mac.name).click();
-	await expect(
-		dialog.getByRole("radiogroup", { name: "电脑文件" }).getByRole("radio", { name: "仅查看" }),
-	).toBeChecked();
+	await expect(dialog.getByRole("switch", { name: /电脑文件.*仅可读取/ })).toBeChecked();
 });

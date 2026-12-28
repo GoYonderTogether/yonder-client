@@ -190,7 +190,7 @@ test("opening a card from a device filter excludes the other device's grants and
 	expect(state.remove).not.toHaveBeenCalled();
 });
 
-test("single-member Connect button surfaces permission_denied errors instead of swallowing them", async () => {
+test("single-member switch surfaces permission_denied errors instead of swallowing them", async () => {
 	state.devices = [{ ...firstDevice, platform: "macos", name: "Mac" }];
 	state.catalog = [
 		{
@@ -209,7 +209,7 @@ test("single-member Connect button surfaces permission_denied errors instead of 
 	};
 	show(native);
 	const dialog = openApple("Apple Voice Memos");
-	fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+	fireEvent.click(dialog.getByRole("switch"));
 	expect(await dialog.findByRole("alert")).toHaveTextContent(/Allow access for Yonder in System Settings/i);
 	expect(dialog.getByRole("switch")).not.toBeChecked();
 });
@@ -254,7 +254,7 @@ test("cancelling Voice Memos folder selection is swallowed without showing an er
 	};
 	show(native);
 	const dialog = openApple("Apple Voice Memos");
-	fireEvent.click(dialog.getByRole("button", { name: "Connect" }));
+	fireEvent.click(dialog.getByRole("switch"));
 	await waitFor(() => expect(native.prepare).toHaveBeenCalledWith("apple-voice-memos"));
 	expect(dialog.queryByRole("alert")).toBeNull();
 	expect(dialog.getByRole("switch")).not.toBeChecked();
@@ -274,7 +274,7 @@ test("a background iPhone does not ask to authorize an already granted pair agai
 
 const question = { cardId: "msg_origin", personId: "person_owner", conversationId: "chat_origin", version: 3 };
 test.each(["apple-mail", "apple-reminders", "apple-music"] as const)(
-	"opening a read-only %s card binds only its own device and acknowledges after local authorization",
+	"opening a %s card binds only its own device and acknowledges after both local grants",
 	async (id) => {
 		const native = setupApple();
 		state.devices.push({ ...firstDevice, platform: "macos", id: "other", current: false, name: "Other" });
@@ -294,7 +294,12 @@ test.each(["apple-mail", "apple-reminders", "apple-music"] as const)(
 		expect(state.create.mock.calls.map(([body]) => body)).toEqual([
 			expect.objectContaining({ deviceId: firstDevice.id, connectorId: id, settingCardId: question.cardId }),
 		]);
-		expect(native.prepare.mock.calls).toEqual([[id]]);
+		expect(native.prepare.mock.calls).toEqual([[id], [`${id}-write`]]);
+		expect(state.answer).not.toHaveBeenCalled();
+		finish();
+		await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+		expect(state.create.mock.calls[1]?.[0].connectorId).toBe(`${id}-write`);
+		expect(state.create.mock.calls[1]?.[0].settingCardId).toBeUndefined();
 		expect(state.answer).not.toHaveBeenCalled();
 		finish();
 		await waitFor(() => expect(state.answer).toHaveBeenCalledOnce());

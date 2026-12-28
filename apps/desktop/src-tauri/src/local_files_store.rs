@@ -81,8 +81,19 @@ impl Grant {
     }
 }
 
+// Local-only preferences travel with their exact grant, never with IPC capabilities.
+// Flattening preserves the existing grants array for earlier app versions.
+#[derive(Serialize, Deserialize)]
+struct StoredGrant {
+    #[serde(flatten)]
+    grant: Grant,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    browser_profiles: HashMap<String, String>,
+}
+
 #[derive(Default)]
 pub struct Store {
+    pub browser_profiles: HashMap<(String, u64), HashMap<String, String>>,
     pub context: Option<Context>,
     pub grants: Vec<Grant>,
     pub allowed: HashSet<String>,
@@ -178,19 +189,122 @@ impl Store {
             return Err("permission_denied".into());
         }
         if !self.loaded {
-            self.grants = match fs::read(file) {
+            let records: Vec<StoredGrant> = match fs::read(file) {
                 Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "read_failed")?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
                 Err(_) => return Err("read_failed".into()),
             };
+            for StoredGrant {
+                grant,
+                browser_profiles,
+            } in records
+            {
+                if grant.capabilities.browser && !browser_profiles.is_empty() {
+                    self.browser_profiles.insert(
+                        (grant.connection_id.clone(), grant.revision),
+                        browser_profiles,
+                    );
+                }
+                self.grants.push(grant);
+            }
             self.loaded = true;
         }
-        if self.context.as_ref() != Some(&context) {
-            self.cancel_connection(None);
-            self.allowed.clear();
+        if self.context.as_ref().is_some_and(|old| old != &context) {
+            self.end_session(file)?;
         }
         self.context = Some(context.clone());
         Ok(())
+    }
+
+    pub fn end_session(&mut self, file: &Path) -> Result<(), String> {
+        let context = self.context.clone();
+        self.reset();
+        let Some(context) = context else {
+            return Ok(());
+        };
+        let mut changed = false;
+        for grant in self.grants.iter().filter(|g| g.matches(&context)) {
+            changed |= self
+                .browser_profiles
+                .remove(&(grant.connection_id.clone(), grant.revision))
+                .is_some();
+        }
+        if changed {
+            self.persist(file)?;
+        }
+        Ok(())
+    }
+
+    pub fn authorize(&mut self, file: &Path, grant: Grant) -> Result<(), String> {
+        let id = &grant.connection_id;
+        let old = self.grants.iter().find(|g| &g.connection_id == id);
+        if !self.context.as_ref().is_some_and(|c| grant.matches(c))
+            || old.is_some_and(|g| {
+                g.revision > grant.revision
+                    || g.owner_id != grant.owner_id
+                    || g.device_id != grant.device_id
+            })
+        {
+            return Err("permission_denied".into());
+        }
+        // A sibling switch updates the same row by exactly one revision.
+        // A gap could hide a revoke/regrant. Never transfer sessions or readiness.
+        let carry = old
+            .filter(|g| {
+                grant.connector_id == "computer-control"
+                    && g.connector_id == grant.connector_id
+                    && grant.scope == "device"
+                    && g.scope == grant.scope
+                    && grant.capabilities.browser
+                    && g.capabilities.browser
+                    && (grant.revision == g.revision
+                        || (g.revision.checked_add(1) == Some(grant.revision)
+                            && g.capabilities != grant.capabilities))
+            })
+            .map(|g| g.revision);
+        self.cancel_connection(Some(id));
+        self.allowed.remove(id);
+        let previous = self.grants.clone();
+        let previous_profiles = self.browser_profiles.clone();
+        self.browser_profiles.retain(|(key, _), _| key != id);
+        if let Some(profiles) = carry.and_then(|r| previous_profiles.get(&(id.clone(), r))) {
+            self.browser_profiles
+                .insert((id.clone(), grant.revision), profiles.clone());
+        }
+        self.grants.retain(|g| &g.connection_id != id);
+        self.grants.push(grant);
+        if let Err(error) = self.persist(file) {
+            self.grants = previous;
+            self.browser_profiles = previous_profiles;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub fn apply_ready(&mut self, mut allowed: HashSet<String>, connections: &[serde_json::Value]) {
+        // A late pre-switch snapshot cannot grant access or tear down a
+        // newer browser grant that was already verified at its exact revision.
+        for old in &self.allowed {
+            if allowed.contains(old) {
+                continue;
+            }
+            let stale = self.grants.iter().any(|g| {
+                g.capabilities.browser
+                    && g.connection_id == *old
+                    && connections.iter().any(|c| {
+                        c["id"] == *old
+                            && c["revision"]
+                                .as_u64()
+                                .is_some_and(|r| r > 0 && r < g.revision)
+                    })
+            });
+            if stale {
+                allowed.insert(old.clone());
+            } else {
+                self.cancel_connection(Some(old));
+            }
+        }
+        self.allowed = allowed;
     }
 
     pub fn persist(&self, file: &Path) -> Result<(), String> {
@@ -206,7 +320,19 @@ impl Store {
         }
         let result = (|| {
             let mut output = options.open(&temp).map_err(|_| "read_failed")?;
-            let bytes = serde_json::to_vec(&self.grants).map_err(|_| "read_failed")?;
+            let records: Vec<_> = self
+                .grants
+                .iter()
+                .map(|grant| StoredGrant {
+                    browser_profiles: self
+                        .browser_profiles
+                        .get(&(grant.connection_id.clone(), grant.revision))
+                        .cloned()
+                        .unwrap_or_default(),
+                    grant: grant.clone(),
+                })
+                .collect();
+            let bytes = serde_json::to_vec(&records).map_err(|_| "read_failed")?;
             output.write_all(&bytes).map_err(|_| "read_failed")?;
             output.sync_all().map_err(|_| "read_failed")?;
             fs::rename(&temp, file).map_err(|_| "read_failed")
@@ -227,6 +353,112 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_sibling_controls_preserves_both_profiles_but_never_old_operations() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("grants.json");
+        let context = Context {
+            owner_id: "owner".into(),
+            device_id: "mac".into(),
+            session_id: "s1".into(),
+        };
+        let mut grant = Grant {
+            owner_id: context.owner_id.clone(),
+            device_id: context.device_id.clone(),
+            connection_id: "control".into(),
+            scope: "device".into(),
+            connector_id: "computer-control".into(),
+            capabilities: Capabilities {
+                browser: true,
+                ..Default::default()
+            },
+            revision: 1,
+            root: Default::default(),
+        };
+        let mut store = Store::default();
+        store.activate(&path, context.clone()).unwrap();
+        store.authorize(&path, grant.clone()).unwrap();
+        let id = grant.connection_id.clone();
+        let profiles = HashMap::from([
+            ("browserskill_chrome".to_string(), "1234abcd".to_string()),
+            ("browserskill_edge".into(), "abcd1234".into()),
+        ]);
+        store
+            .browser_profiles
+            .insert((id.clone(), 1), profiles.clone());
+        for step in 0..6 {
+            let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            store
+                .running
+                .insert("operation".into(), (id.clone(), flag.clone()));
+            store.allowed.insert(id.clone());
+            match step % 3 {
+                0 => grant.capabilities.terminal = step < 3,
+                1 => grant.capabilities.desktop = step < 3,
+                _ => grant.capabilities.file_tools = step < 3,
+            }
+            grant.revision += 1;
+            store.authorize(&path, grant.clone()).unwrap();
+            assert!(flag.load(std::sync::atomic::Ordering::SeqCst));
+            assert!(store.grant_for(&context, &id).is_err());
+            let mut cold = Store::default();
+            cold.activate(&path, context.clone()).unwrap();
+            assert_eq!(
+                cold.browser_profiles.get(&(id.clone(), grant.revision)),
+                Some(&profiles)
+            );
+            assert_eq!(cold.browser_profiles.len(), 1);
+            store = cold;
+            let stale = [serde_json::json!({"id":id,"revision":grant.revision-1})];
+            store.apply_ready(HashSet::new(), &stale);
+            assert!(store.allowed.is_empty());
+            store.allowed.insert(id.clone());
+            store.apply_ready(HashSet::new(), &stale);
+            assert!(store.allowed.contains(&id));
+            store.apply_ready(HashSet::new(), &[]);
+            assert!(store.allowed.is_empty());
+        }
+        let mut stale = grant.clone();
+        stale.revision -= 1;
+        assert!(store.authorize(&path, stale).is_err());
+        assert_eq!(store.browser_profiles.len(), 1);
+        for change in 0..5 {
+            let mut altered = grant.clone();
+            altered.revision += 1;
+            altered.capabilities.terminal = true;
+            match change {
+                0 => altered.capabilities.browser = false,
+                1 => altered.revision += 1,
+                2 => altered.scope = "folder".into(),
+                3 => altered.connector_id = "local-files".into(),
+                _ => altered.connection_id = "other".into(),
+            }
+            let mut trial = Store::default();
+            trial.activate(&path, context.clone()).unwrap();
+            trial
+                .authorize(&directory.path().join(change.to_string()), altered.clone())
+                .unwrap();
+            assert!(!trial
+                .browser_profiles
+                .contains_key(&(altered.connection_id.clone(), altered.revision)));
+            if !altered.capabilities.browser {
+                altered.capabilities.browser = true;
+                altered.revision += 1;
+                trial
+                    .authorize(&directory.path().join(change.to_string()), altered)
+                    .unwrap();
+                assert!(trial.browser_profiles.is_empty());
+            }
+        }
+        let mut different_device = grant.clone();
+        different_device.device_id = "other".into();
+        assert!(store.authorize(&path, different_device).is_err());
+        store.end_session(&path).unwrap();
+        let mut signed_out = Store::default();
+        signed_out.activate(&path, context).unwrap();
+        assert!(signed_out.browser_profiles.is_empty());
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

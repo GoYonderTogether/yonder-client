@@ -41,7 +41,7 @@ export interface ConnectorsSectionProps {
 
 const ORDER: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux", "ios", "android"];
 const TAB =
-	"inline-flex min-h-10 max-w-[70%] shrink-0 items-center gap-[var(--spacing-2)] whitespace-nowrap rounded-full bg-[var(--color-bg-card)] px-[var(--spacing-3)] text-caption text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] aria-pressed:bg-[var(--color-text-primary)] aria-pressed:text-[var(--color-bg-base)] aria-pressed:[&>svg]:text-current";
+	"inline-flex min-h-10 max-w-[70%] shrink-0 items-center gap-[var(--spacing-2)] whitespace-nowrap rounded-full bg-[var(--color-bg-card)] px-[var(--spacing-3)] text-caption text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] aria-pressed:bg-[var(--color-accent-subtle)] aria-pressed:text-[var(--color-accent-text)]";
 
 export function ConnectorsSection({
 	devicePage = false,
@@ -113,7 +113,7 @@ export function ConnectorsSection({
 		const name = deviceDisplayName(row.device);
 		const matching = deviceRows.filter(({ device }) => deviceDisplayName(device) === name);
 		const suffix = matching.length > 1 ? ` · ${matching.indexOf(row) + 1}` : "";
-		return { ...row, name: name + suffix, suffix };
+		return { ...row, name: name + suffix };
 	});
 	const loading = catalog.isLoading || connections.isLoading || devices.isLoading;
 	const failed =
@@ -201,9 +201,9 @@ export function ConnectorsSection({
 
 	const catalogPlatforms = catalog.data?.items.flatMap((definition) => definition.platforms) ?? [];
 	const choices = [
-		{ key: "all", name: t("connectors.all"), device: undefined, suffix: "" },
+		{ key: "all", name: t("connectors.all"), device: undefined },
 
-		...rows.map(({ target, device, name, suffix }) => ({ key: target, device, name, suffix })),
+		...rows.map(({ target, device, name }) => ({ key: target, device, name })),
 	];
 	if (loading && (manage || devicePage))
 		return (
@@ -290,7 +290,7 @@ export function ConnectorsSection({
 			id={target}
 			tabIndex={-1}
 			aria-label={name}
-			className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)]"
+			className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)] rounded-[var(--radius-card)] focus:outline-none"
 		>
 			<header className="flex items-center justify-between gap-[var(--spacing-3)]">
 				<div className="min-w-0">
@@ -405,7 +405,7 @@ export function ConnectorsSection({
 					aria-label={t("connectors.device")}
 					className="sticky top-0 z-10 flex min-w-0 max-w-full shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none bg-[var(--color-bg-page)] py-[var(--spacing-2)] [scrollbar-width:none]"
 				>
-					{choices.map(({ key, name, device, suffix }, index) => (
+					{choices.map(({ key, name, device }, index) => (
 						<button
 							key={key}
 							type="button"
@@ -431,16 +431,7 @@ export function ConnectorsSection({
 							}}
 						>
 							{device && <DeviceIcon platform={device.platform} />}
-							{device ? (
-								<DeviceReference
-									embedded
-									name={deviceDisplayName(device)}
-									status={missing || devices.isError || devices.isPaused ? undefined : device.status}
-								/>
-							) : (
-								<span className="truncate">{name}</span>
-							)}
-							{suffix}
+							<span className="truncate">{name}</span>
 						</button>
 					))}
 					{onAddDevice ? (
@@ -471,11 +462,7 @@ export function ConnectorsSection({
 					snapshotUnavailable={missing}
 					key={`${selectedRow.device.id}:${selectedGroup.id}`}
 					connectorQuestion={selected?.question}
-					group={
-						selected?.question
-							? { ...selectedGroup, members: selectedGroup.members.filter((member) => member.id === selectedGroup.id) }
-							: selectedGroup
-					}
+					group={selectedGroup}
 					devices={[
 						selectedRow.device,
 						...rows

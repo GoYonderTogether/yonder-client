@@ -112,15 +112,15 @@ beforeEach(() => {
 test("the card names the device and every tool's read or write in words", () => {
 	show(view());
 	expect(document.querySelector(".interaction-card-title")).toHaveTextContent("Notes on MacBook Pro");
-	expect(screen.getByRole("checkbox", { name: /Find a note/ })).toBeVisible();
-	expect(screen.getByRole("checkbox", { name: /Add a line/ })).not.toBeChecked();
+	expect(screen.getByRole("switch", { name: /Find a note/ })).toBeVisible();
+	expect(screen.getByRole("switch", { name: /Add a line/ })).not.toBeChecked();
 });
 
 test("on the target device, confirming calls the device's own command with the hash the card shows", async () => {
 	state.invoke.mockResolvedValue("ok");
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-	for (const control of screen.getAllByRole("checkbox")) expect(control).toBeDisabled();
+	for (const control of screen.getAllByRole("switch")) expect(control).toBeDisabled();
 	await waitFor(() =>
 		expect(state.invoke).toHaveBeenCalledWith("custom_connector_confirm", {
 			context: state.context,
@@ -206,7 +206,7 @@ test("after local confirmation retry only refreshes the server receipt", async (
 
 test("permission changes constrain the device grant and withdrawing polling clears wake", async () => {
 	show(view());
-	const [lookup, append, wake] = screen.getAllByRole("checkbox");
+	const [lookup, append, wake] = screen.getAllByRole("switch");
 	if (!lookup || !append || !wake) throw new Error("permission controls missing");
 	expect(wake).not.toBeChecked();
 	expect(wake).not.toHaveAttribute("data-focus-proxy");
@@ -215,9 +215,9 @@ test("permission changes constrain the device grant and withdrawing polling clea
 	expect(wake).toBeChecked();
 	fireEvent.click(lookup);
 	expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
-	expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+	expect(screen.getAllByRole("switch")).toHaveLength(2);
 	fireEvent.click(lookup);
-	expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
+	expect(screen.getAllByRole("switch")[2]).not.toBeChecked();
 	fireEvent.click(lookup);
 	fireEvent.click(append);
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
