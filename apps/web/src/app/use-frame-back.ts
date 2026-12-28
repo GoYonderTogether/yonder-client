@@ -40,7 +40,9 @@ export function useFrameBack({
 			return navigation.returnToSource();
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {
-			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToSource();
+			const source = navigation.currentState();
+			if (source?.fromMemoryFolders || (live.detail[0] === "files" && source?.fromFileLink))
+				return navigation.returnToSource();
 			return navigation.back(memoryDetailParent(live.detail));
 		}
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));

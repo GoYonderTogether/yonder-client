@@ -4,6 +4,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { revealPageOnce } from "../../app/page-reveal.ts";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { documentPreview } from "../message-preview.ts";
 import { useLongPress } from "../use-long-press.ts";
@@ -224,6 +225,10 @@ function FirstEntry({ onAdd }: { onAdd: AddRecord }) {
 	);
 }
 
+function revealRecords(node: HTMLDivElement | null) {
+	revealPageOnce("memory", node);
+}
+
 export function RecordFeed({
 	page,
 	onOpen,
@@ -249,7 +254,7 @@ export function RecordFeed({
 			</div>
 		);
 	return (
-		<div className="record-feed">
+		<div ref={revealRecords} className="record-feed">
 			{pins.length > 0 && <Pinned records={pins} onOpen={onOpen} />}
 			{!page.records.length && <FirstEntry onAdd={onAdd} />}
 			{days.map((day) => (

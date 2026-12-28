@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 export interface PageNavigationState {
 	tabLocation?: string;
 	fromFileLink?: boolean;
+	fromMemoryFolders?: boolean;
 	fromTimeline?: boolean;
 	fromBotActivity?: boolean;
 	fromTaskSources?: boolean;

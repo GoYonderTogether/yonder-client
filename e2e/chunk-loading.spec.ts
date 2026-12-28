@@ -56,12 +56,12 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	for (const chunk of ["models-section", "skills-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await nav.getByRole("button", { name: "设置", exact: true }).click();
-	await page.getByRole("button", { name: "模型", exact: true }).click();
+	await page.getByRole("button", { name: "模型与服务", exact: true }).click();
 	await expect(page.getByRole("button", { name: /^全局默认模型/ })).toBeVisible();
 	expect(loaded(requested, "models-section")).toBe(true);
 	expect(loaded(requested, "skills-section")).toBe(false);
 	await page.screenshot({ path: testInfo.outputPath("models.png") });
-	await page.getByRole("button", { name: "供应商", exact: true }).click();
+	await page.getByRole("button", { name: "我的供应商与设备", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 	await expect(page.getByRole("searchbox", { name: "搜索模型或供应商" })).toBeVisible();
 	expect(loaded(requested, "skills-section")).toBe(false);
@@ -71,7 +71,7 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	await page.screenshot({ path: testInfo.outputPath("skills.png") });
 	await page.getByRole("button", { name: "关闭", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
-	await nav.getByRole("button", { name: "时间线", exact: true }).click();
+	await nav.getByRole("button", { name: "记录", exact: true }).click();
 	await expect.poll(() => loaded(requested, "memory-page")).toBe(true);
 	await page.screenshot({ path: testInfo.outputPath("memory.png") });
 	await nav.getByRole("button", { name: "聊天", exact: true }).click();
@@ -101,7 +101,7 @@ test("a direct memory entry starts the visible route before the app frame finish
 	} finally {
 		releaseFrame();
 	}
-	await expect(page.getByRole("heading", { name: "文件", exact: true })).toBeVisible();
+	await expect(page.getByRole("radio", { name: "记录", exact: true })).toBeVisible();
 });
 
 test("mobile chat does not warm unrelated tabs during boot", async ({ browser, baseURL }) => {
@@ -194,7 +194,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			const chat = page.getByRole("log");
 			await expect(chat).toBeVisible();
 			for (const [title, content] of [
-				["时间线", page.locator(".memory-timeline")],
+				["记录", page.locator(".record-feed")],
 				["持续关注", page.getByText("自动整理", { exact: true })],
 				["聊天", chat],
 			] as const) {

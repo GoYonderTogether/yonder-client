@@ -5,7 +5,6 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CalendarRange, FolderOpen, Globe, History, LockKeyhole, NotebookPen } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { documentPreview } from "../message-preview.ts";
 import { ArchivedGroup } from "./memory-archive.tsx";
 import { MemoryFileRow } from "./memory-file-list.tsx";
@@ -26,6 +25,7 @@ import {
 	pathLastSegment,
 	searchMemoryFiles,
 } from "./memory-view.ts";
+import { useMemoryNavigation } from "./use-memory-navigation.ts";
 
 const ORDER = [...NOTE_GROUPS, "sources", "digests", "public"];
 
@@ -96,7 +96,7 @@ function GroupMeta({ summary }: { summary: MemoryGroupSummary }) {
 
 function AboutEntry({ selected = false }: { selected?: boolean }) {
 	const { t } = useTranslation();
-	const navigate = useNavigate();
+	const navigate = useMemoryNavigation();
 	const descriptionId = useId();
 	const impression = useMemoryFile(ABOUT_PATHS[0]);
 	const content = impression.isSuccess ? impression.data.content : undefined;
@@ -125,7 +125,7 @@ function AboutEntry({ selected = false }: { selected?: boolean }) {
 
 export function MemoryColumn({ view, compact = false }: { view: MemoryView; compact?: boolean }) {
 	const { t } = useTranslation();
-	const navigate = useNavigate();
+	const navigate = useMemoryNavigation();
 	const name = useGroupName();
 	const { query, groups } = useGroups();
 	const groupView = view.kind === "group" ? view : null;
@@ -189,7 +189,7 @@ function FileSearch({
 	children: ReactNode;
 }) {
 	const { t } = useTranslation();
-	const navigate = useNavigate();
+	const navigate = useMemoryNavigation();
 	const folders = useMemoryFolders();
 	const [query, setQuery] = useState("");
 	const searching = Boolean(query.trim());

@@ -154,7 +154,7 @@ async function openMe(page: Page) {
 }
 
 /**
- * Layout rules the frame has to keep at every width. The tabs are Chat, Timeline and Following
+ * Layout rules the frame has to keep at every width. The tabs are Chat, Records and Following
  * (`nav.tabs`; a91a09a5c retired 「人」 and the message list), and `/messages` redirects to `/ai`.
  * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
  */
@@ -237,7 +237,7 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	for (const label of ["Chat", "Timeline", "Following"])
+	for (const label of ["Chat", "Records", "Following"])
 		await expect(navigation.getByRole("button", { name: label, exact: true })).toBeVisible();
 	// The chat is the tab's only pane; the message list beside it is gone (a91a09a5c). The chat's own
 	// pane is `[data-page-layer="detail"]`, so the absence of a list is asserted by its log instead.
@@ -537,12 +537,12 @@ test.describe("phone", () => {
 		await isolate(page);
 		await page.goto("/ai");
 		const navigation = page.getByRole("navigation", { name: "Main navigation" });
-		// The dock is LiquidLensBar: one track, one cell per phone tab (Chat, Timeline, Following).
+		// The dock is LiquidLensBar: one track, one cell per phone tab (Chat, Records, Following).
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
 		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 		for (const [label, path] of [
 			["Following", /\/tasks$/],
-			["Timeline", /\/memory$/],
+			["Records", /\/memory$/],
 			["Chat", /\/ai$/],
 		] as const) {
 			// The timeline title also has a LiquidLensBar. Measure only the dock and page.
@@ -554,9 +554,11 @@ test.describe("phone", () => {
 		}
 	});
 
-	test("the timeline file list stays in place across profile navigation and Back", async ({ page }) => {
+	test("the records folder list stays in place across profile navigation and Back", async ({ page }, info) => {
 		await page.goto("/memory");
+		await page.getByRole("radio", { name: "Revisit" }).click();
 		await page.getByRole("button", { name: "Files", exact: true }).click();
+		await page.getByRole("link", { name: "Browse folders" }).click();
 		const profile = page.getByRole("button", { name: "What AI knows about me" });
 		await captureHorizontalOffsets(page, "aside[data-surface]");
 		for (const back of [() => page.getByRole("button", { name: "Back", exact: true }).click(), () => page.goBack()]) {
@@ -564,11 +566,19 @@ test.describe("phone", () => {
 			await expect(page).toHaveURL(/\/memory\/about$/);
 			await settled(panel(page, "right"));
 			await back();
-			await expect(page).toHaveURL(/\/memory$/);
+			await expect(page).toHaveURL(/\/memory\?view=folders$/);
 			await expect(panel(page, "right")).not.toBeVisible();
 			await expect(profile).toBeVisible();
 		}
 		await expectStationarySurface(page);
+		await page.screenshot({ path: info.outputPath("folder-back.png"), animations: "disabled" });
+	});
+
+	test("a profile opened directly returns to Records without a folder visit", async ({ page }) => {
+		await page.goto("/memory/about");
+		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(page).toHaveURL(/\/memory$/);
+		await expect(page.getByRole("radio", { name: "Records", exact: true })).toBeChecked();
 	});
 
 	test("profile sections use their own row below the mobile top bar", async ({ page }, testInfo) => {

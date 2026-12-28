@@ -4,7 +4,6 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Archive } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { useMinute } from "./memory-format.ts";
 import {
 	archivedEntries,
@@ -14,6 +13,7 @@ import {
 	memoryFolderRoute,
 } from "./memory-view.ts";
 import { relativeTime } from "./memory-who.ts";
+import { useMemoryNavigation } from "./use-memory-navigation.ts";
 
 /**
  * 「已归档」 under every other memory group (WAVE2 2026-11-25 §2): the files the owner put away,
@@ -24,7 +24,7 @@ import { relativeTime } from "./memory-who.ts";
 export function ArchivedGroup() {
 	const { t, i18n } = useTranslation();
 	const now = useMinute();
-	const navigate = useNavigate();
+	const navigate = useMemoryNavigation();
 	const query = useMemoryFiles();
 	const folders = useMemoryFolders();
 	const folderName = memoryFolderNames(folders.data?.items ?? []);
