@@ -226,3 +226,24 @@ test("a reported task shows its update time, readable Markdown, and a source act
 	expect(screen.getAllByRole("listitem")).toHaveLength(2);
 	expect(screen.getByRole("button", { name: /View task/ })).toBeTruthy();
 });
+
+test("an untitled photo post keeps its image count instead of a filename at every scale", () => {
+	calls.records = [
+		row("image.jpg", {
+			kind: "note",
+			attachments: ["a", "b", "c"].map((id) => ({
+				id,
+				name: "image.jpg",
+				kind: "image",
+				size: 12,
+				mimeType: "image/jpeg",
+			})),
+		}),
+	];
+	mount(<RecallView onOpen={vi.fn()} />);
+	for (const label of ["Day", "Month", "Year", "Week"]) {
+		fireEvent.click(screen.getByText(label));
+		expect(screen.queryByText("image.jpg")).toBeNull();
+		expect(screen.getByText("3 photos")).toBeTruthy();
+	}
+});

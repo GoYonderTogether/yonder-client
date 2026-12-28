@@ -85,7 +85,7 @@ export function RecordRow({
 				<RecordCover record={r} />
 			)}
 			<span className="recall-summary">
-				{(!images.length || r.kind === "note" || r.kind === "message" || r.kind === "memory") && (
+				{(!images.length || (!count && (r.kind === "note" || r.kind === "message" || r.kind === "memory"))) && (
 					<span>{photoTitle || (r.title ? messagePreview(r.title) || r.title : r.text || kind)}</span>
 				)}
 				{images.length > 0 && (
