@@ -3,11 +3,10 @@ import { Avatar } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-/**
- * What a row draws. Deliberately not tied to one type: a `Member` and a `ConversationMember` both
- * satisfy it, and the row never needs an id — the caller owns the key and any selection.
- */
+/** Both Member and ConversationMember can supply the stable ID for an avatar. */
 export interface MemberRowMember {
+	id?: string;
+	memberId?: string;
 	kind: MemberKind;
 	displayName: string;
 	avatarUrl: string | null;
@@ -51,6 +50,7 @@ export function MemberRow({
 	const body = (
 		<>
 			<Avatar
+				memberId={member.memberId ?? member.id}
 				name={member.displayName}
 				src={member.avatarUrl}
 				color={member.avatarColor}

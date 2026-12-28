@@ -67,7 +67,7 @@ export function MemberProfile({ profile, error, busy = false, ...handlers }: Mem
 
 	return (
 		<div className="flex min-h-0 flex-col">
-			<MemberHeader card={profile.card} onOpenOwner={handlers.onOpenOwner} />
+			<MemberHeader memberId={profile.memberId} card={profile.card} onOpenOwner={handlers.onOpenOwner} />
 			<div className="flex flex-col gap-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-6)]">
 				{label && run ? (
 					<Button variant="primary" block loading={busy} onClick={run}>

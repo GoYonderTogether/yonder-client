@@ -44,7 +44,13 @@ export function MeList({ current, onOpen }: MeListProps) {
 			>
 				{id === "profile" ? (
 					<>
-						<Avatar name={name} src={person?.avatarUrl} color={person?.avatarColor} size={mobile ? 36 : 32} />
+						<Avatar
+							memberId={person?.id}
+							name={name}
+							src={person?.avatarUrl}
+							color={person?.avatarColor}
+							size={mobile ? 36 : 32}
+						/>
 						<span className="flex min-w-0 flex-1 flex-col">
 							<span className="truncate font-medium">{name}</span>
 							{handle && <span className="truncate text-caption text-[var(--color-text-secondary)]">{handle}</span>}

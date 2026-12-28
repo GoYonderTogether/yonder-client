@@ -69,6 +69,7 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 							>
 								<span className="flex min-w-0 items-center gap-[var(--spacing-3)]">
 									<Avatar
+										memberId={member.id}
 										name={member.displayName}
 										src={member.avatarUrl}
 										kind={member.kind}

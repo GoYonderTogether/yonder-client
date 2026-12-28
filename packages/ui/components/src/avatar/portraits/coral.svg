@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" aria-hidden="true"><defs><clipPath id="yon-profile-1"><circle cx="64" cy="64" r="64"/></clipPath></defs><g clip-path="url(#yon-profile-1)" fill="#141414">
+      <circle cx="64" cy="64" r="64" fill="#ff6846"/>
+      <g transform="rotate(-14 64 64)">
+        <path fill="#fff9e9" d="M39 66Q22 25 65 23Q93 21 94 49L95 53L104 66Q105 68 101 69L95 70L93 79Q91 90 81 89L67 86L66 115L26 104Z"/>
+        <path fill="#141414" d="M67 86L54 81L67 94Z"/>
+        <path fill="#141414" d="M41 86Q30 84 24 74L31 75C13 72 9 55 17 45Q10 46 7 50Q8 30 27 28C24 18 36 7 51 12Q60 0 78 11C95 7 106 20 100 32Q98 42 84 45L87 38Q78 48 67 46L63 65L58 67L39 66Z"/>
+        <path fill="#fff9e9" d="M62 64C59 47 41 53 47 67Q51 76 60 71Z"/>
+        <path fill="none" stroke="#141414" stroke-linecap="round" stroke-width="2.6" d="M51 61Q54 58 57 64"/>
+        <path fill="#141414" d="M81 51H88L86 59C85 64 78 63 79 58Z"/>
+      </g>
+      <path fill="#141414" d="M-7 137Q-1 108 30 94L32 83L72 96L74 104Q92 108 108 137Z"/>
+    </g></svg>

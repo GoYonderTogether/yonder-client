@@ -2,13 +2,14 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { PERSON_PRESETS, personPreset } from "@yonder/ui-components";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PersonalSetup } from "./personal-setup.tsx";
 
 const state = vi.hoisted(() => ({
-	person: { id: "owner", handle: "test", displayName: "用户01234", avatarUrl: null },
+	person: { id: "owner", handle: "test", displayName: "用户01234", avatarUrl: null as string | null },
 	birthday: null as string | null | undefined,
 	update: vi.fn(),
 	upload: vi.fn(),
@@ -39,6 +40,7 @@ beforeEach(() => {
 	state.birthday = null;
 	state.failed = false;
 	state.person.displayName = "用户01234";
+	state.person.avatarUrl = null;
 	state.update.mockImplementation(async (patch) => {
 		if ("birthday" in patch) state.birthday = patch.birthday;
 		if ("displayName" in patch) state.person.displayName = patch.displayName;
@@ -49,6 +51,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	Reflect.deleteProperty(URL, "createObjectURL");
 	Reflect.deleteProperty(URL, "revokeObjectURL");
 });
@@ -170,4 +173,34 @@ test("a pending save locks navigation and rejects duplicate submissions", async 
 	expect(button("跳过")).toBeDisabled();
 	await user.click(submit);
 	expect(state.update).toHaveBeenCalledTimes(1);
+});
+
+test("an untouched default portrait can continue without reading or uploading a file", async () => {
+	const load = vi.fn();
+	vi.stubGlobal("fetch", load);
+	const user = open(true);
+	const presets = screen.getAllByRole("button", { name: /预设头像/ });
+	expect(presets).toHaveLength(6);
+	const initial = personPreset(state.person.id);
+	expect(button("设置头像").querySelector("img")).toHaveAttribute("src", initial);
+	expect(screen.getByRole("button", { pressed: true }).querySelector("img")).toHaveAttribute("src", initial);
+	await user.click(button("继续"));
+	expect(load).not.toHaveBeenCalled();
+	expect(state.upload).not.toHaveBeenCalled();
+	expect(state.done).toHaveBeenCalledWith(false);
+});
+
+test("switching between a photo and presets before skip never replaces the saved photo", async () => {
+	state.person.avatarUrl = "/saved.png";
+	const user = open(true);
+	await user.click(button("预设头像 1"));
+	expect(button("更换头像").querySelector("img")).toHaveAttribute("src", PERSON_PRESETS[0]);
+	await user.click(button("撤销选择"));
+	expect(button("更换头像").querySelector("img")).toHaveAttribute("src", "/saved.png");
+	pickPhoto();
+	await user.click(button("预设头像 2"));
+	expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local");
+	await user.click(button("跳过"));
+	expect(state.upload).not.toHaveBeenCalled();
+	expect(state.done).toHaveBeenCalledWith(false);
 });

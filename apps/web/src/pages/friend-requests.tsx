@@ -80,7 +80,9 @@ export function FriendRequestRows({
 						<ListRow
 							key={request.id}
 							title={peer.displayName}
-							leading={<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />}
+							leading={
+								<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />
+							}
 							trailing={<span className="text-caption">{t(`friendRequests.${status}`)}</span>}
 							selected={selected === request.id}
 							onClick={() => {
@@ -147,7 +149,7 @@ export function FriendRequestDetail({ id, onOpenChat }: { id: string; onOpenChat
 	const incoming = item.recipient.id === personId;
 	return (
 		<section className="flex w-full flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-6)] text-center">
-			<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
+			<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
 			<h2 className="max-w-full break-words text-h2 font-semibold">{peer.displayName}</h2>
 			{accepted ? (
 				<AcceptedFriend peerId={peer.id} onOpenChat={onOpenChat} />

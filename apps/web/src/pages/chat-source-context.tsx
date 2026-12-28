@@ -150,13 +150,18 @@ export function ChatSourceContext({
 	}, [found, messageId]);
 
 	const resolveSender = (senderId: string) => {
-		const member = conversation?.members.find((entry) => entry.memberId === senderId);
-		if (member) return { name: member.displayName, avatarUrl: member.avatarUrl ?? undefined };
-		if (senderId === person?.id) return { name: person.displayName, avatarUrl: person.avatarUrl ?? undefined };
-		if (senderId === bot?.id) return { name: bot.displayName, avatarUrl: bot.avatarUrl ?? undefined };
-		const contact = contacts?.find((entry) => entry.id === senderId);
-		if (contact) return { name: contact.displayName, avatarUrl: contact.avatarUrl ?? undefined };
-		return { name: t("chat.unknownSender"), avatarUrl: undefined };
+		const member =
+			conversation?.members.find((entry) => entry.memberId === senderId) ??
+			(senderId === person?.id
+				? person
+				: senderId === bot?.id
+					? bot
+					: contacts?.find((entry) => entry.id === senderId));
+		return {
+			name: member?.displayName ?? t("chat.unknownSender"),
+			avatarUrl: member?.avatarUrl,
+			memberId: member?.kind === "person" ? senderId : undefined,
+		};
 	};
 
 	const renderBody = (message: (typeof items)[number], self: boolean) => {
@@ -254,7 +259,11 @@ export function ChatSourceContext({
 								<MessageRun
 									as="div"
 									self={self}
-									avatar={self ? undefined : <Avatar name={sender.name} src={sender.avatarUrl} size={28} />}
+									avatar={
+										self ? undefined : (
+											<Avatar memberId={sender.memberId} name={sender.name} src={sender.avatarUrl} size={28} />
+										)
+									}
 									sender={
 										<div className="flex items-baseline gap-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]">
 											<span>{sender.name}</span>
