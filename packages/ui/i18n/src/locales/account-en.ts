@@ -153,6 +153,9 @@ export const accountMessagesEn = {
 					"Both get one reset card after their first task with tools or files. Greetings alone do not count. Cards last 30 days. Earn up to {{limit}} referral rewards a month.",
 				paidTerms:
 					"On activation, today’s balance increases by the difference between daily limits. Spend the extra points at any time over 30 days.",
+				renewPlan: "Renewal plan",
+				changedRenewHint:
+					"Keep {{activeDaily}} points a day for this term. Extra points arrive immediately on renewal. The new daily allowance starts next term.",
 				renewHint:
 					"Renewal adds extra points immediately and extends your term by 30 days. Today’s daily allowance stays unchanged.",
 				planHint:

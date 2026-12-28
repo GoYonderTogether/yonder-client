@@ -37,6 +37,9 @@ export function QuotaMembership({
 		});
 	const current = plan.id === catalog.wallet?.tier;
 	const renew = current && plan.id !== "free";
+	const activeDaily = catalog.wallet?.daily?.granted;
+	const renewalChanged =
+		renew && activeDaily !== undefined && plan.dailyPoints !== undefined && activeDaily !== plan.dailyPoints;
 	const prior = catalog.plans[catalog.plans.indexOf(plan) - 1];
 	const extra = (option: Catalog["plans"][number]) =>
 		option.dailyPoints !== undefined && option.monthlyPoints > 0
@@ -113,7 +116,15 @@ export function QuotaMembership({
 										})}
 									</strong>
 								</div>
-								<span>{t(current ? "me.quota.membership.currentPlan" : "me.quota.membership.previewLabel")}</span>
+								<span>
+									{t(
+										renewalChanged
+											? "me.quota.membership.renewPlan"
+											: current
+												? "me.quota.membership.currentPlan"
+												: "me.quota.membership.previewLabel",
+									)}
+								</span>
 							</div>
 							<div className="membership-facts">
 								{plan.dailyPoints !== undefined ? (
@@ -172,7 +183,11 @@ export function QuotaMembership({
 							{catalog.wallet ? (
 								<PointsWallet
 									wallet={catalog.wallet}
-									dailyPoints={catalog.plans.find((option) => option.id === catalog.wallet?.tier)?.dailyPoints}
+									dailyPoints={
+										catalog.wallet.tier === "free"
+											? catalog.plans.find((option) => option.id === "free")?.dailyPoints
+											: activeDaily
+									}
 								/>
 							) : (
 								<div>
@@ -200,10 +215,13 @@ export function QuotaMembership({
 										: catalog.wallet
 											? plan.id === "free"
 												? "me.quota.membership.planHint"
-												: renew
-													? "me.quota.membership.renewHint"
-													: "me.quota.membership.paidTerms"
+												: renewalChanged
+													? "me.quota.membership.changedRenewHint"
+													: renew
+														? "me.quota.membership.renewHint"
+														: "me.quota.membership.paidTerms"
 											: "me.quota.membership.same",
+									{ activeDaily },
 								)}
 							</p>
 							{view === "packs" ? (

@@ -143,6 +143,8 @@ export const accountMessagesZhCN = {
 				rewardRules:
 					"好友首次完成带工具或文件的任务，双方各得 1 张重置卡。只打招呼不计入。卡片 30 天有效，每月最多获 {{limit}} 次邀请奖励。",
 				paidTerms: "首次开通当天补足每日点数差额。额外点数一次到账，30 天内可集中使用。",
+				renewPlan: "续费方案",
+				changedRenewHint: "本期每天仍有 {{activeDaily}} 点。续费后额外点数立即到账，新日额从下一期生效。",
 				renewHint: "续费后额外点数立即到账，有效期顺延 30 天。当日点数不重复发放。",
 				planHint: "每日点数北京时间 04:00 补足，不累计。付费方案另有 30 天内可集中使用的点数。",
 				membership: "套餐额外点数",

@@ -33,6 +33,7 @@ vi.mock("@yonder/ui-data", () => ({
 			};
 		return { data: { cardRewards: { earnedThisMonth: 1, monthlyLimit: 10, capacityReached: data.full } } };
 	},
+	useStorageQuota: () => ({ data: undefined }),
 	usePointsCheckout: () => ({ quote: {}, order: {} }),
 	useQuota: () => ({ data: data.quota, refetch: data.refetch }),
 	useResetQuota: () => ({ mutateAsync: data.reset, reset: vi.fn(), isSuccess: false }),
@@ -383,9 +384,9 @@ function pointsAccount(tier: "free" | "pro") {
 	q.membership = {
 		plans: [
 			{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
-			{ id: "plus", dailyPoints: 450, monthlyPoints: 1000 },
-			{ id: "pro", dailyPoints: 600, monthlyPoints: 5000 },
-			{ id: "max", dailyPoints: 900, monthlyPoints: 18000 },
+			{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
+			{ id: "pro", dailyPoints: 400, monthlyPoints: 3000 },
+			{ id: "max", dailyPoints: 600, monthlyPoints: 12000 },
 		],
 		packs: [],
 		wallet: {
@@ -395,7 +396,7 @@ function pointsAccount(tier: "free" | "pro") {
 			gift: 0,
 			purchased: 0,
 			invitePoints: 300,
-			daily: { remaining: 0, granted: tier === "free" ? 300 : 600, resetsAt: q.cycle.resetsAt },
+			daily: { remaining: 0, granted: tier === "free" ? 300 : 400, resetsAt: q.cycle.resetsAt },
 		},
 	};
 	return q;
@@ -406,14 +407,14 @@ test("daily free grants are never compared to monthly plans as a monthly allowan
 	expect(screen.getByText(/每天北京时间 04:00 补足/)).toBeTruthy();
 	expect(screen.queryByText("0 点/月")).toBeNull();
 	fireEvent.click(screen.getByRole("radio", { name: "Plus" }));
-	expect(screen.getByText("450 点")).toBeTruthy();
+	expect(screen.getByText("330 点")).toBeTruthy();
 	expect(screen.getByText("每 30 天另有")).toBeTruthy();
 	expect(screen.getByText("1,000 点")).toBeTruthy();
 	fireEvent.click(screen.getByRole("radio", { name: "Max" }));
-	expect(screen.getByText("900 点")).toBeTruthy();
-	expect(screen.getByText("18,000 点")).toBeTruthy();
+	expect(screen.getByText("600 点")).toBeTruthy();
+	expect(screen.getByText("12,000 点")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
-	expect(screen.getByText("另有 5,000 点 / 30 天")).toBeTruthy();
+	expect(screen.getByText("另有 3,000 点 / 30 天")).toBeTruthy();
 	expect(screen.queryByText("比 免费版 每月多")).toBeNull();
 });
 test("active membership selects the current tier and offers renewal", () => {
@@ -435,7 +436,7 @@ test("free user without cards sees next reset, referral and top-up in the paused
 test("a member restores only daily points in place without resetting a monthly plan", async () => {
 	const q = pointsAccount("pro");
 	q.resetCards.items = [{ id: "legacy", source: "weekly", points: 300, expiresAt: "2099-01-01T00:00:00Z" }];
-	if (q.pools.main.daily) q.pools.main.daily.granted = 600;
+	if (q.pools.main.daily) q.pools.main.daily.granted = 400;
 	pause(q);
 	expect(screen.getByText(/最多 300 点/)).toBeTruthy();
 	expect(screen.getByText(/04:00/)).toBeTruthy();
@@ -454,8 +455,8 @@ test("paid members are offered cards too when no card is held", () => {
 });
 
 test.each([
-	[590, 300, "预计补回 10 点，余下 290 点不保留。"],
-	[599.9999, 20, "预计补回 0.0001 点，余下 19.9999 点不保留。"],
+	[390, 300, "预计补回 10 点，余下 290 点不保留。"],
+	[399.9999, 20, "预计补回 0.0001 点，余下 19.9999 点不保留。"],
 	[0, 300, "预计补回 300 点。"],
 ] as const)(
 	"card confirmation prices only spent daily points (%s remaining, %s card)",
@@ -471,3 +472,17 @@ test.each([
 		expect(data.reset).not.toHaveBeenCalled();
 	},
 );
+
+test("a previous Pro subscription keeps its actual allowance until the renewed term", () => {
+	const quota = pointsAccount("pro");
+	const day = quota.membership?.wallet?.daily;
+	if (!day) throw Error("missing daily allowance");
+	day.granted = 600;
+	display(<DailyHome quota={quota} open={vi.fn()} />);
+	expect(screen.getByText("续费方案")).toBeVisible();
+	fireEvent.click(screen.getByText("用量"));
+	expect(screen.getByText("北京时间 04:00 恢复至 600 点。")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "续费 Pro" }));
+	expect(screen.getByText(/本期每天仍有 600 点/)).toBeVisible();
+	expect(screen.getByText(/新日额从下一期生效/)).toBeVisible();
+});
