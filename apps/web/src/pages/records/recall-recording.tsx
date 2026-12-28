@@ -5,9 +5,9 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { defaultMeetingReadingMode, MeetingReading, type MeetingReadingMode } from "../item-meeting-reader.tsx";
-import { isDateOnly } from "../memory/memory-format.ts";
+import { recordingNoteTimeRange } from "../meeting-message-summary.ts";
+import { isDateOnly, memoryFormat } from "../memory/memory-format.ts";
 import type { OpenRecord } from "./recall-model.ts";
-import { durationLabel } from "./record-time.ts";
 import { type PersonalRecord, useRecords } from "./records-api.ts";
 import "./recall-recording.css";
 
@@ -48,6 +48,9 @@ function RecordingDocument({ meeting: m, onOpen, search }: Actions & { meeting: 
 	}));
 	const read: Read = (mode, source) => setReading({ mode, ...(source ? { source } : {}) });
 	const date = new Date(m.startedAt);
+	// The wall-clock interval can include pauses. Playback uses the retained audio duration.
+	const interval =
+		recordingNoteTimeRange(m.startedAt, m.endedAt, i18n.language) ?? memoryFormat.time(date, i18n.language);
 	const title = m.topic?.trim() || m.title?.trim() || t("meetingRecorder.name");
 	return (
 		<article className="recall-recording">
@@ -61,10 +64,7 @@ function RecordingDocument({ meeting: m, onOpen, search }: Actions & { meeting: 
 					<div className="recall-recording-heading">
 						<time dateTime={date.toISOString()}>
 							<span>{date.toLocaleDateString(i18n.language, { dateStyle: "medium" })}</span>
-							<span>
-								{date.toLocaleTimeString(i18n.language, { timeStyle: "short" })}
-								{m.durationMs > 0 && ` · ${durationLabel(m.durationMs)}`}
-							</span>
+							<span>{interval}</span>
 						</time>
 						<h1>{title}</h1>
 					</div>

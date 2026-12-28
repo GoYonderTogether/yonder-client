@@ -142,3 +142,26 @@ test("related notes show a short preview and still open the full entry at its ti
 	expect(slider().valueAsNumber).toBe(6000);
 	await waitFor(() => expect(document.activeElement).toHaveAttribute("data-recording-source", "note-5"));
 });
+
+test("the heading spans the actual clock interval while the player excludes paused time", () => {
+	const startedAt = new Date(2025, 3, 3, 18, 27).getTime();
+	const endedAt = new Date(2025, 3, 3, 20, 46).getTime();
+	const durationMs = 135 * 60_000;
+	openMeeting({
+		startedAt,
+		endedAt,
+		durationMs,
+		segments: [{ index: 0, durationMs, byteLength: 128, uploaded: true }],
+	});
+	expect(screen.getByText("18:27–20:46")).toBeTruthy();
+	expect(slider().max).toBe(String(durationMs));
+});
+test("a recording ending on a different local date names that day", () => {
+	openMeeting({ startedAt: new Date(2025, 11, 31, 23, 57).getTime(), endedAt: new Date(2026, 0, 1, 0, 10).getTime() });
+	expect(screen.getByText(/23:57.*2026.*00:10/)).toBeTruthy();
+});
+test("an absent or unconfirmed end cannot be inferred from audio duration", () => {
+	openMeeting({ startedAt: new Date(2025, 3, 3, 18, 27).getTime(), endedAt: 0 });
+	expect(screen.getByText("18:27")).toBeTruthy();
+	expect(screen.queryByText(/18:27–/)).toBeNull();
+});
