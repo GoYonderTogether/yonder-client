@@ -58,7 +58,7 @@ pub async fn chatgpt_provider_read(
     let (generation, _) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
     device.in_scope(&context, generation, || {
-        Ok(store.read()?.map(ProviderView::from))
+        Ok(store.read()?.filter(|p| p.saved).map(ProviderView::from))
     })
 }
 
@@ -92,11 +92,12 @@ pub async fn chatgpt_provider_authorize(
         .map(|id| start.account(id))
         .transpose()?
         .map(|account| &account.credentials);
+    let proxy = start.proxy.clone();
     let (cancel, receiver) = oneshot::channel();
     *state.pending.lock().map_err(|_| "storage_error")? = Some((context.clone(), cancel));
     let result = race(
         logout.changed(),
-        race(receiver, oauth::authorize(&app, &start.host_id, previous)),
+        race(receiver, oauth::authorize(&app, proxy.as_deref(), previous)),
     )
     .await
     .flatten()
@@ -136,7 +137,7 @@ pub async fn chatgpt_provider_authorize(
     .await;
     if result.is_err() {
         state.cancel(&context)?;
-        let _ = oauth::revoke(&credentials).await;
+        let _ = oauth::revoke(&credentials, proxy.as_deref()).await;
     }
     result
 }
@@ -241,7 +242,7 @@ pub async fn chatgpt_provider_disconnect(
     };
     if let Some(grant) = grant { device.revoke(&context, &grant); }
     if !credentials.refresh_token.is_empty() {
-        oauth::revoke(&credentials).await?;
+        oauth::revoke(&credentials, provider.proxy.as_deref()).await?;
     }
     device.in_scope(&context, generation, || Ok(provider.into()))
 }
@@ -270,9 +271,10 @@ pub async fn chatgpt_provider_delete(
         device.revoke(&context, grant);
     }
     let mut revoke_failed = false;
-    for account in provider.into_iter().flat_map(|provider| provider.accounts) {
+    let proxy = provider.as_ref().and_then(|p| p.proxy.as_deref());
+    for account in provider.iter().flat_map(|p| &p.accounts) {
         if !account.credentials.refresh_token.is_empty()
-            && oauth::revoke(&account.credentials).await.is_err()
+            && oauth::revoke(&account.credentials, proxy).await.is_err()
         {
             revoke_failed = true;
         }
@@ -299,7 +301,7 @@ pub async fn chatgpt_provider_quota(
 ) -> Result<crate::chatgpt_provider_http::Quota, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
-    let (token, workspace, _) = access_with_account(
+    let (session, _) = access_with_account(
         &device,
         &state,
         &store,
@@ -311,7 +313,7 @@ pub async fn chatgpt_provider_quota(
     .await?;
     race(
         logout.changed(),
-        http::quota(&token, workspace.as_deref()),
+        http::quota(&session),
     )
     .await
     .ok_or("device_unavailable")?
@@ -326,10 +328,11 @@ pub(crate) async fn access_with_account(
     generation: u64,
     account_id: &str,
     selection: Option<(&str, Option<&str>)>,
-) -> Result<(String, Option<String>, Option<String>), Error> {
+) -> Result<(http::Session, Option<String>), Error> {
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
     let mut provider = device.in_scope(context, generation, || required(store.read()?))?;
+    let client = oauth::client(provider.proxy.as_deref())?;
     let account = provider.account_mut(account_id)?;
     if matches!(account.status, Status::NeedsReauth) {
         return Err("needs_reauth");
@@ -340,7 +343,7 @@ pub(crate) async fn access_with_account(
     };
     let now = oauth::unix_now();
     if account.credentials.refresh_due(now) {
-        match oauth::refresh(&account.credentials).await {
+        match oauth::refresh(&account.credentials, &client).await {
             Ok(credentials) => account.credentials = credentials,
             Err("needs_reauth") => {
                 account.status = Status::NeedsReauth;
@@ -349,18 +352,20 @@ pub(crate) async fn access_with_account(
             }
             Err(error) => return Err(error),
         }
-        let token = (account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone(), effort);
-        let needs_reauth = matches!(account.status, Status::NeedsReauth);
         device.in_scope(context, generation, || store.write(&provider))?;
-        if needs_reauth {
-            return Err("needs_reauth");
-        }
-        return Ok(token);
+    }
+    let account = provider.account(account_id)?;
+    if matches!(account.status, Status::NeedsReauth) {
+        return Err("needs_reauth");
     }
     if now >= account.credentials.expires_at {
         return Err("refresh_too_early");
     }
-    Ok((account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone(), effort))
+    Ok((http::Session {
+        client,
+        token: account.credentials.access_token.clone(),
+        workspace: account.credentials.chatgpt_account_id.clone(),
+    }, effort))
 }
 
 pub(crate) fn status_for<T>(result: &Result<T, Error>) -> Option<Status> {
@@ -383,7 +388,7 @@ pub async fn chatgpt_provider_models(
 ) -> Result<ProviderView, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
-    let (token, workspace, _) = access_with_account(
+    let (session, _) = access_with_account(
         &device,
         &state,
         &store,
@@ -393,7 +398,7 @@ pub async fn chatgpt_provider_models(
         None,
     )
     .await?;
-    let result = race(logout.changed(), http::models(&token, workspace.as_deref()))
+    let result = race(logout.changed(), http::models(&session))
         .await
         .ok_or("device_unavailable")?;
     let _mutation = state.mutations.lock().await;
@@ -401,7 +406,7 @@ pub async fn chatgpt_provider_models(
     device.in_scope(&context, generation, || {
         let mut provider = required(store.read()?)?;
         let account = provider.account_mut(&account_id)?;
-        if account.credentials.access_token == token {
+        if account.credentials.access_token == session.token {
             match &result {
                 Ok(models) => {
                     account.refresh_models(models.clone());

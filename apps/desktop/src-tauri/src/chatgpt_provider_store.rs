@@ -81,7 +81,9 @@ pub(crate) struct Account {
 
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Provider {
-    saved: bool,
+    pub(crate) saved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) proxy: Option<String>,
     pub(crate) host_id: String,
     pub(crate) settings: Settings,
     pub(crate) accounts: Vec<Account>,
@@ -186,6 +188,7 @@ impl Provider {
         Ok(Self {
             // Keep the on-disk field so earlier desktop builds can still read this profile.
             saved: true,
+            proxy: None,
             host_id: chatgpt_oauth::new_host_id()?,
             settings: Settings {
                 name: "OpenAI".into(),
@@ -195,6 +198,24 @@ impl Provider {
             },
             accounts: Vec::new(),
         })
+    }
+
+    // Keep the proxy available during the first OAuth flow without showing a connected provider.
+    pub(crate) fn with_proxy(current: Option<Self>, proxy: Option<String>) -> Result<Option<Self>, Error> {
+        let mut provider = match current {
+            Some(provider) => provider,
+            None if proxy.is_none() => return Ok(None),
+            None => {
+                let mut draft = Self::new()?;
+                draft.saved = false;
+                draft
+            }
+        };
+        provider.proxy = proxy;
+        if !provider.saved && provider.proxy.is_none() && provider.accounts.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(provider))
     }
 
     pub(crate) fn account(&self, id: &str) -> Result<&Account, Error> {
@@ -272,6 +293,7 @@ impl Provider {
             self.settings.name = details.name;
             self.settings.note = details.note;
         }
+        self.saved = true;
         self.reconcile_selection();
         Ok(())
     }
@@ -432,6 +454,27 @@ mod tests {
             "scopes": "test"
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn proxy_survives_first_login_and_clearing_it_preserves_the_account() {
+        let proxy = "http://127.0.0.1:8080";
+        let draft = Provider::with_proxy(None, Some(proxy.into())).unwrap().unwrap();
+        assert!(!draft.saved);
+        let mut provider: Provider = serde_json::from_value(serde_json::to_value(&draft).unwrap()).unwrap();
+        assert!(Provider::with_proxy(Some(draft), None).unwrap().is_none());
+        provider.connect("one".into(), credentials("first"), false, None).unwrap();
+        assert!(provider.saved);
+        assert_eq!(provider.proxy.as_deref(), Some(proxy));
+        let stored = serde_json::to_value(&provider).unwrap();
+        let view = serde_json::to_value(ProviderView::from(provider)).unwrap();
+        assert!(view.get("proxy").is_none());
+        let reset = Provider::with_proxy(Some(serde_json::from_value(stored).unwrap()), None).unwrap();
+        let legacy = serde_json::to_value(reset.unwrap()).unwrap();
+        assert!(legacy.get("proxy").is_none());
+        let reopened: Provider = serde_json::from_value(legacy).unwrap();
+        assert_eq!(reopened.proxy, None);
+        assert_eq!(reopened.account("one").unwrap().credentials.access_token, "first");
     }
 
     #[test]

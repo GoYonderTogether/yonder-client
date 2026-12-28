@@ -942,13 +942,26 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	const accountId = "selected";
 	const nativeCalls: string[] = [];
 	let effort: string | null = null;
+	const proxy = "http://127.0.0.1:7890";
+	let configured: string | null = null;
+	const changes: (string | null)[] = [];
 	let authorized = false;
 	let discovered = false;
 	let shared = false;
 	let reads = 0;
 	await page.exposeFunction(
 		"codexFixture",
-		(command: string, args: { accountId?: string; model?: string; effort?: string | null }) => {
+		(command: string, args: { accountId?: string; model?: string; effort?: string | null; proxy?: string | null }) => {
+			if (command === "proxy_read") return configured;
+			if (command === "proxy_test") {
+				if (args.proxy !== proxy) throw new Error("proxy_unavailable");
+				return;
+			}
+			if (command === "proxy_save") {
+				configured = args.proxy ?? null;
+				changes.push(configured);
+				return;
+			}
 			if (command === "authorize") authorized = true;
 			if (!authorized) return null;
 			if (command === "set_effort" && args.accountId === accountId && args.model === model)
@@ -1052,6 +1065,26 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	await page.goto("/me/models/suppliers");
 	const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 	await page.getByRole("button", { name: /^接入 ChatGPT \/ Codex/ }).click();
+	await page.getByRole("button", { name: "使用 ChatGPT 继续" }).waitFor();
+	const network = page.getByRole("button", { name: "本机代理" });
+	await expect(network).toHaveText("默认网络");
+	await capture(page, "connect");
+	await network.click();
+	const address = page.getByLabel("代理地址");
+	await address.fill("http://127.0.0.1:1");
+	await expect(network).toBeDisabled();
+	await network.click({ force: true });
+	await expect(address).toHaveValue("http://127.0.0.1:1");
+	await expect(page.getByRole("button", { name: "使用 ChatGPT 继续" })).toBeDisabled();
+	await click("测试并保存");
+	await expect(page.getByText(/无法通过本机代理/)).toBeVisible();
+	expect(changes).toEqual([]);
+	await address.fill(proxy);
+	await capture(page, "address");
+	await click("测试并保存");
+	await expect(page.getByText("连接成功，已保存")).toBeVisible();
+	expect(changes).toEqual([proxy]);
+	await capture(page, "saved");
 	await click("使用 ChatGPT 继续");
 	await expect(page.getByText("已获取 1 个模型")).toBeVisible();
 	await capture(page, "effort");
@@ -1071,6 +1104,24 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	await page.reload();
 	await expect(effortField).toHaveText("xhigh");
 	await capture(page, "effort-selected");
+	await expect(network).toHaveText(proxy);
+	await network.click();
+	await expect(address).toHaveValue(proxy);
+	await capture(page, "configured");
+	await address.fill("http://127.0.0.1:1");
+	await click("测试并保存");
+	await expect(page.getByText(/无法通过本机代理/)).toBeVisible();
+	await click("取消");
+	await expect(network).toHaveText(proxy);
+	expect(changes).toEqual([proxy]);
+	await network.click();
+	await expect(address).toHaveValue(proxy);
+	await click("测试连接");
+	await expect(page.getByText("连接成功", { exact: true })).toBeVisible();
+	await network.click();
+	await click("恢复默认网络");
+	await expect(network).toHaveText("默认网络");
+	expect(changes).toEqual([proxy, null]);
 	await click("设为主模型");
 	await expect(page.getByText(/消耗 ChatGPT 订阅额度/)).toBeVisible();
 	expect(nativeCalls).toEqual([]);

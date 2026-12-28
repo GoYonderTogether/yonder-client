@@ -1,5 +1,4 @@
 use crate::{
-    chatgpt_oauth::client,
     device_model_http::{rejection, request_error, Wire},
     device_model_sse::SseFrames,
 };
@@ -10,7 +9,7 @@ use std::time::Duration;
 
 type Error = &'static str;
 /// ChatGPT's own Codex backend: a subscription's quota is spent here, not on api.openai.com.
-const MODELS: &str = "https://chatgpt.com/backend-api/codex/models";
+pub(crate) const MODELS: &str = "https://chatgpt.com/backend-api/codex/models";
 const RESPONSES: &str = "https://chatgpt.com/backend-api/codex/responses";
 /// The client identity ChatGPT gates the Codex catalog by; the same one Codex CLI sends.
 pub(crate) const ORIGINATOR: &str = "codex_cli_rs";
@@ -28,16 +27,21 @@ pub(crate) struct Model {
     pub(crate) efforts: Option<Vec<String>>,
 }
 
-// Use the login transport (device proxy settings and no redirects) for every subscription request.
+// Keep the provider's transport together with the credentials it was selected for.
+pub(crate) struct Session {
+    pub(crate) client: reqwest::Client,
+    pub(crate) token: String,
+    pub(crate) workspace: Option<String>,
+}
+
 fn request(
     endpoint: &'static str,
-    token: &str,
-    account_id: Option<&str>,
+    session: &Session,
 ) -> Result<reqwest::RequestBuilder, Error> {
-    let workspace = account_id
+    let workspace = session.workspace.as_deref()
         .filter(|id| !id.trim().is_empty())
         .ok_or("needs_reauth")?;
-    let client = client()?;
+    let client = &session.client;
     let builder = match endpoint {
         MODELS => client.get(format!("{MODELS}?client_version={CLIENT_VERSION}")),
         USAGE => client
@@ -51,7 +55,7 @@ fn request(
         _ => return Err("invalid_request"),
     };
     let mut builder = builder
-        .bearer_auth(token)
+        .bearer_auth(&session.token)
         .header("chatgpt-account-id", workspace)
         .header(
             "accept",
@@ -69,13 +73,13 @@ fn request(
     Ok(builder)
 }
 
-pub(crate) async fn models(token: &str, account_id: Option<&str>) -> Result<Vec<Model>, Error> {
-    let response = request(MODELS, token, account_id)?
+pub(crate) async fn models(session: &Session) -> Result<Vec<Model>, Error> {
+    let response = request(MODELS, session)?
         .send()
         .await
         .map_err(|_| "network_error")?;
     let body = read_json(accepted(response).await?).await?;
-    catalog(&body, token)
+    catalog(&body, &session.token)
 }
 
 fn catalog(body: &Value, token: &str) -> Result<Vec<Model>, Error> {
@@ -185,8 +189,8 @@ pub(crate) struct Quota {
 const USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 /// `GET /backend-api/wham/usage`: the subscription's own remaining quota. Read-only.
-pub(crate) async fn quota(token: &str, account_id: Option<&str>) -> Result<Quota, Error> {
-    let response = request(USAGE, token, account_id)?
+pub(crate) async fn quota(session: &Session) -> Result<Quota, Error> {
+    let response = request(USAGE, session)?
         .send()
         .await
         .map_err(|_| "network_error")?;
@@ -231,8 +235,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 pub(crate) async fn stream(
-    token: &str,
-    account_id: Option<&str>,
+    session: &Session,
     model: &str,
     input: impl Serialize,
     effort: Option<&str>,
@@ -247,7 +250,7 @@ pub(crate) async fn stream(
     if !valid_id(model) {
         return Err("invalid_request");
     }
-    send_frames(token, account_id, body, MAX_JSON, |frame| {
+    send_frames(session, body, MAX_JSON, |frame| {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         response_event(&event, &mut emit)
@@ -293,28 +296,26 @@ fn codex_body(mut body: Value, limit: usize) -> Result<Vec<u8>, Error> {
 
 /// Both local tasks and explicitly approved Bot endpoints use the same fixed subscription API.
 pub(crate) async fn response_frames(
-    token: &str,
-    account_id: Option<&str>,
+    session: &Session,
     body: Value,
     emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    send_frames(token, account_id, body, MAX_CODEX_REQUEST, emit).await
+    send_frames(session, body, MAX_CODEX_REQUEST, emit).await
 }
 
 async fn send_frames(
-    token: &str,
-    account_id: Option<&str>,
+    session: &Session,
     body: Value,
     limit: usize,
     emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let require_astra = body["model"] == ASTRA;
-    let response = request(RESPONSES, token, account_id)?
+    let response = request(RESPONSES, session)?
         .body(codex_body(body, limit)?)
         .send()
         .await
         .map_err(request_error)?;
-    receive(response, token, account_id, require_astra, emit).await
+    receive(response, &session.token, session.workspace.as_deref(), require_astra, emit).await
 }
 
 fn codex_parser() -> SseFrames {
@@ -585,8 +586,13 @@ mod tests {
 
     #[test]
     fn requests_bind_workspace_and_negotiate_one_content_type() {
+        let mut session = Session {
+            client: crate::chatgpt_oauth::client(None).unwrap(),
+            token: "fake".into(),
+            workspace: Some("workspace".into()),
+        };
         for endpoint in [MODELS, USAGE, RESPONSES] {
-            let request = request(endpoint, "fake", Some("workspace"))
+            let request = request(endpoint, &session)
                 .unwrap()
                 .build()
                 .unwrap();
@@ -616,7 +622,8 @@ mod tests {
                 assert_eq!(request.headers()["user-agent"], "codex-cli");
             }
         }
-        assert!(matches!(request(MODELS, "fake", None), Err("needs_reauth")));
+        session.workspace = None;
+        assert!(matches!(request(MODELS, &session), Err("needs_reauth")));
     }
 
     #[test]

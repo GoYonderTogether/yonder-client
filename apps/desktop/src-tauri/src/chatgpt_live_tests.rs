@@ -13,10 +13,15 @@ fn codex_live_astra() {
     };
     let token = required("YONDER_CODEX_ACCESS_TOKEN");
     let account = required("YONDER_CODEX_ACCOUNT_ID");
-    let workspace = Some(account.as_str());
+    let proxy = std::env::var("YONDER_CHATGPT_TEST_PROXY").ok();
+    let session = Session {
+        client: crate::chatgpt_oauth::client(proxy.as_deref()).expect("transport"),
+        token: token.clone(),
+        workspace: Some(account),
+    };
     tauri::async_runtime::block_on(async {
         eprintln!("stage=catalog");
-        let available = models(&token, workspace).await.expect("catalog");
+        let available = models(&session).await.expect("catalog");
         let selected = available
             .iter()
             .find(|entry| entry.id == ASTRA)
@@ -30,7 +35,7 @@ fn codex_live_astra() {
         let input = json!([{"role":"user","content":"Reply with exactly: OK"}]);
         eprintln!("stage=trial requested_model={ASTRA} requested_effort={effort}");
         let mut text = String::new();
-        stream(&token, workspace, ASTRA, &input, Some(effort), |delta| {
+        stream(&session, ASTRA, &input, Some(effort), |delta| {
             text.push_str(delta);
             Ok(())
         })
@@ -48,7 +53,7 @@ fn codex_live_astra() {
         crate::device_model_http::check_responses_body(&body).expect("relay validation");
         let mut text = String::new();
         let mut confirmed = false;
-        response_frames(&token, workspace, body, |frame| {
+        response_frames(&session, body, |frame| {
             let event: Value = serde_json::from_str(&frame[6..]).map_err(|_| "invalid_response")?;
             if event["type"] == "response.completed" {
                 let model = event

@@ -12,6 +12,7 @@ import {
 	selectAccount,
 	useChatGptSettings,
 } from "./chatgpt-provider-settings.ts";
+import { ChatGptProxy } from "./chatgpt-proxy.tsx";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
 type Operation = "effort" | "primary" | "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
@@ -44,6 +45,7 @@ export function ChatGptProviderEditor({
 }) {
 	const { t } = useTranslation();
 	const shareId = useId();
+	const [proxyDirty, setProxyDirty] = useState(false);
 	const [pending, setPending] = useState<Operation | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [modelError, setModelError] = useState<{ accountId: string; message: string } | null>(null);
@@ -77,8 +79,8 @@ export function ChatGptProviderEditor({
 		};
 	}, [adapter]);
 	useLayoutEffect(() => {
-		onDirtyChange?.(dirty || pending === "authorize");
-	}, [dirty, onDirtyChange, pending]);
+		onDirtyChange?.(dirty || proxyDirty || pending === "authorize");
+	}, [dirty, proxyDirty, onDirtyChange, pending]);
 	useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
 	async function run<T>(kind: Operation, action: () => Promise<T>, done?: (value: T) => void, accountId?: string) {
@@ -217,10 +219,10 @@ export function ChatGptProviderEditor({
 			? selected.id
 			: null;
 	useEffect(() => {
-		if (!pending && missing) loadMissing(missing);
-	}, [missing, pending]);
+		if (!pending && !proxyDirty && missing) loadMissing(missing);
+	}, [missing, pending, proxyDirty]);
 
-	const busy = pending !== null;
+	const busy = pending !== null || proxyDirty;
 	const authorizationPending = pending === "authorize";
 	const catalogError = selected?.id === modelError?.accountId ? modelError?.message : undefined;
 	const loadingModels = pending === "models" || (!!missing && !requested.current.has(missing));
@@ -279,8 +281,21 @@ export function ChatGptProviderEditor({
 					value={draft.note ?? ""}
 					onChange={(event) => setDraft({ ...draft, note: event.target.value || null })}
 					onBlur={() => void persist(draft)}
-					disabled={busy}
+					disabled={pending !== null}
 				/>
+				{adapter.proxy ? (
+					<ChatGptProxy
+						key={adapter.scope}
+						proxy={adapter.proxy}
+						disabled={pending !== null}
+						onDirtyChange={setProxyDirty}
+						onSaved={() => {
+							setError(null);
+							setTestResult(null);
+							if (selected && (catalogError || missing)) refreshModels(selected.id);
+						}}
+					/>
+				) : null}
 			</FormSection>
 			{!accounts.length ? <p className="text-body">{t("models.chatGpt.intro")}</p> : null}
 			<ListGroup title={`${t("models.chatGpt.title")} · ${t("models.chatGpt.local")}`}>
@@ -364,7 +379,7 @@ export function ChatGptProviderEditor({
 						authorizationPending ? "app.cancel" : accounts.length ? "models.chatGpt.add" : "models.chatGpt.continue",
 					)}
 					subtitle={authorizationPending ? t("models.chatGpt.waiting") : undefined}
-					tone="accent"
+					tone={proxyDirty ? "default" : "accent"}
 					disabled={busy && !authorizationPending}
 					onClick={() => {
 						if (authorizationPending) void adapter.cancel().catch(() => {});

@@ -40,6 +40,11 @@ export interface ChatGptProvider extends ChatGptSettings {
 
 export interface ChatGptProviderAdapter {
 	scope: string;
+	proxy?: {
+		read(): Promise<string | null>;
+		test(proxy: string): Promise<void>;
+		save(proxy: string | null): Promise<void>;
+	};
 	read(): Promise<ChatGptProvider | null>;
 	subscribe(onChanged: () => void): () => void;
 	authorize(accountId?: string, details?: ChatGptDetails): Promise<ChatGptProvider>;
@@ -195,6 +200,9 @@ export function chatGptError(cause: unknown): string | undefined {
 		case "refresh_too_early":
 		case "too_many_accounts":
 		case "invalid_settings":
+		case "invalid_proxy":
+		case "proxy_unavailable":
+		case "storage_error":
 		case "network_error":
 		case "model_unavailable":
 		case "rate_limited":

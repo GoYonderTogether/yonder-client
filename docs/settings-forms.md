@@ -20,3 +20,9 @@ Standalone switches and single choices save immediately. Roll back failed change
 For existing providers with explicit Save, enable it only while the draft differs from the saved values. New providers may submit for validation. Use a full-width Save below 640 px and align it to the right on larger screens. Back confirms discarding a dirty draft. Success returns, failure keeps the draft and error available for correction. Follow the [shared confirmation rules](design-system.md#操作与反馈) for destructive actions. Identify the object and any irreversible consequence in `ConfirmDialog`. If references block deletion, show the explanation and references in an `Overlay`.
 
 Test empty and populated accounts, denied permissions, return from system settings and retry by keyboard and touch. In a choice row, clicking the label or its metadata selects the row. Refresh must preserve selection.
+
+## ChatGPT on this computer
+
+Open the ChatGPT / Codex provider before signing in or edit an existing account. On desktop the `model-add-openai` settings card opens this editor. The network row accepts an HTTP listener on `127.0.0.1` or `localhost` with an explicit port. Test and save probes the login and model hosts without credentials. A failed test preserves the previous setting. Restore the default network to remove the override.
+
+The proxy applies to all ChatGPT accounts for this user on this device. The browser handles sign-in using its own network settings. Keep the proxy and computer running for Bot requests. To verify access, sign in, select an available model and confirm the primary-model test. This spends subscription quota. A successful network probe alone does not verify model access.

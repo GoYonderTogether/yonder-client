@@ -24,6 +24,8 @@ mod local_model_config;
 #[cfg(desktop)]
 mod chatgpt_oauth;
 #[cfg(desktop)]
+mod chatgpt_proxy;
+#[cfg(desktop)]
 mod chatgpt_inference;
 #[cfg(desktop)]
 mod chatgpt_provider;
@@ -360,6 +362,9 @@ pub fn run() {
             device_model::device_model_execute,
             device_model::device_model_cancel,
             chatgpt_provider::chatgpt_provider_read,
+            chatgpt_proxy::chatgpt_provider_proxy_read,
+            chatgpt_proxy::chatgpt_provider_proxy_save,
+            chatgpt_proxy::chatgpt_provider_proxy_test,
             chatgpt_provider::chatgpt_provider_authorize,
             chatgpt_provider::chatgpt_provider_cancel,
             chatgpt_provider::chatgpt_provider_save,

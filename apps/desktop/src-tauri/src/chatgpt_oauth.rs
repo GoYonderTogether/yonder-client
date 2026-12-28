@@ -20,7 +20,7 @@ const ISSUER: &str = "https://auth.openai.com";
 const AUTHORIZE: &str = "https://auth.openai.com/oauth/authorize";
 const TOKEN: &str = "https://auth.openai.com/oauth/token";
 const REVOKE: &str = "https://auth.openai.com/api/accounts/oauth/revoke";
-const JWKS: &str = "https://auth.openai.com/.well-known/jwks.json";
+pub(crate) const JWKS: &str = "https://auth.openai.com/.well-known/jwks.json";
 // Public identifier for the Codex loopback PKCE grant, not a client secret.
 pub(crate) const CODEX_CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 const PORT: u16 = 1455;
@@ -93,9 +93,16 @@ fn challenge_secret() -> Result<String, Error> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-pub(crate) fn client() -> Result<Client, Error> {
+pub(crate) fn client(proxy: Option<&str>) -> Result<Client, Error> {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Client::builder()
+    let mut builder = Client::builder();
+    if let Some(address) = proxy {
+        crate::chatgpt_proxy::validate(address)?;
+        builder = builder
+            .no_proxy()
+            .proxy(reqwest::Proxy::all(address).map_err(|_| "invalid_proxy")?);
+    }
+    builder
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(25))
@@ -248,7 +255,7 @@ async fn token_request(
     }
 }
 
-pub(crate) async fn refresh(credentials: &Credentials) -> Result<Credentials, Error> {
+pub(crate) async fn refresh(credentials: &Credentials, client: &Client) -> Result<Credentials, Error> {
     if !credentials.is_codex() || credentials.refresh_token.is_empty() {
         return Err("needs_reauth");
     }
@@ -256,7 +263,7 @@ pub(crate) async fn refresh(credentials: &Credentials) -> Result<Credentials, Er
         return Err("refresh_too_early");
     }
     let reply = token_request(
-        &client()?,
+        client,
         &[
             ("grant_type", "refresh_token"),
             ("client_id", &credentials.client_id),
@@ -271,8 +278,8 @@ pub(crate) async fn refresh(credentials: &Credentials) -> Result<Credentials, Er
     Ok(renewed)
 }
 
-pub(crate) async fn revoke(credentials: &Credentials) -> Result<(), Error> {
-    let client = client()?;
+pub(crate) async fn revoke(credentials: &Credentials, proxy: Option<&str>) -> Result<(), Error> {
+    let client = client(proxy)?;
     for delay in [Duration::ZERO, Duration::from_millis(500)] {
         if !delay.is_zero() {
             tokio::time::sleep(delay).await;
@@ -382,10 +389,10 @@ async fn exchange(
 
 pub(crate) async fn authorize(
     app: &AppHandle,
-    _host_id: &str,
+    proxy: Option<&str>,
     previous: Option<&Credentials>,
 ) -> Result<Credentials, Error> {
-    let client = client()?;
+    let client = client(proxy)?;
     let (attempt, callback) = start_attempt(app, previous).await?;
     let token = exchange(&client, &attempt, &callback).await?;
     let id_token = token.id_token.as_deref().ok_or(FAILED)?;

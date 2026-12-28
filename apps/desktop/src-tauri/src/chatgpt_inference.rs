@@ -232,7 +232,7 @@ async fn complete(
         mut logout,
     } = scope;
     let store = Storage::new(app, context)?;
-    let (token, workspace, selected_effort) = access_with_account(
+    let (session, selected_effort) = access_with_account(
         device,
         provider,
         &store,
@@ -247,9 +247,9 @@ async fn complete(
         logout.changed(),
         race(
             cancel,
-            http::stream(&token, workspace.as_deref(), model, messages, selected_effort.as_deref(), |delta| {
+            http::stream(&session, model, messages, selected_effort.as_deref(), |delta| {
                 device.in_scope(context, generation, || {
-                    output.push(delta, &token, &mut emit)
+                    output.push(delta, &session.token, &mut emit)
                 })
             }),
         ),
@@ -258,7 +258,7 @@ async fn complete(
     .ok_or("device_unavailable")?
     .ok_or("request_cancelled")?
     .and_then(|_| {
-        let text = http::verified_text(output.text, &token)?;
+        let text = http::verified_text(output.text, &session.token)?;
         if output.sent < text.len() {
             device.in_scope(context, generation, || emit(&text[output.sent..]))?;
         }
@@ -274,7 +274,7 @@ async fn complete(
             let Ok(account) = current.account_mut(account) else {
                 return Ok(());
             };
-            if account.credentials.access_token == token {
+            if account.credentials.access_token == session.token {
                 account.status = status;
                 store.write(&current)?;
             }

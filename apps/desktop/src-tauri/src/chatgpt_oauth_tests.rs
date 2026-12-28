@@ -134,7 +134,7 @@ fn codex_rotation_preserves_workspace_and_never_refreshes_an_old_grant() {
     assert!(credentials.refresh_due(1170));
     assert!(!credentials.is_codex());
     assert!(matches!(
-        tauri::async_runtime::block_on(refresh(&credentials)),
+        tauri::async_runtime::block_on(refresh(&credentials, &client(None).unwrap())),
         Err("needs_reauth")
     ));
     credentials.client_id = CODEX_CLIENT_ID.into();
