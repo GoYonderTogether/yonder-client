@@ -328,7 +328,7 @@ export function RecallView({
 					navigation={navigation}
 					records={records}
 					onOpen={onOpen}
-					searching={!!q || filtered}
+					searching={!!(q || kind || tag)}
 					pageCount={query.data?.pages.length ?? 1}
 					hasMore={!!query.hasNextPage}
 					loading={query.isFetching}

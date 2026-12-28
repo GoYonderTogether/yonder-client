@@ -708,3 +708,30 @@ test("only dated Apple notes and voice memos surface as originals, with no inven
 	expect(screen.getByText("Memo A")).toBeTruthy();
 	expect(screen.queryByText("Imported")).toBeNull();
 });
+
+test("a date narrows the ordinary axis, while tags, sources and keywords request individual originals", async () => {
+	const hidden = chat("Correspondence", new Date(2024, 1, 29, 8).toISOString(), { tags: ["paper"] });
+	calls.records = [hidden, row("Diary", { kind: "note" })];
+	mount(<RecallView onOpen={vi.fn()} searchOpen />);
+	fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+	fireEvent.change(screen.getByLabelText("From"), { target: { value: "2024-02-29" } });
+	expect(screen.queryByText("Correspondence")).toBeNull();
+	fireEvent.change(screen.getByLabelText("To"), { target: { value: "2024-02-29" } });
+	expect(screen.getByText("Other sources · 1")).toBeTruthy();
+	expect(screen.queryByText("Correspondence")).toBeNull();
+	expect(calls.query).toHaveBeenLastCalledWith(
+		expect.objectContaining({ from: dayBound("2024-02-29"), to: dayBound("2024-02-29", true) }),
+	);
+	for (const [name, value] of [
+		["Source", "message"],
+		["Tag", "paper"],
+	] as const) {
+		const select = screen.getByRole("combobox", { name });
+		fireEvent.change(select, { target: { value } });
+		expect(screen.getByText("Correspondence")).toBeTruthy();
+		fireEvent.change(select, { target: { value: "" } });
+		expect(screen.queryByText("Correspondence")).toBeNull();
+	}
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Correspondence" } });
+	expect(await screen.findByText("Correspondence")).toBeTruthy();
+});
