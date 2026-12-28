@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122817] - 2026-12-28
+
+### Fixed
+
+- site：provide accessible download template defaults
+
 ## [0.3.26122816] - 2026-12-28
 
 ### Fixed
