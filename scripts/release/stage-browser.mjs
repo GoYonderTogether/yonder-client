@@ -53,7 +53,13 @@ if (windows) {
 	);
 	mkdirSync(out);
 	const exe = join(out, "bsk.exe");
-	writeFileSync(exe, run("tar", ["-xOf", "-", "bsk.exe"], { input: zip, maxBuffer: 64 * 1024 * 1024 }));
+	// Windows bsdtar needs a seekable ZIP to read the central directory.
+	const tar = process.platform === "win32" ? join(process.env.SystemRoot, "System32", "tar.exe") : "tar";
+	run(tar, ["-xf", resolve(current), "-C", out, "bsk.exe"], { stdio: "inherit" });
+	assert.equal(
+		createHash("sha256").update(readFileSync(exe)).digest("hex"),
+		"6db3d3853fda1bd6520ebb81e04655d66e6964a96be49dc10116c7decc4e720e",
+	);
 	const {
 		TAURI_WINDOWS_SIGNTOOL_PATH: tool,
 		SIGNING_THUMBPRINT: thumbprint,
