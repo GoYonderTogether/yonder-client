@@ -3,19 +3,15 @@ import type { Conversation, ConversationMember, ItemSummary, Member } from "@yon
 import { cn, IconButton } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronRight, Ellipsis, Search } from "lucide-react";
+import { ChevronRight, Ellipsis } from "lucide-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ChatPopoverContent, type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { BotPresenceAvatar } from "./bot-presence-avatar.tsx";
-import {
-	ConversationActions,
-	ConversationSearch,
-	type HistoryProps,
-	type SearchReturn,
-} from "./conversation-search.tsx";
+import { ConversationActions, type HistoryProps, type SearchReturn } from "./conversation-search.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
+import { SearchLauncher } from "./search-surface.tsx";
 import { shortTaskTitle } from "./short-task-title.ts";
 import { StatusText } from "./status-text.tsx";
 import { BotTabWork } from "./unread-badge.tsx";
@@ -247,45 +243,39 @@ export function ConversationSettingsButton({
 	bot: boolean;
 }) {
 	const { t } = useTranslation();
-	const { desktop } = useShellChrome();
-	const searchOnly = bot && history.conversation.isPrimary;
 	const resume = useRef<SearchReturn | null>(null);
-	const [searching, setSearching] = useState(false);
-	const label = t(searchOnly ? "messages.searchHistory" : bot ? "messages.actions" : "chat.settings");
-	const Icon = searchOnly ? Search : Ellipsis;
+	if (bot && history.conversation.isPrimary)
+		return (
+			<SearchLauncher
+				key={history.conversation.id}
+				label={t("messages.searchHistory")}
+				onCancel={() => {
+					resume.current = null;
+				}}
+			>
+				{({ close, compact, choose }) => (
+					<ConversationActions
+						{...history}
+						close={close}
+						compact={compact}
+						resume={resume}
+						onJump={(id, keyboard) => choose(() => history.onJump(id, keyboard))}
+					/>
+				)}
+			</SearchLauncher>
+		);
+	const label = t(bot ? "messages.actions" : "chat.settings");
 	const trigger = (anchor?: WebChatAnchor) => (
-		<IconButton
-			size="sm"
-			aria-label={label}
-			aria-haspopup="dialog"
-			title={label}
-			onClick={searchOnly ? () => setSearching(true) : onOpen}
-			{...anchor}
-		>
-			<Icon size={ICON_SIZE.md} aria-hidden="true" />
+		<IconButton size="sm" aria-label={label} aria-haspopup="dialog" title={label} onClick={onOpen} {...anchor}>
+			<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);
 	if (!bot) return trigger();
-	if (searchOnly && !desktop)
-		return (
-			<>
-				{trigger()}
-				{searching && (
-					<ConversationSearch
-						key={history.conversation.id}
-						{...history}
-						resume={resume}
-						close={() => setSearching(false)}
-					/>
-				)}
-			</>
-		);
 	return (
 		<WebChatPopover key={history.conversation.id} label={label} trailing trigger={trigger}>
 			{(close) => (
 				<ConversationActions
 					{...history}
-					{...(searchOnly ? { compact: true, close, resume } : {})}
 					onJump={(id, keyboard) => {
 						close();
 						history.onJump(id, keyboard);

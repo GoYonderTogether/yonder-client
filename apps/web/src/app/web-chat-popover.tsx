@@ -38,19 +38,21 @@ export type ChatPopoverContent = (
 export function WebChatPopover({
 	label,
 	trailing,
+	initialOpen = false,
 	statusText,
 	trigger,
 	children,
 }: {
 	label: string;
 	trailing?: boolean;
+	initialOpen?: boolean;
 	statusText?: string | undefined;
 	trigger: (anchor: WebChatAnchor) => ReactNode;
 	children: ChatPopoverContent;
 }) {
 	const { t } = useTranslation();
 	const { desktop, mode } = useShellChrome();
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(initialOpen);
 	const previous = useRef({ preferences: false, scroll: 0 });
 	const [covered, setCovered] = useState(false);
 	const returning = useContext(ReturnToActivity);

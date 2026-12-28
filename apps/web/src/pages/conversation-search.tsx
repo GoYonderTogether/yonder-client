@@ -1,16 +1,14 @@
 import type { Conversation, Message } from "@yonder/protocol";
-import { Button, cn, IconButton, Listbox, MENU_ITEM, SearchInput } from "@yonder/ui-components";
-import { LiquidLensBar, useDismiss } from "@yonder/ui-shell";
+import { Button, cn, Listbox, MENU_ITEM } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { FileText, Image, Link2, X } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FileText, Image, Link2 } from "lucide-react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
-import { usePreviewHistory } from "../preview/use-preview-history.ts";
 import { allCategories, indexConversation, type SearchKind, searchConversation } from "./conversation-search-index.ts";
 import { AttachmentSearchIcon, attachmentSearchDetail } from "./conversation-search-media.tsx";
 import { highlightLabel, SearchMessageResult } from "./search-message-result.tsx";
-import "./conversation-search.css";
+import { SearchPanel } from "./search-surface.tsx";
 
 export type SearchReturn = {
 	conversationId: string;
@@ -30,51 +28,6 @@ export type HistoryProps = {
 	failed: boolean;
 };
 const glyph = { messages: null, file: FileText, links: Link2, image: Image };
-
-export function ConversationSearch({ close, ...history }: HistoryProps & { close: () => void }) {
-	const { t } = useTranslation();
-	const ref = useRef<HTMLDialogElement>(null);
-	const dismiss = (jumpTo?: string, keyboard?: boolean) => {
-		const dialog = ref.current;
-		if (!dialog || dialog.hasAttribute("data-exiting")) return;
-		dialog.setAttribute("data-exiting", "");
-		// Wait for the fade only. Keyboard resize and lens springs run independently.
-		const fade = dialog.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
-		const finish = () => {
-			if (!dialog.open) return;
-			if (!jumpTo && history.resume) history.resume.current = null;
-			close();
-			if (jumpTo) history.onJump(jumpTo, keyboard);
-		};
-		if (fade) void fade.finished.then(finish, finish);
-		else finish();
-	};
-	const cancel = () => dismiss();
-	useDismiss(true, cancel, 19);
-	usePreviewHistory(cancel, true);
-	useLayoutEffect(() => {
-		const dialog = ref.current;
-		if (!dialog) return;
-		dialog.showModal();
-		dialog.querySelector("input")?.focus({ preventScroll: true });
-		return () => dialog.close();
-	}, []);
-	return (
-		<dialog
-			ref={ref}
-			aria-label={t("messages.searchHistory")}
-			closedby="any"
-			data-conversation-search
-			onCancel={(event) => {
-				event.preventDefault();
-				cancel();
-			}}
-			className="fixed m-0 top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)] w-full max-h-none max-w-none overflow-hidden bg-transparent p-0 text-[var(--color-text-primary)] backdrop:bg-[color-mix(in_srgb,var(--color-bg-page)_55%,transparent)] backdrop:backdrop-blur-2xl"
-		>
-			<ConversationActions {...history} close={cancel} onJump={dismiss} />
-		</dialog>
-	);
-}
 
 // A sparse filter may need several pages before the sentinel scrolls out of view.
 function SearchMore({ load }: { load: () => void }) {
@@ -116,24 +69,6 @@ export function ConversationActions({
 	const [query, setQuery] = useState(previous?.query ?? "");
 	const [kind, setKind] = useState<SearchKind>(previous?.kind ?? "all");
 	const [sender, setSender] = useState(previous?.sender ?? "");
-	// The parent opens its modal in a layout effect. A closed dialog cannot scroll.
-	useEffect(() => {
-		const element = list.current;
-		if (!element || !previous?.top) return;
-		const { top } = previous;
-		element.scrollTop = top;
-		// Until the keyboard opens the taller list can clamp the saved position.
-		let applied = element.scrollTop;
-		if (applied >= top) return;
-		const observer = new ResizeObserver(() => {
-			if (element.scrollTop !== applied || list.current !== element) return observer.disconnect();
-			element.scrollTop = top;
-			applied = element.scrollTop;
-			if (applied >= top) observer.disconnect();
-		});
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, [previous]);
 	const jump = (id: string, keyboard: boolean) => {
 		if (resume)
 			resume.current = { conversationId: conversation.id, query, kind, sender, top: list.current?.scrollTop ?? 0 };
@@ -151,14 +86,9 @@ export function ConversationActions({
 	const members = conversation.members.map((m) => ({ value: m.memberId, label: m.displayName }));
 	const search = query.trim().toLowerCase();
 	const show = !!search || (kind !== "messages" && kind !== "all");
-	const input = useRef<HTMLDivElement>(null);
-	// The popover focuses its frame during layout. Consume a jump once, even if dismissed by clicking outside.
 	useEffect(() => {
-		if (!compact) return;
-		if (resume) resume.current = null;
-		input.current?.querySelector("input")?.focus({ preventScroll: true });
+		if (compact && resume) resume.current = null;
 	}, [compact, resume]);
-	const focusSearch = () => input.current?.querySelector("input")?.focus({ preventScroll: true });
 	const indexed = useMemo(() => (show ? indexConversation(messages, kind) : []), [show, messages, kind]);
 	const results = searchConversation(indexed, query, sender).map(
 		({ message, category, text, attachment, doc }, index) => {
@@ -187,176 +117,109 @@ export function ConversationActions({
 		},
 	);
 	return (
-		<div
-			className={cn(
-				"flex flex-col gap-[var(--spacing-2)]",
-				close &&
-					!compact &&
-					"h-full px-[var(--spacing-5)] pt-[max(var(--spacing-4),var(--safe-area-top,env(safe-area-inset-top)))] pb-[calc(var(--spacing-2)+var(--dock-bottom-inset,env(safe-area-inset-bottom)))]",
-				compact && "max-h-[inherit] p-[var(--spacing-2)]",
-			)}
+		<SearchPanel
+			label={t("messages.searchHistory")}
+			compact={compact}
+			close={close}
+			query={query}
+			onQuery={setQuery}
+			placeholder={close ? t(`messages.searchHint.${kind}`) : t("messages.searchHistory")}
+			options={allCategories.map((id) => ({ id, label: t(`messages.searchTypes.${id}`) }))}
+			selected={kind}
+			onSelect={setKind}
+			list={list}
+			previousTop={previous?.top}
+			listKey={JSON.stringify([kind, query, sender])}
+			show={show}
+			beforeList={
+				!close &&
+				!show &&
+				!conversation.closedReason && <ConversationNotificationSettings conversation={conversation} compact />
+			}
 		>
-			<div
-				className={cn(
-					close && "search-controls flex shrink-0 flex-col gap-[var(--spacing-2)]",
-					close && !compact && "order-last",
-				)}
-			>
-				{close && (
-					<LiquidLensBar
-						ariaLabel={t("messages.searchHistory")}
-						className="glass-control mb-0 max-w-none [--tabbar-height:var(--control-md)]"
-						cellClassName="text-body font-medium"
-						items={allCategories.map((k) => ({
-							id: k,
-							label: t(`messages.searchTypes.${k}`),
-							selected: kind === k,
-							render: (layer) => (
-								<span className={cn("truncate", layer === "lens" && "text-[var(--color-accent-text)]")}>
-									{t(`messages.searchTypes.${k}`)}
+			{show && (
+				<>
+					<div className="flex items-center justify-between px-[var(--spacing-2)]">
+						{close && (
+							<Listbox
+								className="max-w-[44%]"
+								triggerClassName="min-h-[var(--control-md)]"
+								label={t("messages.searchSender")}
+								value={sender}
+								onChange={setSender}
+								options={[{ value: "", label: t("messages.anySender") }, ...members]}
+							/>
+						)}
+						<p role="status" className="text-caption text-[var(--color-text-secondary)]">
+							{t(loadEarlier ? "messages.loadedMatchesPartial" : "messages.loadedMatches", {
+								count: results.length,
+							})}
+						</p>
+					</div>
+					{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc }) =>
+						doc ? (
+							<SearchMessageResult
+								key={key + search}
+								doc={doc}
+								query={query.trim()}
+								createdAt={createdAt}
+								locale={i18n.language}
+								jump={(event) => jump(id, event.detail === 0)}
+							/>
+						) : (
+							<button
+								key={key}
+								type="button"
+								onClick={(event) => jump(id, event.detail === 0)}
+								className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
+							>
+								{hasFilterBar && attachment ? (
+									<AttachmentSearchIcon file={attachment} />
+								) : (
+									Icon && <Icon className="shrink-0 text-[var(--color-accent)]" size={ICON_SIZE.lg} aria-hidden />
+								)}
+								<span className="min-w-0 flex-1">
+									<span
+										className="line-clamp-2 wrap-anywhere"
+										title={linkUrl ?? (hasFilterBar ? attachment?.name : undefined)}
+									>
+										{highlightLabel(excerpt, query.trim())}
+									</span>
+									{detail && (
+										<span className="block truncate text-caption text-[var(--color-text-secondary)]">{detail}</span>
+									)}
 								</span>
-							),
-							onSelect: () => {
-								setKind(k);
-								focusSearch();
-							},
-						}))}
-					/>
-				)}
-				<div ref={input} className="flex items-center gap-[var(--spacing-2)]">
-					<SearchInput
-						aria-label={t("messages.searchHistory")}
-						placeholder={close ? t(`messages.searchHint.${kind}`) : t("messages.searchHistory")}
-						value={query}
-						onChange={(e) => setQuery(e.target.value)}
-						fieldSize={close && !compact ? "lg" : "md"}
-						className={cn("flex-1", close && "glass-control [&_input::-webkit-search-cancel-button]:hidden")}
-						trailing={
-							close &&
-							query && (
-								<IconButton
+								<time dateTime={createdAt} className="shrink-0 text-caption text-[var(--color-text-secondary)]">
+									{new Date(createdAt).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
+								</time>
+							</button>
+						),
+					)}
+					{loadEarlier &&
+						(loading ? (
+							<p className="text-center text-caption text-[var(--color-text-secondary)]">{t("chat.loadingEarlier")}</p>
+						) : failed ? (
+							<Button variant="link" size="sm" onClick={loadEarlier}>
+								{t("chat.retryEarlier")}
+							</Button>
+						) : autoPagesUsed >= MAX_AUTO_PAGES ? (
+							<div className="flex justify-center py-[var(--spacing-2)]">
+								<Button
+									variant="secondary"
 									size="sm"
-									aria-label={t("messages.clearSearch")}
-									onMouseDown={(e) => e.preventDefault()}
 									onClick={() => {
-										setQuery("");
-										focusSearch();
+										setAutoBasePage(pageCount);
+										loadEarlier();
 									}}
 								>
-									<X
-										size={ICON_SIZE.md}
-										className="rounded-full bg-[var(--color-text-tertiary)] text-[var(--color-bg-surface)] p-0.5"
-										aria-hidden
-									/>
-								</IconButton>
-							)
-						}
-					/>
-					{close && (
-						<IconButton className="glass-control size-[var(--control-lg)]!" aria-label={t("app.close")} onClick={close}>
-							<X size={ICON_SIZE.lg} aria-hidden />
-						</IconButton>
-					)}
-				</div>
-			</div>
-			{!close && !show && !conversation.closedReason && (
-				<ConversationNotificationSettings conversation={conversation} compact />
-			)}
-			<div
-				ref={list}
-				key={JSON.stringify([kind, query, sender])}
-				className={cn(
-					close && "min-h-0 overflow-y-auto overscroll-contain",
-					close && !compact && "flex-1 pb-[var(--spacing-3)]",
-					compact && show && "min-h-[min(11rem,30dvh)]",
-				)}
-			>
-				{show && (
-					<>
-						<div className="flex items-center justify-between px-[var(--spacing-2)]">
-							{close && (
-								<Listbox
-									className="max-w-[44%]"
-									triggerClassName="min-h-[var(--control-md)]"
-									label={t("messages.searchSender")}
-									value={sender}
-									onChange={setSender}
-									options={[{ value: "", label: t("messages.anySender") }, ...members]}
-								/>
-							)}
-							<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-								{t(loadEarlier ? "messages.loadedMatchesPartial" : "messages.loadedMatches", {
-									count: results.length,
-								})}
-							</p>
-						</div>
-						{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc }) =>
-							doc ? (
-								<SearchMessageResult
-									key={key + search}
-									doc={doc}
-									query={query.trim()}
-									createdAt={createdAt}
-									locale={i18n.language}
-									jump={(event) => jump(id, event.detail === 0)}
-								/>
-							) : (
-								<button
-									key={key}
-									type="button"
-									onClick={(event) => jump(id, event.detail === 0)}
-									className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
-								>
-									{hasFilterBar && attachment ? (
-										<AttachmentSearchIcon file={attachment} />
-									) : (
-										Icon && <Icon className="shrink-0 text-[var(--color-accent)]" size={ICON_SIZE.lg} aria-hidden />
-									)}
-									<span className="min-w-0 flex-1">
-										<span
-											className="line-clamp-2 wrap-anywhere"
-											title={linkUrl ?? (hasFilterBar ? attachment?.name : undefined)}
-										>
-											{highlightLabel(excerpt, query.trim())}
-										</span>
-										{detail && (
-											<span className="block truncate text-caption text-[var(--color-text-secondary)]">{detail}</span>
-										)}
-									</span>
-									<time dateTime={createdAt} className="shrink-0 text-caption text-[var(--color-text-secondary)]">
-										{new Date(createdAt).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
-									</time>
-								</button>
-							),
-						)}
-						{loadEarlier &&
-							(loading ? (
-								<p className="text-center text-caption text-[var(--color-text-secondary)]">
-									{t("chat.loadingEarlier")}
-								</p>
-							) : failed ? (
-								<Button variant="link" size="sm" onClick={loadEarlier}>
-									{t("chat.retryEarlier")}
+									{t("messages.searchContinueEarlier")}
 								</Button>
-							) : autoPagesUsed >= MAX_AUTO_PAGES ? (
-								<div className="flex justify-center py-[var(--spacing-2)]">
-									<Button
-										variant="secondary"
-										size="sm"
-										onClick={() => {
-											setAutoBasePage(pageCount);
-											loadEarlier();
-										}}
-									>
-										{t("messages.searchContinueEarlier")}
-									</Button>
-								</div>
-							) : (
-								<SearchMore key={pageCount} load={loadEarlier} />
-							))}
-					</>
-				)}
-			</div>
-		</div>
+							</div>
+						) : (
+							<SearchMore key={pageCount} load={loadEarlier} />
+						))}
+				</>
+			)}
+		</SearchPanel>
 	);
 }
