@@ -4,7 +4,7 @@ import type { ModelChoice } from "@yonder/ui-data";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DeviceText } from "../features/shared/device-reference.tsx";
-import { modelChoicePresentation } from "../features/shared/model-choice.tsx";
+import { modelChoicePresentation, modelOptions } from "../features/shared/model-choice.tsx";
 
 export interface ModelPickerProps {
 	choices: readonly ModelChoice[];
@@ -45,7 +45,7 @@ export function ModelPicker({
 	const options: MenuItem[] = hideFollow
 		? []
 		: [{ id: "", label: follow, checked: !choice, trailing: !choice ? check : null }];
-	for (const model of choices) {
+	for (const model of modelOptions(choices, choice ? [choice.id] : [])) {
 		const { subtitle, badges, scopeBlocked } = modelChoicePresentation(model, { allowLocal }, t);
 		const selected = model.id === choice?.id;
 		options.push({

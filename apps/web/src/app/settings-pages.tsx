@@ -252,7 +252,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 function BotModelDirectory({ onOpen }: { onOpen: (id: string) => void }) {
 	const { t } = useTranslation();
 	const providers = useProviders();
-	const choices = modelChoices(providers.data);
+	const choices = modelChoices(providers.data, t("models.smart"));
 	return (
 		<SettingsPage title={t("models.botModels")}>
 			<BotList

@@ -5,6 +5,10 @@ export interface ModelChoice {
 	name: string;
 	source: "platform" | "own" | "device" | "local";
 	providerName?: string;
+	/** Local subscription metadata. Never sent as a model choice to the gateway. */
+	accountId?: string;
+	botEndpointId?: string;
+	grantedModelId?: string;
 	providerId?: string;
 	modelId?: string;
 	/** An older provider-wide setting resolves to this row. */
@@ -12,7 +16,6 @@ export interface ModelChoice {
 	deviceName?: string;
 	deviceStatus?: "online" | "offline";
 	efforts?: readonly ModelEffort[];
-	multiplier?: number;
 	usable: boolean;
 }
 
@@ -24,16 +27,17 @@ function supportedEfforts(efforts: readonly string[] | undefined): ModelEffort[]
 }
 
 /** Official models first, then each provider's configured models. */
-export function modelChoices(list: ProviderList | undefined): ModelChoice[] {
+export function modelChoices(list: ProviderList | undefined, officialName = "Yonder"): ModelChoice[] {
 	if (!list) return [];
+	const preferred = list.baselineChoice ?? list.platformModels.find((model) => model.isDefault && model.enabled)?.id;
 	const platform = list.platformModels
 		.filter((model) => model.enabled)
+		.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred))
 		.map<ModelChoice>((model) => ({
 			id: model.id,
-			name: model.name,
+			name: officialName,
 			source: "platform",
 			usable: true,
-			...(model.multiplier === undefined ? {} : { multiplier: model.multiplier }),
 			...(model.efforts ? { efforts: model.efforts } : {}),
 		}));
 	const own = list.items

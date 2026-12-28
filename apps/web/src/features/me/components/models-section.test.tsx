@@ -8,6 +8,12 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 
+const policy = vi.hoisted(() => ({
+	data: null as import("@yonder/protocol").ModelPolicySnapshot | null,
+	mutate: vi.fn(),
+	mutateAsync: vi.fn().mockResolvedValue(undefined),
+	error: null as Error | null,
+}));
 const setDefault = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
 const checkConnection = vi.hoisted(() => vi.fn());
@@ -31,6 +37,8 @@ const providerData = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useModelPolicy: () => ({ data: policy.data }),
+	useSaveModelPolicy: () => ({ ...policy, isError: !!policy.error }),
 	useProviderActivity: () => ({}),
 	useProviderTest: () => ({ mutateAsync: vi.fn() }),
 	useProviders: () => ({
@@ -54,6 +62,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 					origin: "cloud",
 				},
 			],
+			...(policy.data ? { subtaskModelOrder: null, baselineChoice: "mdl-glm", modelOrder: null } : {}),
 			platformModels: [
 				{ id: "mdl-glm", name: "glm-5.3-flash", enabled: true, isDefault: true, multiplier: 1 },
 				{
@@ -107,10 +116,12 @@ function show(
 	);
 }
 
-test.each(["zh-CN", "en"] as const)("the model home is a set of navigation rows in %s", (locale) => {
+test.each(["zh-CN", "en"] as const)("the model home is a set of navigation rows in %s", async (locale) => {
 	show(locale);
 	const { t } = createI18n(locale);
 	expect(screen.getByRole("button", { name: new RegExp(t("models.fallbackTitle")) })).toBeVisible();
+	expect(screen.queryByRole("heading", { name: t("models.scenesTitle") })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: t("models.advanced") }));
 	expect(screen.getByRole("heading", { name: t("models.scenesTitle") })).toBeVisible();
 	expect(screen.getByRole("button", { name: t("models.suppliers") })).toBeVisible();
 	expect(screen.queryByRole("searchbox")).toBeNull();
@@ -152,6 +163,7 @@ test("retains the custom provider editing action", async () => {
 test("a scene row opens that scene's own page", async () => {
 	const onOpenPage = vi.fn();
 	show("en", null, onOpenPage);
+	await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
 	await userEvent.click(screen.getByText("Memory"));
 	expect(onOpenPage).toHaveBeenCalledWith("scene-memory");
 });
@@ -178,9 +190,9 @@ test("provider actions open outside the clipped list and return focus on Escape"
 
 test("the global picker saves the exact model and distinguishes platform quota and own billing", async () => {
 	show("en", "default");
-	expect(screen.getByRole("radio", { name: "glm-5.3-flash" })).toBeChecked();
-	expect(screen.getAllByText("Platform quota")).toHaveLength(2);
-	expect(screen.getAllByText("1×")).toHaveLength(2);
+	expect(screen.getByRole("radio", { name: "Yonder Auto" })).toBeChecked();
+	expect(screen.getAllByText("Platform quota")).toHaveLength(1);
+	expect(screen.queryByText(/1×|glm-5.3-flash|DeepSeek/)).toBeNull();
 	expect(screen.queryByText(/RightCode|upstream\.example|vendor\.example/)).toBeNull();
 	const personal = screen.getByRole("radio", { name: "Personal Flash" });
 	expect(personal).toHaveAccessibleDescription("Personal provider · You pay your provider for inference. Your own");
@@ -242,7 +254,7 @@ test("only offers ChatGPT in the providers list with a desktop adapter", async (
 	const connect = { name: /^Connect ChatGPT/ };
 	const home = show("en", null, onOpenPage, adapter);
 	expect(screen.queryByRole("button", connect)).toBeNull();
-	await userEvent.click(screen.getByRole("button", { name: "Providers" }));
+	await userEvent.click(screen.getByRole("button", { name: "My providers and devices" }));
 	expect(onOpenPage).toHaveBeenCalledWith("suppliers");
 	home.unmount();
 	const web = show("en", "suppliers");
@@ -617,4 +629,47 @@ test("a failed connection check belongs to its provider and a new check replaces
 	await check();
 	expect(row).toContainElement(await screen.findByText("Connection succeeded"));
 	expect(screen.queryByText("Connection failed")).toBeNull();
+});
+
+test("fallback choices preserve the revision and the other permissions", async () => {
+	policy.data = {
+		revision: 6,
+		fallback: "official",
+		backgroundOrder: ["mdl_personal_cheap"],
+		allowCloud: false,
+		allowExtra: false,
+	};
+	try {
+		const home = show("en");
+		expect(screen.getByRole("button", { name: /Background model.*Personal Flash/ })).toBeVisible();
+		home.unmount();
+		show("en", "policy");
+		await userEvent.click(screen.getByRole("radio", { name: "My models only" }));
+		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, fallback: "own" });
+		await userEvent.click(screen.getByText("Use extra balance"));
+		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, allowExtra: true });
+		await userEvent.click(screen.getByText("Allow cloud fallback"));
+		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, allowCloud: true });
+	} finally {
+		policy.data = null;
+	}
+});
+test("background order restores inheritance and reports conflicting edits", async () => {
+	policy.data = {
+		revision: 8,
+		fallback: "pause",
+		backgroundOrder: ["mdl_personal_cheap"],
+		allowCloud: false,
+		allowExtra: true,
+	};
+	policy.error = new ApiError({ status: 409, code: "conflict_version", message: "stale" });
+	try {
+		show("en", "background");
+		expect(screen.getByRole("alert")).toHaveTextContent("Settings changed elsewhere");
+		await userEvent.click(screen.getByRole("button", { name: "Follow the main model" }));
+		expect(policy.mutateAsync).toHaveBeenCalledWith({ ...policy.data, backgroundOrder: null });
+	} finally {
+		policy.data = null;
+		policy.error = null;
+	}
 });

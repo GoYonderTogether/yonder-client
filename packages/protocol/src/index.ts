@@ -499,6 +499,8 @@ export type {
 	BatchUpdateNotesResponse,
 	DiscoverModelsRequest,
 	ModelEffort,
+	ModelPolicy,
+	ModelPolicySnapshot,
 	NoteUpdateMode,
 	PlatformModel,
 	Provider,

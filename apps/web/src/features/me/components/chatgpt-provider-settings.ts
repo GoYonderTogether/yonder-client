@@ -40,6 +40,7 @@ export interface ChatGptProvider extends ChatGptSettings {
 
 export interface ChatGptProviderAdapter {
 	scope: string;
+	deviceId?: string;
 	proxy?: {
 		read(): Promise<string | null>;
 		test(proxy: string): Promise<void>;
@@ -232,4 +233,57 @@ export function chatGptError(cause: unknown): string | undefined {
 		default:
 			return undefined;
 	}
+}
+
+/** The caller must obtain explicit consent for both the test and Bot access. */
+export async function testAndPromoteSubscription(
+	adapter: ChatGptProviderAdapter,
+	accountId: string,
+	model: string,
+	step: {
+		active: () => boolean;
+		syncing: () => void;
+		granted?: (provider: ChatGptProvider) => void;
+		expectedGrant?: string | null;
+		signal?: AbortSignal;
+	},
+) {
+	if (!adapter.share || !adapter.makePrimary) throw new Error("model_unavailable");
+	const result = await adapter.test(accountId, model).catch((cause) => {
+		throw chatGptError(cause) ?? "test";
+	});
+	if (!result.text.trim()) throw new Error("invalid_response");
+	if (!step.active()) return;
+	step.syncing();
+	const current = await adapter.read();
+	const account = current?.accounts.find((item) => item.id === accountId);
+	if (!current || !account?.models.some((item) => item.id === model)) throw new Error("model_unavailable");
+	if (account.status !== "connected") throw new Error(account.status);
+	if (
+		step.expectedGrant !== undefined &&
+		account.botModel &&
+		account.botModel !== model &&
+		account.botModel !== step.expectedGrant
+	)
+		throw new Error("grant_changed");
+	if (!step.active()) return;
+	// The native relay requires the exact saved account and model before granting access.
+	if (current.selectedAccountId !== accountId || current.selectedModel !== model) {
+		const saved = await adapter.save({
+			name: current.name,
+			note: current.note,
+			selectedAccountId: accountId,
+			selectedModel: model,
+		});
+		if (saved.selectedAccountId !== accountId || saved.selectedModel !== model) throw new Error("model_unavailable");
+	}
+	if (!step.active()) return;
+	const approved =
+		account.botModel === model && account.botEndpointId ? current : await adapter.share(accountId, model);
+	if (!step.active()) return;
+	const grant = approved.accounts.find((item) => item.id === accountId);
+	if (grant?.botModel !== model || !grant.botEndpointId) throw new Error("model_unavailable");
+	step.granted?.(approved);
+	await adapter.makePrimary(accountId, model, step.signal);
+	return true;
 }

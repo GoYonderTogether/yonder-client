@@ -64,7 +64,9 @@ function modelsTitleKey(page: string | null) {
 	const scene = parseScenePage(page);
 	if (scene) return `models.scene.${scene}`;
 	if (page === "default") return "models.primaryTitle";
-	if (page === "subtask") return "models.subtaskTitle";
+	if (page === "subtask") return "models.taskTitle";
+	if (page === "policy") return "models.policy.name";
+	if (page === "background") return "models.backgroundTitle";
 	if (page === "suppliers") return "models.suppliers";
 	if (page === "add" || page === "add-openai" || page?.startsWith("duplicate-")) return "models.add";
 	return page ? "models.edit" : "me.sections.models";

@@ -108,10 +108,9 @@ export function createBotMcpModels(session: McpSession) {
 					platformModels: includePlatform
 						? catalog.platformModels.map((model) => ({
 								choiceId: model.id,
-								name: model.name,
+								name: "Yonder Auto",
 								enabled: model.enabled,
 								...(model.efforts ? { efforts: model.efforts } : {}),
-								...(model.multiplier === undefined ? {} : { multiplier: model.multiplier }),
 							}))
 						: [],
 				},

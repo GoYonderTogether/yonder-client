@@ -77,7 +77,8 @@ test("exact choices preserve model names, supported efforts, and legacy settings
 	};
 	const choices = modelChoices(list);
 	expect(choices.map((choice) => choice.id)).toEqual(["mdl_official", "mdl_first", "mdl_second"]);
-	expect(choices[0]?.multiplier).toBe(1);
+	expect(choices[0]).not.toHaveProperty("multiplier");
+	expect(choices[0]?.name).toBe("Yonder");
 	expect(findModelChoice(choices, "prv_device")).toMatchObject({
 		id: "mdl_second",
 		name: "Local Llama",
@@ -88,4 +89,20 @@ test("exact choices preserve model names, supported efforts, and legacy settings
 		usable: false,
 	});
 	expect(defaultChoiceId(list)).toBe("mdl_second");
+});
+
+test("the automatic option prefers the baseline while preserving legacy lookups", () => {
+	const options = modelChoices(
+		{
+			items: [],
+			baselineChoice: "mdl_base",
+			platformModels: [
+				{ id: "mdl_old", name: "Legacy", enabled: true, isDefault: false },
+				{ id: "mdl_base", name: "Base", enabled: true, isDefault: true },
+			],
+		},
+		"Yonder Auto",
+	);
+	expect(options[0]?.id).toBe("mdl_base");
+	expect(findModelChoice(options, "mdl_old")?.name).toBe("Yonder Auto");
 });

@@ -25,7 +25,7 @@ export const accountMessagesEn = {
 		sections: {
 			account: "Account and security",
 			quota: "Quota",
-			models: "Models",
+			models: "Models and services",
 			skills: "Skills",
 			invite: "Invite and share",
 			devices: "My devices",

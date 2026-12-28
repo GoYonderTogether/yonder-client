@@ -49,7 +49,7 @@ test("a platform scene set to the quota says so", () => {
 });
 
 test("the list names the selected model without exposing upstream provider details", () => {
-	expect(sceneModelName(scene({}), choices)).toBe("deepseek-flash");
+	expect(sceneModelName(scene({}), choices)).toBe("标准");
 	expect(
 		sceneModelName(
 			scene({ choice: "prv_mine", effective: { providerId: "prv_mine", model: "m", payer: "quota" } }),

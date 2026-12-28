@@ -11,7 +11,6 @@ export interface ModelOption {
 	providerName?: string;
 	deviceName?: string;
 	deviceStatus?: "online" | "offline";
-	multiplier?: number;
 	usable: boolean;
 }
 
@@ -34,6 +33,14 @@ type ChoiceListProps = {
 	| { multiple: true; selectedValues: readonly string[]; onToggle: (value: string, checked: boolean) => void }
 );
 
+/** Preserve a saved official ID, but offer a single automatic option for new selections. */
+export function modelOptions<T extends ModelOption>(choices: readonly T[], selected: readonly string[]) {
+	const official =
+		choices.find((choice) => choice.source === "platform" && selected.includes(choice.id)) ??
+		choices.find((choice) => choice.source === "platform");
+	return choices.filter((choice) => choice.source !== "platform" || choice === official);
+}
+
 export function ModelChoiceList(props: ChoiceListProps) {
 	const { t } = useTranslation();
 	const { name, choices, busy = false, allowDevice = true, allowLocal = false, footer } = props;
@@ -50,7 +57,7 @@ export function ModelChoiceList(props: ChoiceListProps) {
 					onSelect={() => props.onSelect(props.followValue ?? "")}
 				/>
 			) : null}
-			{choices.map((choice) => {
+			{modelOptions(choices, props.multiple ? props.selectedValues : [props.value]).map((choice) => {
 				const checked = props.multiple ? props.selectedValues.includes(choice.id) : props.value === choice.id;
 				const { subtitle, badges, scopeBlocked } = modelChoicePresentation(choice, { allowDevice, allowLocal }, t);
 				return (
@@ -114,14 +121,7 @@ export function modelChoicePresentation(
 		.join(" · ");
 	const badges =
 		choice.source === "platform" ? (
-			<span className="inline-flex items-center gap-[var(--spacing-1)]">
-				<Badge tone="accent">{t("models.officialBadge")}</Badge>
-				{choice.multiplier !== undefined ? (
-					<Badge aria-label={t("models.modelMultiplier", { multiplier: choice.multiplier })}>
-						{choice.multiplier}×
-					</Badge>
-				) : null}
-			</span>
+			<Badge tone="accent">{t("models.officialBadge")}</Badge>
 		) : (
 			<Badge>{t("models.ownBadge")}</Badge>
 		);

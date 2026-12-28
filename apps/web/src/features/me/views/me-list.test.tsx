@@ -55,7 +55,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 
 test.each(["wide", "mobile"])("%s keeps deep links, keyboard activation and Back selection", async (mode) => {
 	const { open, navigate } = show(mode, "models");
-	const models = button("Models");
+	const models = button("Models and services");
 	expect(models).toHaveAttribute("aria-current", "page");
 	expect(models).toHaveClass("bg-[var(--color-bg-selected)]", "focus-visible:outline-2");
 	models.focus();

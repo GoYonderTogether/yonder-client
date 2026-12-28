@@ -25,7 +25,7 @@ export const accountMessagesZhCN = {
 		sections: {
 			account: "账号与安全",
 			quota: "额度",
-			models: "模型",
+			models: "模型与服务",
 			skills: "技能",
 			invite: "邀请和分享",
 			devices: "我的设备",

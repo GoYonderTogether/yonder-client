@@ -59,6 +59,7 @@ export const keys = {
 	},
 	contacts: () => ["contacts"] as const,
 	contactSearch: (query: string) => ["contact-search", query] as const,
+	modelPolicy: () => ["providers", "policy"] as const,
 	providers: () => ["providers"] as const,
 	scenes: () => ["scenes"] as const,
 	providerReferences: (id: string) => ["provider-references", id] as const,

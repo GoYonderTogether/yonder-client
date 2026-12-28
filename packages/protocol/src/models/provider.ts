@@ -11,6 +11,20 @@ export type ProviderProtocol = "openai-chat" | "openai-responses" | "anthropic-m
 
 export type ModelEffort = "off" | "low" | "medium" | "high" | "max";
 
+/** Account defaults. A null background order inherits the normal model order. */
+export interface ModelPolicy {
+	fallback: "official" | "own" | "pause";
+	allowExtra: boolean;
+	/** Allow a device-only model to fall back to cloud execution. */
+	allowCloud: boolean;
+	backgroundOrder: string[] | null;
+}
+
+/** PUT must send the revision returned by GET. A stale revision returns HTTP 409. */
+export interface ModelPolicySnapshot extends ModelPolicy {
+	revision: number;
+}
+
 export interface Provider {
 	id: string;
 	scope: "platform" | "user";

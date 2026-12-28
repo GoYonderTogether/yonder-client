@@ -5,6 +5,7 @@ import type {
 	DeviceSyncRequest,
 	DeviceSyncResponse,
 	DiscoverModelsRequest,
+	ModelPolicySnapshot,
 	Provider,
 	ProviderInsights,
 	ProviderList,
@@ -28,6 +29,12 @@ export function providerEndpoints(client: ApiClient) {
 	return {
 		providerInsights(id: string, signal?: AbortSignal): Promise<ProviderInsights> {
 			return client.request(`/v1/providers/${encodeURIComponent(id)}/insights`, signal ? { signal } : undefined);
+		},
+		modelPolicy(signal?: AbortSignal): Promise<ModelPolicySnapshot> {
+			return client.request("/v1/models/policy", signal ? { signal } : undefined);
+		},
+		setModelPolicy(body: ModelPolicySnapshot): Promise<ModelPolicySnapshot> {
+			return client.request("/v1/models/policy", { method: "PUT", body });
 		},
 		providers(): Promise<ProviderList> {
 			return client.request("/v1/providers");
