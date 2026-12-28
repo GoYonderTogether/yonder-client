@@ -1,4 +1,8 @@
 export const meetingRecorderEn = {
+	cloudSpeakers: "Identify speakers after recording",
+	cloudSpeakersInfo:
+		"For this recording only, if the main track has no speaker labels and quota is available, the full recording will be sent to the cloud speech service. This uses quota.",
+	cloudSpeakersConfirm: "Confirm cloud speaker separation",
 	botSuggestion: "Bot suggestion",
 	addContext: "Add context",
 	contextSource: "Source",

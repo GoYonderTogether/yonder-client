@@ -1,6 +1,10 @@
 import type { meetingRecorderEn } from "./meeting-recorder-en.ts";
 
 export const meetingRecorderZhCN: typeof meetingRecorderEn = {
+	cloudSpeakers: "录后云端分人",
+	cloudSpeakersInfo:
+		"仅这次录音。结束时若主轨没有说话人编号且额度足够，将整段音频交给云端语音服务区分说话人，会消耗额度。",
+	cloudSpeakersConfirm: "确认本次云端分人",
 	botSuggestion: "Bot 建议",
 	addContext: "补充信息",
 	contextSource: "来源",

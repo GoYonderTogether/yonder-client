@@ -30,16 +30,18 @@ export function RecordingContext({
 	const api = useApi();
 	const client = useDataQueryClient();
 	const speaker = kind === "speaker";
+	const cloud = kind === "cloud";
+	const canRequest = transcript.some((line) => line.timing) && !transcript.some((line) => line.timing?.speaker);
 	const lines = transcript.flatMap(({ timing, text }) =>
-		timing?.speaker && text.length <= 900
+		timing && timing.endMs > timing.startMs && text.length <= 900
 			? [
 					{
-						key: JSON.stringify([timing.startMs, timing.endMs, timing.speaker.number, text]),
+						key: JSON.stringify([timing.startMs, timing.endMs, timing.speaker?.number ?? 0, text]),
 						label: `${formatMeetingTime(timing.startMs)} · ${text.slice(0, 52)}`,
 						change: {
 							startMs: timing.startMs,
 							endMs: timing.endMs,
-							previous: Number(timing.speaker.number),
+							previous: Number(timing.speaker?.number ?? 0),
 							expectedText: text,
 						},
 					},
@@ -49,19 +51,25 @@ export function RecordingContext({
 	const selected = lines.find((item) => item.key === line);
 	const corrected = speaker && selected && Number(text) !== selected.change.previous && /^[1-8]$/.test(text);
 	const label = kind === "wechat" ? "sourceWechat" : "sourceExternal";
-	const body = speaker ? "" : `${kind === "note" ? "" : `[${t(`meetingRecorder.${label}`)}] `}${text.trim()}`;
+	const body = speaker || cloud ? "" : `${kind === "note" ? "" : `[${t(`meetingRecorder.${label}`)}] `}${text.trim()}`;
+	const blocked = disabled || (cloud ? !canRequest : !text.trim() || (speaker && !corrected));
 	async function submit() {
-		if (disabled || busy || !text.trim() || (speaker && !corrected)) return;
+		if (busy || blocked) return;
 		setBusy(true);
 		setError(false);
 		try {
 			if (join && !(await join())) throw new Error("source_unavailable");
 			const change = speaker && selected ? { ...selected.change, speaker: Number(text) } : null;
-			const key = JSON.stringify([body, change]);
+			const key = JSON.stringify([body, change, cloud]);
 			if (pending.current?.key !== key)
 				pending.current = {
 					key,
-					request: { clientNoteId: crypto.randomUUID(), text: body, ...(change ? { speakerCorrection: change } : {}) },
+					request: {
+						clientNoteId: crypto.randomUUID(),
+						text: body,
+						...(cloud ? { cloudSpeakers: true as const } : {}),
+						...(change ? { speakerCorrection: change } : {}),
+					},
 				};
 			const note = await api.addLiveMeetingNote(id, pending.current.request);
 			client.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (scene) =>
@@ -72,6 +80,7 @@ export function RecordingContext({
 			pending.current = null;
 			setText("");
 			setLine("");
+			setKind("note");
 			setOpen(false);
 			saved();
 		} catch {
@@ -98,6 +107,7 @@ export function RecordingContext({
 						<option value="note">{t("meetingRecorder.sourceNote")}</option>
 						<option value="wechat">{t("meetingRecorder.sourceWechat")}</option>
 						<option value="external">{t("meetingRecorder.sourceExternal")}</option>
+						{canRequest && <option value="cloud">{t("meetingRecorder.cloudSpeakers")}</option>}
 						{lines.length > 0 && <option value="speaker">{t("meetingRecorder.sourceSpeaker")}</option>}
 					</select>
 					{speaker && (
@@ -114,7 +124,9 @@ export function RecordingContext({
 							))}
 						</select>
 					)}
-					{speaker ? (
+					{cloud ? (
+						<p>{t("meetingRecorder.cloudSpeakersInfo")}</p>
+					) : speaker ? (
 						<select
 							aria-label={t("meetingRecorder.correctName")}
 							value={text}
@@ -138,12 +150,8 @@ export function RecordingContext({
 						/>
 					)}
 					{error && <small role="alert">{t("meetingRecorder.contextError")}</small>}
-					<Button
-						size="sm"
-						disabled={disabled || !text.trim() || (speaker && !corrected)}
-						onClick={() => void submit()}
-					>
-						{t("meetingRecorder.contextSave")}
+					<Button size="sm" disabled={blocked} onClick={() => void submit()}>
+						{t(cloud ? "meetingRecorder.cloudSpeakersConfirm" : "meetingRecorder.contextSave")}
 					</Button>
 				</fieldset>
 			)}
