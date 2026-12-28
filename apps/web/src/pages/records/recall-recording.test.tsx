@@ -34,7 +34,9 @@ function openMeeting(overrides: Partial<MeetingRecord>, search?: string) {
 	} as MeetingRecord;
 	render(
 		<I18nextProvider i18n={i18n}>
-			<RecallRecording id="m" search={search} onOpen={vi.fn()} />
+			<div data-frame-scroll>
+				<RecallRecording id="m" search={search} onOpen={vi.fn()} />
+			</div>
 		</I18nextProvider>,
 	);
 }
@@ -165,3 +167,37 @@ test("an absent or unconfirmed end cannot be inferred from audio duration", () =
 	expect(screen.getByText("18:27")).toBeTruthy();
 	expect(screen.queryByText(/18:27–/)).toBeNull();
 });
+
+test.each([true, false])(
+	"the same mode switcher returns on upward scroll, with retained audio: %s",
+	(audioRetained) => {
+		openMeeting({ audioRetained });
+		const modes = screen.getByRole("radiogroup");
+		const doc = modes.closest("article") as HTMLElement;
+		const frame = doc.closest("[data-frame-scroll]") as HTMLElement;
+		Object.defineProperty(frame, "scrollHeight", { value: 900 });
+		Object.defineProperty(frame, "clientHeight", { value: 400 });
+		const move = (scrollTop: number) => fireEvent.scroll(frame, { target: { scrollTop } });
+		move(520);
+		move(499);
+		expect(doc).not.toHaveAttribute("data-scroll-up");
+		move(494);
+		move(486);
+		expect(doc).toHaveAttribute("data-scroll-up");
+		move(492);
+		expect(doc).toHaveAttribute("data-scroll-up");
+		move(500);
+		expect(doc).not.toHaveAttribute("data-scroll-up");
+		move(460);
+		fireEvent.click(screen.getByRole("radio", { name: "原文" }));
+		expect(frame.scrollTop).toBe(0);
+		move(300);
+		move(260);
+		fireEvent.keyDown(modes, { key: "ArrowRight" });
+		expect(screen.getByText("周会整理稿")).toBeTruthy();
+		expect(frame.scrollTop).toBe(0);
+		move(0);
+		expect(doc).not.toHaveAttribute("data-scroll-up");
+		expect(screen.getByRole("radiogroup")).toBe(modes);
+	},
+);

@@ -19,12 +19,24 @@
 .recall-recording .recording-reader-header {
 	display: contents;
 }
+.recall-recording .recording-reader-header > :has(> [role="radiogroup"]) {
+	position: sticky;
+	top: calc(-1 * var(--segmented-lg));
+	z-index: 1;
+	background: var(--color-bg-page);
+	transition: top var(--duration-fast) var(--ease-standard);
+}
+.recall-recording:is([data-scroll-up], :has([role="radiogroup"] :focus-visible))
+	.recording-reader-header
+	> :has(> [role="radiogroup"]) {
+	top: var(--track-height, 0px);
+}
 .recall-recording .recording-reader-body {
 	overflow: visible;
 	padding: var(--spacing-3) 0;
 }
 .recall-recording :is(.recording-reader-entry, .recording-reader-paragraph) {
-	scroll-margin-block-start: calc(var(--control-lg) + var(--spacing-5));
+	scroll-margin-block-start: calc(var(--track-height, 0px) + var(--segmented-lg) + var(--spacing-2));
 }
 .recall-recording .recording-reader-paragraph[data-recall-target] {
 	background: var(--color-bg-active);
@@ -81,7 +93,10 @@
 	padding-block: var(--spacing-2) var(--spacing-1);
 	background: var(--color-bg-page);
 }
-.recall-track::after {
+.recall-track::after,
+.recall-recording:is([data-scroll-up], :has([role="radiogroup"] :focus-visible))
+	.recording-reader-header
+	> :has(> [role="radiogroup"])::after {
 	content: "";
 	position: absolute;
 	inset: 100% 0 auto;

@@ -2,7 +2,7 @@ import { formatMeetingTime, type MeetingRecord } from "@yonder/protocol";
 import { Spinner } from "@yonder/ui-components";
 import { meetingAccessLost, useMeeting, usePerson } from "@yonder/ui-data";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { defaultMeetingReadingMode, MeetingReading, type MeetingReadingMode } from "../item-meeting-reader.tsx";
 import { recordingNoteTimeRange } from "../meeting-message-summary.ts";
@@ -46,14 +46,47 @@ function RecordingDocument({ meeting: m, onOpen, search }: Actions & { meeting: 
 		...(search && { search }),
 		mode: m.liveSummary ? "topics" : defaultMeetingReadingMode(m),
 	}));
-	const read: Read = (mode, source) => setReading({ mode, ...(source ? { source } : {}) });
+	const article = useRef<HTMLElement>(null);
+	const hasTrack = m.durationMs > 0;
+	useLayoutEffect(() => {
+		const doc = article.current;
+		const frame = doc?.closest<HTMLElement>("[data-frame-scroll]");
+		if (!doc || !frame) return;
+		const track = hasTrack ? doc.querySelector<HTMLElement>(".recall-track") : null;
+		const measure = () => doc.style.setProperty("--track-height", `${track?.offsetHeight ?? 0}px`);
+		measure();
+		const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+		if (track) observer?.observe(track);
+
+		// Accumulate slow scrolls from the last turning point, ignoring jitter and elastic overscroll.
+		let edge = frame.scrollTop;
+		const scroll = () => {
+			const y = Math.max(0, Math.min(frame.scrollTop, frame.scrollHeight - frame.clientHeight));
+			const up = doc.hasAttribute("data-scroll-up");
+			edge = up ? Math.min(edge, y) : Math.max(edge, y);
+			if (y === 0 || Math.abs(edge - y) >= 12) {
+				doc.toggleAttribute("data-scroll-up", y > 0 && y < edge);
+				edge = y;
+			}
+		};
+		frame.addEventListener("scroll", scroll);
+		return () => {
+			frame.removeEventListener("scroll", scroll);
+			observer?.disconnect();
+		};
+	}, [hasTrack]);
+	const read: Read = (mode, source) => {
+		const frame = article.current?.closest<HTMLElement>("[data-frame-scroll]");
+		if (frame && !source && mode !== reading.mode) frame.scrollTop = 0;
+		setReading({ mode, ...(source ? { source } : {}) });
+	};
 	const date = new Date(m.startedAt);
 	// The wall-clock interval can include pauses. Playback uses the retained audio duration.
 	const interval =
 		recordingNoteTimeRange(m.startedAt, m.endedAt, i18n.language) ?? memoryFormat.time(date, i18n.language);
 	const title = m.topic?.trim() || m.title?.trim() || t("meetingRecorder.name");
 	return (
-		<article className="recall-recording">
+		<article className="recall-recording" ref={article}>
 			<MeetingReading
 				meeting={m}
 				mode={reading.mode}
@@ -70,7 +103,7 @@ function RecordingDocument({ meeting: m, onOpen, search }: Actions & { meeting: 
 					</div>
 				}
 				timeline={(player, seekTo) =>
-					m.durationMs > 0 ? (
+					hasTrack ? (
 						<RecordingTrack meeting={m} player={player} seekTo={seekTo} onRead={read} onOpen={onOpen} />
 					) : (
 						player
