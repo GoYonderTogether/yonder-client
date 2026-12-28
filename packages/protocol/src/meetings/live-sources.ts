@@ -78,6 +78,8 @@ export interface MeetingLiveCurrent {
 	notes?: MeetingLiveNote[];
 	/** The stored transcript format, all sources in time order; read through `parseMeetingTranscript`. */
 	transcript: string;
+	/** Up to 64 recent finalized captions included in this transcript, oldest first. */
+	recentCaptionIds?: string[];
 	/** Recent in-flight hypotheses, held in the joined device's realtime cache. */
 	captions?: MeetingLiveCaptionChanged[];
 }
@@ -171,7 +173,15 @@ export type MeetingLiveItem =
 	| ({ kind: "photo" } & MeetingLivePhotoItem)
 	| { kind: "clip"; clip: MeetingLiveClip }
 	| { kind: "note"; note: MeetingLiveNote }
-	| { kind: "transcript"; sourceId: string; startMs: number; endMs: number; text: string };
+	| {
+			kind: "transcript";
+			sourceId: string;
+			/** Opaque server ID for this source, stream and sentence, independent of timing and text. */
+			captionId?: string;
+			startMs: number;
+			endMs: number;
+			text: string;
+	  };
 
 export interface MeetingLiveItemAdded {
 	meetingId: string;
