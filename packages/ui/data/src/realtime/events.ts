@@ -67,6 +67,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "connectors.changed": {
+			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			void queryClient.invalidateQueries({ queryKey: keys.goals() });
 			void queryClient.invalidateQueries({ queryKey: keys.connectors.list() });
 			break;
@@ -91,6 +92,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "conversation.state_changed": {
 			void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
 			if (event.itemId) {
+				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 				void queryClient.invalidateQueries({ queryKey: keys.items.lists() });
 				void queryClient.invalidateQueries({ queryKey: keys.items.detail(event.itemId) });
 				// The session query is keyed by the item id; HEAD also refreshes the chat that changed.
@@ -104,6 +106,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			// The conversation left this account's list: the row, its cached history and any open view go
 			// with it (19 第三节). The handler is how the frame returns to the message list.
 			removeConversation(queryClient, event.conversationId);
+			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			handlers.onConversationRemoved?.(event.conversationId);
 			break;
 		}
@@ -142,6 +145,11 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "message.created":
 		case "message.updated": {
 			updateMessage(queryClient, event.message);
+			if (
+				event.type === "message.updated" &&
+				(event.message.recalled || event.message.editedAt || event.message.meeting)
+			)
+				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			if (event.message.meeting) {
 				void queryClient.invalidateQueries({ queryKey: keys.items.lists() });
 				if (event.type === "message.updated") {
@@ -183,6 +191,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "subtask.updated": {
+			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			// A task's state changed. The items page lists it and may have its detail open; the row
 			// carries fields the event does not (the source, the state as the item maps it), so the
 			// two queries are refetched rather than patched.
@@ -193,6 +202,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "schedule.changed": {
 			// Invalidation alone reuses a first fetch with no cached data, even if it predates the change.
 			if (event.type === "schedule.changed") {
+				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 				for (const queryKey of [keys.schedules.detail(event.schedule.id), keys.schedules.list(), keys.watches()])
 					void queryClient.cancelQueries({ queryKey, exact: true });
 			}
@@ -202,6 +212,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "memory.changed": {
+			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: keys.memory.days() })) {
 				const oldest = timelineSnapshot(data)?.pages.at(-1)?.nextCursor;
 				// A day before the loaded cursor will be fresh when the user fetches that page.

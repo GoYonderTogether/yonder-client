@@ -189,6 +189,19 @@ describe("applyServerEvent", () => {
 			expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 		}
 	});
+	test("a source update refreshes both the pinned record and its detail", () => {
+		const client = new QueryClient();
+		const targets = [keys.memory.recordList("owner", { view: "home" }), keys.memory.record("owner", "item:test")];
+		for (const key of targets) client.setQueryData(key, {});
+		applyServerEvent(client, {
+			type: "memory.changed",
+			eventId: "records",
+			at: "2026-12-01T00:00:00Z",
+			dates: ["2026-12-01"],
+		});
+		for (const key of targets) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+		client.clear();
+	});
 	test("a memory change invalidates the timeline, and a reconnect reconciles it", () => {
 		const queryClient = new QueryClient();
 		queryClient.setQueryData(keys.memory.days(), { pages: [] });

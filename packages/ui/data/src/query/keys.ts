@@ -1,3 +1,5 @@
+import type { PersonalRecordQuery } from "@yonder/protocol";
+
 /**
  * Every cache key, defined once (08-前端缓存和同步 第三节). A page never builds a key string: it
  * asks for one, which is what makes "invalidate this and its children" predictable.
@@ -21,6 +23,10 @@ export const keys = {
 		liveScene: () => ["meetings", "live-scene"] as const,
 	},
 	memory: {
+		allRecords: () => ["memory", "records"] as const,
+		records: (owner: string) => ["memory", "records", owner] as const,
+		recordList: (owner: string, options: PersonalRecordQuery) => ["memory", "records", owner, "list", options] as const,
+		record: (owner: string, id: string) => ["memory", "records", owner, "detail", id] as const,
 		all: () => ["memory"] as const,
 		entry: (owner: string, id: string, source?: { meetingId: string; personId: string }) =>
 			["memory", "entry", owner, id, source ?? null] as const,
