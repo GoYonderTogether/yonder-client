@@ -39,13 +39,6 @@ function lastSentenceEnd(transcript: string): number {
 	return end;
 }
 
-/** Append one transcript segment to the stored form, timed from the recording's server start. */
-function appendTranscript(transcript: string, startMs: number, endMs: number, text: string) {
-	const sentence = formatTranscriptSentence(startMs, endMs || startMs, text);
-	if (transcript.split("\n").includes(sentence)) return transcript;
-	return transcript ? `${transcript}\n${sentence}` : sentence;
-}
-
 /** Merge a new photo or clip into a list by id, keeping server order; a repeat replaces in place. */
 function upsertById<T extends { id: string; serverAtMs: number }>(items: T[], item: T): T[] {
 	if (items.some((existing) => existing.id === item.id))
@@ -69,9 +62,17 @@ export function applyLiveItem(scene: MeetingLiveCurrent, item: MeetingLiveItem):
 		case "note":
 			return { ...scene, notes: upsertById(scene.notes ?? [], item.note) };
 		case "transcript": {
-			const { startMs, endMs, text } = item;
-			const end = endMs || startMs || lastSentenceEnd(scene.transcript);
-			return { ...scene, transcript: appendTranscript(scene.transcript, startMs, end, text) };
+			const { captionId, startMs, endMs, text } = item;
+			const { transcript, recentCaptionIds = [] } = scene;
+			// Snapshots may already include this sentence with different speaker formatting.
+			if (captionId && recentCaptionIds.includes(captionId)) return scene;
+			const sentence = formatTranscriptSentence(startMs, endMs || startMs || lastSentenceEnd(transcript), text);
+			if (!captionId && transcript.split("\n").includes(sentence)) return scene;
+			return {
+				...scene,
+				transcript: transcript ? `${transcript}\n${sentence}` : sentence,
+				...(captionId && { recentCaptionIds: [...recentCaptionIds, captionId].slice(-64) }),
+			};
 		}
 	}
 }
