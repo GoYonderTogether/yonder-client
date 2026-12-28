@@ -49,11 +49,11 @@
 }
 .message-attachment-file {
 	width: min(280px, 70vw);
-	min-height: calc(var(--control-md) * 2);
+	min-height: calc(var(--control-md) + var(--control-sm));
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--spacing-3);
-	padding: var(--spacing-3);
+	padding: var(--spacing-2) var(--spacing-3);
 	border: 1px solid var(--color-border-subtle);
 	border-radius: var(--radius-control);
 	background: var(--color-bg-surface);

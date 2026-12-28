@@ -21,7 +21,7 @@ import { ConversationMessageBody } from "./conversation-message-body.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { MeetingMessageCard } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
-import { getAttachmentDownloadItem, MessageAttachments } from "./message-attachments.tsx";
+import { getAttachmentDownloadItem, localMessageFiles, MessageAttachments } from "./message-attachments.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
@@ -86,7 +86,9 @@ export function MessageEntry({
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const { voice, showVoice } = voicePresentation(message, attachments);
-	const showText = message.body?.trim() || (message.streaming && message.senderKind !== "bot");
+	const local = deviceFiles && !sharedConversation && self && !voice ? localMessageFiles(message, personId) : undefined;
+	const displayed = local ? { ...message, body: local.body } : message;
+	const showText = displayed.body?.trim() || (message.streaming && message.senderKind !== "bot");
 	const failed = self && message.sendFailed && message.senderKind === "person" && personId === message.senderId;
 	const resend = failed && message.clientNonce?.trim() && onResend ? () => onResend(message) : undefined;
 	const question = message.questionCard;
@@ -107,6 +109,7 @@ export function MessageEntry({
 			!question &&
 			!message.options?.length &&
 			!message.attachments.length &&
+			!local &&
 			!message.replyUI &&
 			!message.replyTo &&
 			message.body
@@ -245,7 +248,7 @@ export function MessageEntry({
 					) : null}
 					{message.body ? (
 						<ConversationMessageBody
-							message={message}
+							message={displayed}
 							recordingQuote={recordingQuote}
 							self={self}
 							sharedConversation={sharedConversation}
@@ -271,8 +274,9 @@ export function MessageEntry({
 			{message.inRecording && !message.channelSource ? (
 				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
 			) : null}
-			{voice || !ordinaryAttachments.length ? null : (
+			{voice || (!ordinaryAttachments.length && !local) ? null : (
 				<MessageAttachments
+					local={local}
 					key={personId}
 					attachments={ordinaryAttachments}
 					self={self}
@@ -342,7 +346,7 @@ export function MessageEntry({
 					onClose={() => setReaderOrigin(null)}
 				>
 					<ConversationMessageBody
-						message={message}
+						message={displayed}
 						recordingQuote={recordingQuote}
 						self={self}
 						sharedConversation={sharedConversation}

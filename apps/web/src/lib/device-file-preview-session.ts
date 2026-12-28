@@ -87,7 +87,12 @@ function verifiedHead(head: Head) {
 
 const fileView = (head: Head): View => (head.kind === "text_page" ? { head, pages: [head] } : { head });
 
-export function useDeviceFilePreview(source: ConnectorInstance, path: string, knownDirectory = false) {
+export function useDeviceFilePreview(
+	source: ConnectorInstance,
+	path: string,
+	knownDirectory = false,
+	localOnly = false,
+) {
 	const readerRef = useRef<HTMLElement>(null);
 	const owner = usePerson()?.id;
 	const { api, realtime } = useData();
@@ -299,6 +304,8 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string, kn
 					document = cached;
 					render();
 				}
+				// Chat thumbnails may read a verified copy or the local device, never fetch a remote original.
+				if (localOnly && !local) return;
 				let fetched = await first(cached?.head.sha256, signal);
 				if (!active(signal)) return;
 				if (fetched.kind === "unchanged" && cached?.head.sha256 !== fetched.sha256)
@@ -489,7 +496,7 @@ export function useDeviceFilePreview(source: ConnectorInstance, path: string, kn
 			stopEvents();
 			stopLocal();
 		};
-	}, [api, context, knownDirectory, local, native, owner, path, realtime, resource, source]);
+	}, [api, context, knownDirectory, local, localOnly, native, owner, path, realtime, resource, source]);
 	return {
 		readerRef,
 		document: result?.key === resource ? result?.document : undefined,
