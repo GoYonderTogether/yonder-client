@@ -16,6 +16,8 @@ import { useTranslation } from "react-i18next";
 import { AskMainBotContext } from "../app/ask-main-bot.tsx";
 import { recordingSentenceHash } from "../app/product-links.ts";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
+import { MeetingLiveDocument } from "../features/meetings/meeting-live-document.tsx";
+import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
@@ -233,7 +235,11 @@ function TranscriptParagraphs({
 	));
 }
 
-export type MeetingReadingMode = "notes" | "original";
+export type MeetingReadingMode = "notes" | "topics" | "original";
+
+export function defaultMeetingReadingMode(meeting: MeetingRecord): MeetingReadingMode {
+	return meeting.summary?.trim() ? "notes" : meeting.liveSummary ? "topics" : "original";
+}
 
 interface MeetingReadingProps {
 	merge?: ReactNode;
@@ -446,7 +452,13 @@ export function MeetingReading({
 			meeting.audioRetained === false ||
 			!hasAudio ||
 			validStartMs >= audioDuration);
-	const shown = validStartMs !== undefined ? "original" : mode === "notes" && summary ? "notes" : "original";
+	const topics = meeting.liveSummary;
+	const shown =
+		validStartMs !== undefined || mode === "original"
+			? "original"
+			: mode === "topics" && topics
+				? "topics"
+				: defaultMeetingReadingMode(meeting);
 	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
 	useLayoutEffect(() => {
@@ -493,6 +505,36 @@ export function MeetingReading({
 					</p>
 				</div>
 			</>
+		);
+	}
+	function renderInsert(entry: Exclude<Entry, { kind: "batch" }>) {
+		const atMs = entry.elapsedMs;
+		if (entry.kind === "clip") {
+			return (
+				<MeetingClip item={{ id: entry.clip.id, meetingId: meeting.id, atMs, durationMs: entry.clip.durationMs }} />
+			);
+		}
+		if (entry.kind === "note") {
+			// Older suggestions carried write time, which can fall hours beyond the recording.
+			return (
+				<MeetingNote
+					item={{
+						id: entry.note.id,
+						text: entry.note.text,
+						atMs: atMs <= meeting.durationMs && entry.note.serverAtMs >= meeting.startedAt ? atMs : null,
+					}}
+				/>
+			);
+		}
+		return (
+			<button
+				type="button"
+				className="block w-full"
+				aria-label={t("meetingRecorder.archivePhoto", { time: recordingDuration(atMs) })}
+				onClick={() => onRead("original", entryId(entry))}
+			>
+				<MeetingArchiveImage meetingId={meeting.id} photo={entry.photo} lazy />
+			</button>
 		);
 	}
 	return (
@@ -549,7 +591,7 @@ export function MeetingReading({
 						meeting={meeting}
 						ownerId={ownerId}
 						ref={audio}
-						onPosition={setPosition}
+						onPosition={shown === "original" ? setPosition : undefined}
 					/>
 				) : null}
 				{pipeline ? (
@@ -592,11 +634,12 @@ export function MeetingReading({
 						aria-label={t("meetingRecorder.name")}
 						size="lg"
 						options={[
+							...(topics ? [{ value: "topics", label: t("meetingRecorder.archiveTopics") }] : []),
 							{ value: "original", label: t("meetingRecorder.archiveOriginal") },
 							{ value: "notes", label: t("meetingRecorder.archiveNotes"), disabled: !summary },
 						]}
 						value={shown}
-						onChange={(value) => onRead(value === "notes" ? "notes" : "original")}
+						onChange={(value) => onRead(value === "topics" || value === "notes" ? value : "original")}
 						className="min-w-0 flex-1"
 					/>
 					{action}
@@ -612,7 +655,31 @@ export function MeetingReading({
 				}}
 			>
 				{merge}
-				{shown === "notes" && summary ? (
+				{shown === "topics" && topics ? (
+					<>
+						{topics.throughMs <= meeting.durationMs && (
+							<p className="mb-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+								{t("meetingRecorder.summaryThrough", { time: recordingDuration(topics.throughMs) })}
+							</p>
+						)}
+						<MeetingLiveDocument
+							summary={topics}
+							durationMs={Math.min(audioDuration || meeting.durationMs, meeting.durationMs)}
+							onSeek={meeting.audioRetained === false ? undefined : seekTo}
+							items={entries.flatMap((entry) =>
+								entry.kind === "batch"
+									? []
+									: [
+											{
+												id: entry.kind === "note" ? entry.note.id : entryId(entry),
+												atMs: entry.elapsedMs,
+												content: renderInsert(entry),
+											},
+										],
+							)}
+						/>
+					</>
+				) : shown === "notes" && summary ? (
 					<MessageContent
 						body={summary}
 						sourceAction={(id) =>
@@ -663,7 +730,8 @@ export function MeetingReading({
 									</section>
 								);
 							}
-							if (entry.kind === "clip")
+							if (entry.kind === "note" && topics && source !== id) return null;
+							if (entry.kind !== "photo") {
 								return (
 									<section
 										key={id}
@@ -672,36 +740,7 @@ export function MeetingReading({
 										tabIndex={-1}
 										className="recording-reader-entry"
 									>
-										<MeetingClip
-											item={{
-												id: entry.clip.id,
-												meetingId: meeting.id,
-												atMs: entry.elapsedMs,
-												durationMs: entry.clip.durationMs,
-											}}
-										/>
-									</section>
-								);
-							if (entry.kind === "note") {
-								return (
-									<section
-										key={id}
-										id={header ? id : undefined}
-										data-recording-source={id}
-										tabIndex={-1}
-										className="recording-reader-entry"
-									>
-										<div className="recording-reader-paragraph-meta">
-											<time>{time}</time>
-											<strong>
-												{t(
-													entry.note.id.startsWith("suggestion:")
-														? "meetingRecorder.botSuggestion"
-														: "meetingRecorder.quickNote",
-												)}
-											</strong>
-										</div>
-										<p className="whitespace-pre-wrap wrap-anywhere">{entry.note.text}</p>
+										{renderInsert(entry)}
 									</section>
 								);
 							}

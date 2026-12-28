@@ -5,7 +5,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Mic } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
+import { defaultMeetingReadingMode, MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
 import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
 import { MeetingPeople } from "./meeting-people.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
@@ -95,7 +95,7 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 						<MeetingPeople id={id} people={query.data.relatedPeople} />
 					) : null
 				}
-				mode={location?.mode ?? (query.data.summary?.trim() ? "notes" : "original")}
+				mode={location?.mode ?? defaultMeetingReadingMode(query.data)}
 				source={location?.source ?? null}
 				anchorRequest={location}
 				onRead={(mode, source) => setLocation({ mode, ...(source ? { source } : {}) })}

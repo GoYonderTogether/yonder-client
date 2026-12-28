@@ -3,6 +3,9 @@ export const meetingRecorderEn = {
 	cloudSpeakersInfo:
 		"For this recording only, if the main track has no speaker labels and quota is available, the full recording will be sent to the cloud speech service. This uses quota.",
 	cloudSpeakersConfirm: "Confirm cloud speaker separation",
+	earlierSuggestions_one: "Show {{count}} earlier suggestion",
+	earlierSuggestions_other: "Show {{count}} earlier suggestions",
+	hideSuggestions: "Hide earlier suggestions",
 	botSuggestion: "Bot suggestion",
 
 	contextHint: "Jot a note…",
@@ -264,6 +267,7 @@ export const meetingRecorderEn = {
 	openResult: "Open recording notes · {{title}}",
 	archivePhotoCount_one: "{{count}} photo",
 	archivePhotoCount_other: "{{count}} photos",
+	archiveTopics: "Topics",
 	archiveNotes: "Organized notes",
 	archiveDiagram: "Recording notes diagram",
 	archiveOriginal: "Original",
