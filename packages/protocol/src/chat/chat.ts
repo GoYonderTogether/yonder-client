@@ -344,6 +344,9 @@ export interface Message {
 		id: string;
 		title: string;
 		status: string;
+		stage?: "execution" | "transcription" | "summary" | "delivery";
+		/** Eligible when the notice was issued. The server rechecks ownership and execution state on recovery. */
+		canResume?: boolean;
 		quotaReason?: "main_quota_exhausted" | "background_quota_floor" | "background_quota_exhausted";
 	};
 	/** Present when a scheduled run could not happen: the plan and the real reason, shown as an error. */
