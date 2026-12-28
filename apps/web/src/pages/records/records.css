@@ -386,7 +386,7 @@
 }
 .record-tools {
 	display: grid;
-	grid-template-columns: repeat(7, minmax(0, 1fr));
+	grid-template-columns: repeat(6, minmax(0, 1fr));
 	align-items: center;
 	padding-block: 10px;
 	border-block: 1px solid var(--color-border-subtle);
@@ -408,6 +408,66 @@
 }
 .record-option svg:last-child:not(:first-child) {
 	margin-inline-start: auto;
+}
+.record-capture,
+.record-capture button,
+.record-selected-place,
+.record-selected-place button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.record-capture {
+	min-height: 72px;
+	padding-inline: 4px 12px;
+	border-block: 1px solid var(--color-border-subtle);
+	font-variant-numeric: tabular-nums;
+}
+.record-capture button:last-child {
+	font-weight: var(--font-weight-medium);
+	color: var(--color-danger);
+	height: var(--control-lg);
+}
+.record-wave {
+	display: flex;
+	align-items: center;
+	justify-content: space-evenly;
+	flex: 1;
+	height: 32px;
+	color: var(--color-accent-text);
+}
+.record-wave i {
+	width: 2px;
+	height: calc(3px + var(--level, 0) * 24px);
+	background: currentColor;
+	border-radius: var(--radius-full);
+	transition: height var(--duration-fast) linear;
+}
+.record-selected-place {
+	max-width: 100%;
+	justify-self: start;
+	min-height: 36px;
+	padding-inline-start: 6px;
+	color: var(--color-accent-text);
+}
+.record-selected-place svg {
+	flex: none;
+}
+.record-selected-place span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.record-preview:has(audio) {
+	width: 100%;
+	background: transparent;
+	padding: 0;
+}
+.record-preview audio {
+	flex: 1;
+	min-width: 0;
+	height: 42px;
 }
 .record-uploads {
 	display: flex;
@@ -537,4 +597,15 @@
 }
 .record-draft label.record-option {
 	cursor: pointer;
+}
+
+.record-caption .message-content-link {
+	position: relative;
+	color: var(--color-accent-text);
+}
+.record-caption:has(a) {
+	overflow-wrap: anywhere;
+}
+.recall-media > .message-voice-button {
+	justify-self: start;
 }

@@ -2,9 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
+import { type ComponentProps, useEffect } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordComposer } from "./record-composer.tsx";
+import type { RecordMap } from "./record-map.tsx";
 
 const calls = vi.hoisted(() => ({
 	create: vi.fn(),
@@ -13,19 +15,39 @@ const calls = vi.hoisted(() => ({
 	saved: vi.fn(),
 	closed: vi.fn(),
 }));
-vi.mock("../../features/meetings/meeting-recording-host.tsx", () => ({ useStartRecording: () => undefined }));
+vi.mock("./record-map.tsx", () => ({
+	useMapAccess: () => ({ online: false }),
+	RecordMap: ({ camera, onChange, onReady }: ComponentProps<typeof RecordMap>) => {
+		useEffect(() => {
+			onReady?.({ west: 119, east: 121, south: 30, north: 32, layers: {}, labels: [] });
+		}, [onReady]);
+		return (
+			<button type="button" onClick={() => onChange({ ...camera, center: { lat: 31, lng: 120 } }, true)}>
+				Pick point
+			</button>
+		);
+	},
+}));
 vi.mock("@yonder/ui-data", () => ({ useApi: () => ({ uploadAttachment: calls.upload }), usePerson: () => undefined }));
 vi.mock("./records-api.ts", () => ({
 	useRecordActions: () => ({ create: { mutateAsync: calls.create }, change: { mutateAsync: calls.change } }),
 }));
 const i18n = createI18n("zh-CN");
-function mount({ record, files }: { record?: PersonalRecord; files?: File[] } = {}) {
+function mount({
+	record,
+	files,
+	startWithPlace = false,
+}: {
+	record?: PersonalRecord;
+	files?: File[];
+	startWithPlace?: boolean;
+} = {}) {
 	return render(
 		<I18nextProvider i18n={i18n}>
 			<RecordComposer
 				record={record}
 				files={files}
-				startWithPlace={false}
+				startWithPlace={startWithPlace}
 				onClose={calls.closed}
 				onSaved={calls.saved}
 			/>
@@ -123,13 +145,17 @@ test("save private text with separate tags and place, without creating a chat me
 	expect(save.closest("[data-overlay-footer]")).toBeNull();
 	expect(save.closest("[data-overlay-body]")).toBeNull();
 	expect(screen.getByRole("switch", { name: "固定到记录顶部" })).not.toBeChecked();
-	expect(screen.getByRole("button", { name: "音频" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "语音" })).toBeEnabled();
 	expect(screen.queryByText("从回看选")).toBeNull();
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: " 午后散步 " } });
 	fireEvent.click(screen.getByRole("button", { name: "标签" }));
 	fireEvent.change(screen.getByPlaceholderText("添加标签，用空格分隔"), { target: { value: "#散步 #周末 散步" } });
 	fireEvent.click(screen.getByRole("button", { name: "地点" }));
-	fireEvent.change(screen.getByPlaceholderText("输入地点"), { target: { value: "公园" } });
+	const marker = history.state.attachmentPreview;
+	fireEvent.click(screen.getByText("Pick point"));
+	fireEvent.change(screen.getByPlaceholderText("给地点起个名字"), { target: { value: "公园" } });
+	fireEvent.click(screen.getByRole("button", { name: "完成" }));
+	await waitFor(() => expect(history.state?.attachmentPreview).not.toBe(marker));
 	fireEvent.click(screen.getByRole("switch", { name: "固定到记录顶部" }));
 	fireEvent.click(save);
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledTimes(1));
@@ -139,6 +165,7 @@ test("save private text with separate tags and place, without creating a chat me
 			clientNonce: expect.any(String),
 			text: "午后散步",
 			place: "公园",
+			location: { lat: 31, lng: 120 },
 			tags: ["散步", "周末"],
 			pinned: true,
 			attachmentIds: [],
@@ -224,3 +251,67 @@ test("editing a legacy pin-only note to unpin it keeps it on the home page", asy
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
 	expect(calls.change).toHaveBeenCalledWith(expect.objectContaining({ id: "note:n", saved: true, pinned: false }));
 });
+
+test("Back from the initial picker only closes the map, leaving the draft guard in place", async () => {
+	mount({ startWithPlace: true });
+	await screen.findByText("Pick point");
+	history.back();
+	await waitFor(() => expect(screen.queryByText("Pick point")).toBeNull());
+	expect(calls.closed).not.toHaveBeenCalled();
+	expect(history.state?.attachmentPreview).toBeTruthy();
+	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "A new note" } });
+	history.back();
+	await screen.findByRole("button", { name: "放弃" });
+	expect(calls.closed).not.toHaveBeenCalled();
+});
+
+test("links are recognized in the body, without a duplicate URL form or preview", async () => {
+	const { container } = mount();
+	expect(screen.queryByRole("button", { name: "链接" })).toBeNull();
+	expect(container.querySelector('input[type="url"]')).toBeNull();
+	const text = "去这里 https://example.com/walk?city=1&day=2，明天一起。\n[地图](https://map.example.org/walk)";
+	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: text } });
+	expect(screen.queryByRole("link")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
+	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+	expect(calls.create).toHaveBeenCalledWith(
+		expect.objectContaining({ text, url: "https://example.com/walk?city=1&day=2" }),
+	);
+});
+
+test("secret-bearing and non-web targets do not become attachment links", async () => {
+	mount();
+	const text = "https://name:pass@host.test/path\nfile:///tmp/path\n[no](javascript:alert)";
+	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: text } });
+	expect(screen.queryByRole("link")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "保存" }));
+	await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+	expect(calls.create).toHaveBeenCalledWith(expect.objectContaining({ text, url: "" }));
+});
+
+test.each([false, true])(
+	"legacy standalone links are visible and can be cleared inline (remove=%s)",
+	async (remove) => {
+		const before = {
+			id: "note:x",
+			at: "2026-12-20T12:00:00Z",
+			kind: "note",
+			saved: true,
+			pinned: false,
+			attachments: [],
+			tags: [],
+			title: "A walk",
+			text: "A walk",
+			url: "https://example.com/walk",
+		} satisfies PersonalRecord;
+		mount({ record: before });
+		const input = screen.getByPlaceholderText("想记点什么？");
+		expect(input).toHaveValue("A walk\nhttps://example.com/walk");
+		if (remove) fireEvent.change(input, { target: { value: "A walk" } });
+		fireEvent.click(screen.getByRole("button", { name: "保存" }));
+		await waitFor(() => expect(calls.saved).toHaveBeenCalledOnce());
+		expect(calls.change).toHaveBeenCalledWith(
+			expect.objectContaining({ text: before.text, url: remove ? "" : before.url }),
+		);
+	},
+);

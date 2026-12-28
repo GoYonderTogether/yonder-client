@@ -5,65 +5,68 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import {
 	AudioLines,
 	CalendarClock,
-	Crosshair,
 	File,
 	Hash,
 	ImagePlus,
-	Link2,
 	LockKeyhole,
 	MapPin,
 	Paperclip,
 	Pin,
+	RotateCcw,
 	X,
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useStartRecording } from "../../features/meetings/meeting-recording-host.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { usePreviewHistory } from "../../preview/use-preview-history.ts";
+import { editableNote, recordLinks } from "./record-links.ts";
 import { recordPinChange } from "./record-marks.ts";
+import { RecordPlacePicker } from "./record-place-picker.tsx";
 import { dateKey, recordDate, wallTime } from "./record-time.ts";
+import { useRecordVoice } from "./record-voice.tsx";
 import { useRecordActions } from "./records-api.ts";
 
-type Upload = { id: string; file?: File; attachment?: Attachment };
+type Upload = { id: string; file?: File; attachment?: Attachment; voice?: boolean };
 const toUpload = (file: File): Upload => ({ id: crypto.randomUUID(), file });
-type Field = "place" | "url" | "tags" | "at";
+type Field = "tags" | "at";
 
-function Preview({ upload, onRemove }: { upload: Upload; onRemove: () => void }) {
+function Preview({ upload, onRemove, onRetake }: { upload: Upload; onRemove: () => void; onRetake: () => void }) {
 	const { t } = useTranslation();
-	const [image, setImage] = useState("");
+	const [src, setSrc] = useState("");
 	const { file, attachment } = upload;
 	const name = file?.name ?? attachment?.name ?? "";
 	useEffect(() => {
-		if (!file?.type.startsWith("image/")) return;
+		if (!file || !/^(image|audio)\//.test(file.type)) return;
 		const src = URL.createObjectURL(file);
-		setImage(src);
+		setSrc(src);
 		return () => URL.revokeObjectURL(src);
 	}, [file]);
 	return (
 		<div className="record-preview">
-			{image ? (
-				<img alt={name} src={image} />
+			{src && file?.type.startsWith("audio/") ? (
+				// biome-ignore lint/a11y/useMediaCaption: This local draft is never transcribed.
+				<audio controls preload="metadata" aria-label={t("records.listen")} src={src}></audio>
+			) : src ? (
+				<img alt={name} src={src} />
 			) : (
 				<>
 					<File size={18} aria-hidden />
 					<span>{name}</span>
 				</>
 			)}
-			<IconButton aria-label={t("records.removeFile", { name })} onClick={onRemove}>
+			{upload.voice && (
+				<IconButton aria-label={t("records.retake")} onClick={onRetake}>
+					<RotateCcw />
+				</IconButton>
+			)}
+			<IconButton
+				aria-label={upload.voice ? t("records.removeVoice") : t("records.removeFile", { name })}
+				onClick={onRemove}
+			>
 				<X />
 			</IconButton>
 		</div>
 	);
-}
-
-function validURL(value: string) {
-	try {
-		const url = new URL(value);
-		return !url.username && !url.password && (url.protocol === "https:" || url.protocol === "http:");
-	} catch {
-		return false;
-	}
 }
 
 function localDate(value: string) {
@@ -87,46 +90,55 @@ export function RecordComposer({
 	const { mode } = useShellChrome();
 	const person = usePerson();
 	const api = useApi();
-	const startRecording = useStartRecording();
 	const { change, create } = useRecordActions();
 	const notice = useAppNotice();
 	const pinnedId = useId();
-	const audio = useRef<HTMLInputElement>(null);
+	const draft = useRef<HTMLFieldSetElement>(null);
 	const photo = useRef<HTMLInputElement>(null);
 	const attachment = useRef<HTMLInputElement>(null);
 	const [nonce] = useState(() => crypto.randomUUID());
-	const [text, setText] = useState(record?.text ?? "");
+	const initialText = editableNote(record);
+	const [text, setText] = useState(initialText);
 	const [uploads, setUploads] = useState<Upload[]>(
 		() => record?.attachments.map((a) => ({ id: a.id, attachment: a })) ?? files?.map(toUpload) ?? [],
 	);
 	const [place, setPlace] = useState(record?.place ?? "");
 	const [location, setLocation] = useState(record?.location);
-	const [url, setUrl] = useState(record?.url ?? "");
+	const [pickerOpen, setPickerOpen] = useState(false);
 	const [tags, setTags] = useState(record?.tags.join(" ") ?? "");
 	const [at, setAt] = useState(record ? localDate(record.at) : "");
-	const [field, setField] = useState<Field | undefined>(startWithPlace ? "place" : undefined);
+	const [field, setField] = useState<Field>();
 	const [pinned, setPinned] = useState(!!record?.pinned);
-	const [locating, setLocating] = useState(false);
 	const [failed, setFailed] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [discard, setDiscard] = useState(false);
 	const sending = useRef(false);
-	const ready = !!(text.trim() || uploads.length || url.trim() || place.trim() || location);
+	const voice = useRecordVoice((file, replaceId) => {
+		const next = { ...toUpload(file), voice: true };
+		setUploads((prev) => (replaceId ? prev.map((u) => (u.id === replaceId ? next : u)) : [...prev, next]));
+	}, setFailed);
+	const startVoice = (replaceId?: string) => {
+		if (!replaceId && uploads.length >= 20) return setFailed(t("records.fileLimit"));
+		for (const audio of draft.current?.querySelectorAll("audio") ?? []) if (!audio.paused) audio.pause();
+		voice.start(replaceId);
+	};
+	const ready = !voice.active && !!(text.trim() || uploads.length || place.trim() || location);
 	const dirty =
-		text !== (record?.text ?? "") ||
+		voice.active ||
+		text !== initialText ||
 		place !== (record?.place ?? "") ||
 		location !== record?.location ||
-		url !== (record?.url ?? "") ||
 		tags !== (record?.tags.join(" ") ?? "") ||
 		at !== (record ? localDate(record.at) : "") ||
 		pinned !== !!record?.pinned ||
 		uploads.length !== (record?.attachments.length ?? 0) ||
 		uploads.some((u) => u.file);
-	const canRecord = !record && !dirty && startRecording;
 	const close = () => {
 		if (!saving) {
-			if (dirty) setDiscard(true);
-			else onClose();
+			if (dirty) {
+				voice.finishBeforeClose();
+				setDiscard(true);
+			} else onClose();
 		}
 	};
 	const preview = useRef<string>("");
@@ -136,43 +148,27 @@ export function RecordComposer({
 		if (!dirty && !sending.current) return onClose();
 		// Back consumed the guard. Keep the editor protected during confirmation and upload.
 		history.pushState({ ...history.state, attachmentPreview: preview.current }, "");
-		if (!sending.current) setDiscard((open) => !open);
+		if (!sending.current) {
+			voice.finishBeforeClose();
+			setDiscard((open) => !open);
+		}
 	});
 	useLayoutEffect(() => {
 		preview.current = history.state?.attachmentPreview;
 	}, []);
+	useEffect(() => {
+		if (startWithPlace) setPickerOpen(true);
+	}, [startWithPlace]);
 
 	const addFiles = (files: FileList | null) => {
 		if (!files || saving) return;
 		const additions = Array.from(files, toUpload);
 		setUploads((current) => [...current, ...additions]);
 	};
-	function locate() {
-		const unavailable = () => {
-			setLocating(false);
-			setFailed(t("records.locateFailed"));
-		};
-		if (!navigator.geolocation) return unavailable();
-		setFailed("");
-		setLocating(true);
-		navigator.geolocation.getCurrentPosition(
-			({ coords }) => {
-				setLocation({ lat: coords.latitude, lng: coords.longitude });
-				setLocating(false);
-			},
-			unavailable,
-			{ timeout: 10_000 },
-		);
-	}
 	async function save() {
-		if (!ready || locating || sending.current) return;
+		if (!ready || pickerOpen || sending.current) return;
 		if (uploads.length > 20) {
 			setFailed(t("records.fileLimit"));
-			return;
-		}
-		const link = url.trim();
-		if (link && !validURL(link)) {
-			setFailed(t("records.urlError"));
 			return;
 		}
 		setFailed("");
@@ -189,8 +185,8 @@ export function RecordComposer({
 				}
 			}
 			const data: Omit<CreatePersonalRecordRequest, "clientNonce"> = {
-				text: text.trim(),
-				url: link || (validURL(text.trim()) ? text.trim() : ""),
+				text: record && text === initialText ? (record.text ?? "") : text.trim(),
+				url: record?.url && text === initialText ? record.url : (recordLinks(text)[0]?.href ?? ""),
 				place: place.trim(),
 				...(location ? { location } : {}),
 				tags: [...new Set(tags.split(/[\s,#，]+/).filter(Boolean))],
@@ -226,7 +222,7 @@ export function RecordComposer({
 					<button
 						type="button"
 						className="record-save"
-						disabled={!ready || locating || saving}
+						disabled={!ready || saving || pickerOpen}
 						onClick={() => void save()}
 					>
 						{saving ? <Spinner /> : t("app.save")}
@@ -234,7 +230,8 @@ export function RecordComposer({
 				}
 			>
 				<fieldset
-					disabled={saving}
+					ref={draft}
+					disabled={saving || pickerOpen}
 					className="record-draft"
 					onDragOver={(e) => {
 						if (e.dataTransfer.types.includes("Files")) e.preventDefault();
@@ -269,42 +266,33 @@ export function RecordComposer({
 						/>
 					</div>
 					{uploads.length > 0 && (
-						<div className="record-uploads">
+						<div className="record-uploads" inert={voice.active}>
 							{uploads.map((u) => (
 								<Preview
 									key={u.id}
 									upload={u}
+									onRetake={() => startVoice(u.id)}
 									onRemove={() => setUploads((prev) => prev.filter((x) => x.id !== u.id))}
 								/>
 							))}
 						</div>
 					)}
-					{(field === "url" || url) && (
-						<label>
-							<Link2 />
-							<input
-								type="url"
-								placeholder={t("records.enterUrl")}
-								value={url}
-								onChange={(e) => setUrl(e.target.value)}
-							/>
-						</label>
-					)}
-					{(field === "place" || place || location) && (
-						<label>
-							<MapPin />
-							<input placeholder={t("records.enterPlace")} value={place} onChange={(e) => setPlace(e.target.value)} />
-							{location ? (
-								<button type="button" onClick={() => setLocation(undefined)} aria-label={t("records.removeCoords")}>
-									{t("records.located")}
-									<X size={14} />
-								</button>
-							) : (
-								<IconButton aria-label={t("records.geolocate")} disabled={locating} onClick={locate}>
-									{locating ? <Spinner /> : <Crosshair />}
-								</IconButton>
-							)}
-						</label>
+					{(place || location) && (
+						<div className="record-selected-place">
+							<button type="button" disabled={voice.active} onClick={() => setPickerOpen(true)}>
+								<MapPin size={18} aria-hidden />
+								<span>{place || t("records.located")}</span>
+							</button>
+							<IconButton
+								aria-label={t(place ? "records.removePlace" : "records.removeCoords")}
+								onClick={() => {
+									setPlace("");
+									setLocation(undefined);
+								}}
+							>
+								<X />
+							</IconButton>
+						</div>
 					)}
 					{(field === "tags" || tags) && (
 						<label>
@@ -355,64 +343,41 @@ export function RecordComposer({
 							e.target.value = "";
 						}}
 					/>
-					<input
-						hidden
-						type="file"
-						accept="audio/*"
-						multiple
-						ref={audio}
-						onChange={(e) => {
-							addFiles(e.target.files);
-							e.target.value = "";
-						}}
-					/>
-					<div className="record-tools">
-						<button type="button" onClick={() => photo.current?.click()}>
-							<ImagePlus />
-							{t("records.photo")}
-						</button>
-						<button type="button" onClick={() => attachment.current?.click()}>
-							<Paperclip />
-							{t("records.file")}
-						</button>
-						<button
-							type="button"
-							onClick={() => {
-								if (!canRecord) {
-									audio.current?.click();
-									return;
-								}
-								onClose();
-								canRecord();
-							}}
-						>
-							<AudioLines />
-							{t(canRecord ? "records.voice" : "recall.audio")}
-						</button>
-						<button type="button" onClick={() => setField("url")}>
-							<Link2 />
-							{t("records.link")}
-						</button>
-						<button type="button" onClick={() => setField("place")}>
-							<MapPin />
-							{t("records.place")}
-						</button>
-						<button type="button" onClick={() => setField("tags")}>
-							<Hash />
-							{t("records.tag")}
-						</button>
-						<button
-							type="button"
-							title={t("records.chooseTime")}
-							onClick={() => {
-								setField("at");
-								if (!at) setAt(localDate(new Date().toISOString()));
-							}}
-						>
-							<CalendarClock />
-							{t("records.time")}
-						</button>
-					</div>
+					{voice.controls || (
+						<div className="record-tools">
+							<button type="button" onClick={() => photo.current?.click()}>
+								<ImagePlus />
+								{t("records.photo")}
+							</button>
+							<button type="button" onClick={() => attachment.current?.click()}>
+								<Paperclip />
+								{t("records.file")}
+							</button>
+							<button type="button" onClick={() => startVoice()}>
+								<AudioLines />
+								{t("records.voice")}
+							</button>
+							<button type="button" onClick={() => setPickerOpen(true)}>
+								<MapPin />
+								{t("records.place")}
+							</button>
+							<button type="button" onClick={() => setField("tags")}>
+								<Hash />
+								{t("records.tag")}
+							</button>
+							<button
+								type="button"
+								title={t("records.chooseTime")}
+								onClick={() => {
+									setField("at");
+									if (!at) setAt(localDate(new Date().toISOString()));
+								}}
+							>
+								<CalendarClock />
+								{t("records.time")}
+							</button>
+						</div>
+					)}
 					<div className="record-privacy">
 						<LockKeyhole aria-hidden />
 						{t("records.private")}
@@ -425,6 +390,17 @@ export function RecordComposer({
 					{failed && <p role="alert">{failed}</p>}
 				</fieldset>
 			</Overlay>
+			{pickerOpen && (
+				<RecordPlacePicker
+					place={place}
+					location={location}
+					onChange={(name, coords) => {
+						setPlace(name);
+						setLocation(coords);
+					}}
+					onClose={() => setPickerOpen(false)}
+				/>
+			)}
 			{discard && (
 				<ConfirmDialog
 					open

@@ -1,3 +1,4 @@
+import type { Attachment } from "@yonder/protocol";
 import type { TFunction } from "i18next";
 import { documentPreview } from "../message-preview.ts";
 import type { PersonalRecord } from "./records-api.ts";
@@ -32,7 +33,14 @@ export function pinPreview(r: PersonalRecord) {
 	return { paragraph: documentPreview(text.slice(0, 1600)) };
 }
 
+// voiceFiles emits 16 kHz mono PCM WAVs. Other uploaded audio keeps its file reader.
+export function isVoiceClip(file: Attachment) {
+	return file.name === "voice.wav" && file.size > 44 && /^audio\/(?:x-)?wav(?:;|$)/i.test(file.mimeType);
+}
+
 export function recordTitle(record: PersonalRecord, t: TFunction) {
+	if (record.kind === "note" && !record.text && record.attachments[0] && isVoiceClip(record.attachments[0]))
+		return t("records.voice");
 	const images = record.attachments.filter((a) => a.kind === "image");
 	if (
 		record.kind === "photo" ||

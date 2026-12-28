@@ -10,6 +10,8 @@ import { dayOf, type OpenRecord, periodLabel, sourceLabel } from "./recall-model
 import { originalAction, useOpenOriginal } from "./recall-original.tsx";
 import { mapLink } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
+import { RecordInline } from "./record-inline.tsx";
+import { isVoiceClip } from "./record-preview.ts";
 import { sourceTime } from "./record-time.ts";
 import type { PersonalRecord } from "./records-api.ts";
 import "./recall.css";
@@ -54,7 +56,9 @@ export function RecallDetail({
 	const note = r.kind === "note";
 	const photo = r.kind === "photo";
 	const image = r.attachments.some((a) => a.kind === "image");
+	const voiceTitle = note && r.attachments[0] && isVoiceClip(r.attachments[0]) && title === r.attachments[0].name;
 	const showHeading =
+		!voiceTitle &&
 		title &&
 		title !== r.url &&
 		!(photo || ((note || r.kind === "message") && text) || (image && title === r.attachments[0]?.name));
@@ -76,7 +80,13 @@ export function RecallDetail({
 
 			{content && (
 				<div className="recall-body">
-					<MessageContent body={content} enableReferences fromPerson={note || r.kind === "message"} />
+					{note && /https?:\/\//i.test(content) && !/(?:^#{1,6} |\*\*|^[-*] |`)/m.test(content) ? (
+						<div className="whitespace-pre-wrap wrap-anywhere">
+							<RecordInline text={content} />
+						</div>
+					) : (
+						<MessageContent body={content} enableReferences fromPerson={note || r.kind === "message"} />
+					)}
 				</div>
 			)}
 			{!photo && media}

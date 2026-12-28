@@ -1,7 +1,11 @@
 import { ArrowUpRight, Link2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { pcm16WavDurationMs } from "../../lib/browser-meeting-wav.ts";
 import { previewKind } from "../../preview/file-kind.ts";
 import { MessageAttachments } from "../message-attachments.tsx";
+import { VoiceMessage } from "../voice-message.tsx";
+import { embeddedUrl } from "./record-links.ts";
+import { isVoiceClip } from "./record-preview.ts";
 import type { PersonalRecord } from "./records-api.ts";
 import "./recall-media.css";
 
@@ -17,10 +21,11 @@ function safeLink(url: string | undefined) {
 
 export function RecordMedia({ record }: { record: PersonalRecord }) {
 	const { t } = useTranslation();
-	const url = safeLink(record.url);
+	const url = embeddedUrl(record) ? undefined : safeLink(record.url);
 	if (!url && !record.attachments.length) return null;
 	const images = record.attachments.filter((a) => previewKind(a) === "image");
-	const files = record.attachments.filter((a) => previewKind(a) !== "image");
+	const voices = record.kind === "note" ? record.attachments.filter(isVoiceClip) : [];
+	const files = record.attachments.filter((a) => previewKind(a) !== "image" && !voices.includes(a));
 	return (
 		<div className="recall-media">
 			{images.length > 0 && (
@@ -28,6 +33,14 @@ export function RecordMedia({ record }: { record: PersonalRecord }) {
 					<MessageAttachments attachments={images} stackImages={false} />
 				</div>
 			)}
+			{voices.map((attachment) => (
+				<VoiceMessage
+					key={attachment.id}
+					attachment={attachment}
+					durationMs={pcm16WavDurationMs(attachment.size)}
+					self={false}
+				/>
+			))}
 			{files.length > 0 && <MessageAttachments attachments={files} />}
 			{url && (
 				<a

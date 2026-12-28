@@ -9,6 +9,7 @@ import { documentPreview } from "../message-preview.ts";
 import { useLongPress } from "../use-long-press.ts";
 import { RecordMedia } from "./recall-media.tsx";
 import { sourceLabel } from "./recall-model.ts";
+import { RecordInline } from "./record-inline.tsx";
 import { recordPinChange } from "./record-marks.ts";
 import { pinPreview, recordTitle } from "./record-preview.ts";
 import { dateKey, durationLabel, groupRecords, recordDate, sourceTime, wallTime } from "./record-time.ts";
@@ -61,7 +62,8 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 	const place =
 		r.place ||
 		(r.location && !caption && !originalImage ? `${r.location.lat.toFixed(4)}, ${r.location.lng.toFixed(4)}` : "");
-	const hasText = !!caption && caption !== r.url;
+	const inline = note && !!caption && /https?:\/\//i.test(caption);
+	const hasText = !!caption && !inline && caption !== r.url;
 	const excerpt =
 		text && !note && !recording && text !== r.title && (!originalImage || r.kind === "attachment")
 			? documentPreview((text.startsWith(r.title) ? text.slice(r.title.length) : text).trim().slice(0, 1600))
@@ -86,6 +88,11 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 					</span>
 				)}
 			</button>
+			{inline && (
+				<div className="record-caption">
+					<RecordInline text={caption} />
+				</div>
+			)}
 			<RecordMedia record={r} />
 			{place && (
 				<button type="button" className="record-place" onClick={() => onOpen(r)}>

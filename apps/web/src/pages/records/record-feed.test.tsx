@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { PersonalRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -22,7 +22,9 @@ vi.mock("./records-api.ts", () => ({
 	useRecordActions: () => ({ change: { mutate: calls.change } }),
 }));
 vi.mock("@yonder/ui-data", () => ({ usePerson: () => ({ displayName: "Me" }) }));
-vi.mock("./recall-media.tsx", () => ({ RecordMedia: () => null }));
+vi.mock("../message-attachments.tsx", () => ({ MessageAttachments: () => null }));
+const load = vi.hoisted(() => vi.fn());
+vi.mock("../../preview/use-attachment-blob.ts", () => ({ useAttachmentBlob: () => ({ load }) }));
 
 const i18n = createI18n("zh-CN");
 const sample: PersonalRecord = {
@@ -49,6 +51,7 @@ function mount(...records: PersonalRecord[]) {
 }
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	vi.clearAllMocks();
 });
 
@@ -147,4 +150,41 @@ test("the date gutter uses the day of saving while the source row retains the ve
 	expect(container.querySelector(".record-date time")?.getAttribute("datetime")).toBe("2025-05-12");
 	expect(container.querySelector(".record-meta time")?.getAttribute("datetime")).toBe(at);
 	expect(screen.getByText(/16:45/)).toBeVisible();
+});
+
+test.each(["https://example.com", "去这里 https://example.com，明天见"])(
+	"saved notes link inline only once: %s",
+	(text) => {
+		mount({ ...sample, text, title: text, url: "https://example.com" });
+		const link = screen.getByRole("link");
+		expect(link).toHaveAttribute("href", "https://example.com");
+		expect(link).toHaveTextContent("https://example.com");
+		expect(link.closest("button")).toBeNull();
+		expect(link).toHaveAttribute("rel", "noreferrer noopener");
+	},
+);
+
+test("voice-only notes play directly from the saved card without exposing a file name", async () => {
+	const play = vi.fn();
+	load.mockResolvedValue({ arrayBuffer: async () => new ArrayBuffer(16044) });
+	vi.stubGlobal(
+		"AudioContext",
+		class {
+			state = "running";
+			resume = async () => {};
+			close = async () => {};
+			decodeAudioData = async () => ({});
+			createBufferSource = () => ({ connect: vi.fn(), start: play });
+		},
+	);
+	mount({
+		...sample,
+		title: "voice.wav",
+		attachments: [{ id: "a", kind: "audio", name: "voice.wav", mimeType: "audio/wav", size: 16044 }],
+	});
+	expect(screen.queryByText("voice.wav")).toBeNull();
+	expect(screen.getByRole("button", { name: "语音" })).toBeEnabled();
+	fireEvent.click(screen.getByRole("button", { name: /播放语音.*1″/ }));
+	await waitFor(() => expect(play).toHaveBeenCalledOnce());
+	expect(calls.open).not.toHaveBeenCalled();
 });
