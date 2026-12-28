@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122811] - 2026-12-28
+
+### Fixed
+
+- web：keep the Bot eyes visible and balance landing wordmarks
+
 ## [0.3.26122810] - 2026-12-28
 
 ## [0.3.26122809] - 2026-12-28
