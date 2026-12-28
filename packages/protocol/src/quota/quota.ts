@@ -1,8 +1,3 @@
-/**
- * Quota vocabulary. One quota is one millionth of a yuan, so a price written as "yuan per
- * million tokens" is numerically the same as "quota per token" for the four token categories.
- */
-
 /** `tools` pays for paid upstream calls that are not model calls, such as a web search; it never overflows. */
 export type QuotaPool = "main" | "background" | "external" | "coding" | "tools";
 
@@ -39,10 +34,10 @@ export interface QuotaCycle {
 }
 
 export interface QuotaResponse {
-	/** Optional read-only offer preview. Amounts in fen, distinct from the existing quota balance. */
+	/** Read-only points preview. No prices or account entitlements. */
 	membership?: {
-		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number; priceFen: number }[];
-		packs: { points: number; priceFen: number }[];
+		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number }[];
+		packs: { points: number }[];
 	};
 	/** Latest positive shared balance entry in daily mode, ISO. This does not imply any task resumed. */
 	replenishedAt?: string;
@@ -79,7 +74,7 @@ export interface QuotaConfigResponse {
 	daily?: Record<QuotaPool, number>;
 	rules: Record<QuotaPool, QuotaOverflowRule>;
 	invite: { inviter: number; invitee: number; maxInvites: number };
-	/** Each metered tool: its display name and the quota one charged call takes from `tools`. */
+	/** Compatibility field for older clients. The public catalog returns an empty object. */
 	toolUnits: Record<string, { name: string; price: number }>;
 }
 
@@ -266,26 +261,4 @@ export interface UsageRunPage {
 	items: UsageRun[];
 	nextCursor: string | null;
 	hasMore: boolean;
-}
-
-/**
- * One row of the published price list. `name` is the catalog's user-facing name — a tier label
- * such as 标准 or 轻量 — never a vendor or a model id.
- */
-export interface RateCardEntry {
-	name: string;
-	input: number;
-	output: number;
-	cacheWrite: number;
-	cacheRead: number;
-	/** The input price relative to the baseline entry, which is 1. */
-	multiple: number;
-}
-
-export interface RateCardResponse {
-	/** How many quota one yuan is worth. */
-	quotaPerYuan: number;
-	/** The `name` of the entry every multiple is relative to. */
-	baseline: string;
-	items: RateCardEntry[];
 }

@@ -553,8 +553,6 @@ export type {
 	QuotaPool,
 	QuotaPoolBalance,
 	QuotaResponse,
-	RateCardEntry,
-	RateCardResponse,
 	ResolveInviteResponse,
 	UsageEntry,
 	UsageOverview,

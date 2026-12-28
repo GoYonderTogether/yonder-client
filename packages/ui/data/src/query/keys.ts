@@ -34,7 +34,6 @@ export const keys = {
 	},
 	quota: () => ["quota"] as const,
 	quotaConfig: () => ["quota", "config"] as const,
-	quotaRates: () => ["quota", "rates"] as const,
 	usage: (range: string) => ["usage", range] as const,
 	usageOverview: (range: string, pool: string) => ["usage", "overview", range, pool] as const,
 	usageRuns: (filter: string) => ["usage", "runs", filter] as const,

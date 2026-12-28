@@ -6,6 +6,27 @@ import { useResource } from "../../components/use-resource";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/runtime";
 
+function ledgerLabel(kind: QuotaLedgerPage["items"][number]["kind"]) {
+	switch (kind) {
+		case "grant_signup":
+		case "grant_invite":
+		case "grant_inviter":
+		case "grant_monthly":
+		case "grant_admin":
+			return t("额度发放", "Quota granted");
+		case "consume":
+			return t("额度使用", "Quota used");
+		case "expire":
+			return t("额度过期", "Quota expired");
+		case "adjust":
+			return t("额度调整", "Quota adjusted");
+		case "refund":
+			return t("额度退回", "Quota refunded");
+		default:
+			return t("额度变动", "Quota changed");
+	}
+}
+
 export default function Quota() {
 	const { data, loading, error, reload } = useResource(async () => ({
 		quota: await api.quota(),
@@ -30,10 +51,8 @@ export default function Quota() {
 			{data && (
 				<>
 					<View className="mini-card">
-						<Text className="mini-muted">{t("主额度剩余", "Main quota")}</Text>
-						<Text className="mini-title">{data.quota.pools.main.remaining}</Text>
-						<Row title={t("累计获得", "Granted")} detail={String(data.quota.pools.main.granted)} />
-						<Row title={t("累计使用", "Used")} detail={String(data.quota.pools.main.used)} />
+						<Text className="mini-muted">{t("主额度剩余", "Main quota remaining")}</Text>
+						<Text className="mini-title">{Math.round(data.quota.pools.main.remainingPercent)}%</Text>
 						<Row
 							title={t("后台 / 执行 / 对外", "Background / execution / external")}
 							detail={[
@@ -48,11 +67,7 @@ export default function Quota() {
 					<View className="mini-card">
 						<Text className="mini-subtitle">{t("额度记录", "Quota ledger")}</Text>
 						{entries?.items.map((entry) => (
-							<Row
-								key={entry.id}
-								title={`${entry.amount > 0 ? "+" : ""}${entry.amount}`}
-								detail={`${new Date(entry.at).toLocaleString()} · ${entry.note || entry.kind}`}
-							/>
+							<Row key={entry.id} title={ledgerLabel(entry.kind)} detail={new Date(entry.at).toLocaleString()} />
 						))}
 						{entries?.hasMore && (
 							<Button
@@ -69,12 +84,12 @@ export default function Quota() {
 						)}
 					</View>
 					<View className="mini-card">
-						<Text className="mini-subtitle">{t("模型调用", "Model calls")}</Text>
+						<Text className="mini-subtitle">{t("调用记录", "Call history")}</Text>
 						{calls?.items.map((call) => (
 							<Row
 								key={call.id}
-								title={`${call.model} · ${call.pool}`}
-								detail={`${new Date(call.at).toLocaleString()} · ${call.inputTokens ?? "—"} / ${call.outputTokens ?? "—"} · ${call.cost}`}
+								title={new Date(call.at).toLocaleString()}
+								detail={call.ok ? t("成功", "Succeeded") : t("失败", "Failed")}
 							/>
 						))}
 						{calls?.hasMore && (

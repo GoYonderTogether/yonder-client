@@ -1,4 +1,4 @@
-import type { QuotaResponse, RateCardEntry } from "@yonder/protocol";
+import type { QuotaResponse } from "@yonder/protocol";
 import type { TFunction } from "i18next";
 
 /** Never round a small charge down to zero or an almost full pool up to 100%. */
@@ -64,8 +64,4 @@ export function chargeShare(
 	const at = Date.parse(charge.at);
 	if (!(at >= Date.parse(quota.cycle.start) && at < Date.parse(quota.cycle.resetsAt))) return "—";
 	return share(charge.cost, quota.pools[charge.pool]?.daily?.granted ?? quota.pools[charge.pool]?.granted, locale);
-}
-
-export function exampleShare(item: RateCardEntry, grant: number | undefined, locale: string) {
-	return share(item.input * 1000 + item.output * 500, grant, locale, 4);
 }

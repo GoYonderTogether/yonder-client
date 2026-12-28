@@ -321,17 +321,17 @@ test("offer preview switches tiers by keyboard and leaves existing quota control
 	const quota = sample(64);
 	quota.membership = {
 		plans: [
-			{ id: "free", monthlyPoints: 37, priceFen: 0 },
-			{ id: "pro", monthlyPoints: 1234, priceFen: 1234 },
+			{ id: "free", monthlyPoints: 37 },
+			{ id: "pro", monthlyPoints: 1234 },
 		],
-		packs: [{ points: 27, priceFen: 881 }],
+		packs: [{ points: 27 }],
 	};
 	display(<DailyHome quota={quota} open={open} />);
 	expect(screen.queryByText("64%")).toBeNull();
-	expect(screen.getByText("1,234")).toBeTruthy();
+	expect(screen.getByText("1,234 点")).toBeTruthy();
 	const pro = screen.getByRole("radio", { name: "Pro" });
 	fireEvent.keyDown(pro, { key: "ArrowLeft" });
-	expect(screen.getByText("37")).toBeTruthy();
+	expect(screen.getByText("37 点")).toBeTruthy();
 	fireEvent.click(pro);
 	expect(screen.queryByText("使用记录")).toBeNull();
 	fireEvent.click(screen.getByText("卡包"));
@@ -342,27 +342,26 @@ test("offer preview switches tiers by keyboard and leaves existing quota control
 	expect(open).toHaveBeenCalledWith("history");
 	expect(screen.queryByText("重置卡")).toBeNull();
 	expect(screen.getByText("1,197 点")).toBeTruthy();
-	expect(screen.getByText("33.35 倍")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: /对比方案.*12.34/ }));
-	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
-	expect(screen.getByText("1,234 点")).toBeTruthy();
+	expect(screen.queryByText(/[¥￥$]|倍|单价|月费/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
+	expect(screen.getByText(/暂未开放/)).toBeTruthy();
+	expect(screen.getByRole("button", { name: /Pro.*1,234 点/ })).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: /免费版.*37 点/ }));
 	expect(screen.getByRole("radio", { name: "免费版", checked: true })).toBeTruthy();
-	expect(screen.queryByText("33.35 倍")).toBeNull();
+	expect(screen.queryByText("1,197 点")).toBeNull();
 	expect(data.reset).not.toHaveBeenCalled();
 });
 
-test("one-off credit quotes are read-only and independent of daily quota", () => {
+test("point packs are read-only and independent of daily quota", () => {
 	const quota = sample(0, 12);
 	quota.membership = {
-		plans: [{ id: "free", monthlyPoints: 37, priceFen: 0 }],
-		packs: [{ points: 27, priceFen: 881 }],
+		plans: [{ id: "free", monthlyPoints: 37 }],
+		packs: [{ points: 27 }],
 	};
 	display(<DailyHome quota={quota} open={vi.fn()} />);
 	fireEvent.click(screen.getByRole("button", { name: "加量" }));
 	expect(screen.getByText("27 点")).toBeTruthy();
-	expect(screen.getByText(/8\.81/)).toBeTruthy();
-	expect(screen.getByText(/326\.30/)).toBeTruthy();
-	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
+	expect(screen.queryByText(/[¥￥$]|单价|月费/)).toBeNull();
+	expect(screen.getByText(/暂未开放/)).toBeTruthy();
 	expect(data.reset).not.toHaveBeenCalled();
 });

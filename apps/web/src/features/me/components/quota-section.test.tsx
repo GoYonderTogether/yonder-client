@@ -62,22 +62,47 @@ const overview: UsageOverview = {
 	],
 	topConversations: [],
 };
+const overflowRun = {
+	id: "run_1",
+	title: "整理商品",
+	pool: "coding",
+	calls: 1,
+	cost: 20,
+	at: "2026-11-18T04:00:00Z",
+	ok: true,
+	overflowRate: 1.2,
+	overflow: true,
+};
 vi.mock("@yonder/ui-data", () => ({
 	useQuota: () => ({ data: quota }),
 	useQuotaConfig: () => ({ data: { monthly: { main: 20_000_000 } } }),
-	useQuotaRates: () => ({
+	useUsageOverview: () => ({ data: overview }),
+	useUsageRuns: () => ({ data: { pages: [{ items: [overflowRun] }] } }),
+	useQuotaLedger: () => ({
 		data: {
-			quotaPerYuan: 1_000_000,
-			baseline: "Standard",
-			items: [{ name: "Standard", input: 1, output: 4, cacheWrite: 1, cacheRead: 0.02, multiple: 1 }],
+			pages: [
+				{
+					items: [
+						{
+							id: "entry",
+							kind: "grant_signup",
+							pool: "main",
+							amount: 987654,
+							note: "internal-rate",
+							at: overflowRun.at,
+						},
+					],
+				},
+			],
 		},
 	}),
-	useUsageOverview: () => ({ data: overview }),
-	useUsageRuns: () => ({ data: { pages: [{ items: [] }] } }),
+	useUsageRunCalls: () => ({ data: { items: [overflowRun], hasMore: false } }),
 	useConversations: () => ({ data: { items: [] } }),
 	usePerson: () => undefined,
 }));
 
+import { poolRule } from "./quota-chart.tsx";
+import { QuotaLedger, QuotaRunList } from "./quota-details.tsx";
 import { parseQuotaPage, QuotaSection } from "./quota-section.tsx";
 
 function show(locale: "zh-CN" | "en", onOpenPage = vi.fn()) {
@@ -218,4 +243,31 @@ test("calls with no cost never become usage", () => {
 	} finally {
 		overview.daily = saved;
 	}
+});
+
+test("overflow explains the charge without publishing the multiplier", () => {
+	const i18n = createI18n("zh-CN");
+	expect(poolRule("coding", quota, i18n.t, "zh-CN")).toBe("用完扣主额度 · 主额度至少保留 20%");
+	render(
+		<I18nextProvider i18n={i18n}>
+			<QuotaRunList filter={{}} />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: /整理商品/ }));
+	expect(screen.getByText("用完扣主额度")).toBeVisible();
+	expect(screen.queryByText(/1\.2|倍/)).toBeNull();
+});
+
+test.each([
+	["zh-CN", "注册赠送 · 主额度"],
+	["en", "Sign-up grant · Main"],
+] as const)("ledger omits raw units in %s", (locale, label) => {
+	const { container } = render(
+		<I18nextProvider i18n={createI18n(locale)}>
+			<QuotaLedger />
+		</I18nextProvider>,
+	);
+	expect(screen.getByText(label)).toBeVisible();
+	expect(container.querySelector("time")).toHaveAttribute("datetime", overflowRun.at);
+	expect(container.textContent).not.toMatch(/987,?654|internal-rate/);
 });

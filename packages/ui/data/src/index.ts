@@ -124,7 +124,6 @@ export {
 	useQuota,
 	useQuotaConfig,
 	useQuotaLedger,
-	useQuotaRates,
 	useResetQuota,
 	useResolvedInvite,
 	useSetQuotaAutoReset,

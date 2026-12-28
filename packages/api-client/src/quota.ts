@@ -3,7 +3,6 @@ import type {
 	QuotaLedgerPage,
 	QuotaPool,
 	QuotaResponse,
-	RateCardResponse,
 	UsageOverview,
 	UsagePage,
 	UsagePurpose,
@@ -64,8 +63,7 @@ export function quotaEndpoints(client: ApiClient) {
 		},
 
 		/**
-		 * The published catalog: grant sizes, overflow rules and invite rewards for a tier. Public,
-		 * like the rate card, so the pricing page works signed out.
+		 * The published catalog: grant sizes, overflow rules and invite rewards for a tier.
 		 *
 		 * `etag` is the cached version as the server quoted it (`"<version>"`). A 304 means the copy
 		 * is still current and this resolves to `undefined`, so the caller keeps what it has.
@@ -96,11 +94,6 @@ export function quotaEndpoints(client: ApiClient) {
 		/** Spending grouped by run, the way the user remembers it: one reply, one task step. */
 		usageRuns(cursor?: string, filter: UsageRunFilter = {}): Promise<UsageRunPage> {
 			return client.request(`/v1/usage/runs${query({ cursor, ...filter })}`);
-		},
-
-		/** The published rate card for the public pricing page. */
-		quotaRates(): Promise<RateCardResponse> {
-			return client.request("/v1/quota/rates", { authenticated: false });
 		},
 	};
 }

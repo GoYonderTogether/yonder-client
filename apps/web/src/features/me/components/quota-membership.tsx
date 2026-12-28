@@ -31,17 +31,7 @@ export function QuotaMembership({
 	const plan = catalog.plans.find(({ id }) => id === selected) ?? catalog.plans[0];
 	const daily = quota.pools.main.daily;
 	if (!plan || !daily) return null;
-	const money = (fen: number) =>
-		new Intl.NumberFormat(locale, {
-			style: "currency",
-			currency: "CNY",
-			currencyDisplay: "narrowSymbol",
-			minimumFractionDigits: fen % 100 ? 2 : 0,
-		}).format(fen / 100);
-	const unit = (fen: number, points: number) =>
-		points > 0 && fen > 0 ? money(Math.round((1000 * fen) / points)) : "—";
-	const monthly = (fen: number) => t("me.quota.membership.price", { price: money(fen) });
-	const free = catalog.plans.find((item) => item.id === "free")?.monthlyPoints;
+	const monthly = (points: number) => t("me.quota.membership.monthlyPoints", { points: points.toLocaleString(locale) });
 	const prior = catalog.plans[catalog.plans.indexOf(plan) - 1];
 	const title = t(
 		view === "packs"
@@ -82,13 +72,13 @@ export function QuotaMembership({
 							className="membership-tabs"
 							size="lg"
 							aria-label={t("me.quota.membership.title")}
-							options={catalog.plans.map(({ id, priceFen }) => ({
+							options={catalog.plans.map(({ id, monthlyPoints }) => ({
 								value: id,
 								label: (
 									<>
 										{t(`me.quota.membership.${id}`)}
-										<span aria-hidden className="membership-tab-price">
-											{monthly(priceFen)}
+										<span aria-hidden className="membership-tab-points">
+											{monthly(monthlyPoints)}
 										</span>
 									</>
 								),
@@ -102,56 +92,33 @@ export function QuotaMembership({
 							<div className="membership-credit">
 								<div>
 									<span>{t("me.quota.membership.monthly")}</span>
-									<strong>{plan.monthlyPoints.toLocaleString(locale)}</strong>
+									<strong>
+										{t("me.quota.membership.points", { points: plan.monthlyPoints.toLocaleString(locale) })}
+									</strong>
 								</div>
 								<span>{t("me.quota.membership.previewLabel")}</span>
 							</div>
-							<dl className="membership-facts">
-								{prior && (
+							<div className="membership-facts">
+								{prior ? (
 									<>
-										<div>
-											<dt>{t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}</dt>
-											<dd>
-												{t("me.quota.membership.points", {
-													points: (plan.monthlyPoints - prior.monthlyPoints).toLocaleString(locale),
-												})}
-											</dd>
-										</div>
-										<div>
-											<dt>{t("me.quota.membership.change")}</dt>
-											<dd>{money(plan.priceFen - prior.priceFen)}</dd>
-										</div>
-									</>
-								)}
-								{plan.priceFen > 0 ? (
-									<div>
-										<dt>{t("me.quota.membership.unit")}</dt>
-										<dd>{unit(plan.priceFen, plan.monthlyPoints)}</dd>
-									</div>
-								) : (
-									<div>
-										<dt>{t("me.quota.membership.priceHeading")}</dt>
-										<dd>{money(plan.priceFen)}</dd>
-									</div>
-								)}
-								{plan.priceFen > 0 && free !== undefined && free > 0 && (
-									<div>
-										<dt>{t("me.quota.membership.ratio")}</dt>
-										<dd>
-											{t("me.quota.membership.multiple", {
-												amount: (plan.monthlyPoints / free).toLocaleString(locale, { maximumFractionDigits: 2 }),
+										<span>{t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}</span>
+										<strong>
+											{t("me.quota.membership.points", {
+												points: (plan.monthlyPoints - prior.monthlyPoints).toLocaleString(locale),
 											})}
-										</dd>
-									</div>
+										</strong>
+									</>
+								) : (
+									t("me.quota.membership.same")
 								)}
-							</dl>
+							</div>
 							<div className="membership-shared">
 								<strong>{t("me.quota.membership.shared")}</strong>
 								<p>{t("me.quota.membership.common")}</p>
 							</div>
 						</section>
 						<button className="membership-action" type="button" onClick={() => setView("plan")}>
-							{t("me.quota.membership.compare")} · {monthly(plan.priceFen)}
+							{t("me.quota.membership.compare")}
 						</button>
 					</div>
 				</div>
@@ -186,17 +153,13 @@ export function QuotaMembership({
 								{t(view === "packs" ? "me.quota.membership.packInfo" : "me.quota.membership.same")}
 							</p>
 							{view === "packs" ? (
-								catalog.packs.map((pack) => (
-									<div key={pack.points} className="flex items-center justify-between gap-[var(--spacing-3)] text-body">
-										<div>
-											<span>{t("me.quota.membership.points", { points: pack.points.toLocaleString(locale) })}</span>
-											<p className="text-caption text-[var(--color-text-secondary)]">
-												{t("me.quota.membership.perThousand", { price: unit(pack.priceFen, pack.points) })}
-											</p>
-										</div>
-										<strong>{money(pack.priceFen)}</strong>
-									</div>
-								))
+								<ul className="flex flex-wrap gap-[var(--spacing-3)]">
+									{catalog.packs.map(({ points }) => (
+										<li className="text-body tabular-nums" key={points}>
+											{t("me.quota.membership.points", { points: points.toLocaleString(locale) })}
+										</li>
+									))}
+								</ul>
 							) : (
 								<div className="membership-compare">
 									{catalog.plans.map((option) => (
@@ -210,17 +173,7 @@ export function QuotaMembership({
 											}}
 										>
 											<span>{t(`me.quota.membership.${option.id}`)}</span>
-											<span>
-												{t("me.quota.membership.points", { points: option.monthlyPoints.toLocaleString(locale) })}
-												{option.priceFen > 0 && (
-													<small>
-														{t("me.quota.membership.perThousand", {
-															price: unit(option.priceFen, option.monthlyPoints),
-														})}
-													</small>
-												)}
-											</span>
-											<strong>{monthly(option.priceFen)}</strong>
+											<strong className="text-end tabular-nums">{monthly(option.monthlyPoints)}</strong>
 											<Check
 												aria-hidden
 												size={16}
