@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -292,4 +292,18 @@ test("a stable desktop draft stages immutable signed artifacts and leaves both c
 	writeFileSync(installerPath, "different installer");
 	await assert.rejects(uploadDesktopRelease(options), /已锁定制品内容/);
 	assert.deepEqual(writes, expected);
+});
+
+test("Intel recovery only rebuilds the pinned Apple Silicon release", () => {
+	const workflow = readFileSync(new URL("../../.github/workflows/desktop-release.yml", import.meta.url), "utf8");
+	const mac = workflow.split("\n  macos:\n")[1].split("\n  windows:\n")[0];
+	assert.match(workflow, /macos_intel_recovery:\n[^\n]+\n +type: boolean\n +default: false/);
+	assert.ok(workflow.includes("!inputs.macos_recovery && !inputs.macos_intel_recovery && inputs.reuse_signed_run_id"));
+	assert.match(workflow, /MACOS_RECOVERY: \$\{\{ inputs\.macos_recovery \|\| inputs\.macos_intel_recovery \}\}/);
+	assert.ok(mac.includes("inputs.macos_intel_recovery && 'macos-15-intel'"));
+	assert.ok(mac.includes("&& (inputs.macos_recovery || inputs.macos_intel_recovery)"));
+	assert.match(mac, /ref: \$\{\{ needs\.resolve\.outputs\.commit \}\}/);
+	assert.ok(mac.includes("tauri build --target aarch64-apple-darwin"));
+	assert.ok(mac.includes('lipo -verify_arch arm64 "$contents/MacOS/$executable"'));
+	assert.ok(mac.includes('lipo -verify_arch arm64 "$binary"'));
 });
