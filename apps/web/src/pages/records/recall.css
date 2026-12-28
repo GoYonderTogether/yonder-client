@@ -1,0 +1,613 @@
+.recall,
+.recall-detail {
+	container-type: inline-size;
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	width: 100%;
+	max-width: 680px;
+	margin-inline: auto;
+	padding-block-end: var(--spacing-12);
+	min-width: 0;
+}
+.recall button:not(:disabled),
+.recall-detail button:not(:disabled) {
+	cursor: pointer;
+}
+.recall-modes,
+.recall-options,
+.recall-filtered,
+.recall-search,
+.recall-heading,
+.recall-time-tools,
+.recall-detail header,
+.recall-detail footer,
+.recall-tags {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+}
+.recall-modes {
+	min-height: 46px;
+	gap: clamp(8px, 4cqw, 26px);
+	border-bottom: 1px solid var(--color-border-subtle);
+	margin-bottom: var(--spacing-3);
+}
+.recall-modes > button:nth-child(-n + 4) {
+	position: relative;
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+	min-height: 46px;
+}
+.recall-modes > button[aria-current] {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-semibold);
+}
+.recall-modes > button[aria-current]::after {
+	content: "";
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	transform: translateX(-50%);
+	width: 1.4em;
+	height: 3px;
+	border-radius: var(--radius-xs);
+	background: currentColor;
+}
+.recall-modes > button:nth-child(4) {
+	margin-right: auto;
+}
+.recall-modes > button:nth-child(6) {
+	margin-left: calc(-1 * var(--spacing-3));
+}
+.recall-modes > button:is([data-active], [aria-expanded="true"]) {
+	color: var(--color-accent-text);
+}
+.recall-search,
+.recall-filter {
+	padding-inline: var(--spacing-3);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-secondary);
+	margin-bottom: var(--spacing-2);
+}
+.recall-search input {
+	min-width: 0;
+	flex: 1;
+	font-size: var(--text-h3);
+	color: var(--color-text-primary);
+	background: transparent;
+	outline: none;
+}
+.recall-search:focus-within {
+	box-shadow: 0 0 0 1px var(--focus-color);
+}
+.recall-filter {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--spacing-3);
+	padding-block: var(--spacing-3);
+}
+.recall-filter label {
+	display: grid;
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+}
+.recall-filter :is(input, select) {
+	width: 100%;
+	min-width: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	height: 40px;
+	padding-inline: var(--spacing-2);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-base);
+}
+.recall-filter button {
+	justify-self: start;
+	grid-column: 1 / -1;
+}
+.recall-filtered {
+	color: var(--color-accent-text);
+	justify-content: space-between;
+	font-size: var(--text-caption);
+	margin-bottom: var(--spacing-2);
+}
+.recall-filtered button:first-child {
+	display: flex;
+	gap: var(--spacing-1);
+	align-items: center;
+	min-height: 36px;
+}
+.recall-status {
+	color: var(--color-text-tertiary);
+	display: grid;
+	justify-items: center;
+	gap: var(--spacing-2);
+	margin-block: var(--spacing-16);
+}
+.recall-load {
+	display: block;
+	color: var(--color-accent-text);
+	padding: var(--spacing-4);
+	margin: var(--spacing-2) auto;
+}
+.recall-action {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	min-height: 36px;
+	font-size: var(--text-caption);
+	color: var(--color-accent-text);
+	text-decoration: none;
+}
+.recall-options {
+	overflow-x: auto;
+	scrollbar-width: none;
+	margin-block: var(--spacing-2) var(--spacing-3);
+}
+.recall-options button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	flex: none;
+	min-height: 34px;
+	white-space: nowrap;
+	color: var(--color-text-secondary);
+	background: var(--color-bg-subtle);
+	padding-inline: var(--spacing-3);
+	font-size: var(--text-caption);
+	border-radius: var(--radius-full);
+}
+.recall-options button[aria-pressed="true"] {
+	background: var(--color-bg-selected);
+	color: var(--color-accent-text);
+}
+.recall-heading,
+.recall-time-tools {
+	justify-content: space-between;
+}
+.recall-heading h2,
+.recall-periods h2,
+.recall-period b {
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-semibold);
+	display: flex;
+	gap: var(--spacing-2);
+	align-items: baseline;
+	flex-wrap: wrap;
+}
+.recall-periods h2 {
+	padding-block: var(--spacing-5) var(--spacing-2);
+}
+.recall-periods :where(section:first-child) h2 {
+	padding-top: var(--spacing-3);
+}
+.recall-periods :where(h2) small,
+.recall-period small {
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-normal);
+	color: var(--color-text-secondary);
+}
+.recall-timeline {
+	position: relative;
+	touch-action: pan-y;
+	--recall-top: 0px;
+}
+html[data-native-mobile="true"] .recall-timeline,
+[data-edge-fade] + [data-frame-scroll] .recall-timeline {
+	--recall-top: var(--frame-header-height, 0px);
+}
+.recall-time-tools {
+	position: sticky;
+	top: var(--recall-top);
+	z-index: 5;
+	padding-block: var(--spacing-1) var(--spacing-2);
+	background: color-mix(in srgb, var(--color-bg-base) 94%, transparent);
+	backdrop-filter: blur(12px);
+}
+.recall-scale {
+	display: inline-flex;
+	padding: 3px;
+	gap: 2px;
+	border-radius: var(--radius-control);
+	background: var(--color-bg-subtle);
+}
+.recall-scale button {
+	min-width: clamp(38px, 11cqw, 50px);
+	padding-inline: var(--spacing-2);
+	min-height: 30px;
+	font-size: var(--text-caption);
+	border-radius: var(--radius-control-sm);
+	color: var(--color-text-secondary);
+}
+.recall-scale button[aria-pressed="true"] {
+	background: var(--color-bg-base);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-semibold);
+	box-shadow: 0 1px 3px var(--color-border-subtle);
+}
+.recall-rail {
+	position: sticky;
+	top: calc(var(--recall-top) + 92px);
+	width: 100%;
+	height: 0;
+	z-index: 4;
+}
+.recall-rail .memory-rail {
+	right: calc(-1 * var(--spacing-2));
+}
+.recall-rail + .recall-periods {
+	padding-right: var(--spacing-10);
+}
+.recall-rail:has(+ .recall-periods:not([data-scale="day"])) strong {
+	display: none;
+}
+.recall-period {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--spacing-3);
+	align-items: center;
+	width: 100%;
+	text-align: left;
+	padding-block: var(--spacing-5);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.recall-row {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+	position: relative;
+	align-items: center;
+	gap: var(--spacing-3);
+	padding-block: var(--spacing-3);
+	text-align: left;
+	border-radius: var(--radius-control-sm);
+}
+.recall-row time {
+	flex: none;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.recall-row .recall-cover,
+.recall-period .recall-cover {
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-secondary);
+}
+.recall-cover img {
+	object-fit: cover;
+	width: 100%;
+	height: 100%;
+}
+.recall-row .recall-cover:is([data-kind="recording"], [data-kind="note"]) {
+	color: var(--color-accent-text);
+	background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+}
+.recall-summary {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	gap: 3px;
+}
+.recall-summary > span {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.45;
+}
+.recall-summary small {
+	display: block;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	font-size: var(--text-caption);
+	color: var(--color-text-tertiary);
+}
+.recall-summary small svg {
+	display: inline;
+	vertical-align: middle;
+	margin-right: var(--spacing-1);
+}
+.recall-fold > button {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	min-height: 52px;
+	position: sticky;
+	top: calc(var(--recall-top, 0px) + 48px);
+	z-index: 2;
+	background: var(--color-bg-base);
+}
+.recall-fold > button::before,
+.recall-fold > button::after {
+	content: "";
+	flex: 1;
+	border-top: 1px dashed var(--color-border-strong);
+}
+.recall-fold > button > span {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-border-subtle);
+	padding: 6px var(--spacing-3);
+}
+.recall-fold > button[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.recall-detail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-4);
+	padding-block-start: var(--spacing-3);
+}
+.recall-detail header {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	justify-content: space-between;
+}
+.recall-detail h1 {
+	font-size: var(--text-h1);
+	letter-spacing: -0.015em;
+	font-weight: var(--font-weight-semibold);
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+.recall-detail > p {
+	font-size: var(--text-h3);
+	line-height: 1.8;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 0;
+}
+.recall-detail footer {
+	padding-top: var(--spacing-3);
+	border-top: 1px solid var(--color-border-subtle);
+	justify-content: space-between;
+}
+.recall-tags {
+	flex-wrap: wrap;
+	font-size: var(--text-caption);
+	color: var(--color-accent-text);
+}
+@media (hover: hover) {
+	.recall-row:hover,
+	.recall-period:hover {
+		background: var(--color-bg-subtle);
+	}
+	.recall-action:hover {
+		text-decoration: underline;
+	}
+}
+@container (max-width: 450px) {
+	.recall-rail + .recall-periods {
+		padding-right: var(--spacing-8);
+	}
+	.recall-row {
+		gap: var(--spacing-2);
+	}
+	.recall-period b {
+		font-size: var(--text-h3);
+	}
+}
+@container (max-width: 350px) {
+	.recall-modes {
+		gap: var(--spacing-2);
+		font-size: var(--text-caption);
+	}
+	.recall-scale button {
+		padding-inline: var(--spacing-1);
+	}
+	.recall-row[data-layout="time"] .recall-cover[data-kind] {
+		display: none;
+	}
+}
+.recall-gallery h2 {
+	font-weight: var(--font-weight-semibold);
+	font-size: var(--text-h3);
+	margin-block: var(--spacing-5) var(--spacing-3);
+}
+.recall-gallery > div {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 3px;
+}
+.recall-gallery button {
+	aspect-ratio: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-1);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-tertiary);
+	border-radius: var(--radius-xs);
+	overflow: hidden;
+}
+.recall-gallery button > span:not(.memory-thumb) {
+	display: -webkit-box;
+	font-size: var(--text-micro);
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	padding-inline: var(--spacing-1);
+}
+.recall-gallery :where(button) .memory-thumb {
+	width: 100%;
+	height: 100%;
+	position: relative;
+	border-radius: inherit;
+}
+.recall-gallery img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+@container (max-width: 520px) {
+	.recall-gallery > div {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+.recall-row[data-layout="time"] {
+	align-items: flex-start;
+	gap: 0;
+	padding-block: var(--spacing-3);
+}
+.recall-row[data-layout="time"] time {
+	flex: 0 0 5.8ch;
+	width: auto;
+	white-space: nowrap;
+	line-height: 1.65;
+	color: var(--color-text-tertiary);
+	text-align: left;
+}
+.recall-dot {
+	width: 24px;
+	flex-shrink: 0;
+	position: relative;
+	align-self: stretch;
+	display: flex;
+	justify-content: center;
+}
+.recall-dot::before {
+	content: "";
+	position: absolute;
+	top: calc(-1 * var(--spacing-3));
+	bottom: calc(-1 * var(--spacing-3));
+	border-left: 1px solid var(--color-border-subtle);
+}
+.recall-dot::after {
+	content: "";
+	position: relative;
+	width: 7px;
+	height: 7px;
+	margin-top: 8px;
+	border-radius: var(--radius-full);
+	background: var(--color-border-strong);
+	box-shadow: 0 0 0 4px var(--color-bg-base);
+}
+.recall-dot:is([data-kind="recording"], [data-kind="note"], [data-kind="photo"])::after {
+	background: var(--color-accent);
+}
+.recall-row[data-layout="time"] .recall-summary {
+	padding-inline-start: var(--spacing-1);
+	gap: var(--spacing-1);
+}
+.recall-row[data-layout="time"] .recall-summary > span:first-child {
+	font-weight: var(--font-weight-normal);
+	line-height: 1.5;
+}
+.recall-row[data-layout="time"] .recall-summary small {
+	font-size: var(--text-caption);
+}
+.recall-summary > .recall-photos {
+	display: flex;
+	gap: var(--spacing-1);
+	min-width: 0;
+}
+.recall-photos .memory-thumb {
+	height: auto;
+	aspect-ratio: 1;
+	flex: 1;
+	max-width: 110px;
+	min-width: 0;
+}
+.recall-photos .memory-thumb:only-child {
+	aspect-ratio: 4 / 3;
+	max-width: 162px;
+}
+.recall-photos img {
+	object-fit: cover;
+	width: 100%;
+	height: 100%;
+}
+.recall-fold[data-archive] > button::after,
+.recall-fold[data-archive] > button::before {
+	display: none;
+}
+.recall-fold[data-archive] > button {
+	min-height: 42px;
+	justify-content: flex-start;
+	top: calc(var(--recall-top, 0px) + 52px);
+}
+.recall-fold[data-archive] > button > span {
+	border: none;
+	font-size: var(--text-caption);
+	padding-inline: 0;
+	gap: var(--spacing-2);
+	font-weight: var(--font-weight-normal);
+	color: var(--color-text-secondary);
+}
+.recall-periods section .recall-row + .recall-fold[data-archive] > button {
+	padding-left: calc(5.8ch + 24px);
+}
+.recall-periods section .recall-row + .recall-fold[data-archive] > button > span {
+	color: var(--color-text-tertiary);
+}
+.recall-detail[data-photo] footer {
+	padding: 0;
+	border: none;
+}
+.recall-detail header > :where(span) {
+	margin-right: auto;
+}
+.recall-periods .recall-period b {
+	display: flex;
+	align-items: center;
+}
+.recall-period b :where(svg) {
+	margin-inline-start: auto;
+	color: var(--color-text-tertiary);
+	flex: none;
+}
+.recall-period .recall-collection {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: var(--spacing-1);
+}
+.recall-period .recall-collection .recall-cover {
+	display: grid;
+	aspect-ratio: 1;
+	width: 100%;
+	height: auto;
+}
+.recall-lead,
+.recall-scope {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.recall-scope {
+	display: block;
+	color: var(--color-text-tertiary);
+	margin-top: var(--spacing-1);
+}
+
+.recall-detail > .recall-body {
+	line-height: 1.7;
+	overflow-wrap: anywhere;
+}
+.recall-detail > .recall-track + footer {
+	padding-top: 0;
+	border-top: none;
+}
+.recall-detail > .recall-body .message-content {
+	font-size: var(--text-h3);
+}

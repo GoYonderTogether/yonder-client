@@ -1,0 +1,108 @@
+.recall-track {
+	min-width: 0;
+	border-block: 1px solid var(--color-border-subtle);
+	padding-block: var(--spacing-2);
+}
+.recall-track .recall-heading {
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.recall-track .recall-heading strong {
+	margin-inline-end: auto;
+	font-size: var(--text-body);
+	color: var(--color-text-primary);
+}
+.recall-track > small {
+	font-size: var(--text-caption);
+	color: var(--color-text-tertiary);
+}
+.recall-ruler {
+	overflow: auto;
+	touch-action: pan-x pan-y;
+	padding-inline: 32px;
+	margin-top: var(--spacing-2);
+	scrollbar-width: thin;
+}
+.recall-ruler > div {
+	position: relative;
+	height: 76px;
+}
+.recall-ruler > div::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 32px;
+	height: 7px;
+	border-bottom: 1px solid var(--color-border-strong);
+	background: repeating-linear-gradient(to right, var(--color-border-strong) 0 1px, transparent 1px 10px);
+}
+.recall-ruler button {
+	position: absolute;
+	transform: translateX(-50%);
+}
+.recall-tick {
+	white-space: nowrap;
+	width: max-content;
+	height: 34px;
+	font-size: var(--text-micro);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-secondary);
+}
+.recall-tick::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: -5px;
+	height: 12px;
+	border-left: 1px solid currentColor;
+}
+.recall-point {
+	width: 23px;
+	height: 36px;
+	top: 34px;
+	display: grid;
+	place-items: center;
+}
+.recall-point::before {
+	content: "";
+	display: block;
+	width: 7px;
+	height: 7px;
+	background: var(--color-accent);
+	border-radius: var(--radius-full);
+}
+.recall-point[data-source]::before {
+	width: 10px;
+	height: 10px;
+	border-radius: var(--radius-xs);
+	background: var(--color-text-primary);
+}
+.recall-clip {
+	width: 100%;
+	display: flex;
+	text-align: left;
+	gap: var(--spacing-3);
+	padding-block: var(--spacing-2);
+	align-items: baseline;
+	font-size: var(--text-caption);
+	line-height: 1.6;
+	color: var(--color-text-secondary);
+}
+.recall-clip span {
+	flex: 1;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+.recall-clip time {
+	color: var(--color-accent-text);
+	font-variant-numeric: tabular-nums;
+}
+.recall-clip[aria-current="true"] span {
+	color: var(--color-text-primary);
+	display: block;
+}

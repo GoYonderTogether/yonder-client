@@ -222,11 +222,18 @@ function MessageAttachment({
 
 type MessageAttachmentsProps = {
 	attachments: Attachment[];
+	/** A photo grid supplies its own layout, while keeping the same authorized gallery reader. */
+	stackImages?: boolean;
 	self?: boolean;
 	pending?: boolean;
 };
 
-export function MessageAttachments({ attachments, self = false, pending = false }: MessageAttachmentsProps) {
+export function MessageAttachments({
+	attachments,
+	self = false,
+	pending = false,
+	stackImages = true,
+}: MessageAttachmentsProps) {
 	const { t } = useTranslation();
 	const labels = usePreviewTranslation();
 	const loaders = useRef(new Map<string, Tile>());
@@ -240,7 +247,7 @@ export function MessageAttachments({ attachments, self = false, pending = false 
 	}, [selection, selected]);
 	const [expanded, setExpanded] = useState(false);
 	const images = attachments.filter((attachment) => previewKind(attachment) === "image");
-	const cover = images.length >= 3 ? images[0] : undefined;
+	const cover = stackImages && images.length >= 3 ? images[0] : undefined;
 	const index = images.findIndex((image) => image.id === selected?.id);
 
 	function galleryAt(position: number, moveTo: (file: Attachment) => void): ImageNavigation | undefined {

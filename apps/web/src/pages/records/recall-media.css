@@ -1,0 +1,86 @@
+.recall-media {
+	display: grid;
+	gap: var(--spacing-2);
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
+}
+.recall-media > a {
+	display: inline-flex;
+	gap: var(--spacing-2);
+	justify-self: start;
+	align-items: center;
+	min-height: 36px;
+	min-width: 0;
+	padding-inline: var(--spacing-3);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-card);
+	color: var(--color-accent-text);
+	border: 1px solid var(--color-border-subtle);
+	text-decoration: none;
+	font-size: var(--text-caption);
+}
+.recall-media > a span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.recall-media > a svg {
+	flex: none;
+}
+.recall-grid-photos .message-attachments {
+	display: grid;
+	width: 100%;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	overflow: hidden;
+	border-radius: var(--radius-control);
+	gap: 3px;
+}
+.recall-grid-photos[data-count="1"] .message-attachments {
+	grid-template-columns: minmax(0, 1fr);
+}
+.recall-grid-photos:is([data-count="2"], [data-count="4"]) .message-attachments {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.recall-grid-photos[data-count="3"] .message-attachment:first-child {
+	grid-area: span 2 / span 2;
+}
+.recall-grid-photos[data-count="5"] .message-attachments {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.recall-grid-photos[data-count="5"] .message-attachment {
+	grid-column: span 2;
+}
+.recall-grid-photos[data-count="5"] .message-attachment:nth-child(-n + 2) {
+	grid-column: span 3;
+}
+.recall-grid-photos :is(.message-attachment, .message-attachment-open, .message-attachment-image) {
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	min-width: 0;
+	border-radius: 0;
+}
+.recall-grid-photos:not([data-count="1"]) .message-attachment {
+	aspect-ratio: 1;
+	position: relative;
+	overflow: hidden;
+}
+.recall-grid-photos:not([data-count="1"]) .message-attachment-open {
+	position: absolute;
+	inset: 0;
+}
+.recall-grid-photos:not([data-count="1"]) img.message-attachment-image {
+	object-fit: cover;
+}
+.recall-grid-photos[data-count="1"] :is(.message-attachment, .message-attachment-open, .message-attachment-image) {
+	height: auto;
+}
+.recall-grid-photos[data-count="1"] .message-attachment-placeholder {
+	aspect-ratio: 3 / 2;
+}
+.recall-grid-photos[data-count="1"] img.message-attachment-image {
+	height: auto;
+	max-height: clamp(240px, 58dvh, 820px);
+	object-fit: contain;
+	background: transparent;
+}
