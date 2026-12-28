@@ -159,11 +159,17 @@ test.each([
 ] as const)("saved %s access stays connected while execution sleeps", (platform, connectorId) => {
 	const phone = { ...device, platform };
 	const item = { ...offline, connectorId };
-	for (const status of ["online", "offline"] as const) {
-		const saved = deviceStatus({ device: { ...phone, status }, bound: [item] });
-		expect(saved).toEqual({ kind: "connected", connected: true, ready: false });
-		expect(combineStatuses([saved])).toEqual(saved);
-	}
+	const saved = deviceStatus({ device: phone, bound: [item] });
+	expect(saved).toEqual({ kind: "connected", connected: true, ready: false });
+	const absent = { ...phone, status: "offline" as const };
+	const lost = deviceStatus({ device: absent, bound: [item] });
+	expect(lost).toEqual({ kind: "offline", reason: "offline", connected: true, ready: false });
+	expect(combineStatuses([lost, saved])).toEqual(saved);
+	expect(deviceStatus({ device: absent, bound: [{ ...item, status: "online" }] })).toMatchObject({
+		kind: "unknown",
+		connected: true,
+		ready: false,
+	});
 	expect(deviceStatus({ device: phone, bound: [{ ...item, status: "online" }] })).toMatchObject({
 		kind: "ready",
 		ready: true,

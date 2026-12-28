@@ -227,6 +227,3 @@
 	overflow-wrap: anywhere;
 	cursor: pointer;
 }
-.memory-story-link:is(:hover, :focus-visible) {
-	text-decoration: underline;
-}

@@ -39,7 +39,7 @@
 .memory-document .memory-markdown li::marker {
 	color: var(--color-text-secondary);
 }
-.memory-document .memory-markdown :is(a, .memory-markdown-link) {
+.memory-document .memory-markdown a:not([data-source-tag], .memory-place-reference) {
 	color: var(--color-accent-text);
 	text-decoration: underline;
 	text-underline-offset: var(--spacing-1);

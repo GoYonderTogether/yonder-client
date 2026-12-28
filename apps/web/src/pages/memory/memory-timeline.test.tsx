@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { MemoryDay } from "@yonder/protocol";
-import { ApiError } from "@yonder/ui-data";
+import type { MemoryDay, MemoryEntry, MemorySource } from "@yonder/protocol";
+import { ApiError, createMemoryStorage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
+import { SidePanelProvider } from "@yonder/ui-shell";
+import { createContext, useContext } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { useSideStack } from "../../app/side-panel.tsx";
+import { useDetailTabs } from "../../app/use-detail-tabs.ts";
 import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
 import { storyVisual } from "./timeline/story-icon.tsx";
@@ -43,13 +47,22 @@ vi.mock("@yonder/ui-data", async (importOriginal) => {
 	});
 	return {
 		...actual,
-		useMemoryDays: () => data.query,
+		useMemoryDays: () => useContext(LiveDays) ?? data.query,
+		useMeeting: () => ({
+			isFetchedAfterMount: true,
+			data: { id: "session", segments: [{ index: 0, durationMs: 2000 }], batches: [] },
+		}),
+		usePerson: () => ({ id: "reader" }),
+		useApi: () => ({}),
+		useData: () => ({ storage }),
 		useMemoryFile: () => data.file,
 		useMemoryActions: () => ({ remove: mutation(data.remove)(), answer: answerMutation() }),
 		useConversations: () => ({ data: { items: [{ id: "c-primary", isPrimary: true }] } }),
 		useBot: () => ({ id: "bot-1" }),
 	};
 });
+const LiveDays = createContext<unknown>(null);
+const storage = createMemoryStorage();
 const answerMutation = () => ({
 	mutate: (input: { id: string; answer: { optionId?: string; text?: string } }) => data.answer(input),
 	isPending: false,
@@ -105,6 +118,147 @@ beforeEach(() => {
 	path = "";
 });
 afterEach(() => vi.useRealTimers());
+
+// Keep the shell's actual tab and React node mounted through each query update.
+function OpenTimeline({ id, multiple }: { id: string; multiple: boolean }) {
+	const layers = useDetailTabs(multiple, "reader", "/memory/timeline", false, undefined);
+	const { side } = useSideStack({
+		layers,
+		personId: "reader",
+		settings: false,
+		readingComposer: false,
+		currentConversation: undefined,
+		history: null,
+		defaultBot: undefined,
+		contacts: undefined,
+		recordingCover: false,
+		onRecordingCollapse: async () => true,
+		botStatusMode: "manual",
+		onBotDeleted: vi.fn(),
+		onLeftGroup: vi.fn(),
+	});
+	return (
+		<SidePanelProvider value={layers.controls}>
+			<MemoryTimeline initialEntry={id} />
+			{side.tabs.map((tab) =>
+				tab.pages.map((page) => (
+					<aside key={page.key} data-testid={page.key}>
+						<h1>{page.title}</h1>
+						{page.content}
+					</aside>
+				)),
+			)}
+		</SidePanelProvider>
+	);
+}
+function openPanel(item: MemoryEntry, multiple = true) {
+	const i18n = createI18n("en");
+	const view = (query: unknown) => (
+		<I18nextProvider i18n={i18n}>
+			<MemoryRouter initialEntries={["/memory/timeline"]}>
+				<LiveDays value={query}>
+					<OpenTimeline id={item.id} multiple={multiple} />
+				</LiveDays>
+			</MemoryRouter>
+		</I18nextProvider>
+	);
+	const list = (current?: MemoryEntry) =>
+		pages([
+			day(today.date, [
+				{ type: "entry", entry: entry("other", "note", "Unrelated item") },
+				...(current ? [{ type: "entry" as const, entry: current }] : []),
+			]),
+		]);
+	const mounted = render(view(list(item)));
+	const update = (query: unknown) => mounted.rerender(view(query));
+	const panel = screen.getByTestId(`timeline:${item.id}`);
+	return { panel, update, list };
+}
+
+test.each([true, false])(
+	"an open timeline detail drops withdrawn text, playback and citations and restores the same card (multiple tabs: %s)",
+	(multiple) => {
+		const message = (suffix: string): MemorySource => ({
+			kind: "source",
+			origin: "wechat",
+			title: "Message",
+			count: 1,
+			target: null,
+			reference: { threadId: `wx_${"a".repeat(24)}`, messageId: `mev_${suffix.repeat(26)}` },
+			messageAt: `${today.date}T01:00:00Z`,
+			messageExcerpt: `Reply ${suffix}`,
+			messageDirection: "incoming",
+		});
+		const messages = [message("1"), message("2")];
+		const item = {
+			...entry("details", "note", "Edited title", {
+				at: today.date,
+				text: "Meeting recap",
+				sources: [{ kind: "meeting", title: "Workshop", meetingId: "session", count: 1, target: null }, ...messages],
+			}),
+			updatedAt: "2026-11-16T01:00:00Z",
+		};
+		const { panel, update, list } = openPanel(item, multiple);
+		expect(panel).toHaveTextContent("Meeting recap");
+		expect(panel).toHaveTextContent("Workshop");
+		expect(panel.querySelector(".recording-audio-play")).toBeVisible();
+		const retained = { ...item, text: null, sources: messages };
+		update(list(retained));
+		expect(panel).not.toHaveTextContent(/Meeting recap|Workshop/);
+		expect(panel.querySelector(".recording-audio-play")).toBeNull();
+		const links = panel.querySelectorAll<HTMLButtonElement>(".memory-sources button");
+		expect(links).toHaveLength(2);
+		fireEvent.click(links[0] as HTMLButtonElement);
+		expect(screen.getByRole("dialog")).toHaveTextContent("Reply 1");
+		expect(screen.getByRole("dialog")).toHaveTextContent("Reply 2");
+		update(list({ ...retained, sources: messages.slice(1) }));
+		expect(screen.queryByRole("dialog")).toBeNull();
+		update(list(item));
+		expect(panel).toHaveTextContent("Meeting recap");
+		expect(panel.querySelector(".recording-audio-play")).toBeVisible();
+		expect(screen.getByText("Unrelated item")).toBeVisible();
+		expect(panel).toBeInTheDocument();
+	},
+);
+
+test("a side tab follows title changes and waits for a settled page before closing just that missing record", () => {
+	const item = entry("selected", "note", "Original heading", { text: "Old summary" });
+	const { panel, update, list } = openPanel(item);
+	expect(within(panel).getByRole("heading", { name: item.title })).toBeVisible();
+	update({ ...list(), isFetching: true, isFetchingNextPage: true, hasNextPage: true });
+	expect(panel).not.toHaveTextContent("Old summary");
+	update({ ...list(), data: undefined, isPending: true, isSuccess: false });
+	expect(panel).toBeInTheDocument();
+	update(list({ ...item, title: "New heading" }));
+	expect(within(panel).getByRole("heading", { name: "New heading" })).toBeVisible();
+	expect(panel).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Unrelated item" }));
+	update(list());
+	expect(panel).not.toBeInTheDocument();
+	expect(screen.queryByText("New heading")).toBeNull();
+	expect(screen.getByTestId("timeline:other")).toBeVisible();
+});
+
+test("a failed older page preserves the loaded card while a denied timeline releases its cached content", () => {
+	const item = entry("current", "note", "Current heading", { text: "Current summary" });
+	const { panel, update, list } = openPanel(item);
+	const failure = {
+		...list(item),
+		isError: true,
+		isSuccess: false,
+		error: new ApiError({ code: "forbidden", status: 403, message: "forbidden" }),
+	};
+	update({ ...failure, isFetchNextPageError: true });
+	expect(panel).toBeInTheDocument();
+	expect(panel).toHaveTextContent("Current summary");
+	update({ ...failure, error: new Error("network down") });
+	expect(panel).toBeInTheDocument();
+	expect(panel).toHaveTextContent("Current summary");
+	update(failure);
+	expect(panel).not.toBeInTheDocument();
+	expect(screen.queryByText("Current heading")).toBeNull();
+	expect(screen.queryByText("Current summary")).toBeNull();
+});
 
 test("a calendar-only memory keeps its day in the timeline, story and detail without implying a time", () => {
 	vi.setSystemTime(new Date(2026, 10, 16, 1));
@@ -503,6 +657,129 @@ test("one original moment on two tracks shares focus and opens the selected stor
 	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
 		document.getElementById("memory-entry-shared"),
 	);
+});
+
+function rotatingStories() {
+	const portrait = Object.assign(new EventTarget(), { matches: true });
+	const other = Object.assign(new EventTarget(), { matches: false });
+	vi.stubGlobal("matchMedia", (query: string) => (query.includes("orientation: portrait") ? portrait : other));
+	const tags = ["主线:Work", "主线:Travel"];
+	data.query = pages([
+		day(today.date, [
+			{ type: "entry", entry: entry("another", "note", "At the station", { tags }) },
+			{ type: "entry", entry: entry("shared", "note", "At the station", { tags }) },
+		]),
+	]);
+	show();
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
+	const point = () => document.querySelector('[data-story="Work"] [data-event-id="shared"]') as HTMLButtonElement;
+	function rotate() {
+		act(() => {
+			portrait.matches = !portrait.matches;
+			portrait.dispatchEvent(new Event("change"));
+		});
+		return portrait.matches ? ".memory-stories-vertical" : ".memory-stories-horizontal";
+	}
+	return { point, rotate };
+}
+
+test("rotating stories preserves keyboard focus and preview on the same track and event", ({ onTestFinished }) => {
+	onTestFinished(() => void vi.unstubAllGlobals());
+	const { point, rotate } = rotatingStories();
+	const hitTest = document.elementFromPoint;
+	document.elementFromPoint = point;
+	onTestFinished(() => {
+		document.elementFromPoint = hitTest;
+	});
+	act(() => point().focus());
+	expect(point()).toHaveFocus();
+	expect(point()).toHaveAttribute("data-active");
+	for (let turn = 0; turn < 2; turn++) {
+		expect(document.querySelector(rotate())).toBeTruthy();
+		// Positioning the new layout at its latest event can dispatch scroll after focus.
+		fireEvent.scroll(point().closest("[data-frame-scroll]") as HTMLElement);
+		expect(point()).toHaveFocus();
+		expect(point()).toHaveAttribute("data-active");
+		expect(point()).toHaveAttribute("data-date", today.date);
+		expect(screen.getByRole("tooltip")).toHaveTextContent("At the station");
+		expect(document.querySelector('[data-event-id="another"][data-active]')).toBeNull();
+	}
+	document.elementFromPoint = () => document.body;
+	rotate();
+	expect(point()).not.toHaveFocus();
+	expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+test("rotation reveals a node behind the composer before focusing", ({ onTestFinished }) => {
+	onTestFinished(() => void vi.unstubAllGlobals());
+	const { point, rotate } = rotatingStories();
+	const originalHit = document.elementFromPoint;
+	const originalScroll = Element.prototype.scrollIntoView;
+	const composer = document.createElement("div");
+	let revealed: Element | undefined;
+	document.elementFromPoint = () => (revealed === point() ? point() : composer);
+	Element.prototype.scrollIntoView = function () {
+		revealed = this;
+	};
+	onTestFinished(() => {
+		document.elementFromPoint = originalHit;
+		Element.prototype.scrollIntoView = originalScroll;
+	});
+	act(() => point().focus());
+	rotate();
+	expect(revealed).toBe(point());
+	act(() => vi.advanceTimersByTime(20));
+	expect(point()).toHaveFocus();
+	expect(point()).toHaveAttribute("data-active");
+});
+
+test("rotating stories respects dismissed previews, moved focus and story navigation", ({ onTestFinished }) => {
+	onTestFinished(() => void vi.unstubAllGlobals());
+	const { point, rotate } = rotatingStories();
+	act(() => point().focus());
+	fireEvent.keyDown(point(), { key: "Escape" });
+	rotate();
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	act(() => point().focus());
+	vi.spyOn(point(), "getBoundingClientRect").mockReturnValue(new DOMRect(0, 50));
+	fireEvent.scroll(point().closest("[data-frame-scroll]") as HTMLElement);
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	rotate();
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	act(() => point().focus());
+	const timeline = screen.getByRole("button", { name: "Timeline" });
+	act(() => timeline.focus());
+	fireEvent.mouseEnter(point());
+	rotate();
+	expect(timeline).toHaveFocus();
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	act(() => point().focus());
+	fireEvent.click(point());
+	rotate();
+	expect(screen.getByRole("heading", { name: "Work" })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "All stories" }));
+	expect(point()).not.toHaveFocus();
+	expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+test("rotating stories never substitutes a different track for a missing node", ({ onTestFinished }) => {
+	onTestFinished(() => void vi.unstubAllGlobals());
+	const { point, rotate } = rotatingStories();
+	act(() => point().focus());
+	const original = data.query;
+	data.query = pages([
+		day(today.date, [
+			{ type: "entry", entry: entry("another", "note", "At the station", { tags: ["主线:Work"] }) },
+			{ type: "entry", entry: entry("shared", "note", "At the station", { tags: ["主线:Travel"] }) },
+		]),
+	]);
+	rotate();
+	expect(point()).toBeNull();
+	expect(document.querySelector(".memory-story-node:focus")).toBeNull();
+	data.query = original;
+	rotate();
+	expect(point()).not.toHaveFocus();
+	expect(screen.queryByRole("tooltip")).toBeNull();
 });
 
 test("a dense day keeps each original id on all its custom tracks", () => {

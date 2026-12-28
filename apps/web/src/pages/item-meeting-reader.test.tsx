@@ -10,6 +10,7 @@ import { recordingSentenceHash } from "../app/product-links.ts";
 import { MeetingReading } from "./item-meeting-reader.tsx";
 
 const audioState = vi.hoisted(() => ({
+	owner: { id: "usr_1" } as { id: string } | undefined,
 	mounts: 0,
 	unmounts: 0,
 	seekTo: vi.fn(),
@@ -17,7 +18,7 @@ const audioState = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@yonder/ui-data")>();
-	return { ...actual, usePerson: () => ({ id: "usr_1" }) };
+	return { ...actual, usePerson: () => audioState.owner };
 });
 
 vi.mock("./item-meeting-audio.tsx", async () => {
@@ -103,6 +104,7 @@ function renderReading(
 }
 
 beforeEach(() => {
+	audioState.owner = { id: "usr_1" };
 	audioState.mounts = 0;
 	audioState.unmounts = 0;
 	audioState.seekTo.mockClear();
@@ -395,6 +397,8 @@ test("same-time tracks never seek the primary audio for ambiguous or secondary r
 	legacy.unmount();
 	const auxiliary = renderReading(meeting, { startMs, version: recordingSentenceHash("[Aux] 乙") });
 	expect.soft(auxiliary.container).toHaveTextContent("[Aux] 乙");
+	expect(auxiliary.container.querySelector("time")).toHaveTextContent("02:10");
+	expect(screen.getByRole("status").textContent).toBe(i18n.t("meetingRecorder.archiveAudioUnavailable"));
 	expect(auxiliary.container).not.toHaveTextContent("确认下周上线。");
 	auxiliary.unmount();
 	expect(audioState.mounts).toBe(0);
@@ -421,7 +425,73 @@ test("a transcript-only device-labelled sentence has no known primary audio", ()
 	expect(audioState.seekTo).not.toHaveBeenCalled();
 });
 
-test("expired audio does not seek from a sentence link", () => {
-	renderReading(makeMeeting({ audioRetained: false }), { startMs: 130_000 });
+test("expired audio does not seek from an unversioned link at the start of the recording", () => {
+	const meeting = makeMeeting({
+		audioRetained: false,
+		batches: [],
+		transcript: "00:00:00.000–00:00:02.000 归属待确认：开头这一句。",
+	});
+	const view = renderReading(meeting, { startMs: 0 });
+	expect(view.container.querySelector("time")?.textContent).toBe("00:00");
+	expect(screen.getByText("开头这一句。")).toBeVisible();
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test.each([
+	["expired audio", { audioRetained: false }],
+	["missing segments", { segments: [] }],
+	["past the last segment", { segments: [{ index: 0, durationMs: 120_000, byteLength: 1024, uploaded: true }] }],
+	["at the playback end", { segments: [{ index: 0, durationMs: 130_000, byteLength: 1024, uploaded: true }] }],
+] satisfies [string, Partial<MeetingRecord>][])("keeps the exact sentence and time for %s", (_, overrides) => {
+	const words = "嗯，我  我们是   下周上线。";
+	const meeting = makeMeeting(overrides);
+	meeting.transcript = meeting.transcript.replace("确认下周上线。", words);
+	for (const batch of meeting.batches) batch.text = meeting.transcript;
+	const view = renderReading(meeting, { startMs: 130_000, version: recordingSentenceHash(words) });
+	expect(view.container.querySelector("time")?.textContent).toBe("02:10");
+	const quote = screen.getByText((_, node) => node?.tagName === "P" && node.textContent === words);
+	expect(quote).toHaveClass("whitespace-pre-wrap");
+	expect(screen.getByRole("status").textContent).toBe(i18n.t("meetingRecorder.archiveAudioUnavailable"));
+	expect(view.container).not.toHaveTextContent("先同步一下背景。");
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(audioState.mounts).toBe(0);
+	expect(audioState.seekTo).not.toHaveBeenCalled();
+	expect(scrolledSources).toEqual([]);
+});
+
+test("does not reveal a retained transcript when the current account is unavailable", () => {
+	audioState.owner = undefined;
+	const view = renderReading(makeMeeting({ audioRetained: false }), {
+		startMs: 130_000,
+		version: recordingSentenceHash("确认下周上线。"),
+	});
+	expect(view.container.textContent).toBe(i18n.t("meetingRecorder.sentenceUnavailable"));
+	expect(audioState.mounts).toBe(0);
+});
+
+test("removes the offline quote and time when the source changes or the same version becomes ambiguous", () => {
+	const meeting = makeMeeting({ audioRetained: false });
+	const request = { startMs: 130_000, version: recordingSentenceHash("确认下周上线。") };
+	const view = renderReading(meeting, request);
+	expect(screen.getByText("确认下周上线。")).toBeVisible();
+	for (const transcript of [
+		meeting.transcript.replace("确认下周上线。", "原句已更正。"),
+		`${meeting.transcript}\n00:02:10.000–00:02:13.000 第1段说话人2：确认下周上线。`,
+		"00:02:10.001–00:02:13.000 第1段说话人1：确认下周上线。",
+	]) {
+		view.rerender(
+			<I18nextProvider i18n={i18n}>
+				<MeetingReading
+					meeting={{ ...meeting, transcript }}
+					mode="original"
+					source={null}
+					onRead={vi.fn()}
+					anchorRequest={request}
+				/>
+			</I18nextProvider>,
+		);
+		expect(view.container.textContent).toBe(i18n.t("meetingRecorder.sentenceUnavailable"));
+		expect(view.container.querySelector("time")).toBeNull();
+	}
 	expect(audioState.seekTo).not.toHaveBeenCalled();
 });

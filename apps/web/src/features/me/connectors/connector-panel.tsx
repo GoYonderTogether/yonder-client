@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceText } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import { DeviceSwitches } from "./connector-device-switches.tsx";
+import { type ConnectorQuestion, DeviceSwitches } from "./connector-device-switches.tsx";
 import {
 	applePairKey,
 	type ConnectorGroup,
@@ -17,6 +17,7 @@ import {
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorPanelProps {
+	connectorQuestion?: ConnectorQuestion | undefined;
 	group?: ConnectorGroup;
 	snapshotUnavailable?: boolean;
 	details?: ReactNode;
@@ -39,6 +40,7 @@ export interface ConnectorPanelProps {
  * device when several are ready and says why it is unavailable when none is.
  */
 export function ConnectorPanel({
+	connectorQuestion,
 	group,
 	snapshotUnavailable = false,
 	details,
@@ -121,6 +123,7 @@ export function ConnectorPanel({
 						<ListGroup title={t("connectors.sheet.devices")}>
 							{devices.map((device, index) => (
 								<DeviceSwitches
+									connectorQuestion={connectorQuestion}
 									snapshotUnavailable={snapshotUnavailable}
 									key={device.id}
 									members={

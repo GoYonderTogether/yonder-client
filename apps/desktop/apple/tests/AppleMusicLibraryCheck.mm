@@ -6,6 +6,10 @@ static int operations;
 static AEEventID lastAction;
 static bool duplicate;
 static bool deny;
+static NSString *selected = @"local-2";
+static NSString *changeDuringRead;
+static NSString *afterDispatch;
+static int writes;
 
 static int32_t checkAccess(NSString *, bool prompt, bool start) {
     assert(!prompt && !start);
@@ -16,9 +20,11 @@ static NSAppleEventDescriptor *readProperty(NSString *, NSAppleEventDescriptor *
     ++operations;
     *status = noErr;
     switch (field) {
-        case 'pTrk': return [NSAppleEventDescriptor descriptorWithString:@"local-2"];
+        case 'pTrk': return [NSAppleEventDescriptor descriptorWithString:selected];
         case 'pMdK': return [NSAppleEventDescriptor descriptorWithEnumCode:'kMdS'];
-        case 'pPIS': return item;
+        case 'pPIS':
+            if (changeDuringRead) { selected = changeDuringRead; changeDuringRead = nil; }
+            return item;
         case pName: return [NSAppleEventDescriptor descriptorWithString:@"Same name"];
         case 'pArt': return [NSAppleEventDescriptor descriptorWithString:@"Artist"];
         default: abort();
@@ -45,6 +51,8 @@ static NSAppleEventDescriptor *sendEvent(NSString *, AEEventClass suite, AEEvent
     if (action == 'Play') assert([[args[@(keyDirectObject)] stringValue] isEqual:@"local-2"]);
     else assert(args.count == 0);
     lastAction = action;
+    ++writes;
+    if (afterDispatch) { selected = afterDispatch; afterDispatch = nil; }
     return nil;
 }
 #define YonderAutomationStatus checkAccess
@@ -130,5 +138,38 @@ int main() {
         assert([payload[@"id"] isEqual:@"local-2"]);
         run("apple_music_library_play", @"{\"id\":\"local-2\",\"action\":\"play\"}", AppleOK);
         assert(prompts == 5 && lastAction == 'Play' && [payload[@"dispatched"] boolValue] && !payload[@"playing"]);
+
+        // The old track object can still answer property reads after Music switches tracks.
+        int prior = writes;
+        changeDuringRead = @"local-1";
+        run("apple_music_library_play", @"{\"id\":\"local-2\",\"action\":\"next\"}", AppleConflict);
+        assert(writes == prior);
+        changeDuringRead = @"local-2";
+        run("apple_music_library_current", @"{}", AppleConflict);
+
+        // A write response never supplies evidence of playback. Read back only on fresh consent.
+        auto check = [](NSString *action, NSString *before, NSString *observed) {
+            NSString *target = [action isEqual:@"play"] ? @"local-2" : before;
+            selected = before;
+            afterDispatch = observed;
+            const int count = prompts, sent = writes;
+            run("apple_music_library_play", [NSString stringWithFormat:
+                @"{\"id\":\"%@\",\"action\":\"%@\"}", target, action], AppleOK);
+            assert(writes == sent + 1 && prompts == count + 1);
+            assert(payload.count == 4 && [payload[@"dispatched"] boolValue] &&
+                [payload[@"id"] isEqual:target] && [payload[@"action"] isEqual:action]);
+            int reads = operations;
+            confirm = false;
+            run("apple_music_library_current", @"{}", AppleCancelled);
+            assert(operations == reads);
+            confirm = true;
+            run("apple_music_library_current", @"{}", AppleOK);
+            assert([payload[@"id"] isEqual:observed] && writes == sent + 1 && prompts == count + 3);
+        };
+        check(@"play", @"local-1", @"local-1");
+        check(@"play", @"local-1", @"local-2");
+        check(@"next", @"local-2", @"local-1");
+        check(@"previous", @"local-1", @"local-1");
+        check(@"previous", @"local-1", @"local-2");
     }
 }

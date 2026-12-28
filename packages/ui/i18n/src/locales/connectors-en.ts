@@ -306,6 +306,7 @@ export const connectorMessagesEn = {
 	available: "Available",
 	unavailable: "Unavailable",
 	loadFailed: "Could not load connectors",
+	settingCardChanged: "This card expired or was already handled. Ask the bot to send a new request.",
 	connectFailed: "Could not finish connecting. Try again.",
 	reauthorize: "Authorize again",
 	systemPermissionDenied: "Allow access for Yonder in System Settings, then try again.",

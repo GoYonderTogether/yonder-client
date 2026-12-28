@@ -4,15 +4,32 @@ import {
 	type ConfirmConnectorRequest,
 	type ConnectorRequestCapability,
 	type ConnectorRequestView,
+	type DeviceSummary,
 	ERROR_CODES,
 } from "@yonder/protocol";
-import { Badge, Button, ConnectorArtwork, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
-import { ApiError, useConnectorRequest, useConnectorRequestActions, useConnectorRequestDevices } from "@yonder/ui-data";
+import {
+	Badge,
+	Button,
+	ConnectorArtwork,
+	InlineError,
+	ListGroup,
+	ListOption,
+	LoadingRow,
+	Spinner,
+} from "@yonder/ui-components";
+import {
+	ApiError,
+	useConnectorRequest,
+	useConnectorRequestActions,
+	useConnectorRequestDevices,
+	useDevices,
+} from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Check, LockKeyhole, TriangleAlert, X } from "lucide-react";
+import { Check, LockKeyhole, TriangleAlert, WifiOff, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileAccessSelect } from "../features/me/connectors/file-access-select.tsx";
+import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
@@ -64,6 +81,43 @@ function FaultGlyph() {
 	return <TriangleAlert aria-hidden size={26} strokeWidth={ICON_STROKE.normal} />;
 }
 
+function RemoteFolderHint({
+	row,
+	devices,
+	target,
+}: {
+	row: ConnectorRequestView;
+	devices: ReturnType<typeof useDevices>;
+	target: DeviceSummary | undefined;
+}) {
+	const { t } = useTranslation();
+	if (devices.isPending && !devices.isPaused) return <LoadingRow label={t("app.loading")} />;
+	const name = target?.remark?.trim() || target?.name || row.deviceName;
+	if (target?.status === "online")
+		return (
+			<p className="interaction-card-status">
+				<DeviceText
+					name={name}
+					device={target}
+					status="online"
+					text={t("connectors.requestFolderOnMac", { device: name || "Mac" })}
+				/>
+			</p>
+		);
+	return (
+		<InlineError onRetry={() => void devices.refetch()} retryLabel={t("app.retry")}>
+			{name ? <DeviceReference name={name} device={target} status={target?.status} /> : null}{" "}
+			{t(
+				target?.status === "offline"
+					? "connectors.requestDeviceOffline"
+					: devices.isError
+						? "connectors.loadFailed"
+						: "connectors.unavailable",
+			)}
+		</InlineError>
+	);
+}
+
 export function ConnectorRequestCard({ id }: { id: string }) {
 	const { t } = useTranslation();
 	const request = useConnectorRequest(id);
@@ -79,7 +133,10 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
 	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;
 	const folderOnDevice = localFilesSupported() && !!row?.deviceHintId && local?.deviceId === row.deviceHintId;
-	const devices = useConnectorRequestDevices(id, confirmable);
+	const remoteFolder = confirmable && row.selectFolder && !folderOnDevice;
+	// Remote folder observers need live presence, not a list of devices eligible to grant access.
+	const presence = useDevices({ enabled: !!remoteFolder, live: true });
+	const devices = useConnectorRequestDevices(id, confirmable && !remoteFolder);
 
 	// A Bot-written connector's card is its own shape: it shows the manifest and is confirmed on
 	// the target device, never by the in-app allow that this card pushes (03 §2).
@@ -131,11 +188,12 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	);
 	const total = (checked?.length ?? 0) - (pairedFiles && checked?.includes("fileTools") ? 1 : 0);
 	const fixedDevice = row.selectFolder || (requestedCapabilities && row.deviceHintId);
-	const selectable = devices.isError
-		? []
-		: (devices.data?.items ?? []).filter(
-				(device) => device.online && device.supported && (!fixedDevice || device.id === row.deviceHintId),
-			);
+	const selectable =
+		devices.isError || (row.selectFolder && devices.isPaused)
+			? []
+			: (devices.data?.items ?? []).filter(
+					(device) => device.online && device.supported && (!fixedDevice || device.id === row.deviceHintId),
+				);
 	const preferred = row.deviceHintId ?? (retry ? row.deviceId : null);
 	const sameHostDevice = selectable.find((item) => item.sameHost);
 	const device =
@@ -177,7 +235,23 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const actionCode = failure instanceof ApiError ? failure.code : null;
 	const storedFailure = row.state === "failed" ? row.failure : null;
 	const continuationFault = row.state === "granted" && row.continuation === "failed";
-	const deviceFault = showPicker && devices.isError;
+	const deviceFault = (showPicker && devices.isError) || (remoteFolder && presence.isError);
+	const remoteTarget =
+		remoteFolder &&
+		!presence.isPending &&
+		!presence.isPaused &&
+		!presence.isError &&
+		!presence.data?.snapshotUnavailable
+			? presence.data?.items.find((item) => item.id === row.deviceHintId)
+			: undefined;
+	const folderOffline = remoteFolder
+		? remoteTarget?.status === "offline"
+		: row.selectFolder &&
+			showPicker &&
+			!devices.isPending &&
+			!devices.isPaused &&
+			!devices.isError &&
+			devices.data?.items.some((item) => item.id === row.deviceHintId && item.online === false);
 	const storedFault = !failure && row.state === "failed" && !nonFaults.has(storedFailure ?? "");
 	const folderFault = row.selectFolder && storedFault;
 	const actionFault = failure && !nonFaults.has(actionCode ?? "");
@@ -206,7 +280,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	} else if (code === "permission_denied") {
 		failureText = t("connectors.requestAccessDenied");
 	} else if (code === "device_offline" || code === "disconnected") {
-		failureText = t("connectors.requestDeviceOffline");
+		if (!remoteFolder) failureText = t("connectors.requestDeviceOffline");
 	} else if (failure || row.state === "failed") {
 		if (code && (ERROR_CODES as readonly string[]).includes(code)) failureText = t(`errors.${code}`);
 		else if (folderFault) failureText = t("connectors.requestFolderFaultHint");
@@ -301,6 +375,8 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			glyph={
 				faultTitle ? (
 					<FaultGlyph />
+				) : folderOffline ? (
+					<WifiOff aria-hidden size={26} strokeWidth={ICON_STROKE.normal} data-testid="connector-offline-icon" />
 				) : row.state === "dispatched" ? (
 					<Spinner size="sm" label={t("connectors.requestState.dispatched")} />
 				) : (
@@ -315,20 +391,19 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			{failureText && !(showPicker && (devices.isError || (!devices.isPending && !selectable.length))) ? (
 				<InlineError>{failureText}</InlineError>
 			) : null}
-			{confirmable && row.selectFolder && !folderOnDevice ? (
-				<p className="interaction-card-status">
-					<DeviceText
-						name={row.deviceName ?? deviceName}
-						text={t("connectors.requestFolderOnMac", { device: row.deviceName ?? deviceName ?? "Mac" })}
-					/>
-				</p>
-			) : null}
+			{remoteFolder ? <RemoteFolderHint row={row} devices={presence} target={remoteTarget} /> : null}
 			{showPicker ? (
-				devices.isPending ? (
+				devices.isPending && !devices.isPaused ? (
 					<LoadingRow label={t("app.loading")} />
 				) : devices.isError || !selectable.length ? (
 					<InlineError onRetry={() => void devices.refetch()} retryLabel={t("app.retry")}>
-						{t(devices.isError ? "connectors.loadFailed" : "connectors.requestDeviceOffline")}
+						{t(
+							devices.isError
+								? "connectors.loadFailed"
+								: row.selectFolder && !folderOffline
+									? "connectors.unavailable"
+									: "connectors.requestDeviceOffline",
+						)}
 					</InlineError>
 				) : (
 					<fieldset
@@ -341,110 +416,94 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 							list.querySelector<HTMLInputElement>("input:checked")?.focus();
 						}}
 					>
-						{selectable.map((item) => {
-							const checked = device?.id === item.id;
-							return (
-								<label
-									data-focus-frame
+						<ListGroup appearance="plain">
+							{selectable.map((item) => (
+								<ListOption
 									key={item.id}
-									className={`interaction-card-choice${checked ? " interaction-card-choice-selected" : ""}`}
-								>
-									<input
-										data-focus-proxy
-										type="radio"
-										name={deviceChoice}
-										checked={checked}
-										className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-										onChange={() => {
-											setPicking(true);
-											setSelected(item.id);
-										}}
-									/>
-									<span className="interaction-card-device-name">
+									name={deviceChoice}
+									value={item.id}
+									title={item.name}
+									titleContent={
 										<DeviceReference embedded name={item.name} status={item.online ? "online" : "offline"} />
-									</span>
-									{item.sameHost ? <Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge> : null}
-								</label>
-							);
-						})}
+									}
+									trailing={item.sameHost ? <Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge> : null}
+									disabled={busy}
+									checked={device?.id === item.id}
+									onSelect={() => {
+										setPicking(true);
+										setSelected(item.id);
+									}}
+								/>
+							))}
+						</ListGroup>
 					</fieldset>
 				)
 			) : null}
 			{confirmable && choices && checked ? (
 				<>
 					<fieldset disabled={busy} className="interaction-card-choices" aria-label={t("connectors.requestCardTitle")}>
-						{choices.map((key) => {
-							if (pairedFiles && key === "fileTools") return null;
-							if (pairedFiles && key === "readFiles")
-								return (
-									<div key={key} className="interaction-card-choice">
-										<div className="w-full min-w-0">
-											<div className="flex flex-wrap items-center justify-between gap-2">
-												<span className="font-medium">{t("connectors.fileAccess.name")}</span>
-												<FileAccessSelect
-													disabled={busy}
-													value={
-														checked.includes("fileTools") ? "write" : checked.includes("readFiles") ? "read" : "off"
-													}
-													onChange={(value) =>
-														setExcluded((previous) => {
-															const next: ConnectorRequestCapability[] = previous.filter(
-																(item) => item !== "readFiles" && item !== "fileTools",
-															);
-															if (value !== "write") next.push("fileTools");
-															if (value === "off") next.push("readFiles");
-															return next;
-														})
-													}
-												/>
+						<ul className="interaction-card-choices">
+							{choices.map((key) => {
+								if (pairedFiles && key === "fileTools") return null;
+								if (pairedFiles && key === "readFiles")
+									return (
+										<li key={key} className="interaction-card-choice">
+											<div className="w-full min-w-0">
+												<div className="flex flex-wrap items-center justify-between gap-2">
+													<span className="font-medium">{t("connectors.fileAccess.name")}</span>
+													<FileAccessSelect
+														disabled={busy}
+														value={
+															checked.includes("fileTools") ? "write" : checked.includes("readFiles") ? "read" : "off"
+														}
+														onChange={(value) =>
+															setExcluded((previous) => {
+																const next: ConnectorRequestCapability[] = previous.filter(
+																	(item) => item !== "readFiles" && item !== "fileTools",
+																);
+																if (value !== "write") next.push("fileTools");
+																if (value === "off") next.push("readFiles");
+																return next;
+															})
+														}
+													/>
+												</div>
+												<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
+													{t(
+														checked.includes("fileTools")
+															? "connectors.fileAccess.writeHint"
+															: checked.includes("readFiles")
+																? "connectors.fileAccess.readHint"
+																: "connectors.fileAccess.offHint",
+													)}
+												</span>
 											</div>
-											<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
-												{t(
-													checked.includes("fileTools")
-														? "connectors.fileAccess.writeHint"
-														: checked.includes("readFiles")
-															? "connectors.fileAccess.readHint"
-															: "connectors.fileAccess.offHint",
-												)}
-											</span>
-										</div>
-									</div>
-								);
-							const name = t(`connectors.${capabilityNames[key]}.name`);
-							const description =
-								key === "readFiles"
-									? t("connectors.readScope")
-									: key === "fileTools"
-										? t("connectors.fileAccess.addWrite")
-										: t(`connectors.${key}.description`);
-							const enabled = checked.includes(key);
-							return (
-								<label
-									data-focus-frame
-									key={key}
-									className={`interaction-card-choice${enabled ? " interaction-card-choice-selected" : ""}`}
-								>
-									<input
-										data-focus-proxy
-										type="checkbox"
+										</li>
+									);
+								const name = t(`connectors.${capabilityNames[key]}.name`);
+								const description =
+									key === "readFiles"
+										? t("connectors.readScope")
+										: key === "fileTools"
+											? t("connectors.fileAccess.addWrite")
+											: t(`connectors.${key}.description`);
+								const enabled = checked.includes(key);
+								return (
+									<PermissionChoice
+										key={key}
+										title={name}
+										subtitle={description}
+										disabled={busy}
 										checked={enabled}
-										aria-label={name}
-										className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-										onChange={() =>
+										onSelect={() =>
 											setExcluded((previous) =>
 												enabled ? [...previous, key] : previous.filter((item) => item !== key),
 											)
 										}
 									/>
-									<span>
-										<span className="font-medium">{name}</span>
-										<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
-											{description}
-										</span>
-									</span>
-								</label>
-							);
-						})}
+								);
+							})}
+						</ul>
 					</fieldset>
 					<p className="interaction-card-status">
 						{t(controls ? "connectors.requestComputerControls" : "connectors.requestComputerDuration")}

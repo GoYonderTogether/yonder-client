@@ -1,5 +1,5 @@
 import type { CachedMessage } from "@yonder/ui-data";
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { PreviewBoundary } from "../preview/preview-boundary.tsx";
 import { DeviceFileLink } from "./device-file-link.tsx";
 import { LongMessageCollapse } from "./long-message-collapse.tsx";
@@ -13,6 +13,7 @@ export function ConversationMessageBody({
 	sharedConversation,
 	sourceMessages,
 	deviceFiles,
+	recordingQuote,
 	collapse,
 }: {
 	message: CachedMessage;
@@ -20,12 +21,13 @@ export function ConversationMessageBody({
 	sharedConversation: boolean | undefined;
 	sourceMessages: ReadonlyMap<string, CachedMessage> | undefined;
 	deviceFiles: boolean;
+	recordingQuote?: ReactNode;
 	collapse?: boolean;
 }) {
 	if (!message.body) return null;
 	if (message.questionReply)
 		return <span className="message-content whitespace-pre-wrap break-words">{message.body}</span>;
-	const content = (
+	const content = recordingQuote ?? (
 		<MessageContent
 			body={message.body}
 			sharedSources={sharedConversation ? sourceMessages : undefined}

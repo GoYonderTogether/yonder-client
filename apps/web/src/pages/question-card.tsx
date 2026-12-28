@@ -8,6 +8,8 @@ import {
 } from "@yonder/protocol";
 import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
 import { useDevices, useQuestionCardAction, useQuestionCardLocalHandoff, useSessions } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
@@ -43,15 +45,20 @@ export function WrittenReply({ send }: { send: ((body: string) => void) | undefi
 function OnDevice({
 	cardId,
 	target,
+	connectorTitle,
 	children,
 }: {
 	cardId: string;
 	target: QuestionCardView["settingDevice"];
+	connectorTitle: string | undefined;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const sessions = useSessions({ enabled: !!target });
-	const devices = useDevices({ enabled: !!target && !isTauri() });
+	const local =
+		!!target?.id && sessions.data?.items.some((session) => session.current && session.deviceId === target.id);
+	const remoteConnector = connectorTitle !== undefined && !!target && local === false;
+	const devices = useDevices({ enabled: remoteConnector || (!!target && !isTauri()), live: remoteConnector });
 	const handoff = useQuestionCardLocalHandoff(cardId);
 	const [sent, setSent] = useState(false);
 	if (!target) return children;
@@ -62,15 +69,38 @@ function OnDevice({
 				{t("questionCards.useDevice", { device: target.name })}
 			</InlineError>
 		);
-	if (!target.id || !sessions.data.items.some((session) => session.current && session.deviceId === target.id)) {
+	if (!local) {
+		const device = devices.data?.items.find((item) => item.id === target.id);
+		if (connectorTitle !== undefined) {
+			if (devices.isPending && !devices.isPaused) return <LoadingRow label={t("app.loading")} />;
+			if (devices.isError || devices.isPaused || !devices.data || devices.data.snapshotUnavailable)
+				return (
+					<InlineError onRetry={() => void devices.refetch()} retryLabel={t("app.retry")}>
+						{t("connectors.requestDevicesFault")}
+					</InlineError>
+				);
+			if (!device || device.status === "offline") {
+				const Icon = device ? WifiOff : TriangleAlert;
+				const message = !device
+					? "connectors.unavailable"
+					: device.platform === "ios" || device.platform === "android"
+						? "me.devices.offline"
+						: "connectors.requestDeviceOffline";
+				return (
+					<InlineError>
+						<span className="flex items-start gap-[var(--spacing-2)]">
+							<Icon aria-hidden size={ICON_SIZE.md} className="shrink-0" />
+							<span className="min-w-0 [overflow-wrap:anywhere]">
+								{connectorTitle.includes(target.name) ? null : `${target.name} · `}
+								{t(message)}
+							</span>
+						</span>
+					</InlineError>
+				);
+			}
+		}
 		const sameHostConnected =
-			!isTauri() &&
-			Boolean(
-				target.id &&
-					devices.data?.items.some(
-						(item) => item.id === target.id && item.status === "online" && item.topology?.sameHostWithCurrent === true,
-					),
-			);
+			!isTauri() && !!target.id && device?.status === "online" && device.topology?.sameHostWithCurrent === true;
 		if (sameHostConnected) {
 			return (
 				<div className="flex flex-col gap-[var(--spacing-2)]">
@@ -239,9 +269,14 @@ export function QuestionCard({
 					</Button>
 				</InteractionCardActions>
 			) : setting ? (
-				<OnDevice cardId={id} target={card.settingDevice}>
+				<OnDevice
+					cardId={id}
+					target={card.settingDevice}
+					connectorTitle={"connectorId" in SETTINGS_CATALOG[setting] ? question.question : undefined}
+				>
 					<SettingAction
 						settingCardId={id}
+						panelQuestion={personId ? { conversationId, personId, version: card.version } : undefined}
 						deviceId={card.settingDevice?.id}
 						setting={setting}
 						botId={botId}

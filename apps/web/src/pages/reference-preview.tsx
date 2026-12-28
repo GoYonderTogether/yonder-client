@@ -39,24 +39,32 @@ export async function previewText(api: Pick<ReturnType<typeof useApi>, "meeting"
 	return null;
 }
 
+export type InlineRecordingQuote = { text: string | undefined; reply: (() => void) | undefined };
+
 export function ReferencePreview({
 	href,
 	ask,
 	onClose,
 	onOpen,
+	quote,
 }: {
 	href: string;
 	ask: AskMainBot;
 	onClose: () => void;
 	onOpen: () => void;
+	quote?: InlineRecordingQuote | undefined;
 }) {
 	const api = useApi();
 	const { mode } = useShellChrome();
 	const { t } = useTranslation();
 	const notice = useAppNotice();
-	const [source, setSource] = useState<string | null>();
+	const [preview, setSource] = useState<string | null>();
+	const source = quote ? quote.text : preview;
+	const inline = Boolean(quote);
 	const content = useRef<HTMLParagraphElement>(null);
 	useEffect(() => {
+		// The message already verifies this sentence. Never fall back to reading the whole recording.
+		if (inline) return;
 		let active = true;
 		setSource(undefined);
 		void previewText(api, href).then(
@@ -70,7 +78,7 @@ export function ReferencePreview({
 		return () => {
 			active = false;
 		};
-	}, [api, href]);
+	}, [api, href, inline]);
 	const start = productTarget(href)?.startMs;
 	const readable = source && start === undefined ? messagePreview(source) || source : source;
 	const title = start === undefined ? t("chat.previewReference") : formatMeetingTime(start);
@@ -100,8 +108,10 @@ export function ReferencePreview({
 							variant="primary"
 							onMouseDown={(e) => e.preventDefault()}
 							onClick={() => {
-								const text = selectedSource(content.current, readable || source);
+								const selected = selectedSource(content.current, "");
 								onClose();
+								if (quote?.reply && !selected) return quote.reply();
+								const text = selected || (quote ? t("memory.sourceMeeting") : readable || source);
 								ask({ text, href, title: start === undefined ? t("chat.seeReference") : title }, true);
 							}}
 						>

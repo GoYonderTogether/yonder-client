@@ -1,13 +1,14 @@
-import type { MemoryDay, MemoryEntry, MemoryLink, Schedule } from "@yonder/protocol";
+import type { MemoryDay, MemoryLink, Schedule } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
-import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
+import { ApiError, useMemoryActions, useMemoryDays } from "@yonder/ui-data";
 import { LiquidLensBar, useOptionalSidePanel } from "@yonder/ui-shell";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import { revealPageOnce } from "../../app/page-reveal.ts";
 import { useMediaQuery } from "../../app/use-media-query.ts";
+import { WatchDetail } from "../../app/watch-detail.tsx";
 import { useOpenAttachmentDetail } from "../../preview/attachment-detail.tsx";
 import { AttachmentPreview } from "../../preview/attachment-preview.tsx";
 import type { PreviewFile } from "../../preview/file-kind.ts";
@@ -26,7 +27,13 @@ import { isoWeek, summaryRange } from "./timeline/timeline-bands.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { TimelineInline } from "./timeline/timeline-inline.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
-import { HorizontalStories, highlightDays, StoryLinks, timelineStories } from "./timeline/timeline-stories.tsx";
+import {
+	HorizontalStories,
+	highlightDays,
+	StoryLinks,
+	timelineStories,
+	useStoryRotation,
+} from "./timeline/timeline-stories.tsx";
 import { VerticalStories } from "./timeline/vertical-stories.tsx";
 import { upcomingPlans } from "./upcoming-plans.tsx";
 
@@ -34,6 +41,16 @@ function foldedEntry(scope: ParentNode, id: string) {
 	return [...scope.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find((button) =>
 		button.dataset.foldedEntries?.split(" ").includes(id),
 	);
+}
+
+function dayEntries(day: MemoryDay) {
+	return day.blocks.flatMap((block) =>
+		block.type === "entry" ? [block.entry] : [...(block.stay.entry ? [block.stay.entry] : []), ...block.stay.entries],
+	);
+}
+
+function timelineDenial({ error, isFetchNextPageError }: ReturnType<typeof useMemoryDays>) {
+	return !isFetchNextPageError && error instanceof ApiError && [401, 403, 404].includes(error.status) ? error : null;
 }
 
 /** Days run oldest first. Each heading sticks within its day, the rail spans the frame. */
@@ -51,6 +68,7 @@ export function BasicMemoryTimeline({
 	const side = useOptionalSidePanel();
 	const memoir = useMemoirContext();
 	const query = useMemoryDays({ spans: true });
+	const denied = timelineDenial(query);
 	const { remove } = useMemoryActions();
 	const onSource = useSourceNavigation().target;
 	const openAttachment = useOpenAttachmentDetail();
@@ -61,6 +79,15 @@ export function BasicMemoryTimeline({
 
 	const [flash, setFlash] = useState<string | null>(null);
 	const [timeline, setTimeline] = useState<HTMLElement | null>(null);
+	const location = useLocation();
+	const ready = location.pathname === "/memory" && !!query.data;
+	const attachTimeline = useCallback(
+		(node: HTMLElement | null) => {
+			setTimeline(node);
+			if (ready) revealPageOnce("memory", node);
+		},
+		[ready],
+	);
 	const scroller = timeline?.closest<HTMLElement>("[data-frame-scroll]") ?? null;
 	const frame = scroller?.parentElement ?? null;
 	const box = useOverlayBox(scroller);
@@ -79,15 +106,6 @@ export function BasicMemoryTimeline({
 	}, [days, now, today, query.data]);
 	const stories = useMemo(() => timelineStories(chronological), [chronological]);
 	const [story, setStory] = useState<string | null>(null);
-	const location = useLocation();
-	const ready = location.pathname === "/memory" && !!query.data;
-	const attachTimeline = useCallback(
-		(node: HTMLElement | null) => {
-			setTimeline(node);
-			if (ready) revealPageOnce("memory", node);
-		},
-		[ready],
-	);
 	const portrait = useMediaQuery("(max-width: 40rem) and (orientation: portrait)");
 	const active = stories.find((s) => s.name === story);
 	const vertical = story !== null && !active && portrait;
@@ -141,6 +159,7 @@ export function BasicMemoryTimeline({
 				scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
 		}
 	}, [story, scroller, vertical]);
+	const rotatingFocus = useStoryRotation(timeline);
 	const previousDay = useRef(today);
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, fetchNextPage, isFetchNextPageError, refetch } = query;
@@ -148,7 +167,11 @@ export function BasicMemoryTimeline({
 	const next = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	// The calendar, scroll sentinel and deep links share one request. A failed or repeated cursor must stop automatic reads.
 	const loadOlder =
-		hasNextPage && !query.isFetching && !isFetchNextPageError && !(cursor && query.data?.pageParams?.includes(cursor))
+		hasNextPage &&
+		!denied &&
+		!query.isFetching &&
+		!isFetchNextPageError &&
+		!(cursor && query.data?.pageParams?.includes(cursor))
 			? next
 			: undefined;
 	const pageError = isFetchNextPageError ? (query.error as Error | null) : null;
@@ -243,17 +266,7 @@ export function BasicMemoryTimeline({
 		deleteError: remove.error ? { id: remove.variables ?? "", error: remove.error } : null,
 	};
 
-	const byId = new Map(
-		days
-			.flatMap((day) =>
-				day.blocks.flatMap((block) =>
-					block.type === "entry"
-						? [block.entry]
-						: [...(block.stay.entry ? [block.stay.entry] : []), ...block.stay.entries],
-				),
-			)
-			.map((entry) => [entry.id, entry] as const),
-	);
+	const byId = new Map(days.flatMap(dayEntries).map((entry) => [entry.id, entry] as const));
 	function showEntry(id: string) {
 		const entry = byId.get(id);
 		if (!side || !entry) {
@@ -262,10 +275,10 @@ export function BasicMemoryTimeline({
 		}
 		side.open({
 			key: `timeline:${id}`,
-			title: entry.title,
+			title: t("memory.timeline"),
 			content: (
 				<MemoirContext value={memoir}>
-					<EntryPanel entry={entry} actions={actions} />
+					<EntryPanel id={id} actions={actions} />
 				</MemoirContext>
 			),
 		});
@@ -348,6 +361,7 @@ export function BasicMemoryTimeline({
 	});
 
 	if (query.isPending) return <MemoryLoading />;
+	if (denied) return <MemoryError title={t("memory.loadFailed")} error={denied} retry={() => void refetch()} />;
 
 	// The switcher belongs in the shell title. Day headings stay in the scroll flow.
 	const title = frame?.querySelector("[data-memory-title]");
@@ -409,6 +423,7 @@ export function BasicMemoryTimeline({
 				</div>
 			) : !byTime ? (
 				<Stories
+					rotatingFocus={rotatingFocus}
 					stories={stories}
 					select={select}
 					loadOlder={hasNextPage && !pageError ? loadOlder : undefined}
@@ -471,9 +486,39 @@ function timelineDays(days: MemoryDay[], today: string, hasSchedules: boolean): 
 	});
 }
 
-function EntryPanel({ entry, actions }: { entry: MemoryEntry; actions: EntryActions }) {
+function EntryPanel({ id, actions }: { id: string; actions: EntryActions }) {
+	const query = useMemoryDays({ spans: true });
 	const { remove } = useMemoryActions();
 	const side = useOptionalSidePanel();
+	const { page, setTitle } = useContext(WatchDetail) ?? {};
+	// A tab outlives the click that opened it. Read the same grouped pages as
+	// the list, including refreshed sources on a card whose id hasn't changed.
+	const denied = timelineDenial(query);
+	const entry = useMemo(() => {
+		if (denied || query.isPlaceholderData) return;
+		for (const page of query.data?.pages ?? []) {
+			for (const day of page.items) {
+				const current = dayEntries(day).find((item) => item.id === id);
+				if (current) return current;
+			}
+		}
+	}, [query.data, query.isPlaceholderData, denied, id]);
+	const title = entry?.title;
+	useLayoutEffect(() => {
+		if (!page || !setTitle || !title) return;
+		setTitle(page, title);
+		return () => setTitle(page);
+	}, [page, setTitle, title]);
+	const missing = !entry && query.isSuccess && query.data && !query.isPlaceholderData && !query.isFetching;
+	useLayoutEffect(() => {
+		if (denied || missing) side?.close(`timeline:${id}`);
+	}, [side, id, denied, missing]);
+	if (!entry)
+		return query.isError && !denied ? (
+			<MemoryError error={query.error} retry={() => void query.refetch()} />
+		) : (
+			<MemoryLoading />
+		);
 	return (
 		<div className="overflow-y-auto min-h-0 flex-1">
 			<EntryDrawer

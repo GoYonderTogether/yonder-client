@@ -6,7 +6,8 @@ import { useAppNotice } from "../features/shared/notice.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
-import { ReferencePreview } from "./reference-preview.tsx";
+import { type InlineRecordingQuote, ReferencePreview } from "./reference-preview.tsx";
+import { SourceTag } from "./source-tag.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 import "./message-content.css";
 
@@ -67,7 +68,17 @@ export function isRecordingTarget(target: ProductTarget): target is ProductTarge
 }
 
 /** Inline recording moment reusing `ProductLinkContext` and `MessageMenu`. */
-export function RecordingReference({ href, label, wrap = true }: { href: string; label: string; wrap?: boolean }) {
+export function RecordingReference({
+	href,
+	label,
+	wrap = true,
+	quote,
+}: {
+	href: string;
+	label: string;
+	wrap?: boolean;
+	quote?: InlineRecordingQuote | undefined;
+}) {
 	const links = useContext(ProductLinkContext);
 	const parsed = parseRecordingLink(href);
 	const target = links?.resolve(href);
@@ -82,7 +93,12 @@ export function RecordingReference({ href, label, wrap = true }: { href: string;
 		return <span>{label}</span>;
 	}
 	const button = (
-		<ReferenceButton label={label} href={canonicalRecordingHref(target)} onOpen={() => links.open(target)} />
+		<ReferenceButton
+			label={label}
+			href={canonicalRecordingHref(target)}
+			onOpen={() => links.open(target)}
+			quote={quote}
+		/>
 	);
 	return wrap ? <span className="message-content">{button}</span> : button;
 }
@@ -92,11 +108,13 @@ export function ReferenceButton({
 	href,
 	onOpen,
 	canPreview = true,
+	quote,
 }: {
 	label: string;
 	href: string;
 	onOpen: () => void;
 	canPreview?: boolean;
+	quote?: InlineRecordingQuote | undefined;
 }) {
 	const ask = useContext(AskMainBotContext);
 	const [preview, setPreview] = useState(false);
@@ -151,11 +169,17 @@ export function ReferenceButton({
 	const { handlers } = useLongPress(openMenu);
 	return (
 		<>
-			<button type="button" className="message-product-reference" title={label} {...handlers} onClick={onOpen}>
-				{label}
-			</button>
+			{quote ? (
+				<span {...handlers}>
+					<SourceTag origin="recording" label={label} onClick={onOpen} />
+				</span>
+			) : (
+				<button type="button" className="message-product-reference" title={label} {...handlers} onClick={onOpen}>
+					{label}
+				</button>
+			)}
 			{preview && ask ? (
-				<ReferencePreview href={href} onOpen={onOpen} onClose={() => setPreview(false)} ask={ask} />
+				<ReferencePreview href={href} onOpen={onOpen} onClose={() => setPreview(false)} ask={ask} quote={quote} />
 			) : null}
 			{menu ? <MessageMenu target={menu} onClose={closeMenu} /> : null}
 		</>

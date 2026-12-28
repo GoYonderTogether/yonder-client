@@ -209,6 +209,38 @@ test.each(["undetermined", "denied", "restricted"])(
 	},
 );
 
+test.each(["empty", "limited", "failed"])("a %s Album allows one-off picks without changing access", async (state) => {
+	invoke.mockImplementation(async (name: string, args) => {
+		if (name === command("photo_access")) return state === "failed" ? "full" : "limited";
+		if (name === command("photo_albums")) return [];
+		if (name === command("photo_page")) {
+			if (state === "failed") throw new Error("unavailable");
+			return { assets: state === "empty" ? [] : [{ id: "allowed", createdAt: null }], more: false };
+		}
+		if (name === command("photo_thumbnail")) return [];
+		if (name === command("pick"))
+			args.result.onmessage({ files: [{ index: 0, name: "once.jpg", mime: "image/jpeg" }] });
+		if (name === command("take")) return [1, 2, 3];
+	});
+	const send = vi.fn();
+	const { attach, onFiles } = renderIphone(17, {
+		pickedFiles: { send, retry: vi.fn(), discard: vi.fn(), failed: false },
+	});
+	attach();
+	fireEvent.click(screen.getByRole("button", { name: "Album" }));
+	if (state === "limited") {
+		const tile = await screen.findByRole("button", { name: "Select photo 1" });
+		fireEvent.click(tile);
+		expect(screen.queryByRole("button", { name: "Choose photos" })).toBeNull();
+		expect(screen.getByRole("button", { name: "Send (1)" })).toBeEnabled();
+		fireEvent.click(tile);
+	}
+	fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
+	await waitFor(() => expect(onFiles).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ name: "once.jpg" })]));
+	expect(send).not.toHaveBeenCalled();
+	expect(invoke.mock.calls.some(([key]) => key === command("manage_photo_access"))).toBe(false);
+});
+
 test("an open Album refreshes after limited Photos access changes", async () => {
 	let permitted = false;
 	vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");

@@ -167,6 +167,7 @@ export function storyAxis(stories: Story[]) {
 export type StoryProps = {
 	stories: Story[];
 	select: SelectStory;
+	rotatingFocus: ReturnType<typeof useStoryRotation>;
 	loadOlder?: (() => void) | undefined;
 	loadingOlder?: boolean | undefined;
 };
@@ -189,21 +190,72 @@ export function StoriesEmpty({ loadOlder, loadingOlder }: Pick<StoryProps, "load
 		/>
 	);
 }
-export function useStoryPreview() {
+// The two axes have different DOM trees. Only hand off a focused preview
+// during the same commit, after both scrollports have positioned themselves.
+export function useStoryRotation(timeline: HTMLElement | null) {
+	const focus = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		const prior = focus.current;
+		focus.current = null;
+		if (!prior || !timeline || document.activeElement !== document.body) return;
+		const name = prior.closest<HTMLElement>("[data-story]")?.dataset.story;
+		const id = prior.dataset.eventId;
+		if (!name || !id) return;
+		const node = timeline.querySelector<HTMLButtonElement>(
+			`[data-story="${CSS.escape(name)}"] .memory-story-node[data-event-id="${CSS.escape(id)}"]`,
+		);
+		if (!node || node.dataset.date !== prior.dataset.date) return;
+		const visible = () => {
+			const { left, top, width, height } = node.getBoundingClientRect();
+			const hit = document.elementFromPoint?.(left + width / 2, top + height / 2);
+			return hit === undefined || node.contains(hit);
+		};
+		if (!visible()) {
+			// The shorter landscape viewport can leave later tracks behind the composer.
+			node.scrollIntoView?.({ block: "center", inline: "center", behavior: "instant" });
+			if (!visible()) return;
+			const frame = requestAnimationFrame(() => {
+				if (node.isConnected && document.activeElement === document.body && visible()) {
+					node.focus({ preventScroll: true });
+				}
+			});
+			return () => cancelAnimationFrame(frame);
+		}
+		node.focus({ preventScroll: true });
+	});
+	return focus;
+}
+
+export function useStoryPreview(rotatingFocus: StoryProps["rotatingFocus"]) {
 	const { i18n } = useTranslation();
-	const [preview, setPreview] = useState<{ point: Point; x: number; y: number }>();
+	const root = useRef<HTMLDivElement>(null);
+	const [preview, setPreview] = useState<{ node: HTMLElement; point: Point; x: number; y: number }>();
+	useLayoutEffect(() => {
+		return () => {
+			rotatingFocus.current =
+				root.current?.querySelector<HTMLButtonElement>(".memory-story-node[data-active]:focus") ?? null;
+		};
+	}, [rotatingFocus]);
 	const full = new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" });
 	const describe = (point: Point) => `${full.format(parseDay(point.date))} · ${point.title}`;
 	const hide = () => setPreview(undefined);
 	function show(node: HTMLElement, point: Point) {
 		const rect = node.getBoundingClientRect();
-		setPreview({ point, x: rect.left + rect.width / 2, y: rect.top });
+		setPreview({ node, point, x: rect.left + rect.width / 2, y: rect.top });
 	}
 	useEffect(() => {
-		const close = () => setPreview(undefined);
+		if (!preview) return;
+		const close = () => {
+			// A queued scroll from layout can arrive after focus measured the new position.
+			if (preview.node === document.activeElement) {
+				const rect = preview.node.getBoundingClientRect();
+				if (preview.x === rect.left + rect.width / 2 && preview.y === rect.top) return;
+			}
+			setPreview(undefined);
+		};
 		window.addEventListener("scroll", close, true);
 		return () => window.removeEventListener("scroll", close, true);
-	}, []);
+	}, [preview]);
 	const tooltip = preview
 		? createPortal(
 				<div
@@ -216,7 +268,7 @@ export function useStoryPreview() {
 				document.body,
 			)
 		: null;
-	return { active: preview?.point.id, show, hide, tooltip, describe };
+	return { root, active: preview?.point.id, show, hide, tooltip, describe };
 }
 
 export function StoryNode({
@@ -258,10 +310,10 @@ export function StoryNode({
 	);
 }
 
-export function HorizontalStories({ stories, select, loadOlder, loadingOlder }: StoryProps) {
+export function HorizontalStories({ stories, select, rotatingFocus, loadOlder, loadingOlder }: StoryProps) {
 	const { i18n } = useTranslation();
-	const scroller = useRef<HTMLDivElement>(null);
-	const preview = useStoryPreview();
+	const preview = useStoryPreview(rotatingFocus);
+	const scroller = preview.root;
 	const { ticks, labels, columns } = useMemo(() => storyAxis(stories), [stories]);
 	const x = (column: number) => `${((column + 0.5) / columns) * 100}%`;
 	const short = new Intl.DateTimeFormat(i18n.language, { month: "numeric", day: "numeric" });
@@ -288,7 +340,7 @@ export function HorizontalStories({ stories, select, loadOlder, loadingOlder }: 
 			observer.disconnect();
 			el.removeEventListener("scroll", measure);
 		};
-	}, [columns]);
+	}, [columns, scroller]);
 	if (!stories.length) return <StoriesEmpty loadOlder={loadOlder} loadingOlder={loadingOlder} />;
 	return (
 		<div className="memory-stories memory-stories-horizontal" ref={scroller}>

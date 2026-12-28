@@ -308,7 +308,9 @@ function ItemIntroduction({
 					}
 				/>
 			) : null}
-			{item.source !== "conversation" && item.failureReason ? <ItemFailureNotice reason={item.failureReason} /> : null}
+			{item.source !== "conversation" && item.state !== "waiting_user" && item.failureReason ? (
+				<ItemFailureNotice reason={item.failureReason} />
+			) : null}
 			{isReadingTask(item) && (item.resultDisplay as string | undefined) !== "message" ? (
 				<TaskReading item={item} />
 			) : item.source === "visit" && item.result ? (

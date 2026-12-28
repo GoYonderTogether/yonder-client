@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ConversationGroupContext } from "@yonder/chat-model";
-import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
+import type { Conversation, ItemDetail, MeetingLiveCurrent, Message } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Spoken } from "../lib/chat-voice.ts";
+import type { ItemFocus } from "../pages/item-focus.ts";
 import type { ComposerProps } from "./composer-props.ts";
 import type { DraftQuote, ReadingQuote } from "./composer-quote.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
@@ -118,11 +119,11 @@ vi.mock("./voice-retry.tsx", () => ({
 }));
 
 vi.mock("./composer.tsx", () => ({
-	Composer: ({ onVoiceActivityChange, onSendVoice }: ComposerProps) => {
+	Composer: ({ onVoiceActivityChange, onSendVoice, readOnly, draft }: ComposerProps) => {
 		mocks.captured.onVoiceActivityChange = onVoiceActivityChange;
 		mocks.captured.onSendVoice = onSendVoice;
 		mocks.captured.activityHistory.push(onVoiceActivityChange);
-		return null;
+		return <textarea readOnly={readOnly} value={draft} onChange={() => {}} />;
 	},
 }));
 
@@ -224,12 +225,14 @@ function VoiceHarness({
 	conversation,
 	meeting,
 	task = null,
+	focus,
 	onOuterVoiceActivity,
 }: {
 	personId: string;
 	conversation: Conversation;
 	meeting: ReturnType<typeof useFrameMeeting>;
 	task?: string | null;
+	focus?: ItemFocus;
 	onOuterVoiceActivity: (active: boolean) => void;
 }) {
 	const [i18n] = useState(() => createI18n("zh-CN"));
@@ -239,6 +242,7 @@ function VoiceHarness({
 		personId,
 		conversation,
 		task,
+		focus,
 		onCreated: vi.fn(),
 	});
 	const group: ConversationGroupContext = {
@@ -283,6 +287,27 @@ async function runVoiceSend(spoken: Spoken) {
 		await mocks.captured.onSendVoice?.(spoken, signal);
 	});
 }
+
+test("a focused chat without a reply target keeps its draft read-only until the target arrives", () => {
+	const props = {
+		personId: "p1",
+		conversation: makeConversation("conv-a"),
+		meeting: makeMeeting("conv-a", null),
+		onOuterVoiceActivity: vi.fn(),
+	};
+	const item = { id: "task", botMemberId: "bot-1" } as ItemDetail;
+	const focus = { id: item.id, item, failed: false, retry: vi.fn() };
+	getDraft("p1:conv-a:focus:task").text = "未发送文字";
+	const { rerender } = render(<VoiceHarness {...props} focus={focus} />);
+	expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+	expect(screen.getByRole("textbox")).toHaveValue("未发送文字");
+	const reply = { id: "reply", conversationId: "conv-a", type: "text", body: "原消息" } as Message;
+	rerender(<VoiceHarness {...props} focus={{ ...focus, item: { ...item, relatedMessages: [reply] } }} />);
+	expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
+	expect(screen.getByRole("textbox")).toHaveValue("未发送文字");
+	rerender(<VoiceHarness {...props} />);
+	expect(screen.getByRole("textbox")).not.toHaveAttribute("readonly");
+});
 
 describe("FrameComposer + useFrameChat voice context locking", () => {
 	test("a held text question only uses the reading selection locked for this owner", async () => {

@@ -189,9 +189,9 @@ export function IosComposerPhotoBrowser({
 				? { label: t("app.retry"), run: () => void loadPage(albumId, photos.length ? nextOffset : 0) }
 				: access === "limited"
 					? { label: t("composerAttachments.manageRecentPhotos"), run: () => void refresh("manage") }
-					: access === "undetermined" || access === "denied" || access === "restricted"
-						? { label: t("composerAttachments.pickPhotos"), run: onSelectOnce }
-						: undefined;
+					: undefined;
+	const canPickOnce =
+		!selected.length && access !== "checking" && (access !== "full" || pageFailed || (!photos.length && !pageBusy));
 	const previewId = preview === null ? undefined : selected[preview];
 	const errorKey =
 		issue === "fileTooLarge" || issue === "tooManyFiles" ? `chat.${issue}` : issue && `composerAttachments.${issue}`;
@@ -308,9 +308,14 @@ export function IosComposerPhotoBrowser({
 							))}
 						</div>
 					) : null}
-					{status || action ? (
+					{status || action || canPickOnce ? (
 						<div className="composer-ios-photo-state">
 							{status ? <span role="status">{status}</span> : null}
+							{canPickOnce ? (
+								<Button type="button" size="sm" variant="link" disabled={permissionBusy || busy} onClick={onSelectOnce}>
+									{t("composerAttachments.pickPhotos")}
+								</Button>
+							) : null}
 							{action ? (
 								<Button type="button" size="sm" variant="link" disabled={permissionBusy || busy} onClick={action.run}>
 									{action.label}

@@ -566,7 +566,7 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 	expect(system(/Android/).getByRole("button", { name: "Connected · Android Photos" })).toBeVisible();
 });
 
-test("a remote iPhone stays connected across foreground, background and offline until revoked", () => {
+test("a sleeping phone retains its connection while a fully offline album shows its saved authorization", () => {
 	const phone = { ...other, platform: "ios" as const, name: "iPhone" };
 	state.devices = [{ ...phone, status: "online" }];
 	state.catalog = [{ id: "apple-photos", kind: "device", name: "Apple Photos", description: "", platforms: ["ios"] }];
@@ -580,7 +580,19 @@ test("a remote iPhone stays connected across foreground, background and offline 
 	connected();
 	state.devices = [phone];
 	rerender(undefined);
+	const offline = () => screen.getByRole("button", { name: /^Authorized, device offline · .*Photos/ });
+	expect(offline()).toHaveTextContent("Authorized, device offline");
+	fireEvent.click(offline());
+	const dialog = within(screen.getByRole("dialog"));
+	expect(dialog.getByText(/device dropped offline/i)).toBeVisible();
+	expect(state.create).not.toHaveBeenCalled();
+	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	const peer = { ...phone, id: "peer", status: "online" as const };
+	state.devices = [phone, peer];
+	state.instances.push({ ...album, id: "peer-album", deviceId: peer.id });
+	rerender(undefined);
 	connected();
+	state.devices = [phone];
 	state.instances = [];
 	rerender(undefined);
 	expect(screen.getByRole("button", { name: /^Connect · .*Photos/ })).toBeVisible();

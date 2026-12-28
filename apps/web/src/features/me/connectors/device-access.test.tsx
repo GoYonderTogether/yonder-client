@@ -31,7 +31,11 @@ test("bulk review grants nothing until confirmed and submits only checked contro
 	expect(terminal).not.toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Select all" }));
 	expect(terminal).toBeChecked();
-	fireEvent.click(terminal);
+	expect(terminal).toHaveAccessibleDescription(/.+/);
+	const description = document.getElementById(terminal.getAttribute("aria-describedby") ?? "");
+	if (!description) throw new Error("Missing terminal description");
+	fireEvent.click(description);
+	expect(terminal).not.toBeChecked();
 	expect(state.create).not.toHaveBeenCalled();
 	fireEvent.click(dialog.getByRole("button", { name: "Allow selected (3)" }));
 	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));

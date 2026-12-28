@@ -1,5 +1,5 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { Button, ConnectorArtwork } from "@yonder/ui-components";
+import { Button } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { deviceGrantActions } from "./connector-device-grants.ts";
 import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
 import { FileAccessSelect } from "./file-access-select.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { PermissionChoice } from "./permission-choice.tsx";
 
 export function DeviceAccess({
 	device,
@@ -188,74 +189,62 @@ export function DeviceAccess({
 								{t("connectors.sheet.skipped", { names: failed.map((key) => t(`connectors.${key}.name`)).join(", ") })}
 							</p>
 						)}
-						{remaining.map((member) => {
-							if (member.id === "computer-control" && !hasRead && offerRead && !done.has("local-files")) return null;
-							if (member.id === "local-files" && offerWrite)
+						<ul className="interaction-card-auth interaction-card-choices">
+							{remaining.map((member) => {
+								if (member.id === "computer-control" && !hasRead && offerRead && !done.has("local-files")) return null;
+								if (member.id === "local-files" && offerWrite)
+									return (
+										<li key={member.id} className="interaction-card-choice flex-col">
+											<div className="flex flex-wrap items-center justify-between gap-2">
+												<span>{t("connectors.fileAccess.name")}</span>
+												<FileAccessSelect
+													disabled={busy}
+													value={choice.has("computer-control") ? "write" : choice.has("local-files") ? "read" : "off"}
+													onChange={(value) => {
+														const next = new Set(choice);
+														next.delete("computer-control");
+														next.delete("local-files");
+														if (value !== "off") next.add("local-files");
+														if (value === "write") next.add("computer-control");
+														setChoice(next);
+													}}
+												/>
+											</div>
+											<span className="text-caption text-[var(--color-text-secondary)]">
+												{t(
+													choice.has("computer-control")
+														? "connectors.fileAccess.writeHint"
+														: choice.has("local-files")
+															? "connectors.fileAccess.readHint"
+															: "connectors.fileAccess.offHint",
+												)}
+											</span>
+										</li>
+									);
+								const key = memberKey(member);
+								const description =
+									member.id === "local-files"
+										? "readScope"
+										: member.id === "computer-control"
+											? "fileToolsScope"
+											: `${key}.description`;
 								return (
-									<div key={member.id} className="flex flex-col gap-1 py-2">
-										<div className="flex flex-wrap items-center justify-between gap-2">
-											<span>{t("connectors.fileAccess.name")}</span>
-											<FileAccessSelect
-												disabled={busy}
-												value={choice.has("computer-control") ? "write" : choice.has("local-files") ? "read" : "off"}
-												onChange={(value) => {
-													const next = new Set(choice);
-													next.delete("computer-control");
-													next.delete("local-files");
-													if (value !== "off") next.add("local-files");
-													if (value === "write") next.add("computer-control");
-													setChoice(next);
-												}}
-											/>
-										</div>
-										<span className="text-caption text-[var(--color-text-secondary)]">
-											{t(
-												choice.has("computer-control")
-													? "connectors.fileAccess.writeHint"
-													: choice.has("local-files")
-														? "connectors.fileAccess.readHint"
-														: "connectors.fileAccess.offHint",
-											)}
-										</span>
-									</div>
-								);
-							const key = memberKey(member);
-							const description =
-								member.id === "local-files"
-									? "readScope"
-									: member.id === "computer-control"
-										? "fileToolsScope"
-										: `${key}.description`;
-							return (
-								<label
-									key={member.id}
-									data-focus-frame
-									className="-mx-[var(--spacing-1)] flex items-center gap-[var(--spacing-3)] rounded-[var(--radius-xs)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-1)] py-[var(--spacing-2)]"
-								>
-									<ConnectorArtwork id={member.id} size={30} />
-									<span className="flex-1">
-										<span className="block text-body font-medium">{t(`connectors.${key}.name`)}</span>
-										<span className="block text-caption text-[var(--color-text-secondary)]">
-											{t(`connectors.${description}`)}
-										</span>
-									</span>
-									<input
-										data-focus-proxy
-										type="checkbox"
+									<PermissionChoice
+										key={member.id}
+										title={t(`connectors.${key}.name`)}
+										subtitle={t(`connectors.${description}`)}
 										disabled={busy}
-										aria-label={t(`connectors.${key}.name`)}
 										checked={choice.has(member.id)}
-										className="size-5 accent-[var(--color-accent)]"
-										onChange={(event) => {
+										onSelect={() => {
 											const next = new Set(choice);
-											if (event.target.checked) next.add(member.id);
-											else next.delete(member.id);
+											if (next.has(member.id)) next.delete(member.id);
+											else next.add(member.id);
 											setChoice(next);
 										}}
 									/>
-								</label>
-							);
-						})}
+								);
+							})}
+						</ul>
 					</div>
 				</Overlay>
 			)}

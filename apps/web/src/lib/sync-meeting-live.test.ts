@@ -5,7 +5,7 @@ import {
 	type MeetingRecorderState,
 	type MeetingRecording,
 } from "../features/meetings/index.ts";
-import { shouldSyncMeeting, syncMeetingLive } from "./sync-meeting-live.ts";
+import { IncompleteMeetingSeal, shouldSyncMeeting, syncMeetingLive } from "./sync-meeting-live.ts";
 
 function setup(patch: Partial<MeetingRecording> = {}) {
 	const time = Date.now();
@@ -210,6 +210,31 @@ test("interrupted photo-only captures remain local until the resume window expir
 		f.signal,
 	);
 });
+
+test("a lost seal response is accepted only against the current, complete local snapshot", async () => {
+	const f = setup({ state: "ended", endedAt: Date.now() });
+	f.api.startLiveMeeting.mockResolvedValue({ ...f.status(2), recording: false, captureState: "ended" });
+	expect(await syncMeetingLive(f)).toBe(true);
+	expect(await syncMeetingLive({ ...f, getDeviceState: () => undefined })).toBe(false);
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});
+
+test.each(["start", "checkpoint", "upload"])(
+	"a short seal at %s cannot acknowledge completed local audio",
+	async (at) => {
+		const f = setup({ state: "ended", endedAt: Date.now() });
+		const closed = { ...f.status(1), recording: false, captureState: "interrupted" as const };
+		if (at === "start") f.api.startLiveMeeting.mockResolvedValueOnce(closed);
+		if (at === "checkpoint") {
+			f.api.startLiveMeeting.mockResolvedValueOnce({ ...f.status(1), previewEnabled: true });
+			f.api.checkpointLiveMeeting.mockResolvedValueOnce(closed);
+		}
+		if (at === "upload") f.api.uploadLiveMeetingSegment.mockResolvedValueOnce(closed);
+		await expect(syncMeetingLive({ ...f, previewChoice: () => false })).rejects.toBeInstanceOf(IncompleteMeetingSeal);
+		expect(f.api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(at === "upload" ? 1 : 0);
+		expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+	},
+);
 
 test("a missing local index does not skip audio or seal a partial meeting", async () => {
 	const f = setup({ state: "ended", endedAt: Date.now() });

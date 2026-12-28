@@ -51,6 +51,33 @@ int main() {
             picker.grant = YES;
             Result saved = bookmark(selection, allow);
             assert(saved.status == Status::ok && saved.bytes.length);
+            // Drop the picker and re-open the on-disk bookmark. Only the OS security
+            // scope is simulated. The URL, coordinator, paths and file bytes are real.
+            NSString *record = [base stringByAppendingPathComponent:@"bookmark"];
+            assert([saved.bytes writeToFile:record atomically:YES]);
+            NSURL *resolved = nil;
+            assert(detail::resolveFolder([NSData dataWithContentsOfFile:record], &resolved) == Status::ok);
+            PickerSelection *restored = [PickerSelection new];
+            restored.absoluteURL = resolved;
+            restored.grant = YES;
+            auto restoredRead = [&] {
+                return detail::access((NSURL *)restored, @"子目录/A.bin", false, nil, 3, allow);
+            };
+            assert([restoredRead().bytes isEqual:bytes]);
+            restored.grant = NO;
+            assert(restoredRead().status == Status::denied);
+            restored.grant = YES;
+            NSString *moved = [base stringByAppendingPathComponent:@"offline"];
+            assert([fm moveItemAtPath:root toPath:moved error:nil]);
+            assert(restoredRead().status == Status::unavailable);
+            assert([fm moveItemAtPath:moved toPath:root error:nil]);
+            assert([restoredRead().bytes isEqual:bytes]);
+            assert([fm moveItemAtPath:root toPath:moved error:nil]);
+            assert([bytes writeToFile:root atomically:YES]);
+            assert(restoredRead().status == Status::stale);
+            assert([fm removeItemAtPath:root error:nil]);
+            assert([fm moveItemAtPath:moved toPath:root error:nil]);
+            assert(restored.starts == restored.stops + 1);
             assert(list(saved.bytes, @"", nil, deny).status == Status::denied);
             assert(readFile(saved.bytes, @"empty", 8, deny).status == Status::denied);
             assert(list(bytes, @"", nil, allow).status == Status::stale);

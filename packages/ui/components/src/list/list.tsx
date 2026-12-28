@@ -305,6 +305,7 @@ export function ListOption({
 	onSelect,
 	leading,
 	title,
+	titleContent,
 	subtitle,
 	trailing,
 	type = "radio",
@@ -317,6 +318,8 @@ export function ListOption({
 	onSelect: () => void;
 	leading?: ReactNode;
 	title: string;
+	/** Optional rich display for the same title. The plain title remains the input's accessible name. */
+	titleContent?: ReactNode;
 	subtitle?: ReactNode;
 	trailing?: ReactNode;
 	type?: "radio" | "checkbox";
@@ -339,7 +342,9 @@ export function ListOption({
 			>
 				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
 				<span data-list-copy className={ROW_COPY}>
-					<span className={cn(ROW_TITLE, "[overflow-wrap:anywhere] text-[var(--color-text-primary)]")}>{title}</span>
+					<span className={cn(ROW_TITLE, "[overflow-wrap:anywhere] text-[var(--color-text-primary)]")}>
+						{titleContent ?? title}
+					</span>
 					{subtitle ? (
 						<span id={`${id}-subtitle`} className={ROW_SUBTITLE}>
 							{subtitle}

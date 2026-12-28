@@ -8,13 +8,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { itemUnavailable } from "./item-access.ts";
+import { itemLatestSummary } from "./item-updates.ts";
 import { itemActions } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { pathLastSegment } from "./memory/memory-view.ts";
 import { MessageContent } from "./message-content.tsx";
+import { taskStatement } from "./task-brief.ts";
 import { FullTaskLink } from "./task-open-link.tsx";
 import { TaskProgress } from "./task-progress.tsx";
-import { TaskDisclosure } from "./task-reading.tsx";
+import { isReadingTask, TaskDisclosure } from "./task-reading.tsx";
 
 export function useOpenTaskDetail() {
 	const side = useOptionalSidePanel();
@@ -68,7 +70,7 @@ export function TaskDetail({
 	botId?: string;
 	onShowMessages?: () => void;
 }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const query = useItem(id);
 	const item = itemUnavailable(query.error) ? undefined : query.data;
 	const { actionMenu, actionError } = useItemControls(
@@ -103,6 +105,22 @@ export function TaskDetail({
 				) : null}
 			</div>
 		);
+	const result =
+		onShowMessages &&
+		botId &&
+		item.id === id &&
+		!query.isPlaceholderData &&
+		isReadingTask(item) &&
+		item.state === "completed"
+			? item.result?.trim()
+			: null;
+	const summary = result && itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language);
+	const showResult =
+		result &&
+		result !== item.title.trim() &&
+		result !== summary &&
+		(!summary || taskStatement(result, item.title) !== summary) &&
+		!item.relatedMessages?.some((message) => message.body?.trim() === result);
 	const instruction = item.source === "conversation" ? null : item.instruction?.trim();
 	return (
 		<div
@@ -113,6 +131,7 @@ export function TaskDetail({
 			{actionMenu && <SidePageActions placement="title">{actionMenu}</SidePageActions>}
 			{actionError}
 			<TaskProgress key={item.id} item={item} showTitle={Boolean(onShowMessages)} onShowMessages={onShowMessages} />
+			{showResult && <MessageContent body={result} />}
 			{onShowMessages && (item.source === "meeting" || item.source === "conversation") && (
 				<Link
 					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"

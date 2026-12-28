@@ -200,6 +200,46 @@ test("restored history wakes once, rechecks external markers and honors retry ba
 	}
 });
 
+test.each(["interrupted", "ended"] as const)(
+	"a sealed %s receipt for 30 of 344 segments cannot confirm the local recording or spin",
+	async (captureState) => {
+		vi.useFakeTimers();
+		const local = recorder("long");
+		const recording = local.state.recordings[0];
+		if (!recording) throw new Error("Missing recording");
+		recording.durationMs = recording.savedDurationMs = 1_372_396;
+		recording.segments = Array.from({ length: 344 }, (_, index) => ({
+			index,
+			durationMs: index === 343 ? 396 : 4000,
+			byteLength: 128044,
+		}));
+		const closed = { ...progress("long", "", 30), recording: false, captureState };
+		api.startLiveMeeting.mockResolvedValue(closed);
+		api.liveMeeting.mockResolvedValue(closed);
+		const { result, rerender, unmount } = renderHook((device) => useMeetingLive("owner", device), {
+			initialProps: local,
+		});
+		try {
+			await act(async () => undefined);
+			expect(local.stop).toHaveBeenCalledTimes(captureState === "ended" ? 1 : 0);
+			const ended = { ...recording, state: "ended" as const, endedAt: recording.startedAt + recording.durationMs };
+			rerender({ ...local, state: { ...local.state, activeId: null, recordings: [ended] } });
+			window.dispatchEvent(new Event("online"));
+			await act(async () => vi.advanceTimersByTimeAsync(60_000));
+			expect(submitted).not.toHaveBeenCalled();
+			expect(result.current.pendingRecordings.recordings).toMatchObject([{ id: "long", state: "failed" }]);
+			expect(api.startLiveMeeting).toHaveBeenCalledOnce();
+			expect(api.liveMeeting).not.toHaveBeenCalled();
+			expect(local.readAudio).not.toHaveBeenCalled();
+		} finally {
+			unmount();
+			vi.useRealTimers();
+			for (const mock of Object.values(api)) mock.mockReset();
+			submitted.mockReset();
+		}
+	},
+);
+
 test("a stopped recording appears as an owner message before there is a cloud ID", () => {
 	const capture = recorder("local");
 	const [recording] = capture.state.recordings;

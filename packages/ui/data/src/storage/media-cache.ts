@@ -19,6 +19,8 @@ type MediaResult = { blob: Blob; cacheError?: true };
 export type MediaDownload = {
 	sign: () => Promise<{ url: string | null }>;
 	local: () => Promise<Blob>;
+	/** Only the full attachment content endpoint can vouch for a local thumbnail fallback. */
+	localIsOriginal?: boolean;
 	localBlob?: Blob | undefined;
 	kind?: "image" | "audio" | undefined;
 	byteLength?: number | undefined;
@@ -247,7 +249,18 @@ export function loadMedia(
 			previous = previousKey ? await readChatCache<Blob>(previousKey).catch(() => undefined) : undefined;
 			if (!valid()) return;
 			if (!download || !("sign" in download)) return previous ? { blob: previous } : undefined;
-			blob = previous ?? (await downloadMedia(download));
+			if (!previous && variant === "thumb" && "attachmentId" in resource && download.localIsOriginal) {
+				const signed = await download.sign();
+				signal?.throwIfAborted();
+				if (!valid()) return;
+				const resolved = { ...download, sign: async () => signed };
+				if (signed.url === null) {
+					// Reuse the original's pending request and single LRU entry. A thumb already reads that key.
+					const original = await loadMedia(owner, resource, "original", resolved);
+					return valid() ? original : undefined;
+				}
+				blob = await downloadMedia(resolved);
+			} else blob = previous ?? (await downloadMedia(download));
 			if (!valid()) return;
 		}
 

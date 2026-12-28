@@ -220,6 +220,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				props.onOpen("/me/connectors/devices", { deviceOrigin: "/me/devices", connectorDeviceId })
 			}
 			initialConnectorDeviceId={(location.state as { connectorDeviceId?: string } | null)?.connectorDeviceId}
+			connectorQuestion={location.state?.connectorQuestion}
 			initialConnectorId={(location.state as { connectorId?: string } | null)?.connectorId}
 			page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
 			onOpenPage={(next) => {

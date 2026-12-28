@@ -35,14 +35,15 @@ function verticalAxis(stories: Story[]) {
 	return { columns, ticks, labels };
 }
 
-export function VerticalStories({ stories, select, loadOlder, loadingOlder }: StoryProps) {
+export function VerticalStories({ stories, select, rotatingFocus, loadOlder, loadingOlder }: StoryProps) {
 	const { i18n } = useTranslation();
-	const preview = useStoryPreview();
+	const preview = useStoryPreview(rotatingFocus);
 	const { columns, ticks, labels } = useMemo(() => verticalAxis(stories), [stories]);
 	const short = new Intl.DateTimeFormat(i18n.language, { month: "numeric", day: "numeric" });
 	if (!columns) return <StoriesEmpty loadOlder={loadOlder} loadingOlder={loadingOlder} />;
 	return (
 		<div
+			ref={preview.root}
 			className="memory-stories memory-stories-vertical"
 			style={{ "--tracks": stories.length, "--rows": columns } as CSSProperties}
 		>

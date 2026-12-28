@@ -16,12 +16,18 @@ const state = vi.hoisted(() => ({
 	mailLoading: false,
 	instances: [] as ConnectorInstance[],
 	catalog: [] as ConnectorDefinition[],
+	answer: vi.fn(),
+	question: vi.fn(),
 	create: vi.fn(),
 	update: vi.fn(),
 	remove: vi.fn(),
 	refetch: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useQuestionCardAction: (...args: unknown[]) => {
+		state.question(...args);
+		return { mutateAsync: state.answer };
+	},
 	useConnectorCatalog: () => ({
 		data: {
 			items:
@@ -116,11 +122,13 @@ function showDirectory(
 	initialConnectorDeviceId?: string,
 	onAddDevice?: (platforms: readonly DeviceSummary["platform"][]) => void,
 	recommendedOnly = false,
+	connectorQuestion?: import("./connector-device-switches.tsx").ConnectorQuestion,
 ) {
 	const i18n = createI18n("en");
 	const page = (files: LocalFilesAdapter | undefined) => (
 		<I18nextProvider i18n={i18n}>
 			<ConnectorsSection
+				connectorQuestion={connectorQuestion}
 				recommendedOnly={recommendedOnly}
 				onAddDevice={onAddDevice}
 				initialConnectorId={initialConnectorId}
@@ -143,6 +151,8 @@ function show(...args: Parameters<typeof showDirectory>) {
 	return rerender;
 }
 beforeEach(() => {
+	state.answer.mockReset();
+	state.question.mockReset();
 	state.devices = [{ ...firstDevice }];
 	state.instances = [];
 	state.catalog = [];

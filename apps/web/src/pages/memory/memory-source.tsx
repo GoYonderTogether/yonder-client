@@ -65,7 +65,7 @@ export function MemoryPlace({ place, entry }: { place: string | null | undefined
 			href={`https://maps.apple.com/?ll=${position}&q=${position}`}
 			target="_blank"
 			rel="noreferrer noopener"
-			className="hover:underline"
+			className="memory-place-reference"
 		>
 			{pin}
 			{name}

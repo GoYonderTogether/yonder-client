@@ -325,6 +325,8 @@ export interface Message {
 		/** A bounded excerpt of the final original. The complete transcript stays in the recording. */
 		transcriptPreview?: string;
 	};
+	/** Resolve this versioned recording link by message ID. The quote itself is never stored here. */
+	recordingQuote?: { reference: string };
 	/**
 	 * Set on a message sent while a recording runs (DESIGN 3.5): its server time places it on that
 	 * recording's timeline without the sender choosing anything. Absent on ordinary messages.

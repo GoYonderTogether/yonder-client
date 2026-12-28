@@ -42,6 +42,7 @@ import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./m
 import { messageTopics } from "./message-topics.ts";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { quotaFailure, quotaTurns } from "./quota-turns.ts";
+import { recordingQuoteContent } from "./recording-quote.tsx";
 import { SenderAvatar } from "./sender-avatar.tsx";
 
 const dividerClass = "mx-auto text-center text-caption text-[var(--color-text-tertiary)]";
@@ -71,7 +72,7 @@ export function ConversationMessages({
 	...actions
 }: Omit<
 	MessageEntryProps,
-	"quote" | "message" | "self" | "showGroupBotStatus" | "optionReply" | "getMenuRows" | "onMenu"
+	"quote" | "recordingQuote" | "message" | "self" | "showGroupBotStatus" | "optionReply" | "getMenuRows" | "onMenu"
 > & {
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
@@ -370,6 +371,19 @@ export function ConversationMessages({
 					repeatedTopics={linkedTopics.repeated.get(message.id)}
 					self={self}
 					{...actions}
+					recordingQuote={
+						message.recordingQuote &&
+						person &&
+						ownedBotChat &&
+						conversation.isPrimary &&
+						!conversation.closedReason &&
+						!actions.disconnected &&
+						message.conversationId === conversation.id &&
+						peer?.kind === "bot" &&
+						peer.memberId === message.senderId
+							? recordingQuoteContent(visibleMessage, person.id, menuContext.onQuote)
+							: null
+					}
 					sourceOnAvatar={Boolean(source)}
 					sourceMessages={sourceMessages}
 					sharedConversation={conversation.kind === "group" || Boolean(conversation.visit)}

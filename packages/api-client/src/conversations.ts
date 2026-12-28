@@ -75,6 +75,13 @@ export function conversationEndpoints(client: ApiClient) {
 			);
 		},
 
+		recordingQuote(
+			messageId: string,
+			signal: AbortSignal,
+		): Promise<{ text: string; startMs: number; reference: string }> {
+			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/recording-quote`, { signal });
+		},
+
 		markConversationRead(conversationId: string, messageId: string): Promise<{ ok: true }> {
 			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/read`, { body: { messageId } });
 		},

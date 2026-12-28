@@ -214,7 +214,10 @@ static BOOL configuredReminderMatches(EKReminder *saved, NSString *itemID, NSStr
         ![saved.title isEqual:args[@"title"]] || ![(saved.notes ?: @"") isEqual:(args[@"notes"] ?: @"")] ||
         saved.completed || !reminderRulesMatch(saved.recurrenceRules, args[@"recurrence"])) return NO;
     if (!due) return saved.dueDateComponents == nil;
-    if (![reminderDue(saved) isEqualToDate:due]) return NO;
+    // A date-only reminder also resolves to midnight, but has no scheduled time.
+    NSDateComponents *parts = saved.dueDateComponents;
+    if (!parts || parts.hour == NSDateComponentUndefined || parts.minute == NSDateComponentUndefined ||
+        ![reminderDue(saved) isEqualToDate:due]) return NO;
     for (EKAlarm *alarm in saved.alarms) {
         if (!alarm.absoluteDate && alarm.relativeOffset == 0 && !alarm.structuredLocation) return YES;
     }

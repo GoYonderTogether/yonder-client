@@ -57,7 +57,7 @@ const taskIcons = {
 	waiting_user: CircleAlert,
 };
 const row =
-	"flex min-h-[var(--control-sm)] w-[var(--message-bubble-width)] max-w-[var(--width-form)] cursor-pointer items-center gap-[var(--spacing-2)] text-start text-caption hover:underline focus-visible:underline";
+	"flex min-h-[var(--control-sm)] w-[var(--message-bubble-width)] max-w-[var(--width-form)] cursor-pointer items-center gap-[var(--spacing-2)] text-start text-caption message-reply-reference";
 const normal = "text-[var(--color-text-secondary)]";
 const icon = { size: ICON_SIZE.sm, className: "shrink-0", "aria-hidden": true };
 
@@ -85,7 +85,10 @@ function TaskReferences({ entries }: { entries: Reference[] }) {
 	const items = useItems();
 	const byId = new Map<string, ItemSummary>();
 	if (items.isSuccess && !items.isPlaceholderData) {
-		for (const page of items.data.pages) for (const item of page.items) byId.set(item.id, item);
+		// Pages are newest first. Keep the live state when cached history overlaps.
+		for (const page of items.data.pages) {
+			for (const item of page.items) if (!byId.has(item.id)) byId.set(item.id, item);
+		}
 	}
 	const attention: ReactNode[] = [],
 		running: ReactNode[] = [],
@@ -117,7 +120,7 @@ function TaskReferences({ entries }: { entries: Reference[] }) {
 				}}
 			>
 				<Icon {...icon} />
-				<span className="flex-1 truncate">{shortTaskTitle(entry.title)}</span>
+				<span className="min-w-0 flex-1 wrap-anywhere">{shortTaskTitle(entry.title)}</span>
 				{state && <span className={item?.state === "completed" ? "sr-only" : "shrink-0"}>{t(state)}</span>}
 				<ChevronRight {...icon} />
 			</button>

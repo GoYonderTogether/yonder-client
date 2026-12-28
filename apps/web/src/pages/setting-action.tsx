@@ -32,6 +32,7 @@ import {
 } from "../features/me/connectors/connector-descriptors.ts";
 import { deviceGrantActions } from "../features/me/connectors/connector-device-grants.ts";
 import { DESKTOP_MEMBER, memberGrant, TERMINAL_MEMBER } from "../features/me/connectors/connector-groups.ts";
+import { snapshotUnavailable } from "../features/me/connectors/connector-status.ts";
 import {
 	BROWSER_MEMBER,
 	canConfigureConnector,
@@ -42,6 +43,7 @@ import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } fr
 
 type Actions = { disabled: boolean; skip: ReactNode; onApplied: () => void };
 type Props = Actions & {
+	panelQuestion?: { conversationId: string; personId: string; version: number } | undefined;
 	settingCardId?: string | undefined;
 	setting: SettingId;
 	botId?: string | undefined;
@@ -110,8 +112,12 @@ function ConnectorSettingAction({
 		localFiles &&
 		device.status === "online" &&
 		!devices.isError &&
+		!devices.isPaused &&
+		!snapshotUnavailable(devices.data) &&
 		connections.data &&
 		!connections.isError &&
+		!connections.isPaused &&
+		!snapshotUnavailable(connections.data) &&
 		canConfigureConnector(device, member, localFiles) &&
 		!memberGrant(member, instances);
 
@@ -185,7 +191,7 @@ function ConnectorSettingAction({
 	);
 }
 
-export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
+export function SettingAction({ setting, botId, deviceId, panelQuestion, ...actions }: Props) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -194,6 +200,13 @@ export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 		const target = SETTINGS_CATALOG[setting];
 		const state = {
 			tabLocation: location.pathname,
+			...("connectorId" in target &&
+			["apple-mail", "apple-music", "apple-reminders"].includes(target.connectorId) &&
+			deviceId &&
+			actions.settingCardId &&
+			panelQuestion
+				? { connectorQuestion: { ...panelQuestion, cardId: actions.settingCardId } }
+				: {}),
 			...("connectorId" in target ? { connectorId: target.connectorId, connectorDeviceId: deviceId } : {}),
 		};
 		const openPanel = () => {

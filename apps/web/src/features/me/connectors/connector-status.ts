@@ -121,7 +121,8 @@ export function deviceStatus({
 				(item, i) => item.connectorId === "local-files" && (states[i] === "ready" || states[i] === "limited"),
 			),
 		);
-	if (!snapshotUnavailable && grants.every((item) => mobileGrant(device, item))) {
+	// A sleeping mobile runtime can withdraw its receipt while the device is still reachable.
+	if (!snapshotUnavailable && device.status === "online" && grants.every((item) => mobileGrant(device, item))) {
 		const permissions = device.current
 			? grants.map(({ connectorId }) => ({ connectorId, status: permissionStatus?.(connectorId) }))
 			: [];

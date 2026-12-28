@@ -14,6 +14,7 @@ import { ProfileEditor } from "../components/profile-editor.tsx";
 import type { ProviderAddFailure, RegisterLocalProviderEndpoint } from "../components/provider-helpers.ts";
 import { parseQuotaPage, QuotaSection, quotaPageTitle } from "../components/quota-section.tsx";
 import { parseScenePage } from "../components/scenes-section.tsx";
+import type { ConnectorQuestion } from "../connectors/connector-device-switches.tsx";
 import { ConnectorsSection } from "../connectors/connectors-section.tsx";
 import type { LocalFilesAdapter } from "../connectors/local-files-adapter.ts";
 import type { MeSectionId } from "./sections.tsx";
@@ -32,6 +33,7 @@ export interface MeSectionPageProps {
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
 	onManageApps?: (deviceId: string) => void;
+	connectorQuestion?: ConnectorQuestion | undefined;
 	initialConnectorId?: string | undefined;
 	initialConnectorDeviceId?: string | undefined;
 	onOpenPage: (page: string | null) => void;
@@ -178,6 +180,7 @@ export function MeSectionPage(props: MeSectionPageProps) {
 				<ConnectorsSection
 					devicePage={page === "devices"}
 					onDevicePage={(open) => onOpenPage(open ? "devices" : null)}
+					connectorQuestion={props.connectorQuestion}
 					initialConnectorId={props.initialConnectorId}
 					initialConnectorDeviceId={props.initialConnectorDeviceId}
 					localFiles={props.localFiles}

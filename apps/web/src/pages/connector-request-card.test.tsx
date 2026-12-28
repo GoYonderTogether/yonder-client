@@ -11,6 +11,12 @@ const state = vi.hoisted(() => ({
 	localDevice: null as string | null,
 	devices: { items: [] as ConnectorRequestDevice[] },
 	devicesError: false,
+	presence: {
+		data: { items: [] as { id: string; name: string; status: "online" | "offline" }[], snapshotUnavailable: false },
+		isPending: false,
+		isError: false,
+		isPaused: false,
+	},
 	confirmError: null as Error | null,
 	confirm: vi.fn(),
 	cancel: vi.fn(),
@@ -26,6 +32,7 @@ vi.mock("@yonder/ui-data", async (original) => {
 	const actual = await original<typeof import("@yonder/ui-data")>();
 	return {
 		...actual,
+		useDevices: () => ({ ...state.presence, refetch: state.refreshDevices }),
 		useConnectorRequest: () => ({ data: state.request, isPending: false, refetch: state.refetch }),
 		useConnectorRequestDevices: () => ({
 			data: state.devices,
@@ -87,6 +94,12 @@ beforeEach(() => {
 	state.request = view();
 	state.localDevice = null;
 	state.devicesError = false;
+	state.presence = {
+		data: { items: [{ ...mac, status: "online" }], snapshotUnavailable: false },
+		isPending: false,
+		isError: false,
+		isPaused: false,
+	};
 	state.confirmError = null;
 	state.devices = { items: [mac] };
 	vi.resetAllMocks();
@@ -137,7 +150,10 @@ test("a device hint starts with that device; switching does not dispatch a grant
 	expectVisibleText("Allow reading files on Studio PC?", ".interaction-card-title");
 	click("Switch device");
 	expect(screen.getByRole("radio", { name: pc.name })).toBeChecked();
-	expect(screen.getByRole("radio", { name: pc.name })).toHaveFocus();
+	const selected = screen.getByRole("radio", { name: pc.name });
+	expect(selected).toHaveFocus();
+	expect(selected.closest("[data-list-row]")?.querySelector("[data-device-reference]")).toHaveTextContent(pc.name);
+	expect(screen.getByRole("radio", { name: mac.name })).toHaveAttribute("name", selected.getAttribute("name"));
 	selectDevice(mac.name);
 	expect(state.confirm).not.toHaveBeenCalled();
 	expectVisibleText("Allow reading files on MacBook Pro?", ".interaction-card-title");
@@ -267,6 +283,56 @@ test("a released folder request identifies the target Mac but never offers appro
 	expect(state.confirm).not.toHaveBeenCalled();
 });
 
+test("a phone identifies an offline target by ID, then waits for a manual choice on the reconnected Mac", () => {
+	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
+	state.localDevice = "phone";
+	state.devices = { items: [] };
+	state.presence.data.items = [
+		{ ...mac, id: "other", status: "online" },
+		{ ...mac, status: "offline" },
+	];
+	const { rerender } = show();
+	expect(screen.getByRole("alert")).toHaveTextContent("The target device is offline. Open Yonder on that computer");
+	expect(screen.getByTestId("connector-offline-icon")).toBeVisible();
+	expect(screen.getByRole("group")).not.toHaveClass("interaction-card-fault");
+	expect(screen.getByRole("button", { name: /MacBook Pro · Offline/ })).toBeVisible();
+	expect(screen.queryByText(/Open this card/)).toBeNull();
+	click("Try again");
+	expect(state.refreshDevices).toHaveBeenCalledOnce();
+	state.presence.data.items = [{ ...mac, status: "online" }];
+	rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ConnectorRequestCard id="request" />
+		</I18nextProvider>,
+	);
+	expectVisibleText("Open this card in Yonder on MacBook Pro.", ".interaction-card-status");
+	expect(choose("Choose folder")).toBeNull();
+	expect(state.confirm).not.toHaveBeenCalled();
+	expect(state.cancel).not.toHaveBeenCalled();
+	expect(state.resume).not.toHaveBeenCalled();
+});
+
+test.each(["missing", "history", "isPaused", "isPending", "isError"] as const)(
+	"a %s device snapshot does not diagnose a remote folder target as offline",
+	(condition) => {
+		state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
+		state.devices = { items: [] };
+		state.presence.data.items = [{ ...mac, status: "offline" }];
+		if (condition === "missing") state.presence.data.items = [];
+		else if (condition === "history") state.presence.data.snapshotUnavailable = true;
+		else state.presence[condition] = true;
+		show();
+		expect(screen.queryByText(/offline|Open this card/i)).toBeNull();
+		expect(screen.queryByTestId("connector-offline-icon")).toBeNull();
+		if (condition !== "isPending") expect(choose("Try again")).toBeVisible();
+		if (condition === "isError") {
+			expect(screen.getByRole("group")).toHaveClass("interaction-card-fault");
+			expect(screen.getByText("Could not load devices")).toBeVisible();
+		} else if (condition !== "isPending") expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+		expect(state.confirm).not.toHaveBeenCalled();
+	},
+);
+
 test("target Mac submits a folder-only confirmation", () => {
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
 	state.localDevice = mac.id;
@@ -326,10 +392,20 @@ test.each([
 	expect(screen.queryByText(failure)).toBeNull();
 });
 
+test("an empty local picker cannot establish the target Mac is offline", () => {
+	state.request = view({ ...folder, dispatchSeq: 1 });
+	state.localDevice = mac.id;
+	state.devices = { items: [] };
+	show();
+	expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+	expect(choose("Choose folder")).toBeNull();
+	expect(state.confirm).not.toHaveBeenCalled();
+});
+
 test("a released folder request waits for manual selection even after reconnect", () => {
 	state.request = view({ ...folder, deviceName: null, dispatchSeq: 1 });
 	state.localDevice = mac.id;
-	state.devices = { items: [] };
+	state.devices = { items: [{ ...mac, online: false }] };
 	const { rerender } = show();
 	expect(screen.getByText("Folder selection not completed")).toBeVisible();
 	expect(screen.getByRole("alert")).toHaveTextContent("The target device is offline.");
@@ -466,7 +542,10 @@ test.each([mac.id, pc.id, null])("owner on %s can grant browser only to the name
 	});
 	show();
 	expect(screen.getByText(/Requires existing read access on this computer/)).toBeVisible();
-	fireEvent.click(screen.getByRole("checkbox", { name: "Modify files" }));
+	expect(screen.getByRole("checkbox", { name: "Modify files" })).toHaveAccessibleDescription(
+		/Requires existing read access/,
+	);
+	fireEvent.click(screen.getByText(/Requires existing read access on this computer/));
 	click("Allow (1)");
 	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
 		expect.objectContaining({ selectedCapabilities: ["browser"] }),

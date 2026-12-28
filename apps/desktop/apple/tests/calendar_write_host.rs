@@ -1,5 +1,6 @@
 // Offline test host only. Each temporary working directory represents one isolated target.
 // All processes for that target share one barrier, irrespective of request ID.
+mod calendar_recovery;
 #[path = "../../src-tauri/src/apple_resources/calendar_write.rs"]
 mod calendar_write;
 
@@ -61,6 +62,15 @@ fn native(input: &str, mode: &str) -> Result<String, NativeFailure> {
 }
 
 fn send(device: &mut Device<'_>, wire: Value, mode: &str) -> Result<Value, NativeFailure> {
+    send_at(device, wire, mode, 500)
+}
+
+fn send_at(
+    device: &mut Device<'_>,
+    wire: Value,
+    mode: &str,
+    now: u64,
+) -> Result<Value, NativeFailure> {
     let creating = wire["command"]["operation"] == "apple_calendar_create";
     let wire = wire.to_string();
     device.confirm_reviewed(&wire)?;
@@ -68,7 +78,7 @@ fn send(device: &mut Device<'_>, wire: Value, mode: &str) -> Result<Value, Nativ
     let result = dispatch(
         device,
         &wire,
-        500,
+        now,
         |zone| zone == "Asia/Shanghai",
         |input| {
             // Exclusive creation also rejects an empty or partially written marker.
@@ -132,54 +142,50 @@ fn request(id: &str, previous: Option<&str>, title: &str) -> Value {
         "expiresAt":1000, "command":command})
 }
 
-// The original reviewed wire comes from the test driver, never the pending
-// file. A read-only lookup cannot clear the barrier or call native save.
-fn recover(reviewed: &Value) -> Result<Value, NativeFailure> {
+fn verify(device: &Device<'_>, reviewed: &Value) -> Result<Value, NativeFailure> {
     let read = |path| -> Result<Value, NativeFailure> {
         serde_json::from_slice(&fs::read(path).map_err(|_| Unknown)?).map_err(|_| Unknown)
     };
-    let command = &reviewed["command"];
-    if read(PENDING)? != *reviewed {
-        return Err(Unknown);
+    calendar_recovery::verify(device, reviewed, || read(PENDING), || read(SOURCE))
+}
+
+fn recover(reviewed: &Value) -> Result<Value, NativeFailure> {
+    verify(&fixture(), reviewed)
+}
+
+fn cli() {
+    use std::io::BufRead;
+    let mut device = fixture();
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let envelope = serde_json::from_str::<Value>(&line).unwrap_or_default();
+        let wire = &envelope["wire"];
+        let result = match envelope["action"].as_str() {
+            Some("recover") => verify(&device, wire),
+            Some("legacy") => {
+                let mut old = fixture();
+                old.grant.as_mut().unwrap().connector_id = "apple-calendar";
+                verify(&old, wire)
+            }
+            Some("write" | "lost") => {
+                let mode = if envelope["action"] == "lost" {
+                    "lost"
+                } else {
+                    "success"
+                };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis() as u64;
+                send_at(&mut device, wire.clone(), mode, now)
+            }
+            _ => Err(Rejected),
+        };
+        println!(
+            "{}",
+            result.unwrap_or_else(|err| json!({"error":format!("{err:?}")}))
+        );
+        std::io::stdout().flush().unwrap();
     }
-    let source = read(SOURCE)?;
-    let [event] = source["events"].as_array().ok_or(Unknown)?.as_slice() else {
-        return Err(Unknown);
-    };
-    let saved = &source["saved"];
-    for key in ["eventId", "revision"] {
-        if !saved[key].as_str().is_some_and(|v| !v.trim().is_empty()) {
-            return Err(Unknown);
-        }
-    }
-    match command["operation"].as_str() {
-        Some("apple_calendar_create")
-            if saved.get("previousId") == Some(&Value::Null)
-                && saved.get("previousRevision") == Some(&Value::Null) => {}
-        Some("apple_calendar_update")
-            if command["eventId"] == saved["eventId"]
-                && saved["previousId"] == command["eventId"]
-                && command["expectedRevision"]
-                    .as_str()
-                    .is_some_and(|v| !v.trim().is_empty())
-                && saved["previousRevision"] == command["expectedRevision"]
-                && saved["revision"] != command["expectedRevision"] => {}
-        _ => return Err(Unknown),
-    }
-    let mut expected = command.clone();
-    let fields = expected.as_object_mut().ok_or(Unknown)?;
-    fields.remove("operation");
-    fields.remove("requestId");
-    fields.remove("expectedRevision");
-    expected["eventId"] = saved["eventId"].clone();
-    expected["revision"] = saved["revision"].clone();
-    if source["command"] != *command || *event != expected {
-        return Err(Unknown);
-    }
-    let mut receipt = event.clone();
-    receipt["requestId"] = command["requestId"].clone();
-    receipt["kind"] = command["operation"].clone();
-    Ok(receipt)
 }
 
 fn child(mode: &str) {
@@ -245,6 +251,24 @@ fn child(mode: &str) {
             assert!(!fs::exists(PENDING).unwrap());
         }
         "recover" => {
+            let denied = || -> Result<Value, NativeFailure> { panic!("unauthorized source read") };
+            for mut old in [Device::default(), fixture()] {
+                if let Some(g) = &mut old.grant {
+                    g.connector_id = "apple-calendar";
+                }
+                assert_eq!(
+                    calendar_recovery::verify(&old, &create, denied, denied),
+                    Err(Rejected)
+                );
+            }
+            for key in ["deviceId", "connectionId", "accountId", "revision"] {
+                let mut wrong = create.clone();
+                wrong[key] = json!("wrong");
+                assert_eq!(
+                    calendar_recovery::verify(&fixture(), &wrong, denied, denied),
+                    Err(Rejected)
+                );
+            }
             let receipt = recover(&create).unwrap();
             assert_eq!(
                 receipt,
@@ -276,6 +300,9 @@ fn child(mode: &str) {
 
 fn main() {
     if let Some(mode) = std::env::args().nth(1) {
+        if mode == "cli" {
+            return cli();
+        }
         return child(&mode);
     }
     for case in [

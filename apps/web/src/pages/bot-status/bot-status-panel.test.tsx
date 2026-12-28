@@ -278,6 +278,36 @@ test("sorting and folding are independent, filing and undo leave execution intac
 	fireEvent.click(screen.getByRole("button", { name: "进行中" }));
 	expect(within(group).getByText("活动0")).toBeVisible();
 });
+test("a pending checkpoint keeps its question in the list even if the previous run stopped", () => {
+	const pending = { ...task, failureReason: "subtask_budget_limit", waitingReason: "要继续整理吗？" };
+	show({ items: [pending], pending: [], activity: [] });
+	expect(screen.getByRole("button", { name: /整理相册.*等你确认.*要继续整理吗/ })).toBeVisible();
+	expect(screen.queryByText(/这次没有回复/)).toBeNull();
+});
+
+test("activity progress does not treat a pending checkpoint as a failed reply", () => {
+	item.mockReturnValueOnce({
+		data: { ...task, failureReason: "subtask_budget_limit", waitingReason: "Continue sorting?", steps: [] },
+	});
+	showActivity();
+	expect(screen.queryAllByText(/No reply this time/)).toHaveLength(0);
+	expect(screen.getByText(/Continue sorting/)).toBeVisible();
+});
+
+test("a completed item does not reappear in progress from a stale running copy", () => {
+	show({
+		items: [
+			{ ...task, state: "completed" },
+			{ ...task, state: "running", endedAt: null },
+			{ ...task, id: "another", state: "running", endedAt: null, title: "复核" },
+		],
+		activity: [],
+		pending: [],
+	});
+	expect(within(screen.getByRole("region", { name: "已结束" })).getByText(task.title)).toBeVisible();
+	expect(within(screen.getByRole("region", { name: "进行中" })).queryByText(task.title)).toBeNull();
+});
+
 test("live states win over stale history and matching IDs on different bots stay separate", () => {
 	show({
 		items: [

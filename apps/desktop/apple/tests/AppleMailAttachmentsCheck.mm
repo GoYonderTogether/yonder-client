@@ -3,9 +3,9 @@
 #include <cassert>
 #include <unistd.h>
 using AE = NSAppleEventDescriptor;
-enum Mode { Normal, Decline, NotLocal, Cancelled, Revoked, Swapped, ChangedMessage, Oversize, FailedSave, Duplicate };
+enum Mode { Normal, Decline, NotLocal, Cancelled, Revoked, RevokedAfterMetadata, Swapped, ChangedMessage, Oversize, FailedSave, Duplicate };
 static Mode mode;
-static bool saved;
+static bool saved, finalMetadata;
 static NSURL *parent;
 static int reads;
 static AE *fakeObject(DescType kind, DescType form, AE *key, AE *container) {
@@ -34,7 +34,9 @@ static AE *fakeRead(NSString *, AE *item, DescType field, OSStatus *status) {
         case pName: return [AE descriptorWithString:@"../sample.bin"];
         case 'attp': return [AE descriptorWithString:@"application/octet-stream"];
         case 'atsz': return [AE descriptorWithInt32:6];
-        case 'atdn': return [AE descriptorWithBoolean:mode != NotLocal];
+        case 'atdn':
+            finalMetadata = saved;
+            return [AE descriptorWithBoolean:mode != NotLocal];
         default: abort();
     }
 }
@@ -43,11 +45,13 @@ static AE *fakeSend(NSString *, AEEventClass suite, AEEventID action, NSDictiona
     *status = noErr;
     if (action == kAECountElements) return [AE descriptorWithInt32:21];
     assert(action == kAESave && !saved);
-    assert([[params[@(keyDirectObject)] stringValue] isEqual:@"part-1"]);
+    NSString *part = [params[@(keyDirectObject)] stringValue];
+    assert([part isEqual:@"part-1"] || [part isEqual:@"part-21"]);
     NSURL *file = [params[@(keyAEFile)] fileURLValue];
     assert([file.lastPathComponent isEqual:@"contents"]);
     parent = file.URLByDeletingLastPathComponent;
-    assert([[NSData dataWithBytes:"a\0b" length:3] writeToURL:file atomically:NO]);
+    const char *bytes = [part isEqual:@"part-21"] ? "z\0y" : "a\0b";
+    assert([[NSData dataWithBytes:bytes length:3] writeToURL:file atomically:NO]);
     saved = true;
     if (mode == Oversize) assert(truncate(file.fileSystemRepresentation, 20 * 1024 * 1024 + 1) == 0);
     if (mode == FailedSave) *status = errAEEventFailed;
@@ -55,7 +59,7 @@ static AE *fakeSend(NSString *, AEEventClass suite, AEEventID action, NSDictiona
 }
 static int32_t fakeAuth(NSString *, bool prompt, bool start) {
     assert(!prompt && !start);
-    return saved && mode == Revoked ? AppleDenied : AppleGranted;
+    return (saved && mode == Revoked) || (finalMetadata && mode == RevokedAfterMetadata) ? AppleDenied : AppleGranted;
 }
 #define YonderEventObject fakeObject
 #define YonderEventRead fakeRead
@@ -98,6 +102,7 @@ static void run(const char *name, NSDictionary *args, Mode test, int32_t expecte
     code = -1;
     mode = test;
     saved = false;
+    finalMetadata = false;
     parent = nil;
     NSData *input = [NSJSONSerialization dataWithJSONObject:args options:0 error:nil];
     NSString *json = [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding];
@@ -125,6 +130,14 @@ int main() {
         run(listName, @{@"id":@"42",@"expectedHash":version,@"offset":@20}, Normal, AppleOK);
         page = [NSJSONSerialization JSONObjectWithData:out options:0 error:nil];
         assert([page[@"attachments"] count] == 1 && ![page[@"more"] boolValue]);
+        // Same name and estimated size on both pages. The selected reference controls the bytes.
+        NSDictionary *last = page[@"attachments"][0];
+        assert([last[@"name"] isEqual:row[@"name"]] && ![last[@"id"] isEqual:row[@"id"]]);
+        run(readName, @{@"id":@"42",@"expectedHash":version,@"attachmentId":last[@"id"]}, Normal, AppleOK);
+        uint32_t header;
+        [out getBytes:&header length:sizeof(header)];
+        NSUInteger payload = 4 + CFSwapInt32BigToHost(header);
+        assert(out.length == payload + 3 && !memcmp((const char *)out.bytes + payload, "z\0y", 3));
         run(listName, list, Duplicate, AppleConflict);
         NSDictionary *input = @{@"id":@"42",@"expectedHash":version,@"attachmentId":row[@"id"]};
         reads = 0;
@@ -147,6 +160,7 @@ int main() {
         assert(!saved);
         run(readName, input, Cancelled, AppleCancelled);
         run(readName, input, Revoked, ApplePermissionDenied);
+        run(readName, input, RevokedAfterMetadata, ApplePermissionDenied);
         run(readName, input, Swapped, AppleConflict);
         run(readName, input, ChangedMessage, AppleConflict);
         run(readName, input, Oversize, AppleTooLarge);

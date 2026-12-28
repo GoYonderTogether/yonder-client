@@ -6,12 +6,14 @@ import { DataProvider } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { QuestionCard } from "./question-card.tsx";
 
+const devices = vi.hoisted(() => vi.fn());
 const mutate = vi.hoisted(() => vi.fn());
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
+	useDevices: () => devices() ?? {},
 	useSessions: () => ({
 		data: {
 			items: [
@@ -22,6 +24,10 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	}),
 	useQuestionCardAction: () => ({ mutate, isPending: false }),
 }));
+
+beforeEach(() => {
+	devices.mockReset();
+});
 
 function Path() {
 	return <output>{useLocation().pathname}</output>;
@@ -35,7 +41,12 @@ function show(setting: Card["setting"], state: Card["state"] = "open", disconnec
 		...(target ? { settingDevice: { id: target, name: "MacBook Pro" } } : {}),
 		version: 2,
 		questions: [
-			{ id: "setting", question: "试试深色模式？", kind: "single", options: [{ id: "confirm", label: "打开设置" }] },
+			{
+				id: "setting",
+				question: setting === "connector-terminal" ? "允许在 MacBook Pro 上使用终端？" : "试试深色模式？",
+				kind: "single",
+				options: [{ id: "confirm", label: "打开设置" }],
+			},
 		],
 	};
 	return render(
@@ -114,4 +125,49 @@ test("a different session of this account does not authorize the current device"
 test("the targeted session can operate the card", () => {
 	show("theme", "open", false, "here");
 	expect(screen.getByRole("button", { name: "应用" })).toBeVisible();
+});
+
+test.each([
+	["online", "请在 MacBook Pro 上操作"],
+	["offline", "目标设备不在线"],
+	["missing", "当前不可用"],
+] as const)("a legacy connector card distinguishes a %s target without granting access", (status, message) => {
+	devices.mockReturnValue({
+		data: { items: status === "missing" ? [] : [{ id: "other", name: "MacBook Pro", platform: "macos", status }] },
+	});
+	show("connector-terminal", "open", false, "other");
+	if (status !== "online") expect(screen.getByRole("alert").querySelector("svg")).toBeTruthy();
+	expect(screen.getByText(new RegExp(message))).toBeVisible();
+	expect(screen.queryByRole("button", { name: "允许授权" })).toBeNull();
+	expect(mutate).not.toHaveBeenCalled();
+});
+
+test.each([{ isError: true }, { isPaused: true }, { data: { items: [], snapshotUnavailable: true } }])(
+	"unknown device state offers retry without assuming the target is gone",
+	(result) => {
+		const refetch = vi.fn();
+		devices.mockReturnValue({ ...result, refetch });
+		show("connector-apple-calendar", "open", false, "other");
+		expect(screen.getByText("无法加载设备列表")).toBeVisible();
+		fireEvent.click(screen.getByRole("button", { name: "重试" }));
+		expect(refetch).toHaveBeenCalledOnce();
+		expect(mutate).not.toHaveBeenCalled();
+	},
+);
+
+test("a verified same-host desktop still offers local handoff", () => {
+	devices.mockReturnValue({
+		data: { items: [{ id: "other", status: "online", topology: { sameHostWithCurrent: true } }] },
+	});
+	show("connector-terminal", "open", false, "other");
+	expect(screen.getByRole("button", { name: "在 MacBook Pro 上打开" })).toBeEnabled();
+	expect(mutate).not.toHaveBeenCalled();
+});
+
+test("an offline phone is not sent to a computer for activation", () => {
+	devices.mockReturnValue({ data: { items: [{ id: "other", status: "offline", platform: "ios" }] } });
+	show("connector-apple-photos", "open", false, "other");
+	expect(screen.getByText(/离线/)).toBeVisible();
+	expect(screen.queryByText(/电脑/)).toBeNull();
+	expect(mutate).not.toHaveBeenCalled();
 });

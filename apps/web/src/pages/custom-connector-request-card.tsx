@@ -6,6 +6,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
@@ -69,6 +70,7 @@ function GrantCard({
 		);
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 	const canChoose = canDirectConfirm || sameHostConnected;
+	const disabled = busy || phase === "reported" || phase === "handoff" || phase === "changed" || !canChoose;
 	const polling = poll && allowed.includes(poll.tool);
 	async function confirm() {
 		if (busy || !allowed.length || !canChoose || settled || (phase !== "idle" && phase !== "error")) return;
@@ -156,57 +158,45 @@ function GrantCard({
 				<fieldset
 					className="interaction-card-choices"
 					aria-label={t("connectors.requestCustomTools")}
-					disabled={busy || phase === "reported" || phase === "handoff" || phase === "changed" || !canChoose}
+					disabled={disabled}
 				>
-					{tools.map((tool) => {
-						const selected = allowed.includes(tool.name);
-						const prefix =
-							tool.mode === "act"
-								? `${t("connectors.requestCustomWrite")} · `
-								: tool.name === poll?.tool
-									? `${t("connectors.requestCustomPoll")} · `
-									: "";
-						const text = `${prefix}${tool.description || tool.name}`;
-						return canChoose ? (
-							<label
-								data-focus-frame
-								key={tool.name}
-								className={`interaction-card-choice${selected ? " interaction-card-choice-selected" : ""}`}
-							>
-								<input
-									data-focus-proxy
-									className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-									type="checkbox"
+					<ul className="interaction-card-choices">
+						{tools.map((tool) => {
+							const selected = allowed.includes(tool.name);
+							const prefix =
+								tool.mode === "act"
+									? `${t("connectors.requestCustomWrite")} · `
+									: tool.name === poll?.tool
+										? `${t("connectors.requestCustomPoll")} · `
+										: "";
+							const text = `${prefix}${tool.description || tool.name}`;
+							return canChoose ? (
+								<PermissionChoice
+									key={tool.name}
+									title={text}
 									checked={selected}
-									onChange={() => {
+									disabled={disabled}
+									onSelect={() => {
 										setAllowed(selected ? allowed.filter((name) => name !== tool.name) : [...allowed, tool.name]);
 										if (tool.name === poll?.tool) setWake(false);
 									}}
 								/>
-								<span>{text}</span>
-							</label>
-						) : (
-							<div key={tool.name} className="interaction-card-choice">
-								<span aria-hidden className="interaction-card-choice-dot" />
-								<span>{text}</span>
-							</div>
-						);
-					})}
-					{canChoose && polling ? (
-						<label
-							data-focus-frame
-							className={wake ? "interaction-card-choice interaction-card-choice-selected" : "interaction-card-choice"}
-						>
-							<input
-								data-focus-proxy
-								className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-								type="checkbox"
+							) : (
+								<li key={tool.name} className="interaction-card-choice">
+									<span aria-hidden className="interaction-card-choice-dot" />
+									<span>{text}</span>
+								</li>
+							);
+						})}
+						{canChoose && polling ? (
+							<PermissionChoice
+								title={t("connectors.requestCustomWake")}
 								checked={wake}
-								onChange={() => setWake(!wake)}
+								disabled={disabled}
+								onSelect={() => setWake(!wake)}
 							/>
-							{t("connectors.requestCustomWake")}
-						</label>
-					) : null}
+						) : null}
+					</ul>
 				</fieldset>
 			) : null}
 			{!settled && (

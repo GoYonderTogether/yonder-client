@@ -18,6 +18,7 @@ export function useAttachmentBlob(attachment: Attachment, variant: MediaVariant 
 				kind: image ? "image" : kind === "audio" ? "audio" : undefined,
 				persistent,
 				sign: () => api.attachmentDownload(id, spec),
+				localIsOriginal: true,
 				local: () => api.attachmentContent(id),
 			}),
 			[api, id, image, kind, spec, persistent],

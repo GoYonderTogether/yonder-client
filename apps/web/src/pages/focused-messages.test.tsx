@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Conversation, ItemDetail, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
+import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
@@ -33,6 +34,52 @@ const row = (i: number) =>
 		attachments: [],
 	}) as CachedMessage;
 const context = (messages: CachedMessage[]) => ({ messages, hasEarlier: true, loadEarlier: vi.fn(), loading: false });
+
+test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable only in its own chat", (source) => {
+	const result = "The first count excluded archived records. ".repeat(8).trim();
+	const item = { id: "task", botMemberId: "bot", title: "Count", source, state: "completed", result } as ItemDetail;
+	const view = (failed = false, bot = "bot", messages: CachedMessage[] = [], overrides: Partial<ItemDetail> = {}) => (
+		<MemoryRouter initialEntries={["/ai?focus=task"]}>
+			<I18nextProvider i18n={createI18n("en")}>
+				<FocusedMessages
+					focus={{ id: "task", item: { ...item, ...overrides }, messages, anchor: undefined, failed, retry: vi.fn() }}
+					conversation={{ id: "chat", kind: "direct", members: [{ kind: "bot", memberId: bot }] } as Conversation}
+					person={undefined}
+					bot={undefined}
+					contacts={undefined}
+					disconnected={false}
+				/>
+			</I18nextProvider>
+		</MemoryRouter>
+	);
+	const { rerender } = render(view());
+	const details = { name: "Task result" };
+	expect(screen.queryByRole("button", details)).toBeNull();
+	expect(screen.getByText(result)).toBeVisible();
+	expect(screen.queryByRole("article")).toBeNull();
+	rerender(view(true));
+	expect(screen.queryByText(result)).toBeNull();
+	expect(screen.queryByRole("button", details)).toBeNull();
+	rerender(view(false, "other"));
+	expect(screen.queryByText(result)).toBeNull();
+	rerender(view(false, "bot", [], { relatedMessages: [row(1)] }));
+	expect(screen.queryByText(result)).toBeNull();
+	rerender(view(false, "bot", [row(2)]));
+	expect(screen.getByText(result)).toBeVisible();
+	rerender(view(false, "bot", [{ ...row(1), body: result }]));
+	expect(screen.queryByRole("button", details)).toBeNull();
+	expect(screen.getAllByText(result)).toHaveLength(1);
+	rerender(view());
+	fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+	expect(screen.queryByText(result)).toBeNull();
+	expect(screen.getByText(item.title)).toBeVisible();
+	const phone = (content: React.ReactNode) => (
+		<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>{content}</ShellProvider>
+	);
+	rerender(phone(view()));
+	fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+	expect(screen.getByText(result)).toBeVisible();
+});
 
 test("the gap precedes the loaded range and duplicate linked messages do not reappear in context", () => {
 	const main = context([row(4), row(5), row(5), row(6), row(7)]);

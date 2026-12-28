@@ -38,6 +38,7 @@ import { VoiceMessage } from "./voice-message.tsx";
 export interface MessageEntryProps {
 	windowed?: boolean;
 	quote?: ReactNode;
+	recordingQuote?: ReactNode;
 	repeatedTopics?: ReadonlySet<string> | undefined;
 	message: CachedMessage;
 	self: boolean;
@@ -61,6 +62,7 @@ export interface MessageEntryProps {
 export function MessageEntry({
 	windowed,
 	quote,
+	recordingQuote,
 	repeatedTopics,
 	message,
 	self,
@@ -97,6 +99,7 @@ export function MessageEntry({
 	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
 	const { ref, placeholder } = useMessageWindow(
 		windowed &&
+			!recordingQuote &&
 			!readerOrigin &&
 			!message.pending &&
 			!message.sendFailed &&
@@ -242,6 +245,7 @@ export function MessageEntry({
 					{message.body ? (
 						<ConversationMessageBody
 							message={message}
+							recordingQuote={recordingQuote}
 							self={self}
 							sharedConversation={sharedConversation}
 							sourceMessages={sourceMessages}
@@ -338,6 +342,7 @@ export function MessageEntry({
 				>
 					<ConversationMessageBody
 						message={message}
+						recordingQuote={recordingQuote}
 						self={self}
 						sharedConversation={sharedConversation}
 						sourceMessages={sourceMessages}

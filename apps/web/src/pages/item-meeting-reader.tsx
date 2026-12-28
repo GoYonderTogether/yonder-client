@@ -418,10 +418,10 @@ export function MeetingReading({
 			: undefined;
 	const sentence = useMemo(
 		() =>
-			validStartMs === undefined
+			validStartMs === undefined || !ownerId
 				? undefined
 				: recordingSentence(recordingSentences(meeting), validStartMs, requestedVersion),
-		[meeting, validStartMs, requestedVersion],
+		[meeting, validStartMs, requestedVersion, ownerId],
 	);
 	// A time alone cannot connect a merged sentence to the primary playback track.
 	const targetEntryId = useMemo(() => {
@@ -445,8 +445,7 @@ export function MeetingReading({
 			textOnly ||
 			meeting.audioRetained === false ||
 			!hasAudio ||
-			audioDuration <= 0 ||
-			validStartMs > audioDuration);
+			validStartMs >= audioDuration);
 	const shown = validStartMs !== undefined ? "original" : mode === "notes" && summary ? "notes" : "original";
 	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
@@ -482,11 +481,15 @@ export function MeetingReading({
 		return (
 			<>
 				{header ? <header className="recording-reader-header">{header}</header> : null}
-				<div role="status" className="recording-reader-body text-[var(--color-text-secondary)]">
-					<p>
-						{textOnly
-							? sentence.text
-							: t(sentence ? "meetingRecorder.archiveAudioUnavailable" : "meetingRecorder.sentenceUnavailable")}
+				<div className="recording-reader-body">
+					{sentence && validStartMs !== undefined ? (
+						<div className="recording-reader-entry">
+							<time className="recording-reader-paragraph-meta">{formatMeetingTime(validStartMs)}</time>
+							<p className="select-text whitespace-pre-wrap wrap-anywhere">{sentence.text}</p>
+						</div>
+					) : null}
+					<p role="status" className="text-[var(--color-text-secondary)]">
+						{t(sentence ? "meetingRecorder.archiveAudioUnavailable" : "meetingRecorder.sentenceUnavailable")}
 					</p>
 				</div>
 			</>

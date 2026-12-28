@@ -3,6 +3,8 @@
  * the pressed surface is duplicated, never the article, its controls or neighbouring cards.
  */
 export function liftMessage(source: HTMLElement, panel: HTMLElement) {
+	// A detached DOM copy would outlive a recording's live access checks.
+	if (source.querySelector("[data-recording-quote]")) return;
 	const preview = source.cloneNode(true) as HTMLElement;
 	preview.querySelector("[data-message-quick-actions]")?.remove();
 	for (const node of [preview, ...preview.querySelectorAll("[id], [data-attachment-id]")]) {

@@ -1,4 +1,4 @@
-import type { DeviceSummary } from "@yonder/protocol";
+import { type DeviceSummary, supportsAppleSettingContinuation } from "@yonder/protocol";
 import {
 	Button,
 	ConnectorArtwork,
@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import { DeviceReference } from "../../shared/device-reference.tsx";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorCard, ConnectorTile } from "./connector-card.tsx";
-import { DeviceSwitches } from "./connector-device-switches.tsx";
+import { type ConnectorQuestion, DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorDirectory, OfflineDevices } from "./connector-directory.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
@@ -30,6 +30,7 @@ export interface ConnectorsSectionProps {
 	devicePage?: boolean;
 	recommendedOnly?: boolean | undefined;
 	onDevicePage?: (open: boolean) => void;
+	connectorQuestion?: ConnectorQuestion | undefined;
 	initialConnectorId?: string | undefined;
 	initialConnectorDeviceId?: string | undefined;
 	localFiles?: LocalFilesAdapter | undefined;
@@ -47,6 +48,7 @@ export function ConnectorsSection({
 	recommendedOnly,
 	onDevicePage,
 	initialConnectorDeviceId,
+	connectorQuestion,
 	initialConnectorId,
 	localFiles,
 	onOpenDevices,
@@ -144,11 +146,16 @@ export function ConnectorsSection({
 		}
 	}, [active, filter, loading, failed]);
 
-	const [selected, setSelected] = useState<{ groupId: string; deviceId: string; scoped?: boolean } | null>(null);
+	const [selected, setSelected] = useState<{
+		groupId: string;
+		deviceId: string;
+		scoped?: boolean;
+		question?: ConnectorQuestion | undefined;
+	} | null>(null);
 	// A deep link only opens the existing panel. Grants still require its device-specific switch.
 	const opened = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		const route = JSON.stringify([initialConnectorId, initialConnectorDeviceId]);
+		const route = JSON.stringify([initialConnectorId, initialConnectorDeviceId, connectorQuestion?.cardId]);
 		if (opened.current === route || loading || failed) return;
 		opened.current = route;
 		setSelected(null);
@@ -165,10 +172,22 @@ export function ConnectorsSection({
 			if (!group || group.id === "computer") {
 				if (active === target) document.getElementById(target)?.focus({ preventScroll: true });
 				else focusSection.current = target;
-			} else setSelected({ groupId: group.id, deviceId: device.id, scoped: Boolean(initialConnectorDeviceId) });
+			} else
+				setSelected({
+					groupId: group.id,
+					deviceId: device.id,
+					scoped: Boolean(initialConnectorDeviceId),
+					question:
+						device.current &&
+						initialConnectorDeviceId === device.id &&
+						initialConnectorId === group.id &&
+						supportsAppleSettingContinuation(group.id, device.platform)
+							? connectorQuestion
+							: undefined,
+				});
 			break;
 		}
-	}, [initialConnectorId, initialConnectorDeviceId, loading, failed, deviceRows, active]);
+	}, [connectorQuestion, initialConnectorId, initialConnectorDeviceId, loading, failed, deviceRows, active]);
 	const selectedRow = rows.find(({ device }) => device.id === selected?.deviceId);
 	const selectedCustom = selectedRow?.custom.find((item) => item.connectorId === selected?.groupId);
 	const selectedCard = selectedRow?.cards.find((card) => card.id === selected?.groupId);
@@ -451,7 +470,12 @@ export function ConnectorsSection({
 				<ConnectorPanel
 					snapshotUnavailable={missing}
 					key={`${selectedRow.device.id}:${selectedGroup.id}`}
-					group={selectedGroup}
+					connectorQuestion={selected?.question}
+					group={
+						selected?.question
+							? { ...selectedGroup, members: selectedGroup.members.filter((member) => member.id === selectedGroup.id) }
+							: selectedGroup
+					}
 					devices={[
 						selectedRow.device,
 						...rows

@@ -134,7 +134,7 @@ export function FrameComposer({
 				inputLabel={chat.task ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
 				draft={draft.text}
 				onDraftChange={draft.setText}
-				readOnly={!draft.loaded}
+				readOnly={!draft.loaded || Boolean(chat.focus && !chat.focus.anchor)}
 				editorRef={editor}
 				onEditorTap={onShowHistory && !sheetEditor ? focusHistory : undefined}
 				files={draft.files}

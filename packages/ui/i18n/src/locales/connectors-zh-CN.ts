@@ -301,6 +301,7 @@ export const connectorMessagesZhCN = {
 	available: "可用",
 	unavailable: "当前不可用",
 	loadFailed: "连接器加载失败",
+	settingCardChanged: "这张授权卡已过期或已处理，请让 Bot 重新发起请求。",
 	connectFailed: "连接没有完成，请重试。",
 	reauthorize: "重新授权",
 	systemPermissionDenied: "请到系统设置允许 Yonder 访问后重试。",

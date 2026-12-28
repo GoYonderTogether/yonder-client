@@ -31,6 +31,17 @@ static NSAppleEventDescriptor *resolveSong(NSString *identifier, OSStatus *statu
 static int32_t failure(OSStatus status) {
     return status == noErr ? AppleReadFailed : YonderAutomationError(status);
 }
+
+// A resolved track object can remain valid after Music advances. Check the player
+// again before returning its ID or dispatching a relative command.
+static int32_t checkCurrent(NSString *expected) {
+    OSStatus status = noErr;
+    NSAppleEventDescriptor *current = YonderEventRead(musicBundle, nil, 'pTrk', &status);
+    if (!current) return status == noErr ? AppleConflict : failure(status);
+    NSString *actual = YonderEventRead(musicBundle, current, 'pPIS', &status).stringValue;
+    if (!actual.length) return failure(status);
+    return [actual isEqual:expected] ? AppleOK : AppleConflict;
+}
 #else
 #import <MediaPlayer/MediaPlayer.h>
 
@@ -112,6 +123,9 @@ int32_t YonderLibraryCurrentID(MusicLibraryGrant grant, NSString **trackID) {
     if (kind.enumCodeValue != 'kMdS') return AppleUnsupportedFormat;
     NSString *identifier = YonderEventRead(musicBundle, track, 'pPIS', &status).stringValue;
     if (!identifier.length) return failure(status);
+    if (!grant(MusicLibraryUse::CurrentID, nil) || !authorized()) return ApplePermissionDenied;
+    int32_t verified = checkCurrent(identifier);
+    if (verified != AppleOK) return verified;
 #else
     if (!NSThread.isMainThread) return AppleInvalidInput;
     MPMediaItem *current = MPMusicPlayerController.systemMusicPlayer.nowPlayingItem;
@@ -140,6 +154,11 @@ int32_t YonderLibraryPlayback(MusicLibraryUse use, NSString *trackID, MusicLibra
     NSString *actual = YonderEventRead(musicBundle, track, 'pPIS', &status).stringValue;
     if (!actual) return failure(status);
     if (![actual isEqualToString:trackID]) return AppleConflict;
+    if (!select) {
+        if (!grant(use, trackID) || !authorized()) return ApplePermissionDenied;
+        int32_t verified = checkCurrent(trackID);
+        if (verified != AppleOK) return verified;
+    }
     if (!grant(use, trackID) || !authorized()) return ApplePermissionDenied;
     AEEventID action = select ? 'Play' : use == MusicLibraryUse::Next ? 'Next' : 'Prev';
     YonderEventSend(musicBundle, 'hook', action, select ? @{@(keyDirectObject): track} : @{}, &status);
@@ -162,7 +181,9 @@ int32_t YonderLibraryPlayback(MusicLibraryUse use, NSString *trackID, MusicLibra
         if (!grant(use, trackID) || !authorized()) return ApplePermissionDenied;
         [player play];
     } else {
-        if (player.nowPlayingItem.persistentID != identifier) return AppleConflict;
+        MPMediaItem *current = player.nowPlayingItem;
+        if (current.persistentID != identifier) return AppleConflict;
+        if (!(current.mediaType & MPMediaTypeMusic)) return AppleUnsupportedFormat;
         if (!grant(use, trackID) || !authorized()) return ApplePermissionDenied;
         if (use == MusicLibraryUse::Next) [player skipToNextItem];
         else [player skipToPreviousItem];

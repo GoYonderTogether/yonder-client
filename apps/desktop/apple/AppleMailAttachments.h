@@ -134,7 +134,9 @@ static int32_t fetch(NSAppleEventDescriptor *item, NSDictionary *args, void *con
     NSData *data = YonderReadAttachment(fd, @"contents", &error);
     close(fd);
     if (!data) return error;
-    if (!allowed(context)) return AppleCancelled;
+    // Automation consent may have changed while rechecking metadata or copying the file.
+    error = checkAccess(context, allowed);
+    if (error != AppleOK) return error;
     *contents = data;
     *info = after;
     return AppleOK;

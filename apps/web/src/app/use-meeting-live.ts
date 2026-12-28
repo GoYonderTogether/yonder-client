@@ -13,7 +13,7 @@ import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
-import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
+import { IncompleteMeetingSeal, shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 import { IDLE_MEETING_MS } from "./use-meeting-recorder.ts";
 
@@ -151,7 +151,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 				}
 			}
 			// A retry or in-flight upload can temporarily leave the waiting list empty.
-			return state.activeId || inFlight.size || [...retry.values()].some((until) => until > now)
+			return state.activeId ||
+				inFlight.size ||
+				[...retry.values()].some((until) => Number.isFinite(until) && until > now)
 				? 1000
 				: IDLE_MEETING_MS;
 
@@ -229,7 +231,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 							const interrupted = interruptions.current.get(recording.id);
 							if (interrupted && progress.captureState === "interrupted") interrupted.acknowledged = true;
 							if (!current()) return;
-							if (!progress.recording) void latest.current.stop(recording.id);
+							if (!progress.recording && progress.captureState === "ended") void latest.current.stop(recording.id);
 							const transcript = progress.transcript.trim();
 							const text = transcript.split(/\n+/).at(-1) ?? "";
 							updateStatus((previous) => ({
@@ -275,7 +277,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					}
 				} catch (error) {
 					if (signal.aborted || owner.current !== id) return;
-					retry.set(recording.id, Date.now() + 4000);
+					retry.set(recording.id, error instanceof IncompleteMeetingSeal ? Infinity : Date.now() + 4000);
 					const offline = error instanceof NetworkError;
 					uploadState(offline ? "queued" : "failed");
 					updateStatus((status) => ({ ...status, offline, syncFailed: !offline }));
@@ -303,7 +305,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			if (delay) timer = setTimeout(tick, delay);
 		}
 		const reconnect = () => {
-			retry.clear();
+			for (const [id, until] of retry) if (Number.isFinite(until)) retry.delete(id);
 			tick();
 		};
 		// Fresh history wakes a dormant loop. Never let level samples drive upload cadence.

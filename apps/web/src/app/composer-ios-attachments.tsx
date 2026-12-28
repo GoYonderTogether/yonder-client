@@ -15,7 +15,7 @@ import type { ComposerProps } from "./composer-props.ts";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 import { SendRetry } from "./voice-retry.tsx";
 
-type PickerMode = "album" | "photos" | "camera" | "documents";
+type PickerMode = "album" | "pickOnce" | "photos" | "camera" | "documents";
 type PickerRequest = { scope: string; mode: PickerMode; photoIds?: string[]; limit: number; sendOriginal: boolean };
 
 export function useIosComposerAttachments({
@@ -59,6 +59,7 @@ export function useIosComposerAttachments({
 	useLayoutEffect(() => {
 		if (!active) return;
 		const controller = new AbortController();
+		const draftOnly = active.mode === "album" || active.mode === "pickOnce";
 		const select = async () => {
 			if (active.mode === "album") {
 				// Only a pre-existing grant enables in-app browsing. PHPicker selects individual
@@ -69,17 +70,17 @@ export function useIosComposerAttachments({
 					setAlbumOpen(true);
 					return;
 				}
-				if (!draftLimit) {
-					report("tooManyFiles");
-					return;
-				}
+			}
+			if (draftOnly && !draftLimit) {
+				report("tooManyFiles");
+				return;
 			}
 			return pickIphoneAttachments({
 				documents: active.mode === "documents",
 				camera: active.mode === "camera",
 				photoIds: active.photoIds,
 				allowPhotoFit: direct && active.mode === "photos" && !active.sendOriginal,
-				limit: active.mode === "album" ? draftLimit : active.limit,
+				limit: draftOnly ? draftLimit : active.limit,
 				signal: controller.signal,
 				onImport: () => setImportedRequest(active),
 			});
@@ -90,9 +91,9 @@ export function useIosComposerAttachments({
 				setRequest(undefined);
 				setImportedRequest(undefined);
 				if (!result) return;
-				if (result.files.length && (active.mode === "album" || !direct || !result.issue)) {
+				if (result.files.length && (draftOnly || !direct || !result.issue)) {
 					setPanelScope(undefined);
-					receive(result.files, active.sendOriginal, active.mode === "album");
+					receive(result.files, active.sendOriginal, draftOnly);
 				}
 				if (result.issue) report(result.issue);
 			},
@@ -232,7 +233,7 @@ export function IosComposerAttachmentPanel({
 					limit={picker.limit}
 					issue={picker.issue}
 					onClose={picker.close}
-					onSelectOnce={picker.showAlbum}
+					onSelectOnce={() => picker.choose("pickOnce")}
 					onSend={(ids, original) => picker.choose("photos", ids, original)}
 				/>
 			) : null}

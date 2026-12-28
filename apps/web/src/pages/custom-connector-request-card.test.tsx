@@ -120,6 +120,7 @@ test("on the target device, confirming calls the device's own command with the h
 	state.invoke.mockResolvedValue("ok");
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	for (const control of screen.getAllByRole("checkbox")) expect(control).toBeDisabled();
 	await waitFor(() =>
 		expect(state.invoke).toHaveBeenCalledWith("custom_connector_confirm", {
 			context: state.context,
@@ -207,10 +208,17 @@ test("permission changes constrain the device grant and withdrawing polling clea
 	show(view());
 	const [lookup, append, wake] = screen.getAllByRole("checkbox");
 	if (!lookup || !append || !wake) throw new Error("permission controls missing");
+	expect(wake).not.toBeChecked();
+	expect(wake).not.toHaveAttribute("data-focus-proxy");
+	expect(lookup.closest("[data-list-row]")).toBeVisible();
 	fireEvent.click(wake);
+	expect(wake).toBeChecked();
 	fireEvent.click(lookup);
 	expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
 	expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+	fireEvent.click(lookup);
+	expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
+	fireEvent.click(lookup);
 	fireEvent.click(append);
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 	await waitFor(() =>

@@ -4,6 +4,8 @@ Keep account settings out of Bot pages. Show one title, centred in the narrow na
 
 ## Grouping and controls
 
+Connector cards in chat and device settings share the same selection controls below. Keep the target device and requested scope visible. Allow remote management by the owner. Require presence only for the specific activation step imposed by the OS, browser or hardware. Show a recoverable fault in place and preserve the original request across retries.
+
 Follow the [shared control rules](design-system.md#交互状态与控件变体) for colour, cursor, hover, focus and disabled states. Keep independent settings groups at least 32 px apart. The frame owns layout. It must leave row padding, dividers, typography and interaction states to the components.
 
 - Use `ListGroup` for navigation and choices, including picker results inside an `Overlay`. Use one card surface with solid subtle hairlines between rows. Keep scrolling on the surrounding region and avoid extra borders. Use `ListValue` for readouts and a separate end action when only that action is interactive.

@@ -18,6 +18,9 @@ type LiveApi = Pick<
 
 const HEARTBEAT_MS = 60_000;
 
+/** A sealed meeting cannot accept the local tail, even after reconnecting. */
+export class IncompleteMeetingSeal extends Error {}
+
 function readyToSeal(recording: MeetingRecording, now: number, photoCount: number) {
 	return (
 		meetingUploadReady(recording, now) ||
@@ -162,6 +165,7 @@ export async function syncMeetingLive({
 				signal,
 			);
 	const verifiedId = meetingId ?? status.meetingId;
+	const localCount = uploadableSegmentCount(segments);
 	function observe() {
 		assertCurrent();
 		if (
@@ -172,6 +176,7 @@ export async function syncMeetingLive({
 		)
 			throw new Error("invalid_live_cursor");
 		onProgress(status);
+		if (!status.recording && status.nextSegmentIndex < localCount) throw new IncompleteMeetingSeal();
 	}
 	async function reconcileCapture(syncCaptureState: boolean) {
 		if (recording.transportMode !== "live" || !status.recording || status.captureState === "ended") return;
@@ -192,7 +197,7 @@ export async function syncMeetingLive({
 		observe();
 	}
 	observe();
-	const segmentCount = Math.max(uploadableSegmentCount(segments), status.nextSegmentIndex);
+	const segmentCount = Math.max(localCount, status.nextSegmentIndex);
 	const finalizeReady = (photoCount: number) => {
 		const now = Date.now();
 		const knownPhotos = Math.max(localPhotoCount, photoCount);
@@ -219,7 +224,7 @@ export async function syncMeetingLive({
 		);
 	};
 	// A previous seal may have succeeded even if its response was lost or another device ended it.
-	if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
+	if (!status.recording) return finalizeReady(localPhotoCount);
 	if (recording.transportMode === "live") {
 		if (notifyInterruption && status.captureState !== "interrupted") {
 			await awaitPreviewClose?.();
@@ -228,6 +233,7 @@ export async function syncMeetingLive({
 			observe();
 		}
 		await reconcileCapture(true);
+		if (!status.recording) return finalizeReady(localPhotoCount);
 	}
 
 	// Bound each pass so a long offline backlog cannot monopolize a running recording.
@@ -237,12 +243,12 @@ export async function syncMeetingLive({
 		assertCurrent();
 		const bytes = await readAudio(id, index);
 		await reconcileCapture(false);
-		if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
+		if (!status.recording) return finalizeReady(localPhotoCount);
 		assertCurrent();
 		status = await api.uploadLiveMeetingSegment(verifiedId, index, new Blob([new Uint8Array(bytes)]), signal);
 		observe();
+		if (!status.recording) return finalizeReady(localPhotoCount);
 		if (status.nextSegmentIndex <= index) throw new Error("unacknowledged_live_segment");
-		if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	}
 	const { endedAt, state } = recording;
 	if (endedAt === null || state === "recording" || !finalizeReady(localPhotoCount)) return false;

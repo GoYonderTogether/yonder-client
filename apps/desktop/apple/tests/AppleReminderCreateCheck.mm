@@ -74,6 +74,20 @@ int main() {
         saved.dueDateComponents = [YonderLocalCalendar() components:NSCalendarUnitYear | NSCalendarUnitMonth |
             NSCalendarUnitDay | NSCalendarUnitHour | NSCalendarUnitMinute | NSCalendarUnitSecond fromDate:due];
         saved.alarms = @[[EKAlarm alarmWithRelativeOffset:0]];
+        // Date-only readback must not be mistaken for a timed midnight recurrence.
+        NSDateComponents *timed = saved.dueDateComponents;
+        NSDateComponents *day = [YonderLocalCalendar() components:NSCalendarUnitYear | NSCalendarUnitMonth |
+            NSCalendarUnitDay fromDate:due];
+        NSDate *midnight = [YonderLocalCalendar() dateFromComponents:day];
+        NSDictionary *weekly = @{@"title": @"QA", @"calendar": @"Work",
+            @"dueAt": [[NSISO8601DateFormatter new] stringFromDate:midnight], @"recurrence": @"weekly"};
+        saved.recurrenceRules = @[simpleReminderRule(@"weekly")];
+        saved.dueDateComponents = day;
+        assert(!configuredReminderMatches(item, @"item", @"only", weekly, midnight));
+        day.hour = day.minute = 0;
+        saved.dueDateComponents = day;
+        assert(configuredReminderMatches(item, @"item", @"only", weekly, midnight));
+        saved.dueDateComponents = timed;
         NSDictionary *kinds = @{@"daily": @(EKRecurrenceFrequencyDaily), @"weekly": @(EKRecurrenceFrequencyWeekly),
             @"monthly": @(EKRecurrenceFrequencyMonthly), @"yearly": @(EKRecurrenceFrequencyYearly)};
         for (NSString *kind in kinds) {

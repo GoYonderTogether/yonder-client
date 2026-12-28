@@ -106,6 +106,12 @@ static inline Result contents(int fd, NSUInteger limit, Check check) {
     return {Status::ok, bytes};
 }
 
+static inline Status openFailure(int code) {
+    if (code == EACCES || code == EPERM) return Status::denied;
+    if (code == ELOOP || code == ENOTDIR) return Status::stale;
+    return Status::unavailable;
+}
+
 static inline Result access(NSURL *root, NSString *path, bool list, NSString *query, NSUInteger limit, Check check) {
     if (!path || (!list && !path.length)) return {Status::invalid};
     NSArray<NSString *> *parts = path.length ? [path componentsSeparatedByString:@"/"] : @[];
@@ -113,7 +119,7 @@ static inline Result access(NSURL *root, NSString *path, bool list, NSString *qu
     return scoped(root, check, ^Result(NSURL *selected) {
         // Pin the selected directory. Resolve all children from its descriptor, never from a returned absolute path.
         FD dir(open(selected.path.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (dir.value < 0) return {Status::unavailable};
+        if (dir.value < 0) return {openFailure(errno)};
         NSURL *target = selected;
         for (NSUInteger i = 0; i < parts.count; i++) {
             NSString *part = parts[i];
@@ -164,12 +170,6 @@ static inline Status resolveFolder(NSData *bookmark, NSURL **selected) {
     if (!url.isFileURL) return Status::stale;
     *selected = url;
     return Status::ok;
-}
-
-static inline Status openFailure(int code) {
-    if (code == EACCES || code == EPERM) return Status::denied;
-    if (code == ELOOP || code == ENOTDIR) return Status::stale;
-    return Status::unavailable;
 }
 
 static inline Status probe(NSData *bookmark) {

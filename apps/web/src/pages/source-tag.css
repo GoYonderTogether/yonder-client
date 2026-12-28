@@ -16,11 +16,26 @@
 .source-tag > svg {
 	flex-shrink: 0;
 }
-:is(button, a).source-tag:is(:hover, :focus-visible) {
+:is(button, a).source-tag:is(:active, :focus-visible) {
 	cursor: pointer;
 	background: color-mix(in srgb, var(--color-accent-text) 10%, var(--color-bg-surface));
 	color: var(--color-accent-text);
 	text-decoration: none;
+}
+:is(button, a).source-tag:active > span {
+	text-decoration: underline dashed;
+	text-underline-offset: 0.18em;
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(button, a).source-tag:hover {
+		cursor: pointer;
+		background: color-mix(in srgb, var(--color-accent-text) 10%, var(--color-bg-surface));
+		color: var(--color-accent-text);
+	}
+	:is(button, a).source-tag:hover > span {
+		text-decoration: underline dashed;
+		text-underline-offset: 0.18em;
+	}
 }
 .source-tag:focus-visible {
 	outline: 2px solid var(--color-accent-text);

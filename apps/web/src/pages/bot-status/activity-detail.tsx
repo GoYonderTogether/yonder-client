@@ -76,7 +76,7 @@ export function ActivityDetail({
 			)}
 			{task && detail ? (
 				<>
-					{detail.failureReason ? (
+					{detail.state !== "waiting_user" && detail.failureReason ? (
 						<p role="note">{itemFailure(detail.failureReason, i18n.resolvedLanguage ?? i18n.language).text}</p>
 					) : null}
 					<TaskProgress key={detail.id} item={detail} />

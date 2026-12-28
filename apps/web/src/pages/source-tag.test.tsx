@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { copyText } from "../lib/clipboard.ts";
 import { EntryDrawer } from "./memory/memory-drawer.tsx";
 import { entry } from "./memory/memory-timeline-fixture.ts";
+import { WeChatMessageTag } from "./memory/memory-wechat-message.tsx";
 import { TimelineInline } from "./memory/timeline/timeline-inline.tsx";
 import { SourceTag } from "./source-tag.tsx";
 
@@ -253,11 +254,68 @@ test("WeChat citations open only the cited conversation, in local time, focused 
 	expect(document.body.innerHTML).not.toContain(selected.reference.threadId);
 	expect(actions.onSource).not.toHaveBeenCalled();
 	fireEvent.keyDown(window, { key: "Escape" });
-	const [otherTag] = screen.getAllByRole("button", { name: "微信 · 对方 · 11/16 14:32" });
-	if (!otherTag) throw new Error("missing incoming citation");
-	fireEvent.click(otherTag);
+	fireEvent.click(screen.getByRole("button", { name: "微信 · 对方 · 11/16 14:32:04" }));
 	expect(screen.getByRole("dialog")).toHaveTextContent(other.messageExcerpt);
 	expect(screen.getByRole("dialog")).not.toHaveTextContent(selected.messageExcerpt);
+});
+
+test("only colliding WeChat labels add seconds, comparing local times across source offsets", () => {
+	Element.prototype.scrollIntoView = vi.fn();
+	const first = wechat(1, "outgoing");
+	const later = wechat(15, "outgoing");
+	const offset = new Date(Date.parse(later.messageAt) + 8 * 3600000).toISOString().replace("Z", "+08:00");
+	const sources = [{ ...later, messageAt: offset }, first, wechat(3, "incoming")];
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<EntryDrawer entry={entry("wechat", "note", "见面", { sources })} actions={entryActions()} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("button", { name: "微信 · 对方 · 11/16 14:32" })).toBeVisible();
+	for (const [message, seconds] of [
+		[first, "01"],
+		[later, "15"],
+	] as const) {
+		const button = screen.getByRole("button", { name: `微信 · 你 · 11/16 14:32:${seconds}` });
+		expect(button).toHaveTextContent(`14:32:${seconds}`);
+		expect(button.outerHTML).not.toMatch(/消息|mev_|wx_/);
+		fireEvent.click(button);
+		expect(screen.getByRole("dialog").querySelector('[aria-current="true"]')).toHaveTextContent(message.messageExcerpt);
+		fireEvent.keyDown(window, { key: "Escape" });
+	}
+});
+
+test("distinct WeChat messages within a second get short ordinals and retain the selected original", () => {
+	Element.prototype.scrollIntoView = vi.fn();
+	const first = wechat(11, "incoming");
+	const second = { ...wechat(12, "incoming"), messageAt: first.messageAt };
+	const sources = [first, second, wechat(20, "incoming")];
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<EntryDrawer entry={entry("wechat", "note", "Plan", { sources })} actions={entryActions()} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("button", { name: /WeChat · Other party · .*14:32:11 #1$/ })).toBeVisible();
+	expect(screen.getByRole("button", { name: /WeChat · Other party · .*14:32:20$/ })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: /WeChat · Other party · .*14:32:11 #2$/ }));
+	expect(screen.getByRole("dialog").querySelector('[aria-current="true"]')).toHaveTextContent(second.messageExcerpt);
+});
+
+test("duplicates keep a compact label and a single selected line, missing seconds are not invented", () => {
+	const message = wechat(5, "incoming");
+	const minute = { ...message, messageAt: message.messageAt.replace(/:\d\d\.\d{3}Z$/, "Z") };
+	const i18n = createI18n("zh-CN");
+	const tag = (source: MemorySource, sources: MemorySource[]) => (
+		<I18nextProvider i18n={i18n}>
+			<WeChatMessageTag source={source} sources={sources} />
+		</I18nextProvider>
+	);
+	const view = render(tag(message, [message, { ...message }]));
+	fireEvent.click(screen.getByRole("button", { name: "微信 · 对方 · 11/16 14:32" }));
+	expect(within(screen.getByRole("dialog")).getAllByRole("listitem")).toHaveLength(1);
+	fireEvent.keyDown(window, { key: "Escape" });
+	const other = { ...wechat(9, "incoming", "b"), messageAt: minute.messageAt };
+	view.rerender(tag(other, [minute, { ...minute }, other]));
+	expect(screen.getByRole("button", { name: "微信 · 对方 · 11/16 14:32 #2" })).toBeVisible();
 });
 
 test("the WeChat shortcut opens locally, incomplete sources never create an action or supply context", () => {

@@ -1,6 +1,6 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { Button, ConnectorArtwork, ListSwitch } from "@yonder/ui-components";
-import { useConnectorActions } from "@yonder/ui-data";
+import { useConnectorActions, useQuestionCardAction } from "@yonder/ui-data";
 import { WifiOff } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,14 @@ import { type FileAccess, FileAccessSelect } from "./file-access-select.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
 
+export interface ConnectorQuestion {
+	cardId: string;
+	conversationId: string;
+	personId: string;
+	version: number;
+}
 export interface DeviceSwitchesProps {
+	connectorQuestion?: ConnectorQuestion | undefined;
 	/** The catalog entries drawn as one connector; one entry means no expansion. */
 	members: readonly MemberDefinition[];
 	device: DeviceSummary;
@@ -60,7 +67,33 @@ type SwitchError = {
 	retry?: readonly MemberDefinition[] | undefined;
 };
 
-export function DeviceSwitches({
+export function DeviceSwitches(props: DeviceSwitchesProps) {
+	return props.connectorQuestion ? (
+		<QuestionSwitches {...props} key={props.connectorQuestion.cardId} question={props.connectorQuestion} />
+	) : (
+		<Switches {...props} />
+	);
+}
+function QuestionSwitches({ question, ...props }: DeviceSwitchesProps & { question: ConnectorQuestion }) {
+	const response = useQuestionCardAction(question.cardId, question.conversationId, question.personId);
+	const [clientNonce] = useState(() => crypto.randomUUID());
+	return (
+		<Switches
+			{...props}
+			onApplied={() =>
+				response.mutateAsync({
+					action: "answer",
+					version: question.version,
+					clientNonce,
+					answers: [{ questionId: "setting", optionIds: ["confirm"] }],
+				})
+			}
+		/>
+	);
+}
+function Switches({
+	connectorQuestion,
+	onApplied,
 	members: allMembers,
 	capabilityFilter,
 	device,
@@ -71,7 +104,7 @@ export function DeviceSwitches({
 	connectButton,
 	direct,
 	onTry,
-}: DeviceSwitchesProps) {
+}: DeviceSwitchesProps & { onApplied?: () => Promise<unknown> }) {
 	const { t } = useTranslation();
 	const actions = useConnectorActions();
 	const localFiles = snapshotUnavailable ? undefined : adapter;
@@ -92,7 +125,7 @@ export function DeviceSwitches({
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
-	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions);
+	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions, connectorQuestion?.cardId);
 
 	const granted = instances.filter((item) =>
 		members.some(
@@ -220,13 +253,17 @@ export function DeviceSwitches({
 			}
 			if (needsOsPrepare) setOptimistic((prev) => ({ ...prev, [id]: true }));
 			for (const member of prepared) await enable(member);
+			if (prepared.length === 1) await onApplied?.();
 		} catch (failure) {
 			if (shouldSwallowCancel(permissionTarget, failure)) return;
-			const key = !on
-				? "connectors.disconnectFailed"
-				: targets.some((member) => requiresOsPrepare(member.id))
-					? nativePermissionErrorKey(failure)
-					: "connectors.connectFailed";
+			const key =
+				connectorQuestion && failure instanceof Error && "code" in failure && failure.code === "request_changed"
+					? "connectors.settingCardChanged"
+					: !on
+						? "connectors.disconnectFailed"
+						: targets.some((member) => requiresOsPrepare(member.id))
+							? nativePermissionErrorKey(failure)
+							: "connectors.connectFailed";
 			setError({
 				id,
 				key,

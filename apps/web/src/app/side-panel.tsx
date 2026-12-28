@@ -425,13 +425,19 @@ export function useSideStack({
 				}
 				// Recording people and entries must recheck access on Back, even when the stack keeps the page.
 				const evidence = /^meeting:(?:[^:]+:person:|entry:)/u.test(key);
+				const timeline = key.startsWith("timeline:");
 				return /^(meeting|timeline):/u.test(key)
 					? {
 							...entry.page,
+							title: timeline ? (titles.get(entry.page) ?? entry.page.title) : entry.page.title,
 							fillWorkspace: true,
 							useComposer: readingComposer,
 							ownHeading: evidence || /^meeting:[^:]+$/u.test(key),
-							content: evidence && !visible ? null : entry.page.content,
+							content: timeline ? (
+								<WatchDetail value={{ page: entry.page, visible, setTitle }}>{entry.page.content}</WatchDetail>
+							) : evidence && !visible ? null : (
+								entry.page.content
+							),
 						}
 					: entry.page;
 			}

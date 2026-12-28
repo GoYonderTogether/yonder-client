@@ -1,6 +1,7 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
+import { useShellChrome } from "@yonder/ui-shell";
 import { ChevronDown, ListChecks, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Fragment, type ReactNode, useId, useRef, useState } from "react";
@@ -9,7 +10,10 @@ import { useLocation, useNavigate } from "react-router";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
+import { itemLatestSummary } from "./item-updates.ts";
+import { MessageContent } from "./message-content.tsx";
 import { messagePreview } from "./message-preview.ts";
+import { isReadingTask } from "./task-reading.tsx";
 import { useFocusBackdrop } from "./use-focus-backdrop.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 
@@ -28,14 +32,12 @@ export function FocusedMessages({
 	contacts: readonly Member[] | undefined;
 	disconnected: boolean;
 }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const query = new URLSearchParams(location.search);
+	const { mode } = useShellChrome();
 	const panel = query.get("activity") === "items";
-	// The header, dock and wrapping text settle after first paint. Follow the same
-	// resize/reading anchors as the full chat, even when only a few pixels overflow.
-	const { bottom } = useMessageScroll(focus.id, focus.messages, undefined, person?.id, false, 1);
 	const change = (
 		progress: boolean,
 		messageId?: string,
@@ -56,6 +58,34 @@ export function FocusedMessages({
 	};
 	const backdrop = useFocusBackdrop(() => change(false));
 	const sections = focusSections(focus.messages, focus.context);
+	const item = focus.item;
+	const result =
+		item &&
+		!focus.failed &&
+		item.id === focus.id &&
+		!item.relatedMessages?.length &&
+		isReadingTask(item) &&
+		item.state === "completed" &&
+		conversation.kind === "direct" &&
+		!conversation.visit &&
+		!conversation.closedReason &&
+		conversation.members.some((member) => member.kind === "bot" && member.memberId === item.botMemberId) &&
+		!itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language)
+			? item.result?.trim()
+			: null;
+	// Local history may add just the original question, or an actual reply with the same result.
+	const showTitle = result && panel && mode === "wide" && !focus.messages.length;
+	const showResult =
+		!showTitle && result && result !== item?.title.trim() && !focus.messages.some((m) => m.body?.trim() === result);
+	// Open a standalone report at the top, even if local history contains the question.
+	const { bottom } = useMessageScroll(
+		focus.id,
+		showResult ? undefined : focus.messages,
+		undefined,
+		person?.id,
+		false,
+		1,
+	);
 	const renderMessages = (items: CachedMessage[]) => (
 		<ConversationMessages
 			items={items}
@@ -87,8 +117,17 @@ export function FocusedMessages({
 			}}
 		>
 			<div
+				key={showResult ? focus.id : undefined}
 				data-focus-space
 				{...backdrop}
+				style={
+					showResult
+						? {
+								maskImage: "linear-gradient(to bottom, black calc(100% - var(--spacing-6)), transparent)",
+								paddingBottom: "var(--spacing-8)",
+							}
+						: undefined
+				}
 				className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none] px-[var(--spacing-4)] py-[var(--spacing-4)] sm:px-[var(--spacing-8)]"
 			>
 				{focus.failed ? (
@@ -101,9 +140,9 @@ export function FocusedMessages({
 					<div className="m-auto">
 						<Spinner size="sm" label={t("chat.loadingHistory")} />
 					</div>
-				) : !focus.messages.length ? (
+				) : !focus.messages.length && !showResult ? (
 					<p className="m-auto text-center text-caption text-[var(--color-text-secondary)]">
-						{t("tasks.noRelatedMessages")}
+						{showTitle ? item?.title : t("tasks.noRelatedMessages")}
 					</p>
 				) : (
 					<div data-focus-space className="mx-auto flex w-full max-w-[840px] shrink-0 flex-col gap-[var(--spacing-4)]">
@@ -132,6 +171,7 @@ export function FocusedMessages({
 								),
 							)}
 						</ComposerQuoteContext>
+						{showResult && <MessageContent body={result} />}
 						<div ref={bottom} className="-mt-[var(--spacing-4)] h-px shrink-0" />
 					</div>
 				)}

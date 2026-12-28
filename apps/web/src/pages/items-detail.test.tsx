@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import type { ConnectorIntakeCard, ConnectorWatchItem, Conversation, ItemDetail } from "@yonder/protocol";
+import type { ConnectorIntakeCard, ConnectorWatchItem, Conversation, ItemDetail, Message } from "@yonder/protocol";
 import { ApiError, type useItemSession } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { type SidePage, SidePanelProvider } from "@yonder/ui-shell";
@@ -279,11 +279,12 @@ test("subtasks surface a pending question and sanitized failure independently of
 		source: "subtask",
 		state: "waiting_user",
 		waitingReason: "Which month?",
-		failureReason: null,
+		failureReason: "subtask_budget_limit",
 		result: "## Report\n\n- First row",
 	};
 	const view = render(page());
 	expect(screen.getByText("Which month?")).toBeVisible();
+	expect(screen.queryByRole("note")).toBeNull();
 	expect(screen.queryByText("First row")).toBeNull();
 	state.item = { ...initial, source: "subtask" };
 	view.rerender(page());
@@ -687,6 +688,65 @@ test("a running conversation without public activity does not invent a pending r
 	render(page());
 	expect(screen.queryByTestId("task-waiting")).toBeNull();
 	expect(screen.queryByText(/internal_tool|raw_tool|internal_error/)).toBeNull();
+});
+
+test("focused progress shows the standalone report unless a message or the summary already carries it", () => {
+	const result = "The first count excluded archived records. ".repeat(8).trim();
+	state.item = {
+		...initial,
+		source: "subtask",
+		state: "completed",
+		failureReason: null,
+		result,
+		relatedMessages: [],
+	};
+	const focus = () => (
+		<MemoryRouter>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>
+	);
+	const report = state.item;
+	const view = render(focus());
+	const details = { name: "Detailed result" };
+	expect(screen.getByText(/The first count/)).toBeVisible();
+	expect(screen.queryByRole("link", { name: "Open full task" })).toBeNull();
+	expect(screen.queryByRole("button", details)).toBeNull();
+
+	state.item = {
+		...report,
+		latestSummary: "Review complete",
+		relatedMessages: [{ id: "reply", body: "I will check." } as Message],
+	};
+	view.rerender(focus());
+	expect(screen.getByText(/The first count/)).toBeVisible();
+	expect(screen.queryByRole("button", details)).toBeNull();
+
+	state.item = { ...report, result: "All records were verified." };
+	view.rerender(focus());
+	expect(screen.getByText(/All records were verified/)).toBeVisible();
+	expect(screen.queryByRole("button", details)).toBeNull();
+	state.item = { ...report, relatedMessages: [{ id: "reply", body: report.result } as Message] };
+	view.rerender(focus());
+	expect(screen.queryByRole("button", details)).toBeNull();
+
+	expect(screen.queryByText(/The first count/)).toBeNull();
+	state.item = { ...report, botMemberId: "other" };
+	view.rerender(focus());
+	expect(screen.queryByText(/The first count/)).toBeNull();
+	state.item = { ...report, state: "running" };
+	view.rerender(focus());
+	expect(screen.queryByText(/The first count/)).toBeNull();
+	state.item = { ...report, source: "schedule_run" };
+	view.rerender(focus());
+	expect(screen.queryByRole("button", details)).toBeNull();
+	expect(screen.getByText(/The first count/)).toBeVisible();
+	state.error = new ApiError({ status: 403, code: "forbidden", message: "denied" });
+	view.rerender(focus());
+	expect(screen.queryByRole("button", details)).toBeNull();
+	expect(screen.queryByText(/The first count/)).toBeNull();
+	state.error = null;
 });
 
 test("focused execution uses source capabilities independently from a local completion mark", () => {

@@ -2,13 +2,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { isSettingId, MODEL_SCENES, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
 import { locate } from "@yonder/ui-shell";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { ME_SECTION_IDS } from "../features/me/views/sections.tsx";
 import { SettingAction, settingPath } from "./setting-action.tsx";
 
 const spies = vi.hoisted(() => ({
 	platform: "macos",
+	snapshot: "",
 	preview: vi.fn(),
 	create: vi.fn(),
 	authorize: vi.fn(),
@@ -32,13 +33,14 @@ vi.mock("../lib/local-files.ts", () => ({
 vi.mock("@yonder/ui-data", () => ({
 	useDevices: () => ({
 		data: {
+			snapshotUnavailable: spies.snapshot === "devices",
 			items: [
 				{ id: "here", name: "This device", platform: spies.platform, current: true, status: "online" },
 				{ id: "other", name: "Other", platform: "macos", current: false, status: "online" },
 			],
 		},
 	}),
-	useConnectors: () => ({ data: { items: [] } }),
+	useConnectors: () => ({ data: { items: [], snapshotUnavailable: spies.snapshot === "connections" } }),
 	useConnectorActions: () => ({ create: { mutateAsync: spies.create } }),
 	useData: () => ({
 		storage: {
@@ -55,6 +57,7 @@ vi.mock("@yonder/ui-data", () => ({
 beforeEach(() => {
 	vi.clearAllMocks();
 	spies.platform = "macos";
+	spies.snapshot = "";
 	spies.storage.clear();
 });
 function show(setting: SettingId, disabled = false, deviceId?: string) {
@@ -161,7 +164,7 @@ test("panel settings downgrade to inline link pills instead of empty shell cards
 	expect(applied).toHaveBeenCalledOnce();
 });
 
-test.each(["missing", "other"])("a connector request for %s only opens settings", (id) => {
+test.each(["missing", "other"])("a legacy setting action for %s cannot grant access on this device", (id) => {
 	const applied = show("connector-terminal", false, id);
 	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
 	fireEvent.click(screen.getByText("questionCards.openSettings"));
@@ -236,4 +239,51 @@ test.each([
 	fireEvent.click(screen.getByText("questionCards.allowPermission"));
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
 	expect(spies.create.mock.calls[0]?.[0].settingCardId).toBe(bound ? "msg_photo" : undefined);
+});
+
+test.each(["devices", "connections"])("a historical %s snapshot cannot start OS permission or a grant", (source) => {
+	spies.snapshot = source;
+	show("connector-apple-calendar", false, "here");
+	expect(screen.queryByText("questionCards.allowPermission")).toBeNull();
+	expect(spies.prepare).not.toHaveBeenCalled();
+	expect(spies.create).not.toHaveBeenCalled();
+});
+test("an untargeted legacy card still grants only the current device", async () => {
+	spies.create.mockResolvedValueOnce({ id: "con_terminal", connectorId: "computer-control" });
+	const applied = show("connector-terminal");
+	fireEvent.click(screen.getByText("questionCards.allowPermission"));
+	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
+	expect(spies.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deviceId: "here" }));
+});
+
+function Destination() {
+	return <output>{JSON.stringify(useLocation().state)}</output>;
+}
+test.each([
+	["apple-mail", "here", true],
+	["apple-mail-write", "here", false],
+	["apple-mail", undefined, false],
+] as const)("opening %s from %s carries a scoped question only for a specific read", (id, deviceId, bound) => {
+	const onApplied = vi.fn();
+	const question = { version: 2, personId: "person_owner", conversationId: "chat_origin" };
+
+	render(
+		<MemoryRouter>
+			<SettingAction
+				setting={`connector-${id}`}
+				settingCardId="msg_origin"
+				panelQuestion={question}
+				deviceId={deviceId}
+				skip={null}
+				disabled={false}
+				onApplied={onApplied}
+			/>
+			<Destination />
+		</MemoryRouter>,
+	);
+	fireEvent.click(screen.getByText("questionCards.openSettings"));
+	const state = JSON.parse(screen.getByRole("status").textContent ?? "null");
+	expect(state.connectorQuestion).toEqual(bound ? { ...question, cardId: "msg_origin" } : undefined);
+	expect(onApplied).not.toHaveBeenCalled();
+	expect(spies.create).not.toHaveBeenCalled();
 });

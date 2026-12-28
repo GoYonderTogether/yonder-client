@@ -271,3 +271,64 @@ test("a background iPhone does not ask to authorize an already granted pair agai
 	expect(dialog.getByRole("switch")).toBeChecked();
 	expect(dialog.queryByText(/Waiting for authorization/)).toBeNull();
 });
+
+const question = { cardId: "msg_origin", personId: "person_owner", conversationId: "chat_origin", version: 3 };
+test.each(["apple-mail", "apple-reminders", "apple-music"] as const)(
+	"opening a read-only %s card binds only its own device and acknowledges after local authorization",
+	async (id) => {
+		const native = setupApple();
+		state.devices.push({ ...firstDevice, platform: "macos", id: "other", current: false, name: "Other" });
+		let finish = () => {};
+		vi.mocked(native.authorize).mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		show(native, undefined, id, firstDevice.id, undefined, false, question);
+		const dialog = within(await screen.findByRole("dialog"));
+		expect(dialog.queryByText("Other")).toBeNull();
+		expect(state.answer).not.toHaveBeenCalled();
+		fireEvent.click(dialog.getByRole("switch", { name: /Mac/ }));
+		await waitFor(() => expect(native.authorize).toHaveBeenCalledOnce());
+		expect(state.create.mock.calls.map(([body]) => body)).toEqual([
+			expect.objectContaining({ deviceId: firstDevice.id, connectorId: id, settingCardId: question.cardId }),
+		]);
+		expect(native.prepare.mock.calls).toEqual([[id]]);
+		expect(state.answer).not.toHaveBeenCalled();
+		finish();
+		await waitFor(() => expect(state.answer).toHaveBeenCalledOnce());
+		expect(state.question).toHaveBeenCalledWith(question.cardId, question.conversationId, question.personId);
+		expect(state.answer).toHaveBeenCalledWith({
+			version: 3,
+			clientNonce: expect.any(String),
+			action: "answer",
+			answers: [{ questionId: "setting", optionIds: ["confirm"] }],
+		});
+	},
+);
+test("cancelled Apple access does not acknowledge, and reopening from settings drops the old card", async () => {
+	const native = setupApple();
+	native.prepare.mockRejectedValueOnce(new Error("permission_denied"));
+	show(native, undefined, "apple-mail", firstDevice.id, undefined, false, question);
+	const dialog = within(await screen.findByRole("dialog"));
+	fireEvent.click(dialog.getByRole("switch", { name: /Mac/ }));
+	await dialog.findByRole("alert");
+	expect(state.create).not.toHaveBeenCalled();
+	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	fireEvent.click(openApple("Apple Mail").getByRole("switch", { name: /Mac/ }));
+	await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
+	for (const [body] of state.create.mock.calls) expect(body.settingCardId).toBeUndefined();
+	expect(state.answer).not.toHaveBeenCalled();
+});
+test("server refusal of an expired or skipped card never retries without the binding", async () => {
+	const native = setupApple();
+	state.create.mockRejectedValueOnce(Object.assign(new Error("request_changed"), { code: "request_changed" }));
+	show(native, undefined, "apple-mail", firstDevice.id, undefined, false, question);
+	const dialog = within(await screen.findByRole("dialog"));
+	fireEvent.click(dialog.getByRole("switch", { name: /Mac/ }));
+	expect(await dialog.findByRole("alert")).toHaveTextContent("This card expired");
+	expect(state.create).toHaveBeenCalledOnce();
+	expect(native.authorize).not.toHaveBeenCalled();
+	expect(state.answer).not.toHaveBeenCalled();
+});

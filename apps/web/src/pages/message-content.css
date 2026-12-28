@@ -89,10 +89,33 @@
 .message-content a.message-web-reference:active {
 	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 12%);
 }
-.message-product-reference:hover,
-.message-bubble-outgoing .message-product-reference {
-	text-decoration: underline;
-	text-underline-offset: 0.15em;
+button.message-product-reference,
+.message-content a.message-web-reference,
+.message-reply-reference,
+button[data-message-reference],
+a.message-sources-row {
+	text-decoration: none;
+	text-underline-offset: 0.18em;
+}
+:is(
+	button.message-product-reference,
+	.message-content a.message-web-reference,
+	.message-reply-reference,
+	button[data-message-reference],
+	a.message-sources-row
+):active {
+	text-decoration: underline dashed;
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(
+		button.message-product-reference,
+		.message-content a.message-web-reference,
+		.message-reply-reference,
+		button[data-message-reference],
+		a.message-sources-row
+	):hover {
+		text-decoration: underline dashed;
+	}
 }
 .message-web-reference svg {
 	color: var(--color-text-secondary);
@@ -104,5 +127,18 @@
 	[data-item-focus] .message-bubble .message-content {
 		-webkit-user-select: text;
 		user-select: text;
+	}
+}
+
+:is(.message-sources-trigger, button.message-sources-row, a.message-sources-row):active
+	:is(.message-sources-title, .message-sources-label) {
+	text-decoration: underline dashed;
+	text-underline-offset: 0.18em;
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(.message-sources-trigger, button.message-sources-row, a.message-sources-row):hover
+		:is(.message-sources-title, .message-sources-label) {
+		text-decoration: underline dashed;
+		text-underline-offset: 0.18em;
 	}
 }

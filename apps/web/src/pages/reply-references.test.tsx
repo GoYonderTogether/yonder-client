@@ -163,3 +163,30 @@ test("a plan between two items does not split tasks or truncate its time with it
 	fireEvent.click(screen.getByText("报告"));
 	expect(navigate).toHaveBeenCalledWith("/tasks/1");
 });
+
+test("a long task keeps its full title and latest state when older pages overlap", () => {
+	const title = "梳理本月各渠道反馈，按影响范围归纳问题，并整理下周需要跟进的清单";
+	const run: Run = {
+		id: "run",
+		messageId: "reply",
+		conversationId: "chat",
+		userMessageId: "ask",
+		status: "completed",
+		activity: [{ label: "安排了事项", ref: { kind: "item", id: "review", title } }],
+	};
+	items.mockReturnValue({
+		isSuccess: true,
+		data: {
+			pages: [{ items: [{ id: "review", state: "completed" }] }, { items: [{ id: "review", state: "running" }] }],
+		},
+	});
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<ReplyReferences run={run} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("button").textContent).toBe(`${title}已完成`);
+	expect(screen.getByText(title)).not.toHaveClass("truncate");
+	fireEvent.click(screen.getByText(title));
+	expect(navigate).toHaveBeenCalledWith("/tasks/review");
+});
