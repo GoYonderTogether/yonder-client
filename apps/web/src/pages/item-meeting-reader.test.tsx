@@ -11,6 +11,7 @@ import { defaultMeetingReadingMode, MeetingReading } from "./item-meeting-reader
 
 const audioState = vi.hoisted(() => ({
 	owner: { id: "usr_1" } as { id: string } | undefined,
+	save: vi.fn(),
 	mounts: 0,
 	unmounts: 0,
 	seekTo: vi.fn(),
@@ -18,7 +19,20 @@ const audioState = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@yonder/ui-data")>();
-	return { ...actual, usePerson: () => audioState.owner };
+	return {
+		...actual,
+		usePerson: () => audioState.owner,
+		useMeetingSpeaker: () => ({ mutate: audioState.save }),
+		useContacts: () => ({
+			data: {
+				items: [
+					{ kind: "person", id: "mem_2", displayName: "小林", handle: "xiaolin" },
+					{ kind: "bot", id: "bot_2", displayName: "助理", handle: "assistant" },
+					{ kind: "person", id: "usr_1", displayName: "自己", handle: "owner" },
+				],
+			},
+		}),
+	};
 });
 
 vi.mock("./item-meeting-audio.tsx", async () => {
@@ -108,6 +122,7 @@ beforeEach(() => {
 	audioState.mounts = 0;
 	audioState.unmounts = 0;
 	audioState.seekTo.mockClear();
+	audioState.save.mockClear();
 	audioContextCalls = 0;
 	scrolledSources = [];
 	vi.stubGlobal("AudioContext", MockAudioContext);
@@ -294,6 +309,7 @@ test("checks exact sentence starts against fallback transcript when batches are 
 	valid.unmount();
 
 	audioState.seekTo.mockClear();
+	audioState.save.mockClear();
 	renderReading(fallbackMeeting, { startMs: 130_500 });
 	expect(screen.getByRole("status")).toHaveTextContent("在转写中找不到引用的原句");
 	expect(screen.queryByText("来自全文回退。")).not.toBeInTheDocument();
@@ -349,6 +365,7 @@ test("rejects drifted recording anchor when final transcript changed content at 
 	matched.unmount();
 
 	audioState.seekTo.mockClear();
+	audioState.save.mockClear();
 	renderReading(meeting, {
 		startMs: 130_000,
 		version: recordingSentenceHash("原来的草稿原句。"),
@@ -536,4 +553,63 @@ test("legacy notes remain readable without a misleading timestamp beyond the aud
 	expect(screen.getByText("Bot 建议")).toBeTruthy();
 	expect(screen.queryByText(/07:00/)).toBeNull();
 	expect(screen.queryByRole("radio", { name: "话题" })).toBeNull();
+});
+
+test("speaker zero can be named or linked to a friend without changing the same number in another part", () => {
+	renderReading(
+		makeMeeting({
+			batches: [],
+			transcript: [
+				"00:00:01.000–00:00:02.000 第1段说话人0：介绍。",
+				"00:00:09.000–00:00:10.000 第2段说话人0：下一段。",
+			].join("\n"),
+			speakerLabels: [{ batch: "1", number: "0", name: "前一位" }],
+		}),
+	);
+	expect(screen.getByText("前一位")).toBeTruthy();
+	fireEvent.click(screen.getByText("第 2 段 · 说话人 0"));
+	expect(screen.getByText(/不会通知好友/)).toBeTruthy();
+	const input = screen.getByRole("textbox");
+	fireEvent.change(input, { target: { value: "  小王  " } });
+	fireEvent.click(screen.getByText("保存"));
+	expect(audioState.save).toHaveBeenCalledWith({ batch: "2", number: "0", name: "小王" }, expect.anything());
+	fireEvent.click(screen.getByRole("button", { name: "选择好友" }));
+	expect(screen.queryByText("助理")).toBeNull();
+	expect(screen.queryByText("自己")).toBeNull();
+	fireEvent.change(input, { target: { value: "@未找到" } });
+	expect(screen.getByText(/没有匹配的好友/)).toBeTruthy();
+	fireEvent.change(input, { target: { value: "@林" } });
+	fireEvent.click(screen.getByText("小林"));
+	fireEvent.click(screen.getByText("保存"));
+	expect(audioState.save).toHaveBeenLastCalledWith(
+		{ batch: "2", number: "0", name: "小林", memberId: "mem_2" },
+		expect.anything(),
+	);
+});
+
+test("unlink keeps the name while reset removes the label", () => {
+	renderReading(makeMeeting({ speakerLabels: [{ batch: "1", number: "1", name: "小林", memberId: "mem_2" }] }));
+	fireEvent.click(screen.getByText("@小林"));
+	fireEvent.click(screen.getByText("解除关联"));
+	fireEvent.click(screen.getByText("保存"));
+	expect(audioState.save).toHaveBeenCalledWith({ batch: "1", number: "1", name: "小林" }, expect.anything());
+	fireEvent.click(screen.getByText("恢复编号"));
+	expect(audioState.save).toHaveBeenLastCalledWith({ batch: "1", number: "1", name: "" }, expect.anything());
+});
+
+test("report renders Markdown safely and copies its original source", async () => {
+	const summary = "## 议题\n\n**决定**\n\n- 复核\n- 交付\n\n<img src='bad'>\n";
+	const writeText = vi.fn().mockResolvedValue(undefined);
+	vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+	const { container } = render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading meeting={makeMeeting({ summary })} mode="notes" source={null} onRead={vi.fn()} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("heading", { name: "议题" })).toBeTruthy();
+	expect(screen.getAllByRole("listitem")).toHaveLength(2);
+	expect(container.querySelector("img")).toBeNull();
+	fireEvent.click(screen.getByText("复制 Markdown"));
+	expect(await screen.findByText("已复制")).toBeTruthy();
+	expect(writeText).toHaveBeenCalledWith(summary);
 });

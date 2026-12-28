@@ -11,7 +11,7 @@ import {
 import { Button, Segmented } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import { type ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskMainBotContext } from "../app/ask-main-bot.tsx";
 import { recordingSentenceHash } from "../app/product-links.ts";
@@ -21,6 +21,7 @@ import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
+import { MeetingSpeaker } from "./item-meeting-speaker.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
 import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
@@ -94,20 +95,43 @@ function entryId(entry: Entry) {
 	return `batch-${entry.batch.firstSegment}${entry.paragraphIndex ? `-paragraph-${entry.paragraphIndex}` : ""}`;
 }
 
+function CopyMarkdown({ text }: { text: string }) {
+	const { t } = useTranslation();
+	const [result, setResult] = useState<boolean | null>(null);
+	useEffect(() => {
+		if (result === null) return;
+		const timer = setTimeout(() => setResult(null), 2500);
+		return () => clearTimeout(timer);
+	}, [result]);
+	return (
+		<Button
+			variant="ghost"
+			size="sm"
+			className="ms-auto flex"
+			aria-live="polite"
+			onClick={async () => setResult(await copyText(text, { fallback: true }))}
+		>
+			<MessageActionIcon name={result ? "check" : "copy"} />
+			{t(result === null ? "meetingRecorder.copyMarkdown" : result ? "app.copied" : "landing.copyFailed")}
+		</Button>
+	);
+}
+
 function TranscriptParagraph({
 	paragraph: { startMs, endMs, speaker, text, sentences },
-	recordingId,
+	meeting,
 	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraph: MeetingTranscriptParagraph;
-	recordingId: string;
+	meeting: MeetingRecord;
 	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const recordingId = meeting.id;
 	const ask = useContext(AskMainBotContext);
 	const content = useRef<HTMLParagraphElement>(null);
 	const time = startMs === null ? null : formatMeetingTime(startMs);
@@ -195,11 +219,7 @@ function TranscriptParagraph({
 					) : (
 						<time>{time}</time>
 					)}
-					{speaker ? (
-						<strong>
-							{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", { ...speaker })}
-						</strong>
-					) : null}
+					{speaker ? <MeetingSpeaker meeting={meeting} speaker={speaker} showBatch={showBatch} /> : null}
 				</div>
 			) : null}
 			<p ref={content} {...handlers} className="select-text whitespace-pre-wrap wrap-anywhere">
@@ -211,14 +231,14 @@ function TranscriptParagraph({
 }
 
 function TranscriptParagraphs({
-	recordingId,
+	meeting,
 	paragraphs,
 	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraphs: MeetingTranscriptParagraph[];
-	recordingId: string;
+	meeting: MeetingRecord;
 	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
@@ -228,7 +248,7 @@ function TranscriptParagraphs({
 			// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
 			key={`${paragraph.startMs}-${index}`}
 			paragraph={paragraph}
-			recordingId={recordingId}
+			meeting={meeting}
 			position={position}
 			showBatch={showBatch}
 			onSeek={onSeek}
@@ -543,6 +563,8 @@ export function MeetingReading({
 			meeting={meeting}
 			ownerId={ownerId}
 			ref={audio}
+			onOpenTranscript={timeline ? (ms) => onRead("original", `paragraph-${ms}`) : undefined}
+			onScrub={timeline && shown === "original" ? (ms) => onRead("original", `paragraph-${ms}`) : undefined}
 			onPosition={timeline || shown === "original" ? setPosition : undefined}
 		/>
 	) : null;
@@ -720,22 +742,25 @@ export function MeetingReading({
 						/>
 					</>
 				) : shown === "notes" && summary ? (
-					<MessageContent
-						body={summary}
-						sourceAction={(id) =>
-							entries.some((entry) => entryId(entry) === id) ? () => onRead("original", id) : undefined
-						}
-						renderCodeBlock={(lang, text) =>
-							lang === "svg" ? renderMeetingArchiveSvg(text, t("meetingRecorder.archiveDiagram")) : null
-						}
-					/>
+					<div className="recording-report">
+						<CopyMarkdown text={meeting.summary ?? summary} />
+						<MessageContent
+							body={summary}
+							sourceAction={(id) =>
+								entries.some((entry) => entryId(entry) === id) ? () => onRead("original", id) : undefined
+							}
+							renderCodeBlock={(lang, text) =>
+								lang === "svg" ? renderMeetingArchiveSvg(text, t("meetingRecorder.archiveDiagram")) : null
+							}
+						/>
+					</div>
 				) : (
 					<>
 						{fallback ? (
 							fallback.length ? (
 								<div className="recording-reader-entry">
 									<TranscriptParagraphs
-										recordingId={meeting.id}
+										meeting={meeting}
 										position={position}
 										paragraphs={fallback}
 										showBatch={showBatch}
@@ -761,7 +786,7 @@ export function MeetingReading({
 										className="recording-reader-entry"
 									>
 										<TranscriptParagraphs
-											recordingId={meeting.id}
+											meeting={meeting}
 											position={position}
 											paragraphs={entry.paragraphs}
 											showBatch={showBatch}

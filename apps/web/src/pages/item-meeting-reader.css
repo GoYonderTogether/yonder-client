@@ -165,6 +165,9 @@
 		padding-bottom: max(var(--spacing-4), env(safe-area-inset-bottom));
 	}
 }
+.recording-report .message-content-block + .message-content-block {
+	margin-block-start: var(--spacing-4);
+}
 .recording-reader-body .message-content-heading {
 	margin-block-start: var(--spacing-3);
 	font-weight: var(--font-weight-semibold);

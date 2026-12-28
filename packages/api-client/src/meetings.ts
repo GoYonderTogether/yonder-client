@@ -186,6 +186,12 @@ export function meetingEndpoints(client: ApiClient) {
 				{ signal },
 			);
 		},
+		setMeetingSpeaker(
+			id: string,
+			body: NonNullable<MeetingRecord["speakerLabels"]>[number],
+		): Promise<{ speakerLabels: NonNullable<MeetingRecord["speakerLabels"]> }> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/speaker`, { method: "PATCH", body });
+		},
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);
 		},

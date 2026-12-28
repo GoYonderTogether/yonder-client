@@ -1,3 +1,14 @@
+/* PageFrame, the records column and its detail each cap reading width. Widen only recording details. */
+:is([data-frame-scroll] > div, .records, .recall-detail):has(.recall-recording) {
+	max-width: var(--width-wide);
+}
+/* WorkspaceListPane only mounts its splitter when the desktop list is open. */
+[data-work-views-area="list"]:has(> [data-layout-splitter])
+	~ *
+	[data-frame-scroll]
+	> div:has(> .records .recall-recording) {
+	max-width: clamp(var(--width-reading), 80%, calc((var(--width-wide) + var(--width-reading)) / 2));
+}
 .recall-recording {
 	container: recording / inline-size;
 	color: var(--color-text-primary);
@@ -13,7 +24,7 @@
 	padding: var(--spacing-3) 0;
 }
 .recall-recording :is(.recording-reader-entry, .recording-reader-paragraph) {
-	scroll-margin-block-start: calc(var(--control-lg) * 2 + var(--spacing-4));
+	scroll-margin-block-start: calc(var(--control-lg) + var(--spacing-5));
 }
 .recall-recording .recording-reader-paragraph[data-recall-target] {
 	background: var(--color-bg-active);
@@ -61,9 +72,6 @@
 	.recall-recording-heading {
 		gap: var(--spacing-1);
 	}
-	.recall-recording-heading > button {
-		padding-inline: var(--spacing-2);
-	}
 }
 .recall-track {
 	position: sticky;
@@ -81,178 +89,89 @@
 	background: linear-gradient(var(--color-bg-page), transparent);
 	pointer-events: none;
 }
-.recall-track-bar {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-hair);
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-}
-.recall-track-bar > span {
-	min-width: 2em;
-	white-space: nowrap;
-	text-align: center;
-	font-variant-numeric: tabular-nums;
-}
-.recall-track-bar > small,
-.recall-track-bar .recording-audio {
-	flex: 1;
-	font-size: var(--text-caption);
-}
-.recall-track-bar .recording-audio {
+.recall-track .recording-audio {
 	padding: 0;
 	background: transparent;
 	grid-template-rows: auto;
-	margin-inline-end: var(--spacing-2);
-	color: var(--color-text-primary);
 }
-.recall-track-bar .recording-audio > .flex {
-	gap: var(--spacing-2);
-}
-.recall-track-bar .recording-audio-times {
-	container: playback / inline-size;
-	white-space: nowrap;
-}
-@container playback (max-width: 17ch) {
-	/* Total duration remains visible above the player and on the last tick. */
-	.recording-audio-times > span:last-child {
-		display: none;
-	}
-}
-.recall-track-bar .recording-audio-title {
+.recall-track .recording-audio-title {
 	display: none;
 }
-.recall-ruler {
-	overflow-x: auto;
-	touch-action: pan-x pan-y;
-	font-size: var(--text-micro);
-	padding-inline: 4.5ch;
-	scrollbar-width: thin;
-}
-.recall-ruler > div {
+.recall-track .recording-audio-scrubber[data-wave] .recording-audio-seek {
 	position: relative;
-	height: var(--spacing-12);
+	opacity: 1;
 }
-.recall-ruler > div::before {
-	content: "";
-	position: absolute;
-	inset-inline: 0;
-	top: var(--spacing-6);
-	height: calc(var(--spacing-1) + var(--spacing-hair));
-	border-bottom: 1px solid var(--color-border-strong);
-	background: repeating-linear-gradient(to right, var(--color-border-strong) 0 1px, transparent 1px 10px);
+.recall-track .recording-audio-wave {
+	opacity: 0.35;
 }
-.recall-ruler button {
-	position: absolute;
-	transform: translateX(-50%);
-}
-.recall-tick {
-	white-space: nowrap;
-	width: max-content;
-	height: var(--spacing-6);
-	font-size: var(--text-micro);
-	font-variant-numeric: tabular-nums;
-	color: var(--color-text-secondary);
-}
-.recall-tick::after {
-	content: "";
-	position: absolute;
-	left: 50%;
-	bottom: calc(-1 * (var(--spacing-1) + var(--spacing-hair)));
-	height: var(--spacing-3);
-	border-left: 1px solid currentColor;
-}
-.recall-point {
-	width: var(--spacing-5);
-	height: var(--spacing-6);
-	top: var(--spacing-6);
-	display: grid;
-	place-items: center;
-}
-.recall-point::before {
-	content: "";
-	width: calc(var(--spacing-1) + var(--spacing-hair));
-	height: calc(var(--spacing-1) + var(--spacing-hair));
-	background: var(--color-accent);
-	border-radius: var(--radius-full);
-}
-.recall-point[data-source]::before {
-	width: var(--spacing-2);
-	height: var(--spacing-2);
-	border-radius: var(--radius-xs);
-	background: var(--color-text-primary);
-}
-.recall-playhead {
-	position: absolute;
-	top: var(--spacing-5);
-	bottom: var(--spacing-hair);
-	width: var(--spacing-hair);
-	background: var(--color-accent);
-	pointer-events: none;
-}
-.recall-related {
-	display: flex;
-	gap: var(--spacing-2);
-	overflow-x: auto;
-	padding-block-end: var(--spacing-3);
-	scrollbar-width: thin;
-}
-.recall-related button {
-	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr) auto;
-	flex: none;
-	white-space: nowrap;
-	text-align: start;
-	gap: var(--spacing-2);
+.recall-track .recording-audio-times {
 	align-items: center;
-	max-width: 100%;
-	padding: var(--spacing-1) var(--spacing-2);
-	border-radius: var(--radius-control);
-	background: var(--color-bg-subtle);
+	white-space: nowrap;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+}
+:where(.recall-track) .recording-audio-times button {
+	display: inline-flex;
+	min-height: var(--control-sm);
+	align-items: center;
+	gap: var(--spacing-1);
+	color: var(--color-accent-text);
+}
+.recall-track small,
+.recall-related {
+	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 }
-@container recording (min-width: 32rem) {
-	.recall-related button {
-		max-width: calc((100% - var(--spacing-2)) / 2);
-	}
+.recall-related {
+	margin-bottom: var(--spacing-2);
 }
-.recall-related span {
-	min-width: 0;
-	text-overflow: ellipsis;
-	overflow: hidden;
+.recall-related summary,
+.recall-related button {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	min-height: var(--control-sm);
+	cursor: pointer;
 }
+.recall-related summary::-webkit-details-marker {
+	display: none;
+}
+.recall-related summary span,
 .recall-related time {
-	white-space: nowrap;
-	color: var(--color-accent-text);
 	font-variant-numeric: tabular-nums;
 }
 .recall-related svg {
+	width: var(--icon-sm);
+	height: var(--icon-sm);
 	flex: none;
 }
+.recall-related[open] summary svg {
+	transform: rotate(180deg);
+}
+.recall-related button {
+	width: 100%;
+	text-align: start;
+	padding-block: var(--spacing-1);
+	border-top: 1px solid var(--color-border-subtle);
+	color: var(--color-text-primary);
+}
+.recall-related button span {
+	flex: 1;
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.recall-related time {
+	color: var(--color-accent-text);
+}
 @media (pointer: coarse) {
-	.recall-track-bar {
-		/* Keep the zoom button’s expanded touch target inside the reader. */
-		padding-inline-end: max(0px, calc((var(--hit-target) - var(--control-sm)) / 2));
+	.recall-related summary,
+	.recall-related button {
+		min-height: var(--hit-target);
 	}
 }
 @media (max-height: 40rem) {
-	.recall-track {
-		padding-block: var(--spacing-1) 0;
-	}
-	.recall-related {
-		padding-block-end: var(--spacing-1);
-	}
 	.recall-recording .recording-reader-body {
 		padding-block-start: var(--spacing-1);
-	}
-	.recall-recording .recording-reader-body > p:has(+ .meeting-live-document) {
-		font-size: var(--text-micro);
-		line-height: var(--text-micro--line-height);
-		margin-bottom: var(--spacing-1);
-	}
-}
-@media (max-height: 30rem) {
-	.recall-track {
-		position: static;
 	}
 }

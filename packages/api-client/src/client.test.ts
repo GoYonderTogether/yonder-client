@@ -406,3 +406,14 @@ test.each([
 	const api = createEndpoints(client(async () => errorResponse(code, status)));
 	await expect(api.recallMessage("m")).rejects.toMatchObject({ status, code });
 });
+
+test("speaker changes patch just the selected recording and speaker", async () => {
+	const label = { batch: "1", number: "0", name: "Lin", memberId: "mem_2" };
+	const fetchImpl = vi.fn(async () => jsonResponse({ speakerLabels: [label] }));
+	const api = createEndpoints(client(fetchImpl as unknown as typeof fetch));
+	await expect(api.setMeetingSpeaker("a/b", label)).resolves.toEqual({ speakerLabels: [label] });
+	expect(fetchImpl).toHaveBeenCalledWith(
+		"https://api.test/v1/meetings/a%2Fb/speaker",
+		expect.objectContaining({ method: "PATCH", body: JSON.stringify(label) }),
+	);
+});

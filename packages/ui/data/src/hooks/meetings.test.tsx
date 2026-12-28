@@ -4,9 +4,9 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 import { keys } from "../query/keys.ts";
-import { useMeetingOfflineMerge } from "./meetings.ts";
+import { useMeetingOfflineMerge, useMeetingSpeaker } from "./meetings.ts";
 
-const api = vi.hoisted(() => ({ resolveOfflineMerge: vi.fn(), processMeeting: vi.fn() }));
+const api = vi.hoisted(() => ({ resolveOfflineMerge: vi.fn(), processMeeting: vi.fn(), setMeetingSpeaker: vi.fn() }));
 vi.mock("../query/provider.tsx", () => ({ useApi: () => api }));
 
 function setup() {
@@ -23,7 +23,7 @@ function setup() {
 		<QueryClientProvider client={client}>{children}</QueryClientProvider>
 	);
 	const { result } = renderHook(() => useMeetingOfflineMerge("both", pair), { wrapper });
-	return { client, result };
+	return { client, result, wrapper };
 }
 test("undo removes the deleted copy from cache and revalidates both sources", async () => {
 	const { client, result } = setup();
@@ -70,5 +70,30 @@ test("explicit transcription stays pending until the merged detail has refreshed
 		await started;
 	});
 	expect(client.isMutating()).toBe(0);
+	client.clear();
+});
+
+test("a speaker change updates only its own recording and ignores results after switching accounts", async () => {
+	const { client, wrapper } = setup();
+	const { result } = renderHook(() => useMeetingSpeaker("a"), { wrapper });
+	const label = { batch: "2", number: "0", name: "Lin", memberId: "mem_2" };
+	api.setMeetingSpeaker.mockResolvedValueOnce({ speakerLabels: [label] });
+	await act(async () => {
+		await result.current.mutateAsync(label);
+	});
+	expect(api.setMeetingSpeaker).toHaveBeenCalledWith("a", label);
+	expect(client.getQueryData(keys.meetings.detail("a"))).toEqual({ id: "a", segments: [], speakerLabels: [label] });
+	expect(client.getQueryData(keys.meetings.detail("b"))).toEqual({ id: "b", segments: [] });
+	api.setMeetingSpeaker.mockImplementationOnce(async () => {
+		client.setQueryData(keys.me(), { member: { id: "next" } });
+		client.setQueryData(keys.meetings.detail("a"), { id: "a" });
+		return { speakerLabels: [label] };
+	});
+	await act(async () => {
+		await result.current.mutateAsync(label);
+	});
+	expect(client.getQueryData(keys.meetings.detail("a"))).toEqual({ id: "a" });
+	await expect(result.current.mutateAsync(label)).rejects.toThrow("Recording session changed");
+	expect(api.setMeetingSpeaker).toHaveBeenCalledTimes(2);
 	client.clear();
 });

@@ -99,6 +99,7 @@ export {
 	useMeeting,
 	useMeetingActions,
 	useMeetingOfflineMerge,
+	useMeetingSpeaker,
 	useMeetings,
 } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";

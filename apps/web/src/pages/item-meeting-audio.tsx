@@ -26,11 +26,15 @@ export function MeetingAudio({
 	ownerId,
 	ref,
 	onPosition,
+	onScrub,
+	onOpenTranscript,
 }: {
 	meeting: MeetingRecord;
 	ownerId: string;
 	ref: Ref<MeetingAudioControls>;
 	onPosition?: ((position: number | null) => void) | undefined;
+	onScrub?: ((ms: number) => void) | undefined;
+	onOpenTranscript?: ((ms: number) => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -180,6 +184,7 @@ export function MeetingAudio({
 		if (resume === null) return;
 		scrub.current = null;
 		seek(to, resume);
+		onScrub?.(to);
 	}
 
 	const audioTitle = t(
@@ -253,15 +258,41 @@ export function MeetingAudio({
 							}}
 							onPointerUp={(event) => finishScrub(event.currentTarget.valueAsNumber)}
 							onPointerCancel={(event) => finishScrub(event.currentTarget.valueAsNumber)}
+							onKeyDown={
+								onOpenTranscript
+									? (event) => {
+											const direction =
+												event.key === "ArrowRight" || event.key === "ArrowUp"
+													? 1
+													: event.key === "ArrowLeft" || event.key === "ArrowDown"
+														? -1
+														: 0;
+											if (!direction) return;
+											event.preventDefault();
+											const to = Math.min(duration, Math.max(0, event.currentTarget.valueAsNumber + direction * 5000));
+											seek(to);
+											onScrub?.(to);
+										}
+									: undefined
+							}
 							onChange={(event) => {
 								const to = event.currentTarget.valueAsNumber;
 								if (scrub.current !== null) setPosition(to);
-								else seek(to);
+								else {
+									seek(to);
+									onScrub?.(to);
+								}
 							}}
 						/>
 					</div>
 					<div className="recording-audio-times flex justify-between text-micro tabular-nums text-[var(--color-text-secondary)]">
-						<span>{time(position)}</span>
+						{onOpenTranscript ? (
+							<button type="button" onClick={() => onOpenTranscript(position)}>
+								{time(position)} · {t("meetingRecorder.archiveOriginal")}
+							</button>
+						) : (
+							<span>{time(position)}</span>
+						)}
 						<span>{time(duration)}</span>
 					</div>
 				</div>

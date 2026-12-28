@@ -89,12 +89,38 @@ export function useMeetingActions() {
 	};
 }
 
-export function useMeetingOfflineMerge(id: string, pair: NonNullable<MeetingRecord["offlineMerge"]>) {
+function useRecordingSession() {
 	const api = useApi();
 	const client = useQueryClient();
 	const account = () => client.getQueryData<MeResponse>(keys.me())?.member.id;
 	const [session] = useState(() => ({ owner: account(), generation: chatCacheGeneration() }));
 	const current = () => session.owner && session.owner === account() && session.generation === chatCacheGeneration();
+	return { api, client, session, current };
+}
+
+export function useMeetingSpeaker(id: string) {
+	const { api, client, current } = useRecordingSession();
+	const queryKey = keys.meetings.detail(id);
+	return useMutation({
+		networkMode: "always",
+		scope: { id: `meeting-speakers:${id}` },
+		mutationFn: (label: NonNullable<MeetingRecord["speakerLabels"]>[number]) => {
+			if (!current()) throw new Error("Recording session changed");
+			return api.setMeetingSpeaker(id, label);
+		},
+		onSuccess: async ({ speakerLabels }) => {
+			if (!current()) return;
+			await client.cancelQueries({ queryKey });
+			if (current())
+				client.setQueryData<MeetingRecord>(queryKey, (meeting) =>
+					meeting?.id === id ? { ...meeting, speakerLabels } : meeting,
+				);
+		},
+	});
+}
+
+export function useMeetingOfflineMerge(id: string, pair: NonNullable<MeetingRecord["offlineMerge"]>) {
+	const { api, client, session, current } = useRecordingSession();
 	return useMutation({
 		// A decision made offline must not replay later under a different account or pair.
 		networkMode: "always",
