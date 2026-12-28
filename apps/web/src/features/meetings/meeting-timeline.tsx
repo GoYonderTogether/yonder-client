@@ -90,10 +90,11 @@ function Row({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
-	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
-	if (row.kind === "note") return <NoteRow item={row.item} />;
+	if (row.kind !== "speech")
+		return (
+			<MeetingMaterial row={row} onPhotoOpen={onPhotoOpen} onSendToBot={onSendToBot} onRemoveMedia={onRemoveMedia} />
+		);
 	const last = previous?.kind === "speech" ? previous.timing : undefined;
 	const sameSpeaker = Boolean(
 		last?.speaker &&
@@ -105,18 +106,33 @@ function Row({
 	return <SpeechRow writer={writer} entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
 }
 
-function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }) {
+export function MeetingMaterial({
+	row,
+	onPhotoOpen,
+	onSendToBot,
+	onRemoveMedia,
+}: {
+	row: Exclude<RecordingRow, { kind: "speech" | "message" }>;
+	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
+	onSendToBot?: ((photoId: string) => void) | undefined;
+	onRemoveMedia?: RemoveMedia | undefined;
+}) {
+	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
+	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
+	return <MeetingNote item={row.item} />;
+}
+
+export function MeetingNote({ item }: { item: { id: string; atMs: number | null; text: string } }) {
 	const { t } = useTranslation();
+	const suggestion = item.id.startsWith("suggestion:");
 	return (
-		<div className="meeting-transcript-entry">
+		<aside className="meeting-transcript-entry meeting-note" data-suggestion={suggestion || undefined}>
 			<div className="meeting-transcript-meta">
-				<time>[{formatMeetingTime(item.atMs)}]</time>
-				<strong>
-					{t(item.id.startsWith("suggestion:") ? "meetingRecorder.botSuggestion" : "meetingRecorder.quickNote")}
-				</strong>
+				<strong>{t(suggestion ? "meetingRecorder.botSuggestion" : "meetingRecorder.quickNote")}</strong>
+				{item.atMs !== null && <time>{formatMeetingTime(item.atMs)}</time>}
 			</div>
 			<p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
-		</div>
+		</aside>
 	);
 }
 

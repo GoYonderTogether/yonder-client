@@ -7,7 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
 import { recordingSentenceHash } from "../app/product-links.ts";
-import { MeetingReading } from "./item-meeting-reader.tsx";
+import { defaultMeetingReadingMode, MeetingReading } from "./item-meeting-reader.tsx";
 
 const audioState = vi.hoisted(() => ({
 	owner: { id: "usr_1" } as { id: string } | undefined,
@@ -494,4 +494,46 @@ test("removes the offline quote and time when the source changes or the same ver
 		expect(view.container.querySelector("time")).toBeNull();
 	}
 	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test("keeps the live topics while the write-up is pending and preserves the final write-up as the default", () => {
+	const liveSummary = { title: "上线决议", body: "**[02:10] 发布安排**\n- 下周上线。", throughMs: 135_000 };
+	const meeting = makeMeeting({
+		liveSummary,
+		notes: [{ id: "suggestion:1", sourceId: "primary", serverAtMs: 131_000, text: "建议先确认验收人。" }],
+	});
+	expect(defaultMeetingReadingMode(meeting)).toBe("notes");
+	expect(defaultMeetingReadingMode({ ...meeting, summary: null })).toBe("topics");
+	expect(defaultMeetingReadingMode(makeMeeting({ summary: null }))).toBe("original");
+	const onRead = vi.fn();
+	const view = render(
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading meeting={meeting} mode="topics" source={null} onRead={onRead} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByText("上线决议")).toBeTruthy();
+	expect(screen.getByText("建议先确认验收人。")).toBeTruthy();
+	expect(screen.getByText(/已整理至.*02:15/)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: /02:10/ }));
+	expect(audioState.seekTo).toHaveBeenCalledWith(130_000);
+	fireEvent.click(screen.getByRole("radio", { name: "整理稿" }));
+	expect(onRead).toHaveBeenCalledWith("notes");
+	view.rerender(
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading meeting={meeting} mode="original" source={null} onRead={onRead} />
+		</I18nextProvider>,
+	);
+	expect(screen.queryByText("建议先确认验收人。")).toBeNull();
+	expect(screen.getByText(/确认下周上线/)).toBeTruthy();
+});
+
+test("legacy notes remain readable without a misleading timestamp beyond the audio", () => {
+	const meeting = makeMeeting({
+		notes: [{ id: "suggestion:old", sourceId: "primary", serverAtMs: 420_000, text: "回访上线效果。" }],
+	});
+	renderReading(meeting);
+	expect(screen.getByText("回访上线效果。")).toBeTruthy();
+	expect(screen.getByText("Bot 建议")).toBeTruthy();
+	expect(screen.queryByText(/07:00/)).toBeNull();
+	expect(screen.queryByRole("radio", { name: "话题" })).toBeNull();
 });

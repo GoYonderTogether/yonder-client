@@ -262,6 +262,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	openResult: "查看录音笔记 · {{title}}",
 	archivePhotoCount_one: "{{count}} 张照片",
 	archivePhotoCount_other: "{{count}} 张照片",
+	archiveTopics: "话题",
 	archiveNotes: "整理稿",
 	archiveDiagram: "整理稿图表",
 	archiveOriginal: "原文",

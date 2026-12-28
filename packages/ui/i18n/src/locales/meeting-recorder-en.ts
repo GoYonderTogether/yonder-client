@@ -264,6 +264,7 @@ export const meetingRecorderEn = {
 	openResult: "Open recording notes · {{title}}",
 	archivePhotoCount_one: "{{count}} photo",
 	archivePhotoCount_other: "{{count}} photos",
+	archiveTopics: "Topics",
 	archiveNotes: "Organized notes",
 	archiveDiagram: "Recording notes diagram",
 	archiveOriginal: "Original",

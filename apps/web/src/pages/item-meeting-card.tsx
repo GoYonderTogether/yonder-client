@@ -7,7 +7,12 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { itemUnavailable } from "./item-access.ts";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
-import { MeetingReader, orderedPhotos } from "./item-meeting-reader.tsx";
+import {
+	defaultMeetingReadingMode,
+	MeetingReader,
+	type MeetingReadingMode,
+	orderedPhotos,
+} from "./item-meeting-reader.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration, recordingNoteTimeRange } from "./meeting-message-summary.ts";
 import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
@@ -20,7 +25,8 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const detailsId = useId();
 	const [params, setParams] = useSearchParams();
 	const mode = params.get("recording");
-	const query = useMeeting(id, mode === "notes" || mode === "original");
+	const reading = mode === "notes" || mode === "original" || mode === "topics";
+	const query = useMeeting(id, reading);
 	const { retry } = useMeetingActions();
 	// An item result may be an agent reply or a transcript. Only a fresh,
 	// matching recording can supply the short note and the reader links.
@@ -34,7 +40,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const openDetail = useOpenMeetingDetail();
 	const openMemoryFile = useOpenMemoryFile();
 	const openedHere = location.state?.recordingOpenedHere === true;
-	function open(value: "notes" | "original" | null, source?: string) {
+	function open(value: MeetingReadingMode | null, source?: string) {
 		if (!value && openedHere) {
 			navigate(-1);
 			return;
@@ -55,7 +61,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	// The two files the recording keeps in memory: its transcript and its write-up, both openable.
 	const files = meeting?.memoryFiles ?? [];
 	const topic = title.trim() || meeting?.topic?.trim() || meeting?.title.trim() || t("meetingRecorder.defaultTitle");
-	function read(value: "notes" | "original", source?: string) {
+	function read(value: MeetingReadingMode, source?: string) {
 		if (!openDetail(id, topic, { mode: value, ...(source ? { source } : {}) })) open(value, source);
 	}
 	const date = recordingNoteDate(meeting?.startedAt, i18n.resolvedLanguage);
@@ -82,7 +88,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 						type="button"
 						aria-label={t("meetingRecorder.openResult", { title: topic })}
 						aria-describedby={details || time ? detailsId : undefined}
-						onClick={() => read(hasNotes ? "notes" : "original")}
+						onClick={() => read(defaultMeetingReadingMode(meeting))}
 						className="flex min-h-[var(--control-lg)] w-full items-center gap-[var(--spacing-2)] border-y border-[var(--color-border-default)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)]"
 					>
 						<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
@@ -162,7 +168,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 					) : null}
 				</div>
 			) : null}
-			{meeting && (mode === "notes" || mode === "original") ? (
+			{meeting && reading ? (
 				<MeetingReader
 					merge={
 						<MeetingOfflineMerge

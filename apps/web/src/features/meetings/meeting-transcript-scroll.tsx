@@ -13,7 +13,7 @@ function distanceFromEnd(scroll: HTMLElement) {
 
 function captureAnchor(scroll: HTMLElement): ReaderAnchor | null {
 	const top = scroll.getBoundingClientRect().top;
-	const rows = scroll.querySelector("[role=log]")?.children ?? [];
+	const rows = scroll.querySelectorAll("[role=log] > *, [data-topic-paragraph]");
 	for (const row of rows) {
 		const rect = row.getBoundingClientRect();
 		if (rect.bottom > top) return { row, top: rect.top - top };
@@ -22,12 +22,14 @@ function captureAnchor(scroll: HTMLElement): ReaderAnchor | null {
 }
 
 export function MeetingTranscriptScroll({
-	transcript,
+	content,
 	photos,
+	summary = false,
 	children,
 }: {
-	transcript: readonly unknown[];
+	content: unknown;
 	photos: readonly unknown[];
+	summary?: boolean;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation();
@@ -65,8 +67,8 @@ export function MeetingTranscriptScroll({
 	}, []);
 
 	useLayoutEffect(() => {
-		if (transcript.length || photos.length) update();
-	}, [update, transcript, photos]);
+		if (content || photos.length) update();
+	}, [update, content, photos]);
 	useLayoutEffect(() => {
 		const node = thread.current;
 		const content = node?.firstElementChild;
@@ -78,11 +80,11 @@ export function MeetingTranscriptScroll({
 	}, [update]);
 
 	return (
-		<div className="meeting-transcript-panel">
+		<div className={summary ? "meeting-summary-panel" : "meeting-transcript-panel"}>
 			<section
-				className="meeting-transcript scroll-focus"
+				className={summary ? "meeting-live-summary scroll-focus" : "meeting-transcript scroll-focus"}
 				ref={thread}
-				aria-label={t("meetingRecorder.liveTitle")}
+				aria-label={t(summary ? "meetingRecorder.liveSummary" : "meetingRecorder.liveTitle")}
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to read and scroll this region
 				tabIndex={0}
 				onScroll={({ currentTarget }) => {

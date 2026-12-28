@@ -1,6 +1,8 @@
 import { messageMarkdownOptions } from "@yonder/chat-presentation";
-import type { MeetingLiveSummary } from "@yonder/protocol";
+import { formatMeetingTime, type MeetingLiveSummary } from "@yonder/protocol";
 import Markdown from "markdown-to-jsx/react";
+import type { ReactNode } from "react";
+import "./meeting-live-document.css";
 
 const options = {
 	...messageMarkdownOptions,
@@ -8,39 +10,95 @@ const options = {
 	overrides: { img: () => null, a: "span" },
 } satisfies NonNullable<Parameters<typeof Markdown>[0]["options"]>;
 
-/** Ordinary document sections, not interactive cards or a new editor. */
-export function MeetingLiveDocument({ summary }: { summary: MeetingLiveSummary }) {
+type Insert = { id: string; atMs: number; content: ReactNode };
+type Topic = { start: number | null; heading: string; paragraphs: ReactNode[]; items: Insert[] };
+
+function topic(heading = "", start: number | null = null): Topic {
+	return { heading, start, paragraphs: [], items: [] };
+}
+
+/** Only time headings from the draft can anchor a group. Untimed text stays with its preceding heading. */
+export function MeetingLiveDocument({
+	summary,
+	items = [],
+	durationMs,
+	onSeek,
+}: {
+	summary?: MeetingLiveSummary | undefined;
+	items?: readonly Insert[] | undefined;
+	durationMs?: number | undefined;
+	onSeek?: ((ms: number) => void) | undefined;
+}) {
+	const through = Math.min(durationMs ?? Infinity, summary?.throughMs ?? 0);
+	const chapters = summary ? [...(summary.chapters ?? []), summary] : [];
+	const sections = chapters.map((chapter, index) => {
+		const number = index === chapters.length - 1 ? null : index;
+		const groups: Topic[] = [];
+		for (const [i, paragraph] of chapter.body.split(/\n\s*\n/u).entries()) {
+			const title = /^\*\*\[((?:\d{1,3}:[0-5]\d|\d{1,3}):[0-5]\d)\]\s+([^*\n]+)\*\*/u.exec(paragraph);
+			if (title) {
+				const start = Number(title[1]?.split(":").reduce((s, value) => s * 60 + Number(value), 0)) * 1000;
+				groups.push(topic(title[2], start <= through ? start : null));
+			}
+			if (!groups.length) groups.push(topic());
+			const body = paragraph.slice(title?.[0].length ?? 0).trimStart();
+			if (!body) continue;
+			const changed = summary?.changed?.some((item) => item.chapter === number && item.paragraph === i);
+			groups.at(-1)?.paragraphs.push(
+				<div key={i} data-topic-paragraph data-recent-change={changed || undefined}>
+					<Markdown options={options}>{body}</Markdown>
+				</div>,
+			);
+		}
+		return { title: chapter.title, groups };
+	});
+
+	// AI may revise older sections out of chronological order. Leave unassigned material independent.
+	const timed = sections
+		.flatMap(({ groups }) => groups)
+		.filter((group) => group.start !== null)
+		.sort((a, b) => Number(a.start) - Number(b.start));
+	const extra = topic();
+	for (const item of [...items].sort((a, b) => a.atMs - b.atMs)) {
+		const group = item.atMs <= through && timed.findLast((entry) => Number(entry.start) <= item.atMs);
+		(group || extra).items.push(item);
+	}
+	const inserts = (group: Topic) =>
+		group.items.map((item) => (
+			<div data-topic-paragraph key={item.id}>
+				{item.content}
+			</div>
+		));
+
 	return (
 		<article className="meeting-live-document">
-			{[...(summary.chapters ?? []), summary].map((chapter, index) => {
-				const current = index === (summary.chapters?.length ?? 0);
-				const number = current ? null : index;
-				return (
-					<section key={current ? "current" : index} data-draft-chapter={current ? "current" : index}>
-						<h3>{chapter.title}</h3>
-						{chapter.body.split(/\n\s*\n/u).map((paragraph, paragraphIndex) => {
-							const title = /^\*\*\[(\d{2,3}:\d{2}(?::\d{2})?)\]\s+([^*\n]+)\*\*/u.exec(paragraph);
-							const changed = summary.changed?.some(
-								(item) => item.chapter === number && item.paragraph === paragraphIndex,
-							);
-							return (
-								// biome-ignore lint/suspicious/noArrayIndexKey: the server marks revisions by paragraph position.
-								<div key={`${paragraphIndex}:${paragraph}`} data-recent-change={changed || undefined}>
-									{title && (
-										<h4>
-											<time>{title[1]}</time>
-											{title[2]}
-										</h4>
-									)}
-									<Markdown options={options}>
-										{title ? paragraph.slice(title[0].length).trimStart() : paragraph}
-									</Markdown>
-								</div>
-							);
-						})}
-					</section>
-				);
-			})}
+			{sections.map(({ title, groups }, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: Chapter and paragraph positions are the draft's revision coordinates.
+				<section key={index} data-draft-chapter={index === sections.length - 1 ? "current" : index}>
+					<h3>{title}</h3>
+					{groups.map((group, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: Older drafts may have no time markers.
+						<div key={i} className="meeting-topic">
+							{group.heading && (
+								<h4>
+									{group.start !== null &&
+										(onSeek ? (
+											<button type="button" onClick={() => group.start !== null && onSeek(group.start)}>
+												{formatMeetingTime(group.start)}
+											</button>
+										) : (
+											<time>{formatMeetingTime(group.start)}</time>
+										))}
+									{group.heading}
+								</h4>
+							)}
+							{group.paragraphs}
+							{inserts(group)}
+						</div>
+					))}
+				</section>
+			))}
+			{inserts(extra)}
 		</article>
 	);
 }
