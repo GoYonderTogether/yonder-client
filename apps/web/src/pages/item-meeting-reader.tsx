@@ -172,6 +172,7 @@ function TranscriptParagraph({
 	return (
 		<div
 			className="recording-reader-paragraph"
+			data-recording-at={startMs ?? undefined}
 			data-playback-active={
 				(position !== null && startMs !== null && endMs !== null && position >= startMs && position < endMs) ||
 				undefined
@@ -242,6 +243,8 @@ export function defaultMeetingReadingMode(meeting: MeetingRecord): MeetingReadin
 }
 
 interface MeetingReadingProps {
+	/** Optional timeline uses the reader’s existing player and its current track. */
+	timeline?: (player: ReactNode, seekTo: ((ms: number) => void) | undefined, position: number | null) => ReactNode;
 	merge?: ReactNode;
 	meeting: MeetingRecord;
 	mode: MeetingReadingMode;
@@ -368,6 +371,7 @@ function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean): Pi
 
 export function MeetingReading({
 	merge,
+	timeline,
 	meeting,
 	mode,
 	source,
@@ -459,14 +463,18 @@ export function MeetingReading({
 			: mode === "topics" && topics
 				? "topics"
 				: defaultMeetingReadingMode(meeting);
-	const available = entries.some((entry) => entryId(entry) === source);
+	const available =
+		entries.some((entry) => entryId(entry) === source) || Boolean(timeline && source?.startsWith("paragraph-"));
 	const anchor = anchorRequest ?? source;
 	useLayoutEffect(() => {
 		const id = typeof anchor === "string" ? anchor : anchor?.source;
 		if (!id || !available || shown !== "original") return;
 		// The legacy deep-link dialog enters the top layer in its parent layout effect.
 		const frame = requestAnimationFrame(() => {
-			const node = body.current?.querySelector<HTMLElement>(`[data-recording-source="${CSS.escape(id)}"]`);
+			const selector = id.startsWith("paragraph-")
+				? `[data-recording-at="${CSS.escape(id.slice("paragraph-".length))}"]`
+				: `[data-recording-source="${CSS.escape(id)}"]`;
+			const node = body.current?.querySelector<HTMLElement>(selector);
 			node?.focus({ preventScroll: true });
 			node?.scrollIntoView({ block: "start" });
 		});
@@ -507,6 +515,15 @@ export function MeetingReading({
 			</>
 		);
 	}
+	const player = hasAudio ? (
+		<MeetingAudio
+			key={`${ownerId}:${meeting.id}:${seekNonce}`}
+			meeting={meeting}
+			ownerId={ownerId}
+			ref={audio}
+			onPosition={timeline || shown === "original" ? setPosition : undefined}
+		/>
+	) : null;
 	function renderInsert(entry: Exclude<Entry, { kind: "batch" }>) {
 		const atMs = entry.elapsedMs;
 		if (entry.kind === "clip") {
@@ -585,15 +602,7 @@ export function MeetingReading({
 						) : null}
 					</div>
 				)}
-				{hasAudio ? (
-					<MeetingAudio
-						key={`${ownerId}:${meeting.id}:${seekNonce}`}
-						meeting={meeting}
-						ownerId={ownerId}
-						ref={audio}
-						onPosition={shown === "original" ? setPosition : undefined}
-					/>
-				) : null}
+				{timeline ? timeline(player, seekTo, position) : player}
 				{pipeline ? (
 					<div className="recording-pipeline col-span-full" role="status" data-pipeline-step={pipeline.step}>
 						<div className="recording-pipeline-row">
@@ -629,21 +638,25 @@ export function MeetingReading({
 						</div>
 					</div>
 				) : null}
-				<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
-					<Segmented
-						aria-label={t("meetingRecorder.name")}
-						size="lg"
-						options={[
-							...(topics ? [{ value: "topics", label: t("meetingRecorder.archiveTopics") }] : []),
-							{ value: "original", label: t("meetingRecorder.archiveOriginal") },
-							{ value: "notes", label: t("meetingRecorder.archiveNotes"), disabled: !summary },
-						]}
-						value={shown}
-						onChange={(value) => onRead(value === "topics" || value === "notes" ? value : "original")}
-						className="min-w-0 flex-1"
-					/>
-					{action}
-				</div>
+				{(!timeline || topics || summary) && (
+					<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
+						<Segmented
+							aria-label={t("meetingRecorder.name")}
+							size="lg"
+							options={[
+								...(topics ? [{ value: "topics", label: t("meetingRecorder.archiveTopics") }] : []),
+								{ value: "original", label: t("meetingRecorder.archiveOriginal") },
+								...(!timeline || summary
+									? [{ value: "notes", label: t("meetingRecorder.archiveNotes"), disabled: !summary }]
+									: []),
+							]}
+							value={shown}
+							onChange={(value) => onRead(value === "topics" || value === "notes" ? value : "original")}
+							className="min-w-0 flex-1"
+						/>
+						{action}
+					</div>
+				)}
 			</header>
 			<div
 				ref={body}

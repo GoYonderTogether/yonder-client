@@ -2,31 +2,30 @@ import { formatMeetingTime, type MeetingRecord, meetingTranscriptParagraphs } fr
 import { IconButton, Spinner } from "@yonder/ui-components";
 import { meetingAccessLost, useMeeting, usePerson } from "@yonder/ui-data";
 import { ArrowUpRight, Minus, Plus } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
-import { MeetingAudio, type MeetingAudioControls } from "../item-meeting-audio.tsx";
-import { useOpenMeetingDetail } from "../meeting-detail.tsx";
+import { defaultMeetingReadingMode, MeetingReading, type MeetingReadingMode } from "../item-meeting-reader.tsx";
 import { isDateOnly } from "../memory/memory-format.ts";
 import { legacyPrimary, primarySentences, recordingSentences } from "../recording-sentence.ts";
 import type { OpenRecord } from "./recall-model.ts";
 import { usePinch } from "./recall-timeline.tsx";
+import { durationLabel } from "./record-time.ts";
 import { type PersonalRecord, useRecords } from "./records-api.ts";
 import "./recall-recording.css";
 
-type Marker = { id: string; ms: number; label: string; record?: PersonalRecord; source?: boolean };
+type Marker = { id: string; ms: number; label: string; record?: PersonalRecord; source?: string };
 
 export function markers(meeting: MeetingRecord, rows: PersonalRecord[], photo: string) {
 	const start = meeting.startedAt;
-	const duration = meeting.durationMs;
 	const linked: Marker[] = rows.flatMap((r) =>
-		r.meetingId === meeting.id || isDateOnly(r.at)
+		r.meetingId === meeting.id || r.sourceMeetingId === meeting.id || isDateOnly(r.at)
 			? []
 			: [{ id: r.id, ms: Date.parse(r.at) - start, label: r.title, record: r }],
 	);
 	for (const p of meeting.photos ?? [])
-		linked.push({ id: p.clientPhotoId, ms: p.elapsedMs, label: photo, source: true });
-	for (const n of meeting.notes ?? []) linked.push({ id: n.id, ms: n.serverAtMs - start, label: n.text, source: true });
+		linked.push({ id: p.clientPhotoId, ms: p.elapsedMs, label: photo, source: `photo-${p.clientPhotoId}` });
+	for (const n of meeting.notes ?? [])
+		linked.push({ id: n.id, ms: n.serverAtMs - start, label: n.text, source: `note-${n.id}` });
 	// Only the recording's primary track can be sought against this player.
 	const sentences = meeting.batches.length
 		? primarySentences(meeting)
@@ -37,21 +36,82 @@ export function markers(meeting: MeetingRecord, rows: PersonalRecord[], photo: s
 		seen.add(p.startMs);
 		linked.push({ id: `p:${p.startMs}`, ms: p.startMs, label: p.text });
 	}
-	return linked.filter((m) => m.ms >= 0 && m.ms < duration).sort((a, b) => a.ms - b.ms);
+	return linked.filter((m) => m.ms >= 0 && m.ms < meeting.durationMs).sort((a, b) => a.ms - b.ms);
 }
 
-export function RecallRecording({ id, onOpen }: { id: string; onOpen: OpenRecord }) {
+type Read = (mode: MeetingReadingMode, source?: string) => void;
+type Actions = { onOpen: OpenRecord; action?: ReactNode };
+
+export function RecallRecording({ id, onOpen, action }: Actions & { id: string }) {
 	const { t } = useTranslation();
 	const owner = usePerson()?.id;
 	const { data, isError, error, isFetchedAfterMount, isFetching } = useMeeting(id, true);
 	if (isFetching && !isFetchedAfterMount) return <Spinner />;
 	if (!owner || !data || !isFetchedAfterMount || isError || meetingAccessLost(error))
 		return <p role="status">{t("recall.missing")}</p>;
-	if (data.durationMs <= 0) return null;
-	return <RecordingTrack meeting={data} owner={owner} onOpen={onOpen} />;
+	return <RecordingDocument key={`${owner}:${id}`} meeting={data} action={action} onOpen={onOpen} />;
 }
 
-function RecordingTrack({ meeting: m, owner, onOpen }: { meeting: MeetingRecord; owner: string; onOpen: OpenRecord }) {
+function RecordingDocument({ meeting: m, action, onOpen }: Actions & { meeting: MeetingRecord }) {
+	const { i18n, t } = useTranslation();
+	const [reading, setReading] = useState<{ mode: MeetingReadingMode; source?: string }>(() => ({
+		mode: m.liveSummary ? "topics" : defaultMeetingReadingMode(m),
+	}));
+	const read: Read = (mode, source) => setReading({ mode, ...(source ? { source } : {}) });
+	const date = new Date(m.startedAt);
+	const title = m.topic?.trim() || m.title?.trim() || t("meetingRecorder.name");
+	return (
+		<article className="recall-recording">
+			<MeetingReading
+				meeting={m}
+				mode={reading.mode}
+				source={reading.source ?? null}
+				anchorRequest={reading}
+				onRead={read}
+				header={
+					<div className="recall-recording-heading">
+						<time dateTime={date.toISOString()}>
+							{date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
+							{m.durationMs > 0 && ` · ${durationLabel(m.durationMs)}`}
+						</time>
+						{action}
+						<h1>{title}</h1>
+					</div>
+				}
+				timeline={(player, seekTo, position) =>
+					m.durationMs > 0 ? (
+						<RecordingTrack
+							meeting={m}
+							player={player}
+							seekTo={seekTo}
+							position={position}
+							onRead={read}
+							onOpen={onOpen}
+						/>
+					) : (
+						player
+					)
+				}
+			/>
+		</article>
+	);
+}
+
+function RecordingTrack({
+	meeting: m,
+	onOpen,
+	onRead,
+	player,
+	seekTo,
+	position,
+}: {
+	meeting: MeetingRecord;
+	onOpen: OpenRecord;
+	onRead: Read;
+	player: ReactNode;
+	seekTo: ((ms: number) => void) | undefined;
+	position: number | null;
+}) {
 	const { t } = useTranslation();
 	const duration = m.durationMs;
 	const { records, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useRecords({
@@ -61,51 +121,42 @@ function RecordingTrack({ meeting: m, owner, onOpen }: { meeting: MeetingRecord;
 		limit: 500,
 	});
 	const points = useMemo(() => markers(m, isError ? [] : records, t("recall.kind.photo")), [m, records, t, isError]);
-	const audio = useRef<MeetingAudioControls>(null);
-	const open = useOpenMeetingDetail();
-	const navigate = useNavigate();
 	const [zoom, setZoom] = useState(1);
 	const [chosen, setChosen] = useState<Marker>();
-	const [count, setCount] = useState(3);
-	const available = m.audioRetained !== false && m.segments.some((s) => s.durationMs > 0);
-	const position = useRef(0.5);
+	const center = useRef(0.5);
 	const ref = usePinch(changeZoom);
 	function changeZoom(inward: boolean) {
 		const scroller = ref.current;
-		if (scroller) position.current = (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
+		if (scroller?.scrollWidth) center.current = (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
 		setZoom((z) => Math.min(16, Math.max(1, inward ? z * 2 : z / 2)));
 	}
 	useLayoutEffect(() => {
 		const scroller = ref.current;
 		if (scroller)
-			scroller.scrollLeft = zoom === 1 ? 0 : scroller.scrollWidth * position.current - scroller.clientWidth / 2;
+			scroller.scrollLeft = zoom === 1 ? 0 : scroller.scrollWidth * center.current - scroller.clientWidth / 2;
 	}, [ref, zoom]);
 	function select(p: Marker) {
-		setChosen(p);
 		if (p.record) {
 			onOpen(p.record);
 			return;
 		}
-		if (available && !p.source) {
-			audio.current?.seekTo(p.ms);
-			return;
-		}
-		if (!open(m.id, m.title, { mode: "original", startMs: p.ms })) navigate(`/tasks/${encodeURIComponent(m.id)}`);
+		setChosen(p);
+		seekTo?.(p.ms);
+		onRead("original", p.source ?? `paragraph-${p.ms}`);
 	}
-	const n = Math.max(1, Math.min(zoom * 4, Math.floor(duration / 1000)));
+	const n = Math.max(1, Math.min(zoom * (duration >= 3_600_000 ? 3 : 4), Math.floor(duration / 1000)));
 	const ticks = Array.from({ length: n + 1 }, (_, i) => Math.round((duration * i) / n));
-	// Closely spaced markers share a stop on the overview. Zooming reveals neighbours.
+	// Keep all exact events accessible while revealing more time stops on zoom.
 	const slots = new Map<number, Marker>();
 	for (const p of points) {
 		const index = Math.floor((p.ms / duration) * zoom * 12);
 		if (!slots.has(index) || p.record || p.source) slots.set(index, p);
 	}
-	const focus = chosen && !chosen.record ? points.find((p) => p.id === chosen.id) : undefined;
-	const list = focus ? [focus, ...points.filter((p) => p !== focus)] : points;
+	const active = position ?? chosen?.ms;
 	return (
 		<section className="recall-track" aria-label={t("recall.clip")}>
-			<div className="recall-heading">
-				<strong>{t("recall.clip")}</strong>
+			<div className="recall-track-bar">
+				{player ?? <small>{t("recall.unavailableAudio")}</small>}
 				<IconButton aria-label={t("recall.zoomOut")} disabled={zoom === 1} onClick={() => changeZoom(false)}>
 					<Minus />
 				</IconButton>
@@ -114,21 +165,19 @@ function RecordingTrack({ meeting: m, owner, onOpen }: { meeting: MeetingRecord;
 					<Plus />
 				</IconButton>
 			</div>
-			{available ? (
-				<MeetingAudio meeting={m} ownerId={owner} ref={audio} />
-			) : (
-				<small>{t("recall.unavailableAudio")}</small>
-			)}
 			<div className="recall-ruler" ref={ref}>
 				<div style={{ width: `${zoom * 100}%` }}>
 					{ticks.map((ms, i) => (
 						<button
-							key={ms}
 							type="button"
+							key={ms}
 							className="recall-tick"
 							style={{ left: `${(i / n) * 100}%` }}
-							disabled={!available || ms === duration}
-							onClick={() => audio.current?.seekTo(ms)}
+							disabled={!seekTo || ms === duration}
+							onClick={() => {
+								setChosen({ id: `tick:${ms}`, ms, label: "" });
+								seekTo?.(ms);
+							}}
 						>
 							{formatMeetingTime(ms)}
 						</button>
@@ -138,42 +187,36 @@ function RecordingTrack({ meeting: m, owner, onOpen }: { meeting: MeetingRecord;
 							key={p.id}
 							type="button"
 							className="recall-point"
-							data-source={p.source || !!p.record || undefined}
+							data-source={!!p.source || !!p.record || undefined}
 							style={{ left: `${(p.ms / duration) * 100}%` }}
 							title={p.label}
 							aria-label={`${formatMeetingTime(p.ms)} · ${p.label.slice(0, 52)}`}
 							onClick={() => select(p)}
 						/>
 					))}
+					{active !== undefined && (
+						<span className="recall-playhead" style={{ left: `${Math.min(1, active / duration) * 100}%` }} />
+					)}
 				</div>
 			</div>
-			{list.slice(0, count).map((p) => (
-				<button
-					key={p.id}
-					type="button"
-					className="recall-clip"
-					aria-current={p.id === chosen?.id}
-					onClick={() => select(p)}
-				>
-					<time>{formatMeetingTime(p.ms)}</time>
-					<span>{p.label}</span>
-					{(p.record || p.source || !available) && <ArrowUpRight size={14} />}
-				</button>
-			))}
-			{list.length > 3 && (
-				<button type="button" className="recall-action" onClick={() => setCount(count === 3 ? list.length : 3)}>
-					{t(count === 3 ? "recall.showAll" : "recall.collapse")}
-				</button>
-			)}
-			{hasNextPage && (
-				<button
-					type="button"
-					className="recall-action"
-					disabled={isFetchingNextPage}
-					onClick={() => void fetchNextPage()}
-				>
-					{t("recall.load")}
-				</button>
+			{(points.some((p) => p.record) || hasNextPage) && (
+				<div className="recall-related">
+					{points.map(
+						(p) =>
+							p.record && (
+								<button key={p.id} type="button" onClick={() => select(p)}>
+									<time>{formatMeetingTime(p.ms)}</time>
+									<span>{p.label}</span>
+									<ArrowUpRight size={13} />
+								</button>
+							),
+					)}
+					{hasNextPage && (
+						<button type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+							{t("recall.load")}
+						</button>
+					)}
+				</div>
 			)}
 		</section>
 	);
