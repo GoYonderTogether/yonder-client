@@ -1,9 +1,9 @@
 # Releases
 
-Dispatched from `main`. Default publishes **beta** only; production serves both channels from the same backend and database.
+Commit each verified change and push it to `main`. Confirm that the remote branch contains it. For an authorized release, set `VERIFIED_MAIN_SHA` to the full 40-character commit ID you tested. Dispatch from `main` with that exact SHA. If the remote tip moves, review and test the new candidate before retrying. The workflow pushes the version commit and tag atomically before publishing. Ordinary pushes do not publish. Build only from the pushed release commit and promote its verified artifacts. Default publishes **beta** only; production serves both channels from the same backend and database.
 
 ```sh
-gh workflow run release.yml --ref main -f ref=main                                           # day-to-day beta
+gh workflow run release.yml --ref main -f expected_sha="$VERIFIED_MAIN_SHA"                    # day-to-day beta
 gh workflow run promote-stable.yml --ref main -f tag=v0.3.26112813                           # promote accepted candidate
 gh workflow run release.yml --ref main -f stable_only=true -f expected_sha="$VERIFIED_MAIN_SHA" # stage stable without touching beta
 gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"                          # promote staged draft
@@ -21,7 +21,7 @@ gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"             
 
 ## Flow & Workflows
 
-`release.yml` verifies `ref` is in `main` (fast-forwards to tip; `require_ci=true` waits for CI, default runs concurrently), bumps versions, updates `CHANGELOG.md`, builds Web, atomically pushes commit+tag (beta Release is prerelease, never Latest), dispatches tag CI, builds candidates, deploys `/beta/` Web, and updates beta manifests after verification.
+`release.yml` requires the verified SHA to match both the dispatch and checkout of `main` (beta waits for source CI, stable drafts can opt in with `require_ci=true`), bumps versions, updates `CHANGELOG.md`, builds Web, atomically pushes commit+tag (beta Release is prerelease, never Latest), dispatches tag CI, builds candidates, deploys `/beta/` Web, and updates beta manifests after verification.
 
 - `ci.yml`: aggregate `CI` check.
 - `release.yml`: tag, changelog, beta prerelease or stable candidate draft.
@@ -47,7 +47,7 @@ gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"             
 - **Published Android APK missing from OSS**: reuse existing GitHub asset (verifies SHA-256, signature, embedded version):
 
   ```sh
-  gh workflow run android-release.yml --ref main -f version=<version> -f reuse_signed_apk=true
+  gh workflow run android-release.yml --ref main -f version="$VERSION" -f expected_commit="$RELEASE_SHA" -f reuse_signed_apk=true
   ```
 - **Changed source or already-published signed bytes**: publish a new beta (TestFlight also requires a new build number after upload).
 

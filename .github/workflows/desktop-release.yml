@@ -50,6 +50,7 @@ concurrency:
 
 jobs:
   resolve:
+    if: github.ref == 'refs/heads/main'
     name: Resolve version and commit
     runs-on: ubuntu-24.04
     outputs:

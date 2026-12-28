@@ -51,6 +51,10 @@ jobs:
           esac
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::无法解析 $TAG 的完整提交"; exit 1; }
+          [[ "$GITHUB_REF" = refs/heads/main || ( "$GITHUB_REF" = "refs/tags/$TAG" && "$GITHUB_SHA" = "$sha" ) ]] ||
+            { echo "::error::必须从 main 或对应的发布标签启动"; exit 1; }
+          relationship=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)
+          case "$relationship" in identical|ahead) ;; *) echo "::error::发布提交不在 main 上"; exit 1 ;; esac
           {
             echo "tag=$TAG"
             echo "sha=$sha"

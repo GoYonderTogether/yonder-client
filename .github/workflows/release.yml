@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 执行发版的起点；必须是 main 的历史（作业随后 fast-forward 到 main 当前 tip）
+        description: 发布来源仅允许 main
         required: false
         default: main
         type: string
@@ -17,14 +17,13 @@ on:
         default: ""
         type: string
       require_ci:
-        description: 发版前等待该 commit 的 CI 全部成功（默认不等：先发版，CI 异步跑，见 AGENTS.md「发版与测试」）
+        description: 正式草稿也先等待源码 CI 成功（测试版始终等待）
         required: false
         default: false
         type: boolean
       expected_sha:
-        description: 自动发版锁定的已验证提交；main 已变化则拒绝发版
-        required: false
-        default: ""
+        description: 已验证的 main 完整提交 SHA，主干变化须重新核对
+        required: true
         type: string
       android_only:
         description: 只发布 Android 测试版，不派发 iOS、桌面或 Web
@@ -55,48 +54,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || 'main' }}
+          ref: main
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-      # 发版点只能是 main 上的提交。从分叉分支发版会让发版提交带着整条分支历史 rebase 进 main，
-      # 冲突后留下的就是「Release 已建、main 没有」的孤儿版本；这里提前拒绝，不给任何副作用。
-      # 比较的是提交对象：ref=main 时 HEAD 是分支名，--is-ancestor 拿它当提交查会失败。
-      - name: ref 必须是 main 的历史
-        run: |
-          git fetch origin main
-          if ! git merge-base --is-ancestor "$(git rev-parse HEAD)" origin/main; then
-            echo "::error::$INPUT_REF 不在 origin/main 的历史里；先把它合进 main 再发版"
-            exit 1
-          fi
-        env:
-          INPUT_REF: ${{ inputs.ref || 'main' }}
-      # 发版提交直接落在 origin/main 当前 tip 上，之后到 main 的推送必然是快进，不会冲突。
-      - name: 对齐到最新 main
-        run: |
-          if [ "$STABLE_ONLY" = "true" ] && { [ -z "$EXPECTED_SHA" ] || [ "$ANDROID_ONLY" = "true" ]; }; then
-            echo '::error::正式候选需要 expected_sha，并且需要构建完整产物'
-            exit 1
-          fi
-          if [ -n "$EXPECTED_SHA" ]; then
-            node --input-type=module -e "
-              const [expected, actual] = process.argv.slice(1);
-              if (!/^[0-9a-f]{40}$/.test(expected) || expected !== actual) {
-                console.error('main 已变化或 expected_sha 不合法；等待当前 main 的 CI 后再发版');
-                process.exit(1);
-              }
-            " "$EXPECTED_SHA" "$(git rev-parse origin/main)"
-          fi
-          git merge --ff-only origin/main
+      - name: Lock verified main commit
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          INPUT_REF: ${{ inputs.ref }}
           STABLE_ONLY: ${{ inputs.stable_only }}
           ANDROID_ONLY: ${{ inputs.android_only }}
+        run: |
+          set -euo pipefail
+          [[ "$INPUT_REF" = main && "$GITHUB_REF" = refs/heads/main && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::需要 main 和已验证的 40 位 expected_sha"; exit 1; }
+          [[ "$GITHUB_SHA" = "$EXPECTED_SHA" && "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]] ||
+            { echo "::error::main 已变化，请重新核对源码再发布"; exit 1; }
+          if [ "$STABLE_ONLY" = true ] && [ "$ANDROID_ONLY" = true ]; then
+            echo "::error::正式候选需要构建完整产物"
+            exit 1
+          fi
       - name: 该 commit 的 CI 必须全部成功
-        if: ${{ inputs.require_ci || (!inputs.stable_only && inputs.expected_sha != '') }}
+        if: ${{ inputs.require_ci || !inputs.stable_only }}
         run: >-
           node scripts/release/ci-status.mjs
           --sha "$(git rev-parse HEAD)" --wait 900
@@ -154,6 +136,16 @@ jobs:
           exit 1
         env:
           VERSION: ${{ steps.version.outputs.version }}
+      - name: Verify pushed release commit
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$sha" origin/main
+          tag=$(git ls-remote --exit-code origin "refs/tags/v$VERSION")
+          [[ "${tag%%[[:space:]]*}" = "$sha" ]] || { echo "::error::远端版本标签与发布提交不一致"; exit 1; }
       # 预发布永远不会替换 GitHub 的正式 Latest。
       - name: 创建 GitHub Release（草稿）
         run: |

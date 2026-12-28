@@ -46,9 +46,8 @@ on:
         required: true
         type: string
       expected_commit:
-        description: 发版 tag 应指向的完整 40 位提交 SHA；留空表示在所选 ref 上直接构建（手工验证用，不核对 tag）
-        required: false
-        default: ""
+        description: 已验证的 main 完整提交 SHA
+        required: true
         type: string
       marketing_version:
         description: 仅手工上传 App Store 候选时指定商店版本（如 1.0.0），构建号仍取 version 的日期序号
@@ -90,7 +89,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.stable_testflight && inputs.expected_commit || github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
+
+      - name: Verify source on main
+        env:
+          SOURCE_TAG: ${{ github.event.release.tag_name || inputs.version }}
+          TARGET_SHA: ${{ inputs.expected_commit || github.event.release.tag_name && github.sha }}
+        run: |
+          set -euo pipefail
+          SOURCE_TAG="v${SOURCE_TAG#v}"
+          [[ "$SOURCE_TAG" =~ ^v0[.][0-9]+[.][0-9]{8}$ ]] || exit 1
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$TARGET_SHA" = "$(git rev-parse HEAD)" ]] || exit 1
+          [[ "$GITHUB_REF" = refs/heads/main || ( "$GITHUB_REF" = "refs/tags/$SOURCE_TAG" && "$GITHUB_SHA" = "$TARGET_SHA" ) ]] || exit 1
+          git merge-base --is-ancestor "$TARGET_SHA" origin/main
 
       # 版本只在这里确定：apps/desktop 不在 npm workspaces，bump-versions.mjs 不改它的
       # package.json / tauri.ios.conf.json，所以不从仓库文件读版本。
