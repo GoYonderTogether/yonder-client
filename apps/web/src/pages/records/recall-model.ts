@@ -29,6 +29,10 @@ export function sourceLabel(r: PersonalRecord, t: TFunction) {
 			return t("recall.wechatHistory");
 		case "ai-history":
 			return t("recall.aiHistory");
+		case "apple-mail":
+			return t("recall.appleMail");
+		case "apple-reminders":
+			return t("recall.appleReminders");
 		case "apple-calendar":
 			return t("recall.appleCalendar");
 		case "apple-notes":
@@ -147,6 +151,7 @@ export type Moment = {
 	record: PersonalRecord;
 	/** All photos stay independently addressable even when shown as one burst. */
 	records: PersonalRecord[];
+	recording?: PersonalRecord;
 	until: string | undefined;
 	during: boolean;
 };
@@ -216,24 +221,19 @@ export function timelineDays(records: PersonalRecord[], searching = false) {
 				return key ? [key] : [];
 			}),
 		);
-		const recordings = new Set(rows.flatMap((r) => (r.meetingId ? [r.meetingId] : [])));
+
 		const selectedPhotos = new Set(
 			rows
 				.filter((r) => r.saved || r.pinned || (onAxis(r) && r.kind !== "photo"))
 				.flatMap((r) => recordPhotos(r).map((a) => a.id)),
 		);
-		let until = Number.NEGATIVE_INFINITY;
+
 		for (const r of rows) {
 			if (!searching) {
 				const key = evidenceKey(r);
 				const duplicatePhoto =
 					r.kind === "photo" && r.attachments.length > 0 && r.attachments.every((a) => selectedPhotos.has(a.id));
-				if (
-					!onAxis(r) ||
-					(!r.saved &&
-						!r.pinned &&
-						((key && sources.has(key)) || (r.sourceMeetingId && recordings.has(r.sourceMeetingId)) || duplicatePhoto))
-				) {
+				if (!onAxis(r) || (!r.saved && !r.pinned && ((key && sources.has(key)) || duplicatePhoto))) {
 					day.archive.push(r);
 					continue;
 				}
@@ -246,10 +246,32 @@ export function timelineDays(records: PersonalRecord[], searching = false) {
 					continue;
 				}
 			}
-			const end = endInstant(r);
-			const during = !searching && !isDateOnly(r.at) && Date.parse(r.at) < until;
-			day.moments.push({ record: r, records: [r], until: end, during });
-			if (end && r.connector !== "apple-calendar") until = Math.max(until, Date.parse(end));
+			day.moments.push({ record: r, records: [r], until: endInstant(r), during: false });
+		}
+		if (!searching) {
+			// A connector narrative with its own evidence can also cite the audio.
+			// Let the experience lead and retain the exact player and its own times.
+			const recordings = new Map(
+				day.moments.flatMap(({ record: r }) =>
+					r.kind === "recording" && r.meetingId ? [[r.meetingId, r] as const] : [],
+				),
+			);
+			const paired = new Set<string>();
+			for (const moment of day.moments) {
+				const r = moment.record;
+				if (!r.connector || !r.sourceMeetingId || (r.kind !== "memory" && r.kind !== "event")) continue;
+				const recording = recordings.get(r.sourceMeetingId);
+				if (recording && !paired.has(recording.id)) {
+					moment.recording = recording;
+					paired.add(recording.id);
+				}
+			}
+			if (paired.size) day.moments = day.moments.filter((m) => !paired.has(m.record.id));
+			let until = Number.NEGATIVE_INFINITY;
+			for (const m of day.moments) {
+				m.during = !isDateOnly(m.record.at) && Date.parse(m.record.at) < until;
+				if (m.until && m.record.connector !== "apple-calendar") until = Math.max(until, Date.parse(m.until));
+			}
 		}
 		(day.moments.length ? days : otherDays).push(day);
 	}

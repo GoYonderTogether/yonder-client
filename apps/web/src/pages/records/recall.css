@@ -620,3 +620,13 @@
 .recall-axis + .recall-fold[data-archive] > button[aria-expanded="true"] > span {
 	color: var(--color-accent-text);
 }
+.recall-moment > .recall-related-audio {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	color: var(--color-accent-text);
+	font-size: var(--text-caption);
+	min-height: 36px;
+	width: auto;
+	font-variant-numeric: tabular-nums;
+}

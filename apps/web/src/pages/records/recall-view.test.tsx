@@ -560,7 +560,7 @@ test("a loaded day has one disclosure for all other sources, including duplicate
 	const main = each("Original", { kind: "recording", meetingId: "recording" });
 	const docs = [
 		each("First", { kind: "file", sourceMeetingId: "recording" }),
-		each("Second", { kind: "memory", sourceMeetingId: "recording", connector: "wechat-history" }),
+		each("Second", { kind: "memory", sourceMeetingId: "recording" }),
 		each("Task", { kind: "item" }),
 		each("Unmarked chat", { kind: "message" }),
 	];
@@ -639,4 +639,31 @@ test("a full page of unselected chat still looks for experiences but stops after
 	fireEvent.click(screen.getByText("More sources · 2"));
 	expect(screen.getByText("unselected")).toBeTruthy();
 	expect(screen.getByText("earlier")).toBeTruthy();
+});
+
+test("verified conversation evidence leads its linked recording with both originals directly available", () => {
+	const recording = row("Sound", {
+		kind: "recording",
+		meetingId: "a",
+		at: new Date(2025, 0, 2, 9, 3).toISOString(),
+		endsAt: new Date(2025, 0, 2, 9, 38).toISOString(),
+	});
+	const experience = row("Agreement", {
+		kind: "memory",
+		connector: "wechat-history",
+		sourceMeetingId: "a",
+		at: new Date(2025, 0, 2, 9, 5).toISOString(),
+		endsAt: new Date(2025, 0, 2, 9, 25).toISOString(),
+	});
+	calls.records = [recording, experience];
+	const open = vi.fn();
+	const view = mount(<RecallView onOpen={open} />);
+	expect(view.container.querySelectorAll(".recall-moment")).toHaveLength(1);
+	expect(screen.getByText("09:05–09:25")).toBeTruthy();
+	expect(screen.getByText("WeChat")).toBeTruthy();
+	fireEvent.click(screen.getByText("Agreement"));
+	expect(open).toHaveBeenCalledWith(experience);
+	fireEvent.click(screen.getByText("09:03–09:38"));
+	expect(open).toHaveBeenLastCalledWith(recording);
+	expect(timelineDays(calls.records, true).days[0]?.moments).toHaveLength(2);
 });

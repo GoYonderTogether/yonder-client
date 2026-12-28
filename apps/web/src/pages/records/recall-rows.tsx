@@ -2,6 +2,7 @@ import {
 	AudioLines,
 	BookOpen,
 	ChevronDown,
+	ChevronRight,
 	FileText,
 	Image,
 	MapPin,
@@ -160,9 +161,9 @@ export function FoldedRows({
 	);
 }
 
-function timeRange({ record: r, until }: Moment, locale: string) {
+function timeRange(r: PersonalRecord, until: string | undefined, locale: string) {
 	const start = memoryFormat.time(r.at, locale);
-	if (!start || !until) return start;
+	if (!start || !until || until.length === 10 || Date.parse(until) <= Date.parse(r.at)) return start;
 	const end = memoryFormat.time(until, locale);
 	if (dayOf(r.at) !== dayOf(until)) return `${start}–${memoryFormat.date(dayOf(until), locale, false)} ${end}`;
 	return start === end ? start : `${start}–${end}`;
@@ -171,7 +172,8 @@ function timeRange({ record: r, until }: Moment, locale: string) {
 function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 	const { t, i18n } = useTranslation();
 	const { record: r, records, during } = moment;
-	const when = timeRange(moment, i18n.language);
+	const when = timeRange(r, moment.until, i18n.language);
+	const audio = moment.recording;
 	const images = records.reduce((n, row) => n + recordPhotos(row).length, 0);
 	const count = images || photoCount(r);
 	const source = sourceLabel(r, t);
@@ -201,6 +203,14 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 				{!images && count > 0 && <small>{t("recall.missing")}</small>}
 			</button>
 			{images > 0 && <MomentPhotos records={records} onOpen={onOpen} />}
+			{audio && (
+				<button type="button" className="recall-related-audio" onClick={() => onOpen(audio)}>
+					<AudioLines size={16} aria-hidden />
+					{t("recall.relatedAudio")}
+					<span>{timeRange(audio, audio.endsAt, i18n.language) || durationLabel(audio.durationMs)}</span>
+					<ChevronRight size={14} aria-hidden />
+				</button>
+			)}
 		</article>
 	);
 }
