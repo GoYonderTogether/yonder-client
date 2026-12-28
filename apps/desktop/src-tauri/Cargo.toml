@@ -85,7 +85,7 @@ cap-primitives = "=4.0.3"
 cap-fs-ext = "=4.0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSButton", "NSView"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSButton", "NSView", "NSColor", "objc2-quartz-core"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 keyring = { version = "=3.6.3", optional = true, features = ["apple-native"] }

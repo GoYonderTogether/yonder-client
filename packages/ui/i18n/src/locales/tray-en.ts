@@ -1,4 +1,6 @@
 export const trayEn = {
+	quitApp: "Quit",
+	confirmQuit: "Quit",
 	quitTitle: "Quit Yonder?",
 	quitWarning: "Quitting may interrupt recordings, uploads, and local tasks.",
 	connector: {

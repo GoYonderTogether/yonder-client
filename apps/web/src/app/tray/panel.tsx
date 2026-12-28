@@ -1,5 +1,6 @@
 import { Avatar, Button } from "@yonder/ui-components";
 import { createI18n, resolveLocale } from "@yonder/ui-i18n";
+import { Power, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { recordingDuration } from "../../features/meetings/index.ts";
@@ -11,11 +12,15 @@ import {
 	type TrayRecording,
 	type TraySnapshot,
 } from "../../lib/tray-bridge.ts";
+import { useMediaQuery } from "../use-media-query.ts";
+import "./panel.css";
 
 /** The two confirmations the panel can show in place of its content (FLOATING-LAYER 7.3). */
 type Confirm = "quit" | "end";
 
 export function TrayPanel() {
+	// The native shell resizes a single, non-resizable WebView for the two tray targets.
+	const compact = useMediaQuery("(max-height: 160px)");
 	const i18n = useMemo(() => createI18n(resolveLocale(document.documentElement.lang)), []);
 	const [snapshot, setSnapshot] = useState<TraySnapshot>({ groups: [], unattributed: false });
 	const [failure, setFailure] = useState(false);
@@ -55,6 +60,8 @@ export function TrayPanel() {
 	return (
 		<I18nextProvider i18n={i18n}>
 			<TrayPanelView
+				key={compact ? "menu" : "tasks"}
+				compact={compact}
 				activity={snapshot.groups}
 				unattributed={snapshot.unattributed}
 				recording={snapshot.recording ?? null}
@@ -67,6 +74,7 @@ export function TrayPanel() {
 }
 
 export function TrayPanelView({
+	compact = false,
 	activity,
 	onAction,
 	failure = false,
@@ -74,6 +82,7 @@ export function TrayPanelView({
 	activityUnavailable = false,
 	recording = null,
 }: {
+	compact?: boolean;
 	activity: TrayActivity;
 	onAction: (action: TrayAction) => void;
 	failure?: boolean;
@@ -108,21 +117,30 @@ export function TrayPanelView({
 				aria-labelledby="tray-confirm-title"
 				aria-describedby="tray-confirm-body"
 				aria-modal="true"
-				className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3"
+				className={
+					compact
+						? "flex h-full flex-col justify-between px-1"
+						: "flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3"
+				}
 			>
-				<h2 id="tray-confirm-title" className="text-body font-semibold">
+				<h2 id="tray-confirm-title" className={compact ? "sr-only" : "text-body font-semibold"}>
 					{t(confirm === "quit" ? "tray.quitTitle" : "meetingRecorder.confirmEndTitle")}
 				</h2>
-				<p id="tray-confirm-body" className="mt-2 text-caption text-[var(--color-text-secondary)]">
+				<p
+					id="tray-confirm-body"
+					className={compact ? "text-balance text-micro" : "mt-2 text-caption text-[var(--color-text-secondary)]"}
+				>
 					{confirm === "quit" ? t("tray.quitWarning") : recordingDuration(recording?.elapsedMs ?? 0)}
 				</p>
-				<div className="mt-auto grid grid-cols-2 gap-2 pt-3">
-					<Button ref={cancelButton} pill block onClick={() => setConfirm(null)}>
+				<div className={compact ? "flex gap-1" : "mt-auto grid grid-cols-2 gap-2 pt-3"}>
+					<Button ref={cancelButton} size={compact ? "sm" : "md"} pill block onClick={() => setConfirm(null)}>
 						{t(confirm === "quit" ? "app.cancel" : "meetingRecorder.continue")}
 					</Button>
 					<Button
 						pill
 						block
+						size={compact ? "sm" : "md"}
+						className={compact ? "px-1" : undefined}
 						variant={confirm === "quit" ? "danger" : "destructive"}
 						onClick={() => {
 							const action = confirm === "quit" ? "quit" : "recording-stop";
@@ -130,11 +148,35 @@ export function TrayPanelView({
 							onAction(action);
 						}}
 					>
-						{t(confirm === "quit" ? "tray.quit" : "meetingRecorder.stop")}
+						{t(compact ? "tray.confirmQuit" : confirm === "quit" ? "tray.quit" : "meetingRecorder.stop")}
 					</Button>
 				</div>
 			</div>
 		);
+	if (compact) {
+		const row = "min-h-0 flex-1 justify-start gap-2 px-2.5 text-caption";
+		return (
+			<main data-tray-menu className="flex h-full flex-col gap-0.5 p-1.5">
+				{failure && (
+					<p role="alert" className="truncate px-2 text-micro text-[var(--color-danger)]">
+						{t("tray.failure")}
+					</p>
+				)}
+				{confirmView ?? (
+					<>
+						<Button variant="ghost" className={row} onClick={() => onAction("check-updates")}>
+							<RefreshCw aria-hidden size={16} />
+							{t("me.update.check")}
+						</Button>
+						<Button variant="ghost" className={row} onClick={() => setConfirm("quit")}>
+							<Power aria-hidden size={16} />
+							{t("tray.quitApp")}
+						</Button>
+					</>
+				)}
+			</main>
+		);
+	}
 	return (
 		<main className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[var(--color-bg-surface)]">
 			<header className="flex shrink-0 items-center px-3 pt-2 pb-1">

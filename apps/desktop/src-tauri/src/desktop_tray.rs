@@ -13,6 +13,12 @@ const PANEL: &str = "tray-panel";
 pub(crate) const TRAY: &str = "yonder-tasks";
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const PANEL_SIZE: (f64, f64) = (360.0, 300.0);
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const MENU_SIZE: (f64, f64) = (220.0, 100.0);
+
+// Use a small RGBA image even when a Windows build has no usable default window icon.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+const TRAY_ICON: tauri::image::Image<'static> = tauri::include_image!("./icons/32x32.png");
 
 #[derive(Default)]
 pub struct TrayState {
@@ -96,7 +102,7 @@ fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<(bool
     if current.as_ref().map(|v| v.0) != title.as_ref().map(|v| v.0) {
         let icon = match title.as_ref() {
             Some((paused, _)) => Some(recording_icon(*paused)),
-            None => app.default_window_icon().cloned(),
+            None => Some(TRAY_ICON.clone()),
         };
         if tray.set_icon(icon).is_err() {
             return;
@@ -324,7 +330,7 @@ pub fn setup(app: &AppHandle) {
         if let Some(panel) = app.get_webview_window(PANEL) {
             let _ = panel.destroy();
         }
-        eprintln!("Yonder tray unavailable: {e}");
+        eprintln!("Yonder tray setup incomplete: {e}");
     }
     let _ = app;
 }
@@ -347,20 +353,9 @@ fn only_left_click_on_an_active_recording_bypasses_the_panel() {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn setup_native(app: &AppHandle) -> Result<(), String> {
-    let icon = app.default_window_icon().ok_or("desktop icon is unavailable")?;
-    WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html?tray-panel=1".into()))
-        .title("Yonder")
-        .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
-        .visible(false)
-        .focused(false)
-        .decorations(false)
-        .resizable(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .build()
-        .map_err(error)?;
+    // An unavailable WebView must not remove the user's route back to the main window.
     TrayIconBuilder::with_id(TRAY)
-        .icon(icon.clone())
+        .icon(TRAY_ICON.clone())
         .tooltip("Yonder")
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -372,7 +367,6 @@ fn setup_native(app: &AppHandle) -> Result<(), String> {
                 ..
             } = event {
                 let app = tray.app_handle();
-                // Keep the regular panel (including stop and quit) reachable by right click.
                 let open_recording = app.state::<TrayState>().activity.lock()
                     .is_ok_and(|activity| open_recording_on_click(button, &activity));
                 if open_recording {
@@ -383,17 +377,66 @@ fn setup_native(app: &AppHandle) -> Result<(), String> {
                     if let Some(main) = app.get_webview_window(MAIN) {
                         let _ = main.eval("window.dispatchEvent(new Event('yonder-open-recording'))");
                     }
-                } else if matches!(button, MouseButton::Left | MouseButton::Right)
-                    && toggle_panel(app, position, rect).is_err()
-                {
-                    // If the panel fails, clicking the tray remains a way to recover the main UI.
-                    let _ = show_main(app);
+                } else if let Some(size) = panel_size(button) {
+                    if toggle_panel(app, position, rect, size).is_err() {
+                        let _ = show_main(app);
+                    }
                 }
             }
         })
         .build(app)
         .map_err(error)?;
+
+    let builder = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html?tray-panel=1".into()))
+        .title("Yonder")
+        .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
+        .visible(false)
+        .focused(false)
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .always_on_top(true);
+    #[cfg(target_os = "windows")]
+    let builder = builder.transparent(true).shadow(false);
+    let panel = builder.build().map_err(error)?;
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSColor, NSWindow};
+        // Setup runs on the main thread. Clip the whole Tauri-owned view with public AppKit
+        // APIs so the WKWebView's opaque backing doesn't leave square corners.
+        let pointer = panel.ns_window().map_err(error)?;
+        let window = unsafe { &*(pointer as *const NSWindow) };
+        if let Some(view) = window.contentView() {
+            view.setWantsLayer(true);
+            if let Some(layer) = view.layer() {
+                window.setOpaque(false);
+                window.setBackgroundColor(Some(&NSColor::clearColor()));
+                layer.setMasksToBounds(true);
+                layer.setCornerRadius(16.0);
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    let _ = panel;
     Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn panel_size(button: MouseButton) -> Option<(f64, f64)> {
+    match button {
+        MouseButton::Right => Some(MENU_SIZE),
+        MouseButton::Left => Some(PANEL_SIZE),
+        _ => None,
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
+#[test]
+fn right_click_uses_the_compact_menu_and_left_click_keeps_the_task_panel() {
+    assert_eq!(panel_size(MouseButton::Right), Some(MENU_SIZE));
+    assert_eq!(panel_size(MouseButton::Left), Some(PANEL_SIZE));
+    assert_eq!(panel_size(MouseButton::Middle), None);
+    assert!(MENU_SIZE.1 < 160.0 && PANEL_SIZE.1 > 160.0);
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -401,11 +444,9 @@ fn toggle_panel(
     app: &AppHandle,
     cursor: PhysicalPosition<f64>,
     rect: tauri::Rect,
+    (width, height): (f64, f64),
 ) -> Result<(), String> {
     let panel = app.get_webview_window(PANEL).ok_or("tray panel is unavailable")?;
-    if panel.is_visible().map_err(error)? {
-        return panel.hide().map_err(error);
-    }
     let monitor = panel.monitor_from_point(cursor.x, cursor.y).map_err(error)?
         .ok_or("tray is outside of a display")?;
     let scale = monitor.scale_factor();
@@ -416,14 +457,18 @@ fn toggle_panel(
     let top = f64::from(area.position.y);
     let right = left + f64::from(area.size.width);
     let bottom = top + f64::from(area.size.height);
-    let width = (PANEL_SIZE.0 * scale).min(right - left);
-    let height = (PANEL_SIZE.1 * scale).min(bottom - top);
+    let width = (width * scale).min(right - left);
+    let height = (height * scale).min(bottom - top);
+    let target_size = PhysicalSize::new(width.round() as u32, height.round() as u32);
+    if panel.is_visible().map_err(error)? && panel.inner_size().map_err(error)? == target_size {
+        return panel.hide().map_err(error);
+    }
     let x = (pos.x + (size.width - width) / 2.0).clamp(left, (right - width).max(left));
     let below = pos.y + size.height;
     let y = (if below + height <= bottom { below } else { pos.y - height })
         .clamp(top, (bottom - height).max(top));
     panel.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32)).map_err(error)?;
-    panel.set_size(PhysicalSize::new(width.round() as u32, height.round() as u32)).map_err(error)?;
+    panel.set_size(target_size).map_err(error)?;
     panel.show().map_err(error)?;
     panel.set_focus().map_err(error)
 }
