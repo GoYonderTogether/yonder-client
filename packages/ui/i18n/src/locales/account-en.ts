@@ -116,6 +116,13 @@ export const accountMessagesEn = {
 		},
 		quota: {
 			viewQuota: "View allowance",
+			reserveTitle: "Automatic tasks paused",
+			reserveDetail: "The rest is for chats and tasks you start.",
+			missedTasks: "{{titles}} did not finish",
+			resetOnly: "Use 1 reset card",
+			confirmOnly: "Confirm use",
+			resetOnlyEffect: "Restore today’s allowance to 100%. Check the original task for progress.",
+			pastLimit: "{{titles}} did not finish because the allowance was low.",
 			lowReminder: "{{amount}} of today’s allowance left",
 			todayLeft: "Left today",
 			reservedLeft: "Left today for chats and tasks you start",

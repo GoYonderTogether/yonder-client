@@ -157,7 +157,8 @@ export function ConversationPage({
 		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
 		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
-	const turns = useMemo(() => quotaTurns(items ?? [], person?.id), [items, person?.id]);
+	const replenishedAt = quota.data?.replenishedAt ?? quota.data?.cycle.start;
+	const turns = useMemo(() => quotaTurns(items ?? [], person?.id, replenishedAt), [items, person?.id, replenishedAt]);
 	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
@@ -213,6 +214,14 @@ export function ConversationPage({
 		return () => window.removeEventListener("yonder:message-jump", jump);
 	}, [conversationId]);
 	const foreground = useForeground();
+	const hasQuotaCard =
+		turns.cards.size > 0 ||
+		(replenishedAt &&
+			conversation &&
+			isOwnedBotChat(conversation, person, bot, contacts) &&
+			[...turns.notices.values()].some(
+				(n) => n && !n.reserved && Date.parse(n.createdAt) >= Date.parse(replenishedAt),
+			));
 	const lowQuota = useLowQuota(
 		!item && conversation && isOwnedBotChat(conversation, person, bot, contacts) ? person?.id : undefined,
 		quota.data,
@@ -425,7 +434,7 @@ export function ConversationPage({
 					</p>
 				) : quota.data &&
 					conversation.kind !== "system" &&
-					!(quota.data.resetCards && quota.data.pools.main.daily && turns.cards.size > 0) ? (
+					!(quota.data.resetCards && quota.data.pools.main.daily && hasQuotaCard) ? (
 					<QuotaLowBanner
 						quota={quota.data}
 						onOpenInvite={() => openSection("/me/invite")}

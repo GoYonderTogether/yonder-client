@@ -18,7 +18,7 @@ import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { share } from "../features/me/components/quota-share.ts";
-import { FeishuAttemptCard, QuotaReceipt } from "../features/me/index.ts";
+import { FeishuAttemptCard, QuotaPause, QuotaReceipt } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
@@ -273,6 +273,13 @@ export function ConversationMessages({
 				? first.channelSource
 				: undefined;
 		const entries = spoken.map((message) => {
+			const quotaAlert = ownedBotChat ? turns.notices.get(message.id) : undefined;
+			if (quotaAlert === null) return <span key={message.id} data-message-id={message.id} hidden />;
+			if (quotaAlert)
+				return (
+					<QuotaPause key={message.id} messageId={message.id} notice={quotaAlert} onOpenTask={actions.onOpenMeeting} />
+				);
+
 			if (message.friendRequestId || message.channelAttemptId)
 				return (
 					<div key={message.id} data-message-id={message.id}>
@@ -438,7 +445,7 @@ export function ConversationMessages({
 				entry
 			);
 		});
-		if (lowQuota && onOpenQuota && ownedBotChat) {
+		if (lowQuota && onOpenQuota && ownedBotChat && !turns.notices.has(lowQuota.messageId)) {
 			const index = spoken.findIndex((m) => m.id === lowQuota.messageId);
 			if (index !== -1)
 				entries.splice(

@@ -1008,3 +1008,40 @@ test("a local quota line stays between same-sender replies and only opens usage 
 	rerender(mount(conversation));
 	expect(container.textContent).not.toContain("今日额度");
 });
+
+test("only adjacent structured quota receipts merge; hand-ins, different causes and human text survive", () => {
+	const task = message("t", bot.id, {
+		senderKind: "bot",
+		type: "task_notice",
+		run: null,
+		taskNotice: { id: "a", title: "库存检查", status: "failed", quotaReason: "main_quota_exhausted" },
+	});
+	const schedule = message("s", bot.id, {
+		senderKind: "bot",
+		scheduleNotice: { id: "s", title: "日报", reason: "background_quota_exhausted" },
+	});
+	const delivered = message("d", bot.id, {
+		senderKind: "bot",
+		type: "task_notice",
+		taskNotice: { id: "b", title: "报告", status: "completed" },
+		body: "今日额度已用完",
+	});
+	const items = [
+		task,
+		schedule,
+		delivered,
+		{ ...task, id: "new" },
+		message("reserve", bot.id, {
+			senderKind: "bot",
+			scheduleNotice: { id: "r", title: "关注", reason: "background_quota_floor" },
+		}),
+		{ ...schedule, id: "user", senderKind: "person" as const, senderId: person.id },
+	];
+	const { notices } = quotaTurns(items, person.id);
+	expect(notices.get("t")).toBeNull();
+	expect(notices.get("s")?.tasks.map((t) => t.title)).toEqual(["库存检查", "日报"]);
+	expect(notices.has("d")).toBe(false);
+	expect(notices.get("new")?.tasks.map((t) => t.title)).toEqual(["库存检查"]);
+	expect(notices.get("reserve")?.reserved).toBe(true);
+	expect(notices.has("user")).toBe(false);
+});

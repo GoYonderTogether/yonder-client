@@ -34,7 +34,11 @@ const RUN_FAILURE: Record<string, Copy> = {
 	coding_quota_exhausted: { zh: "执行额度已用完", en: "Execution quota is used up", tone: "action" },
 	coding_quota_floor: { zh: "执行额度已用完", en: "Execution quota is used up", tone: "action" },
 	external_quota_exhausted: { zh: "对外额度已用完", en: "External quota is used up", tone: "action" },
-	tools_quota_exhausted: { zh: "工具额度已用完", en: "Tools quota is used up", tone: "action" },
+	tools_quota_exhausted: {
+		zh: "可用额度不足以完成这次工具调用",
+		en: "Not enough allowance for this tool call",
+		tone: "action",
+	},
 	idle_timeout: { zh: "Bot 长时间没有进展，已停下", en: "The Bot stalled and stopped", tone: "quiet" },
 	tool_repeat: { zh: "Bot 卡在重复操作上，已停下", en: "The Bot got stuck repeating itself", tone: "quiet" },
 	subtask_burst: { zh: "派出的任务太多，已暂停", en: "Too many tasks at once, so it paused", tone: "quiet" },

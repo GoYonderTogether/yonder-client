@@ -6,6 +6,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { dailyQuota, useCanEarnInviteCard } from "./quota-daily.tsx";
+import { share } from "./quota-share.ts";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
@@ -59,7 +60,11 @@ export function QuotaReceipt({ usedCard }: { usedCard: boolean }) {
 	);
 }
 
+type Notice = { reserved: boolean; tasks: { id: string | undefined; title: string }[]; createdAt: string };
+
 export function QuotaPause({
+	notice,
+	onOpenTask,
 	messageId,
 	userMessageId,
 	runId,
@@ -68,12 +73,13 @@ export function QuotaPause({
 	compact = false,
 }: {
 	messageId: string;
-	userMessageId: string;
-	runId: string;
-	legacy: ReactNode;
+	onOpenTask?: ((id: string) => void) | undefined;
 	compact?: boolean;
 	onResumed?: ((runId: string, usedCard: boolean) => void) | undefined;
-}) {
+} & (
+	| { notice: Notice; userMessageId?: never; runId?: never; legacy?: never }
+	| { notice?: never; userMessageId: string; runId: string; legacy: ReactNode }
+)) {
 	const { t, i18n } = useTranslation();
 	const open = useChatQuotaNavigation();
 	const { data, refetch } = useQuota();
@@ -84,21 +90,33 @@ export function QuotaPause({
 	const [busy, setBusy] = useState(false);
 	const lock = useRef(false);
 	const [receipt, setReceipt] = useState<boolean>();
-	if (receipt !== undefined) return <QuotaReceipt usedCard={receipt} />;
-	if (!data || !dailyQuota(data)) return legacy;
-	const { items, usedToday, dailyLimit } = data.resetCards;
-	const ready = data.pools.main.remaining > 0;
-	if (!ready && compact && !busy && !error)
-		return (
-			<SystemNotice as="div" role="note" messageId={messageId}>
-				{t("me.quota.pausedTask")}
-			</SystemNotice>
-		);
-	const first = spendableCard(data);
-	const deadline = data.cycle.resetsAt;
-	const confirming = selected && selected.id === first && selected.deadline === deadline;
+	if (receipt !== undefined && !notice) return <QuotaReceipt usedCard={receipt} />;
+	const taskDetails = (past: boolean, titleOnly = false) =>
+		notice?.tasks.map(({ id, title }) => {
+			const text = titleOnly ? title : t(past ? "me.quota.pastLimit" : "me.quota.missedTasks", { titles: title });
+			return id && onOpenTask ? (
+				<button
+					type="button"
+					key={id}
+					className="block text-start underline underline-offset-2"
+					onClick={() => onOpenTask(id)}
+				>
+					{text}
+				</button>
+			) : (
+				<span className="block" key={title}>
+					{text}
+				</span>
+			);
+		});
+	const usage = (
+		<Button variant="link" size="sm" onClick={() => open("/me/quota")}>
+			{t("me.quota.bannerUsage")}
+		</Button>
+	);
+	const ready = Boolean(data && data.pools.main.remaining > 0);
 	// Use the device time zone for both the relative day and clock, including travel.
-	const at = new Date(deadline);
+	const at = new Date(data?.cycle.resetsAt ?? "");
 	const now = new Date();
 	const time = Number.isFinite(at.valueOf())
 		? at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
@@ -108,6 +126,60 @@ export function QuotaPause({
 			? t(at.toDateString() === now.toDateString() ? "me.quota.resetToday" : "me.quota.resetTomorrow", { time })
 			: t("me.quota.refreshing");
 
+	if (notice) {
+		if (receipt)
+			return (
+				<div data-message-id={messageId} data-message-system role="status" className={frame}>
+					<InteractionCard as="div" title={t("me.quota.cardUsed")} marker={t("me.quota.restored")} markerAside>
+						<div className="interaction-card-status">{taskDetails(false, true)}</div>
+					</InteractionCard>
+				</div>
+			);
+		const past = (
+			<SystemNotice as="div" role="note" messageId={messageId} action={usage}>
+				{taskDetails(true)}
+			</SystemNotice>
+		);
+		if (
+			!data ||
+			!dailyQuota(data) ||
+			Date.parse(notice.createdAt) <
+				Date.parse(notice.reserved ? data.cycle.start : (data.replenishedAt ?? data.cycle.start))
+		)
+			return past;
+		if (ready && !notice.reserved) return past;
+		if (notice.reserved) {
+			const { remaining, daily } = data.pools.main;
+			if (!ready || remaining > (data.overflow?.background?.floor ?? Number.POSITIVE_INFINITY)) return past;
+			const percent = daily && !daily.extraRemaining ? share(daily.remaining, daily.granted, i18n.language) : undefined;
+			return (
+				<div data-message-id={messageId} data-message-system role="status" className={frame}>
+					<InteractionCard as="div" title={t("me.quota.reserveTitle")} marker={resetAt} markerAside>
+						<div className="interaction-card-status">{taskDetails(false)}</div>
+						<span className="interaction-card-status">{t("me.quota.reserveDetail")}</span>
+						<div className={actions}>
+							{percent && (
+								<span className="interaction-card-status">{t("me.quota.lowReminder", { amount: percent })}</span>
+							)}
+							{usage}
+						</div>
+					</InteractionCard>
+				</div>
+			);
+		}
+	}
+	if (!data || !dailyQuota(data)) return legacy;
+	const { items, usedToday, dailyLimit } = data.resetCards;
+
+	if (!ready && compact && !busy && !error)
+		return (
+			<SystemNotice as="div" role="note" messageId={messageId}>
+				{t("me.quota.pausedTask")}
+			</SystemNotice>
+		);
+	const first = spendableCard(data);
+	const deadline = data.cycle.resetsAt;
+	const confirming = selected && selected.id === first && selected.deadline === deadline;
 	async function resume(card?: string) {
 		if (lock.current) return;
 		lock.current = true;
@@ -129,6 +201,11 @@ export function QuotaPause({
 					setError("quotaChanged");
 					return;
 				}
+			}
+			// A receipt has no owner prompt. Replenishment can wake eligible work on the server.
+			if (notice) {
+				setReceipt(true);
+				return;
 			}
 			const { message } = await retry.mutateAsync({ messageId: userMessageId, runId });
 			const run = message.run;
@@ -152,11 +229,6 @@ export function QuotaPause({
 		}
 	}
 
-	const usage = (
-		<Button variant="link" size="sm" onClick={() => open("/me/quota")}>
-			{t("me.quota.bannerUsage")}
-		</Button>
-	);
 	const title = t(ready ? "me.quota.restored" : confirming ? "me.quota.confirmReset" : "me.quota.paused");
 	const marker = ready ? (
 		<Button variant="link" size="sm" loading={busy} onClick={() => void resume()}>
@@ -175,7 +247,13 @@ export function QuotaPause({
 				label={title}
 				marker={marker}
 				markerAside={!confirming}
-				detail={confirming ? t("me.quota.resumeEffect") : undefined}
+				detail={
+					confirming
+						? t(notice ? "me.quota.resetOnlyEffect" : "me.quota.resumeEffect")
+						: notice
+							? taskDetails(false)
+							: undefined
+				}
 			>
 				{!ready && (
 					<div className={actions}>
@@ -185,7 +263,7 @@ export function QuotaPause({
 									{t("app.cancel")}
 								</Button>
 								<Button variant="primary" size="sm" loading={busy} onClick={() => void resume(selected.id)}>
-									{t("me.quota.confirmContinue")}
+									{t(notice ? "me.quota.confirmOnly" : "me.quota.confirmContinue")}
 								</Button>
 							</>
 						) : first ? (
@@ -200,7 +278,7 @@ export function QuotaPause({
 										setSelected({ id: first, deadline });
 									}}
 								>
-									{t("me.quota.useContinue")}
+									{t(notice ? "me.quota.resetOnly" : "me.quota.useContinue")}
 								</Button>
 							</>
 						) : usedToday >= dailyLimit ? (

@@ -224,3 +224,75 @@ test("legacy balances keep their original notice", () => {
 	pause(q);
 	expect(screen.getByText("legacy")).toBeTruthy();
 });
+
+function taskReceipt(remaining: number, reserved = false) {
+	data.quota = sample(remaining);
+	data.quota.cycle.start = "2026-12-28T00:00:00Z";
+	return display(
+		<MemoryRouter>
+			<QuotaPause
+				messageId="result"
+				notice={{ reserved, tasks: [{ id: "item", title: "库存检查" }], createdAt: "2026-12-28T02:45:00Z" }}
+			/>
+			<Route />
+		</MemoryRouter>,
+	);
+}
+
+test("a reserve pause explains the balance and opens quota without spending or retrying", () => {
+	taskReceipt(18, true);
+	expect(screen.getByText("自动任务已暂停")).toBeTruthy();
+	expect(screen.getByText("今日额度还剩 18%")).toBeTruthy();
+	expect(screen.getByText(/库存检查/)).toBeTruthy();
+	expect(screen.queryByText("使用 1 张重置卡")).toBeNull();
+	fireEvent.click(screen.getByText("查看用量"));
+	expect(screen.getByText("/me/quota")).toBeTruthy();
+	expect(data.retry).not.toHaveBeenCalled();
+	expect(data.reset).not.toHaveBeenCalled();
+});
+
+test("a task receipt can replenish once but cannot replay the task or claim continuation", async () => {
+	taskReceipt(0);
+	fireEvent.click(screen.getByText("使用 1 张重置卡"));
+	const submit = screen.getByText("确认使用");
+	fireEvent.click(submit);
+	fireEvent.click(submit);
+	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
+	expect(screen.getByText("额度已恢复")).toBeTruthy();
+	expect(screen.getByText("库存检查")).toBeTruthy();
+	expect(data.reset).toHaveBeenCalledExactlyOnceWith("first");
+	expect(data.retry).not.toHaveBeenCalled();
+	expect(screen.queryByText("任务已继续")).toBeNull();
+});
+
+test.each([true, false])("restored balance only shows a historical receipt (reserved %s)", (reserved) => {
+	taskReceipt(100, reserved);
+	expect(screen.getByText(/库存检查/)).toBeTruthy();
+	expect(screen.queryByText("继续任务")).toBeNull();
+	expect(screen.queryByText("今日额度已用完")).toBeNull();
+	expect(screen.queryByText("自动任务已暂停")).toBeNull();
+});
+
+test("an earlier failure after a same-day recharge stays historical when the balance empties again", () => {
+	data.quota = { ...sample(0), replenishedAt: "2026-12-28T03:00:00Z" };
+	const open = vi.fn();
+	display(
+		<MemoryRouter>
+			<QuotaPause
+				messageId="result"
+				onOpenTask={open}
+				notice={{
+					reserved: false,
+					tasks: [
+						{ id: "item1", title: "库存检查" },
+						{ id: "item2", title: "导出表格" },
+					],
+					createdAt: "2026-12-28T02:00:00Z",
+				}}
+			/>
+		</MemoryRouter>,
+	);
+	expect(screen.queryByText("使用 1 张重置卡")).toBeNull();
+	fireEvent.click(screen.getByText(/导出表格/));
+	expect(open).toHaveBeenCalledWith("item2");
+});

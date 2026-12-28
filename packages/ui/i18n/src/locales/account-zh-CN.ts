@@ -114,6 +114,13 @@ export const accountMessagesZhCN = {
 		},
 		quota: {
 			viewQuota: "查看额度",
+			reserveTitle: "自动任务已暂停",
+			reserveDetail: "剩余额度留给你发起的对话和任务。",
+			missedTasks: "「{{titles}}」本次未完成",
+			resetOnly: "使用 1 张重置卡",
+			confirmOnly: "确认使用",
+			resetOnlyEffect: "今日额度恢复至 100%。任务进度请在原任务中查看。",
+			pastLimit: "「{{titles}}」曾因额度不足中断",
 			lowReminder: "今日额度还剩 {{amount}}",
 			todayLeft: "今日剩余",
 			reservedLeft: "今日剩余，供你发起对话和任务",
