@@ -34,6 +34,22 @@
 	</head>
 	<body>
 		<div id="root"></div>
+		<template id="download-intro">
+			<main class="io-page" data-landing-intro>
+				<header class="io-header"><a class="io-brand" href="/"><img src="/favicon.svg" alt="" />Yonder</a></header>
+				<div class="io-main">
+					<section class="io-hero">
+						<div class="io-mark"><img class="io-bot" src="/favicon.svg" alt="" /></div>
+						<h1 class="io-title"></h1>
+						<p class="io-subtitle"></p>
+						<div class="io-download-card">
+							<a class="io-primary-btn" data-intro-download rel="noopener noreferrer"></a>
+							<p class="io-meta" role="status"></p>
+						</div>
+					</section>
+				</div>
+			</main>
+		</template>
 		<template id="landing-intro"></template>
 		<script>
 			// Keep the landing readable while its interactive view downloads.

@@ -1,5 +1,5 @@
-import { AppIcon, Logo } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
+import { landingResources } from "@yonder/ui-i18n/landing";
 import { ArrowRight, Check, Copy, Download, RotateCw } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../../lib/clipboard.ts";
@@ -79,6 +79,15 @@ export function InviteOnboarding({
 	const otpInputRef = useRef<HTMLInputElement>(null);
 	const download = resolveDownload(version, iosUrl);
 	const inApp = download.environment.type === "in-app";
+	const [selected, select] = useState(() => {
+		const started =
+			mode === "download" && document.querySelector<HTMLElement>("[data-landing-intro]")?.dataset.downloading;
+		return started && started === download.href ? download.recommended?.platform : undefined;
+	});
+	const guide =
+		selected === "windows" || selected === "macos" || selected === "android"
+			? landingResources[locale].translation.landing.install[selected]
+			: null;
 	const handoff = useDownloadHandoff(stage === "download" ? account : null, true);
 	const publicDownloadUrl = handoff ?? new URL("/download", window.location.origin).href;
 	const [testFlight, setTestFlight] = useState<string>();
@@ -246,7 +255,7 @@ export function InviteOnboarding({
 		<div className="io-page">
 			<header className="io-header">
 				<a className="io-brand" href="/">
-					<Logo size={24} fit="text" />
+					<img src="/favicon.svg" alt="" />
 					<span>Yonder</span>
 				</a>
 				<SiteAccountMenu account={account} en={en} login={mode === "download"} />
@@ -280,7 +289,11 @@ export function InviteOnboarding({
 				{stage === "phone" && account !== undefined && (
 					<section className="io-hero">
 						<div className="io-mark">
-							{inviter?.avatarUrl ? <img src={inviter.avatarUrl} alt="" /> : <AppIcon size={72} />}
+							{inviter?.avatarUrl ? (
+								<img src={inviter.avatarUrl} alt="" />
+							) : (
+								<img className="io-bot" src="/favicon.svg" alt="" />
+							)}
 						</div>
 						<h1 className="io-title">
 							{mode === "login"
@@ -371,7 +384,7 @@ export function InviteOnboarding({
 				{stage === "otp" && (
 					<section className="io-hero">
 						<div className="io-mark">
-							<AppIcon size={72} />
+							<img className="io-bot" src="/favicon.svg" alt="" />
 						</div>
 						<h1 className="io-title">{t("输入验证码", "Enter verification code")}</h1>
 						<p className="io-subtitle">
@@ -456,7 +469,7 @@ export function InviteOnboarding({
 				{stage === "download" && (
 					<section className="io-hero">
 						<div className="io-mark">
-							<AppIcon size={72} />
+							<img className="io-bot" src="/favicon.svg" alt="" />
 						</div>
 						<h1 className="io-title">{t("下载 Yonder", "Download Yonder")}</h1>
 						<p className="io-subtitle">
@@ -491,6 +504,7 @@ export function InviteOnboarding({
 									<a
 										className="io-primary-btn"
 										href={recommended.url}
+										onClick={() => select(recommended.platform)}
 										target={recommended.platform === "ios" ? "_blank" : undefined}
 										rel="noopener noreferrer"
 									>
@@ -502,15 +516,17 @@ export function InviteOnboarding({
 													`Download for ${platformLabels[recommended.platform]}`,
 												)}
 									</a>
-									<p className="io-meta">
-										{recommended.platform === "macos"
-											? t(`版本 ${version} · Apple silicon`, `Version ${version} · Apple silicon`)
-											: recommended.platform === "windows"
-												? t(`版本 ${version} · 64 位 Windows 10+`, `Version ${version} · 64-bit Windows 10+`)
-												: recommended.platform === "android"
-													? t("Android 安装包 · APK", "Android APK installer")
-													: t("前往 TestFlight 安装", "Install via TestFlight")}
-									</p>
+									{!guide && (
+										<p className="io-meta">
+											{recommended.platform === "macos"
+												? t(`版本 ${version} · Apple silicon`, `Version ${version} · Apple silicon`)
+												: recommended.platform === "windows"
+													? t(`版本 ${version} · 64 位 Windows 10+`, `Version ${version} · 64-bit Windows 10+`)
+													: recommended.platform === "android"
+														? t("Android 安装包 · APK", "Android APK installer")
+														: t("前往 TestFlight 安装", "Install via TestFlight")}
+										</p>
+									)}
 								</>
 							) : (
 								<a className="io-primary-btn" href="/#get">
@@ -519,10 +535,20 @@ export function InviteOnboarding({
 								</a>
 							)}
 
+							{!inApp && guide && (
+								<p role="status" className="io-meta">
+									{guide}
+								</p>
+							)}
 							{!inApp && otherPlatforms.length > 0 && (
 								<div className="io-others">
 									{otherPlatforms.map((entry) => (
-										<a key={entry.platform} className="io-other-link" href={entry.url ?? "#"}>
+										<a
+											key={entry.platform}
+											className="io-other-link"
+											href={entry.url ?? "#"}
+											onClick={() => select(entry.platform)}
+										>
 											{platformLabels[entry.platform]}
 										</a>
 									))}

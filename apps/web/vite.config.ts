@@ -178,6 +178,40 @@ function intro(lang: keyof typeof landingResources) {
  </div></section></main></div>`;
 }
 
+// The public /download page has its own card. Show it only for direct installers;
+// account handoffs, platform-specific links and embedded browsers keep their normal flow.
+function siteDownloadIntro() {
+	const sheet = parse(readFileSync(new URL(views + "invite-onboarding.css", import.meta.url), "utf8"));
+	sheet.walkRules((rule) => {
+		if (!/^\.io-(page|header|brand|main|hero|mark|title|subtitle|download-card|primary-btn|meta)\b/.test(rule.selector))
+			rule.remove();
+	});
+	const labels = Object.fromEntries(
+		Object.entries(landingResources).map(([lang, messages]) => {
+			const { landing, landingPage } = messages.translation;
+			return [lang, { title: landingPage.hero.download, button: landing.downloadFor, names: landing.platforms }];
+		}),
+	);
+	return `
+		const query = new URLSearchParams(location.search);
+		if (/^\\/download\\/?$/.test(location.pathname) && !query.has("platform") && !query.has("connect-device") && !new URLSearchParams(location.hash.slice(1)).has("handoff")) {
+			const card = document.getElementById("download-intro").content.querySelector("[data-landing-intro]");
+			card.lang = document.documentElement.lang;
+			const {title,button,names} = ${JSON.stringify(labels).replaceAll("<", "\\u003c")}[card.lang];
+			card.querySelector("h1").textContent = title;
+			card.querySelector(".io-subtitle").textContent = card.lang === "zh-CN"
+				? "收纳你的全部数字资产，让所有 AI 都认识你。" : "Keep all your records, so every AI knows you.";
+			const action = card.querySelector("a[data-intro-download]");
+			action.textContent = button.replace("{{platform}}", names[platform]);
+			action.href = url;
+			const style = document.createElement("style");
+			style.textContent = ${JSON.stringify("body{margin:0}.io-page *{box-sizing:border-box}" + sheet.toString().replaceAll(/\s+/g, " "))};
+			card.prepend(style);
+			document.getElementById("root").append(card);
+			template = card;
+		}`;
+}
+
 // Both HTML entries move the selected language out of this template before external JS arrives.
 // Attach the listeners to those nodes so React removes them together with the intro.
 function introDownloads() {
@@ -192,7 +226,8 @@ function introDownloads() {
 		const url = ${JSON.stringify(links)}[platform];
 		if (!url) return;
 		const guides = ${JSON.stringify(guides).replaceAll("<", "\\u003c")};
-		const template = document.getElementById("landing-intro").content;
+		let template = document.getElementById("landing-intro").content;
+		${site ? siteDownloadIntro() : ""}
 		for (const link of template.querySelectorAll("[data-intro-download]")) {
 			link.addEventListener("click", () => {
 				const intro = link.closest("[data-landing-intro]");
