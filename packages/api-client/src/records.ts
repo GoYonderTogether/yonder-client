@@ -7,7 +7,7 @@ import type {
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
-const base = "/v1/memory/records";
+const base = "/v1/memory/personal-records";
 const recordPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 export function recordEndpoints(client: ApiClient) {

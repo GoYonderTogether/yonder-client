@@ -26,6 +26,7 @@ test("personal records preserve a source ID, selected time window and edits with
 		limit: 50,
 	} as const;
 	await api.records(options);
+	expect(calls[0]?.url.pathname).toBe("/v1/memory/personal-records");
 	expect(Object.fromEntries(calls[0]?.url.searchParams ?? [])).toEqual({ ...options, limit: "50" });
 	const id = "message:m_1";
 	await api.record(id);
@@ -33,11 +34,15 @@ test("personal records preserve a source ID, selected time window and edits with
 	await api.createRecord({ clientNonce: "nonce", attachmentIds: ["p1", "p2"] });
 	await api.updateRecord("note:n1", { location: null, attachmentIds: [], text: "hello" });
 	await api.deleteRecord("note:n1");
+	await api.memoryRecords({ threadId: "t1" });
+	await api.memoryRecord("event:1");
 	expect(calls.slice(1).map((c) => [c.method, c.url.pathname, c.body])).toEqual([
-		["GET", "/v1/memory/records/message%3Am_1", null],
-		["PATCH", "/v1/memory/records/message%3Am_1", { saved: true }],
-		["POST", "/v1/memory/records", { clientNonce: "nonce", attachmentIds: ["p1", "p2"] }],
-		["PATCH", "/v1/memory/records/note%3An1", { location: null, attachmentIds: [], text: "hello" }],
-		["DELETE", "/v1/memory/records/note%3An1", null],
+		["GET", "/v1/memory/personal-records/message%3Am_1", null],
+		["PATCH", "/v1/memory/personal-records/message%3Am_1", { saved: true }],
+		["POST", "/v1/memory/personal-records", { clientNonce: "nonce", attachmentIds: ["p1", "p2"] }],
+		["PATCH", "/v1/memory/personal-records/note%3An1", { location: null, attachmentIds: [], text: "hello" }],
+		["DELETE", "/v1/memory/personal-records/note%3An1", null],
+		["GET", "/v1/memory/records", null],
+		["GET", "/v1/memory/records/event%3A1", null],
 	]);
 });
