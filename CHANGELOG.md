@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26122819] - 2026-12-28
+
+### Fixed
+
+- meetings：reconcile caption echoes by ID and preserve simultaneous tracks
+
+### Added
+
+- protocol：correlate finalized captions with live meeting snapshots
+
 ## [0.3.26122818] - 2026-12-28
 
 ### Fixed
