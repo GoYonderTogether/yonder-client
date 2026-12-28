@@ -124,9 +124,16 @@ export function MeSectionPage(props: MeSectionPageProps) {
 			const sub = parseQuotaPage(page);
 			if (sub?.kind === "invite") return <InviteSection />;
 			if (page && !sub) return frame(null, null);
-			return frame(
-				heading(sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota")),
-				<QuotaSection page={page} onOpenPage={onOpenPage} checkoutEntry={props.checkoutEntry} />,
+			const title = heading(
+				sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota"),
+			);
+			return (
+				<QuotaSection
+					page={page}
+					onOpenPage={onOpenPage}
+					checkoutEntry={props.checkoutEntry}
+					frame={(body) => frame(title, body)}
+				/>
 			);
 		}
 		case "skills":

@@ -224,13 +224,31 @@ export function QuotaSection({
 	page = null,
 	onOpenPage = () => undefined,
 	checkoutEntry,
+	frame = (body) => body,
 }: {
 	page?: string | null;
 	onOpenPage?: (page: string) => void;
 	checkoutEntry?: ReactNode;
+	frame?: (body: ReactNode) => ReactNode;
+}) {
+	const quota = useQuota();
+	if (!page && quota.data && dailyQuota(quota.data) && quota.data.membership?.plans.length) {
+		return <DailyHome quota={quota.data} open={onOpenPage} />;
+	}
+	return frame(<QuotaContent quota={quota} page={page} onOpenPage={onOpenPage} checkoutEntry={checkoutEntry} />);
+}
+function QuotaContent({
+	quota,
+	page,
+	onOpenPage,
+	checkoutEntry,
+}: {
+	quota: ReturnType<typeof useQuota>;
+	page: string | null;
+	onOpenPage: (page: string) => void;
+	checkoutEntry: ReactNode;
 }) {
 	const { t } = useTranslation();
-	const quota = useQuota();
 	const [range, setRange] = useState<QuotaRange>(page?.endsWith("-7d") ? "7d" : "cycle");
 	const open = (next: QuotaPage) => {
 		const inheritRange = range === "7d" && (next.kind === "pool" || next.kind === "purpose");

@@ -315,3 +315,47 @@ test("a mixed receipt identifies which task can resume, without promising to rep
 	expect(screen.getByText(/产品讨论.*可自动继续/)).toBeTruthy();
 	expect(data.retry).not.toHaveBeenCalled();
 });
+
+test("offer preview switches tiers by keyboard and leaves existing quota controls accessible", () => {
+	const open = vi.fn();
+	const quota = sample(64);
+	quota.membership = {
+		plans: [
+			{ id: "free", monthlyPoints: 37, priceFen: 0 },
+			{ id: "pro", monthlyPoints: 1234, priceFen: 1234 },
+		],
+		packs: [{ points: 27, priceFen: 881 }],
+	};
+	display(<DailyHome quota={quota} open={open} />);
+	expect(screen.queryByText("64%")).toBeNull();
+	expect(screen.getByText("1,234")).toBeTruthy();
+	const pro = screen.getByRole("radio", { name: "Pro" });
+	fireEvent.keyDown(pro, { key: "ArrowLeft" });
+	expect(screen.getByText("37")).toBeTruthy();
+	fireEvent.click(pro);
+	expect(screen.queryByText("使用记录")).toBeNull();
+	fireEvent.click(screen.getByText("卡包"));
+	expect(open).toHaveBeenCalledWith("cards");
+	fireEvent.click(screen.getByText("用量"));
+	expect(screen.getByText("64%")).toBeTruthy();
+	fireEvent.click(screen.getByText("使用记录"));
+	expect(open).toHaveBeenCalledWith("history");
+	fireEvent.click(screen.getByRole("button", { name: /查看 Pro.*12.34/ }));
+	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
+	expect(screen.getByText(/Pro · 1,234/)).toBeTruthy();
+	expect(data.reset).not.toHaveBeenCalled();
+});
+
+test("one-off credit quotes are read-only and independent of daily quota", () => {
+	const quota = sample(0, 12);
+	quota.membership = {
+		plans: [{ id: "free", monthlyPoints: 37, priceFen: 0 }],
+		packs: [{ points: 27, priceFen: 881 }],
+	};
+	display(<DailyHome quota={quota} open={vi.fn()} />);
+	fireEvent.click(screen.getByRole("button", { name: "充值" }));
+	expect(screen.getByText("27 点算力")).toBeTruthy();
+	expect(screen.getByText(/8\.81/)).toBeTruthy();
+	expect(screen.getByText(/暂未开放购买/)).toBeTruthy();
+	expect(data.reset).not.toHaveBeenCalled();
+});

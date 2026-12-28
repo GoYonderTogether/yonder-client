@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PoolMeter, remainingPercent } from "./quota-chart.tsx";
+import { QuotaMembership } from "./quota-membership.tsx";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
 
 export type DailyQuota = QuotaResponse & { resetCards: NonNullable<QuotaResponse["resetCards"]> };
@@ -85,6 +86,31 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 	const main = quota.pools.main.daily ?? quota.pools.main;
 	const remaining = quota.pools.main.remaining;
 	const reserved = remaining > 0 && remaining <= (quota.overflow?.background?.floor ?? 0);
+	const controls = (
+		<>
+			<ListGroup>
+				<ListRow
+					title={t("me.quota.cards")}
+					trailing={t("me.quota.cardCount", { amount: quota.resetCards.items.length })}
+					chevron
+					onClick={() => open("cards")}
+				/>
+				<InviteRow open={() => open("invite")} />
+			</ListGroup>
+			{quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} />}
+			<ListGroup>
+				<ListRow title={t("me.quota.history")} chevron onClick={() => open("history")} />
+				<ListRow title={t("me.quota.rules")} chevron onClick={() => open("rules")} />
+			</ListGroup>
+		</>
+	);
+	if (quota.membership?.plans.length) {
+		return (
+			<QuotaMembership onCards={() => open("cards")} quota={quota} catalog={quota.membership} reserved={reserved}>
+				{controls}
+			</QuotaMembership>
+		);
+	}
 	return (
 		<div className="mx-auto flex w-full max-w-[36rem] flex-col gap-[var(--spacing-5)]">
 			<div className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-5)]">
@@ -100,20 +126,7 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 					<span className="text-caption">{t("me.quota.usingExtra")}</span>
 				) : null}
 			</div>
-			<ListGroup>
-				<ListRow
-					title={t("me.quota.cards")}
-					trailing={t("me.quota.cardCount", { amount: quota.resetCards.items.length })}
-					chevron
-					onClick={() => open("cards")}
-				/>
-				<InviteRow open={() => open("invite")} />
-			</ListGroup>
-			{quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} />}
-			<ListGroup>
-				<ListRow title={t("me.quota.history")} chevron onClick={() => open("history")} />
-				<ListRow title={t("me.quota.rules")} chevron onClick={() => open("rules")} />
-			</ListGroup>
+			{controls}
 		</div>
 	);
 }

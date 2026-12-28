@@ -39,6 +39,11 @@ export interface QuotaCycle {
 }
 
 export interface QuotaResponse {
+	/** Optional read-only offer preview. Amounts in fen, distinct from the existing quota balance. */
+	membership?: {
+		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number; priceFen: number }[];
+		packs: { points: number; priceFen: number }[];
+	};
 	/** Latest positive shared balance entry in daily mode, ISO. This does not imply any task resumed. */
 	replenishedAt?: string;
 	resetCards?: {
