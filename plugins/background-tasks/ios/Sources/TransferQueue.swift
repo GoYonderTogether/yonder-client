@@ -1,27 +1,34 @@
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 // All mutation, including file access and delegate callbacks, runs on the same serial queue.
 // The server owns the durable multipart receipt. A restarted caller requests only missing parts.
 final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   typealias Reply = (TransferStatus) -> Void
-  typealias Progress = (_ active: Int, _ percent: Int, _ chinese: Bool) -> Void
+  typealias Progress = (_ active: Int, _ percent: Int?, _ chinese: Bool) -> Void
   private struct Batch {
     let reply: Reply
     let chinese: Bool
     let size: Int
     var tasks: [Int: URLSessionUploadTask] = [:]
     var received = 0
+    var recording = false
     var response: Data?
   }
   private let queue = DispatchQueue(label: "net.yonder.transfer")
   private let root: URL
   private let destination: (String) -> URL?
-  private let relayEndpoint: (String) -> URL?
-  private let progress: Progress
+  private let relayEndpoint: (URL) -> URL
+  private let progress: TransferProgress
   private var batches: [String: Batch] = [:]
   private var staged: [String: [Int: Int]] = [:]
   private var session: URLSession!
   private var lastUpdate = Date.distantPast
+  #if os(iOS)
+  private var resignObserver: NSObjectProtocol?
+  #endif
 
   static func oss(_ raw: String) -> URL? {
     guard let url = URL(string: raw), url.scheme == "https", url.port == nil,
@@ -33,12 +40,20 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
   }
 
   init(root: URL, configuration: URLSessionConfiguration, destination: @escaping (String) -> URL? = oss,
-       relayEndpoint: @escaping (String) -> URL? = TransferPlan.Relay.endpoint, progress: @escaping Progress) {
+       relayEndpoint: @escaping (URL) -> URL = { $0 }, progress: @escaping Progress) {
     self.root = root
     self.destination = destination
     self.relayEndpoint = relayEndpoint
-    self.progress = progress
+    self.progress = TransferProgress(queue: queue, publish: progress)
     super.init()
+    #if os(iOS)
+    // The publisher can request a new activity while inactive, but not once in background.
+    resignObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.willResignActiveNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      self?.queue.async { [weak self] in self?.progress.showPending() }
+    }
+    #endif
     let callbacks = OperationQueue()
     callbacks.maxConcurrentOperationCount = 1
     callbacks.underlyingQueue = queue
@@ -63,6 +78,12 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
       progress(0, 0, false)
     }
   }
+
+  #if os(iOS)
+  deinit {
+    if let observer = resignObserver { NotificationCenter.default.removeObserver(observer) }
+  }
+  #endif
 
   private func valid(_ id: String) -> Bool {
     UUID(uuidString: id)?.uuidString.lowercased() == id
@@ -93,7 +114,7 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
       guard let sizes = self.staged.removeValue(forKey: id) else { return reply(.failed) }
       var batch = Batch(reply: reply, chinese: plan.chinese, size: sizes.values.reduce(0, +))
       if let relay = plan.relay {
-        guard let target = self.relayEndpoint(relay.url), let request = relay.request(to: target) else {
+        guard var request = relay.request(size: batch.size), let target = request.url else {
           self.clean(id)
           return reply(.unsupported)
         }
@@ -102,12 +123,14 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
           self.clean(id)
           return reply(.failed)
         }
+        batch.recording = target.path != "/v1/attachments"
+        request.url = self.relayEndpoint(target)
         let task = self.session.uploadTask(with: request, fromFile: file)
         task.taskDescription = id
         batch.response = Data()
         batch.tasks[task.taskIdentifier] = task
         self.batches[id] = batch
-        self.update(force: true)
+        if !batch.recording { self.update(force: true) }
         task.resume()
         return
       }
@@ -168,23 +191,22 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
     let batch = batches.removeValue(forKey: id)
     batch?.tasks.values.forEach { $0.cancel() }
     clean(id)
-    update(force: true)
+    if batch?.recording == false { update(force: true) }
     batch?.reply(status)
   }
 
   private func update(force: Bool) {
     guard force || -lastUpdate.timeIntervalSinceNow > 1 else { return }
     lastUpdate = Date()
-    let size = batches.values.reduce(0) { $0 + $1.size }
-    let sent = batches.values.reduce(0) { partial, batch in
-      partial + batch.received + batch.tasks.values.reduce(0) { $0 + Int(max(0, $1.countOfBytesSent)) }
-    }
-    // Even a fully transmitted PUT can still be rejected. Never promise the chat message is sent.
-    progress(batches.count, min(99, sent * 100 / max(1, size)), batches.values.first?.chinese ?? false)
+    let files = batches.values.filter { !$0.recording }
+    guard let first = files.first else { return progress.update(count: 0, percent: 0, chinese: false) }
+    let sent = first.received + first.tasks.values.reduce(0) { $0 + Int(max(0, $1.countOfBytesSent)) }
+    progress.update(count: files.count, percent: sent * 100 / first.size, chinese: first.chinese)
   }
 
   func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
                   totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+    guard let id = task.taskDescription, batches[id]?.recording == false else { return }
     update(force: false)
   }
 
@@ -217,5 +239,51 @@ final class TransferQueue: NSObject, URLSessionDataDelegate, @unchecked Sendable
     batch.received += Int(max(0, task.countOfBytesSent))
     batches[id] = batch
     if batch.tasks.isEmpty { finish(id, .ok) } else { update(force: false) }
+  }
+}
+
+// Confined to the transfer callback queue. An overlap makes a single percentage misleading
+// until every file in the group has left, even if only one file remains at the end.
+final class TransferProgress {
+  private let queue: DispatchQueue
+  private let publish: TransferQueue.Progress
+  private let delay: TimeInterval
+  private var pending: DispatchWorkItem?
+  private var visible = false
+  private var count = 0
+  private var percent: Int? = 0
+  private var chinese = false
+
+  init(queue: DispatchQueue, delay: TimeInterval = 2, publish: @escaping TransferQueue.Progress) {
+    self.queue = queue
+    self.delay = delay
+    self.publish = publish
+  }
+
+  func update(count: Int, percent: Int, chinese: Bool) {
+    self.count = count
+    self.chinese = chinese
+    if count == 0 {
+      pending?.cancel()
+      pending = nil
+      if visible { publish(0, nil, chinese) }
+      visible = false
+      self.percent = 0
+      return
+    }
+    self.percent = count > 1 ? nil : self.percent.map { min(99, max($0, percent)) }
+    if visible { return publish(count, self.percent, chinese) }
+    guard pending == nil else { return }
+    let work = DispatchWorkItem { [weak self] in self?.showPending() }
+    pending = work
+    queue.asyncAfter(deadline: .now() + delay, execute: work)
+  }
+
+  func showPending() {
+    guard pending != nil, count > 0 else { return }
+    pending?.cancel()
+    pending = nil
+    visible = true
+    publish(count, percent, chinese)
   }
 }

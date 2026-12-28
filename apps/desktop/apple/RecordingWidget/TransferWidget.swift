@@ -25,12 +25,16 @@ private struct TransferWidget: Widget {
   }
 
   private func amount(_ context: ActivityViewContext<TransferActivityAttributes>) -> some View {
-    Text(context.isStale ? "…" : "\(context.state.percent)%").monospacedDigit().lineLimit(1)
+    let value = context.state.percent.map { "\($0)%" } ?? "\(context.state.count)"
+    return Text(context.isStale ? "…" : value).monospacedDigit().lineLimit(1)
   }
 
-  private func bar(_ context: ActivityViewContext<TransferActivityAttributes>) -> some View {
-    ProgressView(value: Double(context.state.percent), total: 100)
-      .tint(context.isStale ? .gray : .cyan)
+  @ViewBuilder private func bar(_ context: ActivityViewContext<TransferActivityAttributes>) -> some View {
+    if !context.isStale {
+      ProgressView(value: context.state.percent.map { Double($0) }, total: 100)
+        .progressViewStyle(.linear)
+        .tint(.cyan)
+    }
   }
 
   var body: some WidgetConfiguration {
@@ -41,7 +45,7 @@ private struct TransferWidget: Widget {
           Text("Yonder").font(.headline)
           Text(title(context)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
           Spacer()
-          amount(context)
+          if context.state.percent != nil { amount(context) }
         }
         bar(context)
       }

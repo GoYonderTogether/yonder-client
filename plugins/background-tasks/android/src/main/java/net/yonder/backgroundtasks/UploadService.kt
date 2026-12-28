@@ -22,12 +22,18 @@ class UploadService : Service() {
     private val running = mutableSetOf<Upload>()
     private val workers = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
-    private var displayedPercent = 0
+    private val notices = UploadNotices()
+    private var displayed: UploadNotice? = null
     private val updateNotice = object : Runnable {
         override fun run() {
-            if (running.isEmpty()) return
-            // Notification permission and upload permission are independent.
-            if (progress() != displayedPercent) runCatching { notifications.notify(NOTICE, notification()) }
+            val state = notices.current(running) ?: return
+            // Keep the system's deferral for short transfers, including updates while still deferred.
+            if (state != displayed) runCatching {
+                if (Build.VERSION.SDK_INT < 31 || notifications.activeNotifications.any { it.id == NOTICE }) {
+                    notifications.notify(NOTICE, notification(state))
+                    displayed = state
+                }
+            }
             main.postDelayed(this, 500)
         }
     }
@@ -49,9 +55,11 @@ class UploadService : Service() {
                 val name = if (upload.chinese) "文件传输" else "File transfers"
                 notifications.createNotificationChannel(NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_LOW))
             }
-            val notice = notification()
+            val state = requireNotNull(notices.current(running))
+            val notice = notification(state)
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else startForeground(NOTICE, notice)
+            displayed = state
         } catch (_: RuntimeException) {
             complete(upload, TransferResult("unsupported"))
             return START_NOT_STICKY
@@ -76,33 +84,24 @@ class UploadService : Service() {
     private fun complete(upload: Upload, status: TransferResult) {
         if (!running.remove(upload)) return
         upload.finish(status)
-        if (running.isEmpty()) {
+        if (notices.current(running) == null) {
             main.removeCallbacks(updateNotice)
             if (stopSelfResult(latestStart)) stopForeground(STOP_FOREGROUND_REMOVE)
         }
     }
 
-    private fun progress(): Int {
-        val bytes = running.sumOf { it.sent }
-        val total = running.sumOf { it.total }.coerceAtLeast(1)
-        return (100L * bytes / total).toInt().coerceAtMost(99)
-    }
-
     @Suppress("DEPRECATION")
-    private fun notification(): Notification {
-        val percent = progress()
-        displayedPercent = percent
-        val title = if (running.first().chinese) "正在上传文件" else "Uploading files"
+    private fun notification(state: UploadNotice): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
                       else Notification.Builder(this)
         builder.setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle(title)
-            .setContentText("$percent%")
-            .setProgress(100, percent, false)
+            .setContentTitle(state.title)
+            .setProgress(100, state.percent ?: 0, state.percent == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (state.detail.isNotEmpty()) builder.setContentText(state.detail)
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED)
         packageManager.getLaunchIntentForPackage(packageName)?.let {
             builder.setContentIntent(PendingIntent.getActivity(this, NOTICE, it, PendingIntent.FLAG_IMMUTABLE))
         }

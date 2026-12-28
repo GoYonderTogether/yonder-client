@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
+if [[ $# -gt 0 ]]; then export PROBE_SIM=1; fi
 python3 -u Tests/receiver.py >"$tmp/receiver" &
 server=$!
 installed=false
@@ -23,7 +24,7 @@ cleanup() {
 trap cleanup EXIT
 while ! test -s "$tmp/receiver"; do kill -0 "$server"; sleep .1; done
 port=$(head -1 "$tmp/receiver")
-sources=(Sources/{TransferPlan,TransferQueue}.swift Tests/Probe.swift)
+sources=(Sources/{TransferPlan,TransferQueue}.swift Tests/Probe.swift Tests/ProgressCheck.swift)
 if [[ $# -eq 0 ]]; then
   swiftc -warnings-as-errors "${sources[@]}" -o "$tmp/check"
   "$tmp/check" "$port"
@@ -60,23 +61,29 @@ else
   fi
   xcrun simctl launch "$udid" "$id" "$port"
   wait_for() {
+    local file="${2:-$log}"
     for i in {1..80}; do
-      if grep -q "$1" "$log" 2>/dev/null; then return; fi
+      if grep -q "$1" "$file" 2>/dev/null; then return; fi
       sleep .5
     done
     echo "timeout waiting for $1"; exit 1
   }
-  wait_for "run"
-  sleep 2
-  capture_settings "${PROBE_SCREENSHOT:-}"
-  wait_for "background"
-  for i in {1..80}; do
-    if grep -q "POST OK" "$tmp/receiver"; then break; fi
-    sleep .5
-  done
-  grep -q "POST OK" "$tmp/receiver"
+  # No file activity should appear for a recording segment. Require the server's
+  # byte check and response before reopening, as the OS can defer application callbacks.
+  wait_for "live WAV started" "$tmp/receiver"
+  capture_settings ""
+  wait_for "background 1"
+  wait_for "201 sent .*/live/segments/" "$tmp/receiver"
+  if grep -qx "run" "$log"; then echo "unexpected activity during WAV upload"; exit 1; fi
   xcrun simctl launch "$udid" "$id"
-  wait_for "PASS"
+  wait_for "/live/segments/1234 ok 201"
+  wait_for "relay started" "$tmp/receiver"
+  if [[ "${PROBE_EARLY:-0}" != 1 ]]; then sleep 3; fi
+  capture_settings "${PROBE_SCREENSHOT:-}"
+  wait_for "background 2"
+  wait_for "201 sent /v1/attachments" "$tmp/receiver"
+  xcrun simctl launch "$udid" "$id"
+  wait_for "^PASS$"
   cat "$log"
   grep -q "background" "$log"
   if [[ -n "${PROBE_SCREENSHOT:-}" ]]; then
@@ -86,3 +93,5 @@ fi
 cat "$tmp/receiver"
 grep -q "PUT OK" "$tmp/receiver"
 grep -q "POST OK" "$tmp/receiver"
+test "$(grep -c 'raw WAV verified' "$tmp/receiver")" = 2
+grep -q "raw JPEG verified" "$tmp/receiver"

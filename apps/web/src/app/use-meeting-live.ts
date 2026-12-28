@@ -54,7 +54,7 @@ function previewKey(ownerId: string, recordingId: string) {
 }
 
 export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController, onSubmitted?: () => void) {
-	const { api, storage } = useData();
+	const { api, client, storage } = useData();
 	const query = useDataQueryClient();
 	const owner = useRef(ownerId);
 	owner.current = ownerId;
@@ -135,7 +135,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					(retry.get(recording.id)?.until ?? 0) <= now &&
 					storage.get(submittedKey(recording.id)) !== "1",
 			);
+			const checkSession = client.captureSession();
 			function assertOwner() {
+				checkSession();
 				if (owner.current !== id) throw new Error("owner_mismatch");
 				signal.throwIfAborted();
 			}
@@ -237,7 +239,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						drainPhotos: (meetingId) =>
 							drainMeetingPhotos(id, recording.id, async (photo) => {
 								assertOwner();
-								await api.uploadMeetingLivePhoto(meetingId, photo.id, photo.elapsedMs, photo.image, requestSignal);
+								await api.uploadMeetingLivePhoto(meetingId, photo.id, photo.elapsedMs, photo.image, requestSignal, {
+									background: true,
+								});
 							}),
 						onProgress: (progress) => {
 							ids.set(recording.id, progress.meetingId);
@@ -277,6 +281,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 							}));
 						},
 					});
+					assertOwner();
 					retry.delete(recording.id);
 					if (previousRetry && !done) uploadState("uploading");
 					updateStatus((status) =>

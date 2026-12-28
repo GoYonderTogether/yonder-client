@@ -7,7 +7,7 @@ import YonderActivity
 final class TransferActivity {
   private let activity = LiveActivityPublisher()
 
-  func update(_ count: Int, _ percent: Int, _ chinese: Bool) {
+  func update(_ count: Int, _ percent: Int?, _ chinese: Bool) {
     guard #available(iOS 16.2, *) else { return }
     if count == 0 {
       activity.end(TransferActivityAttributes.self, matching: { _ in true })

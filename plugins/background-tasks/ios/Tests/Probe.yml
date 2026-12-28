@@ -16,6 +16,7 @@ targets:
         excludes:
           - BackgroundTasksPlugin.swift
       - path: "${PROBE_SOURCE}/../../ios-activity/Sources"
+      - path: "${PROBE_SOURCE}/../../../e2e/fixtures/meeting-check-photo.jpg"
     dependencies:
       - target: RecordingWidget
     settings:

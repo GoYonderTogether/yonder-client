@@ -132,10 +132,14 @@ export async function uploadFile(
 		const form = new FormData();
 		form.set("file", file);
 		if (chat) form.set("clientNonce", source.clientNonce);
-		const upload = { ...request, raw: { bytes: form } };
 		return chat
-			? chatWrite<Attachment>(client, path, upload, attachmentUploadTimeout(file.size))
-			: client.request<Attachment>(path, upload);
+			? chatWrite<Attachment>(
+					client,
+					path,
+					{ ...request, raw: { bytes: form, background: true } },
+					attachmentUploadTimeout(file.size),
+				)
+			: client.request<Attachment>(path, { ...request, raw: { bytes: form } });
 	};
 	signal?.throwIfAborted();
 	if (

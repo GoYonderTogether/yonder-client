@@ -29,13 +29,37 @@ struct TransferPlan: Decodable {
     let headers: [String: String]
     let count: Int
 
-    static func endpoint(_ raw: String) -> URL? {
-      guard raw == "https://yonderbot.net/v1/attachments" ||
-            raw == "https://yonder.zethai.cn/v1/attachments" else { return nil }
-      return URL(string: raw)
+    private static let origins = ["https://yonderbot.net", "https://yonder.zethai.cn"]
+    private static let meeting = #"\A/v1/meetings/mtg_[0-9A-HJKMNP-TV-Z]{26}/"#
+    private static let segment = meeting + #"(?:live/)?segments/[0-9]{1,4}\z"#
+    private static let photo = meeting + #"live/photos/[-a-zA-Z0-9_]{1,128}\?elapsedMs=[0-9]{1,8}\z"#
+
+    enum Payload {
+      case attachment, audio, photo
+
+      func accepts(_ type: String, size: Int) -> Bool {
+        switch self {
+        case .attachment:
+          let prefix = "multipart/form-data; boundary="
+          return type.hasPrefix(prefix) && type.count > prefix.count
+        case .audio: return type == "audio/wav" && (1...4_194_304).contains(size)
+        case .photo: return type == "image/jpeg" && (1...8_388_608).contains(size)
+        }
+      }
     }
 
-    func request(to target: URL) -> URLRequest? {
+    static func endpoint(_ raw: String) -> Payload? {
+      guard let origin = origins.first(where: { raw.hasPrefix($0 + "/") }) else { return nil }
+      // Match before URL normalization. Only a photo accepts one literal elapsedMs query.
+      let path = String(raw.dropFirst(origin.count))
+      if path == "/v1/attachments" { return .attachment }
+      if path.range(of: segment, options: .regularExpression) != nil { return .audio }
+      if path.range(of: photo, options: .regularExpression) != nil { return .photo }
+      return nil
+    }
+
+    func request(size: Int) -> URLRequest? {
+      guard let payload = Self.endpoint(url), let target = URL(string: url) else { return nil }
       var request = URLRequest(url: target)
       request.httpMethod = "POST"
       var seen = Set<String>()
@@ -45,7 +69,8 @@ struct TransferPlan: Decodable {
               value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         switch name {
         case "authorization": guard value.hasPrefix("Bearer "), value.count > 7 else { return nil }
-        case "content-type": guard value.lowercased().hasPrefix("multipart/form-data; boundary=") else { return nil }
+        case "content-type":
+          guard payload.accepts(value.lowercased(), size: size) else { return nil }
         case "idempotency-key", "accept", "x-request-id", "x-client-version", "x-client-platform", "x-yonder-client": break
         default: return nil
         }

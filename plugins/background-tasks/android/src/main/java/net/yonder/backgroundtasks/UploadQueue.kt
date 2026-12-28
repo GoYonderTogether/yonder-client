@@ -6,22 +6,11 @@ import android.os.Build
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
-import java.net.URI
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 internal const val MAX_PART_SIZE = 2 * 1024 * 1024
-
-internal fun signedDestination(raw: String): URL {
-    val uri = URI(raw)
-    require(uri.scheme == "https" && uri.rawUserInfo == null && uri.rawFragment == null)
-    require(uri.port == -1 || uri.port == 443)
-    val host = requireNotNull(uri.host).lowercase()
-    require(host == "media.yonder.zethai.cn" || host.matches(Regex("""[a-z0-9-]+[.]oss(-[a-z0-9-]+)?[.]aliyuncs[.]com""")))
-    return uri.toURL()
-}
 
 // Only the application owns these transient byte copies. The outbox owns recovery
 // and obtains a fresh server plan after process death. Never persist a signed URL.
@@ -77,31 +66,11 @@ internal class UploadQueue private constructor(private val context: Context) {
                         reply(TransferResult("ok"))
                     }
                     "run" -> {
-                        val relay = args.optJSONObject("relay")
-                        val requests = if (relay != null) {
-                            val count = relay.getInt("count")
-                            require(count in 1..512)
-                            val endpoint = relay.getString("url")
-                            if (endpoint != "https://yonderbot.net/v1/attachments" &&
-                                endpoint != "https://yonder.zethai.cn/v1/attachments") {
-                                folder.deleteRecursively()
-                                reply(TransferResult("unsupported"))
-                                return@execute
-                            }
-                            val headers = relayHeaders(relay.getJSONObject("headers"))
-                            listOf(Request(URL(endpoint), (1..count).map { part(folder, it) }, headers))
-                        } else {
-                            val parts = args.getJSONArray("parts")
-                            require(parts.length() in 1..512)
-                            val seen = mutableSetOf<Int>()
-                            (0 until parts.length()).map {
-                                val item = parts.getJSONObject(it)
-                                val number = item.getInt("number")
-                                require(seen.add(number))
-                                Request(signedDestination(item.getString("url")), listOf(part(folder, number)))
-                            }
-                        }
-                        start(id, requests, args.getBoolean("chinese"), reply)
+                        val requests = uploadRequests(folder, args)
+                        if (requests == null) {
+                            folder.deleteRecursively()
+                            reply(TransferResult("unsupported"))
+                        } else start(id, requests, args.getBoolean("chinese"), reply)
                     }
                     else -> error("unknown command")
                 }
@@ -110,12 +79,6 @@ internal class UploadQueue private constructor(private val context: Context) {
                 reply(TransferResult("failed"))
             }
         }
-    }
-
-    private fun part(folder: File, number: Int): File {
-        val file = File(folder, number.toString())
-        require(number in 1..512 && file.length() in 1L..MAX_PART_SIZE.toLong())
-        return file
     }
 
     // Called on the staging queue after the bridge has validated every destination.
@@ -140,19 +103,4 @@ internal class UploadQueue private constructor(private val context: Context) {
             upload.finish(TransferResult("unsupported"))
         }
     }
-}
-
-internal fun relayHeaders(input: JSONObject): Map<String, String> {
-    val allowed = setOf("authorization", "content-type", "accept", "idempotency-key", "x-request-id",
-        "x-client-version", "x-client-platform", "x-yonder-client")
-    val headers = mutableMapOf<String, String>()
-    for (key in input.keys()) {
-        val name = key.lowercase()
-        val value = input.getString(key)
-        require(name in allowed && value.length in 1..8192 && value.all { it in ' '..'~' })
-        require(headers.put(name, value) == null)
-    }
-    require(headers["authorization"]?.let { it.startsWith("Bearer ") && it.length > 7 } == true)
-    require(headers["content-type"]?.startsWith("multipart/form-data; boundary=", ignoreCase = true) == true)
-    return headers
 }

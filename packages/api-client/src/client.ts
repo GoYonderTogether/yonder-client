@@ -27,7 +27,7 @@ export interface BackgroundTasks {
 	relay(request: {
 		url: string;
 		headers: Record<string, string>;
-		body: FormData;
+		body: FormData | Blob;
 		signal: AbortSignal;
 	}): Promise<Response | undefined>;
 	upload(request: {
@@ -100,8 +100,10 @@ export class NetworkError extends Error {
 export interface RequestOptions {
 	method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 	body?: unknown;
-	/** `raw` bodies (an avatar) skip JSON encoding. */
-	raw?: { bytes: BodyInit; contentType?: string };
+	/** Raw bodies skip JSON encoding. Only explicitly opted-in uploads may be offered to the host. */
+	raw?:
+		| { bytes: BodyInit; contentType?: string; background?: false }
+		| { bytes: FormData | Blob; contentType?: string; background: true };
 	responseType?: "blob" | "response";
 	range?: string;
 	signal?: AbortSignal;
@@ -250,17 +252,16 @@ export class ApiClient {
 		try {
 			const url = `${this.#options.baseUrl}${path}`;
 			const method = options.method ?? (body ? "POST" : "GET");
+			let signal = options.signal;
 			if (
-				this.#options.backgroundTasks &&
-				path === "/v1/attachments" &&
+				options.raw?.background &&
 				method === "POST" &&
 				headers.authorization &&
-				options.idempotencyKey &&
-				body instanceof FormData &&
-				typeof globalThis.AbortSignal?.any === "function"
+				this.#options.backgroundTasks &&
+				this.supportsBackgroundUploads
 			) {
-				const signal = this.#backgroundSignal(options.signal);
-				const response = await this.#options.backgroundTasks.relay({ url, headers, body, signal });
+				signal = this.#backgroundSignal(signal);
+				const response = await this.#options.backgroundTasks.relay({ url, headers, body: options.raw.bytes, signal });
 				signal.throwIfAborted();
 				if (response) return response;
 			}
@@ -271,7 +272,7 @@ export class ApiClient {
 				// The refresh cookie must travel, and only the refresh cookie needs to.
 				credentials: preview ? "omit" : "include",
 				...(preview ? { redirect: "error" as const } : {}),
-				...(options.signal ? { signal: options.signal } : {}),
+				...(signal ? { signal } : {}),
 			});
 		} catch (error) {
 			if ((error as { name?: string }).name === "AbortError") throw error;
@@ -400,7 +401,11 @@ export class ApiClient {
 	/** Guard a multi-request operation across sign-out or account switches, allowing token renewal. */
 	captureSession(): () => void {
 		const generation = this.#generation;
-		return () => this.#assertSession(generation);
+		return () => {
+			this.#assertSession(generation);
+			// Revocation precedes the asynchronous cache and token sweep.
+			this.#backgroundSession?.signal.throwIfAborted();
+		};
 	}
 
 	#assertSession(generation: number): void {

@@ -16,6 +16,9 @@ internal class Upload(
     val chinese: Boolean,
     private val reply: (TransferResult) -> Unit
 ) {
+    val recording = RecordingPayload.entries.any {
+        requests.singleOrNull()?.relayHeaders?.get("content-type").equals(it.mime, ignoreCase = true)
+    }
     val total = requests.sumOf { request -> request.files.sumOf { it.length() } }
     @Volatile var sent = 0L
         private set
@@ -67,7 +70,7 @@ internal class Upload(
                     }
                     val code = connection.responseCode
                     if (request.relayHeaders != null) {
-                        require(code in 100..599)
+                        require(code in 200..599 && code !in 300..399)
                         val body = ByteArrayOutputStream()
                         (if (code >= 400) connection.errorStream else connection.inputStream)?.use { input ->
                             while (true) {

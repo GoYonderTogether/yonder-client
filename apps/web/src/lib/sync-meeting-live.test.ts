@@ -481,3 +481,30 @@ test("skips finalize when savedDurationMs disagrees with segment durations or se
 	expect(f.drainPhotos).not.toHaveBeenCalled();
 	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
 });
+
+test.each([
+	["recording", null, false],
+	["interrupted", Date.now() - 1000, false],
+	["interrupted", Date.now() - MEETING_RESUME_WINDOW_MS, true],
+	["ended", Date.now(), true],
+] as const)("only a non-resumable primary track is handed off after %s at %s", async (state, endedAt, eligible) => {
+	const f = setup({ state, endedAt });
+	const device = { supported: true, activeId: null, recordings: [f.recording] };
+	expect(await syncMeetingLive({ ...f, getDeviceState: () => device })).toBe(eligible);
+	expect(f.api.uploadLiveMeetingSegment).toHaveBeenCalledWith(
+		"cloud-meeting",
+		1,
+		expect.objectContaining({ type: "audio/wav" }),
+		f.signal,
+		eligible ? { background: true } : undefined,
+	);
+	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledTimes(eligible ? 1 : 0);
+});
+
+test("a stale stop snapshot cannot hand off audio or seal after the device resumed", async () => {
+	const f = setup({ state: "ended", endedAt: Date.now() });
+	const device = { supported: true, activeId: f.recording.id, recordings: [f.recording] };
+	expect(await syncMeetingLive({ ...f, getDeviceState: () => device })).toBe(false);
+	expect(f.api.uploadLiveMeetingSegment.mock.calls[0]?.[4]).toBeUndefined();
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});

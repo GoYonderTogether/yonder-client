@@ -26,19 +26,33 @@ function supportedDestination(url: string) {
 	);
 }
 
-function supportedRelay(url: string) {
-	if (url === `${PRODUCTION_API_ORIGIN}/v1/attachments` || url === `${LEGACY_API_ORIGIN}/v1/attachments`) return true;
-	const configured = import.meta.env.VITE_API_BASE?.trim();
-	if (!configured) return false;
-	const origin = new URL(configured);
+function supportedRelay(url: string, body: Blob | FormData) {
+	// Compare the original string so URL normalization can't turn a different request into an allowed path.
+	let origin: string;
+	try {
+		origin = new URL(url).origin;
+	} catch {
+		return false;
+	}
+	const configured = import.meta.env.VITE_API_BASE?.trim().replace(/\/$/, "");
+	if (
+		!url.startsWith(`${origin}/`) ||
+		!origin.startsWith("https://") ||
+		(origin !== PRODUCTION_API_ORIGIN && origin !== LEGACY_API_ORIGIN && origin !== configured)
+	)
+		return false;
+	const path = url.slice(origin.length);
+	if (body instanceof FormData) return path === "/v1/attachments";
+	if (!body.size) return false;
+	if (body.type === "audio/wav")
+		return (
+			body.size <= 4 * 1024 * 1024 &&
+			/^\/v1\/meetings\/mtg_[0-9A-HJKMNP-TV-Z]{26}\/(?:live\/)?segments\/[0-9]{1,4}$/.test(path)
+		);
 	return (
-		origin.protocol === "https:" &&
-		!origin.username &&
-		!origin.password &&
-		!origin.search &&
-		!origin.hash &&
-		origin.pathname === "/" &&
-		url === `${origin.origin}/v1/attachments`
+		body.type === "image/jpeg" &&
+		body.size <= 8 * 1024 * 1024 &&
+		/^\/v1\/meetings\/mtg_[0-9A-HJKMNP-TV-Z]{26}\/live\/photos\/[-a-zA-Z0-9_]{1,128}\?elapsedMs=[0-9]{1,8}$/.test(path)
 	);
 }
 
@@ -56,7 +70,15 @@ async function transfer(
 	};
 	let submitted = false;
 	let success = false;
-	signal.addEventListener("abort", cancel, { once: true });
+	// A lost native reply must not keep the outbox or the recording backlog occupied after cancellation.
+	let abort!: () => void;
+	const cancelled = new Promise<Receipt>((resolve) => {
+		abort = () => {
+			cancel();
+			resolve({ status: "cancelled" });
+		};
+	});
+	signal.addEventListener("abort", abort, { once: true });
 	try {
 		const numbers = relay ? Array.from({ length: relay.count }, (_, i) => i + 1) : parts.map((part) => part.number);
 		for (const number of numbers) {
@@ -64,14 +86,21 @@ async function transfer(
 			const start = (number - 1) * partSize;
 			const data = await stageData(file.slice(start, start + partSize));
 			signal.throwIfAborted();
-			const { status } = await invoke<Receipt>("plugin:background-tasks|stage", { request: { id, number, data } });
+			const { status } = await Promise.race([
+				invoke<Receipt>("plugin:background-tasks|stage", { request: { id, number, data } }),
+				cancelled,
+			]);
 			if (status !== "ok") return { status: status === "cancelled" ? status : "unsupported" };
 		}
 		signal.throwIfAborted();
 		submitted = true;
-		const receipt = await invoke<Receipt>("plugin:background-tasks|run", {
-			request: { id, parts, ...(relay ? { relay } : {}), chinese: document.documentElement.lang.startsWith("zh") },
-		});
+		const receipt = await Promise.race([
+			invoke<Receipt>("plugin:background-tasks|run", {
+				request: { id, parts, ...(relay ? { relay } : {}), chinese: document.documentElement.lang.startsWith("zh") },
+			}),
+			cancelled,
+		]);
+		signal.throwIfAborted();
 		success = receipt.status === "ok";
 		return receipt;
 	} catch {
@@ -79,8 +108,8 @@ async function transfer(
 		// Staging never starts a request. An ambiguous submission must not replay over fetch.
 		return { status: submitted ? "failed" : "unsupported" };
 	} finally {
-		signal.removeEventListener("abort", cancel);
-		if (!success) cancel();
+		signal.removeEventListener("abort", abort);
+		if (!success && !signal.aborted) cancel();
 	}
 }
 
@@ -103,18 +132,25 @@ export const mobileBackgroundTasks: BackgroundTasks = {
 		).status;
 	},
 	async relay({ url, headers, body, signal }) {
-		if (!supportedRelay(url)) return;
-		// Serialize the exact same FormData and boundary as fetch, without credentials in the staged body.
+		if (!supportedRelay(url, body)) return;
 		let blob: Blob;
 		let contentType: string | null;
-		try {
-			const request = new Request(url, { method: "POST", body });
-			contentType = request.headers.get("content-type");
-			blob = await request.blob();
-		} catch {
-			return;
+		if (body instanceof Blob) {
+			if (headers["content-type"] !== body.type) return;
+			blob = body;
+			contentType = body.type;
+		} else {
+			if (!headers["idempotency-key"]) return;
+			// Serialize the exact same FormData and boundary as fetch, without credentials in the staged body.
+			try {
+				const request = new Request(url, { method: "POST", body });
+				contentType = request.headers.get("content-type");
+				blob = await request.blob();
+			} catch {
+				return;
+			}
+			if (!contentType || !blob.size || blob.size > 51 * 1024 * 1024) return;
 		}
-		if (!contentType || !blob.size || blob.size > 51 * 1024 * 1024) return;
 		const receipt = await transfer(blob, maxPart, [], signal, {
 			url,
 			headers: { ...headers, "content-type": contentType },

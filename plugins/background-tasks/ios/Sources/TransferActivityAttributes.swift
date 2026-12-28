@@ -5,7 +5,7 @@ import ActivityKit
 struct TransferActivityAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable {
     let count: Int
-    let percent: Int
+    let percent: Int?
     let chinese: Bool
   }
 }

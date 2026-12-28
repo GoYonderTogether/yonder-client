@@ -42,6 +42,8 @@ export function isClientRecordingId(id: unknown): id is string {
 	return typeof id === "string" && /^[-a-zA-Z0-9_]{1,128}$/.test(id);
 }
 
+type BackgroundUpload = { background: true };
+
 export function meetingEndpoints(client: ApiClient) {
 	return {
 		/** The account's recording in progress, so any other device can offer to join it (DESIGN 4.2). */
@@ -131,13 +133,14 @@ export function meetingEndpoints(client: ApiClient) {
 			index: number,
 			bytes: Blob,
 			signal: AbortSignal,
-			backup?: { sourceId: string; capturedAtMs?: number },
+			delivery?: { sourceId: string; capturedAtMs?: number; background?: never } | BackgroundUpload,
 		): Promise<LiveMeetingProgress> {
+			const backup = delivery?.background ? undefined : delivery;
 			const source = backup
 				? `?source=${encodeURIComponent(backup.sourceId)}${backup.capturedAtMs === undefined ? "" : `&capturedAtMs=${backup.capturedAtMs}`}`
 				: "";
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/segments/${index}${source}`, {
-				raw: { bytes, contentType: "audio/wav" },
+				raw: { bytes, contentType: "audio/wav", background: delivery?.background === true },
 				signal,
 			});
 		},
@@ -147,13 +150,17 @@ export function meetingEndpoints(client: ApiClient) {
 			elapsedMs: number,
 			image: Blob,
 			signal: AbortSignal,
-			sourceId?: string,
+			delivery?: string | BackgroundUpload,
 		): Promise<unknown> {
-			const source = sourceId === undefined ? "" : `&source=${encodeURIComponent(sourceId)}`;
+			const source = typeof delivery === "string" ? `&source=${encodeURIComponent(delivery)}` : "";
 			return client.request(
 				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}?elapsedMs=${elapsedMs}${source}`,
 				{
-					raw: { bytes: image, contentType: "image/jpeg" },
+					raw: {
+						bytes: image,
+						contentType: "image/jpeg",
+						background: typeof delivery === "object" && delivery.background,
+					},
 					signal,
 				},
 			);
@@ -161,8 +168,12 @@ export function meetingEndpoints(client: ApiClient) {
 		finalizeLiveMeeting(id: string, body: FinalizeLiveMeetingRequest, signal: AbortSignal): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/finalize`, { body, signal });
 		},
-		createMeeting(body: CreateMeetingRequest): Promise<MeetingRecord> {
-			return client.request("/v1/meetings", { body, idempotencyKey: body.clientRecordingId });
+		createMeeting(body: CreateMeetingRequest, signal?: AbortSignal): Promise<MeetingRecord> {
+			return client.request("/v1/meetings", {
+				body,
+				idempotencyKey: body.clientRecordingId,
+				...(signal ? { signal } : {}),
+			});
 		},
 		meetings(conversationId: string): Promise<{ items: MeetingRecord[] }> {
 			return client.request(`/v1/meetings?conversationId=${encodeURIComponent(conversationId)}`);
@@ -204,14 +215,23 @@ export function meetingEndpoints(client: ApiClient) {
 				`/v1/meetings/${encodeURIComponent(id)}/people/${encodeURIComponent(personId)}?offset=${offset}`,
 			);
 		},
-		uploadMeetingSegment(id: string, index: number, bytes: Blob, signal?: AbortSignal): Promise<MeetingRecord> {
+		uploadMeetingSegment(
+			id: string,
+			index: number,
+			bytes: Blob,
+			signal?: AbortSignal,
+			delivery?: BackgroundUpload,
+		): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/segments/${index}`, {
-				raw: { bytes, contentType: "audio/wav" },
+				raw: { bytes, contentType: "audio/wav", background: delivery?.background === true },
 				...(signal ? { signal } : {}),
 			});
 		},
-		processMeeting(id: string): Promise<MeetingRecord> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/process`, { body: {} });
+		processMeeting(id: string, signal?: AbortSignal): Promise<MeetingRecord> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/process`, {
+				body: {},
+				...(signal ? { signal } : {}),
+			});
 		},
 		retryMeeting(id: string, body: RetryMeetingRequest = {}): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/retry`, { body });
