@@ -242,16 +242,17 @@ test("desktop & mobile: unified app directory, QQ paste with spaces, multi-accou
 
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
-	await expect(directory.getByRole("heading", { name: "常用应用" })).toBeVisible();
-	await expect(directory.getByRole("heading", { name: "更多应用" })).toBeVisible();
-	const filters = directory.getByRole("navigation", { name: "连接器分类" });
-	const recommended = filters.getByRole("button", { name: "推荐", exact: true });
-	await expect(recommended).toHaveAttribute("aria-pressed", "true");
-	await expect(filters.getByRole("button")).toHaveText(["推荐", "邮件", "系统能力", "自定义"]);
-	await expect(directory.getByRole("button", { name: /Apple 邮件/ })).toBeVisible();
+	const filters = directory.getByRole("radiogroup", { name: "连接器分类" });
+	const recommended = filters.getByRole("radio", { name: "推荐", exact: true });
+	await expect(recommended).toBeChecked();
+	await expect(filters.locator("label")).toHaveText(["推荐", "邮件", "系统能力", "自定义"]);
+	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
 	const files = directory.getByRole("button", { name: "连接 · 电脑文件" });
+	await expect(files).toHaveCount(0);
+	await filters.getByRole("radio", { name: "系统能力" }).check();
+	await expect(directory.getByRole("button", { name: /Apple 邮件/ })).toBeVisible();
 	await expect(files).toBeVisible();
-	await filters.getByRole("button", { name: "邮件", exact: true }).click();
+	await filters.getByRole("radio", { name: "邮件", exact: true }).check();
 	await expect(files).toHaveCount(0);
 	await expect(directory.getByRole("button", { name: /Apple 邮件/ })).toHaveCount(0);
 	await expect(directory.locator("button[data-list-row]")).toHaveCount(3);
@@ -264,8 +265,10 @@ test("desktop & mobile: unified app directory, QQ paste with spaces, multi-accou
 	await expect(files).toBeVisible();
 	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toHaveCount(0);
 	await search.clear();
-	await recommended.click();
-	await expect(files).toBeVisible();
+	await recommended.check();
+	await expect(files).toHaveCount(0);
+	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toHaveCount(0);
+	await filters.getByRole("radio", { name: "邮件", exact: true }).check();
 	await expect(directory.getByRole("button", { name: "已连接 · QQ 邮箱" })).toBeVisible();
 	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
 	await expect(directory.getByRole("button", { name: "连接 · 其他 IMAP 邮箱" })).toBeVisible();
@@ -328,6 +331,7 @@ test("Gmail 1-click OAuth works on web even when no Mac/Windows device is connec
 
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
+	await directory.getByRole("radio", { name: "邮件", exact: true }).check();
 	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
 
 	await directory.getByRole("button", { name: "连接 · Gmail" }).click();
@@ -372,6 +376,7 @@ test("history-only preview keeps grants read-only without claiming mailbox or de
 	);
 	await page.goto("/me/connectors");
 
+	await page.getByRole("radio", { name: "邮件", exact: true }).check();
 	const unknownMail = page.getByRole("button", { name: "Gmail", exact: true });
 	await expect(unknownMail).toBeVisible();
 	await expect(page.getByText(/快照|无法确认连接状态|状态未知/)).toHaveCount(0);
@@ -382,6 +387,7 @@ test("history-only preview keeps grants read-only without claiming mailbox or de
 	await expect(gmail.getByText(/快照|无法确认连接状态|状态未知/)).toHaveCount(0);
 	await expect(gmail.getByText(/搜索、归类与收发邮件/)).toBeVisible();
 	await gmail.getByRole("button", { name: "关闭", exact: true }).click();
+	await page.getByRole("searchbox", { name: "搜索连接器" }).fill("电脑文件");
 	await page.getByRole("button", { name: "电脑文件", exact: true }).click();
 	const files = page.getByRole("dialog", { name: "电脑文件" });
 	await expect(files.getByRole("switch", { name: /电脑文件.*仅可读取/ })).toBeChecked();

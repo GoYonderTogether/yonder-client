@@ -80,25 +80,34 @@ test("system apps retain all platforms, scope shared grants and separate custom 
 	);
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
-	const nav = directory.getByRole("navigation", { name: "连接器分类" });
-	await expect(nav.getByRole("button")).toHaveText(["推荐", "系统能力", "自定义"]);
-	await nav.getByRole("button", { name: "自定义" }).click();
+	const nav = directory.getByRole("radiogroup", { name: "连接器分类" });
+	await expect(nav.locator("label")).toHaveText(["推荐", "系统能力", "自定义"]);
+	await nav.getByRole("radio", { name: "自定义" }).check();
 	await expect(directory.getByRole("button", { name: /Desk$/ })).toBeVisible();
 	await expect(directory.getByRole("button", { name: /电脑文件/ })).toHaveCount(0);
-	await nav.getByRole("button", { name: "系统能力" }).click();
+	await nav.getByRole("radio", { name: "系统能力" }).check();
 	await expect(directory.getByRole("button", { name: /Desk$/ })).toHaveCount(0);
 	const group = (name: string) =>
 		directory.locator("section[data-list-group]").filter({ has: page.getByRole("heading", { name, exact: true }) });
+	const select = async (name: string) => {
+		const tab = directory.getByRole("group", { name: "按系统筛选" }).getByRole("button", { name, exact: true });
+		await tab.click();
+		await expect(tab).toHaveAttribute("aria-pressed", "true");
+	};
+	await select("Apple 设备（iOS / macOS）");
 	const apple = group("Apple 设备（iOS / macOS）");
 	await expect(apple.getByRole("button", { name: /Apple 日历/ })).toHaveCount(1);
 	await expect(apple.getByRole("button", { name: /Apple 邮件/ })).toContainText("仅限 macOS");
 	await expect(apple.getByRole("button", { name: "已连接 · 电脑文件" })).toBeVisible();
+	await select("Android");
 	await expect(group("Android").getByRole("button")).toHaveCount(1);
+	await select("Linux");
 	await group("Linux").getByRole("button", { name: "连接 · 终端与开发" }).click();
 	const dialog = page.getByRole("dialog").filter({ hasText: "--terminal" }).last();
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByText(/--file-tools/)).toHaveCount(0);
 	await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+	await select("Windows");
 	await group("Windows").getByRole("button", { name: "连接 · 电脑文件" }).click();
 	await page.getByRole("button", { name: "连接其他设备", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/connectors\/connect\?platform=windows$/);
@@ -697,6 +706,7 @@ test("one usable computer keeps the directory connected while each peer exposes 
 			{ ...grant("waiting", "local-files", unavailable), status: "offline" },
 		],
 	);
+	await page.getByRole("searchbox", { name: "搜索连接器" }).fill("电脑文件");
 	const files = page.getByRole("button", { name: "已连接 · 电脑文件" });
 	await expect(files.getByText("电脑文件", { exact: true })).toBeVisible();
 	await files.click();

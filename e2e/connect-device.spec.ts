@@ -308,6 +308,7 @@ test.describe("mobile web", () => {
 	}, info) => {
 		await isolate(page, "web");
 		await page.goto("/me/connectors");
+		await page.getByRole("searchbox", { name: "搜索连接器" }).fill("电脑文件");
 		await page.getByRole("button", { name: "电脑文件" }).click();
 		const panel = page.getByRole("dialog", { name: "电脑文件" });
 		await expect(panel).toBeVisible();
