@@ -247,7 +247,8 @@ for (const dark of [false, true]) {
 
 		await page.getByRole("button", { name: "查看执行详情" }).click();
 		await expect(page).toHaveURL(/\/me\/quota\/pool-coding$/);
-		await expect(page.getByText("用完按 1.2 倍扣主额度").last()).toBeVisible();
+		await expect(page.getByText("用完扣主额度", { exact: true }).last()).toBeVisible();
+		await expect(page.getByText(/1\.2 倍扣主额度/)).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("desktop-quota-pool.png"), fullPage: true });
 		await page.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/quota$/);
@@ -301,7 +302,8 @@ test("seven-day overview keeps its range in a pool and after back", async ({ pag
 	const week = page.getByRole("radio", { name: "近 7 天" });
 	await week.check();
 	await page.getByRole("button", { name: "查看执行详情" }).click();
-	await expect(page.getByText("用完按 1.2 倍扣主额度").last()).toBeVisible();
+	await expect(page.getByText("用完扣主额度", { exact: true }).last()).toBeVisible();
+	await expect(page.getByText(/1\.2 倍扣主额度/)).toHaveCount(0);
 	await expect(week.last()).toBeChecked();
 	await page.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(page.getByRole("button", { name: "查看执行详情" })).toBeVisible();

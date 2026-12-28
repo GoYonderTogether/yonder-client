@@ -87,3 +87,101 @@ test("daily auto reset is opt-in and the exact recording stage remains visible u
 		await page.close();
 	}
 });
+
+test("beta card limits, partial restore and invitation rules show points without legacy conversion rates", async ({
+	browser,
+}) => {
+	const page = await browser.newPage({ ...devices["iPhone 13"], reducedMotion: "reduce", timezoneId: "Asia/Shanghai" });
+	try {
+		await page.clock.setFixedTime(new Date("2026-11-15T01:00:00Z"));
+		await isolateChat(page);
+		const cycle = { start: "2026-11-14T20:00:00Z", resetsAt: "2026-11-15T20:00:00Z" };
+		const daily = { granted: 3000000, used: 500000, remaining: 2500000, extraRemaining: 0 };
+		let autoReset = { enabled: false, dailyLimit: 1, usedToday: 0 };
+		const settings: unknown[] = [];
+		const redemptions: unknown[] = [];
+		const response = () => ({
+			...quota,
+			...daily,
+			balance: daily.remaining,
+			cycle,
+			pools: { ...quota.pools, main: { ...daily, remainingPercent: 83, daily } },
+			membership: {
+				checkout: "disabled",
+				plans: [
+					{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
+					{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
+					{ id: "pro", dailyPoints: 400, monthlyPoints: 3000 },
+					{ id: "max", dailyPoints: 600, monthlyPoints: 12000 },
+				],
+				packs: [],
+				wallet: {
+					tier: "free",
+					expiresAt: null,
+					membership: 0,
+					gift: 0,
+					purchased: 0,
+					invitePoints: 300,
+					daily: { remaining: 250, granted: 300, resetsAt: cycle.resetsAt },
+				},
+			},
+			resetCards: {
+				items: [{ id: "first", source: "signup", points: 300, expiresAt: "2026-11-30T20:00:00Z" }],
+				usedToday: 0,
+				dailyLimit: 2,
+				capacity: 10,
+				canUse: true,
+				autoReset,
+			},
+		});
+		await page.route("**/v1/quota", (route) => route.fulfill({ json: response() }));
+		await page.route("**/v1/quota/auto-reset", (route) => {
+			const body = route.request().postDataJSON();
+			settings.push(body);
+			autoReset = { ...autoReset, ...body };
+			return route.fulfill({ json: response() });
+		});
+		await page.route("**/v1/quota/reset", (route) => {
+			redemptions.push(route.request().postDataJSON());
+			return route.fulfill({ json: response() });
+		});
+		await page.route("**/v1/invite", (route) =>
+			route.fulfill({
+				json: {
+					code: "K7M2QX9PAD",
+					link: "https://yonder.example/i/K7M2QX9PAD",
+					stats: { invitedCount: 3, grantedTotal: 20000000 },
+					rewardRule: { newUserGets: 10000000, inviterGets: 10000000, maxInvites: null, pool: "main" },
+					pointRewards: { kind: "card", points: 300, monthlyLimit: 10, earnedThisMonth: 2, capacityReached: false },
+				},
+			}),
+		);
+		await page.goto("/me/quota");
+		await page.getByRole("button", { name: "卡包", exact: true }).click();
+		await expect(page.getByText(/最多补 300 点/)).toBeVisible();
+		await page.getByRole("switch", { name: /自动使用重置卡/ }).click();
+		await page.getByRole("button", { name: /每日自动用卡上限.*1 张/ }).click();
+		await expect(page.getByRole("option")).toHaveCount(2);
+		await page.getByRole("option", { name: "2 张", exact: true }).click();
+		await expect(page.getByRole("button", { name: /每日自动用卡上限.*2 张/ })).toBeVisible();
+		expect(settings).toEqual([
+			{ enabled: true, dailyLimit: 1 },
+			{ enabled: true, dailyLimit: 2 },
+		]);
+		await page.getByRole("button", { name: "使用重置卡", exact: true }).click();
+		const confirm = page.getByRole("dialog", { name: "使用 1 张重置卡？" });
+		await expect(confirm.getByText(/预计补回 50 点，余下 250 点不保留/)).toBeVisible();
+		await confirm.getByRole("button", { name: "取消" }).click();
+		expect(redemptions).toEqual([]);
+		await page.getByRole("button", { name: /邀请好友.*双方各得 1 张重置卡/ }).click();
+		await expect(page.getByText(/本月已获 2 次奖励/)).toBeVisible();
+		await page.getByRole("button", { name: "规则", exact: true }).click();
+		const rules = page.getByRole("dialog", { name: "规则", exact: true });
+		await expect(
+			rules.getByText(/双方各得 1 张重置卡。只打招呼不计入。卡片 30 天有效，每月最多获 10 次邀请奖励/),
+		).toBeVisible();
+		await expect(rules.getByText(/10M|主额度|Token/)).toHaveCount(0);
+	} finally {
+		await page.close();
+	}
+});
