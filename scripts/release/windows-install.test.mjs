@@ -7,7 +7,20 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/src-tauri/", import.meta.url));
-const hook = JSON.parse(readFileSync(join(desktop, "tauri.conf.json"))).bundle.windows.nsis.installerHooks;
+const nsis = JSON.parse(readFileSync(join(desktop, "tauri.conf.json"))).bundle.windows.nsis;
+const hook = nsis.installerHooks;
+
+test("manual Windows setup offers English and Simplified Chinese without prompting during updates", () => {
+	assert.deepEqual(nsis.languages, ["English", "SimpChinese"]);
+	assert.equal(nsis.displayLanguageSelector, true);
+	const source = readFileSync(join(desktop, hook), "utf8");
+	assert.match(
+		source,
+		/\$\{IfNot\} \$\{Silent\}\s+\$\{AndIf\} \$PassiveMode != 1\s+\$\{AndIf\} \$UpdateMode != 1\s+LangDLL::LangDialog/,
+	);
+	assert.match(source, /\$LANGUAGE == \$\{LANG_SIMPCHINESE\}\s+Abort "Yonder 安装未完成/);
+	assert.match(source, /Abort "Yonder installation incomplete/);
+});
 
 test("both Windows installer configurations use the same post-install check", () => {
 	assert.equal(hook, "nsis/verify-install.nsh");
@@ -33,7 +46,24 @@ VIProductVersion "0.3.${patch}.0"
 VIAddVersionKey "FileVersion" "0.3.${patch}"
 VIAddVersionKey "FileDescription" "Yonder"
 VIAddVersionKey "LegalCopyright" "Yonder"
+!include MUI2.nsh
 !include "${join(desktop, hook)}"
+Var PassiveMode
+Var UpdateMode
+!define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
+!define MUI_LANGDLL_REGISTRY_KEY "Software/YonderInstallTest"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_UNPAGE_INSTFILES
+${nsis.languages.map((lang) => `!insertmacro MUI_LANGUAGE "${lang}"`).join("\n")}
+Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
+FunctionEnd
+Function un.onInit
+  !insertmacro MUI_UNGETLANGUAGE
+FunctionEnd
+Section Uninstall
+SectionEnd
 !define MAINBINARYSRCPATH "current.exe"
 !define MAINBINARYNAME "Yonder"
 Section

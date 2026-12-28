@@ -6,7 +6,8 @@ import { copyText } from "../../../lib/clipboard.ts";
 import type { resolveDownload } from "../downloads.ts";
 
 export type DownloadProps = {
-	onTestFlight: () => void;
+	selection: string | null;
+	onSelect: (url: string) => void;
 	shareUrl: string;
 	download: ReturnType<typeof resolveDownload>;
 	onDownload: MouseEventHandler<HTMLAnchorElement>;
@@ -14,7 +15,8 @@ export type DownloadProps = {
 };
 /** Installer options are public; embedded browsers only get the copy-to-browser action. */
 export function DownloadControls({
-	onTestFlight,
+	selection,
+	onSelect,
 	shareUrl,
 	onDownload,
 	open,
@@ -61,44 +63,59 @@ export function DownloadControls({
 					</span>
 				</div>
 			) : (
-				<div className="lp-actions">
-					<div className="lp-download-split">
-						<a
-							className="pill lp-action lp-action-primary lp-download-main"
-							href={href}
-							title={
-								recommended
-									? t("landing.downloadFor", { platform: t(`landing.platforms.${recommended.platform}`) })
-									: undefined
-							}
-							onClick={onDownload}
-						>
-							<RecommendedIcon size={16} aria-hidden="true" />
-							{t("landingPage.hero.download")}
-						</a>
-						<Menu
-							className="lp-download-menu"
-							label={t("landingPage.downloadOptions")}
-							items={downloadOptions}
-							onSelect={(url) => {
-								if (url === testFlightPath) onTestFlight();
-								else if (open) open(url);
-								else window.location.assign(url);
-							}}
-							trigger={(trigger) => (
-								<button
-									{...trigger}
-									type="button"
-									className="lp-action lp-action-primary lp-download-toggle"
-									aria-label={t("landingPage.downloadOptions")}
-								>
-									<ChevronDown size={16} aria-hidden="true" />
-								</button>
-							)}
-						/>
+				<>
+					<div className="lp-actions">
+						<div className="lp-download-split">
+							<a
+								className="pill lp-action lp-action-primary lp-download-main"
+								href={href}
+								title={
+									recommended
+										? t("landing.downloadFor", { platform: t(`landing.platforms.${recommended.platform}`) })
+										: undefined
+								}
+								onClick={onDownload}
+							>
+								<RecommendedIcon size={16} aria-hidden="true" />
+								{t("landingPage.hero.download")}
+							</a>
+							<Menu
+								className="lp-download-menu"
+								label={t("landingPage.downloadOptions")}
+								items={downloadOptions}
+								onSelect={(url) => {
+									onSelect(url);
+									if (url === testFlightPath) window.location.hash = "get";
+									else if (open) open(url);
+									else window.location.assign(url);
+								}}
+								trigger={(trigger) => (
+									<button
+										{...trigger}
+										type="button"
+										className="lp-action lp-action-primary lp-download-toggle"
+										aria-label={t("landingPage.downloadOptions")}
+									>
+										<ChevronDown size={16} aria-hidden="true" />
+									</button>
+								)}
+							/>
+						</div>
 					</div>
-				</div>
+					<InstallGuide catalog={catalog} url={selection} />
+				</>
 			)}
 		</div>
+	);
+}
+
+export function InstallGuide({ catalog, url }: { catalog: DownloadProps["download"]["catalog"]; url: string | null }) {
+	const { t } = useTranslation();
+	const platform = url && Object.values(catalog).find((entry) => entry.url === url)?.platform;
+	if (platform !== "windows" && platform !== "macos" && platform !== "android") return null;
+	return (
+		<span className="lp-download-note" role="status">
+			{t(`landing.install.${platform}`)}
+		</span>
 	);
 }

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.3.26122805] - 2026-12-28
+
+### Added
+
+- install：offer Chinese and English Windows setup and platform-specific download guidance
+
+## [0.3.26122804] - 2026-12-28
+
+### Fixed
+
+- web：keep mobile attachment actions opaque and remove divider
+- web：confine floating bot hover feedback to the avatar
+
 ## [0.3.26122803] - 2026-12-28
 
 ### Fixed

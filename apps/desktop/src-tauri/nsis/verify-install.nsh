@@ -1,3 +1,28 @@
+﻿; Tauri sets both flags before invoking this macro in .onInit. MUI normally
+; prompts on /P updates without a saved language and hides the manual choice
+; after the first install. Keep its registry and language list for both paths.
+!macroundef MUI_LANGDLL_DISPLAY
+!macro MUI_LANGDLL_DISPLAY
+  ; MUI_UNGETLANGUAGE already restores the saved language or defaults to the OS.
+  !ifndef __UNINSTALL__
+    !insertmacro MUI_LANGDLL_VARIABLES
+    ReadRegStr $mui.LangDLL.RegistryLanguage "${MUI_LANGDLL_REGISTRY_ROOT}" "${MUI_LANGDLL_REGISTRY_KEY}" "${MUI_LANGDLL_REGISTRY_VALUENAME}"
+    ${If} $mui.LangDLL.RegistryLanguage != ""
+      StrCpy $LANGUAGE $mui.LangDLL.RegistryLanguage
+    ${EndIf}
+
+    ${IfNot} ${Silent}
+    ${AndIf} $PassiveMode != 1
+    ${AndIf} $UpdateMode != 1
+      LangDLL::LangDialog "Yonder" "请选择安装语言 / Select a language" A ${MUI_LANGDLL_LANGUAGES} ""
+      Pop $LANGUAGE
+      ${If} $LANGUAGE == "cancel"
+        Abort
+      ${EndIf}
+    ${EndIf}
+  !endif
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   !ifmacrodef YONDER_VERIFY_SIGNATURE
     !insertmacro YONDER_VERIFY_SIGNATURE
@@ -31,6 +56,10 @@
 
   yonder_install_failed:
     SetErrorLevel 2
-    Abort "Yonder installation incomplete. Check file permissions and security software logs."
+    ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
+      Abort "Yonder 安装未完成。请检查文件权限和安全软件日志。"
+    ${Else}
+      Abort "Yonder installation incomplete. Check file permissions and security software logs."
+    ${EndIf}
   yonder_install_verified:
 !macroend

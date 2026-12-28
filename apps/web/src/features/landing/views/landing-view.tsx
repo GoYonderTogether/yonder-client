@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { copyText } from "../../../lib/clipboard.ts";
 import { resolveDownload } from "../downloads.ts";
-import { DownloadList, type DownloadListProps, downloadLink } from "./download-view.tsx";
+import { DownloadList, type DownloadListProps, type DownloadSelection, downloadLink } from "./download-view.tsx";
 import { Daylight } from "./landing-daylight.tsx";
 import { Scene } from "./landing-devices.tsx";
 import { DownloadControls } from "./landing-download.tsx";
@@ -53,8 +53,12 @@ export function LandingView({
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
 	const download = resolveDownload(version, iosUrl, platforms);
 	const downloadHref = accountMenu && download.environment.type === "in-app" ? "/download" : download.href;
-	const [showTestFlight, setShowTestFlight] = useState(
-		() => !options.connectDevice && new URLSearchParams(window.location.search).get("platform") === "ios",
+	const [selection, select] = useState<DownloadSelection>(() =>
+		download.testFlightPath &&
+		!options.connectDevice &&
+		new URLSearchParams(window.location.search).get("platform") === "ios"
+			? { url: download.testFlightPath }
+			: null,
 	);
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
@@ -66,6 +70,7 @@ export function LandingView({
 		: undefined;
 	function onDownload(event: MouseEvent<HTMLAnchorElement>) {
 		toggle(false);
+		select({ url: downloadHref, hero: !event.currentTarget.closest("footer") });
 		if (!openNative || downloadHref === "#get") return;
 		event.preventDefault();
 		openNative(download.href);
@@ -256,10 +261,8 @@ export function LandingView({
 						<div className="hero-actions">
 							<DownloadControls
 								download={download}
-								onTestFlight={() => {
-									setShowTestFlight(true);
-									window.location.hash = "get";
-								}}
+								selection={!failed && selection?.hero ? selection.url : null}
+								onSelect={(url) => select({ url, hero: true })}
 								onDownload={onDownload}
 								open={openNative}
 								shareUrl={
@@ -336,7 +339,7 @@ export function LandingView({
 					<DownloadList
 						version={version}
 						iosUrl={iosUrl}
-						testFlightSelection={[showTestFlight, setShowTestFlight]}
+						downloadSelection={[selection, select]}
 						{...options}
 						connectorPlatforms={platforms}
 					/>

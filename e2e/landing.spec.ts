@@ -327,6 +327,7 @@ test("the shared download section is passive at #get and starts once at /downloa
 	const section = page.locator("#get");
 	await expect(section.locator(".downloads-primary")).toBeInViewport();
 	expect(requests).toBe(0);
+	await expect(section.getByRole("status")).toHaveCount(0);
 	await page.goto("/download");
 	await expect(page.locator(".lp-hero")).toBeAttached();
 	await expect.poll(() => requests).toBe(1);
@@ -336,6 +337,7 @@ test("the shared download section is passive at #get and starts once at /downloa
 	);
 	await expect(page.locator(".downloads-list")).toContainText(`Version ${version}`);
 	await expect(page.locator(".downloads-list")).toContainText("Apple silicon");
+	await expect(section.getByRole("status")).toContainText("drag Yonder to Applications");
 	await expect(section.locator('a[href$=".exe"], a[href$=".apk"]')).toHaveCount(0);
 	await page.getByRole("button", { name: "Other platforms" }).click();
 	await expect(page.getByRole("menuitem")).toHaveText(["Windows", "Android", "iOS"]);
@@ -351,6 +353,7 @@ test("Windows x64 downloads directly without web or security bypass prompts", as
 		await page.goto("/download");
 		await request;
 		await expect(page.locator("#get .downloads-primary")).toHaveAttribute("href", installer);
+		await expect(page.locator("#get").getByRole("status")).toContainText("choose English or Simplified Chinese");
 		await expect(page.locator("#get")).not.toContainText(/SmartScreen|Run anyway|仍要运行/i);
 		await expectPublicNavigation(page);
 	} finally {
@@ -461,6 +464,7 @@ test("the macOS split download supports keyboard selection of the existing Windo
 		const request = page.waitForRequest(windows);
 		await page.keyboard.press("Enter");
 		await request;
+		await expect(page.locator(".lp-hero").getByRole("status")).toContainText("选择简体中文或英语");
 	} finally {
 		await context.close();
 	}
@@ -486,10 +490,14 @@ test("the mobile split opens by touch and selects the Android package without re
 		const request = page.waitForRequest(androidApk);
 		await menu.getByRole("menuitem", { name: "Android", exact: true }).tap();
 		await request;
+		await expect(page.locator(".lp-hero").getByRole("status")).toContainText("APK");
 		await expect(page.locator(".lp-hero").getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute(
 			"href",
 			"#get",
 		);
+		await page.locator("#get .downloads-other").tap();
+		await page.getByRole("menuitem", { name: "Android", exact: true }).tap();
+		await expect(page.locator("#get").getByRole("status").filter({ hasText: "APK" })).toBeVisible();
 	} finally {
 		await context.close();
 	}
@@ -586,6 +594,7 @@ test("desktop menus show iPhone instructions and keep direct Windows x64 downloa
 	await page.getByRole("menuitem", { name: "Windows" }).click();
 	await request;
 	await expect(steps).toHaveCount(0);
+	await expect(page.locator("#get").getByRole("status")).toContainText("choose English or Simplified Chinese");
 	await page.getByRole("button", { name: "Other platforms" }).click();
 	await page.getByRole("menuitem", { name: "iOS" }).click();
 	await expect(steps).toBeInViewport();
