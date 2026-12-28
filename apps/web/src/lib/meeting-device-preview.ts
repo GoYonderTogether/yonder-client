@@ -100,13 +100,15 @@ export function nativeRecognizer(ownerId: string, readerId: string, save: Save):
 	};
 }
 
+class PreviewTimeout extends Error {}
+
 async function bounded<T>(work: Promise<T>, ms: number): Promise<T> {
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([
 			work,
 			new Promise<never>((_, reject) => {
-				timeout = setTimeout(() => reject(new Error("device_preview_timeout")), ms);
+				timeout = setTimeout(() => reject(new PreviewTimeout("device_preview_timeout")), ms);
 			}),
 		]);
 	} finally {
@@ -131,12 +133,12 @@ export function startDevicePreview(
 	let sending: Promise<void> | undefined;
 	let retryAt = 0;
 	let delay = 1000;
-	const controller = new AbortController();
+	let upload: AbortController | undefined;
 	const finals: Array<Caption & { sentenceId: number }> = [];
 	function abandon() {
 		if (!active) return;
 		active = false;
-		controller.abort();
+		upload?.abort();
 		finals.length = 0;
 		discard();
 		if (!closing) void device.stop(false).catch(() => {});
@@ -149,7 +151,9 @@ export function startDevicePreview(
 				const item = finals[0];
 				if (!item) return;
 				const { startMs, endMs, text } = item;
-				const result = await bounded(device.save(id, { startMs, endMs, text }, controller.signal), 5000);
+				upload = new AbortController();
+				const result = await bounded(device.save(id, { startMs, endMs, text }, upload.signal), 5000);
+				upload = undefined;
 				if (!active) return;
 				if (!Number.isSafeInteger(result.durableThroughMs) || result.durableThroughMs < endMs)
 					throw new Error("device_caption_not_saved");
@@ -161,7 +165,14 @@ export function startDevicePreview(
 			}
 		})()
 			.catch((error: unknown) => {
-				if (!closing && (error instanceof NetworkError || (error instanceof ApiError && error.status >= 500))) {
+				if (error instanceof PreviewTimeout) upload?.abort();
+				if (!active) return;
+				if (
+					!closing &&
+					(error instanceof PreviewTimeout ||
+						error instanceof NetworkError ||
+						(error instanceof ApiError && (error.status >= 500 || error.status === 408 || error.status === 429)))
+				) {
 					// Keep previewing offline. The next capture tick retries in order, including
 					// the case where the first response was lost after a successful insert.
 					retryAt = performance.now() + delay;

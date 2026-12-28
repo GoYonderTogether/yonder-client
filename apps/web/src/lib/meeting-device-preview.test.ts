@@ -179,3 +179,24 @@ test("batch-only desktop uses bounded PCM slices, never transcribes silence and 
 	await reader.feed({ startMs: 10000, pcm: new Uint8Array(32_000).fill(5).buffer });
 	expect(await reader.stop(true)).toEqual([{ startMs: 10000, endMs: 11000, text: "有声", finalResult: true }]);
 });
+
+test("a stalled caption upload is cancelled and retried in order without shutting down device recognition", async () => {
+	const { device, options } = setup();
+	options.read.mockResolvedValueOnce(wav(0));
+	device.feed.mockResolvedValueOnce([finalized]).mockResolvedValueOnce([next]);
+	device.save.mockImplementationOnce(() => new Promise(() => {}));
+	const close = readMeetingPreview({ ...options, cloudAvailable: () => false });
+	await vi.advanceTimersByTimeAsync(5100);
+	expect(device.stop).not.toHaveBeenCalled();
+	expect(device.save.mock.calls[0]?.[2].aborted).toBe(true);
+	options.read.mockResolvedValueOnce(wav(100));
+	await vi.advanceTimersByTimeAsync(200);
+	expect(options.onSentence).toHaveBeenCalledWith(0, expect.objectContaining({ text: next.text, final: false }));
+	expect(device.save).toHaveBeenCalledOnce();
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(device.save.mock.calls.map(([, item]) => item.startMs)).toEqual([0, 0, 100]);
+	expect(device.save.mock.calls[1]?.[2].aborted).toBe(false);
+	expect(options.discardDevice).not.toHaveBeenCalled();
+	expect(cloud).not.toHaveBeenCalled();
+	await close(true, true);
+});

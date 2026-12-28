@@ -1,159 +1,185 @@
 import type { AddLiveMeetingNoteRequest, MeetingLiveCurrent } from "@yonder/protocol";
-import { formatMeetingTime } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { keys, useApi, useDataQueryClient } from "@yonder/ui-data";
-import { useRef, useState } from "react";
+import { ArrowUp, Pencil } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { liveTranscriptEntries } from "./live-transcript.ts";
 
-export function RecordingContext({
-	id,
-	join,
-	disabled,
-	saved,
-	transcript,
-}: {
-	id: string;
-	join: (() => Promise<unknown>) | undefined;
-	disabled: boolean;
-	saved: () => void;
-	transcript: ReturnType<typeof liveTranscriptEntries>;
-}) {
+type Entry = Omit<AddLiveMeetingNoteRequest, "clientNoteId">;
+export type RecordingWriter = { disabled: boolean; save: (entry: Entry) => Promise<boolean> };
+
+export function useRecordingWriter(
+	id: string | undefined,
+	join: (() => Promise<unknown>) | undefined,
+	offline: boolean,
+) {
 	const { t } = useTranslation();
-	const [open, setOpen] = useState(false);
-	const [kind, setKind] = useState("note");
-	const [text, setText] = useState("");
-	const [line, setLine] = useState("");
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState(false);
-	const pending = useRef<{ key: string; request: AddLiveMeetingNoteRequest } | null>(null);
 	const api = useApi();
 	const client = useDataQueryClient();
-	const speaker = kind === "speaker";
-	const cloud = kind === "cloud";
-	const canRequest = transcript.some((line) => line.timing) && !transcript.some((line) => line.timing?.speaker);
-	const lines = transcript.flatMap(({ timing, text }) =>
-		timing && timing.endMs > timing.startMs && text.length <= 900
-			? [
-					{
-						key: JSON.stringify([timing.startMs, timing.endMs, timing.speaker?.number ?? 0, text]),
-						label: `${formatMeetingTime(timing.startMs)} · ${text.slice(0, 52)}`,
-						change: {
-							startMs: timing.startMs,
-							endMs: timing.endMs,
-							previous: Number(timing.speaker?.number ?? 0),
-							expectedText: text,
-						},
-					},
-				]
-			: [],
-	);
-	const selected = lines.find((item) => item.key === line);
-	const corrected = speaker && selected && Number(text) !== selected.change.previous && /^[1-8]$/.test(text);
-	const label = kind === "wechat" ? "sourceWechat" : "sourceExternal";
-	const body = speaker || cloud ? "" : `${kind === "note" ? "" : `[${t(`meetingRecorder.${label}`)}] `}${text.trim()}`;
-	const blocked = disabled || (cloud ? !canRequest : !text.trim() || (speaker && !corrected));
-	async function submit() {
-		if (busy || blocked) return;
+	const pending = useRef(new Map<string, AddLiveMeetingNoteRequest>());
+	const [busy, setBusy] = useState(false);
+	const [notice, setNotice] = useState<{ id: string; error: boolean; text: string }>();
+	useEffect(() => {
+		if (!notice || notice.error) return;
+		const timer = setTimeout(() => setNotice(undefined), 2200);
+		return () => clearTimeout(timer);
+	}, [notice]);
+	async function save(entry: Entry) {
+		if (!id || busy || offline) return false;
 		setBusy(true);
-		setError(false);
+		setNotice(undefined);
+		const key = JSON.stringify([id, entry]);
+		const request = pending.current.get(key) ?? { ...entry, clientNoteId: crypto.randomUUID() };
 		try {
 			if (join && !(await join())) throw new Error("source_unavailable");
-			const change = speaker && selected ? { ...selected.change, speaker: Number(text) } : null;
-			const key = JSON.stringify([body, change, cloud]);
-			if (pending.current?.key !== key)
-				pending.current = {
-					key,
-					request: {
-						clientNoteId: crypto.randomUUID(),
-						text: body,
-						...(cloud ? { cloudSpeakers: true as const } : {}),
-						...(change ? { speakerCorrection: change } : {}),
-					},
-				};
-			const note = await api.addLiveMeetingNote(id, pending.current.request);
+			const note = await api.addLiveMeetingNote(id, request);
 			client.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (scene) =>
 				scene?.meetingId === id && !scene.notes?.some((n) => n.id === note.id)
 					? { ...scene, notes: [...(scene.notes ?? []), note] }
 					: scene,
 			);
-			pending.current = null;
-			setText("");
-			setLine("");
-			setKind("note");
-			setOpen(false);
-			saved();
+			pending.current.delete(key);
+			setNotice({
+				id,
+				error: false,
+				text: t(
+					entry.speakerCorrection
+						? "meetingRecorder.speakerSaved"
+						: entry.cloudSpeakers
+							? "meetingRecorder.cloudSaved"
+							: "meetingRecorder.noteSaved",
+				),
+			});
+			return true;
 		} catch {
-			setError(true);
+			pending.current.set(key, request);
+			setNotice({ id, error: true, text: t("meetingRecorder.contextError") });
+			return false;
 		} finally {
 			setBusy(false);
 		}
 	}
+	return {
+		writer: id ? { save, disabled: busy || offline } : undefined,
+		notice: notice?.id === id ? notice : undefined,
+	};
+}
+
+export function RecordingTools({
+	writer,
+	children,
+	end,
+}: {
+	writer: RecordingWriter | undefined;
+	children: ReactNode;
+	end: ReactNode;
+}) {
+	const { t } = useTranslation();
+	const [open, setOpen] = useState(false);
+	const [text, setText] = useState("");
+	const input = useRef<HTMLTextAreaElement>(null);
+	const [saving, setSaving] = useState(false);
+	useEffect(() => {
+		if (open) input.current?.focus();
+	}, [open]);
+	async function submit() {
+		if (!writer || writer.disabled || !text.trim() || saving) return;
+		setSaving(true);
+		if (await writer.save({ text: text.trim() })) {
+			setText("");
+			setOpen(false);
+		}
+		setSaving(false);
+	}
 	return (
-		<div className="recording-context">
-			<Button variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
-				{t("meetingRecorder.addContext")}
-			</Button>
-			{open && (
-				<fieldset disabled={busy}>
-					<select
-						aria-label={t("meetingRecorder.contextSource")}
-						value={kind}
+		<>
+			{writer && open && (
+				<form
+					className="recording-note"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void submit();
+					}}
+				>
+					<textarea
+						ref={input}
+						rows={1}
+						maxLength={960}
+						readOnly={saving}
+						placeholder={t("meetingRecorder.contextHint")}
+						aria-label={t("meetingRecorder.quickNote")}
+						value={text}
 						onChange={(e) => {
-							if (speaker || e.target.value === "speaker") setText("");
-							setKind(e.target.value);
+							setText(e.target.value);
+							e.target.style.height = "auto";
+							e.target.style.height = `${e.target.scrollHeight}px`;
+						}}
+						onKeyDown={(e) => {
+							if (e.nativeEvent.isComposing) return;
+							if (e.key === "Escape") setOpen(false);
+							if (e.key === "Enter" && !e.shiftKey) {
+								e.preventDefault();
+								void submit();
+							}
+						}}
+					/>
+					<button
+						type="submit"
+						className="meeting-recording-button"
+						disabled={!text.trim() || writer.disabled}
+						aria-label={t("meetingRecorder.contextSave")}
+					>
+						<ArrowUp size={18} />
+					</button>
+				</form>
+			)}
+			<div className="meeting-recording-actions">
+				{children}
+				{writer && (
+					<button
+						type="button"
+						className="meeting-recording-button meeting-recording-tool"
+						aria-pressed={open}
+						aria-label={t("meetingRecorder.quickNote")}
+						title={t("meetingRecorder.quickNote")}
+						onClick={() => setOpen(!open)}
+					>
+						<Pencil size={18} aria-hidden="true" />
+					</button>
+				)}
+				{end}
+			</div>
+		</>
+	);
+}
+
+export function CloudSpeakers({ writer }: { writer: RecordingWriter }) {
+	const { t } = useTranslation();
+	const [open, setOpen] = useState(false);
+	const [confirmed, setConfirmed] = useState(false);
+	if (confirmed) return null;
+	return (
+		<div className="recording-speakers">
+			{open ? (
+				<>
+					<p>{t("meetingRecorder.cloudSpeakersInfo")}</p>
+					<Button variant="link" size="sm" onClick={() => setOpen(false)}>
+						{t("app.cancel")}
+					</Button>
+					<Button
+						size="sm"
+						disabled={writer.disabled}
+						onClick={async () => {
+							if (await writer.save({ text: "", cloudSpeakers: true })) setConfirmed(true);
 						}}
 					>
-						<option value="note">{t("meetingRecorder.sourceNote")}</option>
-						<option value="wechat">{t("meetingRecorder.sourceWechat")}</option>
-						<option value="external">{t("meetingRecorder.sourceExternal")}</option>
-						{canRequest && <option value="cloud">{t("meetingRecorder.cloudSpeakers")}</option>}
-						{lines.length > 0 && <option value="speaker">{t("meetingRecorder.sourceSpeaker")}</option>}
-					</select>
-					{speaker && (
-						<select
-							aria-label={t("meetingRecorder.correctLine")}
-							value={selected ? line : ""}
-							onChange={(e) => setLine(e.target.value)}
-						>
-							<option value="">{t("meetingRecorder.correctLine")}</option>
-							{lines.map(({ key, label }) => (
-								<option key={key} value={key}>
-									{label}
-								</option>
-							))}
-						</select>
-					)}
-					{cloud ? (
-						<p>{t("meetingRecorder.cloudSpeakersInfo")}</p>
-					) : speaker ? (
-						<select
-							aria-label={t("meetingRecorder.correctName")}
-							value={text}
-							onChange={(e) => setText(e.target.value)}
-						>
-							<option value="">{t("meetingRecorder.correctName")}</option>
-							{Array.from({ length: 8 }, (_, i) => i + 1).map((number) => (
-								<option key={number} value={number} disabled={selected?.change.previous === number}>
-									{t("meetingRecorder.liveSpeaker", { number })}
-								</option>
-							))}
-						</select>
-					) : (
-						<textarea
-							aria-label={t("meetingRecorder.contextHint")}
-							placeholder={t("meetingRecorder.contextHint")}
-							value={text}
-							maxLength={960}
-							rows={2}
-							onChange={(e) => setText(e.target.value)}
-						/>
-					)}
-					{error && <small role="alert">{t("meetingRecorder.contextError")}</small>}
-					<Button size="sm" disabled={blocked} onClick={() => void submit()}>
-						{t(cloud ? "meetingRecorder.cloudSpeakersConfirm" : "meetingRecorder.contextSave")}
+						{t("meetingRecorder.cloudSpeakersConfirm")}
 					</Button>
-				</fieldset>
+				</>
+			) : (
+				<Button variant="link" size="sm" onClick={() => setOpen(true)}>
+					{t("meetingRecorder.cloudSpeakers")}
+				</Button>
 			)}
 		</div>
 	);

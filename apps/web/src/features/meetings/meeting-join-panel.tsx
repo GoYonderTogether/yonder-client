@@ -156,7 +156,7 @@ export function MeetingJoinPanel({
 						<span className="meeting-capsule-caption" title={observerLabel}>
 							<DeviceText name={device} text={observerLabel} />
 						</span>
-						{detail ? <span> · {detail}</span> : null}
+						{detail ? <span className={status ? undefined : "meeting-transcript-through"}> · {detail}</span> : null}
 					</span>
 				)
 			}
