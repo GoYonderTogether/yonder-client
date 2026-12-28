@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26122813] - 2026-12-28
+
+### Fixed
+
+- recordings：align Android capture and iOS Live Activity timers with the six-hour recording limit
+- web：back off stalled recording uploads and preserve six-hour caption timing
+
 ## [0.3.26122812] - 2026-12-28
 
 ### Fixed
