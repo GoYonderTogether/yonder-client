@@ -1,7 +1,48 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { DiscoverModelsRequest, SaveProviderRequest } from "@yonder/protocol";
+import { ApiError } from "@yonder/api-client";
+import type { DiscoverModelsRequest, ModelPolicySnapshot, SaveProviderRequest } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
+
+export function useModelPolicy(enabled = true) {
+	const api = useApi();
+	return useQuery({
+		queryKey: keys.modelPolicy(),
+		queryFn: async ({ signal }) => {
+			try {
+				return await api.modelPolicy(signal);
+			} catch (error) {
+				if (error instanceof ApiError && [404, 405].includes(error.status)) return null;
+				throw error;
+			}
+		},
+		enabled,
+		retry: false,
+		refetchOnMount: "always",
+	});
+}
+
+export function useSaveModelPolicy() {
+	const api = useApi();
+	const client = useQueryClient();
+	return useMutation({
+		mutationKey: keys.modelPolicy(),
+		retry: false,
+		onError: async (error) => {
+			if (error instanceof ApiError && error.status === 409)
+				await client.invalidateQueries({ queryKey: keys.modelPolicy() });
+		},
+		mutationFn: (body: ModelPolicySnapshot) => api.setModelPolicy(body),
+		onSuccess: async (policy) => {
+			await client.cancelQueries({ queryKey: keys.modelPolicy() });
+			client.setQueryData(keys.modelPolicy(), policy);
+			await Promise.all([
+				client.invalidateQueries({ queryKey: keys.scenes() }),
+				client.invalidateQueries({ queryKey: keys.taskSessionModels() }),
+			]);
+		},
+	});
+}
 
 export function useProviders(options: { enabled?: boolean; liveDevices?: boolean } = {}) {
 	const api = useApi();

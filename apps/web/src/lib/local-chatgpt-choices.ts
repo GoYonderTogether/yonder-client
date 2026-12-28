@@ -71,6 +71,8 @@ export function useLocalChatGptChoices(enabled = true): LocalChatGptChoice[] {
 						name: model.label,
 						source: "local",
 						accountId: account.id,
+						...(account.botModel ? { grantedModelId: account.botModel } : {}),
+						...(account.botModel === model.id && account.botEndpointId ? { botEndpointId: account.botEndpointId } : {}),
 						modelId: model.id,
 						usable: account.status !== "needs_reauth",
 						providerName:

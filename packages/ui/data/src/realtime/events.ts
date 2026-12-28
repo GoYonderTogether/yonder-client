@@ -129,7 +129,9 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "quota.updated": {
-			queryClient.setQueryData(keys.quota(), event.quota);
+			if (event.quota.membership && !event.quota.membership.checkout) {
+				void queryClient.invalidateQueries({ queryKey: keys.quota(), exact: true });
+			} else queryClient.setQueryData(keys.quota(), event.quota);
 			void queryClient.invalidateQueries({ queryKey: keys.ledger() });
 			void queryClient.invalidateQueries({ queryKey: ["usage"] });
 			void queryClient.invalidateQueries({ queryKey: keys.invite() });

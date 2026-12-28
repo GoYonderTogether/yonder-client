@@ -40,6 +40,10 @@ export function useWechatWebActions() {
 export function useBillingActions() {
 	const api = useApi();
 	const cache = useDataQueryClient();
-	const refreshQuota = useCallback(() => cache.invalidateQueries({ queryKey: keys.quota() }), [cache]);
+	const refreshQuota = useCallback(async () => {
+		await Promise.all(
+			[keys.quota(), keys.ledger(), ["usage"], keys.invite()].map((queryKey) => cache.invalidateQueries({ queryKey })),
+		);
+	}, [cache]);
 	return { create: api.createBillingOrder, read: api.billingOrder, refreshQuota };
 }

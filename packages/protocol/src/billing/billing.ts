@@ -9,6 +9,7 @@ export interface BillingProduct {
 }
 
 export interface BillingOrder {
+	fulfilled?: boolean;
 	id: string;
 	status: "pending" | "paid" | "expired" | "failed";
 	expiresAt: string;

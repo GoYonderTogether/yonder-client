@@ -36,6 +36,7 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 		};
 		return {
 			scope,
+			deviceId: context.deviceId,
 			proxy: {
 				read: () => call("proxy_read"),
 				test: (proxy) => call("proxy_test", { proxy }),

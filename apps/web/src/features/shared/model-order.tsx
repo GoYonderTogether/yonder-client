@@ -3,7 +3,7 @@ import { GripVertical, Plus, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceText } from "./device-reference.tsx";
-import { type ModelOption, modelChoicePresentation } from "./model-choice.tsx";
+import { type ModelOption, modelChoicePresentation, modelOptions } from "./model-choice.tsx";
 
 interface Drag {
 	pointer: number;
@@ -21,10 +21,11 @@ export function AdvancedModelsRow({ expanded, toggle }: { expanded: boolean; tog
 /** An ordered model list and the remaining catalog. Only committed moves reach the server. */
 export function ModelOrderList({
 	choices,
-	order: selected,
-	fallbackId,
+	order: stored,
+	fallbackId: baseline,
 	onChange,
 	onDragStep,
+	onAddLocal,
 	allowDevice = true,
 	keepOne = false,
 	busy = false,
@@ -38,6 +39,7 @@ export function ModelOrderList({
 	fallbackId?: string | undefined;
 	onChange: (order: string[]) => Promise<unknown>;
 	onDragStep?: () => void;
+	onAddLocal?: ((id: string) => void) | undefined;
 	allowDevice?: boolean;
 	keepOne?: boolean;
 	busy?: boolean;
@@ -49,6 +51,10 @@ export function ModelOrderList({
 	const { t } = useTranslation();
 	const instance = useId();
 	const catalog = new Map(choices.map((choice) => [choice.id, choice]));
+	// Legacy chains can contain multiple platform IDs. Keep the first when editing the single automatic option.
+	const official = stored.find((id) => catalog.get(id)?.source === "platform");
+	const selected = stored.filter((id) => catalog.get(id)?.source !== "platform" || id === official);
+	const fallbackId = baseline && catalog.get(baseline)?.source === "platform" ? (official ?? baseline) : baseline;
 	const order =
 		fallbackId && !selected.includes(fallbackId) && (!inherited || selected.length)
 			? [...selected, fallbackId]
@@ -57,7 +63,7 @@ export function ModelOrderList({
 	const first = selected[0];
 	const add = (id: string) =>
 		fallbackId && order.at(-1) === fallbackId ? [...order.slice(0, -1), id, fallbackId] : [...order, id];
-	const remaining = choices.filter((choice) => !ordered.has(choice.id));
+	const remaining = modelOptions(choices, order).filter((choice) => !ordered.has(choice.id));
 	const drag = useRef<Drag | null>(null);
 	const saving = useRef(false);
 	const [preview, setPreview] = useState<{ index: number; over: number; offset: number } | null>(null);
@@ -265,7 +271,7 @@ export function ModelOrderList({
 			{remaining.length ? (
 				<ListGroup title={t("models.catalog")}>
 					{remaining.map((choice) => {
-						const display = modelChoicePresentation(choice, { allowDevice }, t);
+						const display = modelChoicePresentation(choice, { allowDevice, allowLocal: !!onAddLocal }, t);
 						return (
 							<ListRow
 								key={choice.id}
@@ -291,7 +297,14 @@ export function ModelOrderList({
 								aria-disabled={busy || display.scopeBlocked || !choice.usable}
 								aria-label={t("models.order.add", { name: choice.name })}
 								aria-description={display.subtitle}
-								onClick={(event) => save(add(choice.id), event.currentTarget, choice.id)}
+								onClick={(event) => {
+									if (busy) return;
+									if (choice.source === "local") {
+										onAddLocal?.(choice.id);
+										return;
+									}
+									save(add(choice.id), event.currentTarget, choice.id);
+								}}
 							/>
 						);
 					})}

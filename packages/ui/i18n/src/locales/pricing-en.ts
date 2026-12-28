@@ -1,38 +1,22 @@
-/**
- * The public price page (额度方案 第十一节). Every figure is filled in from `/v1/quota/rates` and
- * `/v1/quota/config`; this table only supplies the words around them. Nothing here may name a
- * vendor or a model id.
- */
 export const pricingMessagesEn = {
-	title: "Prices",
-	providerNote:
-		"Your provider bills you for model use. Paid platform tools such as web search still use your separate tool allowance.",
-	dailyExample:
-		"Estimated share of a daily main grant for 1,000 input and 500 output tokens without caching. These estimates use base rates. Long inputs may have different rates. See usage for actual charges.",
-	monthlyExample:
-		"Estimated share of a monthly main grant for 1,000 input and 500 output tokens without caching. These estimates use base rates. Long inputs may have different rates. See usage for actual charges.",
-	exampleCost: "Main quota used",
-	details: "View detailed rates",
-	grantDetails: "View grant amounts",
-	daily: "Daily grant",
-	allowanceNote: "Each allowance is separate. See Quota for your balance and next refill.",
-	conversion: "1 yuan buys {{quota}} quota.",
-	modelTitle: "Example cost of a reply",
-	modelNote: "Yuan per million tokens.",
-	tier: "Tier",
-	input: "Input",
-	output: "Output",
-	cacheWrite: "Cache write",
-	cacheRead: "Cache read",
-	multiple: "{{multiple}}× {{baseline}}",
-	toolsTitle: "Platform tools",
-	tool: "Tool",
-	perCall: "Tool allowance per call",
-	grantsTitle: "What each allowance covers",
-	signup: "On sign-up",
-	monthly: "Every month",
-	monthlyNote: "Monthly quota is spent first and expires at the end of the month.",
-	rulesTitle: "Each balance",
+	title: "How points work",
+	preview:
+		"All plans include daily points that reset at 04:00 Beijing time. Unused daily points do not roll over. Paid plans also include a separate pack of points every 30 days.",
+	usageTitle: "What uses my quota?",
+	usage:
+		"Chats, tasks and tools share your daily quota. Summarizing a recording, processing a file or searching the web can use different amounts depending on the content and the steps involved.",
+	balanceTitle: "How do I check usage?",
+	balance:
+		"Sign in and open Quota to see what’s left today and when it resets. Open Usage history to check individual tasks.",
+	refillTitle: "What if I run out?",
+	refill:
+		"A reset card restores points you have spent today, up to the card value and your daily limit. Any unused card value expires when you use it. You can also use your plan pack or top up. Purchased top-ups do not expire.",
+	subscriptionTitle: "When do I receive my points?",
+	subscription:
+		"Your first purchase adds the plan pack immediately and raises today’s allowance by the difference. Renewing the same plan adds the next pack immediately and extends your plan by 30 days. There is no automatic charge.",
+	upgradeTitle: "What happens to my plan when I upgrade?",
+	upgrade:
+		"Pay the full price of a higher plan to start it immediately for 30 days. Your remaining time on the prior plan resumes afterward. Existing packs keep their original expiry dates. You cannot buy a lower plan while a higher one is active.",
 	purpose: {
 		main: "Chats with your Bot",
 		background: "Schedules, recordings and background work",
@@ -40,14 +24,6 @@ export const pricingMessagesEn = {
 		external: "Other people talking to your Bot",
 		tools: "Web searches, page reads and other paid tools",
 	},
-	overflowYes: "When spent, drawn from main at {{rate}}×, keeping main at {{floor}} or more.",
-	overflowNo: "Never drawn from main.",
-	noFloor: "When spent, drawn from main at {{rate}}×.",
-	inviteTitle: "Invites",
-	inviteRule:
-		"Based on one recurring main grant, you receive {{inviter}} and your friend receives {{invitee}}. Up to {{maxInvites}} friends count.",
-	loadFailed: "Could not load the prices.",
-	retry: "Try again",
 } as const;
 
 type Widen<T> = T extends string ? string : { [K in keyof T]: Widen<T[K]> };

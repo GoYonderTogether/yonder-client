@@ -10,6 +10,7 @@ import {
 	chatGptError,
 	providerDetails,
 	selectAccount,
+	testAndPromoteSubscription,
 	useChatGptSettings,
 } from "./chatgpt-provider-settings.ts";
 import { ChatGptProxy } from "./chatgpt-proxy.tsx";
@@ -152,17 +153,11 @@ export function ChatGptProviderEditor({
 			async () => {
 				if (!(await persist(draft))) return;
 				setProgress(t("models.chatGpt.testing", { model }));
-				const result = await adapter.test(account.id, model).catch((cause) => {
-					throw chatGptError(cause) ?? "test";
+				return testAndPromoteSubscription(adapter, account.id, model, {
+					active: () => active.current,
+					syncing: () => setProgress(t("models.chatGpt.syncing")),
+					granted: accept,
 				});
-				if (!result.text.trim()) throw "invalid_response";
-				if (!active.current) return;
-				setProgress(t("models.chatGpt.syncing"));
-				const next = await grant(account.id, model);
-				if (!active.current) return;
-				accept(next);
-				await configure(account.id, model);
-				return true;
 			},
 			(ok) => {
 				if (ok) setTestResult(t("models.chatGpt.done", { model }));

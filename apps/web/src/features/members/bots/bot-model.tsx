@@ -31,7 +31,7 @@ export function BotModelPage({
 	const update = useUpdateBot();
 	const [advanced, setAdvanced] = useState(false);
 	const roles = bot.subtaskModelOrder !== undefined;
-	const choices = modelChoices(providers.data);
+	const choices = modelChoices(providers.data, t("models.smart"));
 	const subtasks = orderedModelIds(choices, bot.subtaskModelOrder);
 	const chosen = findModelChoice(choices, bot.modelChoice);
 	const hasOrder = bot.modelOrder !== undefined;
@@ -65,8 +65,11 @@ export function BotModelPage({
 	if (page === "allowed") {
 		const toggle = (id: string, checked: boolean) => {
 			const next = new Set(selectedValues);
-			if (checked) next.add(id);
-			else next.delete(id);
+			const official = choices.filter((choice) => choice.source === "platform").map((choice) => choice.id);
+			for (const target of official.includes(id) ? official : [id]) {
+				if (checked) next.add(target);
+				else next.delete(target);
+			}
 			if (!next.size) return;
 			const every = choices.every((choice) => next.has(choice.id));
 			const clearsDefault = chosen && !next.has(chosen.id);

@@ -23,7 +23,6 @@ import {
 	subtotal,
 } from "./quota-activity.ts";
 import {
-	formatExact,
 	POOL_COLOR,
 	PoolMeter,
 	poolRule,
@@ -69,28 +68,19 @@ export function QuotaLedger() {
 		<>
 			<ListGroup>
 				{entries.map((entry) => (
-					<li
-						key={entry.id}
-						className="flex items-center justify-between gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-3)]"
-					>
-						<div className="min-w-0">
-							<p className="text-body text-[var(--color-text-primary)]">
-								{t(
-									entry.dailyPeriod && entry.kind === "grant_monthly"
-										? "me.quota.dailyGrant"
-										: `me.quota.kinds.${entry.kind}`,
-								)}
-								{entry.pool === "legacy" ? "" : ` · ${t(`me.quota.pools.${entry.pool}`)}`}
-							</p>
-							<time dateTime={entry.at} className="text-caption text-[var(--color-text-tertiary)]">
-								{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-									new Date(entry.at),
-								)}
-							</time>
-						</div>
-						<span className="shrink-0 text-body text-[var(--color-text-primary)]">
-							{formatExact(entry.amount, locale, true)}
-						</span>
+					<li key={entry.id} className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
+						<p className="text-body text-[var(--color-text-primary)]">
+							{t(
+								entry.dailyPeriod && entry.kind === "grant_monthly"
+									? "me.quota.dailyGrant"
+									: `me.quota.kinds.${entry.kind}`,
+							)}
+							{" · "}
+							{t(`me.quota.pools.${entry.pool}`)}
+						</p>
+						<time dateTime={entry.at} className="text-caption text-[var(--color-text-tertiary)]">
+							{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.at))}
+						</time>
 					</li>
 				))}
 				{ledger.isLoading ? <li className="p-[var(--spacing-4)] text-caption">{t("app.loading")}</li> : null}
@@ -208,6 +198,10 @@ function RunRow({
 	const { data: quota } = useQuota();
 	const failures = batch?.filter(chargedIncomplete).length ?? 0;
 	if (quota?.resetCards && quota.pools.main.daily) {
+		const lines = batch ?? [run];
+		const total = lines.every((item) => item.points !== undefined)
+			? lines.reduce((sum, item) => sum + (item.points ?? 0), 0)
+			: undefined;
 		const cost = (batch ?? [run]).reduce((sum, item) => sum + item.cost, 0);
 		const current = (batch ?? [run]).every(
 			(item) =>
@@ -231,7 +225,14 @@ function RunRow({
 					</span>
 				</span>
 				<span className="shrink-0 text-body tabular-nums">
-					{share(cost, denominator ?? (current ? quota.pools.main.daily.granted : undefined), locale)}
+					{quota.membership?.wallet
+						? total === undefined
+							? "—"
+							: t("me.quota.membership.points", {
+									points:
+										total > 0 && total < 0.01 ? "<0.01" : total.toLocaleString(locale, { maximumFractionDigits: 2 }),
+								})
+						: share(cost, denominator ?? (current ? quota.pools.main.daily.granted : undefined), locale)}
 				</span>
 			</li>
 		);
@@ -334,9 +335,7 @@ function RunCalls({ run }: { run: UsageRun }) {
 							</p>
 						);
 					})}
-					{parts.some((c) => c.overflow) && run.overflowRate != null ? (
-						<p>{t("me.quota.callOverflow", { rate: run.overflowRate })}</p>
-					) : null}
+					{parts.some((c) => c.overflow) ? <p>{t("me.quota.poolOverflowSame")}</p> : null}
 					{parts.some((c) => c.kind === "tool") ? <p>{t("me.quota.toolsLedger")}</p> : null}
 				</>
 			)}

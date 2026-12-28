@@ -33,6 +33,17 @@ function catalog(items: Provider[]): ProviderList {
 }
 
 describe("list_models", () => {
+	test("a legacy platform response exposes no upstream name or multiplier", async () => {
+		const providers = vi.fn<Endpoints["providers"]>().mockResolvedValue({
+			...catalog([]),
+			platformModels: [{ id: "mdl_official", name: "private-upstream", enabled: true, isDefault: true, multiplier: 4 }],
+		});
+		const models = createBotMcpModels({ ...session, api: { providers } as unknown as Endpoints });
+		const result = await models({ name: "list_models", arguments: {} });
+		expect(result).toMatchObject({ result: { platformModels: [{ choiceId: "mdl_official", name: "Yonder Auto" }] } });
+		expect(JSON.stringify(result)).not.toMatch(/private-upstream|multiplier/);
+	});
+
 	test("returns provider and model notes in full for a small catalog", async () => {
 		const providers = vi.fn<Endpoints["providers"]>().mockResolvedValue(
 			catalog([

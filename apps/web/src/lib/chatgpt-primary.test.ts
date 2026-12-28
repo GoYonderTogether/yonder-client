@@ -94,3 +94,20 @@ test("refuses stale grants and mismatched write receipts", async () => {
 	await expect(promoteSubscription(input)).rejects.toThrow("primary_failed");
 	expect(input.saveChat).not.toHaveBeenCalled();
 });
+
+test("retry finishes the explicit chat override without rewriting a committed account order", async () => {
+	const input = setup();
+	input.providers.mockResolvedValue({
+		...(await input.providers()),
+		defaultChoice: "selected",
+		modelOrder: ["selected", "other"],
+	});
+	input.chat.mockResolvedValue({
+		...(await input.chat()),
+		choice: "older",
+		effective: { providerId: "other", model: "other", payer: "platform" },
+	});
+	await promoteSubscription(input);
+	expect(input.saveOrder).not.toHaveBeenCalled();
+	expect(input.saveChat).toHaveBeenCalledWith(["selected", "older"]);
+});

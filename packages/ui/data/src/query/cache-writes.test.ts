@@ -90,13 +90,13 @@ test("balance updates ride the next durable write and revalidate on launch witho
 	}
 	expect(writes).not.toHaveBeenCalled();
 	expect(queryClient.getQueryState(keys.quota())?.isInvalidated).toBe(false);
-	for (const key of [keys.quotaConfig(), keys.quotaRates(), keys.ledger()]) {
+	for (const key of [keys.quotaConfig(), keys.ledger()]) {
 		queryClient.setQueryData(key, { version: 1 });
 		persister.flush();
 		queryClient.setQueryData(key, { version: 2 });
 		persister.flush();
 	}
-	expect(writes).toHaveBeenCalledTimes(6);
+	expect(writes).toHaveBeenCalledTimes(4);
 	unsubscribe();
 	queryClient.clear();
 

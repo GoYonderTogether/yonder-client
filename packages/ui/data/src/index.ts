@@ -118,17 +118,24 @@ export type { ModelChoice } from "./hooks/model-choices.ts";
 export { defaultChoiceId, findModelChoice, modelChoices, orderedModelIds } from "./hooks/model-choices.ts";
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
-export { useProviderActions, useProviderActivity, useProviders } from "./hooks/providers.ts";
+export {
+	useModelPolicy,
+	useProviderActions,
+	useProviderActivity,
+	useProviders,
+	useSaveModelPolicy,
+} from "./hooks/providers.ts";
 export { useQuestionCardAction, useQuestionCardLocalHandoff } from "./hooks/question-cards.ts";
 export {
 	useInvite,
+	usePointsCheckout,
 	useQuota,
 	useQuotaConfig,
 	useQuotaLedger,
-	useQuotaRates,
 	useResetQuota,
 	useResolvedInvite,
 	useSetQuotaAutoReset,
+	useStorageQuota,
 	useUsageOverview,
 	useUsageRunCalls,
 	useUsageRuns,

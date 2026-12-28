@@ -31,7 +31,7 @@ export function useNewTaskModel(creating: boolean, ownerId: string | undefined, 
 		if (!creating || !ownerId) select(undefined);
 	}, [creating, ownerId]);
 	const selected = creating && selection?.ownerId === ownerId ? selection : undefined;
-	const choices = creating ? [...modelChoices(providers.data), ...localChoices] : [];
+	const choices = creating ? [...modelChoices(providers.data, t("models.smart")), ...localChoices] : [];
 	const choice = selected && choices.find((model) => model.id === selected.choice.id);
 	const effort = selected?.effort ?? null;
 	const local = creating && selected?.choice.source === "local";

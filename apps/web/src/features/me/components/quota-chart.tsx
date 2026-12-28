@@ -80,7 +80,7 @@ export function poolRule(pool: QuotaPool, quota: QuotaResponse, t: TFunction, lo
 	if (pool === "main") return null;
 	const rule = quota.overflow[pool];
 	if (!rule?.overflow) return t("me.quota.poolNoOverflow");
-	const overflow = rule.rate === 1 ? t("me.quota.poolOverflowSame") : t("me.quota.poolOverflow", { rate: rule.rate });
+	const overflow = t("me.quota.poolOverflowSame");
 	if (!rule.floor) return overflow;
 	const floor = share(rule.floor, quota.pools.main.daily?.granted ?? quota.pools.main.granted, locale);
 	return `${overflow} · ${floor === "—" ? t("me.quota.hasFloor") : t("me.quota.floor", { floor })}`;

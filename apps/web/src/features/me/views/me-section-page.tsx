@@ -64,7 +64,9 @@ function modelsTitleKey(page: string | null) {
 	const scene = parseScenePage(page);
 	if (scene) return `models.scene.${scene}`;
 	if (page === "default") return "models.primaryTitle";
-	if (page === "subtask") return "models.subtaskTitle";
+	if (page === "subtask") return "models.taskTitle";
+	if (page === "policy") return "models.policy.name";
+	if (page === "background") return "models.backgroundTitle";
 	if (page === "suppliers") return "models.suppliers";
 	if (page === "add" || page === "add-openai" || page?.startsWith("duplicate-")) return "models.add";
 	return page ? "models.edit" : "me.sections.models";
@@ -124,9 +126,16 @@ export function MeSectionPage(props: MeSectionPageProps) {
 			const sub = parseQuotaPage(page);
 			if (sub?.kind === "invite") return <InviteSection />;
 			if (page && !sub) return frame(null, null);
-			return frame(
-				heading(sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota")),
-				<QuotaSection page={page} onOpenPage={onOpenPage} checkoutEntry={props.checkoutEntry} />,
+			const title = heading(
+				sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota"),
+			);
+			return (
+				<QuotaSection
+					page={page}
+					onOpenPage={onOpenPage}
+					checkoutEntry={props.checkoutEntry}
+					frame={(body) => frame(title, body)}
+				/>
 			);
 		}
 		case "skills":

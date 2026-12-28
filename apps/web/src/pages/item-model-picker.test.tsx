@@ -65,26 +65,26 @@ function renderPicker() {
 test("a session follows its Bot until the user picks an allowed model", async () => {
 	show({ assignedChoice: "mdl_alternative", assignedEffort: "high" });
 	expect(screen.getByText("High")).toBeVisible();
-	await userEvent.click(screen.getByRole("button", { name: "Model GLM" }));
+	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
 	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	expect(screen.getByRole("menuitemradio", { name: "Use the model assigned by the Bot" })).toBeChecked();
 
-	await userEvent.click(screen.getByRole("menuitemradio", { name: "DeepSeek" }));
+	await userEvent.click(screen.getByRole("menuitemradio", { name: "Yonder Auto" }));
 	expect(state.save).toHaveBeenCalledWith({ choice: "mdl_standard", effort: null });
 });
 
 test("following again saves a null choice and clears its effort", async () => {
 	show({ choice: "mdl_standard", effort: "high" });
-	await userEvent.click(screen.getByRole("button", { name: "Model DeepSeek" }));
-	expect(screen.getByRole("menuitemradio", { name: "DeepSeek" })).toBeChecked();
+	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
+	expect(screen.getByRole("menuitemradio", { name: "Yonder Auto" })).toBeChecked();
 	await userEvent.click(screen.getByRole("menuitemradio", { name: "Follow the Bot" }));
 	expect(state.save).toHaveBeenCalledWith({ choice: null, effort: null });
 });
 
 test("offers only allowed models and effort levels supported by the selected model", async () => {
 	show({ choice: "mdl_standard", allowedModelChoices: ["mdl_standard"] });
-	await userEvent.click(screen.getByRole("button", { name: "Model DeepSeek" }));
-	expect(screen.getByRole("menuitemradio", { name: "DeepSeek" })).toBeChecked();
+	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
+	expect(screen.getByRole("menuitemradio", { name: "Yonder Auto" })).toBeChecked();
 	expect(screen.queryByRole("menuitemradio", { name: "GLM" })).not.toBeInTheDocument();
 	await userEvent.click(screen.getByRole("button", { name: /^Reasoning effort/ }));
 	expect(screen.queryByRole("menuitemradio", { name: "Medium" })).not.toBeInTheDocument();
@@ -94,7 +94,7 @@ test("offers only allowed models and effort levels supported by the selected mod
 
 test("following shows the effective model and effort without writing a choice", async () => {
 	show({ effectiveChoice: "mdl_standard", effectiveEffort: "low" });
-	expect(screen.getByRole("button", { name: "Model DeepSeek" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Model Yonder Auto" })).toBeVisible();
 	expect(screen.getByText("Low")).toBeVisible();
 	expect(state.save).not.toHaveBeenCalled();
 });
@@ -126,9 +126,9 @@ test("retry only fetches missing providers when the session is cached", async ()
 test("a background refresh failure keeps cached choices usable", async () => {
 	state.providersError = state.modelError = true;
 	show({ choice: "mdl_standard" });
-	await userEvent.click(screen.getByRole("button", { name: "Model DeepSeek" }));
-	await userEvent.click(screen.getByRole("menuitemradio", { name: "GLM" }));
-	expect(state.save).toHaveBeenCalledWith({ choice: "mdl_alternative", effort: null });
+	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
+	expect(screen.getByRole("menuitemradio", { name: "Yonder Auto" })).toBeChecked();
+	expect(screen.queryByText("GLM")).toBeNull();
 });
 
 test("a rejected model selection keeps the current picker available, then withdraws after recovery", () => {
@@ -143,7 +143,7 @@ test("a rejected model selection keeps the current picker available, then withdr
 	);
 	state.saveError = true;
 	const { rerender } = render(view());
-	expect(screen.getByRole("button", { name: "Model DeepSeek" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "Model Yonder Auto" })).toBeEnabled();
 	expect(screen.getByText(i18n.t("models.modelSaveFailed")).closest(".app-notice")).not.toBeNull();
 	state.saveError = false;
 	rerender(view());

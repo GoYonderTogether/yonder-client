@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
 import { SettingsFrame } from "../views/settings-frame.tsx";
+import { referralLabel } from "./invite-reward.ts";
 import "./invite.css";
 import { canShareNatively, InviteShareCard, shareNatively } from "./invite-share-card.tsx";
 import { formatExact, formatQuota } from "./quota-chart.tsx";
@@ -32,7 +33,7 @@ export function InviteSection() {
 			</SettingsFrame>
 		);
 	}
-	const { code, link, stats, rewardRule, activation, cardRewards } = invite.data;
+	const { code, link, stats, rewardRule, activation, cardRewards, pointRewards } = invite.data;
 	const name = me.data?.member.displayName ?? "Yonder";
 	const remaining = rewardRule.maxInvites === null ? null : Math.max(0, rewardRule.maxInvites - stats.invitedCount);
 	const full = activation?.remaining === 0;
@@ -49,20 +50,26 @@ ${join}`
 ${join}`
 		: t("inviteExperience.shareText", { name, code });
 	const noRewards =
-		cardRewards && (cardRewards.capacityReached || cardRewards.earnedThisMonth >= cardRewards.monthlyLimit);
-	const status = cardRewards
+		!pointRewards &&
+		cardRewards &&
+		(cardRewards.capacityReached || cardRewards.earnedThisMonth >= cardRewards.monthlyLimit);
+	const status = pointRewards
 		? full
 			? t("me.quota.inviteClosed")
-			: activation
-				? t("me.quota.inviteRemaining", { amount: activation.remaining })
-				: null
-		: full
-			? t("inviteExperience.activationFull", { limit: activation.limit })
-			: remaining === 0
-				? t("inviteExperience.limitReached")
+			: referralLabel(t, pointRewards)
+		: cardRewards
+			? full
+				? t("me.quota.inviteClosed")
 				: activation
-					? t("inviteExperience.activationRemaining", { remaining: formatExact(activation.remaining, locale) })
-					: null;
+					? t("me.quota.inviteRemaining", { amount: activation.remaining })
+					: null
+			: full
+				? t("inviteExperience.activationFull", { limit: activation.limit })
+				: remaining === 0
+					? t("inviteExperience.limitReached")
+					: activation
+						? t("inviteExperience.activationRemaining", { remaining: formatExact(activation.remaining, locale) })
+						: null;
 	async function copy(value: string, what: "code" | "link") {
 		setCopied(null);
 		setFailure(null);
@@ -85,15 +92,19 @@ ${join}`
 				values={{ amount: formatExact(stats.invitedCount, locale) }}
 				components={{ value: <b /> }}
 			/>
-			{(cardRewards || rewardRule.inviterGets > 0 || stats.grantedTotal > 0) && (
-				<>
-					{"　·　"}
-					<Trans
-						i18nKey={cardRewards ? "inviteExperience.cards" : "inviteExperience.received"}
-						values={{ amount: cardRewards ? cardRewards.earned : formatQuota(stats.grantedTotal, locale) }}
-						components={{ value: <b /> }}
-					/>
-				</>
+			{pointRewards ? (
+				<> · {t("me.quota.membership.earnedCount", { amount: pointRewards.earnedThisMonth })}</>
+			) : (
+				(cardRewards || rewardRule.inviterGets > 0 || stats.grantedTotal > 0) && (
+					<>
+						{"　·　"}
+						<Trans
+							i18nKey={cardRewards ? "inviteExperience.cards" : "inviteExperience.received"}
+							values={{ amount: cardRewards ? cardRewards.earned : formatQuota(stats.grantedTotal, locale) }}
+							components={{ value: <b /> }}
+						/>
+					</>
+				)
 			)}
 			{status && <p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">{status}</p>}
 			{noRewards && !full && (
@@ -177,7 +188,14 @@ ${join}`
 			>
 				<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-6)] text-body text-[var(--color-text-primary)]">
 					<p>{preview ? join : t("inviteExperience.ruleJoin")}</p>
-					{cardRewards ? (
+					{pointRewards ? (
+						<p>
+							{t(pointRewards.kind ? "me.quota.membership.rewardRules" : "me.quota.membership.rewardRule", {
+								points: pointRewards.points,
+								limit: pointRewards.monthlyLimit,
+							})}
+						</p>
+					) : cardRewards ? (
 						<>
 							<p>{t("me.quota.cardHeadline")}</p>
 							<p>{t("me.quota.rewardCondition")}</p>
@@ -214,7 +232,8 @@ ${join}`
 }
 function openReward(data: ReturnType<typeof useInvite>["data"], locale: string): string | null {
 	const rule = data?.rewardRule;
-	if (data?.cardRewards || !rule || rule.inviterGets <= 0 || data.activation?.remaining === 0) return null;
+	if (data?.pointRewards || data?.cardRewards || !rule || rule.inviterGets <= 0 || data.activation?.remaining === 0)
+		return null;
 	const { maxInvites } = rule;
 	if (maxInvites !== null && data.stats.invitedCount >= maxInvites) return null;
 	return formatQuota(rule.inviterGets, locale);
@@ -227,15 +246,17 @@ export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () 
 	const caption =
 		data?.activation?.remaining === 0
 			? t(cards ? "me.quota.inviteClosed" : "inviteExperience.full")
-			: cards
-				? cards.capacityReached
-					? t("me.quota.inviteFull")
-					: cards.earnedThisMonth >= cards.monthlyLimit
-						? t("me.quota.inviteCap")
-						: t("me.quota.cardHeadline")
-				: reward
-					? t("inviteExperience.entryReward", { amount: reward })
-					: null;
+			: data?.pointRewards
+				? referralLabel(t, data.pointRewards)
+				: cards
+					? cards.capacityReached
+						? t("me.quota.inviteFull")
+						: cards.earnedThisMonth >= cards.monthlyLimit
+							? t("me.quota.inviteCap")
+							: t("me.quota.cardHeadline")
+					: reward
+						? t("inviteExperience.entryReward", { amount: reward })
+						: null;
 	return (
 		<button type="button" aria-current={current ? "page" : undefined} className="invite-entry" onClick={onOpen}>
 			<Gift size={23} className="shrink-0" aria-hidden="true" />

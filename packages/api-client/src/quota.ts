@@ -1,9 +1,9 @@
 import type {
+	CheckoutOrder,
 	QuotaConfigResponse,
 	QuotaLedgerPage,
 	QuotaPool,
 	QuotaResponse,
-	RateCardResponse,
 	UsageOverview,
 	UsagePage,
 	UsagePurpose,
@@ -15,7 +15,7 @@ export const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 
 export interface StorageQuota {
 	attachments: { limitBytes: number; usedBytes: number };
-	meetings: { limitBytes: number; usedBytes: number };
+	meetings: { limitBytes: number | null; usedBytes: number };
 	maxAttachmentBytes: number;
 }
 
@@ -30,6 +30,16 @@ export function formatStorageBytes(bytes: number, locale: string): string {
 	const measure = value >= 1024 ? { amount: value / 1024, unit: "GiB" } : { amount: value, unit: "MiB" };
 	const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(measure.amount);
 	return `${formatted} ${measure.unit}`;
+}
+
+export type PointsSelection = { yuan: number } | { plan: "plus" | "pro" | "max" };
+
+interface PointsOffer {
+	points: number;
+	dailyPoints?: number;
+	amountMinor?: number;
+	currency?: "CNY";
+	provider?: "alipay";
 }
 
 export interface UsageRunFilter {
@@ -53,6 +63,14 @@ export function quotaEndpoints(client: ApiClient) {
 	return {
 		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
 
+		quotePoints(selection: PointsSelection): Promise<PointsOffer> {
+			return client.request("/v1/quota/quote", { body: selection });
+		},
+		createPointsOrder(
+			selection: PointsSelection & { requestKey: string; amountMinor?: number },
+		): Promise<PointsOffer & Omit<CheckoutOrder, "action"> & Partial<Pick<CheckoutOrder, "action">>> {
+			return client.request("/v1/quota/orders", { body: selection });
+		},
 		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {
 			return client.request("/v1/quota/auto-reset", { method: "PUT", body: settings });
 		},
@@ -64,8 +82,7 @@ export function quotaEndpoints(client: ApiClient) {
 		},
 
 		/**
-		 * The published catalog: grant sizes, overflow rules and invite rewards for a tier. Public,
-		 * like the rate card, so the pricing page works signed out.
+		 * The published catalog: grant sizes, overflow rules and invite rewards for a tier.
 		 *
 		 * `etag` is the cached version as the server quoted it (`"<version>"`). A 304 means the copy
 		 * is still current and this resolves to `undefined`, so the caller keeps what it has.
@@ -96,11 +113,6 @@ export function quotaEndpoints(client: ApiClient) {
 		/** Spending grouped by run, the way the user remembers it: one reply, one task step. */
 		usageRuns(cursor?: string, filter: UsageRunFilter = {}): Promise<UsageRunPage> {
 			return client.request(`/v1/usage/runs${query({ cursor, ...filter })}`);
-		},
-
-		/** The published rate card for the public pricing page. */
-		quotaRates(): Promise<RateCardResponse> {
-			return client.request("/v1/quota/rates", { authenticated: false });
 		},
 	};
 }

@@ -40,7 +40,11 @@ export function useQuota() {
 		refetchInterval: ({ state }) => {
 			const quota = state.data;
 			if (!quota?.resetCards) return false;
-			const deadlines = [quota.cycle.resetsAt, quota.resetCards.items[0]?.expiresAt]
+			const deadlines = [
+				quota.cycle.resetsAt,
+				quota.resetCards.items[0]?.expiresAt,
+				quota.membership?.wallet?.expiresAt,
+			]
 				.flatMap((v) => (v ? [Date.parse(v)] : []))
 				.filter(Number.isFinite);
 			if (!deadlines.length) return false;
@@ -91,8 +95,7 @@ export function useResetQuota() {
  *
  * `configVersion` is the revision the balance was charged under. A request goes out only when the
  * cached copy is a different revision, or is older than the 24-hour cache lifetime: a balance that
- * names the revision already held costs no request. `null` is for a screen without a balance (the
- * signed-out pricing page), where the lifetime alone decides.
+ * names the revision already held costs no request. `null` is for a screen without a balance, where the lifetime alone decides.
  *
  * The catalog is public, so it is fetched without a token, and the version doubles as its ETag: a
  * copy the server still considers current comes back as 304 and the cached one is kept.
@@ -128,12 +131,6 @@ export function useQuotaLedger() {
 		queryFn: ({ pageParam }) => api.quotaLedger(pageParam),
 		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 	});
-}
-
-/** The published rate card, cached for longer than a balance: prices change when we publish them. */
-export function useQuotaRates() {
-	const api = useApi();
-	return useQuery({ queryKey: keys.quotaRates(), queryFn: () => api.quotaRates(), staleTime: 3_600_000 });
 }
 
 export function useUsage() {
@@ -180,4 +177,15 @@ export function useUsageRunCalls(run: string | null) {
 		enabled: Boolean(run),
 		staleTime: 300_000,
 	});
+}
+
+export function useStorageQuota() {
+	const api = useApi();
+	return useQuery({ queryKey: ["storage-quota"], queryFn: ({ signal }) => api.getStorageQuota(signal) });
+}
+export function usePointsCheckout() {
+	const api = useApi();
+	const quote = useMutation({ mutationFn: api.quotePoints, retry: false });
+	const order = useMutation({ mutationFn: api.createPointsOrder, retry: false });
+	return { quote, order };
 }

@@ -217,7 +217,7 @@ export function BotOverviewWithValues(props: Omit<ComponentProps<typeof BotSetti
 	const { t } = useTranslation();
 	const providers = useProviders();
 	const channels = useChannels();
-	const choices = modelChoices(providers.data);
+	const choices = modelChoices(providers.data, t("models.smart"));
 	const choice = orderedModelIds(choices, bot.modelOrder, bot.modelChoice)[0];
 	const model = choice ? findModelChoice(choices, choice)?.name : t("models.botModelFollowScene");
 	const connected = channels.data?.items

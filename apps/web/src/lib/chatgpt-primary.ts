@@ -50,7 +50,11 @@ export async function promoteSubscription(input: {
 			current === list.baselineChoice ? null : current,
 		);
 		input.signal?.throwIfAborted();
-		const saved = await input.saveOrder([id, ...order.filter((other) => other !== id)]);
+		// A previous attempt may have committed the order before an explicit chat override failed.
+		const saved =
+			list.modelOrder?.[0] === id && list.defaultChoice === id
+				? list
+				: await input.saveOrder([id, ...order.filter((other) => other !== id)]);
 		if (saved.modelOrder?.[0] !== id || saved.defaultChoice !== id || choice(saved) !== id) break;
 		const chat = await input.chat();
 		if (!chat) break;

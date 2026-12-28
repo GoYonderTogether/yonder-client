@@ -49,7 +49,7 @@ export function ItemModelPicker({ itemId }: { itemId: string }) {
 				{t("app.loading")}
 			</span>
 		);
-	const choices = modelChoices(providers.data);
+	const choices = modelChoices(providers.data, t("models.smart"));
 	const allowed = model.allowedModelChoices?.map((id) => findModelChoice(choices, id)?.id ?? id);
 	const eligible = choices.filter((choice) => choice.usable && (!allowed || allowed.includes(choice.id)));
 	const selected = findModelChoice(eligible, model.choice);
@@ -70,7 +70,7 @@ export function ItemModelPicker({ itemId }: { itemId: string }) {
 			choices={eligible}
 			choice={selected}
 			effort={model.effort ?? null}
-			effectiveName={effective?.name ?? model.effective.model}
+			effectiveName={effective?.name ?? t("models.smart")}
 			effectiveEffort={effort ?? null}
 			followLabel={t(assigned?.usable ? "models.taskModelAssigned" : "models.taskModelFollow")}
 			busy={save.isPending}

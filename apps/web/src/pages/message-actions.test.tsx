@@ -5,6 +5,7 @@ import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { type ReactNode, useState } from "react";
 import { I18nextProvider } from "react-i18next";
+import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
 import { ComposerQuoteBar, ComposerQuoteContext, type DraftQuote, quoteInput } from "../app/composer-quote.tsx";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
@@ -258,4 +259,24 @@ test("a recording quote can be dismissed independently of a quoted message", () 
 	expect(dismiss).toHaveBeenCalledOnce();
 	expect(setQuote).not.toHaveBeenCalled();
 	expect(screen.getByText(quoted.snippet)).toBeVisible();
+});
+
+test("inviting a missing contact never forwards the selected messages", () => {
+	api.conversations.mockReturnValue({ isSuccess: true, data: { items: [] } });
+	api.forward.mockClear();
+	const close = vi.fn();
+	render(
+		english(
+			<MemoryRouter>
+				<AppNoticeProvider>
+					<ForwardMessageDialog messageId="private-message" personId="self" onClose={close} />
+				</AppNoticeProvider>
+			</MemoryRouter>,
+		),
+	);
+	const link = screen.getByRole("link");
+	expect(link).toHaveAttribute("href", "/me/invite");
+	fireEvent.click(link);
+	expect(close).toHaveBeenCalledOnce();
+	expect(api.forward).not.toHaveBeenCalled();
 });

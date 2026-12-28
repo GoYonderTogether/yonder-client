@@ -6,6 +6,7 @@ import {
 	type ModelChoice,
 	modelChoices,
 	useDevices,
+	useModelPolicy,
 	useProviderActions,
 	useProviders,
 } from "@yonder/ui-data";
@@ -17,6 +18,7 @@ import { AdvancedModelsRow } from "../../shared/index.ts";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
+import { ModelPolicyPage } from "./model-policy-page.tsx";
 import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";
 import {
@@ -26,7 +28,7 @@ import {
 	type RegisterLocalProviderEndpoint,
 } from "./provider-helpers.ts";
 import { ProviderItem, ProviderRow } from "./provider-row.tsx";
-import { FallbackModelSection, parseScenePage, SceneModelPage, ScenesSection } from "./scenes-section.tsx";
+import { FallbackModelSection, parseScenePage, ScenesSection } from "./scenes-section.tsx";
 
 type ModelsSectionProps = {
 	page: string | null;
@@ -41,10 +43,43 @@ type ModelsSectionProps = {
 export function ModelsSection(props: ModelsSectionProps) {
 	const { page, onOpenPage, localModels } = props;
 	const scene = parseScenePage(page);
-	if (scene) return <SceneModelPage key={scene} scene={scene} localModels={localModels} />;
+	if (scene || page === "background" || page === "policy")
+		return (
+			<ModelPolicyPage
+				key={page}
+				page={page}
+				scene={scene}
+				localModels={localModels}
+				onSuppliers={() => onOpenPage("suppliers")}
+			/>
+		);
 	if (page === "default" || page === "subtask")
-		return <FallbackModelSection key={page} subtask={page === "subtask"} localModels={localModels} />;
+		return (
+			<FallbackModelSection
+				key={page}
+				subtask={page === "subtask"}
+				adapter={page === "default" ? props.chatGptProvider : undefined}
+				localModels={localModels}
+				onSuppliers={() => onOpenPage("suppliers")}
+			/>
+		);
 	return page ? <ProviderSettings {...props} /> : <ModelSettingsHome onOpenPage={onOpenPage} />;
+}
+
+function ModelRow({ title, value, onClick }: { title: string; value: string; onClick: () => void }) {
+	return (
+		<ListRow
+			wrapTitle
+			chevron
+			onClick={onClick}
+			title={
+				<span className="flex flex-wrap justify-between gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)]">
+					<span>{title}</span>
+					<span className="min-w-0 font-normal text-[var(--color-text-tertiary)]">{value}</span>
+				</span>
+			}
+		/>
+	);
 }
 
 function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
@@ -54,33 +89,63 @@ function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage"
 	const [advanced, setAdvanced] = useState(false);
 	const list = providers.data;
 	const roles = list?.subtaskModelOrder !== undefined;
-	const choices = modelChoices(list);
-	const current = findModelChoice(choices, defaultChoiceId(list));
+	const policy = useModelPolicy(roles);
+	const choices = modelChoices(list, t("models.smart"));
+	const background = policy.data?.backgroundOrder;
+
+	const current = findModelChoice(choices, list?.modelOrder?.[0] ?? defaultChoiceId(list) ?? list?.baselineChoice);
 	const subtask = findModelChoice(choices, list?.subtaskModelOrder?.[0] ?? list?.baselineChoice);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<ListGroup>
-				<ListRow
+				<ModelRow
 					title={t(roles ? "models.primaryTitle" : "models.fallbackTitle")}
-					trailing={current?.name}
-					chevron
+					value={
+						current?.name ??
+						t(
+							!list
+								? "app.loading"
+								: list.modelOrder?.length || list.defaultChoice
+									? "models.order.unavailable"
+									: "models.smart",
+						)
+					}
 					onClick={() => onOpenPage("default")}
 				/>
 				{roles && (
-					<ListRow
-						title={t("models.subtaskTitle")}
-						trailing={subtask?.name ?? t("models.order.unavailable")}
-						chevron
+					<ModelRow
+						title={t("models.taskTitle")}
+						value={subtask?.name ?? t(list?.subtaskModelOrder?.length ? "models.order.unavailable" : "models.smart")}
 						onClick={() => onOpenPage("subtask")}
 					/>
 				)}
+				{roles && policy.data && (
+					<ModelRow
+						title={t("models.backgroundTitle")}
+						value={
+							background
+								? (findModelChoice(choices, background[0])?.name ?? t("models.order.unavailable"))
+								: t("models.followDefault")
+						}
+						onClick={() => onOpenPage("background")}
+					/>
+				)}
 			</ListGroup>
-			{list && !roles && <ScenesSection onOpenPage={onOpenPage} />}
 			<ListGroup>
+				{roles && policy.data && (
+					<ModelRow
+						title={t("models.policy.name")}
+						value={t(`models.policy.${policy.data.fallback}`)}
+						onClick={() => onOpenPage("policy")}
+					/>
+				)}
+				{roles && policy.isError && (
+					<ListRow title={t("models.policy.name")} trailing={t("app.retry")} onClick={() => void policy.refetch()} />
+				)}
 				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
-				{roles && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
+				{list && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
 			</ListGroup>
-			{roles && advanced && <ScenesSection onOpenPage={onOpenPage} />}
+			{advanced && <ScenesSection onOpenPage={onOpenPage} background={Boolean(policy.data)} />}
 		</div>
 	);
 }
@@ -239,6 +304,7 @@ function ProviderSettings({
 					<Plus size={18} aria-hidden="true" />
 				</IconButton>
 			</div>
+			<p className="text-caption text-[var(--color-text-secondary)]">{t("models.privacy")}</p>
 			{providers.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 			{providers.isError ? (
 				<Button variant="link" onClick={() => void providers.refetch()}>
