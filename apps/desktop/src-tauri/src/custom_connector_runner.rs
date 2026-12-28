@@ -32,6 +32,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const RESULT_MAX_BYTES: usize = 64 * 1024;
 /// Event body excerpt, in characters, matching the server's cut (03b: 2000).
 pub const EVENT_BODY_MAX: usize = 2000;
+/// Complete text is byte-limited independently of the short display excerpt.
+pub const RECORD_TEXT_MAX_BYTES: usize = 48 * 1024;
 /// The slowest a package may be polled; below this it would drag the device down (03b).
 pub const POLL_MIN_SECONDS: u64 = 30;
 /// One batch's cap, the server's own `CUSTOM_EVENT_BATCH_MAX`.
@@ -156,7 +158,13 @@ pub fn execute(entry: &Path, workdir: &Path, input: &Value, cancelled: &AtomicBo
             break;
         }
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => {
+                if !status.success() && input.get("recordFormat").is_some() {
+                    let _ = reader.join();
+                    return Outcome::fail("poll_failed");
+                }
+                break;
+            }
             Ok(None) => std::thread::sleep(Duration::from_millis(25)),
             Err(_) => {
                 crate::shell_process::kill_tree(&mut child);
@@ -212,6 +220,10 @@ pub fn poll_output(value: &Value, manifest: &Manifest) -> Result<Value, String> 
         Some(Value::String(text)) if text.len() <= 512 => Some(text.clone()),
         Some(_) => return Err("invalid_result".into()),
     };
+    let records = events.iter().any(|event| event.get("record").is_some());
+    if records && cursor.as_deref().is_none_or(|next| next.trim().is_empty()) {
+        return Err("invalid_record_cursor".into());
+    }
     let declared: Vec<&String> = manifest.events.keys().collect();
     let mut rows = Vec::with_capacity(events.len());
     for event in events {
@@ -241,6 +253,30 @@ pub fn poll_output(value: &Value, manifest: &Manifest) -> Result<Value, String> 
             "body".into(),
             json!(text("body").unwrap_or("").chars().take(EVENT_BODY_MAX).collect::<String>()),
         );
+        let spec = &manifest.events[kind.as_deref().ok_or("event_type_required")?];
+        if (spec["recordFormat"] == "text") != records {
+            return Err("record_format_mismatch".into());
+        }
+        if records {
+            if manifest.poll.is_none() || spec["visibility"] != "private" {
+                return Err("invalid_record_visibility".into());
+            }
+            // A record's source and conversation keys must survive the round trip exactly.
+            if text("sourceId") != Some(source_id) || source_id.contains('\0') {
+                return Err("invalid_record_identity".into());
+            }
+            if row.contains_key("conversation") && text("conversation").is_none_or(|id| {
+                id.trim().is_empty() || id.contains('\0') || id.encode_utf16().count() > 500
+            }) {
+                return Err("invalid_record_identity".into());
+            }
+            let record = row.get("record").ok_or("mixed_record_batch")?;
+            let text = record["text"].as_str().ok_or("invalid_record")?;
+            if record["kind"] != "text" || text.trim().is_empty() || text.contains('\0') || text.len() > RECORD_TEXT_MAX_BYTES {
+                return Err("invalid_record".into());
+            }
+            out.insert("record".into(), json!({ "kind": "text", "text": text }));
+        }
         if let Some(kind) = kind {
             out.insert("type".into(), json!(kind));
         }
@@ -305,7 +341,7 @@ pub fn poll(
     cursors: &Cursors,
     connection_id: &str,
     cancelled: &AtomicBool,
-) -> Result<(Value, Option<String>), String> {
+) -> Result<(Value, Option<String>, bool), String> {
     let poll = package.manifest.poll.as_ref().ok_or("poll_not_declared")?;
     if poll.every_seconds < POLL_MIN_SECONDS {
         return Err("poll_interval_invalid".into());
@@ -318,14 +354,34 @@ pub fn poll(
         return Err("poll_not_declared".into());
     }
     let cursor = custom_connector_store::cursor_of(cursors, connection_id);
-    let input = json!({ "tool": poll.tool, "args": { "cursor": cursor } });
+    // A record-producing entry must refuse older hosts lacking this capability.
+    let mut input = json!({ "tool": poll.tool, "args": { "cursor": cursor } });
+    let archive = package.manifest.events.values().any(|spec| spec["recordFormat"] == "text");
+    if archive {
+        input["recordFormat"] = json!("text");
+    }
     let outcome = execute(&package.entry, &package.root, &input, cancelled, now_ms() + POLL_TIMEOUT_MS);
     if let Some(error) = outcome.error {
         return Err(error);
     }
-    let value: Value =
-        serde_json::from_slice(&outcome.stdout.unwrap_or_default()).map_err(|_| "invalid_result".to_string())?;
+    let bytes = outcome.stdout.unwrap_or_default();
+    if bytes.len() > RESULT_MAX_BYTES {
+        return Err("batch_too_large".into());
+    }
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid_result".to_string())?;
+    if value.get("error").is_some_and(|error| !error.is_null()) {
+        return Err("poll_failed".into());
+    }
     let cut = poll_output(&value, &package.manifest)?;
     let next = cut.get("cursor").and_then(Value::as_str).map(str::to_owned);
-    Ok((cut["events"].clone(), next))
+    let records = cut["events"][0].get("record").is_some();
+    if archive && cut["events"].as_array().is_some_and(Vec::is_empty)
+        && (next.as_deref().is_some_and(|next| next != cursor) || value["truncated"] == true)
+    {
+        return Err("invalid_record_cursor".into());
+    }
+    if records && next.as_deref() == Some(cursor.as_str()) {
+        return Err("invalid_record_cursor".into());
+    }
+    Ok((cut["events"].clone(), next, records && value["truncated"] == true))
 }

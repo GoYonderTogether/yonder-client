@@ -29,6 +29,8 @@ export interface CustomConnectorToolSpec {
  * states every level so the owner knows what will be recorded.
  */
 export interface CustomConnectorEventSpec {
+	/** Full text only for an explicitly declared private source with an authorized poll. */
+	recordFormat?: "text";
 	level: 0 | 1;
 	timeline: "direct" | "review" | "none";
 	weight: 0 | 1 | 2 | 3;
@@ -59,6 +61,12 @@ export interface CustomConnectorManifest {
 	poll?: CustomConnectorPollSpec;
 }
 
+/** Scope bound to the proposal, independent of subsequent device manifest edits. */
+export function customRecordScope(manifest: CustomConnectorManifest): { recordEvents?: string[] } {
+	const recordEvents = Object.keys(manifest.events).filter((type) => manifest.events[type]?.recordFormat === "text");
+	return recordEvents.length ? { recordEvents } : {};
+}
+
 /** A custom connector as the owner's screens and the Bot read it. */
 export interface CustomConnectorView {
 	id: string;
@@ -74,13 +82,15 @@ export interface CustomConnectorView {
 	createdAt: string;
 }
 
-/** One event the device reports; the server keeps only the excerpt and dedupes by `sourceId`. */
+/** One event the device reports; the server deduplicates by `sourceId`. */
 export interface CustomConnectorEventInput {
 	sourceId: string;
 	occurredAt: string;
 	title: string;
-	/** The excerpt only; the original stays on the device. The server cuts it at 2000 characters. */
+	/** Compatibility excerpt for the timeline, limited to 2000 characters. */
 	body: string;
+	/** Private source copy. All events in a connector.record batch must supply one. */
+	record?: { kind: "text"; text: string };
 	/**
 	 * Which of the manifest's declared event types this is. Required when the manifest declares more
 	 * than one; a package that declares exactly one may omit it.
@@ -97,6 +107,8 @@ export interface CustomConnectorEventInput {
 export const CUSTOM_CALL_RESULT_MAX_BYTES = 64 * 1024;
 /** The server-side excerpt cap for an event body (03b: 2000 characters). */
 export const CUSTOM_EVENT_BODY_MAX = 2000;
+/** UTF-8 bytes per complete text. The serialized poll must still fit CUSTOM_CALL_RESULT_MAX_BYTES. */
+export const CUSTOM_RECORD_TEXT_MAX_BYTES = 48 * 1024;
 /** The slowest a package may be polled (03b: 30 seconds). */
 export const CUSTOM_POLL_MIN_SECONDS = 30;
 

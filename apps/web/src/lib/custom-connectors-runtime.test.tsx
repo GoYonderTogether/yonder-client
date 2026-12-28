@@ -332,6 +332,62 @@ describe("runtime", () => {
 		await vi.waitFor(() => expect(native.send).toHaveBeenCalledWith(batch));
 	});
 
+	test("history pages continue only after the exact batch commits, then resume normal polling", async () => {
+		vi.useFakeTimers();
+		native.connections = [connection()];
+		const collect = vi.fn();
+		let committed = false;
+		native.invoke.mockImplementation(async (command: string) => {
+			if (command === "custom_connector_poll")
+				return { installed: [{ connectionId: "con_c", revision: 3, everySeconds: 60 }], blocked: [] };
+			if (command === "custom_connector_collect") return collect();
+			if (command === "custom_connector_ack") return committed;
+		});
+		const view = render(<CustomConnectorsRuntime />);
+		try {
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(collect).toHaveBeenCalledTimes(1);
+			const batch = {
+				type: "connector.record",
+				connectionId: "con_c",
+				revision: 3,
+				batchId: "con_c-1",
+				events: [{ sourceId: "n1", body: "short", record: { kind: "text", text: "长".repeat(3000) } }],
+			};
+			native.listeners.get("custom-connector-event")?.({ ...batch, truncated: true });
+			expect(native.send).toHaveBeenCalledWith(batch);
+			const ack = { type: "connector.event.ack", connectionId: "con_c", batchId: "con_c-1" };
+			native.events[0]?.(ack);
+			await vi.advanceTimersByTimeAsync(2000);
+			committed = true;
+			native.events[0]?.({ ...ack, batchId: "con_c-other" });
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(collect).toHaveBeenCalledTimes(1);
+			native.events[0]?.(ack);
+			await vi.advanceTimersByTimeAsync(250);
+			expect(collect).toHaveBeenCalledTimes(2);
+			native.listeners.get("custom-connector-event")?.({ ...batch, batchId: "con_c-2" });
+			native.events[0]?.({ ...ack, batchId: "con_c-2" });
+			await vi.advanceTimersByTimeAsync(59999);
+			expect(collect).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(collect).toHaveBeenCalledTimes(3);
+			// A source that never runs out cannot trigger an unbounded rapid loop.
+			for (let i = 0; i < 128; i++) {
+				const batchId = `con_c-history-${i}`;
+				native.listeners.get("custom-connector-event")?.({ ...batch, batchId, truncated: true });
+				native.events[0]?.({ ...ack, batchId });
+				await vi.advanceTimersByTimeAsync(250);
+			}
+			expect(collect).toHaveBeenCalledTimes(130);
+			await vi.advanceTimersByTimeAsync(59750);
+			expect(collect).toHaveBeenCalledTimes(131);
+		} finally {
+			view.unmount();
+			vi.useRealTimers();
+		}
+	});
+
 	test("a ready report the device wrote after confirmation goes to the socket", async () => {
 		native.connections = [connection()];
 		native.invoke.mockResolvedValue({ installed: [], blocked: [] });

@@ -137,6 +137,23 @@ test("on the target device, confirming calls the device's own command with the h
 	);
 });
 
+test("the shell receives only the private record types declared in this proposal", async () => {
+	const row = view();
+	if (!row.proposal) throw new Error("missing fixture");
+	row.proposal.manifest = {
+		...manifest,
+		events: { ...manifest.events, journal: { ...manifest.events.note, recordFormat: "text" } },
+	};
+	show(row);
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	await waitFor(() =>
+		expect(state.invoke).toHaveBeenCalledWith(
+			"custom_connector_confirm",
+			expect.objectContaining({ confirm: expect.objectContaining({ recordEvents: ["journal"] }) }),
+		),
+	);
+});
+
 test("a re-proposal confirms at the card's own revision and hash, never a guessed 1", async () => {
 	state.invoke.mockResolvedValue("ok");
 	show(

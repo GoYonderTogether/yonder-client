@@ -34,7 +34,7 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
         &packages,
         &context(),
         &ConfirmInput {
-            allowed_tools: Some(vec!["lookup".into()]), poll_tool: Some("lookup".into()), allow_wake: true,
+            record_events: Default::default(), allowed_tools: Some(vec!["lookup".into()]), poll_tool: Some("lookup".into()), allow_wake: true,
             connection_id: Some("con_0123456789ABCDEFGHJKMNPQRS".into()),
             revision: 2,
             slug: "notes".into(),
@@ -84,7 +84,7 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
         &packages,
         &context(),
         &ConfirmInput {
-            allowed_tools: None, poll_tool: None, allow_wake: false,
+            record_events: Default::default(), allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(grant.connection_id.clone()),
             revision: 3,
             slug: "notes".into(),
@@ -108,10 +108,11 @@ fn a_poll_runs_the_manifest_tool_and_returns_its_cut_batch() {
     );
     let package = custom_connectors::load("notes", &root).unwrap();
     let cursors: Cursors = Cursors::new();
-    let (events, cursor) = custom_connector_runner::poll(&package, &cursors, "con_a", &AtomicBool::new(false)).unwrap();
+    let (events, cursor, truncated) = custom_connector_runner::poll(&package, &cursors, "con_a", &AtomicBool::new(false)).unwrap();
     assert_eq!(events.as_array().unwrap().len(), 1);
     assert_eq!(events[0]["type"], "note");
     assert_eq!(cursor.as_deref(), Some("c2"));
+    assert!(!truncated);
     let _ = fs::remove_dir_all(base);
 }
 #[test]
@@ -178,7 +179,7 @@ fn a_re_confirmation_replaces_the_grant_at_the_new_revision_and_hash() {
         &packages,
         &context(),
         &ConfirmInput {
-            allowed_tools: None, poll_tool: None, allow_wake: false,
+            record_events: Default::default(), allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(connection.clone()),
             revision: 1,
             slug: "notes".into(),
@@ -203,7 +204,7 @@ fn a_re_confirmation_replaces_the_grant_at_the_new_revision_and_hash() {
         &packages,
         &context(),
         &ConfirmInput {
-            allowed_tools: None, poll_tool: None, allow_wake: false,
+            record_events: Default::default(), allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(connection.clone()),
             revision: 2,
             slug: "notes".into(),
@@ -271,4 +272,136 @@ fn mcp_bridge_device_endpoint() {
         json!({"reply": reply, "report": report})
     };
     fs::write(base.join("device-output.json"), serde_json::to_vec(&output).unwrap()).unwrap();
+}
+
+#[test]
+fn a_record_poll_requires_a_new_cursor_and_preserves_the_full_private_text() {
+    use crate::custom_connector_commands::{ack_in, record_poll};
+    let text = "文字🙂".repeat(1100);
+    let page = json!({
+        "events": [{"sourceId":"n1","occurredAt":"2026-11-28T01:00:00Z","body":text,
+                    "record":{"kind":"text","text":text,"ignored":"extra"}}],
+        "cursor":"history-end","truncated":true
+    });
+    let script = format!(r#"grep -q '"recordFormat":"text"' || exit 1
+printf '%s' '{page}'"#);
+    let mut spec = manifest("notes", true);
+    spec["events"]["note"]["recordFormat"] = json!("text");
+    let (base, root) = sandbox("recordlive", &script, spec);
+    let package = custom_connectors::load("notes", &root).unwrap();
+    let file = base.join("cursor");
+    let pending = base.join("pending");
+    let poll = || custom_connector_runner::poll(
+        &package, &store::load_cursors(&file).unwrap(), "con_a", &AtomicBool::new(false)
+    );
+    let (events, next, truncated) = poll().unwrap();
+    assert!(truncated);
+    assert_eq!(events[0]["body"].as_str().unwrap().chars().count(), 2000);
+    assert_eq!(events[0]["record"], json!({"kind":"text", "text":text}));
+    assert!(record_poll(&file, &pending, "con_a", "con_a-1", "", next.as_deref(), true).unwrap());
+    assert_eq!(poll().unwrap().0, events);
+    assert!(!ack_in(&file, &pending, "con_a", "con_a-other").unwrap());
+    assert!(ack_in(&file, &pending, "con_a", "con_a-1").unwrap());
+    assert!(!ack_in(&file, &pending, "con_a", "con_a-1").unwrap());
+    assert_eq!(poll().unwrap_err(), "invalid_record_cursor");
+    let _ = fs::remove_dir_all(base);
+}
+
+#[test]
+fn malformed_records_reject_the_whole_page_without_excerpt_fallback() {
+    let mut spec: custom_connectors::Manifest = serde_json::from_value(manifest("notes", true)).unwrap();
+    let event = json!({"sourceId":"n1","occurredAt":"2026-11-28T01:00:00Z","body":"short"});
+    let mut page = json!({"events":[event, event],"cursor":"c2"});
+    page["events"][0]["record"] = json!({"kind":"text","text":"hello"});
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    spec.events.get_mut("note").unwrap()["recordFormat"] = json!("text");
+    let excerpt_only = json!({"events":[event],"cursor":"c2"});
+    assert!(custom_connector_runner::poll_output(&excerpt_only, &spec).is_err());
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    for invalid in [json!(null), json!(" "), json!("\0"), json!("大".repeat(16385))] {
+        page["events"][1]["record"] = json!({"kind":"text","text":invalid});
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    }
+    page["events"][1]["record"] = json!({"kind":"text","text":"大".repeat(16384)});
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_ok());
+    for key in [json!(""), json!("a\0b"), json!("🙂".repeat(251)), json!(23)] {
+        page["events"][0]["conversation"] = key;
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    }
+    page["events"][0]["conversation"] = json!("🙂".repeat(250));
+    page["events"][0]["sourceId"] = json!(" n1");
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    page["events"][0]["sourceId"] = json!("n1");
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_ok());
+    page["cursor"] = json!("");
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    page["cursor"] = json!("c2");
+    spec.events.get_mut("note").unwrap()["visibility"] = json!("public");
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+}
+
+#[test]
+fn failed_record_entry_cannot_commit_a_cursor_from_partial_output() {
+    let mut spec = manifest("notes", true);
+    spec["events"]["note"]["recordFormat"] = json!("text");
+    let (base, root) = sandbox(
+        "recordfailed",
+        r#"cat >/dev/null
+printf '%s' '{"events":[],"cursor":"must-not-advance"}'
+exit 1"#,
+        spec,
+    );
+    let package = custom_connectors::load("notes", &root).unwrap();
+    let result = custom_connector_runner::poll(&package, &Cursors::new(), "con_a", &AtomicBool::new(false));
+    assert_eq!(result.unwrap_err(), "poll_failed");
+    let _ = fs::remove_dir_all(base);
+}
+
+#[test]
+fn archive_polls_cannot_move_the_cursor_without_records_to_ack() {
+    let mut spec = manifest("notes", true);
+    spec["events"]["note"]["recordFormat"] = json!("text");
+    let mut cursors = Cursors::new();
+    cursors.insert("con_a".into(), "old".into());
+    for (cursor, more, allowed) in [("new", false, false), ("old", true, false), ("old", false, true)] {
+        let page = json!({"events":[], "cursor":cursor, "truncated":more});
+        let (base, root) = sandbox("quietarchive", &format!("cat >/dev/null\nprintf '%s' '{page}'"), spec.clone());
+        let package = custom_connectors::load("notes", &root).unwrap();
+        let result = custom_connector_runner::poll(&package, &cursors, "con_a", &AtomicBool::new(false));
+        assert_eq!(result.is_ok(), allowed);
+        let _ = fs::remove_dir_all(base);
+    }
+}
+
+#[test]
+fn editing_only_the_manifest_does_not_upgrade_a_legacy_grant() {
+    use crate::custom_connector_commands::{confirm_in, poll_in, ConfirmInput};
+    let (base, pkg) = sandbox("recordgrant", "cat", manifest("notes", true));
+    let root = base.join("notes");
+    fs::rename(pkg, &root).unwrap();
+    let package = custom_connectors::load("notes", &root).unwrap();
+    let file = base.join("grants.json");
+    let mut input: ConfirmInput = serde_json::from_value(json!({
+        "allowedTools":["lookup"],"pollTool":"lookup","revision":1,
+        "slug":"notes","entrySha256":package.sha256
+    })).unwrap();
+    let (grant, _) = confirm_in(&file, &base, &context(), &input).unwrap();
+    let mut legacy = serde_json::to_value(&grant).unwrap();
+    legacy.as_object_mut().unwrap().remove("recordEvents");
+    fs::write(&file, serde_json::to_vec(&vec![legacy]).unwrap()).unwrap();
+    let check = || poll_in(&file, &base, &context(), serde_json::from_value(json!([{
+        "connectionId":grant.connection_id, "revision":1, "connectorId":"custom:notes"
+    }])).unwrap()).unwrap();
+    assert_eq!(check()["installed"].as_array().unwrap().len(), 1);
+    let mut spec = manifest("notes", true);
+    spec["events"]["note"]["recordFormat"] = json!("text");
+    fs::write(root.join("manifest.json"), serde_json::to_vec(&spec).unwrap()).unwrap();
+    assert_eq!(check()["blocked"][0], grant.connection_id);
+    assert_eq!(check()["ready"], json!([]));
+    assert!(confirm_in(&file, &base, &context(), &input).is_err());
+    input.connection_id = Some(grant.connection_id.clone());
+    input.record_events.insert("note".into());
+    confirm_in(&file, &base, &context(), &input).unwrap();
+    assert_eq!(check()["installed"].as_array().unwrap().len(), 1);
+    let _ = fs::remove_dir_all(base);
 }
