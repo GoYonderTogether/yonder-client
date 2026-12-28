@@ -26,7 +26,7 @@ final class RecordingActivity {
       state.avatar = avatar
       if (try? JSONEncoder().encode(state).count) ?? Int.max > 3_800 { state.avatar = nil }
     }
-    let content = ActivityContent(state: state, staleDate: paused ? nil : start.addingTimeInterval(21600))
+    let content = ActivityContent(state: state, staleDate: paused ? nil : state.timerInterval.upperBound)
     // The recorder owns a single activity, including any left after process death.
     publisher.publish(RecordingActivityAttributes(), matching: { _ in true }, content: content, allowStart: !paused)
   }

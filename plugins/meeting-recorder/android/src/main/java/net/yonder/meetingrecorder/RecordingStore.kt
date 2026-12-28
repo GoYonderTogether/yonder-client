@@ -162,8 +162,8 @@ internal class RecordingStore(private val root: File) {
     companion object {
         const val RESUME_WINDOW_MS = 10 * 60 * 1000L
 
-        fun remainingMs(record: JSONObject): Long = if (record.getJSONArray("segments").length() >= 1801) 0
-            else (2 * 60 * 60 * 1000L - record.getLong("savedDurationMs")).coerceAtLeast(0)
+        fun remainingMs(record: JSONObject): Long = if (record.getJSONArray("segments").length() >= 5401) 0
+            else (6 * 60 * 60 * 1000L - record.getLong("savedDurationMs")).coerceAtLeast(0)
 
         private fun validWave(bytes: ByteArray, rate: Int): Boolean {
             if (bytes.size < 44 || bytes.size % 2 != 0) return false

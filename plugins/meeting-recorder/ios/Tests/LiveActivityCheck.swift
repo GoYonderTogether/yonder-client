@@ -47,14 +47,26 @@ struct LiveActivityCheck {
     let first = recording.history[0]
     precondition(first.state.avatar == portrait && first.staleDate == first.state.startedAt.addingTimeInterval(21600))
     app.applicationState = .background
-    recorder.update(elapsedMs: 2500, paused: true, inputRecovering: true)
-    recorder.update(elapsedMs: 2500, inputFallback: true, avatar: Data(repeating: 1, count: 1901))
-    recorder.update(elapsedMs: 3000, inputFallback: true, audioSilent: true)
+    recorder.update(elapsedMs: 7_201_500, paused: true, inputRecovering: true)
+    let beforeResume = Date()
+    recorder.update(elapsedMs: 7_201_500, inputFallback: true, avatar: Data(repeating: 1, count: 1901))
+    recorder.update(elapsedMs: 21_599_000, inputFallback: true, audioSilent: true)
     recorder.end()
     await publisher.pending?.value
     let history = recording.history
     precondition(history.map { $0.state.input } == [nil, nil, .fallback, .silent])
-    precondition(history[1].state.pausedSeconds == 2 && history[1].staleDate == nil)
+    precondition(history[1].state.pausedSeconds == 7201 && history[1].staleDate == nil)
+    let resumedStart = history[2].state.startedAt
+    precondition(resumedStart >= beforeResume.addingTimeInterval(-7201.5))
+    precondition(resumedStart <= Date().addingTimeInterval(-7201.5))
+    for index in [2, 3] {
+      let resumed = history[index]
+      let interval = resumed.state.timerInterval
+      precondition(interval.lowerBound == resumed.state.startedAt)
+      precondition(interval.upperBound == resumed.staleDate)
+      precondition(interval.contains(interval.lowerBound.addingTimeInterval(21_599)))
+      precondition(interval.upperBound == interval.lowerBound.addingTimeInterval(21_600))
+    }
     precondition(history[2].state.pausedSeconds == nil && history[2].state.avatar == nil)
     precondition(Recording.activities.isEmpty && app.begins == 1 && app.ends == 1)
     app.expire?()

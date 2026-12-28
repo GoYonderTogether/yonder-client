@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import java.io.File
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 
 class RecordingStoreTest : Instrumentation() {
@@ -29,13 +30,28 @@ class RecordingStoreTest : Instrumentation() {
         val errors = mutableListOf<String>()
         val tests = listOf(::recoverDurableAudioAfterManifestFailureAndBadTail, ::recoverOnlyRequestedRecording,
             ::serviceDoesNotRestartRecordingWithoutExplicitStart, ::routingAndStalls, ::silencePreservesRecording,
-            ::thumbnailScopeAndValidation)
+            ::thumbnailScopeAndValidation, ::sixHourRecordingLimit)
         for (test in tests) {
             try { test(); passed++ } catch (error: Throwable) { errors.add(error.toString()) }
         }
         finish(if (passed == tests.size) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
             putInt("tests", tests.size); putInt("passed", passed); putInt("failed", errors.size); putString("errors", errors.joinToString("\n"))
         })
+    }
+
+    private fun sixHourRecordingLimit() {
+        val segments = JSONArray()
+        repeat(1801) { segments.put(it) }
+        val record = JSONObject().put("segments", segments).put("savedDurationMs", 7_200_001L)
+        check(RecordingStore.remainingMs(record) == 14_399_999L)
+        repeat(5400 - 1801) { segments.put(it) }
+        record.put("savedDurationMs", 21_599_999L)
+        check(RecordingStore.remainingMs(record) == 1L)
+        record.put("savedDurationMs", 21_600_000L)
+        check(RecordingStore.remainingMs(record) == 0L)
+        record.put("savedDurationMs", 21_599_999L)
+        segments.put(5400)
+        check(RecordingStore.remainingMs(record) == 0L)
     }
 
     private fun thumbnailScopeAndValidation() {

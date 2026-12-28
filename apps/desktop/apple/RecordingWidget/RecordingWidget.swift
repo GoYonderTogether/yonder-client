@@ -51,7 +51,7 @@ private struct RecordingTime: View {
       if let seconds = state.pausedSeconds {
         Text(Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond)))
       } else {
-        Text(timerInterval: state.startedAt...state.startedAt.addingTimeInterval(7200), countsDown: false)
+        Text(timerInterval: state.timerInterval, countsDown: false)
       }
     }
     .monospacedDigit()

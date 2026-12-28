@@ -8,6 +8,17 @@ struct RecordingStoreCheck {
     let store = try RecordingStore(root: root)
     var record = try store.create(owner: "owner-one", title: "Storage regression", rate: 16000,
       conversationId: "bot-chat", separateSpeakers: true, transportMode: "live")
+    var long = record
+    long.segments = (0..<1801).map { RecordingSegment(index: $0, durationMs: 4000, byteLength: 128044) }
+    long.savedDurationMs = 7_204_000
+    precondition(long.remainingMs == 14_396_000)
+    long.savedDurationMs = 21_599_999
+    precondition(long.remainingMs == 1)
+    long.savedDurationMs += 1
+    precondition(long.remainingMs == 0)
+    long.savedDurationMs -= 1
+    long.segments = (0..<5401).map { RecordingSegment(index: $0, durationMs: 3999, byteLength: 128012) }
+    precondition(long.remainingMs == 0)
     let pcm = Data(repeating: 7, count: 16000 * 2 * 4)
     try store.append(pcm, to: &record)
     let initializing = try store.directory("owner-one", UUID().uuidString.lowercased())
