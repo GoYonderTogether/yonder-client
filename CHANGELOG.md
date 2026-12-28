@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122812] - 2026-12-28
+
+### Fixed
+
+- recording：keep unsaved notes recoverable and clear stale feedback
+
 ## [0.3.26122811] - 2026-12-28
 
 ### Fixed
