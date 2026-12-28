@@ -1,6 +1,6 @@
 import type { QuotaResponse } from "@yonder/protocol";
-import { Button, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
-import { useInvite, useResetQuota } from "@yonder/ui-data";
+import { Button, Listbox, ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
+import { useInvite, useResetQuota, useSetQuotaAutoReset } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,6 +36,49 @@ function InviteRow({ open }: { open: () => void }) {
 	);
 }
 
+function AutoReset({ settings }: { settings: NonNullable<DailyQuota["resetCards"]["autoReset"]> }) {
+	const { t } = useTranslation();
+	const { enabled, dailyLimit, usedToday } = settings;
+	const save = useSetQuotaAutoReset();
+	return (
+		<ListGroup>
+			<ListSwitch
+				title={t("me.quota.autoReset")}
+				subtitle={t("me.quota.autoResetDetail", { limit: dailyLimit })}
+				checked={enabled}
+				onChange={(value) => save.mutate({ enabled: value, dailyLimit })}
+				busy={save.isPending}
+				error={save.isError ? t("me.quota.saveFailed") : undefined}
+			/>
+			{enabled && (
+				<li
+					data-list-row
+					className="flex items-center justify-between gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-3)]"
+				>
+					<div>
+						<p className="text-body">{t("me.quota.autoLimit")}</p>
+						<p className="text-caption text-[var(--color-text-secondary)]">
+							{t("me.quota.autoUsed", { amount: usedToday })}
+						</p>
+					</div>
+					<Listbox
+						className="min-w-[5rem]"
+						inline
+						label={t("me.quota.autoLimit")}
+						value={String(dailyLimit)}
+						options={Array.from({ length: 10 }, (_, i) => ({
+							value: String(i + 1),
+							label: t("me.quota.cardCount", { amount: i + 1 }),
+						}))}
+						disabled={save.isPending}
+						onChange={(value) => save.mutate({ enabled, dailyLimit: Number(value) })}
+					/>
+				</li>
+			)}
+		</ListGroup>
+	);
+}
+
 export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: string) => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -66,6 +109,7 @@ export function DailyHome({ quota, open }: { quota: DailyQuota; open: (page: str
 				/>
 				<InviteRow open={() => open("invite")} />
 			</ListGroup>
+			{quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} />}
 			<ListGroup>
 				<ListRow title={t("me.quota.history")} chevron onClick={() => open("history")} />
 				<ListRow title={t("me.quota.rules")} chevron onClick={() => open("rules")} />
@@ -217,7 +261,7 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 						? t("me.quota.noCards")
 						: !canUse
 							? t("me.quota.full")
-							: t("me.quota.useLeft", { amount: dailyLimit - usedToday })}
+							: t("me.quota.useLeft", { amount: Math.min(items.length, dailyLimit - usedToday) })}
 			</p>
 			<ListGroup>
 				<InviteRow open={() => open("invite")} />

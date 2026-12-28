@@ -50,6 +50,21 @@ export function useQuota() {
 	});
 }
 
+export function useSetQuotaAutoReset() {
+	const api = useApi();
+	const client = useQueryClient();
+	return useMutation({
+		retry: false,
+		networkMode: "always",
+		mutationFn: (settings: Parameters<typeof api.setQuotaAutoReset>[0]) => api.setQuotaAutoReset(settings),
+		onSettled: async (quota) => {
+			await client.cancelQueries({ queryKey: keys.quota(), exact: true });
+			if (quota) client.setQueryData(keys.quota(), quota);
+			else await client.invalidateQueries({ queryKey: keys.quota(), exact: true });
+		},
+	});
+}
+
 export function useResetQuota() {
 	const api = useApi();
 	const client = useQueryClient();

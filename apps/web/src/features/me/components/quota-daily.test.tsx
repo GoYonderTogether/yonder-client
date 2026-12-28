@@ -115,22 +115,16 @@ function pause(q: QuotaResponse | undefined, compact = false) {
 		</MemoryRouter>,
 	);
 }
-function confirmUse() {
-	fireEvent.click(screen.getByText("使用 1 张并继续"));
-	return screen.getByText("确认并继续");
+function useCardButton() {
+	return screen.getByText("使用 1 张并继续");
 }
 
-test("confirms inline, cancels without spending and submits the exact failed turn once", async () => {
+test("one tap submits the exact failed turn once even when tapped twice", async () => {
 	pause(sample());
 	expect(screen.getByText("重置卡 2 张").closest("[data-interaction-card]")).toBeTruthy();
 	expect(data.invites).not.toHaveBeenCalled();
-	confirmUse();
-	expect(screen.queryByRole("dialog")).toBeNull();
-	expect(screen.getByText("用后剩 1 张")).toBeTruthy();
-	fireEvent.click(screen.getByText("取消"));
-	expect(data.retry).not.toHaveBeenCalled();
 	expect(data.reset).not.toHaveBeenCalled();
-	const submit = confirmUse();
+	const submit = useCardButton();
 	fireEvent.click(submit);
 	fireEvent.click(submit);
 	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
@@ -151,7 +145,7 @@ test("a balance restored during confirmation quietly offers a free continuation"
 		data.quota = sample(100);
 		return { data: data.quota };
 	});
-	fireEvent.click(confirmUse());
+	fireEvent.click(useCardButton());
 	expect(await screen.findByText("继续任务")).toBeTruthy();
 	expect(screen.queryByRole("alert")).toBeNull();
 	expect(data.reset).not.toHaveBeenCalled();
@@ -167,7 +161,7 @@ test.each(["expired", "changed", "day", "blocked"])(
 		if (mode === "day") fresh.cycle.resetsAt = "2099-03-02T20:00:00Z";
 		if (mode === "blocked") fresh.resetCards.canUse = false;
 		data.refetch.mockResolvedValueOnce({ data: fresh });
-		fireEvent.click(confirmUse());
+		fireEvent.click(useCardButton());
 		expect(await screen.findByRole("alert")).toBeTruthy();
 		expect(data.reset).not.toHaveBeenCalled();
 		expect(data.retry).not.toHaveBeenCalled();
@@ -176,7 +170,7 @@ test.each(["expired", "changed", "day", "blocked"])(
 test("failed reset never resumes", async () => {
 	data.reset.mockRejectedValueOnce(new Error());
 	pause(sample());
-	fireEvent.click(confirmUse());
+	fireEvent.click(useCardButton());
 	expect(await screen.findByText(/未能确认重置结果/)).toBeTruthy();
 	expect(data.retry).not.toHaveBeenCalled();
 });
@@ -253,8 +247,7 @@ test("a reserve pause explains the balance and opens quota without spending or r
 
 test("a task receipt can replenish once but cannot replay the task or claim continuation", async () => {
 	taskReceipt(0);
-	fireEvent.click(screen.getByText("使用 1 张重置卡"));
-	const submit = screen.getByText("确认使用");
+	const submit = screen.getByText("使用 1 张重置卡");
 	fireEvent.click(submit);
 	fireEvent.click(submit);
 	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
@@ -295,4 +288,29 @@ test("an earlier failure after a same-day recharge stays historical when the bal
 	expect(screen.queryByText("使用 1 张重置卡")).toBeNull();
 	fireEvent.click(screen.getByText(/导出表格/));
 	expect(open).toHaveBeenCalledWith("item2");
+});
+test("a mixed receipt identifies which task can resume, without promising to replay either", async () => {
+	data.quota = sample();
+	data.quota.cycle.start = "2026-12-28T00:00:00Z";
+	display(
+		<MemoryRouter>
+			<QuotaPause
+				messageId="result"
+				notice={{
+					reserved: false,
+					createdAt: "2026-12-28T01:00:00Z",
+					tasks: [
+						{ id: "1", title: "产品讨论", stage: "summary", canResume: true },
+						{ id: "2", title: "刊登商品", stage: "execution", canResume: false },
+					],
+				}}
+			/>
+		</MemoryRouter>,
+	);
+	expect(screen.getByText(/产品讨论.*生成纪要.*可自动继续/)).toBeTruthy();
+	expect(screen.getByText(/刊登商品.*请查看任务进度/)).toBeTruthy();
+	fireEvent.click(screen.getByText("使用 1 张重置卡"));
+	expect(await screen.findByText("已使用 1 张重置卡")).toBeTruthy();
+	expect(screen.getByText(/产品讨论.*可自动继续/)).toBeTruthy();
+	expect(data.retry).not.toHaveBeenCalled();
 });

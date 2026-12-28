@@ -127,6 +127,7 @@ export {
 	useQuotaRates,
 	useResetQuota,
 	useResolvedInvite,
+	useSetQuotaAutoReset,
 	useUsageOverview,
 	useUsageRunCalls,
 	useUsageRuns,

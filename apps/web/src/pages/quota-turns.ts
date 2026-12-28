@@ -38,7 +38,11 @@ export function quotaTurns(items: readonly CachedMessage[], personId?: string, r
 	return { latest, cards, expanded, notices: quotaNotices(items, replenishedAt) };
 }
 
-type Notice = { reserved: boolean; tasks: { id: string | undefined; title: string }[]; createdAt: string };
+type Task = { id: string | undefined; title: string } & Pick<
+	NonNullable<CachedMessage["taskNotice"]>,
+	"stage" | "canResume"
+>;
+type Notice = { reserved: boolean; tasks: Task[]; createdAt: string };
 
 // Only combine adjacent machine-generated receipts. Ordinary replies and delivered results
 // keep their exact position. Never infer a quota failure from user or Bot prose.
@@ -65,7 +69,12 @@ function quotaNotices(items: readonly CachedMessage[], replenishedAt?: string) {
 			continue;
 		}
 		const reserved = reason === "background_quota_floor";
-		const task = { id: item.taskNotice?.id === item.conversationId ? undefined : item.taskNotice?.id, title };
+		const task: Task = {
+			id: item.taskNotice?.id === item.conversationId ? undefined : item.taskNotice?.id,
+			title,
+			...(item.taskNotice?.stage && { stage: item.taskNotice.stage }),
+			...(item.taskNotice?.canResume && { canResume: true }),
+		};
 		const notice = { reserved, tasks: [task], createdAt: item.createdAt };
 		if (
 			last &&
@@ -75,7 +84,9 @@ function quotaNotices(items: readonly CachedMessage[], replenishedAt?: string) {
 		) {
 			notices.set(last.id, null);
 			notice.tasks = last.notice.tasks;
-			if (!notice.tasks.some((t) => t.id === task.id && t.title === task.title)) notice.tasks.push(task);
+			const existing = notice.tasks.findIndex((t) => t.id === task.id && t.title === task.title);
+			if (existing < 0) notice.tasks.push(task);
+			else notice.tasks[existing] = task;
 		}
 		notices.set(item.id, notice);
 		last = { id: item.id, notice };

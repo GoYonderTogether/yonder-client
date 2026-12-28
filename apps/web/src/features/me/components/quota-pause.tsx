@@ -1,5 +1,5 @@
 import { InteractionCard, SystemNotice } from "@yonder/chat-presentation";
-import type { QuotaResponse } from "@yonder/protocol";
+import type { Message, QuotaResponse } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useQuota, useResetQuota, useRunActions } from "@yonder/ui-data";
 import { type ReactNode, useRef, useState } from "react";
@@ -60,7 +60,8 @@ export function QuotaReceipt({ usedCard }: { usedCard: boolean }) {
 	);
 }
 
-type Notice = { reserved: boolean; tasks: { id: string | undefined; title: string }[]; createdAt: string };
+type Task = { id: string | undefined; title: string } & Pick<NonNullable<Message["taskNotice"]>, "stage" | "canResume">;
+type Notice = { reserved: boolean; tasks: Task[]; createdAt: string };
 
 export function QuotaPause({
 	notice,
@@ -85,15 +86,28 @@ export function QuotaPause({
 	const { data, refetch } = useQuota();
 	const reset = useResetQuota();
 	const { retry } = useRunActions();
-	const [selected, setSelected] = useState<{ id: string; deadline: string }>();
+
 	const [error, setError] = useState<"resetFailed" | "resumeError" | "quotaChanged">();
 	const [busy, setBusy] = useState(false);
 	const lock = useRef(false);
 	const [receipt, setReceipt] = useState<boolean>();
 	if (receipt !== undefined && !notice) return <QuotaReceipt usedCard={receipt} />;
+	const mixed = notice?.tasks.some((task) => task.canResume) && notice.tasks.some((task) => !task.canResume);
 	const taskDetails = (past: boolean, titleOnly = false) =>
-		notice?.tasks.map(({ id, title }) => {
-			const text = titleOnly ? title : t(past ? "me.quota.pastLimit" : "me.quota.missedTasks", { titles: title });
+		notice?.tasks.map(({ id, title, stage, canResume }) => {
+			const description = titleOnly
+				? title
+				: !past && stage
+					? t("me.quota.stoppedAt", { title, stage: t(`me.quota.stages.${stage}`) })
+					: t(past ? "me.quota.pastLimit" : "me.quota.missedTasks", { titles: title });
+			const text =
+				!past && !notice.reserved && mixed ? (
+					<>
+						{description} · {t(canResume ? "me.quota.eligible" : "me.quota.reviewTask")}
+					</>
+				) : (
+					description
+				);
 			return id && onOpenTask ? (
 				<button
 					type="button"
@@ -179,7 +193,7 @@ export function QuotaPause({
 		);
 	const first = spendableCard(data);
 	const deadline = data.cycle.resetsAt;
-	const confirming = selected && selected.id === first && selected.deadline === deadline;
+	const canResume = !notice || notice.tasks.every((task) => task.canResume);
 	async function resume(card?: string) {
 		if (lock.current) return;
 		lock.current = true;
@@ -223,50 +237,26 @@ export function QuotaPause({
 		} catch {
 			setError(card && !usedCard ? "resetFailed" : "resumeError");
 		} finally {
-			setSelected(undefined);
 			setBusy(false);
 			lock.current = false;
 		}
 	}
 
-	const title = t(ready ? "me.quota.restored" : confirming ? "me.quota.confirmReset" : "me.quota.paused");
+	const title = t(ready ? "me.quota.restored" : "me.quota.paused");
 	const marker = ready ? (
 		<Button variant="link" size="sm" loading={busy} onClick={() => void resume()}>
 			{t("me.quota.continueTask")}
 		</Button>
-	) : confirming ? (
-		t("me.quota.cardsAfter", { amount: items.length - 1 })
 	) : (
 		resetAt
 	);
 	return (
 		<div data-message-id={messageId} data-message-system role="status" className={frame}>
-			<InteractionCard
-				as="div"
-				title={title}
-				label={title}
-				marker={marker}
-				markerAside={!confirming}
-				detail={
-					confirming
-						? t(notice ? "me.quota.resetOnlyEffect" : "me.quota.resumeEffect")
-						: notice
-							? taskDetails(false)
-							: undefined
-				}
-			>
+			<InteractionCard as="div" title={title} label={title} marker={marker} markerAside>
+				{notice && <div className="interaction-card-status">{taskDetails(false)}</div>}
 				{!ready && (
 					<div className={actions}>
-						{confirming ? (
-							<>
-								<Button variant="ghost" size="sm" disabled={busy} onClick={() => setSelected(undefined)}>
-									{t("app.cancel")}
-								</Button>
-								<Button variant="primary" size="sm" loading={busy} onClick={() => void resume(selected.id)}>
-									{t(notice ? "me.quota.confirmOnly" : "me.quota.confirmContinue")}
-								</Button>
-							</>
-						) : first ? (
+						{first ? (
 							<>
 								<span className="interaction-card-status">{t("me.quota.cardsLeft", { amount: items.length })}</span>
 								<Button
@@ -275,10 +265,10 @@ export function QuotaPause({
 									loading={busy}
 									onClick={() => {
 										setError(undefined);
-										setSelected({ id: first, deadline });
+										void resume(first);
 									}}
 								>
-									{t(notice ? "me.quota.resetOnly" : "me.quota.useContinue")}
+									{t(canResume ? "me.quota.useContinue" : "me.quota.resetOnly")}
 								</Button>
 							</>
 						) : usedToday >= dailyLimit ? (

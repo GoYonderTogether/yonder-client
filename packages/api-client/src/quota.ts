@@ -53,6 +53,9 @@ export function quotaEndpoints(client: ApiClient) {
 	return {
 		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
 
+		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {
+			return client.request("/v1/quota/auto-reset", { method: "PUT", body: settings });
+		},
 		resetQuota(cardId: string): Promise<QuotaResponse> {
 			return client.request("/v1/quota/reset", { body: { cardId } });
 		},
