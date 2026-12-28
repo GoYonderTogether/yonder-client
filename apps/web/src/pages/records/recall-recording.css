@@ -104,6 +104,10 @@
 	background: linear-gradient(var(--color-bg-page), transparent);
 	pointer-events: none;
 }
+.recall-recording:is([data-scroll-up], :has([role="radiogroup"] :focus-visible))
+	.recall-track:has(~ * > [role="radiogroup"])::after {
+	content: none;
+}
 .recall-track .recording-audio {
 	padding: 0;
 	background: transparent;
