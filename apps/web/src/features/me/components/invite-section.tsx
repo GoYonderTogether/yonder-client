@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
 import { SettingsFrame } from "../views/settings-frame.tsx";
+import { referralLabel } from "./invite-reward.ts";
 import "./invite.css";
 import { canShareNatively, InviteShareCard, shareNatively } from "./invite-share-card.tsx";
 import { formatExact, formatQuota } from "./quota-chart.tsx";
@@ -55,9 +56,7 @@ ${join}`
 	const status = pointRewards
 		? full
 			? t("me.quota.inviteClosed")
-			: pointRewards.earnedThisMonth >= pointRewards.monthlyLimit
-				? t("me.quota.inviteCap")
-				: t("me.quota.membership.reward", { points: pointRewards.points })
+			: referralLabel(t, pointRewards)
 		: cardRewards
 			? full
 				? t("me.quota.inviteClosed")
@@ -94,7 +93,7 @@ ${join}`
 				components={{ value: <b /> }}
 			/>
 			{pointRewards ? (
-				<> · {t("me.quota.membership.earned", { points: pointRewards.earnedThisMonth * pointRewards.points })}</>
+				<> · {t("me.quota.membership.earnedCount", { amount: pointRewards.earnedThisMonth })}</>
 			) : (
 				(cardRewards || rewardRule.inviterGets > 0 || stats.grantedTotal > 0) && (
 					<>
@@ -191,7 +190,10 @@ ${join}`
 					<p>{preview ? join : t("inviteExperience.ruleJoin")}</p>
 					{pointRewards ? (
 						<p>
-							{t("me.quota.membership.rewardRule", { points: pointRewards.points, limit: pointRewards.monthlyLimit })}
+							{t(pointRewards.kind ? "me.quota.membership.rewardRules" : "me.quota.membership.rewardRule", {
+								points: pointRewards.points,
+								limit: pointRewards.monthlyLimit,
+							})}
 						</p>
 					) : cardRewards ? (
 						<>
@@ -245,9 +247,7 @@ export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () 
 		data?.activation?.remaining === 0
 			? t(cards ? "me.quota.inviteClosed" : "inviteExperience.full")
 			: data?.pointRewards
-				? data.pointRewards.earnedThisMonth >= data.pointRewards.monthlyLimit
-					? t("me.quota.inviteCap")
-					: t("me.quota.membership.reward", { points: data.pointRewards.points })
+				? referralLabel(t, data.pointRewards)
 				: cards
 					? cards.capacityReached
 						? t("me.quota.inviteFull")

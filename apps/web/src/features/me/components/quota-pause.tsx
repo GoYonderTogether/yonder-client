@@ -2,11 +2,13 @@ import { InteractionCard, SystemNotice } from "@yonder/chat-presentation";
 import type { Message, QuotaResponse } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useQuota, useResetQuota, useRunActions } from "@yonder/ui-data";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { dailyQuota, useInviteRewardLabel } from "./quota-daily.tsx";
 import { share } from "./quota-share.ts";
+import { PointsCheckout } from "./quota-wallet.tsx";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
@@ -29,7 +31,7 @@ function spendableCard(q: QuotaResponse) {
 		usedToday < dailyLimit &&
 		remaining <= 0 &&
 		daily &&
-		(daily.remaining < daily.granted || (q.membership?.wallet && !daily.granted)) &&
+		(daily.remaining < daily.granted || q.membership?.wallet) &&
 		first &&
 		Date.parse(first.expiresAt) > now &&
 		Date.parse(q.cycle.resetsAt) > now
@@ -37,6 +39,34 @@ function spendableCard(q: QuotaResponse) {
 		return first.id;
 }
 
+function AddPoints() {
+	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const [show, setShow] = useState(false);
+	const title = t("me.quota.membership.topup");
+	return (
+		<>
+			<Button variant="link" size="sm" onClick={() => setShow(true)}>
+				{title}
+			</Button>
+			<Overlay
+				mode={mode}
+				size="small"
+				mobilePresentation="sheet"
+				open={show}
+				onClose={() => setShow(false)}
+				title={title}
+				closeLabel={t("app.close")}
+			>
+				{show && (
+					<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
+						<PointsCheckout />
+					</div>
+				)}
+			</Overlay>
+		</>
+	);
+}
 function InviteForCard({ open }: { open: () => void }) {
 	const label = useInviteRewardLabel(true);
 	return label ? (
@@ -136,7 +166,9 @@ export function QuotaPause({
 		? at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 		: "";
 	const resetAt = data?.membership?.wallet
-		? undefined
+		? data.membership.wallet.daily
+			? t("me.quota.membership.atFour")
+			: undefined
 		: at > now
 			? t(at.toDateString() === now.toDateString() ? "me.quota.resetToday" : "me.quota.resetTomorrow", { time })
 			: t("me.quota.refreshing");
@@ -189,7 +221,7 @@ export function QuotaPause({
 	if (!data || !dailyQuota(data)) return legacy;
 	const { items, usedToday, dailyLimit } = data.resetCards;
 
-	if (!ready && compact && !busy && !error)
+	if (!ready && compact && !busy && !error && !data.membership?.wallet)
 		return (
 			<SystemNotice as="div" role="note" messageId={messageId}>
 				{t("me.quota.pausedTask")}
@@ -260,10 +292,19 @@ export function QuotaPause({
 		<div data-message-id={messageId} data-message-system role="status" className={frame}>
 			<InteractionCard as="div" title={title} label={title} marker={marker} markerAside>
 				{notice && <div className="interaction-card-status">{taskDetails(false)}</div>}
-				{first && !canResume && !mixed && (
+				{first && data.membership?.wallet && items[0]?.points ? (
 					<span className="interaction-card-status">
-						{t(data.membership?.wallet ? "me.quota.membership.oldCard" : "me.quota.resetOnlyEffect")}
+						{t(
+							data.membership.wallet.tier === "free"
+								? "me.quota.membership.freeCard"
+								: "me.quota.membership.memberCard",
+							{ points: items[0].points },
+						)}
 					</span>
+				) : (
+					first &&
+					!canResume &&
+					!mixed && <span className="interaction-card-status">{t("me.quota.resetOnlyEffect")}</span>
 				)}
 				{!ready && (
 					<div className={actions}>
@@ -281,6 +322,14 @@ export function QuotaPause({
 								>
 									{t(canResume ? "me.quota.useContinue" : "me.quota.resetOnly")}
 								</Button>
+							</>
+						) : data.membership?.wallet ? (
+							<>
+								{usedToday >= dailyLimit && (
+									<span className="interaction-card-status">{t("me.quota.cardLimitReached")}</span>
+								)}
+								<AddPoints />
+								{usedToday < dailyLimit && !items.length && <InviteForCard open={() => open("/me/invite")} />}
 							</>
 						) : usedToday >= dailyLimit ? (
 							<>

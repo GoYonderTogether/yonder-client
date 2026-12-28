@@ -87,7 +87,7 @@ export function PointsCheckout({ plan }: { plan?: PaidPlan }) {
 	);
 }
 
-export function PointsWallet({ wallet }: { wallet: Wallet }) {
+export function PointsWallet({ wallet, dailyPoints }: { wallet: Wallet; dailyPoints?: number | undefined }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const storage = useStorageQuota();
@@ -101,14 +101,29 @@ export function PointsWallet({ wallet }: { wallet: Wallet }) {
 					{wallet.expiresAt && <> · {t("me.quota.expires", { date: cycleTime(wallet.expiresAt, locale) })}</>}
 				</p>
 				<strong className="text-h3 tabular-nums">
-					{points(wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0))}
+					{points(
+						wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0),
+					)}
 				</strong>
 			</div>
 			<ListGroup>
+				{wallet.daily && (
+					<ListRow
+						title={t("me.quota.membership.dailyRow")}
+						trailing={points(wallet.daily.remaining)}
+						subtitle={
+							dailyPoints !== undefined
+								? t("me.quota.membership.dailyRefresh", { points: dailyPoints })
+								: t("me.quota.membership.dailyHint")
+						}
+					/>
+				)}
 				{wallet.legacy ? <ListRow title={t("me.quota.membership.legacy")} trailing={points(wallet.legacy)} /> : null}
-				{(["gift", "membership", "purchased"] as const).map((source) => (
-					<ListRow key={source} title={t(`me.quota.membership.${source}`)} trailing={points(wallet[source])} />
-				))}
+				{(["gift", "membership", "purchased"] as const)
+					.filter((source) => wallet[source] > 0 || (!wallet.daily && source === "membership"))
+					.map((source) => (
+						<ListRow key={source} title={t(`me.quota.membership.${source}`)} trailing={points(wallet[source])} />
+					))}
 			</ListGroup>
 			{wallet.entries?.length ? (
 				<details className="text-caption">

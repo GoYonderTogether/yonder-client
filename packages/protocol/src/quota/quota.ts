@@ -36,7 +36,7 @@ export interface QuotaCycle {
 export interface QuotaResponse {
 	/** Only point amounts cross the preview boundary. */
 	membership?: {
-		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number }[];
+		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number; dailyPoints?: number }[];
 		packs: { points: number }[];
 		wallet?: {
 			tier: "free" | "plus" | "pro" | "max";
@@ -45,6 +45,7 @@ export interface QuotaResponse {
 			membership: number;
 			purchased: number;
 			invitePoints: number;
+			daily?: { granted: number; remaining: number; resetsAt: string };
 			legacy?: number;
 			entries?: {
 				points: number;
@@ -58,7 +59,12 @@ export interface QuotaResponse {
 	replenishedAt?: string;
 	resetCards?: {
 		autoReset?: { enabled: boolean; dailyLimit: number; usedToday: number };
-		items: { id: string; source: "signup" | "weekly" | "invite" | "inviter"; expiresAt: string }[];
+		items: {
+			id: string;
+			source: "signup" | "weekly" | "invite" | "inviter" | "campaign";
+			points?: number;
+			expiresAt: string;
+		}[];
 		usedToday: number;
 		dailyLimit: number;
 		capacity: number;
@@ -94,7 +100,13 @@ export interface QuotaConfigResponse {
 }
 
 export interface InviteResponse {
-	pointRewards?: { points: number; earnedThisMonth: number; monthlyLimit: number };
+	pointRewards?: {
+		kind?: "card" | "points";
+		capacityReached?: boolean;
+		points: number;
+		earnedThisMonth: number;
+		monthlyLimit: number;
+	};
 	cardRewards?: { earned: number; earnedThisMonth: number; monthlyLimit: number; capacityReached: boolean };
 	code: string;
 	link: string;

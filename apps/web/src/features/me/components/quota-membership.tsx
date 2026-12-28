@@ -26,12 +26,17 @@ export function QuotaMembership({
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const [selected, select] = useState("pro");
+	const [selected, select] = useState<string>(catalog.wallet?.tier ?? "pro");
 	const [view, setView] = useState<"plan" | "packs" | "usage" | null>(null);
 	const plan = catalog.plans.find(({ id }) => id === selected) ?? catalog.plans[0];
 	const daily = quota.pools.main.daily;
 	if (!plan || !daily) return null;
-	const monthly = (points: number) => t("me.quota.membership.monthlyPoints", { points: points.toLocaleString(locale) });
+	const period = (option: Catalog["plans"][number]) =>
+		t(option.dailyPoints !== undefined ? "me.quota.membership.dailyPoints" : "me.quota.membership.monthlyPoints", {
+			points: (option.dailyPoints ?? option.monthlyPoints).toLocaleString(locale),
+		});
+	const current = plan.id === catalog.wallet?.tier;
+	const renew = current && plan.id !== "free";
 	const prior = catalog.plans[catalog.plans.indexOf(plan) - 1];
 	const title = t(
 		view === "packs"
@@ -74,13 +79,13 @@ export function QuotaMembership({
 							className="membership-tabs"
 							size="lg"
 							aria-label={t("me.quota.membership.title")}
-							options={catalog.plans.map(({ id, monthlyPoints }) => ({
-								value: id,
+							options={catalog.plans.map((option) => ({
+								value: option.id,
 								label: (
 									<>
-										{t(`me.quota.membership.${id}`)}
+										{t(`me.quota.membership.${option.id}`)}
 										<span aria-hidden className="membership-tab-points">
-											{monthly(monthlyPoints)}
+											{period(option)}
 										</span>
 									</>
 								),
@@ -93,15 +98,25 @@ export function QuotaMembership({
 						<section className="membership-benefits" aria-live="polite">
 							<div className="membership-credit">
 								<div>
-									<span>{t("me.quota.membership.monthly")}</span>
+									<span>
+										{t(
+											plan.dailyPoints !== undefined ? "me.quota.membership.dailyTitle" : "me.quota.membership.monthly",
+										)}
+									</span>
 									<strong>
-										{t("me.quota.membership.points", { points: plan.monthlyPoints.toLocaleString(locale) })}
+										{t("me.quota.membership.points", {
+											points: (plan.dailyPoints ?? plan.monthlyPoints).toLocaleString(locale),
+										})}
 									</strong>
 								</div>
-								<span>{t("me.quota.membership.previewLabel")}</span>
+								<span>{t(current ? "me.quota.membership.currentPlan" : "me.quota.membership.previewLabel")}</span>
 							</div>
 							<div className="membership-facts">
-								{prior ? (
+								{plan.dailyPoints !== undefined ? (
+									t("me.quota.membership.dailyHint")
+								) : prior?.dailyPoints !== undefined ? (
+									t("me.quota.membership.singlePlan")
+								) : prior ? (
 									<>
 										<span>{t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}</span>
 										<strong>
@@ -120,7 +135,9 @@ export function QuotaMembership({
 							</div>
 						</section>
 						<button className="membership-action" type="button" onClick={() => setView("plan")}>
-							{t("me.quota.membership.compare")}
+							{renew
+								? t("me.quota.membership.renew", { name: t(`me.quota.membership.${plan.id}`) })
+								: t("me.quota.membership.compare")}
 						</button>
 					</div>
 				</div>
@@ -140,7 +157,10 @@ export function QuotaMembership({
 					) : view === "usage" ? (
 						<>
 							{catalog.wallet ? (
-								<PointsWallet wallet={catalog.wallet} />
+								<PointsWallet
+									wallet={catalog.wallet}
+									dailyPoints={catalog.plans.find((option) => option.id === "free")?.dailyPoints}
+								/>
 							) : (
 								<div>
 									<p className="text-body">
@@ -167,7 +187,9 @@ export function QuotaMembership({
 										: catalog.wallet
 											? plan.id === "free"
 												? "me.quota.membership.planHint"
-												: "me.quota.membership.paidTerms"
+												: renew
+													? "me.quota.membership.renewHint"
+													: "me.quota.membership.paidTerms"
 											: "me.quota.membership.same",
 								)}
 							</p>
@@ -192,7 +214,7 @@ export function QuotaMembership({
 											}}
 										>
 											<span>{t(`me.quota.membership.${option.id}`)}</span>
-											<strong className="text-end tabular-nums">{monthly(option.monthlyPoints)}</strong>
+											<strong className="text-end tabular-nums">{period(option)}</strong>
 											<Check
 												aria-hidden
 												size={16}
@@ -209,7 +231,7 @@ export function QuotaMembership({
 								) : (
 									<PointsCheckout key={plan.id} plan={plan.id} />
 								)
-							) : (
+							) : catalog.wallet ? null : (
 								<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>
 							)}
 						</>

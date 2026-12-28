@@ -114,3 +114,24 @@ test("a pending tier conflict explains when to switch without offering a futile 
 	expect(screen.getByRole("alert").textContent).toContain("订单失效后再换档");
 	expect(screen.queryByRole("button")).toBeNull();
 });
+test("daily remaining is included once, independently of the original and purchased balances", () => {
+	render(
+		display(
+			<PointsWallet
+				wallet={{
+					tier: "free",
+					daily: { remaining: 11, granted: 20, resetsAt: "2027-01-01" },
+					expiresAt: null,
+					invitePoints: 20,
+					legacy: 4,
+					gift: 0,
+					membership: 0,
+					purchased: 50,
+				}}
+			/>,
+		),
+	);
+	expect(screen.getByText("65 点")).toBeTruthy();
+	expect(screen.getByText("11 点")).toBeTruthy();
+	expect(screen.getByText(/不累计/)).toBeTruthy();
+});

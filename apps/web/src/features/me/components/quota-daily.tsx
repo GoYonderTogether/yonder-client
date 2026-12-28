@@ -4,6 +4,7 @@ import { useInvite, useResetQuota, useSetQuotaAutoReset } from "@yonder/ui-data"
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { referralLabel } from "./invite-reward.ts";
 import { PoolMeter, remainingPercent } from "./quota-chart.tsx";
 import { QuotaMembership } from "./quota-membership.tsx";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
@@ -17,10 +18,7 @@ export function useInviteRewardLabel(paused = false) {
 	const { t } = useTranslation();
 	const invite = useInvite().data;
 	if (invite?.pointRewards) {
-		const { points, earnedThisMonth, monthlyLimit } = invite.pointRewards;
-		return invite.activation?.remaining !== 0 && earnedThisMonth < monthlyLimit
-			? t(paused ? "me.quota.membership.invite" : "me.quota.membership.reward", { points })
-			: undefined;
+		return invite.activation?.remaining !== 0 ? referralLabel(t, invite.pointRewards, paused) : undefined;
 	}
 	const reward = invite?.cardRewards;
 	return reward &&
@@ -37,15 +35,22 @@ function InviteRow({ open }: { open: () => void }) {
 	return <ListRow title={t("inviteExperience.title")} subtitle={subtitle} chevron onClick={open} />;
 }
 
-function AutoReset({ settings }: { settings: NonNullable<DailyQuota["resetCards"]["autoReset"]> }) {
+function AutoReset({
+	settings,
+	limit,
+}: {
+	limit?: number;
+	settings: NonNullable<DailyQuota["resetCards"]["autoReset"]>;
+}) {
 	const { t } = useTranslation();
-	const { enabled, dailyLimit, usedToday } = settings;
+	const { enabled, usedToday } = settings;
+	const dailyLimit = Math.min(limit ?? 10, settings.dailyLimit);
 	const save = useSetQuotaAutoReset();
 	return (
 		<ListGroup>
 			<ListSwitch
 				title={t("me.quota.autoReset")}
-				subtitle={t("me.quota.autoResetDetail", { limit: dailyLimit })}
+				subtitle={t(limit ? "me.quota.membership.autoDetail" : "me.quota.autoResetDetail", { limit: dailyLimit })}
 				checked={enabled}
 				onChange={(value) => save.mutate({ enabled: value, dailyLimit })}
 				busy={save.isPending}
@@ -67,7 +72,7 @@ function AutoReset({ settings }: { settings: NonNullable<DailyQuota["resetCards"
 						inline
 						label={t("me.quota.autoLimit")}
 						value={String(dailyLimit)}
-						options={Array.from({ length: 10 }, (_, i) => ({
+						options={Array.from({ length: limit ?? 10 }, (_, i) => ({
 							value: String(i + 1),
 							label: t("me.quota.cardCount", { amount: i + 1 }),
 						}))}
@@ -179,10 +184,7 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 	const label = t("me.quota.useCard");
 	const daily = quota.pools.main.daily;
 	const valid =
-		quota.resetCards.canUse &&
-		first &&
-		daily &&
-		(daily.remaining < daily.granted || (quota.membership?.wallet && !daily.granted));
+		quota.resetCards.canUse && first && daily && (quota.membership?.wallet || daily.remaining < daily.granted);
 	function redeem() {
 		if (
 			!valid ||
@@ -229,7 +231,16 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 					title={t("me.quota.confirmReset")}
 					body={
 						quota.membership?.wallet ? (
-							t("me.quota.membership.oldCard")
+							first?.points ? (
+								t(
+									quota.membership.wallet.tier === "free"
+										? "me.quota.membership.freeCard"
+										: "me.quota.membership.memberCard",
+									{ points: first.points },
+								)
+							) : (
+								t("me.quota.membership.oldCard")
+							)
 						) : daily ? (
 							<>
 								{t("me.quota.resetEffect", { amount: share(daily.remaining, daily.granted, locale) })}
@@ -259,6 +270,7 @@ function ResetButton({ quota }: { quota: DailyQuota }) {
 export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: string) => void }) {
 	const { t, i18n } = useTranslation();
 	const { items, dailyLimit, usedToday, canUse } = quota.resetCards;
+	const wallet = quota.membership?.wallet;
 	const daily = quota.pools.main.daily;
 	return (
 		<div className="mx-auto flex w-full max-w-[36rem] flex-col gap-[var(--spacing-4)]">
@@ -269,11 +281,29 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 					})}
 				</p>
 			) : null}
+			{wallet && (
+				<p className="text-caption text-[var(--color-text-secondary)]">
+					{wallet.tier === "free"
+						? t("me.quota.membership.cardRule", { limit: dailyLimit })
+						: t("me.quota.membership.memberRule")}
+				</p>
+			)}
 			{items.length ? (
 				<ListGroup title={t("me.quota.available", { amount: items.length })}>
 					{items.map((card) => (
 						<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]" key={card.id}>
-							<p className="text-body">{t(`me.quota.sources.${card.source}`)}</p>
+							<p className="text-body">
+								{t(`me.quota.sources.${card.source}`)}
+								{card.points && wallet ? (
+									<>
+										{" "}
+										·{" "}
+										{t(wallet.tier === "free" ? "me.quota.membership.cardValue" : "me.quota.membership.points", {
+											points: card.points,
+										})}
+									</>
+								) : null}
+							</p>
 							<time dateTime={card.expiresAt} className="text-caption text-[var(--color-text-secondary)]">
 								{t("me.quota.expires", { date: cycleTime(card.expiresAt, i18n.resolvedLanguage ?? i18n.language) })}
 							</time>
@@ -281,7 +311,9 @@ export function CardsPage({ quota, open }: { quota: DailyQuota; open: (page: str
 					))}
 				</ListGroup>
 			) : null}
-			{quota.membership?.wallet && quota.resetCards.autoReset && <AutoReset settings={quota.resetCards.autoReset} />}
+			{wallet?.tier === "free" && quota.resetCards.autoReset && (
+				<AutoReset settings={quota.resetCards.autoReset} limit={dailyLimit} />
+			)}
 			<ResetButton quota={quota} />
 			<p role="status" className="text-center text-caption text-[var(--color-text-secondary)]">
 				{usedToday >= dailyLimit
