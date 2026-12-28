@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+
 import { act, renderHook } from "@testing-library/react";
+import { ApiError } from "@yonder/api-client";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
 import {
@@ -713,5 +715,98 @@ test("incomplete local segments never finalize or mark submitted even with match
 		for (const mock of Object.values(api)) mock.mockReset();
 		drainPhotos.mockReset().mockResolvedValue(0);
 		submitted.mockReset();
+	}
+});
+
+test.each([1799, 1800])(
+	"GET does not restart upload status when milestone %i keeps rejecting writes",
+	async (index) => {
+		vi.useFakeTimers();
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const device = recorder("milestone");
+		const r = device.state.recordings[0];
+		if (!r) throw Error("missing recording");
+		r.segments = Array.from({ length: index + 1 }, (_, index) => ({ index, durationMs: 4000, byteLength: 128044 }));
+		r.state = "ended";
+		r.savedDurationMs = r.durationMs = (index + 1) * 4000;
+		r.endedAt = r.startedAt + r.durationMs;
+		device.state.activeId = null;
+		const cursor = progress("milestone", "", index);
+		api.startLiveMeeting.mockResolvedValue(cursor);
+		api.liveMeeting.mockResolvedValue(cursor);
+		const failure = new ApiError({ status: 500, code: "internal", message: "unknown_event_type" });
+		let release!: (status: LiveMeetingProgress) => void;
+		api.uploadLiveMeetingSegment
+			.mockRejectedValueOnce(failure)
+			.mockRejectedValueOnce(failure)
+			.mockImplementationOnce(
+				() =>
+					new Promise<LiveMeetingProgress>((resolve) => {
+						release = resolve;
+					}),
+			);
+		api.finalizeLiveMeeting.mockResolvedValue({});
+		const { result, unmount } = renderHook(() => useMeetingLive("owner", device));
+		const pending = () => result.current.pendingRecordings.recordings[0]?.state;
+		try {
+			await act(async () => undefined);
+			expect(pending()).toBe("queued");
+			await act(async () => vi.advanceTimersByTimeAsync(4000));
+			expect(api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(2);
+			await act(async () => vi.advanceTimersByTimeAsync(7999));
+			expect(api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(2);
+			await act(async () => vi.advanceTimersByTimeAsync(1));
+			expect(api.liveMeeting).toHaveBeenCalledTimes(2);
+			expect(pending()).toBe("queued");
+			expect(submitted).not.toHaveBeenCalled();
+			expect(api.uploadLiveMeetingSegment.mock.calls.map(([, i]) => i)).toEqual([index, index, index]);
+			await act(async () => release(progress("milestone", "", index + 1)));
+			expect(pending()).toBe("submitted");
+			expect(api.finalizeLiveMeeting).toHaveBeenCalledTimes(1);
+			expect(submitted).toHaveBeenCalledWith("meeting-live-submitted.owner.milestone", "1");
+		} finally {
+			unmount();
+			focus.mockRestore();
+			vi.useRealTimers();
+			for (const mock of Object.values(api)) mock.mockReset();
+			submitted.mockClear();
+		}
+	},
+);
+
+test("a suspended timer catches up on foreground and a stuck fetch releases its upload slot", async () => {
+	vi.useFakeTimers();
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const local = recorder("wake");
+	const r = local.state.recordings[0];
+	if (!r) throw Error("missing recording");
+	r.state = "ended";
+	r.endedAt = 4001;
+	local.state.activeId = null;
+	api.startLiveMeeting
+		.mockImplementationOnce(
+			(_body, signal: AbortSignal) =>
+				new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+		)
+		.mockResolvedValue(progress("wake", "", 1));
+	api.finalizeLiveMeeting.mockResolvedValue({});
+	const { result, unmount } = renderHook(() => useMeetingLive("owner", local));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(120_000));
+		expect(result.current.pendingRecordings.recordings[0]?.state).toBe("queued");
+		expect(submitted).not.toHaveBeenCalled();
+		vi.setSystemTime(Date.now() + 10_000);
+		await act(async () => {
+			window.dispatchEvent(new Event("yonder-foreground"));
+		});
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(2);
+		expect(api.finalizeLiveMeeting).toHaveBeenCalledOnce();
+		expect(submitted).toHaveBeenCalledWith("meeting-live-submitted.owner.wake", "1");
+	} finally {
+		unmount();
+		focus.mockRestore();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockClear();
 	}
 });

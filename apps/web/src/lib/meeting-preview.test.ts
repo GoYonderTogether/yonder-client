@@ -401,3 +401,15 @@ test.each([25, 26])("a %i ms gap is accepted only within the clock tolerance", a
 		vi.useRealTimers();
 	}
 });
+
+test("timed previews keep their timestamps and deduplicate through the six-hour recording limit", () => {
+	for (const endMs of [7200123, 21600000]) {
+		const sentence = { sentenceId: 1, final: true, startMs: endMs - 100, endMs, text: "末段" };
+		const merged = mergeMeetingPreview("", [sentence]);
+		expect(merged).toContain(new Date(endMs).toISOString().slice(11, 23));
+		expect(mergeMeetingPreview(merged, [sentence])).toBe(merged);
+	}
+	expect(
+		mergeMeetingPreview("", [{ sentenceId: 2, final: true, startMs: 21600000, endMs: 21600001, text: "超限" }]),
+	).toBe("超限");
+});

@@ -1,4 +1,4 @@
-import { NetworkError } from "@yonder/api-client";
+import { ApiError, NetworkError } from "@yonder/api-client";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -16,6 +16,11 @@ import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { IncompleteMeetingSeal, shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 import { IDLE_MEETING_MS } from "./use-meeting-recorder.ts";
+
+type UploadRetry = { until: number; delay: number };
+const FIRST_RETRY_MS = 4000;
+const MAX_RETRY_MS = 60_000;
+const SYNC_PASS_TIMEOUT_MS = 120_000;
 
 export interface MeetingLiveStatus {
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
@@ -110,7 +115,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			id: string,
 			signal: AbortSignal,
 			ids: Map<string, string>,
-			retry: Map<string, number>,
+			retry: Map<string, UploadRetry>,
 			inFlight: Set<string>,
 			backlogCursor: { after: string | null },
 		) => {
@@ -126,7 +131,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					recording.transportMode &&
 					!recording.backup &&
 					!inFlight.has(recording.id) &&
-					(retry.get(recording.id) ?? 0) <= now &&
+					(retry.get(recording.id)?.until ?? 0) <= now &&
 					storage.get(submittedKey(recording.id)) !== "1",
 			);
 			function assertOwner() {
@@ -153,13 +158,20 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			// A retry or in-flight upload can temporarily leave the waiting list empty.
 			return state.activeId ||
 				inFlight.size ||
-				[...retry.values()].some((until) => Number.isFinite(until) && until > now)
+				[...retry.values()].some(({ until }) => Number.isFinite(until) && until > now)
 				? 1000
 				: IDLE_MEETING_MS;
 
 			async function syncRecording(recording: MeetingRecording) {
 				const { conversationId } = recording;
 				if (!conversationId) return;
+				// A stalled transport must not occupy the only backlog slot indefinitely.
+				const deadline = new AbortController();
+				const timeout = setTimeout(
+					() => deadline.abort(new DOMException("meeting_sync_timeout", "TimeoutError")),
+					SYNC_PASS_TIMEOUT_MS,
+				);
+				const requestSignal = AbortSignal.any([signal, deadline.signal]);
 				const current = () =>
 					owner.current === id &&
 					!signal.aborted &&
@@ -193,10 +205,11 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					const localPhotoCount = noAudioEnded ? (await listMeetingPhotos(id, recording.id)).length : 0;
 					assertOwner();
 					if (!shouldSyncMeeting(recording, Date.now(), localPhotoCount)) {
-						if (noAudioEnded) retry.set(recording.id, Date.now() + 4000);
+						if (noAudioEnded) retry.set(recording.id, { until: Date.now() + FIRST_RETRY_MS, delay: 0 });
 						return;
 					}
 					if (noAudioEnded) uploadState("queued");
+					const previousRetry = retry.get(recording.id);
 					const done = await syncMeetingLive({
 						api,
 						recording,
@@ -218,16 +231,18 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 								? latest.current.state
 								: undefined,
 						awaitPreviewClose: () => previewClosing.get(JSON.stringify([id, recording.id])),
-						signal,
+						signal: requestSignal,
 						assertOwner,
 						drainPhotos: (meetingId) =>
 							drainMeetingPhotos(id, recording.id, async (photo) => {
 								assertOwner();
-								await api.uploadMeetingLivePhoto(meetingId, photo.id, photo.elapsedMs, photo.image, signal);
+								await api.uploadMeetingLivePhoto(meetingId, photo.id, photo.elapsedMs, photo.image, requestSignal);
 							}),
 						onProgress: (progress) => {
 							ids.set(recording.id, progress.meetingId);
-							uploadState("uploading");
+							// A cursor read succeeds even when the next segment is rejected. Keep the
+							// saved-local status throughout a retry until the write actually succeeds.
+							if (!previousRetry) uploadState("uploading");
 							const interrupted = interruptions.current.get(recording.id);
 							if (interrupted && progress.captureState === "interrupted") interrupted.acknowledged = true;
 							if (!current()) return;
@@ -260,6 +275,8 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 							}));
 						},
 					});
+					retry.delete(recording.id);
+					if (previousRetry && !done) uploadState("uploading");
 					updateStatus((status) =>
 						status.offline || status.syncFailed ? { ...status, offline: false, syncFailed: false } : status,
 					);
@@ -268,7 +285,6 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						storage.set(submittedKey(recording.id), "1");
 						storage.remove(previewKey(id, recording.id));
 						ids.delete(recording.id);
-						retry.delete(recording.id);
 						interruptions.current.delete(recording.id);
 						onSubmitted?.();
 						void query.invalidateQueries({ queryKey: keys.items.all() });
@@ -277,10 +293,20 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					}
 				} catch (error) {
 					if (signal.aborted || owner.current !== id) return;
-					retry.set(recording.id, error instanceof IncompleteMeetingSeal ? Infinity : Date.now() + 4000);
+					const delay = Math.min(MAX_RETRY_MS, Math.max(FIRST_RETRY_MS, (retry.get(recording.id)?.delay ?? 0) * 2));
+					retry.set(recording.id, {
+						delay,
+						until: error instanceof IncompleteMeetingSeal ? Infinity : Date.now() + delay,
+					});
 					const offline = error instanceof NetworkError;
-					uploadState(offline ? "queued" : "failed");
+					const transient =
+						offline ||
+						(error instanceof ApiError && (error.status >= 500 || error.status === 408 || error.status === 429)) ||
+						(error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"));
+					uploadState(transient ? "queued" : "failed");
 					updateStatus((status) => ({ ...status, offline, syncFailed: !offline }));
+				} finally {
+					clearTimeout(timeout);
 				}
 			}
 		},
@@ -292,7 +318,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		if (!ownerId) return;
 		const controller = new AbortController();
 		const ids = new Map<string, string>();
-		const retry = new Map<string, number>();
+		const retry = new Map<string, UploadRetry>();
 		const inFlight = new Set<string>();
 		const backlogCursor = { after: null as string | null };
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -305,7 +331,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			if (delay) timer = setTimeout(tick, delay);
 		}
 		const reconnect = () => {
-			for (const [id, until] of retry) if (Number.isFinite(until)) retry.delete(id);
+			for (const item of retry.values()) if (Number.isFinite(item.until)) item.until = 0;
 			tick();
 		};
 		// Fresh history wakes a dormant loop. Never let level samples drive upload cadence.
@@ -313,7 +339,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			if (!changed || (idle && idle !== changed)) tick();
 		};
 		const unsubscribe = subscribeForeground(() => {
-			if (idle?.length && isForeground()) tick();
+			if (isForeground() && (idle?.length || [...retry.values()].some(({ until }) => until <= Date.now()))) tick();
 		});
 		window.addEventListener("online", reconnect);
 		return () => {

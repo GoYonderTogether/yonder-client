@@ -1,4 +1,5 @@
 import { parseMeetingTranscript } from "@yonder/protocol";
+import { MEETING_MAX_DURATION_MS } from "../features/meetings/meeting-resume.ts";
 import { type DeviceRecognizer, startDevicePreview } from "./meeting-device-preview.ts";
 import { startVoiceTranscript, type VoiceSentence } from "./voice-transcript.ts";
 
@@ -321,7 +322,11 @@ export function mergeMeetingPreview(durable: string, sentences: readonly VoiceSe
 		if (!text) continue;
 		const { startMs, endMs } = sentence;
 		const valid =
-			startMs !== undefined && endMs !== undefined && startMs >= 0 && endMs >= startMs && endMs <= 7_200_000;
+			startMs !== undefined &&
+			endMs !== undefined &&
+			startMs >= 0 &&
+			endMs >= startMs &&
+			endMs <= MEETING_MAX_DURATION_MS;
 		if (valid && covered(startMs, endMs, text)) continue;
 		const line = valid ? `${formatTime(startMs)}–${formatTime(endMs)} 归属待确认：${text}` : text;
 		if (seen.has(line)) continue;
