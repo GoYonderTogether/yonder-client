@@ -1,26 +1,77 @@
 import type { RecordPlaceSearchResult } from "@yonder/protocol";
-import { IconButton, Spinner } from "@yonder/ui-components";
+import { IconButton, SearchInput, Spinner } from "@yonder/ui-components";
 import { useApi } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Crosshair, MapPin, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Check, Crosshair, MapPin, Pencil } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import type { Atlas } from "./recall-atlas.tsx";
 import { RecordMap, useMapAccess } from "./record-map.tsx";
 import type { Camera, Point } from "./record-map-projection.ts";
+import "./record-place-picker.css";
 
+type Hit = RecordPlaceSearchResult["places"][number];
+type Choice = { name: string; location?: Point | undefined };
 function overview(atlas?: Atlas): Camera {
 	if (!atlas) return { center: { lat: 35, lng: 105 }, zoom: 4 };
 	const lat = (atlas.south + atlas.north) / 2;
-	const width = Math.min(window.innerWidth, 880);
 	const pxPerDegree = Math.max(
-		width / (atlas.east - atlas.west),
-		(340 * Math.cos((lat * Math.PI) / 180)) / (atlas.north - atlas.south),
+		Math.min(window.innerWidth, 880) / (atlas.east - atlas.west),
+		(window.innerHeight * 0.55 * Math.cos((lat * Math.PI) / 180)) / (atlas.north - atlas.south),
 	);
 	return {
 		center: { lat, lng: (atlas.west + atlas.east) / 2 },
 		zoom: Math.min(17, Math.max(3, Math.ceil(Math.log2((pxPerDegree * 360) / 256)))),
+	};
+}
+function distance(a: Point, b: Point) {
+	const rad = Math.PI / 180;
+	const h =
+		Math.sin(((a.lat - b.lat) * rad) / 2) ** 2 +
+		Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((a.lng - b.lng) * rad) / 2) ** 2;
+	return Math.round(12742000 * Math.asin(Math.min(1, Math.sqrt(h))));
+}
+function localPlaces(atlas: Atlas | undefined, keyword: string, origin: Point): Hit[] {
+	return (atlas?.labels ?? [])
+		.filter((l) => l.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
+		.map(({ name, lat, lng }) => ({ name, location: { lat, lng } }))
+		.sort((a, b) => distance(origin, a.location) - distance(origin, b.location))
+		.slice(0, 12);
+}
+function same(a: Choice | undefined, b: Choice | undefined) {
+	return !!a && !!b && a.name === b.name && a.location?.lat === b.location?.lat && a.location?.lng === b.location?.lng;
+}
+
+function useNearby(center: Point | undefined, atlas: Atlas | undefined, online: boolean) {
+	const api = useApi();
+	const [result, setResult] = useState<{ origin: Point; rows: Hit[]; failed?: boolean }>();
+	useEffect(() => {
+		if (!center || !online) {
+			setResult(undefined);
+			return;
+		}
+		const controller = new AbortController();
+		const id = window.setTimeout(async () => {
+			try {
+				const { places } = await api.searchRecordPlaces({ keyword: "", center }, controller.signal);
+				if (!controller.signal.aborted) setResult({ origin: center, rows: places });
+			} catch {
+				if (!controller.signal.aborted) setResult({ origin: center, rows: [], failed: true });
+			}
+		}, 350);
+		return () => {
+			clearTimeout(id);
+			controller.abort();
+		};
+	}, [api, center, online]);
+	const local = useMemo(() => (atlas ? localPlaces(atlas, "", center ?? overview(atlas).center) : []), [atlas, center]);
+	const pending = !!(center && online && result?.origin !== center);
+	return {
+		pending,
+		rows: pending ? [] : online && result && !result.failed ? result.rows : local,
+		failed: !!(online && result?.failed && !pending),
 	};
 }
 
@@ -42,17 +93,57 @@ export function RecordPlacePicker({
 	const access = useMapAccess(true, () => setHold(false));
 	const [atlas, setAtlas] = useState<Atlas>();
 	const [view, setView] = useState<Camera | undefined>(() => (location ? { center: location, zoom: 16 } : undefined));
-	const [point, setPoint] = useState(location);
-	const [name, setName] = useState(place);
-	const [typed, setTyped] = useState(false);
+	const [current, setCurrent] = useState<Point>();
+	// Only a user gesture or an existing record establishes an anchor. The initial viewport is not a visit.
+	const [anchor, setAnchor] = useState(location);
+	const [choice, setChoice] = useState<Choice | undefined>(() =>
+		place || location ? { name: place, location } : undefined,
+	);
+	const [custom, setCustom] = useState(false);
 	const [keyword, setKeyword] = useState("");
-	const [results, setResults] = useState<RecordPlaceSearchResult["places"]>();
+	const [editing, setEditing] = useState(false);
+	const [results, setResults] = useState<Hit[]>();
 	const [error, setError] = useState("");
 	const [locating, setLocating] = useState(false);
 	const [searching, setSearching] = useState(false);
+	const [expanded, setExpanded] = useState(false);
 	const fix = useRef(0);
 	const search = useRef<AbortController | null>(null);
-	usePreviewHistory(onClose);
+	const drag = useRef<number | null>(null);
+	const list = useRef<HTMLDivElement>(null);
+	const nearby = useNearby(editing || results || hold ? undefined : anchor, atlas, access.online);
+	const first = nearby.rows[0];
+	// Never silently associate a distant landmark with a dropped pin.
+	const suggested = anchor && first && distance(first.location, anchor) <= 100 ? first : undefined;
+	const exact = anchor ? { name: "", location: anchor } : undefined;
+	const checked = choice ?? suggested ?? exact;
+	// A suggestion can supply a label, never move the pin. Only tapping a row adopts its coordinates.
+	const selected = !choice && suggested ? { name: suggested.name, location: anchor } : checked;
+	const rows = results ?? nearby.rows;
+	const showSelected = selected && !custom && !editing && !rows.some((r) => same(r, checked));
+	const query = keyword.trim();
+	function exitSearch() {
+		if (hold) access.disable();
+		if (results && choice?.location) setAnchor(choice.location);
+		search.current?.abort();
+		setSearching(false);
+		setKeyword("");
+		setResults(undefined);
+		setEditing(false);
+		setError("");
+		list.current?.scrollTo?.(0, 0);
+	}
+	// Search lives inside the picker. Popping a separate search entry would notify the
+	// underlying composer that its own guard had been consumed and dismiss the draft.
+	const guard = useRef<string>("");
+	usePreviewHistory(() => {
+		if (!editing) return onClose();
+		history.pushState({ ...history.state, attachmentPreview: guard.current }, "");
+		exitSearch();
+	});
+	useLayoutEffect(() => {
+		guard.current = history.state?.attachmentPreview;
+	}, []);
 	useEffect(
 		() => () => {
 			search.current?.abort();
@@ -65,20 +156,25 @@ export function RecordPlacePicker({
 			search.current?.abort();
 			setSearching(false);
 			setResults(undefined);
+			setHold(false);
 		}
 	}, [access.online]);
-	function choose(position: Point | undefined, suggestion?: string) {
+	function reset() {
 		fix.current++;
 		setLocating(false);
-		setError("");
-		setPoint(position);
-		if (position) setHold(false);
-		if (suggestion !== undefined) {
-			setName(suggestion);
-			setTyped(false);
-		} else if (!typed && position) setName("");
+		setExpanded(false);
+		setCustom(false);
+		exitSearch();
+	}
+	function drop(camera: Camera) {
+		reset();
+		setAnchor(camera.center);
+		setView(camera);
+		setChoice(undefined);
+		setHold(false);
 	}
 	function locate() {
+		reset();
 		const token = ++fix.current;
 		const failed = () => {
 			if (token !== fix.current) return;
@@ -87,17 +183,27 @@ export function RecordPlacePicker({
 		};
 		if (!navigator.geolocation) return failed();
 		setLocating(true);
-		setError("");
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
 				if (token !== fix.current) return;
-				const position = { lat: coords.latitude, lng: coords.longitude };
-				choose(position);
-				setView({ center: position, zoom: 16 });
+				const point = { lat: coords.latitude, lng: coords.longitude };
+				setCurrent(point);
+				drop({ center: point, zoom: 16 });
 			},
 			failed,
 			{ timeout: 10000 },
 		);
+	}
+	function select(row: Hit) {
+		fix.current++;
+		setLocating(false);
+		setError("");
+		setCustom(false);
+		setChoice(row);
+		setHold(false);
+		setEditing(false);
+		setExpanded(false);
+		setView({ center: row.location, zoom: 16 });
 	}
 	async function lookup(q: string) {
 		search.current?.abort();
@@ -107,7 +213,9 @@ export function RecordPlacePicker({
 		setError("");
 		setResults(undefined);
 		try {
-			const result = await api.searchRecordPlaces({ keyword: q }, request.signal);
+			// A plain search never adds the coordinates of an existing private record.
+			const center = anchor && anchor !== location ? anchor : undefined;
+			const result = await api.searchRecordPlaces({ keyword: q, ...(center && { center }) }, request.signal);
 			if (!request.signal.aborted) setResults(result.places);
 		} catch {
 			if (!request.signal.aborted) setError(t("recall.picker.searchError"));
@@ -116,29 +224,59 @@ export function RecordPlacePicker({
 		}
 	}
 	function submit() {
-		const q = keyword.trim();
-		if (!q) return;
+		if (!query) return;
 		if (!access.online) {
-			const local = atlas?.labels
-				.filter((l) => l.name.toLocaleLowerCase().includes(q.toLocaleLowerCase()))
-				.slice(0, 10);
-			if (local?.length) {
-				setResults(local.map(({ name, lat, lng }) => ({ name, location: { lat, lng } })));
+			const local = localPlaces(atlas, query, view?.center ?? overview(atlas).center);
+			if (local.length) {
+				setResults(local);
 				setError("");
 				return;
 			}
 		}
 		access.ask(() => {
 			if (!access.online) setHold(true);
-			void lookup(q);
+			void lookup(query);
 		});
 	}
-	const changed = !!(point || name.trim() || place || location);
+	function renderRow(row: Hit, pin = false) {
+		const origin = results ? (current ?? anchor) : (anchor ?? current);
+		const m = origin ? distance(origin, row.location) : undefined;
+		const detail = [m === undefined || pin ? "" : m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`, row.address]
+			.filter(Boolean)
+			.join(" · ");
+		const at = query ? row.name.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1;
+		return (
+			<button
+				type="button"
+				key={JSON.stringify([row.name, row.location.lat, row.location.lng])}
+				className="record-place-row"
+				aria-pressed={same(row, checked)}
+				onClick={() => select(row)}
+			>
+				<Check size={ICON_SIZE.md} strokeWidth={ICON_STROKE.selected} aria-hidden />
+				<span>
+					{pin ? (
+						t("recall.picker.pin")
+					) : at < 0 ? (
+						row.name
+					) : (
+						<>
+							{row.name.slice(0, at)}
+							<mark>{row.name.slice(at, at + query.length)}</mark>
+							{row.name.slice(at + query.length)}
+						</>
+					)}
+					{detail && <small>{detail}</small>}
+				</span>
+			</button>
+		);
+	}
+	const changed = !!(selected?.location || selected?.name.trim() || place || location);
 	return (
 		<Overlay
 			open
 			mode={mode}
-			onClose={onClose}
+			onClose={editing ? exitSearch : onClose}
 			title={t("recall.picker.title")}
 			size="wide"
 			closeLabel={t("app.cancel")}
@@ -147,9 +285,9 @@ export function RecordPlacePicker({
 				<button
 					type="button"
 					className="record-save"
-					disabled={!changed || locating}
+					disabled={editing || !changed || locating}
 					onClick={() => {
-						onChange(name.trim(), point);
+						onChange(selected?.name.trim() ?? "", selected?.location);
 						onClose();
 					}}
 				>
@@ -157,65 +295,20 @@ export function RecordPlacePicker({
 				</button>
 			}
 		>
-			<div className="record-place-picker">
-				<form
-					className="record-place-search"
-					onSubmit={(event) => {
-						event.preventDefault();
-						event.currentTarget.querySelector("input")?.blur();
-						submit();
-					}}
-				>
-					<Search size={18} aria-hidden />
-					<input
-						type="search"
-						value={keyword}
-						placeholder={t("recall.picker.search")}
-						aria-label={t("recall.picker.search")}
-						onChange={(e) => {
-							search.current?.abort();
-							setSearching(false);
-							setResults(undefined);
-							setKeyword(e.target.value);
-							setError("");
-						}}
-					/>
-					<button type="submit" disabled={!keyword.trim() || searching}>
-						{searching ? <Spinner /> : t("recall.picker.find")}
-					</button>
-				</form>
-				<div className="record-place-results">
-					{error && <p role="alert">{error}</p>}
-					{results?.length === 0 && <p role="status">{t("recall.picker.noResults")}</p>}
-					{results?.map(({ name, address, location }) => (
-						<button
-							key={`${name}:${location.lat}:${location.lng}`}
-							className="record-place-row"
-							type="button"
-							onClick={() => {
-								choose(location, name);
-								setView({ center: location, zoom: 16 });
-								setResults(undefined);
-								setKeyword("");
-							}}
-						>
-							<MapPin size={17} aria-hidden />
-							<span>
-								{name}
-								{address && <small>{address}</small>}
-							</span>
-						</button>
-					))}
-				</div>
+			<div className="record-place-picker" data-expanded={expanded || undefined} data-searching={editing || undefined}>
 				<RecordMap
 					access={access}
 					deferMap={access.online && hold}
+					currentLocation={current}
 					camera={view ?? overview(atlas)}
 					onReady={setAtlas}
-					selected={!!point}
+					selected={!!selected?.location}
 					onChange={(next, picked) => {
+						if (!picked) {
+							setView(next);
+							return;
+						}
 						if (
-							picked &&
 							(!access.online || hold) &&
 							(!atlas ||
 								next.center.lat < atlas.south ||
@@ -224,8 +317,7 @@ export function RecordPlacePicker({
 								next.center.lng > atlas.east)
 						)
 							return;
-						setView(next);
-						if (picked) choose(next.center);
+						drop(next);
 					}}
 					options={
 						<IconButton aria-label={t("records.geolocate")} disabled={locating} onClick={locate}>
@@ -233,36 +325,153 @@ export function RecordPlacePicker({
 						</IconButton>
 					}
 				/>
-				<div className="record-place-name">
-					<MapPin size={21} aria-hidden />
-					<div>
-						<input
-							value={name}
-							placeholder={t("recall.picker.name")}
-							aria-label={t("recall.picker.name")}
-							onChange={(e) => {
-								setName(e.target.value);
-								setTyped(true);
+				<section className="record-place-sheet" aria-label={t("recall.picker.title")}>
+					{!editing && (
+						<button
+							className="record-place-grip"
+							type="button"
+							aria-label={t(expanded ? "recall.picker.collapse" : "recall.picker.expand")}
+							aria-expanded={expanded}
+							onPointerDown={(e) => {
+								drag.current = e.clientY;
+								e.currentTarget.setPointerCapture?.(e.pointerId);
 							}}
-						/>
-						<small className={point ? undefined : "record-place-hint"}>
-							{point ? `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}` : t("recall.picker.pan")}
-						</small>
-					</div>
-				</div>
-				{(name || point) && (
-					<button
-						className="record-place-clear"
-						type="button"
-						onClick={() => {
-							choose(undefined, "");
-							setResults(undefined);
-							setKeyword("");
+							onPointerCancel={() => {
+								drag.current = null;
+							}}
+							onPointerUp={(e) => {
+								if (drag.current === null) return;
+								const delta = e.clientY - drag.current;
+								drag.current = null;
+								setExpanded(Math.abs(delta) < 12 ? !expanded : delta < 0);
+							}}
+							onClick={(e) => {
+								if (e.detail === 0) setExpanded(!expanded);
+							}}
+						>
+							<span />
+						</button>
+					)}
+					<form
+						className="record-place-search"
+						onSubmit={(e) => {
+							e.preventDefault();
+							e.currentTarget.querySelector("input")?.blur();
+							submit();
 						}}
 					>
-						{t("recall.picker.clear")}
-					</button>
-				)}
+						<SearchInput
+							placeholder={t("recall.picker.search")}
+							maxLength={80}
+							value={keyword}
+							enterKeyHint="search"
+							onFocus={() => {
+								fix.current++;
+								setLocating(false);
+								setEditing(true);
+								setError("");
+							}}
+							onChange={(e) => {
+								search.current?.abort();
+								setSearching(false);
+								setEditing(true);
+								setResults(undefined);
+								setKeyword(e.target.value);
+								setError("");
+								list.current?.scrollTo?.(0, 0);
+							}}
+						/>
+						{editing && query && (
+							<button type="submit" disabled={searching}>
+								{t("recall.picker.find")}
+							</button>
+						)}
+						{(editing || results) && (
+							<button type="button" onClick={exitSearch}>
+								{t("recall.picker.cancel")}
+							</button>
+						)}
+					</form>
+					<div className="record-place-results" ref={list}>
+						{error && <p role="alert">{error}</p>}
+						{(searching || nearby.pending) && (
+							<div className="record-place-busy">
+								<Spinner />
+							</div>
+						)}
+						{results?.length === 0 && <p role="status">{t("recall.picker.noResults")}</p>}
+						{showSelected && (
+							<div className="record-place-row" data-active>
+								<Check size={ICON_SIZE.md} strokeWidth={ICON_STROKE.selected} aria-hidden />
+								<span>{selected.name || t("recall.picker.pin")}</span>
+							</div>
+						)}
+						{(!editing || results) && rows.map((r) => renderRow(r))}
+						{!editing && exact && !same(exact, checked) && !results && renderRow(exact, true)}
+						{editing && query && (
+							<button
+								className="record-place-custom"
+								type="button"
+								onClick={() => {
+									reset();
+									setView(undefined);
+									setChoice({ name: query });
+									setAnchor(undefined);
+								}}
+							>
+								<Pencil size={ICON_SIZE.sm} aria-hidden />
+								{t("recall.picker.useName", { name: query })}
+							</button>
+						)}
+						{!editing && (
+							<>
+								{nearby.failed && <p role="status">{t("recall.picker.nearbyError")}</p>}
+								{custom ? (
+									<label className="record-place-name">
+										<MapPin size={ICON_SIZE.md} aria-hidden />
+										<input
+											ref={(el) => {
+												el?.focus();
+											}}
+											placeholder={t("recall.picker.name")}
+											aria-label={t("recall.picker.name")}
+											value={selected?.name ?? ""}
+											onChange={(e) => setChoice({ name: e.target.value, location: selected?.location })}
+										/>
+									</label>
+								) : (
+									<button
+										className="record-place-custom"
+										type="button"
+										onClick={() => {
+											fix.current++;
+											setLocating(false);
+											setChoice(selected ?? { name: "" });
+											setCustom(true);
+										}}
+									>
+										<Pencil size={ICON_SIZE.sm} aria-hidden />
+										{t("recall.picker.custom")}
+									</button>
+								)}
+								{selected && (
+									<button
+										className="record-place-clear"
+										type="button"
+										onClick={() => {
+											reset();
+											setChoice(undefined);
+											setAnchor(undefined);
+											setView(undefined);
+										}}
+									>
+										{t("recall.picker.clear")}
+									</button>
+								)}
+							</>
+						)}
+					</div>
+				</section>
 			</div>
 		</Overlay>
 	);

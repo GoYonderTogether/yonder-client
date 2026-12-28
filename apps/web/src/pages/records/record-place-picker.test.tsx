@@ -43,6 +43,7 @@ test("without a basemap, a blank click cannot pin a default point and a name alo
 	mount();
 	fireEvent.click(document.querySelector(".record-map-hit") as Element);
 	expect(screen.getByRole("button", { name: "完成" })).toBeDisabled();
+	click("自定义地点");
 	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: " 自己的花园 " } });
 	click("完成");
 	expect(change).toHaveBeenCalledWith("自己的花园", undefined);
@@ -53,7 +54,7 @@ test("without a basemap, a blank click cannot pin a default point and a name alo
 test("cancel after clearing returns to the unchanged draft", async () => {
 	mount("花园", gps);
 	click("清除位置");
-	expect(screen.getByLabelText("给地点起个名字")).toHaveValue("");
+	expect(screen.queryByText("花园")).toBeNull();
 	history.back();
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
 	expect(change).not.toHaveBeenCalled();
@@ -75,7 +76,7 @@ test("search transmits only a confirmed keyword. Picking a hit requests only the
 	click("搜索");
 	expect(api.searchRecordPlaces).not.toHaveBeenCalled();
 	click("本次开启");
-	const result = await screen.findByRole("button", { name: /西湖/ });
+	const result = await screen.findByRole("button", { name: /西湖.*杭州/ });
 	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "西湖" }, expect.any(AbortSignal));
 	expect(api.recordMap).not.toHaveBeenCalled();
 	fireEvent.click(result);
@@ -117,6 +118,7 @@ test("Amap unavailable leaves an existing fix intact and accepts an edited name"
 	click("高德地图");
 	click("本次开启");
 	await screen.findByText(/高德地图不可用/);
+	click("自定义地点");
 	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: "江边" } });
 	click("完成");
 	expect(change).toHaveBeenCalledWith("江边", gps);
@@ -130,4 +132,73 @@ test.each([false, true])("pixel offsets round-trip to the same WGS84 fixes, onli
 	expect(pos.x).toBeCloseTo(292, 4);
 	expect(pos.y).toBeCloseTo(86, 4);
 	expect(view.locate(gps.lng, gps.lat)).toEqual({ x: 190, y: 150 });
+});
+
+const near = { name: "河畔公园", address: "湖滨路", location: { lat: gps.lat + 0.0003, lng: gps.lng } };
+function requestLocation() {
+	locate.mockImplementationOnce((ok) => ok({ coords: { latitude: gps.lat, longitude: gps.lng } }));
+	click("使用当前位置");
+	click("高德地图");
+	click("本次开启");
+}
+test("a nearby suggestion labels the actual dropped point. Zoom preserves the point and does not requery places", async () => {
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount();
+	requestLocation();
+	const item = await screen.findByRole("button", { name: /河畔公园/ });
+	expect(item).toHaveAttribute("aria-pressed", "true");
+	expect(item).toHaveTextContent("33 m · 湖滨路");
+	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "", center: gps }, expect.any(AbortSignal));
+	click("放大");
+	await waitFor(() => expect(api.recordMap).toHaveBeenCalledTimes(2));
+	expect(api.searchRecordPlaces).toHaveBeenCalledOnce();
+	click("完成");
+	expect(change).toHaveBeenCalledWith(near.name, gps);
+});
+test("selecting a nearby row moves the map and keeps its list, with the original pin still available", async () => {
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount();
+	requestLocation();
+	fireEvent.click(await screen.findByRole("button", { name: /河畔公园/ }));
+	await waitFor(() => expect(api.recordMap).toHaveBeenCalledTimes(2));
+	expect(api.recordMap.mock.calls[1]?.[0]?.center).toEqual(near.location);
+	expect(api.searchRecordPlaces).toHaveBeenCalledOnce();
+	expect(screen.getByRole("button", { name: "地图选点" })).toBeEnabled();
+	click("完成");
+	expect(change).toHaveBeenCalledWith(near.name, near.location);
+});
+test("search cancellation does not share the previous private pin or discard the current selection", async () => {
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount("旧地点", gps);
+	click("展开地点列表");
+	expect(screen.getByRole("button", { name: "收起地点列表" })).toHaveAttribute("aria-expanded", "true");
+	fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "公园" } });
+	click("搜索");
+	click("本次开启");
+	await screen.findByRole("button", { name: /湖滨路/ });
+	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "公园" }, expect.any(AbortSignal));
+	history.back();
+	await waitFor(() => expect(screen.getByRole("button", { name: "完成" })).toBeEnabled());
+	expect(screen.getByRole("button", { name: "高德地图" })).toBeEnabled();
+	expect(close).not.toHaveBeenCalled();
+	expect(change).not.toHaveBeenCalled();
+	click("完成");
+	expect(change).toHaveBeenCalledWith("旧地点", gps);
+	expect(api.recordMap).not.toHaveBeenCalled();
+});
+test("starting a new search cancels pending nearby results; choosing a hit leaves search history", async () => {
+	api.searchRecordPlaces.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue({ places: [near] });
+	mount();
+	requestLocation();
+	await waitFor(() => expect(api.searchRecordPlaces).toHaveBeenCalledOnce());
+	const marker = history.state.attachmentPreview;
+	fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "公园" } });
+	expect(api.searchRecordPlaces.mock.calls[0]?.[1]?.aborted).toBe(true);
+	click("搜索");
+	fireEvent.click(await screen.findByRole("button", { name: /湖滨路/ }));
+	await waitFor(() => expect(history.state.attachmentPreview).toBe(marker));
+	expect(api.searchRecordPlaces).toHaveBeenLastCalledWith({ keyword: "公园", center: gps }, expect.any(AbortSignal));
+	expect(screen.getByRole("button", { name: /湖滨路/ })).toHaveAttribute("aria-pressed", "true");
+	click("完成");
+	expect(change).toHaveBeenCalledWith(near.name, near.location);
 });

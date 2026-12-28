@@ -1,5 +1,13 @@
 export const recall = {
 	picker: {
+		expand: "Expand place list",
+		collapse: "Collapse place list",
+		pin: "Map pin",
+		custom: "Custom place",
+		useName: "Use “{{name}}” as a name only",
+		cancel: "Cancel",
+		nearbyError: "Nearby places unavailable. Use the pin or name this place.",
+
 		empty: "Search, locate yourself, or enter a place name",
 		selectResult: "Select a place from the results",
 		title: "Choose a location",
@@ -10,7 +18,7 @@ export const recall = {
 		disclose:
 			"Amap will receive the map center, zoom and image dimensions while this map is open. Photos, records and full routes stay private.",
 		discloseSearch:
-			"Amap will receive the map center, zoom, image dimensions and search terms you submit. Using your current location centers the map there. Your private notes and place names are excluded.",
+			"Amap receives submitted search terms and the map center, zoom and dimensions. Amap looks up nearby places and can search around a point you pick this time. Your notes and photos stay private.",
 		enable: "Allow this time",
 		pan: "Drag or tap the map to pick a location",
 		search: "Search for a place",

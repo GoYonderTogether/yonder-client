@@ -19,7 +19,14 @@ vi.mock("./record-map.tsx", () => ({
 	useMapAccess: () => ({ online: false }),
 	RecordMap: ({ camera, onChange, onReady }: ComponentProps<typeof RecordMap>) => {
 		useEffect(() => {
-			onReady?.({ west: 119, east: 121, south: 30, north: 32, layers: {}, labels: [] });
+			onReady?.({
+				west: 119,
+				east: 121,
+				south: 30,
+				north: 32,
+				layers: {},
+				labels: [{ name: "附近公园", lat: 31.004, lng: 120, rank: 1 }],
+			});
 		}, [onReady]);
 		return (
 			<button type="button" onClick={() => onChange({ ...camera, center: { lat: 31, lng: 120 } }, true)}>
@@ -153,6 +160,7 @@ test("save private text with separate tags and place, without creating a chat me
 	fireEvent.click(screen.getByRole("button", { name: "地点" }));
 	const marker = history.state.attachmentPreview;
 	fireEvent.click(screen.getByText("Pick point"));
+	fireEvent.click(screen.getByRole("button", { name: "自定义地点" }));
 	fireEvent.change(screen.getByPlaceholderText("给地点起个名字"), { target: { value: "公园" } });
 	fireEvent.click(screen.getByRole("button", { name: "完成" }));
 	await waitFor(() => expect(history.state?.attachmentPreview).not.toBe(marker));
@@ -315,3 +323,27 @@ test.each([false, true])(
 		);
 	},
 );
+
+test("search and its results stay inside the picker, and the initial offline atlas only suggests places", async () => {
+	mount();
+	fireEvent.click(screen.getByRole("button", { name: "地点" }));
+	expect(await screen.findByRole("button", { name: "附近公园" })).toHaveAttribute("aria-pressed", "false");
+	expect(screen.getByRole("button", { name: "完成" })).toBeDisabled();
+	expect(calls.create).not.toHaveBeenCalled();
+	const marker = history.state.attachmentPreview;
+	const field = screen.getByLabelText("搜索地点");
+	fireEvent.change(field, { target: { value: "附近" } });
+	history.back();
+	await waitFor(() => expect(field).toHaveValue(""));
+	expect(history.state.attachmentPreview).toBe(marker);
+	expect(calls.closed).not.toHaveBeenCalled();
+	fireEvent.change(field, { target: { value: "公园" } });
+	fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+	fireEvent.click(screen.getByRole("button", { name: /附近.*公园/ }));
+	expect(history.state.attachmentPreview).toBe(marker);
+	expect(screen.getByText("Pick point")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "完成" }));
+	await waitFor(() => expect(history.state.attachmentPreview).not.toBe(marker));
+	expect(calls.closed).not.toHaveBeenCalled();
+	expect(screen.getByText("附近公园")).toBeTruthy();
+});
