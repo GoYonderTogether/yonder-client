@@ -31,19 +31,31 @@ export function watchPhotoOrientation(facing: string | undefined) {
 	let angle: number | undefined;
 	let screenAngle = screen.angle;
 	let since = 0;
-	let last = 0;
+	// Orientation events may only fire on significant changes. Keep a settled
+	// pose while this finder stays active, never across an interruption.
+	function reset() {
+		angle = undefined;
+	}
 	function sample(event: DeviceOrientationEvent) {
 		const next = physicalAngle(event);
-		last = performance.now();
-		if (next !== angle || screenAngle !== screen.angle) since = last;
+		if (next !== angle || screenAngle !== screen.angle) since = performance.now();
 		angle = next;
 		screenAngle = screen.angle;
 	}
-	window.addEventListener("deviceorientation", sample);
+	const controller = new AbortController();
+	const { signal } = controller;
+	window.addEventListener("deviceorientation", sample, { signal });
+	window.addEventListener("blur", reset, { signal });
+	window.addEventListener("focus", reset, { signal });
+	document.addEventListener("visibilitychange", reset, { signal });
+	screen.addEventListener?.("change", reset, { signal });
 	return {
-		stop: () => window.removeEventListener("deviceorientation", sample),
+		stop: () => {
+			controller.abort();
+			reset();
+		},
 		rotation(video: HTMLVideoElement): PhotoRotation {
-			if (angle === undefined || screen.angle !== screenAngle || last - since < 150 || performance.now() - last > 2500)
+			if (document.hidden || angle === undefined || screen.angle !== screenAngle || performance.now() - since < 150)
 				return 0;
 			// The browser normally delivers screen-aligned frames. A different axis
 			// could already be corrected by the camera, or be mid-transition.

@@ -62,7 +62,25 @@ test("already rotated screens, corrected streams and orientation transitions do 
 	rear?.stop();
 });
 
-test("flat, diagonal, stale and unavailable gravity never reuse an earlier pose", () => {
+test("a single stable reading remains valid until the camera loses visibility or focus", () => {
+	setup();
+	const rear = watchPhotoOrientation("environment");
+	sample(0, -86);
+	vi.advanceTimersByTime(120);
+	expect(rear?.rotation(portrait)).toBe(0);
+	vi.advanceTimersByTime(30_000);
+	expect(rear?.rotation(portrait)).toBe(-90);
+	window.dispatchEvent(new Event("blur"));
+	expect(rear?.rotation(portrait)).toBe(0);
+	window.dispatchEvent(new Event("focus"));
+	hold(0, 86);
+	expect(rear?.rotation(portrait)).toBe(90);
+	document.dispatchEvent(new Event("visibilitychange"));
+	expect(rear?.rotation(portrait)).toBe(0);
+	rear?.stop();
+});
+
+test("flat, diagonal and unavailable gravity never reuse an earlier pose", () => {
 	setup();
 	expect(watchPhotoOrientation(undefined)).toBeUndefined();
 	const rear = watchPhotoOrientation("environment");
@@ -70,8 +88,7 @@ test("flat, diagonal, stale and unavailable gravity never reuse an earlier pose"
 	sample(0, 80);
 	expect(rear?.rotation(portrait)).toBe(0);
 	hold(0, 80);
-	vi.advanceTimersByTime(3000);
-	expect(rear?.rotation(portrait)).toBe(0);
+	expect(rear?.rotation(portrait)).toBe(90);
 	hold(6, 8);
 	expect(rear?.rotation(portrait)).toBe(0);
 	hold(45, 88);
