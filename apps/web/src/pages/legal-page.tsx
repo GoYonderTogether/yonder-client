@@ -20,7 +20,7 @@ export function LegalPage({ kind }: { kind: "terms" | "privacy" }) {
 			<header
 				data-native-legal-header
 				data-tauri-drag-region
-				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] pe-[var(--window-controls-end,0px)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[var(--safe-area-top,env(safe-area-inset-top))]"}`}
+				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[max(var(--window-controls-top,0px),var(--safe-area-top,env(safe-area-inset-top)))]"}`}
 			>
 				<div data-tauri-drag-region className="mx-auto w-full max-w-3xl px-[var(--spacing-6)] py-[var(--spacing-2)]">
 					<IconButton aria-label={t("app.back")} onClick={back} autoFocus>

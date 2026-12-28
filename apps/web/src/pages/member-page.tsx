@@ -54,7 +54,7 @@ export function MemberCardPage({ handle }: { handle: string }) {
 		<main className="min-h-dvh bg-[var(--color-bg-base)] text-[var(--color-text-primary)]">
 			<header
 				data-tauri-drag-region
-				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] pe-[var(--window-controls-end,0px)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[var(--safe-area-top,env(safe-area-inset-top))]"}`}
+				className={`sticky top-0 z-10 bg-[var(--color-bg-base)] ${isMacDesktopShell() ? "pt-[var(--spacing-10)]" : "pt-[max(var(--window-controls-top,0px),var(--safe-area-top,env(safe-area-inset-top)))]"}`}
 			>
 				<div
 					data-tauri-drag-region

@@ -24,10 +24,7 @@
 .auth-locale {
 	position: absolute;
 	top: max(var(--spacing-4), var(--safe-area-top, env(safe-area-inset-top)), var(--window-controls-top, 0px));
-	right: calc(
-		max(var(--spacing-4), var(--safe-area-right, env(safe-area-inset-right))) +
-		var(--window-controls-end, 0px)
-	);
+	right: max(var(--spacing-4), var(--safe-area-right, env(safe-area-inset-right)));
 }
 .auth-column {
 	display: flex;

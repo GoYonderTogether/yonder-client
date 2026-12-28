@@ -35,10 +35,7 @@ export function AuthLayout({
 		return (
 			<main className="relative isolate flex h-dvh flex-col pt-[max(var(--spacing-2),var(--safe-area-top,env(safe-area-inset-top)),var(--window-controls-top,0px))] pb-[max(var(--spacing-3),var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
 				<AmbientField veil={isDesktopExperience() ? undefined : mobileConnectorVeil} />
-				<div
-					data-tauri-drag-region
-					className="relative flex shrink-0 items-center justify-end ps-[var(--spacing-4)] pe-[calc(var(--spacing-4)+var(--window-controls-end,0px))]"
-				>
+				<div data-tauri-drag-region className="relative flex shrink-0 items-center justify-end px-[var(--spacing-4)]">
 					{back ? (
 						<div className={isMacDesktopShell() ? "mr-auto pl-[var(--spacing-16)]" : "mr-auto"}>{back}</div>
 					) : null}
@@ -56,7 +53,6 @@ export function AuthLayout({
 	return (
 		<main>
 			<AmbientField veil={isDesktopExperience() ? undefined : mobilePanelVeil} />
-			<div data-tauri-drag-region className="absolute inset-x-0 top-0 h-[var(--window-control-height,0px)]" />
 			<AuthFrame
 				as="div"
 				locale={language}

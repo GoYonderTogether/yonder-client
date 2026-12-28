@@ -94,7 +94,7 @@ test("desktop links open in the system browser and an unmatched file or URL drop
 	await expect(link).toBeVisible();
 });
 
-test("Windows caption leaves search and the photo viewer usable at the minimum desktop width and in wide windows", async ({
+test("Windows reserves one full caption row above the rail, search and photo viewer at every width", async ({
 	page,
 }) => {
 	const { commands } = await desktopBrowserBridge(page);
@@ -113,12 +113,19 @@ test("Windows caption leaves search and the photo viewer usable at the minimum d
 	const close = caption.getByRole("button", { name: "Close", exact: true });
 	for (const width of [1180, 640, 480, 360]) {
 		await page.setViewportSize({ width, height: 760 });
+		await expect(caption).toHaveCSS("width", `${width}px`);
+		await expect(caption).toHaveCSS("height", "32px");
+		const drag = caption.locator("[data-tauri-drag-region]");
+		await expect(drag).toHaveText("Yonder");
+		await expect(drag).toHaveCSS("width", `${width - 3 * 46}px`);
+		await expect(page.locator("[data-window-layout] nav > header[data-tauri-drag-region]")).toHaveCount(0);
 		const search = page.getByRole("button", { name: "Find in conversation" });
 		await expect(search).toBeVisible();
 		const clear = async (target: typeof close) => {
 			const button = await target.boundingBox();
 			if (!button) throw new Error("No button");
-			expect(button.y >= 32 || button.x + button.width <= width - 138).toBe(true);
+			expect(button.y).toBeGreaterThanOrEqual(32);
+			expect(button.x + button.width).toBeGreaterThan(width - 138);
 		};
 		await clear(search);
 		await search.click({ trial: true });
