@@ -4,6 +4,7 @@ import type { Conversation, ItemDetail, MeetingRecord, Message, SendMessageReque
 import { pcm16WavHeader } from "../apps/web/src/lib/browser-meeting-wav.ts";
 import { bodies, bot, conversation, isolateChat, message, openBotProfile, person } from "./chat-fixture.ts";
 import { linkedReply } from "./fixtures/task-links.ts";
+import { taskModels } from "./fixtures/task-models.ts";
 
 const meetingId = "mtg_01KB0ANQFMWYK4RG97RVMFE0YF";
 const newItemId = "cnv_01KB0ARAWXPFTM03DCVG0SNB2H";
@@ -20,6 +21,7 @@ const recording: MeetingRecord = {
 	durationMs: 20_000,
 	uploadedDurationMs: 20_000,
 	status: "completed",
+	progress: { completedBatches: 1, totalBatches: 1, percent: 100 },
 	segments: [],
 	batches: [],
 	transcript: "00:03 发言人 1：周四前完成新版登录页的动效验收。\n00:12 发言人 2：我整理手机端的回归用例。",
@@ -779,16 +781,10 @@ for (const layout of ["desktop", "mobile"] as const) {
 
 		test("a selected model and effort apply to the first turn of a new item", async ({ page }) => {
 			const api = await isolateItems(page, false);
-			await page.route("**/v1/providers", (route) =>
-				route.fulfill({
-					json: {
-						items: [],
-						platformModels: [{ id: "mdl_selected", name: "Test Reasoner", enabled: true, efforts: ["high"] }],
-					},
-				}),
-			);
+			await taskModels(page);
 			await page.goto("/tasks/new");
 			await page.getByRole("button", { name: /^模型 / }).click();
+			await expect(page.getByRole("menuitemradio", { name: /DeepSeek|GLM/ })).toHaveCount(0);
 			await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
 			await page.getByRole("button", { name: /^思考强度/ }).click();
 			await page.getByRole("menuitemradio", { name: "高", exact: true }).click();

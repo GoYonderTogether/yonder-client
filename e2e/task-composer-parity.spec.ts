@@ -1,6 +1,7 @@
 import { devices, expect, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { taskModels } from "./fixtures/task-models.ts";
 
 test.use({ ...devices["iPhone 14"], defaultBrowserType: "chromium" });
 
@@ -72,11 +73,7 @@ test("mobile task and Messages use the same composer affordance, while task send
 		});
 	});
 
-	const choices = [
-		{ id: "mdl_flash", name: "DeepSeek Flash", enabled: true, isDefault: true, efforts: ["low", "high"] },
-		{ id: "mdl_glm", name: "GLM Flash", enabled: true, isDefault: false, efforts: ["high"] },
-	];
-	await page.route("**/v1/providers", (route) => route.fulfill({ json: { items: [], platformModels: choices } }));
+	await taskModels(page);
 	let choice = "mdl_flash";
 	let finishSave!: () => void;
 	const saving = new Promise<void>((resolve) => {
@@ -85,7 +82,7 @@ test("mobile task and Messages use the same composer affordance, while task send
 	await page.route(`**/v1/models/task-sessions/${task.id}`, async (route) => {
 		if (route.request().method() === "PUT") {
 			const body = route.request().postDataJSON();
-			expect(body).toEqual({ choice: "mdl_glm", effort: null });
+			expect(body).toEqual({ choice: "mdl_selected", effort: null });
 			await saving;
 			choice = body.choice;
 		}
@@ -106,10 +103,12 @@ test("mobile task and Messages use the same composer affordance, while task send
 	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("02-task-composer.png"), animations: "disabled" });
 	await textbox.fill("只在这个事项中记录");
-	await expect(model).toHaveText("DeepSeek Flash");
+	await expect(model).toHaveText("Yonder 智能调度");
 	await model.click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await page.getByRole("menuitemradio", { name: "GLM Flash" }).click();
+	await expect(page.getByRole("menuitemradio", { name: "Yonder 智能调度" })).toBeChecked();
+	await expect(page.getByRole("menuitemradio", { name: /DeepSeek|GLM/ })).toHaveCount(0);
+	await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
 	const send = page.getByRole("button", { name: "发送" });
 	try {
 		await expect(send).toBeDisabled();
@@ -117,7 +116,7 @@ test("mobile task and Messages use the same composer affordance, while task send
 	} finally {
 		finishSave();
 	}
-	await expect(model).toHaveText("GLM Flash");
+	await expect(model).toHaveText("Test Reasoner");
 	await expect(send).toBeEnabled();
 	const submission = page.waitForRequest(
 		(request) =>
