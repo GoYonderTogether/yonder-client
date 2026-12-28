@@ -30,6 +30,7 @@ const MENU_GROUPS = [
 			"quote",
 			"text",
 			"forward",
+			"record",
 			"select",
 			"mention",
 			"profile",

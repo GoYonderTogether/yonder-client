@@ -1,11 +1,13 @@
 import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
+import { Bookmark } from "lucide-react";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
 
 export type MessageActions = {
+	record?: (message: CachedMessage) => void;
 	forward: (message: CachedMessage) => void;
 	forwardMany?: (messages: readonly CachedMessage[], onComplete: () => void) => void;
 	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
@@ -125,6 +127,13 @@ export function messageMenuRows(
 			label: t("chat.forward"),
 			icon: <MessageActionIcon name="forward" />,
 			run: () => actions.forward(message),
+		});
+	if (actions?.record && ownedBotChat && (message.meeting || (messageCanForward(message) && !message.memberCard)))
+		rows.push({
+			id: "record",
+			label: t("records.save"),
+			icon: <Bookmark aria-hidden />,
+			run: () => actions.record?.(message),
 		});
 	if (mention) rows.push(mentionMenuItem(t("chat.mentionTa"), mention));
 	if (!actions || !personId) return rows;

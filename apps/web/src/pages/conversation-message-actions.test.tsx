@@ -94,6 +94,27 @@ function menu(conversation: Conversation, item: CachedMessage, feedback = vi.fn(
 	});
 }
 
+test("only an eligible private Bot conversation lets the owner save a source to Records", () => {
+	const record = vi.fn();
+	const rows = (conversation: Conversation, item: CachedMessage) =>
+		messageMenuRows(item, (key) => key, {
+			conversation,
+			personId: self.memberId,
+			ownedBotChat: isOwnedBotChat(conversation, person, ownedBot, undefined),
+			onCopied: vi.fn(),
+			actions: { record, forward: vi.fn(), feedback: vi.fn(), recall: vi.fn(), delete: vi.fn() },
+		}).find((row) => row.id === "record");
+	const answer = message(bot);
+	rows(botChat, answer)?.run();
+	expect(record).toHaveBeenCalledWith(answer);
+	const recording = message(bot, { meeting: { id: "meeting", title: "Test" } });
+	rows(botChat, recording)?.run();
+	expect(record).toHaveBeenCalledWith(recording);
+	for (const conversation of [group, direct, visitorChat]) expect(rows(conversation, answer)).toBeUndefined();
+	expect(rows(botChat, message(bot, { recalled: { at: new Date(now).toISOString(), by: "sender" } }))).toBeUndefined();
+	expect(rows(botChat, message(bot, { streaming: true }))).toBeUndefined();
+});
+
 const actions = ["copy", "quote", "forward"];
 test.each([
 	{ name: "human DM, self", chat: direct, sender: self, rows: ["recall", "delete"], hardDelete: false },

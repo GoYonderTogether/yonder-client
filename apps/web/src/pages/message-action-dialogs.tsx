@@ -1,4 +1,11 @@
-import { ApiError, useContacts, useDeleteMessage, useMessageFeedback, useRecallMessage } from "@yonder/ui-data";
+import {
+	ApiError,
+	useContacts,
+	useDeleteMessage,
+	useMessageFeedback,
+	useRecallMessage,
+	useRecordActions,
+} from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,6 +63,7 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 	const recall = useRecallMessage(conversation.id);
 	const remove = useDeleteMessage(conversation.id);
 	const feedback = useMessageFeedback(conversation.id);
+	const { change } = useRecordActions();
 	const voting = useRef(new Set<string>());
 	const [dialog, setDialog] = useState<
 		| { type: "forward"; messageIds: string[]; onComplete?: (() => void) | undefined }
@@ -70,6 +78,18 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 				{...props}
 				contacts={members}
 				messageActions={{
+					record: (message) => {
+						const id = message.meeting
+							? `recording:${message.meeting.id}`
+							: (message.attachments?.length ? "attachment:" : "message:") + message.id;
+						change.mutate(
+							{ id, saved: true },
+							{
+								onSuccess: () => notify({ key: id, text: t("records.saved") }),
+								onError: () => notify({ key: id, text: t("records.failed"), tone: "error" }),
+							},
+						);
+					},
 					forward: (message) => setDialog({ type: "forward", messageIds: [message.id] }),
 					forwardMany: (messages, onComplete) => {
 						if (messages.length) setDialog({ type: "forward", messageIds: messages.map(({ id }) => id), onComplete });
