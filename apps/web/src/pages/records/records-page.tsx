@@ -28,7 +28,6 @@ export function RecordsSidebar() {
 	const recent = records.filter((r) => !r.pinned).slice(0, 7);
 	return (
 		<ListFrame
-			edgeFade
 			title={
 				person ? (
 					<span className="record-owner">
@@ -227,7 +226,7 @@ export function RecordsPage() {
 	);
 	const Frame = mode === "wide" ? PageFrame : ListFrame;
 	return (
-		<Frame edgeFade title={title} leading={leading} action={action}>
+		<Frame title={title} leading={leading} action={action}>
 			<section
 				className="records"
 				aria-label={t("nav.memory")}
