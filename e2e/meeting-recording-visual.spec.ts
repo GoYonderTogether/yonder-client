@@ -49,16 +49,17 @@ for (const mobile of [false, true]) {
 			const lastSpeechEndMs = 5_100;
 			const elapsed = (ms: number) => new Date(ms).toISOString().slice(11, 23);
 			const speech = [
-				"这周先把手机端的录音流程走一遍。 现场记下容易卡住的地方。",
+				"这周先把手机端的录音流程走一遍。",
+				"现场记下容易卡住的地方。",
 				"拍一张照片，留在这段录音里。",
 				"我说的「归属待确认」是另一个议题。",
 			];
 			const transcript = [
-				"00:00:00.500–00:00:01.300 第1段说话人1：这周先把手机端的录音流程走一遍。",
-				"00:00:01.600–00:00:03.500 第1段说话人1：现场记下容易卡住的地方。",
-				`00:00:03.900–${elapsed(lastSpeechEndMs)} 归属待确认：${speech[1]}`,
+				`00:00:00.500–00:00:01.300 第1段说话人1：${speech[0]}`,
+				`00:00:01.600–00:00:03.500 第1段说话人1：${speech[1]}`,
+				`00:00:03.900–${elapsed(lastSpeechEndMs)} 归属待确认：${speech[2]}`,
 				"第2段 · 说话人归属待确认",
-				speech[2],
+				speech[3],
 			].join("\n");
 			await page.route("**/v1/meetings/**", (route) => {
 				const path = new URL(route.request().url()).pathname;
@@ -117,8 +118,12 @@ for (const mobile of [false, true]) {
 			const log = dialog.getByRole("log");
 			await expect(log.locator("p")).toHaveText(speech);
 			await expect(dialog.locator("footer").getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
-			await expect(log.locator("time")).toHaveText(["00:00", "00:03"]);
-			await expect(log.getByText("说话人 1", { exact: true })).toHaveCount(1);
+			// Editable sentences keep their own timestamps and correction controls even for one speaker.
+			await expect(log.locator("time")).toHaveText(["00:00", "00:01", "00:03"]);
+			await expect(log.locator(".meeting-transcript-meta > span")).toHaveText(["说话人 1", "说话人 1"]);
+			for (const time of ["00:00", "00:01"]) {
+				await expect(log.getByRole("combobox", { name: `选择正确的说话人 · ${time}` })).toHaveValue("1");
+			}
 			await expect(log).not.toContainText(/说话人归属待确认|归属待确认：/);
 			await page.screenshot({ path: info.outputPath("before-photo.png"), animations: "disabled", scale: "css" });
 
@@ -160,7 +165,10 @@ for (const mobile of [false, true]) {
 			const photoSeconds = Math.floor(photoElapsed / 1000);
 			const photoTime = `${String(Math.floor(photoSeconds / 60)).padStart(2, "0")}:${String(photoSeconds % 60).padStart(2, "0")}`;
 			await expect(log.locator(":scope > figure").first().locator("time")).toHaveText(photoTime);
-			await expect(log.locator(":scope > div, :scope > figure").nth(4)).toContainText(lateSpeech);
+			const rows = log.locator(":scope > div, :scope > figure");
+			await expect(rows).toHaveCount(speech.length + 2);
+			await expect(rows.nth(speech.length).getByRole("img", { name: /录音照片/ })).toBeVisible();
+			await expect(rows.last()).toContainText(lateSpeech);
 			const bounds = await photo.boundingBox();
 			expect(bounds?.width).toBeGreaterThan(80);
 			expect(bounds?.width).toBeLessThanOrEqual(200);
