@@ -82,9 +82,14 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 			setConfirm(false);
 			if (!accountId) clearInvite(storage);
 			sessionStorage.removeItem(requestKey);
-			navigate(result.isNewAccount || result.previewOnboardingRequired ? "/setup/bot" : defaultMessagePath(), {
-				replace: true,
-			});
+			navigate(
+				result.isNewAccount || result.me?.onboardingRequired || result.previewOnboardingRequired
+					? "/setup/you"
+					: defaultMessagePath(),
+				{
+					replace: true,
+				},
+			);
 		} catch (error) {
 			if (
 				!accountId &&
@@ -218,7 +223,7 @@ export default function PreviewAccounts({ settings = false }: { settings?: boole
 					type="button"
 					variant="link"
 					disabled={busy || signOut.isPending}
-					onClick={() => navigate("/setup/bot")}
+					onClick={() => navigate("/setup/you")}
 				>
 					{zh ? "重新进入首次设置" : "Reopen setup"}
 				</Button>

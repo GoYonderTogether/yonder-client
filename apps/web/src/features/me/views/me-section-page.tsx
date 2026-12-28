@@ -97,7 +97,7 @@ export function MeSectionPage(props: MeSectionPageProps) {
 		case null:
 			return frame(null, null);
 		case "profile":
-			return frame(t("me.editProfile"), me.data ? <ProfileEditor person={me.data.member} /> : null);
+			return frame(t("me.editProfile"), <ProfileEditor onDirtyChange={props.onModelDirtyChange} />);
 
 		case "account":
 			if (page === "password") {

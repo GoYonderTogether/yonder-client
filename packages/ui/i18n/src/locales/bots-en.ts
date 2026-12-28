@@ -20,7 +20,7 @@ export const botMessagesEn = {
 	settings: "Bot settings",
 	moreSettings: "More settings",
 	basicProfile: "Basic profile",
-	basicProfileSummary: "Avatar, name and responsibility note",
+	basicProfileSummary: "Edit avatar and name",
 	channels: "Channels",
 	channelsSummary: "View this Bot’s channel connections",
 	avatarSection: "Avatar",

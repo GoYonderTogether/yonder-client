@@ -2,7 +2,7 @@ import type { Conversation, Member, Schedule } from "@yonder/protocol";
 import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
 import { useConversations, useDeleteBot, useSchedules } from "@yonder/ui-data";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../group/confirm-dialog.tsx";
 import { describeBotError } from "./bot-error.ts";
@@ -52,6 +52,7 @@ export function BotSettingsOverview({
 	children?: ReactNode;
 }) {
 	const { t } = useTranslation();
+	const profileHint = useId();
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
@@ -59,9 +60,15 @@ export function BotSettingsOverview({
 				<ListGroup>
 					<ListRow
 						aria-label={t("bots.basicProfile")}
+						aria-describedby={profileHint}
 						leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
 						title={<BotName name={bot.displayName} ownedBot={bot} compact="list" />}
-						subtitle={showHandle ? `@${bot.handle}` : t("bots.basicProfile")}
+						subtitle={
+							<span id={profileHint}>
+								{showHandle && <span className="block">@{bot.handle}</span>}
+								{t("bots.basicProfileSummary")}
+							</span>
+						}
 						chevron
 						onClick={onEdit}
 					/>

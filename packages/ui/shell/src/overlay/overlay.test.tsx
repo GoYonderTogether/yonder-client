@@ -47,6 +47,7 @@ describe("Overlay", () => {
 		);
 		const dialog = screen.getByRole("dialog", { name: "Me" });
 		expect(dialog).toHaveAttribute("aria-modal", "true");
+		expect(dialog.closest("[data-theme]")).toBeNull();
 	});
 
 	test("Escape closes it, the same exit as the back button", () => {

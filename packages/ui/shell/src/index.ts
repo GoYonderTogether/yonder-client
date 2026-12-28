@@ -43,3 +43,4 @@ export type { OverlayProps } from "./overlay/overlay.tsx";
 export { Overlay } from "./overlay/overlay.tsx";
 export { useLayoutMode } from "./responsive/index.ts";
 export type { LayoutMode } from "./responsive/layout-mode.ts";
+export { useVisualViewport } from "./responsive/use-visual-viewport.ts";

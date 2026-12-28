@@ -132,6 +132,7 @@ test("a new Bot can be created with its duty note, and the note over the limit b
 	render(localised(<BotForm mode="create" onCreated={onCreated} />));
 	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "研究员" } });
 	const role = screen.getByRole("textbox", { name: "Responsibility note" });
+	expect(role).toHaveAccessibleDescription("Only visible to you");
 	fireEvent.change(role, { target: { value: "  负责选题  " } });
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("cnv_a"));
@@ -360,6 +361,7 @@ function overview(member: Member, onDeleted = vi.fn()) {
 
 test("the default Bot has no delete button at all", () => {
 	render(overview(bot({ isDefault: true })));
+	expect(screen.getByRole("button", { name: "Basic profile" })).toHaveAccessibleDescription("Edit avatar and name");
 	expect(screen.getByRole("button", { name: "Role instructions" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "What it knows about you" })).toBeNull();
 	expect(screen.getByRole("button", { name: "Channels" })).toBeVisible();

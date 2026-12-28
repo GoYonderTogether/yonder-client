@@ -1,166 +1,290 @@
-import type { Member } from "@yonder/protocol";
-import { Avatar, Button, ListGroup } from "@yonder/ui-components";
-import { AvatarImageTooLargeError, useUpdateMe, useUploadAvatar } from "@yonder/ui-data";
-import { Camera } from "lucide-react";
-import { useRef, useState } from "react";
+import type { MeResponse, UpdateMeRequest } from "@yonder/protocol";
+import { Avatar, Button, TextField } from "@yonder/ui-components";
+import { AvatarImageTooLargeError, useMe, useUpdateMe, useUploadAvatar } from "@yonder/ui-data";
+import { Camera, ChevronRight, X } from "lucide-react";
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-export interface ProfileEditorProps {
-	person: Member;
+function ProfileAvatarButton({ children, label, ...props }: ComponentProps<"button"> & { label: string }) {
+	return (
+		<button
+			type="button"
+			className="group flex flex-col items-center gap-2 text-caption text-[var(--color-text-primary)]"
+			{...props}
+		>
+			<span className="relative block size-20 [@media(max-height:600px)]:size-16 motion-safe:transition-transform motion-safe:group-hover:scale-[1.03]">
+				{children}
+				<span
+					aria-hidden="true"
+					className="absolute bottom-0 end-0 grid size-6 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm"
+				>
+					<Camera size={13} />
+				</span>
+			</span>
+			<span className="group-hover:underline underline-offset-4">{label}</span>
+		</button>
+	);
+}
+
+interface ProfileEditorProps {
+	onDirtyChange?: ((dirty: boolean) => void) | undefined;
+}
+
+export function ProfileEditor(props: ProfileEditorProps) {
+	const { t } = useTranslation();
+	const me = useMe();
+	if (me.data) return <ProfileForm key={me.data.member.id} me={me.data} {...props} />;
+	return (
+		<div className="flex flex-col items-center gap-3">
+			{me.isError ? (
+				<>
+					<p role="alert">{t("profile.loadFailed")}</p>
+					<Button onClick={() => void me.refetch()}>{t("app.retry")}</Button>
+				</>
+			) : (
+				<p role="status">{t("app.loading")}</p>
+			)}
+		</div>
+	);
 }
 
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
+const daysInMonth = (month: string) => (month ? new Date(2000, Number(month), 0).getDate() : 31);
 
-/**
- * The top of 「我」: avatar and name, both editable in place. The avatar uploads as soon as a file
- * is chosen and shows from a local preview meanwhile; the name saves on blur or Enter. Both go
- * through the query cache, so another open tab hears about it over the realtime channel.
- */
-export function ProfileEditor({ person }: ProfileEditorProps) {
+function Birthday({ value, change }: { value: string; change: (value: string) => void }) {
+	const { t, i18n } = useTranslation();
+	const [open, setOpen] = useState(false);
+	const toggle = useRef<HTMLButtonElement>(null);
+	const id = useId();
+	const [month = "", day = ""] = value.split("-");
+	const summary =
+		month && day
+			? new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric" }).format(
+					new Date(2000, Number(month) - 1, Number(day)),
+				)
+			: t("profile.birthdayHint");
+	function picker(unit: "month" | "day", count: number, selected: string, select: (next: string) => void) {
+		const label = t(unit === "month" ? "profile.month" : "profile.day");
+		return (
+			<select
+				className="min-h-[max(44px,var(--hit-target))] w-full min-w-0 rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] px-3 text-body"
+				aria-label={label}
+				value={selected}
+				onChange={(event) => select(event.target.value)}
+			>
+				<option value="">{label}</option>
+				{Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+					<option key={n} value={String(n).padStart(2, "0")}>
+						{t(unit === "month" ? "profile.monthNumber" : "profile.dayNumber", { value: n })}
+					</option>
+				))}
+			</select>
+		);
+	}
+	return (
+		<div>
+			<div className="flex items-center">
+				<button
+					type="button"
+					ref={toggle}
+					aria-expanded={open}
+					aria-controls={id}
+					aria-label={t("profile.birthday")}
+					aria-describedby={`${id}-value`}
+					onClick={() => setOpen(!open)}
+					className="flex min-h-[max(44px,var(--hit-target))] flex-1 items-center gap-2 text-caption text-[var(--color-text-secondary)]"
+				>
+					<span className="font-medium">{t("profile.birthday")}</span>
+					<span
+						id={`${id}-value`}
+						className={
+							month && day
+								? "ms-auto text-body text-[var(--color-text-primary)]"
+								: "ms-auto text-[var(--color-text-tertiary)]"
+						}
+					>
+						{summary}
+					</span>
+					<ChevronRight size={16} aria-hidden="true" className={open ? "rotate-90" : undefined} />
+				</button>
+				{value && (
+					<button
+						type="button"
+						className="grid size-11 shrink-0 place-items-center text-[var(--color-text-secondary)]"
+						aria-label={t("profile.clearBirthday")}
+						title={t("profile.clearBirthday")}
+						onClick={() => {
+							change("");
+							toggle.current?.focus({ preventScroll: true });
+						}}
+					>
+						<X size={16} aria-hidden="true" />
+					</button>
+				)}
+			</div>
+			<div id={id} hidden={!open}>
+				<div className="grid grid-cols-2 gap-3">
+					{picker("month", 12, month, (next) => change(`${next}-${Number(day) > daysInMonth(next) ? "" : day}`))}
+					{picker("day", daysInMonth(month), day, (next) => change(`${month}-${next}`))}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeResponse }) {
 	const { t } = useTranslation();
 	const update = useUpdateMe();
 	const upload = useUploadAvatar();
-	const fileInput = useRef<HTMLInputElement>(null);
+	const input = useRef<HTMLInputElement>(null);
+	const person = me.member;
+	const [name, setName] = useState<string | null>(null);
+	const [date, setDate] = useState<string | null>(null);
+	const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
+	const [error, setError] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [saved, setSaved] = useState(false);
+	const displayName = (name ?? person.displayName).trim();
+	const birthday = date ?? me.birthday ?? "";
+	const renamed = displayName !== person.displayName;
+	const changedDate = me.birthday !== undefined && birthday !== (me.birthday ?? "");
+	const dirty = renamed || changedDate || Boolean(photo);
+	useEffect(
+		() => () => {
+			if (photo) URL.revokeObjectURL(photo.url);
+		},
+		[photo],
+	);
+	useEffect(() => {
+		onDirtyChange?.(dirty || saving);
+		return () => onDirtyChange?.(false);
+	}, [dirty, saving, onDirtyChange]);
 
-	const [draft, setName] = useState<string | null>(null);
-	const name = draft ?? person.displayName;
-	const [preview, setPreview] = useState<string | null>(null);
-	const [message, setMessage] = useState<string | null>(null);
-	const [nameError, setNameError] = useState<string | null>(null);
-	const [avatarError, setAvatarError] = useState<string | null>(null);
-
-	const commitName = () => {
-		if (update.isPending || draft === null) return;
-		const trimmed = name.trim();
-		if (!trimmed) {
-			setMessage(null);
-			setNameError(t("profile.nameRequired"));
-			return;
-		}
-		if ([...trimmed].length > 40) {
-			setMessage(null);
-			setNameError(t("profile.nameTooLong"));
-			return;
-		}
-		if (trimmed === person.displayName) {
-			setName(null);
-			return;
-		}
-		setName(trimmed);
-		setNameError(null);
-		update.mutate(
-			{ displayName: trimmed },
-			{
-				onSuccess: () => {
-					setName((current) => (current === trimmed ? null : current));
-					setMessage(t("profile.saved"));
-				},
-				onError: () => setNameError(t("profile.saveFailed")),
-			},
-		);
-	};
-
-	const chooseFile = async (file: File) => {
-		setAvatarError(null);
-		setMessage(null);
-		if (!TYPES.includes(file.type)) {
-			setAvatarError(t("profile.avatarWrongType"));
-			return;
-		}
-		const address = URL.createObjectURL(file);
-		setPreview(address);
+	function edit() {
+		setError("");
+		setSaved(false);
+	}
+	async function submit() {
+		if (saving) return;
+		edit();
+		if (renamed && !displayName) return setError(t("profile.nameRequired"));
+		if (renamed && [...displayName].length > 40) return setError(t("profile.nameTooLong"));
+		if (changedDate && birthday && !/^\d{2}-\d{2}$/.test(birthday)) return setError(t("profile.birthdayIncomplete"));
+		setSaving(true);
 		try {
-			await upload.mutateAsync(file);
-			setMessage(t("profile.saved"));
-		} catch (error) {
-			setAvatarError(t(error instanceof AvatarImageTooLargeError ? "profile.avatarTooLarge" : "profile.uploadFailed"));
+			if (renamed || changedDate) {
+				const patch: UpdateMeRequest = {};
+				if (renamed) patch.displayName = displayName;
+				if (changedDate) patch.birthday = birthday || null;
+				const result = await update.mutateAsync(patch);
+				if (changedDate && result.birthday !== patch.birthday) return setError(t("profile.saveFailed"));
+				setName(null);
+				setDate(null);
+			}
+			if (photo) {
+				try {
+					await upload.mutateAsync(photo.file);
+					setPhoto(null);
+				} catch (cause) {
+					const reason = t(
+						cause instanceof AvatarImageTooLargeError ? "profile.avatarTooLarge" : "profile.uploadFailed",
+					);
+					return setError((renamed || changedDate ? `${t("profile.partial")} ` : "") + reason);
+				}
+			}
+			setSaved(true);
+		} catch {
+			return setError(t("profile.saveFailed"));
 		} finally {
-			setPreview((current) => (current === address ? null : current));
-			URL.revokeObjectURL(address);
+			setSaving(false);
 		}
-	};
+	}
 
 	return (
-		<div className="flex flex-col gap-[var(--spacing-6)]">
-			<div className="flex flex-col items-center gap-[var(--spacing-3)] pt-[var(--spacing-4)]">
-				<button
-					type="button"
-					onClick={() => fileInput.current?.click()}
-					aria-label={t("profile.avatar")}
-					tabIndex={-1}
-					className="group relative rounded-full"
-				>
-					<Avatar name={person.displayName} src={preview ?? person.avatarUrl} size={80} />
-					<span className="absolute -end-1 -bottom-1 flex size-8 items-center justify-center rounded-full border-2 border-[var(--color-bg-base)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-transform duration-[var(--duration-fast)] group-hover:scale-105">
-						<Camera className="size-[var(--icon-sm)]" aria-hidden="true" />
-					</span>
-				</button>
-				<Button type="button" variant="link" onClick={() => fileInput.current?.click()} loading={upload.isPending}>
-					{t("profile.changeAvatar")}
-				</Button>
-			</div>
-			<ListGroup footer={`@${person.handle}`}>
-				<li className="px-[var(--spacing-4)]">
-					<div className="flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)]">
-						<label htmlFor="profile-name" className="shrink-0 text-body text-[var(--color-text-secondary)]">
-							{t("profile.name")}
-						</label>
-						<input
-							id="profile-name"
-							aria-invalid={Boolean(nameError) || undefined}
-							aria-describedby={nameError ? "profile-name-error" : undefined}
-							value={name}
-							disabled={update.isPending}
-							onChange={(event) => {
-								setName(event.target.value);
-								setNameError(null);
-								setMessage(null);
-							}}
-							onBlur={commitName}
-							onKeyDown={(event) => {
-								if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-									event.preventDefault();
-									commitName();
-								}
-							}}
-							maxLength={40}
-							className="inline-edit min-h-[var(--control-sm)] min-w-0 flex-1 bg-transparent text-end text-body text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]"
-							placeholder={t("profile.namePlaceholder")}
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void submit();
+			}}
+		>
+			<fieldset disabled={saving} className="flex min-w-0 flex-col gap-4 [@media(max-height:600px)]:gap-2">
+				<div className="flex flex-col items-center gap-1">
+					<ProfileAvatarButton
+						onClick={() => input.current?.click()}
+						label={t(photo || person.avatarUrl ? "profile.changeAvatar" : "profile.setAvatar")}
+					>
+						<Avatar
+							name={displayName || person.displayName}
+							src={photo?.url ?? person.avatarUrl}
+							size={80}
+							className="size-full!"
 						/>
-					</div>
-					{nameError ? (
-						<p
-							id="profile-name-error"
-							role="alert"
-							className="pb-[var(--spacing-3)] text-caption text-[var(--color-danger)]"
+					</ProfileAvatarButton>
+					{photo && (
+						<Button
+							variant="ghost"
+							size="sm"
+							type="button"
+							onClick={() => {
+								edit();
+								setPhoto(null);
+							}}
 						>
-							{nameError}
-						</p>
-					) : null}
-				</li>
-			</ListGroup>
-			<input
-				ref={fileInput}
-				type="file"
-				disabled={upload.isPending}
-				accept={TYPES.join(",")}
-				className="sr-only"
-				aria-label={t("profile.avatar")}
-				onChange={(event) => {
-					const file = event.target.files?.[0];
-					if (file) void chooseFile(file);
-					event.target.value = "";
-				}}
-			/>
-			{avatarError ? (
-				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{avatarError}
-				</p>
-			) : message && !nameError ? (
-				<p role="status" className="text-caption text-[var(--color-text-tertiary)]">
-					{message}
-				</p>
-			) : null}
-		</div>
+							{t("profile.undoAvatar")}
+						</Button>
+					)}
+					<p className="text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
+					<input
+						hidden
+						type="file"
+						ref={input}
+						accept={TYPES.join(",")}
+						aria-label={t("profile.avatar")}
+						onChange={(event) => {
+							const file = event.target.files?.[0];
+							event.target.value = "";
+							if (!file) return;
+							edit();
+							if (!TYPES.includes(file.type)) return setError(t("profile.avatarWrongType"));
+							setPhoto({ file, url: URL.createObjectURL(file) });
+						}}
+					/>
+				</div>
+				<TextField
+					label={t("profile.name")}
+					action={<span className="text-caption text-[var(--color-text-tertiary)]">{t("profile.nameHint")}</span>}
+					fieldSize="lg"
+					autoComplete="nickname"
+					value={name ?? person.displayName}
+					placeholder={t("profile.namePlaceholder")}
+					onChange={(event) => {
+						edit();
+						setName(event.target.value);
+					}}
+				/>
+				{me.birthday !== undefined && (
+					<Birthday
+						value={birthday}
+						change={(value) => {
+							edit();
+							setDate(value === "-" ? "" : value);
+						}}
+					/>
+				)}
+				{error && (
+					<p role="alert" className="text-caption text-[var(--color-danger)]">
+						{error}
+					</p>
+				)}
+				{saved && (
+					<p role="status" className="text-center text-caption">
+						{t("profile.saved")}
+					</p>
+				)}
+				<Button type="submit" variant="primary" size="lg" block disabled={!dirty} loading={saving}>
+					{t("app.save")}
+				</Button>
+			</fieldset>
+		</form>
 	);
 }

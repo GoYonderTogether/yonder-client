@@ -68,7 +68,12 @@ for (const phone of [false, true]) {
 
 			await page.getByRole("button", { name: /设置助手.*@settingsbot/ }).click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
-			await page.getByRole("button", { name: /^基本资料/ }).click();
+			const profileRow = page.getByRole("button", { name: "基本资料", exact: true });
+			await expect(profileRow.getByText("修改头像和名字")).toBeVisible();
+			await expect(profileRow.getByText("@settingsbot")).toBeVisible();
+			expect(await profileRow.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+			await snapshot("bot-overview.png");
+			await profileRow.click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}/profile$`));
 			await expect(page.getByRole("heading", { name: "基本资料", exact: true })).toBeVisible();
 			const name = page.getByRole("textbox", { name: "名字", exact: true });

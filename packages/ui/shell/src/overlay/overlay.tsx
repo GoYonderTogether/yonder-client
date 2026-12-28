@@ -1,4 +1,5 @@
 import { cn, IconButton } from "@yonder/ui-components";
+import type { ResolvedTheme } from "@yonder/ui-tokens";
 import { ChevronLeft, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useRef } from "react";
@@ -13,6 +14,8 @@ import { OverlayBackdrop } from "./overlay-backdrop.tsx";
 
 export interface OverlayProps {
 	open: boolean;
+	/** Preserve a local theme across the document.body portal. */
+	theme?: ResolvedTheme | undefined;
 	onClose: () => void;
 	title: string;
 	hideTitle?: boolean;
@@ -38,6 +41,7 @@ export interface OverlayProps {
  */
 export function Overlay({
 	open,
+	theme,
 	onClose,
 	title,
 	hideTitle = false,
@@ -77,6 +81,7 @@ export function Overlay({
 			{open ? (
 				<div
 					ref={viewport}
+					data-theme={theme}
 					className={cn(
 						"pointer-events-none fixed inset-x-0 z-50 flex [--dialog-max-height:85dvh] [&>[aria-modal=true]]:pointer-events-auto [&>[data-overlay-backdrop]]:pointer-events-auto",
 						sheet || confirm ? "top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)]" : "inset-y-0",

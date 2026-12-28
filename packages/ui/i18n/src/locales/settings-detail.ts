@@ -11,7 +11,7 @@ export const settingsDetailZhCN = {
 	invite: "邀请朋友体验 Yonder",
 	general: "调整外观、语言和应用行为",
 	about: "查看版本信息、服务条款和隐私政策",
-	profile: "更换头像或修改显示名称",
+	profile: "设置头像、昵称和生日",
 };
 
 export const settingsDetailEn = {
@@ -27,5 +27,5 @@ export const settingsDetailEn = {
 	invite: "Invite friends to try Yonder",
 	general: "Customize appearance, language and app behavior",
 	about: "View version information, terms of service and privacy policy",
-	profile: "Change your photo or display name",
+	profile: "Edit your photo, display name and birthday",
 };

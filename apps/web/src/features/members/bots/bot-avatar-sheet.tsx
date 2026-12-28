@@ -1,5 +1,5 @@
 import { Avatar, Button } from "@yonder/ui-components";
-import { Overlay, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
+import { Overlay, type OverlayProps, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
 import { ImagePlus } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ export interface BotAvatarSheetValue {
 
 export interface BotAvatarSheetProps {
 	open: boolean;
+	theme?: OverlayProps["theme"];
 	onClose: () => void;
 	name: string;
 	value: BotAvatarSheetValue;
@@ -30,6 +31,7 @@ export function BotAvatarSheet(props: BotAvatarSheetProps) {
 	return (
 		<Overlay
 			open={props.open}
+			theme={props.theme}
 			onClose={props.onClose}
 			title={t("bots.editAvatar")}
 			mode={mode}

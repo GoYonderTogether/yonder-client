@@ -3,7 +3,7 @@ import { clearInvite, useData } from "@yonder/ui-data";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { WechatWebEntry } from "../app/wechat-web.tsx";
-import { AuthLayout, ForgotPasswordForm, SignInForm } from "../features/auth/index.ts";
+import { AuthLayout, ForgotPasswordForm, SignInForm, type SignInFormProps } from "../features/auth/index.ts";
 import { TermsConsent } from "../features/auth/views/terms-consent.tsx";
 import { IOS_DOWNLOAD_PATH } from "../features/landing/downloads.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
@@ -13,7 +13,7 @@ import { setupPath } from "./setup/setup-steps.ts";
 
 /**
  * `/sign-in`. One page for signing in and for creating an account: the server decides which it was
- * and says so with `isNewAccount`, and only a new account goes on to the setup steps.
+ * and whether a previously registered account is still waiting for its first app setup.
  */
 const PreviewAccounts =
 	import.meta.env.VITE_YONDER_PREVIEW === "1" ? lazy(() => import("../features/preview/accounts.tsx")) : null;
@@ -56,12 +56,16 @@ function RegularSignInPage() {
 	const next = params.get("next");
 
 	const onSignedIn = useCallback(
-		async (result: { isNewAccount: boolean; accessToken: string; refreshToken?: string }) => {
+		async (result: Parameters<SignInFormProps["onSignedIn"]>[0]) => {
 			// The previous account's cache must not be visible for a moment under the new one.
 			await startSession(result);
-			if (next === IOS_DOWNLOAD_PATH) navigate(IOS_DOWNLOAD_PATH, { replace: true });
-			else if (result.isNewAccount) navigate(setupPath("bot"), { replace: true });
-			else navigate(next?.startsWith("/") && !next.startsWith("//") ? next : defaultMessagePath(), { replace: true });
+			// A download or an explicit deep link has its own destination. The app's home entry
+			// also handles people who first registered on the invitation page.
+			const home = defaultMessagePath();
+			const destination = next?.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : home;
+			const setup =
+				(destination === home || destination === "/") && (result.isNewAccount || result.me?.onboardingRequired);
+			navigate(setup ? setupPath("you") : destination, { replace: true });
 		},
 		[navigate, next, startSession],
 	);

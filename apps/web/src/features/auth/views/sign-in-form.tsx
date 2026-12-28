@@ -1,5 +1,5 @@
 import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
-import type { DeviceInfo } from "@yonder/protocol";
+import type { DeviceInfo, MeResponse } from "@yonder/protocol";
 import { Button, Field, PasswordField, PhoneField } from "@yonder/ui-components";
 import { clearInvite, readInvite, useApi, useData } from "@yonder/ui-data";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
@@ -17,8 +17,8 @@ const InternalFill =
 	import.meta.env.VITE_YONDER_ENVIRONMENT === "internal" ? lazy(() => import("../../../internal/fill.tsx")) : null;
 
 export interface SignInFormProps {
-	/** Called after a successful sign-in. `isNewAccount` decides which setup steps follow. */
-	onSignedIn: (result: { isNewAccount: boolean; accessToken: string; refreshToken?: string }) => void;
+	/** Some development sessions omit the account snapshot. */
+	onSignedIn: (result: { isNewAccount: boolean; accessToken: string; refreshToken?: string; me?: MeResponse }) => void;
 	/** The device description sent with the sign-in, for the sessions list. */
 	device: DeviceInfo;
 	initialMode?: AuthMode;

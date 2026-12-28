@@ -41,6 +41,10 @@ export interface Member {
 
 /** What `/v1/me` answers. The bot is here because every account has a primary Bot. */
 export interface MeResponse {
+	/** Original Bot setup is still pending, including accounts created on the download site. */
+	onboardingRequired?: boolean;
+	/** Account owner only. MM-DD, null if unset. Older servers omit this field. */
+	birthday?: string | null;
 	member: Member;
 	bot: Member;
 	signInMethods: SignInMethodSummary[];
@@ -206,6 +210,8 @@ export interface UpdateReceptionRequest {
 
 /** `PATCH /v1/me`. Every field is optional; only the ones present change. */
 export interface UpdateMeRequest {
+	/** MM-DD without a year. Omit to preserve, send null to clear. */
+	birthday?: string | null;
 	displayName?: string;
 	bio?: string | null;
 	settings?: Partial<MemberSettings>;

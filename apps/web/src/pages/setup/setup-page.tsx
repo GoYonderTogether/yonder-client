@@ -1,10 +1,10 @@
-import { Avatar, Button, TextInput } from "@yonder/ui-components";
+import { Avatar, Button } from "@yonder/ui-components";
 import { keys, useApi, useBot, useData, useDataQueryClient, usePerson } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
-import { Pencil } from "lucide-react";
+import { ChevronLeft, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate, useParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { AuthLayout } from "../../features/auth/index.ts";
 import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
 import { BOT_NAME_MAX, BotAvatarSheet, useBotAvatarDraft } from "../../features/members/index.ts";
@@ -13,6 +13,8 @@ import { currentPlatform, isDesktopExperience } from "../../lib/platform.ts";
 import { BotMotion } from "../bot-motion.tsx";
 import { Splash } from "../splash.tsx";
 import { deviceWelcomeKey } from "./device-welcome-key.ts";
+import { PersonalSetup } from "./personal-setup.tsx";
+import { SetupFrame } from "./setup-frame.tsx";
 import { isSetupStep, nextStep, SETUP_STEPS, type SetupStep, setupPath } from "./setup-steps.ts";
 
 function useDeviceSetup() {
@@ -35,12 +37,15 @@ function useDeviceSetup() {
 	};
 }
 
-const actionClass =
-	"max-w-[240px] bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90";
+const actionClass = "max-w-xs bg-[var(--color-text-primary)]! text-[var(--color-bg-base)]! enabled:hover:opacity-90";
 
 export function SetupPage() {
 	const { step } = useParams();
 	const navigate = useNavigate();
+	const { t } = useTranslation();
+	// Remember the step and skip flag across reloads. Profile values never go into navigation state.
+	const { state } = useLocation();
+	const skippedProfile = state?.skippedProfile === true;
 	const api = useApi();
 	const { storage } = useData();
 	const key = deviceWelcomeKey(usePerson()?.id, storage.get("installation-id"));
@@ -55,9 +60,24 @@ export function SetupPage() {
 		(connectable.definitions.length > 0 || appleResourcesSupported());
 	if (!isSetupStep(step)) return <Navigate to={setupPath(SETUP_STEPS[0])} replace />;
 	if (step === "connect" && !pending && !canConnect && completion === "idle")
-		return <Navigate to={setupPath("bot")} replace />;
+		return <Navigate to={setupPath("bot")} replace state={{ skippedProfile }} />;
 
-	const finish = async (skipped: SetupStep[] = []) => {
+	const go = (target: SetupStep, skipped = skippedProfile) => {
+		setCompletion("idle");
+		navigate(setupPath(target), {
+			replace: true,
+			state: { skippedProfile: skipped, returnToAvatar: target === "you" },
+		});
+	};
+	const back = (target: SetupStep, disabled: boolean) => (
+		<Button variant="ghost" size="sm" disabled={disabled} onClick={() => go(target)}>
+			<ChevronLeft size={16} aria-hidden="true" />
+			{t("app.back")}
+		</Button>
+	);
+	const finish = async (skipConnections = false) => {
+		const skipped: SetupStep[] = skippedProfile ? ["you"] : [];
+		if (skipConnections) skipped.push("connect");
 		setCompletion("pending");
 		try {
 			const { conversationId } = await api.completeOnboarding(skipped);
@@ -75,11 +95,12 @@ export function SetupPage() {
 		return (
 			<AuthLayout
 				panel={false}
+				back={back("bot", completion === "pending")}
 				footer={
 					<ConnectActions
 						disabled={completion === "pending"}
 						failed={completion === "error"}
-						onDone={(skip) => void finish(skip ? ["connect"] : [])}
+						onDone={(skip) => void finish(skip)}
 						hasConnections={connectable.instances.length > 0}
 					/>
 				}
@@ -91,27 +112,41 @@ export function SetupPage() {
 		);
 	}
 
-	const next = nextStep(step, canConnect);
+	const next = nextStep("bot", canConnect);
 	return (
-		<AuthLayout panel={false}>
-			<BotStep
-				checking={pending}
-				onDone={() => (next ? navigate(setupPath(next), { replace: true }) : void finish())}
-				isLastStep={!next}
-				finishing={completion === "pending"}
-				retry={completion === "error" ? () => void finish() : undefined}
-			/>
-		</AuthLayout>
+		<AccountSetup
+			personal={step === "you"}
+			onPersonalDone={(skipped) => go("bot", skipped)}
+			back={() => go("you")}
+			returnToAvatar={state?.returnToAvatar === true}
+			skippedProfile={skippedProfile}
+			checking={pending}
+			onDone={() => (next ? go(next) : void finish())}
+			isLastStep={!next}
+			finishing={completion === "pending"}
+			retry={completion === "error" ? () => void finish() : undefined}
+		/>
 	);
 }
 
-function BotStep({
+// Both pages share the same mount so returning to personal details preserves unsaved Bot edits.
+function AccountSetup({
+	personal,
+	returnToAvatar,
+	skippedProfile,
+	onPersonalDone,
+	back,
 	checking,
 	onDone,
 	isLastStep,
 	finishing,
 	retry,
 }: {
+	personal: boolean;
+	onPersonalDone: (skipped: boolean) => void;
+	back: () => void;
+	returnToAvatar: boolean;
+	skippedProfile: boolean;
 	onDone: () => void;
 	checking: boolean;
 	isLastStep: boolean;
@@ -130,15 +165,23 @@ function BotStep({
 	const storedName = bot?.displayName || "Yonder";
 	const trimmed = (name ?? storedName).trim();
 	const busy = saving || finishing;
-	const editing = name !== null;
+	const editing = name !== null && name !== storedName;
 	const disabled = busy || !!retry;
 
-	const handleSubmit = async (event: React.FormEvent) => {
-		event.preventDefault();
+	if (personal)
+		return (
+			<PersonalSetup
+				initialStep={returnToAvatar ? 2 : 0}
+				initialSkipped={returnToAvatar ? skippedProfile : true}
+				onDone={onPersonalDone}
+			/>
+		);
+	const handleSubmit = async () => {
 		if (busy) return;
 		if (retry) return retry();
 		if (checking) return;
 		if (!trimmed) return setError(t("bots.nameRequired"));
+		if ([...trimmed].length > BOT_NAME_MAX) return setError(t("bots.nameTooLong"));
 		const renamed = trimmed !== storedName;
 		if (renamed || draft.changed) {
 			if (!bot) return setError(t("bots.saveFailed"));
@@ -146,6 +189,8 @@ function BotStep({
 			setError(null);
 			try {
 				await draft.save(renamed ? { displayName: trimmed } : {});
+				setName(null);
+				draft.reset();
 			} catch (cause) {
 				setError(cause instanceof Error ? cause.message : t("bots.saveFailed"));
 				return;
@@ -158,15 +203,33 @@ function BotStep({
 
 	return (
 		<>
-			<form className="flex flex-col items-center gap-[var(--spacing-6)] text-center" onSubmit={handleSubmit}>
+			<SetupFrame
+				step={3}
+				onSubmit={handleSubmit}
+				busy={busy}
+				disabled={checking && !retry}
+				onBack={back}
+				title={t("setup.botTitle")}
+				error={retry ? t("setup.finishFailed") : error}
+				action={retry ? t("app.retry") : isLastStep ? t("setup.start") : t("setup.nextConnections")}
+				onDiscard={
+					!retry && (editing || draft.changed)
+						? () => {
+								setName(null);
+								draft.reset();
+								setError(null);
+							}
+						: undefined
+				}
+			>
 				<button
 					type="button"
+					className="setup-portrait setup-bot"
 					aria-label={t("setup.botAvatarEdit")}
 					aria-haspopup="dialog"
 					aria-expanded={sheetOpen}
 					disabled={disabled}
 					onClick={() => setSheetOpen(true)}
-					className="group relative size-24 rounded-full motion-safe:transition-transform motion-safe:enabled:hover:scale-[1.03]"
 				>
 					{classic ? (
 						<BotMotion action="idle" />
@@ -180,89 +243,25 @@ function BotStep({
 							className="size-full!"
 						/>
 					)}
-					<span
-						aria-hidden="true"
-						className="absolute bottom-0 right-0 grid size-7 place-items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] shadow-sm group-hover:text-[var(--color-text-primary)]"
-					>
-						<Pencil size={12} />
+					<span className="setup-portrait-edit">
+						<Pencil size={13} aria-hidden="true" />
 					</span>
 				</button>
-
-				<div className="flex w-full flex-col items-center gap-[var(--spacing-2)]">
-					{editing ? (
-						<div className="w-full max-w-xs">
-							<TextInput
-								autoFocus
-								onFocus={(event) => event.currentTarget.select()}
-								aria-label={t("setup.botNameLabel")}
-								fieldSize="lg"
-								className="[&_input]:text-center"
-								value={name}
-								disabled={disabled}
-								onChange={(event) => {
-									setName(event.target.value);
-									setError(null);
-								}}
-								placeholder={storedName}
-								maxLength={BOT_NAME_MAX}
-							/>
-						</div>
-					) : (
-						<h1 className="max-w-full text-h1 text-[var(--color-text-primary)]">
-							<button
-								type="button"
-								className="max-w-full [overflow-wrap:anywhere] hover:underline underline-offset-4"
-								disabled={disabled}
-								onClick={() => setName(storedName)}
-								title={t("setup.rename")}
-							>
-								{t("setup.botTitle", { name: storedName })}
-								<Pencil
-									aria-hidden="true"
-									size={15}
-									className="inline-block align-middle text-[var(--color-text-secondary)]"
-								/>
-							</button>
-						</h1>
-					)}
-					<p className="text-body text-balance text-[var(--color-text-secondary)]">{t("setup.greeting")}</p>
-				</div>
-
-				<div className="flex w-full flex-col items-center gap-[var(--spacing-2)] pt-[var(--spacing-2)]">
-					{retry || error ? (
-						<p role="alert" className="text-caption text-[var(--color-danger)]">
-							{retry ? t("setup.finishFailed") : error}
-						</p>
-					) : null}
-					<Button
-						type="submit"
-						variant="primary"
-						size="lg"
-						pill
-						block
-						className={actionClass}
-						loading={busy || (checking && !retry)}
-					>
-						{retry ? t("app.retry") : isLastStep ? t("setup.start") : t("setup.connectDone")}
-					</Button>
-					{!retry && (editing || draft.changed) ? (
-						<Button
-							type="button"
-							variant="ghost"
-							disabled={busy}
-							onClick={() => {
-								setName(null);
-								draft.reset();
-								setError(null);
-							}}
-						>
-							{t("setup.discard")}
-						</Button>
-					) : null}
-				</div>
-			</form>
-
+				<input
+					className="setup-name"
+					aria-label={t("setup.botNameLabel")}
+					enterKeyHint={isLastStep ? "done" : "next"}
+					value={name ?? storedName}
+					disabled={disabled}
+					onChange={(event) => {
+						setName(event.target.value);
+						setError(null);
+					}}
+					placeholder={storedName}
+				/>
+			</SetupFrame>
 			<BotAvatarSheet
+				theme="dark"
 				open={sheetOpen}
 				onClose={() => setSheetOpen(false)}
 				name={trimmed || storedName}

@@ -743,3 +743,45 @@ test.describe("phone", () => {
 		});
 	});
 });
+
+test("profile edits guard navigation and clear a private birthday", async ({ page }) => {
+	await isolate(page);
+	const saved = {
+		member: { ...member },
+		bot,
+		birthday: "02-29" as string | null,
+		hasPassword: true,
+		signInMethods: [],
+		settings: { locale: "en", theme: "light" },
+	};
+	const changes: unknown[] = [];
+	await page.route("**/v1/me", (route) => {
+		if (route.request().method() === "PATCH") {
+			const patch = route.request().postDataJSON();
+			changes.push(patch);
+			if ("birthday" in patch) saved.birthday = patch.birthday;
+			if ("displayName" in patch) saved.member.displayName = patch.displayName;
+		}
+		return route.fulfill({ json: saved });
+	});
+	await page.setViewportSize({ width: 1280, height: 844 });
+	await page.goto("/me/profile");
+	const name = page.getByRole("textbox", { name: "Display name" });
+	const birthday = page.getByRole("button", { name: "Birthday", exact: true });
+	await expect(birthday).toContainText("Feb 29");
+	await name.fill("River");
+	await page.getByRole("button", { name: "General", exact: true }).click();
+	const discard = page.getByRole("dialog", { name: "Discard changes", exact: true });
+	await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(name).toHaveValue("River");
+	await page.getByRole("button", { name: "Clear birthday" }).click();
+	expect(changes).toHaveLength(0);
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+	expect(changes).toEqual([{ displayName: "River", birthday: null }]);
+	await page.getByRole("button", { name: "General", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/general$/);
+	await page.getByRole("button", { name: "Edit profile", exact: true }).click();
+	await expect(birthday).toContainText("Only you");
+	await expect(name).toHaveValue("River");
+});

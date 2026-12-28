@@ -216,9 +216,7 @@ test("transparent pixels and EXIF rotation survive browser-native preparation", 
 	expect(decoded[1]).toMatchObject({ width: 200, height: 400 });
 });
 
-test("oversized still photos are compressed before actual avatar and chat upload requests", async ({
-	page,
-}, testInfo) => {
+test("oversized still photos are compressed before avatar upload on explicit save", async ({ page }) => {
 	await isolateChat(page);
 	await page.goto("/me/profile");
 	const prepared = Buffer.from(await generatedImage(page, "image/jpeg", 2600, 1600), "base64");
@@ -243,12 +241,18 @@ test("oversized still photos are compressed before actual avatar and chat upload
 		mimeType: "image/jpeg",
 		buffer: avatar,
 	});
+	expect(avatarUploads).toHaveLength(0);
+	await page.getByRole("button", { name: "保存", exact: true }).click();
 	await expect.poll(() => avatarUploads.length).toBe(1);
 	expect(avatarUploads[0]).toBeGreaterThan(0);
 	expect(avatarUploads[0]).toBeLessThanOrEqual(2 * 1024 * 1024);
 	await expect(page.getByText("已保存", { exact: true })).toBeVisible();
+});
 
+test("oversized still photos are compressed before actual chat upload requests", async ({ page }, testInfo) => {
+	await isolateChat(page);
 	await page.goto(`/messages/${conversation.id}`);
+	const prepared = Buffer.from(await generatedImage(page, "image/jpeg", 2600, 1600), "base64");
 	const uploads = await captureUploads(page);
 	const photo = Buffer.concat([prepared, Buffer.alloc(ATTACHMENT_MAX_BYTES)]);
 	const photoPath = testInfo.outputPath("large.jpg");
