@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26122816] - 2026-12-28
+
+### Fixed
+
+- site：keep bilingual installer guidance visible across download page startup
+- release：resume a notarized Mac upload from its pinned recovery job
+
 ## [0.3.26122815] - 2026-12-28
 
 ## [0.3.26122814] - 2026-12-28
