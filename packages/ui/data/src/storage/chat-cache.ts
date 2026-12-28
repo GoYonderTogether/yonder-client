@@ -3,6 +3,8 @@ const DATABASE = "yonder-chat";
 const SESSION_KEY = 0;
 type Connection = { db: IDBDatabase; session: string | undefined };
 let connection: Promise<Connection> | undefined;
+// A forced IndexedDB close invalidates the handle, not this tab's login.
+let pinned: Pick<Connection, "session"> | undefined;
 let generation = 0;
 export const chatCacheGeneration = () => generation;
 
@@ -13,8 +15,14 @@ function connect(): Promise<Connection> {
 		request.onupgradeneeded = () => request.result.createObjectStore("records");
 		request.onsuccess = () => {
 			const db = request.result;
+			db.onclose = () => {
+				connection = undefined;
+			};
 			const read = db.transaction("records").objectStore("records").get(SESSION_KEY);
-			read.onsuccess = () => resolve({ db, session: read.result });
+			read.onsuccess = () => {
+				pinned ??= { session: read.result };
+				resolve({ db, ...pinned });
+			};
 			read.onerror = () => {
 				db.close();
 				reject(read.error);
@@ -139,7 +147,10 @@ export async function clearChatCache(reason: "logout" | "login" = "logout"): Pro
 			store.put(next, SESSION_KEY);
 		};
 		transaction.oncomplete = () => {
-			if (reason === "login") connection = Promise.resolve({ db, session: next });
+			if (reason === "login") {
+				pinned = { session: next };
+				connection = Promise.resolve({ db, ...pinned });
+			}
 			resolve(reason === "login" || check.result === session);
 		};
 		transaction.onabort = () => reject(transaction.error ?? new Error("local_storage_unavailable"));

@@ -214,3 +214,38 @@ test("an expired file receipt is discarded and retried explicitly using the orig
 	expect(local.upload.mock.calls[1]?.[1]).toBe(local.upload.mock.calls[0]?.[1]);
 	expect(send.mock.calls[2]?.[0].clientNonce).toBe(send.mock.calls[0]?.[0].clientNonce);
 });
+
+test("a failed cache write and send survive a round trip through another chat with the same retry nonce", async () => {
+	const { result, rerender } = renderHook((scope: string) => useChatDraft("alice", scope), { initialProps: "main" });
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	await act(async () => result.current.setText("earlier text on disk"));
+	local.failWrite.mockReturnValue(true);
+	await act(async () => result.current.setText("latest correction"));
+	const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
+	await act(() => result.current.submit(send));
+	rerender("item");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("");
+	rerender("main");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("latest correction");
+	expect(result.current.cacheFailed).toBe(true);
+	local.failWrite.mockReturnValue(false);
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+	expect(result.current.text).toBe("");
+	expect(result.current.cacheFailed).toBe(false);
+	expect(local.values.get("draft:alice:main")).toMatchObject({ text: "" });
+});
+
+test("an unsaved draft cannot return after the same user starts a new session", async () => {
+	const { result, rerender } = renderHook(() => useChatDraft("alice", "main"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	local.failWrite.mockReturnValue(true);
+	await act(async () => result.current.setText("private"));
+	local.generation++;
+	rerender();
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.text).toBe("");
+	expect(result.current.cacheFailed).toBe(false);
+});
