@@ -6,8 +6,8 @@ import type {
 	MeetingSourceRole,
 	Message,
 } from "@yonder/protocol";
-import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
-import { type RefObject, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ApiError, type Endpoints, keys, NetworkError, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isForeground, subscribeForeground } from "../../lib/foreground.ts";
 import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
@@ -270,6 +270,24 @@ export function useLiveSource(meetingId: string | undefined) {
 	return { join, busy, error, sourceId, clockOffsetMs };
 }
 
+// A retry of a photo, PUT or commit always uses the same media id and bytes.
+export async function retryMeetingMedia<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+	for (let attempt = 0; ; attempt++) {
+		signal?.throwIfAborted();
+		try {
+			return await work();
+		} catch (error) {
+			const transient =
+				error instanceof NetworkError ||
+				error instanceof TypeError ||
+				(error instanceof DOMException && error.name === "TimeoutError") ||
+				(error instanceof ApiError && (error.status >= 500 || error.status === 408 || error.status === 429));
+			if (!transient || attempt >= 2 || signal?.aborted) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
+		}
+	}
+}
+
 /**
  * Upload one camera clip to a running recording (DESIGN 4.3): sign a direct object-storage upload,
  * PUT the bytes straight to it with the signed headers, then commit so it lands on the timeline by
@@ -295,18 +313,32 @@ export async function uploadLiveClip({
 	serverAtMs: number;
 	durationMs: number;
 }): Promise<MeetingLiveClip> {
-	const sign = await api.signLiveMeetingClip(meetingId, { sourceId, contentType });
-	const upload = await fetch(sign.uploadUrl, {
-		method: "PUT",
-		headers: sign.headers,
-		body: blob,
+	const mime = contentType.split(";")[0]?.trim().toLowerCase();
+	if (!mime?.startsWith("video/") || !blob.size) throw new Error("invalid_clip");
+	const sign = await retryMeetingMedia(() =>
+		api.signLiveMeetingClip(meetingId, { sourceId, contentType: mime }, AbortSignal.timeout(15000)),
+	);
+	await retryMeetingMedia(async () => {
+		const upload = await fetch(sign.uploadUrl, {
+			method: "PUT",
+			headers: sign.headers,
+			body: blob,
+			credentials: "omit",
+			redirect: "error",
+			referrerPolicy: "no-referrer",
+			signal: AbortSignal.timeout(Math.max(30000, Math.ceil(blob.size / 1024) * 10)),
+		});
+		if (!upload.ok)
+			throw new ApiError({ code: "upstream_unavailable", status: upload.status, message: "clip upload failed" });
 	});
-	if (!upload.ok) throw new Error(`clip upload failed: ${upload.status} ${upload.statusText}`);
-	return api.commitLiveMeetingClip(meetingId, sign.clipId, {
+	const details = {
 		serverAtMs: Math.round(serverAtMs),
-		durationMs,
+		durationMs: Math.max(1, Math.round(durationMs)),
 		byteLength: blob.size,
-	});
+	};
+	return retryMeetingMedia(() =>
+		api.commitLiveMeetingClip(meetingId, sign.clipId, details, AbortSignal.timeout(15000)),
+	);
 }
 
 /** The same installation id the account already binds this device to, an honest "device identity". */
@@ -330,30 +362,52 @@ export function deviceShortName() {
 }
 
 /** A scene photo's bytes, fetched once per id; a photo shows when its bytes are here. */
-export function useScenePhotos(meetingId: string | undefined, photos: readonly MeetingLivePhotoItem[] | undefined) {
-	const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
-	const requested = useRef(new Set<string>());
+export function useScenePhotos(
+	meetingId: string | undefined,
+	photos: readonly MeetingLivePhotoItem[] | undefined,
+	local?: ReadonlyMap<string, Blob>,
+) {
+	const api = useApi();
+	const [loaded, setLoaded] = useState<{ id: string; blobs: Map<string, Blob> }>();
+	// Polling replaces the photo array even when its contents are unchanged.
+	const ids = JSON.stringify(photos?.map((p) => p.id) ?? []);
+	const hasPhoto = useEffectEvent((id: string) => loaded?.id === meetingId && loaded?.blobs.has(id));
 	useEffect(() => {
 		if (!meetingId) return;
-		let disposed = false;
-		for (const photo of photos ?? []) {
-			if (requested.current.has(photo.id)) continue;
-			requested.current.add(photo.id);
-			void fetch(`/v1/meetings/${encodeURIComponent(meetingId)}/live/photos/${encodeURIComponent(photo.id)}/content`, {
-				credentials: "include",
-			})
-				.then((response) => (response.ok ? response.blob() : undefined))
-				.then((blob) => {
-					if (disposed || !blob) return;
-					setBlobs((previous) => new Map(previous).set(photo.id, blob));
-				})
-				.catch(() => undefined);
+		const controller = new AbortController();
+		const { signal } = controller;
+		const running = new Set<string>();
+		function loadPhotos() {
+			if (!meetingId) return;
+			for (const id of JSON.parse(ids) as string[]) {
+				if (local?.has(id) || hasPhoto(id) || running.has(id)) continue;
+				running.add(id);
+				void retryMeetingMedia(
+					() => api.meetingPhoto(meetingId, id, AbortSignal.any([signal, AbortSignal.timeout(30000)])),
+					signal,
+				)
+					.then((blob) => {
+						if (signal.aborted || !blob?.size) return;
+						setLoaded((previous) => ({
+							id: meetingId,
+							blobs: new Map(previous?.id === meetingId ? previous.blobs : []).set(id, blob),
+						}));
+					})
+					.catch(() => {})
+					.finally(() => running.delete(id));
+			}
 		}
+		loadPhotos();
+		window.addEventListener("online", loadPhotos);
 		return () => {
-			disposed = true;
+			window.removeEventListener("online", loadPhotos);
+			controller.abort();
 		};
-	}, [meetingId, photos]);
-	return blobs;
+	}, [api, meetingId, ids, local]);
+	return useMemo(
+		() => new Map([...(loaded?.id === meetingId && loaded ? loaded.blobs : []), ...(local ?? [])]),
+		[loaded, meetingId, local],
+	);
 }
 
 /**

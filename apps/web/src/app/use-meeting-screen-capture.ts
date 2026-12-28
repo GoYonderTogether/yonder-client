@@ -29,10 +29,22 @@ interface ScreenSource {
 }
 
 export function recordMeetingClip(stream: MediaStream): Recording {
-	const mimeType = ["video/webm;codecs=vp8", "video/webm", "video/mp4"].find((type) =>
-		MediaRecorder.isTypeSupported(type),
-	);
-	const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+	// WebKit can advertise a format but reject the particular capture stream on start.
+	const formats = isDesktopExperience()
+		? ["video/webm;codecs=vp8", "video/webm", "video/mp4"]
+		: ["video/mp4", "video/webm", "video/webm;codecs=vp8"];
+	for (const mimeType of formats) {
+		if (!MediaRecorder.isTypeSupported?.(mimeType)) continue;
+		try {
+			return startRecorder(new MediaRecorder(stream, { mimeType }));
+		} catch (error) {
+			if (!(error instanceof DOMException) || error.name !== "NotSupportedError") throw error;
+		}
+	}
+	return startRecorder(new MediaRecorder(stream));
+}
+
+function startRecorder(recorder: MediaRecorder): Recording {
 	const startedAtMs = Date.now();
 	const chunks: Blob[] = [];
 	const clip = new Promise<Clip>((resolve, reject) => {
@@ -57,7 +69,7 @@ export function recordMeetingClip(stream: MediaStream): Recording {
 	});
 	// An OS-ended stream can settle before the UI asks to save it. Save observes the original promise.
 	void clip.catch(() => {});
-	recorder.start();
+	recorder.start(1000);
 	return { recorder, clip };
 }
 

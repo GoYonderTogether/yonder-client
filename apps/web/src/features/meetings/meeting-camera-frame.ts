@@ -34,7 +34,10 @@ export async function requestCameraFocus(
 		...prior,
 		advanced: [...(prior.advanced ?? []).filter((item) => !("pointsOfInterest" in item)), focus],
 	});
-	return true;
+	// Advanced constraints can be silently skipped. Never confirm a focus point
+	// when the track reports no active point or the lens remains in manual mode.
+	const settings = track.getSettings?.() as { pointsOfInterest?: unknown[]; focusMode?: string } | undefined;
+	return settings?.pointsOfInterest?.length !== 0 && settings?.focusMode !== "manual" && settings?.focusMode !== "none";
 }
 
 export function cameraCanvas(video: HTMLVideoElement, zoom: number, cover: boolean) {

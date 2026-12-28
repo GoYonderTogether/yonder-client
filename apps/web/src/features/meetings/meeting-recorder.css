@@ -136,3 +136,32 @@
 	inset: 0 0 calc(-1 * var(--spacing-2));
 	content: "";
 }
+
+.meeting-observer-capsule {
+	width: max-content;
+	max-width: min(46vw, 18rem);
+	min-width: 0;
+}
+.meeting-observer-glyph {
+	display: none;
+}
+[data-layout-mode="mobile"] [data-shell-topbar] .meeting-observer-capsule {
+	width: var(--control-md);
+	height: var(--control-md);
+	padding: 0;
+}
+[data-layout-mode="mobile"] [data-shell-topbar] .meeting-observer-capsule .meeting-capsule-expand {
+	padding: 0;
+	height: 100%;
+	justify-content: center;
+}
+[data-layout-mode="mobile"] [data-shell-topbar] .meeting-observer-capsule .meeting-capsule-caption {
+	display: none;
+}
+[data-layout-mode="mobile"] [data-shell-topbar] .meeting-observer-glyph {
+	display: block;
+	color: var(--color-danger);
+}
+[data-layout-mode="mobile"] [data-shell-topbar] [data-inactive] .meeting-observer-glyph {
+	color: var(--color-text-secondary);
+}
