@@ -148,22 +148,31 @@
 	scrollbar-width: thin;
 }
 .recall-related button {
-	display: inline-flex;
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr) auto;
 	flex: none;
+	white-space: nowrap;
+	text-align: start;
 	gap: var(--spacing-2);
 	align-items: center;
-	max-width: min(100%, 20rem);
+	max-width: 100%;
 	padding: var(--spacing-1) var(--spacing-2);
 	border-radius: var(--radius-control);
 	background: var(--color-bg-subtle);
 	font-size: var(--text-caption);
 }
+@container (min-width: 32rem) {
+	.recall-related button {
+		max-width: calc((100% - var(--spacing-2)) / 2);
+	}
+}
 .recall-related span {
-	white-space: nowrap;
+	min-width: 0;
 	text-overflow: ellipsis;
 	overflow: hidden;
 }
 .recall-related time {
+	white-space: nowrap;
 	color: var(--color-accent-text);
 	font-variant-numeric: tabular-nums;
 }
