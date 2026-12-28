@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122807] - 2026-12-28
+
+### Fixed
+
+- windows：reserve a full title bar and align navigation with content
+
 ## [0.3.26122806] - 2026-12-28
 
 ### Fixed
