@@ -60,7 +60,6 @@ private struct RecordingTime: View {
   }
 }
 
-@main
 struct RecordingWidget: Widget {
   private let url = URL(string: "\(Bundle.main.bundleIdentifier ?? "")://open")
   private func label(_ state: RecordingActivityAttributes.ContentState) -> String {

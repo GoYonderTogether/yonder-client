@@ -1,3 +1,6 @@
+#if canImport(YonderActivity)
+import YonderActivity
+#endif
 import ActivityKit
 import Foundation
 

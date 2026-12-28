@@ -855,3 +855,114 @@ test("a missing HTTP receipt during a cache outage keeps the same quoted request
 		stop();
 	}
 });
+
+function mobileFiles(...sizes: number[]) {
+	return sizes.map((size, index) => ({
+		nonce: `file-${index}`,
+		name: `image-${index}.jpg`,
+		kind: "image" as const,
+		mimeType: "image/jpeg",
+		blob: new Blob([new Uint8Array(size)]),
+	}));
+}
+
+test.each([true, false])(
+	"background=%s limits staging, serializes large files, preserves order and sends once",
+	async (background) => {
+		const completed = new Map<string, () => void>();
+		const uploadAttachment = vi.fn(
+			(_file: File, nonce: string) =>
+				new Promise((resolve) => {
+					completed.set(nonce, () => resolve({ id: nonce }));
+				}),
+		);
+		const sendMessage = vi.fn(async (id, request) => ({
+			message: { ...outgoingMessage(id, "alice", request), id: "server-message", pending: false },
+			clientNonce: request.clientNonce,
+		}));
+		const api = { me: async () => alice, uploadAttachment, sendMessage } as unknown as Endpoints;
+		const outbox = chatOutbox(query(), api);
+		const stop = outbox.start(
+			() => "session",
+			async () => true,
+			undefined,
+			background,
+		);
+		try {
+			const files = mobileFiles(100, 200, 300, 400, 4 * 1024 * 1024 + 1, 600, 700);
+			await outbox.enqueue("one", "alice", { ...first, files });
+			const batches = background ? [[2, 0, 1], [3], [4], [6, 5]] : [[0], [1], [2], [3], [4], [5], [6]];
+			let started = 0;
+			for (const batch of batches) {
+				started += batch.length;
+				await vi.waitFor(() => expect(uploadAttachment).toHaveBeenCalledTimes(started));
+				expect(sendMessage).not.toHaveBeenCalled();
+				for (const index of batch) completed.get(`file-${index}`)?.();
+			}
+			await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce());
+			expect(sendMessage.mock.calls[0]?.[1].attachmentIds).toEqual(files.map((f) => f.nonce));
+		} finally {
+			stop();
+		}
+	},
+);
+
+test("a failed background batch cancels siblings and restart reuses only completed receipts", async () => {
+	const sendMessage = vi.fn(async (id, request) => ({
+		message: { ...outgoingMessage(id, "alice", request), id: "server-message", pending: false },
+		clientNonce: request.clientNonce,
+	}));
+	const key = outboxCacheKey("alice", "one", first.clientNonce);
+	let fail = () => {};
+	let aborted = false;
+	let restart = false;
+	const uploadAttachment = vi.fn(async (_file: File, nonce: string, signal?: AbortSignal) => {
+		if (restart || nonce === "file-0") return { id: nonce };
+		return new Promise((_resolve, reject) => {
+			if (nonce === "file-1") fail = () => reject(new NetworkError(undefined));
+			else
+				signal?.addEventListener("abort", () => {
+					aborted = true;
+					reject(signal.reason);
+				});
+		});
+	});
+	const api = { me: async () => alice, uploadAttachment, sendMessage } as unknown as Endpoints;
+	const outbox = chatOutbox(query(), api);
+	const stop = outbox.start(
+		() => "session",
+		async () => true,
+		undefined,
+		true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: mobileFiles(12, 13, 14) });
+		await vi.waitFor(() => expect((records.get(key) as OutboxRecord)?.files[0]?.uploaded?.id).toBe("file-0"));
+		fail();
+		await vi.waitFor(() => expect(aborted).toBe(true));
+		expect(sendMessage).not.toHaveBeenCalled();
+	} finally {
+		stop();
+	}
+	restart = true;
+	const stopAgain = chatOutbox(query(), api).start(
+		() => "session",
+		async () => true,
+		undefined,
+		true,
+	);
+	try {
+		await vi.waitFor(() => expect(records.has(key)).toBe(false));
+		expect(uploadAttachment.mock.calls.map(([, nonce]) => nonce)).toEqual([
+			"file-0",
+			"file-1",
+			"file-2",
+			"file-1",
+			"file-2",
+		]);
+		expect(sendMessage).toHaveBeenCalledOnce();
+		expect(sendMessage.mock.calls[0]?.[1].attachmentIds).toEqual(["file-0", "file-1", "file-2"]);
+	} finally {
+		stopAgain();
+	}
+});

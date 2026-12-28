@@ -21,6 +21,7 @@ import { CACHE_MAX_AGE_MS, CACHE_VERSION, createPersister, createQueryClient, de
 import { keys } from "./keys.ts";
 
 export interface DataProviderProps {
+	backgroundTasks?: ApiClientOptions["backgroundTasks"];
 	preview?: ApiClientOptions["preview"];
 	/** Origin of the API: `""` on the web (same origin), the server address inside a shell. */
 	baseUrl: string;
@@ -58,6 +59,7 @@ export interface DataContextValue {
 const DataContext = createContext<DataContextValue | null>(null);
 
 export function DataProvider({
+	backgroundTasks,
 	preview,
 	baseUrl,
 	appVersion,
@@ -90,6 +92,7 @@ export function DataProvider({
 		});
 		if (refreshTokenStorage) tokens.withRefreshStorage(refreshTokenStorage);
 		const client = new ApiClient({
+			...(backgroundTasks ? { backgroundTasks } : {}),
 			...(preview ? { preview } : {}),
 			baseUrl,
 			tokens,
@@ -115,6 +118,7 @@ export function DataProvider({
 			? { client, realtime, expireAccessTokenForDev: () => tokens.setAccessToken(null) }
 			: { client, realtime };
 	}, [
+		backgroundTasks,
 		preview,
 		baseUrl,
 		clientKind,
@@ -150,6 +154,7 @@ export function DataProvider({
 			flushQueryCache: persister.flush,
 			clearQueryCache: persister.resetSession,
 			async startSession(session) {
+				client.cancelBackgroundTasks();
 				cancelBootstrap.current?.();
 				await onSessionChange?.();
 				await clearChatCache("login");
@@ -161,6 +166,7 @@ export function DataProvider({
 				useSessionStore.setState({ status: "signed-in", booting: false });
 			},
 			signOutLocal() {
+				client.cancelBackgroundTasks();
 				cancelBootstrap.current?.();
 				// An explicit sign-out and the realtime revocation can arrive together.
 				pendingSignOut.current ??= Promise.resolve()

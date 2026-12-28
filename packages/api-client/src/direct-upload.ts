@@ -91,7 +91,6 @@ async function put(url: string, body: Blob, signal: AbortSignal, checkSession: (
 }
 
 async function uploadParts(file: File, plan: Plan, signal: AbortSignal | undefined, checkSession: () => void) {
-	validate(plan, file.size);
 	const controller = new AbortController();
 	const active = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
 	const pending = plan.parts.values();
@@ -181,7 +180,22 @@ export async function uploadFile(
 			return relay();
 		}
 		try {
-			await uploadParts(file, plan, signal, checkSession);
+			validate(plan, file.size);
+			// A connector read has its own foreground consent scope. Only hand off user attachments.
+			if (plan.parts.length) {
+				const status = chat
+					? await client.uploadInBackground({
+							file,
+							partSize: plan.partSize,
+							parts: plan.parts,
+							signal: signal ?? new AbortController().signal,
+						})
+					: "unsupported";
+				if (status === "expired") throw expired;
+				if (status === "cancelled") throw new DOMException("Transfer cancelled", "AbortError");
+				if (status === "unsupported") await uploadParts(file, plan, signal, checkSession);
+				else if (status !== "ok") throw new NetworkError(undefined);
+			}
 		} catch (error) {
 			if (error !== expired) throw error;
 			if (round) throw invalidResponse();

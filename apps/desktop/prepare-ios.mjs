@@ -357,6 +357,7 @@ function prepareProject() {
       - path: ../../../apple/RecordingWidget
       - path: RecordingBot.png
       - path: ../../../../../plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift
+      - path: ../../../../../plugins/background-tasks/ios/Sources/TransferActivityAttributes.swift
     settings:
       base:
         CODE_SIGN_IDENTITY: "iPhone Developer"

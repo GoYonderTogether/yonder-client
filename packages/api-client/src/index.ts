@@ -5,7 +5,7 @@
  */
 
 export type { Inspiration } from "./account.ts";
-export type { ApiClientOptions, ApiResponse, RequestOptions, TokenStore } from "./client.ts";
+export type { ApiClientOptions, ApiResponse, BackgroundTasks, RequestOptions, TokenStore } from "./client.ts";
 export { ApiClient, ApiError, NetworkError } from "./client.ts";
 export type { ConnectorFileContent, ExternalApproval, ExternalConnector } from "./connectors.ts";
 export type { LocationPolicy, LocationSample } from "./device-location.ts";

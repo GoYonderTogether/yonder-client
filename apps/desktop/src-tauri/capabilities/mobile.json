@@ -11,6 +11,7 @@
 		"yonder-device-download:allow-copy",
 		"yonder-device-info:default",
 		"yonder-notifications:default",
+		"background-tasks:default",
 		"haptics:allow-impact-feedback",
 		"haptics:allow-notification-feedback",
 		"haptics:allow-selection-feedback",

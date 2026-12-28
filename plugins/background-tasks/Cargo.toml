@@ -1,0 +1,12 @@
+[package]
+name = "tauri-plugin-background-tasks"
+version = "0.1.0"
+edition = "2021"
+links = "tauri-plugin-background-tasks"
+
+[dependencies]
+tauri = { version = "=2.12.5", features = [] }
+serde = { version = "=1.0.229", features = ["derive"] }
+
+[build-dependencies]
+tauri-plugin = { version = "=2.7.2", features = ["build"] }

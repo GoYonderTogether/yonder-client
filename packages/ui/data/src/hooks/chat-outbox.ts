@@ -125,6 +125,18 @@ function verifiedReceipt(result: SendMessageResponse, owner: string, conversatio
 	return message;
 }
 
+// Native transfers can continue after JS suspension. Bound staging and never decode several photos at once.
+function uploadBatch(files: OutgoingFile[], first: number, background: boolean) {
+	let end = first;
+	if (background) {
+		for (; end < files.length && end < first + 3; end++) {
+			const file = files[end];
+			if (!file || file.optimize || file.blob.size > 4 * 1024 * 1024) break;
+		}
+	}
+	return files.slice(first, Math.max(first + 1, end));
+}
+
 class ChatOutbox {
 	constructor(
 		private readonly client: QueryClient,
@@ -134,6 +146,7 @@ class ChatOutbox {
 	private accessToken: (() => string | null) | undefined;
 	private refreshSession: (() => Promise<boolean>) | undefined;
 	private prepare: PrepareOutgoingFile | undefined;
+	private backgroundUploads = false;
 	private authenticated: { token: string; generation: number; member: Promise<string | undefined> } | undefined;
 	private cleanup = new Set<string>();
 	private direct = new Set<string>();
@@ -146,10 +159,16 @@ class ChatOutbox {
 	private retryDelay = MIN_RETRY_MS;
 	private lastEnqueuedAt = 0;
 
-	start(accessToken: () => string | null, refreshSession: () => Promise<boolean>, prepare?: PrepareOutgoingFile) {
+	start(
+		accessToken: () => string | null,
+		refreshSession: () => Promise<boolean>,
+		prepare?: PrepareOutgoingFile,
+		backgroundUploads = false,
+	) {
 		this.accessToken = accessToken;
 		this.refreshSession = refreshSession;
 		this.prepare = prepare;
+		this.backgroundUploads = backgroundUploads;
 		this.resume();
 		return () => {
 			this.accessToken = undefined;
@@ -513,7 +532,7 @@ class ChatOutbox {
 				if (prior) return finish(prior);
 			}
 			const remoteIds = [...(current.request.attachmentIds ?? [])];
-			for (const [index, file] of current.files.entries()) {
+			const upload = async (file: OutgoingFile, index: number, signal?: AbortSignal) => {
 				const save = (update: OutgoingFile) =>
 					updateChatCache<OutboxRecord>(
 						key,
@@ -528,20 +547,38 @@ class ChatOutbox {
 				const prepared = !file.uploaded && this.prepare ? await this.prepare(file) : file;
 				if (prepared !== file && !(await save(prepared))) return;
 				const stored = await readChatCache(key);
-				if (!authorized()) return;
-				const received = receipt();
-				if (received) return finish(received);
-				if (!stored) return;
+				if (!authorized() || receipt() || !stored || signal?.aborted) return;
 				const attachment =
 					prepared.uploaded ??
 					(await this.api.uploadAttachment(
 						new File([prepared.blob], prepared.name, { type: prepared.mimeType }),
 						prepared.nonce,
-						undefined,
+						signal,
 						{ retried: true },
 					));
 				if (!currentSession() || (!prepared.uploaded && !(await save({ ...prepared, uploaded: attachment })))) return;
-				remoteIds.push(attachment.id);
+				return attachment.id;
+			};
+			for (let index = 0; index < current.files.length; ) {
+				const batch = uploadBatch(current.files, index, this.backgroundUploads);
+				const controller = batch.length > 1 ? new AbortController() : undefined;
+				const pending = batch.map((file, offset) => upload(file, index + offset, controller?.signal));
+				try {
+					const ids = await Promise.all(pending);
+					if (!authorized()) return;
+					const received = receipt();
+					if (received) return finish(received);
+					for (const id of ids) {
+						if (!id) return;
+						remoteIds.push(id);
+					}
+				} catch (error) {
+					controller?.abort();
+					// Do not re-enter this conversation until successful siblings have persisted their receipts.
+					await Promise.allSettled(pending);
+					throw error;
+				}
+				index += batch.length;
 			}
 			const stored = await updateChatCache<OutboxRecord>(
 				key,

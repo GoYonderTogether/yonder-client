@@ -14,6 +14,7 @@ import { I18nextProvider } from "react-i18next";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { androidResourcesSupported } from "../lib/android-resources.ts";
 import { AndroidResourcesRuntime } from "../lib/android-resources-runtime.tsx";
+import { mobileBackgroundTasks } from "../lib/background-tasks.ts";
 import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
 import { createContactStorage } from "../lib/contact-preferences.ts";
 import {
@@ -39,7 +40,7 @@ import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from ".
 import { LocalFilesRuntime } from "../lib/local-files-runtime.tsx";
 import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
-import { isIosHomeScreenWebApp } from "../lib/platform.ts";
+import { currentPlatform, isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
 import { BetaWebAccess } from "../updates/beta-web-access.tsx";
 import { browserBeta } from "../updates/channel-path.ts";
@@ -95,6 +96,7 @@ export function App() {
 	const resolvedApiBase = apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV });
 	return (
 		<DataProvider
+			backgroundTasks={isTauri() && currentPlatform() !== "desktop" ? mobileBackgroundTasks : undefined}
 			preview={preview}
 			baseUrl={resolvedApiBase}
 			appVersion={BUILD_VERSION}

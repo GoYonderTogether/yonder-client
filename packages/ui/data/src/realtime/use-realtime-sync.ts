@@ -27,6 +27,7 @@ export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void
 			() => client.accessToken,
 			() => client.refreshSession({ throwOnUnavailable: true }),
 			prepareOutgoingFile,
+			client.supportsBackgroundUploads,
 		);
 		realtime.connect();
 		const resume = () => {

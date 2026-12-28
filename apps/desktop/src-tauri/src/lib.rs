@@ -262,7 +262,9 @@ pub fn run() {
             .build(),
     );
     #[cfg(mobile)]
-    let builder = builder.plugin(tauri_plugin_haptics::init());
+    let builder = builder
+        .plugin(tauri_plugin_haptics::init())
+        .plugin(tauri_plugin_background_tasks::init());
     #[cfg(desktop)]
     let builder = builder
         .on_window_event(contact_window::on_window_event)
