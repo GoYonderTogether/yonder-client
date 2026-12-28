@@ -37,7 +37,7 @@ vi.mock("../lib/platform.ts", async (original) => ({
 	isDesktopExperience: () => false,
 }));
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh-CN" } }) }));
 vi.mock("../features/auth/index.ts", () => ({ PasswordSetupForm: () => null }));
 vi.mock("../updates/controls.tsx", () => ({ UpdateControls: () => null }));
 vi.mock("@yonder/ui-data", () => {

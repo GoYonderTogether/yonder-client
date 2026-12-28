@@ -6,6 +6,7 @@ import {
 	groupMessages,
 	isTwoPartyAgentChat,
 	optionCardState,
+	skillDisplay,
 } from "@yonder/chat-model";
 import { ComposerFrame, ComposerLayout, UploadTile } from "@yonder/chat-presentation";
 import type { SkillSummary } from "@yonder/protocol";
@@ -383,7 +384,7 @@ export default function Chat() {
 								{skills.map((skill) => (
 									<View className="mini-chat-skill" key={skill.id} onClick={() => toggleSkill(skill)}>
 										<Checkbox value={skill.id} checked={selected.includes(skill.id)} />
-										<Text>{skill.name}</Text>
+										<Text>{skillDisplay(skill, locale).name}</Text>
 									</View>
 								))}
 							</View>

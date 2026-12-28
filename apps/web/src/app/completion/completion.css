@@ -72,11 +72,6 @@
 .composer-completion [aria-selected="true"] .composer-completion-description {
 	-webkit-line-clamp: 4;
 }
-.composer-completion-zh {
-	min-width: 0;
-	font-size: var(--text-caption);
-	color: var(--color-text-tertiary);
-}
 .composer-completion > p {
 	padding: var(--spacing-2) var(--spacing-3);
 }

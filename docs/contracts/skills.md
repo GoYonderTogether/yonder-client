@@ -4,4 +4,8 @@
 
 聊天行首或空白后用 `/` 选技能或命令，`@` 补全身份，不通知或改目标。确认才绑定 ID，避免同名误选；删除、撤销同步绑定，歧义编辑保留文字并解绑。草稿按账号和会话隔离，失败重试保留选择。确认 `/compact` 只压缩模型上下文，保留草稿和可见记录。中文选字优先。
 
-正式内置 `skill-creator` 用云端存取，会议后续事项仅供旧验收。新包应有 `metadata.display-name-zh`，旧包不猜译。运行失败或取消也刷新，因为写入可能已完成，以服务端 ID 和版本为准。见 `apps/web/src/app/completion`、`packages/ui/data/src/hooks/skills.ts`。
+技能页和聊天补全共用服务端返回的可见目录。平台技能按界面语言展示 `display.zh` 或 `display.en` 中的名称和简介。个人技能可按需查看自己的文件。
+
+个人技能直接使用 `SKILL.md` 的 `name` 和 `description`。中文界面优先使用包中已有的 `metadata.display-name-zh`。导入和替换保留原文件。列表中的简介最多显示两行，详情可读全文，搜索可匹配原名和完整描述。
+
+运行失败或取消也刷新，因为写入可能已完成，以服务端 ID 和版本为准。见 `apps/web/src/app/completion`、`packages/ui/data/src/hooks/skills.ts`。

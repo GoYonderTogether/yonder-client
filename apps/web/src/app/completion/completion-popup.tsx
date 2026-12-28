@@ -50,7 +50,6 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 									<Avatar name={item.name} src={item.avatarUrl} kind={item.memberKind} size={24} />
 								) : null}
 								<span>{item.name}</span>
-								{item.displayNameZh ? <span className="composer-completion-zh">{item.displayNameZh}</span> : null}
 								<small>
 									{item.kind === "skill"
 										? t(`skills.source.${item.source ?? "user"}`)

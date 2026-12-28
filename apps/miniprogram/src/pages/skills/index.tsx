@@ -1,18 +1,27 @@
 import { Switch, Text, Textarea, View } from "@tarojs/components";
 import Taro from "@tarojs/taro";
+import { skillDisplay } from "@yonder/chat-model";
 import type { SkillSummary } from "@yonder/protocol";
 import { useState } from "react";
 import { action, Button, Field, Page, State } from "../../components/ui";
 import { useResource } from "../../components/use-resource";
-import { t } from "../../lib/i18n";
+import { t, useLocale } from "../../lib/i18n";
 import { api } from "../../lib/runtime";
 
 export default function Skills() {
+	const { locale } = useLocale();
+	const [expanded, setExpanded] = useState<string | null>(null);
 	const { data, loading, error, reload } = useResource(() => api.skills());
 	const [selected, setSelected] = useState<SkillSummary | null>(null);
 	const [file, setFile] = useState("");
 	const [content, setContent] = useState("");
 	const [creating, setCreating] = useState(false);
+	function startImport(text: string) {
+		setSelected(null);
+		setCreating(true);
+		setFile("SKILL.md");
+		setContent(text);
+	}
 	return (
 		<Page title={t("技能", "Skills")}>
 			<State
@@ -21,69 +30,76 @@ export default function Skills() {
 				retry={() => void reload()}
 				empty={!data?.items.length ? t("还没有技能", "No skills yet") : undefined}
 			/>
-			{data?.items.map((skill) => (
-				<View className="mini-card" key={skill.id}>
-					<View className="mini-row">
-						<Text className="mini-subtitle">{skill.name}</Text>
-						<Switch
-							checked={skill.enabled}
-							onChange={(event) =>
-								void action(async () => {
-									await api.updateSkill(skill.id, { enabled: event.detail.value });
-									await reload();
-								})
-							}
-						/>
-					</View>
-					<Text className="mini-muted">{skill.description}</Text>
-					<Button
-						secondary
-						onClick={() =>
-							void action(async () => {
-								const path = skill.files.includes("SKILL.md") ? "SKILL.md" : skill.files[0];
-								if (!path) return;
-								const result = await api.skillFile(skill.id, path);
-								setSelected(skill);
-								setFile(path);
-								setContent(result.content);
-								setCreating(false);
-							})
-						}
-					>
-						{t("查看文件", "View files")}
-					</Button>
-					{skill.canEdit && (
-						<Button
-							danger
-							onClick={() =>
-								void action(async () => {
-									const result = await Taro.showModal({
-										title: t("删除技能？", "Delete skill?"),
-										confirmText: t("删除", "Delete"),
-										cancelText: t("取消", "Cancel"),
-									});
-									if (result.confirm) {
-										await api.deleteSkill(skill.id);
-										if (selected?.id === skill.id) setSelected(null);
+			{data?.items.map((skill) => {
+				const display = skillDisplay(skill, locale);
+				return (
+					<View className="mini-card" key={skill.id}>
+						<View className="mini-row">
+							<Text className="mini-subtitle">{display.name}</Text>
+							<Switch
+								checked={skill.enabled}
+								onChange={(event) =>
+									void action(async () => {
+										await api.updateSkill(skill.id, { enabled: event.detail.value });
 										await reload();
-									}
-								})
+									})
+								}
+							/>
+						</View>
+						<View
+							className="mini-muted"
+							style={
+								expanded === skill.id
+									? undefined
+									: { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
 							}
+							onClick={() => setExpanded(expanded === skill.id ? null : skill.id)}
 						>
-							{t("删除", "Delete")}
-						</Button>
-					)}
-				</View>
-			))}
-			<Button
-				secondary
-				onClick={() => {
-					setSelected(null);
-					setCreating(true);
-					setFile("SKILL.md");
-					setContent("");
-				}}
-			>
+							{display.description}
+						</View>
+						{skill.canEdit && (
+							<Button
+								secondary
+								onClick={() =>
+									void action(async () => {
+										const path = skill.files.includes("SKILL.md") ? "SKILL.md" : skill.files[0];
+										if (!path) return;
+										const result = await api.skillFile(skill.id, path);
+										setSelected(skill);
+										setFile(path);
+										setContent(result.content);
+										setCreating(false);
+									})
+								}
+							>
+								{t("查看文件", "View files")}
+							</Button>
+						)}
+						{skill.canEdit && (
+							<Button
+								danger
+								onClick={() =>
+									void action(async () => {
+										const result = await Taro.showModal({
+											title: t("删除技能？", "Delete skill?"),
+											confirmText: t("删除", "Delete"),
+											cancelText: t("取消", "Cancel"),
+										});
+										if (result.confirm) {
+											await api.deleteSkill(skill.id);
+											if (selected?.id === skill.id) setSelected(null);
+											await reload();
+										}
+									})
+								}
+							>
+								{t("删除", "Delete")}
+							</Button>
+						)}
+					</View>
+				);
+			})}
+			<Button secondary onClick={() => startImport("")}>
 				{t("导入技能文本", "Import skill text")}
 			</Button>
 			<Button
@@ -99,10 +115,7 @@ export default function Skills() {
 								fail: reject,
 							});
 						});
-						setCreating(true);
-						setSelected(null);
-						setFile("SKILL.md");
-						setContent(imported);
+						startImport(imported);
 					})
 				}
 			>
@@ -138,13 +151,16 @@ export default function Skills() {
 							disabled={!content.trim() || !file.trim()}
 							onClick={() =>
 								void action(async () => {
-									if (creating) await api.createSkill({ files: { [file]: content } });
+									if (creating)
+										await api.createSkill({
+											files: { [file]: content },
+										});
 									else if (selected) {
 										const files: Record<string, string> = {};
 										for (const path of selected.files)
 											files[path] = path === file ? content : (await api.skillFile(selected.id, path)).content;
 										files[file] = content;
-										await api.updateSkill(selected.id, { files });
+										await api.updateSkill(selected.id, { files, expectedRevision: selected.revision });
 									}
 									setCreating(false);
 									setSelected(null);

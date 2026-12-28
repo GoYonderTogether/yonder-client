@@ -1,3 +1,4 @@
+import { skillDisplay } from "@yonder/chat-model";
 import { Button, Checkbox, SelectField } from "@yonder/ui-components";
 import { useSkill, useSkillActions, useSkillFile } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
@@ -5,13 +6,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (page: string | null) => void }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const skill = useSkill(id);
 	const actions = useSkillActions();
+	const [expanded, setExpanded] = useState(false);
 	const [file, setFile] = useState("SKILL.md");
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const path = skill.data?.files.includes(file) ? file : "SKILL.md";
-	const content = useSkillFile(id, skill.data?.revision ?? "", path);
+	const content = useSkillFile(id, expanded && skill.data?.canEdit ? skill.data.revision : "", path);
 	if (skill.isLoading) return <p role="status">{t("app.loading")}</p>;
 	if (skill.isError || !skill.data)
 		return (
@@ -20,20 +22,12 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 				<Button onClick={() => void skill.refetch()}>{t("app.retry")}</Button>
 			</div>
 		);
-	const entry = skill.data;
+	const entry = { ...skill.data, ...skillDisplay(skill.data, i18n.language) };
 	return (
 		<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
 			<div>
-				<h2 className="break-words text-h3 font-semibold">
-					{entry.name}{" "}
-					{entry.displayNameZh ? (
-						<span className="text-body font-normal text-[var(--color-text-tertiary)]">{entry.displayNameZh}</span>
-					) : null}
-				</h2>
-				{!entry.displayNameZh && entry.canEdit ? (
-					<p className="text-caption text-[var(--color-text-tertiary)]">{t("skills.missingChineseName")}</p>
-				) : null}
-				<p className="mt-[var(--spacing-2)] break-words text-body text-[var(--color-text-secondary)]">
+				<h2 className="break-words text-h3 font-semibold">{entry.name}</h2>
+				<p className="mt-[var(--spacing-2)] whitespace-pre-wrap wrap-anywhere text-body text-[var(--color-text-secondary)]">
 					{entry.description}
 				</p>
 				<p className="mt-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]">
@@ -48,18 +42,23 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 			>
 				{t(entry.enabled ? "skills.enabled" : "skills.disabled")}
 			</Checkbox>
-			<SelectField
-				label={t("skills.file")}
-				value={path}
-				options={entry.files.map((name) => ({ value: name, label: name }))}
-				onChange={setFile}
-			/>
-			{content.isLoading ? <p role="status">{t("app.loading")}</p> : null}
-			{content.isError ? <Button onClick={() => void content.refetch()}>{t("app.retry")}</Button> : null}
-			{content.data ? (
-				<pre className="max-h-[calc(var(--control-md)*10)] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-text-primary)]">
-					{content.data.content}
-				</pre>
+			{entry.canEdit ? (
+				<details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+					<summary className="cursor-pointer text-body">{t("skills.files")}</summary>
+					<SelectField
+						label={t("skills.file")}
+						value={path}
+						options={entry.files.map((name) => ({ value: name, label: name }))}
+						onChange={setFile}
+					/>
+					{content.isLoading ? <p role="status">{t("app.loading")}</p> : null}
+					{content.isError ? <Button onClick={() => void content.refetch()}>{t("app.retry")}</Button> : null}
+					{content.data ? (
+						<pre className="max-h-[calc(var(--control-md)*10)] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-text-primary)]">
+							{content.data.content}
+						</pre>
+					) : null}
+				</details>
 			) : null}
 			{entry.canEdit ? (
 				<div className="flex flex-wrap gap-[var(--spacing-2)]">

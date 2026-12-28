@@ -68,7 +68,7 @@ export function FrameComposer({
 	sheetEditor?: RefObject<HTMLTextAreaElement | null> | undefined;
 	onShowHistory?: ((focus?: boolean) => void) | undefined;
 }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const { api } = useData();
 	const skills = useSkills();
 	const { bot, contacts, personId } = group;
@@ -155,6 +155,7 @@ export function FrameComposer({
 					contacts ?? [],
 					chat.target?.members ?? [],
 					bot ?? undefined,
+					i18n.language,
 					chat.target ? t("skills.compact") : undefined,
 				)}
 				selectedSkillIds={draft.skillIds}

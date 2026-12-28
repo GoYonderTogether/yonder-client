@@ -19,8 +19,8 @@ test("prefixes filter actual candidate kinds, and navigation preserves native ke
 		{
 			id: "s",
 			kind: "skill",
-			name: "pdf",
-			displayNameZh: "文档助手",
+			name: "文档助手",
+			searchAlias: "pdf",
 			description: "Process files",
 			source: "platform",
 		},

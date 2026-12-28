@@ -3,6 +3,7 @@ export interface SkillSummary {
 	id: string;
 	name: string;
 	displayNameZh?: string;
+	display?: Partial<Record<"zh" | "en", { name?: string; description?: string }>>;
 	description: string;
 	source: "platform" | "user";
 	enabled: boolean;

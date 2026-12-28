@@ -1,3 +1,4 @@
+import { skillDisplay } from "@yonder/chat-model";
 import type { ConversationMember, Member, SkillSummary } from "@yonder/protocol";
 import type { CompletionItem } from "./tokens.ts";
 
@@ -6,6 +7,7 @@ export function completionItems(
 	contacts: readonly Member[],
 	members: readonly ConversationMember[],
 	bot: Member | undefined,
+	locale: string,
 	compactLabel?: string,
 ): CompletionItem[] {
 	const people = new Map<string, CompletionItem>();
@@ -39,9 +41,8 @@ export function completionItems(
 				(skill): CompletionItem => ({
 					id: skill.id,
 					kind: "skill",
-					name: skill.name,
-					displayNameZh: skill.displayNameZh,
-					description: skill.description,
+					...skillDisplay(skill, locale),
+					searchAlias: skill.name,
 					source: skill.source,
 				}),
 			),

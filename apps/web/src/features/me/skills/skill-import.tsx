@@ -6,6 +6,7 @@ import { readSkillFiles } from "./read-skill-files.ts";
 
 export function SkillImport({ id, onDone }: { id?: string; onDone: (id: string) => void }) {
 	const { t } = useTranslation();
+	const replacementRevision = useRef<string | undefined>(undefined);
 	const skill = useSkill(id ?? "");
 	const actions = useSkillActions();
 	const [files, setFiles] = useState<Record<string, string> | null>(null);
@@ -19,6 +20,7 @@ export function SkillImport({ id, onDone }: { id?: string; onDone: (id: string) 
 		setError(false);
 		actions.create.reset();
 		actions.update.reset();
+		replacementRevision.current = skill.data?.revision;
 		setFiles(null);
 		setReading(true);
 		try {
@@ -100,8 +102,10 @@ export function SkillImport({ id, onDone }: { id?: string; onDone: (id: string) 
 				onClick={() => {
 					if (!files) return;
 					const callbacks = { onSuccess: (saved: { id: string }) => onDone(saved.id) };
-					if (id) actions.update.mutate({ id, files }, callbacks);
-					else actions.create.mutate({ files }, callbacks);
+					if (id) {
+						if (!replacementRevision.current) return;
+						actions.update.mutate({ id, files, expectedRevision: replacementRevision.current }, callbacks);
+					} else actions.create.mutate({ files }, callbacks);
 				}}
 			>
 				{t(id ? "app.save" : "skills.import")}
