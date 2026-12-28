@@ -252,6 +252,23 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
+      - name: Select Xcode 26 when macOS recovery needs a newer macOS SDK
+        if: github.event_name == 'workflow_dispatch' && inputs.macos_recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          if (( ${sdk%%.*} >= 26 )); then exit 0; fi
+          for developer in /Applications/Xcode_26*.app/Contents/Developer; do
+            [[ -d "$developer" ]] || continue
+            sdk=$(DEVELOPER_DIR="$developer" xcrun --sdk macosx --show-sdk-version) || continue
+            if (( ${sdk%%.*} >= 26 )); then
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::macOS recovery requires a macOS 26 SDK"
+          exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
