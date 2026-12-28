@@ -403,5 +403,87 @@ fn editing_only_the_manifest_does_not_upgrade_a_legacy_grant() {
     input.record_events.insert("note".into());
     confirm_in(&file, &base, &context(), &input).unwrap();
     assert_eq!(check()["installed"].as_array().unwrap().len(), 1);
+    spec["events"]["note"]["preset"] = json!("group");
+    fs::write(root.join("manifest.json"), serde_json::to_vec(&spec).unwrap()).unwrap();
+    assert_eq!(check()["blocked"][0], grant.connection_id);
+    input.record_events = ["note:group".to_string()].into_iter().collect();
+    confirm_in(&file, &base, &context(), &input).unwrap();
+    assert_eq!(check()["installed"].as_array().unwrap().len(), 1);
     let _ = fs::remove_dir_all(base);
+}
+
+#[test]
+fn record_preset_round_trip_keeps_identities_and_only_private_asset_references() {
+    let mut spec: custom_connectors::Manifest = serde_json::from_value(manifest("notes", true)).unwrap();
+    spec.events.get_mut("note").unwrap()["recordFormat"] = json!("text");
+    let mut page = json!({"events":[{
+        "sourceId":"n1","occurredAt":"2026-11-28T01:00:00Z","record":{"kind":"text","text":"hello"}
+    }],"cursor":"c1"});
+    let sender = json!({"id":"s1","name":"Alice","avatar":"att_01KM0000000000000000000000"});
+    let thread = json!({"id":"t1","name":"Road trip"});
+    let link = json!({"title":"Route","url":"https://example.com","views":0,"image":sender["avatar"]});
+    for context in [
+        json!({"preset":"direct","thread":thread,"sender":sender}),
+        json!({"preset":"group","thread":thread,"sender":sender}),
+        json!({"preset":"assistant","thread":thread,"role":"assistant"}),
+        json!({"preset":"feed","sender":sender,"link":link}),
+        json!({"preset":"link","link":link}),
+    ] {
+        page["events"][0]["context"] = context.clone();
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+        spec.events.get_mut("note").unwrap()["preset"] = context["preset"].clone();
+        let result = custom_connector_runner::poll_output(&page, &spec).unwrap();
+        assert_eq!(result["events"][0]["context"], context);
+    }
+    let pixel = json!({"mimeType":"image/png","base64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aXcAAAAASUVORK5CYII="});
+    page["events"][0]["context"]["link"]["image"] = pixel;
+    assert!(custom_connector_runner::poll_output(&page, &spec).is_ok());
+    for bad in [
+        json!({"preset":"link","link":link,"sender":{"id":"s","name":"A","avatar":{"mimeType":"image/png","base64":"YQ=="}}}),
+        json!({"preset":"link","link":link,"extra":"field"}),
+        json!({"preset":"link","link":link,"sender":{"id":"s","name":"A","avatar":"https://example.com"}}),
+        json!({"preset":"link","link":{"title":"Route","url":"file:///tmp/private"}}),
+        json!({"preset":"link","link":{"title":"Route","url":"https://example.com","views":-1}}),
+        json!({"preset":"link"}),
+    ] {
+        page["events"][0]["context"] = bad;
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    }
+}
+
+#[test]
+fn omitted_brand_uses_the_package_slug() {
+    let mut spec = manifest("my-notes", true);
+    spec.as_object_mut().unwrap().remove("brand");
+    let (base, root) = sandbox("brand", "exit 0", spec);
+    let package = crate::custom_connectors::load("my-notes", &root).unwrap();
+    assert_eq!(package.manifest.brand, "my-notes");
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn a_new_record_revision_replays_history_and_ignores_old_acks() {
+    use crate::custom_connector_commands::{ack_in, poll_keys, record_poll};
+    let (base, package) = package("revision-replay", "exit 0");
+    let mut grant = grant_for(&package);
+    let file = base.join("cursors");
+    let batches = base.join("pending");
+    let (legacy, batch) = poll_keys(&grant, "con_a-legacy").unwrap();
+    assert_eq!(legacy, "con_a");
+    record_poll(&file, &batches, &legacy, &batch, "", Some("baseline"), false).unwrap();
+    grant.record_events.insert("note:direct".into());
+    let (old, first) = poll_keys(&grant, "con_a-first").unwrap();
+    record_poll(&file, &batches, &old, &first, "", Some("history"), true).unwrap();
+    assert!(ack_in(&file, &batches, &old, &first).unwrap());
+    let (_, late) = poll_keys(&grant, "con_a-late").unwrap();
+    record_poll(&file, &batches, &old, &late, "history", Some("late"), true).unwrap();
+    grant.revision += 1;
+    let (current, replay) = poll_keys(&grant, "con_a-replay").unwrap();
+    let (_, stale) = poll_keys(&grant, "con_a-late").unwrap();
+    assert!(!ack_in(&file, &batches, &current, &stale).unwrap());
+    record_poll(&file, &batches, &current, &replay, "", Some("replayed"), true).unwrap();
+    assert!(ack_in(&file, &batches, &current, &replay).unwrap());
+    assert_eq!(store::cursor_of(&store::load_cursors(&file).unwrap(), &current), "replayed");
+    assert!(poll_keys(&grant, "con_b-replay").is_err());
+    fs::remove_dir_all(base).unwrap();
 }

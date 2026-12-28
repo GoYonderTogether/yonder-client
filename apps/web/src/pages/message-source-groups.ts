@@ -6,7 +6,7 @@ import type { CachedMessage } from "@yonder/ui-data";
 export type SourceMessages = ReadonlyMap<string, Pick<CachedMessage, "conversationId" | "channelSource" | "createdAt">>;
 export type MemorySource = NonNullable<NonNullable<Run["activity"]>[number]["memorySources"]>[number];
 type WebSource = ReturnType<typeof runSources>[number];
-export type SourceKind = BrandId | "web" | "recording" | "message" | "memory";
+export type SourceKind = BrandId | `record:${string}` | "web" | "recording" | "message" | "memory";
 export type SourceFreshness = "fresh" | "recent" | "aging" | "stale";
 
 export interface SourceTimeBucket {
@@ -99,6 +99,7 @@ export function sourceTimeBucket(timestampMs: number, nowMs: number, locale: str
 
 // Only delivery metadata and explicit source directories identify an app.
 function memoryKind(source: MemorySource, channel?: BrandId): Exclude<SourceKind, "web"> {
+	if (source.eventId && source.brand) return BRANDS.find((b) => b.id === source.brand)?.id ?? `record:${source.brand}`;
 	if (channel) return channel;
 	const folder = source.path?.match(/^\/sources\/([^/]+)(?:\/|$)/)?.[1];
 	switch (folder) {
@@ -141,12 +142,13 @@ export function messageSourceGroups(run: Run | null | undefined, messages?: Sour
 	}
 	for (const action of run?.activity ?? []) {
 		for (const source of action.memorySources ?? []) {
-			const key = source.factId ?? source.path ?? source.messageId;
+			if (source.eventId && shared) continue;
+			const key = source.eventId ?? source.factId ?? source.path ?? source.messageId;
 			if (!key) continue;
 			const cached = source.messageId ? messages?.get(source.messageId) : undefined;
 			const original = cached && cached.conversationId === source.conversationId ? cached : undefined;
 			if (shared && (!original || source.path)) continue;
-			const ts = sourceTimestamp(source, original?.createdAt);
+			const ts = sourceTimestamp(source, source.eventId ? source.occurredAt : original?.createdAt);
 			add({
 				key,
 				kind: memoryKind(source, original?.channelSource),

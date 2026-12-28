@@ -206,6 +206,72 @@ pub fn parse_result(bytes: &[u8]) -> Result<Value, String> {
     }
 }
 
+// Keep only the preset's declared fields on the device boundary. Never forward a
+// local path or a remote URL as an avatar or thumbnail.
+fn record_context(value: &Value, preset: &str) -> Result<(), String> {
+    let object = value.as_object().ok_or("invalid_record_context")?;
+    let (required, optional): (&[&str], &[&str]) = match preset {
+        "group" | "direct" => (&["thread", "sender"], &[]),
+        "assistant" => (&["thread", "role"], &["sender"]),
+        "link" => (&["link"], &["thread", "sender"]),
+        "feed" => (&["sender"], &["thread", "link"]),
+        _ => return Err("invalid_record_preset".into()),
+    };
+    if value["preset"] != preset || required.iter().any(|key| !object.contains_key(*key))
+        || object.keys().any(|key| key != "preset" && !required.contains(&key.as_str()) && !optional.contains(&key.as_str()))
+    {
+        return Err("invalid_record_context".into());
+    }
+    let label = |value: &Value| value.as_str().is_some_and(|text| {
+        !text.is_empty() && text.trim() == text && text.chars().count() <= 200 && !text.chars().any(char::is_control)
+    });
+    let image = |value: Option<&Value>| value.is_none_or(|v| {
+        if let Some(obj) = v.as_object() {
+            use base64::{engine::general_purpose::STANDARD, Engine};
+            let Some(encoded) = v["base64"].as_str() else {return false};
+            let Ok(bytes) = STANDARD.decode(encoded) else {return false};
+            return obj.len() == 2 && bytes.len() <= 32 * 1024 && match v["mimeType"].as_str() {
+                Some("image/jpeg") => bytes.starts_with(&[255, 216, 255]),
+                Some("image/png") => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                Some("image/webp") => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(&b"WEBP"[..]),
+                _ => false,
+            };
+        }
+        v.as_str().and_then(|s| s.strip_prefix("att_")).is_some_and(|id| {
+            id.len() == 26 && id.bytes().all(|byte| b"0123456789ABCDEFGHJKMNPQRSTVWXYZ".contains(&byte))
+        })
+    });
+    for identity in ["thread", "sender"].iter().filter_map(|key| object.get(*key)) {
+        if !identity.as_object().is_some_and(|o| o.keys().all(|k| matches!(k.as_str(), "id" | "name" | "avatar")))
+            || !identity["id"].as_str().is_some_and(|id| {
+                !id.is_empty() && id.len() <= 200 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+            })
+            || !label(&identity["name"]) || !image(identity.get("avatar"))
+        {
+            return Err("invalid_record_identity".into());
+        }
+    }
+    if let Some(role) = object.get("role") {
+        if !matches!(role.as_str(), Some("user" | "assistant" | "tool" | "system")) {
+            return Err("invalid_record_role".into());
+        }
+    }
+    if let Some(link) = object.get("link") {
+        if !link.as_object().is_some_and(|o| o.keys().all(|k| matches!(k.as_str(), "url" | "title" | "image" | "views")))
+            || !label(&link["title"]) || !image(link.get("image"))
+            || !link["url"].as_str().is_some_and(|raw| {
+                raw.starts_with("https://") && tauri::Url::parse(raw).is_ok_and(|url| {
+                    url.has_host() && url.username().is_empty() && url.password().is_none()
+                })
+            })
+            || !link.get("views").is_none_or(|v| v.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991))
+        {
+            return Err("invalid_record_link".into());
+        }
+    }
+    Ok(())
+}
+
 /// Validate one poll's output and cut it to what the server accepts (03b): at most 100 events, each
 /// body excerpt at most 2000 characters, participants and conversation bounded the way the server
 /// bounds them. Anything malformed is refused whole, so nothing half-written is ever sent.
@@ -256,6 +322,25 @@ pub fn poll_output(value: &Value, manifest: &Manifest) -> Result<Value, String> 
         let spec = &manifest.events[kind.as_deref().ok_or("event_type_required")?];
         if (spec["recordFormat"] == "text") != records {
             return Err("record_format_mismatch".into());
+        }
+        match (spec.get("preset"), row.get("context")) {
+            (None, None) => {}
+            (Some(Value::String(preset)), Some(context)) if records => {
+                record_context(context, preset)?;
+                if let (Some(id), Some(conversation)) = (context["thread"]["id"].as_str(), text("conversation")) {
+                    if conversation.strip_prefix("thread:") != Some(id) {
+                        return Err("invalid_record_identity".into());
+                    }
+                }
+                if context.get("thread").is_none() && row.contains_key("conversation") {
+                    return Err("invalid_record_identity".into());
+                }
+                if preset == "assistant" && text("direction") == Some("mine") && context["role"] != "user" {
+                    return Err("invalid_record_role".into());
+                }
+                out.insert("context".into(), context.clone());
+            }
+            _ => return Err("invalid_record_context".into()),
         }
         if records {
             if manifest.poll.is_none() || spec["visibility"] != "private" {

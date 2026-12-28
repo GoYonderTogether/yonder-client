@@ -16,6 +16,7 @@
 import type { ClientEvent, ConnectorInstance, CustomCallRequest, ServerEvent } from "@yonder/protocol";
 import { useConnectors, useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
+import { prepareRecordImages } from "./custom-record-images.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isTauri } from "./keychain.ts";
@@ -99,7 +100,7 @@ export function pollIntervals(report: CustomPollReport): Map<string, number | nu
 }
 
 export function CustomConnectorsRuntime(): null {
-	const { realtime } = useData();
+	const { api, realtime } = useData();
 	const context = useLocalFilesContext();
 	const connectors = useConnectors({ enabled: context !== null });
 	const connectionsRef = useRef<readonly ConnectorInstance[]>([]);
@@ -115,6 +116,7 @@ export function CustomConnectorsRuntime(): null {
 	useEffect(() => {
 		if (!context || !deviceId) return;
 		let active = true;
+		const uploads = new AbortController();
 		const running = new Set<string>();
 		const timers = new Map<string, ReturnType<typeof setTimeout>>();
 		const plan = new Map<string, number | null>();
@@ -241,10 +243,30 @@ export function CustomConnectorsRuntime(): null {
 		void import("@tauri-apps/api/event")
 			.then(({ listen }) =>
 				Promise.all([
-					listen<CustomEventNotice>("custom-connector-event", ({ payload }) => {
+					listen<CustomEventNotice>("custom-connector-event", async ({ payload }) => {
 						if (!active || realtime.status !== "open") return;
 						const { truncated, ...batch } = payload;
-						if (batch.type === "connector.record" && truncated) continuation.set(batch.connectionId, batch.batchId);
+						if (batch.type === "connector.record") {
+							if (!targets.some((t) => t.connectionId === batch.connectionId && t.revision === batch.revision)) return;
+							if (batch.events.some((e) => e.context)) {
+								try {
+									await prepareRecordImages(batch.connectionId, batch.events, api.uploadAttachment, uploads.signal);
+								} catch {
+									if (active && realtime.status === "open")
+										realtime.send({
+											type: "connector.event",
+											connectionId: batch.connectionId,
+											revision: batch.revision,
+											batchId: batch.batchId,
+											events: [],
+											pollOutcome: "failed",
+										});
+									return;
+								}
+								if (!active || realtime.status !== "open") return;
+							}
+							if (truncated) continuation.set(batch.connectionId, batch.batchId);
+						}
 						realtime.send(batch);
 					}),
 					listen<CustomReadyNotice>("custom-connector-ready", ({ payload }) => {
@@ -276,6 +298,7 @@ export function CustomConnectorsRuntime(): null {
 
 		return () => {
 			active = false;
+			uploads.abort();
 			for (const callId of running) void invoke("custom_connector_cancel", { callId }).catch(() => {});
 			for (const timer of timers.values()) clearTimeout(timer);
 			timers.clear();
@@ -284,7 +307,7 @@ export function CustomConnectorsRuntime(): null {
 			stopBatches?.();
 			stopReady?.();
 		};
-	}, [context, deviceId, realtime, pollTargets]);
+	}, [api, context, deviceId, realtime, pollTargets]);
 
 	return null;
 }

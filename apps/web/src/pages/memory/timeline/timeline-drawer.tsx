@@ -13,6 +13,7 @@ export interface DrawerLine {
 	text: ReactNode;
 	self?: boolean;
 	avatarUrl?: string;
+	avatar?: ReactNode;
 }
 
 /** Only render supplied lines. A timeline citation may have the quote but no chat history. */
@@ -63,7 +64,7 @@ export function ChatDrawer({
 								avatar={
 									line.who ? (
 										<span className="tl-line-avatar">
-											<Avatar name={line.who} src={line.avatarUrl} />
+											{line.avatar ?? <Avatar name={line.who} src={line.avatarUrl} />}
 											{source ? <span className="tl-line-badge">{source}</span> : null}
 										</span>
 									) : (

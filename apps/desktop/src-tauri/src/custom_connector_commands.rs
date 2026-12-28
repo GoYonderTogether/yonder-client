@@ -178,7 +178,10 @@ fn cursors_file() -> Result<std::path::PathBuf, String> {
 fn record_scope(package: &Package) -> std::collections::BTreeSet<String> {
     package.manifest.events.iter()
         .filter(|(_, spec)| spec["recordFormat"] == "text")
-        .map(|(name, _)| name.clone())
+        .map(|(name, spec)| match spec.get("preset").and_then(Value::as_str) {
+            Some(preset) => format!("{name}:{preset}"),
+            None => name.clone(),
+        })
         .collect()
 }
 
@@ -482,6 +485,21 @@ fn batch_for(batch_id: &str, connection_id: &str) -> bool {
     batch_id.strip_prefix(connection_id).is_some_and(|suffix| suffix.starts_with('-'))
 }
 
+// A renewed record grant hides records from the previous revision on the server.
+// Replay from the beginning and isolate late acks too. Wire IDs remain unchanged.
+pub(crate) fn poll_keys(grant: &custom_connector_store::Grant, batch: &str) -> Result<(String, String), String> {
+    let id = &grant.connection_id;
+    if !batch_for(batch, id) {
+        return Err("invalid_arguments".into());
+    }
+    if grant.record_events.is_empty() {
+        return Ok((id.clone(), batch.to_owned()));
+    }
+    let key = format!("{id}:{}", grant.revision);
+    let pending = format!("{key}{}", &batch[id.len()..]);
+    Ok((key, pending))
+}
+
 pub(crate) fn record_poll(
     file: &std::path::Path,
     batches: &std::path::Path,
@@ -537,9 +555,10 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
     if !package.manifest.poll.as_ref().is_some_and(|p| grant.allows_poll(&p.tool)) {
         return Err("permission_denied".into());
     }
+    let (cursor_key, pending_key) = poll_keys(grant, batch_id)?;
     let cursors = custom_connector_store::load_cursors(&cursors_file()?)?;
     let cancelled = AtomicBool::new(false);
-    match custom_connector_runner::poll(&package, &cursors, connection_id, &cancelled) {
+    match custom_connector_runner::poll(&package, &cursors, &cursor_key, &cancelled) {
         Ok((output, next, truncated)) => {
             let events = output.as_array().ok_or("invalid_result")?;
             if !custom_connector_store::load_grants(&grant_file()?)?.contains(grant) {
@@ -548,9 +567,9 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
             if !record_poll(
                 &cursors_file()?,
                 &custom_connectors::batches_file()?,
-                connection_id,
-                batch_id,
-                &custom_connector_store::cursor_of(&cursors, connection_id),
+                &cursor_key,
+                &pending_key,
+                &custom_connector_store::cursor_of(&cursors, &cursor_key),
                 next.as_deref(),
                 !events.is_empty(),
             )? {
@@ -587,13 +606,10 @@ pub async fn custom_connector_ack(
             return Err("permission_denied".into());
         }
         let grants = custom_connector_store::load_grants(&grant_file()?)?;
-        if !grants
-            .iter()
-            .any(|item| item.matches(&context) && item.connection_id == connection_id)
-        {
-            return Err("permission_denied".into());
-        }
-        ack_in(&cursors_file()?, &custom_connectors::batches_file()?, &connection_id, &batch_id)
+        let grant = grants.iter().find(|item| item.matches(&context) && item.connection_id == connection_id)
+            .ok_or("permission_denied")?;
+        let (cursor_key, pending_key) = poll_keys(grant, &batch_id)?;
+        ack_in(&cursors_file()?, &custom_connectors::batches_file()?, &cursor_key, &pending_key)
     })
     .await
 }

@@ -1,5 +1,6 @@
 import type {
 	AnswerMemoryQuestionRequest,
+	CustomRecordView,
 	EntityProfile,
 	MemoryDayPage,
 	MemoryEntry,
@@ -24,6 +25,16 @@ const organizationPath = "/v1/me/social/organization";
 
 export function memoryEndpoints(client: ApiClient) {
 	return {
+		memoryRecord(eventId: string, signal?: AbortSignal): Promise<{ record: CustomRecordView }> {
+			return client.request(`/v1/memory/records/${encodeURIComponent(eventId)}`, signal ? { signal } : undefined);
+		},
+		memoryRecords(
+			filters: { threadId?: string; senderId?: string; before?: string },
+			signal?: AbortSignal,
+		): Promise<{ records: CustomRecordView[]; nextBefore?: string }> {
+			const query = new URLSearchParams(filters);
+			return client.request(`/v1/memory/records${query.size ? `?${query}` : ""}`, signal ? { signal } : undefined);
+		},
 		memoryUnderstanding(signal?: AbortSignal): Promise<OwnerUnderstandingResponse> {
 			return client.request("/v1/memory/understanding", signal ? { signal } : undefined);
 		},
