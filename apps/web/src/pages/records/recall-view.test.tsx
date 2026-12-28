@@ -477,3 +477,31 @@ test("only a matching recording receives the current search for its transcript",
 	fireEvent.click(screen.getByText("Conference notes"));
 	expect(open).toHaveBeenLastCalledWith(calls.records[1]);
 });
+
+test("the photo library swipes between pictures in a post and across months while retaining other media", () => {
+	const open = vi.fn();
+	const picture = (id: string) => ({ id, kind: "image" as const, mimeType: "image/jpeg", name: id, size: 1 });
+	calls.records = [
+		row("Post", {
+			kind: "note",
+			attachments: [
+				picture("first.jpg"),
+				picture("second.jpg"),
+				{ id: "a", name: "clip.mov", kind: "file", mimeType: "video/quicktime", size: 1 },
+			],
+		}),
+		row("Older", { kind: "photo", at: "2024-01-16", attachments: [picture("third.jpg")] }),
+	];
+	mount(<RecallView onOpen={open} />, "files");
+	fireEvent.click(screen.getByText("Photos & videos"));
+	fireEvent.click(screen.getByRole("button", { name: "first.jpg" }));
+	expect(screen.getByText("preview first.jpg")).toBeTruthy();
+	fireEvent.click(screen.getByText("Next image"));
+	expect(screen.getByText("preview second.jpg")).toBeTruthy();
+	fireEvent.click(screen.getByText("Next image"));
+	expect(screen.getByText("preview third.jpg")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Record" }));
+	expect(open).toHaveBeenCalledWith(calls.records[1]);
+	fireEvent.click(screen.getByText("clip.mov"));
+	expect(open).toHaveBeenLastCalledWith(calls.records[0]);
+});
