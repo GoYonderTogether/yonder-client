@@ -26,9 +26,65 @@ export type ConnectorFileContent =
 	| ConnectorFileDownload
 	| { kind: "file"; sha256: string; name: string; blob: Blob };
 
+export interface ExternalApproval {
+	id: string;
+	conversationId: string;
+	providerId: string;
+	providerName: string;
+	host: string;
+	toolName: string;
+	arguments: Record<string, unknown>;
+	description: string;
+	expiresAt: string;
+}
+
+export interface ExternalConnector {
+	id: "amap" | "mcdonalds" | "luckin" | "notion" | "hackernews" | `mcp_${string}`;
+	host?: string;
+	toolCount?: number;
+	tools?: Array<{ name: string; description: string; requiresConfirmation: boolean }>;
+	name: string;
+	connected: boolean;
+	needsCredential: boolean;
+}
+
 /** Connectors and the results a local connector reports back. */
 export function connectorEndpoints(client: ApiClient) {
 	return {
+		externalConnectors(): Promise<{ items: ExternalConnector[] }> {
+			return client.request("/v1/connectors/external");
+		},
+		importExternalConnector(body: {
+			name?: string;
+			url: string;
+			token?: string;
+		}): Promise<{ ok: true; item: ExternalConnector }> {
+			return client.request("/v1/connectors/external/import", { body });
+		},
+		externalApprovals(conversationId: string, signal: AbortSignal): Promise<{ items: ExternalApproval[] }> {
+			return client.request(`/v1/connectors/external/approvals?conversationId=${encodeURIComponent(conversationId)}`, {
+				signal,
+			});
+		},
+		decideExternalApproval(
+			id: string,
+			conversationId: string,
+			decision: "approve" | "reject",
+		): Promise<{ ok: true; status: "rejected" | "completed" | "failed" | "outcome_unknown"; result?: unknown }> {
+			return client.request(`/v1/connectors/external/approvals/${encodeURIComponent(id)}`, {
+				body: { conversationId, decision },
+				retried: true,
+			});
+		},
+		changeExternalConnector(
+			id: ExternalConnector["id"],
+			action: "connect" | "disconnect",
+			credential?: string,
+		): Promise<{ ok: true }> {
+			return client.request(`/v1/connectors/external/${encodeURIComponent(id)}/${action}`, {
+				body: action === "connect" && credential ? { credential } : {},
+			});
+		},
 		customConnectorDetails(id: string): Promise<{
 			manifest: CustomConnectorManifest;
 			readAt: string | null;

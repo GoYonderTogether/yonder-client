@@ -1,6 +1,6 @@
-import { Button, DeviceIcon, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
-import { MonitorSmartphone, Plus } from "lucide-react";
-import { Fragment, type ReactNode, useId } from "react";
+import { Button, DeviceIcon, EmptyState, ListGroup, ListRow, SearchInput, useDragScroll } from "@yonder/ui-components";
+import { CircleCheck, MonitorSmartphone, Plug, Plus, SquareTerminal } from "lucide-react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
@@ -8,8 +8,14 @@ import { connectedForDisplay } from "./connector-status.ts";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
 import { CustomConnectorPanel } from "./custom-connector-panel.tsx";
 import { DirectoryTile, directoryStatusLabels, WelcomeTile } from "./directory-tile.tsx";
+import { McpImport } from "./mcp-import.tsx";
 
-import { type DirectoryChoice, type DirectorySource, useDirectoryGroups } from "./use-directory-groups.ts";
+import {
+	type DirectoryChoice,
+	type DirectorySource,
+	type systems,
+	useDirectoryGroups,
+} from "./use-directory-groups.ts";
 
 interface Props extends ConnectorsSectionProps, DirectorySource {
 	onManage: () => void;
@@ -45,19 +51,86 @@ export function ConnectorDirectory({
 	onTryConnector,
 }: Props) {
 	const { t } = useTranslation();
-	const { query, setQuery, text, category, setCategory, tabs, groups, current, target, mail, close, chooseDevice } =
-		useDirectoryGroups({
-			rows,
-			catalog,
-			instances,
-			missing,
-			recommendedOnly,
-			loadingDevices,
-			failedDevices,
-			localFiles,
-		});
-	const anchor = useId();
-	const showJumpLinks = category === "system" && !text && groups.length > 1;
+	const {
+		query,
+		setQuery,
+		text,
+		category,
+		setCategory,
+		tabs,
+		platform,
+		groups,
+		current,
+		target,
+		mail,
+		external,
+		close,
+		chooseDevice,
+	} = useDirectoryGroups({
+		rows,
+		catalog,
+		instances,
+		missing,
+		recommendedOnly,
+		loadingDevices,
+		failedDevices,
+		localFiles,
+	});
+	const categoryName = useId();
+	const strip = useRef<HTMLDivElement>(null);
+	const drag = useDragScroll("x", strip);
+	const selectedIndex = text ? -1 : tabs.indexOf(category);
+	useLayoutEffect(() => {
+		const bar = strip.current;
+		if (!bar || selectedIndex < 0) return;
+		const pill = bar.querySelector("input:checked")?.parentElement;
+		if (!pill) return;
+		if (pill.offsetLeft < bar.scrollLeft || pill.offsetLeft + pill.offsetWidth > bar.scrollLeft + bar.clientWidth)
+			bar.scrollLeft = pill.offsetLeft - (bar.clientWidth - pill.offsetWidth) / 2;
+	}, [selectedIndex]);
+	function selectCategory(id: typeof category) {
+		setCategory(id);
+		setQuery("");
+	}
+	const [selectedSystem, selectSystem] = useState<(typeof systems)[number]["id"]>();
+	const filters = groups.flatMap((group) => (group[2] ? [{ system: group[2], title: group[0], group }] : []));
+	const active =
+		filters.find(({ system }) => system.id === selectedSystem) ??
+		filters.find(({ system }) => system.platforms.includes(platform)) ??
+		filters[0];
+	const visible = active ? [active.group] : groups;
+	const empty = !failedDevices && !loadingDevices && !groups.length;
+	const mailLoading = mail.items.some((item) => item.status.kind === "loading");
+	const noSuggestions =
+		empty &&
+		!recommendedOnly &&
+		!text &&
+		category === "recommended" &&
+		!mail.notice &&
+		!external.notice &&
+		!mailLoading;
+	const manage = (
+		<Button variant="link" onClick={onManage}>
+			<MonitorSmartphone size={16} aria-hidden />
+			{t("connectors.directory.myDevices")}
+		</Button>
+	);
+	const [importing, setImporting] = useState(false);
+	const customAction =
+		!missing && (external.enabled || onTryConnector) ? (
+			<div className="grid gap-[var(--spacing-2)]">
+				{external.enabled && (
+					<Button variant="primary" onClick={() => setImporting(true)}>
+						{t("connectors.mcp.add")}
+					</Button>
+				)}
+				{onTryConnector && (
+					<Button variant="secondary" onClick={() => onTryConnector(t("connectors.directory.customDraft"))}>
+						{t("connectors.directory.customAction")}
+					</Button>
+				)}
+			</div>
+		) : null;
 	const linuxOnly = current?.platforms.length === 1 && current.platforms[0] === "linux";
 	const isCustom = current?.id.startsWith("custom:");
 	const custom = isCustom && target?.bound.find((item) => item.connectorId === current?.id);
@@ -98,22 +171,28 @@ export function ConnectorDirectory({
 				: offline
 					? t("me.devices.offline")
 					: null,
+		]
+			.filter(Boolean)
+			.join(" · ");
+		const state =
 			status.kind === "issue"
 				? t(directoryStatusLabels[status.reason ?? status.kind])
 				: connectedForDisplay(status)
 					? t("connectors.mail.status.connected")
 					: status.connected
 						? t("connectors.sheet.authorized")
-						: t("connectors.sheet.deviceUnconnected"),
-		]
-			.filter(Boolean)
-			.join(" · ");
+						: t("connectors.sheet.deviceUnconnected");
 		return (
 			<ListRow
 				key={device.id}
 				leading={<DeviceIcon platform={device.platform} />}
 				title={name}
 				subtitle={subtitle}
+				trailing={
+					<span className={connectedForDisplay(status) ? "text-caption text-[var(--color-success)]" : "text-caption"}>
+						{state}
+					</span>
+				}
 				chevron
 				onClick={() => chooseDevice(device.id)}
 			/>
@@ -129,29 +208,52 @@ export function ConnectorDirectory({
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
 						/>
-						<nav
+						<div
+							ref={drag}
+							role="radiogroup"
 							aria-label={t("connectors.directory.categories")}
-							className="flex gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
+							className="relative flex min-w-0 shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none [scrollbar-width:none]"
 						>
-							{tabs.map((id) => (
-								<button
-									type="button"
+							{tabs.map((id, index) => (
+								<label
 									key={id}
-									aria-pressed={!text && category === id}
-									className="shrink-0 cursor-pointer rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] py-[var(--spacing-2)] text-body text-[var(--color-text-secondary)] not-aria-pressed:hover:bg-[var(--color-bg-hover)] aria-pressed:bg-[var(--color-bg-selected)] aria-pressed:font-medium aria-pressed:text-[var(--color-text-primary)]"
-									onClick={(event) => {
-										setCategory(id);
-										setQuery("");
-										event.currentTarget.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-									}}
+									data-focus-frame
+									className="relative inline-flex min-h-[var(--hit-target)] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] px-[var(--spacing-4)] text-body text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)] has-checked:bg-[var(--color-accent-subtle)] has-checked:font-medium has-checked:text-[var(--color-accent-text)]"
 								>
+									<input
+										type="radio"
+										name={categoryName}
+										data-focus-proxy
+										value={id}
+										checked={selectedIndex === index}
+										tabIndex={Math.max(0, selectedIndex) === index ? 0 : -1}
+										className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0"
+										onChange={() => selectCategory(id)}
+										onKeyDown={(event) => {
+											const next =
+												event.key === "Home"
+													? 0
+													: event.key === "End"
+														? tabs.length - 1
+														: event.key === "ArrowRight" || event.key === "ArrowDown"
+															? (index + 1) % tabs.length
+															: event.key === "ArrowLeft" || event.key === "ArrowUp"
+																? (index + tabs.length - 1) % tabs.length
+																: null;
+											if (next === null) return;
+											event.preventDefault();
+											const value = tabs[next];
+											if (value) selectCategory(value);
+											strip.current?.querySelectorAll("input")[next]?.focus({ preventScroll: true });
+										}}
+									/>
 									{t(`connectors.directory.${id}`)}
-								</button>
+								</label>
 							))}
-						</nav>
+						</div>
 					</>
 				)}
-				{(text || category !== "mail") &&
+				{(text || (category !== "mail" && category !== "external")) &&
 					(failedDevices ? (
 						<Button variant="link" onClick={onRetry}>
 							{t("connectors.loadFailed")} · {t("app.retry")}
@@ -160,31 +262,36 @@ export function ConnectorDirectory({
 						<p role="status">{t("app.loading")}</p>
 					) : null)}
 				{!recommendedOnly && (text || category === "recommended" || category === "mail") && mail.notice}
-				{showJumpLinks && (
-					<nav
-						aria-label={t("connectors.directory.jump")}
-						className="flex flex-wrap items-center gap-x-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]"
+				{(text || category === "external" || category === "recommended") && external.notice}
+				{filters.length > 1 && (
+					<fieldset
+						aria-label={t("connectors.directory.filterSystem")}
+						className="flex min-w-0 items-center gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
 					>
-						{groups.map(([title], i) => (
-							<Fragment key={title}>
-								{i > 0 && <span aria-hidden>·</span>}
-								<button
-									type="button"
-									aria-controls={`${anchor}-${i}`}
-									className="min-h-[var(--control-sm)] text-[var(--color-accent-text)] hover:underline"
-									onClick={() => {
-										const heading = document.getElementById(`${anchor}-${i}`);
-										heading?.focus({ preventScroll: true });
-										heading?.scrollIntoView?.({ block: "start" });
-									}}
-								>
-									{title === t("connectors.directory.apple") ? "Apple" : title}
-								</button>
-							</Fragment>
+						{filters.map(({ system, title }) => (
+							<Button
+								key={system.id}
+								variant="ghost"
+								aria-label={title}
+								aria-pressed={active?.system.id === system.id}
+								className="flex-1 h-auto! px-[var(--spacing-1)]! py-[var(--spacing-2)]"
+								onClick={() => selectSystem(system.id)}
+							>
+								<span className="flex flex-col items-center gap-[var(--spacing-1)] whitespace-nowrap text-caption">
+									{system.id === "linux" ? (
+										<SquareTerminal size={18} aria-hidden />
+									) : system.id === "apple" ? (
+										<MonitorSmartphone size={18} aria-hidden />
+									) : (
+										<DeviceIcon platform={system.id} className="size-[var(--icon-sm)]" />
+									)}
+									{system.id === "apple" ? "Apple" : title}
+								</span>
+							</Button>
 						))}
-					</nav>
+					</fieldset>
 				)}
-				{groups.map(([title, entries], i) =>
+				{visible.map(([title, entries]) =>
 					recommendedOnly ? (
 						<div
 							key={title}
@@ -196,16 +303,9 @@ export function ConnectorDirectory({
 						</div>
 					) : (
 						<ListGroup
+							className={filters.length > 1 ? "[&>h2]:sr-only" : ""}
 							key={title}
-							title={
-								showJumpLinks ? (
-									<span className="block scroll-mt-[var(--spacing-3)]" id={`${anchor}-${i}`} tabIndex={-1}>
-										{title}
-									</span>
-								) : (
-									title
-								)
-							}
+							title={!text && (category === "recommended" || category === "custom") ? undefined : title}
 						>
 							{entries.map((item) => (
 								<DirectoryTile key={item.id} {...item} />
@@ -213,37 +313,42 @@ export function ConnectorDirectory({
 						</ListGroup>
 					),
 				)}
-				{!failedDevices && !loadingDevices && !groups.length && (
+				{empty && !recommendedOnly && !text && category === "custom" ? (
+					<EmptyState
+						icon={<Plug />}
+						title={t("connectors.directory.noCustom")}
+						body={t(external.enabled ? "connectors.mcp.emptyHint" : "connectors.directory.customHint")}
+						action={customAction}
+					/>
+				) : noSuggestions ? (
+					<EmptyState
+						icon={<CircleCheck />}
+						title={t("connectors.directory.noSuggestions")}
+						action={
+							<div className="flex flex-col items-center gap-[var(--spacing-2)]">
+								<Button onClick={() => setCategory("system")}>{t("connectors.directory.browseSystem")}</Button>
+								{manage}
+							</div>
+						}
+					/>
+				) : empty && !recommendedOnly && !text && category === "recommended" ? (
+					mailLoading && !mail.notice && !external.notice && <p role="status">{t("app.loading")}</p>
+				) : empty ? (
 					<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-						{t(
-							text
-								? "connectors.directory.noResults"
-								: category === "custom"
-									? "connectors.directory.noCustom"
-									: "connectors.empty",
-						)}
+						{t(text ? "connectors.directory.noResults" : "connectors.empty")}
 					</p>
-				)}
-				{!text && category === "custom" && !recommendedOnly && (
-					<div className="flex flex-col items-start gap-[var(--spacing-2)]">
-						<p className="text-caption text-[var(--color-text-secondary)]">{t("connectors.directory.customHint")}</p>
-						{!missing && onTryConnector && (
-							<Button variant="secondary" onClick={() => onTryConnector(t("connectors.directory.customDraft"))}>
-								{t("connectors.directory.customAction")}
-							</Button>
-						)}
-					</div>
-				)}
-				{!recommendedOnly && !text && (category === "recommended" || category === "system") && (
-					<Button variant="link" className="self-start" onClick={onManage}>
-						<MonitorSmartphone size={16} aria-hidden />
-						{t("connectors.directory.myDevices")}
-					</Button>
+				) : null}
+				{!text && category === "custom" && !recommendedOnly && groups.length > 0 && customAction}
+				{!recommendedOnly && !text && !noSuggestions && (category === "recommended" || category === "system") && (
+					<div className="self-start">{manage}</div>
 				)}
 			</div>
+			{importing && external.enabled && <McpImport onClose={() => setImporting(false)} onAsk={onTryConnector} />}
 			{mail.panel}
+			{external.panel(onTryConnector)}
 			{custom && current ? (
 				<CustomConnectorPanel
+					onTry={onTryConnector}
 					item={custom}
 					onClose={close}
 					onChange={current.choices.length > 1 ? () => chooseDevice() : undefined}

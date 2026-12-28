@@ -456,7 +456,7 @@ export function ConnectorsSection({
 				)}
 			</div>
 			{selectedCustom ? (
-				<CustomConnectorPanel item={selectedCustom} onClose={() => setSelected(null)} />
+				<CustomConnectorPanel onTry={onTryConnector} item={selectedCustom} onClose={() => setSelected(null)} />
 			) : selectedRow && selectedGroup ? (
 				<ConnectorPanel
 					snapshotUnavailable={missing}

@@ -15,9 +15,11 @@ import {
 } from "@yonder/ui-components";
 import { ApiError, NetworkError, useMailActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Check, ChevronDown, ChevronUp, ExternalLink, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { openProviderLink, ProviderLink } from "../../../lib/provider-link.tsx";
+import { PasteCredential } from "./paste-credential.tsx";
 import { useMailOAuthAttempt } from "./use-mail-oauth-attempt.ts";
 
 const MAIL_ERRORS = new Set<MailErrorCode>([
@@ -70,7 +72,16 @@ function splitEmail(email: string) {
 	);
 }
 
-const QQ_HELP_URL = "https://help.mail.qq.com/detail/106/985";
+// Only these exact public domains use implicit TLS on both default ports (993/465).
+function neteaseMail(email: string) {
+	const domain = email.trim().toLowerCase().split("@")[1];
+	if (domain !== "163.com" && domain !== "126.com" && domain !== "yeah.net") return null;
+	return {
+		href: domain === "yeah.net" ? "https://www.yeah.net/" : `https://mail.${domain}/`,
+		imapHost: `imap.${domain}`,
+		smtpHost: `smtp.${domain}`,
+	};
+}
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface AccountConnectorPanelProps {
@@ -100,7 +111,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 	const [smtpHost, setSmtpHost] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [popupBlocked, setPopupBlocked] = useState(false);
+	const preset = isImap ? neteaseMail(email) : null;
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [rowBusy, setRowBusy] = useState<string | null>(null);
 	const [verifiedId, setVerifiedId] = useState<string | null>(null);
@@ -149,7 +160,6 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 		lock.current = true;
 		setBusy(true);
 		setError(null);
-		setPopupBlocked(false);
 		setReconnect(target ?? null);
 		try {
 			const { attempt } = await actions.startOAuth.mutateAsync({
@@ -159,7 +169,9 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 			if (!mounted.current) return;
 			oauth.setAttempt(attempt);
 			if (attempt.authorizeUrl) {
-				setPopupBlocked(window.open(attempt.authorizeUrl, "_blank", "noopener,noreferrer") === null);
+				await openProviderLink(attempt.authorizeUrl).catch(() => {
+					if (mounted.current) setError(t("nav.openInBrowserFailed"));
+				});
 			}
 		} catch (cause) {
 			if (mounted.current) setError(t(`connectors.mail.errors.${extractMailErrorCode(cause)}`));
@@ -178,11 +190,11 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 		event.preventDefault();
 		if (lock.current) return;
 		const cleanEmail = email.trim().toLowerCase();
-		const cleanCode = normalizeAuthCode(authCode);
+		const cleanCode = isImap ? authCode.trim() : normalizeAuthCode(authCode);
 		if (!EMAIL_RE.test(cleanEmail)) return setError(t("connectors.mail.errors.invalid_email"));
 		if (!cleanCode) return setError(t("connectors.mail.errors.missing_credential"));
-		if (isImap && (!imapHost.trim() || !smtpHost.trim()))
-			return setError(t("connectors.mail.errors.missing_credential"));
+		if (isImap && !preset && (!imapHost.trim() || !smtpHost.trim()))
+			return setError(t("connectors.mail.errors.missing_imap_host"));
 
 		lock.current = true;
 		setBusy(true);
@@ -193,7 +205,9 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 				email: cleanEmail,
 				authCode: cleanCode,
 				...(displayName.trim() ? { displayName: displayName.trim() } : {}),
-				...(isImap ? { imapHost: imapHost.trim(), smtpHost: smtpHost.trim() } : {}),
+				...(isImap
+					? { imapHost: preset?.imapHost ?? imapHost.trim(), smtpHost: preset?.smtpHost ?? smtpHost.trim() }
+					: {}),
 				...(reconnect ? { reconnectAccountId: reconnect.id } : {}),
 			});
 			if (!mounted.current) return;
@@ -268,7 +282,24 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 				<div className="flex items-center gap-[var(--spacing-3)]">
 					<ConnectorArtwork id={provider.id} brand={provider.id} size={36} />
 					<p className="text-body text-[var(--color-text-secondary)]">
-						{t(`connectors.mail.providers.${provider.id}.description`)}
+						{formOpen && !isOAuth ? (
+							<>
+								{isImap
+									? preset
+										? t("connectors.mail.form.neteaseGuide")
+										: t("connectors.mail.form.imapGuide")
+									: t("connectors.mail.form.qqGuide")}{" "}
+								{!isImap || preset ? (
+									<ProviderLink href={preset?.href ?? "https://mail.qq.com/"}>
+										{t(preset ? "connectors.mail.form.neteaseOpen" : "connectors.mail.form.qqOpen")}
+									</ProviderLink>
+								) : null}
+							</>
+						) : isOAuth && !provider.available ? (
+							t("connectors.mail.oauth.notConfigured")
+						) : (
+							t(`connectors.mail.providers.${provider.id}.description`)
+						)}
 					</p>
 				</div>
 
@@ -433,16 +464,10 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 									})}
 								</p>
 							) : null}
-							{popupBlocked && oauthAttempt?.authorizeUrl ? (
-								<a
-									href={oauthAttempt.authorizeUrl}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-accent)] hover:underline"
-								>
+							{oauthAttempt?.state === "awaiting_consent" && oauthAttempt.authorizeUrl ? (
+								<ProviderLink href={oauthAttempt.authorizeUrl}>
 									{t("connectors.mail.oauth.openAuthorizePage")}
-									<ExternalLink size={12} aria-hidden />
-								</a>
+								</ProviderLink>
 							) : null}
 							<div className="flex flex-wrap gap-[var(--spacing-2)]">
 								<Button size="sm" variant="secondary" disabled={oauth.offline} onClick={oauth.pollNow}>
@@ -486,6 +511,10 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 										: "connectors.mail.form.emailPlaceholderImap",
 								)}
 								onChange={(e) => {
+									if (email.split("@")[1]?.toLowerCase() !== e.target.value.split("@")[1]?.toLowerCase()) {
+										setImapHost("");
+										setSmtpHost("");
+									}
 									setEmail(e.target.value);
 									if (error) setError(null);
 								}}
@@ -502,6 +531,17 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 									id={codeId}
 									autoComplete="off"
 									value={authCode}
+									trailing={
+										<PasteCredential
+											inputId={codeId}
+											disabled={busy}
+											normalize={(value) => (isImap ? value : normalizeAuthCode(value))}
+											onPasteValue={(text) => {
+												setAuthCode(text);
+												setError(null);
+											}}
+										/>
+									}
 									disabled={busy}
 									showLabel={t("connectors.mail.form.showSecret")}
 									hideLabel={t("connectors.mail.form.hideSecret")}
@@ -516,14 +556,14 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 									}}
 									onPaste={(e) => {
 										const pasted = e.clipboardData.getData("text");
-										if (/[\s-]/.test(pasted)) {
+										if (!isImap && /[\s-]/.test(pasted)) {
 											e.preventDefault();
 											setAuthCode(normalizeAuthCode(pasted));
 										}
 									}}
 								/>
 							</Field>
-							{isImap ? (
+							{isImap && !preset ? (
 								<>
 									<TextField
 										label={t("connectors.mail.form.imapHostLabel")}
@@ -549,17 +589,6 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 								onChange={(e) => setDisplayName(e.target.value)}
 							/>
 						</FormSection>
-						{provider.id === "qq-mail" ? (
-							<a
-								href={provider.helpUrl ?? QQ_HELP_URL}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-accent)] hover:underline"
-							>
-								{t("connectors.mail.form.qqHelpLink")}
-								<ExternalLink size={12} aria-hidden />
-							</a>
-						) : null}
 						<div className="flex justify-end gap-[var(--spacing-2)]">
 							<Button
 								type="button"

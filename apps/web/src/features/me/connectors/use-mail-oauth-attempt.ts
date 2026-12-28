@@ -8,6 +8,13 @@ export function isActiveOAuthState(state: MailAuthAttemptView["state"] | undefin
 	return state === "awaiting_consent" || state === "exchanging" || state === "verifying";
 }
 
+// Status polls omit the initial URL. Keep it only while this same grant is awaiting consent.
+function mergeAttempt(prev: MailAuthAttemptView | null, next: MailAuthAttemptView) {
+	return next.state === "awaiting_consent" && !next.authorizeUrl && prev?.id === next.id
+		? { ...next, authorizeUrl: prev.authorizeUrl }
+		: next;
+}
+
 export function nextOAuthPollDelayMs(failures: number): number {
 	return Math.min(MAX_POLL_MS, BASE_POLL_MS * 2 ** Math.min(failures, 4));
 }
@@ -116,7 +123,7 @@ export function useMailOAuthAttempt({
 				if (disposed || !mountedRef.current) return;
 				failures = 0;
 				setRetrying(false);
-				setAttempt(next);
+				setAttempt((prev) => mergeAttempt(prev, next));
 				if (next.state === "completed") {
 					callbacksRef.current.onCompleted();
 					return;
@@ -185,7 +192,7 @@ export function useMailOAuthAttempt({
 			.then((next) => {
 				if (!mountedRef.current || activeIdRef.current !== pollingAttemptId) return;
 				setRetrying(false);
-				setAttempt(next);
+				setAttempt((prev) => mergeAttempt(prev, next));
 				if (next.state === "completed") callbacksRef.current.onCompleted();
 				else if (next.state === "failed" || next.state === "expired") {
 					callbacksRef.current.onErrorCode(next.errorCode ?? (next.state === "expired" ? "oauth_expired" : "unknown"));

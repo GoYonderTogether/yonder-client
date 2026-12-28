@@ -12,10 +12,12 @@ export function CustomConnectorPanel({
 	item,
 	onClose,
 	onChange,
+	onTry,
 }: {
 	item: ConnectorInstance;
 	onClose: () => void;
 	onChange?: (() => void) | undefined;
+	onTry?: ((draft: string) => void) | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const api = useApi();
@@ -28,6 +30,12 @@ export function CustomConnectorPanel({
 	const data = query.isSuccess && !query.isPlaceholderData && !query.isPaused ? query.data : undefined;
 	const manifest = data?.manifest;
 	const poll = manifest?.poll;
+	const safari =
+		item.connectorId === "custom:xiaohongshu"
+			? "xiaohongshu"
+			: item.connectorId === "custom:douyin"
+				? "douyin"
+				: undefined;
 	const locale = i18n.language;
 	const zh = locale.startsWith("zh");
 	const navigate = useNavigate();
@@ -107,6 +115,24 @@ export function CustomConnectorPanel({
 				description: manifest?.description || t("connectors.sheet.custom"),
 				content: (
 					<>
+						{safari && onTry && manifest?.tools.some((tool) => tool.name === "page" && tool.mode === "query") ? (
+							<>
+								<p>{t(`connectors.external.${safari}.prepare`)}</p>
+								{status === "connectors.sheet.deviceConnected" ? (
+									<Button
+										variant="primary"
+										onClick={() => {
+											onClose();
+											onTry(t(`connectors.external.${safari}.draft`));
+										}}
+									>
+										{t("connectors.sheet.try")}
+									</Button>
+								) : (
+									<p>{t("connectors.external.reconnectMac")}</p>
+								)}
+							</>
+						) : null}
 						{!data || !manifest ? (
 							<div role="status" className="text-caption text-[var(--color-text-secondary)]">
 								{query.isFetching ? t("app.loading") : t("connectors.customDetails.loading")}

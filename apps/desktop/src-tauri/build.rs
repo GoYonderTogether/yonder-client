@@ -131,6 +131,7 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rerun-if-changed=../apple/Notifications.mm");
         println!("cargo:rerun-if-changed=../apple/DeviceName.mm");
+        println!("cargo:rerun-if-changed=../apple/CredentialPaste.mm");
         println!("cargo:rerun-if-changed=../apple/AppleCalendar.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContacts.mm");
         println!("cargo:rerun-if-changed=../apple/AppleReminders.mm");
@@ -161,6 +162,7 @@ fn main() {
             .file("../apple/ApplePlaceSearch.mm")
             .file("../apple/Notifications.mm")
             .file("../apple/DeviceName.mm")
+            .file("../apple/CredentialPaste.mm")
             .file("../apple/AppleCalendar.mm")
             .file("../apple/AppleContacts.mm")
             .define("YONDER_CONFIGURED_REMINDERS", "1")

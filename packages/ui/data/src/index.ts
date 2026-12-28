@@ -6,7 +6,14 @@
  * never copies server data into component or store state.
  */
 
-export type { Endpoints, Inspiration, SessionSummary, UsageRunFilter } from "@yonder/api-client";
+export type {
+	Endpoints,
+	ExternalApproval,
+	ExternalConnector,
+	Inspiration,
+	SessionSummary,
+	UsageRunFilter,
+} from "@yonder/api-client";
 // Re-exported so a feature can branch on a failure without depending on the HTTP client package.
 export { ApiError, NetworkError } from "@yonder/api-client";
 
@@ -53,7 +60,13 @@ export {
 	useConnectorRequestActions,
 	useConnectorRequestDevices,
 } from "./hooks/connector-requests.ts";
-export { useConnectorActions, useConnectorCatalog, useConnectors } from "./hooks/connectors.ts";
+export {
+	useConnectorActions,
+	useConnectorCatalog,
+	useConnectors,
+	useExternalApprovals,
+	useExternalConnectors,
+} from "./hooks/connectors.ts";
 export { useContactActions, useContactSearch, useContacts } from "./hooks/contacts.ts";
 export {
 	useConversationListActions,

@@ -4,6 +4,7 @@ import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useMcpPaste } from "../features/me/connectors/mcp-chat.tsx";
 import { haptic } from "../lib/haptics.ts";
 import { prepareIosChatMicrophone } from "../lib/ios-chat-microphone.ts";
 import { CompletionPopup } from "./completion/completion-popup.tsx";
@@ -71,6 +72,7 @@ export function Composer({
 	onVoiceActivityChange,
 }: ComposerProps) {
 	const { t } = useTranslation();
+	const mcp = useMcpPaste(scope);
 	const localInput = useRef<HTMLTextAreaElement>(null);
 	const input = editorRef ?? localInput;
 	const picker = useRef<HTMLInputElement>(null);
@@ -195,7 +197,17 @@ export function Composer({
 		scope,
 		draft,
 		onDraftChange: setDraft,
-		onSend,
+		onSend: () => {
+			if (mcp.intercept(draft)) {
+				setDraft("");
+				return;
+			}
+			if (input.current && mcp.intercept(input.current.value)) {
+				input.current.value = draft;
+				return;
+			}
+			onSend();
+		},
 		onError: reportVoice,
 		editor: input,
 		sending,
@@ -206,6 +218,10 @@ export function Composer({
 		onActivityChange: mobilePicker ? undefined : onVoiceActivityChange,
 	});
 	function updateDraft(field: HTMLTextAreaElement) {
+		if (mcp.intercept(field.value)) {
+			field.value = latestDraft.current;
+			return;
+		}
 		const edit = consumeEdit(latestDraft.current, field.value);
 		latestDraft.current = field.value;
 		if (edit) setDraft(field.value, edit);
@@ -314,6 +330,7 @@ export function Composer({
 			data-composer-mobile={mobilePicker || undefined}
 			className="relative flex flex-col gap-[var(--spacing-2)]"
 		>
+			{mcp.panel}
 			{[cacheFailed && "chat.cacheFailed", error, micError].map(
 				(message) =>
 					message && (
@@ -455,6 +472,11 @@ export function Composer({
 								}}
 								onPaste={(event) => {
 									interrupt();
+									const pastedText = event.clipboardData.getData("text/plain");
+									if (mcp.intercept(pastedText)) {
+										event.preventDefault();
+										return;
+									}
 									if (disabled) return;
 									const pastedFiles = [...event.clipboardData.files];
 									if (pastedFiles.length) {
@@ -462,7 +484,6 @@ export function Composer({
 										addDraftFiles(pastedFiles);
 										return;
 									}
-									const pastedText = event.clipboardData.getData("text/plain");
 									if (onFiles && shouldConvertPasteToFile(pastedText) && files.length < CHAT_ATTACHMENT_LIMIT) {
 										event.preventDefault();
 										addDraftFiles([createPastedTextFile(pastedText)]);

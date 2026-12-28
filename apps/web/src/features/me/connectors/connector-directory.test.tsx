@@ -3,11 +3,15 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { adapter, base, firstDevice, showDirectory, state } from "./connectors-section.fixtures.tsx";
 
+function search(value: string) {
+	fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+}
 const other = { ...firstDevice, id: "other", current: false, name: "Laptop", status: "offline" as const };
 test("the four computer capabilities exist without a device and show a compatible setup path", () => {
 	state.devices = [];
 	const onAddDevice = vi.fn();
 	showDirectory(undefined, undefined, undefined, undefined, onAddDevice);
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 
 	for (const name of ["Computer files", "Terminal and development", "Browser control", "Desktop control"]) {
 		expect(screen.getByRole("button", { name: `Connect · ${name}` })).toBeVisible();
@@ -24,13 +28,17 @@ test("the directory filters and searches device, cloud and custom entries withou
 	state.mail = true;
 	state.instances = [base, { ...base, id: "c", connectorId: "custom:desk", name: "Desk" }];
 	showDirectory();
-	const tabs = within(screen.getByRole("navigation", { name: "Connector categories" }));
-	expect(tabs.getAllByRole("button")).toHaveLength(4);
-	expect(tabs.getByRole("button", { name: "Recommended", pressed: true })).toBeVisible();
+	const tabs = within(screen.getByRole("radiogroup", { name: "Connector categories" }));
+	expect(tabs.getAllByRole("radio")).toHaveLength(4);
+	expect(tabs.getByRole("radio", { name: "Recommended", checked: true })).toBeChecked();
 	expect(screen.getByRole("button", { name: "Connect · Gmail" })).toHaveTextContent("Gmail");
 	expect(screen.getByRole("button", { name: "Device app permissions" })).toBeVisible();
 
+	expect(screen.queryByText("Desk")).toBeNull();
+	expect(screen.queryByText("Computer files")).toBeNull();
+	search("Desk");
 	expect(screen.getAllByRole("button", { name: /Desk$/ })).toHaveLength(1);
+	search("Computer files");
 	expect(screen.getAllByRole("button", { name: /Computer files/ })).toHaveLength(1);
 	expect(screen.queryByRole("region", { name: "General" })).toBeNull();
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BROWSER" } });
@@ -52,6 +60,8 @@ test("offline write-only access is flagged in both collapsed lists, unrelated ca
 	showDirectory(adapter());
 
 	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
+	expect(screen.queryByText("Computer files")).toBeNull();
+	search("Computer files");
 	const files = screen.getByRole("button", { name: /Computer files/ });
 	expect(files).toHaveAccessibleName("Connect · Computer files");
 	fireEvent.click(files);
@@ -64,6 +74,7 @@ test("offline write-only access is flagged in both collapsed lists, unrelated ca
 	fireEvent.click(dialog.getByRole("button", { name: /Laptop/ }));
 	expect(dialog.getByRole("switch", { name: /Computer files/ })).toBeChecked();
 	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	search("");
 	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
 	expect(screen.getByText(/Offline devices/)).toHaveTextContent("Choose permissions again on 1");
 	expect(state.remove).not.toHaveBeenCalled();
@@ -71,6 +82,7 @@ test("offline write-only access is flagged in both collapsed lists, unrelated ca
 test("a single eligible device skips the picker and exposes only the requested permission", () => {
 	state.instances = [{ ...base, status: "offline" }];
 	showDirectory(adapter());
+	search("Computer files");
 
 	fireEvent.click(screen.getByRole("button", { name: /Not ready.*Computer files/ }));
 	const dialog = within(screen.getByRole("dialog"));
@@ -87,6 +99,7 @@ test("selecting a device limits folder details to its own grants without enablin
 		{ ...base, scope: "folder", id: "second", deviceId: other.id, currentDevice: false, name: "Second folder" },
 	];
 	showDirectory(adapter());
+	search("Computer files");
 
 	fireEvent.click(screen.getByRole("button", { name: /Computer files/ }));
 	const dialog = within(screen.getByRole("dialog"));
@@ -118,6 +131,8 @@ test.each(["snapshot", "error", "loading"])(
 		state.mailError = mode === "error";
 		state.mailLoading = mode === "loading";
 		showDirectory();
+		expect(screen.queryByText("Gmail")).toBeNull();
+		fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 
 		if (mode === "snapshot") {
 			expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
@@ -143,6 +158,8 @@ test.each(["connected", "disabled", "needs_reauth"])(
 		state.mail = true;
 		state.accounts = [{ provider: "gmail", enabled: status !== "disabled", status }];
 		showDirectory();
+		expect(screen.queryByText("Gmail")).toBeNull();
+		fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 
 		const button = screen.getByRole("button", { name: /Gmail/ });
 		expect(button.querySelector("[title]")).toHaveAttribute("title", button.getAttribute("aria-label"));
@@ -155,6 +172,7 @@ test("a saved offline authorization is distinct from a ready one with an offline
 	state.devices = [other];
 	state.instances = [{ ...base, deviceId: other.id, currentDevice: false, status: "offline" }];
 	const rerender = showDirectory();
+	search("Computer files");
 
 	expect(screen.getByRole("button", { name: "Authorized, device offline · Computer files" })).toHaveTextContent(
 		/Computer files/,
@@ -169,6 +187,7 @@ test("a history-only snapshot shows saved file permissions without offline recov
 	state.devices = [other];
 	state.instances = [{ ...base, deviceId: other.id, currentDevice: false, status: "offline" }];
 	showDirectory(adapter());
+	search("Computer files");
 
 	const button = screen.getByRole("button", { name: "Computer files" });
 	expect(button.querySelector("svg.lucide")).toBeNull();
@@ -179,6 +198,7 @@ test("a history-only snapshot shows saved file permissions without offline recov
 	expect(dialog.getByRole("switch", { name: /Computer files/ })).toBeDisabled();
 	expect(dialog.queryByText(/offline|retry|snapshot|status unknown/i)).toBeNull();
 	fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+	search("");
 	fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
 	expect(screen.queryByText(/snapshot|status unknown/i)).toBeNull();
 	expect(screen.queryByText(/offline|retry/i)).toBeNull();
@@ -193,6 +213,7 @@ test("a ready account wins over other paused or expired accounts and leaves a si
 		enabled: status !== "disabled",
 	}));
 	showDirectory();
+	fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 	const tile = screen.getByRole("button", { name: "Connected · Gmail" });
 	expect(tile).toHaveTextContent("Gmail");
 	expect(tile.querySelector("svg.lucide-check")).not.toBeNull();
@@ -211,6 +232,7 @@ test("one read grant serves the directory while a write-only peer remains indepe
 		},
 	];
 	showDirectory(adapter());
+	search("Computer files");
 
 	fireEvent.click(screen.getByRole("button", { name: "Connected · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
@@ -231,6 +253,7 @@ test("a limited photo grant works while the device picker retains its scope and 
 	state.catalog = [{ id: "apple-photos", name: "Photos", description: "", kind: "device", platforms: ["ios"] }];
 	state.instances = [{ ...base, connectorId: "apple-photos", accessMode: "limited" }];
 	showDirectory(adapter());
+	search("Photos");
 
 	fireEvent.click(screen.getByRole("button", { name: /Selected photos only · Apple Photos/ }));
 	const panel = within(screen.getByRole("dialog"));
@@ -244,11 +267,11 @@ test("mail address search spans categories and clears on category selection", ()
 	state.mail = true;
 	state.accounts = [{ provider: "gmail", status: "connected", enabled: true, email: "user@example.test" }];
 	showDirectory();
-	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 	expect(screen.queryByRole("button", { name: /Gmail/ })).toBeNull();
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "USER@EXAMPLE" } });
 	expect(screen.getByRole("button", { name: "Connected · Gmail" })).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+	fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 	expect(screen.getByRole("searchbox")).toHaveValue("");
 });
 test("setup recommendations only use this device and open its permission without a picker", () => {
@@ -349,18 +372,39 @@ test("the iPhone welcome shows one alarm switch without upgrading an old read-on
 	expect(state.create).not.toHaveBeenCalled();
 });
 
-test("web recommendations lead with ready apps and keep unavailable providers in the catalog", () => {
+test("recommendations leave saved connections and unavailable providers to their own categories", () => {
 	state.mail = true;
 	state.providerAvailable = false;
 	state.devices = [{ ...firstDevice, current: false }];
 	state.instances = [{ ...base, currentDevice: false }];
 	showDirectory();
-	const group = screen.getByRole("heading", { name: "Common apps" }).closest("section");
-	expect(group).not.toBeNull();
-	if (!group) return;
-	expect(within(group).getAllByRole("button")[0]).toHaveAccessibleName("Connected · Computer files");
-	expect(within(group).queryByRole("button", { name: /Gmail/ })).toBeNull();
+	expect(screen.queryByText("Computer files")).toBeNull();
+	expect(screen.queryByText("Gmail")).toBeNull();
+	expect(screen.queryByText("Browser control")).toBeNull();
+	fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 	expect(screen.getByRole("button", { name: /Gmail/ })).toBeVisible();
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
+	expect(screen.getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
+});
+
+test("recommendations depend on a live configurable device and update after authorization", () => {
+	const rerender = showDirectory();
+	expect(screen.queryByText("Browser control")).toBeNull();
+	rerender(adapter());
+	expect(screen.getByText("Browser control")).toBeVisible();
+	state.instances = [
+		{ ...base, connectorId: "computer-control", capabilities: { ...base.capabilities, browser: true } },
+	];
+	rerender(adapter());
+	expect(screen.queryByText("Browser control")).toBeNull();
+	expect(screen.getByText("Desktop control")).toBeVisible();
+	state.snapshotUnavailable = true;
+	rerender(adapter());
+	expect(screen.queryByText("Desktop control")).toBeNull();
+	state.snapshotUnavailable = false;
+	state.devices = [{ ...firstDevice, status: "offline" }];
+	rerender(adapter());
+	expect(screen.queryByText("Desktop control")).toBeNull();
 });
 function systemCatalog() {
 	state.catalog = [
@@ -379,6 +423,8 @@ function systemCatalog() {
 	];
 }
 function system(name: RegExp) {
+	const filters = screen.getByRole("group", { name: "Filter by system" });
+	fireEvent.click(within(filters).getByRole("button", { name }));
 	const section = screen.getByRole("heading", { name }).closest("section");
 	if (!section) throw new Error("Missing system section");
 	return within(section);
@@ -388,8 +434,8 @@ test("systems list all compatible platforms without an account device, and only 
 	systemCatalog();
 	const add = vi.fn();
 	showDirectory(undefined, undefined, undefined, undefined, add);
-	expect(screen.queryByRole("button", { name: "Mail" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	expect(screen.queryByRole("radio", { name: "Mail" })).toBeNull();
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 	expect(system(/Android/).getByRole("button", { name: /Photos/ })).toBeVisible();
 	const apple = system(/Apple devices/);
 	expect(apple.getAllByRole("button", { name: /Apple Mail/ })).toHaveLength(1);
@@ -403,15 +449,10 @@ test("systems list all compatible platforms without an account device, and only 
 	fireEvent.click(system(/Windows/).getByRole("button", { name: /Computer files/ }));
 	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /device/i }));
 	expect(add).toHaveBeenLastCalledWith(["windows"]);
-	const jumps = within(screen.getByRole("navigation", { name: "Jump to a system" }));
-	expect(jumps.getAllByRole("button").map((button) => button.textContent)).toEqual([
-		"Apple",
-		"Windows",
-		"Linux",
-		"Android",
-	]);
-	fireEvent.click(jumps.getByRole("button", { name: "Linux" }));
-	expect(screen.getByText("Linux", { selector: "h2 span" })).toHaveFocus();
+	const filters = within(screen.getByRole("group", { name: "Filter by system" }));
+	expect(filters.getAllByRole("button")).toHaveLength(4);
+	expect(filters.getByRole("button", { name: "Windows", pressed: true })).toBeVisible();
+	expect(screen.queryByRole("heading", { name: /Linux/ })).toBeNull();
 	const linux = system(/Linux/);
 	expect(linux.getAllByRole("button")).toHaveLength(2);
 	fireEvent.click(linux.getByRole("button", { name: /Terminal/ }));
@@ -427,9 +468,9 @@ test("shared capabilities stay within their system when computing status and ope
 	state.instances = [base];
 	state.mail = true;
 	showDirectory(adapter());
-	fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+	fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 	expect(screen.queryByRole("button", { name: /Apple Mail/ })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 	expect(system(/Windows/).getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
 	fireEvent.click(system(/Apple devices/).getByRole("button", { name: "Connect · Computer files" }));
 	const panel = within(screen.getByRole("dialog"));
@@ -440,7 +481,7 @@ test("shared capabilities stay within their system when computing status and ope
 test("the custom section only drafts a Bot request and never grants permissions", () => {
 	const draft = vi.fn();
 	showDirectory(undefined, draft);
-	fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+	fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
 	expect(screen.getByText("No custom connectors yet")).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Device app permissions" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Ask the Bot to create a connector" }));
@@ -460,7 +501,7 @@ test("existing Linux terminal grants can be reviewed and revoked from a differen
 		},
 	];
 	showDirectory(adapter());
-	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 	fireEvent.click(system(/Linux/).getByRole("button", { name: /Connected · Terminal/ }));
 	const panel = within(screen.getByRole("dialog"));
 	expect(panel.getByRole("switch")).toBeChecked();
@@ -474,6 +515,7 @@ test("saved account identity stays read-only without a live connection indicator
 	state.snapshotUnavailable = true;
 	state.accounts = [{ provider: "gmail", enabled: true, status: "connected", email: "account@example.test" }];
 	showDirectory();
+	fireEvent.click(screen.getByRole("radio", { name: "Mail" }));
 	fireEvent.click(screen.getByRole("button", { name: "Gmail" }));
 	const dialog = within(screen.getByRole("dialog"));
 	expect(dialog.getByRole("button", { name: "account@example.test" })).toBeDisabled();
@@ -535,11 +577,13 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 	];
 	showDirectory(adapter());
 
-	expect(screen.getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
-	expect(screen.getByRole("button", { name: "Connect · Browser control" })).toBeVisible();
-	expect(screen.getByRole("button", { name: "Connect · Apple Notes" })).toBeVisible();
-	expect(screen.getByRole("button", { name: "Connect · Android Photos" })).toBeVisible();
-	expect(screen.getByRole("button", { name: "Connect · Desk" })).toBeVisible();
+	for (const name of ["Computer files", "Browser control", "Apple Notes", "Android Photos", "Desk"]) {
+		expect(screen.queryByText(name)).toBeNull();
+	}
+	for (const name of ["Browser control", "Apple Notes", "Android Photos", "Desk", "Computer files"]) {
+		search(name);
+		expect(screen.getByRole("button", { name: `Connect · ${name}` })).toBeVisible();
+	}
 
 	fireEvent.click(screen.getByRole("button", { name: "Connect · Computer files" }));
 	const dialog = within(screen.getByRole("dialog"));
@@ -552,7 +596,7 @@ test("connectors authorized on macOS or phone never show as connected on Windows
 
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value: "files" } });
 	expect(screen.getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "System" }));
+	fireEvent.click(screen.getByRole("radio", { name: "System" }));
 	expect(system(/Windows/).getByRole("button", { name: "Connect · Computer files" })).toBeVisible();
 	expect(system(/Apple devices/).getByRole("button", { name: "Connected · Computer files" })).toBeVisible();
 	expect(system(/Apple devices/).getByRole("button", { name: "Connected · Apple Notes" })).toBeVisible();
@@ -566,6 +610,7 @@ test("a sleeping phone retains its connection while a fully offline album shows 
 	const album = { ...base, connectorId: "apple-photos" as const, deviceId: phone.id, currentDevice: false };
 	state.instances = [album];
 	const rerender = showDirectory();
+	search("Photos");
 	const connected = () => expect(screen.getByRole("button", { name: /^Connected · .*Photos/ })).toBeVisible();
 	connected();
 	state.instances = [{ ...album, status: "offline" }];

@@ -2,6 +2,7 @@ import { Button, InlineError, TextField } from "@yonder/ui-components";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../../../lib/keychain.ts";
+import { ProviderLink } from "../../../lib/provider-link.tsx";
 
 import { ConnectorPanel } from "./connector-panel.tsx";
 
@@ -9,7 +10,6 @@ async function invoke<T>(name: string, args?: Record<string, unknown>): Promise<
 	return (await import("@tauri-apps/api/core")).invoke<T>(name, args);
 }
 type Result = { status: string };
-const HELP = "https://help.mail.qq.com/detail/106/985";
 
 export function hasNativeQQMail() {
 	return isTauri() && /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
@@ -87,16 +87,17 @@ export function QQMailSetup({ onClose }: { onClose: () => void }) {
 			onClose={close}
 			preview={{
 				title: t("connectors.qqMail.title"),
-				artwork: "mail",
+				artwork: "qq-mail",
 				description: t("connectors.qqMail.summary"),
 				content: (
 					<div className="flex flex-col gap-[var(--spacing-4)]">
 						{step === "review" ? (
 							<>
 								<p className="text-caption text-[var(--color-text-secondary)]">{t("connectors.qqMail.permissions")}</p>
-								<a href={HELP} target="_blank" rel="noreferrer" className="self-start text-body underline">
-									{t("connectors.qqMail.help")}
-								</a>
+								<p className="text-body">
+									{t("connectors.mail.form.qqGuide")}{" "}
+									<ProviderLink href="https://mail.qq.com/">{t("connectors.mail.form.qqOpen")}</ProviderLink>
+								</p>
 							</>
 						) : null}
 						{step === "entry" ? (
@@ -111,7 +112,10 @@ export function QQMailSetup({ onClose }: { onClose: () => void }) {
 								<div>
 									<p>{t("connectors.qqMail.code")}</p>
 									<div ref={slot} aria-hidden className="mt-[var(--spacing-1)] h-[var(--control-lg,40px)] w-full" />
-									<p className="text-caption text-[var(--color-text-secondary)]">{t("connectors.qqMail.codeNote")}</p>
+									<p className="text-caption text-[var(--color-text-secondary)]">
+										{t("connectors.qqMail.codeNote")}{" "}
+										<ProviderLink href="https://mail.qq.com/">{t("connectors.mail.form.qqOpen")}</ProviderLink>
+									</p>
 								</div>
 							</>
 						) : null}

@@ -7,6 +7,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readClipboardText } from "../../../lib/clipboard.ts";
 import { AccountConnectorPanel, normalizeAuthCode } from "./account-connector-panel.tsx";
 
 const i18n = createI18n("zh-CN");
@@ -39,6 +40,11 @@ vi.mock("@yonder/ui-data", async (importOriginal) => {
 		}),
 	};
 });
+
+vi.mock("../../../lib/clipboard.ts", async (load) => ({
+	...(await load<typeof import("../../../lib/clipboard.ts")>()),
+	readClipboardText: vi.fn(),
+}));
 
 const CAPS = {
 	list: true,
@@ -154,6 +160,60 @@ describe("AccountConnectorPanel", () => {
 		);
 	});
 
+	it.each(["163.com", "126.com", "yeah.net"])(
+		"uses the official %s servers and preserves the app password until manual submit",
+		async (domain) => {
+			const password = "test-code with spaces";
+			vi.mocked(readClipboardText).mockResolvedValueOnce(password);
+			mocks.connect.mockResolvedValueOnce(makeAccount({ provider: "imap" }));
+			renderZh(<AccountConnectorPanel provider={{ ...QQ, id: "imap" }} accounts={[]} onClose={vi.fn()} />);
+			fireEvent.change(screen.getByLabelText("邮箱地址"), { target: { value: `name@${domain}` } });
+			expect(screen.getByRole("link", { name: "打开网易邮箱" })).toHaveAttribute(
+				"href",
+				domain === "yeah.net" ? "https://www.yeah.net/" : `https://mail.${domain}/`,
+			);
+			expect(screen.queryByLabelText("IMAP 服务器")).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: "从剪贴板粘贴" }));
+			const field = screen.getByLabelText("授权码或密码");
+			await waitFor(() => expect(field).toHaveValue(password));
+			expect(field).toHaveAttribute("type", "password");
+			expect(mocks.connect).not.toHaveBeenCalled();
+			fireEvent.click(screen.getByRole("button", { name: "验证并接入" }));
+			await waitFor(() =>
+				expect(mocks.connect).toHaveBeenCalledWith({
+					provider: "imap",
+					email: `name@${domain}`,
+					authCode: password,
+					imapHost: `imap.${domain}`,
+					smtpHost: `smtp.${domain}`,
+				}),
+			);
+		},
+	);
+	it("keeps manual servers for other domains", () => {
+		renderZh(<AccountConnectorPanel provider={{ ...QQ, id: "imap" }} accounts={[]} onClose={vi.fn()} />);
+		fireEvent.change(screen.getByLabelText("邮箱地址"), { target: { value: "user@163.com.example" } });
+		expect(screen.getByLabelText("IMAP 服务器")).toBeVisible();
+		expect(screen.getByLabelText("SMTP 服务器")).toBeVisible();
+		expect(screen.queryByRole("link")).toBeNull();
+	});
+	it("links to QQ webmail and pastes a masked code without submitting", async () => {
+		vi.mocked(readClipboardText).mockResolvedValueOnce("abcd efgh-ijkl mnop");
+		renderZh(<AccountConnectorPanel provider={QQ} accounts={[]} onClose={vi.fn()} />);
+		expect(screen.getByRole("link", { name: "打开 QQ 邮箱" })).toHaveAttribute("href", "https://mail.qq.com/");
+		fireEvent.click(screen.getByRole("button", { name: "从剪贴板粘贴" }));
+		const field = screen.getByLabelText("16 位授权码");
+		await waitFor(() => expect(field).toHaveValue("abcdefghijklmnop"));
+		expect(field).toHaveAttribute("type", "password");
+		expect(mocks.connect).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "显示授权码" }));
+		expect(field).toHaveAttribute("type", "text");
+	});
+	it("explains when the Gmail provider is unavailable", () => {
+		renderZh(<AccountConnectorPanel provider={{ ...GMAIL, available: false }} accounts={[]} onClose={vi.fn()} />);
+		expect(screen.getByText("当前服务暂未配置 Google OAuth。")).toBeVisible();
+		expect(screen.getByRole("button", { name: "暂未配置" })).toBeDisabled();
+	});
 	it("starts Gmail OAuth in 1 click and polls immediately on postMessage", async () => {
 		const attempt: MailAuthAttemptView = {
 			id: "moa_1",
@@ -168,13 +228,18 @@ describe("AccountConnectorPanel", () => {
 		};
 		const openSpy = vi.spyOn(window, "open").mockReturnValue({} as Window);
 		mocks.startOAuth.mockResolvedValueOnce({ attempt });
-		mocks.pollOAuthAttempt.mockResolvedValueOnce({ ...attempt, state: "completed", email: "me@gmail.com" });
+		mocks.pollOAuthAttempt
+			.mockResolvedValueOnce({ ...attempt, authorizeUrl: null })
+			.mockResolvedValueOnce({ ...attempt, state: "completed", email: "me@gmail.com" });
 
 		renderZh(<AccountConnectorPanel provider={GMAIL} accounts={[]} onClose={vi.fn()} />);
 		fireEvent.click(screen.getByRole("button", { name: "连接 Gmail" }));
 
 		await waitFor(() => expect(openSpy).toHaveBeenCalledWith(attempt.authorizeUrl, "_blank", "noopener,noreferrer"));
 		await screen.findByText("请在打开的 Google 页面完成授权…");
+		fireEvent.click(screen.getByRole("button", { name: "重试" }));
+		await waitFor(() => expect(mocks.pollOAuthAttempt).toHaveBeenCalledTimes(1));
+		expect(screen.getByRole("link", { name: "重新打开授权页" })).toHaveAttribute("href", attempt.authorizeUrl);
 		window.dispatchEvent(
 			new MessageEvent("message", { origin: window.location.origin, data: { type: "yonder.mail.oauth.done" } }),
 		);

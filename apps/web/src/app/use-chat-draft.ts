@@ -11,6 +11,7 @@ import {
 	writeChatCache,
 } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { looksLikeMcp } from "../features/me/connectors/mcp-config.ts";
 import { pcm16WavDurationMs } from "../lib/browser-meeting-wav.ts";
 import type { Spoken } from "../lib/chat-voice.ts";
 import { isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-image.ts";
@@ -148,6 +149,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		if (!scope || current.current.key !== scope || !current.current.loaded) return;
 		const before = current.current.value;
 		let value = update(before);
+		if (value.text !== before.text && looksLikeMcp(value.text)) return;
 		const restored = bindingHistory.current(scope, before, value, inputType);
 		if (restored) value = { ...value, bindings: restored };
 		// Persist each edited draft with the nonce it will send, including the attachment selection.
@@ -313,6 +315,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 			if (text.trim() || files.length) return;
 		}
 		const draft = current.current.value;
+		if (looksLikeMcp(draft.text)) return;
 		const skillIds = boundSkillIds(draft.text, draft.bindings ?? []);
 		const mentionedMemberIds = boundMemberIds(draft.text, draft.bindings ?? []);
 		if (!draft.text.trim() && !draft.files.length) return;

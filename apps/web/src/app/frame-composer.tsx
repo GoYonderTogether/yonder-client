@@ -4,6 +4,7 @@ import { useData, useSkills, useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import { type RefObject, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { McpApproval } from "../features/me/connectors/mcp-chat.tsx";
 import { voiceDuration } from "../lib/chat-voice.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { ItemModelPicker } from "../pages/item-model-picker.tsx";
@@ -112,6 +113,9 @@ export function FrameComposer({
 					</IconButton>
 				</div>
 			) : null}
+			{chat.allowReadingQuote && chat.target && !chat.focus && !disconnected && draft.loaded && (
+				<McpApproval key={chat.target.id} conversationId={chat.target.id} />
+			)}
 			<Composer
 				readingSource={readingSource}
 				modelPicker={

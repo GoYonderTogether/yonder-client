@@ -65,6 +65,7 @@ vi.mock("@yonder/ui-data", () => ({
 		reset: vi.fn(),
 	}),
 	useConnectors: () => ({ data: { items: [] }, isError: false, isLoading: false }),
+	useExternalApprovals: () => ({ query: { data: { items: [] }, refetch: vi.fn() }, decide: vi.fn() }),
 	useCreateItem: () => ({ isPending: false, mutateAsync: vi.fn() }),
 	useDataQueryClient: () => ({ getQueryData: () => mocks.liveScene }),
 	useItemSession: () => ({ data: undefined }),

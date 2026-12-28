@@ -142,7 +142,10 @@ export function useDirectoryMail(enabled: boolean) {
 			error: accounts.isError || (!accounts.data && !accounts.isLoading),
 		});
 		const name = t(`connectors.mail.providers.${provider.id}.name`);
-		const description = t(`connectors.mail.providers.${provider.id}.description`);
+		const description =
+			provider.id === "gmail" && !provider.available
+				? t("connectors.mail.oauth.notConfigured")
+				: t(`connectors.mail.providers.${provider.id}.description`);
 		return { provider, bound, status, name, description };
 	});
 	const active = items.find((item) => item.provider.id === selected);

@@ -9,6 +9,8 @@ import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 const state = vi.hoisted(() => ({
 	devices: [] as DeviceSummary[],
 	mail: false,
+	external: [] as import("@yonder/ui-data").ExternalConnector[],
+	change: vi.fn(),
 	providerAvailable: true,
 	snapshotUnavailable: false,
 	accounts: [] as { provider: string; enabled: boolean; status: string; email?: string }[],
@@ -53,6 +55,7 @@ vi.mock("@yonder/ui-data", () => ({
 		update: { mutateAsync: state.update },
 		remove: { mutateAsync: state.remove },
 	}),
+	useExternalConnectors: () => ({ query: { data: { items: state.external } }, change: state.change }),
 	useMailProviders: () => ({
 		data: { items: state.mail ? [{ id: "gmail", available: state.providerAvailable }] : [] },
 		isError: false,
@@ -158,6 +161,8 @@ beforeEach(() => {
 	state.instances = [];
 	state.catalog = [];
 	state.mail = false;
+	state.external = [];
+	state.change.mockReset();
 	state.providerAvailable = true;
 	state.snapshotUnavailable = false;
 	state.accounts = [];

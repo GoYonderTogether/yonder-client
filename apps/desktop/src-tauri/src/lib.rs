@@ -5,6 +5,8 @@ mod apple_resources;
 
 #[cfg(target_os = "macos")]
 pub mod browser_host;
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+mod credential_paste;
 mod device_download;
 mod web_navigation;
 #[cfg(desktop)]
@@ -219,6 +221,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(feature = "internal-admin")]
             internal_admin::internal_admin,
+            #[cfg(any(target_os = "ios", target_os = "macos"))]
+            credential_paste::paste_connector_credential,
             web_navigation::open_external_link,
             ios_chat_microphone::prepare_chat_microphone,
             ios_chat_microphone::chat_recording_haptics,
@@ -275,6 +279,8 @@ pub fn run() {
             qq_mail_macos::qq_mail_field_clear,
             #[cfg(target_os = "macos")]
             qq_mail_macos::qq_mail_verify,
+            #[cfg(any(target_os = "ios", target_os = "macos"))]
+            credential_paste::paste_connector_credential,
             web_navigation::open_external_link,
             desktop_tray::get_desktop_close_behavior,
             desktop_tray::set_desktop_close_behavior,

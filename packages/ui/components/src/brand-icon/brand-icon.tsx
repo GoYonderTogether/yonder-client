@@ -1,5 +1,6 @@
 import { BRANDS, type BrandId, type BrandKind } from "@yonder/protocol";
 import { AppWindow, Globe, MessageCircle, Smartphone } from "lucide-react";
+import amap from "./amap.png";
 import antigravity from "./antigravity.png";
 import appleCalendar from "./apple-calendar.png";
 import appleContacts from "./apple-contacts.png";
@@ -14,22 +15,35 @@ import appleVoiceMemos from "./apple-voice-memos.png";
 import chatgpt from "./chatgpt.png";
 import claude from "./claude.png";
 import codex from "./codex.png";
+import douyin from "./douyin.png";
 import feishu from "./feishu.png";
 import gmail from "./gmail.png";
+import hackernews from "./hackernews.svg";
 import lark from "./lark.png";
+import luckin from "./luckin.png";
+import mcdonalds from "./mcdonalds.png";
+import notion from "./notion.png";
 import qq from "./qq.png";
 import qqMail from "./qq-mail.png";
 import tencentMeeting from "./tencent-meeting.png";
 import wechat from "./wechat.png";
+import xiaohongshu from "./xiaohongshu.png";
 
 /**
- * Official icons for registered brands and citation-only apps. Each file is the icon bundled in that
- * brand's own app, scaled to 128px — never a hand-drawn copy, never one brand's icon standing in for
+ * Official icons for registered brands, connectors and citations. Use the app icon at 128px or the
+ * service’s own vector mark. Never use a hand-drawn copy or one brand’s icon standing in for
  * another. A registry id with no file here is not faked: `BrandIcon` falls back to the neutral icon
  * for that brand's `kind`. Adding a brand is one sourced file and one line here.
  */
-type IconId = BrandId | "codex" | "chatgpt" | "claude" | "antigravity";
+// Official app listing IDs. These marks identify the connected services only.
+// https://apps.apple.com/cn/app/id461703208 (高德), /id741292507 (小红书),
+// /id1142110895 (抖音), /id1232780281 (Notion). Use the unbadged artwork from
+// https://apps.apple.com/us/app/id922103212 (McDonald's) and /id6744305418 (Luckin).
+// Hacker News uses its own https://news.ycombinator.com/y18.svg.
+const connectorIcons = { amap, mcdonalds, luckin, notion, hackernews, xiaohongshu, douyin };
+type IconId = keyof typeof connectorIcons | BrandId | "codex" | "chatgpt" | "claude" | "antigravity";
 const ICONS: Partial<Record<IconId, string>> = {
+	...connectorIcons,
 	codex,
 	chatgpt,
 	claude,

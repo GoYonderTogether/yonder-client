@@ -3,6 +3,47 @@ import type { CreateConnectorRequest, UpdateConnectorRequest } from "@yonder/pro
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
+function unsupported(error: Error | null) {
+	return error && "status" in error && (error.status === 404 || error.status === 405 || error.status === 501);
+}
+
+export function useExternalConnectors(enabled: boolean) {
+	const api = useApi();
+	const client = useQueryClient();
+	const queryKey = keys.connectors.external();
+	const query = useQuery({ queryKey, queryFn: () => api.externalConnectors(), enabled, retry: false, gcTime: 0 });
+	// Keep credentials out of React Query mutation variables and persistent storage.
+	async function change(...params: Parameters<typeof api.changeExternalConnector>) {
+		const result = await api.changeExternalConnector(...params);
+		if (result.ok !== true) throw new Error("not_confirmed");
+		await client.invalidateQueries({ queryKey });
+	}
+	async function importConfig(body: Parameters<typeof api.importExternalConnector>[0]) {
+		const result = await api.importExternalConnector(body);
+		if (result.ok !== true || !result.item?.connected) throw new Error("not_confirmed");
+		await client.invalidateQueries({ queryKey });
+		return result.item;
+	}
+	return { query, change, importConfig, unavailable: unsupported(query.error) };
+}
+
+// This query is mounted only for the signed-in owner's visible primary conversation.
+export function useExternalApprovals(conversationId: string) {
+	const api = useApi();
+	const query = useQuery({
+		queryKey: keys.connectors.approvals(conversationId),
+		queryFn: ({ signal }) => api.externalApprovals(conversationId, signal),
+		gcTime: 0,
+		retry: false,
+		refetchInterval: (q) => (unsupported(q.state.error) ? false : q.state.status === "error" ? 30000 : 5000),
+		refetchIntervalInBackground: false,
+	});
+	return {
+		query,
+		decide: (id: string, decision: "approve" | "reject") => api.decideExternalApproval(id, conversationId, decision),
+	};
+}
+
 export function useConnectorCatalog(apple = false, android = false, appleFiles = false) {
 	const api = useApi();
 	return useQuery({

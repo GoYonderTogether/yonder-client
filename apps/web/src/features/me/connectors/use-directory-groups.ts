@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { currentPlatform } from "../../../lib/platform.ts";
 import { useBrowserReady } from "./browser-engine-setting.tsx";
 import { type ConnectorGroup, groupConnectors, groupKey } from "./connector-groups.ts";
-import { type ControlReadiness, combineStatuses, connectedForDisplay, deviceStatus } from "./connector-status.ts";
+import { type ControlReadiness, combineStatuses, deviceStatus } from "./connector-status.ts";
 import { connectedFirst, useDirectoryMail } from "./directory-tile.tsx";
+import { useExternalDirectory } from "./external-directory.tsx";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 import { useDesktopPermissions } from "./screen-recording-permission.tsx";
 
@@ -41,7 +42,7 @@ function supports(group: ConnectorGroup, capability: Capability) {
 			: m.id === `computer-control:${capability}`,
 	);
 }
-function canShowOnWelcome(
+function canConfigureHere(
 	device: DeviceSummary,
 	group: ConnectorGroup,
 	capability?: Capability,
@@ -82,15 +83,15 @@ function deviceChoices(
 	});
 }
 
-const categories = ["recommended", "mail", "system", "custom"] as const;
+const categories = ["recommended", "external", "mail", "system", "custom"] as const;
 type Platform = DeviceSummary["platform"];
-const systems: { id: "apple" | "windows" | "linux" | "android"; platforms: Platform[] }[] = [
+export const systems: { id: "apple" | "windows" | "linux" | "android"; platforms: Platform[] }[] = [
 	{ id: "apple", platforms: ["ios", "macos"] },
 	{ id: "windows", platforms: ["windows"] },
 	{ id: "linux", platforms: ["linux"] },
 	{ id: "android", platforms: ["android"] },
 ];
-const recommendedIds: Record<DeviceSummary["platform"], string[]> = {
+const welcomeIds: Record<DeviceSummary["platform"], string[]> = {
 	macos: [
 		"local-files",
 		"apple-notes",
@@ -137,7 +138,7 @@ const macSetupOrder = [
 	"computer-control:browser",
 ];
 function welcomeCards<T extends { id: string }>(platform: Platform, deviceItems: T[]) {
-	const order = platform === "macos" ? macSetupOrder : recommendedIds[platform];
+	const order = platform === "macos" ? macSetupOrder : welcomeIds[platform];
 	const last = ["computer-control:terminal", "computer-control:desktop"];
 	const ids = [...new Set([...order, ...deviceItems.map(({ id }) => id).filter((id) => !last.includes(id)), ...last])];
 	const localApps = ids.flatMap((id) => deviceItems.filter((item) => item.id === id));
@@ -155,7 +156,7 @@ export function hasEnoughWelcomeConnections(
 	for (const group of groupConnectors(definitions, device.platform, grants)) {
 		if (group.id.startsWith("custom:")) continue;
 		for (const capability of group.id === "computer" ? capabilities : [undefined]) {
-			if (!canShowOnWelcome(device, group, capability, localFiles)) continue;
+			if (!canConfigureHere(device, group, capability, localFiles)) continue;
 			const id = !capability ? group.id : capability === "files" ? "local-files" : `computer-control:${capability}`;
 			const status = deviceStatus({
 				device,
@@ -196,12 +197,15 @@ export function useDirectoryGroups({
 	const [query, setQuery] = useState("");
 	const [selectedCategory, setCategory] = useState<(typeof categories)[number]>("recommended");
 	const mail = useDirectoryMail(!recommendedOnly);
-	const tabs = categories.filter((id) => id !== "mail" || mail.items.length > 0);
-	const category = tabs.includes(selectedCategory) ? selectedCategory : "recommended";
-
 	const local = rows.find((r) => r.device.current);
 	const forThisDevice = Boolean(local && local.device.platform !== "miniprogram");
 	const platform = local?.device.platform ?? hostPlatform();
+	const external = useExternalDirectory(!recommendedOnly, platform === "macos");
+	const tabs = categories.filter(
+		(id) => (id !== "external" || external.enabled) && (id !== "mail" || mail.items.length > 0),
+	);
+	const category = tabs.includes(selectedCategory) ? selectedCategory : "recommended";
+
 	const localControl = (capability: "browser" | "desktop") =>
 		!missing &&
 		local?.device.status === "online" &&
@@ -292,7 +296,7 @@ export function useDirectoryGroups({
 				missing,
 				controls,
 				localFiles,
-			).filter((row) => !recommendedOnly || canShowOnWelcome(row.device, row.group, entry.capability, localFiles));
+			).filter((row) => !recommendedOnly || canConfigureHere(row.device, row.group, entry.capability, localFiles));
 			const localChoice = choices.find((choice) => choice.device.current);
 			// A limited or partial local grant should not look like full access on the welcome card,
 			// and device-scoped entries in the directory must reflect the current device's own state.
@@ -362,8 +366,27 @@ export function useDirectoryGroups({
 	const deviceItems = items
 		.filter((item) => !recommendedOnly || (!item.id.startsWith("custom:") && item.choices.length > 0))
 		.map((item) => deviceTile(item));
-	const all = [...deviceItems, ...(recommendedOnly ? [] : mail.items)].sort(connectedFirst);
-	function groupResults(): [string, typeof all][] {
+	// Installed Mac packages keep their existing controls and the status of the Mac they run on.
+	const apps = external.items.map((app) => {
+		const installed = deviceItems.find((device) => device.id === app.id);
+		if (!installed) return app;
+		const choices = items.find((item) => item.id === app.id)?.choices ?? [];
+		return {
+			...app,
+			...installed,
+			description: app.description,
+			keywords: [...installed.keywords, installed.description, app.name, ...app.keywords],
+			status: combineStatuses(choices.map((choice) => choice.status)),
+		};
+	});
+	const otherDevices = deviceItems.filter((item) => !apps.some((app) => app.id === item.id));
+	const accounts = recommendedOnly ? [] : mail.items;
+	const all = [...otherDevices, ...accounts, ...apps, ...external.custom].sort(connectedFirst);
+	const appGroups: [string, typeof apps][] = (["dining", "news", "macPage", "developer"] as const).map((section) => [
+		t(`connectors.external.${section}`),
+		apps.filter((app) => app.section === section).sort(connectedFirst),
+	]);
+	function groupResults(): [string, typeof all, (typeof systems)[number]?][] {
 		if (text)
 			return [
 				[
@@ -378,31 +401,74 @@ export function useDirectoryGroups({
 					(item) =>
 						!item.id.startsWith("custom:") && item.platforms.some((platform) => system.platforms.includes(platform)),
 				);
-				return [title, supported.map((item) => deviceTile(scoped(item, system), system)).sort(connectedFirst)];
+				return [title, supported.map((item) => deviceTile(scoped(item, system), system)).sort(connectedFirst), system];
 			});
-		if (category === "mail") return [[t("connectors.directory.mail"), mail.items.sort(connectedFirst)]];
+		if (category === "external") return appGroups;
+		if (category === "mail")
+			return [
+				[
+					t(external.enabled ? "connectors.external.email" : "connectors.directory.mail"),
+					mail.items.sort(connectedFirst),
+				],
+			];
 		if (category === "custom")
-			return [[t("connectors.directory.custom"), deviceItems.filter((item) => item.id.startsWith("custom:"))]];
-		const priority = recommendedIds[platform];
+			return [
+				[
+					t("connectors.directory.custom"),
+					[...external.custom, ...deviceItems.filter((item) => item.id.startsWith("custom:"))],
+				],
+			];
 		if (recommendedOnly) return [["welcome", welcomeCards(platform, deviceItems)]];
-		const suggested = priority.flatMap((id) =>
-			all.filter((item) => item.id === id && item.status.reason !== "unavailable" && item.status.kind !== "unknown"),
+
+		// Only suggest permissions that can be granted here and have no grant on any device.
+		const localPicks = items.filter(
+			({ localChoice, choices, capability }) =>
+				!missing &&
+				localChoice?.device.status === "online" &&
+				!choices.some(({ status }) => status.connected) &&
+				canConfigureHere(localChoice.device, localChoice.group, capability, localFiles),
 		);
-		const common = [
-			...suggested,
-			...all.filter((item) => connectedForDisplay(item.status) && !suggested.includes(item)),
-		]
-			.sort(connectedFirst)
-			.slice(0, 8);
-		const recommended = forThisDevice ? suggested.sort(connectedFirst) : common;
-		return [
-			[t(forThisDevice ? "connectors.directory.forYou" : "connectors.directory.common"), recommended],
-			[t("connectors.directory.more"), all.filter((item) => !recommended.includes(item))],
-		];
+		const system = [
+			"apple-photos",
+			"android-photos",
+			"computer-control:browser",
+			"computer-control:desktop",
+			"local-files",
+			"android-files",
+			"computer-control:terminal",
+			"apple-calendar",
+			"android-calendar",
+			"apple-notes",
+			"apple-reminders",
+			"android-notifications",
+		].flatMap((id) => localPicks.filter((item) => item.id === id).map((item) => deviceTile(item)));
+		const [featured, second] = appGroups
+			.flatMap(([, entries]) => entries)
+			.filter((app) => app.section !== "developer" && !app.device && app.status.kind === "available");
+		const mailPick = accounts.find((account) => account.status.kind === "available");
+		const picks = [system[0], featured, ...system.slice(1, 3), second, mailPick, ...system.slice(3, 5)].filter(
+			(item) => item !== undefined,
+		);
+		return [[t("connectors.directory.recommended"), picks]];
 	}
 	const groups = groupResults().filter(([, entries]) => entries.length);
 	const chooseDevice = (device?: string) => {
 		if (selection) setSelection({ ...selection, device });
 	};
-	return { query, setQuery, text, category, setCategory, tabs, groups, current, target, mail, close, chooseDevice };
+	return {
+		query,
+		setQuery,
+		text,
+		platform,
+		category,
+		setCategory,
+		tabs,
+		groups,
+		current,
+		target,
+		mail,
+		external,
+		close,
+		chooseDevice,
+	};
 }
