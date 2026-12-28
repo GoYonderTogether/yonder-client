@@ -1,7 +1,10 @@
 type Point = { lat: number; lng: number };
 
 export interface RecordPlaceSearchRequest {
+	/** May be empty for a nearby lookup. */
 	keyword: string;
+	/** One explicitly shared WGS84 point. Omit for an unbounded keyword search. */
+	center?: Point;
 }
 
 export interface RecordPlaceSearchResult {
