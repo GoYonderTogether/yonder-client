@@ -1360,8 +1360,10 @@ body:has(.landing dialog[open]) {
 	text-align: center;
 	white-space: normal;
 }
-.landing .lp-inapp-card .lp-actions {
+.landing .hero-actions .lp-actions {
 	justify-content: center;
+}
+.landing .lp-inapp-card .lp-actions {
 	width: 100%;
 }
 .landing .lp-inapp-card .lp-download-note {

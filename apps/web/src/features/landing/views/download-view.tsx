@@ -85,7 +85,7 @@ export function DownloadList({
 	const [failed, setFailed] = useDownloadArrival(
 		arrival,
 		share.search,
-		supports && href !== "#get" ? href : null,
+		supports && href !== "#get" && selection?.url !== href ? href : null,
 		onNativeOpen,
 		select,
 	);

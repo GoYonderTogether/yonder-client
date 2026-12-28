@@ -9,7 +9,8 @@ import { parse } from "postcss";
 import type { IndexHtmlTransformContext } from "vite";
 import { defineConfig, loadEnv } from "vite";
 import { internalOrigin } from "../../scripts/release/internal-origin.mjs";
-import { publicIosDownload } from "./src/features/landing/downloads.ts";
+import { createDownloadCatalog, publicIosDownload } from "./src/features/landing/downloads.ts";
+import { detectEnvironment } from "./src/features/landing/environment.ts";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
 // bundle and the release all agree without a second source of truth.
@@ -100,7 +101,7 @@ function siteOutput() {
 function criticalCss(coast: string, mobile: string) {
 	const preview = readFileSync(new URL(`${views}coast-preview.webp`, import.meta.url), "base64");
 	const selected =
-		/\.(bar|tools|wordmark|lang|menu|pill|hero|intro|hero-actions|coast|sun|daylight|wave|scrub|lp-actions|lp-download-split|lp-download-main|lp-download-toggle)\b/;
+		/\.(bar|tools|wordmark|lang|menu|pill|hero|intro|hero-actions|coast|sun|daylight|wave|scrub|lp-actions|lp-download-split|lp-download-main|lp-download-toggle|lp-download-note)\b/;
 	const rules = ["landing-coast.css", "landing-daylight.css"]
 		.map((file) => {
 			const sheet = parse(readFileSync(new URL(views + file, import.meta.url), "utf8"));
@@ -169,11 +170,40 @@ function intro(lang: keyof typeof landingResources) {
  <div class="coast" aria-hidden="true"><div class="sun"></div></div>
  <div class="intro"><h1><span class="wordmark">${brand}</span> <span>${title}</span></h1>
  <p>${copy("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}<br>${copy("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}</p>
- <div class="hero-actions"><div class="lp-actions">
+ <div class="hero-actions"><div class="lp-download"><div class="lp-actions">
  <div class="lp-download-split"><a data-intro-download class="pill lp-download-main" href="/download">${icon(Download, 16)}${text(hero.download)}</a>
- <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div></div></div>
+ <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div></div>
+ <span class="lp-download-note" role="status"></span></div></div>
  <div class="daylight" aria-hidden="true"><span>${icon(Play, 13)}</span><time>08:20</time><div class="scrub" style="--dial:0%"><svg width="100%" height="38" viewBox="0 0 176 38" preserveAspectRatio="none"><path d="${bars}" stroke="#aaa99e" stroke-width="1.6"/></svg></div></div>
  </div></section></main></div>`;
+}
+
+// Both HTML entries move the selected language out of this template before external JS arrives.
+// Attach the listeners to those nodes so React removes them together with the intro.
+function introDownloads() {
+	const catalog = createDownloadCatalog(manifest.version);
+	const links = { windows: catalog.windows.url, macos: catalog.macos.url, android: catalog.android.url };
+	const guides = {
+		en: landingResources.en.translation.landing.install,
+		"zh-CN": landingResources["zh-CN"].translation.landing.install,
+	};
+	return `<script>(() => {
+		const {platform} = (${detectEnvironment.toString()})(navigator.userAgent, navigator.maxTouchPoints);
+		const url = ${JSON.stringify(links)}[platform];
+		if (!url) return;
+		const guides = ${JSON.stringify(guides).replaceAll("<", "\\u003c")};
+		const template = document.getElementById("landing-intro").content;
+		for (const link of template.querySelectorAll("[data-intro-download]")) {
+			link.addEventListener("click", () => {
+				const intro = link.closest("[data-landing-intro]");
+				link.href = url;
+				link.target = "_blank";
+				link.rel = "noopener";
+				intro.dataset.downloading = url;
+				intro.querySelector('[role="status"]').textContent = guides[intro.lang][platform];
+			});
+		}
+	})();</script>`;
 }
 
 function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
@@ -193,7 +223,7 @@ function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
 	return html.replace(
 		marker,
 		() =>
-			`<template id="landing-intro"><link rel="preload" as="image" fetchpriority="high" media="(max-width:779px)" href="${mobile}"><link rel="preload" as="image" fetchpriority="high" media="(min-width:780px)" href="${coast}"><style>${criticalCss(coast, mobile)}</style>${intro("zh-CN")}${intro("en")}</template>`,
+			`<template id="landing-intro"><link rel="preload" as="image" fetchpriority="high" media="(max-width:779px)" href="${mobile}"><link rel="preload" as="image" fetchpriority="high" media="(min-width:780px)" href="${coast}"><style>${criticalCss(coast, mobile)}</style>${intro("zh-CN")}${intro("en")}</template>${introDownloads()}`,
 	);
 }
 

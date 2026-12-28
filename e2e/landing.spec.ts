@@ -40,6 +40,62 @@ for (const path of ["/", "/download", "/download/"]) {
 	});
 }
 
+for (const [path, userAgent, locale, button, installer, hint] of [
+	[
+		"/",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+		"zh-CN",
+		".lp-download-main",
+		`${downloadRoot}_x64-setup.exe`,
+		"选择简体中文或英语",
+	],
+	["/", mac, "en-US", ".bar .pill", `${downloadRoot}_aarch64.dmg`, "drag Yonder to Applications"],
+	["/download", android, "zh-CN", ".lp-download-main", androidApk, "APK"],
+] as const) {
+	test(`early ${button} download shows ${hint} before and after React mounts`, async ({ browser }) => {
+		const page = await browser.newPage({ userAgent, locale });
+		const requests: string[] = [];
+		let resume = () => {};
+		const blocked = new Promise<void>((resolve) => {
+			resume = resolve;
+		});
+		try {
+			await page.route("**/assets/*.js", async (route) => {
+				await blocked;
+				await route.continue();
+			});
+			await page.context().route("https://dl.zethai.cn/**", (route) => {
+				requests.push(route.request().url());
+				return route.fulfill({ headers: { "Content-Disposition": "attachment" }, body: "installer" });
+			});
+			await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+			await page.goto(path, { waitUntil: "commit" });
+			if (userAgent === android) await page.setViewportSize({ width: 360, height: 800 });
+			const intro = page.locator("[data-landing-intro]");
+			const offset = () =>
+				page.locator(".lp-download-split").evaluate((node) => {
+					const box = node.getBoundingClientRect();
+					return Math.abs(box.x + box.width / 2 - innerWidth / 2);
+				});
+			await intro.locator(button).click();
+			await expect(intro.getByRole("status")).toContainText(hint);
+			expect(await offset()).toBeLessThan(1);
+			await expect.poll(() => requests).toEqual([installer]);
+			resume();
+			await expect(intro).toHaveCount(0);
+			const guide = page.locator(path === "/" ? ".lp-hero" : "#get").getByRole("status");
+			await expect(guide).toBeInViewport();
+			await expect(guide).toContainText(hint);
+			expect(await offset()).toBeLessThan(1);
+			await page.waitForLoadState("networkidle");
+			expect(requests).toEqual([installer]);
+		} finally {
+			resume();
+			await page.close();
+		}
+	});
+}
+
 for (const width of [320, 390, 1440]) {
 	test(`home at ${width}px paints one responsive coast before modules and retains the hero geometry`, async ({
 		page,

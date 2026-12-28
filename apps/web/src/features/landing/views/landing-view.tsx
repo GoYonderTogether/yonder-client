@@ -53,13 +53,15 @@ export function LandingView({
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
 	const download = resolveDownload(version, iosUrl, platforms);
 	const downloadHref = accountMenu && download.environment.type === "in-app" ? "/download" : download.href;
-	const [selection, select] = useState<DownloadSelection>(() =>
-		download.testFlightPath &&
-		!options.connectDevice &&
-		new URLSearchParams(window.location.search).get("platform") === "ios"
+	const [selection, select] = useState<DownloadSelection>(() => {
+		const started = document.querySelector<HTMLElement>("[data-landing-intro]")?.dataset.downloading;
+		if (started && started === download.href) return { url: started, hero: !options.arrival };
+		return download.testFlightPath &&
+			!options.connectDevice &&
+			new URLSearchParams(window.location.search).get("platform") === "ios"
 			? { url: download.testFlightPath }
-			: null,
-	);
+			: null;
+	});
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
 	const openNative = onNativeOpen
