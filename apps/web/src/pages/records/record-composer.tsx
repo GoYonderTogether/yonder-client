@@ -1,8 +1,8 @@
-import type { Attachment, CreatePersonalRecordRequest, PersonalRecord } from "@yonder/protocol";
+import type { CreatePersonalRecordRequest, PersonalRecord } from "@yonder/protocol";
 import { Avatar, IconButton, Spinner, Switch } from "@yonder/ui-components";
 import { useApi, usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { AudioLines, File, Hash, ImagePlus, LockKeyhole, MapPin, Paperclip, Pin, RotateCcw, X } from "lucide-react";
+import { Hash, LockKeyhole, MapPin, Mic, Paperclip, Pin, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../../features/shared/notice.tsx";
@@ -10,50 +10,11 @@ import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import { editableNote, recordLinks } from "./record-links.ts";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordPlacePicker } from "./record-place-picker.tsx";
+import { Preview, type Upload } from "./record-upload-preview.tsx";
 import { useRecordVoice } from "./record-voice.tsx";
 import { useRecordActions, useRecordTags } from "./records-api.ts";
 
-type Upload = { id: string; file?: File; attachment?: Attachment; voice?: boolean };
 const toUpload = (file: File): Upload => ({ id: crypto.randomUUID(), file });
-
-function Preview({ upload, onRemove, onRetake }: { upload: Upload; onRemove: () => void; onRetake: () => void }) {
-	const { t } = useTranslation();
-	const [src, setSrc] = useState("");
-	const { file, attachment } = upload;
-	const name = file?.name ?? attachment?.name ?? "";
-	useEffect(() => {
-		if (!file || !/^(image|audio)\//.test(file.type)) return;
-		const src = URL.createObjectURL(file);
-		setSrc(src);
-		return () => URL.revokeObjectURL(src);
-	}, [file]);
-	return (
-		<div className="record-preview">
-			{src && file?.type.startsWith("audio/") ? (
-				// biome-ignore lint/a11y/useMediaCaption: This local draft is never transcribed.
-				<audio controls preload="metadata" aria-label={t("records.listen")} src={src}></audio>
-			) : src ? (
-				<img alt={name} src={src} />
-			) : (
-				<>
-					<File size={18} aria-hidden />
-					<span>{name}</span>
-				</>
-			)}
-			{upload.voice && (
-				<IconButton aria-label={t("records.retake")} onClick={onRetake}>
-					<RotateCcw />
-				</IconButton>
-			)}
-			<IconButton
-				aria-label={upload.voice ? t("records.removeVoice") : t("records.removeFile", { name })}
-				onClick={onRemove}
-			>
-				<X />
-			</IconButton>
-		</div>
-	);
-}
 
 export function RecordComposer({
 	record,
@@ -78,7 +39,6 @@ export function RecordComposer({
 	const notice = useAppNotice();
 	const pinnedId = useId();
 	const draft = useRef<HTMLFieldSetElement>(null);
-	const photo = useRef<HTMLInputElement>(null);
 	const attachment = useRef<HTMLInputElement>(null);
 	const [nonce] = useState(() => crypto.randomUUID());
 	const initialText = editableNote(record);
@@ -235,19 +195,31 @@ export function RecordComposer({
 				>
 					<div className="record-write">
 						{person && <Avatar size={36} src={person.avatarUrl} name={person.displayName} />}
-						<textarea
-							placeholder={t("records.placeholder")}
-							aria-label={t("records.placeholder")}
-							rows={4}
-							onKeyDown={(e) => {
-								if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
-									e.preventDefault();
-									void save();
-								}
-							}}
-							value={text}
-							onChange={(e) => setText(e.target.value)}
-						/>
+						<div className="record-content">
+							<textarea
+								placeholder={t("records.placeholder")}
+								aria-label={t("records.placeholder")}
+								rows={4}
+								onKeyDown={(e) => {
+									if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
+										e.preventDefault();
+										void save();
+									}
+								}}
+								value={text}
+								onChange={(e) => setText(e.target.value)}
+							/>
+							{(showTags || tags.length > 0) && (
+								<TagEditor
+									tags={tags}
+									setTags={setTags}
+									text={tagText}
+									setText={setTagText}
+									open={showTags}
+									onDone={() => setShowTags(false)}
+								/>
+							)}
+						</div>
 					</div>
 					{uploads.length > 0 && (
 						<div className="record-uploads" inert={voice.active}>
@@ -278,27 +250,6 @@ export function RecordComposer({
 							</IconButton>
 						</div>
 					)}
-					{(showTags || tags.length > 0) && (
-						<TagEditor
-							tags={tags}
-							setTags={setTags}
-							text={tagText}
-							setText={setTagText}
-							open={showTags}
-							setOpen={setShowTags}
-						/>
-					)}
-					<input
-						hidden
-						type="file"
-						accept="image/*,video/*"
-						multiple
-						ref={photo}
-						onChange={(e) => {
-							addFiles(e.target.files);
-							e.target.value = "";
-						}}
-					/>
 					<input
 						hidden
 						type="file"
@@ -311,26 +262,38 @@ export function RecordComposer({
 					/>
 					{voice.controls || (
 						<div className="record-tools">
-							<button type="button" onClick={() => photo.current?.click()}>
-								<ImagePlus />
-								{t("records.photo")}
-							</button>
-							<button type="button" onClick={() => attachment.current?.click()}>
-								<Paperclip />
-								{t("records.file")}
-							</button>
-							<button type="button" onClick={() => startVoice()}>
-								<AudioLines />
-								{t("records.voice")}
-							</button>
-							<button type="button" onClick={() => setPickerOpen(true)}>
-								<MapPin />
-								{t("records.place")}
-							</button>
-							<button type="button" onClick={() => setShowTags(true)}>
-								<Hash />
+							<button
+								type="button"
+								className="record-add-tag"
+								aria-expanded={showTags}
+								onClick={() => {
+									if (showTags) {
+										setTags(combineTags(tags, tagText));
+										setTagText("");
+									}
+									setShowTags(!showTags);
+								}}
+							>
+								<Hash aria-hidden />
 								{t("records.tag")}
 							</button>
+							<IconButton
+								aria-label={t("records.attachment")}
+								title={t("records.attachment")}
+								onClick={() => attachment.current?.click()}
+							>
+								<Paperclip />
+							</IconButton>
+							<IconButton aria-label={t("records.voice")} title={t("records.voice")} onClick={() => startVoice()}>
+								<Mic />
+							</IconButton>
+							<IconButton
+								aria-label={t("records.place")}
+								title={t("records.place")}
+								onClick={() => setPickerOpen(true)}
+							>
+								<MapPin />
+							</IconButton>
 						</div>
 					)}
 					<div className="record-privacy">
@@ -383,14 +346,14 @@ function TagEditor({
 	text,
 	setText,
 	open,
-	setOpen,
+	onDone,
 }: {
 	tags: string[];
 	setTags: (tags: string[]) => void;
 	text: string;
 	setText: (text: string) => void;
 	open: boolean;
-	setOpen: (open: boolean) => void;
+	onDone: () => void;
 }) {
 	const { t } = useTranslation();
 	const { tags: all } = useRecordTags();
@@ -413,14 +376,14 @@ function TagEditor({
 				<button
 					type="button"
 					key={name}
+					title={t("records.removeTag", { tag: name })}
 					aria-label={t("records.removeTag", { tag: name })}
 					onClick={() => setTags(tags.filter((tag) => tag !== name))}
 				>
 					#{name}
-					<X size={14} />
 				</button>
 			))}
-			{open ? (
+			{open && (
 				<>
 					<input
 						ref={input}
@@ -429,7 +392,12 @@ function TagEditor({
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={(e) => {
 							if (e.nativeEvent.isComposing) return;
-							if (e.key === "Enter") {
+							if (e.key === "Escape" || (e.key === "Enter" && !text.trim())) {
+								e.preventDefault();
+								e.stopPropagation();
+								setText("");
+								onDone();
+							} else if (e.key === "Enter") {
 								e.preventDefault();
 								add(combineTags(tags, text));
 							}
@@ -451,10 +419,6 @@ function TagEditor({
 						))}
 					</div>
 				</>
-			) : (
-				<button type="button" onClick={() => setOpen(true)}>
-					+ {t("records.addTag")}
-				</button>
 			)}
 		</div>
 	);

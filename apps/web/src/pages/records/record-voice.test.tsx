@@ -82,9 +82,13 @@ function mount() {
 		</I18nextProvider>,
 	);
 }
+function more() {
+	fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+}
 async function start(label = "语音") {
+	if (label === "重录") more();
 	CaptureNode.latest = undefined;
-	fireEvent.click(screen.getByRole("button", { name: label }));
+	fireEvent.click(label === "重录" ? await screen.findByText(label) : screen.getByRole("button", { name: label }));
 	await waitFor(() => expect(CaptureNode.latest?.port.onmessage).toBeTypeOf("function"));
 	act(() => CaptureNode.latest?.port.onmessage?.({ data: new ArrayBuffer(16_000) }));
 	return screen.findByRole("button", { name: "停止录音" });
@@ -101,7 +105,15 @@ test("short voice stays local until Save and uses the ordinary attachment endpoi
 	expect(save).toBeDisabled();
 	fireEvent.click(button);
 	const preview = await screen.findByLabelText("试听语音");
-	expect(preview).toHaveAttribute("controls");
+	const player = preview.parentElement?.querySelector("audio") as HTMLAudioElement;
+	expect(player).not.toHaveAttribute("controls");
+	Object.defineProperty(player, "duration", { value: 18 });
+	fireEvent.durationChange(player);
+	expect(screen.getByText("录音")).toBeInTheDocument();
+	expect(screen.getByText("0:18")).toBeInTheDocument();
+	fireEvent.play(player);
+	expect(screen.getByRole("button", { name: "暂停播放" })).toBeEnabled();
+	fireEvent.ended(player);
 	expect(body).toHaveValue("Meeting the train");
 	expect(stop).toHaveBeenCalledOnce();
 	expect(close).toHaveBeenCalledOnce();
@@ -120,15 +132,16 @@ test("retake can be cancelled without losing the draft, replacing or removing a 
 	mount();
 	fireEvent.click(await start());
 	const audio = await screen.findByLabelText("试听语音");
-	const original = audio.getAttribute("src");
+	const original = audio.parentElement?.querySelector("audio")?.getAttribute("src");
 	await start("重录");
 	fireEvent.click(screen.getByRole("button", { name: "取消语音输入" }));
 	expect(screen.getByLabelText("试听语音")).toBe(audio);
 	fireEvent.click(await start("重录"));
 	await waitFor(() => expect(revoke).toHaveBeenCalledWith(original));
 	expect(screen.getAllByLabelText("试听语音")).toHaveLength(1);
-	const replacement = screen.getByLabelText("试听语音").getAttribute("src");
-	fireEvent.click(screen.getByRole("button", { name: "删除语音" }));
+	const replacement = screen.getByLabelText("试听语音").parentElement?.querySelector("audio")?.getAttribute("src");
+	more();
+	fireEvent.click(await screen.findByText("删除语音"));
 	expect(revoke).toHaveBeenCalledWith(replacement);
 	expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
 	expect(calls.upload).not.toHaveBeenCalled();

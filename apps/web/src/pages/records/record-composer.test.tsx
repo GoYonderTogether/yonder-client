@@ -147,6 +147,9 @@ test("Back while saving leaves the editor in place until the write finishes", as
 
 test("save private text with separate tags and place, without creating a chat message", async () => {
 	mount();
+	expect(screen.getByRole("button", { name: "附件" })).toBeEnabled();
+	expect(screen.queryByRole("button", { name: "照片" })).toBeNull();
+	expect(document.querySelectorAll("input[type=file]")).toHaveLength(1);
 	expect(screen.queryByRole("button", { name: "时间" })).toBeNull();
 	expect(screen.getByText("仅自己可见")).toBeTruthy();
 	const save = screen.getByRole("button", { name: "保存" });
@@ -159,6 +162,9 @@ test("save private text with separate tags and place, without creating a chat me
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: " 午后散步 " } });
 	fireEvent.click(screen.getByRole("button", { name: "标签" }));
 	fireEvent.change(screen.getByPlaceholderText("添加标签，用空格分隔"), { target: { value: "#散步 #周末 散步" } });
+	fireEvent.click(screen.getByRole("button", { name: "标签" }));
+	expect(screen.getByText("#散步")).toBeVisible();
+	expect(screen.getByText("#周末")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "地点" }));
 	const marker = history.state.attachmentPreview;
 	fireEvent.click(screen.getByText("Pick point"));

@@ -420,8 +420,18 @@
 	line-height: 1.6;
 	color: var(--color-text-primary);
 }
+.record-content {
+	flex: 1;
+	min-width: 0;
+}
 .record-write textarea {
-	min-height: 8rem;
+	display: block;
+	field-sizing: content;
+	min-height: calc(1.6em + 10px);
+	max-height: 40dvh;
+}
+.record-write textarea:only-child {
+	min-height: 7rem;
 }
 .record-draft label,
 .record-privacy {
@@ -451,18 +461,28 @@
 	cursor: default;
 }
 .record-tools {
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	display: flex;
 	align-items: center;
-	padding-block: 10px;
-	border-block: 1px solid var(--color-border-subtle);
-}
-.record-tools button {
-	border-radius: var(--radius-control-sm);
-	font-size: var(--text-body);
-	justify-content: center;
-	padding: 7px 0;
+	gap: var(--spacing-1);
+	padding-bottom: var(--spacing-3);
+	border-bottom: 1px solid var(--color-border-subtle);
 	color: var(--color-text-secondary);
+}
+.record-tools .record-add-tag {
+	margin-inline-end: auto;
+	padding: var(--spacing-1) var(--spacing-3);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-body);
+	gap: var(--spacing-1);
+}
+.record-add-tag svg {
+	width: 1em;
+	height: 1em;
+}
+.record-tools button:not(.record-add-tag) {
+	width: 40px;
+	height: 40px;
 }
 .record-option {
 	min-height: 42px;
@@ -525,18 +545,45 @@
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
-.record-preview:has(audio) {
-	width: 100%;
-	background: transparent;
-	padding: 0;
+.record-audio {
+	display: flex;
+	align-items: center;
+	max-width: 100%;
+	border-radius: var(--radius-full);
+	background: var(--color-bg-subtle);
+	padding-inline: var(--spacing-3) var(--spacing-1);
 }
-.record-preview audio {
-	flex: 1;
+.record-audio > button:first-of-type {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
 	min-width: 0;
-	height: 42px;
+	min-height: 40px;
+	font-size: var(--text-body);
+}
+.record-audio > :where(button:first-of-type) svg,
+.record-preview > svg {
+	flex: none;
+	color: var(--color-accent-text);
+}
+.record-audio :where(button) span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.record-audio time {
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-secondary);
+}
+.record-preview small {
+	display: block;
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
 }
 .record-uploads {
 	display: flex;
+	align-items: center;
+	padding-inline-start: 48px;
 	flex-wrap: wrap;
 	gap: 8px;
 }
@@ -643,15 +690,12 @@
 	.record-pick {
 		padding: 16px;
 	}
-	.record-tools button {
-		flex-direction: column;
-		font-size: var(--text-caption);
-		gap: 4px;
-		padding: 5px 0;
+	.record-uploads {
+		padding-inline-start: 0;
 	}
-	.record-tools :where(button) > svg {
-		height: 21px;
-		width: 21px;
+	.record-tools button:not(.record-add-tag) {
+		width: 44px;
+		height: 44px;
 	}
 }
 .record-items {
