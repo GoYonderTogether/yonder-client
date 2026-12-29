@@ -1,0 +1,149 @@
+.interaction-card.custom-request {
+	max-width: var(--width-sheet);
+	gap: var(--spacing-2);
+}
+
+.custom-request:not(.interaction-card-settled) {
+	max-height: min(
+		76dvh,
+		calc(var(--app-height, 100dvh) - var(--native-dock-height, 0px) - var(--control-lg) - var(--spacing-4))
+	);
+}
+
+.custom-request > :not(.custom-request-scroll) {
+	flex: none;
+}
+
+.custom-request .interaction-card-header {
+	align-items: center;
+}
+
+.custom-request .interaction-card-title {
+	text-wrap: balance;
+}
+
+.custom-request-scroll {
+	min-height: 0;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	padding-inline: var(--spacing-1);
+	margin-inline: calc(-1 * var(--spacing-1));
+	scroll-padding-block: var(--spacing-2);
+}
+
+.custom-request-scroll:focus-visible {
+	outline: 2px solid var(--color-accent-text);
+	outline-offset: 1px;
+	border-radius: var(--radius-control-sm);
+}
+
+.custom-request .interaction-card-status {
+	text-wrap: balance;
+}
+
+.custom-request-scroll > .interaction-card-detail {
+	display: block;
+	margin-block: var(--spacing-1) var(--spacing-3);
+	overflow: visible;
+}
+
+.custom-scope {
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
+	color: var(--color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.custom-scope > div + div {
+	padding-top: var(--spacing-2);
+	margin-top: var(--spacing-1);
+	border-top: 1px solid var(--color-border-subtle);
+}
+
+.custom-scope li {
+	padding-block: var(--spacing-1);
+}
+
+.custom-scope li:has(.custom-scope-choice) {
+	padding-block: 0;
+}
+
+.custom-scope .custom-scope-choice {
+	display: flex;
+	width: 100%;
+	min-height: var(--hit-target);
+	padding-block: var(--spacing-2);
+	font-size: inherit;
+	line-height: inherit;
+	color: inherit;
+}
+
+.custom-scope-label,
+.custom-scope-note,
+.custom-request-count,
+.custom-request summary {
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	color: var(--color-text-secondary);
+}
+
+.custom-scope-label {
+	font-weight: var(--font-weight-medium);
+}
+
+.custom-scope-note {
+	margin-bottom: var(--spacing-2);
+}
+
+.custom-request summary {
+	cursor: pointer;
+	padding-block: var(--spacing-2);
+}
+
+.custom-request details .custom-request-scroll {
+	max-height: 45dvh;
+}
+
+.custom-request .interaction-card-actions button {
+	max-width: 100%;
+	white-space: normal;
+	height: auto;
+	min-height: var(--control-md);
+	text-wrap: balance;
+}
+
+@media (max-height: 560px), (max-width: 360px) {
+	.interaction-card.custom-request {
+		gap: var(--spacing-2);
+		padding: var(--spacing-3);
+	}
+	.custom-request .interaction-card-footer {
+		padding-top: var(--spacing-2);
+	}
+	.custom-request .interaction-card-actions button {
+		padding-inline: var(--spacing-3);
+	}
+}
+
+.custom-sync-summary {
+	margin-block: var(--spacing-1);
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+	text-wrap: pretty;
+}
+
+.custom-scope li,
+.custom-scope .custom-scope-choice {
+	text-wrap: pretty;
+}
+
+/* Local covers hide the two edge shadows when the corresponding end is visible. */
+.custom-request:not(.interaction-card-settled) .custom-request-scroll {
+	background:
+		linear-gradient(var(--color-bg-surface) 35%, transparent) top / 100% var(--spacing-5) no-repeat local,
+		linear-gradient(transparent, var(--color-bg-surface) 65%) bottom / 100% var(--spacing-5) no-repeat local,
+		linear-gradient(var(--color-border), transparent) top / 100% var(--spacing-2) no-repeat scroll,
+		linear-gradient(transparent, var(--color-border)) bottom / 100% var(--spacing-2) no-repeat scroll;
+}

@@ -1,148 +1,181 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
-import { type ConnectorRequestView, customRecordScope } from "@yonder/protocol";
-import { Badge, Button, ConnectorArtwork, InlineError } from "@yonder/ui-components";
+import type { ConnectorRequestView, CustomConnectorProposal } from "@yonder/protocol";
+import { Button, ConnectorArtwork, InlineError } from "@yonder/ui-components";
 import { useConnectorRequestActions, useDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceText } from "../features/shared/device-reference.tsx";
+import { currentCustomProposal, customConfirmation, customWakeReasons } from "../lib/custom-connector-access.ts";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { hasLiveDeviceSnapshot } from "../lib/device-presence.ts";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "../lib/local-files.ts";
+import { CustomConnectorScope, CustomScopeIntro } from "./custom-connector-scope.tsx";
 
-type Proposal = NonNullable<ConnectorRequestView["proposal"]>;
-
-/**
- * A Bot-written connector's card (20261128-people-archive 03 §2). It is a confirm card like the
- * built-in one, but the tap that matters is on the target device: the server refuses an in-app
- * allow (`custom_confirm_on_device`), and the device writes its grant only after checking that the
- * entry on disk hashes to what this card shows. The confirm button therefore appears only in the
- * main window of the target device, and uses the device's own confirmation command — the same
- * local-write-then-report step the built-in flow ends in.
- */
-export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorRequestView; onRefresh?: () => void }) {
-	const proposal = row.proposal as Proposal;
-	return (
-		<GrantCard
-			key={JSON.stringify([row.id, proposal.revision, proposal.entrySha256])}
-			row={row}
-			proposal={proposal}
-			onRefresh={onRefresh}
-		/>
-	);
+interface CardProps {
+	row: ConnectorRequestView;
+	unavailable?: boolean;
+	onRefresh?: () => Promise<ConnectorRequestView | undefined>;
 }
+
+export function CustomConnectorRequestCard(props: CardProps) {
+	const context = useLocalFilesContext();
+	const { row } = props;
+	const proposal = row.proposal;
+	if (!proposal) return null;
+	const key = JSON.stringify([row.id, proposal.deviceId, proposal.revision, proposal.entrySha256, context?.sessionId]);
+	return <GrantCard key={key} {...props} proposal={proposal} context={context} />;
+}
+
+type Phase = "idle" | "confirming" | "denying" | "reported" | "handoff" | "changed" | "error";
+
 function GrantCard({
 	row,
 	proposal,
+	context,
 	onRefresh,
-}: {
-	row: ConnectorRequestView;
-	proposal: Proposal;
-	onRefresh: (() => void) | undefined;
-}) {
+	unavailable,
+}: CardProps & { proposal: CustomConnectorProposal; context: ReturnType<typeof useLocalFilesContext> }) {
 	const { t } = useTranslation();
-	const { tools, poll } = proposal.manifest;
+	const { manifest, deviceId } = proposal;
+	const { tools, poll } = manifest;
 	const [allowed, setAllowed] = useState(() => tools.filter((tool) => tool.mode === "query").map((tool) => tool.name));
 	const [wake, setWake] = useState(false);
-	const context = useLocalFilesContext();
-	// A custom proposal is confirmed on its device before the server creates the connection row, so
-	// the card normally names none: the device then makes the id itself and its ready report creates
-	// the row with it (03 §3). A connection the card does name is reused.
-	const connectionId = row.connectionIds[0];
-	const [phase, setPhase] = useState<"idle" | "confirming" | "reported" | "handoff" | "changed" | "error">("idle");
-	const settled = row.state !== "pending" && row.state !== "dispatched";
+	const [phase, setPhase] = useState<Phase>("idle");
+	const pending = row.state === "pending";
+	const settled = !pending && row.state !== "dispatched";
 	const { cancel, handoffLocal } = useConnectorRequestActions();
-	const devices = useDevices({ enabled: !settled && !isTauri() });
-	const busy = phase === "confirming" || cancel.isPending || Boolean(handoffLocal?.isPending);
-	const onTarget = context !== null && proposal.deviceId === context.deviceId;
-	const canDirectConfirm = onTarget && customConnectorsSupported();
-	const sameHostConnected =
-		!canDirectConfirm &&
-		!settled &&
-		hasLiveDeviceSnapshot(devices) &&
+	const devices = useDevices({ enabled: pending && !isTauri() });
+	const busy = phase === "confirming" || phase === "denying" || cancel.isPending || Boolean(handoffLocal?.isPending);
+	const reported = phase === "reported" || row.state === "dispatched";
+	const canDecide =
+		pending && !unavailable && !!deviceId && context?.deviceId === deviceId && customConnectorsSupported();
+	const canHandoff =
+		pending &&
+		!unavailable &&
 		!isTauri() &&
-		Boolean(
-			devices.data?.items.some(
-				(item) =>
-					item.id === proposal.deviceId && item.status === "online" && item.topology?.sameHostWithCurrent === true,
-			),
+		hasLiveDeviceSnapshot(devices) &&
+		devices.data?.items.some(
+			(item) => item.id === deviceId && item.status === "online" && item.topology?.sameHostWithCurrent === true,
 		);
-	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
-	const canChoose = canDirectConfirm || sameHostConnected;
-	const disabled = busy || phase === "reported" || phase === "handoff" || phase === "changed" || !canChoose;
-	const polling = poll && allowed.includes(poll.tool);
-	async function confirm() {
-		if (busy || !allowed.length || !canChoose || settled || (phase !== "idle" && phase !== "error")) return;
-		if (sameHostConnected && proposal.deviceId) {
-			setPhase("confirming");
-			try {
+	const canChoose = canDecide || canHandoff;
+	const hasWakeChoice = customWakeReasons(manifest, allowed).length > 0;
+	const disabled = busy || reported || phase === "handoff" || phase === "changed";
+	const active = useRef(false);
+	useLayoutEffect(() => {
+		active.current = pending;
+		return () => {
+			active.current = false;
+		};
+	}, [pending]);
+
+	async function decide(action: "allow" | "deny" | "handoff") {
+		if (!pending || busy || unavailable || reported || phase === "changed") return;
+		if (action === "handoff" ? !canHandoff : !canDecide || phase === "handoff") return;
+		if (action !== "deny" && !allowed.length) return;
+		setPhase(action === "deny" ? "denying" : "confirming");
+		const confirm = customConfirmation(row, proposal, allowed, wake);
+		try {
+			// The endpoint validates the target, revision, digest and selected names for each handoff.
+			if (action === "handoff" && deviceId) {
 				const handoff = await handoffLocal.mutateAsync({
 					id: row.id,
 					body: {
-						deviceId: proposal.deviceId,
+						deviceId,
 						revision: proposal.revision,
 						entrySha256: proposal.entrySha256,
 						allowedTools: allowed,
-						allowWake: Boolean(polling && wake),
+						allowWake: confirm.allowWake,
 					},
 				});
-				if (handoff.bridgePort && handoff.focusNonce) {
-					void focusSameHostDesktop(handoff.bridgePort, handoff.focusNonce);
-				}
+				if (!active.current) return;
+				if (handoff.bridgePort && handoff.focusNonce) void focusSameHostDesktop(handoff.bridgePort, handoff.focusNonce);
 				setPhase("handoff");
-			} catch {
-				setPhase("error");
+				return;
 			}
-			return;
-		}
-		if (!context) return;
-		setPhase("confirming");
-		try {
-			// The shell re-reads the package, checks the hash against this card's value, writes the
-			// grant at the proposal's revision and emits `connector.custom.ready`, which the runtime
-			// forwards on the socket. The revision is the card's own: a re-proposal after a hash change
-			// confirms the next revision, and guessing 1 would be refused.
-			await invokeLocalFiles("custom_connector_confirm", {
-				context,
-				confirm: {
-					...(connectionId ? { connectionId } : {}),
-					revision: proposal.revision,
-					slug: proposal.slug,
-					entrySha256: proposal.entrySha256,
-					allowedTools: allowed,
-					pollTool: poll?.tool,
-					...customRecordScope(proposal.manifest),
-					allowWake: Boolean(polling && wake),
-				},
-			});
+			if (!context) return;
+			// A cached receipt is useful offline. Before either desktop decision refresh the original card.
+			const latest = onRefresh ? await onRefresh() : row;
+			if (!active.current) return;
+			if (!latest || !currentCustomProposal(latest, row.id, context.deviceId, confirm)) {
+				setPhase(latest ? "changed" : "error");
+				return;
+			}
+			if (action === "deny") {
+				await cancel.mutateAsync(row.id);
+				setPhase("idle");
+				return;
+			}
+			// Only the target shell can check the package on disk, persist its grant and report ready.
+			await invokeLocalFiles("custom_connector_confirm", { context, confirm });
 			setPhase("reported");
 		} catch (failure) {
-			// A hash mismatch is the one refusal the owner must act on: re-propose, then confirm again.
 			const code = failure instanceof Error ? failure.message : String(failure);
 			setPhase(code === "needs_reauth" ? "changed" : "error");
 		}
 	}
 
-	const name = t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
+	const device = proposal.deviceName || t("connectors.requestCustomTarget");
+	const title = t("connectors.requestCustomTitle", { name: manifest.name, device });
 	const stateText = t(`connectors.requestState.${row.state}`);
-	const title = name;
-	// A past grant and the device’s current presence have independent lifetimes.
-	const ref = {
-		embedded: phase === "changed",
-		name: proposal.deviceName,
-		deviceId: proposal.deviceId,
-	};
+	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
+	const detail = manifest.description || row.reason;
+	const ref = { embedded: phase === "changed", name: proposal.deviceName, deviceId };
+	const instruction = unavailable
+		? t("connectors.requestCustomReadOnly")
+		: reported
+			? t("connectors.requestState.dispatched")
+			: phase === "handoff"
+				? t("connectors.requestCustomHandoffWaiting", { device })
+				: canHandoff
+					? t("connectors.requestCustomSameHostReady")
+					: !canDecide
+						? t("connectors.requestCustomConfirmOnDevice", { device })
+						: "";
+	const content = (
+		<section
+			className="custom-request-scroll"
+			aria-label={t("connectors.requestCustomTools")}
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: read-only scopes also need keyboard scrolling
+			tabIndex={0}
+		>
+			{!settled && instruction ? (
+				<p className="interaction-card-status" role="status">
+					<DeviceText {...ref} embedded text={instruction} />
+				</p>
+			) : null}
+			<CustomScopeIntro manifest={manifest} detail={detail} allowed={canChoose ? allowed : undefined} />
+			<CustomConnectorScope
+				manifest={manifest}
+				{...(canChoose
+					? {
+							choice: {
+								allowed,
+								wake,
+								disabled,
+								toggle: (name: string) => {
+									setAllowed((previous) =>
+										previous.includes(name) ? previous.filter((item) => item !== name) : [...previous, name],
+									);
+									if (name === poll?.tool) setWake(false);
+								},
+								onWake: () => setWake((value) => !value),
+							},
+						}
+					: {})}
+			/>
+		</section>
+	);
+
 	return (
 		<InteractionCard
 			as="div"
-			className={settled ? "interaction-card-settled" : "interaction-card-auth"}
-			title={<DeviceText {...ref} text={title} />}
+			className={settled ? "interaction-card-settled custom-request" : "interaction-card-auth custom-request"}
+			title={canChoose || settled || reported ? <DeviceText {...ref} text={title} /> : manifest.name}
 			label={settled ? stateText : title}
-			detail={proposal.manifest.description || row.reason || undefined}
 			marker={
 				settled ? (
 					<span className="interaction-card-state-badge">
@@ -152,147 +185,69 @@ function GrantCard({
 				) : undefined
 			}
 			markerAside={settled}
-			glyph={<ConnectorArtwork id={proposal.connectorId} brand={proposal.manifest.brand} size={settled ? 24 : 28} />}
+			glyph={<ConnectorArtwork id={proposal.connectorId} brand={manifest.brand} size={settled ? 24 : 28} />}
 		>
-			{!settled ? (
-				<fieldset
-					className="interaction-card-choices"
-					aria-label={t("connectors.requestCustomTools")}
-					disabled={disabled}
-				>
-					<ul className="interaction-card-choices">
-						{tools.map((tool) => {
-							const selected = allowed.includes(tool.name);
-							const prefix =
-								tool.mode === "act"
-									? `${t("connectors.requestCustomWrite")} · `
-									: tool.name === poll?.tool
-										? `${t("connectors.requestCustomPoll")} · `
-										: "";
-							const text = `${prefix}${tool.description || tool.name}`;
-							return canChoose ? (
-								<PermissionChoice
-									key={tool.name}
-									title={text}
-									checked={selected}
-									disabled={disabled}
-									onSelect={() => {
-										setAllowed(selected ? allowed.filter((name) => name !== tool.name) : [...allowed, tool.name]);
-										if (tool.name === poll?.tool) setWake(false);
-									}}
-								/>
-							) : (
-								<li key={tool.name} className="interaction-card-choice">
-									<span aria-hidden className="interaction-card-choice-dot" />
-									<span>{text}</span>
-								</li>
-							);
-						})}
-						{canChoose && polling ? (
-							<PermissionChoice
-								title={t("connectors.requestCustomWake")}
-								checked={wake}
-								disabled={disabled}
-								onSelect={() => setWake(!wake)}
-							/>
-						) : null}
-					</ul>
-				</fieldset>
-			) : null}
-			{!settled && (
+			{settled ? (
+				<details>
+					<summary>{t("connectors.requestCustomReview")}</summary>
+					{content}
+				</details>
+			) : (
 				<>
-					{!canChoose ? (
-						<p className="interaction-card-status" role="status">
-							<DeviceText
-								{...ref}
-								text={t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
-							/>
-						</p>
-					) : sameHostConnected && phase !== "handoff" ? (
-						<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
-							<Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge>
-							<span className="interaction-card-status">
-								<DeviceText
-									{...ref}
-									text={t("connectors.requestCustomSameHostReady", { device: proposal.deviceName ?? "" })}
-								/>
-							</span>
-						</div>
-					) : phase === "handoff" ? (
-						<p className="interaction-card-status" role="status">
-							<DeviceText
-								{...ref}
-								text={t("connectors.requestCustomHandoffWaiting", { device: proposal.deviceName ?? "" })}
-							/>
-						</p>
-					) : null}
+					{content}
 					{phase === "changed" ? <InlineError>{t("connectors.requestCustomChanged")}</InlineError> : null}
 					{phase === "error" || cancel.isError ? (
 						<InlineError>
-							{t(sameHostConnected ? "connectors.requestCustomHandoffFailed" : "connectors.requestFailed")}
+							{t(canHandoff ? "connectors.requestCustomHandoffFailed" : "connectors.requestFailed")}
 						</InlineError>
 					) : null}
-					<div className="interaction-card-footer interaction-card-footer-end">
-						<InteractionCardActions as="div">
-							{phase === "handoff" ? (
-								<>
-									<Button
-										variant="secondary"
-										disabled={busy}
-										onClick={() => {
-											setPhase("idle");
-											void confirm();
-										}}
-									>
-										{t("connectors.requestCustomHandoffRetry")}
-									</Button>
-									{onRefresh ? (
-										<Button variant="link" onClick={onRefresh}>
-											{t("app.retry")}
-										</Button>
-									) : null}
-								</>
-							) : phase === "reported" ? (
-								<>
-									<span className="interaction-card-status self-center" role="status">
-										{t("connectors.requestState.dispatched")}
-									</span>
-									{onRefresh ? (
-										<Button variant="link" onClick={onRefresh}>
-											{t("app.retry")}
-										</Button>
-									) : null}
-								</>
-							) : phase !== "changed" ? (
-								<>
-									<Button
-										variant="secondary"
-										loading={cancel.isPending}
-										disabled={busy}
-										onClick={() => cancel.mutate(row.id)}
-									>
-										{t("connectors.requestDeny")}
-									</Button>
-									{canChoose ? (
+					{phase !== "changed" && (
+						<div className="interaction-card-footer">
+							{canChoose && !disabled && (
+								<span className="custom-request-count" aria-live="polite">
+									{t("connectors.requestCustomSelected", {
+										selected: allowed.length + Number(hasWakeChoice && wake),
+										total: tools.length + Number(hasWakeChoice),
+									})}
+								</span>
+							)}
+							<InteractionCardActions as="div">
+								{phase === "handoff" || reported || unavailable ? (
+									<>
+										{phase === "handoff" && (
+											<Button variant="secondary" disabled={busy || !canHandoff} onClick={() => void decide("handoff")}>
+												{t("connectors.requestCustomHandoffRetry")}
+											</Button>
+										)}
+										{onRefresh && (
+											<Button variant="link" onClick={() => void onRefresh()}>
+												{t(phase === "handoff" ? "connectors.requestCustomRefresh" : "app.retry")}
+											</Button>
+										)}
+									</>
+								) : (
+									<>
 										<Button
-											variant="primary"
-											loading={phase === "confirming"}
-											disabled={busy || !allowed.length}
-											onClick={() => void confirm()}
+											variant="secondary"
+											loading={phase === "denying"}
+											disabled={busy || !canDecide}
+											onClick={() => void decide("deny")}
 										>
-											{t(
-												phase === "error"
-													? "connectors.requestRetry"
-													: sameHostConnected
-														? "connectors.requestCustomConfirmOnDesktop"
-														: "connectors.requestAllow",
-											)}
+											{t("connectors.requestDeny")}
 										</Button>
-									) : null}
-								</>
-							) : null}
-						</InteractionCardActions>
-					</div>
+										<Button
+											variant={canChoose ? "primary" : "secondary"}
+											loading={phase === "confirming"}
+											disabled={busy || !canChoose || !allowed.length}
+											onClick={() => void decide(canHandoff ? "handoff" : "allow")}
+										>
+											{t(canHandoff ? "connectors.requestCustomConfirmOnDesktop" : "connectors.requestAllow")}
+										</Button>
+									</>
+								)}
+							</InteractionCardActions>
+						</div>
+					)}
 				</>
 			)}
 		</InteractionCard>

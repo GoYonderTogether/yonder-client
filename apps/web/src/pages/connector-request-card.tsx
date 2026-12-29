@@ -154,12 +154,16 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 
 	// A Bot-written connector's card is its own shape: it shows the manifest and is confirmed on
 	// the target device, never by the in-app allow that this card pushes (03 §2).
-	if (row?.proposal && !request.isError)
+	if (row?.proposal)
 		return (
 			<CustomConnectorRequestCard
 				key={`${id}:${row.proposal.revision}:${row.proposal.entrySha256}`}
 				row={row}
-				onRefresh={() => void request.refetch()}
+				unavailable={request.isError || request.isPaused}
+				onRefresh={async () => {
+					const latest = await request.refetch();
+					return latest.isSuccess && !latest.isPaused ? latest.data : undefined;
+				}}
 			/>
 		);
 	const connectorIds = row?.connectorIds;

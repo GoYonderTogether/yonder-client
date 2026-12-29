@@ -38,7 +38,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 		};
 	},
 	useConnectorRequestActions: () => ({
-		cancel: { mutate: state.cancel, isPending: false, isError: false },
+		cancel: { mutateAsync: state.cancel, isPending: false, isError: false },
 		handoffLocal: { mutateAsync: state.handoffLocal, isPending: false, isError: false },
 	}),
 }));
@@ -122,15 +122,15 @@ beforeEach(() => {
 test("the card names the device and every tool's read or write in words", () => {
 	show(view());
 	expect(document.querySelector(".interaction-card-title")).toHaveTextContent("Notes on MacBook Pro");
-	expect(screen.getByRole("switch", { name: /Find a note/ })).toBeVisible();
-	expect(screen.getByRole("switch", { name: /Add a line/ })).not.toBeChecked();
+	expect(screen.getByRole("checkbox", { name: /Find a note/ })).toBeVisible();
+	expect(screen.getByRole("checkbox", { name: /Add a line/ })).not.toBeChecked();
 });
 
 test("on the target device, confirming calls the device's own command with the hash the card shows", async () => {
 	state.invoke.mockResolvedValue("ok");
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-	for (const control of screen.getAllByRole("switch")) expect(control).toBeDisabled();
+	for (const control of screen.getAllByRole("checkbox")) expect(control).toBeDisabled();
 	await waitFor(() =>
 		expect(state.invoke).toHaveBeenCalledWith("custom_connector_confirm", {
 			context: state.context,
@@ -196,11 +196,12 @@ test("a re-proposal confirms at the card's own revision and hash, never a guesse
 	);
 });
 
-test("another device, or a browser, has no allow: it tells the owner to confirm there", () => {
+test("an unverified device shows both decisions disabled and directs the owner to the target", () => {
 	state.context = { ownerId: "mem_a", deviceId: "dev_b", sessionId: "ses_b" };
 	show(view());
-	expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
-	expect(document.querySelector(".interaction-card-status")).toHaveTextContent(/On MacBook Pro/);
+	expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Don't allow" })).toBeDisabled();
+	expect(document.querySelector(".interaction-card-status")).toHaveTextContent(/on MacBook Pro/);
 });
 
 test("a changed package is a plain sentence, not an error code", async () => {
@@ -218,7 +219,7 @@ test("a settled card shows its state and no action", () => {
 });
 
 test("after local confirmation retry only refreshes the server receipt", async () => {
-	const refresh = vi.fn();
+	const refresh = vi.fn().mockResolvedValue(view());
 	state.invoke.mockResolvedValue("ok");
 	render(
 		<I18nextProvider i18n={createI18n("en")}>
@@ -228,23 +229,27 @@ test("after local confirmation retry only refreshes the server receipt", async (
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 	fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 	expect(state.invoke).toHaveBeenCalledOnce();
-	expect(refresh).toHaveBeenCalledOnce();
+	expect(refresh).toHaveBeenCalledTimes(2);
 });
 
 test("permission changes constrain the device grant and withdrawing polling clears wake", async () => {
-	show(view());
-	const [lookup, append, wake] = screen.getAllByRole("switch");
-	if (!lookup || !append || !wake) throw new Error("permission controls missing");
+	show(wakeView());
+	const lookup = screen.getByRole("checkbox", { name: /Find a note/ });
+	const append = screen.getByRole("checkbox", { name: /Add a line/ });
+	const wake = screen.getByRole("checkbox", { name: /alert me/ });
 	expect(wake).not.toBeChecked();
+	expect(screen.getByText("1 of 3 selected")).toBeVisible();
 	expect(wake).not.toHaveAttribute("data-focus-proxy");
 	expect(lookup.closest("[data-list-row]")).toBeVisible();
 	fireEvent.click(wake);
 	expect(wake).toBeChecked();
+	expect(screen.getByText("2 of 3 selected")).toBeVisible();
 	fireEvent.click(lookup);
 	expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
-	expect(screen.getAllByRole("switch")).toHaveLength(2);
+	expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+	expect(screen.getByText("0 of 2 selected")).toBeVisible();
 	fireEvent.click(lookup);
-	expect(screen.getAllByRole("switch")[2]).not.toBeChecked();
+	expect(screen.getAllByRole("checkbox")[2]).not.toBeChecked();
 	fireEvent.click(lookup);
 	fireEvent.click(append);
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
@@ -256,11 +261,14 @@ test("permission changes constrain the device grant and withdrawing polling clea
 	);
 });
 
-test("reject on a different device never invokes the local grant command", () => {
+test("a tap on either decision on another device performs no action", () => {
 	state.context = null;
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
-	expect(state.cancel).toHaveBeenCalledExactlyOnceWith("request");
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	expect(screen.queryByRole("checkbox")).toBeNull();
+	expect(state.cancel).not.toHaveBeenCalled();
+	expect(state.handoffLocal).not.toHaveBeenCalled();
 	expect(state.invoke).not.toHaveBeenCalled();
 });
 
@@ -276,7 +284,11 @@ test("on a verified same-host browser, unlocks choices and triggers desktop loca
 		expiresAt: "2026-12-16T00:01:00.000Z",
 	});
 	show(view());
-	expect(screen.getByText("Same-host linked")).toBeVisible();
+	expect(screen.getByText(/Choose access here/)).toBeVisible();
+	const deny = screen.getByRole("button", { name: "Don't allow" });
+	expect(deny).toBeDisabled();
+	fireEvent.click(deny);
+	expect(state.cancel).not.toHaveBeenCalled();
 	const btn = screen.getByRole("button", { name: "Confirm on desktop" });
 	expect(btn).toBeEnabled();
 	fireEvent.click(btn);
@@ -301,6 +313,10 @@ test("on a verified same-host browser, unlocks choices and triggers desktop loca
 		),
 	).toBeVisible();
 	expect(state.invoke).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Open again" }));
+	await waitFor(() => expect(state.handoffLocal).toHaveBeenCalledTimes(2));
+	expect(state.handoffLocal.mock.calls[1]).toEqual(state.handoffLocal.mock.calls[0]);
+	expect(state.cancel).not.toHaveBeenCalled();
 });
 
 test("a desktop receipt follows its device, even after a failed snapshot and a same-name replacement", () => {
@@ -346,4 +362,99 @@ test.each(["error", "paused", "snapshot"])("a %s snapshot cannot authorize a cac
 	show(view());
 	expect(screen.queryByRole("button", { name: "Confirm on desktop" })).toBeNull();
 	expect(state.handoffLocal).not.toHaveBeenCalled();
+});
+
+function wakeView() {
+	const row = view();
+	if (!row.proposal) throw new Error("missing proposal");
+	const eligible = { ...manifest.events.note, weight: 3 as const, reason: "A deadline changed." };
+	row.proposal.manifest = {
+		...manifest,
+		events: {
+			changed: eligible,
+			duplicate: { ...eligible, reason: " A deadline changed. " },
+			low: manifest.events.note,
+			full: { ...eligible, recordFormat: "text", reason: "Archive text." },
+			open: { ...eligible, visibility: "public", reason: "Public event." },
+			zero: { ...eligible, level: 0, reason: "Archive event." },
+		},
+	};
+	return row;
+}
+
+test("the reminder names only eligible private changes and can be explicitly granted", async () => {
+	show(wakeView());
+	expect(screen.getAllByText("A deadline changed.")).toHaveLength(1);
+	for (const reason of ["Public event.", "Archive event.", "Archive text.", "Notes."])
+		expect(screen.queryByText(reason)).toBeNull();
+	expect(screen.getByText(/personal cloud/)).toBeVisible();
+	expect(screen.getByText(/After the initial sync/)).toBeVisible();
+	fireEvent.click(screen.getByText("Which changes qualify?"));
+	expect(screen.getByText(/last 15 minutes/)).toBeVisible();
+	fireEvent.click(screen.getByRole("checkbox", { name: /alert me/ }));
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	await waitFor(() =>
+		expect(state.invoke).toHaveBeenCalledWith(
+			"custom_connector_confirm",
+			expect.objectContaining({ confirm: expect.objectContaining({ allowWake: true, recordEvents: ["full"] }) }),
+		),
+	);
+});
+
+test("a records-only connector has no immediate alert, and the cloud disclosure follows polling", async () => {
+	const row = view();
+	if (!row.proposal) throw new Error("missing proposal");
+	row.proposal.manifest = {
+		...manifest,
+		description: "Automatically uploads text.",
+		allowWake: true,
+		events: { record: { ...manifest.events.note, weight: 3, recordFormat: "text" } },
+	};
+	show(row);
+	expect(screen.queryByRole("checkbox", { name: /alert me/ })).toBeNull();
+	expect(screen.getByText(/personal cloud/)).toHaveTextContent("every minute");
+	fireEvent.click(screen.getByRole("checkbox", { name: /Find a note/ }));
+	expect(screen.queryByText(/personal cloud/)).toBeNull();
+	expect(screen.getByText(/Automatic reading is off/)).toBeVisible();
+	expect(screen.getByText("View the original connector description").closest("details")).not.toHaveAttribute("open");
+	expect(screen.getByText("Automatically uploads text.")).not.toBeVisible();
+	fireEvent.click(screen.getByRole("checkbox", { name: /Add a line/ }));
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	await waitFor(() =>
+		expect(state.invoke).toHaveBeenCalledWith(
+			"custom_connector_confirm",
+			expect.objectContaining({ confirm: expect.objectContaining({ allowWake: false, allowedTools: ["append"] }) }),
+		),
+	);
+});
+
+test("on its target the actual decline is still available after deselecting everything", async () => {
+	show(view());
+	fireEvent.click(screen.getByRole("checkbox", { name: /Find a note/ }));
+	fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
+	await waitFor(() => expect(state.cancel).toHaveBeenCalledExactlyOnceWith("request"));
+	expect(state.invoke).not.toHaveBeenCalled();
+});
+
+test.each(["Allow", "Don't allow"])("a superseded request cannot be acted on via %s", async (label) => {
+	const changed = view();
+	if (!changed.proposal) throw new Error("missing proposal");
+	changed.proposal.revision++;
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<CustomConnectorRequestCard row={view()} onRefresh={async () => changed} />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: label }));
+	await screen.findByRole("alert");
+	expect(state.invoke).not.toHaveBeenCalled();
+	expect(state.cancel).not.toHaveBeenCalled();
+});
+
+test.each(["granted", "cancelled"] as const)("a %s receipt can be expanded without reopening a grant", (status) => {
+	show(view({ state: status }));
+	fireEvent.click(screen.getByText("Review requested access"));
+	expect(screen.getByText("Reads the notes app.")).toBeVisible();
+	expect(screen.queryByRole("checkbox")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Don't allow" })).toBeNull();
 });

@@ -1,12 +1,14 @@
 import { isSettingId, type LocalConfirmRequestPayload, SETTINGS_CATALOG, type ServerEvent } from "@yonder/protocol";
 import { Badge, Button, InlineError } from "@yonder/ui-components";
-import { useApi, useData } from "@yonder/ui-data";
+import { useConnectorRequest, useConnectorRequestActions, useData } from "@yonder/ui-data";
 import { Overlay } from "@yonder/ui-shell";
 import { LockKeyhole, Settings } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { currentCustomProposal, customConfirmation } from "../lib/custom-connector-access.ts";
 import { invokeLocalFiles, localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
+import { CustomConnectorScope, CustomScopeIntro } from "../pages/custom-connector-scope.tsx";
 import { settingPath } from "../pages/setting-action.tsx";
 import { BrowserPermission } from "./browser-permission.tsx";
 
@@ -32,9 +34,8 @@ function resolveSettingTarget(settingId: string | undefined): { route: string; c
 
 /**
  * Desktop-only global confirmation overlay triggered when a verified same-host Web tab requests
- * a local desktop confirmation (`local_confirm.requested`). Requests are queued by `handoffId`
- * so a new arrival never overwrites or loses the active confirmation, and expired requests cannot
- * be approved.
+ * a local desktop confirmation (`local_confirm.requested`). A retry refreshes the same pending card.
+ * Unrelated requests stay queued, and an expired handoff permits neither decision.
  */
 export function LocalConfirmOverlay() {
 	if (!localFilesSupported()) return null;
@@ -44,20 +45,15 @@ export function LocalConfirmOverlay() {
 function DesktopLocalConfirmOverlay() {
 	const { t } = useTranslation();
 	const { realtime } = useData();
-	const api = useApi();
 	const context = useLocalFilesContext();
 	const navigate = useNavigate();
 	const [queue, setQueue] = useState<LocalConfirmRequestPayload[]>([]);
-	const [phase, setPhase] = useState<"idle" | "confirming" | "denying" | "changed" | "error">("idle");
 	const [now, setNow] = useState(() => Date.now());
-	const activeHandoffRef = useRef<string | null>(null);
 
 	const pending = queue[0] ?? null;
-	activeHandoffRef.current = pending?.handoffId ?? null;
 
 	const dismissHandoff = (handoffId: string) => {
 		setQueue((current) => current.filter((item) => item.handoffId !== handoffId));
-		if (activeHandoffRef.current === handoffId) setPhase("idle");
 	};
 
 	useEffect(() => {
@@ -65,20 +61,21 @@ function DesktopLocalConfirmOverlay() {
 			if (event.type === "local_confirm.requested") {
 				setQueue((current) => {
 					if (current.some((item) => item.handoffId === event.request.handoffId)) return current;
+					// Retrying the same proposal replaces its stale handoff in place, never a different request.
+					if (event.request.kind === "custom_connector") {
+						const index = current.findIndex(
+							(item) => item.kind === "custom_connector" && item.targetId === event.request.targetId,
+						);
+						if (index >= 0) return current.map((item, i) => (i === index ? event.request : item));
+					}
 					return [...current, event.request];
 				});
 				void invokeLocalFiles("host_bridge_focus_main").catch(() => {});
 			} else if (event.type === "connector_request.updated") {
 				if (event.request.state !== "pending" && event.request.state !== "dispatched") {
-					setQueue((current) => {
-						const next = current.filter(
-							(item) => !(item.kind === "custom_connector" && item.targetId === event.request.id),
-						);
-						if (next.length !== current.length && next[0]?.handoffId !== current[0]?.handoffId) {
-							setPhase("idle");
-						}
-						return next;
-					});
+					setQueue((current) =>
+						current.filter((item) => !(item.kind === "custom_connector" && item.targetId === event.request.id)),
+					);
 				}
 			}
 		});
@@ -99,10 +96,7 @@ function DesktopLocalConfirmOverlay() {
 	const remainingSec = Number.isFinite(expiresAtMs) ? Math.max(0, Math.ceil((expiresAtMs - now) / 1_000)) : null;
 	const expired = remainingSec === 0;
 	const queuedCount = queue.length - 1;
-	const busy = phase === "confirming" || phase === "denying";
-	const close = () => {
-		if (!busy) dismissHandoff(pending.handoffId);
-	};
+	const close = () => dismissHandoff(pending.handoffId);
 
 	if (pending.kind === "setting_device" && pending.setting) {
 		const setting = pending.setting;
@@ -151,51 +145,85 @@ function DesktopLocalConfirmOverlay() {
 		);
 	}
 
-	const custom = pending.custom;
-	if (!custom) return null;
-	const requestId = pending.handoffId;
+	if (pending.kind !== "custom_connector" || !pending.custom) return null;
+	return (
+		<CustomHandoff
+			key={JSON.stringify([pending.handoffId, context?.sessionId, context?.deviceId])}
+			pending={pending}
+			custom={pending.custom}
+			context={context}
+			remainingSec={remainingSec}
+			queuedCount={queuedCount}
+			close={close}
+		/>
+	);
+}
 
-	const confirmCustom = async () => {
-		if (!context || busy || expired) return;
-		setPhase("confirming");
+function CustomHandoff({
+	pending,
+	custom,
+	context,
+	remainingSec,
+	queuedCount,
+	close,
+}: {
+	pending: LocalConfirmRequestPayload;
+	custom: NonNullable<LocalConfirmRequestPayload["custom"]>;
+	context: ReturnType<typeof useLocalFilesContext>;
+	remainingSec: number | null;
+	queuedCount: number;
+	close: () => void;
+}) {
+	const { t } = useTranslation();
+	const request = useConnectorRequest(pending.targetId);
+	const { cancel } = useConnectorRequestActions();
+	const [phase, setPhase] = useState<"idle" | "confirming" | "denying" | "changed" | "error">("idle");
+	const live = useRef(false);
+	useLayoutEffect(() => {
+		live.current = true;
+		return () => {
+			live.current = false;
+		};
+	}, []);
+	const proposal = currentCustomProposal(request.data, pending.targetId, context?.deviceId, custom);
+	const expired = remainingSec === null || remainingSec === 0;
+	const busy = phase === "confirming" || phase === "denying";
+	const unavailable = request.isError || request.isPaused;
+	const disabled =
+		busy ||
+		expired ||
+		unavailable ||
+		!proposal ||
+		request.isFetching ||
+		!custom.allowedTools.length ||
+		phase === "changed";
+	const polling = proposal?.manifest.poll && custom.allowedTools.includes(proposal.manifest.poll.tool);
+	const access =
+		proposal && request.data ? customConfirmation(request.data, proposal, custom.allowedTools, custom.allowWake) : null;
+	async function decide(allow: boolean) {
+		if (disabled || !context || !access) return;
+		setPhase(allow ? "confirming" : "denying");
 		try {
-			await invokeLocalFiles("custom_connector_confirm", {
-				context,
-				confirm: {
-					...(custom.connectionId ? { connectionId: custom.connectionId } : {}),
-					revision: custom.revision,
-					slug: custom.slug,
-					entrySha256: custom.entrySha256,
-					allowedTools: custom.allowedTools,
-					...(custom.pollTool ? { pollTool: custom.pollTool } : {}),
-					...(custom.recordEvents ? { recordEvents: custom.recordEvents } : {}),
-					allowWake: custom.allowWake,
-				},
-			});
-			dismissHandoff(requestId);
+			const latest = await request.refetch();
+			if (!live.current) return;
+			if (
+				!latest.isSuccess ||
+				latest.isPaused ||
+				Date.parse(pending.expiresAt) <= Date.now() ||
+				!currentCustomProposal(latest.data, pending.targetId, context.deviceId, custom)
+			) {
+				setPhase("error");
+				return;
+			}
+			if (allow) await invokeLocalFiles("custom_connector_confirm", { context, confirm: access });
+			else await cancel.mutateAsync(pending.targetId);
+			close();
 		} catch (failure) {
-			if (activeHandoffRef.current !== requestId) return;
+			if (!live.current) return;
 			const code = failure instanceof Error ? failure.message : String(failure);
 			setPhase(code === "needs_reauth" ? "changed" : "error");
 		}
-	};
-
-	const denyCustom = async () => {
-		if (busy) return;
-		setPhase("denying");
-		try {
-			await api.cancelConnectorRequest(pending.targetId);
-			dismissHandoff(requestId);
-		} catch {
-			if (activeHandoffRef.current !== requestId) return;
-			setPhase("error");
-		}
-	};
-
-	const hasWriteAction = custom.allowedTools.some((name) =>
-		/(create|update|delete|write|send|post|set|move)/i.test(name),
-	);
-	const isContinuous = Boolean(custom.pollTool || custom.allowWake);
+	}
 
 	return (
 		<Overlay
@@ -204,17 +232,24 @@ function DesktopLocalConfirmOverlay() {
 			size="small"
 			closeLabel={t("app.close")}
 			title={t("connectors.localConfirm.title")}
-			onClose={close}
+			onClose={() => {
+				if (!busy) close();
+			}}
 			footer={
 				<>
-					<Button variant="secondary" loading={phase === "denying"} disabled={busy} onClick={() => void denyCustom()}>
+					<Button
+						variant="secondary"
+						loading={phase === "denying"}
+						disabled={disabled}
+						onClick={() => void decide(false)}
+					>
 						{t("connectors.localConfirm.deny")}
 					</Button>
 					<Button
 						variant="primary"
 						loading={phase === "confirming"}
-						disabled={busy || !context || phase === "changed" || expired}
-						onClick={() => void confirmCustom()}
+						disabled={disabled}
+						onClick={() => void decide(true)}
 					>
 						{t("connectors.localConfirm.confirm")}
 					</Button>
@@ -231,36 +266,20 @@ function DesktopLocalConfirmOverlay() {
 				</div>
 				<div className="flex flex-col gap-[var(--spacing-1)]">
 					<p className="text-body font-medium text-[var(--color-text-primary)]">{custom.name}</p>
-					{custom.description ? (
-						<p className="text-caption text-[var(--color-text-secondary)]">{custom.description}</p>
-					) : null}
 				</div>
-				<dl className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)] text-caption">
-					<div className="flex items-start justify-between gap-[var(--spacing-3)]">
-						<dt className="shrink-0 text-[var(--color-text-secondary)]">{t("connectors.localConfirm.accessLabel")}</dt>
-						<dd className="text-end font-medium text-[var(--color-text-primary)]">
-							{t(hasWriteAction ? "connectors.localConfirm.accessReadWrite" : "connectors.localConfirm.accessReadOnly")}
-						</dd>
-					</div>
-					<div className="flex items-start justify-between gap-[var(--spacing-3)]">
-						<dt className="shrink-0 text-[var(--color-text-secondary)]">
-							{t("connectors.localConfirm.frequencyLabel")}
-						</dt>
-						<dd className="text-end font-medium text-[var(--color-text-primary)]">
-							{t(
-								isContinuous
-									? "connectors.localConfirm.frequencyContinuous"
-									: "connectors.localConfirm.frequencyOnDemand",
-							)}
-						</dd>
-					</div>
-					<div className="flex items-start justify-between gap-[var(--spacing-3)]">
-						<dt className="shrink-0 text-[var(--color-text-secondary)]">{t("connectors.localConfirm.revokeLabel")}</dt>
-						<dd className="text-end text-[var(--color-text-secondary)]">{t("connectors.localConfirm.revokeHint")}</dd>
-					</div>
-				</dl>
-				{custom.allowWake ? (
-					<p className="text-caption text-[var(--color-accent-text)]">{t("connectors.localConfirm.wakeEnabled")}</p>
+				{proposal && access ? (
+					<>
+						<CustomScopeIntro manifest={proposal.manifest} detail={custom.description} allowed={custom.allowedTools} />
+						<CustomConnectorScope manifest={proposal.manifest} granted={access} />
+						<p className="text-caption text-[var(--color-text-secondary)]">{t("connectors.localConfirm.revokeHint")}</p>
+					</>
+				) : null}
+				{unavailable ? (
+					<InlineError onRetry={() => void request.refetch()} retryLabel={t("app.retry")}>
+						{t("connectors.requestCustomReadOnly")}
+					</InlineError>
+				) : !proposal && !request.isPending ? (
+					<InlineError>{t("connectors.requestCustomInvalid")}</InlineError>
 				) : null}
 				{expired ? (
 					<InlineError>{t("connectors.localConfirm.expired")}</InlineError>
@@ -281,7 +300,9 @@ function DesktopLocalConfirmOverlay() {
 							{custom.allowedTools.map((toolName) => (
 								<li key={toolName}>• {toolName}</li>
 							))}
-							{custom.pollTool ? <li>• {t("connectors.localConfirm.pollTool", { tool: custom.pollTool })}</li> : null}
+							{polling && custom.pollTool ? (
+								<li>• {t("connectors.localConfirm.pollTool", { tool: custom.pollTool })}</li>
+							) : null}
 						</ul>
 						<p className="font-mono text-micro text-[var(--color-text-tertiary)]">
 							{t("connectors.localConfirm.hashPrefix", { hash: custom.entrySha256.slice(0, 12) })}
@@ -289,7 +310,9 @@ function DesktopLocalConfirmOverlay() {
 					</div>
 				</details>
 				{phase === "changed" ? <InlineError>{t("connectors.requestCustomChanged")}</InlineError> : null}
-				{phase === "error" ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
+				{phase === "error" && !unavailable && proposal ? (
+					<InlineError>{t("connectors.requestFailed")}</InlineError>
+				) : null}
 			</div>
 		</Overlay>
 	);
