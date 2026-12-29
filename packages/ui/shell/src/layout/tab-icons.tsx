@@ -1,3 +1,4 @@
+import { Icon } from "lucide-react";
 import type { TabId } from "../navigation/routes.ts";
 
 // The bookmark and the bell clapper are cut into the solid silhouettes. Filling the
@@ -26,18 +27,15 @@ const icons = {
 export function TabIcon({ tab, selected = false }: { tab: TabId; selected?: boolean }) {
 	const icon = icons[tab];
 	return (
-		<svg
+		<Icon
+			iconNode={[["path", { d: selected ? icon.solid : icon.outline, key: tab }]]}
 			aria-hidden="true"
 			data-tab-icon={tab}
 			className="size-[var(--icon-lg)] shrink-0"
 			viewBox="0 0 24 24"
 			fill={selected ? "currentColor" : "none"}
-			stroke={selected ? "none" : "currentColor"}
-			strokeWidth={selected ? undefined : 1.85}
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d={selected ? icon.solid : icon.outline} />
-		</svg>
+			color={selected ? "none" : "currentColor"}
+			strokeWidth={selected ? 0 : 1.85}
+		/>
 	);
 }
