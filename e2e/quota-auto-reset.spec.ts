@@ -157,7 +157,21 @@ test("beta card limits, partial restore and invitation rules show points without
 			}),
 		);
 		await page.goto("/me/quota");
-		await page.getByRole("button", { name: "卡包", exact: true }).click();
+		const cards = page.getByRole("button", { name: "卡包", exact: true });
+		await expect(cards).toBeVisible();
+		await page.evaluate(() => {
+			document.documentElement.dataset.nativeMobile = "true";
+		});
+		// An inert header cannot intercept taps, but its floating layer can still hide controls.
+		// Hiding the background settings list must not change a single pixel of the foreground header.
+		const bar = page.locator(".membership-page [data-frame-header]");
+		const visible = await bar.screenshot({ animations: "disabled" });
+		const hidden = await bar.screenshot({
+			animations: "disabled",
+			style: "[data-settings-sidebar][inert] { visibility: hidden !important; }",
+		});
+		expect(visible.equals(hidden)).toBe(true);
+		await cards.click();
 		await expect(page.getByText(/最多补 300 点/)).toBeVisible();
 		await page.getByRole("switch", { name: /自动使用重置卡/ }).click();
 		await page.getByRole("button", { name: /每日自动用卡上限.*1 张/ }).click();
