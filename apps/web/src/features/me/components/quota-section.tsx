@@ -28,6 +28,7 @@ import {
 import { PointHistory } from "./quota-history.tsx";
 import { QuotaMembership } from "./quota-membership.tsx";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
+import { CloudStorage } from "./quota-storage.tsx";
 import { PointsWallet } from "./quota-wallet.tsx";
 // --- Chat low-quota banner ---
 
@@ -158,7 +159,19 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 // --- Section & sub-page routing ---
 
 export type QuotaPage =
-	| { kind: "plans" | "details" | "history" | "cards" | "rules" | "invite" }
+	| {
+			kind:
+				| "plans"
+				| "storage"
+				| "plans-plus"
+				| "plans-pro"
+				| "plans-max"
+				| "details"
+				| "history"
+				| "cards"
+				| "rules"
+				| "invite";
+	  }
 	| { kind: "pool"; pool: QuotaPool }
 	| { kind: "day"; date: string; pool?: QuotaPool; range?: QuotaRange }
 	| { kind: "purpose"; purpose: UsagePurpose }
@@ -171,6 +184,10 @@ export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (page.endsWith("-7d") && (page.startsWith("pool-") || page.startsWith("purpose-"))) page = page.slice(0, -3);
 	if (
 		page === "plans" ||
+		page === "storage" ||
+		page === "plans-plus" ||
+		page === "plans-pro" ||
+		page === "plans-max" ||
 		page === "details" ||
 		page === "history" ||
 		page === "cards" ||
@@ -210,6 +227,11 @@ export function quotaPagePath(page: QuotaPage): string {
 
 export function quotaPageTitle(page: QuotaPage, t: TFunction, locale: string): string {
 	switch (page.kind) {
+		case "storage":
+			return t("me.quota.membership.storage");
+		case "plans-plus":
+		case "plans-pro":
+		case "plans-max":
 		case "plans":
 			return t("me.quota.membership.center");
 		case "details":
@@ -247,9 +269,10 @@ export function QuotaSection({
 	frame?: (body: ReactNode) => ReactNode;
 }) {
 	const quota = useQuota();
-	if ((!page || page === "plans") && quota.data && dailyQuota(quota.data) && quota.data.membership?.plans.length) {
-		if (page === "plans" && quota.data.membership.wallet)
-			return <QuotaMembership catalog={quota.data.membership} onOpen={onOpenPage} />;
+	const plans = page === "plans" || page === "plans-plus" || page === "plans-pro" || page === "plans-max";
+	if ((!page || plans) && quota.data && dailyQuota(quota.data) && quota.data.membership?.plans.length) {
+		if (plans && quota.data.membership.wallet)
+			return <QuotaMembership initialPlan={page?.split("-")[1]} catalog={quota.data.membership} onOpen={onOpenPage} />;
 		return <DailyHome quota={quota.data} open={onOpenPage} />;
 	}
 	return frame(<QuotaContent quota={quota} page={page} onOpenPage={onOpenPage} checkoutEntry={checkoutEntry} />);
@@ -282,6 +305,7 @@ function QuotaContent({
 			<p role="status">{t("app.loading")}</p>
 		);
 	}
+	if (sub?.kind === "storage") return <CloudStorage catalog={quota.data.membership} open={onOpenPage} />;
 	if (dailyQuota(quota.data)) {
 		switch (sub?.kind) {
 			case "details": {

@@ -181,7 +181,7 @@ export function useUsageRunCalls(run: string | null) {
 
 export function useStorageQuota() {
 	const api = useApi();
-	return useQuery({ queryKey: ["storage-quota"], queryFn: ({ signal }) => api.getStorageQuota(signal) });
+	return useQuery({ queryKey: ["storage-quota"], staleTime: 0, queryFn: ({ signal }) => api.getStorageQuota(signal) });
 }
 export function usePointsCheckout() {
 	const api = useApi();

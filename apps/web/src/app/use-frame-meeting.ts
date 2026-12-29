@@ -11,16 +11,17 @@ import { useMeetingLive } from "./use-meeting-live.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
 import { useMeetingUpload } from "./use-meeting-upload.ts";
 
-export function useFrameMeeting(ownerId: string | null) {
+import type { WaitForRecordingSpace } from "./use-recording-space.ts";
+export function useFrameMeeting(ownerId: string | null, wait?: WaitForRecordingSpace) {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const recorder = useMeetingRecorder(ownerId, (error) => {
 		notify({ key: `meeting:${error}`, text: t(`meetingRecorder.errors.${error}`), tone: "error" });
 	});
-	const release = useMeetingUpload(ownerId, recorder);
-	const live = useMeetingLive(ownerId, recorder, release);
+	const release = useMeetingUpload(ownerId, recorder, wait);
+	const live = useMeetingLive(ownerId, recorder, release, wait);
 	const [shortVoiceActive, setShortVoiceActive] = useState(false);
-	const backup = useMeetingBackup(ownerId, recorder, shortVoiceActive);
+	const backup = useMeetingBackup(ownerId, recorder, shortVoiceActive, wait);
 	const primaryRecordings = recorder.state.recordings.filter((recording) => !recording.backup);
 	const active = primaryRecordings.find((recording) => recording.id === recorder.state.activeId);
 	const locationForSend = useDeviceLocation(

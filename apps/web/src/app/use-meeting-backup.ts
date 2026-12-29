@@ -1,10 +1,11 @@
-import { ApiError } from "@yonder/api-client";
+import { ApiError, isStorageLimitError } from "@yonder/api-client";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackupRecordingSource, MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { syncMeetingBackup } from "../lib/sync-meeting-backup.ts";
+import type { WaitForRecordingSpace } from "./use-recording-space.ts";
 
 function isBackup(recording: MeetingRecording): recording is MeetingRecording & { backup: BackupRecordingSource } {
 	return Boolean(recording.backup);
@@ -15,6 +16,7 @@ export function useMeetingBackup(
 	ownerId: string | null,
 	recorder: MeetingRecorderController,
 	shortVoiceActive: boolean,
+	wait?: WaitForRecordingSpace,
 ) {
 	const { api, storage, realtime } = useData();
 	const { t } = useTranslation();
@@ -136,6 +138,11 @@ export function useMeetingBackup(
 					notify({ key: `backup:${recording.id}`, tone: "warning", text: t("meetingRecorder.backupSavedOnDevice") });
 			} catch (error) {
 				if (signal.aborted || owner.current !== id) return;
+				if (wait && isStorageLimitError(error)) {
+					retry.set(recording.id, Infinity);
+					wait(signal, () => retry.delete(recording.id));
+					continue;
+				}
 				const rejected = error instanceof ApiError && [400, 403, 404, 413].includes(error.status);
 				if (rejected) {
 					await stop(recording).catch(() => {});

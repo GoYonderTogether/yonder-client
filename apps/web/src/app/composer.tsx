@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMcpPaste } from "../features/me/connectors/mcp-chat.tsx";
+import { StorageLimitNotice } from "../features/me/index.ts";
 import { haptic } from "../lib/haptics.ts";
 import { prepareIosChatMicrophone } from "../lib/ios-chat-microphone.ts";
 import { CompletionPopup } from "./completion/completion-popup.tsx";
@@ -365,7 +366,7 @@ export function Composer({
 							className="flex items-start gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
 						>
 							<TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[var(--color-danger)]" />
-							{t(message)}
+							{message === "chat.storageFull" ? <StorageLimitNotice /> : t(message)}
 							{message === "chat.microphoneDenied" && <MicrophoneRecovery onGrant={() => setMicError(undefined)} />}
 						</p>
 					),

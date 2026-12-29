@@ -489,7 +489,9 @@ test("a failed attachment blocks only its conversation until a successful manual
 	});
 	const uploadAttachment = vi
 		.fn()
-		.mockRejectedValueOnce(new ApiError({ status: 413, code: "invalid_request", message: "failed" }))
+		.mockRejectedValueOnce(
+			new ApiError({ status: 413, code: "upload_invalid", message: "failed", details: { reason: "storage_limit" } }),
+		)
 		.mockResolvedValue(uploaded);
 	const api = {
 		me: async () => alice,
@@ -506,7 +508,9 @@ test("a failed attachment blocks only its conversation until a successful manual
 	try {
 		const { uploaded: _uploaded, ...file } = localFile;
 		await outbox.enqueue("one", "alice", { ...first, files: [file] });
-		await vi.waitFor(() => expect(records.get(key)).toMatchObject({ message: { sendFailed: true } }));
+		await vi.waitFor(() =>
+			expect(records.get(key)).toMatchObject({ message: { sendFailed: true, storageBlocked: true } }),
+		);
 		await outbox.enqueue("one", "alice", { ...first, clientNonce: "next" });
 		await outbox.enqueue("one", "alice", { ...first, clientNonce: "last" });
 		await outbox.enqueue("two", "alice", { ...first, clientNonce: "text-failure" });

@@ -1,4 +1,4 @@
-import { ApiError, NetworkError } from "@yonder/api-client";
+import { ApiError, isStorageLimitError, NetworkError } from "@yonder/api-client";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { IncompleteMeetingSeal, shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 import { IDLE_MEETING_MS } from "./use-meeting-recorder.ts";
+import type { WaitForRecordingSpace } from "./use-recording-space.ts";
 
 type UploadRetry = { until: number; delay: number };
 const FIRST_RETRY_MS = 4000;
@@ -30,6 +31,7 @@ export interface MeetingLiveStatus {
 	asrErrorCode: string | null;
 	audioAccepted: boolean;
 	syncFailed: boolean;
+	storageFull?: boolean;
 	offline: boolean;
 	meetingId: string | null;
 	previewEnabled: boolean | undefined;
@@ -53,7 +55,12 @@ function previewKey(ownerId: string, recordingId: string) {
 	return `meeting-preview.${ownerId}.${recordingId}`;
 }
 
-export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController, onSubmitted?: () => void) {
+export function useMeetingLive(
+	ownerId: string | null,
+	recorder: MeetingRecorderController,
+	onSubmitted?: () => void,
+	wait?: WaitForRecordingSpace,
+) {
 	const { api, client, storage } = useData();
 	const query = useDataQueryClient();
 	const owner = useRef(ownerId);
@@ -285,7 +292,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					retry.delete(recording.id);
 					if (previousRetry && !done) uploadState("uploading");
 					updateStatus((status) =>
-						status.offline || status.syncFailed ? { ...status, offline: false, syncFailed: false } : status,
+						status.offline || status.syncFailed
+							? { ...status, offline: false, syncFailed: false, storageFull: false }
+							: status,
 					);
 					if (done) {
 						uploadState("submitted");
@@ -300,6 +309,20 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					}
 				} catch (error) {
 					if (signal.aborted || owner.current !== id) return;
+					if (wait && isStorageLimitError(error)) {
+						retry.set(recording.id, { delay: 0, until: Infinity });
+						uploadState("storageFull");
+						updateStatus((status) => ({ ...status, offline: false, syncFailed: true, storageFull: true }));
+						wait(
+							signal,
+							() => {
+								retry.delete(recording.id);
+								kick.current();
+							},
+							current(),
+						);
+						return;
+					}
 					const delay = Math.min(MAX_RETRY_MS, Math.max(FIRST_RETRY_MS, (retry.get(recording.id)?.delay ?? 0) * 2));
 					retry.set(recording.id, {
 						delay,
@@ -311,7 +334,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						(error instanceof ApiError && (error.status >= 500 || error.status === 408 || error.status === 429)) ||
 						(error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"));
 					uploadState(transient ? "queued" : "failed");
-					updateStatus((status) => ({ ...status, offline, syncFailed: !offline }));
+					updateStatus((status) => ({ ...status, offline, syncFailed: !offline, storageFull: false }));
 				} finally {
 					clearTimeout(timeout);
 				}

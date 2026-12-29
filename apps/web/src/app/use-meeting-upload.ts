@@ -1,3 +1,4 @@
+import { isStorageLimitError } from "@yonder/api-client";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef } from "react";
 import {
@@ -13,11 +14,16 @@ import { isDesktopExperience } from "../lib/platform.ts";
 import { uploadMeetingAudio } from "../lib/upload-meeting-audio.ts";
 import { IDLE_MEETING_MS, observeMeetingState } from "./use-meeting-recorder.ts";
 import { useRecordingRelease } from "./use-recording-release.ts";
+import type { WaitForRecordingSpace } from "./use-recording-space.ts";
 
 const RETRY_MS = 30_000;
 
 /** Desktop owns a persistent native queue. Elsewhere, resume saved recordings when the app can run. */
-export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecorderController) {
+export function useMeetingUpload(
+	ownerId: string | null,
+	recorder: MeetingRecorderController,
+	wait?: WaitForRecordingSpace,
+) {
 	const { client, api, storage } = useData();
 	const release = useRecordingRelease(ownerId, recorder);
 	const query = useDataQueryClient();
@@ -36,6 +42,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 		owner.current = ownerId;
 		const controller = new AbortController();
 		uploads.current = controller.signal;
+		attempts.current.clear();
 		return () => {
 			controller.abort();
 			owner.current = null;
@@ -44,6 +51,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 		};
 	}, [ownerId]);
 
+	const waitNative = useEffectEvent((signal: AbortSignal, retry: () => void) => wait?.(signal, retry));
 	const nativeUploadPending = useEffectEvent((jobs: MeetingUploadJob[]) => {
 		if (jobs.some((job) => job.state !== "submitted" && job.state !== "failed")) return true;
 		// A legacy recording can be ready before the native worker creates its upload job.
@@ -66,6 +74,8 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 		let configured: string | null = null;
 		let refreshed: string | null = null;
 		let previous = "[]";
+		let blocked: AbortController | undefined;
+		const resume = new Set<string>();
 		const observer = observeMeetingState(async (signal) => {
 			const next = await invokeMeetingRecorder<MeetingUploadJob[]>("get_upload_jobs", { ownerId });
 			if (signal.aborted) return 1000;
@@ -88,6 +98,32 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 				configured = token;
 			}
 			if (signal.aborted) return 1000;
+			// Re-read the native queue on recovery. A recording may have been removed or submitted meanwhile.
+			const failed = next.filter((job) => job.state === "failed" && job.errorCode === "storage_limit");
+			if (!failed.length) {
+				blocked?.abort();
+				blocked = undefined;
+				resume.clear();
+			} else if (resume.size) {
+				for (const { recordingId, conversationId } of failed) {
+					if (signal.aborted || owner.current !== ownerId) return 1000;
+					if (!resume.has(recordingId)) continue;
+					await invokeMeetingRecorder("queue_upload", { ownerId, recordingId, conversationId });
+					resume.delete(recordingId);
+				}
+				resume.clear();
+				return 1000;
+			} else if (!blocked) {
+				const controller = new AbortController();
+				blocked = controller;
+				waitNative(AbortSignal.any([signal, controller.signal]), () => {
+					if (signal.aborted || controller.signal.aborted || owner.current !== ownerId || blocked !== controller)
+						return;
+					blocked = undefined;
+					for (const job of failed) resume.add(job.recordingId);
+					observer.wake();
+				});
+			}
 			const signature = JSON.stringify(next.map((job) => [job.recordingId, job.meetingId, job.state]));
 			if (signature !== previous) {
 				previous = signature;
@@ -150,7 +186,15 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 					storage.set(key, "submitted");
 					release();
 					void query.invalidateQueries({ queryKey: keys.items.all() });
-				} catch {
+				} catch (error) {
+					if (signal.aborted || owner.current !== ownerId) break;
+					if (wait && isStorageLimitError(error)) {
+						wait(signal, () => {
+							attempts.current.delete(key);
+							void submitSaved(false);
+						});
+						continue;
+					}
 					const retry = Date.now() + RETRY_MS;
 					attempts.current.set(key, retry);
 					nextAttempt = Math.min(nextAttempt, retry);

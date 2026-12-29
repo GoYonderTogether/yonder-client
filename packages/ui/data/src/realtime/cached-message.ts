@@ -6,7 +6,8 @@ export type CachedMessage = Message & {
 	pending?: boolean;
 	queuedLocally?: boolean;
 	sendFailed?: boolean;
+	storageBlocked?: boolean;
 	skillIds?: string[];
 	mentionedMemberIds?: string[];
-	recordingSync?: "queued" | "uploading" | "submitted" | "failed";
+	recordingSync?: "queued" | "uploading" | "submitted" | "failed" | "storageFull";
 };

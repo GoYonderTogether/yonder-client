@@ -184,7 +184,7 @@ fn retry_after_process_restart_skips_server_confirmed_segments() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
         let mut paths = Vec::new();
-        for round in 0..6 {
+        for round in 0..8 {
             let (mut socket, _) = listener.accept().unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))
@@ -219,9 +219,12 @@ fn retry_after_process_restart_skips_server_confirmed_segments() {
                     serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap();
                 assert_eq!(body["separateSpeakers"], true);
             }
-            let payload = serde_json::json!({"id":"mtg_check", "segments":[{"index":0,"uploaded":round >= 3},{"index":1,"uploaded":false}]}).to_string();
+            let mut payload = serde_json::json!({"id":"mtg_check", "segments":[{"index":0,"uploaded":round >= 3},{"index":1,"uploaded":false}]}).to_string();
             let status = if round == 2 {
                 "503 Service Unavailable"
+            } else if round == 4 {
+                payload = r#"{"error":{"details":{"reason":"storage_limit"}}}"#.into();
+                "413 Payload Too Large"
             } else {
                 "200 OK"
             };
@@ -270,6 +273,19 @@ fn retry_after_process_restart_skips_server_confirmed_segments() {
         .unwrap();
     let session = restarted.state.lock().unwrap().session.clone().unwrap();
     restarted.tick(&http, &session).unwrap();
+    let blocked = restarted.load("owner", &recording.id).unwrap().unwrap();
+    assert_eq!(blocked.state, "failed");
+    assert_eq!(blocked.error_code.as_deref(), Some("storage_limit"));
+    assert!(!restarted.has_pending());
+    restarted
+        .enqueue(
+            "owner".into(),
+            recording.id.clone(),
+            "conversation_original".into(),
+        )
+        .unwrap();
+    assert!(restarted.has_pending());
+    restarted.tick(&http, &session).unwrap();
     assert_eq!(
         restarted
             .load("owner", &recording.id)
@@ -286,7 +302,7 @@ fn retry_after_process_restart_skips_server_confirmed_segments() {
     );
     assert_eq!(
         paths.iter().filter(|p| p.contains("/segments/1 ")).count(),
-        2
+        3
     );
     assert!(paths.last().unwrap().contains("/process "));
     recorder.set_owner(None).unwrap();

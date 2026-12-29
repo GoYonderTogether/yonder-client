@@ -12,7 +12,7 @@ import { resolveLocale } from "@yonder/ui-i18n";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SendRetry } from "../app/voice-retry.tsx";
-import { QuotaPause } from "../features/me/index.ts";
+import { QuotaPause, StorageLimitNotice } from "../features/me/index.ts";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
@@ -327,7 +327,11 @@ export function MessageEntry({
 					{...(onOpenMeeting ? { onOpen: onOpenMeeting } : {})}
 				/>
 			) : null}
-			{failed && !resend ? (
+			{failed && message.storageBlocked ? (
+				<div role="alert" className="text-caption text-[var(--color-text-secondary)]">
+					<StorageLimitNotice />
+				</div>
+			) : failed && !resend ? (
 				<SystemNotice as="div" tone="quiet" role="alert">
 					{t("chat.sendFailed")}
 				</SystemNotice>

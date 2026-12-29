@@ -42,7 +42,9 @@ export function useBillingActions() {
 	const cache = useDataQueryClient();
 	const refreshQuota = useCallback(async () => {
 		await Promise.all(
-			[keys.quota(), keys.ledger(), ["usage"], keys.invite()].map((queryKey) => cache.invalidateQueries({ queryKey })),
+			[keys.quota(), keys.ledger(), ["storage-quota"], ["usage"], keys.invite()].map((queryKey) =>
+				cache.invalidateQueries({ queryKey }),
+			),
 		);
 	}, [cache]);
 	return { create: api.createBillingOrder, read: api.billingOrder, refreshQuota };

@@ -42,14 +42,14 @@ export const enTerms: LegalDocument = {
 		{
 			heading: "Quota and fees",
 			paragraphs: [
-				"Every account receives free token quota. You may receive invite rewards under the invitation rules. Grants and consumption are recorded in a ledger. There is no payment feature today; if paid features are introduced, they will have separate terms.",
+				"Every account receives free points. You may receive invite rewards under the invitation rules. Grants and consumption are recorded in a ledger. Before buying a membership or points, review the displayed price, benefits and validity period.",
 				"**Quota has no cash value and cannot be withdrawn, transferred or resold. Quota may expire, and we may adjust the relevant quota if it is abused.**",
 			],
 		},
 		{
 			heading: "Cloud storage quotas and retention",
 			paragraphs: [
-				"Cloud storage limits are counted separately for chat attachments and for recordings and meeting media. Standard chat attachments, including PDFs, other documents, images, audio, and video, can be up to 50 MiB each. If you reach either quota, you may be unable to upload more content of that type.",
+				"Chat attachments, recordings and meeting media share your account’s cloud storage. Capacity depends on your plan. Standard chat attachments, including PDFs, other documents, images, audio, and video, can be up to 50 MiB each. Insufficient space may limit new uploads. A downgrade or membership expiry does not by itself delete saved content.",
 				"**Temporary cloud copies are deleted automatically.** Standard attachments that you upload and leave unsent and unsaved are usually removed after about 24 hours. Temporary audio used for transcription is removed after transcription succeeds. Cloud audio tracks kept solely as backups for recording notes are usually removed about 7 days after transcription succeeds. Uploaded meeting videos that you leave unconfirmed are usually removed about 7 days after we generate the upload link. Audio still needed for processing or for a retry after a failure may be kept longer.",
 				"**Saved content remains available.** Sent or saved chat attachments (including voice messages), saved files, and saved recording content (including recording entries, transcripts, meeting photos, and saved meeting videos) are retained under the Privacy Policy until you delete them or another condition in that policy applies. Removing temporary cloud copies does not delete the original files on your device.",
 			],

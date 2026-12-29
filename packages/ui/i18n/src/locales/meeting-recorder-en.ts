@@ -341,6 +341,8 @@ export const meetingRecorderEn = {
 		unknown: "Request outcome unknown",
 	},
 	upload: {
+		storageFull:
+			"Cloud storage is full. Your recording is saved on this device and will upload when space is available.",
 		queued: "Saved on this device · waiting to upload",
 		uploading: "Uploading saved audio",
 		submitted: "Audio uploaded · processing",

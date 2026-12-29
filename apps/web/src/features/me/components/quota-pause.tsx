@@ -17,8 +17,27 @@ const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-
 export function useChatQuotaNavigation() {
 	const navigate = useNavigate();
 	const { pathname, search, hash } = useLocation();
-	return (target: "/me/quota" | "/me/invite") =>
-		navigate(target, { state: { tabLocation: pathname + search + hash, fromChatQuota: target === "/me/quota" } });
+	return (target: "/me/quota" | "/me/invite" | "/me/quota/storage") =>
+		navigate(target, {
+			state: { tabLocation: pathname + search + hash, fromChatQuota: target.startsWith("/me/quota") },
+		});
+}
+
+export function StorageLimitNotice() {
+	const { t } = useTranslation();
+	const open = useChatQuotaNavigation();
+	return (
+		<span>
+			{t("chat.storageFull")}{" "}
+			<button
+				type="button"
+				className="text-[var(--color-accent-text)] whitespace-nowrap font-medium hover:underline"
+				onClick={() => open("/me/quota/storage")}
+			>
+				{t("chat.manageStorage")}
+			</button>
+		</span>
+	);
 }
 
 function spendableCard(q: QuotaResponse) {

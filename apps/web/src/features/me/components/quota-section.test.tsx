@@ -275,5 +275,5 @@ test.each([
 test("point routes keep the balance and plan information separate", () => {
 	expect(parseQuotaPage("plans")).toEqual({ kind: "plans" });
 	expect(parseQuotaPage("details")).toEqual({ kind: "details" });
-	expect(parseQuotaPage("storage")).toBeNull();
+	expect(parseQuotaPage("storage")).toEqual({ kind: "storage" });
 });

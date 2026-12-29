@@ -20,13 +20,15 @@ import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useFrameChat } from "./use-frame-chat.ts";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingLink } from "./use-meeting-link.ts";
+import { useRecordingSpace } from "./use-recording-space.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
 import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
 
 export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const localFiles = useLocalFilesAdapter();
 	const localContext = useLocalFilesContext();
-	const meeting = useFrameMeeting(nav.person?.id ?? null);
+	const waitForSpace = useRecordingSpace(nav.person?.id ?? null);
+	const meeting = useFrameMeeting(nav.person?.id ?? null, waitForSpace);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
 
 	// Resolve legacy links without opening (and potentially creating) a task conversation.

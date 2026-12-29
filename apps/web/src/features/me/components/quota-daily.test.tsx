@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { StorageQuota } from "@yonder/api-client";
 import type { QuotaResponse } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -11,6 +12,7 @@ import { exhaustedPools, QuotaSection } from "./quota-section.tsx";
 
 const data = vi.hoisted(() => ({
 	quota: undefined as QuotaResponse | undefined,
+	storage: undefined as StorageQuota | undefined,
 	reset: vi.fn(),
 	refetch: vi.fn(),
 	invites: vi.fn(),
@@ -34,7 +36,7 @@ vi.mock("@yonder/ui-data", () => ({
 			};
 		return { data: { cardRewards: { earnedThisMonth: 1, monthlyLimit: 10, capacityReached: data.full } } };
 	},
-	useStorageQuota: () => ({ data: undefined }),
+	useStorageQuota: () => ({ data: data.storage, refetch: data.refetch }),
 	useMe: () => ({ data: { member: { id: "test" } } }),
 	useBillingActions: () => ({}),
 	usePointsCheckout: () => ({ quote: { mutateAsync: data.quote }, order: {} }),
@@ -70,6 +72,7 @@ beforeEach(() => {
 	data.invites.mockClear();
 	data.full = false;
 	data.quota = undefined;
+	data.storage = undefined;
 	Object.defineProperty(window, "matchMedia", {
 		configurable: true,
 		value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
@@ -565,4 +568,68 @@ test("unavailable checkout keeps balances, cards and usage accessible without pu
 	expect(screen.getByRole("button", { name: /^重置卡/ })).toBeVisible();
 	fireEvent.click(screen.getByText("使用记录"));
 	expect(open).toHaveBeenCalledWith("history");
+});
+
+const limits = { free: 10e9, plus: 50e9, pro: 200e9, max: 1e12 };
+function cloud(tier: keyof typeof limits, usedBytes: number, live = true) {
+	const q = pointsAccount(tier);
+	if (!q.membership) throw new Error();
+	q.membership.checkout = live ? "alipay" : "disabled";
+	data.quota = q;
+	data.storage = {
+		limits,
+		tier,
+		total: { limitBytes: limits[tier], usedBytes },
+		attachments: { limitBytes: limits[tier] - 1e9, usedBytes: usedBytes - 1e9 },
+		meetings: { usedBytes: 1e9, limitBytes: null },
+		maxAttachmentBytes: 50 * 1024 ** 2,
+	};
+	return q;
+}
+test("account storage uses the combined limit and links to a plan that fits after a downgrade", () => {
+	cloud("free", 55e9);
+	const open = vi.fn();
+	display(<QuotaSection page="storage" onOpenPage={open} />);
+	expect(screen.getByText("已超出当前容量 45 GB")).toBeVisible();
+	expect(screen.getByText("54 GB")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "查看 Pro · 200 GB" }));
+	expect(open).toHaveBeenCalledWith("plans-pro");
+	fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+	expect(data.refetch).toHaveBeenCalledOnce();
+});
+test("cloud row shows the shared allowance and opens the storage page", () => {
+	const open = vi.fn();
+	cloud("plus", 7.5e9);
+	display(<QuotaSection onOpenPage={open} />);
+	fireEvent.click(screen.getByRole("button", { name: /云空间.*7.5 GB.*50 GB/ }));
+	expect(open).toHaveBeenCalledWith("storage");
+});
+test.each([
+	["free", 9.5e9, false, "云空间即将用完，还剩 500 MB"],
+	["max", 1e12, true, "云空间已满"],
+] as const)("no upgrade prompt for unavailable or highest tier %s", (tier, bytes, live, message) => {
+	cloud(tier, bytes, live);
+	display(<QuotaSection page="storage" />);
+	expect(screen.getByText(message)).toBeVisible();
+	expect(screen.queryByRole("button", { name: /查看|充值|重置卡/ })).toBeNull();
+});
+test("a legacy separate-limit response never advertises combined storage", () => {
+	const q = cloud("free", 1e9);
+	delete data.storage?.total;
+	plans(q);
+	expect(screen.queryByText("云空间")).toBeNull();
+});
+test("each plan shows the matching decimal capacity and the storage route preselects the intended upgrade", () => {
+	cloud("free", 10e9);
+	display(<QuotaSection page="plans-pro" />);
+	expect(screen.getByRole("radio", { name: "Pro", checked: true })).toBeVisible();
+	for (const [name, size] of [
+		["免费版", "10 GB"],
+		["Plus", "50 GB"],
+		["Pro", "200 GB"],
+		["Max", "1 TB"],
+	] as const) {
+		fireEvent.click(screen.getByRole("radio", { name }));
+		expect(screen.getByText(size)).toBeVisible();
+	}
 });

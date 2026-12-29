@@ -16,6 +16,11 @@ import type { ApiClient } from "./client.ts";
 export const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 
 export interface StorageQuota {
+	/** Older servers expose separate category limits and no shared allowance. */
+	total?: { usedBytes: number; limitBytes: number };
+	tier?: "free" | "plus" | "pro" | "max";
+	duplicateBytes?: number;
+	limits?: Record<"free" | "plus" | "pro" | "max", number>;
 	attachments: { limitBytes: number; usedBytes: number };
 	meetings: { limitBytes: number | null; usedBytes: number };
 	maxAttachmentBytes: number;

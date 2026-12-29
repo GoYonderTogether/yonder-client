@@ -337,6 +337,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		unknown: "请求结果未知",
 	},
 	upload: {
+		storageFull: "云空间不足，录音已保存在本机。腾出空间后会继续上传。",
 		queued: "已保存在本机，等待上传",
 		uploading: "正在上传已保存音频",
 		submitted: "音频已上传，正在处理",

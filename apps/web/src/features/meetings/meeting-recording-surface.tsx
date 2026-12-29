@@ -48,6 +48,7 @@ interface LiveMeetingView {
 	offline: boolean;
 	asrErrorCode?: string | null;
 	syncFailed?: boolean;
+	storageFull?: boolean;
 	previewEnabled?: boolean | undefined;
 	cloudSpeakersAvailable?: boolean | undefined;
 }
@@ -160,11 +161,13 @@ export function useMeetingRecordingSurface(
 	const transcript = useMemo(() => liveTranscriptEntries(original), [original]);
 	const previewError = !isLive
 		? undefined
-		: live?.syncFailed
-			? "sync"
-			: live?.previewEnabled !== false
-				? (live?.asrErrorCode ?? undefined)
-				: undefined;
+		: live?.storageFull
+			? "storage_limit"
+			: live?.syncFailed
+				? "sync"
+				: live?.previewEnabled !== false
+					? (live?.asrErrorCode ?? undefined)
+					: undefined;
 
 	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3). It
 	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).

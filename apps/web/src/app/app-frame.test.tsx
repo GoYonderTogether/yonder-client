@@ -126,6 +126,7 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 	},
 }));
 vi.mock("../features/me/index.ts", () => ({
+	useChatQuotaNavigation: () => vi.fn(),
 	InviteRailButton: () => null,
 	isMeSection: (value: string) => value === "account",
 	MeList: ({ onOpen }: { onOpen: (id: string) => void }) => (

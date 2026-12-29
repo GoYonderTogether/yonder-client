@@ -88,6 +88,16 @@ export class ApiError extends Error {
 	}
 }
 
+// The older meeting_storage_limit means the photo count in one recording.
+// A generic 413 can also mean a single file is too large.
+export function isStorageLimitError(error: unknown): boolean {
+	return (
+		error instanceof ApiError &&
+		error.status === 413 &&
+		(error.details?.reason === "storage_limit" || error.details?.reason === "attachment_storage_limit")
+	);
+}
+
 /** A request that never reached the server. Distinguished so the interface can say "check your connection". */
 export class NetworkError extends Error {
 	constructor(cause: unknown) {

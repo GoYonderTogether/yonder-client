@@ -1,4 +1,4 @@
-import { ApiError } from "@yonder/ui-data";
+import { ApiError, isStorageLimitError } from "@yonder/api-client";
 
 /**
  * The message key for a refused send. A visit refusal and a quota refusal are real answers from
@@ -20,6 +20,6 @@ export function sendErrorMessageKey(error: unknown): string {
 	if (error instanceof AttachmentTooLargeError) return "chat.fileTooLarge";
 	if (!(error instanceof ApiError)) return "chat.sendPreserved";
 	if (error.code === "conversation_closed") return CONVERSATION_CLOSED_KEY;
-	if (error.details?.reason === "attachment_storage_limit") return "composerAttachments.storageFull";
+	if (isStorageLimitError(error)) return "chat.storageFull";
 	return SEND_REFUSAL_KEYS.has(error.code) ? `errors.${error.code}` : "chat.sendPreserved";
 }

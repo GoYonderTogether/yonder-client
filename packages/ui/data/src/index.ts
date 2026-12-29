@@ -15,7 +15,7 @@ export type {
 	UsageRunFilter,
 } from "@yonder/api-client";
 // Re-exported so a feature can branch on a failure without depending on the HTTP client package.
-export { ApiError, NetworkError } from "@yonder/api-client";
+export { ApiError, isStorageLimitError, NetworkError } from "@yonder/api-client";
 
 export type { SessionState, SessionStatus } from "./auth/session-store.ts";
 export { useSessionStore } from "./auth/session-store.ts";

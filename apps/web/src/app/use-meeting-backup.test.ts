@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
+
+import { act, renderHook } from "@testing-library/react";
+import { ApiError } from "@yonder/api-client";
 import { expect, test, vi } from "vitest";
 import type { MeetingRecorderController } from "../features/meetings/index.ts";
 import { useMeetingBackup } from "./use-meeting-backup.ts";
@@ -58,4 +60,34 @@ test("a matching end stops backup even during an outstanding cursor request, sco
 		unmount();
 	}
 	expect(listeners.size).toBe(0);
+});
+
+test("the backup stays local while storage is full and resumes on its next tick", async () => {
+	vi.useFakeTimers();
+	liveMeeting
+		.mockClear()
+		.mockRejectedValueOnce(
+			new ApiError({ status: 413, code: "upload_invalid", message: "full", details: { reason: "storage_limit" } }),
+		);
+	const wait = vi.fn<(signal: AbortSignal, resume: () => void) => void>();
+	const recorder = {
+		ready: true,
+		stop: vi.fn(),
+		state: {
+			activeId: "abc",
+			recordings: [{ id: "abc", ownerId: "owner", state: "recording", segments: [], backup: { meetingId: "abc" } }],
+		},
+	} as unknown as MeetingRecorderController;
+	const { unmount } = renderHook(() => useMeetingBackup("owner", recorder, false, wait));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(20000));
+		expect(liveMeeting).toHaveBeenCalledOnce();
+		expect(recorder.stop).not.toHaveBeenCalled();
+		wait.mock.calls[0]?.[1]();
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(liveMeeting).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
 });

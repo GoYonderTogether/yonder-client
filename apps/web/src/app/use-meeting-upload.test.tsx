@@ -222,3 +222,38 @@ test.each(["person", "next"])("a pending upload replays the newest snapshot once
 		unmount();
 	}
 });
+
+test.each(["resume", "switch", "removed"])(
+	"desktop storage pause rechecks the job and owner before requeue: %s",
+	async (mode) => {
+		vi.useFakeTimers();
+		native.desktop = true;
+		const job = { recordingId: "r", conversationId: "c", state: "failed", errorCode: "storage_limit" };
+		const other = { ...job, recordingId: "other", errorCode: "http_413" };
+		let jobs = [job, other];
+		invoke.mockImplementation(async (command, args) => {
+			if (command === "queue_upload") jobs = [other];
+			return command === "get_upload_jobs" && args.ownerId === "person" ? jobs : [];
+		});
+		const wait = vi.fn<(signal: AbortSignal, resume: () => void) => void>();
+		const { rerender, unmount } = renderHook((owner) => useMeetingUpload(owner, recorder([]), wait), {
+			initialProps: "person",
+		});
+		const attempts = () => invoke.mock.calls.filter(([command]) => command === "queue_upload");
+		try {
+			await act(async () => vi.advanceTimersByTimeAsync(31000));
+			expect(wait).toHaveBeenCalledOnce();
+			expect(attempts()).toHaveLength(0);
+			if (mode === "removed") jobs = [other];
+			if (mode === "switch") rerender("next");
+			wait.mock.calls[0]?.[1]();
+			await act(async () => vi.advanceTimersByTimeAsync(31000));
+			expect(attempts()).toEqual(
+				mode === "resume" ? [["queue_upload", { ownerId: "person", recordingId: "r", conversationId: "c" }]] : [],
+			);
+		} finally {
+			unmount();
+			vi.useRealTimers();
+		}
+	},
+);

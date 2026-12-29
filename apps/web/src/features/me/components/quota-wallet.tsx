@@ -1,10 +1,10 @@
 import { ApiError } from "@yonder/api-client";
 import type { QuotaResponse } from "@yonder/protocol";
 import { Button, ListGroup, ListRow, MembershipMark, TextField } from "@yonder/ui-components";
-import { usePointsCheckout } from "@yonder/ui-data";
+import { usePointsCheckout, useStorageQuota } from "@yonder/ui-data";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ChevronRight, Gift, History, Layers, type LucideIcon } from "lucide-react";
+import { ChevronRight, Cloud, Gift, History, Layers, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
@@ -12,6 +12,7 @@ import { canPay, LiveCheckout, PaymentReminder } from "./quota-payment.tsx";
 import type { PlanPayment } from "./quota-payment-form.tsx";
 import "./quota-wallet.css";
 import { cycleTime, resetLabel } from "./quota-share.ts";
+import { cloudBytes } from "./quota-storage.tsx";
 
 type Wallet = NonNullable<NonNullable<QuotaResponse["membership"]>["wallet"]>;
 type PaidPlan = Exclude<Wallet["tier"], "free">;
@@ -148,12 +149,23 @@ function availablePoints(wallet: Wallet) {
 	return wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0);
 }
 const chevron = <ChevronRight aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />;
-function WalletRow({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
+function WalletRow({
+	icon: Icon,
+	label,
+	value,
+	onClick,
+}: {
+	icon: LucideIcon;
+	label: string;
+	value?: string;
+	onClick: () => void;
+}) {
 	const { mode } = useShellChrome();
 	return (
 		<button type="button" className="wallet-row" onClick={onClick}>
 			<Icon aria-hidden strokeWidth={ICON_STROKE.normal} size={mode === "mobile" ? ICON_SIZE.md : ICON_SIZE.sm} />
 			<span>{label}</span>
+			{value && <small className="text-caption text-[var(--color-text-secondary)]">{value}</small>}
 			{chevron}
 		</button>
 	);
@@ -218,6 +230,7 @@ export function WalletHome({
 	const [view, show] = useState<"recharge" | "cards" | null>(null);
 	const [ordered, setOrdered] = useState(false);
 	const checkout = useCheckoutMode(catalog);
+	const total = useStorageQuota().data?.total;
 	const live = checkout === "live" || typeof checkout === "object";
 	const close = () => {
 		show(null);
@@ -277,6 +290,14 @@ export function WalletHome({
 					<div className="wallet-links">
 						<WalletRow icon={Layers} label={t("me.quota.membership.breakdown")} onClick={() => open("details")} />
 						<WalletRow icon={Gift} label={invite} onClick={() => open("invite")} />
+						{total && (
+							<WalletRow
+								icon={Cloud}
+								label={t("me.quota.membership.storage")}
+								value={`${cloudBytes(total.usedBytes, locale)} / ${cloudBytes(total.limitBytes, locale)}`}
+								onClick={() => open("storage")}
+							/>
+						)}
 					</div>
 				</div>
 			</PageFrame>

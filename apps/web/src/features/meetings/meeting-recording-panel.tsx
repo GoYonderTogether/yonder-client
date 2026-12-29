@@ -19,6 +19,8 @@ import { CloudSpeakers, RecordingTools, useRecordingWriter } from "./recording-c
 
 function recordingNotice(reason: string) {
 	switch (reason) {
+		case "storage_limit":
+			return "meetingRecorder.upload.storageFull";
 		case "sync":
 			return "meetingRecorder.syncRetry";
 		case "background_quota_floor":
@@ -44,7 +46,13 @@ function recordingNotice(reason: string) {
 	}
 }
 
-function RecordingQuotaAction({ collapse }: { collapse?: (() => Promise<boolean>) | undefined }) {
+function RecordingQuotaAction({
+	collapse,
+	storage,
+}: {
+	storage?: boolean;
+	collapse?: (() => Promise<boolean>) | undefined;
+}) {
 	const { t } = useTranslation();
 	const open = useChatQuotaNavigation();
 	return (
@@ -52,10 +60,10 @@ function RecordingQuotaAction({ collapse }: { collapse?: (() => Promise<boolean>
 			type="button"
 			className="ms-2 text-[var(--color-text-primary)] underline"
 			onClick={async () => {
-				if (!collapse || (await collapse())) open("/me/quota");
+				if (!collapse || (await collapse())) open(storage ? "/me/quota/storage" : "/me/quota");
 			}}
 		>
-			{t("me.quota.viewQuota")}
+			{t(storage ? "chat.manageStorage" : "me.quota.viewQuota")}
 		</button>
 	);
 }
@@ -327,8 +335,10 @@ export function MeetingRecordingPanel({
 				{warning ? (
 					<p className="meeting-recording-notice" role="status">
 						{t(warning)}
-						{(warning === "meetingRecorder.previewQuota" || warning === "meetingRecorder.previewReserve") && (
-							<RecordingQuotaAction collapse={onCollapse} />
+						{(warning === "meetingRecorder.upload.storageFull" ||
+							warning === "meetingRecorder.previewQuota" ||
+							warning === "meetingRecorder.previewReserve") && (
+							<RecordingQuotaAction storage={warning === "meetingRecorder.upload.storageFull"} collapse={onCollapse} />
 						)}
 					</p>
 				) : null}

@@ -305,6 +305,8 @@ export const zhCN: Messages = {
 		fileTooLarge: "单个文件不能超过 50 MiB。",
 		tooManyFiles: "每条消息最多添加 10 个文件。",
 		cacheFailed: "本地缓存读写失败。请先保留此窗口，未发送的内容可能无法恢复。",
+		storageFull: "云空间不足，腾出空间后重试。",
+		manageStorage: "管理云空间",
 		sendPreserved: "尚未确认发送，草稿和文件已保留；重试不会重复发送这条消息。",
 		downloadFile: "下载 {{name}}",
 		attachmentFailed: "附件加载失败",

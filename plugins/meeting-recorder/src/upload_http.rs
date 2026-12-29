@@ -13,6 +13,17 @@ fn response(result: Result<Response, reqwest::Error>) -> Result<Value, Failure> 
     if code == 401 {
         return Err(("authentication_required".into(), false));
     }
+    if code == 413 {
+        let full = response.json::<Value>().is_ok_and(|body| {
+            body.pointer("/error/details/reason")
+                .and_then(Value::as_str)
+                == Some("storage_limit")
+        });
+        return Err((
+            if full { "storage_limit" } else { "http_413" }.into(),
+            false,
+        ));
+    }
     if !(200..300).contains(&code) {
         return Err((format!("http_{code}"), code == 429 || code >= 500));
     }
@@ -91,4 +102,23 @@ pub(crate) fn transmit(
             .send(),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unrelated_payload_limits_stay_http_413() {
+        for body in [
+            "too large",
+            r#"{"error":{"details":{"reason":"meeting_storage_limit"}}}"#,
+        ] {
+            let res = tauri::http::Response::builder()
+                .status(413)
+                .body(body)
+                .unwrap();
+            assert_eq!(response(Ok(res.into())), Err(("http_413".into(), false)));
+        }
+    }
 }

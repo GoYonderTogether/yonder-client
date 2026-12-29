@@ -1,5 +1,5 @@
 import { type InfiniteData, onlineManager, type QueryClient } from "@tanstack/react-query";
-import { ApiError, type Endpoints, NetworkError } from "@yonder/api-client";
+import { ApiError, type Endpoints, isStorageLimitError, NetworkError } from "@yonder/api-client";
 import { openLegacyOptionId } from "@yonder/chat-model";
 import type {
 	Attachment,
@@ -390,7 +390,7 @@ class ChatOutbox {
 							...current,
 							stage: stage(current) === "submitted" ? "submitted" : "refused",
 							recoveredAttachments: false,
-							message: { ...current.message, pending: true, sendFailed: false },
+							message: { ...current.message, pending: true, sendFailed: false, storageBlocked: false },
 						}
 					: current,
 			generation,
@@ -689,7 +689,12 @@ class ChatOutbox {
 							stage(record) === "local" && error instanceof ApiError && error.status !== 408
 								? "refused"
 								: stage(record),
-						message: { ...record.message, pending: false, sendFailed: true },
+						message: {
+							...record.message,
+							pending: false,
+							sendFailed: true,
+							storageBlocked: isStorageLimitError(error),
+						},
 					},
 				generation,
 			).catch(() => undefined);

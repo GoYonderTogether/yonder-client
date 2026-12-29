@@ -6,11 +6,20 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { useChatQuotaNavigation } from "../features/me/index.ts";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
 
-export function MeetingMessageCard({
+function BlockedRecording({ meeting }: { meeting: NonNullable<Message["meeting"]> }) {
+	const open = useChatQuotaNavigation();
+	return <MeetingCard meeting={meeting} sync="storageFull" manage={() => open("/me/quota/storage")} />;
+}
+export function MeetingMessageCard(props: Omit<Parameters<typeof MeetingCard>[0], "manage">) {
+	return props.sync === "storageFull" ? <BlockedRecording meeting={props.meeting} /> : <MeetingCard {...props} />;
+}
+function MeetingCard({
+	manage,
 	meeting,
 	task = false,
 	onOpen,
@@ -21,6 +30,7 @@ export function MeetingMessageCard({
 	task?: boolean;
 	self?: boolean;
 	onOpen?: ((id: string) => void) | undefined;
+	manage?: () => void;
 	sync?: CachedMessage["recordingSync"];
 }) {
 	const { t, i18n } = useTranslation();
@@ -40,12 +50,13 @@ export function MeetingMessageCard({
 		.filter(Boolean)
 		.join(" · ");
 	const open =
-		onOpen && !sync
+		manage ??
+		(onOpen && !sync
 			? () => {
 					const opened = !task && openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
 					if (!opened) onOpen(meeting.id);
 				}
-			: undefined;
+			: undefined);
 	const hasDetails = task || details || status;
 	const description = [hasDetails && detailsId, transcript && transcriptId].filter(Boolean).join(" ");
 	return (
@@ -61,7 +72,13 @@ export function MeetingMessageCard({
 					<RecordingGlyph aria-hidden size={ICON_SIZE.lg} color="var(--color-avatar-5-fg)" />
 				)
 			}
-			label={open ? t(task ? "chat.openTaskSession" : "meetingRecorder.openResult", { title }) : title}
+			label={
+				manage
+					? t("chat.manageStorage")
+					: open
+						? t(task ? "chat.openTaskSession" : "meetingRecorder.openResult", { title })
+						: title
+			}
 			detail={
 				hasDetails ? (
 					<span id={detailsId} className="tabular-nums">

@@ -918,3 +918,40 @@ test("a stopped primary recording waits for its background photo before sealing"
 		submitted.mockReset();
 	}
 });
+
+test("a cloud storage rejection keeps recording locally and retries the same segment only on space recovery", async () => {
+	vi.useFakeTimers();
+	const device = recorder("full");
+	const cursor = progress("full", "", 0);
+	api.startLiveMeeting.mockResolvedValue(cursor);
+	api.liveMeeting.mockImplementation(async () => progress("full", "", 0));
+	api.uploadLiveMeetingSegment
+		.mockRejectedValueOnce(
+			new ApiError({ status: 413, code: "upload_invalid", message: "full", details: { reason: "storage_limit" } }),
+		)
+		.mockResolvedValue(progress("full", "", 1));
+	const wait = vi.fn<(signal: AbortSignal, resume: () => void) => void>();
+	const { result, unmount } = renderHook(() => useMeetingLive("owner", device, undefined, wait));
+	try {
+		await act(async () => undefined);
+		expect(result.current.storageFull).toBe(true);
+		expect(result.current.offline).toBe(false);
+		act(() => {
+			window.dispatchEvent(new Event("online"));
+		});
+		await act(async () => vi.advanceTimersByTimeAsync(65000));
+		expect(api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(1);
+		expect(submitted).not.toHaveBeenCalled();
+		expect(device.stop).not.toHaveBeenCalled();
+		expect(wait).toHaveBeenCalledTimes(1);
+		await act(async () => wait.mock.calls[0]?.[1]());
+		expect(api.uploadLiveMeetingSegment.mock.calls.map(([, i]) => i)).toEqual([0, 0]);
+		expect(result.current.storageFull).toBe(false);
+		expect(result.current.audioAccepted).toBe(true);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockReset();
+	}
+});

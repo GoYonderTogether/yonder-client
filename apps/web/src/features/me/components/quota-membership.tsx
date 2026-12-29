@@ -1,5 +1,6 @@
 import type { QuotaResponse } from "@yonder/protocol";
 import { MembershipMark, Segmented } from "@yonder/ui-components";
+import { useStorageQuota } from "@yonder/ui-data";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react";
@@ -8,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { usePlanPrices } from "./quota-payment-form.tsx";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
+import { cloudBytes } from "./quota-storage.tsx";
 import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
 import "./quota-membership.css";
 
@@ -31,19 +33,22 @@ export function QuotaMembership({
 	quota,
 	catalog,
 	reserved,
+	initialPlan,
 	onOpen,
 	children,
 }: {
 	quota?: QuotaResponse;
 	catalog: Catalog;
 	reserved?: boolean;
+	initialPlan?: string | undefined;
 	onOpen: (page: string) => void;
 	children?: (navigate: (page: string) => void) => ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const [selection, select] = useState<string>();
+	const [selection, select] = useState<string | undefined>(initialPlan);
+	const storage = useStorageQuota().data;
 	const [ordered, setOrdered] = useState(false);
 	const [view, setView] = useState<"packs" | "usage" | "compare" | null>(null);
 	const { wallet, plans } = catalog;
@@ -68,6 +73,7 @@ export function QuotaMembership({
 		plan.dailyPoints !== undefined && activeDaily !== undefined
 			? Math.max(0, plan.dailyPoints - activeDaily)
 			: undefined;
+	const capacity = wallet && storage?.total ? storage.limits?.[plan.id] : undefined;
 	const name = t(`me.quota.membership.${plan.id}`);
 	const action = t(
 		renew ? "me.quota.membership.renew" : upgrade ? "me.quota.membership.upgrade" : "me.quota.membership.activate",
@@ -194,6 +200,9 @@ export function QuotaMembership({
 									points={points(plan.monthlyPoints)}
 									hint={t("me.quota.membership.extraHint")}
 								/>
+							)}
+							{capacity !== undefined && capacity > 0 && (
+								<Grant label={t("me.quota.membership.storage")} points={cloudBytes(capacity, locale)} />
 							)}
 							{!wallet && prior && plan.dailyPoints === undefined && (
 								<Grant

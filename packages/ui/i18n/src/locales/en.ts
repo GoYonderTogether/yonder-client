@@ -299,6 +299,8 @@ export const en = {
 		fileTooLarge: "Each file must be 50 MiB or smaller.",
 		tooManyFiles: "You can attach up to 10 files.",
 		cacheFailed: "Local cache access failed. Keep this window open to avoid losing unsent content.",
+		storageFull: "Not enough cloud storage. Free up space and retry.",
+		manageStorage: "Manage storage",
 		sendPreserved:
 			"Sending was not confirmed. Your draft and files are preserved; retrying will not duplicate this message.",
 		downloadFile: "Download {{name}}",

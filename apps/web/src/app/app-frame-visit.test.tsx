@@ -19,6 +19,7 @@ vi.mock("../lib/platform.ts", async (original) => ({
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../features/auth/index.ts", () => ({ PasswordSetupForm: () => null }));
 vi.mock("../features/me/index.ts", () => ({
+	useChatQuotaNavigation: () => vi.fn(),
 	InviteRailButton: () => null,
 	isMeSection: () => false,
 	MeList: () => null,
