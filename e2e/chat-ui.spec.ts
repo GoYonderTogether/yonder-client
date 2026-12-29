@@ -488,10 +488,12 @@ test("desktop Enter inserts the highlighted mention, Shift+Enter adds a newline,
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const heading = page.locator(".composer-completion-heading");
 	const marks = page.locator(".composer-highlight .composer-completion-mark");
-	await input.fill("@chatbot");
+	await input.fill("@界面");
 	await expect(heading).toHaveText("联系人和 Bot");
-	await expect(marks).toHaveText("@chatbot");
-	await expect(page.getByRole("option", { name: /界面验收 BOT/ })).toHaveAttribute("aria-selected", "true");
+	await expect(marks).toHaveText("@界面");
+	const selected = page.getByRole("option", { name: /界面验收 BOT/ });
+	await expect(selected).toHaveAttribute("aria-selected", "true");
+	await expect(selected).not.toContainText("chatbot");
 	await page.screenshot({ path: testInfo.outputPath("composer-keyboard.png"), animations: "disabled" });
 	await input.press("Enter");
 	await expect(input).toHaveValue("@界面验收 BOT ");

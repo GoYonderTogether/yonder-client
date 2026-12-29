@@ -179,7 +179,8 @@ test.describe("phone settings", () => {
 			await expect(dialog.getByText("我", { exact: true })).toHaveCount(0);
 			const close = dialog.getByRole("button", { name: "关闭", exact: true });
 			const card = dialog.getByRole("button", { name: "编辑资料", exact: true });
-			await expect(card.getByText("@settingstest")).toBeVisible();
+			await expect(card.getByText("设置检查", { exact: true })).toBeVisible();
+			await expect(dialog.getByText("settingstest")).toHaveCount(0);
 			const [closeBox, cardBox] = await Promise.all([close.boundingBox(), card.boundingBox()]);
 			if (!closeBox || !cardBox) throw new Error("Expected a visible close control and name card");
 			expect(closeBox.y).toBeGreaterThan(safeTop);
