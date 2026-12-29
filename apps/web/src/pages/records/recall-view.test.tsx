@@ -406,7 +406,7 @@ test("Revisit only requests a single viewport on confirmation. Unavailable Amap 
 	fireEvent.click(screen.getByRole("button", { name: "Amap" }));
 	expect(calls.recordMap).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Allow this time" }));
-	await screen.findByRole("button", { name: /Amap unavailable/ });
+	await screen.findByRole("button", { name: /Map unavailable/ });
 	expect(calls.recordMap).toHaveBeenCalledOnce();
 	expect(calls.recordMap).toHaveBeenCalledWith(
 		{

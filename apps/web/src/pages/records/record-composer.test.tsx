@@ -16,7 +16,6 @@ const calls = vi.hoisted(() => ({
 	closed: vi.fn(),
 }));
 vi.mock("./record-map.tsx", () => ({
-	useMapAccess: () => ({ online: false }),
 	RecordMap: ({ camera, onChange, onReady }: ComponentProps<typeof RecordMap>) => {
 		useEffect(() => {
 			onReady?.({
@@ -65,6 +64,7 @@ function mount({
 
 afterEach(async () => {
 	cleanup();
+	vi.unstubAllEnvs();
 	await waitFor(() => expect(history.state?.attachmentPreview).toBeUndefined());
 	history.replaceState(null, "", "/");
 	vi.resetAllMocks();
@@ -334,6 +334,7 @@ test.each([false, true])(
 );
 
 test("search and its results stay inside the picker, and the initial offline atlas only suggests places", async () => {
+	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "1");
 	mount();
 	fireEvent.click(screen.getByRole("button", { name: "地点" }));
 	expect(await screen.findByRole("button", { name: "附近公园" })).toHaveAttribute("aria-pressed", "false");

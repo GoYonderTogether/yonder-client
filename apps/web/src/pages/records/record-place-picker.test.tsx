@@ -73,9 +73,8 @@ test("search transmits only a confirmed keyword. Picking a hit requests only the
 	api.searchRecordPlaces.mockResolvedValue({ places: [{ name: "西湖", address: "杭州", location: gps }] });
 	mount("秘密地点", { lat: 31, lng: 120 });
 	fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "西湖" } });
-	click("搜索");
 	expect(api.searchRecordPlaces).not.toHaveBeenCalled();
-	click("本次开启");
+	click("搜索");
 	const result = await screen.findByRole("button", { name: /西湖.*杭州/ });
 	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "西湖" }, expect.any(AbortSignal));
 	expect(api.recordMap).not.toHaveBeenCalled();
@@ -89,11 +88,9 @@ test("search transmits only a confirmed keyword. Picking a hit requests only the
 	click("完成");
 	expect(change).toHaveBeenCalledWith("西湖", gps);
 });
-test("online map can be dragged, tapped and zoomed. Disabling it cancels pending requests", async () => {
-	mount("地点", gps);
-	click("高德地图");
+test("online map can be dragged, tapped and zoomed. Unmounting it cancels pending requests", async () => {
+	const { unmount } = mount("地点", gps);
 	expect(api.recordMap).not.toHaveBeenCalled();
-	click("本次开启");
 	await waitFor(() => expect(document.querySelector(".record-map-image")).toBeTruthy());
 	const hit = document.querySelector(".record-map-hit") as Element;
 	const last = gps.lng.toFixed(5);
@@ -107,17 +104,15 @@ test("online map can be dragged, tapped and zoomed. Disabling it cancels pending
 	const [request, signal] = api.recordMap.mock.calls[1] ?? [];
 	expect(request.zoom).toBe(17);
 	expect(request.center.lng).toBeGreaterThan(gps.lng);
-	click("关闭高德地图");
-	expect(signal.aborted).toBe(true);
 	click("完成");
+	unmount();
+	expect(signal.aborted).toBe(true);
 	expect(change).toHaveBeenCalledWith("", request.center);
 });
-test("Amap unavailable leaves an existing fix intact and accepts an edited name", async () => {
+test("Map unavailable leaves an existing fix intact and accepts an edited name", async () => {
 	api.recordMap.mockRejectedValueOnce(new Error("503"));
 	mount("地点", gps);
-	click("高德地图");
-	click("本次开启");
-	await screen.findByText(/高德地图不可用/);
+	await screen.findByText(/地图不可用/);
 	click("自定义地点");
 	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: "江边" } });
 	click("完成");
@@ -138,8 +133,6 @@ const near = { name: "河畔公园", address: "湖滨路", location: { lat: gps.
 function requestLocation() {
 	locate.mockImplementationOnce((ok) => ok({ coords: { latitude: gps.lat, longitude: gps.lng } }));
 	click("使用当前位置");
-	click("高德地图");
-	click("本次开启");
 }
 test("a nearby suggestion labels the actual dropped point. Zoom preserves the point and does not requery places", async () => {
 	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
@@ -174,17 +167,15 @@ test("search cancellation does not share the previous private pin or discard the
 	expect(screen.getByRole("button", { name: "收起地点列表" })).toHaveAttribute("aria-expanded", "true");
 	fireEvent.change(screen.getByLabelText("搜索地点"), { target: { value: "公园" } });
 	click("搜索");
-	click("本次开启");
 	await screen.findByRole("button", { name: /湖滨路/ });
 	expect(api.searchRecordPlaces).toHaveBeenCalledWith({ keyword: "公园" }, expect.any(AbortSignal));
 	history.back();
 	await waitFor(() => expect(screen.getByRole("button", { name: "完成" })).toBeEnabled());
-	expect(screen.getByRole("button", { name: "高德地图" })).toBeEnabled();
+	expect(screen.queryByText(/高德/)).toBeNull();
 	expect(close).not.toHaveBeenCalled();
 	expect(change).not.toHaveBeenCalled();
 	click("完成");
 	expect(change).toHaveBeenCalledWith("旧地点", gps);
-	expect(api.recordMap).not.toHaveBeenCalled();
 });
 test("starting a new search cancels pending nearby results; choosing a hit leaves search history", async () => {
 	api.searchRecordPlaces.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue({ places: [near] });
@@ -201,4 +192,34 @@ test("starting a new search cancels pending nearby results; choosing a hit leave
 	expect(screen.getByRole("button", { name: /湖滨路/ })).toHaveAttribute("aria-pressed", "true");
 	click("完成");
 	expect(change).toHaveBeenCalledWith(near.name, near.location);
+});
+
+test("opening directly displays the map and nearby places with existing permission", async () => {
+	vi.stubGlobal("navigator", { ...navigator, permissions: { query: async () => ({ state: "granted" }) } });
+	locate.mockImplementationOnce((ok) => ok({ coords: { latitude: gps.lat, longitude: gps.lng } }));
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount();
+	await screen.findByRole("button", { name: /河畔公园/ });
+	expect(screen.queryByText(/高德|本次开启/)).toBeNull();
+	expect(api.recordMap).toHaveBeenCalledWith(expect.objectContaining({ center: gps }), expect.any(AbortSignal));
+	expect(change).not.toHaveBeenCalled();
+});
+test.each(["prompt", "denied"])("map opens without requesting device location when permission is %s", async (state) => {
+	vi.stubGlobal("navigator", { ...navigator, permissions: { query: async () => ({ state }) } });
+	mount();
+	await waitFor(() => expect(api.recordMap).toHaveBeenCalledOnce());
+	expect(locate).not.toHaveBeenCalled();
+	expect(screen.getByRole("button", { name: "完成" })).toBeDisabled();
+});
+
+test("a late permission check cannot overwrite custom input", async () => {
+	const permission = Promise.resolve({ state: "granted" });
+	vi.stubGlobal("navigator", { ...navigator, permissions: { query: () => permission } });
+	mount();
+	click("自定义地点");
+	fireEvent.change(screen.getByLabelText("给地点起个名字"), { target: { value: "小书店" } });
+	await permission;
+	expect(locate).not.toHaveBeenCalled();
+	click("完成");
+	expect(change).toHaveBeenCalledWith("小书店", undefined);
 });

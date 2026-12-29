@@ -116,7 +116,7 @@ export function RecallMap({
 			);
 		});
 	const fit = { center: projection.center, zoom: fitZoom(projection.scale / zoom, projection.center.lat) };
-	const access = useMapAccess(false, () => {
+	const access = useMapAccess(() => {
 		// Request only the visible viewport. A selected photo may be far from its center.
 		const dx = (view.current?.scrollLeft ?? 0) - (width * (zoom - 1)) / 2;
 		const dy = (view.current?.scrollTop ?? 0) - (height * (zoom - 1)) / 2;

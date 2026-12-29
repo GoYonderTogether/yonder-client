@@ -21,50 +21,42 @@ import "./recall-map.css";
 import "./record-map.css";
 
 // Scope the grant to one mounted view. No saved preference, prefetch or background POI lookup.
-export function useMapAccess(searchable = false, onEnable?: () => void) {
+export function useMapAccess(onEnable?: () => void) {
 	const { t } = useTranslation();
 	const [online, setOnline] = useState(false);
-	const [request, setRequest] = useState<(() => void) | null>(null);
-	function ask(after: () => void) {
-		if (online) after();
-		else setRequest(() => after);
-	}
-	function disable() {
-		setRequest(null);
-		setOnline(false);
-	}
+	const [confirming, setConfirming] = useState(false);
 	const button = (
 		<>
 			<button
 				type="button"
 				className="record-map-layer"
 				aria-pressed={online}
-				onClick={() => (online ? disable() : ask(() => onEnable?.()))}
+				onClick={() => (online ? setOnline(false) : setConfirming(true))}
 			>
 				<Layers size={15} aria-hidden />
 				{t(online ? "recall.picker.off" : "recall.picker.online")}
 			</button>
-			{request && (
+			{confirming && (
 				<ConfirmDialog
 					open
 					title={t("recall.picker.allow")}
 					tone="primary"
-					body={t(searchable ? "recall.picker.discloseSearch" : "recall.picker.disclose")}
+					body={t("recall.picker.disclose")}
 					confirmLabel={t("recall.picker.enable")}
 					cancelLabel={t("app.cancel")}
 					closeLabel={t("app.close")}
 					backLabel={t("app.back")}
-					onCancel={() => setRequest(null)}
+					onCancel={() => setConfirming(false)}
 					onConfirm={() => {
-						setRequest(null);
+						setConfirming(false);
 						setOnline(true);
-						request();
+						onEnable?.();
 					}}
 				/>
 			)}
 		</>
 	);
-	return { online, button, ask, disable };
+	return { online, button };
 }
 
 type Projection = ReturnType<typeof mapProjection>;
@@ -156,23 +148,21 @@ export function RecordMap({
 	onReady,
 	selected,
 	currentLocation,
-	deferMap,
 }: {
 	camera: Camera;
 	onChange: (camera: Camera, picked: boolean) => void;
-	access: ReturnType<typeof useMapAccess>;
+	access: { online: boolean; button?: ReactNode };
 	options?: ReactNode;
 	pins?: Place[];
 	renderPins?: (pins: Projection["pins"]) => ReactNode;
 	onReady?: (atlas: Atlas) => void;
 	selected?: boolean;
 	currentLocation?: Point | undefined;
-	deferMap?: boolean;
 }) {
 	const { t } = useTranslation();
 	const [attempt, retry] = useState(0);
 	const [{ width, height }, resize] = useState({ width: 380, height: 300 });
-	const online = access.online && !deferMap;
+	const online = access.online;
 	const view = useRef<HTMLDivElement>(null);
 	const gesture = useRef<Gesture | null>(null);
 	const [preview, setPreview] = useState<Camera>();
@@ -298,9 +288,7 @@ export function RecordMap({
 				<LocalAtlas projection={projection} view={view} onReady={onReady} />
 			)}
 			{online && <AmapImage key={attempt} camera={camera} projection={projection} retry={() => retry(attempt + 1)} />}
-			{!renderPins && (
-				<div className="record-map-empty">{t(deferMap ? "recall.picker.selectResult" : "recall.picker.empty")}</div>
-			)}
+			{!renderPins && <div className="record-map-empty">{t("recall.picker.empty")}</div>}
 			<div className="record-map-plane" ref={view}>
 				<button
 					className="record-map-hit"

@@ -19,10 +19,6 @@
 	flex: none;
 	height: 56%;
 }
-.record-place-picker
-	.record-map:not(:has(.recall-map-canvas, .record-map-image, .record-map-layer[aria-pressed="true"])) {
-	height: min(160px, 36%);
-}
 .record-place-picker .record-map .recall-map-tools {
 	bottom: var(--spacing-6);
 }
@@ -123,7 +119,10 @@
 	color: var(--color-accent-text);
 }
 .record-place-row[aria-pressed="false"] svg {
-	visibility: hidden;
+	color: var(--color-text-secondary);
+}
+.record-place-row svg:last-child {
+	margin-inline-start: auto;
 }
 .record-place-row mark {
 	color: var(--color-accent-text);
@@ -150,4 +149,8 @@
 	display: block;
 	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
+}
+
+.record-place-picker .record-map-center:not([data-selected], [data-moving]) {
+	display: none;
 }

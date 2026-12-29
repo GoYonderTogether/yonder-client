@@ -4,18 +4,18 @@ import { useApi } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, Crosshair, MapPin, Pencil } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import type { Atlas } from "./recall-atlas.tsx";
-import { RecordMap, useMapAccess } from "./record-map.tsx";
+import { RecordMap } from "./record-map.tsx";
 import type { Camera, Point } from "./record-map-projection.ts";
 import "./record-place-picker.css";
 
 type Hit = RecordPlaceSearchResult["places"][number];
 type Choice = { name: string; location?: Point | undefined };
 function overview(atlas?: Atlas): Camera {
-	if (!atlas) return { center: { lat: 35, lng: 105 }, zoom: 4 };
+	if (!atlas) return { center: { lat: 35, lng: 105 }, zoom: 3 };
 	const lat = (atlas.south + atlas.north) / 2;
 	const pxPerDegree = Math.max(
 		Math.min(window.innerWidth, 880) / (atlas.east - atlas.west),
@@ -89,8 +89,7 @@ export function RecordPlacePicker({
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const api = useApi();
-	const [hold, setHold] = useState(false);
-	const access = useMapAccess(true, () => setHold(false));
+	const online = import.meta.env.VITE_YONDER_LOCAL_ATLAS !== "1";
 	const [atlas, setAtlas] = useState<Atlas>();
 	const [view, setView] = useState<Camera | undefined>(() => (location ? { center: location, zoom: 16 } : undefined));
 	const [current, setCurrent] = useState<Point>();
@@ -111,7 +110,7 @@ export function RecordPlacePicker({
 	const search = useRef<AbortController | null>(null);
 	const drag = useRef<number | null>(null);
 	const list = useRef<HTMLDivElement>(null);
-	const nearby = useNearby(editing || results || hold ? undefined : anchor, atlas, access.online);
+	const nearby = useNearby(editing || results ? undefined : anchor, atlas, online);
 	const first = nearby.rows[0];
 	// Never silently associate a distant landmark with a dropped pin.
 	const suggested = anchor && first && distance(first.location, anchor) <= 100 ? first : undefined;
@@ -123,7 +122,6 @@ export function RecordPlacePicker({
 	const showSelected = selected && !custom && !editing && !rows.some((r) => same(r, checked));
 	const query = keyword.trim();
 	function exitSearch() {
-		if (hold) access.disable();
 		if (results && choice?.location) setAnchor(choice.location);
 		search.current?.abort();
 		setSearching(false);
@@ -151,14 +149,19 @@ export function RecordPlacePicker({
 		},
 		[],
 	);
+	// Opening the picker never prompts for device location. A slow permission
+	// check or fix must not replace a manual selection or an existing draft.
+	const locateOnOpen = useEffectEvent(() => locate(true));
 	useEffect(() => {
-		if (!access.online) {
-			search.current?.abort();
-			setSearching(false);
-			setResults(undefined);
-			setHold(false);
-		}
-	}, [access.online]);
+		if (location || place || !navigator.permissions?.query) return;
+		const token = fix.current;
+		void navigator.permissions.query({ name: "geolocation" }).then(
+			({ state }) => {
+				if (state === "granted" && token === fix.current) locateOnOpen();
+			},
+			() => {}, // Some webviews do not support querying geolocation.
+		);
+	}, [location, place]);
 	function reset() {
 		fix.current++;
 		setLocating(false);
@@ -171,15 +174,14 @@ export function RecordPlacePicker({
 		setAnchor(camera.center);
 		setView(camera);
 		setChoice(undefined);
-		setHold(false);
 	}
-	function locate() {
+	function locate(automatic = false) {
 		reset();
 		const token = ++fix.current;
 		const failed = () => {
 			if (token !== fix.current) return;
 			setLocating(false);
-			setError(t("records.locateFailed"));
+			if (!automatic) setError(t("records.locateFailed"));
 		};
 		if (!navigator.geolocation) return failed();
 		setLocating(true);
@@ -200,7 +202,6 @@ export function RecordPlacePicker({
 		setError("");
 		setCustom(false);
 		setChoice(row);
-		setHold(false);
 		setEditing(false);
 		setExpanded(false);
 		setView({ center: row.location, zoom: 16 });
@@ -225,18 +226,13 @@ export function RecordPlacePicker({
 	}
 	function submit() {
 		if (!query) return;
-		if (!access.online) {
+		if (!online) {
 			const local = localPlaces(atlas, query, view?.center ?? overview(atlas).center);
-			if (local.length) {
-				setResults(local);
-				setError("");
-				return;
-			}
+			setResults(local);
+			setError("");
+			return;
 		}
-		access.ask(() => {
-			if (!access.online) setHold(true);
-			void lookup(query);
-		});
+		void lookup(query);
 	}
 	function renderRow(row: Hit, pin = false) {
 		const origin = results ? (current ?? anchor) : (anchor ?? current);
@@ -244,16 +240,17 @@ export function RecordPlacePicker({
 		const detail = [m === undefined || pin ? "" : m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`, row.address]
 			.filter(Boolean)
 			.join(" · ");
+		const active = same(row, checked);
 		const at = query ? row.name.toLocaleLowerCase().indexOf(query.toLocaleLowerCase()) : -1;
 		return (
 			<button
 				type="button"
 				key={JSON.stringify([row.name, row.location.lat, row.location.lng])}
 				className="record-place-row"
-				aria-pressed={same(row, checked)}
+				aria-pressed={active}
 				onClick={() => select(row)}
 			>
-				<Check size={ICON_SIZE.md} strokeWidth={ICON_STROKE.selected} aria-hidden />
+				<MapPin size={ICON_SIZE.md} aria-hidden />
 				<span>
 					{pin ? (
 						t("recall.picker.pin")
@@ -268,6 +265,7 @@ export function RecordPlacePicker({
 					)}
 					{detail && <small>{detail}</small>}
 				</span>
+				{active && <Check size={ICON_SIZE.md} strokeWidth={ICON_STROKE.selected} aria-hidden />}
 			</button>
 		);
 	}
@@ -297,19 +295,20 @@ export function RecordPlacePicker({
 		>
 			<div className="record-place-picker" data-expanded={expanded || undefined} data-searching={editing || undefined}>
 				<RecordMap
-					access={access}
-					deferMap={access.online && hold}
+					access={{ online }}
 					currentLocation={current}
 					camera={view ?? overview(atlas)}
 					onReady={setAtlas}
 					selected={!!selected?.location}
 					onChange={(next, picked) => {
 						if (!picked) {
+							fix.current++;
+							setLocating(false);
 							setView(next);
 							return;
 						}
 						if (
-							(!access.online || hold) &&
+							!online &&
 							(!atlas ||
 								next.center.lat < atlas.south ||
 								next.center.lat > atlas.north ||
@@ -320,7 +319,7 @@ export function RecordPlacePicker({
 						drop(next);
 					}}
 					options={
-						<IconButton aria-label={t("records.geolocate")} disabled={locating} onClick={locate}>
+						<IconButton aria-label={t("records.geolocate")} disabled={locating} onClick={() => locate()}>
 							{locating ? <Spinner /> : <Crosshair />}
 						</IconButton>
 					}
@@ -393,6 +392,35 @@ export function RecordPlacePicker({
 						)}
 					</form>
 					<div className="record-place-results" ref={list}>
+						{!editing &&
+							(custom ? (
+								<label className="record-place-name">
+									<MapPin size={ICON_SIZE.md} aria-hidden />
+									<input
+										ref={(el) => {
+											el?.focus();
+										}}
+										placeholder={t("recall.picker.name")}
+										aria-label={t("recall.picker.name")}
+										value={selected?.name ?? ""}
+										onChange={(e) => setChoice({ name: e.target.value, location: selected?.location })}
+									/>
+								</label>
+							) : (
+								<button
+									className="record-place-custom"
+									type="button"
+									onClick={() => {
+										fix.current++;
+										setLocating(false);
+										setChoice(selected ?? { name: "" });
+										setCustom(true);
+									}}
+								>
+									<Pencil size={ICON_SIZE.sm} aria-hidden />
+									{t("recall.picker.custom")}
+								</button>
+							))}
 						{error && <p role="alert">{error}</p>}
 						{(searching || nearby.pending) && (
 							<div className="record-place-busy">
@@ -426,34 +454,6 @@ export function RecordPlacePicker({
 						{!editing && (
 							<>
 								{nearby.failed && <p role="status">{t("recall.picker.nearbyError")}</p>}
-								{custom ? (
-									<label className="record-place-name">
-										<MapPin size={ICON_SIZE.md} aria-hidden />
-										<input
-											ref={(el) => {
-												el?.focus();
-											}}
-											placeholder={t("recall.picker.name")}
-											aria-label={t("recall.picker.name")}
-											value={selected?.name ?? ""}
-											onChange={(e) => setChoice({ name: e.target.value, location: selected?.location })}
-										/>
-									</label>
-								) : (
-									<button
-										className="record-place-custom"
-										type="button"
-										onClick={() => {
-											fix.current++;
-											setLocating(false);
-											setChoice(selected ?? { name: "" });
-											setCustom(true);
-										}}
-									>
-										<Pencil size={ICON_SIZE.sm} aria-hidden />
-										{t("recall.picker.custom")}
-									</button>
-								)}
 								{selected && (
 									<button
 										className="record-place-clear"
