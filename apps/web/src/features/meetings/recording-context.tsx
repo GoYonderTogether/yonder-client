@@ -1,8 +1,8 @@
 import type { AddLiveMeetingNoteRequest, MeetingLiveCurrent } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { keys, useApi, useDataQueryClient } from "@yonder/ui-data";
-import { Pencil } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronDown, Pencil } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScopedNotice } from "../shared/notice.tsx";
 
@@ -77,15 +77,22 @@ export function RecordingTools({
 	const [text, setText] = useState("");
 	const input = useRef<HTMLTextAreaElement>(null);
 	const [saving, setSaving] = useState(false);
-	useEffect(() => {
-		if (open) input.current?.focus();
+	const pencil = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		if (!open || !input.current) return;
+		input.current.focus({ preventScroll: true });
+		input.current.style.height = `${input.current.scrollHeight}px`;
 	}, [open]);
+	function fold() {
+		setOpen(false);
+		pencil.current?.focus({ preventScroll: true });
+	}
 	async function submit() {
 		if (!writer || writer.disabled || !text.trim() || saving) return;
 		setSaving(true);
 		if (await writer.save({ text: text.trim() })) {
 			setText("");
-			setOpen(false);
+			fold();
 		}
 		setSaving(false);
 	}
@@ -100,7 +107,15 @@ export function RecordingTools({
 					}}
 				>
 					<div>
-						<strong>{t("meetingRecorder.quickNote")}</strong>
+						<button
+							type="button"
+							className="meeting-recording-button"
+							onClick={fold}
+							aria-label={t("meetingRecorder.contextFold")}
+						>
+							<ChevronDown size={16} aria-hidden="true" />
+							{t("meetingRecorder.quickNote")}
+						</button>
 						<button
 							type="submit"
 							className="meeting-recording-button"
@@ -127,7 +142,7 @@ export function RecordingTools({
 							if (e.nativeEvent.isComposing) return;
 							if (e.key === "Escape") {
 								e.stopPropagation();
-								setOpen(false);
+								fold();
 							}
 							if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
 								e.preventDefault();
@@ -143,12 +158,14 @@ export function RecordingTools({
 					<button
 						type="button"
 						className="meeting-recording-button meeting-recording-tool"
+						ref={pencil}
 						aria-pressed={open}
+						aria-expanded={open}
 						aria-label={t("meetingRecorder.quickNote")}
 						title={t("meetingRecorder.quickNote")}
 						onClick={() => setOpen(!open)}
 					>
-						<Pencil size={18} aria-hidden="true" />
+						<Pencil size={20} aria-hidden="true" />
 					</button>
 				)}
 				{end}

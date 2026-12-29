@@ -15,6 +15,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	backingUp: "本机备份中",
 	startBackup: "本机也录",
 	stopBackup: "停止备份",
+	contextFold: "收起随手记",
 	contextSave: "保存随手记",
 	noteSaved: "已记下",
 	speakerSaved: "说话人已更正",

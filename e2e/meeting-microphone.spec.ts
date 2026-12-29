@@ -157,6 +157,33 @@ for (const mobile of [false, true]) {
 			await expect(dialog.locator(".meeting-microphone-picker")).toHaveText("内置麦克风");
 			await expect(microphone).toHaveCount(0);
 			await expect(dialog.getByText(speech)).toBeVisible({ timeout: 15_000 });
+			if (mobile) {
+				const pencil = dialog.getByRole("button", { name: "随手记", exact: true });
+				await pencil.tap();
+				const editor = dialog.getByRole("textbox", { name: "随手记" });
+				await expect(editor).toBeFocused();
+				await editor.fill("保留草稿");
+				const height = 335;
+				const keyboard = (visibleHeight: number) =>
+					page.evaluate((visibleHeight) => {
+						window.dispatchEvent(
+							new CustomEvent("yonder-keyboard", { detail: { height: innerHeight - visibleHeight } }),
+						);
+					}, visibleHeight);
+				await keyboard(height);
+				await expect
+					.poll(async () => dialog.locator("footer").evaluate((bar) => bar.getBoundingClientRect().bottom))
+					.toBeLessThanOrEqual(height + 1);
+				await expect(dialog.getByText(speech)).toBeInViewport({ ratio: 0.99 });
+				await expect(editor).toBeFocused();
+				await dialog.getByRole("button", { name: "收起随手记" }).tap();
+				await keyboard(page.viewportSize()?.height ?? height);
+				await expect(editor).toHaveCount(0);
+				await pencil.tap();
+				await expect(editor).toHaveValue("保留草稿");
+				await page.keyboard.press("Escape");
+				await expect(editor).toHaveCount(0);
+			}
 			const original = await recording();
 			await signal("connect-test-headset");
 			await expect(microphone).toHaveAccessibleName("麦克风：内置麦克风", { timeout: 8000 });

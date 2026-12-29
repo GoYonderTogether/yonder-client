@@ -13,6 +13,7 @@ export const meetingRecorderEn = {
 	backingUp: "Backing up",
 	startBackup: "Record here",
 	stopBackup: "Stop backup",
+	contextFold: "Collapse quick note",
 	contextSave: "Save note",
 	noteSaved: "Note saved",
 	speakerSaved: "Speaker updated",
