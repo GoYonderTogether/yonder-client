@@ -1,6 +1,6 @@
 /**
  * Entry of the public site (`VITE_YONDER_SURFACE=site`): the landing, the download page, the two legal
- * documents, invitations, public text links and the signed-in points checkout. Any other address
+ * documents, invitations, retired share addresses and the signed-in points checkout. Any other address
  * goes back to the landing without loading the application.
  */
 import { resolveDownload } from "../features/landing/downloads.ts";
@@ -13,8 +13,7 @@ const path = location.pathname.replace(/\/+$/, "") || "/";
 const invitation = /^\/i\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
 
 if (path === "/s" || path.startsWith("/s/")) {
-	const code = /^\/s\/([a-f0-9]{32})$/.exec(path)?.[1];
-	void import("./mount-share.tsx").then(({ mountShare }) => mountShare(root, code));
+	void import("./mount-share.tsx").then(({ mountShare }) => mountShare(root));
 } else if (invitation) {
 	void import("./mount-invite.tsx").then(({ mountInvite }) =>
 		mountInvite(root, { mode: "invite", inviteCode: invitation }),

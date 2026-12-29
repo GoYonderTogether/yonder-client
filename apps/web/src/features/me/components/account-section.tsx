@@ -3,7 +3,6 @@ import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, 
 import { Globe, KeyRound, LogOut, MessageCircle, MonitorSmartphone, Smartphone, Trash2 } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ShareLinkSettings } from "../../shared/share-links.tsx";
 import { DeleteAccountFlow } from "./delete-account-flow.tsx";
 import { DeviceRow, deviceDisplayName } from "./devices-section.tsx";
 import { HandleEditor } from "./handle-editor.tsx";
@@ -168,7 +167,6 @@ export function AccountSection({
 				)}
 			</ListGroup>
 
-			<ShareLinkSettings />
 			<ListGroup>
 				<ListRow
 					leading={<LogOut aria-hidden />}

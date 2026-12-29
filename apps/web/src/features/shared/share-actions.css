@@ -30,13 +30,6 @@
 	}
 	.forward-share-actions button {
 		flex: 1 1 0;
-	}
-	.forward-share-actions:lang(en):has(> button:nth-child(4)) button {
-		flex-basis: 40%;
-	}
-}
-@media (width < 360px) {
-	.forward-share-actions:has(> button:nth-child(4)) button {
-		flex-basis: 40%;
+		white-space: nowrap;
 	}
 }

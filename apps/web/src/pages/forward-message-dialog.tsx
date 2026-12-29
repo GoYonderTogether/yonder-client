@@ -5,9 +5,9 @@ import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
+import { useMediaQuery } from "../app/use-media-query.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { ShareActions } from "../features/shared/share-actions.tsx";
-import { ShareLinkButton } from "../features/shared/share-links.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
 type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };
@@ -28,6 +28,8 @@ export function ForwardMessageDialog({
 }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
+	// A landscape dialog caps its height at 70vw, clipping the channel labels in narrow desktop windows.
+	const narrow = useMediaQuery("(max-width: 30rem)");
 	const notify = useAppNotice();
 	const conversations = useConversations();
 	const forward = useForwardMessage();
@@ -105,7 +107,7 @@ export function ForwardMessageDialog({
 			onClose={dismiss}
 			title={ids.length > 1 ? t("chat.forwardBatchTitle", { count: ids.length }) : t("chat.forwardTitle")}
 			mode={mode}
-			size="landscape"
+			size={narrow ? "wide" : "landscape"}
 			closeLabel={t("app.close")}
 			mobileBackLabel={t("app.back")}
 			footer={
@@ -135,10 +137,6 @@ export function ForwardMessageDialog({
 				) : null}
 				{shareText && !retry.length && !selected.length && !needle && (
 					<div className="forward-share-actions share-actions flex-wrap">
-						<ShareLinkButton
-							input={{ source: { kind: "messages", messageIds: ids }, text: shareText }}
-							disabled={busy || sharing}
-						/>
 						<ShareActions
 							content={{ text: shareText }}
 							disabled={busy || sharing}
