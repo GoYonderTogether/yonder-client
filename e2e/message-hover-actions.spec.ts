@@ -79,7 +79,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	await expect(strip.getByRole("button", { name: "复制", exact: true })).toBeFocused();
 	await expect(strip).toHaveCSS("opacity", "1");
 	await strip.getByRole("button", { name: "转发", exact: true }).click();
-	await expect(page.getByRole("dialog", { name: "转发消息" })).toBeVisible();
+	await expect(page.getByRole("dialog", { name: "分享给" })).toBeVisible();
 	await page.keyboard.press("Escape");
 });
 

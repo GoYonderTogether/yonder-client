@@ -29,6 +29,7 @@ const status = (page: Page) => page.getByRole("dialog", { name: "Bot 状态", ex
 const forward = async (page: Page) => {
 	await page.locator(".message-bubble").filter({ hasText: "转发入口测试" }).click({ button: "right", timeout: 3000 });
 	await page.getByRole("menuitem", { name: "转发", exact: true }).click({ timeout: 3000 });
+	await page.getByRole("button", { name: "选择聊天" }).click();
 	await page.getByRole("searchbox", { name: "搜索会话" }).fill("无匹配的会话");
 };
 const scenarios: Scenario[] = [

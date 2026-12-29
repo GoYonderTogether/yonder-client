@@ -131,6 +131,7 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 			/>
 			{dialog?.type === "forward" ? (
 				<ForwardMessageDialog
+					sourceConversationId={conversation.id}
 					messageIds={dialog.messageIds}
 					shareText={selectedShareText(props.items, dialog.messageIds)}
 					personId={person?.id}

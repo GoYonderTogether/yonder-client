@@ -124,8 +124,11 @@ test("forward filters conversations, sends selected targets, and retries only fa
 			</AppNoticeProvider>,
 		),
 	);
-	const dialog = within(screen.getByRole("dialog", { name: "Forward message" }));
-	const confirm = dialog.getByRole("button", { name: "Forward" });
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+	const dialog = within(screen.getByRole("dialog", { name: "Chats" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Select" }));
+
+	const confirm = dialog.getByRole("button", { name: "Next (0)" });
 	expect(confirm).toBeDisabled();
 	expect(dialog.queryByRole("checkbox", { name: "Closed group" })).not.toBeInTheDocument();
 	expect(dialog.queryByRole("checkbox", { name: "System notifications" })).not.toBeInTheDocument();
@@ -134,7 +137,9 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	fireEvent.change(search, { target: { value: "design" } });
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Design group" }));
-	fireEvent.click(confirm);
+	fireEvent.click(dialog.getByRole("button", { name: "Next (2)" }));
+	const review = within(screen.getByRole("dialog", { name: "Send to" }));
+	fireEvent.click(review.getByRole("button", { name: "Send" }));
 	expect(await screen.findByText("Forwarded: 1. Failed: 1.")).toBeVisible();
 	expect(close).not.toHaveBeenCalled();
 	expect(api.forward).toHaveBeenNthCalledWith(
@@ -146,9 +151,9 @@ test("forward filters conversations, sends selected targets, and retries only fa
 		expect.objectContaining({ messageId: source.id, conversationId: "design", clientNonce: expect.any(String) }),
 	);
 	expect(api.forward.mock.calls[0]?.[0].clientNonce).not.toBe(api.forward.mock.calls[1]?.[0].clientNonce);
-	expect(dialog.getByRole("checkbox", { name: "Design group" })).toBeChecked();
+	expect(review.getByText("Design group")).toBeVisible();
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
-	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+	fireEvent.click(review.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
 	expect(api.forward).toHaveBeenCalledTimes(3);
 	expect(api.forward.mock.calls[2]).toEqual(api.forward.mock.calls[1]);
@@ -178,14 +183,19 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 			</AppNoticeProvider>,
 		),
 	);
-	const dialog = within(screen.getByRole("dialog", { name: /forward.*3/i }));
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+	const dialog = within(screen.getByRole("dialog", { name: "Chats" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Select" }));
+
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Alice" }));
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Bob" }));
-	fireEvent.click(dialog.getByRole("button", { name: "Forward" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Next (2)" }));
+	const review = within(screen.getByRole("dialog", { name: "Send to" }));
+	fireEvent.click(review.getByRole("button", { name: "Send" }));
 
 	expect(await screen.findByText("Forwarded: 4. Failed: 2.")).toBeVisible();
-	expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
-	expect(dialog.getByRole("checkbox", { name: "Alice" })).toBeChecked();
+	expect(review.getByText("Alice")).toBeVisible();
+	expect(review.queryByText(/Bob/)).toBeNull();
 	expect(close).not.toHaveBeenCalled();
 	expect(complete).not.toHaveBeenCalled();
 	const deliveries = () => api.forward.mock.calls.map(([{ conversationId, messageId }]) => [conversationId, messageId]);
@@ -197,7 +207,7 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 		["bob", "third"],
 	]);
 
-	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+	fireEvent.click(review.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
 	expect(complete).toHaveBeenCalledOnce();
 	expect(deliveries().slice(5)).toEqual([
@@ -274,9 +284,67 @@ test("inviting a missing contact never forwards the selected messages", () => {
 			</MemoryRouter>,
 		),
 	);
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 	const link = screen.getByRole("link");
 	expect(link).toHaveAttribute("href", "/me/invite");
 	fireEvent.click(link);
 	expect(close).toHaveBeenCalledOnce();
 	expect(api.forward).not.toHaveBeenCalled();
+});
+
+test("shortcuts skip the source, cancel restores the picker, and only successful recipients reappear for the same account", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("chat", "Source"), conversation("alice", "Alice"), conversation("bob", "Bob")] },
+	});
+	api.forward.mockReset().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("failed"));
+	const close = vi.fn();
+	const panel = (personId: string) =>
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog
+					personId={personId}
+					sourceConversationId="chat"
+					messageId="msg"
+					shareText="See you"
+					onClose={close}
+				/>
+			</AppNoticeProvider>,
+		);
+	const first = render(panel("history-owner"));
+	expect(screen.queryByText("Source")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Alice" }));
+	expect(screen.getByText("See you")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	expect(api.forward).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+	expect(screen.queryByText("Recent forwards")).toBeNull();
+	const search = screen.getByRole("searchbox");
+	fireEvent.change(search, { target: { value: "Bob" } });
+	fireEvent.click(screen.getByRole("button", { name: "Bob" }));
+	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+	expect(search).toHaveValue("Bob");
+	fireEvent.change(search, { target: { value: "" } });
+	fireEvent.click(screen.getByRole("button", { name: "Select" }));
+	for (const name of ["Alice", "Bob"]) fireEvent.click(screen.getByRole("checkbox", { name }));
+	fireEvent.click(screen.getByRole("button", { name: "Next (2)" }));
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	await screen.findByRole("button", { name: "Try again" });
+	first.unmount();
+	const second = render(panel("history-owner"));
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+	expect(screen.getByText("Recent forwards")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Select" }));
+	expect(screen.queryByRole("button", { name: "Bob" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Alice" }));
+	expect(screen.getByRole("checkbox", { name: "Alice" })).toBeChecked();
+	fireEvent.click(screen.getByRole("checkbox", { name: "Alice" }));
+	expect(screen.getByRole("button", { name: "Next (0)" })).toBeDisabled();
+	second.rerender(panel("different-account"));
+	expect(close).toHaveBeenCalledOnce();
+	expect(screen.queryByRole("dialog")).toBeNull();
+	second.unmount();
+	render(panel("different-account"));
+	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+	expect(screen.queryByText("Recent forwards")).toBeNull();
 });

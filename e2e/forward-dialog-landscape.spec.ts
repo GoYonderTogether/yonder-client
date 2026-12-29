@@ -36,16 +36,18 @@ for (const width of [1440, 600]) {
 			.click({ button: "right" });
 		await page.getByRole("menuitem", { name: "转发", exact: true }).click();
 
-		const dialog = page.getByRole("dialog", { name: "转发消息" });
+		await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
+		const dialog = page.getByRole("dialog", { name: "选择聊天" });
+		await dialog.getByRole("button", { name: "多选" }).click();
 		const checkbox = dialog.getByRole("checkbox", { name: "设计评审群", exact: true });
-		const row = checkbox.locator("xpath=ancestor::li");
-		// At narrow widths the share controls wrap, leaving the recipient under the fixed footer.
-		await expect(dialog.getByRole("checkbox").first().locator("xpath=ancestor::li")).toBeInViewport({ ratio: 1 });
+		const row = checkbox.locator("xpath=ancestor::label");
+		// The sticky header and footer leave the first recipient visible.
+		await expect(dialog.getByRole("checkbox").first().locator("xpath=ancestor::label")).toBeInViewport({ ratio: 1 });
 		await row.evaluate((item) => item.scrollIntoView({ block: "center", behavior: "instant" }));
 		await expect(row).toBeInViewport({ ratio: 1 });
 		const bounds = await dialog.boundingBox();
 		const rowBounds = await row.boundingBox();
-		const labelBounds = await row.locator("label").boundingBox();
+		const labelBounds = await dialog.locator("[data-overlay-body]").boundingBox();
 		if (!bounds || !rowBounds || !labelBounds) throw new Error("Expected a visible dialog and recipient");
 		expect(bounds.width).toBeGreaterThan(bounds.height);
 		expect(bounds.width).toBeLessThan(width);
@@ -64,7 +66,7 @@ for (const width of [1440, 600]) {
 		expect(await body.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
 		await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
 		await expect(dialog.getByRole("checkbox", { name: "测试会话 12", exact: true })).toBeInViewport();
-		await expect(dialog.getByRole("button", { name: "转发", exact: true })).toBeInViewport();
+		await expect(dialog.getByRole("button", { name: "下一步（1）", exact: true })).toBeInViewport();
 		await dialog.screenshot({ path: info.outputPath("forward-dialog-last.png"), animations: "disabled" });
 	});
 }

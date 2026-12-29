@@ -4,7 +4,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { fitsWechat, type ShareContent } from "../../lib/external-share.ts";
-import { ShareActions } from "./share-actions.tsx";
+import { ShareActions, SystemShareAction } from "./share-actions.tsx";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -14,12 +14,16 @@ afterEach(() => {
 	invoke.mockReset();
 });
 
-function show(content: ShareContent) {
+function show(content: ShareContent, system = false) {
 	const onFailure = vi.fn();
 	vi.stubGlobal("__TAURI_INTERNALS__", {});
 	render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
-			<ShareActions content={content} disabled={false} onBusy={vi.fn()} onFailure={onFailure} />
+			{system ? (
+				<SystemShareAction content={content} disabled={false} onBusy={vi.fn()} onFailure={onFailure} />
+			) : (
+				<ShareActions content={content} disabled={false} onBusy={vi.fn()} onFailure={onFailure} onFallback={vi.fn()} />
+			)}
 		</I18nextProvider>,
 	);
 	return onFailure;
@@ -40,12 +44,13 @@ test.each([
 	expect(failure).not.toHaveBeenCalled();
 });
 
-test("missing plugin leaves system sharing available and cancellation is quiet", async () => {
-	invoke.mockRejectedValueOnce(new Error("missing"));
+test("chat only offers system sharing even with WeChat available and cancellation is quiet", async () => {
+	invoke.mockResolvedValueOnce(true);
 	const share = vi.fn().mockRejectedValue(new DOMException("cancelled", "AbortError"));
 	vi.stubGlobal("navigator", { share });
-	const failure = show({ text: "正文" });
-	await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
+	const failure = show({ text: "正文" }, true);
+	expect(invoke).not.toHaveBeenCalled();
+	expect(screen.queryByText("微信好友")).toBeNull();
 	expect(screen.queryByText("朋友圈")).toBeNull();
 	fireEvent.click(screen.getByText("系统分享"));
 	await waitFor(() => expect(share).toHaveBeenCalledExactlyOnceWith({ text: "正文" }));

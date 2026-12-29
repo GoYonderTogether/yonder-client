@@ -184,10 +184,14 @@ for (const touch of [false, true]) {
 
 			await test.step("forward to two conversations and retry only the failed target", async () => {
 				await choose(forwardSource, "转发");
-				const dialog = page.getByRole("dialog", { name: "转发消息" });
+				await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
+				const dialog = page.getByRole("dialog", { name: "选择聊天" });
+				await dialog.getByRole("button", { name: "多选" }).click();
 				for (const target of forwarded)
 					await activate(dialog.getByRole("checkbox", { name: target.title, exact: true }));
-				await activate(dialog.getByRole("button", { name: "转发", exact: true }));
+				await activate(dialog.getByRole("button", { name: "下一步（2）", exact: true }));
+				const confirm = page.getByRole("dialog", { name: "发送给" });
+				await activate(confirm.getByRole("button", { name: "发送", exact: true }));
 				await expect(page.getByText("转发成功 1 条，失败 1 条。", { exact: true })).toBeVisible();
 				expect(api.forwards.map(({ conversationId }) => conversationId).sort()).toEqual(
 					forwarded.map(({ id }) => id).sort(),
@@ -195,7 +199,7 @@ for (const touch of [false, true]) {
 				expect(new Set(api.forwards.map(({ clientNonce }) => clientNonce)).size).toBe(2);
 				expect(api.forwards.every(({ clientNonce }) => Boolean(clientNonce))).toBe(true);
 				const failed = api.forwards.find(({ conversationId }) => conversationId === forwarded[1]?.id);
-				await activate(dialog.getByRole("button", { name: "重试", exact: true }));
+				await activate(confirm.getByRole("button", { name: "重试", exact: true }));
 				await expect(dialog).toBeHidden();
 				expect(api.forwards).toHaveLength(3);
 				expect(api.forwards.at(-1)).toEqual(failed);

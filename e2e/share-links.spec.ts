@@ -48,7 +48,9 @@ for (const width of [1180, 390]) {
 				if (kind === "messages") {
 					await row.locator(".message-bubble").click({ button: "right" });
 					await page.getByRole("menuitem", { name: "转发", exact: true }).click();
-					await expect(page.getByRole("dialog", { name: "转发消息" }).getByRole("checkbox").first()).toBeVisible();
+					await expect(
+						page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }),
+					).toBeVisible();
 				} else {
 					await row.getByRole("button").click();
 					const reader = page.getByRole("region", { name: meeting.title });
@@ -59,7 +61,7 @@ for (const width of [1180, 390]) {
 				await page.screenshot({ path: info.outputPath(`${kind}-${width}.png`), animations: "disabled" });
 				await expect(page.getByRole("button", { name: "分享链接", exact: true })).toHaveCount(0);
 				if (kind === "messages") {
-					const share = page.getByRole("button", { name: "系统分享" });
+					const share = page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "系统分享" });
 					await expect(share).toBeInViewport({ ratio: 1 });
 					await share.click();
 					await expect(page.locator("body")).toHaveAttribute("data-shared", JSON.stringify({ text }));
@@ -82,7 +84,7 @@ for (const width of [1180, 390]) {
 	});
 }
 for (const locale of ["zh-CN", "en"] as const) {
-	test(`direct sharing keeps WeChat, Moments and system share in ${locale}`, async ({ page }, info) => {
+	test(`chat uses system sharing without probing WeChat in ${locale}`, async ({ page }, info) => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await isolateChat(page, { locale, items: [message("share-row", "East Lake")] });
 		await page.setViewportSize({ width: 390, height: 820 });
@@ -91,7 +93,12 @@ for (const locale of ["zh-CN", "en"] as const) {
 		await expect(bubble).toBeVisible();
 		await page.evaluate(() => {
 			Object.defineProperty(window, "__TAURI_INTERNALS__", {
-				value: { invoke: async (name: string) => name === "plugin:yonder-wechat|available" },
+				value: {
+					invoke: async (name: string) => {
+						if (name.startsWith("plugin:yonder-wechat|")) document.body.dataset.wechatCall = name;
+						return name === "plugin:yonder-wechat|available";
+					},
+				},
 			});
 			Object.defineProperty(navigator, "share", { value: async () => {} });
 		});
@@ -99,12 +106,15 @@ for (const locale of ["zh-CN", "en"] as const) {
 		await page.getByRole("menuitem", { name: locale === "en" ? "Forward" : "转发", exact: true }).click();
 		const buttons = page.locator(".forward-share-actions button");
 		await expect(buttons).toHaveText(
-			locale === "en" ? ["WeChat", "Moments", "System share"] : ["微信好友", "朋友圈", "系统分享"],
+			locale === "en" ? ["Chats", "System share", "Copy text"] : ["选择聊天", "系统分享", "复制文字"],
 		);
+		await expect(page.locator("body")).not.toHaveAttribute("data-wechat-call", /.+/);
 		await page.evaluate(() => document.fonts.ready);
 		for (const width of [390, 320]) {
 			await page.setViewportSize({ width, height: 820 });
-			for (const button of await buttons.all()) await expect(button).toBeInViewport({ ratio: 1 });
+			for (const button of await buttons.all()) {
+				await expect(button).toBeInViewport({ ratio: 1 });
+			}
 			const positions = await buttons.evaluateAll((items) =>
 				items.map((button) => {
 					const box = button.getBoundingClientRect();

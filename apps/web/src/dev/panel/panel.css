@@ -202,3 +202,7 @@ body:has([data-reading-quote-draft], [data-message-quote-draft], [data-recording
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
+
+body:has([aria-modal="true"]) .dev-panel-trigger[aria-expanded="false"] {
+	display: none;
+}

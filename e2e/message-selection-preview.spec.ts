@@ -176,10 +176,15 @@ test("selection moves existing incoming bubbles, highlights the full row and for
 	await page.screenshot({ path: info.outputPath("03-full-row-selection.png"), animations: "disabled" });
 	if (frames) await page.screenshot({ path: join(frames, "selected.png"), animations: "disabled" });
 	await page.getByRole("button", { name: "转发", exact: true }).click();
-	const dialog = page.getByRole("dialog", { name: "转发 3 条消息" });
+	await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
+	const dialog = page.getByRole("dialog", { name: "选择聊天" });
+	await dialog.getByRole("button", { name: "多选" }).click();
 	await dialog.getByRole("checkbox", { name: "设计评审群" }).check();
 	await dialog.getByRole("checkbox", { name: "周末计划群" }).check();
-	await dialog.getByRole("button", { name: "转发", exact: true }).click();
+	await dialog.getByRole("button", { name: "下一步（2）", exact: true }).click();
+	const confirm = page.getByRole("dialog", { name: "发送给" });
+	await expect(confirm).toContainText("转发 3 条消息");
+	await confirm.getByRole("button", { name: "发送", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole("checkbox", { name: "选择消息" })).toHaveCount(0);
 	expect(sent).toEqual(
