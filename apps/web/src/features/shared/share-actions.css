@@ -66,8 +66,7 @@
 	padding-top: var(--spacing-4);
 }
 .forward-share-actions button:first-child .share-icon {
-	background: var(--color-text-primary);
-	color: var(--color-bg-surface);
+	background: transparent;
 }
 .forward-share-actions button:last-child:not(:first-child)::before {
 	content: "";

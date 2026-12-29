@@ -152,8 +152,8 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	const dialog = within(screen.getByRole("dialog", { name: "Chats" }));
 	fireEvent.click(dialog.getByRole("button", { name: "Select" }));
 
-	const confirm = dialog.getByRole("button", { name: "Next (0)" });
-	expect(confirm).toBeDisabled();
+	const send = dialog.getByRole("button", { name: "Send (0)" });
+	expect(send).toBeDisabled();
 	expect(dialog.queryByRole("checkbox", { name: "Closed group" })).not.toBeInTheDocument();
 	expect(dialog.queryByRole("checkbox", { name: "System notifications" })).not.toBeInTheDocument();
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Alice" }));
@@ -161,9 +161,7 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	fireEvent.change(search, { target: { value: "design" } });
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Design group" }));
-	fireEvent.click(dialog.getByRole("button", { name: "Next (2)" }));
-	const review = within(screen.getByRole("dialog", { name: "Send to" }));
-	fireEvent.click(review.getByRole("button", { name: "Send" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Send (2)" }));
 	expect(await screen.findByText("Shared: 1. Failed: 1.")).toBeVisible();
 	expect(close).not.toHaveBeenCalled();
 	expect(api.forward).toHaveBeenNthCalledWith(
@@ -175,9 +173,9 @@ test("forward filters conversations, sends selected targets, and retries only fa
 		expect.objectContaining({ messageId: source.id, conversationId: "design", clientNonce: expect.any(String) }),
 	);
 	expect(api.forward.mock.calls[0]?.[0].clientNonce).not.toBe(api.forward.mock.calls[1]?.[0].clientNonce);
-	expect(review.getByText("Design group")).toBeVisible();
+	expect(dialog.getByText("Design group")).toBeVisible();
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
-	fireEvent.click(review.getByRole("button", { name: "Try again" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
 	expect(api.forward).toHaveBeenCalledTimes(3);
 	expect(api.forward.mock.calls[2]).toEqual(api.forward.mock.calls[1]);
@@ -213,13 +211,11 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Alice" }));
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Bob" }));
-	fireEvent.click(dialog.getByRole("button", { name: "Next (2)" }));
-	const review = within(screen.getByRole("dialog", { name: "Send to" }));
-	fireEvent.click(review.getByRole("button", { name: "Send" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Send (2)" }));
 
 	expect(await screen.findByText("Shared: 4. Failed: 2.")).toBeVisible();
-	expect(review.getByText("Alice")).toBeVisible();
-	expect(review.queryByText(/Bob/)).toBeNull();
+	expect(dialog.getByText("Alice")).toBeVisible();
+	expect(dialog.queryByText(/Bob/)).toBeNull();
 	expect(close).not.toHaveBeenCalled();
 	expect(complete).not.toHaveBeenCalled();
 	const deliveries = () => api.forward.mock.calls.map(([{ conversationId, messageId }]) => [conversationId, messageId]);
@@ -231,7 +227,7 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 		["bob", "third"],
 	]);
 
-	fireEvent.click(review.getByRole("button", { name: "Try again" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
 	expect(complete).toHaveBeenCalledOnce();
 	expect(deliveries().slice(5)).toEqual([
@@ -316,7 +312,7 @@ test("inviting a missing contact never forwards the selected messages", () => {
 	expect(api.forward).not.toHaveBeenCalled();
 });
 
-test("shortcuts skip the source, cancel restores the picker, and only successful recipients reappear for the same account", async () => {
+test("shortcuts skip the source and only successful recipients reappear for the same account", async () => {
 	api.conversations.mockReturnValue({
 		isSuccess: true,
 		data: { items: [conversation("chat", "Source"), conversation("alice", "Alice"), conversation("bob", "Bob")] },
@@ -337,22 +333,11 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 		);
 	const first = render(panel("history-owner"));
 	expect(screen.queryByText("Source")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Alice" }));
-	expect(screen.getByText("See you")).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-	expect(api.forward).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 	expect(screen.queryByText("Recently shared with")).toBeNull();
-	const search = screen.getByRole("searchbox");
-	fireEvent.change(search, { target: { value: "Bob" } });
-	fireEvent.click(screen.getByRole("button", { name: "Bob" }));
-	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-	expect(search).toHaveValue("Bob");
-	fireEvent.change(search, { target: { value: "" } });
 	fireEvent.click(screen.getByRole("button", { name: "Select" }));
 	for (const name of ["Alice", "Bob"]) fireEvent.click(screen.getByRole("checkbox", { name }));
-	fireEvent.click(screen.getByRole("button", { name: "Next (2)" }));
-	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	fireEvent.click(screen.getByRole("button", { name: "Send (2)" }));
 	await screen.findByRole("button", { name: "Try again" });
 	first.unmount();
 	const second = render(panel("history-owner"));
@@ -363,7 +348,7 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 	fireEvent.click(screen.getByRole("button", { name: "Alice" }));
 	expect(screen.getByRole("checkbox", { name: "Alice" })).toBeChecked();
 	fireEvent.click(screen.getByRole("checkbox", { name: "Alice" }));
-	expect(screen.getByRole("button", { name: "Next (0)" })).toBeDisabled();
+	expect(screen.getByRole("button", { name: "Send (0)" })).toBeDisabled();
 	second.rerender(panel("different-account"));
 	expect(close).toHaveBeenCalledOnce();
 	expect(screen.queryByRole("dialog")).toBeNull();
@@ -371,4 +356,86 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 	render(panel("different-account"));
 	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 	expect(screen.queryByText("Recently shared with")).toBeNull();
+});
+
+test.each(["shortcut", "picker"])("one tap on a %s sends once and blocks more actions while pending", async (entry) => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("target", "Target"), conversation("other", "Other")] },
+	});
+	let finish!: () => void;
+	api.forward.mockReset().mockReturnValue(
+		new Promise<void>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	const close = vi.fn();
+	render(english(<ForwardMessageDialog messageId="source" personId="owner" onClose={close} />));
+	if (entry === "picker") {
+		fireEvent.click(screen.getByRole("button", { name: "Chats" }));
+		fireEvent.change(screen.getByRole("searchbox"), { target: { value: "target" } });
+	}
+	const target = screen.getByRole("button", { name: "Target" });
+	fireEvent.click(target);
+	expect(target).toBeDisabled();
+	expect(screen.getAllByRole("dialog")).toHaveLength(1);
+	expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+	fireEvent.click(target);
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(close).not.toHaveBeenCalled();
+	expect(api.forward).toHaveBeenCalledExactlyOnceWith({
+		conversationId: "target",
+		messageId: "source",
+		clientNonce: expect.any(String),
+	});
+	finish();
+	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+test("an account change stops the remaining deliveries", async () => {
+	api.conversations.mockReturnValue({ isSuccess: true, data: { items: [conversation("target", "Target")] } });
+	let finish!: () => void;
+	api.forward.mockReset().mockReturnValue(
+		new Promise<void>((resolve) => {
+			finish = resolve;
+		}),
+	);
+	const close = vi.fn();
+	const complete = vi.fn();
+	const panel = (personId: string) =>
+		english(
+			<ForwardMessageDialog messageIds={["one", "two"]} personId={personId} onClose={close} onComplete={complete} />,
+		);
+	const view = render(panel("owner"));
+	fireEvent.click(screen.getByRole("button", { name: "Target" }));
+	view.rerender(panel("new-owner"));
+	finish();
+	await Promise.resolve();
+	expect(close).toHaveBeenCalledOnce();
+	expect(complete).not.toHaveBeenCalled();
+	expect(api.forward).toHaveBeenCalledOnce();
+});
+
+test("a failed shortcut cannot be resent by tapping another chat, or retried once the target closes", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("target", "Target"), conversation("other", "Other")] },
+	});
+	api.forward.mockReset().mockRejectedValue(new Error("failed"));
+	const close = vi.fn();
+	const panel = () => english(<ForwardMessageDialog messageId="source" personId="retry-owner" onClose={close} />);
+	const view = render(panel());
+	fireEvent.click(screen.getByRole("button", { name: "Target" }));
+	const retry = await screen.findByRole("button", { name: "Try again" });
+	expect(screen.queryByRole("button", { name: "Other" })).toBeNull();
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("target", "Target", { closedReason: "dissolved" })] },
+	});
+	view.rerender(panel());
+	expect(retry).toBeDisabled();
+	fireEvent.click(retry);
+	expect(api.forward).toHaveBeenCalledOnce();
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(close).toHaveBeenCalledOnce();
 });

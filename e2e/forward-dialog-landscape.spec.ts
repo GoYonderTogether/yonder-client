@@ -66,7 +66,7 @@ for (const width of [1440, 600]) {
 		expect(await body.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
 		await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
 		await expect(dialog.getByRole("checkbox", { name: "测试会话 12", exact: true })).toBeInViewport();
-		await expect(dialog.getByRole("button", { name: "下一步（1）", exact: true })).toBeInViewport();
+		await expect(dialog.getByRole("button", { name: "发送（1）", exact: true })).toBeInViewport();
 		await dialog.screenshot({ path: info.outputPath("forward-dialog-last.png"), animations: "disabled" });
 	});
 }

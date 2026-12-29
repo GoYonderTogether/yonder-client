@@ -232,9 +232,7 @@ for (const touch of [false, true]) {
 				await dialog.getByRole("button", { name: "多选" }).click();
 				for (const target of forwarded)
 					await activate(dialog.getByRole("checkbox", { name: target.title, exact: true }));
-				await activate(dialog.getByRole("button", { name: "下一步（2）", exact: true }));
-				const confirm = page.getByRole("dialog", { name: "发送给" });
-				await activate(confirm.getByRole("button", { name: "发送", exact: true }));
+				await activate(dialog.getByRole("button", { name: "发送（2）", exact: true }));
 				await expect(page.getByText("分享成功 1 条，失败 1 条。", { exact: true })).toBeVisible();
 				expect(api.forwards.map(({ conversationId }) => conversationId).sort()).toEqual(
 					forwarded.map(({ id }) => id).sort(),
@@ -242,7 +240,7 @@ for (const touch of [false, true]) {
 				expect(new Set(api.forwards.map(({ clientNonce }) => clientNonce)).size).toBe(2);
 				expect(api.forwards.every(({ clientNonce }) => Boolean(clientNonce))).toBe(true);
 				const failed = api.forwards.find(({ conversationId }) => conversationId === forwarded[1]?.id);
-				await activate(confirm.getByRole("button", { name: "重试", exact: true }));
+				await activate(dialog.getByRole("button", { name: "重试", exact: true }));
 				await expect(dialog).toBeHidden();
 				expect(api.forwards).toHaveLength(3);
 				expect(api.forwards.at(-1)).toEqual(failed);
@@ -412,4 +410,21 @@ test("a rated Bot reply keeps the quote against the text without a task row on a
 	expect(
 		await row.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
 	).toBe(true);
+});
+
+test("a shortcut and a search result each share in one click", async ({ page }) => {
+	const api = await mockActions(page);
+	for (const picker of [false, true]) {
+		await entry(page, forwardSource.id).locator(".message-bubble").click({ button: "right" });
+		await messageMenu(page).getByRole("menuitem", { name: "分享", exact: true }).click();
+		const sheet = page.getByRole("dialog", { name: "分享给" });
+		if (picker) {
+			await sheet.getByRole("button", { name: "选择聊天" }).click();
+			await page.getByRole("searchbox", { name: "搜索会话" }).fill("设计");
+		}
+		const dialog = page.getByRole("dialog", { name: picker ? "选择聊天" : "分享给" });
+		await dialog.getByRole("button", { name: "设计评审群", exact: true }).click();
+		await expect(dialog).toBeHidden();
+		expect(api.forwards.map((item) => item.conversationId)).toEqual(Array(picker ? 2 : 1).fill("forward-first"));
+	}
 });
