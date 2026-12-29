@@ -1,0 +1,92 @@
+.sign-in-brand {
+	height: 100dvh;
+	overflow-y: auto;
+}
+.sign-in-brand .auth-frame {
+	padding-inline: max(24px, var(--safe-area-left, env(safe-area-inset-left)));
+	padding-bottom: max(28px, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+}
+.sign-in-brand .auth-frame .auth-column {
+	max-width: 348px;
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.sign-in-brand .auth-brand {
+	flex-direction: column;
+	gap: 12px;
+	margin-bottom: clamp(36px, 10dvh, 92px);
+	font-size: calc(26px * var(--ui-scale));
+	font-weight: 700;
+	letter-spacing: -0.055em;
+	line-height: 1.15;
+}
+.sign-in-brand .sign-in-symbol {
+	display: block;
+	width: 52px;
+	height: 52px;
+	color: var(--color-avatar-bot-fg);
+}
+.sign-in-brand .sign-in-form .auth-stack {
+	gap: var(--spacing-4);
+}
+.sign-in-brand
+	.sign-in-form
+	:is(.auth-title, div:has(> label[for="sign-in-phone"]), div:has(> label[for="sign-in-password"])) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.sign-in-brand [data-input-frame]:has(> :is(#sign-in-phone, #sign-in-password)) {
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 23%, transparent);
+	border-radius: 0;
+	padding-inline: 0;
+	gap: var(--spacing-3);
+}
+.sign-in-brand [data-input-frame]:has(> #sign-in-phone) > span[aria-hidden] {
+	display: none;
+}
+.sign-in-brand [data-input-frame]:focus-within {
+	border-bottom-color: var(--color-text-primary);
+	box-shadow: 0 1px var(--color-text-primary);
+	outline: none;
+}
+.sign-in-brand [data-input-frame]:has([aria-invalid="true"]) {
+	border-bottom-color: var(--color-danger);
+}
+.sign-in-brand .auth-primary {
+	border-radius: var(--radius-full);
+	background: var(--color-text-primary);
+	color: var(--color-text-inverse);
+	font-weight: 600;
+}
+.sign-in-brand .auth-primary:hover:enabled {
+	background: color-mix(in srgb, var(--color-text-primary) 88%, transparent);
+}
+.sign-in-brand .sign-in-switch:has(> button:only-child) {
+	justify-content: center;
+}
+.sign-in-brand .auth-stack > button {
+	align-self: center;
+}
+.sign-in-brand .auth-footer {
+	margin-top: 24px;
+}
+.sign-in-brand .auth-consent a {
+	color: var(--color-text-primary);
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+@media (max-height: 620px) {
+	.sign-in-brand .auth-brand {
+		margin-bottom: 24px;
+		gap: 8px;
+	}
+	.sign-in-brand .auth-footer {
+		margin-top: 14px;
+	}
+}

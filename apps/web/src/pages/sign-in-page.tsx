@@ -89,6 +89,7 @@ function RegularSignInPage() {
 
 	return (
 		<AuthLayout
+			entry={!forgot}
 			footer={
 				forgot ? undefined : (
 					<AuthConsent as="div">

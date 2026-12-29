@@ -1,9 +1,11 @@
 import { AuthFrame } from "@yonder/auth-presentation";
-import { AmbientField, Button, Logo } from "@yonder/ui-components";
+import { AmbientField, BotFace, Button, Logo } from "@yonder/ui-components";
 import { useLocalePreference } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { isDesktopExperience, isMacDesktopShell } from "../../../lib/platform.ts";
+
+import "./sign-in-brand.css";
 
 const mobilePanelVeil = { light: 0.93, dark: 0.72 };
 const mobileConnectorVeil = { light: 0.96, dark: 0.87 };
@@ -12,11 +14,13 @@ export function AuthLayout({
 	children,
 	footer,
 	panel = true,
+	entry = false,
 	back,
 }: {
 	children: ReactNode;
 	footer?: ReactNode;
 	panel?: boolean;
+	entry?: boolean;
 	back?: ReactNode;
 }) {
 	const { locale, setLocale } = useLocalePreference();
@@ -51,14 +55,20 @@ export function AuthLayout({
 		);
 	}
 	return (
-		<main>
+		<main className={entry ? "sign-in-brand" : undefined}>
 			<AmbientField veil={isDesktopExperience() ? undefined : mobilePanelVeil} />
 			<AuthFrame
 				as="div"
 				locale={language}
 				brand={
 					<>
-						<Logo size={28} fit="text" />
+						{entry ? (
+							<span className="sign-in-symbol">
+								<BotFace />
+							</span>
+						) : (
+							<Logo size={28} fit="text" />
+						)}
 						<span>Yonder</span>
 					</>
 				}

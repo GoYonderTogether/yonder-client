@@ -200,6 +200,7 @@ function RegularSignInForm({
 
 	return (
 		<form
+			className="sign-in-form"
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (mode === "password") void submitPassword();
@@ -314,7 +315,7 @@ function RegularSignInForm({
 						</Button>
 					)}
 				</AuthActions>
-				<div className="flex items-center justify-between gap-[var(--spacing-3)]">
+				<div className="sign-in-switch flex items-center justify-between gap-[var(--spacing-3)]">
 					<Button
 						variant="link"
 						size="sm"
