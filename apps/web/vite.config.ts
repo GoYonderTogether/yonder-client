@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,15 @@ function siteOutput() {
 		},
 		// Runs after Vite has written the bundle: no public-directory copy can overwrite these.
 		closeBundle() {
+			// Both site and app bundles can serve the production domain. Scope universal links
+			// to the SDK callback so ordinary invitations still open as web pages.
+			mkdirSync(`${outDir}/.well-known`, { recursive: true });
+			writeFileSync(
+				`${outDir}/.well-known/apple-app-site-association`,
+				JSON.stringify({
+					applinks: { apps: [], details: [{ appID: "D4UZU32UN9.net.yonderbot.app", paths: ["/wechat/*"] }] },
+				}),
+			);
 			if (!site) return;
 			renameSync(`${outDir}/site.html`, `${outDir}/index.html`);
 			for (const file of publicFiles) copyFileSync(here(`./public/${file}`), `${outDir}/${file}`);
