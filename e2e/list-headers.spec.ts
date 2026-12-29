@@ -98,6 +98,12 @@ for (const width of [1280, 820, 390]) {
 		await expect(page.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
 		await recordTabs.getByRole("radio", { name: "回看" }).click();
 		const views = page.getByRole("navigation", { name: "回看方式" });
+		await expect(views).toHaveCount(1);
+		await expect(views.getByRole("button")).toHaveCount(5);
+		await expect(page.locator(".recall-sidebar")).toHaveCount(width === 1280 ? 1 : 0);
+		await views.getByRole("button", { name: "相册" }).click();
+		await expect(views.getByRole("button", { name: "相册" })).toHaveAttribute("aria-current", "page");
+		await expect(page).toHaveURL(/mode=media/);
 		await views.getByRole("button", { name: "主题" }).click();
 		await page.getByRole("link", { name: "完整时间轴" }).click();
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
@@ -191,4 +197,20 @@ test.describe("phone header", () => {
 		await expect(drawer).toBeVisible();
 		await expect(drawer.getByRole("textbox", { name: "和 Bot 说…" })).toHaveValue("帮我安排一个定时任务：");
 	});
+});
+
+test("recall keeps its active mode when the desktop list is folded", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await isolate(page);
+	await page.goto("/memory?view=recall&mode=files&type=media");
+	const views = page.getByRole("navigation", { name: "回看方式" });
+	await expect(views.getByRole("button", { name: "相册" })).toHaveAttribute("aria-current", "page");
+	await page.getByRole("button", { name: "收起列表", exact: true }).click();
+	await expect(page.locator(".recall-modes")).toBeVisible();
+	await expect(views).toHaveCount(1);
+	await views.getByRole("button", { name: "文件" }).click();
+	await expect(page).toHaveURL(/view=recall&mode=files$/);
+	await page.locator("[data-restore-workspace-list]").click();
+	await expect(page.locator(".recall-sidebar")).toBeVisible();
+	await expect(views.getByRole("button", { name: "文件" })).toHaveAttribute("aria-current", "page");
 });

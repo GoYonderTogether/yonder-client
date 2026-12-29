@@ -21,6 +21,7 @@ import { useRegisterRecordComposer } from "../../app/record-dock.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { MemoryColumn } from "../memory/memory-home.tsx";
 import { RecallDetail } from "./recall-detail.tsx";
+import { RecallModes, recallMode } from "./recall-modes.tsx";
 import { RecallView } from "./recall-view.tsx";
 import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
@@ -37,9 +38,7 @@ export function RecordsSidebar() {
 	const { t } = useTranslation();
 	const [params] = useSearchParams();
 	const person = usePerson();
-	const { records } = useRecords({ view: "home", limit: 40 });
-	const pinned = records.filter((r) => r.pinned);
-	const recent = records.filter((r) => !r.pinned).slice(0, 7);
+	const reviewing = params.get("view") === "recall" || params.get("view") === "folders";
 	return (
 		<ListFrame
 			edgeFade
@@ -54,28 +53,38 @@ export function RecordsSidebar() {
 				)
 			}
 		>
-			<nav className="record-nav" aria-label={t("nav.memory")}>
-				{[
-					{ label: "records.pinned", list: pinned },
-					{ label: "records.recent", list: recent },
-				].map(({ label, list }) =>
-					list.length ? (
-						<section key={label}>
-							<h2>{t(label)}</h2>
-							{list.map((r) => (
-								<Link
-									key={r.id}
-									to={`/memory?record=${encodeURIComponent(r.id)}`}
-									aria-current={params.get("record") === r.id ? "page" : undefined}
-								>
-									<span>{recordTitle(r, t)}</span>
-								</Link>
-							))}
-						</section>
-					) : null,
-				)}
-			</nav>
+			{reviewing ? <RecallModes sidebar /> : <HomeLinks />}
 		</ListFrame>
+	);
+}
+function HomeLinks() {
+	const { t } = useTranslation();
+	const [params] = useSearchParams();
+	const { records } = useRecords({ view: "home", limit: 40 });
+	const pinned = records.filter((r) => r.pinned);
+	const recent = records.filter((r) => !r.pinned).slice(0, 7);
+	return (
+		<nav className="record-nav" aria-label={t("nav.memory")}>
+			{[
+				{ label: "records.pinned", list: pinned },
+				{ label: "records.recent", list: recent },
+			].map(({ label, list }) =>
+				list.length ? (
+					<section key={label}>
+						<h2>{t(label)}</h2>
+						{list.map((r) => (
+							<Link
+								key={r.id}
+								to={`/memory?record=${encodeURIComponent(r.id)}`}
+								aria-current={params.get("record") === r.id ? "page" : undefined}
+							>
+								<span>{recordTitle(r, t)}</span>
+							</Link>
+						))}
+					</section>
+				) : null,
+			)}
+		</nav>
 	);
 }
 
@@ -195,7 +204,7 @@ export function RecordsPage() {
 	const { remove } = useRecordActions();
 	const frame = useRef<HTMLElement>(null);
 	const offsets = useRef(new Map<string, number>());
-	const section = id ?? (reviewing ? "recall" : folders ? "folders" : "home");
+	const section = id ?? (reviewing ? `recall-${recallMode(params)}` : folders ? "folders" : "home");
 	useLayoutEffect(() => {
 		const scroll = frame.current?.closest<HTMLElement>("[data-frame-scroll]");
 		if (!scroll) return;
@@ -216,7 +225,11 @@ export function RecordsPage() {
 			{ pathname: home, search: next.toString() },
 			{
 				replace: Boolean(window.history.state?.attachmentPreview),
-				state: { recordParent: true, ...(r.meetingId && search && { recallSearch: search }) },
+				state: {
+					recordParent: true,
+					...(reviewing && location.state?.recallTag && { recallTag: location.state.recallTag }),
+					...(r.meetingId && search && { recallSearch: search }),
+				},
 			},
 		);
 	};
@@ -297,7 +310,12 @@ export function RecordsPage() {
 			>
 				<div hidden={!!id}>
 					{reviewing ? (
-						<RecallView onPickPlan={pick} onOpen={onOpen} onAddPlace={() => setSheet({ kind: "new", place: true })} />
+						<RecallView
+							key={recallMode(params)}
+							onPickPlan={pick}
+							onOpen={onOpen}
+							onAddPlace={() => setSheet({ kind: "new", place: true })}
+						/>
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (

@@ -186,6 +186,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		detail: { path: props.locationKey, onBack, active: !meOpen && !sideCover && detailOpen },
 		headerStatusHost: revealOnList ? undefined : statusHost,
 		contentCovered: keepChatComposer,
+		listVisible: Boolean(wide && list && !manualFolded && !fillWorkspace),
 		readingChat,
 		mode,
 		desktop,

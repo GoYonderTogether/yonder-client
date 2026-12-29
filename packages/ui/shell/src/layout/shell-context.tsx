@@ -9,6 +9,7 @@ export interface ShellChrome {
 	readingChat?: boolean;
 	detail?: { path: string; onBack: () => void; active: boolean };
 	contentCovered?: boolean;
+	listVisible?: boolean;
 	left: ReactNode;
 	headerStatusHost?: ((host: HTMLDivElement | null) => void) | undefined;
 	/** A control the shell owns at the trailing edge, such as the round close of a layer entered from the side. */

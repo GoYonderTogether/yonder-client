@@ -1,11 +1,13 @@
 import { Spinner } from "@yonder/ui-components";
+import { useShellChrome } from "@yonder/ui-shell";
 import { ArrowUpRight, ChevronDown, FolderOpen, MapPinPlus, Pin, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { RecallGallery } from "./recall-gallery.tsx";
 import { RecallMap } from "./recall-map.tsx";
-import { type FileType, fileTypes, modes, type OpenRecord } from "./recall-model.ts";
+import { type FileType, fileTypes, type OpenRecord } from "./recall-model.ts";
+import { RecallModes, recallMode } from "./recall-modes.tsx";
 import { FoldedRows, RecordRow } from "./recall-rows.tsx";
 import { RecallTimeline } from "./recall-timeline.tsx";
 import { type PersonalRecordQuery, useRecords } from "./records-api.ts";
@@ -24,9 +26,8 @@ export function RecallView({
 	const [params, setParams] = useSearchParams();
 	const { state } = useLocation();
 	const root = useRef<HTMLDivElement>(null);
-	const selected = modes.find((m) => m === params.get("mode")) ?? "timeline";
-	// Links from the former files filter still resolve to the same gallery.
-	const mode = selected === "files" && params.get("type") === "media" ? "media" : selected;
+	const mode = recallMode(params);
+	const { listVisible } = useShellChrome();
 	const type = fileTypes.find((v) => v === params.get("type")) ?? "recent";
 	const [tag, setTag] = useState<string>(state?.recallTag ?? "");
 	const [expanded, setExpanded] = useState(false);
@@ -60,11 +61,10 @@ export function RecallView({
 			: mode === "topics"
 				? "recall.noTags"
 				: "recall.empty";
-	function choose(next: (typeof modes)[number], fileType: FileType = "recent", keepTag = true) {
+	function choose(fileType: FileType = "recent", keepTag = true) {
 		const url = new URLSearchParams(params);
-		url.set("view", "recall");
-		url.set("mode", next);
-		if (next === "files" && fileType !== "recent") url.set("type", fileType);
+		url.set("mode", mode);
+		if (mode === "files" && fileType !== "recent") url.set("type", fileType);
 		else url.delete("type");
 		if (!keepTag) setTag("");
 		setTopic("");
@@ -74,25 +74,10 @@ export function RecallView({
 		if (scroll) scroll.scrollTop = 0;
 	}
 	function clearTag() {
-		if (tag) choose(mode, type, false);
+		if (tag) choose(type, false);
 	}
-	const reset = () => choose(mode, "recent", false);
-	const navigation = (
-		<nav className="recall-modes" aria-label={t("recall.modes")}>
-			{modes.map((id) => (
-				<button
-					key={id}
-					type="button"
-					aria-current={mode === id ? "page" : undefined}
-					onClick={() => {
-						if (mode !== id) choose(id);
-					}}
-				>
-					{t(id === "media" ? "recall.album" : `recall.${id}`)}
-				</button>
-			))}
-		</nav>
-	);
+	const reset = () => choose("recent", false);
+	const navigation = listVisible ? null : <RecallModes />;
 	const timeline = mode === "timeline" && !errors && !query.isPending && records.length > 0;
 	return (
 		<div className="recall" ref={root}>
@@ -102,7 +87,7 @@ export function RecallView({
 					<X size={15} aria-hidden />
 				</button>
 			)}
-			{!timeline && <div className="recall-time-tools">{navigation}</div>}
+			{!timeline && navigation && <div className="recall-time-tools">{navigation}</div>}
 			{mode === "files" && (
 				<>
 					<div className="recall-links">
@@ -113,7 +98,7 @@ export function RecallView({
 					</div>
 					<div className="recall-options">
 						{fileTypes.map((f) => (
-							<button type="button" key={f} aria-pressed={type === f} onClick={() => choose("files", f)}>
+							<button type="button" key={f} aria-pressed={type === f} onClick={() => choose(f)}>
 								{t(`recall.${f}`)}
 							</button>
 						))}

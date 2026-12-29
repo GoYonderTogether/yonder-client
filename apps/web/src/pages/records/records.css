@@ -61,7 +61,8 @@
 	display: grid;
 	gap: 2px;
 }
-.record-nav a {
+.record-nav a,
+.recall-sidebar button {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -78,11 +79,18 @@
 	color: var(--color-text-primary);
 	font-weight: var(--font-weight-semibold);
 }
+.recall-sidebar button[aria-current] {
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+	font-weight: var(--font-weight-semibold);
+}
+.recall-sidebar button:not([aria-current]):hover,
 .record-nav a:hover,
 .record-tools button:hover,
 .record-option:hover {
 	background: var(--color-bg-hover);
 }
+.recall-sidebar svg,
 .record-privacy svg,
 .record-tools svg,
 .record-option svg,

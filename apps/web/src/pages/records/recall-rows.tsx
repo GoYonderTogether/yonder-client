@@ -204,7 +204,11 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 		<article className="recall-moment" data-during={during || undefined}>
 			<button type="button" onClick={() => onOpen(r)}>
 				<span className="recall-stamp">
-					{when && <time dateTime={r.at}>{when}</time>}
+					{when && (
+						<time data-range={when.includes("–") || undefined} dateTime={r.at}>
+							{when}
+						</time>
+					)}
 					{during && <small>{t("recall.during")}</small>}
 					<span>
 						<Icon size={14} strokeWidth={1.7} aria-hidden />

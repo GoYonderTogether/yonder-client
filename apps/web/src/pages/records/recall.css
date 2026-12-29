@@ -624,3 +624,75 @@
 	width: auto;
 	font-variant-numeric: tabular-nums;
 }
+
+.recall-timeline:not(:has(.recall-modes)) {
+	--recall-tools-height: calc(36px + var(--spacing-3) + 2 * var(--spacing-1));
+}
+
+/* Keep the original stacked layout when dates and thumbnails cannot fit side by side. */
+@container (min-width: 540px) {
+	.recall-rail + .recall-periods {
+		padding-right: var(--spacing-16);
+	}
+	.recall-axis {
+		margin-inline-start: 0;
+		padding-inline-start: 0;
+		border: none;
+	}
+	.recall-moment {
+		--axis: 80px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		min-height: 74px;
+		padding-block: var(--spacing-2);
+		padding-inline-start: calc(var(--axis) + 2em);
+		column-gap: var(--spacing-3);
+	}
+	.recall-moment:not([data-during])::before {
+		display: none;
+	}
+	.recall-moment:not(:last-child)::after {
+		content: "";
+		position: absolute;
+		inset-inline-start: var(--axis);
+		top: 50%;
+		height: 100%;
+		border-inline-start: 1px solid var(--color-border-default);
+	}
+	.recall-moment > button:first-child {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: flex-start;
+	}
+	.recall-moment-title {
+		order: -1;
+	}
+	.recall-stamp time:not([data-range]) {
+		position: absolute;
+		inset-inline-start: 0;
+		top: 50%;
+		transform: translateY(-50%);
+	}
+	.recall-stamp > span > svg {
+		position: absolute;
+		inset-inline-start: var(--axis);
+		top: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 1;
+		background: var(--color-bg-chrome);
+		border-radius: var(--radius-full);
+		padding: var(--spacing-2);
+		width: 34px;
+		height: 34px;
+	}
+	.recall-moment .recall-moment-photos {
+		width: 104px;
+		height: 88px;
+		margin: 0;
+	}
+	.recall-moment > .recall-related-audio {
+		grid-column: 1 / -1;
+	}
+}
