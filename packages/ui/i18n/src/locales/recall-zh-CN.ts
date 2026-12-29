@@ -50,7 +50,6 @@ export const recall = {
 	appleMaps: "在 Apple 地图中打开",
 	appleFind: "在 Apple 地图中搜索",
 	photoCount: "{{count}} 张照片",
-	fullTimeline: "完整时间轴",
 	loaded: "已回看到 {{date}}",
 	loadedCount: "已载入 {{count}} 条",
 	moreTopics: "更多主题",

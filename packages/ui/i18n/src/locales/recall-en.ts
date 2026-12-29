@@ -51,7 +51,6 @@ export const recall = {
 	appleMaps: "Open in Apple Maps",
 	appleFind: "Search in Apple Maps",
 	photoCount: "{{count}} photos",
-	fullTimeline: "Full timeline",
 	loaded: "Showing records since {{date}}",
 	loadedCount: "{{count}} loaded",
 	moreTopics: "More topics",
