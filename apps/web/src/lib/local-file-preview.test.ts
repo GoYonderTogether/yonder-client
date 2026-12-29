@@ -239,6 +239,7 @@ test.each(["file_preview", "asset_original"] as const)(
 			expiresAtMs: command.expiresAtMs,
 			stillAllowed: () => true,
 			state: {
+				mobilePhoto: false,
 				cancelled: false,
 				connectionId: command.connectionId,
 				revision: command.revision,

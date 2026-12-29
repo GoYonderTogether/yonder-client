@@ -39,7 +39,13 @@ function run(
 		api,
 		context,
 		command,
-		state: { cancelled: false, connectionId: "con", revision: 2, cancelNative: vi.fn() },
+		state: {
+			mobilePhoto: connectorId === "apple-photos",
+			cancelled: false,
+			connectionId: "con",
+			revision: 2,
+			cancelNative: vi.fn(),
+		},
 		expiresAtMs,
 		stillAllowed,
 	});
