@@ -63,6 +63,7 @@ for (const mobile of [true, false]) {
 					scale: "css",
 				});
 				await page.getByRole("button", { name: "收起输入框" }).tap();
+				await expect(input).toHaveAttribute("enterkeyhint", "send");
 			}
 			if (!mobile) await page.evaluate(() => navigator.clipboard.writeText("clipboard before copy"));
 			const clipboardText = await input.evaluate((node) => {
@@ -75,7 +76,7 @@ for (const mobile of [true, false]) {
 				await page.keyboard.press(process.platform === "darwin" ? "Meta+c" : "Control+c");
 				expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sample);
 			}
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			await expect.poll(() => sent.map(({ body }) => body)).toEqual([sample]);
 			const message = page.locator("[data-message-sender=self]").last();
 			const heading = message.getByRole("heading", { name: "周末安排", level: 1 });

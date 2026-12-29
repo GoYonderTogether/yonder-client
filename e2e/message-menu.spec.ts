@@ -465,7 +465,7 @@ test.describe("touch excerpts", () => {
 		await expect(composer).toBeFocused();
 		await expect(composer).toHaveValue("那天几点？");
 		expect(api.sent).toHaveLength(0);
-		await page.getByRole("button", { name: "发送", exact: true }).tap();
+		await composer.press("Enter");
 		await expect.poll(() => api.sent).toHaveLength(1);
 		expect(api.sent[0]).toMatchObject({ replyToId: source.id, body: "> 「Tuesday morning」\n\n那天几点？" });
 		await expect(preview).toBeHidden();

@@ -597,7 +597,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await closeMeetingPane(page);
 
 			await input.fill(followUp);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			await expect(page.getByRole("log").getByText(followUp, { exact: true })).toBeVisible();
 			await expect(page.getByRole("log").getByText(followUpReply, { exact: true })).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
@@ -659,7 +659,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(header).toContainText("进行中");
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await input.fill(followUp);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			const log = page.getByRole("log");
 			await expect(log.getByText(followUpReply, { exact: true })).toBeVisible();
 			expect(api.sent).toEqual([]);
@@ -788,8 +788,9 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
 			await page.getByRole("button", { name: /^思考强度/ }).click();
 			await page.getByRole("menuitemradio", { name: "高", exact: true }).click();
-			await page.getByRole("textbox").last().fill(firstMessage);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			const input = page.getByRole("textbox").last();
+			await input.fill(firstMessage);
+			await input.press("Enter");
 			await expect(page).toHaveURL(new RegExp(`/tasks/${newItemId}$`));
 			expect(api.newRequests).toMatchObject([{ body: firstMessage, modelChoice: "mdl_selected", effort: "high" }]);
 		});
@@ -816,7 +817,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			).toHaveCount(0);
 
 			await input.fill(firstMessage);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			await expect(page).toHaveURL(new RegExp(`/tasks/${newItemId}$`));
 			await expect(page.getByRole("log").getByText(firstMessage, { exact: true })).toBeVisible();
 			expect(api.sessionRequests).toEqual([]);

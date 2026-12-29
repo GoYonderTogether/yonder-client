@@ -117,6 +117,8 @@ test("mobile Send handles keyboard and input-only actions without sending IME co
 	expect(input).toHaveAttribute("enterkeyhint", "send");
 	fireEvent.keyDown(input, { key: "Enter" });
 	view.rerender(composer("你好"));
+	expect(screen.queryByRole("button", { name: "发送" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "添加附件" })).toBeEnabled();
 	expect(lineBreak(true)).toBe(true);
 	for (const extra of [{ shiftKey: true }, { keyCode: 229 }, { isComposing: true }]) {
 		fireEvent.keyDown(input, { key: "Enter", ...extra });

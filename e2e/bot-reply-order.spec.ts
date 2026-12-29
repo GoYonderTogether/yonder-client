@@ -38,7 +38,7 @@ async function openChat(page: Page) {
 				.evaluateAll((rows) => rows.map((row) => row.getAttribute("data-message-id"))),
 		async send(body: string, id: string) {
 			await input.fill(body);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			await expect(log.locator(`[data-message-id="${id}"]`)).toContainText(body);
 		},
 	};

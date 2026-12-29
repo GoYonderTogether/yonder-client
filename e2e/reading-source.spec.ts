@@ -42,7 +42,7 @@ for (const mobile of [true, false])
 			expect(api.sent).toHaveLength(0);
 			await quote();
 			await expect(editor).toBeFocused();
-			await page.getByRole("button", { name: "发送", exact: true }).last().click();
+			await editor.press("Enter");
 			await expect.poll(() => api.sent).toMatchObject([{ body: "帮我核对", replyToId: suggestion.id }]);
 		});
 		test("a linked file replaces the reading area and Back reopens the first file", async ({ page }) => {

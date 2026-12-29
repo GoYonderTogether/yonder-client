@@ -108,8 +108,9 @@ for (const [layout, viewport] of Object.entries({
 			await expect(status).toBeVisible();
 
 			await input.fill(initial);
-			await expect(send).toBeEnabled();
-			await send.click();
+			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
+			if (layout === "phone") await input.press("Enter");
+			else await send.click();
 			await expect(log.locator('[data-message-id="sent-11"]')).toContainText(initial);
 			const queued = replyFor(11, "queued");
 			addMessage(queued);
@@ -120,9 +121,10 @@ for (const [layout, viewport] of Object.entries({
 			await expect(page.getByRole("button", { name: "暂停", exact: true })).toHaveCount(0);
 			await screenshot("00-queued-empty-draft");
 			await input.fill(whileWaiting);
-			await expect(send).toBeEnabled();
+			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
 			await screenshot("01-queued-with-draft");
-			await send.click();
+			if (layout === "phone") await input.press("Enter");
+			else await send.click();
 			await expect(log.locator('[data-message-id="sent-12"]')).toContainText(whileWaiting);
 			finishReply(queued, "completed");
 			// Settling the reply leaves only the independently running task, with no reply stop action.
@@ -136,10 +138,9 @@ for (const [layout, viewport] of Object.entries({
 			const incoming = log.locator(`[data-message-id="${running.id}"]`);
 			await expect(incoming).toContainText(firstPart);
 			await input.fill(whileStreaming);
-			await expect(send).toBeEnabled();
+			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
 			await screenshot("02-streaming-with-draft");
-			if (layout === "phone") await send.tap();
-			else await input.press("Enter");
+			await input.press("Enter");
 			await expect(log.locator('[data-message-id="sent-13"]')).toContainText(whileStreaming);
 			await expect(input).toHaveValue("");
 			expect(api.sent.map(({ body }) => body)).toEqual([initial, whileWaiting, whileStreaming]);
