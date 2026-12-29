@@ -42,7 +42,13 @@ export type {
 	WechatMiniSignInResponse,
 } from "./auth/auth.ts";
 export type { WechatWebAttempt, WechatWebStatus } from "./auth/wechat-web.ts";
-export type { BillingOrder, BillingProduct, BillingProvider, CheckoutOrder } from "./billing/billing.ts";
+export type {
+	BillingOrder,
+	BillingProduct,
+	BillingProvider,
+	CheckoutOrder,
+	WechatAppPayAction,
+} from "./billing/billing.ts";
 export { BRANDS, type Brand, type BrandId, type BrandKind } from "./brands.ts";
 export type { BotStatusEntry, BotStatusHistory } from "./chat/bot-status.ts";
 export type {
