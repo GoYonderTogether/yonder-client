@@ -21,7 +21,7 @@ const NO_NOTICES = { show: (_notice: EventNotice) => {}, dismiss: (_key: string 
 const NoticeContext = createContext(NO_NOTICES);
 const TopNoticeTarget = createContext<HTMLDivElement | null>(null);
 const ICONS = { info: null, success: Check, warning: TriangleAlert, error: CircleAlert };
-const NOTICE_MS = { info: 1_500, success: 1_500, warning: 4_500, error: 4_500, action: 5_000 };
+const NOTICE_MS = { info: 1_500, success: 1_500, warning: 3_000, error: 3_000, action: 5_000 };
 
 export function useTopNoticeTarget() {
 	return useContext(TopNoticeTarget);

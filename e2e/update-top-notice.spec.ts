@@ -241,6 +241,12 @@ test.describe("Release card on iOS", () => {
 	});
 });
 
+// Keep screenshots and swipe input out of the transient notice's three-second budget.
+async function pauseNoticeClock(page: Page) {
+	const start = new Date();
+	await page.clock.install({ time: start });
+	await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+}
 for (const name of ["mobile", "desktop"] as const) {
 	test.describe(`layout overlay on ${name}`, () => {
 		test.use(name === "mobile" ? narrowAndroid : desktop);
@@ -277,7 +283,10 @@ for (const name of ["mobile", "desktop"] as const) {
 			const withOffer = await layout();
 			await page.screenshot({ path: info.outputPath(`${name}-update-overlay.png`), animations: "disabled" });
 			await page.getByRole("button", { name: "添加附件" }).click();
-			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
+			const record = page.getByRole("button", { name: "录音笔记", exact: true });
+			await expect(record).toBeEnabled();
+			await pauseNoticeClock(page);
+			await record.click();
 			const passive = page.getByText("请在系统设置中允许麦克风访问。", { exact: true });
 			await expect(passive).toBeVisible();
 			await expect(passive).toHaveCSS("pointer-events", "none");
@@ -307,7 +316,8 @@ for (const name of ["mobile", "desktop"] as const) {
 			if (!header) throw new Error("Missing conversation header");
 			await expect.poll(async () => (await passive.boundingBox())?.y).toBeGreaterThanOrEqual(header.y + header.height);
 			await expect.poll(layout).toEqual(withOffer);
-			await expect(passive).toHaveCount(0, { timeout: 5_000 });
+			await page.clock.runFor(3000);
+			await expect(passive).toHaveCount(0);
 			await expect.poll(layout).toEqual(withOffer);
 			await page.screenshot({ path: info.outputPath(`${name}-no-notices.png`), animations: "disabled" });
 		});
@@ -334,6 +344,7 @@ test.describe("desktop", () => {
 			reason: "Read a file",
 			failure: null,
 		};
+		await pauseNoticeClock(page);
 		socket.updateConnectorRequest(request);
 		socket.updateConnectorRequest({
 			...request,
@@ -342,13 +353,15 @@ test.describe("desktop", () => {
 		});
 		const status = page.locator(".app-notice-status");
 		await expect(status).toHaveText("设备已授权，任务暂未继续");
-		await expect(status).toHaveText("原会话已不可用，任务未继续", { timeout: 7_000 });
+		await page.clock.runFor(3000);
+		await expect(status).toHaveText("原会话已不可用，任务未继续");
 		await expect(notice.getByRole("button", { name: "立即刷新" })).toBeEnabled();
 		await notice.getByRole("button", { name: "稍后" }).click();
 		await expect(notice).toHaveCount(0);
 		await expect(status).toHaveText("原会话已不可用，任务未继续");
 		await page.screenshot({ path: info.outputPath("desktop-passive-only.png"), animations: "disabled" });
-		await expect(status).toBeEmpty({ timeout: 7_000 });
+		await page.clock.runFor(3000);
+		await expect(status).toBeEmpty();
 	});
 	test("idle desktop restarts without a modal", async ({ page }) => {
 		const { notice } = await prepare(page, "windows");

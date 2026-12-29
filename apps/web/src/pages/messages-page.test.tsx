@@ -224,7 +224,9 @@ test.each([
 		});
 		expect(screen.getByText(text).closest(".app-notice")).not.toBeNull();
 		expect(screen.queryByRole("alert")).toBeNull();
-		act(() => vi.advanceTimersByTime(4500));
+		act(() => vi.advanceTimersByTime(2999));
+		expect(screen.getByText(text)).toBeVisible();
+		act(() => vi.advanceTimersByTime(1));
 		expect(screen.queryByText(text)).toBeNull();
 		const failAgain = run();
 		act(() => failAgain());

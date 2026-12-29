@@ -77,9 +77,14 @@ for (const mobile of [false, true]) {
 			if (mobile) await page.touchscreen.tap(point.x, point.y);
 			else await page.mouse.click(point.x, point.y);
 			await expect(page.locator("#notice-hit-target")).toHaveAttribute("data-clicked", "yes");
-			await page.clock.runFor(4499);
+			await page.locator("#notice-hit-target").evaluate((button) => button.remove());
+			await page.clock.runFor(2999);
 			await expect(notice).toBeVisible();
 			await page.clock.runFor(1);
+			await page.screenshot({
+				path: info.outputPath(mobile ? "mobile-3000ms.png" : "desktop-3000ms.png"),
+				scale: "css",
+			});
 			await expect(notice).toHaveCount(0);
 		});
 	});

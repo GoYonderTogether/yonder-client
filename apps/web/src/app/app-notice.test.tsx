@@ -58,7 +58,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	expect(status).toHaveTextContent("Interruption");
 	expect(status.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 	expect(error).toHaveFocus();
-	act(() => vi.advanceTimersByTime(4000));
+	act(() => vi.advanceTimersByTime(2500));
 	fireEvent.click(error);
 	fireEvent.click(screen.getByRole("button", { name: "Show info" }));
 	expect(status).not.toHaveTextContent("Minor message");
@@ -138,7 +138,7 @@ test("dismissing a queued notice prevents it from surfacing once it becomes stal
 	fireEvent.click(screen.getByRole("button", { name: "Show error" }));
 	fireEvent.click(screen.getByRole("button", { name: "Show info" }));
 	fireEvent.click(screen.getByRole("button", { name: "Dismiss info" }));
-	act(() => vi.advanceTimersByTime(4500));
+	act(() => vi.advanceTimersByTime(3000));
 	expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
@@ -166,7 +166,7 @@ test("realtime notices skip brief disconnects, hide at recovery, and appear only
 	rerender(tree(true));
 	act(() => vi.advanceTimersByTime(3000));
 	expect(notice).toHaveTextContent("Connection lost. Reconnecting.");
-	act(() => vi.advanceTimersByTime(4500));
+	act(() => vi.advanceTimersByTime(3000));
 	rerender(tree(true, false));
 	rerender(tree(true));
 	act(() => vi.advanceTimersByTime(3000));
@@ -253,8 +253,8 @@ test("duplicate action labels use the latest target without extending the deadli
 test.each([
 	["info", "Copied", 1500, null],
 	["success", "Shared", 1500, "check"],
-	["warning", "Interrupted", 4500, "triangle-alert"],
-	["error", "Failed", 4500, "circle-alert"],
+	["warning", "Interrupted", 3000, "triangle-alert"],
+	["error", "Failed", 3000, "circle-alert"],
 ] as const)("%s feedback does not restart on repeat", (tone, text, duration, icon) => {
 	vi.useFakeTimers();
 	const { result } = renderHook(useAppNotice, {
