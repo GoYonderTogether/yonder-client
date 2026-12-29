@@ -80,9 +80,10 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const written = new Map<string, ConnectorGrant>();
 		const revoked = new Set<string>();
 		let appleReady = new Set<string>();
-		// A mobile photo command belongs to one foreground interval. Keep only its ID and
-		// original deadline in this session, even if the socket replays it after completion.
-		const photoCommands = apple && !files ? new Map<string, number>() : undefined;
+		// A socket replay can follow a lost receipt. Remember IDs until the original
+		// command expires, scoped to this session and without retaining any results.
+		const seen = new Map<string, { deadline: number; mobilePhoto: boolean }>();
+		const mobilePhotos = apple && !files;
 		let photosSuspended = false;
 		let mobileGrants: Awaited<ReturnType<typeof readyAppleResourceGrants>> = [];
 		let readyAttempt = 0;
@@ -221,7 +222,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				void failRequest(requestId, grantError(fileResult.reason), dispatchSeq);
 			if (attempt !== readyAttempt || realtime.status !== "open") return;
 			const appleGrants = appleResult.status === "fulfilled" ? (appleResult.value ?? []) : [];
-			if (photoCommands) {
+			if (mobilePhotos) {
 				mobileGrants = connectionsRef.current?.some((item) => item.connectorId === "apple-photos") ? appleGrants : [];
 				photosSuspended = !isForeground();
 			}
@@ -288,16 +289,16 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
 			const expiresAtMs = Date.parse(command.expiresAt);
-			if (photoCommands && command.connectorId === "apple-photos") {
-				const now = Date.now();
-				for (const [id, deadline] of photoCommands) {
-					if (deadline <= now && !pending.has(id)) photoCommands.delete(id);
-				}
-				if (photoCommands.has(command.id)) return;
-				if (Number.isFinite(expiresAtMs) && expiresAtMs > now) photoCommands.set(command.id, expiresAtMs);
-				// The server handles loss of readiness as a disconnect. Don't report a user cancellation.
-				if (photosSuspended || !isForeground()) return;
+			const now = Date.now();
+			for (const [id, { deadline }] of seen) {
+				if (deadline <= now && !pending.has(id)) seen.delete(id);
 			}
+			if (seen.has(command.id)) return;
+			const mobilePhoto = mobilePhotos && command.connectorId === "apple-photos";
+			if (Number.isFinite(expiresAtMs) && expiresAtMs > now)
+				seen.set(command.id, { deadline: expiresAtMs, mobilePhoto });
+			// The server handles loss of readiness as a disconnect. Don't report a user cancellation.
+			if (mobilePhoto && (photosSuspended || !isForeground())) return;
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
 			const terminalCommand = !appleCommand && (command.operation === "shell" || command.operation === "shell_job");
 			const desktopCommand = !appleCommand && DESKTOP_OPERATIONS.has(command.operation);
@@ -461,9 +462,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			void refreshReady();
 		});
 		const foregroundChanged = () => {
-			if (photoCommands && !isForeground() && !photosSuspended) {
+			if (mobilePhotos && !isForeground() && !photosSuspended) {
 				photosSuspended = true;
-				for (const [id, state] of pending) if (photoCommands.has(id)) cancel(state);
+				for (const [id, state] of pending) if (seen.get(id)?.mobilePhoto) cancel(state);
 				// A fast resume can supersede the asynchronous native suspension. Withdraw
 				// Photos now while leaving other connectors on their normal refresh path.
 				const otherGrants = mobileGrants.filter(

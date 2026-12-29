@@ -79,6 +79,30 @@ test("a desktop command goes to the native backend and its result goes back unch
 	unmount();
 });
 
+test("a lost receipt and reconnect never re-execute the same desktop command", async () => {
+	setup.connections.set([desktop]);
+	setup.invoke.mockImplementation(async (name: string) =>
+		name === "local_files_ready" ? [{ id: desktop.id, revision: desktop.revision }] : undefined,
+	);
+	setup.executeDesktop.mockResolvedValue({ ok: true, result: { kind: "desktop_windows", windows: [] } });
+	setup.submit.mockRejectedValueOnce(new Error("receipt lost"));
+	const { unmount } = render(<LocalFilesRuntime />);
+	await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+	const original = command();
+	dispatch(original);
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledOnce());
+	act(() => {
+		setup.status("reconnecting");
+		setup.status("open");
+	});
+	dispatch(original);
+	dispatch(command({ id: "cmd_next" }));
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("cmd_next", expect.anything()));
+	expect(setup.executeDesktop).toHaveBeenCalledTimes(2);
+	expect(setup.submit).toHaveBeenCalledTimes(2);
+	unmount();
+});
+
 test("a desktop command on a grant without the desktop capability is refused before the device is asked", async () => {
 	setup.connections.set([
 		{
