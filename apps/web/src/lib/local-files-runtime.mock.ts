@@ -2,7 +2,7 @@
  * The native invoke, the socket and the connection list, as `LocalFilesRuntime` sees them. Both the
  * grant tests and the command tests import this first, so the mocks exist before the runtime loads.
  */
-import type { ConnectorInstance, ServerEvent } from "@yonder/protocol";
+import type { ConnectorCommandResult, ConnectorInstance, ServerEvent } from "@yonder/protocol";
 import { vi } from "vitest";
 
 const context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
@@ -29,7 +29,7 @@ const realtime = {
 type Row = Pick<ConnectorInstance, "id" | "deviceId" | "revision"> &
 	Partial<Pick<ConnectorInstance, "connectorId" | "scope" | "capabilities">>;
 const listeners = new Set<() => void>();
-const submit = vi.fn(async () => ({ ok: true }));
+const submit = vi.fn(async (_id: string, _result: unknown) => ({ ok: true }));
 const fail = vi.fn(async () => ({ id: "request", state: "failed" }));
 const conversations = vi.fn();
 const uploadConnectorAttachment = vi.fn();
@@ -72,7 +72,7 @@ export const setup = {
 		client: { accessToken: "fixture" },
 		api: {
 			deviceLocationPolicy: vi.fn(),
-			submitConnectorResult: submit,
+			submitConnectorResult: (id: string, result: ConnectorCommandResult) => submit(id, result),
 			failConnectorRequest: fail,
 			conversations,
 			uploadConnectorAttachment,

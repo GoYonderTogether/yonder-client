@@ -417,7 +417,12 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
 					if (work.title) work.title = activityLabel.current("tray.connector.report");
 					state.tray?.update(work.title);
-					await api.submitConnectorResult(command.id, result);
+					state.upload ??= new AbortController();
+					await api.submitConnectorResult(command.id, result, {
+						signal: state.upload.signal,
+						expiresAt: expiresAtMs,
+						stillAllowed: () => active && !state.cancelled && realtime.status === "open" && authorized(),
+					});
 				}
 			} catch {
 				// The server owns the deadline and rejects receipts after cancellation or expiry.

@@ -48,6 +48,54 @@ function client(
 	});
 }
 
+describe("connector result delivery", () => {
+	test.each(["recover", "network", "cancel", "expired", "revoked", "switched", "gone", "unavailable"])(
+		"only a live command may retry a network failure once (%s)",
+		async (mode) => {
+			vi.useFakeTimers();
+			try {
+				const send = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ ok: true }));
+				const api = client(send as unknown as typeof fetch);
+				const abort = new AbortController();
+				const deadline = Date.now() + (mode === "expired" ? 10 : 5000);
+				if (mode === "gone" || mode === "unavailable")
+					send.mockResolvedValueOnce(errorResponse("internal", mode === "gone" ? 410 : 503));
+				else send.mockRejectedValueOnce(new TypeError("lost"));
+				if (mode === "network") send.mockRejectedValueOnce(new TypeError("lost"));
+				let granted = true;
+				const result = createEndpoints(api)
+					.submitConnectorResult(
+						"cmd/1",
+						{ ok: false, error: "cancelled" },
+						{
+							signal: abort.signal,
+							expiresAt: deadline,
+							stillAllowed: () => granted,
+						},
+					)
+					.catch((error) => error);
+				await vi.advanceTimersByTimeAsync(1);
+				if (mode === "switched") await api.setSession({ accessToken: "other" });
+				if (mode === "cancel") abort.abort();
+				if (mode === "revoked") granted = false;
+				await vi.advanceTimersByTimeAsync(1000);
+				const retry = mode === "recover" || mode === "network";
+				expect(send).toHaveBeenCalledTimes(retry ? 2 : 1);
+				for (const [url, init] of send.mock.calls) {
+					expect(url).toBe("https://api.test/v1/connector-commands/cmd%2F1/result");
+					expect(init?.method).toBe("POST");
+					expect(init?.body).toBe(JSON.stringify({ ok: false, error: "cancelled" }));
+					expect(init?.signal).toBe(abort.signal);
+				}
+				if (mode === "recover") expect(await result).toEqual({ ok: true });
+				else expect(await result).toBeInstanceOf(Error);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+});
+
 describe("requests", () => {
 	test("sends the access token and the client headers", async () => {
 		const tokens = createMemoryTokenStore();

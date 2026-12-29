@@ -17,7 +17,7 @@ import type {
 	LocalConfirmHandoffResponse,
 	UpdateConnectorRequest,
 } from "@yonder/protocol";
-import { type ApiClient, ApiError, type ApiResponse } from "./client.ts";
+import { type ApiClient, ApiError, type ApiResponse, NetworkError } from "./client.ts";
 import { uploadFile } from "./direct-upload.ts";
 
 export type ConnectorFileContent =
@@ -187,8 +187,31 @@ export function connectorEndpoints(client: ApiClient) {
 				signal,
 			});
 		},
-		submitConnectorResult(commandId: string, body: ConnectorCommandResult): Promise<{ ok: true }> {
-			return client.request(`/v1/connector-commands/${encodeURIComponent(commandId)}/result`, { body });
+		async submitConnectorResult(
+			commandId: string,
+			body: ConnectorCommandResult,
+			receipt?: { signal: AbortSignal; expiresAt: number; stillAllowed: () => boolean },
+		): Promise<{ ok: true }> {
+			const send = () =>
+				client.request<{ ok: true }>(`/v1/connector-commands/${encodeURIComponent(commandId)}/result`, {
+					body,
+					...(receipt ? { signal: receipt.signal } : {}),
+				});
+			if (!receipt) return send();
+			const checkSession = client.captureSession();
+			try {
+				return await send();
+			} catch (error) {
+				// The server settles this command ID once. Resend only its existing receipt,
+				// never the operation, and stop on any HTTP response (including 410).
+				const retryMs = 250;
+				if (!(error instanceof NetworkError) || receipt.signal.aborted || !(Date.now() + retryMs < receipt.expiresAt))
+					throw error;
+				await new Promise((resolve) => setTimeout(resolve, retryMs));
+				checkSession();
+				if (receipt.signal.aborted || Date.now() >= receipt.expiresAt || !receipt.stillAllowed()) throw error;
+				return send();
+			}
 		},
 	};
 }

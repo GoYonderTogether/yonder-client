@@ -37,7 +37,7 @@ export function AndroidResourcesRuntime() {
 		let generation = 0;
 		let ready = new Map<string, number>();
 		let previous = new Set<string>();
-		const pending = new Map<string, { cancelled: boolean }>();
+		const pending = new Map<string, AbortController>();
 		const refreshReady = async () => {
 			const now = ++generation;
 			const current = (list.current ?? []).flatMap((row) => {
@@ -72,7 +72,7 @@ export function AndroidResourcesRuntime() {
 			);
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
-			const state = { cancelled: false };
+			const state = new AbortController();
 			pending.set(command.id, state);
 			const finishWork = beginDeviceWork();
 			try {
@@ -88,9 +88,13 @@ export function AndroidResourcesRuntime() {
 				const clockRequest = command.operation === "android_clock_alarm" || command.operation === "android_clock_timer";
 				if (result.ok && !clockRequest && !eligible(command)) result = { ok: false, error: "cancelled" };
 				if (!result.ok && result.error === "permission_denied") void refreshReady();
-				if (active && !state.cancelled && expiresAt > Date.now() && realtime.status === "open") {
+				if (active && !state.signal.aborted && expiresAt > Date.now() && realtime.status === "open") {
 					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
-					await api.submitConnectorResult(command.id, result);
+					await api.submitConnectorResult(command.id, result, {
+						signal: state.signal,
+						expiresAt,
+						stillAllowed: () => active && realtime.status === "open" && eligible(command),
+					});
 				}
 			} catch {
 				// The server owns expiry and discards results after a grant or command is cancelled.
@@ -109,7 +113,7 @@ export function AndroidResourcesRuntime() {
 			if (event.type === "connector.command.cancelled") {
 				const state = pending.get(event.commandId);
 				if (state) {
-					state.cancelled = true;
+					state.abort();
 					void cancelAndroidResource(event.commandId).catch(() => {});
 				}
 			}
@@ -117,7 +121,7 @@ export function AndroidResourcesRuntime() {
 		const stopStatus = realtime.subscribe(() => {
 			if (realtime.status !== "open")
 				for (const [id, state] of pending) {
-					state.cancelled = true;
+					state.abort();
 					void cancelAndroidResource(id).catch(() => {});
 				}
 			void refreshReady();
@@ -135,7 +139,10 @@ export function AndroidResourcesRuntime() {
 			stopStatus();
 			stopForeground();
 			stopGrants();
-			for (const id of pending.keys()) void cancelAndroidResource(id).catch(() => {});
+			for (const [id, state] of pending) {
+				state.abort();
+				void cancelAndroidResource(id).catch(() => {});
+			}
 			realtime.send({ type: "connector.ready", connections: [] });
 		};
 	}, [api, context, realtime]);
