@@ -157,14 +157,14 @@ test("beta card limits, partial restore and invitation rules show points without
 			}),
 		);
 		await page.goto("/me/quota");
-		const cards = page.getByRole("button", { name: "卡包", exact: true });
+		const cards = page.getByRole("button", { name: /重置卡.*1 张/ });
 		await expect(cards).toBeVisible();
 		await page.evaluate(() => {
 			document.documentElement.dataset.nativeMobile = "true";
 		});
 		// An inert header cannot intercept taps, but its floating layer can still hide controls.
 		// Hiding the background settings list must not change a single pixel of the foreground header.
-		const bar = page.locator(".membership-page [data-frame-header]");
+		const bar = page.locator(".wallet-page [data-frame-header]");
 		const visible = await bar.screenshot({ animations: "disabled" });
 		const hidden = await bar.screenshot({
 			animations: "disabled",
@@ -172,7 +172,7 @@ test("beta card limits, partial restore and invitation rules show points without
 		});
 		expect(visible.equals(hidden)).toBe(true);
 		await cards.click();
-		await expect(page.getByText(/最多补 300 点/)).toBeVisible();
+		await expect(page.getByText(/最多补 300 点/).first()).toBeVisible();
 		await page.getByRole("switch", { name: /自动使用重置卡/ }).click();
 		await page.getByRole("button", { name: /每日自动用卡上限.*1 张/ }).click();
 		await expect(page.getByRole("option")).toHaveCount(2);
@@ -182,10 +182,9 @@ test("beta card limits, partial restore and invitation rules show points without
 			{ enabled: true, dailyLimit: 1 },
 			{ enabled: true, dailyLimit: 2 },
 		]);
-		await page.getByRole("button", { name: "使用重置卡", exact: true }).click();
-		const confirm = page.getByRole("dialog", { name: "使用 1 张重置卡？" });
+		const confirm = page.getByRole("dialog", { name: "重置卡" });
 		await expect(confirm.getByText(/预计补回 50 点，余下 250 点不保留/)).toBeVisible();
-		await confirm.getByRole("button", { name: "取消" }).click();
+		await expect(confirm.getByRole("button", { name: "使用重置卡", exact: true })).toBeVisible();
 		expect(redemptions).toEqual([]);
 		await page.getByRole("button", { name: /邀请好友.*双方各得 1 张重置卡/ }).click();
 		await expect(page.getByText(/本月已获 2 次奖励/)).toBeVisible();

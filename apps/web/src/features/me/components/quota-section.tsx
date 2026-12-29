@@ -25,7 +25,10 @@ import {
 	QuotaRatesSection,
 	QuotaRunList,
 } from "./quota-details.tsx";
+import { PointHistory } from "./quota-history.tsx";
+import { QuotaMembership } from "./quota-membership.tsx";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
+import { PointsWallet } from "./quota-wallet.tsx";
 // --- Chat low-quota banner ---
 
 export interface QuotaLowBannerProps {
@@ -155,7 +158,7 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 // --- Section & sub-page routing ---
 
 export type QuotaPage =
-	| { kind: "history" | "cards" | "rules" | "invite" }
+	| { kind: "plans" | "details" | "history" | "cards" | "rules" | "invite" }
 	| { kind: "pool"; pool: QuotaPool }
 	| { kind: "day"; date: string; pool?: QuotaPool; range?: QuotaRange }
 	| { kind: "purpose"; purpose: UsagePurpose }
@@ -166,7 +169,15 @@ export type QuotaPage =
 export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (!page) return null;
 	if (page.endsWith("-7d") && (page.startsWith("pool-") || page.startsWith("purpose-"))) page = page.slice(0, -3);
-	if (page === "history" || page === "cards" || page === "rules" || page === "invite") return { kind: page };
+	if (
+		page === "plans" ||
+		page === "details" ||
+		page === "history" ||
+		page === "cards" ||
+		page === "rules" ||
+		page === "invite"
+	)
+		return { kind: page };
 	if (page === "runs" || page === "ledger" || page === "rates") return { kind: page };
 	const [kind, value = ""] = [page.slice(0, page.indexOf("-")), page.slice(page.indexOf("-") + 1)];
 	if (kind === "pool" && (POOL_ORDER as readonly string[]).includes(value)) return { kind, pool: value as QuotaPool };
@@ -199,6 +210,10 @@ export function quotaPagePath(page: QuotaPage): string {
 
 export function quotaPageTitle(page: QuotaPage, t: TFunction, locale: string): string {
 	switch (page.kind) {
+		case "plans":
+			return t("me.quota.membership.center");
+		case "details":
+			return t("me.quota.membership.breakdown");
 		case "cards":
 		case "rules":
 		case "history":
@@ -232,7 +247,9 @@ export function QuotaSection({
 	frame?: (body: ReactNode) => ReactNode;
 }) {
 	const quota = useQuota();
-	if (!page && quota.data && dailyQuota(quota.data) && quota.data.membership?.plans.length) {
+	if ((!page || page === "plans") && quota.data && dailyQuota(quota.data) && quota.data.membership?.plans.length) {
+		if (page === "plans" && quota.data.membership.wallet)
+			return <QuotaMembership catalog={quota.data.membership} onOpen={onOpenPage} />;
 		return <DailyHome quota={quota.data} open={onOpenPage} />;
 	}
 	return frame(<QuotaContent quota={quota} page={page} onOpenPage={onOpenPage} checkoutEntry={checkoutEntry} />);
@@ -267,9 +284,15 @@ function QuotaContent({
 	}
 	if (dailyQuota(quota.data)) {
 		switch (sub?.kind) {
+			case "details": {
+				const wallet = quota.data.membership?.wallet;
+				if (!wallet) return <DailyHome quota={quota.data} open={onOpenPage} />;
+				return (
+					<PointsWallet wallet={wallet} dailyPoints={wallet.daily?.granted} onHistory={() => onOpenPage("history")} />
+				);
+			}
 			case "history":
-				if (quota.data.membership?.wallet)
-					return <QuotaRunList filter={{ range: "7d" }} title={t("me.quota.membership.recent")} />;
+				if (quota.data.membership?.wallet) return <PointHistory />;
 				return (
 					<div className="flex flex-col gap-[var(--spacing-4)]">
 						<RangeSwitch daily range={range} onRange={setRange} />

@@ -18,12 +18,6 @@ const checkout = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", () => ({
 	usePointsCheckout: () => checkout,
-	useStorageQuota: () => ({
-		data: {
-			attachments: { usedBytes: 1048576, limitBytes: 2097152 },
-			meetings: { usedBytes: 3145728, limitBytes: null },
-		},
-	}),
 }));
 const display = (child: React.ReactNode) => <I18nextProvider i18n={createI18n("zh-CN")}>{child}</I18nextProvider>;
 test("custom amount requires a whole number, ignores stale quotes and retries the same pending order", () => {
@@ -57,7 +51,7 @@ test("custom amount requires a whole number, ignores stale quotes and retries th
 	expect(screen.getByText(/订单待支付/)).toBeTruthy();
 	expect(screen.queryByRole("button")).toBeNull();
 });
-test("wallet separates storage, credits and expiring grants", () => {
+test("wallet shows credits and expiry without requesting storage", () => {
 	render(
 		display(
 			<PointsWallet
@@ -76,8 +70,7 @@ test("wallet separates storage, credits and expiring grants", () => {
 	expect(screen.getByText("177 点")).toBeTruthy();
 	expect(screen.queryByText("原有额度")).toBeNull();
 	expect(screen.getByText(/2027/)).toBeTruthy();
-	expect(screen.getByText("1 MiB / 2 MiB")).toBeTruthy();
-	expect(screen.getByText("3 MiB")).toBeTruthy();
+	expect(screen.queryByText("云端存储")).toBeNull();
 });
 
 test("old allowance is counted once and never acquires a made-up expiry", () => {
@@ -157,12 +150,10 @@ test("home truncates to hundredths, preserves small positive balances and keeps 
 		invitePoints: 300,
 	};
 	const { rerender } = render(display(<BalanceSummary wallet={wallet} />));
-	expect(screen.getByText("100.3 点")).toBeVisible();
-	expect(screen.getByText("0.29")).toBeVisible();
-	expect(screen.getByText("<0.01")).toBeVisible();
-	expect(screen.getByText("100")).toBeVisible();
+	expect(screen.getByText("100.3")).toBeVisible();
+	expect(screen.queryByText("0.29")).toBeNull();
 	rerender(display(<BalanceSummary wallet={{ ...wallet, daily: { ...wallet.daily, remaining: 0 }, membership: 0 }} />));
-	expect(screen.getByText("<0.01 点")).toBeVisible();
+	expect(screen.getByText("<0.01")).toBeVisible();
 	rerender(display(<PointsWallet wallet={wallet} />));
 	expect(screen.getByText("100.0099 点")).toBeVisible();
 	expect(screen.getByText("0.0001 点")).toBeVisible();

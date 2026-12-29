@@ -5,6 +5,7 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { paymentAction, useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { PointPayment } from "./quota-payment.tsx";
+import { usePlanPrices } from "./quota-payment-form.tsx";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -131,7 +132,7 @@ const oneYuan = { points: 20, amountMinor: 100, provider: "alipay", currency: "C
 function inputAmount(value: string) {
 	fireEvent.change(screen.getByRole("textbox"), { target: { value } });
 }
-test("a top-up shows the quoted points and one payment opens the cashier; Done leaves the result", async () => {
+test("a top-up shows the quoted points, opens the cashier once and returns automatically after credit", async () => {
 	const done = vi.fn();
 	actions.quote.mockResolvedValue(oneYuan);
 	actions.create.mockResolvedValue({ ...receipt, ...oneYuan, dailyPoints: undefined });
@@ -140,7 +141,7 @@ test("a top-up shows the quoted points and one payment opens the cashier; Done l
 	await tick(250);
 	expect(actions.quote).toHaveBeenCalledWith({ yuan: 1 });
 	expect(screen.getByText("20 点")).toBeVisible();
-	expect(screen.getByText("充值点数长期有效。")).toBeVisible();
+	expect(screen.getByText("充值点数长期有效，不改变当前会员方案。")).toBeVisible();
 	expect(actions.create).not.toHaveBeenCalled();
 	await click(/支付宝付款.*1/);
 	expect(actions.create).toHaveBeenCalledWith({ yuan: 1, amountMinor: 100, requestKey: expect.any(String) });
@@ -155,7 +156,9 @@ test("a top-up shows the quoted points and one payment opens the cashier; Done l
 	await tick(5000);
 	expect(screen.getByText(/20 点 · ¥1/)).toBeVisible();
 	expect(actions.refreshQuota).toHaveBeenCalledOnce();
-	await click(/完成/);
+	expect(done).not.toHaveBeenCalled();
+	expect(screen.queryByRole("button")).toBeNull();
+	await tick(1200);
 	expect(done).toHaveBeenCalledOnce();
 });
 
@@ -427,4 +430,66 @@ test("an older Android shell without a payment bridge offers no real checkout ev
 	await tick();
 	expect(result.current).toBe("disabled");
 	expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-wechat|pay_app_id");
+});
+
+test("the default amount is quoted without ordering, and a failed payment rechecks the same amount before retry", async () => {
+	const ten = { ...oneYuan, points: 200, amountMinor: 1000 };
+	actions.quote.mockResolvedValue(ten);
+	actions.create.mockResolvedValue({ ...receipt, ...ten, dailyPoints: undefined });
+	actions.read.mockResolvedValue({ ...receipt, status: "failed" });
+	page("test-topup", "topup");
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledExactlyOnceWith({ yuan: 10 });
+	expect(actions.create).not.toHaveBeenCalled();
+	await click(/支付宝付款.*10/);
+	expect(screen.getByText("支付失败。")).toBeVisible();
+	await click(/重新付款/);
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledTimes(2);
+	expect(actions.create).toHaveBeenCalledOnce();
+	expect(screen.getByRole("button", { name: /支付宝付款.*10/ })).toBeEnabled();
+});
+
+test("membership shows a verified amount and opens the cashier directly without a second quote", async () => {
+	const done = vi.fn();
+	const { result } = renderHook(() =>
+		usePlanPrices(
+			[
+				{ id: "plus", monthlyPoints: 50, dailyPoints: 5 },
+				{ id: "pro", monthlyPoints: 120, dailyPoints: 12 },
+				{ id: "max", monthlyPoints: 300, dailyPoints: 30 },
+			],
+			"live",
+			"pro",
+		),
+	);
+	await tick();
+	expect(actions.quote).toHaveBeenCalledTimes(2);
+	expect(actions.quote).not.toHaveBeenCalledWith({ plan: "plus" });
+	expect(result.current.failed.max).toBe(true);
+	expect(result.current.offers.max).toBeUndefined();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<PointPayment
+				storageKey="for-plan"
+				plan="pro"
+				planAction="续费 Pro"
+				planOffer={result.current.offers.pro}
+				onDone={done}
+			/>
+		</I18nextProvider>,
+	);
+	await click(/续费 Pro.*12.50/);
+	expect(actions.quote).toHaveBeenCalledTimes(2);
+	expect(actions.create).toHaveBeenCalledExactlyOnceWith({
+		plan: "pro",
+		amountMinor: 1250,
+		requestKey: expect.any(String),
+	});
+	expect(window.open).toHaveBeenCalledOnce();
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: true });
+	await tick(3000);
+	expect(actions.refreshQuota).toHaveBeenCalledOnce();
+	await tick(1200);
+	expect(done).toHaveBeenCalledOnce();
 });

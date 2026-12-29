@@ -271,3 +271,9 @@ test.each([
 	expect(container.querySelector("time")).toHaveAttribute("datetime", overflowRun.at);
 	expect(container.textContent).not.toMatch(/987,?654|internal-rate/);
 });
+
+test("point routes keep the balance and plan information separate", () => {
+	expect(parseQuotaPage("plans")).toEqual({ kind: "plans" });
+	expect(parseQuotaPage("details")).toEqual({ kind: "details" });
+	expect(parseQuotaPage("storage")).toBeNull();
+});

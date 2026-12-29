@@ -1,0 +1,289 @@
+.wallet-page {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+	container: wallet / inline-size;
+}
+.wallet-home,
+.wallet-details {
+	width: 100%;
+	max-width: 34rem;
+	margin-inline: auto;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+.wallet-details {
+	display: grid;
+	gap: var(--spacing-4);
+}
+.wallet-balance {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-block: var(--spacing-5) calc(var(--spacing-6) * 1.5);
+	text-align: center;
+}
+.wallet-sum {
+	display: block;
+	max-width: 100%;
+	font-size: clamp(calc(var(--text-display) * 1.3), 16.5cqw, calc(var(--text-display) * 1.8));
+	font-weight: var(--font-weight-semibold);
+	letter-spacing: calc(var(--text-title--letter-spacing) * 2);
+	line-height: 1.15;
+	padding-block: var(--spacing-1) var(--spacing-2);
+}
+.wallet-sum[data-long] {
+	font-size: min(10cqw, var(--text-display));
+}
+.wallet-actions {
+	display: flex;
+	justify-content: center;
+	margin-top: var(--spacing-6);
+	gap: var(--spacing-3);
+	width: 100%;
+	max-width: 22rem;
+}
+.wallet-actions button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-2);
+	flex: 1;
+	max-width: 11rem;
+	min-height: max(var(--hit-target), calc(3 * var(--spacing-4)));
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+}
+.wallet-actions .wallet-cards {
+	color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+}
+.wallet-member {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: var(--spacing-5);
+	padding: var(--spacing-5);
+	color: var(--color-text-primary);
+	background:
+		radial-gradient(
+			ellipse 44% 146% at 8% 86%,
+			color-mix(in srgb, var(--color-accent) 11%, transparent),
+			transparent 86%
+		),
+		linear-gradient(
+			111deg,
+			var(--color-accent-subtle),
+			color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-base))
+		);
+	border-radius: var(--radius-panel);
+	text-align: start;
+}
+.wallet-member[data-tier="plus"] {
+	background: linear-gradient(
+		120deg,
+		var(--color-warning-subtle),
+		color-mix(in srgb, var(--color-warning) 12%, var(--color-bg-base))
+	);
+}
+.wallet-member[data-tier="pro"] {
+	background: linear-gradient(
+		135deg,
+		color-mix(in srgb, var(--color-accent) 23%, var(--color-bg-base)),
+		var(--color-accent-subtle)
+	);
+}
+.wallet-member[data-tier="max"] {
+	background: linear-gradient(120deg, var(--membership-stop-0), var(--membership-stop-1));
+	color: var(--color-on-media);
+}
+.wallet-mark {
+	width: clamp(4rem, 17cqw, 5.75rem);
+	flex-shrink: 0;
+}
+.wallet-plan {
+	display: grid;
+	gap: var(--spacing-1);
+	flex: 1;
+	min-width: 0;
+}
+.wallet-plan strong {
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-semibold);
+}
+.wallet-plan small {
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	opacity: 0.75;
+}
+.wallet-target {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	max-width: 40%;
+}
+.wallet-target svg,
+.wallet-row svg {
+	flex-shrink: 0;
+}
+.wallet-links {
+	border-radius: var(--radius-panel);
+	background: var(--color-bg-subtle);
+	overflow: hidden;
+}
+.wallet-home .wallet-links {
+	margin-top: var(--spacing-4);
+}
+.wallet-row {
+	display: flex;
+	position: relative;
+	width: 100%;
+	align-items: center;
+	gap: var(--spacing-3);
+	min-height: max(var(--hit-target), calc(var(--spacing-5) * 3));
+	padding: var(--spacing-3) var(--spacing-5);
+	text-align: start;
+	font-size: var(--text-body);
+}
+.wallet-row span {
+	flex: 1;
+}
+.wallet-row svg:last-child {
+	color: var(--color-text-tertiary);
+}
+.wallet-row + .wallet-row::before {
+	content: "";
+	position: absolute;
+	inset-inline: calc(var(--spacing-4) * 3) var(--spacing-5);
+	top: 0;
+	border-top: 1px solid var(--color-border-subtle);
+}
+.wallet-home button,
+.wallet-row {
+	cursor: pointer;
+}
+@media (hover: hover) {
+	.wallet-row:hover {
+		background: var(--color-bg-hover);
+	}
+	.wallet-home button:hover {
+		filter: brightness(0.96);
+	}
+}
+@container wallet (max-width: 34rem) {
+	.wallet-balance {
+		padding-block: var(--spacing-6) var(--spacing-8);
+	}
+	.wallet-member {
+		padding: var(--spacing-4);
+		gap: var(--spacing-3);
+	}
+	.wallet-row {
+		font-size: var(--text-h3);
+		padding-inline: var(--spacing-4);
+	}
+}
+@container wallet (max-width: 22.5rem) {
+	.wallet-member {
+		padding-inline: var(--spacing-3);
+		gap: var(--spacing-2);
+	}
+	.wallet-mark {
+		width: 3.5rem;
+	}
+	.wallet-actions button {
+		padding-inline: var(--spacing-2);
+	}
+}
+@media (max-height: 43.75rem) {
+	.wallet-balance {
+		padding-block: var(--spacing-2) var(--spacing-5);
+	}
+	.wallet-actions {
+		margin-top: var(--spacing-4);
+	}
+	.wallet-sum:not([data-long]) {
+		font-size: calc(var(--text-display) * 1.3);
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.wallet-sum {
+		animation: wallet-balance-in var(--duration-base) ease-out;
+	}
+}
+@keyframes wallet-balance-in {
+	from {
+		transform: translateY(var(--spacing-2));
+		opacity: 0.62;
+		color: var(--color-accent);
+	}
+}
+.wallet-history summary {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	padding: var(--spacing-4) var(--spacing-1);
+	border-bottom: 1px solid var(--color-border-subtle);
+	cursor: pointer;
+	list-style: none;
+	font-size: var(--text-body);
+}
+.wallet-history summary::-webkit-details-marker {
+	display: none;
+}
+.wallet-history summary span {
+	flex: 1;
+	min-width: 0;
+}
+.wallet-history time {
+	display: block;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.wallet-history strong {
+	font-weight: var(--font-weight-medium);
+}
+.wallet-history summary svg {
+	flex-shrink: 0;
+	color: var(--color-text-tertiary);
+}
+.wallet-history details[open] svg {
+	transform: rotate(180deg);
+}
+.wallet-history p {
+	padding: var(--spacing-3) var(--spacing-4);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-caption);
+	border-radius: var(--radius-control);
+}
+.wallet-ticket {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	padding: var(--spacing-4);
+	border-radius: var(--radius-card);
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+}
+.wallet-ticket > div {
+	flex: 1;
+}
+.wallet-ticket small {
+	display: block;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	color: var(--color-text-secondary);
+	max-width: 48%;
+	text-wrap: balance;
+}
+.wallet-ticket > div small {
+	max-width: none;
+}

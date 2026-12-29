@@ -6,12 +6,26 @@ import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react"
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
-import { PaymentReminder } from "./quota-payment.tsx";
+import { usePlanPrices } from "./quota-payment-form.tsx";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
-import { BalanceSummary, checkoutAvailable, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
+import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
 import "./quota-membership.css";
 
 type Catalog = NonNullable<QuotaResponse["membership"]>;
+const tiers = ["free", "plus", "pro", "max"];
+
+function Grant({ label, points, hint }: { label: string; points: string; hint?: string }) {
+	return (
+		<div className="membership-grant">
+			<div>
+				<Check aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+				{label}
+				<strong>{points}</strong>
+			</div>
+			{hint && <p>{hint}</p>}
+		</div>
+	);
+}
 
 export function QuotaMembership({
 	quota,
@@ -20,80 +34,66 @@ export function QuotaMembership({
 	onOpen,
 	children,
 }: {
-	quota: QuotaResponse;
+	quota?: QuotaResponse;
 	catalog: Catalog;
-	reserved: boolean;
+	reserved?: boolean;
 	onOpen: (page: string) => void;
-	children: (navigate: (page: string) => void) => ReactNode;
+	children?: (navigate: (page: string) => void) => ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const [selection, select] = useState<string>();
-	const selected = selection ?? catalog.wallet?.tier ?? "pro";
 	const [ordered, setOrdered] = useState(false);
-	const [view, setView] = useState<"plan" | "packs" | "usage" | "compare" | null>(null);
-	const checkout = useCheckoutMode(catalog);
-	const active = catalog.wallet?.tier ?? "free";
-	const lower = (tier: string) =>
-		["free", "plus", "pro", "max"].indexOf(tier) < ["free", "plus", "pro", "max"].indexOf(active);
+	const [view, setView] = useState<"packs" | "usage" | "compare" | null>(null);
+	const { wallet, plans } = catalog;
+	const checkout = useCheckoutMode(wallet ? catalog : undefined);
+	const active = wallet?.tier ?? "free";
+	const lower = (tier: string) => tiers.indexOf(tier) < tiers.indexOf(active);
+	const selected = selection ?? (wallet ? (active === "free" ? "plus" : active) : "pro");
 	const plan =
-		catalog.plans.find(({ id }) => id === selected && !lower(id)) ??
-		catalog.plans.find(({ id }) => id === active) ??
-		catalog.plans[0];
-	const daily = quota.pools.main.daily;
-	if (!plan || !daily) return null;
-	const period = (option: Catalog["plans"][number]) =>
-		t(option.dailyPoints !== undefined ? "me.quota.membership.dailyPoints" : "me.quota.membership.monthlyPoints", {
-			points: (option.dailyPoints ?? option.monthlyPoints).toLocaleString(locale),
-		});
-	const current = plan.id === catalog.wallet?.tier;
-	const renew = current && plan.id !== "free";
-	const upgrade = active !== "free" && !current && !lower(plan.id);
-	const activeDaily = catalog.wallet?.daily?.granted;
-	const renewalChanged =
+		plans.find(({ id }) => id === selected && !lower(id)) ??
+		plans.find(({ id }) => id === active) ??
+		plans.find(({ id }) => !lower(id));
+	const { offers, failed, retry } = usePlanPrices(plans, checkout, active);
+	if (!plan) return null;
+	const daily = quota?.pools.main.daily;
+	const free = plan.id === "free";
+	const renew = !free && plan.id === active;
+	const upgrade = active !== "free" && !renew;
+	const activeDaily = wallet?.daily?.granted;
+	const changed =
 		renew && activeDaily !== undefined && plan.dailyPoints !== undefined && activeDaily !== plan.dailyPoints;
-	const prior = catalog.plans[catalog.plans.indexOf(plan) - 1];
-	const extra = (option: Catalog["plans"][number]) =>
-		option.dailyPoints !== undefined && option.monthlyPoints > 0
-			? t("me.quota.membership.extraPoints", { points: option.monthlyPoints.toLocaleString(locale) })
+	const gain =
+		plan.dailyPoints !== undefined && activeDaily !== undefined
+			? Math.max(0, plan.dailyPoints - activeDaily)
 			: undefined;
-
-	const buy = Boolean(catalog.wallet && checkoutAvailable(checkout));
-	const showOrder = buy && plan.id !== "free";
-	const action = showOrder
-		? t(
-				renew ? "me.quota.membership.renew" : upgrade ? "me.quota.membership.upgrade" : "me.quota.membership.activate",
-				{ name: t(`me.quota.membership.${plan.id}`) },
-			)
-		: t("me.quota.membership.compare");
-	const title = ordered
-		? t("me.quota.membership.orderTitle")
-		: view === "usage"
-			? t("me.quota.membership.usage")
-			: view === "packs"
-				? t(catalog.wallet ? "me.quota.membership.recharge" : "me.quota.membership.topup")
-				: view === "plan"
-					? action
-					: t("me.quota.membership.compare");
-	function close() {
-		setView(null);
-		setOrdered(false);
-	}
-	function done() {
-		select(undefined);
-		close();
-	}
+	const name = t(`me.quota.membership.${plan.id}`);
+	const action = t(
+		renew ? "me.quota.membership.renew" : upgrade ? "me.quota.membership.upgrade" : "me.quota.membership.activate",
+		{ name },
+	);
+	const points = (value: number) => t("me.quota.membership.points", { points: value.toLocaleString(locale) });
+	const price = (value: number) =>
+		new Intl.NumberFormat(locale, {
+			style: "currency",
+			currency: "CNY",
+			minimumFractionDigits: value % 100 ? 2 : 0,
+		}).format(value / 100);
+	const offer = offers[plan.id];
+	const prior = plans[plans.indexOf(plan) - 1];
+	const buy = !!wallet && checkoutAvailable(checkout);
 	const icon = { size: ICON_SIZE.md, strokeWidth: ICON_STROKE.normal, "aria-hidden": true } as const;
-	const tools = (
+	const back = () => onOpen("");
+	const tools = !wallet && (
 		<div className="membership-tools">
-			{!catalog.wallet && catalog.packs.length > 0 && (
+			{catalog.packs.length > 0 && (
 				<button type="button" onClick={() => setView("packs")}>
 					<CirclePlus {...icon} />
 					{t("me.quota.membership.topup")}
 				</button>
 			)}
-			{quota.resetCards && (
+			{quota?.resetCards && (
 				<button type="button" onClick={() => onOpen("cards")}>
 					<WalletCards {...icon} />
 					{t("me.quota.membership.cards")}
@@ -107,255 +107,240 @@ export function QuotaMembership({
 	);
 	return (
 		<div className="membership-page" data-tier={plan.id}>
-			<PageFrame action={tools} titleAlign="start" width="full">
+			<PageFrame
+				action={tools}
+				title={
+					wallet ? (
+						<h1 className="text-h3 font-semibold text-[var(--membership-ink)]">{t("me.quota.membership.center")}</h1>
+					) : undefined
+				}
+				width="full"
+			>
 				<div className="membership-body">
-					{catalog.wallet && (
-						<div className="membership-account">
-							<BalanceSummary wallet={catalog.wallet} recharge={buy ? () => setView("packs") : undefined} />
-							{!view && (checkout === "live" || typeof checkout === "object") && (
-								<PaymentReminder
-									appId={typeof checkout === "object" ? checkout.appId : undefined}
-									onResume={() => setView("packs")}
-								/>
-							)}
-						</div>
-					)}
-					<div className="membership-picker">
-						<h1 className="membership-logo">
-							<span className="sr-only">{t(`me.quota.membership.${plan.id}`)}</span>
+					<div>
+						<div className="membership-logo" key={plan.id}>
 							<MembershipMark tier={plan.id} />
-						</h1>
+						</div>
 						<p className="membership-tagline">{t(`me.quota.membership.subtitle.${plan.id}`)}</p>
 						<Segmented
 							className="membership-tabs"
-							size="lg"
+							size="tiles"
 							aria-label={t("me.quota.membership.title")}
-							options={catalog.plans.map((option) => ({
-								value: option.id,
-								disabled: lower(option.id),
-								label: (
-									<>
-										{t(`me.quota.membership.${option.id}`)}
-										<span aria-hidden className="membership-tab-points">
-											{period(option)}
-										</span>
-									</>
-								),
-							}))}
+							disabled={ordered}
+							options={plans.map(({ id }) => {
+								const amount = offers[id]?.amountMinor;
+								return {
+									value: id,
+									disabled: lower(id),
+									label: (
+										<>
+											{t(`me.quota.membership.${id}`)}
+											{wallet && (
+												<small aria-hidden>
+													{id === active
+														? t("me.quota.membership.currentPlan")
+														: lower(id)
+															? t("me.quota.membership.lower")
+															: amount
+																? price(amount)
+																: buy
+																	? "—"
+																	: ""}
+												</small>
+											)}
+										</>
+									),
+								};
+							})}
 							value={plan.id}
 							onChange={select}
 						/>
+						{active !== "free" && <p className="membership-note">{t("me.quota.membership.lowerLater")}</p>}
 					</div>
 					<div className="membership-details">
 						<section className="membership-benefits" aria-live="polite">
-							<div className="membership-credit">
-								<div>
-									<span>
-										{t(
-											plan.dailyPoints !== undefined ? "me.quota.membership.dailyGrant" : "me.quota.membership.monthly",
-										)}
-									</span>
-									<strong>
-										{t("me.quota.membership.points", {
-											points: (plan.dailyPoints ?? plan.monthlyPoints).toLocaleString(locale),
-										})}
-									</strong>
-								</div>
-								<span>
-									{t(
-										renewalChanged
-											? "me.quota.membership.renewPlan"
-											: current
-												? "me.quota.membership.currentPlan"
-												: "me.quota.membership.previewLabel",
-									)}
-								</span>
-							</div>
-							<div className="membership-facts">
-								{plan.dailyPoints !== undefined ? (
-									plan.monthlyPoints > 0 ? (
+							<div className="membership-heading">
+								<strong>
+									{offer ? (
 										<>
-											<span>{t("me.quota.membership.offerExtra")}</span>
-											<strong>
-												{t("me.quota.membership.points", { points: plan.monthlyPoints.toLocaleString(locale) })}
-											</strong>
+											{price(offer.amountMinor)} <small>{t("me.quota.membership.term")}</small>
 										</>
 									) : (
-										t("me.quota.membership.dailyHint")
-									)
-								) : prior?.dailyPoints !== undefined ? (
-									t("me.quota.membership.planHint")
-								) : prior ? (
-									<>
-										<span>{t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}</span>
-										<strong>
-											{t("me.quota.membership.points", {
-												points: (plan.monthlyPoints - prior.monthlyPoints).toLocaleString(locale),
-											})}
-										</strong>
-									</>
-								) : (
-									t("me.quota.membership.same")
-								)}
+										name
+									)}
+								</strong>
+								<span>
+									{offer
+										? renew
+											? action
+											: name
+										: wallet && active === plan.id
+											? t("me.quota.membership.currentPlan")
+											: null}
+								</span>
 							</div>
-							<div className="membership-shared">
-								<strong>{t("me.quota.membership.autoModel")}</strong>
-								<p>{t(`me.quota.membership.serviceExamples.${plan.id}`)}</p>
-							</div>
-							{current && catalog.wallet?.expiresAt && (
-								<p className="text-caption mt-[var(--spacing-2)] text-balance break-keep">
-									{t("me.quota.expires", { date: cycleTime(catalog.wallet.expiresAt, locale) })}
-								</p>
+							{plan.dailyPoints !== undefined && (
+								<Grant
+									label={t("me.quota.membership.dailyGrant")}
+									points={points(plan.dailyPoints)}
+									hint={t("me.quota.membership.dailyHint")}
+								/>
 							)}
-							{current &&
-								catalog.wallet?.paused?.map((period) => (
-									<p className="text-caption" key={period.startsAt}>
-										{t("me.quota.membership.resumeTier", {
-											tier: t(`me.quota.membership.${period.tier}`),
-											start: cycleTime(period.startsAt, locale),
-											end: cycleTime(period.expiresAt, locale),
-										})}
-									</p>
-								))}
+							{plan.monthlyPoints > 0 && (
+								<Grant
+									label={t(
+										plan.dailyPoints !== undefined ? "me.quota.membership.extraGrant" : "me.quota.membership.monthly",
+									)}
+									points={points(plan.monthlyPoints)}
+									hint={t("me.quota.membership.extraHint")}
+								/>
+							)}
+							{!wallet && prior && plan.dailyPoints === undefined && (
+								<Grant
+									label={t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}
+									points={points(plan.monthlyPoints - prior.monthlyPoints)}
+								/>
+							)}
 						</section>
-						{catalog.wallet && !buy ? (
-							<p className="membership-note">
-								{t(checkout === "disabled" ? "me.quota.membership.unavailable" : "me.quota.membership.sharedBalance")}
-							</p>
+						{wallet ? (
+							<>
+								<div className="membership-terms">
+									{renew && wallet.expiresAt && (
+										<p>{t("me.quota.expires", { date: cycleTime(wallet.expiresAt, locale) })}</p>
+									)}
+									{free
+										? t("me.quota.membership.freeHint")
+										: changed
+											? t("me.quota.membership.changedRenewHint", { activeDaily })
+											: renew
+												? t("me.quota.membership.renewHint")
+												: gain !== undefined
+													? t(upgrade ? "me.quota.membership.upgradeTerms" : "me.quota.membership.activation", {
+															name: t(`me.quota.membership.${active}`),
+															points: gain.toLocaleString(locale),
+														})
+													: t(upgrade ? "me.quota.membership.upgradeHint" : "me.quota.membership.paidTerms")}
+									{renew &&
+										wallet.paused?.map((period) => (
+											<p key={period.startsAt}>
+												{t("me.quota.membership.resumeTier", {
+													tier: t(`me.quota.membership.${period.tier}`),
+													start: cycleTime(period.startsAt, locale),
+													end: cycleTime(period.expiresAt, locale),
+												})}
+											</p>
+										))}
+								</div>
+								{plan.id === "free" ? (
+									<button className="membership-action" type="button" onClick={back}>
+										{t("app.back")}
+									</button>
+								) : buy ? (
+									<PointsCheckout
+										key={checkout === "preview" || !checkout ? plan.id : "live"}
+										checkout={checkout}
+										plan={plan.id}
+										planOffer={offer}
+										planAction={action}
+										quoteFailed={failed[plan.id]}
+										onRetryQuote={retry}
+										dailyPoints={plan.dailyPoints}
+										onDone={back}
+										onOrderChange={setOrdered}
+									/>
+								) : (
+									<p className="membership-note">{t("me.quota.membership.unavailable")}</p>
+								)}
+							</>
 						) : (
-							<button
-								className="membership-action"
-								type="button"
-								onClick={() => setView(showOrder ? "plan" : "compare")}
-							>
-								{action}
+							<button className="membership-action" type="button" onClick={() => setView("compare")}>
+								{t("me.quota.membership.compare")}
 							</button>
 						)}
-						{active !== "free" && <p className="membership-note">{t("me.quota.membership.lowerLater")}</p>}
 					</div>
 				</div>
 			</PageFrame>
-			<Overlay
-				mode={mode}
-				open={view !== null}
-				title={title}
-				size="small"
-				mobilePresentation={view === "usage" ? "tall-sheet" : "sheet"}
-				closeLabel={t("app.close")}
-				onClose={close}
-			>
-				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
-					{view === "plan" && plan.id !== "free" && catalog.wallet ? (
-						<PointsCheckout
-							checkout={checkout}
-							plan={plan.id}
-							dailyPoints={plan.dailyPoints}
-							terms={t(
-								upgrade
-									? "me.quota.membership.upgradeHint"
-									: renewalChanged
-										? "me.quota.membership.changedRenewHint"
-										: renew
-											? "me.quota.membership.renewHint"
-											: "me.quota.membership.paidTerms",
-								{ activeDaily },
-							)}
-							onDone={done}
-							onOrderChange={setOrdered}
-						/>
-					) : view === "packs" && catalog.wallet ? (
-						<PointsCheckout checkout={checkout} onDone={done} onOrderChange={setOrdered} />
-					) : view === "usage" ? (
-						<>
-							{catalog.wallet ? (
-								<PointsWallet
-									wallet={catalog.wallet}
-									onHistory={() => {
-										close();
-										onOpen("history");
-									}}
-									dailyPoints={
-										catalog.wallet.tier === "free"
-											? catalog.plans.find((option) => option.id === "free")?.dailyPoints
-											: activeDaily
-									}
-								/>
-							) : (
+			{!wallet && (
+				<Overlay
+					mode={mode}
+					open={view !== null}
+					title={t(
+						view === "usage"
+							? "me.quota.membership.usage"
+							: view === "packs"
+								? "me.quota.membership.topup"
+								: "me.quota.membership.compare",
+					)}
+					size="small"
+					mobilePresentation={view === "usage" ? "tall-sheet" : "sheet"}
+					closeLabel={t("app.close")}
+					onClose={() => setView(null)}
+				>
+					<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
+						{view === "usage" && quota && daily ? (
+							<>
 								<div>
 									<p className="text-body">
 										{t(reserved && daily.remaining > 0 ? "me.quota.reservedLeft" : "me.quota.todayLeft")}{" "}
 										<strong className="tabular-nums">{share(daily.remaining, daily.granted, locale)}</strong>
 									</p>
-									<p className="text-caption text-[var(--color-text-secondary)]">{resetLabel(quota, locale, t)}</p>
-									{daily.remaining <= 0 && quota.pools.main.remaining > 0 ? (
+									<p className="text-caption">{resetLabel(quota, locale, t)}</p>
+									{daily.remaining <= 0 && quota.pools.main.remaining > 0 && (
 										<p className="text-caption">{t("me.quota.usingExtra")}</p>
-									) : null}
+									)}
 								</div>
-							)}
-							{!catalog.wallet &&
-								children((page) => {
-									close();
+								{children?.((page) => {
+									setView(null);
 									onOpen(page);
 								})}
-						</>
-					) : (
-						<>
-							<p className="text-body">
-								{t(
-									view === "packs"
-										? "me.quota.membership.packInfo"
-										: plan.dailyPoints !== undefined
-											? "me.quota.membership.planHint"
-											: "me.quota.membership.same",
+							</>
+						) : (
+							<>
+								{view === "packs" ? (
+									<ul className="flex flex-wrap gap-[var(--spacing-3)]">
+										{catalog.packs.map((pack) => (
+											<li key={pack.points}>{points(pack.points)}</li>
+										))}
+									</ul>
+								) : (
+									<div className="membership-compare">
+										{plans.map((option) => (
+											<button
+												key={option.id}
+												type="button"
+												aria-pressed={option.id === plan.id}
+												onClick={() => {
+													select(option.id);
+													setView(null);
+												}}
+											>
+												<span>{t(`me.quota.membership.${option.id}`)}</span>
+												<strong className="text-end tabular-nums">
+													{t(
+														option.dailyPoints !== undefined
+															? "me.quota.membership.dailyPoints"
+															: "me.quota.membership.monthlyPoints",
+														{ points: (option.dailyPoints ?? option.monthlyPoints).toLocaleString(locale) },
+													)}
+													{option.dailyPoints !== undefined && option.monthlyPoints > 0 && (
+														<span className="block text-caption">
+															{t("me.quota.membership.extraPoints", {
+																points: option.monthlyPoints.toLocaleString(locale),
+															})}
+														</span>
+													)}
+												</strong>
+												<Check {...icon} className={option.id === plan.id ? "" : "invisible"} />
+											</button>
+										))}
+									</div>
 								)}
-							</p>
-							{view === "packs" ? (
-								<ul className="flex flex-wrap gap-[var(--spacing-3)]">
-									{catalog.packs.map(({ points }) => (
-										<li className="text-body tabular-nums" key={points}>
-											{t("me.quota.membership.points", { points: points.toLocaleString(locale) })}
-										</li>
-									))}
-								</ul>
-							) : (
-								<div className="membership-compare">
-									{catalog.plans.map((option) => (
-										<button
-											key={option.id}
-											type="button"
-											aria-pressed={option.id === plan.id}
-											disabled={lower(option.id)}
-											onClick={() => {
-												select(option.id);
-												close();
-											}}
-										>
-											<span>{t(`me.quota.membership.${option.id}`)}</span>
-											<strong className="text-end tabular-nums">
-												{period(option)}
-												{extra(option) && (
-													<span className="block text-caption font-normal text-[var(--color-text-secondary)]">
-														{extra(option)}
-													</span>
-												)}
-											</strong>
-											<Check
-												aria-hidden
-												size={ICON_SIZE.sm}
-												strokeWidth={ICON_STROKE.normal}
-												className={option.id === plan.id ? "" : "invisible"}
-											/>
-										</button>
-									))}
-								</div>
-							)}
-							{!catalog.wallet && (
 								<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>
-							)}
-						</>
-					)}
-				</div>
-			</Overlay>
+							</>
+						)}
+					</div>
+				</Overlay>
+			)}
 		</div>
 	);
 }
