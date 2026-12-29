@@ -3,24 +3,10 @@ import { useShellChrome } from "@yonder/ui-shell";
 import { Copy, Download, Link2, Share } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { canShareNatively, shareNatively } from "../../../lib/external-share.ts";
+import { ShareActions } from "../../shared/share-actions.tsx";
 import { INVITE_CARD_FILENAME, renderInviteCard, saveInviteCard } from "./invite-card-image.ts";
 import sky from "./sky.svg?inline";
-import wechat from "./wechat.svg";
-
-/** The system share sheet, where the engine has one (iOS, Android, macOS WebKit, recent Chromium). */
-export function canShareNatively(): boolean {
-	return typeof navigator !== "undefined" && typeof navigator.share === "function";
-}
-
-/** Shares through the system sheet; closing the sheet is not a failure. */
-export async function shareNatively(data: ShareData): Promise<void> {
-	try {
-		await navigator.share(data);
-	} catch (error) {
-		if (error instanceof DOMException && error.name === "AbortError") return;
-		throw error;
-	}
-}
 
 export function InviteShareCard({
 	name,
@@ -175,13 +161,17 @@ export function InviteShareCard({
 				<Share size={19} />
 				{t("inviteExperience.shareNow")}
 			</button>
-			<div className="invite-actions">
-				<button type="button" disabled={busy} onClick={() => void shareImage(true)}>
-					<span>
-						<img width="22" height="22" src={wechat} alt="" />
-					</span>
-					{t("inviteExperience.wechat")}
-				</button>
+			<div className="invite-actions share-actions">
+				<ShareActions
+					content={{ text: shareText, url: link }}
+					disabled={busy}
+					onBusy={(next) => {
+						setSharing(next);
+						if (next) setMessage(null);
+					}}
+					onFailure={() => setMessage("shareFailed")}
+					onFallback={() => void shareImage(true)}
+				/>
 				<button type="button" disabled={busy} onClick={() => void save()}>
 					<span>
 						<Download size={21} />

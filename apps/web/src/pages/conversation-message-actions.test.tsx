@@ -10,6 +10,7 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { ComposerQuoteBar, ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { ConversationMessages, isOwnedBotChat, messageMenuRows } from "./conversation-messages.tsx";
+import { selectedShareText } from "./message-action-dialogs.tsx";
 import { rowPreview } from "./message-preview.ts";
 
 const self: ConversationMember = {
@@ -357,4 +358,26 @@ test("the chat list keeps the original message and ignores empty or human summar
 	expect(preview({ ...last, briefSummary: " " })).toBe("full text");
 	expect(preview({ ...last, senderKind: "person" })).toBe("full text");
 	expect(preview({ ...last, body: "" })).toBeUndefined();
+});
+
+test("external forwarding uses only the selected live text, never partial mixed messages or stale copies", () => {
+	const first = message(self, { id: "a", body: "selected" });
+	const second = message(bot, { id: "b", body: "reply" });
+	const items = [first, message(other, { body: "private" }), second];
+	expect(selectedShareText(items, ["a", "b"])).toBe("selected\n\nreply");
+	expect(selectedShareText(items, ["a", "gone"])).toBeUndefined();
+	expect(
+		selectedShareText([first, { ...second, recalled: { at: new Date(now).toISOString(), by: "sender" } }], ["a", "b"]),
+	).toBeUndefined();
+	expect(
+		selectedShareText(
+			[
+				{
+					...first,
+					attachments: [{ id: "asset", name: "plan.pdf", mimeType: "application/pdf", kind: "file", size: 10 }],
+				},
+			],
+			["a"],
+		),
+	).toBeUndefined();
 });

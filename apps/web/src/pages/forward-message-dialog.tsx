@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { ShareActions } from "../features/shared/share-actions.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
 type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };
@@ -14,11 +15,13 @@ type ForwardSource = { messageId: string; messageIds?: never } | { messageId?: n
 export function ForwardMessageDialog({
 	messageId,
 	messageIds,
+	shareText,
 	personId,
 	onClose,
 	onComplete,
 }: ForwardSource & {
 	personId: string | undefined;
+	shareText?: string | undefined;
 	onClose: () => void;
 	onComplete?: (() => void) | undefined;
 }) {
@@ -30,6 +33,7 @@ export function ForwardMessageDialog({
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const [retry, setRetry] = useState<ForwardPair[]>([]);
+	const [sharing, setSharing] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const sending = useRef(false);
 	const ids = [...new Set(messageId === undefined ? messageIds : [messageId])];
@@ -105,13 +109,13 @@ export function ForwardMessageDialog({
 			mobileBackLabel={t("app.back")}
 			footer={
 				<>
-					<Button disabled={busy} onClick={dismiss}>
+					<Button disabled={busy || sharing} onClick={dismiss}>
 						{t("app.cancel")}
 					</Button>
 					<Button
 						variant="primary"
 						loading={busy}
-						disabled={!ids.length || (!chosen.length && !retry.length)}
+						disabled={sharing || !ids.length || (!chosen.length && !retry.length)}
 						onClick={() => void submit()}
 					>
 						{t(retry.length ? "app.retry" : "chat.forward")}
@@ -128,6 +132,16 @@ export function ForwardMessageDialog({
 						onChange={(event) => setQuery(event.target.value)}
 					/>
 				) : null}
+				{shareText && !retry.length && !selected.length && !needle && (
+					<div className="forward-share-actions share-actions">
+						<ShareActions
+							content={{ text: shareText }}
+							disabled={busy || sharing}
+							onBusy={setSharing}
+							onFailure={() => notify({ key: "external-share", text: t("chat.externalShareFailed"), tone: "error" })}
+						/>
+					</div>
+				)}
 				{conversations.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 				{conversations.isError && !conversations.data ? (
 					<Button variant="link" onClick={() => void conversations.refetch()}>
@@ -158,7 +172,7 @@ export function ForwardMessageDialog({
 							>
 								<Checkbox
 									checked={retry.length > 0 || selected.includes(item.id)}
-									disabled={busy || retry.length > 0}
+									disabled={busy || sharing || retry.length > 0}
 									onChange={(event) =>
 										setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))
 									}

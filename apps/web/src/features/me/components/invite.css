@@ -97,28 +97,15 @@
 }
 .invite-actions {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	margin-top: 18px;
 }
-.invite-actions button {
-	display: flex;
-	align-items: center;
-	flex-direction: column;
-	gap: 7px;
-	font-size: var(--text-caption);
-}
-.invite-actions span,
 .invite-rules {
 	display: grid;
 	place-items: center;
 	border-radius: var(--radius-full);
 	background: var(--color-bg-surface);
-}
-.invite-actions span {
-	width: 44px;
-	height: 44px;
-}
-.invite-rules {
 	min-height: 41px;
 	padding-inline: var(--spacing-4);
 	box-shadow: var(--shadow-xs);
@@ -149,9 +136,6 @@
 	}
 }
 
-[data-theme="dark"] .invite-actions img {
-	filter: invert(1);
-}
 .invite-body img.invite-poster {
 	user-select: auto;
 	-webkit-touch-callout: default;

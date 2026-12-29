@@ -8,7 +8,8 @@ import { copyText } from "../../../lib/clipboard.ts";
 import { SettingsFrame } from "../views/settings-frame.tsx";
 import { referralLabel } from "./invite-reward.ts";
 import "./invite.css";
-import { canShareNatively, InviteShareCard, shareNatively } from "./invite-share-card.tsx";
+import { canShareNatively, shareNatively } from "../../../lib/external-share.ts";
+import { InviteShareCard } from "./invite-share-card.tsx";
 import { formatExact, formatQuota } from "./quota-chart.tsx";
 
 export function InviteSection() {

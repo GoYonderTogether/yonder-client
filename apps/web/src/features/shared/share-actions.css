@@ -1,0 +1,25 @@
+.forward-share-actions {
+	display: flex;
+	gap: var(--spacing-5);
+}
+.forward-share-actions:empty {
+	display: none;
+}
+.share-actions button {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: 7px;
+	font-size: var(--text-caption);
+}
+.share-actions span {
+	display: grid;
+	place-items: center;
+	border-radius: var(--radius-full);
+	background: var(--color-bg-surface);
+	width: 44px;
+	height: 44px;
+}
+[data-theme="dark"] .share-actions img {
+	filter: invert(1);
+}

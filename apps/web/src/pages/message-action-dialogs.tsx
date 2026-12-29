@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { messageCanForward } from "./conversation-message-menu-rows.tsx";
 import { ConversationMessages, isOwnedBotChat } from "./conversation-messages.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
 
@@ -52,6 +53,24 @@ export function MessageDeleteDialog({
 			onConfirm={onDelete}
 		/>
 	);
+}
+
+// Re-check the live selection so a recall or removal cannot expose a stale message.
+export function selectedShareText(items: ComponentProps<typeof ConversationMessages>["items"], ids: string[]) {
+	const bodies: string[] = [];
+	for (const id of ids) {
+		const message = items.find((item) => item.id === id);
+		if (
+			!message?.body?.trim() ||
+			!messageCanForward(message) ||
+			message.memberCard ||
+			message.voice ||
+			message.attachments?.length
+		)
+			return;
+		bodies.push(message.body);
+	}
+	return bodies.join("\n\n");
 }
 
 export function InteractiveConversationMessages(props: ComponentProps<typeof ConversationMessages>) {
@@ -113,6 +132,7 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 			{dialog?.type === "forward" ? (
 				<ForwardMessageDialog
 					messageIds={dialog.messageIds}
+					shareText={selectedShareText(props.items, dialog.messageIds)}
 					personId={person?.id}
 					onClose={() => setDialog(undefined)}
 					onComplete={dialog.onComplete}
