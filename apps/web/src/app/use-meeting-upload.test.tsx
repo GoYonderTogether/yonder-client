@@ -8,8 +8,9 @@ import {
 } from "../features/meetings/index.ts";
 import { useMeetingUpload } from "./use-meeting-upload.ts";
 
-const { upload, invoke, client, query, native } = vi.hoisted(() => ({
+const { upload, invoke, client, query, native, storage } = vi.hoisted(() => ({
 	upload: vi.fn(),
+	storage: { get: vi.fn(() => null), set: vi.fn() },
 	invoke: vi.fn(),
 	client: { accessToken: "initial", refreshSession: vi.fn(), captureSession: vi.fn(() => () => {}) },
 	query: { invalidateQueries: vi.fn() },
@@ -20,7 +21,7 @@ vi.mock("../lib/keychain.ts", () => ({ isTauri: () => native.desktop }));
 vi.mock("../lib/meeting-recorder.ts", () => ({ invokeMeetingRecorder: invoke }));
 vi.mock("@yonder/ui-data", () => ({
 	keys: { items: { all: () => ["items"] } },
-	useData: () => ({ client, api: {}, storage: { get: () => null, set: vi.fn() } }),
+	useData: () => ({ client, api: {}, storage }),
 	useDataQueryClient: () => query,
 }));
 afterEach(() => {
@@ -212,9 +213,13 @@ test.each(["person", "next"])("a pending upload replays the newest snapshot once
 	try {
 		rerender({ user: owner, items: [first, next] });
 		rerender({ user: owner, items: [first, next] });
-		expect(upload).toHaveBeenCalledTimes(1);
+		// A new owner starts independently, even if the old I/O never settles.
+		expect(upload).toHaveBeenCalledTimes(owner === "person" ? 1 : 2);
 		expect(upload.mock.calls[0]?.[5].aborted).toBe(owner !== "person");
 		await act(async () => finish());
+		expect(storage.set.mock.calls.map(([key]) => key)).toEqual(
+			owner === "person" ? ["meeting-upload.person.a", "meeting-upload.person.b"] : ["meeting-upload.next.b"],
+		);
 		expect(upload.mock.calls.map(([, item]) => [item.ownerId, item.id])).toEqual([
 			["person", "a"],
 			[owner, "b"],
@@ -258,3 +263,144 @@ test.each(["resume", "switch", "removed"])(
 		}
 	},
 );
+
+test("a foreground burst recovers missed resume and retry deadlines, with no early submission", async () => {
+	vi.useFakeTimers();
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const cut = recording("cut", { state: "interrupted", endedAt: Date.now(), error: "page_closed" });
+	upload.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({});
+	const { unmount } = renderHook(() => useMeetingUpload("person", recorder([cut])));
+	const resume = () =>
+		act(async () => {
+			window.dispatchEvent(new Event("pageshow"));
+			window.dispatchEvent(new Event("focus"));
+			window.dispatchEvent(new Event("yonder-foreground"));
+		});
+	try {
+		await act(async () => {});
+		vi.setSystemTime(Date.now() + MEETING_RESUME_WINDOW_MS - 1);
+		await resume();
+		expect(upload).not.toHaveBeenCalled();
+		vi.setSystemTime(Date.now() + 1);
+		await resume();
+		expect(upload).toHaveBeenCalledTimes(1);
+		vi.setSystemTime(Date.now() + 29_999);
+		await resume();
+		expect(upload).toHaveBeenCalledTimes(1);
+		vi.setSystemTime(Date.now() + 1);
+		await resume();
+		expect(upload).toHaveBeenCalledTimes(2);
+		expect(storage.set).toHaveBeenCalledExactlyOnceWith("meeting-upload.person.cut", "submitted");
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(upload).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		focus.mockRestore();
+		vi.useRealTimers();
+	}
+});
+
+test("a missed online event resumes a failed legacy upload without waiting for the thirty second retry", async () => {
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	upload.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({});
+	const { unmount } = renderHook(() => useMeetingUpload("person", recorder([recording("net", {})])));
+	try {
+		await act(async () => {});
+		window.dispatchEvent(new Event("offline"));
+		await act(async () => {
+			window.dispatchEvent(new Event("yonder-foreground"));
+		});
+		expect(upload).toHaveBeenCalledTimes(2);
+		expect(storage.set).toHaveBeenCalledExactlyOnceWith("meeting-upload.person.net", "submitted");
+	} finally {
+		unmount();
+		focus.mockRestore();
+	}
+});
+
+test.each(["disabled", "revoked"])("a %s legacy producer ignores a late receipt and can restart", async (reason) => {
+	let valid = true;
+	client.captureSession.mockImplementationOnce(() => () => {
+		if (!valid) throw new DOMException("revoked", "AbortError");
+	});
+	let resolve!: () => void;
+	upload
+		.mockImplementationOnce(
+			() =>
+				new Promise<void>((done) => {
+					resolve = done;
+				}),
+		)
+		.mockResolvedValue({});
+	const capture = recorder([recording("late", {})]);
+	const { rerender, unmount } = renderHook((ready) => useMeetingUpload("person", { ...capture, ready }), {
+		initialProps: true,
+	});
+	try {
+		if (reason === "disabled") {
+			rerender(false);
+			expect(upload.mock.calls[0]?.[5].aborted).toBe(true);
+		} else valid = false;
+		await act(async () => resolve());
+		expect(storage.set).not.toHaveBeenCalled();
+		expect(query.invalidateQueries).not.toHaveBeenCalled();
+		await act(async () => {
+			rerender(true);
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(storage.set).toHaveBeenCalledExactlyOnceWith("meeting-upload.person.late", "submitted");
+	} finally {
+		unmount();
+	}
+});
+
+test("an unreadable legacy checkpoint waits for the next wake instead of retrying blindly", async () => {
+	vi.useFakeTimers();
+	storage.get.mockImplementationOnce(() => {
+		throw new Error("temporarily unavailable");
+	});
+	upload.mockResolvedValue({});
+	// Release checks only normal stops. Isolate the upload checkpoint by using an expired interruption.
+	const expired = recording("read", { state: "interrupted", endedAt: Date.now() - MEETING_RESUME_WINDOW_MS });
+	const { unmount } = renderHook(() => useMeetingUpload("person", recorder([expired])));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(upload).not.toHaveBeenCalled();
+		expect(storage.get).toHaveBeenCalledTimes(1);
+		await act(async () => {
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(upload).toHaveBeenCalledTimes(1);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("a burst of reconnects during upload preserves backoff for a later failure", async () => {
+	vi.useFakeTimers();
+	let fail!: () => void;
+	upload
+		.mockImplementationOnce(
+			() =>
+				new Promise<void>((_, reject) => {
+					fail = () => reject(new Error("offline"));
+				}),
+		)
+		.mockResolvedValue({});
+	const { unmount } = renderHook(() => useMeetingUpload("person", recorder([recording("pending", {})])));
+	try {
+		await act(async () => {
+			window.dispatchEvent(new Event("online"));
+			window.dispatchEvent(new Event("online"));
+		});
+		await act(async () => fail());
+		await act(async () => vi.advanceTimersByTimeAsync(29_999));
+		expect(upload).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(1));
+		expect(upload).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});

@@ -9,11 +9,11 @@ import {
 	type RecordingUpload,
 	submittedRecordingKey,
 } from "../features/meetings/pending-recordings.ts";
-import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { IncompleteMeetingSeal, shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
+import { scheduleTaskRecovery } from "../lib/task-recovery.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 import { IDLE_MEETING_MS } from "./use-meeting-recorder.ts";
 import type { WaitForRecordingSpace } from "./use-recording-space.ts";
@@ -310,6 +310,11 @@ export function useMeetingLive(
 					}
 				} catch (error) {
 					if (signal.aborted || owner.current !== id) return;
+					try {
+						checkSession();
+					} catch {
+						return;
+					}
 					if (wait && isStorageLimitError(error)) {
 						retry.set(recording.id, { delay: 0, until: Infinity });
 						uploadState("storageFull");
@@ -317,6 +322,7 @@ export function useMeetingLive(
 						wait(
 							signal,
 							() => {
+								if (signal.aborted || owner.current !== id) return;
 								retry.delete(recording.id);
 								kick.current();
 							},
@@ -343,44 +349,36 @@ export function useMeetingLive(
 		},
 	);
 
+	const enabled = recorder.ready && recorder.state.supported;
 	useEffect(() => {
 		setSnapshot(undefined);
 		setUploads(new Map());
-		if (!ownerId) return;
-		const controller = new AbortController();
+		if (!ownerId || !enabled) return;
 		const ids = new Map<string, string>();
 		const retry = new Map<string, UploadRetry>();
 		const inFlight = new Set<string>();
 		const backlogCursor = { after: null as string | null };
-		let timer: ReturnType<typeof setTimeout> | undefined;
 		let idle: MeetingRecording[] | undefined;
-		function tick() {
-			if (controller.signal.aborted) return;
-			clearTimeout(timer);
-			const delay = run(ownerId as string, controller.signal, ids, retry, inFlight, backlogCursor);
-			idle = delay === 1000 ? undefined : latest.current.state.recordings;
-			if (delay) timer = setTimeout(tick, delay);
-		}
-		const reconnect = () => {
-			for (const item of retry.values()) if (Number.isFinite(item.until)) item.until = 0;
-			tick();
-		};
+		const recovery = scheduleTaskRecovery(
+			(signal) => {
+				const delay = run(ownerId, signal, ids, retry, inFlight, backlogCursor);
+				idle = delay === 1000 ? undefined : latest.current.state.recordings;
+				return delay;
+			},
+			() => {
+				for (const item of retry.values()) if (Number.isFinite(item.until)) item.until = 0;
+			},
+			() => Boolean(idle?.length),
+		);
 		// Fresh history wakes a dormant loop. Never let level samples drive upload cadence.
 		kick.current = (changed) => {
-			if (!changed || (idle && idle !== changed)) tick();
+			if (!changed || (idle && idle !== changed)) void recovery.wake();
 		};
-		const unsubscribe = subscribeForeground(() => {
-			if (isForeground() && (idle?.length || [...retry.values()].some(({ until }) => until <= Date.now()))) tick();
-		});
-		window.addEventListener("online", reconnect);
 		return () => {
 			kick.current = () => {};
-			controller.abort();
-			clearTimeout(timer);
-			unsubscribe();
-			window.removeEventListener("online", reconnect);
+			recovery.dispose();
 		};
-	}, [ownerId]);
+	}, [ownerId, enabled]);
 	useEffect(() => {
 		if (ownerId !== owner.current || !recorder.ready || !recorder.state.supported) return;
 		// Wake on capture start and again on first audio, only for the current recording.

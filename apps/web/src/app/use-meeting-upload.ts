@@ -11,6 +11,7 @@ import { apiBaseUrl } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { invokeMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
+import { scheduleTaskRecovery } from "../lib/task-recovery.ts";
 import { uploadMeetingAudio } from "../lib/upload-meeting-audio.ts";
 import { IDLE_MEETING_MS, observeMeetingState } from "./use-meeting-recorder.ts";
 import { useRecordingRelease } from "./use-recording-release.ts";
@@ -31,25 +32,8 @@ export function useMeetingUpload(
 	const { ready, state } = recorder;
 	const owner = useRef(ownerId);
 	owner.current = ownerId;
-	const uploads = useRef<AbortSignal | null>(null);
-	const attempts = useRef(new Map<string, number>());
-	const submitting = useRef(false);
-	const pending = useRef<boolean | undefined>(undefined);
-	const wake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const checkJobs = useRef<(() => void) | undefined>(undefined);
-
-	useEffect(() => {
-		owner.current = ownerId;
-		const controller = new AbortController();
-		uploads.current = controller.signal;
-		attempts.current.clear();
-		return () => {
-			controller.abort();
-			owner.current = null;
-			pending.current = undefined;
-			clearTimeout(wake.current);
-		};
-	}, [ownerId]);
+	const kick = useRef<(() => void) | undefined>(undefined);
 
 	const waitNative = useEffectEvent((signal: AbortSignal, retry: () => void) => wait?.(signal, retry));
 	const nativeUploadPending = useEffectEvent((jobs: MeetingUploadJob[]) => {
@@ -141,89 +125,87 @@ export function useMeetingUpload(
 		};
 	}, [desktop, ownerId, ready, state.supported, client, query, release]);
 
-	const submitSaved = useEffectEvent(async (reconnected: boolean) => {
-		const signal = uploads.current;
-		if (desktop || !ownerId || !ready || !state.supported || !signal || signal.aborted) return;
-		if (submitting.current) {
-			// Coalesce changed snapshots and reconnects. Read the newest owner and records on replay.
-			pending.current = pending.current || reconnected;
-			return;
-		}
+	const submitSaved = useEffectEvent(async (signal: AbortSignal, attempts: Map<string, number>) => {
+		if (!ownerId || signal.aborted) return;
 		const checkSession = client.captureSession();
-		submitting.current = true;
-		clearTimeout(wake.current);
 		let nextAttempt = Infinity;
-		try {
-			for (const recording of state.recordings) {
-				if (signal.aborted || owner.current !== ownerId) break;
-				const { id, conversationId } = recording;
-				if (
-					recording.ownerId !== ownerId ||
-					recording.transportMode ||
-					recording.backup ||
-					state.activeId === id ||
-					!conversationId
-				)
-					continue;
-				if (!meetingUploadReady(recording, Date.now())) {
-					nextAttempt = Math.min(nextAttempt, resumeDeadline(recording) ?? Infinity);
-					continue;
-				}
-				const key = `meeting-upload.${ownerId}.${id}`;
-				const retryAt = attempts.current.get(key) ?? 0;
-				if (retryAt === Infinity || (!reconnected && retryAt > Date.now())) {
-					nextAttempt = Math.min(nextAttempt, retryAt);
-					continue;
-				}
-				attempts.current.set(key, Infinity);
-				if (storage.get(key) === "submitted") continue;
-				const assertOwner = () => {
-					checkSession();
-					signal.throwIfAborted();
-					if (owner.current !== ownerId) throw new Error("owner_mismatch");
-				};
-				try {
-					await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner, signal);
-					assertOwner();
-					storage.set(key, "submitted");
-					void query.invalidateQueries({ queryKey: ["storage-quota"] });
-					release();
-					void query.invalidateQueries({ queryKey: keys.items.all() });
-				} catch (error) {
-					if (signal.aborted || owner.current !== ownerId) break;
-					if (wait && isStorageLimitError(error)) {
-						wait(signal, () => {
-							attempts.current.delete(key);
-							void submitSaved(false);
-						});
-						continue;
-					}
-					const retry = Date.now() + RETRY_MS;
-					attempts.current.set(key, retry);
-					nextAttempt = Math.min(nextAttempt, retry);
-				}
+		for (const recording of state.recordings) {
+			if (signal.aborted || owner.current !== ownerId) break;
+			const { id, conversationId } = recording;
+			if (
+				recording.ownerId !== ownerId ||
+				recording.transportMode ||
+				recording.backup ||
+				state.activeId === id ||
+				!conversationId
+			)
+				continue;
+			if (!meetingUploadReady(recording, Date.now())) {
+				nextAttempt = Math.min(nextAttempt, resumeDeadline(recording) ?? Infinity);
+				continue;
 			}
-		} finally {
-			submitting.current = false;
-			// Idle snapshots are stable. Wake only for a retry or the end of a resume window.
-			if (pending.current !== undefined && owner.current) {
-				const online = pending.current;
-				pending.current = undefined;
-				void submitSaved(online);
-			} else if (owner.current === ownerId && Number.isFinite(nextAttempt)) {
-				wake.current = setTimeout(() => void submitSaved(false), Math.max(0, nextAttempt - Date.now()));
+			const key = `meeting-upload.${ownerId}.${id}`;
+			const retryAt = attempts.get(key) ?? 0;
+			if (retryAt === Infinity || retryAt > Date.now()) {
+				nextAttempt = Math.min(nextAttempt, retryAt);
+				continue;
+			}
+			const submitted = storage.get(key) === "submitted";
+			attempts.set(key, Infinity);
+			if (submitted) continue;
+			const assertOwner = () => {
+				checkSession();
+				signal.throwIfAborted();
+				if (owner.current !== ownerId) throw new Error("owner_mismatch");
+			};
+			try {
+				await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner, signal);
+				assertOwner();
+				storage.set(key, "submitted");
+				void query.invalidateQueries({ queryKey: ["storage-quota"] });
+				release();
+				void query.invalidateQueries({ queryKey: keys.items.all() });
+			} catch (error) {
+				if (signal.aborted || owner.current !== ownerId) break;
+				try {
+					checkSession();
+				} catch {
+					attempts.delete(key);
+					break;
+				}
+				if (wait && isStorageLimitError(error)) {
+					wait(signal, () => {
+						if (signal.aborted || owner.current !== ownerId) return;
+						attempts.delete(key);
+						kick.current?.();
+					});
+					continue;
+				}
+				const retry = Date.now() + RETRY_MS;
+				attempts.set(key, retry);
+				nextAttempt = Math.min(nextAttempt, retry);
 			}
 		}
+		return Number.isFinite(nextAttempt) ? Math.max(0, nextAttempt - Date.now()) : undefined;
 	});
+	const enabled = !desktop && ready && state.supported;
 	useEffect(() => {
-		if (!desktop && ownerId && ready && state.supported && state.recordings.some((item) => item.id !== state.activeId))
-			void submitSaved(false);
-	}, [desktop, ownerId, ready, state.supported, state.activeId, state.recordings]);
+		if (!ownerId || !enabled) return;
+		const attempts = new Map<string, number>();
+		const recovery = scheduleTaskRecovery(
+			(signal) => submitSaved(signal, attempts),
+			() => {
+				for (const [key, retryAt] of attempts) if (Number.isFinite(retryAt)) attempts.delete(key);
+			},
+		);
+		kick.current = recovery.wake;
+		return () => {
+			kick.current = undefined;
+			recovery.dispose();
+		};
+	}, [ownerId, enabled]);
 	useEffect(() => {
-		if (desktop) return;
-		const resume = () => void submitSaved(true);
-		window.addEventListener("online", resume);
-		return () => window.removeEventListener("online", resume);
-	}, [desktop]);
+		if (ownerId && enabled && state.recordings.some((item) => item.id !== state.activeId)) kick.current?.();
+	}, [ownerId, enabled, state.activeId, state.recordings]);
 	return release;
 }

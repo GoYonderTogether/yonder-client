@@ -188,7 +188,12 @@ test("restored history wakes once, rechecks external markers and honors retry ba
 	try {
 		rerender({ ...local, state: { ...empty.state, recordings: [{ ...sample, state: "ended", endedAt: 4001 }] } });
 		read.mockClear();
-		window.dispatchEvent(new Event("focus"));
+		await act(async () => {
+			window.dispatchEvent(new Event("focus"));
+			document.dispatchEvent(new Event("visibilitychange"));
+			window.dispatchEvent(new Event("pageshow"));
+			window.dispatchEvent(new Event("yonder-foreground"));
+		});
 		expect(read).toHaveBeenCalledExactlyOnceWith(key);
 		// The storage changed without a new recorder snapshot (e.g. in another tab).
 		submitted.mockClear();
@@ -953,5 +958,108 @@ test("a cloud storage rejection keeps recording locally and retries the same seg
 		vi.useRealTimers();
 		for (const mock of Object.values(api)) mock.mockReset();
 		submitted.mockReset();
+	}
+});
+
+test("repeated focus leaves active sync cadence intact, then resumes a missed tick once", async () => {
+	vi.useFakeTimers();
+	const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	const device = recorder("cadence");
+	const status = progress("cadence", "");
+	api.startLiveMeeting.mockResolvedValue(status);
+	api.liveMeeting.mockResolvedValue(status);
+	const { unmount } = renderHook(() => useMeetingLive("owner", device));
+	try {
+		for (let i = 0; i < 9; i++) {
+			await act(async () => vi.advanceTimersByTimeAsync(100));
+			await act(async () => {
+				window.dispatchEvent(new Event("focus"));
+			});
+		}
+		expect(api.liveMeeting).not.toHaveBeenCalled();
+		vi.setSystemTime(Date.now() + 30_000);
+		await act(async () => {
+			window.dispatchEvent(new Event("focus"));
+			window.dispatchEvent(new Event("yonder-foreground"));
+			window.dispatchEvent(new Event("pageshow"));
+		});
+		expect(api.liveMeeting).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(999));
+		expect(api.liveMeeting).toHaveBeenCalledTimes(1);
+		await act(async () => vi.advanceTimersByTimeAsync(1));
+		expect(api.liveMeeting).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		focus.mockRestore();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+	}
+});
+
+test("disabling the recorder cancels live work, ignores a late seal and rechecks the server on return", async () => {
+	const capture = recorder("disabled");
+	const r = capture.state.recordings[0];
+	if (!r) throw new Error("missing recording");
+	r.state = "ended";
+	r.endedAt = 4001;
+	capture.state.activeId = null;
+	const status = progress("disabled", "");
+	api.startLiveMeeting.mockResolvedValueOnce(status).mockResolvedValueOnce({ ...status, recording: false });
+	let finish!: () => void;
+	api.finalizeLiveMeeting.mockImplementationOnce(
+		() =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	const { rerender, unmount } = renderHook((ready) => useMeetingLive("owner", { ...capture, ready }), {
+		initialProps: true,
+	});
+	try {
+		await act(async () => {});
+		expect(api.finalizeLiveMeeting).toHaveBeenCalledTimes(1);
+		rerender(false);
+		expect(api.finalizeLiveMeeting.mock.calls[0]?.[2].aborted).toBe(true);
+		await act(async () => {
+			finish();
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(submitted).not.toHaveBeenCalled();
+		await act(async () => rerender(true));
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(2);
+		expect(api.finalizeLiveMeeting).toHaveBeenCalledTimes(1);
+		expect(submitted).toHaveBeenCalledExactlyOnceWith("meeting-live-submitted.owner.disabled", "1");
+	} finally {
+		unmount();
+		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockReset();
+	}
+});
+
+test("a synchronous scan failure waits for an external wake and a disposed wake stays cancelled", async () => {
+	vi.useFakeTimers();
+	const device = recorder("read-failure");
+	const session = vi.spyOn(client, "captureSession").mockImplementationOnce(() => {
+		throw new Error("session unavailable");
+	});
+	api.startLiveMeeting.mockResolvedValue(progress("read-failure", ""));
+	const { unmount } = renderHook(() => useMeetingLive("owner", device));
+	try {
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(session).toHaveBeenCalledTimes(1);
+		expect(api.startLiveMeeting).not.toHaveBeenCalled();
+		await act(async () => {
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(api.startLiveMeeting).toHaveBeenCalledTimes(1);
+		window.dispatchEvent(new Event("online"));
+		unmount();
+		await act(async () => vi.advanceTimersByTimeAsync(60_000));
+		expect(session).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		session.mockRestore();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
 	}
 });
