@@ -26,3 +26,24 @@ test("main Bot tab shows actual unread count, muted dot, and no badge after zero
 	expect(view.container.querySelector("[data-bot-tab-state=idle]")).toBeInTheDocument();
 	expect(screen.queryByRole("img", { name: /unread/ })).not.toBeInTheDocument();
 });
+
+test("the dock restyles only the classic face, preserving a picked colour or uploaded picture", () => {
+	const tab = (avatarUrl?: string, avatarColor?: string) => (
+		<BotTabAvatar
+			bot={{ displayName: "Bot", avatarUrl: avatarUrl ?? null, avatarColor: avatarColor ?? null }}
+			unreadCount={0}
+			listening={false}
+			working={false}
+		/>
+	);
+	const view = render(tab());
+	const portrait = () => view.container.querySelector(".bot-tab-avatar");
+	expect(portrait()).toHaveClass("bot-tab-classic");
+	view.rerender(tab(undefined, "3"));
+	expect(portrait()).not.toHaveClass("bot-tab-classic");
+	view.rerender(tab("/files/avatars/id/83b642d9c7a14146.png", "3"));
+	expect(portrait()).toHaveClass("bot-tab-classic");
+	view.rerender(tab("/custom.png"));
+	expect(portrait()).not.toHaveClass("bot-tab-classic");
+	expect(portrait()?.querySelector("img")).toHaveAttribute("src", "/custom.png");
+});

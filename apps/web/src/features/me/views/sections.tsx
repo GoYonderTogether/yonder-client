@@ -13,9 +13,9 @@ import {
 	UserRoundPlus,
 } from "lucide-react";
 
-// Centre the 64-unit portrait in the same 20-unit drawing area as the other 24-unit glyphs.
-const scale = 20 / 64;
-const portrait = `translate(2 2) scale(${scale})`;
+// Match the unselected tab portrait. Leave room for the outer half of the stroke.
+const scale = (0.75 * 24) / 64;
+const portrait = `translate(12 12) scale(${scale}) translate(-32.5 -32)`;
 const eyes = botFacePaths(1);
 const BotOutline = createLucideIcon("BotOutline", [
 	["path", { key: "bubble", d: botBubblePath, transform: portrait, strokeWidth: ICON_STROKE.normal / scale }],
@@ -24,7 +24,7 @@ const BotOutline = createLucideIcon("BotOutline", [
 		{
 			key: "eyes",
 			d: eyes.left + eyes.right,
-			transform: `${portrait} ${eyes.transform}`,
+			transform: `${portrait} translate(32 32) scale(1.08) translate(-32 -32) ${eyes.transform}`,
 			stroke: "none",
 			fill: "currentColor",
 		},

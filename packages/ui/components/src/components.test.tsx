@@ -52,6 +52,7 @@ describe("Avatar", () => {
 
 	test("shows the Bot face instead of an initial for a Bot without an image", () => {
 		const { container } = render(<Avatar name="Aster" kind="bot" size={48} />);
+		expect(container.firstChild).toHaveAttribute("data-compact-portrait");
 		expect(container.querySelector("[data-bot-face='1']")).toHaveAttribute("aria-hidden", "true");
 		expect(container.querySelector("[data-bot-shell]")).toHaveAttribute("d", botBubblePath);
 		expect(container.querySelectorAll("[data-bot-face] g path")).toHaveLength(2);
@@ -69,6 +70,7 @@ describe("Avatar", () => {
 	test("only animates the current conversation’s default Bot", () => {
 		const { container, rerender } = render(<Avatar name="Aster" kind="bot" presence="idle" />);
 		expect(container.firstChild).toHaveAttribute("data-bot-presence", "idle");
+		expect(container.firstChild).not.toHaveAttribute("data-compact-portrait");
 		rerender(<Avatar name="Aster" kind="bot" presence="working" />);
 		expect(container.firstChild).toHaveAttribute("data-bot-presence", "working");
 		for (const avatar of [
@@ -94,6 +96,7 @@ describe("Avatar", () => {
 		const image = container.querySelector("img");
 		if (!image) throw new Error("Expected a Bot avatar image");
 		expect(image).toHaveAttribute("src", "https://example.test/bot.png");
+		expect(container.firstChild).not.toHaveAttribute("data-compact-portrait");
 		expect(container.querySelector("[data-bot-face]")).toBeInTheDocument();
 		fireEvent.load(image);
 		expect(container.querySelector("svg")).not.toBeInTheDocument();
@@ -115,6 +118,22 @@ test("the Yonder app tile shows the default bubble and is decorative unless titl
 });
 
 describe("Logo", () => {
+	test("the wordmark and the large logo share the Bot silhouette with independent eye cutouts", () => {
+		const { container } = render(
+			<>
+				<Logo size={24} fit="text" />
+				<Logo size={64} />
+			</>,
+		);
+		const marks = container.querySelectorAll("svg");
+		expect(marks).toHaveLength(2);
+		for (const mark of marks) {
+			expect(mark.querySelector("path[mask]")).toHaveAttribute("d", botBubblePath);
+			expect(mark.querySelector("path[mask]")).toHaveAttribute("mask", `url(#${mark.querySelector("mask")?.id})`);
+		}
+		expect(marks[0]?.querySelector("mask")?.id).not.toBe(marks[1]?.querySelector("mask")?.id);
+	});
+
 	test("is decorative by default", () => {
 		const { container } = render(<Logo size={32} />);
 		expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

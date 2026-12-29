@@ -3,6 +3,7 @@ import { type ComponentType, createContext, type ImgHTMLAttributes, useContext, 
 import { cn } from "../cn.ts";
 import { BotFace, type BotFaceId } from "./bot-face.tsx";
 import { personPreset } from "./person-presets.ts";
+import "./avatar.css";
 
 export const AvatarImage = createContext<"img" | ComponentType<ImgHTMLAttributes<HTMLImageElement>>>("img");
 
@@ -86,6 +87,7 @@ function AvatarSurface({
 			style={loaded ? undefined : { backgroundColor: bubble ? undefined : tint.background, color: tint.foreground }}
 			aria-hidden="true"
 			data-avatar-fallback={loaded ? undefined : "true"}
+			data-compact-portrait={bubble && !src && !presence ? "" : undefined}
 			data-bot-presence={kind === "bot" && face === 1 && !src ? presence : undefined}
 		>
 			{!loaded && (kind === "bot" ? <BotFace id={face} background={tint.background} /> : initial)}

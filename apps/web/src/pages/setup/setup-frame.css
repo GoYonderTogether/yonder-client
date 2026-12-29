@@ -217,3 +217,7 @@
 		transform: translateY(6px);
 	}
 }
+
+.setup-bot > .bot-motion {
+	scale: 0.82;
+}

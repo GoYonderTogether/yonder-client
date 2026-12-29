@@ -368,9 +368,31 @@ html[data-native-mobile="true"] [data-settings-sidebar] > [data-shell-frame] > [
 }
 
 /* A Bot's avatar keeps its own colours in the lens; in the bar it is greyed like any other cell. */
-[data-liquid-layer="base"] .bot-tab-avatar {
+[data-liquid-layer="base"] .bot-tab-avatar:not(.bot-tab-classic) {
 	filter: grayscale(1);
 	opacity: 0.55;
+}
+
+/* Both layers draw a 22px portrait in the original 24px slot.
+   The outline uses a smaller centreline to allow for its stroke. */
+[data-liquid-layer="lens"] .bot-tab-classic > svg {
+	scale: 0.94;
+}
+[data-liquid-layer="base"] .bot-tab-classic > svg {
+	scale: 0.85;
+	overflow: visible;
+	color: var(--color-text-tertiary);
+}
+[data-liquid-layer="base"] .bot-tab-classic [data-bot-shell] {
+	stroke: currentColor;
+	stroke-width: 5.8;
+	stroke-linejoin: round;
+	fill: none;
+}
+[data-liquid-layer="base"] .bot-tab-classic [data-bot-eyes] {
+	fill: currentColor;
+	transform-origin: 32px 32px;
+	scale: 1.08;
 }
 
 [data-liquid-layer="lens"] .bot-tab-avatar:not([data-avatar-fallback]) {

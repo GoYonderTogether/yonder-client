@@ -21,6 +21,7 @@ export function BotTabAvatar({
 	muted?: boolean | undefined;
 }) {
 	const classic = botAvatarLook(bot?.avatarUrl) === "classic";
+	const standard = classic || (!bot?.avatarUrl && !/^[1-6]$/.test(bot?.avatarColor ?? ""));
 	const mark = listening ? "M3 6v4m5-7v10m5-8v6" : "M8 1C9 6 10 7 15 8C10 9 9 10 8 15C7 10 6 9 1 8C6 7 7 6 8 1Z";
 	return (
 		<span className="relative inline-flex" data-bot-tab-state={listening ? "listening" : working ? "working" : "idle"}>
@@ -30,7 +31,7 @@ export function BotTabAvatar({
 				color={classic ? undefined : bot?.avatarColor}
 				kind="bot"
 				size={24}
-				className="bot-tab-avatar"
+				className={standard ? "bot-tab-avatar bot-tab-classic" : "bot-tab-avatar"}
 			/>
 			{(listening || working) && (
 				<svg

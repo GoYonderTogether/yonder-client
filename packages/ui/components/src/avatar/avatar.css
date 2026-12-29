@@ -1,0 +1,4 @@
+/* The container establishes the target size. Only the default portrait needs breathing room. */
+[data-compact-portrait] > svg[data-bot-face] {
+	scale: 0.82;
+}
