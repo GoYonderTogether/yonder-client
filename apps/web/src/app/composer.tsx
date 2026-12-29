@@ -1,7 +1,7 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
 import { Button } from "@yonder/ui-components";
 import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMcpPaste } from "../features/me/connectors/mcp-chat.tsx";
@@ -281,6 +281,33 @@ export function Composer({
 				onClose={() => setMenuScope(undefined)}
 			/>
 		) : null;
+	const enterSends = sendOnEnter && !editor.fullscreen;
+	const mobileSend = mobilePicker && enterSends;
+	const allowNativeEnter = useRef(false);
+	// Some software keyboards request a line break without an Enter keydown.
+	const beforeInput = useEffectEvent((event: InputEvent) => {
+		if (
+			!event.cancelable ||
+			event.defaultPrevented ||
+			event.isComposing ||
+			composing.current ||
+			allowNativeEnter.current
+		)
+			return;
+		if (event.inputType !== "insertLineBreak" && event.inputType !== "insertParagraph") return;
+		event.preventDefault();
+		const match = completion.matches[completion.active];
+		if (match && completion.accept(match)) return;
+		send();
+	});
+	useLayoutEffect(() => {
+		const field = input.current;
+		if (!mobileSend || !field) return;
+		const handleInput = (event: InputEvent) => beforeInput(event);
+		field.addEventListener("beforeinput", handleInput);
+		return () => field.removeEventListener("beforeinput", handleInput);
+	}, [input, mobileSend]);
+
 	const showSend = !holdMode && (hasContent || voiceActive);
 	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
 	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
@@ -434,6 +461,7 @@ export function Composer({
 								ref={input}
 								readOnly={readOnly}
 								defaultValue={draft}
+								enterKeyHint={mobileSend ? "send" : undefined}
 								onInputCapture={(event) => {
 									// Some keyboards only mark InputEvents. A same-value commit skips React onChange.
 									const { isComposing } = event.nativeEvent as InputEvent;
@@ -458,6 +486,7 @@ export function Composer({
 									if (mobilePicker && !readOnly) haptic("light");
 								}}
 								onBlur={(event) => {
+									allowNativeEnter.current = false;
 									finishComposition(event.currentTarget);
 									completion.close();
 								}}
@@ -506,19 +535,25 @@ export function Composer({
 									finishComposition(event.currentTarget);
 									completion.sync(event.currentTarget);
 								}}
+								onKeyUp={() => {
+									allowNativeEnter.current = false;
+								}}
 								onKeyDown={(event) => {
+									const confirming =
+										composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+									allowNativeEnter.current = event.key === "Enter" && (event.shiftKey || !!confirming);
 									// Legacy WebKit can fire compositionend before the confirming keydown, which still has keyCode 229.
-									if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+									if (confirming) {
 										interrupt();
 										return;
 									}
 									const enter = event.key === "Enter" && !event.shiftKey;
-									if (event.repeat && enter && (sendOnEnter || completion.matches.length > 0)) {
+									if (event.repeat && enter && (enterSends || completion.matches.length > 0)) {
 										event.preventDefault();
 										return;
 									}
 									if (completion.keyDown(event)) return;
-									if (!enter || !sendOnEnter) {
+									if (!enter || !enterSends) {
 										interrupt();
 										return;
 									}

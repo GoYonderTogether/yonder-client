@@ -162,7 +162,7 @@ export function FrameComposer({
 				cacheFailed={draft.cacheFailed || chat.directAttachments.error === "chat.cacheFailed"}
 				disabled={savingModel || chat.blocked || (chat.task === "new" && disconnected)}
 				disconnected={disconnected}
-				sendOnEnter={!mobilePicker}
+				sendOnEnter
 				completionItems={completionItems(
 					chat.hasBot ? (skills.data?.items ?? []) : [],
 					contacts ?? [],

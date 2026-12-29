@@ -90,7 +90,47 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	expect(send).toHaveBeenCalledOnce();
 });
 
-test("desktop Enter sends, while Shift, composition and mobile Enter do not", () => {
+test("mobile Send handles keyboard and input-only actions without sending IME confirmations", () => {
+	const onSend = vi.fn();
+	const props = {
+		recipientName: null,
+		onDraftChange: vi.fn(),
+		onSend,
+		disabled: false,
+		disconnected: false,
+		mobilePicker: true,
+		sendOnEnter: true,
+	};
+	const i18n = createI18n("zh-CN");
+	const composer = (draft: string) => (
+		<I18nextProvider i18n={i18n}>
+			<Composer {...props} draft={draft} />
+		</I18nextProvider>
+	);
+	const view = render(composer(""));
+	const input = screen.getByRole("textbox");
+	const lineBreak = (isComposing = false) =>
+		fireEvent(
+			input,
+			new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertLineBreak", isComposing }),
+		);
+	expect(input).toHaveAttribute("enterkeyhint", "send");
+	fireEvent.keyDown(input, { key: "Enter" });
+	view.rerender(composer("你好"));
+	expect(lineBreak(true)).toBe(true);
+	for (const extra of [{ shiftKey: true }, { keyCode: 229 }, { isComposing: true }]) {
+		fireEvent.keyDown(input, { key: "Enter", ...extra });
+		expect(lineBreak()).toBe(true);
+		fireEvent.keyUp(input, { key: "Enter" });
+	}
+	expect(onSend).not.toHaveBeenCalled();
+	expect(lineBreak()).toBe(false);
+	expect(onSend).toHaveBeenCalledOnce();
+	expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+	expect(onSend).toHaveBeenCalledTimes(2);
+});
+
+test("Enter respects the send setting, Shift and composition", () => {
 	const send = vi.fn();
 	const props = {
 		recipientName: null,
