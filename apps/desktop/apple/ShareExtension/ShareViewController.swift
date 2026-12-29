@@ -4,7 +4,20 @@ import MapKit
 import UIKit
 import UniformTypeIdentifiers
 
-final class ShareViewController: UIViewController {
+final class ShareViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate {
+    private let search = UISearchBar()
+    private let chats = UITableView()
+    private let nextButton = UIButton(type: .system)
+    private let recipients = UITextView()
+    private var all: [ShareRecipient] = []
+    private var visible: [ShareRecipient] = []
+    private var selected: [ShareRecipient] = []
+    private var multiple = false
+    private var confirming = false
+    private var ready = false
+    private var suggested: String?
+    private var offline = false
+
     private let sender = UIButton(type: .custom)
     private let cancel = UIButton(type: .custom)
     private let heading = UILabel()
@@ -26,12 +39,12 @@ final class ShareViewController: UIViewController {
         preferredContentSize = CGSize(width: 420, height: 340)
         sender.setTitle("发送", for: .normal)
         sender.isEnabled = false
-        sender.addTarget(self, action: #selector(send), for: .touchUpInside)
+        sender.addTarget(self, action: #selector(action), for: .touchUpInside)
         cancel.setTitle("取消", for: .normal)
-        cancel.addTarget(self, action: #selector(close), for: .touchUpInside)
+        cancel.addTarget(self, action: #selector(back), for: .touchUpInside)
         heading.textAlignment = .center
         heading.font = .preferredFont(forTextStyle: .headline)
-        heading.text = target.map { "发给\($0.botName)" } ?? "Yonder"
+        heading.text = "选择聊天"
         for button in [sender, cancel] {
             button.titleLabel?.font = .preferredFont(forTextStyle: .body)
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -66,7 +79,18 @@ final class ShareViewController: UIViewController {
         let noteHeight = note.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         noteHeight.priority = .defaultHigh
         noteHeight.isActive = true
-        let stack = UIStackView(arrangedSubviews: [row, status, preview, note, spacer])
+        search.placeholder = "搜索聊天"
+        search.searchBarStyle = .minimal
+        search.delegate = self
+        chats.dataSource = self
+        chats.delegate = self
+        chats.keyboardDismissMode = .onDrag
+        chats.rowHeight = UITableView.automaticDimension
+        nextButton.addTarget(self, action: #selector(confirm), for: .touchUpInside)
+        recipients.isEditable = false
+        recipients.font = .preferredFont(forTextStyle: .headline)
+        recipients.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        let stack = UIStackView(arrangedSubviews: [row, status, search, chats, nextButton, recipients, preview, note, spacer])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -81,11 +105,10 @@ final class ShareViewController: UIViewController {
             finish("请先打开 Yonder 并登录，再重新分享。")
             return
         }
-        if let intent = extensionContext?.intent as? INSendMessageIntent,
-           intent.conversationIdentifier != target.identifier {
-            finish("这条分享建议已失效。请重新选择 Yonder。")
-            return
-        }
+        suggested = (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier
+        render()
+        status.text = "正在读取聊天…"
+        status.isHidden = false
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         loading = Task {
             do {
@@ -104,7 +127,33 @@ final class ShareViewController: UIViewController {
                 guard files.count <= 10 else { throw ShareFailure.tooLarge }
                 preview.text = (text + files.map { "\($0.name) · \(ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .file))" }).joined(separator: "\n\n")
                 view.setNeedsLayout()
-                sender.isEnabled = true
+                ready = true
+                do {
+                    all = try await ShareClient.recipients(target)
+                } catch let error as URLError where [.notConnectedToInternet, .timedOut, .cannotFindHost, .networkConnectionLost].contains(error.code) && suggested == nil {
+                    offline = true
+                    all = [ShareRecipient(id: target.conversationId, name: target.botName, detail: "Bot", isBot: true)]
+                } catch {
+                    finish("无法读取聊天。请打开 Yonder 检查登录状态后重试。")
+                    return
+                }
+                guard !Task.isCancelled, ShareDestination.current()?.identifier == target.identifier,
+                      ShareDestination.current()?.baseURL == target.baseURL else {
+                    finish("账号已变化，请重新分享。")
+                    return
+                }
+                if let suggested {
+                    guard let match = all.first(where: { "\(target.accountId):\($0.id)" == suggested }) else {
+                        finish("这条分享建议已失效。请重新选择 Yonder。")
+                        return
+                    }
+                    selected = [match]
+                    confirm()
+                } else {
+                    visible = all
+                    render()
+                    chats.reloadData()
+                }
             } catch ShareFailure.tooLarge {
                 finish("每次最多分享 10 个文件，单个文件不能超过 50 MB。")
             } catch {
@@ -140,7 +189,9 @@ final class ShareViewController: UIViewController {
 
     private func finish(_ message: String) {
         preferredContentSize = CGSize(width: 420, height: 156)
-        preview.isHidden = true
+        for child in [preview, search, chats, nextButton, recipients] { child.isHidden = true }
+        spacer.isHidden = false
+        confirming = false
         status.text = message
         status.isHidden = false
         heading.text = "Yonder"
@@ -151,33 +202,108 @@ final class ShareViewController: UIViewController {
         note.isHidden = true
     }
 
-    @objc private func send() {
+    private func render() {
+        preferredContentSize = CGSize(width: 420, height: confirming ? 420 : 620)
+        heading.text = confirming ? "发送给" : "选择聊天"
+        sender.setTitle(confirming ? "发送" : (multiple ? "取消" : "多选"), for: .normal)
+        sender.isEnabled = ready && !all.isEmpty
+        cancel.setTitle(confirming && suggested == nil ? "返回" : "关闭", for: .normal)
+        search.isHidden = confirming
+        chats.isHidden = confirming
+        nextButton.isHidden = confirming || !multiple
+        nextButton.setTitle("下一步（\(selected.count)）", for: .normal)
+        nextButton.isEnabled = !selected.isEmpty
+        for child in [recipients, preview, note, spacer] { child.isHidden = !confirming }
+        status.text = offline ? "当前离线，仅显示上次确认的主 Bot。" : (visible.isEmpty && !confirming ? "没有可选的聊天" : nil)
+        status.isHidden = status.text == nil
+    }
+
+    @objc private func action() {
+        if confirming { send(); return }
+        multiple.toggle()
+        selected.removeAll()
+        chats.reloadData()
+        render()
+    }
+
+    @objc private func back() {
+        guard confirming, suggested == nil else { close(); return }
+        note.resignFirstResponder()
+        confirming = false
+        if !multiple { selected.removeAll() }
+        render()
+    }
+
+    @objc private func confirm() {
+        guard !selected.isEmpty else { return }
+        search.resignFirstResponder()
+        confirming = true
+        recipients.text = selected.map { "\($0.name)（\($0.detail)）" }.joined(separator: "、")
+        note.placeholder = selected.allSatisfy(\.isBot) ? "想让它做什么？（选填）" : "留言（选填）"
+        render()
+    }
+
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+        visible = all.filter { searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText)
+            || $0.detail.localizedCaseInsensitiveContains(searchText) }
+        chats.reloadData()
+        render()
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        (search.text ?? "").isEmpty ? "最近聊天" : "搜索结果"
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { visible.count }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let item = visible[indexPath.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: "chat") ?? UITableViewCell(style: .subtitle, reuseIdentifier: "chat")
+        var row = cell.defaultContentConfiguration()
+        row.text = item.name
+        row.secondaryText = item.detail
+        row.image = multiple ? UIImage(systemName: selected.contains(item) ? "checkmark.circle.fill" : "circle") : nil
+        cell.contentConfiguration = row
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        let item = visible[indexPath.row]
+        if !multiple { selected = [item]; confirm(); return }
+        if let index = selected.firstIndex(of: item) { selected.remove(at: index) } else { selected.append(item) }
+        tableView.reloadRows(at: [indexPath], with: .none)
+        render()
+    }
+
+    private func send() {
         guard sender.isEnabled, let target else { return }
         sender.isEnabled = false
         cancel.isEnabled = false
         note.isEnabled = false
         isModalInPresentation = true
         heading.text = "正在发送…"
-        let job = ShareJob(nonce: UUID(), destination: target.identifier, baseURL: target.baseURL,
-                           body: ShareJob.message(note: note.text ?? "", text: text), files: files)
         Task {
-            do {
-                let folder = try YonderShareDelivery.enqueue(job, staging: staging)
-                try await YonderShareDelivery.deliver(job, folder: folder)
-                completed = true
-                close()
-            } catch ShareFailure.pending {
-                completed = true
-                finish("已保存到本机，尚未确认送达。联网后打开 Yonder，将自动续发给\(target.botName)。")
-            } catch ShareFailure.sessionChanged {
-                finish("登录或接收对象已变化。请打开 Yonder 确认后重新分享。")
-            } catch ShareFailure.tooLarge {
-                finish("内容过长，请缩短文字或改为分享文件。")
-            } catch ShareFailure.rejected {
-                finish("发送未成功。请检查分享内容和可用空间。")
-            } catch {
-                finish("未能保存分享，请检查设备存储空间。")
+            var failed = [String]()
+            var pending = [String]()
+            var queued: [(ShareRecipient, ShareJob, URL)] = []
+            // Persist every confirmed recipient before awaiting a network request.
+            for chat in selected {
+                let job = ShareJob.make(for: chat, target: target, note: note.text ?? "", text: text, files: files)
+                do { queued.append((chat, job, try YonderShareDelivery.enqueue(job, staging: staging, originals: files))) }
+                catch { failed.append(chat.name) }
             }
+            for (chat, job, folder) in queued {
+                do { try await YonderShareDelivery.deliver(job, folder: folder) }
+                catch ShareFailure.pending { pending.append(chat.name) }
+                catch { failed.append(chat.name) }
+            }
+            completed = !queued.isEmpty
+            if failed.isEmpty && pending.isEmpty { close(); return }
+            var messages = [String]()
+            if !failed.isEmpty { messages.append("未发送：\(failed.joined(separator: "、"))。请核对聊天和内容后重新分享。") }
+            if !pending.isEmpty { messages.append("尚未确认送达：\(pending.joined(separator: "、"))。联网后打开 Yonder 将自动续发。") }
+            finish(messages.joined(separator: "\n"))
         }
     }
 }
