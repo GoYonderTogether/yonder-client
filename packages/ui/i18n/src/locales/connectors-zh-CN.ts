@@ -264,6 +264,8 @@ export const connectorMessagesZhCN = {
 	requestFolderTitle: "选择要授权的文件夹",
 	requestFolderScope: "只开放所选文件夹的读取权限。",
 	requestFolderOnMac: "请在 {{device}} 的 Yonder 中打开这张卡。",
+	requestFolderContinueOnMac: "请在 {{device}} 上继续选择文件夹。",
+	requestFolderContinue: "请在目标电脑上继续选择文件夹。",
 	requestFolderChoose: "选择文件夹",
 	requestFolderIncomplete: "未完成文件夹选择",
 	requestFolderSelectionCancelled: "已取消选择文件夹",

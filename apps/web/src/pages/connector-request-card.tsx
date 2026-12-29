@@ -94,14 +94,20 @@ function RemoteFolderHint({
 	const { t } = useTranslation();
 	if (devices.isPending && !devices.isPaused) return <LoadingRow label={t("app.loading")} />;
 	const name = target?.remark?.trim() || target?.name || row.deviceName;
-	if (target?.status === "online")
+	if (target?.status === "online" || (row.state === "dispatched" && target?.status !== "offline"))
 		return (
-			<p className="interaction-card-status">
+			<p className="interaction-card-status text-balance">
 				<DeviceText
 					name={name}
 					device={target}
-					status="online"
-					text={t("connectors.requestFolderOnMac", { device: name || "Mac" })}
+					status={target?.status}
+					text={
+						row.state === "dispatched"
+							? name
+								? t("connectors.requestFolderContinueOnMac", { device: name })
+								: t("connectors.requestFolderContinue")
+							: t("connectors.requestFolderOnMac", { device: name || "Mac" })
+					}
 				/>
 			</p>
 		);
@@ -139,8 +145,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const retry = row?.state === "expired" || row?.state === "failed";
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
 	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;
-	const folderOnDevice = localFilesSupported() && !!row?.deviceHintId && local?.deviceId === row.deviceHintId;
-	const remoteFolder = confirmable && row.selectFolder && !folderOnDevice;
+	const folderTargetId = row?.deviceHintId ?? row?.deviceId;
+	const folderOnDevice = localFilesSupported() && !!folderTargetId && local?.deviceId === folderTargetId;
+	const remoteFolder = (confirmable || row?.state === "dispatched") && row?.selectFolder && !folderOnDevice;
 	// Remote folder observers need live presence, not a list of devices eligible to grant access.
 	const presence = useDevices({ enabled: !!remoteFolder, live: true });
 	const devices = useConnectorRequestDevices(id, confirmable && !remoteFolder);
@@ -241,7 +248,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const deviceFault = (showPicker && devices.isError) || (remoteFolder && presence.isError);
 	const remoteTarget =
 		remoteFolder && hasLiveDeviceSnapshot(presence)
-			? presence.data?.items.find((item) => item.id === row.deviceHintId)
+			? presence.data?.items.find((item) => item.id === folderTargetId)
 			: undefined;
 	const folderOffline = remoteFolder
 		? remoteTarget?.status === "offline"
@@ -262,7 +269,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	else if (storedFault) faultTitle = t("connectors.requestState.failed");
 
 	let statusText =
-		row.state === "expired" || row.state === "dispatched" ? t(`connectors.requestState.${row.state}`) : null;
+		row.state === "expired" || (row.state === "dispatched" && !remoteFolder)
+			? t(`connectors.requestState.${row.state}`)
+			: null;
 	let failureText: string | null = null;
 	const released = row.state === "pending" && (row.dispatchSeq ?? 0) > 0;
 	const code = failure ? actionCode : storedFailure;

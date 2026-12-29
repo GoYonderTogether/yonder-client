@@ -317,6 +317,20 @@ test.each([true, false])(
 	},
 );
 
+test("a phone names the computer still choosing a folder, without guessing a replacement", () => {
+	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceId: mac.id, state: "dispatched" });
+	const card = show();
+	expectVisibleText("Continue choosing a folder on MacBook Pro.", ".interaction-card-status");
+	state.presence.data.items = [];
+	card.rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ConnectorRequestCard id="request" />
+		</I18nextProvider>,
+	);
+	expectVisibleText("Continue choosing a folder on the target computer.", ".interaction-card-status");
+	expect(state.cancel).not.toHaveBeenCalled();
+});
+
 test("a phone identifies an offline target by ID, then waits for a manual choice on the reconnected Mac", () => {
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
 	state.localDevice = "phone";

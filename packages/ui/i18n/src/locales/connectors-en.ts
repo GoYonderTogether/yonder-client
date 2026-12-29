@@ -268,6 +268,8 @@ export const connectorMessagesEn = {
 	requestFolderTitle: "Choose a folder to share",
 	requestFolderScope: "Only the selected folder is available to read.",
 	requestFolderOnMac: "Open this card in Yonder on {{device}}.",
+	requestFolderContinueOnMac: "Continue choosing a folder on {{device}}.",
+	requestFolderContinue: "Continue choosing a folder on the target computer.",
 	requestFolderChoose: "Choose folder",
 	requestFolderIncomplete: "Folder selection not completed",
 	requestFolderSelectionCancelled: "Folder selection was cancelled",
