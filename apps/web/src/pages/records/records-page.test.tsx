@@ -45,7 +45,6 @@ vi.mock("./records-api.ts", () => ({
 vi.mock("@yonder/ui-data", () => ({ usePerson: () => undefined }));
 vi.mock("../memory/memory-home.tsx", () => ({ MemoryColumn: () => null }));
 vi.mock("./record-feed.tsx", () => ({ RecordFeed: () => <p>Saved notes</p> }));
-vi.mock("./record-picker.tsx", () => ({ RecordPicker: () => null }));
 vi.mock("./record-composer.tsx", () => ({ RecordComposer: () => null }));
 vi.mock("./recall-detail.tsx", () => ({
 	RecallDetail: ({ search }: { search?: string }) => {

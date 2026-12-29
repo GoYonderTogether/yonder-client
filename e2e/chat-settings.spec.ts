@@ -285,6 +285,14 @@ test("goal and schedule references replace one another beside their chat", async
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sch_1", (route) => route.fulfill({ json: schedule }));
+	let pinned = false;
+	await page.route("**/v1/memory/personal-records/item%3Asch_1", (route) => {
+		if (route.request().method() === "PATCH") {
+			pinned = route.request().postDataJSON().pinned;
+			return route.fulfill({ json: { ok: true } });
+		}
+		return route.fulfill({ json: { id: "item:sch_1", kind: "item", schedule, pinned, saved: false } });
+	});
 	await page.goto("/ai");
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
@@ -300,6 +308,13 @@ test("goal and schedule references replace one another beside their chat", async
 	await expect(pane(page).getByRole("heading", { name: "每日安排摘要", exact: true, level: 1 })).toBeVisible();
 	await expect(tabBody(page)).toContainText("Asia/Shanghai");
 	await page.screenshot({ path: info.outputPath("desktop-goal-and-schedule-tabs.png"), animations: "disabled" });
+	const more = pane(page).getByRole("button", { name: "更多", exact: true });
+	await more.click();
+	await page.getByRole("menuitem", { name: "置顶到「记录」首页" }).click();
+	await expect.poll(() => pinned).toBe(true);
+	await more.click();
+	await page.getByRole("menuitem", { name: "取消在「记录」首页置顶" }).click();
+	await expect.poll(() => pinned).toBe(false);
 });
 
 test.describe("phone chat settings", () => {

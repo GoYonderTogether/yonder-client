@@ -52,13 +52,11 @@
 	overflow: hidden;
 }
 .records button,
-.record-draft button,
-.record-pick button {
+.record-draft button {
 	cursor: pointer;
 }
 .records button:disabled,
-.record-draft button:disabled,
-.record-pick button:disabled {
+.record-draft button:disabled {
 	opacity: 0.48;
 	cursor: default;
 }
@@ -394,8 +392,7 @@
 	color: var(--color-text-tertiary);
 	min-height: 36px;
 }
-.record-draft,
-.record-pick {
+.record-draft {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
@@ -625,8 +622,7 @@
 	background: var(--color-bg-overlay);
 	color: var(--color-on-accent);
 }
-.record-draft [role="alert"],
-.record-pick [role="alert"] {
+.record-draft [role="alert"] {
 	font-size: var(--text-body);
 	color: var(--color-danger);
 }
@@ -686,8 +682,7 @@
 	}
 }
 @media (max-width: 680px) {
-	.record-draft,
-	.record-pick {
+	.record-draft {
 		padding: 16px;
 	}
 	.record-uploads {

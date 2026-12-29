@@ -42,7 +42,6 @@ export const recall = {
 	closeSources: "收起资料",
 	album: "相册",
 	photoPlaces: "照片地点",
-	pinPlan: "固定定时关注",
 	appleShot: "在 Apple 地图中打开最近一张的拍摄点",
 	appleMaps: "在 Apple 地图中打开",
 	appleFind: "在 Apple 地图中搜索",

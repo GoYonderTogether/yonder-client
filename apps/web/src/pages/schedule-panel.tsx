@@ -2,15 +2,18 @@ import type { ScheduleRun } from "@yonder/protocol";
 import { IconButton, ListGroup, ListRow, Menu, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedule, useScheduleActions } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Pin, PinOff } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
 import { useWatchDetail, WatchUnavailable } from "../app/watch-detail.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { itemFailure } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
+import { recordPinChange } from "./records/record-marks.ts";
+import { useRecord, useRecordActions } from "./records/records-api.ts";
 import { EarlierEvidence } from "./reference-history.tsx";
 import { describePlan, formatInstant, planStatusKey, resultWord } from "./schedule-format.ts";
 import { WatchSource } from "./watch-origin.tsx";
@@ -42,6 +45,11 @@ export function SchedulePanel({
 	const [deleting, setDeleting] = useState(false);
 	const schedule = schedules.data?.id === scheduleId ? schedules.data : undefined;
 	const detail = useWatchDetail(schedules, schedule?.title, actions.remove.error, onDeleted);
+	const recordId = `item:${scheduleId}`;
+	const query = useRecord(detail.ready && schedule ? recordId : null);
+	const record = query.isSuccess && query.data?.id === recordId && query.data.schedule ? query.data : undefined;
+	const { change } = useRecordActions();
+	const notice = useAppNotice();
 	useLayoutEffect(() => {
 		if (!detail.ready || !schedule) setDeleting(false);
 	}, [detail.ready, schedule]);
@@ -102,6 +110,16 @@ export function SchedulePanel({
 		});
 	const items = [
 		{ id: "edit", label: t("app.edit") },
+		...(record
+			? [
+					{
+						id: "pin",
+						label: t(record.pinned ? "records.unpinSchedule" : "records.pinSchedule"),
+						icon: record.pinned ? <PinOff /> : <Pin />,
+						disabled: change.isPending,
+					},
+				]
+			: []),
 		{ id: "delete", label: t("tasks.delete"), tone: "danger" as const },
 	];
 	return (
@@ -113,6 +131,13 @@ export function SchedulePanel({
 						align="end"
 						items={items}
 						onSelect={(id) => {
+							if (id === "pin" && record && !change.isPending) {
+								change.mutate(recordPinChange(record, !record.pinned), {
+									onSuccess: () =>
+										notice({ key: record.id, text: t(record.pinned ? "records.unpinned" : "records.pinnedToHome") }),
+									onError: () => notice({ key: record.id, text: t("records.failed"), tone: "error" }),
+								});
+							}
 							if (id === "delete") return setDeleting(true);
 							if (id === "edit") ask(t("tasks.presetScheduleEdit", { title: schedule.title }));
 						}}

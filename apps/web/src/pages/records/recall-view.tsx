@@ -1,6 +1,6 @@
 import { Spinner } from "@yonder/ui-components";
 import { useShellChrome } from "@yonder/ui-shell";
-import { ChevronDown, FolderOpen, MapPinPlus, Pin, X } from "lucide-react";
+import { ChevronDown, FolderOpen, MapPinPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -13,15 +13,7 @@ import { RecallTimeline } from "./recall-timeline.tsx";
 import { type PersonalRecordQuery, useRecords } from "./records-api.ts";
 import "./recall.css";
 
-export function RecallView({
-	onOpen,
-	onAddPlace,
-	onPickPlan,
-}: {
-	onOpen: OpenRecord;
-	onAddPlace?: () => void;
-	onPickPlan?: () => void;
-}) {
+export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPlace?: () => void }) {
 	const { t } = useTranslation();
 	const [params, setParams] = useSearchParams();
 	const { state } = useLocation();
@@ -104,14 +96,6 @@ export function RecallView({
 						))}
 					</div>
 				</>
-			)}
-			{mode === "topics" && onPickPlan && (
-				<div className="recall-links">
-					<button type="button" className="recall-action" onClick={onPickPlan}>
-						<Pin size={15} />
-						{t("recall.pinPlan")}
-					</button>
-				</div>
 			)}
 			{mode === "map" && records.length > 0 && onAddPlace && (
 				<div className="recall-links">

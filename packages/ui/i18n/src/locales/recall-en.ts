@@ -43,7 +43,6 @@ export const recall = {
 	closeSources: "Collapse sources",
 	album: "Photos",
 	photoPlaces: "Photo locations",
-	pinPlan: "Pin a recurring task",
 	appleShot: "Open latest photo location in Apple Maps",
 	appleMaps: "Open in Apple Maps",
 	appleFind: "Search in Apple Maps",

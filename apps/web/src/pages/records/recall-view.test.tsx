@@ -334,10 +334,9 @@ test("adjacent pages join once and a collapsed chat attachment remains available
 	fireEvent.click(screen.getByText("message b"));
 	expect(open).toHaveBeenLastCalledWith(older);
 });
-test("all five destinations are visible, and topics provides plan management without invoking search", () => {
+test("all five destinations are visible, and topics stays focused on tagged records", () => {
 	calls.records = [row("my note", { kind: "note", tags: ["Trips"] })];
-	const pick = vi.fn();
-	mount(<RecallView onOpen={vi.fn()} onPickPlan={pick} />);
+	mount(<RecallView onOpen={vi.fn()} />);
 	const nav = screen.getByRole("navigation");
 	expect(Array.from(nav.querySelectorAll("button"), (b) => b.textContent)).toEqual([
 		"Timeline",
@@ -349,8 +348,8 @@ test("all five destinations are visible, and topics provides plan management wit
 	expect(screen.queryByRole("searchbox")).toBeNull();
 	expect(screen.getByRole("button", { name: "Timeline" })).toHaveAttribute("aria-current", "page");
 	fireEvent.click(screen.getByText("Topics"));
-	fireEvent.click(screen.getByText("Pin a recurring task"));
-	expect(pick).toHaveBeenCalledOnce();
+	expect(screen.queryByText("Pin a recurring task")).toBeNull();
+	expect(screen.getByText("Trips")).toBeVisible();
 	expect(screen.getByText("Topics")).toHaveAttribute("aria-current", "page");
 	fireEvent.click(screen.getByText("Timeline"));
 	expect(screen.getByText("my note")).toBeTruthy();

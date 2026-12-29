@@ -11,10 +11,20 @@ import { SchedulePanel } from "./schedule-panel.tsx";
 
 const state = vi.hoisted(() => ({
 	schedules: [] as Schedule[],
+	pinned: false,
+	change: vi.fn(),
+	record: vi.fn(),
 	remove: vi.fn((_id: string, _options?: unknown) => {}),
 	close: vi.fn(),
 	ask: vi.fn(),
 	failure: null as Error | null,
+}));
+vi.mock("./records/records-api.ts", () => ({
+	useRecord: (id: string) => {
+		state.record(id);
+		return { isSuccess: true, data: { id, pinned: state.pinned, saved: state.pinned, schedule: {} } };
+	},
+	useRecordActions: () => ({ change: { mutate: state.change } }),
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
@@ -80,14 +90,16 @@ function show() {
 beforeEach(() => {
 	state.schedules = [plan];
 	state.failure = null;
+	state.pinned = false;
+	state.change.mockClear();
 	for (const fn of [state.remove, state.close, state.ask]) fn.mockClear();
 });
 
-test("the menu is only edit and delete, and edit fills the main Bot draft", () => {
+test("the menu includes pinning and edit fills the main Bot draft", () => {
 	show();
 	expect(screen.getByText("Recent runs")).not.toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "More" }));
-	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Delete"]);
+	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Pin to Records", "Delete"]);
 	fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
 	expect(state.ask).toHaveBeenCalledWith("Change the scheduled task 「每日摘要」 to: ");
 });
@@ -130,4 +142,16 @@ test("only the linked watch shows progress, the schedule shows actual run result
 	expect(screen.getByText(/Latest · Reported/)).toBeVisible();
 	fireEvent.click(screen.getByText("Schedule details"));
 	expect(screen.getByText("Latest")).toBeVisible();
+});
+
+test.each([false, true])("toggle Records pin for the schedule itself (pinned=%s)", (pinned) => {
+	state.pinned = pinned;
+	show();
+	expect(state.record).toHaveBeenCalledWith("item:sch_1");
+	fireEvent.click(screen.getByRole("button", { name: "More" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: pinned ? "Unpin from Records" : "Pin to Records" }));
+	expect(state.change).toHaveBeenCalledWith(
+		{ id: "item:sch_1", pinned: !pinned, ...(pinned && { saved: false }) },
+		expect.anything(),
+	);
 });

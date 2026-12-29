@@ -29,6 +29,10 @@ const plan = vi.fn(async () => schedule);
 const remove = vi.fn(async (_id: string) => {});
 const onDeleted = vi.fn();
 const denied = new ApiError({ code: "forbidden", message: "forbidden", status: 403 });
+vi.mock("../pages/records/records-api.ts", () => ({
+	useRecord: () => ({ isSuccess: false }),
+	useRecordActions: () => ({ change: {} }),
+}));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useData: () => ({ storage }),

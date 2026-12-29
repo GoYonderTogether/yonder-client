@@ -1,5 +1,4 @@
 import type { PersonalRecord } from "@yonder/protocol";
-import type { TFunction } from "i18next";
 
 export function recordDate(value: string) {
 	return new Date(value.length === 10 ? `${value}T12:00:00` : value);
@@ -60,13 +59,4 @@ export function sourceTime(
 						...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
 					});
 	return [label, includeTime && wallTime(value)].filter(Boolean).join(" ");
-}
-
-export function scheduleLabel(schedule: PersonalRecord["schedule"], t: TFunction) {
-	if (!schedule) return "";
-	const days = schedule.weekdays?.map((day) => t(`tasks.weekday${day}`)).join(t("records.separator"));
-	const frequency =
-		schedule.kind === "daily" ? t("tasks.kindDaily") : days ? t("records.weekly", { days }) : t("tasks.kindWeekly");
-	const at = schedule.atTime?.replace(/^(\d\d:\d\d):00$/, "$1");
-	return [frequency, at].filter(Boolean).join(" ");
 }

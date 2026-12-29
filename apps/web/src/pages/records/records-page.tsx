@@ -26,7 +26,6 @@ import { RecallView } from "./recall-view.tsx";
 import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
 import { recordPinChange } from "./record-marks.ts";
-import { RecordPicker } from "./record-picker.tsx";
 import { RecordSearch, type RecordSearchReturn } from "./record-search.tsx";
 import { RecordLinks, RecordTags, TagHeading, useRecordTag } from "./record-tags.tsx";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
@@ -158,7 +157,6 @@ function NoteMenu({ onEdit, onDelete, busy = false }: { onEdit: () => void; onDe
 type OverlayState =
 	| { kind: "edit"; record: PersonalRecord }
 	| { kind: "new"; files?: File[]; place?: boolean }
-	| { kind: "pick" }
 	| { kind: "delete"; record: PersonalRecord };
 
 export function RecordsPage() {
@@ -227,7 +225,6 @@ export function RecordsPage() {
 	const docked = useRegisterRecordComposer(
 		!id && !folders && (reviewing || page.records.length > 0 || page.isError) ? onAdd : undefined,
 	);
-	const pick = () => setSheet({ kind: "pick" });
 	const onClose = () => setSheet(undefined);
 	const title =
 		id || folders ? (
@@ -291,7 +288,6 @@ export function RecordsPage() {
 					{reviewing ? (
 						<RecallView
 							key={recallMode(params)}
-							onPickPlan={pick}
 							onOpen={onOpen}
 							onAddPlace={() => setSheet({ kind: "new", place: true })}
 						/>
@@ -361,7 +357,6 @@ export function RecordsPage() {
 						}}
 					/>
 				)}
-				{sheet?.kind === "pick" && <RecordPicker onClose={onClose} />}
 				{sheet?.kind === "delete" && (
 					<ConfirmDialog
 						open
