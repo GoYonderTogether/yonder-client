@@ -3,7 +3,7 @@
 //! Authorization is checked here against the device's own grant store, not only on the server: a
 //! command must name a `computer-control` connection whose grant carries `desktop: true`, be for the
 //! current owner/device/session, and not have expired — the same checks `shell_execute` makes, plus
-//! that this build is on a platform with a desktop backend. Then [`desktop::execute`] validates the
+//! that this build is on a platform with a desktop backend. Then [`desktop::References::execute`] validates the
 //! arguments and runs the native call off the IPC thread.
 
 use crate::desktop::{self, Failure};
@@ -121,22 +121,51 @@ pub async fn desktop_execute(
     // the wait by the command's own expiry and a 20 s cap, so the connector always gets an answer
     // and the run's watchdog never sees a dead command (2026-12-10, 300 s hang).
     let wait_ms = expires.saturating_sub(now_ms()).min(DESKTOP_CALL_TIMEOUT_MS);
-    let work = {
-        let operation = operation.clone();
-        let args = args.clone();
-        let call = tauri::async_runtime::spawn_blocking(move || {
-            desktop::execute(&operation, &args, backend.as_ref())
-        });
-        match tokio::time::timeout(std::time::Duration::from_millis(wait_ms), call).await {
-            Ok(joined) => joined.map_err(|_| "read_failed".to_string())?,
-            Err(_) => Err(Failure::new("timeout")),
-        }
+    // Window enumeration, AX and input share native tables. Move the guard into
+    // the worker: a timed-out blocking call can outlive its caller. Shots are independent.
+    static TABLE: tokio::sync::Mutex<Option<desktop::References>> = tokio::sync::Mutex::const_new(None);
+    let scope = json!([context, connection_id, command["revision"]]);
+    let stop = cancelled.clone();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
+    let run = async move {
+        let mut guard = if operation == "desktop_shot" {
+            None
+        } else {
+            Some(TABLE.lock().await)
+        };
+        tauri::async_runtime::spawn_blocking(move || {
+            let check = || {
+                crate::local_files_text::check(&stop, expires).map_err(Failure::new)?;
+                if std::time::Instant::now() >= deadline {
+                    Err(Failure::new("timeout"))
+                } else {
+                    Ok(())
+                }
+            };
+            let mut independent = desktop::References::default();
+            let refs = match &mut guard {
+                Some(table) => table.get_or_insert_with(Default::default),
+                None => &mut independent,
+            };
+            let read_id = if operation == "desktop_ax" {
+                getrandom::u64().map_err(|_| Failure::new("operation_failed"))?
+            } else {
+                0
+            };
+            refs.execute(&operation, &args, backend.as_ref(), &scope, read_id, check)
+        })
+        .await
+    };
+    let work = match tokio::time::timeout_at(deadline.into(), run).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(Failure::new("read_failed")),
+        Err(_) => Err(Failure::new("timeout")),
     };
 
     let state = app.state::<LocalFilesState>();
     let mut store = state.lock().map_err(|_| "read_failed".to_string())?;
     store.running.remove(&id);
-    if cancelled.load(std::sync::atomic::Ordering::SeqCst) || now_ms() >= expires {
+    if crate::local_files_text::check(&cancelled, expires).is_err() {
         return Ok(Response::new(json!({"ok": false, "error": "cancelled"}).to_string()));
     }
     if store.grant_for(&context, &connection_id)?.revision != command["revision"].as_u64().unwrap_or(1) {

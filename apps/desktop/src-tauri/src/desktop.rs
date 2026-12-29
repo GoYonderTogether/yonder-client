@@ -364,10 +364,68 @@ pub fn plan(requested: Delivery) -> Delivery {
 // Dispatch
 // ---------------------------------------------------------------------------------------------
 
-/// Run one desktop operation against `backend`. Validation happens here so the backend only ever
-/// sees well-formed requests; a `ref` that no read produced becomes `element_not_found` from the
-/// backend, never a panic.
-pub fn execute(operation: &str, args: &Value, backend: &dyn Backend) -> Result<Value, Failure> {
+/// Both native backends replace one process-wide element table on every AX read.
+/// Never expose its reusable indices outside the read that produced them.
+#[derive(Default)]
+pub struct References {
+    scope: Value,
+    window: String,
+    prefix: String,
+    len: usize,
+}
+
+impl References {
+    pub fn execute(
+        &mut self,
+        operation: &str,
+        args: &Value,
+        backend: &dyn Backend,
+        scope: &Value,
+        read_id: u64,
+        check: impl Fn() -> Result<(), Failure>,
+    ) -> Result<Value, Failure> {
+        check()?;
+        match operation {
+            "desktop_ax" => {
+                // Even a failed read may already have reset the native table.
+                self.len = 0;
+                let mut result = dispatch(operation, args, backend, check)?;
+                let nodes = result["nodes"].as_array_mut().ok_or_else(|| Failure::new("operation_failed"))?;
+                self.prefix = format!("{read_id:x}.");
+                // Mac AX and Windows UIA both enumerate n0, n1, ... . Check the
+                // invariant rather than retaining a duplicate native element table.
+                for (index, node) in nodes.iter_mut().enumerate() {
+                    let native = format!("n{index}");
+                    if node["ref"] != native {
+                        return Err(Failure::new("element_not_found"));
+                    }
+                    node["ref"] = Value::String(format!("{}{native}", self.prefix));
+                }
+                self.scope = scope.clone();
+                self.window = require_window_id(args)?;
+                self.len = nodes.len();
+                Ok(result)
+            }
+            "desktop_input" if args.get("ref").is_some() => {
+                let missing = || Failure::new("element_not_found");
+                if scope != &self.scope || require_window_id(args)? != self.window {
+                    return Err(missing());
+                }
+                let native = args["ref"].as_str().and_then(|s| s.strip_prefix(&self.prefix)).ok_or_else(missing)?;
+                let index = native.strip_prefix('n').and_then(|s| s.parse::<usize>().ok()).ok_or_else(missing)?;
+                if index >= self.len || native != format!("n{index}") {
+                    return Err(missing());
+                }
+                let mut resolved = args.clone();
+                resolved["ref"] = Value::String(native.to_owned());
+                dispatch(operation, &resolved, backend, check)
+            }
+            _ => dispatch(operation, args, backend, check),
+        }
+    }
+}
+
+fn dispatch(operation: &str, args: &Value, backend: &dyn Backend, check: impl Fn() -> Result<(), Failure>) -> Result<Value, Failure> {
     match operation {
         "desktop_windows" => {
             let windows = backend.list_windows()?;
@@ -432,6 +490,7 @@ pub fn execute(operation: &str, args: &Value, backend: &dyn Backend) -> Result<V
         }
         "desktop_input" => {
             let (input, requested) = parse_input(args)?;
+            check()?;
             let delivered = match plan(requested) {
                 Delivery::Foreground => {
                     let step = backend.input_foreground(&input)?;
@@ -440,6 +499,7 @@ pub fn execute(operation: &str, args: &Value, backend: &dyn Backend) -> Result<V
                 Delivery::Background => {
                     let step = backend.input_background(&input)?;
                     if should_escalate(requested, step) {
+                        check()?;
                         let front = backend.input_foreground(&input)?;
                         (Delivery::Foreground, front.changed)
                     } else {

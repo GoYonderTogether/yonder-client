@@ -6,6 +6,11 @@ use super::*;
 use serde_json::json;
 use std::sync::Mutex;
 
+// Exercise the platform contract directly where a test intentionally supplies native indices.
+fn execute(operation: &str, args: &Value, backend: &dyn Backend) -> Result<Value, Failure> {
+    dispatch(operation, args, backend, || Ok(()))
+}
+
 /// A backend that answers from fixed data and records which delivery path it was asked for. A `ref`
 /// not in `valid_refs` is `element_not_found`, reproducing the real backends' ref-scope rule.
 struct Fake {
@@ -415,4 +420,71 @@ fn only_a_desktop_operation_reaches_the_backend() {
     let fake = Fake::new();
     assert_eq!(execute("shell", &json!({}), &fake).unwrap_err(), Failure::new("permission_denied"));
     assert!(fake.called().is_empty());
+}
+
+#[test]
+fn another_read_must_not_retarget_a_previous_click() {
+    let fake = Fake::new();
+    let scope = json!(["session", "connection", 1]);
+    let mut refs = References::default();
+    let mut execute = |op, args: Value, id| refs.execute(op, &args, &fake, &scope, id, || Ok(()));
+    let first = execute("desktop_ax", json!({"windowId":"w1"}), 1).unwrap();
+    let click = json!({"windowId":"w1","action":"click","ref":first["nodes"][0]["ref"]});
+    let second = execute("desktop_ax", json!({"windowId":"w2"}), 2).unwrap();
+    assert_eq!(execute("desktop_input", click, 0), Err(Failure::new("element_not_found")));
+    let next = json!({"windowId":"w2","action":"click","ref":second["nodes"][0]["ref"]});
+    execute("desktop_input", next.clone(), 0).unwrap();
+    execute("desktop_ax", json!({"windowId":"w2"}), 3).unwrap();
+    assert_eq!(execute("desktop_input", next, 0), Err(Failure::new("element_not_found")));
+    assert_eq!(fake.called(), ["read_ax", "read_ax", "input_background", "read_ax"]);
+}
+
+#[test]
+fn a_ref_requires_its_window_session_grant_and_exact_index_even_with_coordinates() {
+    let mut fake = Fake::new();
+    let mut other = fake.windows[0].clone();
+    other.id = "w2".into(); // Same app, title and PID.
+    fake.windows.push(other);
+    let scope = json!(["session", "connection", 1]);
+    let mut refs = References::default();
+    let read = refs.execute("desktop_ax", &json!({"windowId":"w1"}), &fake, &scope, 66, || Ok(())).unwrap();
+    let key = read["nodes"][0]["ref"].as_str().unwrap();
+    assert!(key.len() <= 256);
+    for (owner, window, reference) in [
+        (scope.clone(), "w2", key.to_owned()),
+        (json!(["other", "connection", 1]), "w1", key.to_owned()),
+        (json!(["session", "other", 1]), "w1", key.to_owned()),
+        (json!(["session", "connection", 2]), "w1", key.to_owned()),
+        (scope.clone(), "w1", format!("{key}0")),
+        (scope.clone(), "w1", "n0".into()),
+    ] {
+        let click = json!({"windowId":window,"action":"click","ref":reference,"x":1,"y":2});
+        let result = refs.execute("desktop_input", &click, &fake, &owner, 0, || Ok(()));
+        assert_eq!(result, Err(Failure::new("element_not_found")));
+    }
+    fake.deny = Some(Failure::new("window_not_found"));
+    assert!(refs.execute("desktop_ax", &json!({"windowId":"w2"}), &fake, &scope, 67, || Ok(())).is_err());
+    fake.deny = None;
+    let click = json!({"windowId":"w1","action":"click","ref":key});
+    assert_eq!(refs.execute("desktop_input", &click, &fake, &scope, 0, || Ok(())), Err(Failure::new("element_not_found")));
+    assert_eq!(fake.called(), ["read_ax", "read_ax"]);
+}
+
+#[test]
+fn a_cancelled_or_expired_input_cannot_start_or_escalate_after_waiting() {
+    for reason in ["cancelled", "timeout"] {
+        for allowed_checks in 0..=2 {
+            let mut fake = Fake::new();
+            fake.background_changed = Some(false);
+            let checks = std::cell::Cell::new(0);
+            let check = || {
+                checks.set(checks.get() + 1);
+                if checks.get() > allowed_checks { Err(Failure::new(reason)) } else { Ok(()) }
+            };
+            let click = json!({"windowId":"w1","action":"click","x":1,"y":2});
+            let result = References::default().execute("desktop_input", &click, &fake, &Value::Null, 0, check);
+            assert_eq!(result, Err(Failure::new(reason)));
+            assert_eq!(fake.called(), if allowed_checks == 2 { vec!["input_background"] } else { vec![] });
+        }
+    }
 }
