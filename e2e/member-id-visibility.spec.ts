@@ -19,10 +19,14 @@ test("public profile, chat namecard and mention suggestions hide IDs without los
 	await expect(page.getByText(`@${member.handle}`, { exact: true })).toHaveCount(0);
 	await page.goto("/ai");
 	const composer = page.getByRole("textbox").last();
-	await composer.fill(`@${member.handle}`);
+	await composer.fill("@验收");
 	const option = page.getByRole("option", { name: /验收好友/ });
 	await expect(option).toBeVisible();
 	await expect(option).not.toContainText(member.handle);
+	// A private ID must not work as an alias even when the contact payload contains it.
+	await composer.fill(`@${member.handle}`);
+	await expect(option).toHaveCount(0);
+	await composer.fill(`@${member.displayName}`);
 	await option.click();
 	await expect(composer).toHaveValue(`@${member.displayName} `);
 });
@@ -33,7 +37,7 @@ for (const width of [1440, 900, 390]) {
 			const { userAgent } = devices["iPhone 15"];
 			test.use({ userAgent, isMobile: true, hasTouch: true });
 		}
-		test(`Bot ID is visible in settings only at ${width}px`, async ({ page }, info) => {
+		test(`Only the owner's explicit ID editor reveals an ID at ${width}px`, async ({ page }, info) => {
 			await page.setViewportSize({ width, height: 900 });
 			await isolateChat(page);
 			await page.goto("/ai");
@@ -44,8 +48,21 @@ for (const width of [1440, 900, 390]) {
 			if (width !== 900)
 				await page.screenshot({ path: info.outputPath(`bot-status-${width}.png`), animations: "disabled" });
 			await page.goto(`/me/bots/${bot.id}`);
-			await expect(page.getByText(`@${bot.handle}`, { exact: true }).last()).toBeVisible();
+			await expect(status.getByText(bot.displayName, { exact: true })).toBeVisible();
+			await expect(status.getByText("修改头像和名字")).toBeVisible();
+			await expect(page.getByText(bot.handle)).toHaveCount(0);
 			if (width === 1440) await page.screenshot({ path: info.outputPath("bot-settings.png"), animations: "disabled" });
+
+			await page.goto("/me/account");
+			const reveal = page.getByRole("button", { name: "ID", exact: true });
+			await expect(reveal).toBeEnabled();
+			await expect(page.getByText(person.handle)).toHaveCount(0);
+			const editor = page.getByRole("textbox", { name: "ID", exact: true });
+			await expect(editor).toHaveCount(0);
+			await reveal.click();
+			await expect(editor).toBeVisible();
+			await expect(editor).toHaveValue(person.handle);
+			await expect(page.getByText(bot.handle)).toHaveCount(0);
 		});
 	});
 }
