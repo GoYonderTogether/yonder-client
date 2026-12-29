@@ -1,3 +1,4 @@
+import { flushCompletions, saveCompletion } from "./completions.mjs";
 import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession, sameBinding } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
 import { openModelRelay } from "./model-relay.mjs";
@@ -44,26 +45,77 @@ export async function runDaemon({ log = console.log } = {}) {
 
 	const serverUrl = config.serverUrl || DEFAULT_SERVER_URL;
 	const terminal = new TerminalRunner({
+		onStarting: (report, revision) => saveCompletion(config, report, revision),
 		onFinished: (report, revision) => {
-			void reportFinished(report, revision).catch(() => log("[yonder-headless] completion unavailable"));
+			void saveCompletion(config, report, revision).then(flush, () => log("[yonder-headless] completion unavailable"));
 		},
 	});
 
-	async function reportFinished(report, revision) {
+	// The next heartbeat also retries a lost acknowledgement. Never enqueue a command.
+	let flushing = false;
+	let dirty = false;
+	async function flush() {
+		dirty = true;
+		if (flushing) return;
+		flushing = true;
+		try {
+			while (dirty && !stopped) {
+				dirty = false;
+				await flushCompletions(config, reportFinished, log);
+			}
+		} catch {
+			log("[yonder-headless] completion unavailable");
+		} finally {
+			flushing = false;
+		}
+	}
+
+	const legacy = new Map();
+	async function reportFinished(report) {
+		if ((legacy.get(report.jobId) ?? 0) > Date.now()) return false;
 		const ws = socket;
-		if (ws?.readyState !== WebSocket.OPEN || !(await stillSignedIn())) return;
+		if (ws?.readyState !== WebSocket.OPEN || !(await stillSignedIn())) return false;
 		const grants = await currentGrants();
-		if (!(await stillSignedIn()) || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
+		if (!(await stillSignedIn()) || ws !== socket || ws.readyState !== WebSocket.OPEN) return false;
 		const grant = activeGrant(config, grants);
+		if (!Array.isArray(grants)) return false;
 		if (
-			grant?.revision !== revision ||
+			grant?.revision !== report.revision ||
 			!grant?.capabilities?.terminal ||
 			(config.capabilities !== undefined && !config.capabilities?.terminal)
 		) {
 			log("[yonder-headless] completion withheld");
-			return;
+			return true;
 		}
-		ws.send(JSON.stringify({ type: "shell.job.finished", connectionId: grant.id, ...report }));
+		const body = { type: "shell.job.finished", connectionId: grant.id, ...report };
+		try {
+			const ack = await apiRequest(serverUrl, "/v1/connectors/shell-jobs/finished", {
+				method: "POST",
+				token: config.accessToken,
+				body,
+				signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+			});
+			if (ack?.ok) legacy.delete(report.jobId);
+			return ack?.ok === true;
+		} catch (error) {
+			if (error.status === 404) {
+				// One legacy notification per job. A successful send is not a durable acknowledgement.
+				const sent = legacy.has(report.jobId);
+				if (
+					!(await stillSignedIn()) ||
+					ws !== socket ||
+					ws.readyState !== WebSocket.OPEN ||
+					(config.capabilities !== undefined && !config.capabilities?.terminal) ||
+					(config.revision ?? 1) !== report.revision
+				)
+					return false;
+				if (!sent) ws.send(JSON.stringify(body));
+				legacy.set(report.jobId, Date.now() + REFRESH_EVERY_MS);
+				return false;
+			}
+			if ([400, 403, 410].includes(error.status)) return true;
+			throw error;
+		}
 	}
 
 	async function stillSignedIn() {
@@ -243,6 +295,7 @@ export async function runDaemon({ log = console.log } = {}) {
 			);
 			log(`[yonder-headless] connected (${config.deviceName || config.deviceId}, connection=${config.connectionId})`);
 			void announce(grants);
+			void flush();
 			heartbeatTimer = setInterval(() => {
 				if (ws !== socket || stopped) return;
 				arm();
@@ -261,6 +314,7 @@ export async function runDaemon({ log = console.log } = {}) {
 			if (msg?.type === "pong" && heartbeatTimer) {
 				clearTimeout(watchdog);
 				void announce();
+				void flush();
 			}
 			if (relay && (msg?.type === "provider.relay.request" || msg?.type === "provider.relay.cancel")) void relay(msg);
 			if (msg?.type === "connector.command" && msg.command) {

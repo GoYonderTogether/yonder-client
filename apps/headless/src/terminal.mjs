@@ -4,12 +4,12 @@ import { createWriteStream } from "node:fs";
 import { mkdir, open, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { EVENT_TAIL_BYTES, eventTail } from "./completions.mjs";
 import { dataDir } from "./config.mjs";
 
 const MAX_OUTPUT_BYTES = 65_536;
 const HEAD_BYTES = 16_384;
 const TAIL_BYTES = 49_152;
-const EVENT_TAIL_BYTES = 16_384;
 const DEFAULT_FOREGROUND_MS = 10_000;
 
 function clipOutput(buf) {
@@ -36,8 +36,10 @@ function spawnShell(command, workdir, useStdin) {
 export class TerminalRunner {
 	#jobs = new Map();
 	#onFinished;
+	#onStarting;
 
-	constructor({ onFinished } = {}) {
+	constructor({ onFinished, onStarting } = {}) {
+		this.#onStarting = onStarting;
 		this.#onFinished = onFinished;
 	}
 
@@ -56,14 +58,22 @@ export class TerminalRunner {
 		const jobsDir = path.join(dataDir(), "jobs");
 		await mkdir(jobsDir, { recursive: true });
 		const logPath = path.join(jobsDir, `${jobId}.log`);
-		const logStream = createWriteStream(logPath, { flags: "a" });
+		const notify = this.#onFinished && args.notify !== false;
+		const startedAt = Date.now();
+		const command = [...cmd].slice(0, 80).join("");
+		if (notify) await this.#onStarting?.({ jobId, command, status: "running", startedAt }, revision);
+		const logStream = createWriteStream(logPath, { flags: "wx", mode: 0o600 });
+		let logFailed = false;
+		logStream.on("error", () => {
+			logFailed = true;
+		});
 		const child = spawnShell(cmd, workdir, Boolean(args.stdin));
 
 		const job = {
 			jobId,
 			name: cmd.trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 80),
 			status: "running",
-			startedAt: Date.now(),
+			startedAt,
 			exitCode: null,
 			logPath,
 			child,
@@ -81,10 +91,9 @@ export class TerminalRunner {
 		}
 
 		// Keep the event independent of the log path and bounded even for binary output.
-		const notify = this.#onFinished && args.notify !== false;
 		let tail = Buffer.alloc(0);
 		const append = (chunk) => {
-			logStream.write(chunk);
+			if (!logFailed) logStream.write(chunk);
 			if (notify)
 				tail = Buffer.concat([
 					tail.subarray(Math.max(0, tail.length + chunk.length - EVENT_TAIL_BYTES)),
@@ -95,38 +104,31 @@ export class TerminalRunner {
 		child.stderr?.on("data", append);
 
 		job.donePromise = new Promise((resolve) => {
-			child.on("close", (code) => {
+			// Node also emits close after a spawn error. Settle only from close.
+			let failed = false;
+			child.once("error", () => {
+				failed = true;
+			});
+			child.once("close", (code) => {
 				if (hardTimer) clearTimeout(hardTimer);
-				logStream.end(() => {
-					if (job.status === "running") job.status = job.timedOut ? "killed" : "done";
-					job.exitCode = code;
+				logStream.end((error) => {
+					if (job.status === "running")
+						job.status = failed || error || logFailed ? "lost" : job.timedOut ? "killed" : "done";
+					job.exitCode = job.status === "lost" ? null : code;
 					if (notify) {
-						// UTF-8 replacement characters can expand invalid input beyond the byte limit.
-						const bytes = Buffer.from(tail.toString("utf8").replaceAll("\0", ""));
-						let start = Math.max(0, bytes.length - EVENT_TAIL_BYTES);
-						while ((bytes[start] & 0xc0) === 0x80) start++;
 						this.#onFinished(
 							{
 								jobId,
-								command: [...cmd].slice(0, 80).join(""),
+								command,
 								status: job.status,
 								exitCode: job.exitCode,
-								elapsedMs: Math.max(0, Date.now() - job.startedAt),
-								outputTail: bytes.toString("utf8", start),
+								elapsedMs: Math.max(0, Date.now() - startedAt),
+								outputTail: job.status === "lost" ? "" : eventTail(tail),
 							},
 							revision,
 						);
 						tail = Buffer.alloc(0);
 					}
-					resolve();
-				});
-			});
-			child.on("error", (err) => {
-				logStream.write(`\n[spawn error] ${err.message}\n`);
-				if (hardTimer) clearTimeout(hardTimer);
-				logStream.end(() => {
-					job.status = "done";
-					job.exitCode = 127;
 					resolve();
 				});
 			});
@@ -144,6 +146,7 @@ export class TerminalRunner {
 		const buf = await readFile(logPath).catch(() => Buffer.alloc(0));
 		const { output, truncated } = clipOutput(buf);
 
+		if (job.status === "lost") return { ok: false, error: "operation_failed" };
 		if (job.timedOut) return { ok: false, error: "timeout" };
 		if (job.status === "running") {
 			return {

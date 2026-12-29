@@ -443,6 +443,8 @@ describe("headless loopback gateway", () => {
 async function daemonFixture(t, { refreshToken, request } = {}) {
 	const dir = await mkdtemp(path.join(os.tmpdir(), "headless-reconnect-"));
 	const saved = process.env.YONDER_HEADLESS_CONFIG;
+	const previousData = process.env.YONDER_HEADLESS_DATA;
+	process.env.YONDER_HEADLESS_DATA = dir;
 	const listeners = new Map(["SIGINT", "SIGTERM"].map((name) => [name, process.listeners(name)]));
 	const sockets = [];
 	const grant = {
@@ -459,6 +461,8 @@ async function daemonFixture(t, { refreshToken, request } = {}) {
 		for (const [name, prior] of listeners)
 			for (const fn of process.listeners(name)) if (!prior.includes(fn)) process.off(name, fn);
 		globalThis.WebSocket = OriginalSocket;
+		if (previousData === undefined) delete process.env.YONDER_HEADLESS_DATA;
+		else process.env.YONDER_HEADLESS_DATA = previousData;
 		if (saved === undefined) delete process.env.YONDER_HEADLESS_CONFIG;
 		else process.env.YONDER_HEADLESS_CONFIG = saved;
 		await rm(dir, { recursive: true, force: true });
@@ -493,6 +497,7 @@ async function daemonFixture(t, { refreshToken, request } = {}) {
 	t.mock.method(globalThis, "fetch", async (url, options) => {
 		if (url.endsWith("/v1/connectors")) return Response.json({ items: [grant] });
 		if (request) return request(url, options);
+		if (url.endsWith("/shell-jobs/finished")) return Response.json({}, { status: 404 });
 		receipts.push(url);
 		throw new Error("receipt lost");
 	});
@@ -828,4 +833,86 @@ it("binds a local Responses service to the signed-in device only, validating rev
 	await relay(msg);
 	assert.deepEqual(sent, []);
 	assert.equal(calls.length, 5);
+});
+
+it("completion recovery keeps no second output copy, drops foreign jobs and never confirms a lost exit", async (t) => {
+	const { flushCompletions, saveCompletion } = await import("./completions.mjs");
+	const { mkdir, readFile, readdir } = await import("node:fs/promises");
+	const { config } = await daemonFixture(t);
+	const dir = process.env.YONDER_HEADLESS_DATA;
+	const jobs = path.join(dir, "jobs");
+	await mkdir(jobs);
+	const report = {
+		jobId: "job_000000000000",
+		command: "test",
+		status: "done",
+		elapsedMs: 1,
+		exitCode: 0,
+		outputTail: "private output",
+	};
+	const logfile = path.join(jobs, `${report.jobId}.log`);
+	await writeFile(logfile, report.outputTail);
+	await saveCompletion(config, report, 1);
+	const receipts = path.join(dir, "receipts");
+	const [scope] = await readdir(receipts);
+	const saved = await readFile(path.join(receipts, scope, report.jobId), "utf8");
+	assert.equal(saved.includes(report.outputTail), false);
+	assert.equal(saved.includes("accessToken"), false);
+	const delivered = [];
+	async function flush(ack, owner = config) {
+		await flushCompletions(
+			owner,
+			async (event) => {
+				delivered.push(event);
+				return ack;
+			},
+			() => {},
+		);
+	}
+	await flush(false);
+	await flush(true);
+	await flush(true);
+	assert.equal(delivered.length, 2);
+	assert.deepEqual(delivered[0], { ...report, revision: 1 });
+	assert.deepEqual(delivered[1], delivered[0]);
+	await saveCompletion(config, report, 1);
+	await writeFile(logfile, "a different private log");
+	await flush(true);
+	assert.deepEqual(delivered.at(-1), {
+		jobId: report.jobId,
+		command: "test",
+		elapsedMs: 1,
+		revision: 1,
+		status: "lost",
+		outputTail: "",
+	});
+	await saveCompletion(config, report, 1);
+	await rm(logfile);
+	await flush(true);
+	assert.equal(delivered.at(-1).status, "lost");
+	for (const change of [
+		{ revision: 2 },
+		{ deviceId: "foreign" },
+		{ connectionId: "changed" },
+		{ serverUrl: "https://example.invalid" },
+	]) {
+		await saveCompletion(config, report, 1);
+		await flush(true, { ...config, ...change });
+	}
+	assert.equal(delivered.length, 4);
+});
+
+it("a spawn failure settles once with an unknown exit", async (t) => {
+	const { calls } = await daemonFixture(t);
+	calls.mock.restore();
+	const reports = [];
+	const runner = new TerminalRunner({ onFinished: (event) => reports.push(event) });
+	const result = await runner.run({
+		operation: "shell",
+		args: { command: "echo sample", workdir: path.join(process.env.YONDER_HEADLESS_DATA, "missing") },
+	});
+	assert.equal(result.ok, false);
+	assert.equal(reports.length, 1);
+	assert.equal(reports[0].status, "lost");
+	assert.equal(reports[0].exitCode, null);
 });
