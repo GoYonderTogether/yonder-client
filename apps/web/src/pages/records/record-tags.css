@@ -1,3 +1,17 @@
+.record-sidebar-tags a span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.record-sidebar-tags small,
+.record-tag-picker small {
+	color: var(--color-text-tertiary);
+	margin-inline-start: auto;
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
 .record-sidebar-tags h2,
 .record-tag-heading,
 .record-tag-picker > div,
@@ -70,15 +84,15 @@
 	font-size: var(--text-h3);
 	font-weight: var(--font-weight-semibold);
 }
-.record-tag-heading > svg,
-.record-tag-picker button[aria-label] svg[fill="currentColor"] {
-	color: var(--color-accent-text);
-	flex: none;
-}
 .record-tag-heading small {
 	font-size: var(--text-caption);
 	color: var(--color-text-tertiary);
 	white-space: nowrap;
+}
+.record-tag-heading > svg,
+.record-sidebar-tags a[aria-current] small {
+	color: var(--color-accent-text);
+	flex: none;
 }
 .record-tag-heading button {
 	margin-inline-start: auto;
@@ -121,4 +135,36 @@
 }
 .record-tag-picker button:hover {
 	background: var(--color-bg-hover);
+}
+
+.record-tag-editor,
+.record-tag-editor > div {
+	display: flex;
+	gap: var(--spacing-2);
+	align-items: center;
+	flex-wrap: wrap;
+}
+.record-tag-editor > div {
+	flex-basis: 100%;
+}
+.record-tag-editor input {
+	flex: 1;
+	min-width: min(100%, 180px);
+	padding: var(--spacing-2);
+}
+.record-tag-editor button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-subtle);
+	overflow-wrap: anywhere;
+}
+.record-tag-editor > button {
+	color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+}
+.record-tag-editor button svg {
+	flex: none;
 }

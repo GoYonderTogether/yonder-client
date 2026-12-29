@@ -1,3 +1,9 @@
+.record-meta a {
+	color: var(--color-accent-text);
+	overflow-wrap: anywhere;
+	text-decoration: none;
+	line-height: 30px;
+}
 /* The frame reserves the header. Keep the lower fade above the measured floating composer. */
 [data-frame-scroll]:has(> .records, > div > .records) {
 	--records-bottom: calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px));
@@ -250,14 +256,13 @@
 .record-meta {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	flex-wrap: wrap;
 	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);
 	min-height: 22px;
-	gap: 12px;
+	gap: 0 10px;
 }
 .record-meta button {
-	width: 100%;
 	min-height: 30px;
 	display: inline-flex;
 	align-items: center;

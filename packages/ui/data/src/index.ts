@@ -140,7 +140,7 @@ export {
 	useUsageRunCalls,
 	useUsageRuns,
 } from "./hooks/quota.ts";
-export { useRecord, useRecordActions, useRecords } from "./hooks/records.ts";
+export { useRecord, useRecordActions, useRecords, useRecordTags } from "./hooks/records.ts";
 export {
 	sceneOf,
 	useProviderReferences,

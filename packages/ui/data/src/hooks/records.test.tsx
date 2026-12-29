@@ -4,9 +4,15 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { keys } from "../query/keys.ts";
-import { useRecord, useRecordActions, useRecords } from "./records.ts";
+import { useRecord, useRecordActions, useRecords, useRecordTags } from "./records.ts";
 
-const api = vi.hoisted(() => ({ record: vi.fn(), records: vi.fn(), deleteRecord: vi.fn() }));
+const api = vi.hoisted(() => ({
+	record: vi.fn(),
+	records: vi.fn(),
+	deleteRecord: vi.fn(),
+	recordTags: vi.fn(),
+	updateRecord: vi.fn(),
+}));
 vi.mock("../query/provider.tsx", () => ({ useApi: () => api }));
 vi.mock("./account.ts", () => ({ usePerson: () => ({ id: "owner" }) }));
 
@@ -21,13 +27,15 @@ function mount() {
 		<QueryClientProvider client={client}>{children}</QueryClientProvider>
 	);
 	api.record.mockResolvedValue(note);
+	api.recordTags.mockResolvedValue({ items: [] });
 	api.records.mockResolvedValue(page);
 	const hook = renderHook(
 		() => ({
 			detail: useRecord(note.id),
 			home: useRecords({ view: "home", limit: 40 }),
 			recall: useRecords({ view: "all", q: "note" }),
-			remove: useRecordActions().remove,
+			...useRecordActions(),
+			tagIndex: useRecordTags(),
 		}),
 		{ wrapper },
 	);
@@ -96,4 +104,18 @@ test("a failed delete preserves the visible detail and lists and reports the err
 	expect(result.current.recall.records).toEqual([note, keep]);
 	expect(api.records).toHaveBeenCalledTimes(2);
 	expect(api.record).toHaveBeenCalledTimes(1);
+});
+
+test("a saved edit updates the tag index and deletion removes its last use", async () => {
+	const { result } = mount();
+	await waitFor(() => expect(result.current.tagIndex.isSuccess).toBe(true));
+	const tag = { name: "吃饭", count: 1, pinned: false };
+	api.updateRecord.mockResolvedValue({ ...note, tags: [tag.name] });
+	api.recordTags.mockResolvedValue({ items: [tag] });
+	await act(() => result.current.change.mutateAsync({ id: note.id, tags: [tag.name] }));
+	await waitFor(() => expect(result.current.tagIndex.tags).toEqual([tag]));
+	api.deleteRecord.mockResolvedValue({ ok: true });
+	api.recordTags.mockResolvedValue({ items: [] });
+	await act(() => result.current.remove.mutateAsync(note.id));
+	await waitFor(() => expect(result.current.tagIndex.tags).toEqual([]));
 });

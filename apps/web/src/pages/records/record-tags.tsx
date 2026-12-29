@@ -1,55 +1,13 @@
 import { Button, IconButton, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Hash, Layers, Pin, Plus, Star, Tags, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Hash, Layers, Pin, PinOff, Plus, Tags, X } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { recordTitle } from "./record-preview.ts";
-import { useRecords } from "./records-api.ts";
+import { useRecords, useRecordTags } from "./records-api.ts";
 import "./record-tags.css";
-
-const changed = "yonder:record-tags";
-function subscribe(update: () => void) {
-	window.addEventListener("storage", update);
-	window.addEventListener(changed, update);
-	return () => {
-		window.removeEventListener("storage", update);
-		window.removeEventListener(changed, update);
-	};
-}
-
-function useFavorites() {
-	const person = usePerson();
-	const key = person && `yonder.record-tags:${person.id}`;
-	const raw = useSyncExternalStore(subscribe, () => {
-		try {
-			return key ? localStorage.getItem(key) : null;
-		} catch {
-			return null;
-		}
-	});
-	let favorites: string[] = [];
-	try {
-		const values: unknown = raw && JSON.parse(raw);
-		if (Array.isArray(values))
-			favorites = values.filter((v) => typeof v === "string" && v.length > 0 && v.length <= 80);
-	} catch {
-		// A damaged preference must not prevent opening records.
-	}
-	function toggle(tag: string) {
-		if (!key) return false;
-		const next = favorites.includes(tag) ? favorites.filter((v) => v !== tag) : [...favorites, tag];
-		try {
-			localStorage.setItem(key, JSON.stringify(next));
-			window.dispatchEvent(new Event(changed));
-			return true;
-		} catch {
-			return false;
-		}
-	}
-	return { favorites, toggle, owner: person?.id };
-}
 
 export function useRecordTag() {
 	const { state } = useLocation();
@@ -95,14 +53,19 @@ export function RecordLinks() {
 
 export function RecordTags({ compact = false }: { compact?: boolean }) {
 	const { t } = useTranslation();
-	const { favorites, owner } = useFavorites();
+	const owner = usePerson()?.id;
+	const { tags } = useRecordTags();
 	const [picker, setPicker] = useState<"add" | "all">();
 	const tag = useRecordTag();
 	const [params] = useSearchParams();
-	// Keep a one-off selection visible without adding it to the user's favorites.
-	const names = compact && tag && !favorites.includes(tag) ? [tag, ...favorites] : favorites;
+	const active = tags.find((item) => item.name === tag);
+	const visible = compact ? tags : tags.slice(0, 10);
+	const names =
+		tag && (!active || !visible.includes(active))
+			? [active ?? { name: tag, pinned: false, count: undefined }, ...visible]
+			: visible;
 	const strip = useRef<HTMLDivElement>(null);
-	const selectedIndex = compact ? names.indexOf(tag) : -1;
+	const selectedIndex = compact ? names.findIndex((item) => item.name === tag) : -1;
 	useLayoutEffect(() => {
 		const row = strip.current;
 		if (!row) return;
@@ -123,7 +86,7 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 		observer.observe(row);
 		return () => observer.disconnect();
 	}, [tag, selectedIndex]);
-	const links = names.map((name) => (
+	const links = names.map(({ name, pinned, count }) => (
 		<Link
 			key={name}
 			to="/memory"
@@ -132,6 +95,12 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 		>
 			{!compact && <Hash size={17} aria-hidden />}
 			<span>{name}</span>
+			{!compact && (
+				<>
+					{pinned && <Pin size={14} aria-hidden />}
+					<small aria-hidden>{count}</small>
+				</>
+			)}
 		</Link>
 	));
 	return (
@@ -151,16 +120,18 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 			) : (
 				<>
 					<h2>
-						{t("records.favorites")}
+						{t("records.tag")}
 						<IconButton aria-label={t("records.addTag")} onClick={() => setPicker("add")}>
 							<Plus />
 						</IconButton>
 					</h2>
 					{links}
-					<button type="button" className="record-all-tags" onClick={() => setPicker("all")}>
-						<Tags size={18} aria-hidden />
-						{t("records.allTags")}
-					</button>
+					{tags.length > 10 && (
+						<button type="button" className="record-all-tags" onClick={() => setPicker("all")}>
+							<Tags size={18} aria-hidden />
+							{t("records.moreTags")}
+						</button>
+					)}
 				</>
 			)}
 			{picker && <TagPicker add={picker === "add"} close={() => setPicker(undefined)} />}
@@ -172,23 +143,17 @@ function TagPicker({ add, close }: { add: boolean; close: () => void }) {
 	const { mode } = useShellChrome();
 	const { t } = useTranslation();
 	const navigate = useNavigate();
-	const { favorites, toggle, owner } = useFavorites();
+	const owner = usePerson()?.id;
+	const current = useRecordTag();
+	const page = useRecordTags();
+	const change = page.changeTag;
 	const [text, setText] = useState("");
-	const [failed, setFailed] = useState(false);
-	const page = useRecords({ view: "home", mode: "topics", limit: 500 });
 	const filter = text.trim().replace(/^#+/, "");
-	const tags = [...new Set([...favorites, ...page.records.flatMap((r) => r.tags)])].filter((tag) =>
-		tag.toLowerCase().includes(filter.toLowerCase()),
-	);
-	const create = filter && !/[\s,#，]/.test(filter) && !tags.includes(filter);
+	const tags = page.tags.filter(({ name }) => name.toLowerCase().includes(filter.toLowerCase()));
+	const create = filter && !/[\s,#，]/.test(filter) && !tags.some(({ name }) => name === filter);
 	function select(name: string) {
 		close();
 		navigate("/memory", { state: { recordTag: { owner, name } } });
-	}
-	function pin(name: string, open = false) {
-		const ok = toggle(name);
-		setFailed(!ok);
-		if (ok && open) select(name);
 	}
 	return (
 		<Overlay
@@ -209,38 +174,59 @@ function TagPicker({ add, close }: { add: boolean; close: () => void }) {
 					value={text}
 					onChange={(e) => setText(e.target.value)}
 				/>
-				{failed && <p role="alert">{t("records.failed")}</p>}
+				{change.isError && <p role="alert">{t("records.failed")}</p>}
 				{create && (
-					<button type="button" onClick={() => pin(filter, true)}>
+					<button
+						type="button"
+						disabled={change.isPending}
+						onClick={() => change.mutate({ name: filter, action: "create" }, { onSuccess: () => select(filter) })}
+					>
 						<Plus size={17} />
 						{t("records.createTag", { tag: filter })}
 					</button>
 				)}
-				{tags.map((name) => {
-					const starred = favorites.includes(name);
-					return (
-						<div key={name}>
-							<button type="button" onClick={() => (add && !starred ? pin(name, true) : select(name))}>
-								<Hash size={17} aria-hidden />
-								<span>{name}</span>
-							</button>
+				{tags.map(({ name, count, pinned }) => (
+					<div key={name}>
+						<button type="button" onClick={() => select(name)}>
+							<Hash size={17} aria-hidden />
+							<span>{name}</span>
+							<small aria-hidden>{count}</small>
+						</button>
+						<IconButton
+							disabled={change.isPending}
+							aria-label={t(pinned ? "records.unpinTag" : "records.pinTag", { tag: name })}
+							onClick={() => change.mutate({ name, action: pinned ? "unpin" : "pin" })}
+						>
+							{pinned ? <PinOff /> : <Pin />}
+						</IconButton>
+						{count === 0 && (
 							<IconButton
-								aria-label={t(starred ? "records.unstarTag" : "records.starTag", { tag: name })}
-								onClick={() => pin(name)}
+								disabled={change.isPending}
+								aria-label={t("records.forgetTag", { tag: name })}
+								onClick={() =>
+									change.mutate(
+										{ name, action: "forget" },
+										{
+											onSuccess: () => {
+												if (current === name) {
+													close();
+													navigate("/memory", { replace: true });
+												}
+											},
+										},
+									)
+								}
 							>
-								<Star fill={starred ? "currentColor" : "none"} />
+								<X />
 							</IconButton>
-						</div>
-					);
-				})}
+						)}
+					</div>
+				))}
 				{page.isPending ? (
 					<Spinner />
-				) : page.isError || page.hasNextPage ? (
-					<Button
-						disabled={page.isFetching}
-						onClick={() => (page.hasNextPage ? void page.fetchNextPage() : void page.refetch())}
-					>
-						{t(page.isError ? "app.retry" : "records.moreTags")}
+				) : page.isError ? (
+					<Button disabled={page.isFetching} onClick={() => void page.refetch()}>
+						{t("app.retry")}
 					</Button>
 				) : (
 					!tags.length && !create && <p>{t(filter ? "recall.noMatches" : "records.noTags")}</p>

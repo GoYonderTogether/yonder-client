@@ -11,7 +11,7 @@ import { editableNote, recordLinks } from "./record-links.ts";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordPlacePicker } from "./record-place-picker.tsx";
 import { useRecordVoice } from "./record-voice.tsx";
-import { useRecordActions } from "./records-api.ts";
+import { useRecordActions, useRecordTags } from "./records-api.ts";
 
 type Upload = { id: string; file?: File; attachment?: Attachment; voice?: boolean };
 const toUpload = (file: File): Upload => ({ id: crypto.randomUUID(), file });
@@ -89,8 +89,9 @@ export function RecordComposer({
 	const [place, setPlace] = useState(record?.place ?? "");
 	const [location, setLocation] = useState(record?.location);
 	const [pickerOpen, setPickerOpen] = useState(false);
-	const initialTags = record?.tags.join(" ") ?? initialTag;
+	const initialTags = record?.tags ?? (initialTag ? [initialTag] : []);
 	const [tags, setTags] = useState(initialTags);
+	const [tagText, setTagText] = useState("");
 	const [showTags, setShowTags] = useState(false);
 	const [pinned, setPinned] = useState(!!record?.pinned);
 	const [failed, setFailed] = useState("");
@@ -112,7 +113,8 @@ export function RecordComposer({
 		text !== initialText ||
 		place !== (record?.place ?? "") ||
 		location !== record?.location ||
-		tags !== initialTags ||
+		tagText.trim() !== "" ||
+		JSON.stringify(tags) !== JSON.stringify(initialTags) ||
 		pinned !== !!record?.pinned ||
 		uploads.length !== (record?.attachments.length ?? 0) ||
 		uploads.some((u) => u.file);
@@ -172,7 +174,7 @@ export function RecordComposer({
 				url: record?.url && text === initialText ? record.url : (recordLinks(text)[0]?.href ?? ""),
 				place: place.trim(),
 				...(location ? { location } : {}),
-				tags: [...new Set(tags.split(/[\s,#，]+/).filter(Boolean))],
+				tags: combineTags(tags, tagText),
 				attachmentIds,
 			};
 			if (record) await change.mutateAsync({ ...data, ...recordPinChange(record, pinned), location: location ?? null });
@@ -276,16 +278,15 @@ export function RecordComposer({
 							</IconButton>
 						</div>
 					)}
-					{(showTags || tags) && (
-						<label>
-							<Hash />
-							<input
-								placeholder={t("records.enterTags")}
-								onFocus={() => setShowTags(true)}
-								value={tags}
-								onChange={(e) => setTags(e.target.value)}
-							/>
-						</label>
+					{(showTags || tags.length > 0) && (
+						<TagEditor
+							tags={tags}
+							setTags={setTags}
+							text={tagText}
+							setText={setTagText}
+							open={showTags}
+							setOpen={setShowTags}
+						/>
 					)}
 					<input
 						hidden
@@ -369,5 +370,92 @@ export function RecordComposer({
 				/>
 			)}
 		</>
+	);
+}
+
+function combineTags(tags: string[], text: string) {
+	return [...new Set([...tags, ...text.split(/[\s,#，]+/).filter(Boolean)])];
+}
+
+function TagEditor({
+	tags,
+	setTags,
+	text,
+	setText,
+	open,
+	setOpen,
+}: {
+	tags: string[];
+	setTags: (tags: string[]) => void;
+	text: string;
+	setText: (text: string) => void;
+	open: boolean;
+	setOpen: (open: boolean) => void;
+}) {
+	const { t } = useTranslation();
+	const { tags: all } = useRecordTags();
+	const input = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		if (open) input.current?.focus();
+	}, [open]);
+	const filter = text.trim().replace(/^#+/, "");
+	const matches = all
+		.filter(({ name }) => !tags.includes(name) && name.toLowerCase().includes(filter.toLowerCase()))
+		.slice(0, 6);
+	function add(next: string[]) {
+		setTags(next);
+		setText("");
+		input.current?.focus();
+	}
+	return (
+		<div className="record-tag-editor">
+			{tags.map((name) => (
+				<button
+					type="button"
+					key={name}
+					aria-label={t("records.removeTag", { tag: name })}
+					onClick={() => setTags(tags.filter((tag) => tag !== name))}
+				>
+					#{name}
+					<X size={14} />
+				</button>
+			))}
+			{open ? (
+				<>
+					<input
+						ref={input}
+						value={text}
+						placeholder={t("records.enterTags")}
+						onChange={(e) => setText(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.nativeEvent.isComposing) return;
+							if (e.key === "Enter") {
+								e.preventDefault();
+								add(combineTags(tags, text));
+							}
+						}}
+					/>
+					<div>
+						{filter &&
+							!/[\s,#，]/.test(filter) &&
+							!tags.includes(filter) &&
+							!all.some((item) => item.name === filter) && (
+								<button type="button" onClick={() => add(combineTags(tags, text))}>
+									{t("records.createTag", { tag: filter })}
+								</button>
+							)}
+						{matches.map(({ name }) => (
+							<button key={name} type="button" onClick={() => add([...tags, name])}>
+								#{name}
+							</button>
+						))}
+					</div>
+				</>
+			) : (
+				<button type="button" onClick={() => setOpen(true)}>
+					+ {t("records.addTag")}
+				</button>
+			)}
+		</div>
 	);
 }

@@ -160,6 +160,7 @@ type OverlayState =
 export function RecordsPage() {
 	const { t } = useTranslation();
 	const { mode, listVisible } = useShellChrome();
+	const owner = usePerson()?.id;
 	const tag = useRecordTag();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -307,6 +308,7 @@ export function RecordsPage() {
 				{id &&
 					(selected ? (
 						<RecallDetail
+							recordOwner={!reviewing && !folders ? owner : undefined}
 							key={id}
 							record={selected}
 							onOpen={onOpen}
