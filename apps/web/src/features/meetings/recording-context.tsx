@@ -1,7 +1,7 @@
 import type { AddLiveMeetingNoteRequest, MeetingLiveCurrent } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { keys, useApi, useDataQueryClient } from "@yonder/ui-data";
-import { ArrowUp, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScopedNotice } from "../shared/notice.tsx";
@@ -99,9 +99,20 @@ export function RecordingTools({
 						void submit();
 					}}
 				>
+					<div>
+						<strong>{t("meetingRecorder.quickNote")}</strong>
+						<button
+							type="submit"
+							className="meeting-recording-button"
+							disabled={!text.trim() || writer.disabled || saving}
+							aria-label={t("meetingRecorder.contextSave")}
+						>
+							{t("app.save")}
+						</button>
+					</div>
 					<textarea
 						ref={input}
-						rows={1}
+						rows={2}
 						maxLength={960}
 						readOnly={saving}
 						placeholder={t("meetingRecorder.contextHint")}
@@ -114,21 +125,16 @@ export function RecordingTools({
 						}}
 						onKeyDown={(e) => {
 							if (e.nativeEvent.isComposing) return;
-							if (e.key === "Escape") setOpen(false);
-							if (e.key === "Enter" && !e.shiftKey) {
+							if (e.key === "Escape") {
+								e.stopPropagation();
+								setOpen(false);
+							}
+							if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
 								e.preventDefault();
 								void submit();
 							}
 						}}
 					/>
-					<button
-						type="submit"
-						className="meeting-recording-button"
-						disabled={!text.trim() || writer.disabled}
-						aria-label={t("meetingRecorder.contextSave")}
-					>
-						<ArrowUp size={18} />
-					</button>
 				</form>
 			)}
 			<div className="meeting-recording-actions">

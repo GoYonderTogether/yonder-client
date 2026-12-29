@@ -78,7 +78,7 @@ test("an observer never sees a microphone indicator when the primary pauses, lea
 		expect(screen.queryByText("正在听")).toBeNull();
 	}
 	rerender(observer(scene));
-	expect(container.querySelector("header")).toHaveTextContent("录音笔记 · Mac");
+	expect(container.querySelector("header")).toHaveTextContent("Mac 正在录音");
 });
 
 test("the observer preserves identical finalized lines from distinct captions while legacy echoes collapse", () => {
@@ -95,11 +95,11 @@ test("the observer sees the last timed sentence end, not a wall clock or an unti
 	expect(container.querySelector("header")).not.toHaveTextContent("转写至");
 	const transcript = "00:00:02.000–00:00:04.000 归属待确认：第一句";
 	rerender(observer({ ...scene, transcript }));
-	expect(container.querySelector("header")).toHaveTextContent("Mac · 转写至 00:04");
+	expect(container.querySelector("header")).toHaveTextContent("Mac 正在录音 · 转写至 00:04");
 	rerender(
 		observer({ ...scene, transcript: `${transcript}\n00:02:11.000–00:02:13.500 归属待确认：第二句\n没有时间的文字` }),
 	);
-	expect(container.querySelector("header")).toHaveTextContent("Mac · 转写至 02:13");
+	expect(container.querySelector("header")).toHaveTextContent("Mac 正在录音 · 转写至 02:13");
 	expect(container.querySelector("output")).toBeNull();
 });
 
@@ -139,5 +139,6 @@ test("a later local backup displays only its recorded audio duration in the pane
 		</I18nextProvider>,
 	);
 	expect(screen.getByRole("button", { name: "停止本机录音" })).toBeVisible();
+	expect(document.querySelector("header")).toHaveTextContent("本机备份中");
 	expect(document.querySelector("header output")).toHaveTextContent("00:00:05");
 });

@@ -158,7 +158,7 @@ export function MeetingJoinPanel({
 			: undefined;
 	const device = primary?.deviceName;
 	const observerLabel =
-		device && !detail ? t("meetingRecorder.observer", { device }) : device || t("meetingRecorder.name");
+		device && !status ? t("meetingRecorder.remoteRecording", { device }) : device || t("meetingRecorder.name");
 	const recording = activeBackup?.state === "recording";
 	return (
 		<MeetingRecordingPanel

@@ -110,13 +110,13 @@
 }
 .meeting-recording-actions > * {
 	min-width: 0;
-	flex: 0 1 var(--control-md);
+	flex: 0 0 var(--control-md);
 }
 .meeting-recording-tool[aria-pressed="true"] {
 	background: var(--color-accent-subtle);
 	color: var(--color-accent-text);
 }
-.meeting-recording-tool {
+.meeting-recording-actions .meeting-recording-tool {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -131,9 +131,16 @@
 	min-width: 0;
 	max-width: min(100%, calc(var(--width-form) / 2));
 }
-.meeting-recording-actions .meeting-microphone-picker {
-	width: 100%;
-	max-width: none;
+.meeting-recording-actions .meeting-microphone-picker,
+.meeting-recording-actions .meeting-backup-action {
+	position: static;
+	flex: 0 1 auto;
+	width: fit-content;
+}
+.meeting-backup-action > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .meeting-recording-button {
 	display: inline-flex;
@@ -151,10 +158,19 @@
 	background: var(--color-bg-subtle);
 }
 .meeting-microphone-button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
 	min-width: 0;
 	max-width: 100%;
-	justify-content: space-between;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+button.meeting-microphone-button {
 	background: var(--color-bg-subtle);
+}
+.meeting-microphone-button[aria-expanded="true"] > svg:last-child {
+	transform: rotate(180deg);
 }
 .meeting-microphone-button:enabled:hover,
 .meeting-microphone-button[aria-expanded="true"] {
@@ -336,8 +352,10 @@
 .meeting-recovery > div {
 	display: flex;
 	justify-content: flex-end;
+	position: relative;
 }
 .meeting-recovery .meeting-microphone-picker {
+	position: static;
 	margin-inline-end: auto;
 }
 
@@ -552,6 +570,10 @@
 	max-block-size: min(var(--width-form), calc(100dvh - var(--titlebar-height) - var(--spacing-16)));
 	overflow: auto;
 }
+.meeting-microphone-picker .meeting-recording-devices {
+	min-width: 0;
+	max-width: 100%;
+}
 .meeting-device-heading {
 	padding: var(--spacing-2) var(--spacing-3) 0;
 	font-size: var(--text-caption);
@@ -644,9 +666,6 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 	.meeting-recording-tabs > label {
 		font-size: var(--text-micro);
 	}
-	.meeting-recording-actions .meeting-recording-end {
-		padding-inline: var(--spacing-2);
-	}
 }
 
 .meeting-recording-status[data-paused] .meeting-level-bars {
@@ -656,12 +675,17 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 	display: none;
 }
 .recording-note {
-	display: flex;
-	align-items: flex-end;
 	background: var(--color-bg-subtle);
 	border-radius: var(--radius-control);
-	padding: var(--spacing-1) var(--spacing-2);
+	padding: 0 var(--spacing-3) var(--spacing-2);
 	margin-bottom: var(--spacing-2);
+}
+.recording-note > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
 }
 .recording-note:focus-within {
 	box-shadow: inset 0 0 0 1px var(--color-border-control-hover);
@@ -670,21 +694,38 @@ html[data-native-mobile="true"] [data-frame-scroll]:has(> [data-recording-panel]
 	outline: none;
 }
 .recording-note textarea {
-	flex: 1;
-	min-width: 0;
+	display: block;
+	width: 100%;
 	resize: none;
-	padding-block: var(--spacing-2);
 	max-height: 7lh;
 	background: transparent;
 	line-height: 1.5;
 	font-size: var(--text-body);
 }
 .recording-note button {
-	background: var(--color-accent);
-	color: var(--color-text-inverse);
-	border-radius: var(--radius-full);
-	width: var(--control-md);
-	height: var(--control-md);
+	color: var(--color-accent-text);
+	font-weight: var(--font-weight-medium);
+	margin-inline-end: calc(-1 * var(--spacing-2));
+}
+@container (max-width: 22rem) {
+	.meeting-recording-actions > * {
+		flex-basis: var(--control-md);
+	}
+	.meeting-recording-actions .meeting-recording-end {
+		padding-inline: var(--spacing-3);
+	}
+	.meeting-backup-action > svg,
+	.meeting-microphone-button > svg:first-child {
+		display: none;
+	}
+}
+@container (max-width: 17rem) {
+	.meeting-recording-actions > * {
+		flex-basis: var(--control-sm);
+	}
+	.meeting-recording-actions .meeting-recording-end {
+		padding-inline: var(--spacing-2);
+	}
 }
 .recording-feedback,
 .recording-speakers {

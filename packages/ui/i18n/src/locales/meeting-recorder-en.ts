@@ -8,7 +8,11 @@ export const meetingRecorderEn = {
 	hideSuggestions: "Hide earlier suggestions",
 	botSuggestion: "Bot suggestion",
 
-	contextHint: "Jot a note…",
+	contextHint: "Add details to the recording…",
+	remoteRecording: "{{device}} is recording",
+	backingUp: "Backing up",
+	startBackup: "Record here",
+	stopBackup: "Stop backup",
 	contextSave: "Save note",
 	noteSaved: "Note saved",
 	speakerSaved: "Speaker updated",

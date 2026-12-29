@@ -10,7 +10,11 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	hideSuggestions: "收起之前的建议",
 	botSuggestion: "Bot 建议",
 
-	contextHint: "记一笔…",
+	contextHint: "补充录音中的细节…",
+	remoteRecording: "{{device}} 正在录音",
+	backingUp: "本机备份中",
+	startBackup: "本机也录",
+	stopBackup: "停止备份",
 	contextSave: "保存随手记",
 	noteSaved: "已记下",
 	speakerSaved: "说话人已更正",

@@ -283,7 +283,11 @@ export function MeetingRecordingPanel({
 					)}
 					{observer ?? (
 						<div className="meeting-recording-status" data-paused={paused || undefined}>
-							<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+							{backupRecording ? (
+								<span>{t(paused ? "meetingRecorder.paused" : "meetingRecorder.backingUp")}</span>
+							) : (
+								<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+							)}
 							{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
 							<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 								{recordingDuration(durationMs)}
@@ -452,14 +456,15 @@ export function MeetingRecordingPanel({
 						(backupAction ? (
 							<button
 								type="button"
-								className="meeting-recording-button meeting-recording-tool"
+								className="meeting-recording-button meeting-recording-tool meeting-backup-action"
 								aria-label={t(backupRecording ? "meetingRecorder.backupStop" : "meetingRecorder.alsoRecordHere")}
 								aria-pressed={backupRecording ?? false}
 								aria-busy={recordHereBusy || backupPending || undefined}
 								disabled={recordHereBusy || backupPending}
 								onClick={() => void changeBackup()}
 							>
-								<Mic size={18} aria-hidden="true" />
+								<Mic size={16} aria-hidden="true" />
+								<span>{t(backupRecording ? "meetingRecorder.stopBackup" : "meetingRecorder.startBackup")}</span>
 							</button>
 						) : null)}
 					{systemAudio?.supported ? (
