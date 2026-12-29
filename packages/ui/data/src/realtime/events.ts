@@ -3,8 +3,8 @@
  * event either patches a cached row in place or invalidates a parent key. It never refetches
  * everything.
  */
-import type { QueryClient } from "@tanstack/react-query";
-import type { ItemSessionResponse, Member, QuotaConfigResponse, ServerEvent } from "@yonder/protocol";
+import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { BotStatusHistory, ItemSessionResponse, Member, QuotaConfigResponse, ServerEvent } from "@yonder/protocol";
 import { writeAgentCard } from "../query/agent-cards.ts";
 import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
@@ -93,8 +93,22 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
 			if (event.itemId) {
 				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
-				void queryClient.invalidateQueries({ queryKey: keys.items.lists() });
-				void queryClient.invalidateQueries({ queryKey: keys.items.detail(event.itemId) });
+				// A brief can finish before the very first response. Invalidating
+				// alone would reuse that in-flight read and cache the old result.
+				for (const queryKey of [keys.items.lists(), keys.items.detail(event.itemId), keys.botStatus.all()]) {
+					void queryClient.cancelQueries({
+						queryKey,
+						predicate: (query) => query.state.data === undefined && query.isActive(),
+					});
+					void queryClient.invalidateQueries({
+						queryKey,
+						predicate: (query) => {
+							if (query.queryKey[4] !== "history") return true;
+							const data = query.state.data as InfiniteData<BotStatusHistory> | undefined;
+							return !!data?.pages.some((page) => page.items?.some((item) => item.id === event.itemId));
+						},
+					});
+				}
 				// The session query is keyed by the item id; HEAD also refreshes the chat that changed.
 				void queryClient.invalidateQueries({ queryKey: keys.items.session(event.itemId) });
 				void queryClient.invalidateQueries({ queryKey: keys.items.session(event.conversationId) });

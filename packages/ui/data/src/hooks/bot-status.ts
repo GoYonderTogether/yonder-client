@@ -34,6 +34,8 @@ export function useBotStatus(botId: string, conversationId: string | undefined, 
 		if (!enabled) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const unsubscribe = realtime.subscribeEvents((event) => {
+			// Item changes already invalidate both the live view and affected older pages.
+			if (event.type === "conversation.state_changed" && event.itemId) return;
 			if (!statusEvents.has(event.type) || timer !== undefined) return;
 			timer = setTimeout(() => {
 				timer = undefined;
@@ -49,7 +51,9 @@ export function useBotStatus(botId: string, conversationId: string | undefined, 
 	const cursor = query.data?.nextBefore;
 	const history = useInfiniteQuery({
 		queryKey: [...keys.botStatus.view(botId, conversationId ?? null, since), "history", cursor],
-		enabled: false,
+		// Fetch history only on demand. Once loaded, allow explicit invalidations.
+		enabled: (snapshot: { state: { data: unknown } }) => enabled && !!cursor && !!snapshot.state.data,
+		staleTime: Infinity,
 		initialPageParam: cursor,
 		queryFn: ({ pageParam }) => api.botStatus(botId, conversationId, since, pageParam ?? undefined),
 		getNextPageParam: (page, _pages, before) =>

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
 	item: undefined as ItemDetail | undefined,
 	error: null as Error | null,
 	watches: vi.fn(),
+	status: vi.fn(),
 	connections: vi.fn(),
 	localDevice: vi.fn(),
 	iphone: vi.fn(),
@@ -24,6 +25,7 @@ const state = vi.hoisted(() => ({
 	subtask: vi.fn(),
 }));
 beforeEach(() => {
+	state.status.mockReturnValue({ data: { items: [] }, older: [] });
 	state.iphone.mockReturnValue(false);
 	state.localDevice.mockReturnValue(null);
 	state.watches.mockReturnValue({ isSuccess: true, data: { connectors: [] } });
@@ -32,6 +34,7 @@ beforeEach(() => {
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useWatches: state.watches,
+	useBotStatus: state.status,
 	useDevices: () => ({ data: { items: [] } }),
 	useMeeting: state.meeting,
 	useMeetingActions: () => ({ retry: { isPending: false } }),
@@ -315,7 +318,8 @@ test("a task preview opens with folded text, its original navigation link and th
 		</MemoryRouter>,
 	);
 	expect(screen.queryByText("Checked receipts")).toBeNull();
-	expect(screen.getByRole("button", { name: "Progress" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Progress" })).toBeNull();
+	expect(screen.getByText("Running")).toBeVisible();
 	expect(screen.queryByText(initial.title)).toBeNull();
 	expect(screen.queryByText("Draft row")).toBeNull();
 	expect(screen.queryByText("internal seed")).toBeNull();
@@ -785,4 +789,57 @@ test("focused execution uses source capabilities independently from a local comp
 	expect(state.cancel).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Stop this item" }));
 	expect(state.cancel).toHaveBeenCalledWith(initial.id);
+});
+
+test("related work opens the exact earlier chat with its own state and preserves unrelated navigation", () => {
+	const latest = {
+		...initial,
+		source: "subtask" as const,
+		state: "completed" as const,
+		groupId: "group",
+		progressMarkdown: "**Done**",
+		failureReason: null,
+	};
+	const prior = { ...latest, id: "prior", title: "Previous report", state: "waiting_user" as const };
+	state.item = latest;
+	state.status.mockReturnValue({
+		data: { items: [latest, { ...prior, id: "other", botMemberId: "different", title: "Foreign" }] },
+		older: [{ items: [prior, { ...prior, id: "filed", archived: true, title: "Filed" }] }],
+	});
+	render(
+		<MemoryRouter initialEntries={["/ai?lang=en&activity=items&focus=cnv_task#anchor"]}>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={latest.id} botId={latest.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>,
+	);
+	expect(screen.getByRole("link", { name: /Previous report.*Waiting for you/ })).toHaveAttribute(
+		"href",
+		"/ai?lang=en&activity=items&focus=prior#anchor",
+	);
+	expect(screen.queryByText(/Foreign|Filed/)).toBeNull();
+	expect(screen.getByText("Done").tagName).toBe("STRONG");
+});
+
+test("a finished run preserves technical evidence under its original report", () => {
+	state.item = {
+		...initial,
+		source: "subtask",
+		state: "completed",
+		failureReason: null,
+		latestSummary: "Two checks still fail.",
+		result: "See /Users/test/logs for run 1a53f099-fe37-42d8-ad21-e71daeaf25ba.",
+	};
+	render(
+		<MemoryRouter>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>,
+	);
+	expect(screen.getByText("This run ended")).toBeVisible();
+	expect(screen.getByText(/Two checks/)).toBeVisible();
+	expect(screen.queryByText(/Users|1a53f099/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
+	expect(screen.getByText(/1a53f099/)).toBeVisible();
 });

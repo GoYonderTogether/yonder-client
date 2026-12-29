@@ -35,6 +35,11 @@ export interface ItemSummary {
 	id: string;
 	source: ItemSource;
 	title: string;
+	iconId?: import("./task-icons.ts").TaskIconId;
+	/** Related executions within this account and Bot. Each item retains its own ID. */
+	groupId?: string;
+	/** User-facing progress from the latest verified report, not an execution state. */
+	progressMarkdown?: string;
 	/** Optional compact label for lists. The original title remains authoritative. */
 	briefTitle?: string;
 	/** A short, current account of the result. Never determines the item's state. */
@@ -56,7 +61,7 @@ export interface ItemSummary {
 	 */
 	failureReason: string | null;
 	waitingReason?: string;
-	/** Quiet waiting items stay actionable in a separate, collapsed list. */
+	/** Older servers may flag a quiet wait. It remains actionable. */
 	deferred?: true;
 	archived?: boolean;
 	/** The model choice id (mdl_…) a subtask was dispatched with; absent when it follows routing. */
