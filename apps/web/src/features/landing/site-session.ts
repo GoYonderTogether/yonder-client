@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { detectEnvironment } from "./environment.ts";
 
-export type SiteAccount = { maskedPhone: string; hasInviter: boolean };
+export type SiteAccount = { maskedPhone: string; hasInviter: boolean; memberId?: string };
 type Session = { account: SiteAccount | null };
 
 export function sitePost(action: string, body: object = {}, signal?: AbortSignal) {
