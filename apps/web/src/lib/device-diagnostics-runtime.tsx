@@ -5,7 +5,11 @@ import { useEffect, useRef } from "react";
 import { useDeviceUpdate } from "../updates/device-update-runtime.ts";
 import { useUpdater } from "../updates/provider.tsx";
 import { readDeveloperDiagnosticsAccess } from "./device-diagnostics-api.ts";
-import { DIAGNOSTICS_PREFERENCE_CHANGED, deviceDiagnosticsEnabled } from "./device-diagnostics-preference.ts";
+import {
+	DIAGNOSTICS_PREFERENCE_CHANGED,
+	deviceDiagnosticsEnabled,
+	supportsDeviceDiagnostics,
+} from "./device-diagnostics-preference.ts";
 
 import {
 	type DiagnosticSignal,
@@ -200,11 +204,13 @@ export function attachDeviceDiagnostics({ client, realtime, enabled, mobile, his
 	};
 }
 
-export function DeviceDiagnosticsRuntime({
-	personId,
-	platform,
-	appVersion,
-}: Pick<DeviceInfo, "platform" | "appVersion"> & { personId: string }) {
+type DiagnosticsProps = Pick<DeviceInfo, "platform" | "appVersion"> & { personId: string };
+
+export function DeviceDiagnosticsRuntime(props: DiagnosticsProps) {
+	return supportsDeviceDiagnostics() ? <NativeDeviceDiagnostics {...props} /> : null;
+}
+
+function NativeDeviceDiagnostics({ personId, platform, appVersion }: DiagnosticsProps) {
 	const { client, realtime, storage } = useData();
 	const updater = useUpdater();
 	useEffect(() => {

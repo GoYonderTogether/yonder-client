@@ -1,16 +1,34 @@
 // @vitest-environment jsdom
+import { render } from "@testing-library/react";
 import { ApiClient } from "@yonder/api-client";
 import type { ClientEvent, DeviceDiagnosticsUpdatePolicy, ServerEvent } from "@yonder/protocol";
 import { createMemoryStorage, type RealtimeConnection } from "@yonder/ui-data";
+import { createElement } from "react";
 import { expect, test, vi } from "vitest";
 import {
 	DIAGNOSTICS_PREFERENCE_CHANGED,
 	deviceDiagnosticsEnabled,
 	setDeviceDiagnosticsEnabled,
 } from "./device-diagnostics-preference.ts";
-import { attachDeviceDiagnostics } from "./device-diagnostics-runtime.tsx";
+import { attachDeviceDiagnostics, DeviceDiagnosticsRuntime } from "./device-diagnostics-runtime.tsx";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { createPerformanceHours, isRecordingPollObserved, reportRecordingPoll } from "./performance-hours.ts";
+
+test("browser and secondary contact windows never mount the native diagnostics hooks", () => {
+	const props = { personId: "person", appVersion: "1.0" };
+	const page = render(createElement(DeviceDiagnosticsRuntime, { ...props, platform: "web" }));
+	expect(page.container).toBeEmptyDOMElement();
+	const previous = location.href;
+	try {
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		history.replaceState(null, "", "/contacts/add");
+		page.rerender(createElement(DeviceDiagnosticsRuntime, { ...props, platform: "macos" }));
+		expect(page.container).toBeEmptyDOMElement();
+	} finally {
+		history.replaceState(null, "", previous);
+		vi.unstubAllGlobals();
+	}
+});
 
 test("checks developer access and local opt-in on the realtime wire", async () => {
 	let rights = false;
