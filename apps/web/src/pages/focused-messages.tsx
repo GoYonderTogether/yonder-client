@@ -305,7 +305,7 @@ function OtherMessages({
 				{!open && (
 					<span
 						aria-hidden
-						className="pointer-events-none absolute inset-0 flex select-none flex-col justify-center gap-1 overflow-hidden opacity-65 blur-[4px]"
+						className="pointer-events-none absolute inset-0 flex select-none flex-col justify-center gap-1 overflow-hidden opacity-30 blur-[5px]"
 					>
 						{sample.map(
 							(m) =>
@@ -326,7 +326,7 @@ function OtherMessages({
 						)}
 					</span>
 				)}
-				<span className="relative inline-flex items-center gap-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-caption text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]">
+				<span className="relative inline-flex items-center gap-1 rounded-full bg-[var(--color-bg-surface)] px-3 py-1.5 text-caption text-[var(--color-text-tertiary)] group-hover:text-[var(--color-text-primary)]">
 					{open ? t("tasks.collapseMessages") : t("tasks.expandMessages", { count: messages.length })}
 					<ChevronDown
 						size={14}

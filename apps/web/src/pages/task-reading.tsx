@@ -23,6 +23,19 @@ export function TaskReading({ item }: { item: ItemDetail }) {
 		: null;
 	const brief = waiting ? null : taskBrief(item);
 	const result = item.result?.trim();
+	const markdown = item.progressMarkdown?.trim();
+	if (markdown)
+		return (
+			<div key={item.id} className="flex min-w-0 flex-col gap-[var(--spacing-4)] text-body wrap-anywhere">
+				<MessageContent body={markdown} />
+				{waiting && waitingReason && !markdown.includes(waitingReason) && <MessageContent body={waitingReason} />}
+				{result && result !== item.title && result !== waitingReason && !markdown.includes(result) && (
+					<TaskDisclosure label={t("tasks.detailedResult")}>
+						<MessageContent body={result} />
+					</TaskDisclosure>
+				)}
+			</div>
+		);
 	const showResult = result && result !== brief && result !== question && result !== item.title;
 	const report = item.state === "completed" && !brief && showResult && result.length > 80 ? result : null;
 	return (

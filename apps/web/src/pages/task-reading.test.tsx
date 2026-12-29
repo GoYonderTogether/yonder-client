@@ -141,12 +141,12 @@ test("a long single paragraph stays bounded and a pending decision wins over the
 });
 
 test.each([
-	["completed", "已完成"],
+	["completed", "本次执行结束"],
 	["failed", "失败"],
 	["running", "进行中"],
 	["cancelled", "已取消"],
 	["paused", "已暂停"],
-] as const)("an item without milestones shows only start and its actual state %s", (state, label) => {
+] as const)("an item without milestones reports the actual state once without an empty timeline %s", (state, label) => {
 	const item = {
 		...task,
 		state,
@@ -159,10 +159,9 @@ test.each([
 			<TaskProgress item={item} />
 		</I18nextProvider>,
 	);
-	const timeline = screen.getByRole("list", { name: "进展" });
-	expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
-	expect(within(timeline).getByText(label)).toBeVisible();
-	expect(timeline).not.toHaveTextContent(/internal|tool_started|近期情况/);
+	expect(screen.queryByRole("list", { name: "进展" })).toBeNull();
+	expect(screen.getByText(label)).toBeVisible();
+	expect(container).not.toHaveTextContent(/internal|tool_started|任务已发起/);
 	if (state === "failed" || state === "cancelled") {
 		expect(container).not.toHaveTextContent(/近期情况|本周新增两种/);
 	} else {
@@ -279,4 +278,33 @@ test("a single long pending paragraph keeps its final action", () => {
 	const result = `${"已按地点分类。".repeat(120)}最后请确认日期。`;
 	render(progress({ result }));
 	expect(screen.getByText(result)).toBeVisible();
+});
+
+test("curated Markdown keeps the actionable question and the original report accessible", () => {
+	const { container } = render(
+		progress({
+			progressMarkdown: "**已整理四天记录**\n\n- 周五仍有两个版本。",
+			latestSummary: "已整理四天记录",
+			waitingReason: "要采用上午的版本吗？",
+			result: "已核对原始记录，周五两次记录时间不同。",
+		}),
+	);
+	expect(screen.getByText("已整理四天记录").closest("strong")).toBeTruthy();
+	expect(screen.getByText("周五仍有两个版本。").closest("li")).toBeTruthy();
+	expect(screen.getByText("要采用上午的版本吗？")).toBeVisible();
+	expect(container).not.toHaveTextContent("已核对原始记录");
+	fireEvent.click(screen.getByRole("button", { name: "详细结果" }));
+	expect(screen.getByText(/已核对原始记录/)).toBeVisible();
+});
+
+test("Markdown is not repeated as an original result or as a second question", () => {
+	render(
+		progress({
+			progressMarkdown: "已经检查过了。\n\n需要再试吗？",
+			result: "需要再试吗？",
+			waitingReason: "需要再试吗？",
+		}),
+	);
+	expect(screen.getAllByText("需要再试吗？")).toHaveLength(1);
+	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
 });

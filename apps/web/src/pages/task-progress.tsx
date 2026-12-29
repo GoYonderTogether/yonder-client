@@ -4,13 +4,13 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, MessageCircle } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { activityState } from "./bot-status/activity-item.ts";
+import { activityPreview, activityState } from "./bot-status/activity-item.ts";
 import { ItemCheck } from "./bot-status/item-check.tsx";
 import { itemLatestSummary, itemUpdates, useItemMarks } from "./item-updates.ts";
 import { MessageContent } from "./message-content.tsx";
 import { messagePreview } from "./message-preview.ts";
 import { taskStatement } from "./task-brief.ts";
-import { isReadingTask } from "./task-reading.tsx";
+import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
 const pageSize = 5;
 const updateState = {
@@ -34,9 +34,11 @@ export function TaskProgress({
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const updates = itemUpdates(item);
-	const title = item.briefTitle?.trim() || messagePreview(item.title);
+	const title = activityPreview(item.briefTitle?.trim() || messagePreview(item.title)) || t("tasks.itemHeading");
 	const waiting = isReadingTask(item) && item.state === "waiting_user";
-	const pending = waiting ? item.result?.trim() : undefined;
+	const markdown = item.progressMarkdown?.trim();
+	const original = item.result?.trim();
+	const pending = waiting && !markdown ? original : undefined;
 	const summary =
 		itemLatestSummary(item, locale) ??
 		(item.state === "running" ? taskStatement(item.activity?.currentLabel, item.title) : null);
@@ -49,7 +51,7 @@ export function TaskProgress({
 			? pending
 			: null;
 	const marks = useItemMarks(item);
-	const [open, setOpen] = useState(true);
+	const [open, setOpen] = useState(!markdown);
 	// Anchor the first revealed update so incoming updates don't push it out of view.
 	const [oldest, setOldest] = useState<string>();
 	const first = oldest ? updates.findIndex((entry) => entry.id === oldest) : -1;
@@ -94,18 +96,15 @@ export function TaskProgress({
 						<MessageCircle size={ICON_SIZE.sm} aria-hidden />
 						{t("tasks.relatedMessages")}
 					</button>
-					<div className="ms-auto">
-						<ItemCheck title={item.title} state={item.state} marked={marked} onToggle={() => marks.toggle()} />
-					</div>
 				</SidePageActions>
 			)}
 			<header className="flex flex-col gap-[var(--spacing-2)]">
 				{showTitle && (
-					<h2 title={item.briefTitle ? item.title : undefined} className="text-body font-medium wrap-anywhere">
+					<h2 title={item.briefTitle ? item.title : undefined} className="text-h3 font-semibold wrap-anywhere">
 						{title}
 					</h2>
 				)}
-				<p className="text-body text-[var(--color-text-secondary)] wrap-anywhere">
+				<p className="text-caption text-[var(--color-text-secondary)] wrap-anywhere">
 					{marked && <span>{t("tasks.progressMarked")} · </span>}
 					{state && <span>{t(state)}</span>}
 					{latest && (
@@ -116,18 +115,20 @@ export function TaskProgress({
 							</time>
 						</>
 					)}
-					{summary &&
+					{!markdown &&
+						summary &&
 						summary !== title &&
 						summary !== item.title &&
 						!report?.includes(summary) &&
 						summary !== (state && t(state)) && (
 							<span>
 								{(state || latest) && " · "}
-								{summary}
+								{waiting ? summary : activityPreview(summary)}
 							</span>
 						)}
 				</p>
 
+				{markdown && <TaskReading item={item} />}
 				{report && (
 					<div className="mt-[var(--spacing-2)] text-body wrap-anywhere">
 						<MessageContent body={report} />
@@ -149,7 +150,7 @@ export function TaskProgress({
 			</header>
 		</>
 	);
-	if (waiting && !updates.length) return header;
+	if (!updates.length) return header;
 	return (
 		<>
 			{header}
@@ -181,22 +182,6 @@ export function TaskProgress({
 							{t("tasks.itemStarted")}
 						</time>
 					</li>
-					{!updates.length && state && (
-						<li className={line}>
-							<div className="flex size-8 shrink-0 items-center justify-center">
-								<ItemCheck state={item.state} title={t(state)} marked={false} />
-							</div>
-							<h3 className="pt-[var(--spacing-1)] text-body font-medium">
-								{latest ? (
-									<time dateTime={latest} title={stamp}>
-										{t(state)}
-									</time>
-								) : (
-									t(state)
-								)}
-							</h3>
-						</li>
-					)}
 					{start > 0 && (
 						<li className={line}>
 							<div className="flex size-8 shrink-0 items-center justify-center">

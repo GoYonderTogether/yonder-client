@@ -242,48 +242,64 @@ test("item selection preserves the active chat, other query parameters and fragm
 	}
 });
 
-test("sorting and folding are independent, filing and undo leave execution intact", () => {
-	const items: ItemSummary[] = Array.from({ length: 10 }, (_, i) => ({
+test("one list uses the newest update, brief text and the assigned icon", () => {
+	const first = {
 		...task,
-		id: `r${i}`,
-		title: `活动${i}`,
-		state: "running",
-		endedAt: null,
-	}));
+		id: "latest",
+		title: "整理记录的长标题",
+		briefTitle: "核对交通",
+		iconId: "mail" as const,
+		latestSummary: "出发时间改到周五",
+		updatedAt: new Date(now.getTime() + 1000).toISOString(),
+	};
+	show({
+		items: [
+			{ ...task, state: "completed", id: "done" },
+			first,
+			{ ...task, id: "old", state: "failed", endedAt: "2025-11-11T12:00:00Z" },
+		],
+		activity: [],
+		pending: [],
+	});
+	const list = screen.getByRole("list", { name: "事项" });
+	expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("核对交通");
+	const row = within(list).getByRole("button", { name: /核对交通.*出发时间改到周五/ });
+	expect(row.querySelector("img")).toHaveAttribute("data-task-icon", "mail");
+	expect(row.querySelector("img")).toHaveAttribute("data-task-style", "soft");
+	expect(list).not.toHaveTextContent(/等待与失败|已结束|整理记录的长标题/);
+	expect(within(list).queryByRole("heading")).toBeNull();
+	fireEvent.click(row);
+	expect(navigate.mock.lastCall?.[0].search).toContain("focus=latest");
+});
+
+test("a newer result represents its group without losing earlier waiting work", () => {
+	const previous = { ...task, id: "pending", groupId: "trip", title: "查车票", endedAt: "2025-11-10T12:00:00Z" };
 	const latest = {
 		...task,
-		state: "paused" as const,
-		latestSummary: "还需要一项许可",
-		title: "需要许可",
-		endedAt: new Date(now.getTime() + 1).toISOString(),
-	};
-	const done = {
-		...task,
-		source: "schedule_run" as const,
+		groupId: "trip",
+		title: "核对车次",
 		state: "completed" as const,
-		title: "上一次复查",
-		id: "schedule",
+		latestSummary: "周五出发",
 	};
-	show({ items: [...items, latest, done], pending: [], activity: [] });
-	const group = screen.getByRole("region", { name: "进行中" });
-	expect(within(group).getAllByRole("listitem")).toHaveLength(8);
-	expect(within(group).getAllByRole("listitem")[0]).toHaveTextContent("活动0");
-	fireEvent.click(screen.getByRole("button", { name: "查看更多" }));
-	expect(within(group).getAllByRole("listitem")).toHaveLength(11);
-	expect(within(group).getAllByRole("listitem")[10]).toHaveTextContent("还需要一项许可");
-	fireEvent.click(screen.getByRole("button", { name: "进行中排序" }));
-	fireEvent.click(screen.getByText("最近更新"));
-	expect(within(group).getAllByRole("listitem")[0]).toHaveTextContent("还需要一项许可");
-	fireEvent.click(screen.getByRole("button", { name: "标记为已完成 · 活动0" }));
-	expect(items[0]?.state).toBe("running");
-	const finished = screen.getByRole("region", { name: "已结束" });
-	expect(within(finished).getByText(/后台仍在执行/)).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "进行中" }));
-	expect(within(group).queryAllByRole("listitem")).toHaveLength(0);
-	expect(within(finished).getByText("上一次复查")).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 活动0" }));
-	fireEvent.click(screen.getByRole("button", { name: "进行中" }));
-	expect(within(group).getByText("活动0")).toBeVisible();
+	show({ items: [previous, latest], activity: [], pending: [] });
+	expect(screen.getAllByRole("listitem")).toHaveLength(1);
+	expect(screen.getByText(/另有 1 项未结束.*周五出发/)).toBeVisible();
+	fireEvent.click(screen.getByText("核对车次"));
+	expect(navigate.mock.lastCall?.[0].search).toContain("focus=waiting");
+});
+
+test("filing ongoing work is a menu action and never stops it", () => {
+	const running = { ...task, id: "run", title: "核对行程", state: "running" as const, endedAt: null };
+	show({ items: [running], activity: [], pending: [] });
+	const button = screen.getByRole("button", { name: /核对行程/ });
+	expect(screen.queryByRole("button", { name: /标记为已完成/ })).toBeNull();
+	fireEvent.keyDown(button, { key: "F10", shiftKey: true });
+	fireEvent.click(screen.getByRole("button", { name: "标记完成，后台仍会继续执行" }));
+	expect(running.state).toBe("running");
+	expect(button).toHaveTextContent("你已标记完成");
+	fireEvent.contextMenu(button);
+	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记" }));
+	expect(button).not.toHaveTextContent("你已标记完成");
 });
 test("a pending checkpoint keeps its question in the list even if the previous run stopped", () => {
 	const pending = { ...task, failureReason: "subtask_budget_limit", waitingReason: "要继续整理吗？" };
@@ -312,8 +328,8 @@ test("a completed item does not reappear in progress from a stale running copy",
 		activity: [],
 		pending: [],
 	});
-	expect(within(screen.getByRole("region", { name: "已结束" })).getByText(task.title)).toBeVisible();
-	expect(within(screen.getByRole("region", { name: "进行中" })).queryByText(task.title)).toBeNull();
+	expect(screen.getAllByText(task.title)).toHaveLength(1);
+	expect(screen.getByRole("button", { name: /整理相册.*本次执行结束/ })).toBeVisible();
 	expect(screen.queryByRole("region", { name: "等待与失败" })).toBeNull();
 });
 
@@ -335,13 +351,13 @@ test("live states win over stale history and matching IDs on different bots stay
 });
 
 test("task status and schedule activity have distinct actions", () => {
-	const item = { ...task, title: "旅行", iconId: "mail" };
+	const item: ItemSummary = { ...task, title: "旅行", iconId: "mail" };
 	show({
 		items: [item],
 		pending: [],
 		activity: [{ ...event, id: "run", kind: "schedule", title: "日程提醒", targetId: "schedule", state: "running" }],
 	});
-	expect(screen.getByRole("button", { name: "标记为已完成 · 旅行" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: /旅行.*待办/ })).toBeEnabled();
 	const button = screen.getByRole("button", { name: /日程提醒/ });
 	expect(button.querySelector("img")).toHaveAttribute("data-task-icon", "calendar");
 	fireEvent.click(button);
@@ -418,7 +434,7 @@ test("activity exposes progress without embedding a duplicate report or executio
 			<ActivityDetail summary={completed} quote />
 		</I18nextProvider>,
 	);
-	expect(screen.getByRole("list", { name: "Progress" })).toBeVisible();
+	expect(screen.queryByRole("list", { name: "Progress" })).toBeNull();
 	expect(view.container.querySelector("[data-quote-host]")).not.toBeNull();
 	expect(screen.queryByText(/Latest row|Outdated row|Collect receipts/)).toBeNull();
 	expect(screen.getByRole("button", { name: "Open full task" })).toBeVisible();
@@ -470,9 +486,9 @@ test("return to an item list restores expanded page, scroll position and local m
 			</I18nextProvider>,
 		);
 	const before = page();
-	expect(screen.getAllByRole("listitem")).toHaveLength(26);
-	fireEvent.click(screen.getByRole("button", { name: "查看更多" }));
-	fireEvent.click(screen.getByRole("button", { name: "标记为已完成 · 整理相册" }));
+	expect(screen.getAllByRole("listitem")).toHaveLength(30);
+	fireEvent.contextMenu(screen.getByText("整理相册"));
+	fireEvent.click(screen.getByRole("button", { name: "标记为已完成" }));
 	screen.getByTestId("scroll").scrollTop = 732;
 	fireEvent.click(screen.getByText("行程8"));
 	expect(open).toHaveBeenCalledOnce();
@@ -481,7 +497,8 @@ test("return to an item list restores expanded page, scroll position and local m
 	expect(screen.getAllByRole("listitem")).toHaveLength(30);
 	expect(screen.getByTestId("scroll").scrollTop).toBe(732);
 	expect(screen.getByText(/你已标记完成 · 待办/)).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 整理相册" }));
+	fireEvent.contextMenu(screen.getByText("整理相册"));
+	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记" }));
 	expect(screen.getByText("待办")).toBeVisible();
 });
 
@@ -506,18 +523,18 @@ test("old waits and failed work stay visible until explicitly filed", () => {
 		pending: [],
 		activity: [],
 	});
-	const group = screen.getByRole("region", { name: "等待与失败" });
+	const list = screen.getByRole("list", { name: "事项" });
 	expect(screen.queryByText("稍后处理")).toBeNull();
-	expect(screen.queryByRole("region", { name: "进行中" })).toBeNull();
-	expect(within(group).getByRole("button", { name: /历史申请.*请关闭正在编辑的文档/ })).toBeVisible();
-	expect(within(group).getByRole("button", { name: /整理下载.*失败.*模型暂时不可用/ })).toBeVisible();
-	const ended = screen.getByRole("region", { name: "已结束" });
+	expect(within(list).getByRole("button", { name: /历史申请.*请关闭正在编辑的文档/ })).toBeVisible();
+	expect(within(list).getByRole("button", { name: /整理下载.*失败.*模型暂时不可用/ })).toBeVisible();
 	for (const row of [quiet, failed]) {
-		expect(within(ended).queryByText(row.title)).toBeNull();
-		fireEvent.click(within(group).getByRole("button", { name: `标记为已完成 · ${row.title}` }));
-		expect(within(ended).getByText(row.title)).toBeVisible();
-		fireEvent.click(within(ended).getByRole("button", { name: `撤销完成标记 · ${row.title}` }));
-		expect(within(group).getByText(row.title)).toBeVisible();
+		const button = within(list).getByRole("button", { name: new RegExp(row.title) });
+		fireEvent.contextMenu(button);
+		fireEvent.click(within(list).getByRole("button", { name: "标记为已完成" }));
+		expect(button).toHaveTextContent("你已标记完成");
+		fireEvent.contextMenu(button);
+		fireEvent.click(within(list).getByRole("button", { name: "撤销完成标记" }));
+		expect(button).not.toHaveTextContent("你已标记完成");
 	}
 });
 
@@ -534,13 +551,30 @@ test("recent failures are not pushed off the first page by older waits", () => {
 		activity: [],
 		pending: [],
 	});
-	const group = screen.getByRole("region", { name: "等待与失败" });
+	const group = screen.getByRole("list", { name: "事项" });
 	expect(within(group).getAllByRole("listitem")[0]).toHaveTextContent("文件正在使用，无法写入。");
-	fireEvent.click(within(group).getByRole("button", { name: "查看更多" }));
+
 	expect(within(group).getAllByRole("listitem")).toHaveLength(10);
 });
 
 test("long waiting reports have a readable list preview when no generated summary is available", () => {
 	show({ items: [{ ...task, result: "已整理照片。\n\n还有两张缺日期，先跳过吗？" }], pending: [], activity: [] });
 	expect(screen.getByRole("button", { name: /整理相册.*待办.*已整理照片.*先跳过吗/ })).toBeVisible();
+});
+
+test("legacy summaries omit local paths and device identifiers without hiding the finding", () => {
+	show({
+		items: [
+			{
+				...task,
+				state: "completed",
+				result:
+					"Mac（deviceId: dev_12345678）与 dev01M9QVG6EMJ84MF2XAE1ED51S9 已检查 /Users/test/project。仍有两处失败。",
+			},
+		],
+		pending: [],
+		activity: [],
+	});
+	expect(screen.getByText(/仍有两处失败/)).toBeVisible();
+	expect(screen.queryByText(/deviceId|dev01M9|12345678|Users/)).toBeNull();
 });

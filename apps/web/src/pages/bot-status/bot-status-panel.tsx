@@ -14,7 +14,7 @@ import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
 import { ActivityDetail } from "./activity-detail.tsx";
-import { activityIcon } from "./activity-item.ts";
+import { activityIcon, activitySince } from "./activity-item.ts";
 import { ActivityList } from "./activity-list.tsx";
 import { isLocalPreview } from "./is-local-preview.ts";
 
@@ -61,9 +61,7 @@ export function BotStatusPanel({
 	const primary = bot.memberId === defaultBot?.id;
 	const scope = conversation?.kind === "group" ? conversation.id : undefined;
 	const history = useMessages(owner ? null : (conversation?.id ?? null));
-	const cutoff = new Date();
-	cutoff.setDate(cutoff.getDate() - 6);
-	cutoff.setHours(0, 0, 0, 0);
+	const cutoff = activitySince();
 	const status = useBotStatus(bot.memberId, scope, cutoff.toISOString(), owner);
 	const useFallbackItems = owner && status.isSuccess && status.data.items === undefined;
 	const items = useItems(primary && !scope ? null : bot.memberId, useFallbackItems);
