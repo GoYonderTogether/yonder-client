@@ -579,6 +579,7 @@ test("speaker zero can be named or linked to a friend without changing the same 
 	fireEvent.change(input, { target: { value: "@未找到" } });
 	expect(screen.getByText(/没有匹配的好友/)).toBeTruthy();
 	fireEvent.change(input, { target: { value: "@林" } });
+	expect(screen.queryByText("@xiaolin")).toBeNull();
 	fireEvent.click(screen.getByText("小林"));
 	fireEvent.click(screen.getByText("保存"));
 	expect(audioState.save).toHaveBeenLastCalledWith(

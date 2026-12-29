@@ -5,22 +5,25 @@ import { qrTarget } from "./qr-target.ts";
 const base = "https://self.example";
 test("accepts existing contact and invite QR formats on configured service", () => {
 	for (const [input, target] of [
-		["@hello123", "@hello123"],
-		["hello123", "@hello123"],
+		["@c_1a2b3c4d5e6f7890abcdef0123456789", "@c_1a2b3c4d5e6f7890abcdef0123456789"],
+		["c_1a2b3c4d5e6f7890abcdef0123456789", "@c_1a2b3c4d5e6f7890abcdef0123456789"],
 		["13800138000", "13800138000"],
-		["https://self.example/@hello123", "@hello123"],
+		["https://self.example/@c_1a2b3c4d5e6f7890abcdef0123456789", "@c_1a2b3c4d5e6f7890abcdef0123456789"],
 		["/i/a_123", "/i/a_123"],
 	])
 		assert.equal(qrTarget(input, base), target);
 });
-test("rejects foreign origins, credentials, fragments and malformed handles", () => {
+test("rejects foreign origins, credentials, fragments and malformed card references", () => {
 	for (const input of [
-		"https://evil.example/@hello123",
-		"https://self.example.evil/@hello123",
-		"https://user@self.example/@hello123",
-		"https://self.example/@hello123#x",
+		"@hello123",
+		"/@hello123",
+		"/@@c_1a2b3c4d5e6f7890abcdef0123456789",
+		"https://evil.example/@c_1a2b3c4d5e6f7890abcdef0123456789",
+		"https://self.example.evil/@c_1a2b3c4d5e6f7890abcdef0123456789",
+		"https://user@self.example/@c_1a2b3c4d5e6f7890abcdef0123456789",
+		"https://self.example/@c_1a2b3c4d5e6f7890abcdef0123456789#x",
 		"@ab__cd",
-		"//evil.example/@hello123",
+		"//evil.example/@c_1a2b3c4d5e6f7890abcdef0123456789",
 	])
 		assert.equal(qrTarget(input, base), null, input);
 });
@@ -28,8 +31,11 @@ test("rejects foreign origins, credentials, fragments and malformed handles", ()
 test("allows contact and invite URLs across official domains only", () => {
 	const legacy = "https://yonder.zethai.cn";
 	const canonical = "https://yonderbot.net";
-	assert.equal(qrTarget(`${canonical}/@hello123`, legacy), "@hello123");
+	assert.equal(
+		qrTarget(`${canonical}/@c_1a2b3c4d5e6f7890abcdef0123456789`, legacy),
+		"@c_1a2b3c4d5e6f7890abcdef0123456789",
+	);
 	assert.equal(qrTarget(`${legacy}/i/a_123`, canonical), "/i/a_123");
-	assert.equal(qrTarget(`${canonical}/@hello123`, base), null);
-	assert.equal(qrTarget("https://yonderbot.net.evil.example/@hello123", legacy), null);
+	assert.equal(qrTarget(`${canonical}/@c_1a2b3c4d5e6f7890abcdef0123456789`, base), null);
+	assert.equal(qrTarget("https://yonderbot.net.evil.example/@c_1a2b3c4d5e6f7890abcdef0123456789", legacy), null);
 });

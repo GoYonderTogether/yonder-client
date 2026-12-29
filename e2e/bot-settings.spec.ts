@@ -63,14 +63,15 @@ for (const phone of [false, true]) {
 				await expect(back).toBeHidden();
 			}
 			await expect(page.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
-			await expect(page.getByRole("button", { name: /主 Bot @chatbot/ }).locator("[data-bot-label]")).toBeVisible();
+			await expect(page.getByRole("button", { name: /主 Bot/ }).locator("[data-bot-label]")).toBeVisible();
+			await expect(page.getByText(/@chatbot|@settingsbot/)).toHaveCount(0);
 			await snapshot("bot-list.png");
 
-			await page.getByRole("button", { name: /设置助手.*@settingsbot/ }).click();
+			await page.getByRole("button", { name: /设置助手/ }).click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
 			const profileRow = page.getByRole("button", { name: "基本资料", exact: true });
 			await expect(profileRow.getByText("修改头像和名字")).toBeVisible();
-			await expect(profileRow.getByText("@settingsbot")).toBeVisible();
+			await expect(profileRow.getByText("@settingsbot")).toHaveCount(0);
 			expect(await profileRow.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
 			await snapshot("bot-overview.png");
 			await profileRow.click();
@@ -80,6 +81,7 @@ for (const phone of [false, true]) {
 			const save = page.getByRole("button", { name: "保存资料", exact: true });
 			await expect(name).toHaveValue("设置助手");
 			await expect(save).toBeDisabled();
+			await expect(page.getByText("@settingsbot")).toHaveCount(0);
 			await snapshot("bot-profile.png");
 			await name.fill("更名助手");
 			const updated = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith(botApi));
@@ -121,7 +123,7 @@ for (const phone of [false, true]) {
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
 			await back.click();
 			await expect(page).toHaveURL(/\/me\/bots$/);
-			await expect(page.getByRole("button", { name: /更名助手.*@settingsbot/ })).toBeVisible();
+			await expect(page.getByRole("button", { name: /更名助手/ })).toBeVisible();
 			if (phone) {
 				await back.click();
 				await expect(page).toHaveURL(/\/me$/);

@@ -53,7 +53,7 @@ export function BotSelector({
 							name={name}
 							value={bot.id}
 							aria-label={bot.displayName}
-							aria-describedby={`${name}-${bot.id}`}
+							aria-describedby={bot.botRoleLabel ? `${name}-${bot.id}` : undefined}
 							aria-disabled={disabled || undefined}
 							checked={bot.id === selectedBotId}
 							onChange={() => {
@@ -75,9 +75,11 @@ export function BotSelector({
 								<span className="truncate text-body font-medium text-[var(--color-text-primary)]">
 									{bot.displayName}
 								</span>
-								<span id={`${name}-${bot.id}`} className="truncate text-caption text-[var(--color-text-secondary)]">
-									{bot.botRoleLabel || `@${bot.handle}`}
-								</span>
+								{bot.botRoleLabel && (
+									<span id={`${name}-${bot.id}`} className="truncate text-caption text-[var(--color-text-secondary)]">
+										{bot.botRoleLabel}
+									</span>
+								)}
 							</span>
 						</span>
 					</label>

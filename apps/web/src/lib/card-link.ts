@@ -6,13 +6,14 @@ export function cardOrigin(): string {
 	return apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV }) || window.location.origin;
 }
 
-/**
- * The one address of a card (19 4.2): `/@对外号` on the Yonder origin, so a phone's camera or WeChat
- * opens it directly. The sharer's invite code rides along as `?i=`, so a stranger who signs up from
- * the card counts as invited by them; Yonder's own scanner reads only the path.
- */
-export function cardLink(handle: string, origin: string, inviteCode?: string | null): string {
-	const url = new URL(`/@${encodeURIComponent(handle)}`, origin);
+/** An old server may not provide a shareable reference. Never fall back to the private ID. */
+export function isCardRef(value: string | undefined): value is string {
+	return !!value && /^c_[a-f0-9]{32}$/.test(value);
+}
+
+export function cardLink(cardRef: string, origin: string, inviteCode?: string | null): string {
+	if (!isCardRef(cardRef)) throw new Error("Invalid card reference");
+	const url = new URL(`/@${cardRef}`, origin);
 	if (inviteCode) url.searchParams.set("i", inviteCode);
 	return url.toString();
 }

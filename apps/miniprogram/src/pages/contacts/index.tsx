@@ -41,9 +41,9 @@ export default function Contacts() {
 				</View>
 			) : null}
 			<View className="mini-card">
-				<Field label={t("搜索 ID 或昵称", "Search ID or name")} value={query} onInput={setQuery} />
+				<Field label={t("搜索手机号", "Search by phone number")} value={query} onInput={setQuery} />
 				<Button
-					disabled={!query.trim()}
+					disabled={!/^\+?[\d\s-]+$/.test(query.trim())}
 					onClick={() => void action(async () => setResults((await api.searchContacts(query.trim())).items))}
 				>
 					{t("搜索", "Search")}
@@ -142,8 +142,8 @@ export default function Contacts() {
 								go(`/pages/sign-in/index?invite=${encodeURIComponent(handle.slice(3))}`);
 								return;
 							}
-							setQuery(handle);
-							setResults((await api.searchContacts(handle)).items);
+							setQuery("");
+							setResults((await api.searchContacts(handle.replace(/^@/, ""))).items);
 						})
 					}
 				>

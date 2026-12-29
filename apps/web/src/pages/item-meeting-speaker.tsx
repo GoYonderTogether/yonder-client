@@ -28,7 +28,6 @@ function Friends({ query, select }: { query: string; select: (friend: Member) =>
 						color={friend.avatarColor}
 					/>
 					<span className="truncate">{friend.displayName}</span>
-					<span className="truncate text-caption">@{friend.handle}</span>
 				</Button>
 			))}
 		</div>

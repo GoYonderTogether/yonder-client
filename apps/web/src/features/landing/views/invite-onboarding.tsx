@@ -156,7 +156,7 @@ export function InviteOnboarding({
 
 	const cleanPhone = phone.replace(/\D/g, "");
 	const phoneReady = cleanPhone.length === 11;
-	const inviterName = inviter?.displayName || inviter?.handle || null;
+	const inviterName = inviter?.displayName || null;
 
 	async function sendSmsCode(event?: FormEvent) {
 		event?.preventDefault();

@@ -4,7 +4,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Gift, ScanLine } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { cardLink, cardOrigin } from "../../lib/card-link.ts";
+import { cardLink, cardOrigin, isCardRef } from "../../lib/card-link.ts";
 import { shouldShowScanner } from "../../lib/platform.ts";
 import { ActionError } from "./action-error.tsx";
 
@@ -21,12 +21,13 @@ export function AddContacts({
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
-	const [input, setInput] = useState(initialQuery);
+	const [input, setInput] = useState(initialQuery.startsWith("@") ? "" : initialQuery);
 	const [query, setQuery] = useState(initialQuery.replace(/^@/, ""));
 	const results = useContactSearch(query);
 	const { addContact } = useContactActions();
 	const { request } = useFriendRequestActions();
 	const contacts = useContacts();
+	const phone = /^\+?[\d\s-]+$/.test(input.trim());
 	const empty = !query && !input.trim();
 	const scan = empty && onScan && shouldShowScanner();
 	const [sent, setSent] = useState<Record<string, boolean>>({});
@@ -37,7 +38,7 @@ export function AddContacts({
 				className="flex items-center gap-[var(--spacing-2)]"
 				onSubmit={(event) => {
 					event.preventDefault();
-					setQuery(input.trim().replace(/^@/, ""));
+					if (phone) setQuery(input.trim());
 				}}
 			>
 				<div className="min-w-0 flex-1">
@@ -46,7 +47,7 @@ export function AddContacts({
 						value={input}
 						onChange={(event) => {
 							setInput(event.target.value);
-							if (!event.target.value.trim()) setQuery("");
+							setQuery("");
 						}}
 						maxLength={40}
 						fieldSize="lg"
@@ -54,7 +55,7 @@ export function AddContacts({
 					/>
 				</div>
 				{input.trim() ? (
-					<Button type="submit" variant="primary" loading={results.isFetching}>
+					<Button type="submit" disabled={!phone} variant="primary" loading={results.isFetching}>
 						{t("chatActions.search")}
 					</Button>
 				) : null}
@@ -134,9 +135,9 @@ export function AddContacts({
 					)}
 				</div>
 			))}
-			{empty && person?.handle ? (
+			{empty && isCardRef(person?.cardRef) ? (
 				<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-8)]">
-					<BrandedQrCode value={cardLink(person.handle, cardOrigin())} label={t("friendQr.myCode")} />
+					<BrandedQrCode value={cardLink(person.cardRef, cardOrigin())} label={t("friendQr.myCode")} />
 					<p className="text-body font-medium">{person.displayName}</p>
 					<p className="text-caption text-[var(--color-text-secondary)]">{t("friendQr.myCodeDescription")}</p>
 				</div>

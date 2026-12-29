@@ -3,9 +3,10 @@ const officialOrigins = ["https://yonderbot.net", "https://yonder.zethai.cn"];
 /** Parse Yonder QR data without a browser URL API or opening arbitrary URLs. */
 export function qrTarget(value: string, baseUrl: string): string | null {
 	const text = value.trim();
-	const validHandle = (name: string) => /^@?[a-z][a-z0-9_-]{4,18}[a-z0-9]$/i.test(name) && !/[_-]{2}/.test(name);
+	const isCardRef = (name: string) => /^c_[a-f0-9]{32}$/.test(name);
 	if (/^\+?\d{6,15}$/.test(text)) return text;
-	if (validHandle(text)) return `@${text.replace(/^@/, "").toLowerCase()}`;
+	const ref = text.replace(/^@/, "");
+	if (isCardRef(ref)) return `@${ref}`;
 	if (text.includes("#")) return null;
 	const origin = /^https?:\/\/[^/?#]+/i.exec(baseUrl)?.[0]?.toLowerCase();
 	if (!origin) return null;
@@ -21,7 +22,7 @@ export function qrTarget(value: string, baseUrl: string): string | null {
 	if (!path.startsWith("/") || path.startsWith("//")) return null;
 	path = path.split("?")[0];
 	const member = /^\/@([^/]+)\/?$/.exec(path)?.[1];
-	if (member && validHandle(member)) return `@${member.toLowerCase()}`;
+	if (member && isCardRef(member)) return `@${member}`;
 	if (/^\/i\/[A-Za-z0-9_-]{1,64}\/?$/.test(path)) return path.replace(/\/$/, "");
 	return null;
 }

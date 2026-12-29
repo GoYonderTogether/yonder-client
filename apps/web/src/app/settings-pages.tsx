@@ -337,7 +337,7 @@ function BotSettingsPage({
 	if (leaf === "conversation") return <ConversationSettings bot={bot} />;
 	if (leaf === "profile") {
 		return (
-			<SettingsPage title={t("bots.basicProfile")} description={`@${bot.handle}`}>
+			<SettingsPage title={t("bots.basicProfile")}>
 				<BotForm key={botId} mode="edit" settings bot={bot} onSaved={backToBot} onDirtyChange={onBotDirtyChange} />
 			</SettingsPage>
 		);
@@ -375,7 +375,6 @@ function BotSettingsPage({
 		<SettingsPage title={bot.displayName}>
 			<BotOverviewWithValues
 				bot={bot}
-				showHandle
 				onEdit={() => onOpen(`${path}/profile`)}
 				onSoul={() => onOpen(`${path}/soul`)}
 				onModel={() => onOpen(`${path}/model`)}

@@ -20,7 +20,7 @@ test.skip("mobile add contacts shows scan, invitation and a decodable branded pe
 	await page.getByRole("button", { name: "发起聊天" }).click();
 	await page.getByRole("menuitem", { name: "添加好友" }).click();
 	const dialog = page.getByRole("dialog", { name: "添加好友" });
-	await expect(dialog.getByRole("searchbox", { name: "搜索 ID 或手机号" })).toBeVisible();
+	await expect(dialog.getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
 	await expect(dialog.getByRole("button", { name: /扫一扫/ })).toBeVisible();
 	await expect(dialog.getByRole("button", { name: /邀请好友/ })).toBeVisible();
 	await expect(dialog.getByRole("button", { name: "返回", exact: true })).toBeVisible();
@@ -29,7 +29,7 @@ test.skip("mobile add contacts shows scan, invitation and a decodable branded pe
 	await page.screenshot({ path: `${previewDir}/friends-mobile.png`, animations: "disabled" });
 	const decoded = await decodeQr(page, await qr.screenshot());
 	// The full card address, so a phone camera or WeChat opens it as well as Yonder's own scanner.
-	expect(decoded).toMatch(/\/@chatcheck$/);
+	expect(decoded).toMatch(/\/@c_[a-f0-9]{32}$/);
 	await dialog.getByRole("button", { name: /扫一扫/ }).click();
 	await expect(page.locator("button").filter({ hasText: "从图片识别" })).toBeVisible();
 });
@@ -82,7 +82,7 @@ test.skip("mobile friend search sends a pending request and clearing search rest
 		}),
 	);
 	await page.goto("/contacts/add");
-	const search = page.getByRole("searchbox", { name: "搜索 ID 或手机号" });
+	const search = page.getByRole("searchbox", { name: "搜索手机号" });
 	await search.fill("@friendcheck");
 	await search.press("Enter");
 	await expect(page.getByText(friend.displayName, { exact: true })).toBeVisible();

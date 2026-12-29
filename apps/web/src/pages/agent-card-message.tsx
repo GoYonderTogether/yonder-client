@@ -50,7 +50,7 @@ export function AgentCardMessage({ id, disconnected }: { id: string; disconnecte
 	};
 	const namecard = card.kind === "card_draft" ? card.namecardReview?.card : undefined;
 	// A draft about someone else is not this owner's to confirm.
-	if (namecard && (namecard.kind !== "person" || namecard.handle !== person.handle)) return null;
+	if (namecard && (namecard.kind !== "person" || namecard.handle !== (person.cardRef ?? person.handle))) return null;
 	if (namecard)
 		return (
 			<NamecardReviewCard

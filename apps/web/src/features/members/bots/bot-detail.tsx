@@ -32,7 +32,7 @@ export function plansInConversation(
 /** One overview for a Bot in settings and in the conversation drawer. */
 export function BotSettingsOverview({
 	bot,
-	showHandle,
+
 	onEdit,
 	onModel,
 	onChannels,
@@ -42,7 +42,7 @@ export function BotSettingsOverview({
 	children,
 }: {
 	bot: Member;
-	showHandle?: boolean;
+
 	onEdit?: (() => void) | undefined;
 	onModel: () => void;
 	onChannels: () => void;
@@ -63,12 +63,7 @@ export function BotSettingsOverview({
 						aria-describedby={profileHint}
 						leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
 						title={<BotName name={bot.displayName} ownedBot={bot} compact="list" />}
-						subtitle={
-							<span id={profileHint}>
-								{showHandle && <span className="block">@{bot.handle}</span>}
-								{t("bots.basicProfileSummary")}
-							</span>
-						}
+						subtitle={<span id={profileHint}>{t("bots.basicProfileSummary")}</span>}
 						chevron
 						onClick={onEdit}
 					/>

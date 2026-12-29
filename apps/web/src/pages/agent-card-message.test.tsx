@@ -7,7 +7,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	card: null as unknown,
-	person: { id: "mem_owner", handle: "owner", displayName: "Owner" },
+	person: {
+		id: "mem_owner",
+		handle: "private_owner",
+		cardRef: "c_1a2b3c4d5e6f7890abcdef0123456789",
+		displayName: "Owner",
+	},
 	error: null as unknown,
 	mutate: vi.fn(),
 	mutation: { isPending: false, error: null as unknown, variables: undefined as unknown },
@@ -47,7 +52,7 @@ const namecard: AgentCard = {
 	namecardReview: {
 		card: {
 			kind: "person",
-			handle: "owner",
+			handle: state.person.cardRef,
 			displayName: "Owner",
 			avatarUrl: null,
 			bio: "New public bio",
@@ -124,6 +129,8 @@ test("the namecard opens the exact preview and one confirm publishes it; after t
 	const dialog = await screen.findByRole("dialog");
 	expect(within(dialog).getByRole("heading", { name: "Owner" })).toBeVisible();
 	expect(within(dialog).getByText("New public bio")).toBeVisible();
+	expect(dialog).not.toHaveTextContent(state.person.handle);
+	expect(dialog).not.toHaveTextContent(state.person.cardRef);
 	fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
 	expect(state.mutate).toHaveBeenCalledExactlyOnceWith({ actionId: "publish-namecard", version: 1 });
 

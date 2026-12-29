@@ -48,7 +48,7 @@ for (const locale of ["zh-CN", "en"] as const) {
 		});
 		await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 		await page.goto("/contacts/add");
-		const contactLabel = locale === "zh-CN" ? "搜索 ID 或手机号" : "Search ID or phone";
+		const contactLabel = locale === "zh-CN" ? "搜索手机号" : "Search by phone number";
 		const contactSearch = page.getByRole("searchbox", { name: contactLabel });
 		await expect(contactSearch).toHaveAttribute("placeholder", contactLabel);
 		await expect(contactSearch.locator("xpath=preceding-sibling::*[1]")).toHaveClass(/lucide-search/);

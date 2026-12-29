@@ -8,7 +8,7 @@ import { describeAccountFailure, type Translate } from "./account-failure.ts";
 const date = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString() : "");
 
 /**
- * The public handle, in 账号与安全. The first change has no waiting time and later ones wait 30
+ * The private ID, in 账号与安全. The first change has no waiting time and later ones wait 30
  * days; the server owns that rule and answers it in `handleChange`, so the form only shows what the
  * server says is allowed and never counts days itself.
  */
@@ -26,21 +26,12 @@ export function HandleEditor() {
 
 	if (!editing) {
 		return (
-			<ListGroup
-				footer={
-					handleChange && !handleChange.canChange
-						? t("me.handle.nextChange", { date: date(handleChange.nextChangeAt) })
-						: saved
-				}
-			>
+			<ListGroup footer={saved}>
 				<ListRow
 					leading={<AtSign aria-hidden />}
 					title={t("me.handle.title")}
-					subtitle={`@${current}`}
-					aria-label={t("me.handle.change")}
-					trailing={handleChange?.canChange ? t("me.handle.change") : undefined}
-					disabled={!handleChange?.canChange}
-					chevron={!!handleChange?.canChange}
+					disabled={!current}
+					chevron
 					onClick={() => {
 						setValue(current);
 						setError(null);
@@ -58,24 +49,31 @@ export function HandleEditor() {
 				onSubmit={(event) => {
 					event.preventDefault();
 					setError(null);
+					if (!handleChange?.canChange) return;
 					change.mutate(value.trim().toLowerCase(), {
-						onSuccess: (result) => {
+						onSuccess: () => {
 							setEditing(false);
-							setSaved(
-								t("me.handle.saved", {
-									handle: result.me.member.handle,
-									old: result.oldHandle,
-									date: date(result.oldHandleRedirectUntil),
-								}),
-							);
+							setSaved(t("me.handle.saved"));
 						},
 						onError: (failure) => setError(describeAccountFailure(failure, t as unknown as Translate).text),
 					});
 				}}
 			>
-				<Field label={t("me.handle.label")} htmlFor="new-handle" hint={t("me.handle.hint")} error={error ?? undefined}>
+				<Field
+					label={t("me.handle.title")}
+					htmlFor="new-handle"
+					hint={
+						handleChange?.canChange
+							? t("me.handle.hint")
+							: handleChange?.nextChangeAt
+								? t("me.handle.nextChange", { date: date(handleChange.nextChangeAt) })
+								: undefined
+					}
+					error={error ?? undefined}
+				>
 					<TextInput
 						id="new-handle"
+						readOnly={!handleChange?.canChange}
 						value={value}
 						onChange={(event) => setValue(event.target.value)}
 						placeholder={t("me.handle.placeholder")}
@@ -87,11 +85,13 @@ export function HandleEditor() {
 				</Field>
 				<div className="flex gap-[var(--spacing-2)]">
 					<Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-						{t("app.cancel")}
+						{t(handleChange?.canChange ? "app.cancel" : "app.close")}
 					</Button>
-					<Button type="submit" loading={change.isPending} disabled={value.trim() === "" || value.trim() === current}>
-						{t("me.handle.save")}
-					</Button>
+					{handleChange?.canChange && (
+						<Button type="submit" loading={change.isPending} disabled={value.trim() === "" || value.trim() === current}>
+							{t("me.handle.save")}
+						</Button>
+					)}
 				</div>
 			</form>
 		</FormSection>

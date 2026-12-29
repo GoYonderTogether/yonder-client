@@ -12,7 +12,7 @@ export default function Me() {
 		<Page title={t("我", "Me")}>
 			<View className="mini-card">
 				{me?.member.avatarUrl && <RemoteAvatar src={me.member.avatarUrl} />}
-				<Row title={me?.member.displayName || ""} detail={me?.member.handle} onClick={() => go("profile")} />
+				<Row title={me?.member.displayName || ""} onClick={() => go("profile")} />
 			</View>
 			<View className="mini-card">
 				{[

@@ -74,12 +74,13 @@ export function DeleteAccountFlow({ onCancel }: DeleteAccountFlowProps) {
 			</Field>
 
 			<Field
-				label={t("me.account.deleteAccountConfirmLabel", { handle })}
+				label={t("me.account.deleteAccountConfirmLabel")}
 				htmlFor="confirm-handle"
 				error={error?.field === "confirmHandle" ? error.text : undefined}
 			>
 				<TextInput
 					id="confirm-handle"
+					type="password"
 					value={typed}
 					onChange={(event) => setTyped(event.target.value)}
 					autoComplete="off"

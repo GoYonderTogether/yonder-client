@@ -14,9 +14,7 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 	const [name, setName] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
 	const items = contacts.data?.items ?? [];
-	const visible = items.filter((member) =>
-		`${member.displayName} ${member.handle}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-	);
+	const visible = items.filter((member) => member.displayName.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 	return (
 		<form
 			className="flex grow flex-col"

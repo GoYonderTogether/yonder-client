@@ -26,7 +26,6 @@ export function MeList({ current, onOpen }: MeListProps) {
 	const person = useMe().data?.member;
 	const mobile = useShellChrome().mode === "mobile";
 	const name = person?.displayName ?? t("app.loading");
-	const handle = person && `@${person.handle}`;
 	function row(id: string, label: string, Icon: LucideIcon | null) {
 		return (
 			<button
@@ -51,10 +50,7 @@ export function MeList({ current, onOpen }: MeListProps) {
 							color={person?.avatarColor}
 							size={mobile ? 36 : 32}
 						/>
-						<span className="flex min-w-0 flex-1 flex-col">
-							<span className="truncate font-medium">{name}</span>
-							{handle && <span className="truncate text-caption text-[var(--color-text-secondary)]">{handle}</span>}
-						</span>
+						<span className="min-w-0 flex-1 truncate font-medium">{name}</span>
 						<span className="shrink-0 text-caption text-[var(--color-text-secondary)]">{label}</span>
 					</>
 				) : (

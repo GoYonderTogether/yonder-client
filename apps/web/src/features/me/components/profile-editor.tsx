@@ -180,7 +180,6 @@ function ProfileForm({ me, onDirtyChange }: ProfileEditorProps & { me: MeRespons
 			<fieldset disabled={saving} className="flex min-w-0 flex-col gap-4 [@media(max-height:600px)]:gap-2">
 				<div className="flex flex-col items-center gap-1">
 					<PersonAvatarPicker draft={avatar} name={displayName || person.displayName} onEdit={edit} />
-					<p className="text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
 				</div>
 				<TextField
 					label={t("profile.name")}

@@ -52,7 +52,6 @@ export function BotList({ onOpen, modelSummary, main, chatAction, current }: Bot
 			leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
 			title={<BotName compact="list" name={bot.displayName} ownedBot={bot} />}
 			wrapTitle
-			subtitle={modelSummary ? undefined : `@${bot.handle}`}
 			trailing={modelSummary?.(bot)}
 			selected={current === bot.id}
 			endAction={chatAction?.(bot)}

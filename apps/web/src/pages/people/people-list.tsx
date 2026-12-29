@@ -1,4 +1,4 @@
-import { conversationPeer, type PeopleRow } from "@yonder/chat-model";
+import type { PeopleRow } from "@yonder/chat-model";
 import { Button, ConversationList, EmptyState, SearchInput, Segmented } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
@@ -15,11 +15,7 @@ function matches(row: PeopleRow, query: string, personId: string | undefined) {
 	const needle = query.trim().toLowerCase();
 	if (!needle) return true;
 	return [row.chat, row.pair].some(
-		(conversation) =>
-			conversation &&
-			[conversationTitle(conversation, personId), conversationPeer(conversation, personId)?.handle].some((text) =>
-				text?.toLowerCase().includes(needle),
-			),
+		(conversation) => conversation && conversationTitle(conversation, personId).toLowerCase().includes(needle),
 	);
 }
 

@@ -39,7 +39,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(5);
 	const profile = button("Edit profile");
 	expect(profile).toHaveTextContent("A person");
-	expect(profile).toHaveTextContent("@person");
+	expect(profile).not.toHaveTextContent("@person");
 	expect(profile).not.toHaveTextContent("Long profile biography");
 	const rows = screen.getAllByRole("button");
 	expect(rows).toHaveLength(13);

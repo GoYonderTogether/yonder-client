@@ -76,7 +76,7 @@ export const membersMessagesEn = {
 	},
 	privacy: {
 		title: "Account privacy",
-		searchable: "Strangers can find me by my ID",
+		searchable: "Strangers can find me by scanning my QR code",
 		cardForUsers: "Signed-in users can view my card",
 		cardPublicLink: "People who are not signed in can view my card via its link",
 		loadFailed: "Could not load privacy settings.",

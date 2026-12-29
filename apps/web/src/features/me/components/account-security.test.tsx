@@ -77,7 +77,10 @@ test.each([
 test("the handle cannot be changed while the server says the wait is not over", () => {
 	state.me.handleChange = { canChange: false, nextChangeAt: "2026-12-20T00:00:00Z" };
 	renderSection("en");
-	expect(screen.getByRole("button", { name: "Change ID" })).toBeDisabled();
+	expect(screen.queryByDisplayValue("alice_one")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "ID" }));
+	expect(screen.getByDisplayValue("alice_one")).toHaveAttribute("readonly");
+	expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 	expect(screen.getByText(/You can change it again after/)).toBeVisible();
 });
 
@@ -86,8 +89,8 @@ test("a taken handle shows the real reason under the field", () => {
 		options.onError(new FakeApiError("handle_taken")),
 	);
 	renderSection("en");
-	fireEvent.click(screen.getByRole("button", { name: "Change ID" }));
-	fireEvent.change(screen.getByLabelText("New ID"), { target: { value: "Someone_Else" } });
+	fireEvent.click(screen.getByRole("button", { name: "ID" }));
+	fireEvent.change(screen.getByLabelText("ID"), { target: { value: "Someone_Else" } });
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	expect(state.changeHandle).toHaveBeenCalledWith("someone_else", expect.anything());
 	expect(screen.getByText("That ID is already taken.")).toBeVisible();
@@ -98,7 +101,9 @@ function fillDeletion(code = "123456", handle = "alice_one") {
 	fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
 	fireEvent.click(screen.getByRole("button", { name: /Send a code to/ }));
 	fireEvent.change(screen.getByLabelText("The code you received"), { target: { value: code } });
-	fireEvent.change(screen.getByRole("textbox", { name: /your ID/i }), { target: { value: handle } });
+	expect(screen.getByLabelText(/your ID/i)).toHaveAttribute("type", "password");
+	expect(screen.queryByText(/alice_one/)).toBeNull();
+	fireEvent.change(screen.getByLabelText(/your ID/i), { target: { value: handle } });
 }
 
 test("deleting needs a code to the account's own number before anything else", () => {
@@ -142,9 +147,9 @@ describe("the three-second confirmation", () => {
 		act(() => vi.advanceTimersByTime(3_500));
 		const final = () => screen.getAllByRole("button", { name: /Delete account/ }).at(-1) as HTMLElement;
 		expect(final()).toBeEnabled();
-		fireEvent.change(screen.getByRole("textbox", { name: /your ID/i }), { target: { value: "alice_on" } });
+		fireEvent.change(screen.getByLabelText(/your ID/i), { target: { value: "alice_on" } });
 		expect(final()).toBeDisabled();
-		fireEvent.change(screen.getByRole("textbox", { name: /your ID/i }), { target: { value: "alice_one" } });
+		fireEvent.change(screen.getByLabelText(/your ID/i), { target: { value: "alice_one" } });
 		expect(final()).toBeDisabled();
 		expect(final()).toHaveTextContent("Delete account (3)");
 	});
@@ -169,4 +174,18 @@ test.each([
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("only opening the ID row reveals the ID and neither ID is echoed after a change", () => {
+	state.changeHandle.mockImplementation((_value, options) =>
+		options.onSuccess({ me: { member: { handle: "new_private" } }, oldHandle: "alice_one" }),
+	);
+	const { container } = renderSection("en");
+	expect(container).not.toHaveTextContent("alice_one");
+	fireEvent.click(screen.getByRole("button", { name: "ID" }));
+	fireEvent.change(screen.getByDisplayValue("alice_one"), { target: { value: "new_private" } });
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	expect(screen.getByText("ID updated.")).toBeVisible();
+	expect(container).not.toHaveTextContent(/new_private|alice_one/);
+	expect(screen.queryByDisplayValue("new_private")).toBeNull();
 });

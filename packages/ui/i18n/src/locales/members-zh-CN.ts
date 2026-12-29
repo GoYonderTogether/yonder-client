@@ -70,7 +70,7 @@ export const membersMessagesZhCN = {
 	},
 	privacy: {
 		title: "账号隐私",
-		searchable: "陌生人可以通过 ID 找到我",
+		searchable: "陌生人可以通过名片码找到我",
 		cardForUsers: "登录用户可以查看我的名片",
 		cardPublicLink: "未登录的人可以通过链接查看我的名片",
 		loadFailed: "隐私设置没能加载。",

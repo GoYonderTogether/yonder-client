@@ -6,19 +6,24 @@ import { qrTarget } from "./qr-target.ts";
 
 const origin = "https://yonder.zethai.cn";
 
-test("accepts member and invite routes, handles and phone numbers, not arbitrary links", () => {
-	expect(qrTarget(`${origin}/@Willow7?source=qr`, origin)).toBe("@willow7");
+test("accepts member and invite routes, card references and phone numbers, not arbitrary links", () => {
+	expect(qrTarget(`${origin}/@c_1a2b3c4d5e6f7890abcdef0123456789?source=qr`, origin)).toBe(
+		"@c_1a2b3c4d5e6f7890abcdef0123456789",
+	);
 	expect(qrTarget(`${origin}/i/abc234def5`, origin)).toBe("/i/abc234def5");
-	expect(qrTarget("@Willow7", origin)).toBe("@willow7");
+	expect(qrTarget("@c_1a2b3c4d5e6f7890abcdef0123456789", origin)).toBe("@c_1a2b3c4d5e6f7890abcdef0123456789");
 	expect(qrTarget("+8613812345678", origin)).toBe("+8613812345678");
 	for (const invalid of [
-		"https://evil.test/@willow7",
+		"@willow7",
+		"/@willow7",
+		"/@@c_1a2b3c4d5e6f7890abcdef0123456789",
+		"https://evil.test/@c_1a2b3c4d5e6f7890abcdef0123456789",
 		"javascript:alert(1)",
-		"https://user:pass@yonder.zethai.cn/@willow7",
+		"https://user:pass@yonder.zethai.cn/@c_1a2b3c4d5e6f7890abcdef0123456789",
 		"/settings",
 		"a__xyz",
 		"short",
-		"https://yonder.zethai.cn/@willow7#script",
+		"https://yonder.zethai.cn/@c_1a2b3c4d5e6f7890abcdef0123456789#script",
 	]) {
 		expect(qrTarget(invalid, origin)).toBeNull();
 	}
@@ -26,13 +31,15 @@ test("accepts member and invite routes, handles and phone numbers, not arbitrary
 
 test("accepts both production origins on either official host, but not on a self-hosted service", () => {
 	const canonical = "https://yonderbot.net";
-	expect(qrTarget(`${origin}/@Willow7?i=legacy`, canonical)).toBe("@willow7");
+	expect(qrTarget(`${origin}/@c_1a2b3c4d5e6f7890abcdef0123456789?i=legacy`, canonical)).toBe(
+		"@c_1a2b3c4d5e6f7890abcdef0123456789",
+	);
 	expect(qrTarget(`${canonical}/i/abc234def5`, origin)).toBe("/i/abc234def5");
-	expect(qrTarget(`${canonical}/@Willow7`, "https://self.example")).toBeNull();
-	expect(qrTarget("https://yonderbot.net.evil.test/@Willow7", origin)).toBeNull();
+	expect(qrTarget(`${canonical}/@c_1a2b3c4d5e6f7890abcdef0123456789`, "https://self.example")).toBeNull();
+	expect(qrTarget("https://yonderbot.net.evil.test/@c_1a2b3c4d5e6f7890abcdef0123456789", origin)).toBeNull();
 });
 
-test("a real QR pixel matrix decodes into the existing member route", async () => {
+test("an old QR pixel matrix decodes but cannot search by private ID", async () => {
 	const fixture = JSON.parse(readFileSync(new URL("./fixtures/member-qr.json", import.meta.url), "utf8")) as {
 		content: string;
 		rows: string[];
@@ -49,7 +56,7 @@ test("a real QR pixel matrix decodes into the existing member route", async () =
 	const decode = await loadQrDecoder();
 	const code = decode(pixels, width, width);
 	expect(code?.data).toBe(fixture.content);
-	expect(qrTarget(code?.data ?? "", origin)).toBe("@willow7");
+	expect(qrTarget(code?.data ?? "", origin)).toBeNull();
 });
 
 test("default Bot names are single words from the local name library and use existing palette IDs", () => {

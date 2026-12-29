@@ -36,7 +36,7 @@ beforeEach(() => {
 test("exactly the three switches, each bound to its own setting", () => {
 	render(localised(<PrivacySwitches />));
 	expect(screen.getAllByRole("switch")).toHaveLength(3);
-	expect(screen.getByRole("switch", { name: "Strangers can find me by my ID" })).toBeChecked();
+	expect(screen.getByRole("switch", { name: "Strangers can find me by scanning my QR code" })).toBeChecked();
 	expect(screen.getByRole("switch", { name: "Signed-in users can view my card" })).toBeChecked();
 	expect(
 		screen.getByRole("switch", { name: "People who are not signed in can view my card via its link" }),
@@ -52,7 +52,7 @@ test("flipping one switch saves immediately, and only that field", async () => {
 	);
 	state.update = mutate;
 	render(localised(<PrivacySwitches />));
-	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by my ID" }));
+	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by scanning my QR code" }));
 	expect(mutate).toHaveBeenCalledWith({ searchable: false }, expect.anything());
 });
 
@@ -68,7 +68,7 @@ test("a failed save puts the switch back and says why", async () => {
 	const card = screen.getByRole("switch", { name: "Signed-in users can view my card" });
 	await userEvent.click(card);
 	expect(card.closest("li")).toContainElement(screen.getByRole("alert"));
-	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by my ID" }));
+	await userEvent.click(screen.getByRole("switch", { name: "Strangers can find me by scanning my QR code" }));
 	expect(screen.getAllByRole("alert")).toHaveLength(2);
 	mutate.mockImplementationOnce((_value, options: { onSuccess?: () => void } | undefined) => options?.onSuccess?.());
 	await userEvent.click(card);
@@ -80,7 +80,7 @@ test("a failed save puts the switch back and says why", async () => {
 test("the three labels exist in Chinese too, with no placeholder rows", () => {
 	render(localised(<PrivacySwitches />, "zh-CN"));
 	expect(screen.getAllByRole("switch")).toHaveLength(3);
-	expect(screen.getByRole("switch", { name: "陌生人可以通过 ID 找到我" })).toBeChecked();
+	expect(screen.getByRole("switch", { name: "陌生人可以通过名片码找到我" })).toBeChecked();
 	expect(screen.getByRole("switch", { name: "登录用户可以查看我的名片" })).toBeChecked();
 	expect(screen.getByRole("switch", { name: "未登录的人可以通过链接查看我的名片" })).toBeChecked();
 });

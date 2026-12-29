@@ -25,7 +25,8 @@ export function isOwnedBotChat(
 	const peer = conversationPeer(conversation, person.id);
 	return Boolean(
 		peer?.kind === "bot" &&
-			(peer.botOwner?.handle === person.handle || ownedBotFor(peer.memberId, person.id, bot, contacts)),
+			(peer.botOwner?.handle === (person.cardRef ?? person.handle) ||
+				ownedBotFor(peer.memberId, person.id, bot, contacts)),
 	);
 }
 

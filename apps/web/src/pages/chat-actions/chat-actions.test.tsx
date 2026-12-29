@@ -21,6 +21,7 @@ const { createBot, createGroup, addContact, contactQueries } = vi.hoisted(() => 
 /** What the create mutation resolves with, so the shared form's `mutateAsync` path can be tested. */
 const created = { bot: { id: "bot-new" }, conversation: { id: "conversation-new" } };
 createBot.mockResolvedValue(created);
+const viewer = { handle: "myhandle", displayName: "My name", cardRef: "c_1a2b3c4d5e6f7890abcdef0123456789" };
 const members: Member[] = ["one", "two"].map((id) => ({
 	id,
 	kind: "bot",
@@ -43,7 +44,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useFriendRequestActions: () => ({ request: { mutate: vi.fn() } }),
 	useUpdateBot: () => ({ mutateAsync: vi.fn() }),
 	useUploadBotAvatar: () => ({ mutateAsync: vi.fn() }),
-	usePerson: () => ({ handle: "myhandle", displayName: "My name" }),
+	usePerson: () => viewer,
 	useContacts: () => ({ data: { items: members }, isSuccess: true }),
 	useContactSearch: (query: string) => {
 		contactQueries(query);
@@ -125,12 +126,12 @@ test.each(["button", "Enter"])(
 			options.onSuccess({ conversation: { id: "direct-one" } as Conversation }),
 		);
 		render(localised(<AddContacts onOpen={onOpen} />));
-		const search = screen.getByRole("searchbox", { name: "Search ID or phone" });
-		await userEvent.type(search, "@handle_one");
+		const search = screen.getByRole("searchbox", { name: "Search by phone number" });
+		await userEvent.type(search, "13800138000");
 		expect(contactQueries).toHaveBeenLastCalledWith("");
 		if (submit === "Enter") await userEvent.keyboard("{Enter}");
 		else fireEvent.click(screen.getByRole("button", { name: "Search" }));
-		expect(contactQueries).toHaveBeenLastCalledWith("handle_one");
+		expect(contactQueries).toHaveBeenLastCalledWith("13800138000");
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
 		expect(addContact).toHaveBeenCalledWith("one", expect.anything());
 		expect(onOpen).not.toHaveBeenCalled();
@@ -139,7 +140,7 @@ test.each(["button", "Enter"])(
 	},
 );
 
-test("mobile add contacts starts with actionable scan and invitation rows plus a real handle QR", () => {
+test("mobile add contacts starts with actionable scan and invitation rows plus a shareable card QR", () => {
 	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
 	const onScan = vi.fn();
 	const onInvite = vi.fn();
@@ -157,6 +158,24 @@ test.each([false, true])("desktop add contacts hides scan but keeps search and o
 	if (native) vi.stubGlobal("__TAURI_INTERNALS__", {});
 	render(localised(<AddContacts onOpen={vi.fn()} onScan={vi.fn()} />));
 	expect(screen.queryByRole("button", { name: /Scan QR code/ })).not.toBeInTheDocument();
-	expect(screen.getByRole("searchbox", { name: "Search ID or phone" })).toBeInTheDocument();
+	expect(screen.getByRole("searchbox", { name: "Search by phone number" })).toBeInTheDocument();
 	expect(screen.getByRole("img", { name: "My QR code" })).toBeInTheDocument();
+});
+
+test("a scanned card stays out of the phone field", () => {
+	render(localised(<AddContacts onOpen={vi.fn()} initialQuery={`@${viewer.cardRef}`} />));
+	expect(contactQueries).toHaveBeenLastCalledWith(viewer.cardRef);
+	expect(screen.getByRole("searchbox")).toHaveValue("");
+});
+test("no QR or ID search when a server has no card reference", async () => {
+	const card = viewer.cardRef;
+	try {
+		viewer.cardRef = "";
+		render(localised(<AddContacts onOpen={vi.fn()} />));
+		expect(screen.queryByRole("img", { name: "My QR code" })).toBeNull();
+		await userEvent.type(screen.getByRole("searchbox"), "myhandle{Enter}");
+		expect(contactQueries).toHaveBeenLastCalledWith("");
+	} finally {
+		viewer.cardRef = card;
+	}
 });

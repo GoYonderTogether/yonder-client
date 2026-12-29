@@ -68,19 +68,19 @@ export const accountMessagesEn = {
 			deleteSendCode: "Send a code to {{masked}}",
 			deleteCodeLabel: "The code you received",
 			deleteAccountCountdown: "Delete account ({{seconds}})",
-			deleteAccountConfirmLabel: "Type your ID ({{handle}}) to confirm",
+			deleteAccountConfirmLabel: "Enter your ID to confirm. Find it under Account & security → ID.",
 			deleteAccountConfirmMismatch: "That does not match your ID.",
 			deleteAccountFailed: "The account was not deleted. Try again.",
 			deleteAccountDone: "Your account will be closed on {{date}}.",
 		},
 		handle: {
 			title: "ID",
-			hint: "People find you with it. The first change is free; after that you can change it once every 30 days, and the old one stays reserved for 90 days.",
+			hint: "After the first change, you can change your ID every 30 days. Your old ID stays reserved for 90 days.",
 			label: "New ID",
 			placeholder: "6–20 lowercase letters, digits, - or _",
 			change: "Change ID",
 			save: "Save",
-			saved: "Your ID is now {{handle}}. The old one, {{old}}, is kept until {{date}}.",
+			saved: "ID updated.",
 			nextChange: "You can change it again after {{date}}.",
 			errors: {
 				invalid:

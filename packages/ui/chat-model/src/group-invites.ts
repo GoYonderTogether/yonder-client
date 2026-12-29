@@ -67,9 +67,7 @@ export function canRemoveMember(
 
 export function filterContacts(contacts: Member[], query: string): Member[] {
 	const needle = query.toLocaleLowerCase();
-	return needle
-		? contacts.filter((member) => `${member.displayName} ${member.handle}`.toLocaleLowerCase().includes(needle))
-		: contacts;
+	return needle ? contacts.filter((member) => member.displayName.toLocaleLowerCase().includes(needle)) : contacts;
 }
 
 /** Conversations are pinned before they are sorted by date. This picker only uses actual chat activity. */

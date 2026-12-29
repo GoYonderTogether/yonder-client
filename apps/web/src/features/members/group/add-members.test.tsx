@@ -82,6 +82,10 @@ test("selecting a recent contact also selects their full-list row, and searching
 	expect(all.getByRole("checkbox", { name: "Helper" })).toBeChecked();
 	await userEvent.type(screen.getByRole("searchbox", { name: "Search contacts" }), "mem_solo");
 	expect(screen.queryByRole("group", { name: "Recent contacts" })).toBeNull();
+	expect(screen.queryByRole("checkbox", { name: "Sol" })).toBeNull();
+	const input = screen.getByRole("searchbox", { name: "Search contacts" });
+	await userEvent.clear(input);
+	await userEvent.type(input, "Sol");
 	await userEvent.click(screen.getByRole("checkbox", { name: "Sol" }));
 	await userEvent.click(screen.getByRole("button", { name: "Add" }));
 	expect(onAdd).toHaveBeenCalledWith(["bot_recent", "mem_solo"]);

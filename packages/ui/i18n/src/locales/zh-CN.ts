@@ -128,7 +128,7 @@ export const zhCN: Messages = {
 		avatarColor: "头像颜色",
 		create: "创建",
 		search: "搜索",
-		searchPlaceholder: "搜索 ID 或手机号",
+		searchPlaceholder: "搜索手机号",
 		add: "添加",
 		added: "已添加",
 		message: "发消息",

@@ -122,7 +122,7 @@ export const en = {
 		avatarColor: "Avatar color",
 		create: "Create",
 		search: "Search",
-		searchPlaceholder: "Search ID or phone",
+		searchPlaceholder: "Search by phone number",
 		add: "Add",
 		added: "Added",
 		message: "Message",

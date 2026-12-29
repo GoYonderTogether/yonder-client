@@ -411,8 +411,8 @@ test("the list shows only Bots this account owns, the default one first", () => 
 	expect(screen.getByRole("heading", { name: "Other Bots" })).toBeVisible();
 	const [main, later] = screen.getAllByRole("button");
 	expect(main?.closest("ul")).not.toBe(later?.closest("ul"));
-	expect(main).toHaveAccessibleName(/^Main\s*Main Bot\s*@bota$/);
-	expect(later).toHaveAccessibleName(/^Later\s*AI\s*@bota$/);
+	expect(main).toHaveAccessibleName(/^Main\s*Main Bot$/);
+	expect(later).toHaveAccessibleName(/^Later\s*AI$/);
 	fireEvent.click(screen.getByRole("button", { name: /Main/ }));
 	expect(open).toHaveBeenCalledWith("bot_default");
 });
