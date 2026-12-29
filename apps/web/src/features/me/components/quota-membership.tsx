@@ -7,7 +7,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PaymentReminder } from "./quota-payment.tsx";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
-import { BalanceSummary, checkoutAvailable, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
+import { BalanceSummary, checkoutAvailable, checkoutMode, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
 import "./quota-membership.css";
 
 type Catalog = NonNullable<QuotaResponse["membership"]>;
@@ -56,7 +56,8 @@ export function QuotaMembership({
 		option.dailyPoints !== undefined && option.monthlyPoints > 0
 			? t("me.quota.membership.extraPoints", { points: option.monthlyPoints.toLocaleString(locale) })
 			: undefined;
-	const buy = Boolean(catalog.wallet && checkoutAvailable(catalog.checkout));
+	const checkout = checkoutMode(catalog);
+	const buy = Boolean(catalog.wallet && checkoutAvailable(checkout));
 	const showOrder = buy && plan.id !== "free";
 	const action = showOrder
 		? t(
@@ -109,7 +110,7 @@ export function QuotaMembership({
 					{catalog.wallet && (
 						<div className="membership-account">
 							<BalanceSummary wallet={catalog.wallet} recharge={buy ? () => setView("packs") : undefined} />
-							{!view && catalog.checkout === "alipay" && <PaymentReminder onResume={() => setView("packs")} />}
+							{!view && checkout === "live" && <PaymentReminder onResume={() => setView("packs")} />}
 						</div>
 					)}
 					<div className="membership-picker">
@@ -212,11 +213,7 @@ export function QuotaMembership({
 						</section>
 						{catalog.wallet && !buy ? (
 							<p className="membership-note">
-								{t(
-									catalog.checkout === "disabled"
-										? "me.quota.membership.unavailable"
-										: "me.quota.membership.sharedBalance",
-								)}
+								{t(checkout === "disabled" ? "me.quota.membership.unavailable" : "me.quota.membership.sharedBalance")}
 							</p>
 						) : (
 							<button
@@ -243,7 +240,7 @@ export function QuotaMembership({
 				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
 					{view === "plan" && plan.id !== "free" && catalog.wallet ? (
 						<PointsCheckout
-							checkout={catalog.checkout}
+							checkout={checkout}
 							plan={plan.id}
 							dailyPoints={plan.dailyPoints}
 							terms={t(
@@ -260,7 +257,7 @@ export function QuotaMembership({
 							onOrderChange={setOrdered}
 						/>
 					) : view === "packs" && catalog.wallet ? (
-						<PointsCheckout checkout={catalog.checkout} onDone={done} onOrderChange={setOrdered} />
+						<PointsCheckout checkout={checkout} onDone={done} onOrderChange={setOrdered} />
 					) : view === "usage" ? (
 						<>
 							{catalog.wallet ? (

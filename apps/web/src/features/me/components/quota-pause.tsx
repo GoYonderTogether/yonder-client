@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { dailyQuota, useInviteRewardLabel } from "./quota-daily.tsx";
 import { share } from "./quota-share.ts";
-import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
+import { checkoutAvailable, checkoutMode, PointsCheckout } from "./quota-wallet.tsx";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
@@ -39,7 +39,7 @@ function spendableCard(q: QuotaResponse) {
 		return first.id;
 }
 
-function AddPoints({ checkout }: { checkout: NonNullable<QuotaResponse["membership"]>["checkout"] }) {
+function AddPoints({ checkout }: { checkout: ReturnType<typeof checkoutMode> }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [show, setShow] = useState(false);
@@ -233,6 +233,7 @@ export function QuotaPause({
 			</SystemNotice>
 		);
 	const first = spendableCard(data);
+	const checkout = data.membership && checkoutMode(data.membership);
 	const deadline = data.cycle.resetsAt;
 	const canResume = !notice || notice.tasks.every((task) => task.canResume);
 	async function resume(card?: string) {
@@ -328,11 +329,7 @@ export function QuotaPause({
 								{usedToday >= dailyLimit && (
 									<span className="interaction-card-status">{t("me.quota.cardLimitReached")}</span>
 								)}
-								{checkoutAvailable(data.membership.checkout) ? (
-									<AddPoints checkout={data.membership.checkout} />
-								) : (
-									usage
-								)}
+								{checkoutAvailable(checkout) ? <AddPoints checkout={checkout} /> : usage}
 								{usedToday < dailyLimit && !items.length && <InviteForCard open={() => open("/me/invite")} />}
 							</>
 						) : usedToday >= dailyLimit ? (

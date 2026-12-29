@@ -270,3 +270,72 @@ test("resuming from a reminder never places or opens an order automatically", as
 	expect(actions.create).toHaveBeenCalledOnce();
 	expect(window.open).toHaveBeenCalledOnce();
 });
+
+const wechatOrder = {
+	...receipt,
+	provider: "wechat",
+	action: { type: "qr", url: "weixin://wxpay/bizpayurl?pr=fixture" },
+};
+
+test("desktop only opens a WeChat QR after selection and waits for fulfillment", async () => {
+	actions.quote.mockResolvedValue({ ...offer, providers: ["alipay", "wechat"] });
+	actions.create.mockResolvedValue(wechatOrder);
+	page();
+	await tick();
+	expect(screen.getByRole("button", { name: /支付宝付款/ })).toBeEnabled();
+	expect(actions.create).not.toHaveBeenCalled();
+	await click(/微信支付.*12.50/);
+	expect(actions.create).toHaveBeenCalledExactlyOnceWith({
+		plan: "pro",
+		provider: "wechat",
+		amountMinor: 1250,
+		requestKey: expect.any(String),
+	});
+	expect(window.open).not.toHaveBeenCalled();
+	expect(screen.getByRole("img", { name: "用微信扫码支付" })).toBeVisible();
+	expect(localStorage.getItem("payment-user")).not.toContain("weixin:");
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: false });
+	await tick(3000);
+	expect(screen.queryByRole("img", { name: "用微信扫码支付" })).toBeNull();
+	expect(actions.refreshQuota).not.toHaveBeenCalled();
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: true });
+	await tick(5000);
+	expect(actions.refreshQuota).toHaveBeenCalledOnce();
+});
+
+test("restoring a WeChat payment reuses the original key and never redirects to Alipay", async () => {
+	actions.quote.mockResolvedValue({ ...offer, provider: "wechat", providers: ["wechat"] });
+	actions.create.mockResolvedValue(wechatOrder);
+	const initial = page();
+	await click(/微信支付/);
+	initial.unmount();
+	page();
+	await tick();
+	expect(actions.create).toHaveBeenCalledOnce();
+	await click(/继续原订单/);
+	expect(actions.create).toHaveBeenCalledTimes(2);
+	expect(actions.create.mock.calls[1]).toEqual(actions.create.mock.calls[0]);
+	expect(window.open).not.toHaveBeenCalled();
+});
+
+test.each([receipt, { ...wechatOrder, action: { type: "qr", url: "https://example.org/" } }])(
+	"rejects mismatched or foreign WeChat actions",
+	async (invalid) => {
+		actions.quote.mockResolvedValue({ ...offer, provider: "wechat", providers: ["wechat"] });
+		actions.create.mockResolvedValue(invalid);
+		page();
+		await click(/微信支付/);
+		expect(screen.queryByRole("img", { name: "用微信扫码支付" })).toBeNull();
+		expect(window.open).not.toHaveBeenCalled();
+		expect(actions.read).not.toHaveBeenCalled();
+	},
+);
+
+test("mobile browser quotes never offer desktop WeChat QR", async () => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
+	actions.quote.mockResolvedValue({ ...offer, providers: ["alipay", "wechat"] });
+	page();
+	await tick();
+	expect(screen.queryByRole("button", { name: /微信支付/ })).toBeNull();
+	expect(screen.getByRole("button", { name: /支付宝付款/ })).toBeEnabled();
+});

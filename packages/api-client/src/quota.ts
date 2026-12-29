@@ -1,4 +1,5 @@
 import type {
+	BillingProvider,
 	CheckoutOrder,
 	QuotaConfigResponse,
 	QuotaLedgerPage,
@@ -39,7 +40,8 @@ interface PointsOffer {
 	dailyPoints?: number;
 	amountMinor?: number;
 	currency?: "CNY";
-	provider?: "alipay";
+	provider?: BillingProvider;
+	providers?: BillingProvider[];
 }
 
 export interface UsageRunFilter {
@@ -67,7 +69,7 @@ export function quotaEndpoints(client: ApiClient) {
 			return client.request("/v1/quota/quote", { body: selection });
 		},
 		createPointsOrder(
-			selection: PointsSelection & { requestKey: string; amountMinor?: number },
+			selection: PointsSelection & { requestKey: string; amountMinor?: number; provider?: BillingProvider },
 		): Promise<PointsOffer & Omit<CheckoutOrder, "action"> & Partial<Pick<CheckoutOrder, "action">>> {
 			return client.request("/v1/quota/orders", { body: selection });
 		},

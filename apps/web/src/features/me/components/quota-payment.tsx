@@ -1,16 +1,19 @@
 import { ApiError } from "@yonder/api-client";
-import { Button, TextField } from "@yonder/ui-components";
+import type { BillingProvider } from "@yonder/protocol";
+import { BrandedQrCode, Button, TextField } from "@yonder/ui-components";
 import { useBillingActions, useMe, usePointsCheckout } from "@yonder/ui-data";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openCommerceUrl, supportsCommerce, trustedCommerceUrl } from "../../../lib/commerce-url.ts";
+import { openCommerceUrl, supportsCommerce } from "../../../lib/commerce-url.ts";
 import { internalBuild } from "../../../lib/config.ts";
+import { paymentAction, pointProviders } from "../../../lib/payment-providers.ts";
 
 import "./quota-payment.css";
 
 type Tier = "plus" | "pro" | "max";
 type Selection = { plan: Tier } | { yuan: number };
 type Attempt = {
+	provider?: BillingProvider;
 	selection: Selection;
 	requestKey: string;
 	amountMinor: number;
@@ -54,6 +57,7 @@ function load(key: string, persistedOnly = false): Attempt | undefined {
 		const a: Attempt = JSON.parse(raw);
 		if (
 			!a?.selection ||
+			(a.provider !== undefined && !pointProviders([a.provider]).length) ||
 			typeof a.selection !== "object" ||
 			!("plan" in a.selection
 				? ["plus", "pro", "max"].includes(a.selection.plan)
@@ -111,7 +115,7 @@ export function PointPayment({
 	const [attempt, setAttempt] = useState(() => load(storageKey));
 	const [phase, setPhase] = useState<Phase>();
 	const [retry, checkAgain] = useState(0);
-	const [link, setLink] = useState("");
+	const [action, setAction] = useState<ReturnType<typeof paymentAction>>();
 	const paymentId = attempt?.id;
 	const creating = useRef(false);
 	const mounted = useRef(false);
@@ -206,7 +210,12 @@ export function PointPayment({
 		save(storageKey, a);
 		setAttempt(a);
 		try {
-			const result = await order.mutateAsync({ ...a.selection, amountMinor: a.amountMinor, requestKey: a.requestKey });
+			const result = await order.mutateAsync({
+				...a.selection,
+				amountMinor: a.amountMinor,
+				requestKey: a.requestKey,
+				...(a.provider === "wechat" ? { provider: "wechat" } : {}),
+			});
 			if (
 				!result.id ||
 				result.status !== "pending" ||
@@ -214,19 +223,19 @@ export function PointPayment({
 				result.currency !== "CNY" ||
 				result.points !== a.points ||
 				result.dailyPoints !== a.dailyPoints ||
-				(a.id && result.id !== a.id) ||
-				result.action?.type !== "redirect"
+				(a.id && result.id !== a.id)
 			)
 				throw Error("Payment changed");
-			const url = trustedCommerceUrl("alipay", result.action.url);
+			const validated = paymentAction(a.provider, result);
 			const expiresAt = Date.parse(result.expiresAt);
-			if (!url || !Number.isFinite(expiresAt)) throw Error("Unexpected payment action");
+			if (!validated || !Number.isFinite(expiresAt)) throw Error("Unexpected payment action");
 			if (load(storageKey)?.requestKey !== a.requestKey) return;
 			const next = { ...a, id: result.id, expiresAt };
 			save(storageKey, next);
 			setAttempt(next);
-			setLink(url);
-			if (expiresAt > Date.now() && mounted.current) await open(url, result.id);
+			setAction(validated);
+			if (validated.type === "redirect" && expiresAt > Date.now() && mounted.current)
+				await open(validated.url, result.id);
 		} catch (error) {
 			if (load(storageKey)?.requestKey !== a.requestKey) return;
 			if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status) && !a.id) {
@@ -263,7 +272,7 @@ export function PointPayment({
 	function finish() {
 		setAttempt(undefined);
 		setPhase(undefined);
-		setLink("");
+		setAction(undefined);
 		order.reset();
 		onDone?.();
 	}
@@ -280,6 +289,7 @@ export function PointPayment({
 			</div>
 		);
 	}
+	const wechat = attempt.provider === "wechat";
 	const canContinue = phase === "pending" || phase === "openFailed" || phase === "retryOrder" || !paymentId;
 	return (
 		<div className="point-payment text-body" data-phase={phase}>
@@ -298,9 +308,14 @@ export function PointPayment({
 				<Button block pill onClick={() => checkAgain((n) => n + 1)}>
 					{t("commerce.checkAgain")}
 				</Button>
+			) : action?.type === "qr" && phase === "pending" && Date.now() < attempt.expiresAt ? (
+				<div className="flex flex-col items-center gap-[var(--spacing-2)]">
+					<BrandedQrCode value={action.url} label={t("commerce.billing.scanWechat")} />
+					<p>{t("commerce.billing.scanWechat")}</p>
+				</div>
 			) : canContinue && !order.isPending ? (
 				<>
-					{phase === "pending" && (
+					{!wechat && phase === "pending" && (
 						<p className="point-payment-note text-caption">{t("me.quota.membership.cashierHint")}</p>
 					)}
 					<Button
@@ -312,11 +327,11 @@ export function PointPayment({
 								checkAgain((n) => n + 1);
 								return;
 							}
-							if (link && paymentId) void open(link, paymentId);
+							if (action?.type === "redirect" && paymentId) void open(action.url, paymentId);
 							else void create(attempt);
 						}}
 					>
-						{link ? t("me.quota.membership.reopen") : t("me.quota.membership.continuePayment")}
+						{action?.type === "redirect" ? t("me.quota.membership.reopen") : t("me.quota.membership.continuePayment")}
 					</Button>
 				</>
 			) : null}
@@ -324,7 +339,7 @@ export function PointPayment({
 	);
 }
 
-type Quoted = Pick<Attempt, "amountMinor" | "points" | "dailyPoints" | "selection">;
+type Quoted = { providers: BillingProvider[] } & Pick<Attempt, "amountMinor" | "points" | "dailyPoints" | "selection">;
 function PaymentForm({
 	plan,
 	terms,
@@ -359,9 +374,10 @@ function PaymentForm({
 			try {
 				const offer = await getQuote(selection);
 				const { amountMinor, points, dailyPoints } = offer;
+				const providers = pointProviders(offer.providers ?? (offer.provider ? [offer.provider] : []));
 				if (stale) return;
 				if (
-					offer.provider !== "alipay" ||
+					!providers.length ||
 					offer.currency !== "CNY" ||
 					amountMinor === undefined ||
 					!Number.isSafeInteger(amountMinor) ||
@@ -375,7 +391,7 @@ function PaymentForm({
 					setFailed(true);
 					return;
 				}
-				setVerified({ amountMinor, points, dailyPoints, selection });
+				setVerified({ amountMinor, points, dailyPoints, selection, providers });
 			} catch {
 				if (!stale) setFailed(true);
 			}
@@ -451,20 +467,26 @@ function PaymentForm({
 						{t("commerce.checkAgain")}
 					</Button>
 				</>
+			) : verified ? (
+				verified.providers.map((provider, index) => (
+					<Button
+						key={provider}
+						variant={index ? "secondary" : "primary"}
+						pill
+						block
+						onClick={() => {
+							const { providers: _, ...offer } = verified;
+							void onPay({ ...offer, provider, requestKey: crypto.randomUUID(), expiresAt: Date.now() + 900000 });
+						}}
+					>
+						{provider === "wechat"
+							? `${t("commerce.billing.wechat")} ${price(verified.amountMinor)}`
+							: t("me.quota.membership.pay", { price: price(verified.amountMinor) })}
+					</Button>
+				))
 			) : (
-				<Button
-					variant="primary"
-					pill
-					block
-					disabled={!verified}
-					onClick={() => {
-						if (!verified) return;
-						void onPay({ ...verified, requestKey: crypto.randomUUID(), expiresAt: Date.now() + 900000 });
-					}}
-				>
-					{verified
-						? t("me.quota.membership.pay", { price: price(verified.amountMinor) })
-						: t("commerce.billing.alipay")}
+				<Button variant="primary" pill block disabled>
+					{t(plan ? "me.quota.membership.membership" : "me.quota.membership.recharge")}
 				</Button>
 			)}
 		</div>
