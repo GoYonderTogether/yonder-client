@@ -93,6 +93,9 @@ export interface MeetingRecord {
 	segments: MeetingSegment[];
 	/** Whether uploaded segments remain available from cloud storage. Local recordings are independent. */
 	audioRetained?: boolean;
+	/** Temporary playback is not a durable copy. Only a durable release receipt can release local originals. */
+	mediaRetention?: "temporary" | "expired";
+	mediaExpiresAt?: string;
 	photos?: MeetingPhoto[];
 	/** Only the recording owner can request playback URLs. */
 	clips?: Array<{ id: string; elapsedMs: number; durationMs: number }>;

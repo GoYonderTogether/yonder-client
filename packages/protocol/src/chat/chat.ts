@@ -242,6 +242,8 @@ export interface Run {
 }
 
 export interface Attachment {
+	expiresAt?: string;
+	expiredAt?: string;
 	id: string;
 	kind: "image" | "file" | "audio";
 	name: string;
