@@ -105,7 +105,21 @@ export function LiveCheckout(props: CheckoutProps) {
 	return <PointPayment key={id} storageKey={`yonder.point-order.${id}`} {...props} />;
 }
 
-export function PointPayment({
+type PaymentProps = CheckoutProps & { storageKey: string };
+type Mutations = ReturnType<typeof usePointsCheckout>;
+export type PaymentServices = Pick<ReturnType<typeof useBillingActions>, "read" | "refreshQuota"> & {
+	quote: Pick<Mutations["quote"], "mutateAsync">;
+	order: Pick<Mutations["order"], "mutateAsync" | "isPending"> & { reset?: () => void };
+};
+
+export function PointPayment(props: PaymentProps) {
+	const { order, quote } = usePointsCheckout();
+	const { read, refreshQuota } = useBillingActions();
+	return <PaymentCheckout {...props} services={{ order, quote, read, refreshQuota }} />;
+}
+
+export function PaymentCheckout({
+	services: { order, quote, read, refreshQuota },
 	storageKey,
 	appId,
 	plan,
@@ -114,10 +128,8 @@ export function PointPayment({
 	onDone,
 	onOrderChange,
 	terms,
-}: CheckoutProps & { storageKey: string }) {
+}: PaymentProps & { services: PaymentServices }) {
 	const { t, i18n } = useTranslation();
-	const { order, quote } = usePointsCheckout();
-	const { read, refreshQuota } = useBillingActions();
 	const [attempt, setAttempt] = useState(() => load(storageKey));
 	const [phase, setPhase] = useState<Phase>();
 	const [retry, checkAgain] = useState(0);
@@ -292,7 +304,7 @@ export function PointPayment({
 		setAttempt(undefined);
 		setPhase(undefined);
 		setAction(undefined);
-		order.reset();
+		order.reset?.();
 		onDone?.();
 	}
 	if (reminder && onResume) {
@@ -368,7 +380,7 @@ function PaymentForm({
 	price,
 	onPay,
 }: Pick<CheckoutProps, "plan" | "terms" | "appId"> & {
-	quote: ReturnType<typeof usePointsCheckout>["quote"];
+	quote: PaymentServices["quote"];
 	price: (minor: number) => string;
 	onPay: (attempt: Attempt) => Promise<void>;
 }) {

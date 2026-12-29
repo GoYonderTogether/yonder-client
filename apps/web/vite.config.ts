@@ -56,6 +56,7 @@ const publicFiles = [
 	"apple-touch-icon.png",
 	"icon-192.png",
 	"icon-512.png",
+	"licenses/ant-design-icons.txt",
 ];
 function siteOutput() {
 	let outDir = "dist";
@@ -78,6 +79,7 @@ function siteOutput() {
 			);
 			if (!site) return;
 			renameSync(`${outDir}/site.html`, `${outDir}/index.html`);
+			mkdirSync(`${outDir}/licenses`, { recursive: true });
 			for (const file of publicFiles) copyFileSync(here(`./public/${file}`), `${outDir}/${file}`);
 			for (const file of ["yonder-sw.js", "push-sw.js"]) writeFileSync(`${outDir}/${file}`, retiredWorker);
 			writeFileSync(
