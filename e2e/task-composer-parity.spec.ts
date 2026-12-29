@@ -44,7 +44,7 @@ test("a run in an existing chat never requests independent task model settings",
 	await page.goto(`/tasks/${run.id}`);
 	await expect(page.getByText("检查完成")).toBeVisible();
 	await page.locator("textarea.composer-text").fill("继续");
-	await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+	await expect(page.locator("textarea.composer-text")).toHaveAttribute("enterkeyhint", "send");
 	await expect(page.locator(".composer-layout").getByRole("button", { name: /^模型 / })).toHaveCount(0);
 	expect(requests).toEqual([]);
 });
@@ -109,20 +109,21 @@ test("mobile task and Messages use the same composer affordance, while task send
 	await expect(page.getByRole("menuitemradio", { name: "Yonder 智能调度" })).toBeChecked();
 	await expect(page.getByRole("menuitemradio", { name: /DeepSeek|GLM/ })).toHaveCount(0);
 	await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
-	const send = page.getByRole("button", { name: "发送" });
+	const attach = page.locator(".composer-add > button");
 	try {
-		await expect(send).toBeDisabled();
+		await expect(attach).toBeDisabled();
+		await textbox.press("Enter");
 		await expect(textbox).toHaveValue("只在这个事项中记录");
 	} finally {
 		finishSave();
 	}
 	await expect(model).toHaveText("Test Reasoner");
-	await expect(send).toBeEnabled();
+	await expect(attach).toBeEnabled();
 	const submission = page.waitForRequest(
 		(request) =>
 			request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/conversations/${task.id}/messages`),
 	);
-	await send.click();
+	await textbox.press("Enter");
 	expect((await submission).postDataJSON()).toMatchObject({ body: "只在这个事项中记录" });
 });
 

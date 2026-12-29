@@ -308,7 +308,7 @@ export function Composer({
 		return () => field.removeEventListener("beforeinput", handleInput);
 	}, [input, mobileSend]);
 
-	const showSend = !holdMode && (hasContent || voiceActive);
+	const showSend = !holdMode && (voiceActive || files.length > 0 || (hasContent && !mobileSend));
 	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
 	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
 	const showAttachmentGrid = mobilePicker && !attachmentPending && attachmentMenu !== null;

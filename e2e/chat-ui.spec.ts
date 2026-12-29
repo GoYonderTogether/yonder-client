@@ -122,8 +122,8 @@ async function assertComposer(page: Page, maxLines: number, onMultiline?: () => 
 	const single = await input.evaluate((element) => {
 		const area = element as HTMLTextAreaElement;
 		const style = getComputedStyle(area);
-		const button = area.closest(".composer-layout")?.querySelector(".composer-send");
-		if (!button) throw new Error("Expected the actual Composer send button");
+		const button = area.closest(".composer-layout")?.querySelector(".composer-send, .composer-add:last-child > button");
+		if (!button) throw new Error("Expected the trailing composer action");
 		const a = area.getBoundingClientRect(),
 			b = button.getBoundingClientRect();
 		return {
@@ -563,15 +563,17 @@ test.describe("actual phone conversation route", () => {
 		isMobile: true,
 		hasTouch: true,
 	});
-	test("Enter keeps a newline while the actual send button posts once to the isolated API", async ({ page }) => {
+	test("Shift+Enter adds a newline and Enter posts once without a separate Send button", async ({ page }) => {
 		const api = await isolateChat(page);
 		await openChat(page);
 		const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 		await input.fill("手机第一行");
-		await page.keyboard.press("Enter");
+		await expect(input).toHaveAttribute("enterkeyhint", "send");
+		await input.press("Shift+Enter");
 		await expect(input).toHaveValue("手机第一行\n");
 		expect(api.sent).toHaveLength(0);
-		await page.getByRole("button", { name: "发送", exact: true }).click();
+		await expect(page.locator(".composer-send")).toHaveCount(0);
+		await input.press("Enter");
 		await expect.poll(() => api.sent.length).toBe(1);
 		expect(api.sent[0]?.body).toBe("手机第一行");
 		await expect(input).toBeFocused();

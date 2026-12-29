@@ -195,12 +195,12 @@ test("empty mobile composer holds one line; a held recording sends only final te
 
 	const text = "手机文字输入";
 	await input.fill(text);
-	await expect(send).toBeEnabled();
-	// Typing replaces the add button with Send without shifting the row or replacing the microphone.
+	await expect(send).toHaveCount(0);
+	await expect(composer.getByRole("button", { name: "添加附件", exact: true })).toBeEnabled();
 	await expect(mic).toBeVisible();
 	await expect(mic).toBeEnabled();
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
-	await send.tap();
+	await input.press("Enter");
 	await expect.poll(() => wire.sent).toMatchObject([{ body: { body: text } }]);
 	await expect(input).toHaveValue("");
 	await expect(mic).toBeEnabled();

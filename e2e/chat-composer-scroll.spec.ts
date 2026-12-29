@@ -147,7 +147,7 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			await page.getByRole("button", { name: "跳至最新", exact: true }).click();
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			await aboveEnd(250);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await input.press("Enter");
 			await expect.poll(() => api.sent.length).toBe(1);
 			await expect(scroller.getByText("第五行", { exact: false })).toBeVisible();
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);

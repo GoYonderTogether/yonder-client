@@ -144,7 +144,7 @@ test.describe("phone", () => {
 				request.method() === "POST" &&
 				new URL(request.url()).pathname === `/v1/conversations/${conversation.id}/messages`,
 		);
-		await drawer.getByRole("button", { name: "发送", exact: true }).click();
+		await input.press("Enter");
 		await sent;
 		await expect(drawer.getByRole("log").getByText(body, { exact: true })).toBeVisible();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
