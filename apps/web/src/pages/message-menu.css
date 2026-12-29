@@ -98,7 +98,12 @@
 .bubble-glass button {
 	font-size: var(--text-caption);
 }
+.message-context-icon-slot > svg {
+	width: 100%;
+	height: auto;
+}
 .message-context-menu[data-touch-menu] .message-context-icon-slot {
+	inline-size: calc(18px * var(--ui-scale));
 	color: inherit;
 }
 .message-context-menu[data-touch-menu] :is([data-quick], [data-message-menu-group="feedback"]) {
@@ -121,9 +126,8 @@
 	position: absolute;
 	clip-path: inset(50%);
 }
-.message-context-menu[data-touch-menu] [data-message-menu-group="feedback"] svg {
-	width: var(--icon-md);
-	height: var(--icon-md);
+.message-context-menu[data-touch-menu] [data-message-menu-group="feedback"] .message-context-icon-slot {
+	inline-size: var(--icon-md);
 }
 .bubble-glass button:active,
 .message-context-menu[data-touch-menu] button:active {

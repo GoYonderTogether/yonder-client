@@ -96,7 +96,7 @@ test("recording cards offer a context menu and open their note on click; recordi
 	await page.goto("/ai");
 	await entry(page, botSummary).locator(".message-bubble").click({ button: "right" });
 	await expect(menu(page).getByRole("menuitem", { name: "复制", exact: true })).toBeVisible();
-	await expect(menu(page).getByRole("menuitem", { name: /转发|多选/ })).toHaveCount(0);
+	await expect(menu(page).getByRole("menuitem", { name: /分享|多选/ })).toHaveCount(0);
 });
 
 test("file-only bubble has download but not copy; question card does not inherit the menu", async ({ page }) => {
@@ -121,7 +121,7 @@ test("file-only bubble has download but not copy; question card does not inherit
 	const tile = entry(page, attachment).locator('[data-attachment-id="grouped-txt"] button');
 	await tile.click({ button: "right" });
 	const files = actionGroups(page).filter({ has: page.getByRole("menuitem", { name: "下载", exact: true }) });
-	await expect(files.getByRole("menuitem")).toHaveText(["下载", "引用", "转发", "记下", "多选"]);
+	await expect(files.getByRole("menuitem")).toHaveText(["下载", "回复", "分享", "记下", "多选"]);
 	await expect(menu(page).getByRole("menuitem", { name: "复制", exact: true })).toHaveCount(0);
 	const downloaded = page.waitForEvent("download", { timeout: 8000 });
 	await menu(page).getByRole("menuitem", { name: "下载", exact: true }).click();
@@ -147,7 +147,7 @@ test.describe("320px phone", () => {
 		await session.detach();
 		// content, feedback and manage: a Bot's message in the Bot's own chat.
 		await expect(actionGroups(page)).toHaveCount(3);
-		await expect(actionGroups(page)).toHaveText(["复制引用选取文字转发记下多选", "点赞点踩", "删除"]);
+		await expect(actionGroups(page)).toHaveText(["复制回复选取文字分享记下多选", "点赞点踩", "删除"]);
 		expect(
 			await actionGroups(page)
 				.first()

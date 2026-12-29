@@ -8,7 +8,7 @@ const wrapped = message(
 );
 const own = message("hover-03", "这是用户自己的消息。", true);
 const streaming = message("hover-04", "还在接收的回复。", false, true);
-const labels = ["复制", "引用", "转发", "更多"] as const;
+const labels = ["复制", "回复", "分享", "更多"] as const;
 
 function position(locator: Locator) {
 	return locator.boundingBox().then((box) => {
@@ -48,7 +48,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 		const [tipBox, buttonBox] = await Promise.all([position(tip), position(button)]);
 		expect(tipBox.y + tipBox.height).toBeLessThan(buttonBox.y);
 	}
-	await strip.getByRole("button", { name: "引用", exact: true }).hover();
+	await strip.getByRole("button", { name: "回复", exact: true }).hover();
 	await page.screenshot({ path: info.outputPath("bot-message-hover-actions.png"), animations: "disabled" });
 
 	await page.setViewportSize({ width: 720, height: 780 });
@@ -57,7 +57,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	const beforeHover = await position(narrowBubble);
 	await narrowBubble.hover();
 	await expect(longItem.getByRole("button", { name: "更多", exact: true })).toBeVisible();
-	await expect(longItem.getByRole("button", { name: "引用", exact: true })).toBeHidden();
+	await expect(longItem.getByRole("button", { name: "回复", exact: true })).toBeHidden();
 	const [bubble, toolbar, entry] = await Promise.all([
 		position(narrowBubble),
 		position(longItem.locator("[data-message-quick-actions]")),
@@ -71,14 +71,14 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 
 	await strip.getByRole("button", { name: "复制", exact: true }).click();
 	await expect.poll(() => page.evaluate(() => sessionStorage.getItem("copied-for-test"))).toBe(short.body);
-	await strip.getByRole("button", { name: "引用", exact: true }).click();
+	await strip.getByRole("button", { name: "回复", exact: true }).click();
 	const quote = page.locator("[data-message-quote-draft]");
 	await expect(quote).toContainText(short.body ?? "");
-	await quote.getByRole("button", { name: "取消引用" }).click();
+	await quote.getByRole("button", { name: "取消回复" }).click();
 	await item.locator(".message-bubble").press("Tab");
 	await expect(strip.getByRole("button", { name: "复制", exact: true })).toBeFocused();
 	await expect(strip).toHaveCSS("opacity", "1");
-	await strip.getByRole("button", { name: "转发", exact: true }).click();
+	await strip.getByRole("button", { name: "分享", exact: true }).click();
 	await expect(page.getByRole("dialog", { name: "分享给" })).toBeVisible();
 	await page.keyboard.press("Escape");
 });

@@ -149,8 +149,8 @@ function QuoteSummary({
 			<IconButton
 				size="sm"
 				className="shrink-0"
-				aria-label={t("chat.cancelQuote")}
-				title={t("chat.cancelQuote")}
+				aria-label={t(reading ? "chat.cancelQuote" : "chat.cancelReply")}
+				title={t(reading ? "chat.cancelQuote" : "chat.cancelReply")}
 				onClick={cancel}
 			>
 				<X size={16} aria-hidden="true" />

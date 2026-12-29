@@ -330,7 +330,7 @@ test.each([direct, group])("reopening a $kind menu rechecks recall expiry and qu
 		if (!bubble) throw new Error("Missing message bubble");
 		fireEvent.contextMenu(bubble);
 		expect(screen.getByRole("menuitem", { name: "撤回" })).toBeInTheDocument();
-		fireEvent.click(screen.getByRole("menuitem", { name: "引用" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "回复" }));
 		expect(setQuote).toHaveBeenCalledWith({
 			senderName: self.displayName,
 			direct: chat.kind === "direct",

@@ -47,7 +47,7 @@ for (const width of [1180, 390]) {
 				const row = page.locator('[data-message-id="share-source"]');
 				if (kind === "messages") {
 					await row.locator(".message-bubble").click({ button: "right" });
-					await page.getByRole("menuitem", { name: "转发", exact: true }).click();
+					await page.getByRole("menuitem", { name: "分享", exact: true }).click();
 					await expect(
 						page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }),
 					).toBeVisible();
@@ -103,7 +103,7 @@ for (const locale of ["zh-CN", "en"] as const) {
 			Object.defineProperty(navigator, "share", { value: async () => {} });
 		});
 		await bubble.click({ button: "right" });
-		await page.getByRole("menuitem", { name: locale === "en" ? "Forward" : "转发", exact: true }).click();
+		await page.getByRole("menuitem", { name: locale === "en" ? "Share" : "分享", exact: true }).click();
 		const buttons = page.locator(".forward-share-actions button");
 		await expect(buttons).toHaveText(
 			locale === "en" ? ["Chats", "System share", "Copy text"] : ["选择聊天", "系统分享", "复制文字"],

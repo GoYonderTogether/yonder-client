@@ -19,7 +19,7 @@ for (const mobile of [true, false])
 			await page.goto("/ai");
 			const quote = async () => {
 				await page.locator(".message-bubble").filter({ hasText: text }).click({ button: "right" });
-				await page.getByRole("menuitem", { name: "引用", exact: true }).click();
+				await page.getByRole("menuitem", { name: "回复", exact: true }).click();
 			};
 			const editor = page.locator("textarea.composer-text:visible").last();
 			await expect(editor).toHaveAccessibleName(`和 ${bot.displayName} 说…`);
@@ -36,7 +36,7 @@ for (const mobile of [true, false])
 			const bar = page.locator("[data-message-quote-draft]:visible");
 			await expect(bar).toContainText(text);
 			await page.screenshot({ path: info.outputPath("quoted.png") });
-			await bar.getByRole("button", { name: "取消引用" }).click();
+			await bar.getByRole("button", { name: "取消回复" }).click();
 			await expect(bar).toHaveCount(0);
 			await expect(editor).toHaveValue("帮我核对");
 			expect(api.sent).toHaveLength(0);

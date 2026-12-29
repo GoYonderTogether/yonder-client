@@ -80,9 +80,9 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	await incoming.locator(".message-bubble").click({ button: "right" });
 	await expect(menu.getByRole("menuitem")).toHaveText([
 		"复制",
-		"引用",
+		"回复",
 		"选取文字",
-		"转发",
+		"分享",
 		"记下",
 		"多选",
 		"点赞",
@@ -95,7 +95,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	await page.keyboard.press("Escape");
 	await expect(incoming.locator(".message-bubble")).toBeFocused();
 	await page.locator('[data-message-id="menu-02"]').click({ button: "right" });
-	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "记下", "多选", "删除"]);
+	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "回复", "分享", "记下", "多选", "删除"]);
 	await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
 });
 
@@ -292,9 +292,9 @@ test.describe("touch", () => {
 		try {
 			await expect(menu.getByRole("menuitem")).toHaveText([
 				"复制",
-				"引用",
+				"回复",
 				"选取文字",
-				"转发",
+				"分享",
 				"记下",
 				"多选",
 				"点赞",
@@ -508,7 +508,7 @@ test.describe("touch excerpts", () => {
 		await menu.getByRole("menuitem", { name: "选取文字" }).tap();
 		await expect(page.locator("[data-excerpt-menu]")).toBeVisible();
 		await expect(page.locator("[data-message-quote-draft]")).toContainText("这条仍由我发送。");
-		await page.getByRole("button", { name: "取消引用" }).tap();
+		await page.getByRole("button", { name: "取消回复" }).tap();
 		await expect(page.locator("[data-excerpt-menu],[data-message-quote-draft]")).toHaveCount(0);
 	});
 });

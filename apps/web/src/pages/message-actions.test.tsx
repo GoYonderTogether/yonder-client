@@ -62,10 +62,34 @@ test("composer shows the author and up to 80 code points, and cancel removes the
 	expect(screen.getByText("Alice")).toBeVisible();
 	expect(screen.getByText(snippet)).toBeVisible();
 	expect(quoteInput(quote)).toEqual({ replyToId: source.id, replyTo: { ...quoted, snippet } });
-	fireEvent.click(screen.getByRole("button", { name: "Cancel quote" }));
+	fireEvent.click(screen.getByRole("button", { name: "Cancel reply" }));
 	expect(screen.queryByText(snippet)).not.toBeInTheDocument();
-	expect(screen.queryByRole("button", { name: "Cancel quote" })).not.toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: "Cancel reply" })).not.toBeInTheDocument();
 	expect(quoteInput(undefined)).toEqual({});
+});
+
+test("a reading source remains a quote, not a reply to a message", () => {
+	const cancelReadingQuote = vi.fn();
+	const setQuote = vi.fn();
+	render(
+		english(
+			<ComposerQuoteContext
+				value={{
+					conversationId: source.conversationId,
+					quote: undefined,
+					setQuote,
+					readingQuote: { label: "Notes", text: "A paragraph from a file" },
+					cancelReadingQuote,
+				}}
+			>
+				<ComposerQuoteBar />
+			</ComposerQuoteContext>,
+		),
+	);
+	expect(screen.queryByRole("button", { name: "Cancel reply" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Cancel quote" }));
+	expect(cancelReadingQuote).toHaveBeenCalledOnce();
+	expect(setQuote).not.toHaveBeenCalled();
 });
 
 test("quote block uses the server's preview and targets the original, with safe recalled and missing states", () => {
@@ -140,7 +164,7 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	fireEvent.click(dialog.getByRole("button", { name: "Next (2)" }));
 	const review = within(screen.getByRole("dialog", { name: "Send to" }));
 	fireEvent.click(review.getByRole("button", { name: "Send" }));
-	expect(await screen.findByText("Forwarded: 1. Failed: 1.")).toBeVisible();
+	expect(await screen.findByText("Shared: 1. Failed: 1.")).toBeVisible();
 	expect(close).not.toHaveBeenCalled();
 	expect(api.forward).toHaveBeenNthCalledWith(
 		1,
@@ -193,7 +217,7 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 	const review = within(screen.getByRole("dialog", { name: "Send to" }));
 	fireEvent.click(review.getByRole("button", { name: "Send" }));
 
-	expect(await screen.findByText("Forwarded: 4. Failed: 2.")).toBeVisible();
+	expect(await screen.findByText("Shared: 4. Failed: 2.")).toBeVisible();
 	expect(review.getByText("Alice")).toBeVisible();
 	expect(review.queryByText(/Bob/)).toBeNull();
 	expect(close).not.toHaveBeenCalled();
@@ -318,7 +342,7 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 	expect(api.forward).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
-	expect(screen.queryByText("Recent forwards")).toBeNull();
+	expect(screen.queryByText("Recently shared with")).toBeNull();
 	const search = screen.getByRole("searchbox");
 	fireEvent.change(search, { target: { value: "Bob" } });
 	fireEvent.click(screen.getByRole("button", { name: "Bob" }));
@@ -333,7 +357,7 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 	first.unmount();
 	const second = render(panel("history-owner"));
 	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
-	expect(screen.getByText("Recent forwards")).toBeVisible();
+	expect(screen.getByText("Recently shared with")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "Select" }));
 	expect(screen.queryByRole("button", { name: "Bob" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Alice" }));
@@ -346,5 +370,5 @@ test("shortcuts skip the source, cancel restores the picker, and only successful
 	second.unmount();
 	render(panel("different-account"));
 	fireEvent.click(screen.getByRole("button", { name: "Chats" }));
-	expect(screen.queryByText("Recent forwards")).toBeNull();
+	expect(screen.queryByText("Recently shared with")).toBeNull();
 });

@@ -34,7 +34,7 @@ for (const width of [1440, 600]) {
 			.locator(".message-bubble")
 			.filter({ hasText: source.body ?? "" })
 			.click({ button: "right" });
-		await page.getByRole("menuitem", { name: "转发", exact: true }).click();
+		await page.getByRole("menuitem", { name: "分享", exact: true }).click();
 
 		await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
 		const dialog = page.getByRole("dialog", { name: "选择聊天" });

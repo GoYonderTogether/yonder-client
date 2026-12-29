@@ -202,12 +202,12 @@ for (const touch of [false, true]) {
 
 			await test.step("send a Bot quote, then jump to the original message", async () => {
 				const draft = page.locator("[data-message-quote-draft]");
-				await choose(quoteSource, "引用");
+				await choose(quoteSource, "回复");
 				await expect(draft).toContainText(bot.displayName);
 				await expect(draft).toContainText(quoteSource.body ?? "");
-				await activate(draft.getByRole("button", { name: "取消引用" }));
+				await activate(draft.getByRole("button", { name: "取消回复" }));
 				await expect(draft).toBeHidden();
-				await choose(quoteSource, "引用");
+				await choose(quoteSource, "回复");
 				const input = page.getByRole("textbox", { name: /^(?:对|和) / });
 				await input.fill(replyText);
 				if (touch) await input.press("Enter");
@@ -226,7 +226,7 @@ for (const touch of [false, true]) {
 			});
 
 			await test.step("forward to two conversations and retry only the failed target", async () => {
-				await choose(forwardSource, "转发");
+				await choose(forwardSource, "分享");
 				await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
 				const dialog = page.getByRole("dialog", { name: "选择聊天" });
 				await dialog.getByRole("button", { name: "多选" }).click();
@@ -235,7 +235,7 @@ for (const touch of [false, true]) {
 				await activate(dialog.getByRole("button", { name: "下一步（2）", exact: true }));
 				const confirm = page.getByRole("dialog", { name: "发送给" });
 				await activate(confirm.getByRole("button", { name: "发送", exact: true }));
-				await expect(page.getByText("转发成功 1 条，失败 1 条。", { exact: true })).toBeVisible();
+				await expect(page.getByText("分享成功 1 条，失败 1 条。", { exact: true })).toBeVisible();
 				expect(api.forwards.map(({ conversationId }) => conversationId).sort()).toEqual(
 					forwarded.map(({ id }) => id).sort(),
 				);

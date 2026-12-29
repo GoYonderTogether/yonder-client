@@ -1,5 +1,6 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
 import { Button } from "@yonder/ui-components";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -30,6 +31,14 @@ import "./composer-voice.css";
 import { useFilePicker } from "./composer-file-picker.ts";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerQuoteBar } from "./composer-quote.tsx";
+
+const toolIcon = {
+	className: "icon-scaled",
+	size: ICON_SIZE.md,
+	strokeWidth: ICON_STROKE.normal,
+	"aria-hidden": true,
+} as const;
+
 /**
  * The one composer (11 第七节第 3 条). It is mounted once by the frame and stays mounted across tabs,
  * so what was typed survives a tab switch.
@@ -347,7 +356,7 @@ export function Composer({
 				aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
 				onClick={toggleAttachments}
 			>
-				<Plus className="icon-scaled" size={21} aria-hidden="true" />
+				<Plus {...toolIcon} />
 			</button>
 			{!mobilePicker ? attachmentMenu : null}
 		</div>
@@ -422,7 +431,7 @@ export function Composer({
 					) : null}
 					{dragging ? (
 						<div className="composer-drop-hint" role="status">
-							<Plus size={24} aria-hidden="true" />
+							<Plus size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
 							{t("chat.dropFiles")}
 						</div>
 					) : null}
@@ -435,7 +444,7 @@ export function Composer({
 								disabled={iosAttachments.importing || (!holdMode && voiceUnavailable)}
 								onClick={toggleVoiceMode}
 							>
-								{holdMode ? <Keyboard size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+								{holdMode ? <Keyboard {...toolIcon} /> : <Mic {...toolIcon} />}
 							</button>
 						) : (
 							addControl
@@ -601,7 +610,7 @@ export function Composer({
 								aria-label={t("chat.disabledSend")}
 								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] focus-visible:outline-current focus-visible:-outline-offset-4 disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
 							>
-								<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
+								<ArrowUp {...toolIcon} />
 							</button>
 						)}
 					</ComposerLayout>

@@ -1,5 +1,6 @@
 import { useDragScroll } from "@yonder/ui-components";
-import { Aperture, Share } from "lucide-react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Aperture } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,6 +12,7 @@ import {
 	shareNatively,
 	wechatAvailable,
 } from "../../lib/external-share.ts";
+import { ShareGlyph } from "./action-glyphs.ts";
 import "./share-actions.css";
 import wechat from "./wechat.svg";
 
@@ -56,7 +58,7 @@ export function SystemShareAction({ content, disabled, onBusy, onFailure }: Shar
 	return (
 		<ShareItem
 			label={t("chat.systemShare")}
-			icon={<Share size={22} />}
+			icon={<ShareGlyph size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />}
 			disabled={disabled}
 			onClick={() => {
 				onBusy(true);

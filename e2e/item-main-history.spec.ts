@@ -84,7 +84,7 @@ test("a private item's correction and reply survive projection, replay, restart 
 	await pair();
 	const row = page.locator('[data-message-id="reply-03"]');
 	await row.locator(".message-bubble").hover();
-	await row.getByRole("button", { name: "引用", exact: true }).click();
+	await row.getByRole("button", { name: "回复", exact: true }).click();
 	await page.getByRole("textbox", { name: /^(?:对 .*说点什么|和 .*说…|发消息)$/u }).fill("按这个方案继续。");
 	await page.getByRole("button", { name: "发送", exact: true }).click();
 	await expect

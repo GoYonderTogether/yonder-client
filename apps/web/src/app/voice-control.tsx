@@ -1,4 +1,5 @@
 import { Button } from "@yonder/ui-components";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Mic, Square } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,7 +27,11 @@ export function VoiceControl({
 			onClick={listening ? onPause : onStart}
 			disabled={disabled}
 		>
-			{listening ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+			{listening ? (
+				<Square className="icon-scaled" size={ICON_SIZE.sm} fill="currentColor" aria-hidden="true" />
+			) : (
+				<Mic className="icon-scaled" size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
+			)}
 		</button>
 	);
 }

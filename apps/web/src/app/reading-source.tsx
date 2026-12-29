@@ -1,10 +1,10 @@
 import { Menu } from "@yonder/ui-components";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Reply } from "lucide-react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { createContext, type ReactNode, type RefCallback, useContext, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { ReplyGlyph } from "../features/shared/action-glyphs.ts";
 import type { ReadingQuote } from "./composer-quote.tsx";
 
 export type ReadingSourceContextKind =
@@ -233,7 +233,7 @@ export function ReadingSourceChip({
 					}
 					data-reading-source
 				>
-					<Reply size={ICON_SIZE.md} aria-hidden />
+					<ReplyGlyph size={ICON_SIZE.md} className="icon-scaled" strokeWidth={ICON_STROKE.normal} aria-hidden />
 				</button>
 			)}
 		/>

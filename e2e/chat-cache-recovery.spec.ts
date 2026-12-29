@@ -97,7 +97,7 @@ test("a quoted correction survives blocked local writes and reaches the original
 	});
 	const row = page.locator('[data-message-id="bot-02"]');
 	await row.locator(".message-bubble").hover();
-	await row.getByRole("button", { name: "引用", exact: true }).click();
+	await row.getByRole("button", { name: "回复", exact: true }).click();
 	const text = "修复问题";
 	await input.fill(text);
 	await page.getByRole("button", { name: "发送", exact: true }).click();

@@ -1,7 +1,6 @@
 import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
-import { Bookmark } from "lucide-react";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
@@ -138,7 +137,7 @@ export function messageMenuRows(
 			run: () => void copyText(body).then(onCopied),
 		});
 	if (onQuote)
-		rows.push({ id: "quote", label: t("chat.quote"), icon: <MessageActionIcon name="quote" />, run: onQuote });
+		rows.push({ id: "quote", label: t("chat.replyToMessage"), icon: <MessageActionIcon name="quote" />, run: onQuote });
 	if (actions && messageCanForward(message))
 		rows.push({
 			id: "forward",
@@ -150,7 +149,7 @@ export function messageMenuRows(
 		rows.push({
 			id: "record",
 			label: t("records.save"),
-			icon: <Bookmark aria-hidden />,
+			icon: <MessageActionIcon name="record" />,
 			run: () => actions.record?.(message),
 		});
 	if (mention) rows.push(mentionMenuItem(t("chat.mentionTa"), mention));

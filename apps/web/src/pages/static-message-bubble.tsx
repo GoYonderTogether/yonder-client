@@ -46,7 +46,7 @@ export function StaticMessageBubble({
 			if (onQuote)
 				items.push({
 					id: "quote",
-					label: t("chat.quote"),
+					label: t("chat.replyToMessage"),
 					icon: <MessageActionIcon name="quote" />,
 					run: () => {
 						onQuote();

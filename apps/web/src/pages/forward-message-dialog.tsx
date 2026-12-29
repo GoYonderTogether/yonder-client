@@ -2,6 +2,7 @@ import type { Conversation } from "@yonder/protocol";
 import { Button, Checkbox, EmptyState, Logo, SearchInput } from "@yonder/ui-components";
 import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -227,7 +228,7 @@ export function ForwardMessageDialog({
 								/>
 								<ShareItem
 									label={t("chat.forwardCopy")}
-									icon={<Copy size={22} />}
+									icon={<Copy size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />}
 									disabled={sharing}
 									onClick={() => void copy(shareText)}
 								/>

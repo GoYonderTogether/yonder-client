@@ -1,35 +1,40 @@
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import {
 	AtSign,
+	Bookmark,
 	Check,
 	CircleCheck,
 	Copy,
+	createLucideIcon,
 	Download,
 	Ellipsis,
 	ExternalLink,
-	Forward,
-	MessageSquareQuote,
+	History,
 	Pause,
 	Square,
-	TextSelect,
 	ThumbsDown,
 	ThumbsUp,
 	Trash2,
-	Undo2,
 	UserRound,
 } from "lucide-react";
+import { ReplyGlyph, ShareGlyph } from "../features/shared/action-glyphs.ts";
+
+const TextSelect = createLucideIcon("TextSelect", [
+	["path", { d: "M3 7V3h4m10 0h4v4M3 17v4h4m10 0h4v-4M8 8h8m-4 0v8m-2 0h4", key: "text" }],
+]);
 
 const glyphs = {
 	open: ExternalLink,
 	text: TextSelect,
 	copy: Copy,
-	quote: MessageSquareQuote,
-	forward: Forward,
+	quote: ReplyGlyph,
+	record: Bookmark,
+	forward: ShareGlyph,
 	select: CircleCheck,
 	more: Ellipsis,
 	like: ThumbsUp,
 	dislike: ThumbsDown,
-	recall: Undo2,
+	recall: History,
 	delete: Trash2,
 	download: Download,
 	profile: UserRound,

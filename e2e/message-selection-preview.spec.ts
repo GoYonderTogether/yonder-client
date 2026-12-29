@@ -52,8 +52,8 @@ test("custom quote and forward icons work across hover and a single-level menu",
 	await bubble(page, short).hover();
 	const shortcut = entry(page, short).locator("[data-message-quick-actions]");
 	for (const [label, name] of [
-		["引用", "quote"],
-		["转发", "forward"],
+		["回复", "quote"],
+		["分享", "forward"],
 	] as const) {
 		const icon = shortcut.getByRole("button", { name: label }).locator(`[data-message-action-icon="${name}"]`);
 		await expect(icon).toBeVisible();
@@ -73,9 +73,9 @@ test("custom quote and forward icons work across hover and a single-level menu",
 	await entry(page, long).getByRole("button", { name: "更多" }).click();
 	await expect(menu(page).getByRole("menuitem")).toHaveText([
 		"复制",
-		"引用",
+		"回复",
 		"选取文字",
-		"转发",
+		"分享",
 		"记下",
 		"多选",
 		"点赞",
@@ -175,7 +175,7 @@ test("selection moves existing incoming bubbles, highlights the full row and for
 	await page.mouse.move(70, 670);
 	await page.screenshot({ path: info.outputPath("03-full-row-selection.png"), animations: "disabled" });
 	if (frames) await page.screenshot({ path: join(frames, "selected.png"), animations: "disabled" });
-	await page.getByRole("button", { name: "转发", exact: true }).click();
+	await page.getByRole("button", { name: "分享", exact: true }).click();
 	await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
 	const dialog = page.getByRole("dialog", { name: "选择聊天" });
 	await dialog.getByRole("button", { name: "多选" }).click();
@@ -183,7 +183,7 @@ test("selection moves existing incoming bubbles, highlights the full row and for
 	await dialog.getByRole("checkbox", { name: "周末计划群" }).check();
 	await dialog.getByRole("button", { name: "下一步（2）", exact: true }).click();
 	const confirm = page.getByRole("dialog", { name: "发送给" });
-	await expect(confirm).toContainText("转发 3 条消息");
+	await expect(confirm).toContainText("分享 3 条消息");
 	await confirm.getByRole("button", { name: "发送", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole("checkbox", { name: "选择消息" })).toHaveCount(0);
@@ -246,9 +246,9 @@ test.describe("phone", () => {
 		});
 		await expect(menu(page).getByRole("menuitem")).toHaveText([
 			"复制",
-			"引用",
+			"回复",
 			"选取文字",
-			"转发",
+			"分享",
 			"记下",
 			"多选",
 			"点赞",
