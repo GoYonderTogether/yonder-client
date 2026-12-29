@@ -30,9 +30,13 @@ export function SiteAccountMenu({
 			label={account.maskedPhone}
 			items={[
 				{ id: "account", label: account.maskedPhone, disabled: true },
+				{ id: "quota", label: en ? "Membership and points" : "会员与点数" },
 				{ id: "logout", label: failed ? (en ? "Retry sign out" : "重试退出") : en ? "Sign out" : "退出登录" },
 			]}
-			onSelect={() => void signOut()}
+			onSelect={(id) => {
+				if (id === "quota") location.assign("/me/quota");
+				if (id === "logout") void signOut();
+			}}
 			trigger={(props) => (
 				<button type="button" {...props} className="site-account" aria-label={account.maskedPhone}>
 					<CircleUserRound size={18} aria-hidden />

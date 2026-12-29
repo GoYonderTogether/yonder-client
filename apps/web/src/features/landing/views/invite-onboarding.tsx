@@ -1,10 +1,10 @@
 import type { Locale } from "@yonder/ui-i18n";
 import { landingResources } from "@yonder/ui-i18n/landing";
 import { ArrowRight, Check, Copy, Download, RotateCw } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../../lib/clipboard.ts";
 import { resolveDownload } from "../downloads.ts";
-import { sitePost, useDownloadHandoff, useSiteSession } from "../site-session.ts";
+import { type SiteAccount, sitePost, useDownloadHandoff, useSiteSession } from "../site-session.ts";
 import { SiteAccountMenu } from "./site-account.tsx";
 import "./invite-onboarding.css";
 
@@ -48,12 +48,14 @@ function parseErrorMessage(data: unknown, fallback: string): string {
 
 export function InviteOnboarding({
 	mode,
+	signedIn,
 	inviteCode,
 	version,
 	iosUrl,
 	locale,
 }: {
 	mode: "invite" | "download" | "login";
+	signedIn?: (account: SiteAccount, en: boolean) => ReactNode;
 	inviteCode?: string | undefined;
 	version: string;
 	iosUrl?: string | undefined;
@@ -64,7 +66,7 @@ export function InviteOnboarding({
 	const [account, setAccount] = useSiteSession();
 	const [complete, setComplete] = useState<Completion>();
 	const [step, setStage] = useState<Stage>(mode === "download" ? "download" : "phone");
-	const stage = account && (mode === "login" || account.hasInviter) ? "download" : step;
+	const stage = account && signedIn ? "quota" : account && (mode === "login" || account.hasInviter) ? "download" : step;
 	const [inviter, setInviter] = useState<InviterInfo | null>(null);
 	const [inviteError, setInviteError] = useState<string | null>(null);
 
@@ -103,11 +105,13 @@ export function InviteOnboarding({
 	useEffect(() => {
 		document.documentElement.lang = locale;
 		document.title =
-			stage === "download"
-				? t("下载 Yonder", "Download Yonder")
-				: mode === "login"
-					? t("登录 Yonder", "Sign in to Yonder")
-					: t("Yonder · 接受邀请", "Yonder · Accept invitation");
+			stage === "quota"
+				? t("会员与点数 · Yonder", "Membership and points · Yonder")
+				: stage === "download"
+					? t("下载 Yonder", "Download Yonder")
+					: mode === "login"
+						? t("登录 Yonder", "Sign in to Yonder")
+						: t("Yonder · 接受邀请", "Yonder · Accept invitation");
 	}, [locale, mode, stage, t]);
 
 	const previewInvite = mode === "invite" && stage !== "download" && account !== undefined;
@@ -224,9 +228,10 @@ export function InviteOnboarding({
 				return;
 			}
 			setAccount(data.account);
-			setComplete(data.invite.applied ? "bound" : data.isNewAccount ? "new" : "existing");
 			setOtp("");
 			setPhone("");
+			if (signedIn) return;
+			setComplete(data.invite.applied ? "bound" : data.isNewAccount ? "new" : "existing");
 			history.replaceState(history.state, "", "/download");
 			setStage("download");
 		} catch {
@@ -261,7 +266,8 @@ export function InviteOnboarding({
 				<SiteAccountMenu account={account} en={en} login={mode === "download"} />
 			</header>
 
-			<main className="io-main">
+			<main className={stage === "quota" ? undefined : "io-main"}>
+				{stage === "quota" && account && signedIn?.(account, en)}
 				{mode === "invite" && (
 					<section className="io-steps" aria-label={t("邀请流程", "Invitation steps")}>
 						<span className={`io-step ${stage === "download" ? "io-step-done" : "io-step-active"}`}>

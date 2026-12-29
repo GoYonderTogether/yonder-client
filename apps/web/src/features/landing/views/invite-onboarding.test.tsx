@@ -45,6 +45,38 @@ test("the standard sign-in form has no invitation shortcut", async () => {
 	expect(screen.queryByText("已有账号？直接下载")).toBeNull();
 });
 
+test.each([true, false])(
+	"quota returns to the signed-in account without a download or handoff (session %s)",
+	async (active) => {
+		history.replaceState(null, "", "/me/quota");
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone MicroMessenger");
+		const visitor = { ...account, memberId: "test-member", hasInviter: true };
+		const request = vi.fn(async (url: string) =>
+			Response.json({ account: active || url.endsWith("/sign-in") ? visitor : null }),
+		);
+		vi.stubGlobal("fetch", request);
+		render(
+			<InviteOnboarding version="1" locale="zh-CN" mode="login" signedIn={(profile) => <h1>{profile.memberId}</h1>} />,
+		);
+		if (!active) {
+			fireEvent.change(await screen.findByRole("textbox"), { target: { value: "13800000000" } });
+			expect(screen.queryByText(visitor.memberId)).toBeNull();
+			fireEvent.click(screen.getByRole("checkbox"));
+			fireEvent.click(screen.getByRole("button", { name: "发送验证码" }));
+			fireEvent.change(await screen.findByLabelText("6 位验证码"), { target: { value: "123456" } });
+		}
+		expect(await screen.findByRole("heading", { name: visitor.memberId })).toBeVisible();
+		expect(location.pathname).toBe("/me/quota");
+		expect(request.mock.calls.map(([url]) => url)).toEqual([
+			"/v1/auth/site/session",
+			...(active ? [] : ["/v1/auth/code", "/v1/auth/site/sign-in"]),
+		]);
+		fireEvent.click(screen.getByRole("button", { name: account.maskedPhone }));
+		expect(await screen.findByText("会员与点数")).toBeVisible();
+		expect(screen.getByText("退出登录")).toBeVisible();
+	},
+);
+
 test("exchange once, remove the fragment before the request and link directly to TestFlight", async () => {
 	history.replaceState(null, "", "/download?platform=ios#handoff=temporary");
 	const request = vi.fn(async () => {
