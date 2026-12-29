@@ -58,7 +58,7 @@ export function Scene(props: Demo & { meOpen: boolean }) {
 		if (screen && screen.scrollHeight > screen.clientHeight) props.pause(true);
 	}
 	return (
-		<div ref={root} className="devices" id="demo" onWheel={explore} onTouchMove={explore}>
+		<div ref={root} className="devices" id="demo" data-theme="light" onWheel={explore} onTouchMove={explore}>
 			<div className="desktop yonder-chrome" data-surface="chrome">
 				<div className="lights">
 					<i />

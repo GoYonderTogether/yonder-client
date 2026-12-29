@@ -8,10 +8,17 @@ for (const [device, width, height] of [
 ] as const) {
 	test(`the ${device} timeline follows the day and opens the original photos and messages`, async ({ page }) => {
 		await page.setViewportSize({ width, height });
+		await page.emulateMedia({ colorScheme: "dark" });
 		await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 		await page.goto("/");
 		const slider = page.getByRole("slider", { name: "拖动时间，查看对应记忆" });
 		const timeline = page.locator(`#demo .${device} .screen`);
+		await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+		await expect(timeline.getByText("第一页就写妈妈最爱的开心果冰淇淋吧。")).toHaveCSS(
+			"color",
+			"rgba(28, 31, 35, 0.8)",
+		);
+		await expect(page.locator("#demo .phone-tasks")).toHaveCSS("color", "rgba(28, 31, 35, 0.8)");
 		for (const [key, time, part] of [
 			["End", "18:16", "dusk"],
 			["Home", "08:20", "morning"],
