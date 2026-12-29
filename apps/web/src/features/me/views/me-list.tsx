@@ -83,6 +83,7 @@ export function MeList({ current, page, onOpen }: MeListProps) {
 				{mobile && (
 					<ChevronRight
 						aria-hidden="true"
+						strokeWidth={ICON_STROKE.normal}
 						className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]"
 					/>
 				)}
@@ -174,7 +175,7 @@ function SettingsQuota({
 					<span className="sr-only">{t("me.quota.membership.usageAndCredits")}</span>
 					<span className="flex w-full items-center gap-[var(--spacing-2)] text-body font-medium">
 						<span className="flex flex-wrap min-w-0 flex-1 items-center gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)]">
-							<span className="flex items-center gap-[var(--spacing-2)]">
+							<span className="flex items-center gap-[var(--spacing-3)]">
 								<Gauge
 									aria-hidden
 									strokeWidth={ICON_STROKE.normal}

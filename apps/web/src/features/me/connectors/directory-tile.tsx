@@ -1,6 +1,7 @@
 import type { MailCloudProviderId } from "@yonder/protocol";
 import { Button, ConnectorArtwork, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMailAccounts, useMailProviders } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { AlertCircle, Check, Loader, Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,7 +109,7 @@ export function DirectoryTile({ id, brand, name, description, status, device = f
 					<span title={label}>
 						<Icon
 							aria-hidden
-							size={18}
+							size={ICON_SIZE.sm}
 							className={
 								danger
 									? "text-[var(--color-danger)]"

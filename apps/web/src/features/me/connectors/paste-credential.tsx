@@ -1,4 +1,5 @@
 import { IconButton } from "@yonder/ui-components";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ClipboardPaste } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,7 +91,7 @@ export function PasteCredential({
 			disabled={disabled || reading}
 			onClick={() => void paste()}
 		>
-			<ClipboardPaste size={17} aria-hidden />
+			<ClipboardPaste size={ICON_SIZE.sm} aria-hidden />
 		</IconButton>
 	);
 }

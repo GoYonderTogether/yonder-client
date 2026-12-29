@@ -11,3 +11,8 @@
 [data-shell-frame]:has([data-settings-detail]:not([data-settings-wide])) {
 	background-color: var(--color-bg-chrome);
 }
+
+/* Use the shared line weight without overriding selected states or brand artwork. */
+:where([data-settings-detail] .lucide) {
+	stroke-width: var(--icon-stroke);
+}

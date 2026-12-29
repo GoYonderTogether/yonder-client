@@ -1,5 +1,6 @@
 import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { ConnectorArtwork, DeviceIcon, ListRow } from "@yonder/ui-components";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { AlertCircle, Check, Plus, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -101,15 +102,15 @@ export function ConnectorCard({
 							: "connectors.connected";
 	const name = t(`connectors.${key}.name`);
 	const trailing = offline ? (
-		<WifiOff size={18} data-testid="connector-offline-icon" />
+		<WifiOff size={ICON_SIZE.sm} data-testid="connector-offline-icon" />
 	) : remote ? (
 		<DeviceIcon platform={device.platform} />
 	) : !status.connected ? (
-		<Plus size={18} />
+		<Plus size={ICON_SIZE.sm} />
 	) : status.kind === "unknown" ? null : status.kind === "issue" && !status.ready ? (
-		<AlertCircle size={18} />
+		<AlertCircle size={ICON_SIZE.sm} />
 	) : (
-		<Check size={18} />
+		<Check size={ICON_SIZE.sm} />
 	);
 	return (
 		<ConnectorTile

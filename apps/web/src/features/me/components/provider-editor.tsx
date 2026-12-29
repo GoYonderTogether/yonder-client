@@ -6,6 +6,7 @@ import type {
 	ProviderTransport,
 } from "@yonder/protocol";
 import { Button, Field, FormFooter, InlineCard, PasswordField, SelectField, TextField } from "@yonder/ui-components";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -386,7 +387,7 @@ export function ProviderEditor({
 							target="_blank"
 							rel="noreferrer"
 						>
-							{t("models.getKey")} <ExternalLink size={12} aria-hidden="true" />
+							{t("models.getKey")} <ExternalLink size={ICON_SIZE.sm} aria-hidden="true" />
 						</a>
 					) : null}
 				</div>

@@ -1,6 +1,7 @@
 import type { Provider } from "@yonder/protocol";
 import { Disclosure, IconButton } from "@yonder/ui-components";
 import { useProviderActivity } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ArrowRightLeft, Check, Cloud, Monitor, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +17,7 @@ export function NetworkIcon({ channels, deviceName }: { channels: string[]; devi
 		.join(" · ");
 	return (
 		<span role="img" aria-label={title} title={title} className="shrink-0 text-[var(--color-text-tertiary)]">
-			<Icon size={16} aria-hidden />
+			<Icon size={ICON_SIZE.sm} aria-hidden />
 		</span>
 	);
 }
@@ -59,7 +60,7 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 						disabled={isFetching}
 						onClick={() => void refetch()}
 					>
-						<RefreshCw size={15} aria-hidden className={isFetching ? "animate-spin" : undefined} />
+						<RefreshCw size={ICON_SIZE.sm} aria-hidden className={isFetching ? "animate-spin" : undefined} />
 					</IconButton>
 				</div>
 				{isError ? (
@@ -107,14 +108,14 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 								{c.transport ? <NetworkIcon channels={[c.transport]} /> : null}
 								{c.ok ? (
 									<Check
-										size={16}
+										size={ICON_SIZE.sm}
 										className="shrink-0 text-[var(--color-success)]"
 										role="img"
 										aria-label={t("models.success")}
 									/>
 								) : (
 									<X
-										size={16}
+										size={ICON_SIZE.sm}
 										className="shrink-0 text-[var(--color-danger)]"
 										role="img"
 										aria-label={t("models.failed")}

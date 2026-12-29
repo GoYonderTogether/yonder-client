@@ -1,10 +1,12 @@
 import { Button, cn } from "@yonder/ui-components";
 import { useInvite, useMe } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Copy, Gift, Share2 } from "lucide-react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Copy, UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
+import { ShareGlyph } from "../../shared/action-glyphs.ts";
 import { SettingsFrame } from "../views/settings-frame.tsx";
 import { referralLabel } from "./invite-reward.ts";
 import "./invite.css";
@@ -39,6 +41,7 @@ export function InviteSection() {
 	const remaining = rewardRule.maxInvites === null ? null : Math.max(0, rewardRule.maxInvites - stats.invitedCount);
 	const full = activation?.remaining === 0;
 	const preview = import.meta.env.VITE_YONDER_PREVIEW === "1";
+	const nativeShare = preview && canShareNatively();
 	const zh = i18n.language.startsWith("zh");
 	const join = zh
 		? "在已配对的「Yonder 体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
@@ -144,14 +147,14 @@ ${join}`
 								pill
 								className="whitespace-nowrap"
 							>
-								<Copy aria-hidden="true" />
+								<Copy size={ICON_SIZE.sm} aria-hidden="true" />
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
 						<p className="text-caption text-[var(--color-text-secondary)]">{join}</p>
 						<Button disabled={full} onClick={() => void sharePreview()} pill variant="primary">
-							<Share2 aria-hidden="true" />
-							{canShareNatively()
+							{nativeShare ? <ShareGlyph size={ICON_SIZE.md} aria-hidden /> : <Copy size={ICON_SIZE.md} aria-hidden />}
+							{nativeShare
 								? t("inviteExperience.shareNow")
 								: copied === "link"
 									? t("app.copied")
@@ -242,6 +245,7 @@ function openReward(data: ReturnType<typeof useInvite>["data"], locale: string):
 export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () => void }) {
 	const { t, i18n } = useTranslation();
 	const { data } = useInvite();
+	const { mode } = useShellChrome();
 	const reward = openReward(data, i18n.resolvedLanguage ?? i18n.language);
 	const cards = data?.cardRewards;
 	const caption =
@@ -260,7 +264,14 @@ export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () 
 						: null;
 	return (
 		<button type="button" aria-current={current ? "page" : undefined} className="invite-entry" onClick={onOpen}>
-			<Gift size={23} className="shrink-0" aria-hidden="true" />
+			<UserRoundPlus
+				strokeWidth={ICON_STROKE.normal}
+				className={cn(
+					"shrink-0",
+					mode === "mobile" ? "size-[var(--icon-md)]" : "size-[var(--icon-sm)] text-[var(--color-text-secondary)]",
+				)}
+				aria-hidden
+			/>
 			<span className="flex min-w-0 flex-col gap-[var(--spacing-1)] text-body font-semibold">
 				{t("inviteExperience.title")}
 				{caption && <span className="text-caption font-medium text-[var(--color-accent-text)]">{caption}</span>}
@@ -290,7 +301,7 @@ export function InviteRailButton({ section, onOpen }: { section: string | null; 
 					: "text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]",
 			)}
 		>
-			<Gift className="size-[var(--icon-md)]" aria-hidden="true" />
+			<UserRoundPlus strokeWidth={ICON_STROKE.normal} className="size-[var(--icon-md)]" aria-hidden />
 			{reward ? (
 				<span
 					aria-hidden="true"

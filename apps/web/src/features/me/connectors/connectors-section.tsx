@@ -10,6 +10,7 @@ import {
 } from "@yonder/ui-components";
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
 import { useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -346,7 +347,7 @@ export function ConnectorsSection({
 								title={t("connectors.qqMail.title")}
 								description={t("connectors.qqMail.summary")}
 								ariaLabel={`${t("connectors.connect")} · ${t("connectors.qqMail.title")}`}
-								trailing={<Plus size={18} />}
+								trailing={<Plus size={ICON_SIZE.sm} />}
 								onOpen={() => setQQMailOpen(true)}
 							/>
 						) : null}
@@ -436,7 +437,7 @@ export function ConnectorsSection({
 					))}
 					{onAddDevice ? (
 						<button type="button" className={TAB} onClick={() => onAddDevice(catalogPlatforms)}>
-							<Plus size={16} aria-hidden />
+							<Plus size={ICON_SIZE.sm} aria-hidden />
 							{t("me.devices.add")}
 						</button>
 					) : null}

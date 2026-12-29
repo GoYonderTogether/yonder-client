@@ -1,6 +1,7 @@
 import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Folder } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,7 +74,7 @@ export function DeviceFolders({
 						key={folder.id}
 						className="flex items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]"
 					>
-						<Folder aria-hidden size={18} className="shrink-0 text-[var(--color-text-tertiary)]" />
+						<Folder aria-hidden size={ICON_SIZE.md} className="shrink-0 text-[var(--color-text-tertiary)]" />
 						<div className="min-w-0 flex-1">
 							<div className="break-words text-body">{label}</div>
 							<div className="text-caption text-[var(--color-text-secondary)]">

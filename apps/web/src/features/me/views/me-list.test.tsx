@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { botBubblePath, botFacePaths } from "@yonder/chat-model";
 import { createI18n } from "@yonder/ui-i18n";
+import { ICON_STROKE } from "@yonder/ui-tokens";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { MeList } from "./me-list.tsx";
@@ -46,7 +48,18 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	const rows = screen.getAllByRole("button");
 	expect(rows).toHaveLength(13);
 	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 12 : 0);
-	expect(nav.querySelectorAll("svg.lucide:not(.lucide-chevron-right)")).toHaveLength(12);
+	const icons = nav.querySelectorAll("svg.lucide:not(.lucide-chevron-right)");
+	expect(icons).toHaveLength(12);
+	for (const icon of icons) {
+		expect(icon).toHaveClass(mode === "mobile" ? "size-[var(--icon-md)]" : "size-[var(--icon-sm)]");
+		expect(icon).toHaveAttribute("aria-hidden", "true");
+		expect(icon).toHaveAttribute("stroke-width", String(ICON_STROKE.normal));
+	}
+	const paths = button("My Bots").querySelectorAll("svg:first-child path");
+	const face = botFacePaths(1);
+	expect(paths[0]).toHaveAttribute("d", botBubblePath);
+	expect(paths[1]).toHaveAttribute("d", face.left + face.right);
+	expect(paths[1]?.getAttribute("transform")).toContain(face.transform);
 	expect(nav.classList.contains("me-phone-list")).toBe(mode === "mobile");
 	for (const row of rows) {
 		expect(row).toBeVisible();

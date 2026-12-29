@@ -1,4 +1,5 @@
 import { Button, DeviceIcon, EmptyState, ListGroup, ListRow, SearchInput, useDragScroll } from "@yonder/ui-components";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { CircleCheck, MonitorSmartphone, Plug, Plus, SquareTerminal } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -111,7 +112,7 @@ export function ConnectorDirectory({
 		!mailLoading;
 	const manage = (
 		<Button variant="link" onClick={onManage}>
-			<MonitorSmartphone size={16} aria-hidden />
+			<MonitorSmartphone size={ICON_SIZE.sm} aria-hidden />
 			{t("connectors.directory.myDevices")}
 		</Button>
 	);
@@ -148,7 +149,7 @@ export function ConnectorDirectory({
 		<p className="text-caption text-[var(--color-text-secondary)]">{t(linuxHint)}</p>
 	) : add && !missing && !isCustom ? (
 		<Button variant="link" onClick={add}>
-			<Plus size={16} />
+			<Plus size={ICON_SIZE.sm} />
 			{t("me.devices.add")}
 		</Button>
 	) : null;
@@ -279,9 +280,9 @@ export function ConnectorDirectory({
 							>
 								<span className="flex flex-col items-center gap-[var(--spacing-1)] whitespace-nowrap text-caption">
 									{system.id === "linux" ? (
-										<SquareTerminal size={18} aria-hidden />
+										<SquareTerminal size={ICON_SIZE.sm} aria-hidden />
 									) : system.id === "apple" ? (
-										<MonitorSmartphone size={18} aria-hidden />
+										<MonitorSmartphone size={ICON_SIZE.sm} aria-hidden />
 									) : (
 										<DeviceIcon platform={system.id} className="size-[var(--icon-sm)]" />
 									)}

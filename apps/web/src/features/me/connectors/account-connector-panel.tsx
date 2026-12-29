@@ -15,6 +15,7 @@ import {
 } from "@yonder/ui-components";
 import { ApiError, NetworkError, useMailActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Check, ChevronDown, ChevronUp, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -347,9 +348,17 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 												) : null}
 											</span>
 											{open ? (
-												<ChevronUp size={16} aria-hidden className="shrink-0 text-[var(--color-text-tertiary)]" />
+												<ChevronUp
+													size={ICON_SIZE.sm}
+													aria-hidden
+													className="shrink-0 text-[var(--color-text-tertiary)]"
+												/>
 											) : (
-												<ChevronDown size={16} aria-hidden className="shrink-0 text-[var(--color-text-tertiary)]" />
+												<ChevronDown
+													size={ICON_SIZE.sm}
+													aria-hidden
+													className="shrink-0 text-[var(--color-text-tertiary)]"
+												/>
 											)}
 										</button>
 										{needsReauth ? (
@@ -390,9 +399,9 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 													onClick={() => void verifyAccount(account)}
 												>
 													{verifiedId === account.id ? (
-														<Check size={14} aria-hidden />
+														<Check size={ICON_SIZE.sm} aria-hidden />
 													) : (
-														<RefreshCw size={14} aria-hidden />
+														<RefreshCw size={ICON_SIZE.sm} aria-hidden />
 													)}
 													{t(verifiedId === account.id ? "connectors.mail.verified" : "connectors.mail.verify")}
 												</Button>
@@ -412,7 +421,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 														setRemoving(account);
 													}}
 												>
-													<Trash2 size={14} aria-hidden />
+													<Trash2 size={ICON_SIZE.sm} aria-hidden />
 													{t("connectors.mail.remove")}
 												</Button>
 											</div>
@@ -425,7 +434,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 							<ListRow
 								title={t(isOAuth ? "connectors.mail.oauth.addAnotherGmail" : "connectors.mail.addAnotherAccount")}
 								tone="accent"
-								leading={<Plus size={16} aria-hidden />}
+								leading={<Plus size={ICON_SIZE.sm} aria-hidden />}
 								disabled={busy}
 								onClick={() => (isOAuth ? void startOAuth() : openForm())}
 							/>

@@ -1,9 +1,11 @@
 import { BrandedQrCode, Logo } from "@yonder/ui-components";
 import { useShellChrome } from "@yonder/ui-shell";
-import { Copy, Download, Link2, Share } from "lucide-react";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { Copy, Download, Link2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shareNatively } from "../../../lib/external-share.ts";
+import { ShareGlyph } from "../../shared/action-glyphs.ts";
 import { ShareActions } from "../../shared/share-actions.tsx";
 import { INVITE_CARD_FILENAME, renderInviteCard, saveInviteCard } from "./invite-card-image.ts";
 import sky from "./sky.svg?inline";
@@ -159,7 +161,7 @@ export function InviteShareCard({
 			)}
 			{children}
 			<button className="invite-primary" type="button" disabled={busy} onClick={() => void shareImage()}>
-				<Share size={19} />
+				<ShareGlyph size={ICON_SIZE.md} aria-hidden />
 				{t("inviteExperience.shareNow")}
 			</button>
 			<div className="invite-actions share-actions">
@@ -175,19 +177,19 @@ export function InviteShareCard({
 				/>
 				<button type="button" disabled={busy} onClick={() => void save()}>
 					<span>
-						<Download size={21} />
+						<Download size={ICON_SIZE.md} aria-hidden />
 					</span>
 					{t("inviteExperience.saveImage")}
 				</button>
 				<button type="button" disabled={full} onClick={() => onCopy("link")}>
 					<span>
-						<Link2 size={21} />
+						<Link2 size={ICON_SIZE.md} aria-hidden />
 					</span>
 					{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
 				</button>
 				<button type="button" disabled={full} onClick={() => onCopy("code")}>
 					<span>
-						<Copy size={21} />
+						<Copy size={ICON_SIZE.md} aria-hidden />
 					</span>
 					{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 				</button>

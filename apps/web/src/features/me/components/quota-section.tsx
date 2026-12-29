@@ -2,7 +2,7 @@ import type { QuotaPool, QuotaResponse, UsagePurpose } from "@yonder/protocol";
 import { Button, FormSection, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
 import { useQuota, useUsageOverview } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
-import { ChartColumn, ChevronRight, Gift } from "lucide-react";
+import { ChartColumn, ChevronRight, UserRoundPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { InviteSection } from "./invite-section.tsx";
@@ -80,7 +80,7 @@ export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBan
 			</p>
 			<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
 				<Button size="sm" variant="link" onClick={onOpenInvite}>
-					<Gift size={16} aria-hidden="true" />
+					<UserRoundPlus size={16} aria-hidden="true" />
 					{t("me.quota.bannerInvite")}
 				</Button>
 				<Button size="sm" variant="link" onClick={onOpenUsage}>

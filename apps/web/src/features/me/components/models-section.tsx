@@ -11,6 +11,7 @@ import {
 	useProviders,
 } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Plus } from "lucide-react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -305,7 +306,7 @@ function ProviderSettings({
 					title={t("models.add")}
 					onClick={() => onOpenPage("add")}
 				>
-					<Plus size={18} aria-hidden="true" />
+					<Plus size={ICON_SIZE.md} aria-hidden="true" />
 				</IconButton>
 			</div>
 			<p className="text-caption text-[var(--color-text-secondary)]">{t("models.privacy")}</p>

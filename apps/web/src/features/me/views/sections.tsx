@@ -1,15 +1,35 @@
+import { botBubblePath, botFacePaths } from "@yonder/chat-model";
+import { ICON_STROKE } from "@yonder/ui-tokens";
 import {
 	Bell,
 	BookOpen,
-	Bot,
-	Boxes,
-	Gift,
+	createLucideIcon,
 	Laptop,
-	Plug,
-	RadioTower,
+	Layers2,
+	Link2,
+	Mail,
+	Settings2,
 	ShieldCheck,
-	SlidersHorizontal,
+	UserRoundPlus,
 } from "lucide-react";
+
+// Centre the 64-unit portrait in the same 20-unit drawing area as the other 24-unit glyphs.
+const scale = 20 / 64;
+const portrait = `translate(2 2) scale(${scale})`;
+const eyes = botFacePaths(1);
+const BotOutline = createLucideIcon("BotOutline", [
+	["path", { key: "bubble", d: botBubblePath, transform: portrait, strokeWidth: ICON_STROKE.normal / scale }],
+	[
+		"path",
+		{
+			key: "eyes",
+			d: eyes.left + eyes.right,
+			transform: `${portrait} ${eyes.transform}`,
+			stroke: "none",
+			fill: "currentColor",
+		},
+	],
+]);
 
 /** Settings categories are static headings. About opens directly. */
 export const ME_GROUPS = [
@@ -18,31 +38,31 @@ export const ME_GROUPS = [
 		sections: [
 			{ id: "profile", labelKey: "me.editProfile" },
 			{ id: "account", icon: ShieldCheck },
-			{ id: "invite", icon: Gift },
+			{ id: "invite", icon: UserRoundPlus },
 			{ id: "quota" },
 		],
 	},
 	{
 		id: "bot",
 		sections: [
-			{ id: "bots", icon: Bot, labelKey: "bots.myBots" },
-			{ id: "models", icon: Boxes },
+			{ id: "bots", icon: BotOutline, labelKey: "bots.myBots" },
+			{ id: "models", icon: Layers2 },
 			{ id: "skills", icon: BookOpen },
-			{ id: "channels", icon: RadioTower, labelKey: "channels.title" },
+			{ id: "channels", icon: Mail, labelKey: "channels.title" },
 		],
 	},
 	{
 		id: "resources",
 		sections: [
 			{ id: "devices", icon: Laptop },
-			{ id: "connectors", icon: Plug },
+			{ id: "connectors", icon: Link2 },
 		],
 	},
 	{
 		id: "general",
 		sections: [
 			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
-			{ id: "general", icon: SlidersHorizontal },
+			{ id: "general", icon: Settings2 },
 		],
 	},
 ] as const;

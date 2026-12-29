@@ -7,13 +7,16 @@
 	text-align: start;
 	min-height: 82px;
 	margin-top: 14px;
-	padding: var(--spacing-3) var(--spacing-4);
+	padding: var(--spacing-3);
 	background:
 		radial-gradient(ellipse 68% 150% at 0 0, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent),
 		radial-gradient(ellipse 45% 100% at 72% 115%, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent),
 		var(--color-bg-card);
 	border-radius: var(--radius-card);
 	color: var(--color-text-primary);
+}
+.me-phone-list .invite-entry {
+	padding-inline: var(--spacing-4);
 }
 .invite-entry::before {
 	content: "";
@@ -119,10 +122,6 @@
 	.invite-entry::before {
 		display: none;
 	}
-	.invite-entry {
-		padding-inline: var(--spacing-3);
-		gap: var(--spacing-2);
-	}
 	.invite-entry strong {
 		padding-inline: var(--spacing-3);
 	}
@@ -146,7 +145,6 @@
 	min-height: 62px;
 	margin-top: var(--spacing-2);
 	padding: var(--spacing-2) var(--spacing-3);
-	gap: var(--spacing-2);
 }
 [data-layout-mode="wide"] .invite-entry > span {
 	gap: 0;
