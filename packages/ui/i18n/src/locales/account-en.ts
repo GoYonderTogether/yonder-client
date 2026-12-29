@@ -263,6 +263,14 @@ export const accountMessagesEn = {
 				fullStorage: "Cloud storage is full",
 				lowStorage: "Storage is almost full. {{space}} left",
 				remainingStorage: "{{space}} available",
+				temporaryGrant: "Extra uploads are kept for {{days}} days",
+				temporaryNotice: "Storage full. Extra files and recordings are kept for {{days}} days.",
+				temporarySize: "Temporary storage: {{space}}.",
+				temporaryExpiry: "Earliest expiry: {{date}}.",
+				temporaryHelp:
+					"You can keep uploading. New attachments and recordings over the limit stay in the cloud for {{days}} days. Free up enough space before expiry to keep them. Only temporary media expires. Existing files and message text stay intact.",
+				storageRefresh: "Refresh after freeing space. Points and reset cards do not add storage.",
+				cloudExpired: "Cloud copy expired. Check your device or ask the sender to resend it.",
 				preservedStorage: "Saved items are kept. New uploads may be blocked if there is not enough space.",
 				manageStorage: "How to free up space",
 				storageHelp:

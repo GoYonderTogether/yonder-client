@@ -82,6 +82,8 @@ test.each(
 		[cloud, cloud],
 		[cloud, { ...cloud, clientRecordingId: "also-first" }],
 		[{ ...cloud, status: "failed" }],
+		[{ ...cloud, mediaRetention: "temporary" }],
+		[{ ...cloud, mediaRetention: "expired" }],
 		[{ ...cloud, audioRetained: false }],
 		[{ ...cloud, audioRetained: undefined }],
 		[{ ...cloud, startedAt: 124 }],

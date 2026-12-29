@@ -16,7 +16,7 @@ import "./quota-membership.css";
 type Catalog = NonNullable<QuotaResponse["membership"]>;
 const tiers = ["free", "plus", "pro", "max"];
 
-function Grant({ label, points, hint }: { label: string; points: string; hint?: string }) {
+function Grant({ label, points, hint }: { label: string; points: string; hint?: string | undefined }) {
 	return (
 		<div className="membership-grant">
 			<div>
@@ -202,7 +202,15 @@ export function QuotaMembership({
 								/>
 							)}
 							{capacity !== undefined && capacity > 0 && (
-								<Grant label={t("me.quota.membership.storage")} points={cloudBytes(capacity, locale)} />
+								<Grant
+									label={t("me.quota.membership.storage")}
+									points={cloudBytes(capacity, locale)}
+									hint={
+										storage?.retention
+											? t("me.quota.membership.temporaryGrant", { days: storage.retention.days })
+											: undefined
+									}
+								/>
 							)}
 							{!wallet && prior && plan.dailyPoints === undefined && (
 								<Grant

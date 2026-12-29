@@ -635,3 +635,10 @@ test("short fillers keep time, an edit button and explicit speaker names", () =>
 	fireEvent.click(screen.getByRole("button", { name: "编辑说话人 1" }));
 	expect(screen.getByRole("textbox")).toBeTruthy();
 });
+
+test("an expired cloud recording still offers the original local player and keeps the transcript", () => {
+	const view = renderReading(makeMeeting({ mediaRetention: "expired", audioRetained: false }));
+	expect(view.container).toHaveTextContent(i18n.t("meetingRecorder.mediaExpired"));
+	expect(audioState.mounts).toBe(1);
+	expect(view.container).toHaveTextContent("确认下周上线。");
+});

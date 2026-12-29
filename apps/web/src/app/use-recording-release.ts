@@ -22,6 +22,7 @@ function retained(local: MeetingRecording, remote: MeetingReceipt) {
 		remote.id.length > 0 &&
 		remote.status === "completed" &&
 		remote.audioRetained === true &&
+		remote.mediaRetention === undefined &&
 		remote.sourceState === "ended" &&
 		remote.clientRecordingId === local.id &&
 		remote.conversationId === local.conversationId &&

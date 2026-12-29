@@ -15,6 +15,7 @@ import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo,
 import { useTranslation } from "react-i18next";
 import { AskMainBotContext } from "../app/ask-main-bot.tsx";
 import { recordingSentenceHash } from "../app/product-links.ts";
+import { useChatQuotaNavigation } from "../features/me/index.ts";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { MeetingLiveDocument } from "../features/meetings/meeting-live-document.tsx";
 import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
@@ -421,6 +422,7 @@ export function MeetingReading({
 	}
 	const soughtRequest = useRef<typeof anchorRequest>(undefined);
 	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
+	const cloudUnavailable = meeting.audioRetained === false && meeting.mediaRetention !== "expired";
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
 	const { entries, fallback, paragraphs, display } = useMemo(() => {
@@ -479,7 +481,7 @@ export function MeetingReading({
 		(validStartMs === undefined ||
 			!sentence ||
 			textOnly ||
-			meeting.audioRetained === false ||
+			cloudUnavailable ||
 			!hasAudio ||
 			validStartMs >= audioDuration);
 	const topics = meeting.liveSummary;
@@ -651,6 +653,13 @@ export function MeetingReading({
 						) : null}
 					</div>
 				)}
+				{meeting.mediaRetention === "temporary" ? (
+					<TemporaryMediaNotice meeting={meeting} />
+				) : meeting.mediaRetention === "expired" ? (
+					<p role="status" className="col-span-full text-caption text-[var(--color-text-secondary)]">
+						{t("meetingRecorder.mediaExpired")}
+					</p>
+				) : null}
 				{timeline ? timeline(player, seekTo, position) : player}
 				{pipeline ? (
 					<div className="recording-pipeline col-span-full" role="status" data-pipeline-step={pipeline.step}>
@@ -732,7 +741,7 @@ export function MeetingReading({
 						<MeetingLiveDocument
 							summary={topics}
 							durationMs={Math.min(audioDuration || meeting.durationMs, meeting.durationMs)}
-							onSeek={meeting.audioRetained === false ? undefined : seekTo}
+							onSeek={cloudUnavailable ? undefined : seekTo}
 							items={entries.flatMap((entry) =>
 								entry.kind === "batch"
 									? []
@@ -870,5 +879,32 @@ export function MeetingReading({
 				{people}
 			</div>
 		</>
+	);
+}
+
+function TemporaryMediaNotice({ meeting }: { meeting: MeetingRecord }) {
+	const { t, i18n } = useTranslation();
+	const open = useChatQuotaNavigation();
+	const until = meeting.mediaExpiresAt ? Date.parse(meeting.mediaExpiresAt) : NaN;
+	return (
+		<p role="status" className="col-span-full text-caption text-[var(--color-text-secondary)]">
+			{Number.isFinite(until)
+				? t("meetingRecorder.mediaUntil", {
+						date: new Date(until).toLocaleString(i18n.resolvedLanguage, {
+							month: "short",
+							day: "numeric",
+							hour: "2-digit",
+							minute: "2-digit",
+						}),
+					})
+				: t("meetingRecorder.mediaTemporary")}{" "}
+			<button
+				type="button"
+				className="whitespace-nowrap text-[var(--color-accent-text)] hover:underline"
+				onClick={() => open("/me/quota/storage")}
+			>
+				{t("chat.manageStorage")}
+			</button>
+		</p>
 	);
 }

@@ -20,6 +20,7 @@ vi.mock("../lib/prepare-image.ts", () => ({
 vi.mock("@yonder/ui-data", async () => ({
 	// The real error class, so a refusal the hook recognises is the same one the API client throws.
 	ApiError: (await import("@yonder/api-client")).ApiError,
+	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
 	useApi: () => ({ uploadAttachment: local.upload, transcribeAudio: local.transcribe }),
 	attachmentCacheKey: (owner: string, id: string) => `blob:${owner}:${id}`,
 	chatCacheGeneration: () => local.generation,

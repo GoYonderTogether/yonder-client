@@ -303,6 +303,7 @@ export function useMeetingLive(
 						ids.delete(recording.id);
 						interruptions.current.delete(recording.id);
 						onSubmitted?.();
+						void query.invalidateQueries({ queryKey: ["storage-quota"] });
 						void query.invalidateQueries({ queryKey: keys.items.all() });
 						void query.invalidateQueries({ queryKey: keys.meetings.all() });
 						void query.invalidateQueries({ queryKey: keys.messages.latest(conversationId) });

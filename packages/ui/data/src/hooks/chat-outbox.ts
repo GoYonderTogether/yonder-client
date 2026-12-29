@@ -495,6 +495,7 @@ class ChatOutbox {
 		let submitted = entry;
 		const finish = async (message: Message) => {
 			updateMessage(this.client, message, submitted);
+			if (hasAttachments(submitted)) void this.client.invalidateQueries({ queryKey: ["storage-quota"] });
 			// A failed local delete must never turn an acknowledged write into a failed send.
 			await updateChatCache(key, () => undefined, generation).catch(() => this.cleanup.add(`${generation}:${key}`));
 			if (!currentSession()) return;

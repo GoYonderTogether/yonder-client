@@ -248,6 +248,14 @@ export const accountMessagesZhCN = {
 				fullStorage: "云空间已满",
 				lowStorage: "云空间即将用完，还剩 {{space}}",
 				remainingStorage: "还剩 {{space}} 可用",
+				temporaryGrant: "新增的超额媒体仅保留 {{days}} 天",
+				temporaryNotice: "云空间不足，超额的文件和录音仅保留 {{days}} 天。",
+				temporarySize: "临时存储 {{space}}",
+				temporaryExpiry: "最早于 {{date}} 到期。",
+				temporaryHelp:
+					"空间不足时仍可上传。新增超额附件和录音在云端保留 {{days}} 天，到期前腾出足够空间即可继续保留。到期只清理临时媒体，已有资料和消息文字不受影响。",
+				storageRefresh: "清理后可刷新用量。点数和重置卡不能扩容。",
+				cloudExpired: "云端副本已过期，请查看本机原件或请对方重发。",
 				preservedStorage: "已保存的内容会保留。空间不足时，新的文件可能无法上传。",
 				manageStorage: "如何腾出空间",
 				storageHelp:

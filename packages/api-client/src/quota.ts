@@ -16,6 +16,7 @@ import type { ApiClient } from "./client.ts";
 export const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 
 export interface StorageQuota {
+	retention?: { days: number; temporaryBytes: number; nextExpiry: string | null };
 	/** Older servers expose separate category limits and no shared allowance. */
 	total?: { usedBytes: number; limitBytes: number };
 	tier?: "free" | "plus" | "pro" | "max";

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ApiError } from "@yonder/api-client";
 import type { Attachment } from "@yonder/protocol";
 import { SidePanelProvider } from "@yonder/ui-shell";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -537,4 +538,21 @@ test("a live photo opens with its corrected angle from the archived transcript i
 	fireEvent.click(screen.getByTitle("Close preview"));
 	await waitFor(() => expect(archive.container.querySelector(".photo-viewer")).toBeNull());
 	expect(thumbnail).toBeInTheDocument();
+});
+
+test("a stale attachment reports cloud expiry on the server response, even before message refetch", async () => {
+	fetchContent.mockRejectedValueOnce(
+		new ApiError({ status: 410, code: "not_found", message: "missing", details: { reason: "storage_expired" } }),
+	);
+	render(<MessageAttachments attachments={[file]} />);
+	await act(item(file.name).run);
+	expect(screen.getByText("me.quota.membership.cloudExpired")).toBeVisible();
+	expect(download).not.toHaveBeenCalled();
+});
+test("expired cloud files can still be downloaded from a local original", async () => {
+	cached.set(file.id, new Blob(["local"]));
+	render(<MessageAttachments attachments={[{ ...file, expiredAt: "2027-01-05T12:00:00Z" }]} />);
+	await act(item(file.name).run);
+	expect(download).toHaveBeenCalled();
+	expect(fetchContent).not.toHaveBeenCalled();
 });

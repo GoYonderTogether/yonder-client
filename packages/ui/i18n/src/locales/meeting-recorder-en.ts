@@ -285,6 +285,11 @@ export const meetingRecorderEn = {
 	sentenceUnavailable: "The referenced sentence could not be found in the transcript.",
 	relatedPeople: "Related people",
 	relatedEntries: "Related experiences",
+	mediaUntil:
+		"Low on cloud storage. The entire recording and its media are saved until {{date}}. Free up enough space before then to keep them.",
+	mediaTemporary:
+		"Low on cloud storage. The entire recording and its media will be kept for 7 days after recording ends.",
+	mediaExpired: "Cloud media expired. The text is saved. You can still play a local copy on the recording device.",
 	archiveAudioUnavailable: "This part of the recording is unavailable here. Try the device you recorded on.",
 	archivePrevious: "Previous photo",
 	archiveNext: "Next photo",

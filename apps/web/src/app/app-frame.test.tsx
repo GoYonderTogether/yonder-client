@@ -44,6 +44,7 @@ vi.mock("@yonder/ui-data", () => {
 	const realtime = { subscribe: () => () => {}, subscribeEvents: () => () => {}, status: "connected" };
 	const storage = { get: () => null, set: () => {}, remove: () => {} };
 	return {
+		useStorageQuota: () => ({}),
 		useApi: () => ({}),
 		useConnectors: () => ({}),
 		useProviders: () => ({}),

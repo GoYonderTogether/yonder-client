@@ -8,6 +8,7 @@ import {
 	removeChatCache,
 	updateChatCache,
 	useApi,
+	useDataQueryClient,
 	writeChatCache,
 } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -82,6 +83,7 @@ export function useChatDraft(
 	conversationId?: string,
 ) {
 	const api = useApi();
+	const queryClient = useDataQueryClient();
 	const key = owner && conversation ? `draft:${owner}:${conversation}` : "";
 	const liveKey = useRef(key);
 	liveKey.current = key;
@@ -293,6 +295,7 @@ export function useChatDraft(
 			if (owner && scope)
 				void writeChatCache(attachmentCacheKey(owner, attachment.id), selected.blob, cacheGeneration).catch(() => {});
 			if (cacheGeneration !== chatCacheGeneration()) return { attachment, blob: selected.blob };
+			if (attachment.expiresAt) void queryClient.invalidateQueries({ queryKey: ["storage-quota"] });
 			if (scope)
 				change(
 					(draft) => ({

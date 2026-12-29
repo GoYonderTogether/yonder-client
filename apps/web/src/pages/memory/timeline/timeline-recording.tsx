@@ -51,7 +51,7 @@ export function TimelineRecording({ id }: { id: string }) {
 					<button
 						key={`${startMs}-${text}-${occurrence}`}
 						className="disabled:pointer-events-none disabled:[&_time]:text-inherit!"
-						disabled={!playable || record.audioRetained === false}
+						disabled={!playable || (record.audioRetained === false && record.mediaRetention !== "expired")}
 						type="button"
 						onClick={() => audio.current?.seekTo(startMs)}
 					>

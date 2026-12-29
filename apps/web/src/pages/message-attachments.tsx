@@ -141,6 +141,9 @@ function MessageAttachment({
 				onOpen={() => onOpen(attachment)}
 				expanded={kind === "audio" || kind === "unsupported" ? Boolean(inline) : undefined}
 			/>
+			{(attachment.expiredAt || visual.expired || original.expired) && (
+				<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.cloudExpired")}</p>
+			)}
 			{inline}
 		</AttachmentTile>
 	);

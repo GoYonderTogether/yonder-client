@@ -620,16 +620,29 @@ test("a legacy separate-limit response never advertises combined storage", () =>
 	expect(screen.queryByText("云空间")).toBeNull();
 });
 test("each plan shows the matching decimal capacity and the storage route preselects the intended upgrade", () => {
-	cloud("free", 10e9);
+	cloud("free", 100e9);
+	if (!data.storage) throw new Error();
+	data.storage.limits = { free: 100e9, plus: 500e9, pro: 2e12, max: 10e12 };
+	data.storage.retention = { days: 7, temporaryBytes: 0, nextExpiry: null };
 	display(<QuotaSection page="plans-pro" />);
 	expect(screen.getByRole("radio", { name: "Pro", checked: true })).toBeVisible();
 	for (const [name, size] of [
-		["免费版", "10 GB"],
-		["Plus", "50 GB"],
-		["Pro", "200 GB"],
-		["Max", "1 TB"],
+		["免费版", "100 GB"],
+		["Plus", "500 GB"],
+		["Pro", "2 TB"],
+		["Max", "10 TB"],
 	] as const) {
 		fireEvent.click(screen.getByRole("radio", { name }));
 		expect(screen.getByText(size)).toBeVisible();
 	}
+});
+
+test("over-limit media remains available with its own deadline and no retry instruction", () => {
+	cloud("free", 15e9);
+	if (!data.storage) throw new Error();
+	data.storage.retention = { days: 7, temporaryBytes: 6e9, nextExpiry: "2027-01-05T12:00:00Z" };
+	display(<QuotaSection page="storage" />);
+	expect(screen.getByText(/临时存储 6 GB.*最早于/)).toBeVisible();
+	expect(screen.getByText(/云端保留 7 天/)).toBeVisible();
+	expect(screen.queryByText(/回到原处重试|无法上传/)).toBeNull();
 });

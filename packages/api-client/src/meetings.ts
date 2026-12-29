@@ -33,6 +33,7 @@ export type MeetingReceipt = Pick<
 	| "durationMs"
 	| "uploadedDurationMs"
 	| "audioRetained"
+	| "mediaRetention"
 	| "status"
 	| "segments"
 >;

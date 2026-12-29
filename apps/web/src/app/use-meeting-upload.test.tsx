@@ -82,7 +82,8 @@ test("an empty desktop queue wakes four times a minute without invalidating the 
 		expect(query.invalidateQueries).toHaveBeenCalledTimes(1);
 		invoke.mockResolvedValue([{ ...job, state: "submitted" }]);
 		await act(async () => vi.advanceTimersByTimeAsync(1000));
-		expect(query.invalidateQueries).toHaveBeenCalledTimes(2);
+		expect(query.invalidateQueries).toHaveBeenCalledTimes(3);
+		expect(query.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["storage-quota"] });
 		const calls = invoke.mock.calls.length;
 		await act(async () => vi.advanceTimersByTimeAsync(1000));
 		expect(invoke).toHaveBeenCalledTimes(calls);

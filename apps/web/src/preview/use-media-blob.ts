@@ -1,3 +1,4 @@
+import { ApiError } from "@yonder/api-client";
 import {
 	chatCacheGeneration,
 	loadMedia,
@@ -28,6 +29,7 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 		owner?: string;
 		loading?: boolean;
 		error?: boolean;
+		expired?: boolean;
 		cacheError?: boolean;
 	}>({});
 	useEffect(() => {
@@ -81,8 +83,14 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 					setState({ owner, source, cacheError: result.cacheError === true });
 				}
 				return result.blob;
-			} catch {
-				if (mounted.current && !cachedOnly && valid()) setState({ owner, source, error: true });
+			} catch (error) {
+				if (mounted.current && !cachedOnly && valid())
+					setState({
+						owner,
+						source,
+						error: true,
+						expired: error instanceof ApiError && error.status === 410 && error.details?.reason === "storage_expired",
+					});
 			}
 		},
 		[owner, source, invalidations],
@@ -98,6 +106,7 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 				: undefined,
 		loading: visible?.loading === true,
 		error: visible?.error === true,
+		expired: visible?.expired === true,
 		cacheError: visible?.cacheError === true,
 	};
 }

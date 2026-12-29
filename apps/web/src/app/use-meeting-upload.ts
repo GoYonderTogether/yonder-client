@@ -128,6 +128,8 @@ export function useMeetingUpload(
 			if (signature !== previous) {
 				previous = signature;
 				release(next);
+				if (next.some((job) => job.state === "submitted"))
+					void query.invalidateQueries({ queryKey: ["storage-quota"] });
 				if (next.length) void query.invalidateQueries({ queryKey: keys.items.all() });
 			}
 			return !token || nativeUploadPending(next) ? 1000 : IDLE_MEETING_MS;
@@ -184,6 +186,7 @@ export function useMeetingUpload(
 					await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner, signal);
 					assertOwner();
 					storage.set(key, "submitted");
+					void query.invalidateQueries({ queryKey: ["storage-quota"] });
 					release();
 					void query.invalidateQueries({ queryKey: keys.items.all() });
 				} catch (error) {

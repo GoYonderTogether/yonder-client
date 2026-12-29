@@ -8,9 +8,12 @@ import { FrameNavigationOverlays, FrameNavigationProviders, useFrameNavigation }
 import { FrameNotificationBridge, useFrameBridge } from "./frame-notification-bridge.tsx";
 import { ReadingSourceProvider } from "./reading-source.tsx";
 
+import { StorageRetentionNotice } from "./storage-retention-notice.tsx";
+
 export function AppFrame() {
 	return (
 		<ReadingSourceProvider>
+			<StorageRetentionNotice />
 			<Frame />
 		</ReadingSourceProvider>
 	);

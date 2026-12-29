@@ -23,6 +23,7 @@ vi.mock("../lib/replay-voice.ts", () => ({
 vi.mock("@yonder/ui-data", async () => ({
 	// The real error class, so a refusal the hook recognises is the same one the API client throws.
 	ApiError: (await import("@yonder/api-client")).ApiError,
+	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
 	useApi: () => ({ uploadAttachment: local.upload, openVoiceSocket: vi.fn() }),
 	attachmentCacheKey: (owner: string, id: string) => `blob:${owner}:${id}`,
 	chatCacheGeneration: () => local.generation,

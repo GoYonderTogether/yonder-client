@@ -16,7 +16,7 @@ export const enPrivacy: LegalDocument = {
 				"**Account and profile**. We use your phone number, SMS code or password to verify your identity for registration, sign-in and password resets. For WeChat mini program sign-in, we store your mini program ID to recognize your account. You can set a display name, avatar, public number and bio.",
 				"**Device and usage information**. We record device type, name and sign-in time to manage sessions. For SMS code requests and password sign-ins, we use your IP address and store its hash for security. To improve Yonder, we count how often certain features are used. These totals contain no account or device identifiers, message content or recordings.",
 				"**Conversations and memory**. We process messages, images, files and voice to display chats and generate replies. Your Bot saves lasting details as memory. You can view, edit, publish or delete your memory anytime.",
-				"**Recordings**. We transcribe and summarize recordings. Recordings, transcripts, summaries and meeting photos stay in your account until you delete them.",
+				"**Recordings**. We transcribe and summarize recordings. We save transcripts and summaries in your account. See “Storage, retention and transfers abroad” below for how long we keep recordings, meeting photos and videos.",
 				"**Quota and social features**. We track quota grants, invite rewards and usage to calculate your balance. We also process friend requests and visits. Anyone opening your invite link sees your display name and avatar.",
 			],
 		},
@@ -26,7 +26,7 @@ export const enPrivacy: LegalDocument = {
 				"We request access when needed. The microphone enables voice input and recording, the camera scans codes or takes meeting photos, and notifications alert you to messages. Revoking permission in system settings may disable the feature.",
 				"**Device files**. Your Bot can read, organize or change files within the scope you authorize on a device. We may send relevant file content to the model providers below to handle your requests.",
 				"**Apple connectors**. When you connect Calendar, Photos, Notes, Voice Memos or other supported Apple sources, your Bot may automatically read and import authorized content for setup, updates and your requests.",
-				"System permissions and connector access are separate. Disconnecting a source in Yonder stops future access through that connector. Imported content remains until you delete it.",
+				"System permissions and connector access are separate. Disconnecting a source in Yonder stops future access through that connector. Disconnecting a source does not automatically delete imported content.",
 			],
 		},
 		{
@@ -67,6 +67,7 @@ export const enPrivacy: LegalDocument = {
 			heading: "Storage, retention and transfers abroad",
 			paragraphs: [
 				"Under Chinese law, we store personal information collected and generated in mainland China on Alibaba Cloud servers in Hangzhou for the shortest time needed for its purpose. We keep network logs for at least 6 months as required by law.",
+				"**Cloud media retention**. Running out of space, downgrading or letting a membership expire does not delete files, recordings, meeting photos or videos already in long-term storage. We keep new over-limit attachments, recordings and related media in the cloud for 7 days. Restore enough space before expiry to keep them. Otherwise we remove the temporary copies at expiry. We delay removal while recordings are being processed or can still be recovered after a failure. Cleanup does not delete message text, transcripts, summaries or originals on your device. See the Terms of Service for other temporary copies.",
 				"**Deleting content**. You can delete memory, recordings, files and other content yourself or ask your Bot, which requests confirmation before each deletion. Deleted content disappears from your account immediately and from our servers within 7 days. See “Your rights” for account closure.",
 				"**Transfers abroad**. Before transferring personal information abroad, we will identify the recipient, explain the purpose and how to exercise your rights, obtain separate consent and complete any required assessment or filing.",
 			],

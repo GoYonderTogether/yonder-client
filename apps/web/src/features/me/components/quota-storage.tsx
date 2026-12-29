@@ -52,10 +52,16 @@ export function CloudStorage({
 				(data.limits?.[id] ?? 0) > Math.max(limit, used) &&
 				catalog?.plans.some((p) => p.id === id),
 		);
+	const retention = data.retention;
+	const expiry = retention?.nextExpiry && Date.parse(retention.nextExpiry);
 	const over = used > limit;
 	const near = used >= limit * 0.9;
 	const tone =
-		used >= limit ? "text-[var(--color-danger)]" : near ? "text-[var(--color-warning)]" : "text-[var(--color-accent)]";
+		!retention && used >= limit
+			? "text-[var(--color-danger)]"
+			: near
+				? "text-[var(--color-warning)]"
+				: "text-[var(--color-accent)]";
 	const status = over ? "overStorage" : used === limit ? "fullStorage" : near ? "lowStorage" : "remainingStorage";
 	return (
 		<div className="wallet-details">
@@ -81,8 +87,31 @@ export function CloudStorage({
 				<p role="status" className={cn("text-body font-semibold", near && tone)}>
 					{t(`me.quota.membership.${status}`, { space: size(Math.abs(limit - used)) })}
 				</p>
-				{near && (
-					<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preservedStorage")}</p>
+				{retention && retention.temporaryBytes > 0 && (
+					<p className="text-body">
+						{t("me.quota.membership.temporarySize", { space: size(retention.temporaryBytes) })}{" "}
+						{expiry && Number.isFinite(expiry)
+							? t("me.quota.membership.temporaryExpiry", {
+									date: new Date(expiry).toLocaleString(locale, {
+										month: "short",
+										day: "numeric",
+										hour: "2-digit",
+										minute: "2-digit",
+									}),
+								})
+							: null}
+					</p>
+				)}
+				{retention ? (
+					<p className="text-caption text-[var(--color-text-secondary)]">
+						{t("me.quota.membership.temporaryHelp", { days: retention.days })}
+					</p>
+				) : (
+					near && (
+						<p className="text-caption text-[var(--color-text-secondary)]">
+							{t("me.quota.membership.preservedStorage")}
+						</p>
+					)
 				)}
 			</section>
 			<ListGroup>
@@ -92,7 +121,9 @@ export function CloudStorage({
 			<section className="grid gap-[var(--spacing-2)]">
 				<h2 className="text-h3 font-semibold">{t("me.quota.membership.manageStorage")}</h2>
 				<p className="text-body">{t("me.quota.membership.storageHelp")}</p>
-				<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.storageRetry")}</p>
+				<p className="text-caption text-[var(--color-text-secondary)]">
+					{t(retention ? "me.quota.membership.storageRefresh" : "me.quota.membership.storageRetry")}
+				</p>
 			</section>
 			{next && data.limits && (
 				<Button variant="primary" pill block onClick={() => open(`plans-${next}`)}>
