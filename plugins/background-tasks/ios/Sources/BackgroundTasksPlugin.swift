@@ -10,6 +10,15 @@ private struct Stage: Decodable {
 private struct Cancel: Decodable { let id: String }
 
 final class BackgroundTasksPlugin: Plugin {
+  private let media = DeviceMedia()
+
+  @objc func deviceMedia(_ invoke: Invoke) {
+    guard let args = try? invoke.parseArgs(MediaRequest.self) else { return invoke.resolve(TransferStatus.failed) }
+    DispatchQueue.main.async {
+      self.media.run(args, presenter: self.manager.viewController) { invoke.resolve($0) }
+    }
+  }
+
   private let transfers: TransferQueue
 
   override init() {

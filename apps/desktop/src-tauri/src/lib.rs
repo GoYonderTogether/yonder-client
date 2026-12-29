@@ -8,6 +8,7 @@ pub mod browser_host;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod credential_paste;
 mod device_download;
+mod web_media;
 #[cfg(mobile)]
 mod wechat;
 mod web_navigation;
@@ -425,6 +426,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(device_download::init())
+        .plugin(web_media::init())
         .plugin(notifications::init())
         .setup(|app| {
             #[cfg(target_os = "macos")]

@@ -115,3 +115,22 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         })
         .build()
 }
+
+// Device media paths are resolved by Rust from owner-bound handles. Deliberately
+// not a webview command: callers cannot provide filesystem paths through IPC.
+pub fn device_media<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: impl Serialize,
+) -> Result<Option<String>, &'static str> {
+    let receipt: Receipt = app
+        .state::<BackgroundTasks<R>>()
+        .0
+        .run_mobile_plugin("deviceMedia", request)
+        .map_err(|_| "media_unavailable")?;
+    match receipt.status {
+        Status::Ok => Ok(receipt.body),
+        Status::Cancelled | Status::Expired => Err("cancelled"),
+        Status::Unsupported => Err("media_unavailable"),
+        Status::Failed => Err("conversion_failed"),
+    }
+}

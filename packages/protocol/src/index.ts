@@ -599,6 +599,7 @@ export type {
 	UsageRunPage,
 	UsageTotals,
 } from "./quota/quota.ts";
+export type { DeviceWebReadInput, DeviceWebReadResult } from "./realtime/device-web.ts";
 export type {
 	ClientEvent,
 	DeviceDiagnosticsAction,

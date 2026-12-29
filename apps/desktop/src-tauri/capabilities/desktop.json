@@ -5,6 +5,7 @@
 	"windows": ["main"],
 	"platforms": ["macOS", "windows", "linux"],
 	"permissions": [
+		"yonder-web-media:default",
 		"core:event:allow-listen",
 		"core:event:allow-unlisten",
 		"core:resources:allow-close",

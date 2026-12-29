@@ -9,7 +9,7 @@ import {
 	useSessionStore,
 } from "@yonder/ui-data";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { AndroidResourcesRuntime, androidResourcesSupported } from "../lib/android-resources-runtime.tsx";
@@ -61,6 +61,9 @@ import { WindowsWindowControls } from "./windows-window-controls.tsx";
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
  * app does more than pick a page.
  */
+const DeviceWebRuntime = lazy(async () => ({
+	default: (await import("../lib/device-web/runtime.tsx")).DeviceWebRuntime,
+}));
 const preview =
 	import.meta.env.VITE_YONDER_PREVIEW === "1"
 		? {
@@ -193,6 +196,11 @@ function Localised() {
 				{customConnectorsSupported() ? <CustomConnectorsRuntime /> : null}
 				{signedIn && !isContactWindow() ? <HostBridgeRuntime /> : null}
 				{signedIn && isTauri() && !isContactWindow() ? <LanDirectRuntime /> : null}
+				{signedIn && isTauri() && !isContactWindow() ? (
+					<Suspense fallback={null}>
+						<DeviceWebRuntime />
+					</Suspense>
+				) : null}
 				<UpdateOfferProvider
 					owner={signedIn && !isContactWindow() ? personId : undefined}
 					offersEnabled={backgroundReady}

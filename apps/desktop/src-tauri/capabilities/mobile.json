@@ -3,6 +3,7 @@
 	"windows": ["main"],
 	"platforms": ["android", "iOS"],
 	"permissions": [
+		"yonder-web-media:default",
 		"core:default",
 		"core:app:allow-exit",
 		"meeting-recorder:default",

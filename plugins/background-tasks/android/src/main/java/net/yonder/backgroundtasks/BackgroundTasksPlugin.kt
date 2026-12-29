@@ -11,6 +11,8 @@ import org.json.JSONObject
 @TauriPlugin
 class BackgroundTasksPlugin(host: Activity) : Plugin(host) {
     private val uploads = UploadQueue.get(host)
+    private val media = DeviceMedia(host)
+    @Command fun deviceMedia(invoke: Invoke) = media.run(invoke)
 
     @Command fun stage(invoke: Invoke) = submit(invoke, "stage")
     @Command fun run(invoke: Invoke) = submit(invoke, "run")

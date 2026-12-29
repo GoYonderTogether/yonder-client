@@ -41,10 +41,13 @@ import type {
 import type { MessageNotification } from "../notifications/notifications.ts";
 import type { QuotaResponse } from "../quota/quota.ts";
 
+import type { DeviceWebReadInput, DeviceWebReadResult } from "./device-web.ts";
 export type DeviceDiagnosticsAction = "status" | "logs" | "update";
 export type DeviceDiagnosticsUpdatePolicy = "after_idle" | "install_now";
 
 export type ClientEvent =
+	| { type: "web_read.ready"; version: 1 }
+	| { type: "web_read.result"; requestId: string; result: DeviceWebReadResult }
 	| { type: "device_diagnostics.ready"; enabled: boolean }
 	| ({ type: "device_diagnostics.result"; requestId: string } & (
 			| { ok: true; result: Record<string, unknown> }
@@ -123,6 +126,16 @@ export type ClientEvent =
 
 /** Events this slice actually sends. A member change is what makes a second tab update. */
 export type ServerEvent =
+	| {
+			type: "web_read.request";
+			requestId: string;
+			deviceId: string;
+			expiresAt: string;
+			input: DeviceWebReadInput;
+			eventId: string;
+			at: string;
+	  }
+	| { type: "web_read.cancel"; requestId: string; eventId: string; at: string }
 	| {
 			type: "device_diagnostics.request";
 			requestId: string;

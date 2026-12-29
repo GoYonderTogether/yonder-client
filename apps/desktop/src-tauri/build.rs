@@ -157,6 +157,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleContactWrites.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContactFields.h");
         println!("cargo:rerun-if-changed=../apple/AppleWriteConfirm.h");
+        println!("cargo:rerun-if-changed=../apple/WebMediaText.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotos.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoContext.h");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoDeltaState.h");
@@ -168,6 +169,13 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=UserNotifications");
         if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
             println!("cargo:rustc-link-lib=framework=SystemConfiguration");
+            println!("cargo:rustc-link-lib=framework=CFNetwork");
+            println!("cargo:rerun-if-changed=../apple/WebProviderRoute.mm");
+            cc::Build::new()
+                .cpp(true)
+                .flag("-fobjc-arc")
+                .file("../apple/WebProviderRoute.mm")
+                .compile("yonder_web_provider_route");
             println!("cargo:rustc-link-lib=framework=Intents");
             println!("cargo:rustc-link-lib=framework=Security");
             println!("cargo:rustc-link-lib=framework=ImageIO");
@@ -186,6 +194,7 @@ fn main() {
             .file("../apple/AppleReminders.mm")
             .file("../apple/AppleMusicLibrary.mm")
             .file("../apple/AppleContactWrites.mm")
+            .file("../apple/WebMediaText.mm")
             .file("../apple/ApplePhotos.mm")
             .compile("yonder_apple");
     }
@@ -264,6 +273,19 @@ fn main() {
             .plugin(
                 "yonder-system-share",
                 tauri_build::InlinedPlugin::new().commands(&["share_text"]),
+            )
+            .plugin(
+                "yonder-web-media",
+                tauri_build::InlinedPlugin::new()
+                    .commands(&[
+                        "ready",
+                        "fetch_public",
+                        "process_media",
+                        "export_media",
+                        "cancel",
+                        "clear_media",
+                    ])
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(
                 "yonder-device-download",

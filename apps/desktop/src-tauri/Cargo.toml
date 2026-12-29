@@ -9,7 +9,7 @@ name = "yonder_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
-internal-admin = ["dep:reqwest", "dep:rustls", "dep:keyring", "dep:webpki-roots", "dep:sha2"]
+internal-admin = ["dep:keyring", "dep:sha2"]
 
 [build-dependencies]
 sha2 = { version = "=0.10.9", optional = true }
@@ -17,6 +17,10 @@ cc = "=1.10.0"
 tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
+flate2 = "=1.1.10"
+reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "rustls-no-provider"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+tempfile = "=3.27.0"
 tauri = { version = "=2.12.5", features = ["unstable"] }
 # `generate_context!` emits serde_json paths when plugin configuration is present.
 serde_json = "=1.0.145"
@@ -29,17 +33,14 @@ tauri-plugin-clipboard-manager = "=2.5.0"
 # Stable native installation identity for desktop and iOS.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 getrandom = "=0.4.3"
-tempfile = "=3.27.0"
 
 # Taps, the keyboard rising and recording play the system haptics (apps/web/src/lib/haptics.ts).
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-haptics = "=2.4.2"
 tauri-plugin-background-tasks = { path = "../../../plugins/background-tasks" }
-reqwest = { version = "=0.13.5", optional = true, default-features = false, features = ["blocking", "rustls-no-provider"] }
-rustls = { version = "=0.23.46", optional = true, default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-webpki-roots = { version = "=1.0.9", optional = true }
+webpki-roots = "=1.0.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -52,11 +53,6 @@ tauri-plugin-notification = "=2.8.0"
 tauri-plugin-process = "=2.3.1"
 tauri-plugin-updater = "=2.14.1"
 sha2 = "=0.10.9"
-# The provider relay dials the device-local endpoint (a localhost gateway, an official client's
-# proxy) with a blocking client; device-model calls use the async one. reqwest is already in the
-# tree through tauri; this pins the same version for direct use.
-reqwest = { version = "=0.13.5", default-features = false, features = ["blocking", "rustls-no-provider"] }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["net", "sync", "time"] }
 base64 = "=0.22.1"
 time = { version = "=0.3.55", features = ["parsing"] }
@@ -76,7 +72,6 @@ regex = "=1.13.1"
 # platform extracts the same way. `flate2`/`tar`/`zip` are the crates the updater already pulls
 # into the tree (same pinned versions); `lzma-rs` is pure Rust and only reads the `data.tar.xz` of
 # the LibreOffice .deb packages on Linux.
-flate2 = "=1.1.10"
 tar = { version = "=0.4.46", default-features = false }
 zip = { version = "=9.6.0", default-features = false, features = ["deflate"] }
 lzma-rs = "=0.3.0"
