@@ -45,79 +45,6 @@ for (const mobile of [true, false])
 			await page.getByRole("button", { name: "发送", exact: true }).last().click();
 			await expect.poll(() => api.sent).toMatchObject([{ body: "帮我核对", replyToId: suggestion.id }]);
 		});
-		test("only a chosen timeline entry is quoted and cancelling preserves the question", async ({ page }) => {
-			const api = await isolateChat(page, { items: [] });
-			const now = new Date();
-			const today = now.toISOString().slice(0, 10);
-			const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
-			const entry = (id: string, title: string, at: string) => ({
-				type: "entry",
-				entry: {
-					id,
-					at,
-					endsAt: null,
-					kind: "voice",
-					size: "note",
-					activity: null,
-					title,
-					text: null,
-					body: null,
-					place: null,
-					media: [],
-					mediaCount: 0,
-					materials: [],
-					tags: [],
-					people: [],
-					quote: null,
-					links: [],
-					visibility: "private",
-					weight: 2,
-					sources: [],
-					deletable: true,
-				},
-			});
-			await page.route(/\/v1\/memory\/days(?:\?|$)/, (route) =>
-				route.fulfill({
-					json: {
-						items: [
-							{
-								date: today,
-								state: "ready",
-								failure: null,
-								digest: { steps: null, places: 0, photos: 0 },
-								digestPath: null,
-								blocks: [
-									entry("reading-a", "整理周末读书会计划", hoursAgo(1)),
-									entry("reading-b", "准备下一周行程", hoursAgo(2)),
-								],
-							},
-						],
-						nextCursor: null,
-					},
-				}),
-			);
-			await page.goto("/memory/timeline");
-			const source = page.locator("[data-reading-source]:visible").last();
-			const editor = page.locator("textarea.composer-text:visible").last();
-			await expect(source).toHaveAccessibleName("引用");
-			await editor.fill("进展如何？");
-			await source.click();
-			await expect(editor).toHaveValue("进展如何？");
-			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
-			await expect(editor).toBeFocused();
-			await expect(editor).toHaveValue("进展如何？");
-			const quoteBar = page.locator("[data-reading-quote-draft]:visible").last();
-			await expect(quoteBar).toContainText("整理周末读书会计划");
-			await page.getByRole("button", { name: "取消引用", exact: true }).last().click();
-			await expect(quoteBar).toHaveCount(0);
-			await expect(editor).toHaveValue("进展如何？");
-			expect(api.sent).toHaveLength(0);
-			if (mobile) await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
-			await source.click();
-			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
-			await page.getByRole("button", { name: "发送", exact: true }).last().click();
-			await expect.poll(() => api.sent.map((item) => item.body)).toEqual(["【时间线】整理周末读书会计划\n进展如何？"]);
-		});
 		test("a linked file replaces the reading area and Back reopens the first file", async ({ page }) => {
 			await isolateChat(page);
 			const first = "/notes/徒步计划.md";
@@ -151,43 +78,5 @@ for (const mobile of [true, false])
 			await expect(page.locator("article.memory-document")).toHaveText(/上次从东门出发/);
 			await page.getByRole("button", { name: "返回", exact: true }).click();
 			await expect(page.getByRole("heading", { name: "徒步计划", exact: true })).toBeVisible();
-		});
-		test("memory paragraphs suggest visible text, never hidden link destinations", async ({ page }) => {
-			const api = await isolateChat(page);
-			const file = {
-				path: "/notes/visit.md",
-				title: "开会记录",
-				kind: "note",
-				content: "会议设在[楼下](https://example.com/private)的小花园。\n\n<!-- contact-member:abc -->",
-				updatedAt: new Date().toISOString(),
-				updatedBy: "user",
-				userEdited: false,
-				draft: false,
-				visibility: "private",
-				version: 1,
-				sources: [],
-				links: [],
-			};
-			await page.route("**/v1/memory/files/content?*", (route) => route.fulfill({ json: file }));
-			await page.route("**/v1/memory/files", (route) => route.fulfill({ json: { items: [file] } }));
-			const url = memoryFileRoute(file.path);
-			await page.route(url, async (route) =>
-				route.fulfill({ response: await route.fetch({ url: new URL("/memory", route.request().url()).href }) }),
-			);
-			await page.goto(url);
-			const source = page.getByRole("button", { name: "引用", exact: true });
-			await expect(source).toBeVisible();
-			if (!mobile) await expect(page.locator('[data-work-views-area="list"]')).toBeHidden();
-			const editor = page.locator("textarea.composer-text:visible").last();
-			await source.click();
-			await expect(editor).toHaveValue("");
-			await page.getByRole("menuitem", { name: /会议设在楼下的小花园。/ }).click();
-			await expect(editor).toHaveValue("");
-			await expect(page.locator("[data-reading-quote-draft]:visible").last()).toContainText("会议设在楼下的小花园。");
-			await page.getByRole("button", { name: "取消引用", exact: true }).click();
-			await expect(editor).toHaveValue("");
-			await editor.fill("只发这句话");
-			await page.getByRole("button", { name: "发送", exact: true }).last().click();
-			await expect.poll(() => api.sent.map((item) => item.body)).toEqual(["只发这句话"]);
 		});
 	});

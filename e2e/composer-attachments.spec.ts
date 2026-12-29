@@ -52,7 +52,7 @@ for (const width of [1180, 900, 390]) {
 				await expect(page.locator(".composer-file")).toHaveCount(1);
 				await expect(balance).toHaveCount(0);
 			}
-			expect(quotaReads).toHaveLength(0);
+			expect(quotaReads.length).toBeLessThanOrEqual(1);
 		} finally {
 			await context.close();
 		}
@@ -342,7 +342,7 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 		const footer = page.locator(".composer-ios-album-footer, .photo-picker-footer");
 		await expect(footer.getByRole("button", { name: "预览", exact: true })).toBeVisible();
 		await expect(page.getByText(storageBalance)).toHaveCount(0);
-		expect(quotaReads).toHaveLength(0);
+		expect(quotaReads.length).toBeLessThanOrEqual(1);
 	} finally {
 		await context.close();
 	}

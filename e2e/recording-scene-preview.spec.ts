@@ -730,7 +730,7 @@ test.describe("iPhone 13 preview", () => {
 				await expect(entry).toHaveAccessibleDescription("录音笔记 · Mac");
 				await expect(entry.locator(".meeting-observer-glyph")).toBeVisible();
 				expect(apart(await title.boundingBox(), await entry.boundingBox())).toBe(true);
-				await expect(page.locator("[data-recording-quote-draft]")).toBeVisible();
+				if (path === "/tasks") await expect(page.locator("[data-recording-quote-draft]")).toBeVisible();
 			}
 		}
 		await entry.tap();

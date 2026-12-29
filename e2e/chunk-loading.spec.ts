@@ -134,10 +134,9 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 });
 
 for (const [tab, width, phone] of [
-	["memory", 1280, false],
-	["memory", 390, false],
 	["tasks", 1280, false],
-	["memory", 390, true],
+	["tasks", 390, false],
+	["tasks", 390, true],
 ] as const) {
 	test.describe(`cold /${tab} at ${width} on ${phone ? "phone" : "desktop"}`, () => {
 		test.use({

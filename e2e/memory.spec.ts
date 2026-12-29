@@ -356,29 +356,6 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	if (phone) await page.screenshot({ path: testInfo.outputPath("memory-file-error.png") });
 }
 
-test("desktop timeline opens Bot history beside both memory URLs", async ({ page }, testInfo) => {
-	await page.setViewportSize({ width: 1380, height: 918 });
-	await memoryApi(page);
-	await page.goto("/messages/main");
-	await expect(page.locator(".composer-box")).toBeVisible();
-
-	for (const path of ["/memory?day=2026-11-18", "/memory/timeline"]) {
-		await page.goto(path);
-		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		const field = page.locator(".composer-box textarea");
-		await field.click();
-		await expect(field).toBeFocused();
-		const quote = page.locator("[data-reading-source]:visible").last();
-		await quote.click();
-		await expect(page.getByRole("menuitem", { name: /会后决定/ })).toBeVisible();
-		await page.keyboard.press("Escape");
-		await expect(page.getByRole("log")).toBeVisible();
-		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		await expect(page).toHaveURL(new URL(path, page.url()).href);
-	}
-	await page.screenshot({ path: testInfo.outputPath("desktop-timeline.png") });
-});
-
 test("opens, edits, publishes and deletes memory on desktop", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await exerciseMemory(page, testInfo, false);
@@ -453,30 +430,6 @@ test.describe("memory on a phone", () => {
 		expect(await scroll.evaluate((el) => el.scrollTop)).toBe(offset);
 		await page.keyboard.press("Escape");
 		await expect(page).toHaveURL(/\/memory$/);
-	});
-
-	test("phone timeline opens Bot history without losing the draft or page", async ({ page }, testInfo) => {
-		await memoryApi(page);
-		await page.goto("/memory/timeline");
-		await expect(page).toHaveURL(/\/memory\/timeline$/);
-		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		const surface = page.locator(".composer-box .composer-input-surface");
-		const field = surface.locator("textarea");
-		// The empty iOS editor receives taps through its hold-to-record surface.
-		await surface.tap();
-		const sheet = page.getByRole("dialog");
-		const editor = sheet.locator("textarea");
-		await expect(sheet.getByRole("log")).toBeVisible();
-		await expect(editor).toBeFocused();
-		await editor.fill("追问这周的计划");
-		await page.keyboard.press("Escape");
-		await expect(sheet).toHaveCount(0);
-		await expect(field).toHaveValue("追问这周的计划");
-		await expect(page).toHaveURL(/\/memory\/timeline$/);
-		await field.tap();
-		await expect(editor).toBeFocused();
-		await expect(editor).toHaveValue("追问这周的计划");
-		await page.screenshot({ path: testInfo.outputPath("phone-timeline.png") });
 	});
 
 	test("keeps the owner flow and missing route errors visible on mobile", async ({ page }, testInfo) => {

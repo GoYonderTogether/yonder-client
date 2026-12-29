@@ -284,6 +284,7 @@ test("sliding up, cancelling a touch or changing tabs cannot send", async ({ pag
 	await page.locator("[data-liquid-lens-bar]").getByRole("button", { name: "聊天", exact: true }).tap();
 	await expect(page).toHaveURL(/\/ai$/);
 
+	if (!(await hold.isVisible())) await mic.tap();
 	await expect(hold).toBeVisible();
 	const fresh = await pressToTalk(page, hold);
 	await page.waitForTimeout(650);
