@@ -36,6 +36,8 @@ test("personal records preserve a source ID, selected time window and edits with
 	await api.deleteRecord("note:n1");
 	await api.memoryRecords({ threadId: "t1" });
 	await api.memoryRecord("event:1");
+	await api.recordTags();
+	await api.changeRecordTag({ action: "pin", name: "weekend" });
 	const signal = new AbortController().signal;
 	const viewport = { center: { lat: 30, lng: 120 }, zoom: 14, width: 380, height: 300 };
 	await api.searchRecordPlaces({ keyword: "Lake" }, signal);
@@ -50,6 +52,8 @@ test("personal records preserve a source ID, selected time window and edits with
 		["DELETE", "/v1/memory/personal-records/note%3An1", null],
 		["GET", "/v1/memory/records", null],
 		["GET", "/v1/memory/records/event%3A1", null],
+		["GET", "/v1/memory/record-tags", null],
+		["POST", "/v1/memory/record-tags", { action: "pin", name: "weekend" }],
 		["POST", "/v1/memory/places/search", { keyword: "Lake" }],
 		["POST", "/v1/memory/places/search", { keyword: "", center: viewport.center }],
 		["POST", "/v1/memory/places/map", viewport],

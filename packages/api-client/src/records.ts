@@ -3,10 +3,12 @@ import type {
 	PersonalRecord,
 	PersonalRecordPage,
 	PersonalRecordQuery,
+	PersonalRecordTag,
 	RecordMapRequest,
 	RecordMapResult,
 	RecordPlaceSearchRequest,
 	RecordPlaceSearchResult,
+	RecordTagChange,
 	UpdatePersonalRecordRequest,
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
@@ -16,6 +18,12 @@ const recordPath = (id: string) => `${base}/${encodeURIComponent(id)}`;
 
 export function recordEndpoints(client: ApiClient) {
 	return {
+		recordTags(signal?: AbortSignal): Promise<{ items: PersonalRecordTag[] }> {
+			return client.request("/v1/memory/record-tags", signal ? { signal } : undefined);
+		},
+		changeRecordTag(body: RecordTagChange): Promise<{ ok: true }> {
+			return client.request("/v1/memory/record-tags", { method: "POST", body });
+		},
 		searchRecordPlaces(body: RecordPlaceSearchRequest, signal: AbortSignal): Promise<RecordPlaceSearchResult> {
 			return client.request("/v1/memory/places/search", { method: "POST", body, signal });
 		},

@@ -504,6 +504,8 @@ export type {
 	PersonalRecordKind,
 	PersonalRecordPage,
 	PersonalRecordQuery,
+	PersonalRecordTag,
+	RecordTagChange,
 	UpdatePersonalRecordRequest,
 } from "./memory/records.ts";
 export type { ChatGptAction, ChatGptReply, ChatGptRequest } from "./models/chatgpt.ts";

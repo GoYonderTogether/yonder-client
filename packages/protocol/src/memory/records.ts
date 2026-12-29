@@ -47,6 +47,17 @@ export interface PersonalRecord {
 	url?: string;
 }
 
+export interface PersonalRecordTag {
+	name: string;
+	count: number;
+	pinned: boolean;
+}
+
+export interface RecordTagChange {
+	name: string;
+	action: "create" | "pin" | "unpin" | "forget";
+}
+
 export interface PersonalRecordPage {
 	items: PersonalRecord[];
 	nextCursor: string | null;
