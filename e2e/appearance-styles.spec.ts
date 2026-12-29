@@ -7,7 +7,6 @@ import { expectSolidSurface } from "./fixtures/surface.ts";
 test.use({ reducedMotion: "reduce" });
 
 const neutralText = (dark: boolean) => (dark ? "rgb(249, 249, 249)" : "rgb(28, 31, 35)");
-const iconAccent = (dark: boolean) => (dark ? "rgb(84, 169, 255)" : "rgb(0, 100, 250)");
 const neutralSelection = (dark: boolean) => (dark ? "rgba(255, 255, 255, 0.2)" : "rgba(46, 50, 56, 0.13)");
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -36,10 +35,13 @@ async function selectStyle(page: Page, style: "classic" | "glow") {
 async function assertNavigationSelection(page: Page, dark: boolean) {
 	const selected = page.getByRole("navigation", { name: "主导航" }).locator('[aria-current="page"]');
 	await expect(selected).toHaveCSS("color", neutralText(dark));
-	// The selected rail tab paints the neutral fill and tints its own tab glyph; the phone's first
-	// cell is the Bot avatar instead, so assert the glyph only where the rail draws it.
-	const glyph = selected.locator("svg:not([data-bot-face])");
-	if ((await glyph.count()) > 0) await expect(glyph).toHaveCSS("color", iconAccent(dark));
+	// The desktop rail uses a solid foreground glyph. The phone shows the Bot avatar.
+	if ((await page.locator("[data-layout-mode]").getAttribute("data-layout-mode")) === "wide") {
+		const glyph = selected.locator('svg[data-tab-icon="ai"]');
+		await expect(glyph).toHaveCSS("color", neutralText(dark));
+		await expect(glyph).toHaveCSS("fill", neutralText(dark));
+		await expect(glyph).toHaveCSS("stroke", "none");
+	}
 }
 
 async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | "glow") {
