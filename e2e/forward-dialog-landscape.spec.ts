@@ -39,6 +39,10 @@ for (const width of [1440, 600]) {
 		const dialog = page.getByRole("dialog", { name: "转发消息" });
 		const checkbox = dialog.getByRole("checkbox", { name: "设计评审群", exact: true });
 		const row = checkbox.locator("xpath=ancestor::li");
+		// At narrow widths the share controls wrap, leaving the recipient under the fixed footer.
+		await expect(dialog.getByRole("checkbox").first().locator("xpath=ancestor::li")).toBeInViewport({ ratio: 1 });
+		await row.evaluate((item) => item.scrollIntoView({ block: "center", behavior: "instant" }));
+		await expect(row).toBeInViewport({ ratio: 1 });
 		const bounds = await dialog.boundingBox();
 		const rowBounds = await row.boundingBox();
 		const labelBounds = await row.locator("label").boundingBox();
@@ -52,8 +56,7 @@ for (const width of [1440, 600]) {
 		await page.mouse.move(rightEdge.x, rightEdge.y);
 		const hover = await row.evaluate((node) => getComputedStyle(node).backgroundColor);
 		expect(hover).not.toBe(idle);
-		if (width === 1440)
-			await dialog.screenshot({ path: info.outputPath("forward-dialog-landscape.png"), animations: "disabled" });
+		await dialog.screenshot({ path: info.outputPath("forward-dialog-landscape.png"), animations: "disabled" });
 		await page.mouse.click(rightEdge.x, rightEdge.y);
 		await expect(checkbox).toBeChecked();
 
@@ -62,5 +65,6 @@ for (const width of [1440, 600]) {
 		await body.evaluate((node) => node.scrollTo(0, node.scrollHeight));
 		await expect(dialog.getByRole("checkbox", { name: "测试会话 12", exact: true })).toBeInViewport();
 		await expect(dialog.getByRole("button", { name: "转发", exact: true })).toBeInViewport();
+		await dialog.screenshot({ path: info.outputPath("forward-dialog-last.png"), animations: "disabled" });
 	});
 }
