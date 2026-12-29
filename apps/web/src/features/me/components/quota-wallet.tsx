@@ -4,14 +4,14 @@ import { Button, ListGroup, ListRow, MembershipMark, TextField } from "@yonder/u
 import { usePointsCheckout, useStorageQuota } from "@yonder/ui-data";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ChevronRight, Cloud, Gift, History, Layers, type LucideIcon, WalletCards } from "lucide-react";
+import { ChevronRight, Cloud, Gift, History, type LucideIcon, WalletCards } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { canPay, LiveCheckout, PaymentReminder } from "./quota-payment.tsx";
 import type { PlanPayment } from "./quota-payment-form.tsx";
 import "./quota-wallet.css";
-import { cycleTime, resetLabel } from "./quota-share.ts";
+import { cycleTime } from "./quota-share.ts";
 import { cloudBytes } from "./quota-storage.tsx";
 
 type Wallet = NonNullable<NonNullable<QuotaResponse["membership"]>["wallet"]>;
@@ -145,8 +145,42 @@ export function summaryValue(points: number, locale: string) {
 	if (points > 0 && hundredths === 0) return "<0.01";
 	return (hundredths / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
 }
+export function walletDaily(wallet: Wallet) {
+	const daily = wallet.daily;
+	return daily &&
+		Number.isFinite(daily.granted) &&
+		daily.granted > 0 &&
+		Number.isFinite(daily.remaining) &&
+		daily.remaining >= 0
+		? daily
+		: undefined;
+}
+
+export function refillTime(wallet: Wallet, locale: string, cycleResetsAt?: string) {
+	const daily = walletDaily(wallet);
+	if (!daily) return;
+	const time = [daily.resetsAt, cycleResetsAt].map((value) => Date.parse(value ?? "")).find(Number.isFinite);
+	if (time === undefined) return;
+	return new Intl.DateTimeFormat(locale, {
+		hour: "2-digit",
+		minute: "2-digit",
+		hourCycle: "h23",
+		timeZone: "Asia/Shanghai",
+	}).format(time);
+}
+
+function validPoints(value: number | undefined) {
+	return value && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export function availablePoints(wallet: Wallet) {
-	return wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0);
+	return [
+		wallet.gift,
+		wallet.membership,
+		wallet.purchased,
+		wallet.legacy,
+		walletDaily(wallet)?.remaining,
+	].reduce<number>((total, value) => total + validPoints(value), 0);
 }
 const chevron = <ChevronRight aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />;
 function WalletRow({
@@ -174,12 +208,10 @@ export function BalanceSummary({
 	wallet,
 	recharge,
 	membership,
-	reset,
 }: {
 	wallet: Wallet;
 	recharge?: (() => void) | undefined;
 	membership?: () => void;
-	reset?: string;
 }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -191,7 +223,6 @@ export function BalanceSummary({
 			<strong className="wallet-sum" data-long={total.length > 7 || undefined} key={total} aria-live="polite">
 				{total}
 			</strong>
-			{reset && <span className="text-caption text-[var(--color-text-secondary)]">{reset}</span>}
 			{(membership || recharge) && (
 				<div className="wallet-actions">
 					{membership && (
@@ -243,16 +274,36 @@ export function WalletHome({
 	const live = checkout === "live" || typeof checkout === "object";
 	const close = () => setShowCards(false);
 	const recharge = () => open("topup");
-	const daily = wallet.daily?.granted ?? catalog.plans.find((p) => p.id === wallet.tier)?.dailyPoints;
-	const subtitle = wallet.expiresAt
-		? t("me.quota.expires", {
-				date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Asia/Shanghai" }).format(
-					new Date(wallet.expiresAt),
-				),
-			})
-		: daily !== undefined
-			? t("me.quota.membership.dailyBonus", { points: daily.toLocaleString(locale) })
-			: null;
+	const fmt = (amount: number) => summaryValue(amount, locale);
+	const daily = walletDaily(wallet);
+	const time = refillTime(wallet, locale, quota.cycle.resetsAt);
+	const cardCount = t("me.quota.cardCount", {
+		amount: quota.resetCards?.items.filter((card) => Date.parse(card.expiresAt) > Date.now()).length ?? 0,
+	});
+	const dailySpent = daily?.remaining === 0;
+	const sources = [
+		{ name: t("me.quota.membership.planPoints"), amount: validPoints(wallet.membership), show: wallet.tier !== "free" },
+		{ name: t("me.quota.membership.gift"), amount: validPoints(wallet.gift) },
+		{ name: t("me.quota.membership.legacy"), amount: validPoints(wallet.legacy) },
+		{
+			name: t("me.quota.membership.recharged"),
+			amount: validPoints(wallet.purchased),
+			note: t("me.quota.membership.forever"),
+			show: true,
+		},
+	].filter((entry) => entry.show || entry.amount > 0);
+	const end = Date.parse(wallet.expiresAt ?? "");
+	const subtitle =
+		wallet.tier !== "free" && Number.isFinite(end)
+			? t(end <= Date.now() ? "me.quota.membership.planExpired" : "me.quota.expires", {
+					date: new Intl.DateTimeFormat(locale, {
+						year: "numeric",
+						month: "numeric",
+						day: "numeric",
+						timeZone: "Asia/Shanghai",
+					}).format(end),
+				})
+			: daily && t("me.quota.membership.dailyBonus", { points: fmt(daily.granted) });
 	return (
 		<div className="wallet-page">
 			<PageFrame
@@ -267,30 +318,90 @@ export function WalletHome({
 				<div className="wallet-home">
 					<BalanceSummary
 						wallet={wallet}
-						reset={resetLabel(quota, locale, t)}
 						recharge={checkoutAvailable(checkout) ? recharge : undefined}
 						membership={() => open("plans")}
 					/>
 					{live && !showCards && (
 						<PaymentReminder appId={typeof checkout === "object" ? checkout.appId : undefined} onResume={recharge} />
 					)}
-					<div className="wallet-member" data-tier={wallet.tier} data-membership-mark={wallet.tier}>
-						<span className="wallet-mark">
-							<MembershipMark tier={wallet.tier} />
-						</span>
-						<span className="wallet-plan">
-							<strong>{t(`me.quota.membership.${wallet.tier}`)}</strong>
-							{subtitle && <small>{subtitle}</small>}
-						</span>
-					</div>
+					<section className="wallet-overview">
+						<div className="wallet-member" data-tier={wallet.tier} data-membership-mark={wallet.tier}>
+							<span className="wallet-mark">
+								<MembershipMark tier={wallet.tier} />
+							</span>
+							<span className="wallet-plan">
+								<strong>{t(`me.quota.membership.${wallet.tier}`)}</strong>
+								{subtitle && (
+									<small>
+										{wallet.expiresAt && Number.isFinite(end) && wallet.tier !== "free" ? (
+											<time dateTime={wallet.expiresAt}>{subtitle}</time>
+										) : (
+											subtitle
+										)}
+									</small>
+								)}
+							</span>
+							<button
+								type="button"
+								className="wallet-more"
+								aria-label={t("me.quota.membership.breakdown")}
+								onClick={() => open("details")}
+							>
+								{t("me.quota.membership.overviewDetails")}
+								{chevron}
+							</button>
+						</div>
+						<div className="wallet-funds">
+							{daily && (
+								<div className="daily-share">
+									<div className="wallet-fund-row">
+										<span>
+											{t(dailySpent ? "me.quota.membership.dailySpent" : "me.quota.membership.dailyRemaining")}
+										</span>
+										<span>
+											<strong>{fmt(daily.remaining)}</strong>{" "}
+											<small>/ {t("me.quota.membership.points", { points: fmt(daily.granted) })}</small>
+										</span>
+									</div>
+									{dailySpent && availablePoints(wallet) > 0 && (
+										<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+											{t("me.quota.membership.dailyContinues")}
+										</p>
+									)}
+									<progress
+										aria-label={t("me.quota.membership.dailyLeft")}
+										value={daily.remaining}
+										max={daily.granted}
+									/>
+									<div className="wallet-fund-row">
+										{time && <small>{t("me.quota.membership.walletRefill", { time })}</small>}
+										<button className="wallet-more" type="button" onClick={() => setShowCards(true)}>
+											{t("me.quota.cards")} {cardCount}
+											{chevron}
+										</button>
+									</div>
+								</div>
+							)}
+							{sources.map(({ name, amount, note }) => (
+								<div className="wallet-fund-row" key={name}>
+									<span>
+										{name}
+										{note && <small className="fund-note">{note}</small>}
+									</span>
+									<strong>{t("me.quota.membership.points", { points: fmt(amount) })}</strong>
+								</div>
+							))}
+						</div>
+					</section>
 					<div className="wallet-links">
-						<WalletRow icon={Layers} label={t("me.quota.membership.breakdown")} onClick={() => open("details")} />
-						<WalletRow
-							icon={WalletCards}
-							label={t("me.quota.cards")}
-							value={t("me.quota.cardCount", { amount: quota.resetCards?.items.length ?? 0 })}
-							onClick={() => setShowCards(true)}
-						/>
+						{!daily && (
+							<WalletRow
+								icon={WalletCards}
+								label={t("me.quota.cards")}
+								value={cardCount}
+								onClick={() => setShowCards(true)}
+							/>
+						)}
 						<WalletRow icon={Gift} label={invite} onClick={() => open("invite")} />
 						{total && (
 							<WalletRow

@@ -536,6 +536,7 @@ test("home links to plans and separate balance details when the card wallet is e
 	const wallet = q.membership?.wallet;
 	if (!wallet?.daily) throw Error();
 	wallet.daily.remaining = 251;
+	wallet.daily.resetsAt = "2099-03-01T21:15:00Z";
 	wallet.membership = 2000;
 	wallet.purchased = 20;
 	wallet.gift = 12;
@@ -545,6 +546,13 @@ test("home links to plans and separate balance details when the card wallet is e
 	display(<DailyHome quota={q} open={open} />);
 	const balance = screen.getByRole("region", { name: "Pro · 可用点数" });
 	expect(balance).toHaveTextContent("2,287");
+	expect(balance).not.toHaveTextContent(/补足|恢复/);
+	expect(screen.getByText("北京时间 05:15 补足")).toBeVisible();
+	const daily = screen.getByRole("progressbar", { name: "每日赠送剩余点数" });
+	expect(daily).toHaveAttribute("value", "251");
+	expect(daily).toHaveAttribute("max", "400");
+	for (const label of ["会员点数", "2,000 点", "赠送点数", "12 点", "原有额度", "4 点", "20 点", "长期有效"])
+		expect(screen.getByText(label)).toBeVisible();
 	expect(screen.getByRole("button", { name: /重置卡.*0 张/ })).toBeVisible();
 	fireEvent.click(within(balance).getByRole("button", { name: "会员中心" }));
 	expect(open).toHaveBeenCalledWith("plans");
@@ -554,6 +562,37 @@ test("home links to plans and separate balance details when the card wallet is e
 	expect(open).toHaveBeenCalledWith("topup");
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.queryByText(/原档剩余天数/)).toBeNull();
+});
+test.each([0, 2300000])("spent daily points only advertise a remaining balance when there is one (%i)", (purchased) => {
+	const q = pointsAccount("free");
+	const wallet = q.membership?.wallet;
+	if (!wallet?.daily) throw Error();
+	wallet.daily.resetsAt = "invalid";
+	wallet.purchased = purchased;
+	q.resetCards.items = [{ id: "expired", source: "campaign", expiresAt: "2000-01-01T00:00:00Z" }];
+	display(<DailyHome quota={q} open={vi.fn()} />);
+	expect(screen.getByText("今日赠送已用完")).toBeVisible();
+	expect(screen.getByText("北京时间 04:00 补足")).toBeVisible();
+	expect(screen.getByRole("button", { name: /重置卡.*0 张/ })).toBeVisible();
+	expect(Boolean(screen.queryByText("还有其他点数，可以继续使用"))).toBe(purchased > 0);
+	expect(screen.getByRole("region", { name: "免费版 · 可用点数" })).toHaveTextContent(
+		purchased.toLocaleString("zh-CN"),
+	);
+	expect(screen.queryByText("赠送点数")).toBeNull();
+});
+test("an older wallet has no invented daily grant and preserves reset-card access", () => {
+	const q = pointsAccount("plus");
+	const wallet = q.membership?.wallet;
+	if (!wallet) throw Error();
+	delete wallet.daily;
+	wallet.membership = 150;
+	wallet.expiresAt = "2001-01-03T00:00:00Z";
+	display(<DailyHome quota={q} open={vi.fn()} />);
+	expect(screen.getByText(/会员已于.*到期/)).toBeVisible();
+	expect(screen.getByText("150 点")).toBeVisible();
+	expect(screen.queryByRole("progressbar")).toBeNull();
+	expect(screen.queryByText(/补足|每日赠送/)).toBeNull();
+	expect(screen.getByRole("button", { name: /重置卡.*2 张/ })).toBeVisible();
 });
 test("direct top-up opens the amount input with no intermediate purchase dialog", () => {
 	data.quota = pointsAccount("free");

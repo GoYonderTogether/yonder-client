@@ -63,3 +63,40 @@
 	border-end-start-radius: var(--radius-card);
 	border-end-end-radius: var(--radius-card);
 }
+
+.me-quota-summary {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	overflow-wrap: anywhere;
+	width: 100%;
+	gap: var(--spacing-2);
+	padding: var(--spacing-3);
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-primary);
+	text-align: start;
+}
+.me-phone-list .me-quota-summary {
+	padding-inline: var(--spacing-4);
+	padding-block: var(--spacing-4);
+}
+.me-quota-summary progress {
+	display: block;
+	width: 100%;
+	height: var(--spacing-1);
+	border: 0;
+	border-radius: var(--radius-full);
+	overflow: hidden;
+	appearance: none;
+	background: var(--color-border-subtle);
+}
+.me-quota-summary progress::-webkit-progress-bar {
+	background: transparent;
+}
+.me-quota-summary progress::-webkit-progress-value {
+	background: var(--color-accent);
+	border-radius: var(--radius-full);
+}
+.me-quota-summary progress::-moz-progress-bar {
+	background: var(--color-accent);
+	border-radius: var(--radius-full);
+}

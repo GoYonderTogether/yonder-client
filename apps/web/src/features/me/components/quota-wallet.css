@@ -22,7 +22,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding-block: var(--spacing-5) calc(var(--spacing-6) * 1.5);
+	padding-block: var(--spacing-3) var(--spacing-6);
 	text-align: center;
 }
 .wallet-sum {
@@ -40,7 +40,7 @@
 .wallet-actions {
 	display: flex;
 	justify-content: center;
-	margin-top: var(--spacing-6);
+	margin-top: var(--spacing-3);
 	gap: var(--spacing-3);
 	width: 100%;
 	max-width: 22rem;
@@ -60,12 +60,17 @@
 	font-size: var(--text-h3);
 	font-weight: var(--font-weight-medium);
 }
+.wallet-overview {
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-panel);
+	overflow: hidden;
+}
 .wallet-member {
 	display: flex;
 	width: 100%;
 	align-items: center;
-	gap: var(--spacing-5);
-	padding: var(--spacing-5);
+	gap: var(--spacing-3);
+	padding: var(--spacing-3) var(--spacing-4);
 	color: var(--color-text-primary);
 	background:
 		radial-gradient(
@@ -78,7 +83,7 @@
 			var(--color-accent-subtle),
 			color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-base))
 		);
-	border-radius: var(--radius-panel);
+	flex-wrap: wrap;
 	text-align: start;
 }
 .wallet-member[data-tier="plus"] {
@@ -100,13 +105,12 @@
 	color: var(--color-on-media);
 }
 .wallet-mark {
-	width: clamp(4rem, 17cqw, 5.75rem);
+	width: 3.75rem;
 	flex-shrink: 0;
 }
 .wallet-plan {
 	display: grid;
-	gap: var(--spacing-1);
-	flex: 1;
+	flex: 1 0 7rem;
 	min-width: 0;
 }
 .wallet-plan strong {
@@ -114,9 +118,71 @@
 	font-weight: var(--font-weight-semibold);
 }
 .wallet-plan small {
+	text-wrap: balance;
 	font-size: var(--text-caption);
 	line-height: var(--text-caption--line-height);
 	opacity: 0.75;
+}
+.wallet-more {
+	display: inline-flex;
+	align-items: center;
+	justify-content: end;
+	margin-inline-start: auto;
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	min-height: var(--hit-target);
+	font-weight: var(--font-weight-medium);
+}
+.wallet-funds {
+	padding: var(--spacing-4);
+	display: grid;
+	gap: var(--spacing-3);
+	font-size: var(--text-body);
+}
+.wallet-fund-row {
+	display: flex;
+	align-items: center;
+	gap: 0 var(--spacing-2);
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.wallet-fund-row strong {
+	font-weight: var(--font-weight-semibold);
+}
+.wallet-fund-row small {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.fund-note {
+	margin-inline-start: var(--spacing-2);
+}
+.daily-share {
+	border-bottom: 1px solid var(--color-border-subtle);
+	padding-bottom: var(--spacing-1);
+}
+.daily-share small {
+	flex: 1 1 8rem;
+}
+.daily-share .wallet-more {
+	color: var(--color-accent-text);
+}
+.daily-share progress {
+	display: block;
+	width: 100%;
+	border: none;
+	appearance: none;
+	height: calc(var(--spacing-1) * 1.5);
+	margin-top: var(--spacing-2);
+	border-radius: var(--radius-full);
+	overflow: hidden;
+	background: var(--color-border-subtle);
+}
+.daily-share progress::-webkit-progress-bar {
+	background: var(--color-border-subtle);
+}
+.daily-share progress::-webkit-progress-value {
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
 }
 .wallet-row svg {
 	flex-shrink: 0;
@@ -135,7 +201,7 @@
 	width: 100%;
 	align-items: center;
 	gap: var(--spacing-3);
-	min-height: max(var(--hit-target), calc(var(--spacing-5) * 3));
+	min-height: max(var(--hit-target), calc(var(--spacing-4) * 3));
 	padding: var(--spacing-3) var(--spacing-5);
 	text-align: start;
 	font-size: var(--text-body);
@@ -166,25 +232,25 @@
 	}
 }
 @container wallet (max-width: 34rem) {
-	.wallet-balance {
-		padding-block: var(--spacing-6) var(--spacing-8);
-	}
-	.wallet-member {
-		padding: var(--spacing-4);
-		gap: var(--spacing-3);
-	}
 	.wallet-row {
 		font-size: var(--text-h3);
 		padding-inline: var(--spacing-4);
 	}
 }
 @container wallet (max-width: 22.5rem) {
+	.wallet-funds {
+		padding: var(--spacing-3);
+	}
+	.wallet-fund-row {
+		gap: var(--spacing-1);
+	}
+
 	.wallet-member {
 		padding-inline: var(--spacing-3);
 		gap: var(--spacing-2);
 	}
 	.wallet-mark {
-		width: 3.5rem;
+		width: 3rem;
 	}
 	.wallet-actions button {
 		padding-inline: var(--spacing-2);

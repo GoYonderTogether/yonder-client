@@ -348,7 +348,14 @@ test("native settings keep the wallet header behind the membership page", async 
 						{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
 					],
 					packs: [],
-					wallet: { tier: "free", membership: 0, purchased: 0, gift: 100, expiresAt: null },
+					wallet: {
+						tier: "free",
+						membership: 0,
+						purchased: 100,
+						gift: 0,
+						expiresAt: null,
+						daily: { granted: 300, remaining: 0, resetsAt: "2026-12-29T20:30:00Z" },
+					},
 				},
 			},
 		}),
@@ -358,7 +365,10 @@ test("native settings keep the wallet header behind the membership page", async 
 		document.documentElement.dataset.nativeMobile = "true";
 		document.documentElement.style.setProperty("--native-safe-area-inset-top", "47px");
 	});
-	const balance = page.getByRole("button", { name: "用量与额度 100 点" });
+	const balance = page.getByRole("button", { name: /用量与额度.*免费版.*可用 100 点/ });
+	await expect(balance).toContainText("每日赠送 0 / 300 点");
+	await expect(balance).toContainText("每天 04:30 补足");
+	await expect(balance.getByRole("progressbar")).toHaveAttribute("value", "0");
 	await expect(balance).toBeVisible();
 	await page.getByRole("button", { name: "会员中心", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/quota\/plans$/);
