@@ -523,7 +523,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 		test("a recording item opens its transcript and keeps the follow-up in the item", async ({ page }, info) => {
 			const api = await isolateItems(page, layout === "mobile");
 			await page.goto("/ai");
-			await page.getByRole("button", { name: new RegExp(recording.title) }).click();
+			await page.getByText("可以打开详情查看。").click({ button: "right" });
+			await page.getByRole("menuitem", { name: "查看事项", exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
 			const title = page.getByRole("heading", { name: recording.title });
 			await expect(title).toBeVisible();

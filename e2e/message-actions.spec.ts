@@ -1,6 +1,7 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Conversation, Message, SendMessageRequest, SendMessageResponse } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { linkedReply } from "./fixtures/task-links.ts";
 
 /**
  * Message actions in the chat that still exists: the owner's direct Bot chat at `/ai`. Group and
@@ -133,6 +134,48 @@ for (const touch of [false, true]) {
 	test.describe(touch ? "phone long press" : "desktop right click", () => {
 		const { viewport, userAgent } = devices["iPhone 15"];
 		if (touch) test.use({ viewport, userAgent, hasTouch: true, isMobile: true });
+
+		test("a linked reply keeps task status and group counts out of the chat even with a loaded list", async ({
+			page,
+		}) => {
+			const ask = message("ask-01", "查一下今天的进度", true);
+			const statuses = [
+				"waiting_user",
+				"failed",
+				"paused",
+				"running",
+				"running",
+				"running",
+				"running",
+				"completed",
+				"completed",
+				"cancelled",
+				"cancelled",
+			];
+			const tasks = statuses.map((state, i) => ({
+				id: `job-${i}`,
+				title: `跟进事项${i}`,
+				state,
+				source: "subtask",
+				botMemberId: bot.id,
+			}));
+			const reply = linkedReply(ask, ...tasks.map(({ id, title }) => ({ id, title, kind: "item" as const })));
+			await isolateChat(page, { items: [ask, reply] });
+			await page.route("**/v1/items**", (route) => route.fulfill({ json: { items: tasks, nextCursor: null } }));
+			await page.goto("/ai");
+			const row = entry(page, reply.id);
+			const bubble = row.locator(".message-bubble");
+			await expect(bubble).toBeVisible();
+			await expect(row.locator(".message-reply-reference")).toHaveCount(0);
+			await expect(row).not.toContainText("跟进事项");
+			if (touch) await longPress(page, bubble);
+			else await bubble.click({ button: "right" });
+			const menu = messageMenu(page);
+			await expect(menu.getByRole("menuitem", { name: /跟进事项/ })).toHaveCount(tasks.length);
+			await expect(menu.getByRole("menuitem", { name: "复制", exact: true })).toBeVisible();
+			await menu.getByRole("menuitem", { name: /跟进事项10$/ }).click();
+			await expect(page).toHaveURL(/\/tasks\/job-10$/);
+		});
 
 		test("quotes, forwards, deletes and rates chat messages", async ({ page }) => {
 			test.setTimeout(30_000);
@@ -341,7 +384,7 @@ test("finds an older quote and shows the server's refusal", async ({ page }) => 
 	await expect(recent).toHaveText(reference.body ?? "");
 });
 
-test("a rated Bot reply keeps the quote against the text before its task on a narrow screen", async ({ page }) => {
+test("a rated Bot reply keeps the quote against the text without a task row on a narrow screen", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	const ask = message("quoted-01", "把本周会议整理一下。", true);
 	const reply: Message = {
@@ -362,7 +405,10 @@ test("a rated Bot reply keeps the quote against the text before its task on a na
 	await page.route("**/v1/items?**", (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
 	await page.goto("/ai");
 	const row = entry(page, reply.id);
-	await expect(row.locator(".message-bubble + [data-message-quote] ~ [data-message-reference]")).toBeVisible();
+	await expect(row.locator(".message-bubble + [data-message-quote]")).toBeVisible();
+	await expect(row.locator("[data-message-reference]")).toHaveCount(0);
+	await row.locator(".message-bubble").click({ button: "right" });
+	await expect(messageMenu(page).getByRole("menuitem", { name: "查看事项" })).toBeVisible();
 	expect(
 		await row.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
 	).toBe(true);

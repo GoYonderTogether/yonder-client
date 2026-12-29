@@ -5,6 +5,7 @@ import { Bookmark } from "lucide-react";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
+import type { Topic } from "./message-topics.ts";
 
 export type MessageActions = {
 	record?: (message: CachedMessage) => void;
@@ -86,6 +87,8 @@ export function messageMenuRows(
 		onStop,
 		onQuote,
 		onShowInChat,
+		onOpenItem,
+		topics,
 		actions,
 		now = Date.now(),
 	}: {
@@ -96,6 +99,8 @@ export function messageMenuRows(
 		onCopied: (ok: boolean) => void;
 		onStop?: (() => void) | undefined;
 		onQuote?: (() => void) | undefined;
+		onOpenItem?: ((id: string) => void) | undefined;
+		topics?: readonly Topic[];
 		onShowInChat?: ((id: string) => void) | undefined;
 		actions?: MessageActions | undefined;
 		now?: number;
@@ -112,6 +117,18 @@ export function messageMenuRows(
 		});
 	}
 	if (!messageHasMenu(message)) return rows;
+	if (ownedBotChat && onOpenItem && topics && !message.meeting && !message.taskSession) {
+		const view = t("tasks.viewItem");
+		for (const [index, { id, title }] of topics.entries()) {
+			rows.push({
+				id: "viewItem",
+				key: `viewItem:${id}`,
+				label: topics.length === 1 ? view : `${view} ${index + 1} · ${title}`,
+				icon: <MessageActionIcon name="open" />,
+				run: () => onOpenItem(id),
+			});
+		}
+	}
 	const body = message.body;
 	if (body?.trim())
 		rows.push({

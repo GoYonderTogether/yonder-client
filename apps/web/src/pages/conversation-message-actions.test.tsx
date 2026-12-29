@@ -95,6 +95,33 @@ function menu(conversation: Conversation, item: CachedMessage, feedback = vi.fn(
 	});
 }
 
+test("task links belong to the owner's private menu and do not depend on the loaded status page", () => {
+	const open = vi.fn();
+	const topics = [
+		{ id: "a", title: "归档" },
+		{ id: "b", title: "归档" },
+	];
+	const linked = (conversation: Conversation, messageRow: CachedMessage, links = topics) =>
+		messageMenuRows(messageRow, (key) => key, {
+			conversation,
+			personId: person.id,
+			ownedBotChat: isOwnedBotChat(conversation, person, ownedBot, undefined),
+			onCopied: vi.fn(),
+			topics: links,
+			onOpenItem: open,
+		}).filter((row) => row.id === "viewItem");
+	const reply = message(bot);
+	expect(linked(botChat, reply, topics.slice(0, 1))[0]?.label).toBe("tasks.viewItem");
+	const menu = linked(botChat, reply);
+	expect(new Set(menu.map((row) => row.key)).size).toBe(2);
+	expect(menu.map((row) => row.label)).toEqual(["tasks.viewItem 1 · 归档", "tasks.viewItem 2 · 归档"]);
+	for (const row of menu) row.run();
+	expect(open.mock.calls).toEqual([["a"], ["b"]]);
+	for (const other of [visitorChat, group, direct]) expect(linked(other, reply)).toHaveLength(0);
+	expect(linked(botChat, message(bot, { streaming: true }))).toHaveLength(0);
+	expect(linked(botChat, message(bot, { meeting: { id: "a", title: "归档" } }))).toHaveLength(0);
+});
+
 test("only an eligible private Bot conversation lets the owner save a source to Records", () => {
 	const record = vi.fn();
 	const rows = (conversation: Conversation, item: CachedMessage) =>

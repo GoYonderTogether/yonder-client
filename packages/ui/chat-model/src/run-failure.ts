@@ -27,6 +27,23 @@ const RESERVED: Copy = {
 };
 
 const RUN_FAILURE: Record<string, Copy> = {
+	model_unavailable: { zh: "模型暂时不可用", en: "The model is temporarily unavailable", tone: "quiet" },
+	device_endpoint_unavailable: {
+		zh: "暂时连不上设备上的模型服务",
+		en: "Could not reach the model service on the device",
+		tone: "quiet",
+	},
+	upstream_unavailable: {
+		zh: "所需服务暂时不可用",
+		en: "The requested service is temporarily unavailable",
+		tone: "quiet",
+	},
+	connection_interrupted: {
+		zh: "执行时连接中断",
+		en: "The connection was interrupted during execution",
+		tone: "quiet",
+	},
+	vision_unsupported: { zh: "当前模型无法读取图片", en: "The current model cannot read images", tone: "action" },
 	model_not_configured: { zh: "模型没有配置", en: "No model configured", tone: "action" },
 	main_quota_exhausted: EXHAUSTED,
 	background_quota_exhausted: EXHAUSTED,

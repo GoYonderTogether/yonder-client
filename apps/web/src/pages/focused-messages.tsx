@@ -93,7 +93,6 @@ export function FocusedMessages({
 	const renderMessages = (items: CachedMessage[]) => (
 		<ConversationMessages
 			items={items}
-			focusedItemId={focus.id}
 			optionHistory={optionHistory}
 			onChooseOption={onChooseOption}
 			conversation={conversation}

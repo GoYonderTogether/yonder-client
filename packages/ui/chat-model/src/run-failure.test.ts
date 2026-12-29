@@ -19,9 +19,18 @@ describe("run failure sentences", () => {
 		);
 	});
 
-	it("says a bot that stalled or looped stopped, never how", () => {
-		expect(runFailureText("tool_repeat", "zh-CN")).toEqual({ text: "Bot 卡在重复操作上，已停下", tone: "quiet" });
-		expect(runFailureText("idle_timeout", "en")).toEqual({ text: "The Bot stalled and stopped", tone: "quiet" });
+	it.each([
+		["model_unavailable", "模型暂时不可用", "The model is temporarily unavailable"],
+		["device_endpoint_unavailable", "暂时连不上设备上的模型服务", "Could not reach the model service on the device"],
+		["upstream_unavailable", "所需服务暂时不可用", "The requested service is temporarily unavailable"],
+		["connection_interrupted", "执行时连接中断", "The connection was interrupted during execution"],
+		["vision_unsupported", "当前模型无法读取图片", "The current model cannot read images"],
+		["coding_quota_exhausted", "执行额度已用完", "Execution quota is used up"],
+		["tool_repeat", "Bot 卡在重复操作上，已停下", "The Bot got stuck repeating itself"],
+		["idle_timeout", "Bot 长时间没有进展，已停下", "The Bot stalled and stopped"],
+	] as const)("describes %s in both languages without exposing diagnostics", (reason, zh, en) => {
+		expect(runFailureText(reason, "zh-CN").text).toBe(zh);
+		expect(runFailureText(reason, "en").text).toBe(en);
 	});
 
 	it("never shows our own reason codes, in either language", () => {

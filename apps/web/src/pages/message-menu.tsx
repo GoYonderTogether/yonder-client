@@ -24,6 +24,7 @@ const MENU_GROUPS = [
 		actions: [
 			"open",
 			"viewInChat",
+			"viewItem",
 			"resend",
 			"download",
 			"copy",
@@ -121,7 +122,13 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 	} else if (attachment && !target.items.some((item) => item.id === "resend")) {
 		items.push(
 			...target.items.filter(
-				({ id }) => id === "viewInChat" || id === "download" || id === "forward" || id === "select" || id === "quote",
+				({ id }) =>
+					id === "viewInChat" ||
+					id === "viewItem" ||
+					id === "download" ||
+					id === "forward" ||
+					id === "select" ||
+					id === "quote",
 			),
 		);
 	} else items.push(...target.items);

@@ -79,9 +79,32 @@ async function backToChat(page: Page, viaActivity = false) {
 	if (viaActivity) await closeRestoredActivity(page);
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
-	await expect(page.locator("[data-message-reference]")).toContainText(oldTitle);
+	await expect(page.getByText("可以打开详情查看。")).toBeVisible();
+	await expect(page.getByText(oldTitle)).toHaveCount(0);
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 }
+
+async function openLinkedTask(page: Page) {
+	await expect(page.locator("[data-message-reference]")).toHaveCount(0);
+	await page.getByText("可以打开详情查看。").click({ button: "right" });
+	await page.getByRole("menuitem", { name: "查看事项", exact: true }).click();
+}
+
+test("a silent linked reply keeps both tasks on the original prompt without a blank row", async ({ page }) => {
+	const question = message("prompt-01", "分别核对这两份材料", true);
+	const first = { kind: "item", id: "task-a", title: "核对报价" } as const;
+	const second = { kind: "item", id: "task-b", title: "核对合同" } as const;
+	const reply = { ...linkedReply(question, first, second, first), body: null };
+	await isolateChat(page, { items: [question, reply] });
+	await page.goto("/ai");
+	const prompt = page.getByText("分别核对这两份材料");
+	await expect(prompt).toBeVisible();
+	await expect(page.locator("[data-message-reference], [data-message-id=linked-02]")).toHaveCount(0);
+	await prompt.click({ button: "right" });
+	await expect(page.getByRole("menuitem", { name: first.title })).toHaveCount(1);
+	await page.getByRole("menuitem", { name: second.title }).click();
+	await expect(page).toHaveURL(/\/tasks\/task-b$/);
+});
 
 for (const layout of ["desktop", "phone"] as const) {
 	test.describe(layout, () => {
@@ -114,20 +137,21 @@ test.describe("phone navigation", () => {
 		await detail.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(path);
 		await closeRestoredActivity(page);
-		await expect(page.locator("[data-message-reference]")).toContainText(oldTitle);
+		await expect(page.getByText("可以打开详情查看。")).toBeVisible();
+		await expect(page.getByText(oldTitle)).toHaveCount(0);
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 	});
 
-	test("an old reference opens the current task and preserves its original wording", async ({ page }) => {
+	test("a reply menu opens the current task without exposing a stale title", async ({ page }) => {
 		await openChat(page);
-		await page.locator("[data-message-reference]").click();
+		await openLinkedTask(page);
 		await expectFullTask(page, "phone");
 		await backToChat(page);
 	});
 
 	test("a denied reference can return to chat without exposing task content", async ({ page }) => {
 		await openChat(page, { denied: true });
-		await page.locator("[data-message-reference]").click();
+		await openLinkedTask(page);
 		await expect(page.getByRole("button", { name: "重试", exact: true })).toBeVisible();
 		await expect(page.getByText(sessionText)).toHaveCount(0);
 		await expect(page.getByText(title, { exact: true })).toHaveCount(0);

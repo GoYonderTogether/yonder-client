@@ -40,7 +40,6 @@ export interface MessageEntryProps {
 	quote?: ReactNode;
 	modelStatus?: ReactNode;
 	recordingQuote?: ReactNode;
-	repeatedTopics?: ReadonlySet<string> | undefined;
 	message: CachedMessage;
 	self: boolean;
 	sourceOnAvatar?: boolean;
@@ -65,7 +64,6 @@ export function MessageEntry({
 	quote,
 	modelStatus,
 	recordingQuote,
-	repeatedTopics,
 	message,
 	self,
 	showGroupBotStatus,
@@ -308,7 +306,7 @@ export function MessageEntry({
 			{question || message.options?.length || (!showText && !showVoice) ? reaction : null}
 			{message.run?.activity?.length ? (
 				<>
-					{!sharedConversation && <ReplyReferences run={message.run} repeatedTopics={repeatedTopics} />}
+					{!sharedConversation && <ReplyReferences run={message.run} />}
 					<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
 				</>
 			) : null}

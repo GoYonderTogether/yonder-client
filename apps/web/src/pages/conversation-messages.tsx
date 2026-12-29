@@ -58,7 +58,6 @@ export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-row
 export function ConversationMessages({
 	items,
 	optionHistory = items,
-	focusedItemId,
 	hasFullHistory,
 	conversation,
 	person,
@@ -85,7 +84,6 @@ export function ConversationMessages({
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
 	optionHistory?: CachedMessage[] | undefined;
-	focusedItemId?: string;
 	turns?: ReturnType<typeof quotaTurns>;
 	lowQuota?: { messageId: string; percent: number } | undefined;
 	onOpenQuota?: () => void;
@@ -157,7 +155,7 @@ export function ConversationMessages({
 	const resumed = receipt && turns.latest.get(receipt.prompt)?.run;
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
-	const linkedTopics = messageTopics(items, focusedItemId);
+	const linkedTopics = messageTopics(items);
 	for (const item of items) {
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
@@ -344,6 +342,8 @@ export function ConversationMessages({
 							})
 					: undefined;
 			const menuContext = {
+				onOpenItem: actions.onOpenMeeting,
+				topics: linkedTopics.all(message.id),
 				onStop,
 				onShowInChat,
 				conversation,
@@ -412,7 +412,6 @@ export function ConversationMessages({
 						) : null
 					}
 					windowed={windowed && menuId !== message.id}
-					repeatedTopics={linkedTopics.repeated.get(message.id)}
 					self={self}
 					{...actions}
 					recordingQuote={

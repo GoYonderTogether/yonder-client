@@ -20,11 +20,16 @@ const views = new Map<string, View>();
 const offsets = new Map<string, number>();
 const groupLabels = {
 	active: "tasks.itemStateRunning",
-	deferred: "tasks.activityDeferred",
+	blocked: "tasks.activityBlocked",
 	ended: "tasks.activityEnded",
 } as const;
 type Group = keyof typeof groupLabels;
 const rank = { waiting_user: 0, running: 1, paused: 2, completed: 3, failed: 4, cancelled: 5 };
+
+function groupFor(state: ItemSummary["state"]): Group {
+	if (state === "completed" || state === "cancelled") return "ended";
+	return state === "waiting_user" || state === "failed" ? "blocked" : "active";
+}
 
 function scrollParent(element: HTMLElement | null) {
 	let node = element?.parentElement;
@@ -34,12 +39,10 @@ function scrollParent(element: HTMLElement | null) {
 
 export function ItemGroups({ items, botId, openItem, name }: Actions & { items: ItemSummary[]; botId: string }) {
 	const marks = useListMarks(items);
-	const groups: Record<Group, Row[]> = { active: [], deferred: [], ended: [] };
+	const groups: Record<Group, Row[]> = { active: [], blocked: [], ended: [] };
 	items.forEach((item, index) => {
 		const mark = marks[index];
-		const ended = mark || rank[item.state] >= rank.completed;
-		const deferred = item.state === "waiting_user" && item.deferred;
-		groups[ended ? "ended" : deferred ? "deferred" : "active"].push({
+		groups[mark ? "ended" : groupFor(item.state)].push({
 			item,
 			marked: Boolean(mark),
 			at: mark || itemUpdatedAt(item),
@@ -60,7 +63,7 @@ export function ItemGroups({ items, botId, openItem, name }: Actions & { items: 
 	};
 	return (
 		<div ref={root} className="flex min-w-0 flex-col gap-[var(--spacing-3)]">
-			{(["active", "deferred", "ended"] as const).map((group) => (
+			{(["blocked", "active", "ended"] as const).map((group) => (
 				<ItemGroup
 					key={group}
 					storageKey={`${botId}:${group}`}
@@ -86,7 +89,7 @@ function ItemGroup({
 	const ended = group === "ended";
 	const groupId = useId();
 	const [view, setView] = useState<View>(
-		() => views.get(storageKey) ?? { expanded: group !== "deferred", latest: false, limit: ended ? 25 : 8, folded: [] },
+		() => views.get(storageKey) ?? { expanded: true, latest: group === "blocked", limit: ended ? 25 : 8, folded: [] },
 	);
 	function update(patch: Partial<View>) {
 		const next = { ...view, ...patch };
@@ -138,7 +141,7 @@ function ItemGroup({
 						onClick={() => update({ expanded: !view.expanded })}
 					>
 						{label}
-						{group === "deferred" && <span className="text-[var(--color-text-tertiary)]">{rows.length}</span>}
+						{group === "blocked" && <span className="text-[var(--color-text-tertiary)]">{rows.length}</span>}
 						<ChevronDown
 							size={ICON_SIZE.sm}
 							aria-hidden
@@ -217,9 +220,9 @@ function TaskRow({ row: { item, marked }, name, openItem }: Actions & { row: Row
 	const { t, i18n } = useTranslation();
 	const originalTitle = messagePreview(item.title) || t("tasks.itemHeading");
 	const title = item.briefTitle?.trim() || originalTitle;
-	const summary =
-		itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language) ??
-		(item.state === "waiting_user" && item.result ? cleanSummary(item.result) : null);
+	const group = groupFor(item.state);
+	const latest = itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language);
+	const summary = group === "blocked" ? cleanSummary(latest || item.latestSummary || item.result || "") : latest;
 	const state = activityState(item);
 	const label = [
 		marked ? t("tasks.activityManual") : null,
@@ -231,7 +234,7 @@ function TaskRow({ row: { item, marked }, name, openItem }: Actions & { row: Row
 		.join(" · ");
 	const marks = useItemMarks(item);
 	const [menu, setMenu] = useState(false);
-	const interactive = marked || rank[item.state] < rank.completed;
+	const interactive = marked || group !== "ended";
 	const { handlers } = useLongPress(interactive ? () => setMenu(true) : undefined);
 	return (
 		<li className="relative flex min-w-0 items-start rounded-[var(--radius-control)] px-[var(--spacing-1)] py-[var(--spacing-1)] hover:bg-[var(--color-bg-hover)] focus-within:bg-[var(--color-bg-hover)]">
@@ -251,7 +254,14 @@ function TaskRow({ row: { item, marked }, name, openItem }: Actions & { row: Row
 				<span className="w-full overflow-hidden text-body text-[length:calc((var(--text-body)_+_var(--text-caption))_/2)] font-medium whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%_-_1rem),transparent)]">
 					{title}
 				</span>
-				<span className="block w-full overflow-hidden text-caption whitespace-nowrap text-[var(--color-text-tertiary)] [mask-image:linear-gradient(to_right,black_calc(100%_-_1rem),transparent)]">
+				<span
+					className={cn(
+						"w-full text-caption",
+						group === "blocked" && !marked
+							? "line-clamp-2 wrap-anywhere text-[var(--color-text-secondary)]"
+							: "block overflow-hidden whitespace-nowrap text-[var(--color-text-tertiary)] [mask-image:linear-gradient(to_right,black_calc(100%_-_1rem),transparent)]",
+					)}
+				>
 					{label}
 				</span>
 			</button>
