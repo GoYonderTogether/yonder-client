@@ -37,6 +37,8 @@ export interface QuotaResponse {
 	/** Only point amounts cross the preview boundary. */
 	membership?: {
 		checkout?: "alipay" | "preview" | "disabled";
+		/** Explicit payment choices. Older clients rely on checkout alone. */
+		providers?: import("../billing/billing.ts").BillingProvider[];
 		plans: { id: "free" | "plus" | "pro" | "max"; monthlyPoints: number; dailyPoints?: number }[];
 		packs: { points: number }[];
 		wallet?: {
