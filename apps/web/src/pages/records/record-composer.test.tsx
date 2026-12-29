@@ -146,6 +146,7 @@ test("Back while saving leaves the editor in place until the write finishes", as
 
 test("save private text with separate tags and place, without creating a chat message", async () => {
 	mount();
+	expect(screen.queryByRole("button", { name: "时间" })).toBeNull();
 	expect(screen.getByText("仅自己可见")).toBeTruthy();
 	const save = screen.getByRole("button", { name: "保存" });
 	expect(save).toBeDisabled();
@@ -213,6 +214,7 @@ test("an edit can clear an old location while retaining the original instant", a
 			saved: true,
 		},
 	});
+	expect(screen.queryByLabelText("记录时间")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "移除坐标" }));
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: "After" } });
 	fireEvent.click(screen.getByRole("button", { name: "保存" }));

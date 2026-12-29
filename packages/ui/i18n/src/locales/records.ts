@@ -11,7 +11,6 @@ export const recordsZhCN = {
 	},
 	weekly: "每{{days}}",
 	separator: "、",
-	time: "时间",
 	sourceAudio: "{{time}} 录音",
 	sourcePhoto: "{{time}} 拍摄",
 	state: {
@@ -91,9 +90,6 @@ export const recordsZhCN = {
 	recording: "录音笔记",
 	removeCoords: "移除坐标",
 	pinHere: "固定到记录顶部",
-	when: "记录时间",
-	chooseTime: "选择时间",
-	resetTime: "使用当前时间",
 };
 export const recordsEn = {
 	moreTags: "Load earlier tags",
@@ -108,7 +104,6 @@ export const recordsEn = {
 	},
 	weekly: "Every {{days}}",
 	separator: ", ",
-	time: "Time",
 	sourceAudio: "Recorded {{time}}",
 	sourcePhoto: "Taken {{time}}",
 	state: {
@@ -188,7 +183,4 @@ export const recordsEn = {
 	recording: "Recording",
 	removeCoords: "Remove coordinates",
 	pinHere: "Pin to the top of Records",
-	when: "Record time",
-	chooseTime: "Choose time",
-	resetTime: "Use current time",
 };

@@ -2,19 +2,7 @@ import type { Attachment, CreatePersonalRecordRequest, PersonalRecord } from "@y
 import { Avatar, IconButton, Spinner, Switch } from "@yonder/ui-components";
 import { useApi, usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import {
-	AudioLines,
-	CalendarClock,
-	File,
-	Hash,
-	ImagePlus,
-	LockKeyhole,
-	MapPin,
-	Paperclip,
-	Pin,
-	RotateCcw,
-	X,
-} from "lucide-react";
+import { AudioLines, File, Hash, ImagePlus, LockKeyhole, MapPin, Paperclip, Pin, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../../features/shared/notice.tsx";
@@ -22,13 +10,11 @@ import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import { editableNote, recordLinks } from "./record-links.ts";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordPlacePicker } from "./record-place-picker.tsx";
-import { dateKey, recordDate, wallTime } from "./record-time.ts";
 import { useRecordVoice } from "./record-voice.tsx";
 import { useRecordActions } from "./records-api.ts";
 
 type Upload = { id: string; file?: File; attachment?: Attachment; voice?: boolean };
 const toUpload = (file: File): Upload => ({ id: crypto.randomUUID(), file });
-type Field = "tags" | "at";
 
 function Preview({ upload, onRemove, onRetake }: { upload: Upload; onRemove: () => void; onRetake: () => void }) {
 	const { t } = useTranslation();
@@ -69,10 +55,6 @@ function Preview({ upload, onRemove, onRetake }: { upload: Upload; onRemove: () 
 	);
 }
 
-function localDate(value: string) {
-	return `${dateKey(recordDate(value))}T${wallTime(value)}`;
-}
-
 export function RecordComposer({
 	record,
 	files,
@@ -109,8 +91,7 @@ export function RecordComposer({
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const initialTags = record?.tags.join(" ") ?? initialTag;
 	const [tags, setTags] = useState(initialTags);
-	const [at, setAt] = useState(record ? localDate(record.at) : "");
-	const [field, setField] = useState<Field>();
+	const [showTags, setShowTags] = useState(false);
 	const [pinned, setPinned] = useState(!!record?.pinned);
 	const [failed, setFailed] = useState("");
 	const [saving, setSaving] = useState(false);
@@ -132,7 +113,6 @@ export function RecordComposer({
 		place !== (record?.place ?? "") ||
 		location !== record?.location ||
 		tags !== initialTags ||
-		at !== (record ? localDate(record.at) : "") ||
 		pinned !== !!record?.pinned ||
 		uploads.length !== (record?.attachments.length ?? 0) ||
 		uploads.some((u) => u.file);
@@ -193,7 +173,6 @@ export function RecordComposer({
 				place: place.trim(),
 				...(location ? { location } : {}),
 				tags: [...new Set(tags.split(/[\s,#，]+/).filter(Boolean))],
-				...(at && (!record || at !== localDate(record.at)) ? { at: new Date(at).toISOString() } : {}),
 				attachmentIds,
 			};
 			if (record) await change.mutateAsync({ ...data, ...recordPinChange(record, pinned), location: location ?? null });
@@ -297,37 +276,15 @@ export function RecordComposer({
 							</IconButton>
 						</div>
 					)}
-					{(field === "tags" || tags) && (
+					{(showTags || tags) && (
 						<label>
 							<Hash />
 							<input
 								placeholder={t("records.enterTags")}
-								onFocus={() => setField("tags")}
+								onFocus={() => setShowTags(true)}
 								value={tags}
 								onChange={(e) => setTags(e.target.value)}
 							/>
-						</label>
-					)}
-					{(field === "at" || at) && (
-						<label>
-							<CalendarClock />
-							<input
-								type="datetime-local"
-								aria-label={t("records.when")}
-								value={at}
-								onChange={(e) => setAt(e.target.value)}
-							/>
-							{!record && (
-								<IconButton
-									aria-label={t("records.resetTime")}
-									onClick={() => {
-										setField(undefined);
-										setAt("");
-									}}
-								>
-									<X />
-								</IconButton>
-							)}
 						</label>
 					)}
 					<input
@@ -369,20 +326,9 @@ export function RecordComposer({
 								<MapPin />
 								{t("records.place")}
 							</button>
-							<button type="button" onClick={() => setField("tags")}>
+							<button type="button" onClick={() => setShowTags(true)}>
 								<Hash />
 								{t("records.tag")}
-							</button>
-							<button
-								type="button"
-								title={t("records.chooseTime")}
-								onClick={() => {
-									setField("at");
-									if (!at) setAt(localDate(new Date().toISOString()));
-								}}
-							>
-								<CalendarClock />
-								{t("records.time")}
 							</button>
 						</div>
 					)}
