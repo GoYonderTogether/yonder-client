@@ -31,6 +31,8 @@ const flutter = join(root, "scripts/flatten-icon.swift");
 
 const team = process.env.IOS_TEAM_ID ?? "D4UZU32UN9";
 const profile = process.env.IOS_PROFILE_NAME ?? "Yonder App Store";
+const shareProfile = process.env.IOS_SHARE_PROFILE_NAME?.trim();
+const shareEnabled = process.env.IOS_SIGNING_STYLE === "development" || Boolean(shareProfile);
 const notificationProfile = process.env.IOS_NOTIFICATION_PROFILE_NAME?.trim();
 const notificationService =
 	process.env.IOS_SIGNING_STYLE === "development"
@@ -94,9 +96,11 @@ function applySigning() {
 		source = source.replace(/buildSettings = \{[^}]*\};/g, (block) => {
 			const extensionProfile = block.includes(".recording;")
 				? process.env.IOS_RECORDING_PROFILE_NAME?.trim()
-				: block.includes(".notifications;")
-					? notificationProfile
-					: undefined;
+				: block.includes(".share;")
+					? shareProfile
+					: block.includes(".notifications;")
+						? notificationProfile
+						: undefined;
 			return extensionProfile
 				? block.replace(
 						/PROVISIONING_PROFILE_SPECIFIER = [^;]+;/,
@@ -210,14 +214,23 @@ function applyNotifications() {
 function applySharedKeychainAndIdentity() {
 	const development = process.env.IOS_SIGNING_STYLE === "development";
 	const sharedGroup = `${team}.net.yonderbot.shared`;
-	if (development) {
+	if (shareEnabled) {
+		const shareKey = execFileSync("/usr/bin/plutil", ["-extract", "YonderShareKeychainGroup", "raw", infoPlist], {
+			encoding: "utf8",
+		}).trim();
 		execFileSync("/usr/bin/plutil", [
 			"-replace",
 			"keychain-access-groups",
 			"-json",
-			JSON.stringify(["$(AppIdentifierPrefix)net.yonderbot.shared", "$(AppIdentifierPrefix)$(CFBundleIdentifier)"]),
+			JSON.stringify([
+				...(development ? ["$(AppIdentifierPrefix)net.yonderbot.shared"] : []),
+				"$(AppIdentifierPrefix)$(CFBundleIdentifier)",
+				shareKey,
+			]),
 			entitlements,
 		]);
+	}
+	if (development) {
 		execFileSync("/usr/bin/plutil", ["-replace", "YonderSharedKeychainGroup", "-string", sharedGroup, infoPlist]);
 		// Allow local LAN HTTP endpoints (e.g. http://192.168.x.x:5174) in development preview builds only.
 		execFileSync("/usr/bin/plutil", [
@@ -232,7 +245,7 @@ function applySharedKeychainAndIdentity() {
 	if (bundleId) {
 		const project = readFileSync(projectFile, "utf8");
 		const updated = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, (setting) =>
-			setting.endsWith(".recording;") || setting.endsWith(".notifications;")
+			setting.endsWith(".recording;") || setting.endsWith(".notifications;") || setting.endsWith(".share;")
 				? setting
 				: `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`,
 		);
@@ -296,6 +309,7 @@ function prepareProject() {
 	// Tauri defaults to its complete version locally. CI sets BUILD_NUMBER and bundle.iOS.bundleVersion together.
 	const build = process.env.BUILD_NUMBER || version;
 	if (!development && !widgetProfile) {
+		if (shareEnabled) throw new Error("Share extension requires recording profile");
 		if (process.env.BUNDLE_ID === "net.yonderbot.app") throw new Error("Recording widget profile required");
 		generateProject(readFileSync(specPath, "utf8"), version, build);
 		return;
@@ -310,6 +324,74 @@ function prepareProject() {
 		"    dependencies:\n      - target: RecordingWidget\n      - framework: libapp.a",
 	);
 
+	const shareGroup = `group.${bundleId}.share`;
+	const keychainGroup = `${team}.${bundleId}.share-auth`;
+	if (shareEnabled) {
+		const host = "  yonder-desktop_iOS:\n";
+		if (!widgetSpec.includes(host)) throw new Error("prepare-ios: missing app target");
+		const hostSource = "      - path: ../../../apple/ShareDelivery";
+		const hostBase = widgetSpec.indexOf("      base:\n", widgetSpec.indexOf(host));
+		if (hostBase < 0) throw new Error("prepare-ios: missing app build settings");
+		const flags = hostBase + "      base:\n".length;
+		widgetSpec =
+			widgetSpec.slice(0, flags) +
+			'        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) YONDER_SHARE_HOST"\n' +
+			widgetSpec.slice(flags);
+		const sourceStart = widgetSpec.indexOf("    sources:\n", widgetSpec.indexOf(host));
+		const position = sourceStart < 0 ? widgetSpec.indexOf(host) + host.length : sourceStart + "    sources:\n".length;
+		widgetSpec =
+			widgetSpec.slice(0, position) +
+			(sourceStart < 0 ? "    sources:\n" : "") +
+			hostSource +
+			"\n" +
+			widgetSpec.slice(position);
+		widgetSpec = widgetSpec.replace(
+			"      - target: RecordingWidget",
+			"      - target: RecordingWidget\n      - target: ShareExtension",
+		);
+		widgetSpec += `
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ../../../apple/ShareExtension
+      - path: ../../../apple/ShareDelivery
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+        PRODUCT_BUNDLE_IDENTIFIER: ${JSON.stringify(`${bundleId}.share`)}
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: ShareExtension/ShareExtension.entitlements
+      properties:
+        keychain-access-groups: [${JSON.stringify(keychainGroup)}]
+        com.apple.security.application-groups: [${JSON.stringify(shareGroup)}]
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: ${JSON.stringify(process.env.IOS_APP_NAME?.trim() || "Yonder")}
+        CFBundleShortVersionString: ${JSON.stringify(version)}
+        CFBundleVersion: ${JSON.stringify(build)}
+        YonderShareGroup: ${JSON.stringify(shareGroup)}
+        YonderShareKeychainGroup: ${JSON.stringify(keychainGroup)}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            IntentsSupported: [INSendMessageIntent]
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 10
+              NSExtensionActivationSupportsImageWithMaxCount: 10
+              NSExtensionActivationSupportsMovieWithMaxCount: 10
+              NSExtensionActivationSupportsFileWithMaxCount: 10
+              NSExtensionActivationSupportsAttachmentsWithMaxCount: 10
+`;
+	}
 	if (notificationService) {
 		widgetSpec = widgetSpec.replace(
 			"      - target: RecordingWidget",
@@ -387,6 +469,19 @@ function prepareProject() {
 			"true",
 			entitlements,
 		]);
+	}
+	if (shareEnabled) {
+		execFileSync("/usr/bin/plutil", [
+			"-replace",
+			"com\\.apple\\.security\\.application-groups",
+			"-json",
+			JSON.stringify([shareGroup]),
+			entitlements,
+		]);
+		execFileSync("/usr/bin/plutil", ["-replace", "YonderShareGroup", "-string", shareGroup, infoPlist]);
+		execFileSync("/usr/bin/plutil", ["-replace", "YonderShareKeychainGroup", "-string", keychainGroup, infoPlist]);
+	}
+	if (notificationService || shareEnabled) {
 		const info = JSON.parse(
 			execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }),
 		);

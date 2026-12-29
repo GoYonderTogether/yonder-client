@@ -5,6 +5,8 @@ use tauri::{
 };
 
 unsafe extern "C" {
+    fn yonder_ios_share_destination(value: *const c_char) -> bool;
+    fn yonder_ios_donate_recipient(owner: *const c_char, conversation: *const c_char);
     fn yonder_ios_keychain_get() -> *mut c_char;
     fn yonder_ios_keychain_set(value: *const c_char) -> bool;
     fn yonder_ios_keychain_free(ptr: *mut c_char);
@@ -32,8 +34,29 @@ fn set_refresh_token(value: Option<String>) -> bool {
     }
 }
 
+#[tauri::command]
+fn set_share_destination(value: Option<String>) -> bool {
+    match value {
+        Some(json) => CString::new(json)
+            .is_ok_and(|data| unsafe { yonder_ios_share_destination(data.as_ptr()) }),
+        None => unsafe { yonder_ios_share_destination(std::ptr::null()) },
+    }
+}
+
+#[tauri::command]
+fn donate_share_recipient(owner: String, conversation: String) {
+    if let (Ok(owner), Ok(conversation)) = (CString::new(owner), CString::new(conversation)) {
+        unsafe { yonder_ios_donate_recipient(owner.as_ptr(), conversation.as_ptr()) };
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("yonder-ios-keychain")
-        .invoke_handler(tauri::generate_handler![get_refresh_token, set_refresh_token])
+        .invoke_handler(tauri::generate_handler![
+            get_refresh_token,
+            set_refresh_token,
+            set_share_destination,
+            donate_share_recipient
+        ])
         .build()
 }

@@ -3,7 +3,7 @@
  * realtime connection and the sign-out sweep, so a feature calls `useMe()` and trusts the rest.
  */
 
-import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import type { ApiClientOptions, Endpoints } from "@yonder/api-client";
 import { ApiClient, ApiError, createEndpoints, NetworkError } from "@yonder/api-client";
@@ -33,6 +33,8 @@ export interface DataProviderProps {
 	refreshAccessToken?: () => Promise<string | null>;
 	/** Allow restoring a web refresh cookie before this local store has recorded a current session. */
 	restoreUnmarkedWebSession?: boolean;
+	/** A native shell may refresh its extension when the authenticated session rotates. */
+	onSessionReady?: (client: ApiClient, queries: QueryClient) => void;
 	/** Close auxiliary windows before the account changes. */
 	onSessionChange?: () => void | Promise<void>;
 	/** Override for tests. */
@@ -68,6 +70,7 @@ export function DataProvider({
 	refreshAccessToken,
 	restoreUnmarkedWebSession = true,
 	onSessionChange,
+	onSessionReady,
 	storage: injectedStorage,
 	children,
 }: DataProviderProps) {
@@ -89,6 +92,7 @@ export function DataProvider({
 			if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, String(Date.now() + SESSION_LIFETIME_MS));
 			// Cached data may already have opened the app before it had an access token.
 			if (firstToken && useSessionStore.getState().status === "signed-in") realtime.connect();
+			onSessionReady?.(client, queryClient);
 		});
 		if (refreshTokenStorage) tokens.withRefreshStorage(refreshTokenStorage);
 		const client = new ApiClient({
@@ -126,6 +130,7 @@ export function DataProvider({
 		refreshTokenStorage,
 		refreshAccessToken,
 		onSessionChange,
+		onSessionReady,
 		queryClient,
 		storage,
 		persister,

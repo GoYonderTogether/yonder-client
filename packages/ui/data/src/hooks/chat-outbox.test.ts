@@ -109,9 +109,13 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 		uploadAttachment,
 	} as unknown as Endpoints;
 	const firstOutbox = chatOutbox(query(), api);
+	const sent = vi.fn();
 	const stop = firstOutbox.start(
 		() => "alice-token",
 		async () => true,
+		undefined,
+		false,
+		sent,
 	);
 	const onDelivered = vi.fn();
 	const key = outboxCacheKey("alice", "shared-group", first.clientNonce);
@@ -133,14 +137,19 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 	}
 	expect((records.get(key) as OutboxRecord).files[0]?.uploaded?.id).toBe("uploaded");
 
+	expect(sent).not.toHaveBeenCalled();
 	const restarted = chatOutbox(query(), api);
 	const stopRestarted = restarted.start(
 		() => "alice-token",
 		async () => true,
+		undefined,
+		false,
+		sent,
 	);
 	try {
 		await vi.waitFor(() => expect(records.has(key)).toBe(false));
 		expect(onDelivered).not.toHaveBeenCalled();
+		expect(sent.mock.calls).toEqual([["alice", "shared-group"]]);
 		expect(uploadAttachment).toHaveBeenCalledOnce();
 		expect(sendMessage.mock.calls).toEqual([
 			["shared-group", { ...first, attachmentIds: ["uploaded"] }, { retried: true }],

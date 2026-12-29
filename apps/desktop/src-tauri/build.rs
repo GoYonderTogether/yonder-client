@@ -109,6 +109,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
         println!("cargo:rustc-link-lib=framework=AudioToolbox");
+        println!("cargo:rustc-link-lib=framework=Intents");
         println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
         println!("cargo:rerun-if-changed=../apple/LiquidGlassIOS.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoCopyUploader.mm");
@@ -312,7 +313,12 @@ fn main() {
             .plugin(
                 "yonder-ios-keychain",
                 tauri_build::InlinedPlugin::new()
-                    .commands(&["get_refresh_token", "set_refresh_token"])
+                    .commands(&[
+                        "get_refresh_token",
+                        "set_refresh_token",
+                        "set_share_destination",
+                        "donate_share_recipient",
+                    ])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(

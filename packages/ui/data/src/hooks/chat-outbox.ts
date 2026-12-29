@@ -158,13 +158,16 @@ class ChatOutbox {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private retryDelay = MIN_RETRY_MS;
 	private lastEnqueuedAt = 0;
+	private onSent: ((owner: string, conversation: string) => void) | undefined;
 
 	start(
 		accessToken: () => string | null,
 		refreshSession: () => Promise<boolean>,
 		prepare?: PrepareOutgoingFile,
 		backgroundUploads = false,
+		onSent?: (owner: string, conversation: string) => void,
 	) {
+		this.onSent = onSent;
 		this.accessToken = accessToken;
 		this.refreshSession = refreshSession;
 		this.prepare = prepare;
@@ -175,6 +178,7 @@ class ChatOutbox {
 			this.refreshSession = undefined;
 			this.authenticated = undefined;
 			this.deliveryCallbacks.clear();
+			this.onSent = undefined;
 			clearTimeout(this.timer);
 			this.timer = undefined;
 		};
@@ -273,6 +277,7 @@ class ChatOutbox {
 			if (inFlight) void updateChatCache(key, () => undefined, generation).catch(() => {});
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
 			if (nonce.startsWith("option:") && receipt.body !== request.body) throw new Error("answer_conflict");
+			this.onSent?.(owner, conversation);
 			return { message: receipt, clientNonce: nonce };
 		} finally {
 			unsubscribe();
@@ -500,6 +505,7 @@ class ChatOutbox {
 			await updateChatCache(key, () => undefined, generation).catch(() => this.cleanup.add(`${generation}:${key}`));
 			if (!currentSession()) return;
 			this.retryDelay = MIN_RETRY_MS;
+			this.onSent?.(owner, conversationId);
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
 			const onDelivered = this.deliveryCallbacks.get(key)?.sent;
 			this.deliveryCallbacks.delete(key);

@@ -32,6 +32,12 @@ import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
 import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
 import { HostBridgeRuntime, stopHostBridge } from "../lib/host-bridge-runtime.tsx";
+import {
+	clearShareDestination,
+	donateShareRecipient,
+	syncShareDestination,
+	useIosShareRecovery,
+} from "../lib/ios-share.ts";
 import { createKeychainStorage, isTauri, type KeychainStorage } from "../lib/keychain.ts";
 import { LanDirectRuntime, stopLanDirect } from "../lib/lan-direct-runtime.tsx";
 import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from "../lib/local-files.ts";
@@ -98,6 +104,7 @@ export function App() {
 			backgroundTasks={isTauri() && currentPlatform() !== "desktop" ? mobileBackgroundTasks : undefined}
 			preview={preview}
 			baseUrl={resolvedApiBase}
+			{...(isTauri() && currentPlatform() === "ios" ? { onSessionReady: syncShareDestination } : {})}
 			appVersion={BUILD_VERSION}
 			clientKind={isTauri() ? "shell" : "web"}
 			// iOS copies the browser's cookies into a new Home Screen app. Sign in there to get its own session.
@@ -131,7 +138,9 @@ function Localised() {
 	const registration = useDeviceRegistration(isContactWindow() ? null : device);
 	const { locale } = useLocalePreference();
 	const i18n = useMemo(() => createI18n(locale as Locale), [locale]);
-	useRealtimeSync(prepareOutgoingFile);
+	const ios = isTauri() && currentPlatform() === "ios";
+	useIosShareRecovery(ios);
+	useRealtimeSync(prepareOutgoingFile, ios ? donateShareRecipient : undefined);
 	useDeviceFileCacheMaintenance(signedIn && !isContactWindow() ? personId : undefined);
 	useEffect(() => {
 		let stop: (() => void) | undefined;
@@ -214,6 +223,7 @@ function Localised() {
 
 async function changeSession() {
 	await Promise.all([
+		isTauri() && currentPlatform() === "ios" && clearShareDestination(),
 		closeContactWindow(),
 		resetLocalFiles(),
 		resetMeetingRecorder(),

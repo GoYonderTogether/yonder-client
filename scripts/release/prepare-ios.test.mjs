@@ -100,6 +100,8 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 			"apps/desktop/prepare-ios.mjs",
 			"apps/desktop/prepare-wechat.mjs",
 			"apps/desktop/apple/RecordingWidget",
+			"apps/desktop/apple/ShareExtension",
+			"apps/desktop/apple/ShareDelivery",
 			"apps/desktop/apple/NotificationService",
 			"brand/assets/png/yonder-tile-ink-1024.png",
 			"plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift",
@@ -126,7 +128,7 @@ targets:
         embed: false
 `,
 		);
-		const run = (style, build = "127", version = "1.2.7", notification = "") =>
+		const run = (style, build = "127", version = "1.2.7", notification = "", share = "") =>
 			execFileSync(process.execPath, [join(desktop, "prepare-ios.mjs")], {
 				env: {
 					...process.env,
@@ -135,6 +137,7 @@ targets:
 					IOS_PROFILE_NAME: "Fixture App",
 					IOS_RECORDING_PROFILE_NAME: "Fixture Widget",
 					IOS_NOTIFICATION_PROFILE_NAME: notification,
+					IOS_SHARE_PROFILE_NAME: share,
 					BUILD_NUMBER: build,
 					MARKETING_VERSION: version,
 					YONDER_IOS_PUSH: "1",
@@ -143,6 +146,26 @@ targets:
 		const get = (file, key) =>
 			execFileSync("/usr/bin/plutil", ["-extract", key, "raw", file], { encoding: "utf8" }).trim();
 		run("development");
+		const share = join(apple, "ShareExtension/Info.plist");
+		const shareKeys = join(apple, "ShareExtension/ShareExtension.entitlements");
+		assert.equal(get(share, "NSExtension.NSExtensionPointIdentifier"), "com.apple.share-services");
+		assert.equal(get(share, "NSExtension.NSExtensionAttributes.IntentsSupported.0"), "INSendMessageIntent");
+		assert.equal(
+			get(
+				share,
+				"NSExtension.NSExtensionAttributes.NSExtensionActivationRule.NSExtensionActivationSupportsFileWithMaxCount",
+			),
+			"10",
+		);
+		assert.equal(get(share, "YonderShareGroup"), "group.net.test.preview.share");
+		assert.equal(get(plist, "YonderShareGroup"), get(share, "YonderShareGroup"));
+		assert.equal(get(shareKeys, "keychain-access-groups.0"), get(plist, "YonderShareKeychainGroup"));
+		assert.match(readFileSync(project, "utf8"), /ShareExtension.appex in Embed/);
+		const sourcePhases = readFileSync(project, "utf8")
+			.split("/* Begin PBXSourcesBuildPhase section */")[1]
+			.split("/* End PBXSourcesBuildPhase section */")[0];
+		assert.equal(sourcePhases.match(/ShareDelivery.swift in Sources/g)?.length, 2);
+		assert.equal(sourcePhases.match(/ShareViewController.swift in Sources/g)?.length, 1);
 		assert.equal(get(plist, "NSSupportsLiveActivities"), "true");
 		assert.equal(get(plist, "CFBundleURLTypes.0.CFBundleURLSchemes.0"), "net.test.preview.recording");
 		assert.equal(get(join(apple, "RecordingWidget/Info.plist"), "CFBundleVersion"), "127");
@@ -185,7 +208,9 @@ targets:
 			}
 		}
 		assert.doesNotMatch(readFileSync(project, "utf8"), /NotificationService.appex/);
-		run("distribution", "127", "1.2.7", "Fixture Notifications");
+		run("distribution", "127", "1.2.7", "Fixture Notifications", "Fixture Share");
+		assert.equal(get(share, "CFBundleVersion"), "127");
+		assert.match(readFileSync(project, "utf8"), /PROVISIONING_PROFILE_SPECIFIER = "Fixture Share";/);
 		const withNotifications = readFileSync(project, "utf8");
 		assert.match(withNotifications, /NotificationService.appex in Embed/);
 		assert.equal(get(plist, "NSUserActivityTypes.0"), "INSendMessageIntent");
@@ -200,6 +225,7 @@ targets:
 		assert.equal(blocks.length, 2);
 		for (const block of blocks) assert.match(block, /PROVISIONING_PROFILE_SPECIFIER = "Fixture Notifications";/);
 		run("distribution");
+		assert.doesNotMatch(readFileSync(project, "utf8"), /ShareExtension.appex/);
 		assert.doesNotMatch(readFileSync(project, "utf8"), /NotificationService.appex/);
 		assert.doesNotMatch(readFileSync(hostEntitlements, "utf8"), /usernotifications.communication/);
 		const settings = readFileSync(project, "utf8").match(/buildSettings = \{[^}]*\};/g);
@@ -210,6 +236,27 @@ targets:
 			settings.filter((block) => block.includes('PROVISIONING_PROFILE_SPECIFIER = "Fixture App";')).length,
 			2,
 		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("native share delivery checks the recipient and retries with a stable nonce", {
+	skip: process.platform !== "darwin",
+}, () => {
+	const root = mkdtempSync(join(tmpdir(), "yonder-share-"));
+	try {
+		const binary = join(root, "check");
+		execFileSync("swiftc", [
+			"-O",
+			"-Xlinker",
+			"-dead_strip",
+			"apps/desktop/apple/ShareDelivery/ShareDelivery.swift",
+			"apps/desktop/apple/tests/ShareDeliveryCheck.swift",
+			"-o",
+			binary,
+		]);
+		assert.match(execFileSync(binary, [], { encoding: "utf8" }), /PASS share recipient/);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

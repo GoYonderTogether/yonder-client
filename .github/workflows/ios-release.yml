@@ -6,6 +6,7 @@
 #   IOS_DISTRIBUTION_CERT_PASSWORD    p12 的导出密码
 #   IOS_PROVISIONING_PROFILE_BASE64   App Store 分发 profile（优先用于常规发布，需 production APNs）
 #   IOS_RECORDING_PROVISIONING_PROFILE_BASE64  可选，独立录音扩展的 App Store profile，缺省时匹配，必要时用现有发行证书新建
+#   IOS_SHARE_PROVISIONING_PROFILE_BASE64  可选，.share 扩展和主应用均需启用 group.<bundle>.share
 #   IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64  可选，.notifications 扩展的 App Store profile，主应用需通信通知权限
 #   IOS_TESTFLIGHT_PUSH_PROFILE_BASE64  优先用于内部测试的 App Store profile（带 production APNs）
 #   IOS_TEAM_ID                       团队 ID（D4UZU32UN9）
@@ -200,6 +201,7 @@ jobs:
           CERT_PASSWORD: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_DISTRIBUTION_CERT_PASSWORD' || 'IOS_DISTRIBUTION_CERT_PASSWORD'] }}
           PROFILE_BASE64: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_PROVISIONING_PROFILE_BASE64' || 'IOS_PROVISIONING_PROFILE_BASE64'] }}
           INTERNAL_PUSH_PROFILE_BASE64: ${{ inputs.ios_app != 'next' && secrets.IOS_TESTFLIGHT_PUSH_PROFILE_BASE64 || '' }}
+          SHARE_PROFILE_BASE64: ${{ inputs.ios_app != 'next' && secrets.IOS_SHARE_PROVISIONING_PROFILE_BASE64 || '' }}
           NOTIFICATION_PROFILE_BASE64: ${{ inputs.ios_app != 'next' && secrets.IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64 || '' }}
           TEAM_ID: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_TEAM_ID' || 'IOS_TEAM_ID'] }}
         run: |
@@ -255,6 +257,26 @@ jobs:
           echo "YONDER_IOS_PUSH=1" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$keychain" >/dev/null
           if [ "$BUNDLE_ID" = net.yonderbot.app ]; then
+            if [ -n "${SHARE_PROFILE_BASE64:-}" ]; then
+              mkdir -p "$dir/share"
+              profile_for "$SHARE_PROFILE_BASE64" .share "$dir/share" || {
+                echo "::error::Invalid or expired .share profile for $BUNDLE_ID"
+                exit 1
+              }
+              python3 - "$dir/profile.plist" "$dir/share/profile.plist" <<'PY'
+          import os, plistlib, sys
+          group = f"group.{os.environ['BUNDLE_ID']}.share"
+          for path in sys.argv[1:]:
+              with open(path, "rb") as file:
+                  entitlements = plistlib.load(file)["Entitlements"]
+              if group not in entitlements.get("com.apple.security.application-groups", []):
+                  sys.exit("::error::Both app and .share profiles must include " + group)
+          PY
+              cp "$dir/share/yonder.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$(uuidgen).mobileprovision"
+              echo "IOS_SHARE_PROFILE_NAME=$profile_name" >> "$GITHUB_ENV"
+            else
+              echo "::warning::No .share profile configured. This build will omit the system share extension."
+            fi
             mkdir -p "$dir/notifications"
             if [ "$(read_profile 'Entitlements.com\.apple\.developer\.usernotifications\.communication')" = true ] &&
               profile_for "${NOTIFICATION_PROFILE_BASE64:-}" .notifications "$dir/notifications"; then
@@ -340,6 +362,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.recording string $IOS_RECORDING_PROFILE_NAME" \
               "$RUNNER_TEMP/ExportOptions.plist"
           fi
+          if [ -n "${IOS_SHARE_PROFILE_NAME:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.share string $IOS_SHARE_PROFILE_NAME" \
+              "$RUNNER_TEMP/ExportOptions.plist"
+          fi
           if [ -n "${IOS_NOTIFICATION_PROFILE_NAME:-}" ]; then
             /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.notifications string $IOS_NOTIFICATION_PROFILE_NAME" \
               "$RUNNER_TEMP/ExportOptions.plist"
@@ -374,6 +400,25 @@ jobs:
           if [ "$BUNDLE_ID" = net.yonderbot.app ]; then
             node scripts/release/ios-recording.mjs verify "$app"
             echo "### 灵动岛与锁屏录音扩展已通过归档和 IPA 校验" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "${IOS_SHARE_PROFILE_NAME:-}" ]; then
+            ext="$app/PlugIns/ShareExtension.appex"
+            expect_value "$ext/Info.plist" CFBundleIdentifier "$BUNDLE_ID.share"
+            expect_value "$ext/Info.plist" CFBundleVersion "$BUILD_NUMBER"
+            expect_value "$ext/Info.plist" CFBundleShortVersionString "$MARKETING_VERSION"
+            expect_value "$ext/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.share-services
+            codesign --verify --strict "$ext"
+            codesign -d --entitlements - --xml "$ext" > "$check/share-entitlements.plist"
+            expect_value "$check/share-entitlements.plist" application-identifier "$TEAM_ID.$BUNDLE_ID.share"
+            for info in "$app/Info.plist" "$ext/Info.plist"; do
+              expect_value "$info" YonderShareGroup "group.$BUNDLE_ID.share"
+              expect_value "$info" YonderShareKeychainGroup "$TEAM_ID.$BUNDLE_ID.share-auth"
+            done
+            for keys in "$check/entitlements.plist" "$check/share-entitlements.plist"; do
+              expect_value "$keys" 'com\.apple\.security\.application-groups.0' "group.$BUNDLE_ID.share"
+            done
+            expect_value "$check/entitlements.plist" keychain-access-groups.1 "$TEAM_ID.$BUNDLE_ID.share-auth"
+            expect_value "$check/share-entitlements.plist" keychain-access-groups.0 "$TEAM_ID.$BUNDLE_ID.share-auth"
           fi
           if [ -n "${IOS_NOTIFICATION_PROFILE_NAME:-}" ]; then
             ext="$app/PlugIns/NotificationService.appex"

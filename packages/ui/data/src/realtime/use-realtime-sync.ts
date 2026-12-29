@@ -12,7 +12,10 @@ import { applyServerEvent, reconcileRealtime } from "./events.ts";
 /** How often an interrupted connection is retried when no focus, visibility or online event arrives. */
 const RECOVERY_POLL_MS = 15_000;
 
-export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void {
+export function useRealtimeSync(
+	prepareOutgoingFile?: PrepareOutgoingFile,
+	onSent?: (owner: string, conversation: string) => void,
+): void {
 	const { api, client, realtime, signOutLocal } = useData();
 	const queryClient = useDataQueryClient();
 	const outbox = chatOutbox(queryClient, api);
@@ -28,6 +31,7 @@ export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void
 			() => client.refreshSession({ throwOnUnavailable: true }),
 			prepareOutgoingFile,
 			client.supportsBackgroundUploads,
+			onSent,
 		);
 		realtime.connect();
 		const resume = () => {
@@ -64,7 +68,7 @@ export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void
 			document.removeEventListener("visibilitychange", visible);
 			realtime.stop();
 		};
-	}, [client, outbox, prepareOutgoingFile, queryClient, realtime, status]);
+	}, [client, onSent, outbox, prepareOutgoingFile, queryClient, realtime, status]);
 
 	useEffect(() => {
 		// The connection is created with callbacks; rebinding here keeps them current without

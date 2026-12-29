@@ -22,6 +22,7 @@ function profile({
 	extra = "",
 	debug = false,
 	communication = false,
+	share = false,
 } = {}) {
 	return Buffer.from(
 		plist(
@@ -31,6 +32,9 @@ function profile({
 				`<key>Entitlements</key><dict>${row("application-identifier", `${profileTeam}.${app}`)}` +
 				row("com.apple.developer.team-identifier", profileTeam) +
 				(aps ? row("aps-environment", aps) : "") +
+				(share
+					? `<key>com.apple.security.application-groups</key><array><string>group.${bundle}.share</string></array>`
+					: "") +
 				(communication ? "<key>com.apple.developer.usernotifications.communication</key><true/>" : "") +
 				`<key>get-task-allow</key><${debug}/></dict>${extra}`,
 		),
@@ -441,3 +445,32 @@ test("notification extension requires an eligible host and independent App Store
 		assert.equal(result.stdout.includes("Using standard APNs alerts"), !expected);
 	}
 });
+
+test(
+	"configured system sharing requires matching profiles, both app groups and a real embedded extension",
+	mac,
+	(t) => {
+		for (const [host, extension, valid] of [
+			[false, true, false],
+			[true, false, false],
+			[true, true, true],
+		]) {
+			const { step, ipa, env } = fixture(t);
+			const result = step("还原签名材料", {
+				PROFILE_BASE64: profile({ share: host }),
+				SHARE_PROFILE_BASE64: profile({ app: `${bundle}.share`, name: "Fixture Share", share: extension }),
+			});
+			if (!valid) {
+				assert.notEqual(result.status, 0);
+				assert.match(result.stdout + result.stderr, /Both app and .share profiles/);
+				continue;
+			}
+			assertOk(result);
+			assert.match(readFileSync(env.GITHUB_ENV, "utf8"), /IOS_SHARE_PROFILE_NAME=Fixture Share/);
+			ipa();
+			const missing = step("导出 IPA", { IOS_SHARE_PROFILE_NAME: "Fixture Share" });
+			assert.notEqual(missing.status, 0);
+			assert.match(missing.stdout, /missing or invalid CFBundleIdentifier/);
+		}
+	},
+);
