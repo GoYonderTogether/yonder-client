@@ -31,6 +31,7 @@ import { useTranslation } from "react-i18next";
 import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceReference, DeviceText } from "../features/shared/device-reference.tsx";
 import { useDismissAppNotice } from "../features/shared/notice.tsx";
+import { hasLiveDeviceSnapshot } from "../lib/device-presence.ts";
 import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
@@ -204,6 +205,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const controls = checked?.some((key) => key === "desktop" || key === "terminal");
 	const mayConfirm = confirmable && (!row.selectFolder || folderOnDevice);
 	const showPicker = mayConfirm && (picking || !device);
+	const deviceId = confirmable ? device?.id : row.deviceId;
 	const deviceName = confirmable ? device?.name : row.deviceName;
 	const scope = connectorIds.includes("local-files")
 		? connectorIds.includes("computer-control")
@@ -237,11 +239,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const continuationFault = row.state === "granted" && row.continuation === "failed";
 	const deviceFault = (showPicker && devices.isError) || (remoteFolder && presence.isError);
 	const remoteTarget =
-		remoteFolder &&
-		!presence.isPending &&
-		!presence.isPaused &&
-		!presence.isError &&
-		!presence.data?.snapshotUnavailable
+		remoteFolder && hasLiveDeviceSnapshot(presence)
 			? presence.data?.items.find((item) => item.id === row.deviceHintId)
 			: undefined;
 	const folderOffline = remoteFolder
@@ -347,13 +345,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	return (
 		<InteractionCard
 			as="div"
-			title={
-				<DeviceText
-					name={deviceName}
-					status={device?.online && confirmable ? "online" : undefined}
-					text={faultTitle ?? cardTitle}
-				/>
-			}
+			title={<DeviceText name={deviceName} deviceId={deviceId} text={faultTitle ?? cardTitle} />}
 			className={
 				faultTitle
 					? "interaction-card-auth interaction-card-fault"
@@ -362,7 +354,13 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 						: "interaction-card-auth"
 			}
 			label={faultTitle ?? (choices ? capabilityTitle : title)}
-			detail={faultTitle && cardDetail && !choices ? <DeviceText name={deviceName} text={cardDetail} /> : cardDetail}
+			detail={
+				faultTitle && cardDetail && !choices ? (
+					<DeviceText name={deviceName} deviceId={deviceId} text={cardDetail} />
+				) : (
+					cardDetail
+				)
+			}
 			marker={
 				settledCard || continuationFault ? (
 					<span className="interaction-card-state-badge">

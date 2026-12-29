@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { PermissionChoice } from "../features/me/connectors/permission-choice.tsx";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
+import { hasLiveDeviceSnapshot } from "../lib/device-presence.ts";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "../lib/local-files.ts";
@@ -61,6 +62,8 @@ function GrantCard({
 	const canDirectConfirm = onTarget && customConnectorsSupported();
 	const sameHostConnected =
 		!canDirectConfirm &&
+		!settled &&
+		hasLiveDeviceSnapshot(devices) &&
 		!isTauri() &&
 		Boolean(
 			devices.data?.items.some(
@@ -127,15 +130,11 @@ function GrantCard({
 	const name = t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
 	const stateText = t(`connectors.requestState.${row.state}`);
 	const title = name;
-	const source = devices.data?.items.find((item) => item.id === proposal.deviceId);
+	// A past grant and the device’s current presence have independent lifetimes.
 	const ref = {
 		embedded: phase === "changed",
 		name: proposal.deviceName,
-		device: source,
-		status:
-			devices.data?.snapshotUnavailable || devices.isError || devices.isPaused || settled || isTauri()
-				? undefined
-				: source?.status,
+		deviceId: proposal.deviceId,
 	};
 	return (
 		<InteractionCard

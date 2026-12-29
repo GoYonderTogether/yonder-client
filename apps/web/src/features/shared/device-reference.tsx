@@ -4,6 +4,7 @@ import { useDevices } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { hasLiveDeviceSnapshot } from "../../lib/device-presence.ts";
 
 type DeviceReferenceProps = {
 	name: string;
@@ -11,10 +12,18 @@ type DeviceReferenceProps = {
 	status?: DeviceSummary["status"] | undefined;
 	/** A containing tab, switch or choice already owns the tap. */
 	embedded?: boolean | undefined;
+	refreshOnOpen?: boolean;
 };
 
+/** Mount one live observer only while inspecting a reference. Its first fetch and
+ * subsequent refreshes update every badge through the shared devices query. */
+function LivePresence() {
+	useDevices({ live: true });
+	return null;
+}
+
 /** Names are display text only. Two devices can have the same model or remark. */
-export function DeviceReference({ name, device, status, embedded }: DeviceReferenceProps) {
+export function DeviceReference({ name, device, status, embedded, refreshOnOpen }: DeviceReferenceProps) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [open, setOpen] = useState(false);
@@ -64,6 +73,7 @@ export function DeviceReference({ name, device, status, embedded }: DeviceRefere
 					onClose={() => setOpen(false)}
 					closeLabel={t("app.close")}
 				>
+					{refreshOnOpen && <LivePresence />}
 					<div className="grid gap-[var(--spacing-2)] px-[var(--spacing-5)] pb-[var(--spacing-5)] text-body">
 						{device && device.name !== name && <span className="wrap-anywhere">{device.name}</span>}
 						<span>
@@ -95,12 +105,12 @@ export function AccountDeviceReference({
 }) {
 	const query = useDevices();
 	const device = query.data?.items.find((item) => item.id === deviceId);
-	const unknown = query.isError || query.isPaused || query.data?.snapshotUnavailable;
 	return (
 		<DeviceReference
 			device={device}
+			refreshOnOpen
 			name={device?.remark?.trim() || device?.name || name}
-			status={unknown ? undefined : device?.status}
+			status={hasLiveDeviceSnapshot(query) ? device?.status : undefined}
 			embedded={embedded}
 		/>
 	);

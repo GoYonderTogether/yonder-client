@@ -189,3 +189,13 @@ test("a named Mac permission receipt never claims it merely opened settings", ()
 	show("system-permissions", "answered", false, "here");
 	expect(screen.queryByText("已打开设置")).toBeNull();
 });
+
+test("a failed refresh does not retain a same-host shortcut for a non-connector card", () => {
+	devices.mockReturnValue({
+		isError: true,
+		data: { items: [{ id: "other", status: "online", topology: { sameHostWithCurrent: true } }] },
+	});
+	show("theme", "open", false, "other");
+	expect(screen.getByText(/MacBook Pro/)).toBeVisible();
+	expect(screen.queryByRole("button")).toBeNull();
+});

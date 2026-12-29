@@ -23,11 +23,20 @@ const state = vi.hoisted(() => ({
 	focusDesktop: vi.fn(),
 	devices: [] as { id: string; status: "online" | "offline"; topology?: { sameHostWithCurrent?: boolean } }[],
 	tauri: true,
+	fault: "",
+	observe: vi.fn(),
 }));
 
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
-	useDevices: () => ({ data: { items: state.devices }, isLoading: false, isError: false }),
+	useDevices: (options?: { live?: boolean }) => {
+		state.observe(options);
+		return {
+			data: { items: state.devices, snapshotUnavailable: state.fault === "snapshot" },
+			isError: state.fault === "error",
+			isPaused: state.fault === "paused",
+		};
+	},
 	useConnectorRequestActions: () => ({
 		cancel: { mutate: state.cancel, isPending: false, isError: false },
 		handoffLocal: { mutateAsync: state.handoffLocal, isPending: false, isError: false },
@@ -107,6 +116,7 @@ beforeEach(() => {
 	state.context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
 	state.devices = [];
 	state.tauri = true;
+	state.fault = "";
 });
 
 test("the card names the device and every tool's read or write in words", () => {
@@ -291,4 +301,49 @@ test("on a verified same-host browser, unlocks choices and triggers desktop loca
 		),
 	).toBeVisible();
 	expect(state.invoke).not.toHaveBeenCalled();
+});
+
+test("a desktop receipt follows its device, even after a failed snapshot and a same-name replacement", () => {
+	const target = { id: "dev_a", name: "MacBook Pro", status: "online" as const, platform: "macos" };
+	const other = { ...target, id: "dev_b", status: "offline" as const };
+	state.devices = [other, target];
+	const row = view({ state: "granted" });
+	const card = show(row);
+	const redraw = () =>
+		card.rerender(
+			<I18nextProvider i18n={createI18n("en")}>
+				<CustomConnectorRequestCard row={row} />
+			</I18nextProvider>,
+		);
+	expect(state.observe).not.toHaveBeenCalledWith({ live: true });
+	fireEvent.click(screen.getByRole("button", { name: "MacBook Pro · Online" }));
+	expect(state.observe).toHaveBeenCalledWith({ live: true });
+	for (const fault of ["error", "paused", "snapshot"]) {
+		state.fault = fault;
+		redraw();
+		expect(screen.getByRole("dialog")).toHaveTextContent("Status unknown");
+	}
+	state.fault = "";
+	state.devices = [other];
+	redraw();
+	expect(screen.getByRole("dialog")).toHaveTextContent("Status unknown");
+	state.devices = [other, target];
+	redraw();
+	expect(screen.getByRole("dialog")).toHaveTextContent("Online");
+	fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+	state.observe.mockClear();
+	redraw();
+	expect(state.observe).not.toHaveBeenCalledWith({ live: true });
+	expect(screen.getByText("Allowed")).toBeVisible();
+	expect(state.invoke).not.toHaveBeenCalled();
+});
+
+test.each(["error", "paused", "snapshot"])("a %s snapshot cannot authorize a cached same-host handoff", (fault) => {
+	state.tauri = false;
+	state.context = null;
+	state.devices = [{ id: "dev_a", status: "online", topology: { sameHostWithCurrent: true } }];
+	state.fault = fault;
+	show(view());
+	expect(screen.queryByRole("button", { name: "Confirm on desktop" })).toBeNull();
+	expect(state.handoffLocal).not.toHaveBeenCalled();
 });

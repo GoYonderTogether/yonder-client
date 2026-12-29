@@ -612,3 +612,14 @@ test.each([
 	expect(screen.queryByRole("button", { name: /^Allow/ })).toBeNull();
 	expect(screen.getByRole("alert")).toBeVisible();
 });
+
+test("a built-in receipt uses the granted device ID, independently of the eligible device list", () => {
+	state.request = view({ state: "granted", deviceId: mac.id, deviceName: mac.name });
+	state.presence.data.items = [
+		{ ...mac, id: "other", status: "online" },
+		{ ...mac, status: "offline" },
+	];
+	show();
+	expect(screen.getByRole("button", { name: "MacBook Pro · Offline" })).toBeVisible();
+	expect(state.confirm).not.toHaveBeenCalled();
+});

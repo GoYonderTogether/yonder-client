@@ -13,6 +13,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { hasLiveDeviceSnapshot } from "../lib/device-presence.ts";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
 import { CardReceipt, QuestionCardAnswers, QuestionCardFields, QuestionFrame } from "./question-card-fields.tsx";
@@ -71,10 +72,11 @@ function OnDevice({
 			</InlineError>
 		);
 	if (!local) {
-		const device = devices.data?.items.find((item) => item.id === target.id);
+		const available = hasLiveDeviceSnapshot(devices);
+		const device = available ? devices.data?.items.find((item) => item.id === target.id) : undefined;
 		if (connectorTitle !== undefined) {
 			if (devices.isPending && !devices.isPaused) return <LoadingRow label={t("app.loading")} />;
-			if (devices.isError || devices.isPaused || !devices.data || devices.data.snapshotUnavailable)
+			if (!available)
 				return (
 					<InlineError onRetry={() => void devices.refetch()} retryLabel={t("app.retry")}>
 						{t("connectors.requestDevicesFault")}
