@@ -11,29 +11,49 @@ export function viewfinderFrame(video: HTMLVideoElement, zoom: number, cover: bo
 	return { x: (width - w) / 2, y: (height - h) / 2, w, h };
 }
 
+type FocusCapabilities = { focusMode?: string[] };
+
+export function enableContinuousFocus(track: MediaStreamTrack) {
+	const modes = (track.getCapabilities?.() as FocusCapabilities | undefined)?.focusMode;
+	if (modes?.includes("continuous") && track.applyConstraints) {
+		void track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+	}
+}
+
 export async function requestCameraFocus(
 	video: HTMLVideoElement,
 	track: MediaStreamTrack,
 	zoom: number,
 	x: number,
 	y: number,
+	cover = true,
 ) {
 	const supported = navigator.mediaDevices?.getSupportedConstraints?.() as { pointsOfInterest?: boolean } | undefined;
 	if (!supported?.pointsOfInterest || !track.applyConstraints || !video.videoWidth || !video.videoHeight) return false;
-	const frame = viewfinderFrame(video, zoom, true);
+	if (!cover && video.clientWidth && video.clientHeight) {
+		// The desktop preview is letterboxed. Ignore taps outside the displayed sensor frame.
+		const scale = Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+		x = 0.5 + ((x - 0.5) * video.clientWidth) / (scale * video.videoWidth);
+		y = 0.5 + ((y - 0.5) * video.clientHeight) / (scale * video.videoHeight);
+		if (x < 0 || x > 1 || y < 0 || y > 1) return false;
+	}
+	const frame = viewfinderFrame(video, zoom, cover);
 	const point = { x: (frame.x + x * frame.w) / video.videoWidth, y: (frame.y + y * frame.h) / video.videoHeight };
-	const modes = (track.getCapabilities?.() as { focusMode?: string[] } | undefined)?.focusMode;
+	const modes = (track.getCapabilities?.() as FocusCapabilities | undefined)?.focusMode;
 	if (modes && !modes.includes("single-shot") && !modes.includes("continuous")) return false;
-	const focusMode = modes?.includes("single-shot")
-		? "single-shot"
-		: modes?.includes("continuous")
-			? "continuous"
+	const focusMode = modes?.includes("continuous")
+		? "continuous"
+		: modes?.includes("single-shot")
+			? "single-shot"
 			: undefined;
 	const prior = track.getConstraints?.() ?? {};
 	const focus = { pointsOfInterest: [point], ...(focusMode ? { focusMode } : {}) } as MediaTrackConstraintSet;
 	await track.applyConstraints({
 		...prior,
-		advanced: [...(prior.advanced ?? []).filter((item) => !("pointsOfInterest" in item)), focus],
+		advanced: [
+			...(prior.advanced ?? []).filter((item) => !("pointsOfInterest" in item) && !("focusMode" in item)),
+			focus,
+		],
 	});
 	// Advanced constraints can be silently skipped. Never confirm a focus point
 	// when the track reports no active point or the lens remains in manual mode.
@@ -62,7 +82,7 @@ export function cameraCanvas(video: HTMLVideoElement, zoom: number, cover: boole
 	return { canvas, draw };
 }
 
-// A long press must record the same crop shown in the finder. Never stop the
+// A recording must use the same crop shown in the finder. Never stop the
 // original camera when the short-lived cropped stream is released.
 export function recordCameraClip(video: HTMLVideoElement, stream: MediaStream, zoom: number) {
 	if (zoom === 1) return recordMeetingClip(stream);

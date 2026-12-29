@@ -4,6 +4,7 @@ import { applyLiveItemAdded, keys, useApi, useDataQueryClient, useMessages } fro
 import { type Ref, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
+import type { ClipInfo } from "../../app/use-meeting-screen-capture.ts";
 import { mergeMeetingPreview } from "../../lib/meeting-preview.ts";
 import { DeviceText } from "../shared/device-reference.tsx";
 import { liveTranscriptEntries } from "./live-transcript.ts";
@@ -104,9 +105,10 @@ export function MeetingJoinPanel({
 	// A video clip recorded on this device goes straight to object storage (DESIGN 4.3), placed on the
 	// recording by server time: the camera reports a device-clock start, and the clock offset measured
 	// on join turns it into the server's clock. It shows on the timeline when its commit returns.
-	async function uploadClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
+	async function uploadClip(clip: Blob, info: ClipInfo) {
 		const local = await visualSource();
 		const saved = await uploadLiveClip({
+			progress: info,
 			api,
 			meetingId: scene.meetingId,
 			sourceId: local.sourceId,

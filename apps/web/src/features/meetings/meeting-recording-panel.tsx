@@ -193,6 +193,7 @@ export function MeetingRecordingPanel({
 					: undefined;
 	const backupAction = backupRecording ? onStopRecordHere : onRecordHere;
 	const { stage, cameraControl, visualContent, screenSupported, screenStatus, finish } = useMeetingLocalMedia({
+		contextId,
 		elapsedMs: durationMs,
 		caption: transcript
 			.slice(-2)

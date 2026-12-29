@@ -5,7 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { MeetingCamera } from "./meeting-camera.tsx";
-import { requestCameraFocus } from "./meeting-camera-frame.ts";
+import { enableContinuousFocus, requestCameraFocus } from "./meeting-camera-frame.ts";
 
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
 
@@ -360,4 +360,33 @@ test("a camera that silently skips optional focus constraints does not confirm a
 	supported.pointsOfInterest = true;
 	expect(await requestCameraFocus(video, track, 1, 0.2, 0.3)).toBe(false);
 	expect(applyConstraints).toHaveBeenCalledOnce();
+});
+
+test("continuous autofocus remains on after a desktop tap and ignores letterbox bars", async () => {
+	const video = document.createElement("video");
+	Object.defineProperties(video, {
+		videoWidth: { value: 800 },
+		videoHeight: { value: 600 },
+		clientWidth: { value: 1000 },
+		clientHeight: { value: 600 },
+	});
+	const applyConstraints = vi.fn().mockResolvedValue(undefined);
+	const track = {
+		applyConstraints,
+		getSettings: () => ({ pointsOfInterest: [{ x: 0.25, y: 0.5 }], focusMode: "continuous" }),
+		getCapabilities: () => ({ focusMode: ["single-shot", "continuous"] }),
+		getConstraints: () => ({ advanced: [{ zoom: 2 }, { focusMode: "continuous" }] }),
+	} as unknown as MediaStreamTrack;
+	Object.defineProperty(navigator, "mediaDevices", {
+		configurable: true,
+		value: { getSupportedConstraints: () => ({ pointsOfInterest: true }) },
+	});
+	enableContinuousFocus(track);
+	expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ focusMode: "continuous" }] });
+	expect(await requestCameraFocus(video, track, 1, 0.05, 0.5, false)).toBe(false);
+	expect(applyConstraints).toHaveBeenCalledOnce();
+	expect(await requestCameraFocus(video, track, 1, 0.3, 0.5, false)).toBe(true);
+	expect(applyConstraints).toHaveBeenLastCalledWith({
+		advanced: [{ zoom: 2 }, { focusMode: "continuous", pointsOfInterest: [{ x: 0.25, y: 0.5 }] }],
+	});
 });

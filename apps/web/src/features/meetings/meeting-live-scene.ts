@@ -8,6 +8,7 @@ import type {
 } from "@yonder/protocol";
 import { ApiError, type Endpoints, keys, NetworkError, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ClipInfo } from "../../app/use-meeting-screen-capture.ts";
 import { isForeground, subscribeForeground } from "../../lib/foreground.ts";
 import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
@@ -298,6 +299,7 @@ export async function retryMeetingMedia<T>(work: () => Promise<T>, signal?: Abor
  * no application-level duration cap — the size is bounded only by the single PUT the storage accepts.
  */
 export async function uploadLiveClip({
+	progress,
 	api,
 	meetingId,
 	sourceId,
@@ -306,6 +308,7 @@ export async function uploadLiveClip({
 	serverAtMs,
 	durationMs,
 }: {
+	progress?: ClipInfo;
 	api: Endpoints;
 	meetingId: string;
 	sourceId: string;
@@ -317,30 +320,34 @@ export async function uploadLiveClip({
 }): Promise<MeetingLiveClip> {
 	const mime = contentType.split(";")[0]?.trim().toLowerCase();
 	if (!mime?.startsWith("video/") || !blob.size) throw new Error("invalid_clip");
-	const sign = await retryMeetingMedia(() =>
-		api.signLiveMeetingClip(meetingId, { sourceId, contentType: mime }, AbortSignal.timeout(15000)),
-	);
-	await retryMeetingMedia(async () => {
-		const upload = await fetch(sign.uploadUrl, {
-			method: "PUT",
-			headers: sign.headers,
-			body: blob,
-			credentials: "omit",
-			redirect: "error",
-			referrerPolicy: "no-referrer",
-			signal: AbortSignal.timeout(Math.max(30000, Math.ceil(blob.size / 1024) * 10)),
+	let receipt = progress?.receipt;
+	if (!receipt) {
+		const sign = await retryMeetingMedia(() =>
+			api.signLiveMeetingClip(meetingId, { sourceId, contentType: mime }, AbortSignal.timeout(15000)),
+		);
+		await retryMeetingMedia(async () => {
+			const upload = await fetch(sign.uploadUrl, {
+				method: "PUT",
+				headers: sign.headers,
+				body: blob,
+				credentials: "omit",
+				redirect: "error",
+				referrerPolicy: "no-referrer",
+				signal: AbortSignal.timeout(Math.max(30000, Math.ceil(blob.size / 1024) * 10)),
+			});
+			if (!upload.ok)
+				throw new ApiError({ code: "upstream_unavailable", status: upload.status, message: "clip upload failed" });
 		});
-		if (!upload.ok)
-			throw new ApiError({ code: "upstream_unavailable", status: upload.status, message: "clip upload failed" });
-	});
+		receipt = { clipId: sign.clipId, serverAtMs: Math.round(serverAtMs) };
+		await progress?.onUploaded?.(receipt);
+	}
+	const { clipId } = receipt;
 	const details = {
-		serverAtMs: Math.round(serverAtMs),
+		serverAtMs: receipt.serverAtMs,
 		durationMs: Math.max(1, Math.round(durationMs)),
 		byteLength: blob.size,
 	};
-	return retryMeetingMedia(() =>
-		api.commitLiveMeetingClip(meetingId, sign.clipId, details, AbortSignal.timeout(15000)),
-	);
+	return retryMeetingMedia(() => api.commitLiveMeetingClip(meetingId, clipId, details, AbortSignal.timeout(15000)));
 }
 
 /** The same installation id the account already binds this device to, an honest "device identity". */

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { type SaveMeetingClip, useMeetingScreenCapture } from "../../app/use-meeting-screen-capture.ts";
 import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
+import { CameraDraftError, useCameraDraft } from "./camera-draft.tsx";
 import { requestPhotoOrientation } from "./camera-orientation.ts";
 import { MeetingCamera } from "./meeting-camera.tsx";
 import { cameraCanvas } from "./meeting-camera-frame.ts";
@@ -15,6 +16,7 @@ import "./meeting-local-media.css";
 const toolbarButton = "meeting-recording-button meeting-recording-tool";
 
 export function useMeetingLocalMedia({
+	contextId,
 	elapsedMs,
 	caption,
 	photos,
@@ -23,6 +25,7 @@ export function useMeetingLocalMedia({
 	onCamera,
 	cameraAvailable,
 }: {
+	contextId?: string | undefined;
 	elapsedMs: number;
 	caption?: string | undefined;
 	photos: readonly MeetingPhoto[];
@@ -35,6 +38,7 @@ export function useMeetingLocalMedia({
 	const [camera, setCamera] = useState(false);
 	const [openingCamera, setOpeningCamera] = useState(false);
 	const [cameraFailed, setCameraFailed] = useState(false);
+	const draft = useCameraDraft(contextId, onClip);
 	const finishCamera = useRef<() => Promise<void>>(null);
 	const cameraRequest = useRef(0);
 	// A permission dialog may outlive the recording panel.
@@ -131,7 +135,12 @@ export function useMeetingLocalMedia({
 	}
 
 	async function finish() {
-		await finishCamera.current?.();
+		try {
+			await finishCamera.current?.();
+			await draft.retry();
+		} catch {
+			throw new CameraDraftError(t("meetingRecorder.clipPending"));
+		}
 		closeCamera();
 		await Promise.all([snapshot.current, screen.finish()]);
 	}
@@ -211,8 +220,9 @@ export function useMeetingLocalMedia({
 	) : null;
 
 	const mediaNotices =
-		screen.error || cameraFailed ? (
+		screen.error || cameraFailed || (!camera && draft.notice) ? (
 			<div className="meeting-media-notices">
+				{!camera && draft.notice}
 				{screen.error ? (
 					<div className="meeting-screen-error">
 						<p role="alert">{t(`meetingRecorder.media.${screen.error}`)}</p>
@@ -249,7 +259,8 @@ export function useMeetingLocalMedia({
 			photos={photos}
 			caption={caption}
 			onPhoto={onPhoto}
-			onClip={onClip}
+			onClip={draft.onClip}
+			clipNotice={draft.notice}
 			onClose={closeCamera}
 			finishRef={finishCamera}
 		/>

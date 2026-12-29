@@ -3,10 +3,15 @@ import { macMeetingScreen, macScreenToken } from "../lib/mac-meeting-screen.ts";
 import { invokeMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 
-export type SaveMeetingClip = (
-	blob: Blob,
-	info: { startedAtMs: number; durationMs: number; contentType: string },
-) => Promise<void>;
+export type ClipReceipt = { clipId: string; serverAtMs: number };
+export type ClipInfo = {
+	startedAtMs: number;
+	durationMs: number;
+	contentType: string;
+	receipt?: ClipReceipt;
+	onUploaded?: (receipt: ClipReceipt) => Promise<void>;
+};
+export type SaveMeetingClip = (blob: Blob, info: ClipInfo) => Promise<void>;
 
 type Clip = { blob: Blob; startedAtMs: number; durationMs: number; contentType: string };
 type Recording = { recorder: MediaRecorder; clip: Promise<Clip> };

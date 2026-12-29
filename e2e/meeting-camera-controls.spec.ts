@@ -23,8 +23,14 @@ for (const mobile of [false, true]) {
 			const clips: Array<{ id: string; sourceId: string; serverAtMs: number; durationMs: number; byteLength: number }> =
 				[];
 			let signed = 0;
+			let failPut = true;
+			let failCommit = true;
 			const uploads = new Map<string, Buffer>();
 			await page.route("**/camera-upload/*", (route) => {
+				if (failPut) {
+					failPut = false;
+					return route.fulfill({ status: 403 });
+				}
 				const id = route.request().url().split("/").at(-1) ?? "";
 				uploads.set(id, route.request().postDataBuffer() ?? Buffer.alloc(0));
 				return route.fulfill({ status: 200 });
@@ -82,6 +88,10 @@ for (const mobile of [false, true]) {
 					return route.fulfill({ json: { url: `${url.origin}/camera-play/${url.pathname.split("/").at(-2)}` } });
 				const id = url.pathname.match(/clips\/(.+)\/commit$/)?.[1];
 				if (id) {
+					if (failCommit) {
+						failCommit = false;
+						return route.fulfill({ status: 400, json: { code: "invalid_request", message: "retry" } });
+					}
 					const clip = { id, sourceId: "primary", ...request.postDataJSON() };
 					expect(uploads.get(id)?.length).toBe(clip.byteLength);
 					expect(clip.byteLength).toBeGreaterThan(0);
@@ -182,7 +192,7 @@ for (const mobile of [false, true]) {
 			const camera = page.locator(".meeting-camera");
 			const stop = camera.getByRole("button", { name: "停止录像" });
 			// The control changes before the encoder has received a frame. Film a second of
-			// live video before each save, including release of the long-press shutter.
+			// live video before each save, including a simultaneous still photo.
 			const frameTime = () =>
 				camera
 					.locator("video")
@@ -195,12 +205,54 @@ for (const mobile of [false, true]) {
 				const start = await frameTime();
 				await expect.poll(frameTime).toBeGreaterThanOrEqual(start + 1);
 			};
-			await shutter.hover();
-			await page.mouse.down();
+			await shutter.click({ delay: 600 });
+			await expect(photos).toHaveCount(3);
+			expect(signed).toBe(0);
+			await camera.getByRole("button", { name: "视频", exact: true }).click();
+			await camera.getByRole("button", { name: "开始录像" }).click();
 			await recordVideo();
-			await page.mouse.up();
+			await camera.getByRole("button", { name: "拍摄照片" }).click();
+			await expect(photos).toHaveCount(4);
+			await expect(stop).toBeEnabled();
+			await stop.click();
+			const retry = camera.getByRole("button", { name: "重试" });
+			await expect(retry).toBeEnabled();
+			await expect(camera.getByRole("button", { name: "开始录像" })).toBeDisabled();
+			const draft = () =>
+				page.evaluate(
+					() =>
+						new Promise<{ size: number; receipt?: string } | null>((resolve, reject) => {
+							const open = indexedDB.open("yonder-camera-drafts");
+							open.onerror = () => reject(open.error);
+							open.onsuccess = () => {
+								const read = open.result.transaction("clips").objectStore("clips").get("camera-fixture");
+								read.onsuccess = () =>
+									resolve(
+										read.result ? { size: read.result.blob.size, receipt: read.result.info.receipt?.clipId } : null,
+									);
+								read.onerror = () => reject(read.error);
+								open.result.close();
+							};
+						}),
+				);
+			expect((await draft())?.size).toBeGreaterThan(0);
+			await page.screenshot({ path: info.outputPath("retry.png"), scale: "css" });
+			await retry.click();
+			await expect.poll(() => failCommit).toBe(false);
+			await expect(retry).toBeEnabled();
+			await expect(camera.getByRole("button", { name: "开始录像" })).toBeDisabled();
+			expect((await draft())?.receipt).toBe("clip-2");
+			await camera.getByRole("button", { name: "关闭", exact: true }).click();
+			await recording.locator(".meeting-clip-recovery").getByRole("button", { name: "重试" }).click();
 			await expect.poll(() => clips.length).toBe(1);
-			await expect(shutter).toBeEnabled();
+			await expect.poll(draft).toBeNull();
+			await recording
+				.locator(".meeting-recording-actions")
+				.getByRole("button", { name: "摄像头", exact: true })
+				.click();
+			await camera.getByRole("button", { name: "视频", exact: true }).click();
+			expect(signed).toBe(2);
+			await expect(camera.getByRole("button", { name: "开始录像" })).toBeEnabled();
 			if (mobile) await page.locator(".meeting-camera-zoom").getByRole("button", { name: "1×" }).click();
 			await camera.getByRole("button", { name: "视频", exact: true }).click();
 			await camera.getByRole("button", { name: "开始录像" }).click();
@@ -214,16 +266,16 @@ for (const mobile of [false, true]) {
 			await expect.poll(() => clips.length).toBe(3);
 			await expect(camera).toHaveCount(0);
 			await expect(recording.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
-			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(2);
+			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(4);
 			await expect(recording.getByRole("button", { name: "移除照片" })).toHaveCount(0);
 			await photos.first().click();
 			await gallery.getByRole("button", { name: "移除照片" }).click();
 			await gallery.getByRole("button", { name: "取消" }).click();
-			await expect(photos).toHaveCount(2);
+			await expect(photos).toHaveCount(4);
 			await gallery.getByRole("button", { name: "移除照片" }).click();
 			await gallery.getByRole("button", { name: "从录音中移除" }).click();
 			await expect(gallery).toHaveCount(0);
-			await expect(photos).toHaveCount(1);
+			await expect(photos).toHaveCount(3);
 			await recording.locator(".meeting-transcript-clip").first().click();
 			await expect
 				.poll(() =>

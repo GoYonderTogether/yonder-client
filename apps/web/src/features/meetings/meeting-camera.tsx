@@ -1,5 +1,14 @@
-import { Captions, Pause, Play, SwitchCamera, X } from "lucide-react";
-import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Camera, Captions, Pause, Play, SwitchCamera, X } from "lucide-react";
+import {
+	type ReactNode,
+	type Ref,
+	useEffect,
+	useEffectEvent,
+	useImperativeHandle,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { SaveMeetingClip } from "../../app/use-meeting-screen-capture.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
@@ -7,7 +16,7 @@ import { isDesktopExperience } from "../../lib/platform.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { meetingPhotoId, PhotoThumbnail } from "../../preview/photo-rotation.tsx";
 import { watchPhotoOrientation } from "./camera-orientation.ts";
-import { cameraCanvas, recordCameraClip, requestCameraFocus } from "./meeting-camera-frame.ts";
+import { cameraCanvas, enableContinuousFocus, recordCameraClip, requestCameraFocus } from "./meeting-camera-frame.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import { recordingDuration } from "./meeting-recorder-capsule.tsx";
 import "./meeting-camera.css";
@@ -28,6 +37,7 @@ export function MeetingCamera({
 	onClose,
 	onPhoto,
 	onClip,
+	clipNotice,
 	caption,
 	finishRef,
 }: {
@@ -42,6 +52,7 @@ export function MeetingCamera({
 	caption?: string | undefined;
 	finishRef?: Ref<() => Promise<void>>;
 	onClip?: SaveMeetingClip | undefined;
+	clipNotice?: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const video = useRef<HTMLVideoElement>(null);
@@ -61,10 +72,12 @@ export function MeetingCamera({
 	const mobile = !isDesktopExperience();
 	const [canSwitch, setCanSwitch] = useState(false);
 	const [error, setError] = useState<
-		"cameraForeground" | "cameraUnavailable" | "cameraPermission" | "photoFailed" | "clipSaveFailed"
+		"cameraForeground" | "cameraUnavailable" | "cameraPermission" | "photoFailed" | "clipSaveFailed" | "clipStartFailed"
 	>();
 	const [ready, setReady] = useState(false);
-	const [saving, setSaving] = useState(false);
+	const [savingPhoto, setSavingPhoto] = useState(false);
+	const [savingVideo, setSavingVideo] = useState(false);
+	const saving = savingPhoto || savingVideo;
 	const [zoom, setZoom] = useState<Zoom>();
 	const [zoomValue, setZoomValue] = useState<number>();
 	const [zoomBusy, setZoomBusy] = useState(false);
@@ -167,6 +180,7 @@ export function MeetingCamera({
 					throw new Error("camera_switch_unverified");
 				}
 				track.current = camera;
+				enableContinuousFocus(camera);
 				camera.addEventListener("ended", ended);
 				const capabilities = camera.getCapabilities?.() as (MediaTrackCapabilities & { zoom?: Zoom }) | undefined;
 				if (capabilities?.zoom && capabilities.zoom.max > capabilities.zoom.min) {
@@ -276,7 +290,7 @@ export function MeetingCamera({
 		const element = video.current;
 		if (saving || photoLimitReached || !element || !element.videoWidth || !element.videoHeight) return;
 		const time = elapsedMs;
-		setSaving(true);
+		setSavingPhoto(true);
 		setError(undefined);
 		try {
 			const { canvas } = cameraCanvas(element, digitalZoom, mobile, orientation.current?.rotation(element));
@@ -296,17 +310,15 @@ export function MeetingCamera({
 		} catch {
 			if (active.current) setError("photoFailed");
 		} finally {
-			if (active.current) setSaving(false);
+			if (active.current) setSavingPhoto(false);
 		}
 	}
 
 	const [showCaptions, setShowCaptions] = useState(true);
 	const [videoMode, setVideoMode] = useState(false);
 	const [recordingClip, setRecordingClip] = useState(false);
-	const recording = useRef<ReturnType<typeof recordCameraClip> | null>(null);
+	const recording = useRef<(ReturnType<typeof recordCameraClip> & { save: SaveMeetingClip }) | null>(null);
 	const pending = useRef<Promise<void> | null>(null);
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const held = useRef(false);
 	function pinchDistance(touches: React.TouchList) {
 		const a = touches[0],
 			b = touches[1];
@@ -315,10 +327,21 @@ export function MeetingCamera({
 	function startClip() {
 		const element = video.current;
 		const stream = element?.srcObject as MediaStream | undefined;
-		if (!element || !stream || recording.current || pending.current || !supportsClip || !ready || saving) return;
+		if (
+			!onClip ||
+			clipNotice ||
+			!element ||
+			!stream ||
+			recording.current ||
+			pending.current ||
+			!supportsClip ||
+			!ready ||
+			saving
+		)
+			return;
 		try {
 			setError(undefined);
-			recording.current = recordCameraClip(element, stream, digitalZoom);
+			recording.current = { ...recordCameraClip(element, stream, digitalZoom), save: onClip };
 			setRecordingClip(true);
 			recording.current.recorder.addEventListener(
 				"stop",
@@ -328,22 +351,23 @@ export function MeetingCamera({
 				{ once: true },
 			);
 		} catch {
-			setError("clipSaveFailed");
+			setError("clipStartFailed");
 		}
 	}
 	function stopClip(): Promise<void> {
-		clearTimeout(timer.current);
 		if (pending.current) return pending.current;
 		const current = recording.current;
-		if (!current || !onClip) return Promise.resolve();
+		if (!current) return Promise.resolve();
 		recording.current = null;
-		setSaving(true);
+		setSavingVideo(true);
 		setRecordingClip(false);
+		let encoded = false;
 		const save = async () => {
 			if (current.recorder.state !== "inactive") current.recorder.stop();
 			const clip = await current.clip;
 			if (!clip.blob.size) throw new Error("empty_clip");
-			await onClip(clip.blob, {
+			encoded = true;
+			await current.save(clip.blob, {
 				startedAtMs: clip.startedAtMs,
 				durationMs: clip.durationMs,
 				contentType: clip.contentType,
@@ -351,12 +375,12 @@ export function MeetingCamera({
 		};
 		pending.current = save()
 			.catch((cause) => {
-				if (active.current) setError("clipSaveFailed");
+				if (active.current && !encoded) setError("clipSaveFailed");
 				throw cause;
 			})
 			.finally(() => {
 				pending.current = null;
-				if (active.current) setSaving(false);
+				if (active.current) setSavingVideo(false);
 			});
 		return pending.current;
 	}
@@ -368,10 +392,6 @@ export function MeetingCamera({
 		[],
 	);
 	useImperativeHandle(finishRef, () => stopClip);
-	function release() {
-		clearTimeout(timer.current);
-		if (held.current) void stopClip().catch(() => {});
-	}
 	function exitCamera() {
 		if (recording.current || pending.current) void stopClip().then(onClose, () => {});
 		else onClose();
@@ -390,9 +410,7 @@ export function MeetingCamera({
 				style={digitalZoom > 1 ? { transform: `scale(${digitalZoom})` } : undefined}
 				onPointerDown={(event) => {
 					tap.current =
-						mobile && event.isPrimary && event.button === 0 && ready
-							? { x: event.clientX, y: event.clientY }
-							: undefined;
+						event.isPrimary && event.button === 0 && ready ? { x: event.clientX, y: event.clientY } : undefined;
 				}}
 				onPointerCancel={() => {
 					tap.current = undefined;
@@ -411,7 +429,7 @@ export function MeetingCamera({
 						y: (event.clientY - bounds.top) / bounds.height,
 					};
 					const request = ++focusRequest.current;
-					void requestCameraFocus(element, camera, digitalZoom, point.x, point.y)
+					void requestCameraFocus(element, camera, digitalZoom, point.x, point.y, mobile)
 						.then((applied) => {
 							if (applied && track.current === camera && request === focusRequest.current) setFocus(point);
 						})
@@ -490,18 +508,19 @@ export function MeetingCamera({
 					)
 				)}
 			</header>
-			{error ? (
-				<p role="status">
-					{t(`meetingRecorder.${error}`)}
-					{!ready && (
-						<button type="button" disabled={saving || recordingClip} onClick={() => setRequested({ ...requested })}>
-							{t("app.retry")}
-						</button>
-					)}
-				</p>
-			) : !ready ? (
-				<p role="status">{t("app.loading")}</p>
-			) : null}
+			{clipNotice ??
+				(error ? (
+					<p role="status">
+						{t(`meetingRecorder.${error}`)}
+						{!ready && (
+							<button type="button" disabled={saving || recordingClip} onClick={() => setRequested({ ...requested })}>
+								{t("app.retry")}
+							</button>
+						)}
+					</p>
+				) : !ready ? (
+					<p role="status">{t("app.loading")}</p>
+				) : null)}
 			<footer>
 				{mobile && showCaptions && caption ? (
 					<div className="meeting-camera-caption">
@@ -544,13 +563,22 @@ export function MeetingCamera({
 					</div>
 				) : null}
 				<div className="meeting-camera-actions">
-					{latest ? (
+					{recordingClip ? (
+						<button
+							type="button"
+							className="meeting-camera-control"
+							aria-label={t("meetingRecorder.cameraCapture")}
+							disabled={!ready || savingPhoto || photoLimitReached}
+							onClick={() => void capture()}
+						>
+							<Camera size={20} aria-hidden="true" />
+						</button>
+					) : latest ? (
 						<button
 							ref={thumbnail}
 							type="button"
 							className="meeting-camera-thumbnail"
 							aria-label={t("meetingRecorder.photosOnDevice")}
-							disabled={recordingClip}
 							onClick={() => setGallery(latest.id)}
 						>
 							<CameraThumbnail key={latest.id} photo={latest} animate={animatePhoto} />
@@ -563,7 +591,7 @@ export function MeetingCamera({
 						className="meeting-camera-shutter"
 						data-recording-clip={recordingClip || undefined}
 						data-video={videoMode || recordingClip || undefined}
-						disabled={!recordingClip && (!ready || saving || (!videoMode && photoLimitReached))}
+						disabled={!recordingClip && (!ready || saving || (videoMode ? Boolean(clipNotice) : photoLimitReached))}
 						aria-label={t(
 							recordingClip
 								? "meetingRecorder.stopClip"
@@ -572,27 +600,7 @@ export function MeetingCamera({
 									: "meetingRecorder.cameraCapture",
 						)}
 						onContextMenu={(event) => event.preventDefault()}
-						onPointerDown={(event) => {
-							if (!event.isPrimary || event.button !== 0) return;
-							held.current = false;
-							if (videoMode || !supportsClip) return;
-							event.currentTarget.setPointerCapture?.(event.pointerId);
-							timer.current = setTimeout(() => {
-								held.current = true;
-								startClip();
-							}, 400);
-						}}
-						onPointerUp={release}
-						onPointerCancel={() => {
-							release();
-							held.current = true;
-						}}
-						onLostPointerCapture={release}
 						onClick={() => {
-							if (held.current) {
-								held.current = false;
-								return;
-							}
 							if (recording.current) void stopClip().catch(() => {});
 							else if (videoMode) startClip();
 							else void capture();

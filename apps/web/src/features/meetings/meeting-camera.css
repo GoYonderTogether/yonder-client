@@ -252,6 +252,19 @@
 .meeting-camera {
 	overflow: hidden;
 }
+.meeting-clip-recovery {
+	text-align: center;
+	font-size: var(--text-caption);
+}
+.meeting-clip-recovery a,
+.meeting-clip-recovery button {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--control-md);
+	padding: var(--spacing-1) var(--spacing-2);
+	font-weight: var(--font-weight-semibold);
+	text-decoration: underline;
+}
 .meeting-camera p button {
 	display: inline-block;
 	padding: var(--spacing-1) var(--spacing-2);

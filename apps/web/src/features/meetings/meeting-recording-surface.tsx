@@ -4,9 +4,11 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
+import type { ClipInfo } from "../../app/use-meeting-screen-capture.ts";
 import { useMeetingSystemAudio } from "../../app/use-meeting-system-audio.ts";
 import { MAIN_BOT_PATH } from "../../app/use-phone-tabs.ts";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { CameraDraftError } from "./camera-draft.tsx";
 import {
 	MeetingRecorderCapsule,
 	type MeetingRecorderController,
@@ -389,8 +391,8 @@ export function useMeetingRecordingSurface(
 		try {
 			try {
 				await Promise.all([ownerMediaFinish.current?.(), systemAudio.finish()]);
-			} catch {
-				setEndError(t("meetingRecorder.media.screenSaveFailed"));
+			} catch (cause) {
+				setEndError(cause instanceof CameraDraftError ? cause.message : t("meetingRecorder.media.screenSaveFailed"));
 				return;
 			}
 			if ((await recorder.stop(id)) === false) setEndError(t("meetingRecorder.errors.failed"));
@@ -458,7 +460,7 @@ export function useMeetingRecordingSurface(
 	}
 	const paused = Boolean(recorder.state.paused);
 	const input = inputStatus(recorder.state);
-	async function uploadOwnerClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
+	async function uploadOwnerClip(clip: Blob, info: ClipInfo) {
 		const scene = ownerScene ?? (await api.currentLiveMeeting()).live;
 		const primary = scene?.sources.find((item) => item.role === "primary_audio");
 		if (
@@ -470,6 +472,7 @@ export function useMeetingRecordingSurface(
 		)
 			throw new Error("live recording source unavailable");
 		const saved = await uploadLiveClip({
+			progress: info,
 			api,
 			meetingId: scene.meetingId,
 			sourceId: primary.id,
