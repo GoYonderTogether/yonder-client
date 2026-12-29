@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { ShareActions } from "../features/shared/share-actions.tsx";
+import { ShareLinkButton } from "../features/shared/share-links.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
 type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };
@@ -133,7 +134,11 @@ export function ForwardMessageDialog({
 					/>
 				) : null}
 				{shareText && !retry.length && !selected.length && !needle && (
-					<div className="forward-share-actions share-actions">
+					<div className="forward-share-actions share-actions flex-wrap">
+						<ShareLinkButton
+							input={{ source: { kind: "messages", messageIds: ids }, text: shareText }}
+							disabled={busy || sharing}
+						/>
 						<ShareActions
 							content={{ text: shareText }}
 							disabled={busy || sharing}

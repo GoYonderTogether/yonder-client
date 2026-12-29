@@ -19,6 +19,7 @@ import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { MeetingLiveDocument } from "../features/meetings/meeting-live-document.tsx";
 import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
 import { type SpeakerDisplay, speakerDisplay } from "../features/meetings/speaker-display.ts";
+import { ShareLinkButton } from "../features/shared/share-links.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
@@ -747,7 +748,14 @@ export function MeetingReading({
 					</>
 				) : shown === "notes" && summary ? (
 					<div className="recording-report">
-						<CopyMarkdown text={meeting.summary ?? summary} />
+						<div className="flex flex-wrap items-center justify-end gap-[var(--spacing-1)] mb-[var(--spacing-2)]">
+							{ownerId && meeting.status === "completed" && meeting.summary && (
+								<ShareLinkButton
+									input={{ source: { kind: "meeting", meetingId: meeting.id }, text: meeting.summary }}
+								/>
+							)}
+							<CopyMarkdown text={meeting.summary ?? summary} />
+						</div>
 						<MessageContent
 							body={summary}
 							sourceAction={(id) =>
