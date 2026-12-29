@@ -105,7 +105,37 @@ for (const mobile of [false, true]) {
 			const stop = dialog.getByRole("button", { name: "结束录音", exact: true });
 			await expect(camera).toHaveText("");
 			await expect(stop).toHaveText("结束");
-			await expect(stop).toHaveCSS("border-radius", "9999px");
+			const actions = dialog.locator(".meeting-recording-actions");
+			const note = actions.getByRole("button", { name: "随手记", exact: true });
+			// Resolve the scaled control tokens in the same document as the recorder.
+			const control = await actions.evaluate((bar, mobile) => {
+				const probe = document.createElement("div");
+				probe.style.cssText =
+					"position:absolute;visibility:hidden;height:var(--control-md);border-radius:var(--radius-control);color:var(--color-danger)";
+				probe.style.width = mobile ? "var(--control-lg)" : "var(--control-md)";
+				bar.append(probe);
+				const style = getComputedStyle(probe);
+				const tokens = { width: style.width, height: style.height, radius: style.borderRadius, danger: style.color };
+				probe.remove();
+				return tokens;
+			}, mobile);
+			for (const button of [camera, note, stop]) {
+				await expect(button).toHaveCSS("border-radius", control.radius);
+				await expect(button).toHaveCSS("height", control.height);
+			}
+			await expect(camera).toHaveCSS("width", control.width);
+			await expect(note).toHaveCSS("width", control.width);
+			await expect(stop).toHaveCSS("color", control.danger);
+			const [bar, lens, pencil, end] = await Promise.all(
+				[actions, camera, note, stop].map((button) => button.boundingBox()),
+			);
+			if (!bar || !lens || !pencil || !end) throw new Error("Missing recording controls");
+			expect(lens.y).toBeCloseTo(end.y, 1);
+			expect(pencil.y).toBeCloseTo(end.y, 1);
+			expect(lens.x + lens.width).toBeLessThan(pencil.x);
+			expect(pencil.x + pencil.width).toBeLessThan(end.x);
+			expect(end.width).toBeGreaterThan(lens.width);
+			expect(end.x + end.width).toBeCloseTo(bar.x + bar.width, 1);
 			await expect(dialog.locator("footer .meeting-recording-device-trigger")).toHaveCount(0);
 			await expect(dialog.locator("header .meeting-recording-device-trigger")).toHaveCount(0);
 			const visuals = dialog.getByRole("radio", { name: "画面", exact: true });
