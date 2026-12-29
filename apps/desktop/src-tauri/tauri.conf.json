@@ -17,6 +17,7 @@
 				"minHeight": 520,
 				"resizable": true,
 				"dragDropEnabled": false,
+				"disableInputAccessoryView": true,
 				"fullscreen": false,
 				"titleBarStyle": "Overlay",
 				"hiddenTitle": true,
