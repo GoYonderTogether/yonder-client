@@ -99,7 +99,11 @@ export function useFrameNavigation() {
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
 	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" ? selection : null;
-	const composerKind: "item" | "ai" | null = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
+	const composerKind: "item" | "ai" | null = taskSelection
+		? "item"
+		: tab === "memory" || visitsRoute || watchingVisit
+			? null
+			: "ai";
 
 	const primary = primaryConversation(items, bot?.id);
 	const mobileBot = phone && tab === "ai" && !visitsRoute;

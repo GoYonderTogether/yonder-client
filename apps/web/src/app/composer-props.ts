@@ -37,7 +37,6 @@ export interface ComposerProps {
 	commandStatus?: ReactNode;
 	modelPicker?: ReactNode;
 	readingSource?: ReactNode;
-	recordAction?: ReactNode;
 	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;

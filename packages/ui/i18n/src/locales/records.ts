@@ -1,5 +1,4 @@
 export const recordsZhCN = {
-	chatPrompt: "和 {{name}} 聊聊灵感",
 	moreTags: "载入更早的标签",
 	noTags: "暂无标签",
 	searchTypes: { all: "全部", note: "随记", recording: "录音", files: "文件", map: "地点" },
@@ -87,7 +86,6 @@ export const recordsZhCN = {
 	resetTime: "使用当前时间",
 };
 export const recordsEn = {
-	chatPrompt: "Chat with {{name}}",
 	moreTags: "Load earlier tags",
 	noTags: "No tags yet",
 	searchTypes: { all: "All", note: "Notes", recording: "Audio", files: "Files", map: "Places" },

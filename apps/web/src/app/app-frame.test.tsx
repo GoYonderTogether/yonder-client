@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { AppFrame } from "./app-frame.tsx";
+import { useRegisterRecordComposer } from "./record-dock.tsx";
 
 // The account's live scene is read over the network; these frame tests have no recording in progress.
 vi.mock("../features/meetings/meeting-live-scene.ts", async (importOriginal) => ({
@@ -159,6 +160,16 @@ vi.mock("../pages/messages-page.tsx", () => ({
 	ConversationPage: ({ conversationId }: { conversationId: string | null }) => <ChatPage id={conversationId} />,
 }));
 vi.mock("../pages/watches-tab.tsx", () => ({ WatchesTab: () => <div>Watch list</div> }));
+vi.mock("../pages/memory-page.tsx", () => ({
+	MemoryList: () => {
+		useRegisterRecordComposer(() => {});
+		return <div>Records mobile list</div>;
+	},
+	MemoryPage: () => {
+		useRegisterRecordComposer(() => {});
+		return <div>Records wide page</div>;
+	},
+}));
 vi.mock("../pages/items-detail.tsx", () => ({ ItemDetailPage: () => <div>Item details</div> }));
 vi.mock("./composer.tsx", () => ({
 	Composer: ({
@@ -309,6 +320,19 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 	expect(await screen.findByText("Watch list")).toBeVisible();
 	router.dispose();
 });
+
+test.each(["mobile", "wide"] as const)(
+	"the records page shows only the record button in the bottom dock and no AI composer (%s)",
+	async (mode) => {
+		const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/memory"] });
+		render(<RouterProvider router={router} />);
+		act(() => capturedShell.onModeChange?.(mode));
+		expect(await screen.findByText(mode === "wide" ? "Records wide page" : "Records mobile list")).toBeVisible();
+		expect(screen.getByRole("button", { name: "records.add" })).toBeVisible();
+		expect(screen.queryByRole("textbox", { name: "Composer" })).not.toBeInTheDocument();
+		router.dispose();
+	},
+);
 
 test("legacy /tasks/scheduled renders as the tasks root and restores the original history entry", async () => {
 	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], {

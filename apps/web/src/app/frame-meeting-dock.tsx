@@ -15,7 +15,7 @@ import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { chatDockFor } from "./frame-chrome.tsx";
 import { FrameComposer, FrameReadingSource } from "./frame-composer.tsx";
 import type { FrameNavigationState } from "./frame-navigation-provider.tsx";
-import { RecordDockProvider } from "./record-dock.tsx";
+import { RecordDockButton, RecordDockProvider, useRecordDock } from "./record-dock.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useFrameChat } from "./use-frame-chat.ts";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
@@ -174,7 +174,16 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 				onShowHistory={pageConversation ? showHistory : undefined}
 			/>
 		);
-	const dock = nav.composerKind === null ? null : chatDockFor(composer, nav.composerKind === "item", nav.conversation);
+	const recordDock = useRecordDock(nav.tab === "memory");
+	const recordAction = nav.tab === "memory" && !nav.meOpen ? recordDock.action : undefined;
+	const dock =
+		nav.tab === "memory" ? (
+			recordAction ? (
+				<RecordDockButton open={recordAction} />
+			) : null
+		) : nav.composerKind === null ? null : (
+			chatDockFor(composer, nav.composerKind === "item", nav.conversation)
+		);
 	const chatVisible = !nav.meOpen && dock === composer && Boolean(chat.target || nav.taskSelection === "new");
 
 	return {
@@ -197,7 +206,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		composer,
 		dock,
 		chatVisible,
-		recordDock: nav.tab === "memory" && dock === composer && !!pageConversation,
+		recordDock,
 		composerAttachmentOpen,
 		showHistory,
 	};
@@ -215,12 +224,7 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 					pending={dock.meeting.live.pendingRecordings}
 					listeningConversationId={dock.recordingSurface.listeningConversationId}
 				>
-					<RecordDockProvider
-						enabled={dock.recordDock}
-						covered={!dock.chatVisible || dock.historyVisible || dock.preset.drawerOpen}
-					>
-						{children}
-					</RecordDockProvider>
+					<RecordDockProvider register={dock.recordDock.register}>{children}</RecordDockProvider>
 				</MeetingPanelProvider>
 			</AskMainBotProvider>
 		</ComposerQuoteContext>

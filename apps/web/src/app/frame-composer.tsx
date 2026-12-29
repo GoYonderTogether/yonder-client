@@ -13,7 +13,6 @@ import { Composer } from "./composer.tsx";
 import { ComposerStatus } from "./composer-status.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
-import { RecordDockButton, useRecordDockAction } from "./record-dock.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
 import { VoiceRetry } from "./voice-retry.tsx";
@@ -94,7 +93,6 @@ export function FrameComposer({
 		chat.directAttachments.busy ||
 		chat.directAttachments.ready === false;
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
-	const onNewRecord = useRecordDockAction();
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
 	const editor = sheetEditor ?? chat.editorRef;
@@ -138,12 +136,11 @@ export function FrameComposer({
 				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}
 				onVoiceActivityChange={handleVoiceActivityChange}
 				recipientName={recipientName}
-				recordAction={onNewRecord && <RecordDockButton open={onNewRecord} />}
 				placeholder={
 					chat.focus
 						? t(chat.focus.anchor ? "tasks.replyToItem" : "tasks.replyInMainChat")
 						: onShowHistory && recipientName
-							? t(onNewRecord ? "records.chatPrompt" : "chat.composerRecipient", { name: recipientName })
+							? t("chat.composerRecipient", { name: recipientName })
 							: undefined
 				}
 				inputLabel={chat.task ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
