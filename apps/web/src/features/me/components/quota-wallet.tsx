@@ -11,15 +11,27 @@ type Wallet = NonNullable<NonNullable<QuotaResponse["membership"]>["wallet"]>;
 type PaidPlan = Exclude<Wallet["tier"], "free">;
 
 type Props = {
+	terms?: string | undefined;
+	onDone?: (() => void) | undefined;
+	onOrderChange?: ((active: boolean) => void) | undefined;
 	plan?: PaidPlan;
 	dailyPoints?: number | undefined;
 	checkout?: NonNullable<QuotaResponse["membership"]>["checkout"];
 };
+export function checkoutAvailable(checkout: Props["checkout"]) {
+	return checkout !== "disabled" && (checkout !== "alipay" || canPay());
+}
 export function PointsCheckout(props: Props) {
 	const { t } = useTranslation();
-	if (props.checkout === "disabled" || (props.checkout === "alipay" && !canPay()))
-		return <p className="text-caption">{t("me.quota.membership.unavailable")}</p>;
-	return props.checkout === "alipay" ? <LiveCheckout plan={props.plan} /> : <PreviewCheckout {...props} />;
+	if (!checkoutAvailable(props.checkout)) return <p className="text-caption">{t("me.quota.membership.unavailable")}</p>;
+	return props.checkout === "alipay" ? (
+		<LiveCheckout plan={props.plan} onDone={props.onDone} onOrderChange={props.onOrderChange} terms={props.terms} />
+	) : (
+		<>
+			{props.terms && <p className="text-body">{props.terms}</p>}
+			<PreviewCheckout {...props} />
+		</>
+	);
 }
 function PreviewCheckout({ plan, dailyPoints }: Props) {
 	const { t, i18n } = useTranslation();
@@ -110,12 +122,79 @@ function PreviewCheckout({ plan, dailyPoints }: Props) {
 	);
 }
 
-export function PointsWallet({ wallet, dailyPoints }: { wallet: Wallet; dailyPoints?: number | undefined }) {
+function summaryValue(points: number, locale: string) {
+	// Restore four-decimal ledger precision before truncating so exact hundredths such as 0.29 survive.
+	const hundredths = Math.floor(Math.round(points * 10_000) / 100);
+	if (points > 0 && hundredths === 0) return "<0.01";
+	return (hundredths / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
+}
+function availablePoints(wallet: Wallet) {
+	return wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0);
+}
+export function BalanceSummary({ wallet, recharge }: { wallet: Wallet; recharge?: (() => void) | undefined }) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const other = wallet.gift + (wallet.legacy ?? 0);
+	const total = summaryValue(availablePoints(wallet), locale);
+	const label = t("me.quota.membership.balanceTitle", { tier: t(`me.quota.membership.${wallet.tier}`) });
+	return (
+		<section className="membership-balance" aria-label={label}>
+			<div className="membership-balance-heading">
+				<div>
+					<span>{label}</span>
+					<strong data-long={total.length > 6 || undefined}>
+						{t("me.quota.membership.points", { points: total })}
+					</strong>
+				</div>
+				{recharge && (
+					<button type="button" onClick={recharge}>
+						{t("me.quota.membership.recharge")}
+					</button>
+				)}
+			</div>
+			<dl>
+				{wallet.daily && (
+					<div>
+						<dt>{t("me.quota.membership.dailyRow")}</dt>
+						<dd>{summaryValue(wallet.daily.remaining, locale)}</dd>
+					</div>
+				)}
+				{(wallet.tier !== "free" || wallet.membership > 0) && (
+					<div>
+						<dt>{t("me.quota.membership.memberLeft")}</dt>
+						<dd>{summaryValue(wallet.membership, locale)}</dd>
+					</div>
+				)}
+				<div>
+					<dt>{t("me.quota.membership.recharged")}</dt>
+					<dd>{summaryValue(wallet.purchased, locale)}</dd>
+				</div>
+				{other > 0 && (
+					<div>
+						<dt>{t("me.quota.membership.otherLeft")}</dt>
+						<dd>{summaryValue(other, locale)}</dd>
+					</div>
+				)}
+			</dl>
+		</section>
+	);
+}
+
+export function PointsWallet({
+	wallet,
+	dailyPoints,
+	onHistory,
+}: {
+	wallet: Wallet;
+	dailyPoints?: number | undefined;
+	onHistory?: () => void;
+}) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const storage = useStorageQuota();
 	const bytes = (n: number) => formatStorageBytes(n, locale);
-	const points = (n: number) => t("me.quota.membership.points", { points: n.toLocaleString(locale) });
+	const points = (n: number) =>
+		t("me.quota.membership.points", { points: n.toLocaleString(locale, { maximumFractionDigits: 4 }) });
 	return (
 		<>
 			<div>
@@ -123,11 +202,7 @@ export function PointsWallet({ wallet, dailyPoints }: { wallet: Wallet; dailyPoi
 					{t(`me.quota.membership.${wallet.tier}`)}
 					{wallet.expiresAt && <> · {t("me.quota.expires", { date: cycleTime(wallet.expiresAt, locale) })}</>}
 				</p>
-				<strong className="text-h3 tabular-nums">
-					{points(
-						wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0),
-					)}
-				</strong>
+				<strong className="text-h3 tabular-nums">{points(availablePoints(wallet))}</strong>
 			</div>
 			<ListGroup>
 				{wallet.daily && (
@@ -147,6 +222,7 @@ export function PointsWallet({ wallet, dailyPoints }: { wallet: Wallet; dailyPoi
 					.map((source) => (
 						<ListRow key={source} title={t(`me.quota.membership.${source}`)} trailing={points(wallet[source])} />
 					))}
+				{onHistory && <ListRow title={t("me.quota.history")} chevron onClick={onHistory} />}
 			</ListGroup>
 			{wallet.entries?.length ? (
 				<details className="text-caption">

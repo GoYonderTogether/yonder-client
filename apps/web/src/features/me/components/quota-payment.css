@@ -1,0 +1,62 @@
+.point-payment,
+.point-payment-input,
+.point-payment-status,
+.point-payment-summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-3);
+}
+.point-payment {
+	gap: var(--spacing-4);
+}
+.point-payment-presets {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--spacing-2);
+}
+.point-payment-presets button {
+	padding-inline: var(--spacing-1);
+}
+.point-payment-presets button[aria-pressed="true"] {
+	color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+	box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.point-payment-summary {
+	gap: var(--spacing-2);
+	padding: var(--spacing-4);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-subtle);
+}
+.point-payment-summary > div,
+.point-payment-reminder {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-2);
+}
+.point-payment-summary strong {
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+.point-payment-note,
+.point-payment-summary span {
+	color: var(--color-text-secondary);
+}
+.point-payment-status {
+	text-align: center;
+	padding-block: var(--spacing-4);
+	gap: var(--spacing-2);
+}
+.point-payment-status p {
+	color: var(--color-text-secondary);
+}
+.point-payment[data-phase="credited"] .point-payment-status strong {
+	color: var(--color-success);
+}
+.point-payment-reminder {
+	border-radius: var(--radius-card);
+	padding: var(--spacing-4);
+	background: var(--membership-glass);
+	color: var(--membership-ink);
+}

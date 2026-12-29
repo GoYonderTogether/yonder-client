@@ -46,11 +46,81 @@
 	max-width: 27rem;
 	margin: 0 auto auto;
 	gap: var(--spacing-4);
-	padding: clamp(var(--spacing-5), 5vh, var(--spacing-12)) var(--spacing-1)
-		max(var(--spacing-5), var(--safe-area-bottom, 0px));
+	padding: var(--spacing-3) var(--spacing-1) max(var(--spacing-5), var(--safe-area-bottom, 0px));
+}
+.membership-account {
+	grid-column: 1 / -1;
+	min-width: 0;
+	display: grid;
+	gap: var(--spacing-3);
+}
+.membership-balance {
+	display: grid;
+	gap: var(--spacing-3);
+	padding: var(--spacing-4) var(--spacing-5);
+	background: var(--membership-tint);
+	border: 1px solid var(--membership-line);
+	border-radius: var(--radius-panel);
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	font-variant-numeric: tabular-nums;
+	color: var(--membership-sub);
+	overflow-wrap: anywhere;
+}
+.membership-balance-heading {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-3);
+	justify-content: space-between;
+	align-items: center;
+}
+.membership-balance strong {
+	letter-spacing: var(--text-title--letter-spacing);
+	display: block;
+	color: var(--membership-ink);
+	font-size: var(--text-title);
+	line-height: var(--text-title--line-height);
+	font-weight: var(--font-weight-semibold);
+}
+.membership-balance button {
+	flex: none;
+	margin-inline-start: auto;
+	border: 1px solid var(--membership-line);
+	border-radius: var(--radius-full);
+	min-height: var(--hit-target);
+	padding-inline: var(--spacing-5);
+	background: var(--membership-glass);
+	box-shadow: var(--membership-raised);
+	color: var(--membership-ink);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+}
+.membership-balance dl {
+	display: flex;
+	align-items: start;
+	gap: var(--spacing-2);
+	flex-wrap: wrap;
+}
+.membership-balance dl > div {
+	flex: 1 0 max-content;
+	max-width: 100%;
+}
+.membership-balance dd {
+	font-weight: var(--font-weight-medium);
+	color: var(--membership-ink);
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
+}
+.membership-note {
+	margin-top: var(--spacing-3);
+	color: var(--membership-sub);
+	text-align: center;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
 }
 .membership-logo {
-	width: 61%;
+	width: 51%;
 	margin-inline: auto;
 }
 .membership-tagline {
@@ -58,7 +128,7 @@
 	color: var(--membership-sub);
 	font-size: var(--text-caption);
 	line-height: var(--text-caption--line-height);
-	margin: var(--spacing-3) 0 var(--spacing-6);
+	margin: var(--spacing-2) 0 var(--spacing-4);
 }
 .membership-page .membership-tabs {
 	background: var(--membership-glass);
@@ -106,8 +176,8 @@
 	display: block;
 	color: var(--membership-ink);
 	font-weight: var(--font-weight-semibold);
-	font-size: var(--text-display);
-	line-height: var(--text-display--line-height);
+	font-size: var(--text-h1);
+	line-height: var(--text-h1--line-height);
 	letter-spacing: var(--text-title--letter-spacing);
 }
 .membership-facts {
@@ -118,7 +188,7 @@
 	color: var(--membership-sub);
 	gap: var(--spacing-1) var(--spacing-2);
 	padding-block: var(--spacing-4);
-	margin-block: var(--spacing-5);
+	margin-block: var(--spacing-4);
 	border-block: 1px solid var(--membership-rule);
 }
 .membership-facts strong {
@@ -178,12 +248,14 @@
 	outline: 2px solid currentColor;
 	outline-offset: 2px;
 }
+.membership-balance button:active,
 .membership-tools button:active,
 .membership-action:active,
 .membership-compare button:active {
 	opacity: 0.8;
 }
 @media (hover: hover) and (pointer: fine) {
+	.membership-balance button:hover,
 	.membership-tools button:hover {
 		background: var(--membership-tint);
 	}
@@ -205,7 +277,17 @@
 		margin: var(--spacing-2) 0 var(--spacing-4);
 	}
 }
+@container membership (width < 42rem) {
+	.membership-balance strong[data-long] {
+		font-size: clamp(var(--text-h3), 5.3cqi, var(--text-h1));
+		line-height: var(--text-h1--line-height);
+	}
+	.membership-balance dl:has(> div:nth-child(4)) > div {
+		flex-basis: calc(50% - var(--spacing-2));
+	}
+}
 @container membership (max-width: 22rem) {
+	.membership-balance,
 	.membership-benefits {
 		padding: var(--spacing-3);
 	}
@@ -214,6 +296,31 @@
 	}
 }
 @container membership (min-width: 42rem) {
+	.membership-balance {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-6);
+		padding: var(--spacing-5) var(--spacing-6);
+	}
+	.membership-balance-heading {
+		display: contents;
+	}
+	.membership-balance-heading button {
+		order: 1;
+	}
+	.membership-balance dl {
+		flex: 1;
+		border-inline-start: 1px solid var(--membership-rule);
+		padding-inline-start: var(--spacing-6);
+		gap: var(--spacing-3);
+	}
+	.membership-balance dl > div {
+		flex: 1 1 auto;
+	}
+	.membership-balance dd {
+		font-size: var(--text-h3);
+		line-height: var(--text-h3--line-height);
+	}
 	.membership-tools button {
 		flex-direction: row;
 		gap: var(--spacing-2);

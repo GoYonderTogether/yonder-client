@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { dailyQuota, useInviteRewardLabel } from "./quota-daily.tsx";
 import { share } from "./quota-share.ts";
-import { PointsCheckout } from "./quota-wallet.tsx";
+import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
@@ -43,7 +43,12 @@ function AddPoints({ checkout }: { checkout: NonNullable<QuotaResponse["membersh
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [show, setShow] = useState(false);
-	const title = t("me.quota.membership.topup");
+	const [ordered, setOrdered] = useState(false);
+	const title = t("me.quota.membership.recharge");
+	function close() {
+		setShow(false);
+		setOrdered(false);
+	}
 	return (
 		<>
 			<Button variant="link" size="sm" onClick={() => setShow(true)}>
@@ -54,13 +59,13 @@ function AddPoints({ checkout }: { checkout: NonNullable<QuotaResponse["membersh
 				size="small"
 				mobilePresentation="sheet"
 				open={show}
-				onClose={() => setShow(false)}
-				title={title}
+				onClose={close}
+				title={ordered ? t("me.quota.membership.orderTitle") : title}
 				closeLabel={t("app.close")}
 			>
 				{show && (
 					<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
-						<PointsCheckout checkout={checkout} />
+						<PointsCheckout checkout={checkout} onDone={close} onOrderChange={setOrdered} />
 					</div>
 				)}
 			</Overlay>
@@ -323,7 +328,11 @@ export function QuotaPause({
 								{usedToday >= dailyLimit && (
 									<span className="interaction-card-status">{t("me.quota.cardLimitReached")}</span>
 								)}
-								<AddPoints checkout={data.membership.checkout} />
+								{checkoutAvailable(data.membership.checkout) ? (
+									<AddPoints checkout={data.membership.checkout} />
+								) : (
+									usage
+								)}
 								{usedToday < dailyLimit && !items.length && <InviteForCard open={() => open("/me/invite")} />}
 							</>
 						) : usedToday >= dailyLimit ? (

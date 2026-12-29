@@ -403,7 +403,10 @@ function pointsAccount(tier: "free" | "pro") {
 }
 test("daily free grants are never compared to monthly plans as a monthly allowance", () => {
 	display(<DailyHome quota={pointsAccount("free")} open={vi.fn()} />);
-	expect(screen.getByText("每日点数")).toBeVisible();
+	expect(screen.getByText("每日赠送")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
+	expect(screen.getByText("另有 3,000 点 / 30 天")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: /免费版.*300 点/ }));
 	expect(screen.getByText(/每天北京时间 04:00 补足/)).toBeTruthy();
 	expect(screen.queryByText("0 点/月")).toBeNull();
 	fireEvent.click(screen.getByRole("radio", { name: "Plus" }));
@@ -413,8 +416,9 @@ test("daily free grants are never compared to monthly plans as a monthly allowan
 	fireEvent.click(screen.getByRole("radio", { name: "Max" }));
 	expect(screen.getByText("600 点")).toBeTruthy();
 	expect(screen.getByText("12,000 点")).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
-	expect(screen.getByText("另有 3,000 点 / 30 天")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "开通 Max" }));
+	expect(screen.getByText(/首次开通当天/)).toBeVisible();
+	expect(screen.queryByText("对比方案")).toBeNull();
 	expect(screen.queryByText("比 免费版 每月多")).toBeNull();
 });
 test("active membership selects the current tier and offers renewal", () => {
@@ -428,7 +432,7 @@ test("free user without cards sees next reset, referral and top-up in the paused
 	pause(q, true);
 	expect(screen.getByText("北京时间 04:00 补足")).toBeTruthy();
 	expect(screen.getByText("邀请好友得重置卡")).toBeTruthy();
-	fireEvent.click(screen.getByText("加量"));
+	fireEvent.click(screen.getByText("充值"));
 	expect(screen.getByRole("textbox", { name: /充值金额/ })).toBeTruthy();
 	expect(data.reset).not.toHaveBeenCalled();
 	expect(data.retry).not.toHaveBeenCalled();
@@ -487,14 +491,15 @@ test("a previous Pro subscription keeps its actual allowance until the renewed t
 	expect(screen.getByText(/新日额从下一期生效/)).toBeVisible();
 });
 
-test("higher plans disable downgrades in tabs and comparison and disclose upgrade terms", () => {
+test("higher plans disable downgrades and go straight to the chosen order with upgrade terms", () => {
 	const q = pointsAccount("pro");
 	display(<DailyHome quota={q} open={vi.fn()} />);
 	expect(screen.getByRole("radio", { name: "Plus" })).toBeDisabled();
 	expect(screen.getByRole("radio", { name: "免费版" })).toBeDisabled();
 	fireEvent.click(screen.getByRole("radio", { name: "Max" }));
 	fireEvent.click(screen.getByRole("button", { name: "升级至 Max" }));
-	expect(screen.getByRole("button", { name: /Plus/ })).toBeDisabled();
+	expect(screen.queryByRole("button", { name: /Plus/ })).toBeNull();
+	expect(screen.queryByText("对比方案")).toBeNull();
 	expect(screen.getByText(/原档剩余天数暂停/)).toBeVisible();
 	expect(screen.getByRole("button", { name: "查看 Max 点数" })).toBeVisible();
 });
@@ -505,4 +510,45 @@ test("a paused lower subscription displays its return window", () => {
 	wallet.paused = [{ tier: "plus", startsAt: "2099-03-02T00:00Z", expiresAt: "2099-03-12T00:00Z" }];
 	display(<DailyHome quota={q} open={vi.fn()} />);
 	expect(screen.getByText(/Plus 将于.*恢复/)).toBeVisible();
+});
+
+test("current balances include purchases while previewing another plan, even when the card wallet is empty", () => {
+	const q = pointsAccount("pro");
+	const wallet = q.membership?.wallet;
+	if (!wallet?.daily) throw Error();
+	wallet.daily.remaining = 251;
+	wallet.membership = 2000;
+	wallet.purchased = 20;
+	wallet.gift = 12;
+	wallet.legacy = 4;
+	q.resetCards.items = [];
+	const open = vi.fn();
+	display(<DailyHome quota={q} open={open} />);
+	fireEvent.click(screen.getByRole("radio", { name: "Max" }));
+	const balance = screen.getByRole("region", { name: "Pro · 可用点数" });
+	expect(balance).toHaveTextContent("2,287 点");
+	expect(balance).toHaveTextContent("今日剩余251");
+	expect(balance).toHaveTextContent("会员余额2,000");
+	expect(balance).toHaveTextContent("充值余额20");
+	expect(balance).toHaveTextContent("其他点数16");
+	fireEvent.click(screen.getByText("卡包"));
+	expect(open).toHaveBeenCalledWith("cards");
+	fireEvent.click(screen.getByRole("button", { name: "充值" }));
+	expect(screen.getByRole("textbox", { name: /充值金额/ })).toBeVisible();
+	expect(screen.queryByText(/原档剩余天数/)).toBeNull();
+});
+test("unavailable checkout keeps balances, cards and usage accessible without purchase buttons", () => {
+	const q = pointsAccount("pro");
+	if (!q.membership) throw Error();
+	q.membership.checkout = "disabled";
+	const open = vi.fn();
+	display(<DailyHome quota={q} open={open} />);
+	expect(screen.getByRole("region", { name: "Pro · 可用点数" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "充值" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "续费 Pro" })).toBeNull();
+	expect(screen.getByRole("button", { name: "卡包" })).toBeVisible();
+	fireEvent.click(screen.getByText("用量"));
+	expect(screen.queryByText("邀请好友")).toBeNull();
+	fireEvent.click(screen.getByText("使用记录"));
+	expect(open).toHaveBeenCalledWith("history");
 });

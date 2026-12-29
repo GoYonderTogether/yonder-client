@@ -1,10 +1,12 @@
 import { ApiError } from "@yonder/api-client";
 import { Button, TextField } from "@yonder/ui-components";
 import { useBillingActions, useMe, usePointsCheckout } from "@yonder/ui-data";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openCommerceUrl, supportsCommerce, trustedCommerceUrl } from "../../../lib/commerce-url.ts";
 import { internalBuild } from "../../../lib/config.ts";
+
+import "./quota-payment.css";
 
 type Tier = "plus" | "pro" | "max";
 type Selection = { plan: Tier } | { yuan: number };
@@ -20,6 +22,7 @@ type Attempt = {
 type Phase =
 	| "pending"
 	| "confirming"
+	| "settling"
 	| "credited"
 	| "expired"
 	| "failed"
@@ -49,6 +52,14 @@ function load(key: string): Attempt | undefined {
 		const a: Attempt = JSON.parse(raw);
 		if (
 			!a?.selection ||
+			typeof a.selection !== "object" ||
+			!("plan" in a.selection
+				? ["plus", "pro", "max"].includes(a.selection.plan)
+				: Number.isInteger(a.selection.yuan) && a.selection.yuan > 0 && a.selection.yuan <= 9999) ||
+			!Number.isSafeInteger(a.points) ||
+			a.points <= 0 ||
+			a.amountMinor <= 0 ||
+			("yuan" in a.selection && a.selection.yuan * 100 !== a.amountMinor) ||
 			typeof a.requestKey !== "string" ||
 			!Number.isSafeInteger(a.amountMinor) ||
 			!Number.isFinite(a.expiresAt)
@@ -64,35 +75,62 @@ function load(key: string): Attempt | undefined {
 	}
 }
 
-export function PaymentReminder() {
-	return canPay() ? <LiveCheckout plan={undefined} reminder /> : null;
+type CheckoutProps = {
+	plan: Tier | undefined;
+	reminder?: boolean;
+	onResume?: (() => void) | undefined;
+	onDone?: (() => void) | undefined;
+	onOrderChange?: ((active: boolean) => void) | undefined;
+	terms?: string | undefined;
+};
+
+export function PaymentReminder({ onResume }: Pick<CheckoutProps, "onResume">) {
+	return canPay() ? <LiveCheckout plan={undefined} reminder onResume={onResume} /> : null;
 }
-export function LiveCheckout({ plan, reminder = false }: { plan: Tier | undefined; reminder?: boolean }) {
+
+export function LiveCheckout(props: CheckoutProps) {
 	const id = useMe().data?.member.id;
 	if (!id) return null;
-	return <PointPayment key={id} storageKey={`yonder.point-order.${id}`} plan={plan} reminder={reminder} />;
+	return <PointPayment key={id} storageKey={`yonder.point-order.${id}`} {...props} />;
 }
 
 export function PointPayment({
 	storageKey,
 	plan,
 	reminder,
-}: {
-	storageKey: string;
-	plan: Tier | undefined;
-	reminder: boolean;
-}) {
+	onResume,
+	onDone,
+	onOrderChange,
+	terms,
+}: CheckoutProps & { storageKey: string }) {
 	const { t, i18n } = useTranslation();
-	const { quote, order } = usePointsCheckout();
+	const { order, quote } = usePointsCheckout();
 	const { read, refreshQuota } = useBillingActions();
-	const [amount, setAmount] = useState("");
 	const [attempt, setAttempt] = useState(() => load(storageKey));
 	const [phase, setPhase] = useState<Phase>();
 	const [retry, checkAgain] = useState(0);
 	const [link, setLink] = useState("");
 	const paymentId = attempt?.id;
+	const creating = useRef(false);
+	const mounted = useRef(false);
+	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const price = (minor: number) =>
-		new Intl.NumberFormat(i18n.resolvedLanguage, { style: "currency", currency: "CNY" }).format(minor / 100);
+		new Intl.NumberFormat(locale, {
+			style: "currency",
+			currency: "CNY",
+			minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
+		}).format(minor / 100);
+	const points = (value: number) => t("me.quota.membership.points", { points: value.toLocaleString(locale) });
+	const active = !!attempt;
+	useEffect(() => {
+		onOrderChange?.(active);
+	}, [active, onOrderChange]);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	useEffect(() => {
 		if (!paymentId) return;
 		if (retry > 0) setPhase("confirming");
@@ -119,8 +157,11 @@ export function PointPayment({
 					if (receipt.status === "paid") void refreshQuota();
 					return;
 				}
-				const confirming = receipt.status === "paid" || Date.parse(receipt.expiresAt) <= Date.now();
-				setPhase((previous) => (confirming ? "confirming" : previous === "openFailed" ? "openFailed" : "pending"));
+				const paid = receipt.status === "paid";
+				const confirming = paid || Date.parse(receipt.expiresAt) <= Date.now();
+				setPhase((previous) =>
+					paid ? "settling" : confirming ? "confirming" : previous === "openFailed" ? "openFailed" : "pending",
+				);
 				timer = setTimeout(poll, confirming ? 5000 : 3000);
 			} catch {
 				if (!stopped) setPhase("checkFailed");
@@ -143,21 +184,22 @@ export function PointPayment({
 		};
 	}, [paymentId, read, refreshQuota, retry, storageKey]);
 
-	const busy = order.isPending || quote.isPending;
 	async function open(url: string) {
 		try {
 			await openCommerceUrl(url, "alipay");
+			setPhase((previous) => (previous === "openFailed" ? "pending" : previous));
 		} catch {
-			setPhase("openFailed");
+			setPhase((previous) => (previous === "pending" ? "openFailed" : previous));
 		}
 	}
 	async function create(a: Attempt) {
-		if (busy) return;
+		if (creating.current) return;
 		const prior = load(storageKey);
 		if (prior && prior.requestKey !== a.requestKey) {
 			setAttempt(prior);
 			return;
 		}
+		creating.current = true;
 		setPhase("pending");
 		save(storageKey, a);
 		setAttempt(a);
@@ -182,133 +224,247 @@ export function PointPayment({
 			save(storageKey, next);
 			setAttempt(next);
 			setLink(url);
+			if (expiresAt > Date.now() && mounted.current) await open(url);
 		} catch (error) {
+			if (load(storageKey)?.requestKey !== a.requestKey) return;
 			if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status) && !a.id) {
 				save(storageKey);
 				setPhase("conflict");
 			} else setPhase("retryOrder");
+		} finally {
+			creating.current = false;
 		}
 	}
-	if (attempt) {
-		const done = phase === "credited" || phase === "expired" || phase === "failed" || phase === "conflict";
-		const label =
-			"plan" in attempt.selection ? t(`me.quota.membership.${attempt.selection.plan}`) : t("me.quota.membership.topup");
-		const retryCheck = phase === "checkFailed";
+	if (!attempt) {
+		if (reminder) return null;
+		return <PaymentForm key={plan ?? "topup"} plan={plan} terms={terms} price={price} quote={quote} onPay={create} />;
+	}
+	const done = phase === "credited" || phase === "expired" || phase === "failed" || phase === "conflict";
+	const item =
+		"plan" in attempt.selection
+			? t("me.quota.membership.paymentTerm", { plan: t(`me.quota.membership.${attempt.selection.plan}`) })
+			: points(attempt.points);
+	const summary = `${item} · ${price(attempt.amountMinor)}`;
+	const status = order.isPending
+		? t("commerce.billing.creating")
+		: phase === "credited"
+			? t("me.quota.membership.credited")
+			: phase === "conflict"
+				? t("me.quota.membership.changed")
+				: phase === "retryOrder" || !paymentId
+					? t("me.quota.membership.verifyOrder")
+					: phase === "settling"
+						? t("me.quota.membership.settling")
+						: phase === "pending"
+							? t("me.quota.membership.awaitingPayment")
+							: t(`commerce.billing.${phase ?? "confirming"}`);
+	function finish() {
+		setAttempt(undefined);
+		setPhase(undefined);
+		setLink("");
+		order.reset();
+		onDone?.();
+	}
+	if (reminder && onResume) {
 		return (
-			<div className="flex flex-col gap-[var(--spacing-3)] text-body">
-				<strong>
-					{label} · {price(attempt.amountMinor)}
-				</strong>
-				<p role="status">
-					{phase === "credited"
-						? t("me.quota.membership.credited")
-						: phase === "conflict"
-							? t("me.quota.membership.tierConflict")
-							: phase === "retryOrder" || (!paymentId && !busy)
-								? t("commerce.billing.createFailed")
-								: t(`commerce.billing.${busy ? "creating" : (phase ?? "pending")}`)}
-				</p>
-				{done ? (
-					<Button
-						onClick={() => {
-							setAttempt(undefined);
-							setPhase(undefined);
-							setLink("");
-							quote.reset();
-							order.reset();
-						}}
-					>
-						{t("app.close")}
-					</Button>
-				) : retryCheck ? (
-					<Button onClick={() => checkAgain((n) => n + 1)}>{t("commerce.checkAgain")}</Button>
-				) : (
-					phase !== "confirming" &&
-					!busy && (
-						<Button
-							variant="primary"
-							pill
-							onClick={() => {
-								if (paymentId && Date.now() >= attempt.expiresAt) {
-									checkAgain((n) => n + 1);
-									return;
-								}
-								if (link) void open(link);
-								else void create(attempt);
-							}}
-						>
-							{link ? t("commerce.billing.openAlipay") : t("me.quota.membership.continuePayment")}
-						</Button>
-					)
-				)}
+			<div className="point-payment-reminder text-body">
+				<div>
+					<strong role="status">{status}</strong>
+					<p className="text-caption">{summary}</p>
+				</div>
+				<Button size="sm" pill onClick={done ? finish : onResume}>
+					{done ? t("me.quota.membership.paymentDone") : t("me.quota.membership.viewOrder")}
+				</Button>
 			</div>
 		);
 	}
-	if (reminder) return null;
-	const selection: Selection = plan ? { plan } : { yuan: Number(amount) };
-	const valid = !!plan || /^[1-9]\d{0,3}$/.test(amount);
-	const result = quote.data;
-	const minor = result?.amountMinor;
-	const verified =
-		result?.provider === "alipay" &&
-		result.currency === "CNY" &&
-		minor !== undefined &&
-		Number.isSafeInteger(minor) &&
-		minor > 0 &&
-		(plan ? !!result.dailyPoints : minor === Number(amount) * 100);
+	const canContinue = phase === "pending" || phase === "openFailed" || phase === "retryOrder" || !paymentId;
 	return (
-		<>
-			{!plan && (
-				<TextField
-					label={t("me.quota.membership.yuan")}
-					inputMode="numeric"
-					autoComplete="off"
-					placeholder={t("me.quota.membership.whole")}
-					value={amount}
-					disabled={busy}
-					error={amount && !valid ? t("me.quota.membership.whole") : undefined}
-					onChange={(e) => {
-						setAmount(e.target.value);
-						quote.reset();
-					}}
-				/>
+		<div className="point-payment text-body" data-phase={phase}>
+			<div className="point-payment-status" role="status">
+				<strong className="text-h2">{status}</strong>
+				<p className="tabular-nums">{summary}</p>
+				{"plan" in attempt.selection && phase === "credited" && (
+					<p>{t("me.quota.membership.addedPoints", { points: attempt.points.toLocaleString(locale) })}</p>
+				)}
+			</div>
+			{done ? (
+				<Button variant="primary" block pill onClick={finish}>
+					{t("me.quota.membership.paymentDone")}
+				</Button>
+			) : phase === "checkFailed" ? (
+				<Button block pill onClick={() => checkAgain((n) => n + 1)}>
+					{t("commerce.checkAgain")}
+				</Button>
+			) : canContinue && !order.isPending ? (
+				<>
+					{phase === "pending" && (
+						<p className="point-payment-note text-caption">{t("me.quota.membership.cashierHint")}</p>
+					)}
+					<Button
+						block
+						pill
+						variant={phase === "pending" ? "secondary" : "primary"}
+						onClick={() => {
+							if (paymentId && Date.now() >= attempt.expiresAt) {
+								checkAgain((n) => n + 1);
+								return;
+							}
+							if (link) void open(link);
+							else void create(attempt);
+						}}
+					>
+						{link ? t("me.quota.membership.reopen") : t("me.quota.membership.continuePayment")}
+					</Button>
+				</>
+			) : null}
+		</div>
+	);
+}
+
+type Quoted = Pick<Attempt, "amountMinor" | "points" | "dailyPoints" | "selection">;
+function PaymentForm({
+	plan,
+	terms,
+	quote,
+	price,
+	onPay,
+}: Pick<CheckoutProps, "plan" | "terms"> & {
+	quote: ReturnType<typeof usePointsCheckout>["quote"];
+	price: (minor: number) => string;
+	onPay: (attempt: Attempt) => Promise<void>;
+}) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const [amount, setAmount] = useState("");
+	const [verified, setVerified] = useState<Quoted>();
+	const [failed, setFailed] = useState(false);
+	const [retry, requestAgain] = useState(0);
+	const valid = !!plan || /^[1-9]\d{0,3}$/.test(amount);
+	const { mutateAsync: getQuote } = quote;
+	function change(next: string) {
+		if (amount === next) return;
+		setVerified(undefined);
+		setFailed(false);
+		requestAgain(0);
+		setAmount(next);
+	}
+	useEffect(() => {
+		if (!valid) return;
+		const selection = plan ? { plan } : { yuan: Number(amount) };
+		let stale = false;
+		async function refresh() {
+			try {
+				const offer = await getQuote(selection);
+				const { amountMinor, points, dailyPoints } = offer;
+				if (stale) return;
+				if (
+					offer.provider !== "alipay" ||
+					offer.currency !== "CNY" ||
+					amountMinor === undefined ||
+					!Number.isSafeInteger(amountMinor) ||
+					amountMinor <= 0 ||
+					!Number.isSafeInteger(points) ||
+					points <= 0 ||
+					(plan
+						? !dailyPoints || dailyPoints < 0 || !Number.isSafeInteger(dailyPoints)
+						: amountMinor !== Number(amount) * 100 || dailyPoints !== undefined)
+				) {
+					setFailed(true);
+					return;
+				}
+				setVerified({ amountMinor, points, dailyPoints, selection });
+			} catch {
+				if (!stale) setFailed(true);
+			}
+		}
+		const timer = setTimeout(refresh, plan || retry ? 0 : 250);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	}, [amount, plan, valid, getQuote, retry]);
+	return (
+		<div className="point-payment text-body">
+			{plan ? (
+				<strong className="text-h2">
+					{t("me.quota.membership.paymentTerm", { plan: t(`me.quota.membership.${plan}`) })}
+				</strong>
+			) : (
+				<div className="point-payment-input">
+					<TextField
+						label={t("me.quota.membership.yuan")}
+						inputMode="numeric"
+						autoComplete="off"
+						placeholder={t("me.quota.membership.whole")}
+						value={amount}
+						error={amount && !valid ? t("me.quota.membership.whole") : undefined}
+						onChange={(e) => change(e.target.value)}
+					/>
+					<div className="point-payment-presets">
+						{[1, 10, 50, 100].map((yuan) => (
+							<Button key={yuan} aria-pressed={String(yuan) === amount} onClick={() => change(String(yuan))}>
+								{price(yuan * 100)}
+							</Button>
+						))}
+					</div>
+				</div>
 			)}
-			{verified && (
-				<p role="status" className="text-body">
-					{plan
-						? t("me.quota.membership.extraPoints", { points: result.points.toLocaleString(i18n.resolvedLanguage) })
-						: t("me.quota.membership.points", { points: result.points.toLocaleString(i18n.resolvedLanguage) })}
-				</p>
-			)}
-			{(quote.isError || (result && !verified)) && <p role="alert">{t("me.quota.membership.failed")}</p>}
-			<Button
-				variant="primary"
-				pill
-				disabled={!valid || busy}
-				onClick={() => {
-					if (!verified) {
-						quote.mutate(selection);
-						return;
-					}
-					void create({
-						selection,
-						requestKey: crypto.randomUUID(),
-						amountMinor: minor,
-						points: result.points,
-						dailyPoints: result.dailyPoints,
-						expiresAt: Date.now() + 900000,
-					});
-				}}
-			>
-				{busy
-					? t("app.loading")
-					: verified
-						? t("me.quota.membership.pay", { price: price(minor) })
-						: t("me.quota.membership.quote")}
-			</Button>
-			<p className="text-caption text-[var(--color-text-secondary)]">
-				{plan ? t("me.quota.membership.noAutoRenew") : t("me.quota.membership.topupTerms")}
+			<div className="point-payment-summary" role="status">
+				{plan && (
+					<div>
+						<span>{t("me.quota.membership.dailyTitle")}</span>
+						<strong>
+							{verified?.dailyPoints
+								? t("me.quota.membership.points", { points: verified.dailyPoints.toLocaleString(locale) })
+								: "—"}
+						</strong>
+					</div>
+				)}
+				<div>
+					<span>{t(plan ? "me.quota.membership.membership" : "me.quota.membership.receivePoints")}</span>
+					<strong>
+						{verified
+							? t("me.quota.membership.points", { points: verified.points.toLocaleString(locale) })
+							: valid && !failed
+								? t("app.loading")
+								: "—"}
+					</strong>
+				</div>
+			</div>
+			<p className="point-payment-note text-caption">
+				{terms} {t(plan ? "me.quota.membership.paymentTerms" : "me.quota.membership.topupTerms")}
 			</p>
-		</>
+			{failed ? (
+				<>
+					<p role="alert">{t("me.quota.membership.quoteFailed")}</p>
+					<Button
+						pill
+						block
+						onClick={() => {
+							setFailed(false);
+							requestAgain((n) => n + 1);
+						}}
+					>
+						{t("commerce.checkAgain")}
+					</Button>
+				</>
+			) : (
+				<Button
+					variant="primary"
+					pill
+					block
+					disabled={!verified}
+					onClick={() => {
+						if (!verified) return;
+						void onPay({ ...verified, requestKey: crypto.randomUUID(), expiresAt: Date.now() + 900000 });
+					}}
+				>
+					{verified
+						? t("me.quota.membership.pay", { price: price(verified.amountMinor) })
+						: t("commerce.billing.alipay")}
+				</Button>
+			)}
+		</div>
 	);
 }

@@ -4,7 +4,7 @@ import { ApiError } from "@yonder/api-client";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import { PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
+import { BalanceSummary, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
 
 const checkout = vi.hoisted(() => ({
 	quote: { mutate: vi.fn(), reset: vi.fn(), data: undefined as undefined | { points: number } },
@@ -144,4 +144,26 @@ test("a quoted plan separates its daily allowance from its extra points", () => 
 	render(display(<PointsCheckout plan="pro" dailyPoints={600} />));
 	expect(screen.getByText("600 点/天")).toBeVisible();
 	expect(screen.getByText("另有 5,000 点 / 30 天")).toBeVisible();
+});
+
+test("home truncates to hundredths, preserves small positive balances and keeps precise usage details", () => {
+	const wallet = {
+		tier: "plus" as const,
+		expiresAt: null,
+		daily: { granted: 330, remaining: 0.29, resetsAt: "2027-01-01" },
+		membership: 100.0099,
+		purchased: 0.0001,
+		gift: 0,
+		invitePoints: 300,
+	};
+	const { rerender } = render(display(<BalanceSummary wallet={wallet} />));
+	expect(screen.getByText("100.3 点")).toBeVisible();
+	expect(screen.getByText("0.29")).toBeVisible();
+	expect(screen.getByText("<0.01")).toBeVisible();
+	expect(screen.getByText("100")).toBeVisible();
+	rerender(display(<BalanceSummary wallet={{ ...wallet, daily: { ...wallet.daily, remaining: 0 }, membership: 0 }} />));
+	expect(screen.getByText("<0.01 点")).toBeVisible();
+	rerender(display(<PointsWallet wallet={wallet} />));
+	expect(screen.getByText("100.0099 点")).toBeVisible();
+	expect(screen.getByText("0.0001 点")).toBeVisible();
 });

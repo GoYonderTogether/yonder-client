@@ -23,7 +23,7 @@ const receipt = {
 vi.mock("@yonder/ui-data", () => ({
 	useBillingActions: () => actions,
 	usePointsCheckout: () => ({
-		quote: { data: offer, mutate: actions.quote, reset: actions.reset },
+		quote: { mutateAsync: actions.quote, reset: actions.reset },
 		order: { mutateAsync: actions.create, reset: actions.reset },
 	}),
 }));
@@ -31,44 +31,49 @@ beforeEach(() => {
 	localStorage.clear();
 	vi.resetAllMocks();
 	vi.useFakeTimers();
+	actions.quote.mockResolvedValue(offer);
 	actions.create.mockResolvedValue(receipt);
 	actions.read.mockResolvedValue(receipt);
+	vi.spyOn(window, "open").mockReturnValue(null);
 });
 afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
-function page(key = "payment-user") {
+function page(key = "payment-user", plan: "pro" | "topup" = "pro", onDone = vi.fn()) {
 	return render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
-			<PointPayment storageKey={key} plan="pro" reminder={false} />
+			<PointPayment storageKey={key} plan={plan === "topup" ? undefined : plan} reminder={false} onDone={onDone} />
 		</I18nextProvider>,
 	);
 }
+async function tick(ms = 0) {
+	await act(() => vi.advanceTimersByTimeAsync(ms));
+}
 async function click(name: RegExp) {
+	await tick();
 	await act(async () => {
 		fireEvent.click(screen.getByRole("button", { name }));
 	});
 }
 test("payment only opens trusted cashier on user action and waits for matching fulfilled payment", async () => {
-	const popup = vi.spyOn(window, "open").mockReturnValue(null);
+	const popup = vi.mocked(window.open);
 	page();
-	await click(/确认订单.*12.50/);
+	await click(/支付宝付款.*12.50/);
 	expect(actions.create).toHaveBeenCalledWith({ plan: "pro", amountMinor: 1250, requestKey: expect.any(String) });
 	expect(localStorage.getItem("payment-user")).not.toContain("gateway.do");
-	expect(popup).not.toHaveBeenCalled();
-	await click(/打开支付宝收银台/);
+	expect(popup).toHaveBeenCalledOnce();
 	expect(popup).toHaveBeenCalledWith(receipt.action.url, "_blank", "noopener,noreferrer");
 	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: false });
 	await act(async () => {
 		fireEvent.focus(window);
 	});
 	expect(actions.refreshQuota).not.toHaveBeenCalled();
-	expect(screen.queryByRole("button", { name: /打开支付宝/ })).toBeNull();
+	expect(screen.queryByRole("button", { name: /重新打开支付宝/ })).toBeNull();
 	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: true });
 	await act(() => vi.advanceTimersByTimeAsync(5000));
 	expect(actions.refreshQuota).toHaveBeenCalledOnce();
-	expect(screen.getByText("点数已到账。")).toBeVisible();
+	expect(screen.getByText("点数已到账")).toBeVisible();
 	expect(localStorage.getItem("payment-user")).toBeNull();
 	await act(() => vi.advanceTimersByTimeAsync(5000));
 	expect(actions.refreshQuota).toHaveBeenCalledOnce();
@@ -76,7 +81,7 @@ test("payment only opens trusted cashier on user action and waits for matching f
 test("recover the original order after losing the network response, never under another account", async () => {
 	actions.create.mockRejectedValueOnce(new Error("offline"));
 	const first = page();
-	await click(/确认订单/);
+	await click(/支付宝付款/);
 	first.unmount();
 	const other = page("other-user");
 	expect(screen.queryByText("继续原订单")).toBeNull();
@@ -87,18 +92,20 @@ test("recover the original order after losing the network response, never under 
 	expect(actions.read).toHaveBeenCalledWith(receipt.id, expect.any(AbortSignal));
 });
 test("a mismatched amount or untrusted payment action never opens a payment URL", async () => {
+	const popup = vi.mocked(window.open);
 	actions.create
 		.mockResolvedValueOnce({ ...receipt, amountMinor: 900 })
 		.mockResolvedValueOnce({ ...receipt, action: { type: "redirect", url: "https://example.org/pay" } });
 	page();
-	await click(/确认订单/);
+	await click(/支付宝付款/);
 	await click(/继续原订单/);
-	expect(screen.queryByText("打开支付宝收银台")).toBeNull();
+	expect(screen.queryByText("重新打开支付宝")).toBeNull();
+	expect(popup).not.toHaveBeenCalled();
 	expect(actions.read).not.toHaveBeenCalled();
 });
 test("reopening a paid order checks its status before any further purchase", async () => {
 	const initial = page();
-	await click(/确认订单/);
+	await click(/支付宝付款/);
 	initial.unmount();
 	actions.read.mockResolvedValueOnce({ ...receipt, status: "paid", fulfilled: true });
 	await act(async () => {
@@ -106,5 +113,141 @@ test("reopening a paid order checks its status before any further purchase", asy
 	});
 	expect(actions.create).toHaveBeenCalledOnce();
 	expect(actions.refreshQuota).toHaveBeenCalledOnce();
-	expect(screen.getByText("点数已到账。")).toBeVisible();
+	expect(screen.getByText("点数已到账")).toBeVisible();
+});
+
+function defer<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((done) => {
+		resolve = done;
+	});
+	return { resolve, promise };
+}
+const oneYuan = { points: 20, amountMinor: 100, provider: "alipay", currency: "CNY" };
+function inputAmount(value: string) {
+	fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+}
+test("a top-up shows the quoted points and one payment opens the cashier; Done leaves the result", async () => {
+	const done = vi.fn();
+	actions.quote.mockResolvedValue(oneYuan);
+	actions.create.mockResolvedValue({ ...receipt, ...oneYuan, dailyPoints: undefined });
+	page("payment-user", "topup", done);
+	await click(/^¥1$/);
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledWith({ yuan: 1 });
+	expect(screen.getByText("20 点")).toBeVisible();
+	expect(screen.getByText("充值点数长期有效。")).toBeVisible();
+	expect(actions.create).not.toHaveBeenCalled();
+	await click(/支付宝付款.*1/);
+	expect(actions.create).toHaveBeenCalledWith({ yuan: 1, amountMinor: 100, requestKey: expect.any(String) });
+	expect(window.open).toHaveBeenCalledOnce();
+	expect(screen.queryByRole("textbox")).toBeNull();
+	expect(screen.getByText("等待付款")).toBeVisible();
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: false });
+	await tick(3000);
+	expect(screen.getByText("付款成功，正在到账")).toBeVisible();
+	expect(screen.queryByRole("button")).toBeNull();
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: true });
+	await tick(5000);
+	expect(screen.getByText(/20 点 · ¥1/)).toBeVisible();
+	expect(actions.refreshQuota).toHaveBeenCalledOnce();
+	await click(/完成/);
+	expect(done).toHaveBeenCalledOnce();
+});
+
+test("only the last valid whole amount is quotable; stale replies cannot change the offer", async () => {
+	const deferred = defer<typeof oneYuan>();
+	actions.quote
+		.mockReturnValueOnce(deferred.promise)
+		.mockResolvedValue({ ...oneYuan, amountMinor: 5000, points: 1000 });
+	page("payment-user", "topup");
+	for (const v of ["00", "0", "1.1", "-1", "10000", "0.5"]) inputAmount(v);
+	await tick(300);
+	expect(actions.quote).not.toHaveBeenCalled();
+	inputAmount("1");
+	await tick(250);
+	inputAmount("5");
+	inputAmount("50");
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledTimes(2);
+	await act(async () => {
+		deferred.resolve(oneYuan);
+	});
+	expect(screen.queryByText("20 点")).toBeNull();
+	expect(screen.getByRole("button", { name: /支付宝付款.*50/ })).toBeEnabled();
+	inputAmount("60");
+	expect(screen.queryByText(/支付宝付款/)).toBeNull();
+	await tick(250);
+	expect(screen.getByRole("alert")).toBeVisible();
+	expect(actions.create).not.toHaveBeenCalled();
+});
+
+test("blocked checkout reopens the same signed action and never creates a second order", async () => {
+	vi.mocked(window.open).mockImplementationOnce(() => {
+		throw new Error("blocked");
+	});
+	page();
+	await click(/支付宝付款/);
+	expect(screen.getByText("无法打开支付宝收银台。")).toBeVisible();
+	await click(/重新打开支付宝/);
+	expect(actions.create).toHaveBeenCalledOnce();
+	expect(window.open).toHaveBeenCalledTimes(2);
+	expect(screen.getByText("等待付款")).toBeVisible();
+	expect(vi.mocked(window.open).mock.calls[0]).toEqual(vi.mocked(window.open).mock.calls[1]);
+});
+
+test("a changed account cannot launch another account's delayed checkout", async () => {
+	const delayed = defer<typeof receipt>();
+	actions.create.mockReturnValueOnce(delayed.promise);
+	const old = page();
+	await click(/支付宝付款/);
+	old.unmount();
+	page("second");
+	await act(async () => {
+		delayed.resolve(receipt);
+	});
+	expect(window.open).not.toHaveBeenCalled();
+	expect(localStorage.getItem("second")).toBeNull();
+	expect(localStorage.getItem("payment-user")).not.toContain("gateway.do");
+});
+
+test("a quote failure can be retried without creating an order", async () => {
+	actions.quote.mockRejectedValueOnce(new Error("offline"));
+	page();
+	await tick();
+	expect(screen.getByRole("alert")).toBeVisible();
+	await click(/重新查询状态/);
+	await tick();
+	expect(screen.getByRole("button", { name: /支付宝付款/ })).toBeEnabled();
+	expect(actions.create).not.toHaveBeenCalled();
+});
+
+test("failed receipt polling retries only the original order and expired orders cannot reopen", async () => {
+	actions.read.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ...receipt, status: "expired" });
+	page();
+	await click(/支付宝付款/);
+	expect(screen.getByText("无法查询支付状态。")).toBeVisible();
+	await click(/重新查询状态/);
+	expect(screen.getByText("订单已过期。")).toBeVisible();
+	expect(actions.create).toHaveBeenCalledOnce();
+	expect(window.open).toHaveBeenCalledOnce();
+	expect(localStorage.getItem("payment-user")).toBeNull();
+	expect(actions.refreshQuota).not.toHaveBeenCalled();
+});
+test("resuming from a reminder never places or opens an order automatically", async () => {
+	const initial = page();
+	await click(/支付宝付款/);
+	initial.unmount();
+	const resume = vi.fn();
+	await act(async () => {
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<PointPayment storageKey="payment-user" plan={undefined} reminder onResume={resume} />
+			</I18nextProvider>,
+		);
+	});
+	await click(/查看订单/);
+	expect(resume).toHaveBeenCalledOnce();
+	expect(actions.create).toHaveBeenCalledOnce();
+	expect(window.open).toHaveBeenCalledOnce();
 });
