@@ -25,6 +25,11 @@ on:
         description: 已验证的 main 完整提交 SHA，主干变化须重新核对
         required: true
         type: string
+      pinned_beta:
+        description: 仅全端测试版，固定已推送到 main 的源码，后续改动留到下版
+        required: false
+        default: false
+        type: boolean
       android_only:
         description: 只发布 Android 测试版，不派发 iOS、桌面或 Web
         required: false
@@ -50,7 +55,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     name: Tag, CHANGELOG and GitHub Release
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +69,7 @@ jobs:
       - name: Lock verified main commit
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PINNED_BETA: ${{ inputs.pinned_beta }}
           INPUT_REF: ${{ inputs.ref }}
           STABLE_ONLY: ${{ inputs.stable_only }}
           ANDROID_ONLY: ${{ inputs.android_only }}
@@ -71,8 +77,17 @@ jobs:
           set -euo pipefail
           [[ "$INPUT_REF" = main && "$GITHUB_REF" = refs/heads/main && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] ||
             { echo "::error::需要 main 和已验证的 40 位 expected_sha"; exit 1; }
-          [[ "$GITHUB_SHA" = "$EXPECTED_SHA" && "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]] ||
-            { echo "::error::main 已变化，请重新核对源码再发布"; exit 1; }
+          if [[ "${PINNED_BETA:-false}" = true ]]; then
+            [[ "$STABLE_ONLY" = false && "$ANDROID_ONLY" = false ]] || exit 1
+            # Only a previous main tip in this release cycle, never a merged topic or a detached snapshot.
+            git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$EXPECTED_SHA" >/dev/null
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+            [[ -z "$(git tag --merged origin/main --no-merged "$EXPECTED_SHA" -l 'v0.*')" ]] || exit 1
+            git checkout --detach "$EXPECTED_SHA"
+          else
+            [[ "$GITHUB_SHA" = "$EXPECTED_SHA" && "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]] ||
+              { echo "::error::main 已变化，请重新核对源码再发布"; exit 1; }
+          fi
           if [ "$STABLE_ONLY" = true ] && [ "$ANDROID_ONLY" = true ]; then
             echo "::error::正式候选需要构建完整产物"
             exit 1
@@ -81,7 +96,7 @@ jobs:
         if: ${{ inputs.require_ci || !inputs.stable_only }}
         run: >-
           node scripts/release/ci-status.mjs
-          --sha "$(git rev-parse HEAD)" --wait 900
+          --sha "$(git rev-parse HEAD)" --wait ${{ inputs.pinned_beta && 4500 || 900 }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: 同一 commit 不重复发版
@@ -124,17 +139,33 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
       - name: 构建 Web 产物（发版前确认可构建）
         run: npm run build
-      # main 与 tag 一次原子推送：要么都成功，要么都没落地。重试只处理瞬时失败；若 main 在发版期间
-      # 被别人推送，推送会一直非快进而失败，此时什么都没有落地（没有 tag、没有 Release），重跑发版即可。
+      # The tag and HEAD stay on the verified release. Only the version changes
+      # are merged into a newer main. A conflict or rejected atomic push publishes nothing.
       - name: 推送 tag 与 main
         run: |
+          set -euo pipefail
           for _ in 1 2 3; do
-            git push --atomic origin "HEAD:main" "refs/tags/v$VERSION" && exit 0
+            target=HEAD
+            if [[ "${PINNED_BETA:-false}" = true ]]; then
+              git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+              tip=$(git rev-parse origin/main)
+              base=$(git rev-parse HEAD^)
+              [[ "$base" = "$EXPECTED_SHA" ]] && git merge-base --is-ancestor "$base" "$tip" || exit 1
+              if [[ "$tip" != "$base" ]]; then
+                version_at() { git show "$1:package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version'; }
+                [[ "$(version_at "$tip")" = "$(version_at "$base")" ]] || exit 1
+                tree=$(git merge-tree --write-tree "$tip" HEAD) || { echo "::error::版本信息合并冲突"; exit 1; }
+                target=$(git commit-tree "$tree" -p "$tip" -p HEAD -m "Merge beta version $VERSION into main")
+              fi
+            fi
+            git push --atomic origin "$target:refs/heads/main" "refs/tags/v$VERSION" && exit 0
             sleep 10
           done
-          echo "::error::推送失败。tag 与 main 都没有更新、也没有 Release；确认 main 后重新触发发版"
+          echo "::error::原子推送失败，请核对远端主干和版本标签"
           exit 1
         env:
+          PINNED_BETA: ${{ inputs.pinned_beta }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           VERSION: ${{ steps.version.outputs.version }}
       - name: Verify pushed release commit
         env:
