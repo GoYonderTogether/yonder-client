@@ -28,6 +28,7 @@ test("Android preparation restores launcher branding, camera permission, native 
 		mkdirSync(join(resources, "xml"), { recursive: true });
 		writeFileSync(join(resources, "xml/file_paths.xml"), '<paths><cache-path name="cache" path="."/></paths>');
 		cpSync(resolve("apps/desktop/prepare-android.mjs"), join(desktop, "prepare-android.mjs"));
+		cpSync(resolve("apps/desktop/prepare-wechat.mjs"), join(desktop, "prepare-wechat.mjs"));
 		cpSync(resolve("apps/desktop/android"), join(desktop, "android"), { recursive: true });
 		cpSync(resolve("apps/desktop/src-tauri/icons/android"), launcher, { recursive: true });
 		writeFileSync(join(android, "app/build.gradle.kts"), "android {}\ndependencies {}\n");
