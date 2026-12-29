@@ -51,7 +51,7 @@ async function openChat(page: Page, { denied = false, path = "/ai" } = {}) {
 async function openActivityTask(page: Page, layout: "desktop" | "phone") {
 	await openBotStatus(page);
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	await status.getByRole("button", { name: new RegExp(title) }).click();
+	await status.getByRole("button", { name: new RegExp(`^${title}`) }).click();
 	const original = page.locator("[data-task-pane-reader]").getByRole("link", { name: "查看原文", exact: true });
 	await expect(original).toHaveAttribute("href", `/tasks/${id}`);
 	await original.click();
@@ -70,7 +70,7 @@ async function expectFullTask(page: Page, layout: "desktop" | "phone") {
 
 async function closeRestoredActivity(page: Page) {
 	const activity = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	await expect(activity.getByRole("button", { name: new RegExp(title) })).toBeVisible();
+	await expect(activity.getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
 	await activity.getByRole("button", { name: "关闭", exact: true }).click();
 }
 
