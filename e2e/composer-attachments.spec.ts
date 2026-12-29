@@ -234,7 +234,7 @@ test("the mobile photo picker puts the photo in the conversation before upload c
 		const caption = "这是刚选好的图片。";
 		const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 		await input.fill(caption);
-		await page.getByRole("button", { name: "发送", exact: true }).click();
+		await input.press("Enter");
 		await expect(page.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
 		await expect(input).toHaveValue("");
 		await expect(page.getByText("发送中…", { exact: true })).toHaveCount(0);

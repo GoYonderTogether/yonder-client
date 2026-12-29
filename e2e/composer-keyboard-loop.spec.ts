@@ -73,7 +73,7 @@ for (const width of [390, 320]) {
 		// lane they run with the representative set below; COMPOSER_KEYBOARD_FULL=1 restores the sweep.
 		const full = Boolean(process.env.COMPOSER_KEYBOARD_FULL);
 		test("IME conversion at a soft wrap keeps the typing column fixed until commit", async ({ page }) => {
-			await isolateChat(page);
+			const api = await isolateChat(page);
 			await page.setViewportSize({ width, height: 450 });
 			await page.goto("/messages/main");
 			const editor = input(page);
@@ -107,9 +107,14 @@ for (const width of [390, 320]) {
 				else expect(await left()).toBe(initial);
 			}
 			await session.detach();
-			await editor.press("Enter");
+			await editor.press("Shift+Enter");
 			await expect(editor).toHaveValue(`${base + pinyin}\n`);
 			await expect(editor).toBeFocused();
+			expect(api.sent).toEqual([]);
+			await editor.press("Backspace");
+			await editor.press("Enter");
+			await expect.poll(() => api.sent).toMatchObject([{ body: base + pinyin }]);
+			await expect(editor).toHaveValue("");
 		});
 
 		test("the expanded draft settles at every keyboard height", async ({ page }) => {
