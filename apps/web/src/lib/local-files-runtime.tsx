@@ -1,4 +1,6 @@
+import { ApiError } from "@yonder/api-client";
 import type {
+	ClientEvent,
 	ConnectorBrowserCapabilities,
 	ConnectorCommand,
 	ConnectorCommandResult,
@@ -27,7 +29,7 @@ import { grantError } from "./local-files-errors.ts";
 import { DESKTOP_OPERATIONS, runConnectorCommand, toConnectorErrorResult } from "./local-files-executors.ts";
 import type { PendingCommand } from "./local-files-runtime-types.ts";
 import { browserGrantMatches } from "./task-browser-connector.ts";
-import { cancelShell, listenShellJobFinished } from "./terminal.ts";
+import { cancelShell, listenShellJobFinished, type ShellNotice } from "./terminal.ts";
 import { beginTrayConnectorWork } from "./tray-bridge.ts";
 
 /**
@@ -40,7 +42,7 @@ import { beginTrayConnectorWork } from "./tray-bridge.ts";
 export function LocalFilesRuntime({ files = true, apple = false }: { files?: boolean; apple?: boolean } = {}) {
 	const { t } = useTranslation();
 	const context = useLocalFilesContext();
-	const { api, realtime } = useData();
+	const { api, realtime, client } = useData();
 	const query = useDataQueryClient();
 	const activityLabel = useRef(t);
 	activityLabel.current = t;
@@ -238,6 +240,22 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			state.cancelNative();
 		};
 
+		const deliveries = new Map<string, ShellNotice & { abort: AbortController }>();
+		const canReport = ({ connectionId, revision }: ShellNotice) => {
+			const grant = currentGrant(connectionId);
+			return (
+				active &&
+				!!client.accessToken &&
+				eligible(connectionId, revision) &&
+				grant?.connectorId === "computer-control" &&
+				grant.capabilities.terminal === true &&
+				!isComputerAccessSuspended(context, "terminal")
+			);
+		};
+		const stopObsoleteReports = () => {
+			for (const delivery of deliveries.values()) if (!canReport(delivery)) delivery.abort.abort();
+		};
+
 		// Settings and chat can finish native authorization in a different order from the server list.
 		// Invalidate old work immediately, before a refetch or an upload can finish.
 		const superseded = ({ connectionId, revision }: ConnectorGrant) =>
@@ -247,6 +265,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			const id = grant.connectionId;
 			if (listedGrant(id)?.revision === grant.revision) written.delete(id);
 			else written.set(id, grant);
+			stopObsoleteReports();
 			for (const state of pending.values()) {
 				if (state.connectionId === id && state.revision !== grant.revision) cancel(state);
 			}
@@ -456,6 +475,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			if (connectionId) {
 				revoked.add(connectionId);
 				written.delete(connectionId);
+				stopObsoleteReports();
 				for (const state of pending.values()) {
 					if (state.connectionId === connectionId) cancel(state);
 				}
@@ -478,13 +498,54 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		};
 		const stopForeground = files || apple ? subscribeForeground(foregroundChanged) : undefined;
 		const stopNativeFocus = files || apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
-		// A job that finished while the window was closed still has to reach the Bot: the native
-		// watcher sends it once (recorded on disk), and this forwards it on the account socket.
+		// Jobs survive the socket and app. Never retain the command or log in a retry queue.
+		const legacySent = new Map<string, number>();
+		const deliver = async (notice: ShellNotice) => {
+			const { jobId, connectionId, revision } = notice;
+			if (!canReport(notice) || deliveries.has(jobId) || (legacySent.get(jobId) ?? 0) > Date.now()) return;
+			const abort = new AbortController();
+			deliveries.set(jobId, { jobId, connectionId, revision, abort });
+			const args = { context, jobId, connectionId, revision };
+			const valid = () => !abort.signal.aborted && canReport(notice);
+			try {
+				const checkSession = client.captureSession();
+				checkSession();
+				const report = await invokeLocalFiles<Extract<ClientEvent, { type: "shell.job.finished" }>>(
+					"shell_job_notice",
+					args,
+				);
+				checkSession();
+				if (!valid() || report.connectionId !== connectionId || report.jobId !== jobId) return;
+				let delivered: boolean;
+				try {
+					const response = await api.submitShellJob(
+						{ ...report, revision },
+						AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+					);
+					if (response?.ok !== true) return;
+					delivered = true;
+				} catch (error) {
+					checkSession();
+					if (!valid() || !(error instanceof ApiError)) return;
+					if (error.status === 404 && (legacySent.has(jobId) || (realtime.status === "open" && realtime.send(report))))
+						legacySent.set(jobId, Date.now() + 60000);
+					if (error.status !== 410 && error.status !== 400) return;
+					delivered = false;
+				}
+				checkSession();
+				if (valid()) {
+					await invokeLocalFiles("shell_job_notice", { ...args, delivered });
+					legacySent.delete(jobId);
+				}
+			} catch {
+				// An unconfirmed delivery stays in jobs.json for the next native tick.
+			} finally {
+				deliveries.delete(jobId);
+			}
+		};
 		let stopShell: (() => void) | undefined;
 		if (files)
-			void listenShellJobFinished((event) => {
-				if (active && realtime.status === "open") realtime.send(event);
-			})
+			void listenShellJobFinished((notice) => void deliver(notice))
 				.then((stop) => {
 					if (active) stopShell = stop;
 					else stop();
@@ -497,11 +558,13 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			for (const state of pending.values()) {
 				if (!eligible(state.connectionId, state.revision)) cancel(state);
 			}
+			stopObsoleteReports();
 			void refreshReady();
 		};
 		void refreshReady();
 		return () => {
 			active = false;
+			stopObsoleteReports();
 			syncListRef.current = null;
 			for (const state of pending.values()) cancel(state);
 			stopEvents();
@@ -513,6 +576,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			if (apple) void resetAppleConnectors(context).catch(() => {});
 			realtime.send({ type: "connector.ready", connections: [] });
 		};
-	}, [api, context, realtime, query, files, apple]);
+	}, [api, context, realtime, client, query, files, apple]);
 	return null;
 }

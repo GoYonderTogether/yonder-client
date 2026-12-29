@@ -69,9 +69,10 @@ export const setup = {
 	realtime,
 	/** The provider memoizes the endpoint group; this stands in for that stable object. */
 	data: {
-		client: { accessToken: "fixture" },
+		client: { accessToken: "fixture", captureSession: () => () => {} },
 		api: {
 			deviceLocationPolicy: vi.fn(),
+			submitShellJob: vi.fn(),
 			submitConnectorResult: (id: string, result: ConnectorCommandResult) => submit(id, result),
 			failConnectorRequest: fail,
 			conversations,
@@ -97,8 +98,7 @@ export const setup = {
 	/** Set by a test to deliver a native `shell-job-finished` payload. */
 	shellFinished: undefined as ((job: unknown) => void) | undefined,
 	listenShellJobFinished: vi.fn(async (listener: (event: unknown) => void) => {
-		// The real wrapper adds the event's `type`; the mock does the same so the test sees the wire shape.
-		setup.shellFinished = (job) => listener({ type: "shell.job.finished", ...(job as object) });
+		setup.shellFinished = listener;
 		return () => {
 			setup.shellFinished = undefined;
 		};

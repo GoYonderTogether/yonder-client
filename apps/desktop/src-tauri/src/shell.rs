@@ -6,9 +6,8 @@
 //! the current owner/device/session, and not have expired. The same checks `local_files_execute`
 //! makes, because a device command must never trust its sender (TOOLS-V3 §4).
 //!
-//! The watcher emits `shell-job-finished` to the main window; the webview turns each one into the
-//! realtime `shell.job.finished` event. Keeping the socket out of Rust means the event uses the same
-//! path as every other connector event, including its one-retry behaviour while reconnecting.
+//! The watcher emits only identifiers. The main window fetches the report with
+//! its active grant and acknowledges it after the server confirms delivery.
 
 use crate::local_files_store::{Capabilities, Context, LocalFilesState};
 use crate::local_files_text::now_ms;
@@ -22,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, WebviewWindow};
 
-/// The app-managed runner. One per process: jobs belong to the device, not to a connection.
+/// The app-managed runner. One per process: capacity is shared, job access is scoped to the originating grant.
 pub struct ShellState(pub Arc<Runner>);
 
 const WATCH_MS: u64 = 700;
@@ -123,6 +122,7 @@ pub async fn shell_execute(
             .map(|(_, flag)| flag.clone())
             .ok_or("permission_denied")?
     };
+    let revision = command["revision"].as_u64().unwrap_or(1);
     let runner = runner(&app).0.clone();
     let work = {
         let runner = runner.clone();
@@ -132,10 +132,10 @@ pub async fn shell_execute(
         let cancelled = cancelled.clone();
         tauri::async_runtime::spawn_blocking(move || {
             if operation == "shell" {
-                shell_runner::start(&runner, &connection_id, &command_id, &args, &cancelled, expires)
+                shell_runner::start(&runner, &connection_id, revision, &command_id, &args, &cancelled, expires)
             } else {
                 let action = args.get("action").and_then(Value::as_str).ok_or("path_invalid")?;
-                shell_jobs_ops::job(&runner, action, &args, &cancelled, expires)
+                shell_jobs_ops::job(&runner, &connection_id, revision, action, &args, &cancelled, expires)
             }
         })
         .await
@@ -177,7 +177,7 @@ pub async fn shell_cancel(
 }
 
 /// Read `jobs.json` after a restart and put every record back in one of its three states. Returns
-/// the counts so the caller can log them; nothing here sends events — the watcher does, once.
+/// the counts so the caller can log them; nothing here sends events — the watcher does until acknowledged.
 pub fn resume(app: &AppHandle) {
     let shell = app.state::<ShellState>();
     let (adopted, finished, lost) = shell_jobs_ops::resume(&shell.0);
@@ -193,12 +193,41 @@ pub fn watch(app: AppHandle) {
         };
         let handle = app.clone();
         let notify: Arc<dyn Fn(&Job) -> bool + Send + Sync> = Arc::new(move |job: &Job| {
-            handle
-                .emit_to("main", "shell-job-finished", shell_jobs_ops::event(job))
-                .is_ok()
+            let state = handle.state::<LocalFilesState>();
+            let Ok(store) = state.try_lock() else { return false };
+            if !store.loaded { return false; }
+            let Some(grant) = store.grants.iter().find(|g| g.connection_id == job.connection_id) else {
+                return true;
+            };
+            if job.revision == 0 || job.revision != grant.revision || !grant.capabilities.terminal {
+                return true;
+            }
+            if store.context.as_ref().is_some_and(|ctx| grant.matches(ctx)) && store.allowed.contains(&job.connection_id) {
+                drop(store);
+                let _ = handle.emit_to("main", "shell-job-finished", json!({
+                    "jobId": job.id, "connectionId": job.connection_id, "revision": job.revision,
+                }));
+            }
+            false
         });
         shell_jobs_ops::settle_all(&shell.0, &notify);
     });
+}
+
+#[tauri::command]
+pub async fn shell_job_notice(
+    app: AppHandle, window: WebviewWindow, context: Context, connection_id: String,
+    job_id: String, revision: u64, delivered: Option<bool>,
+) -> Result<Value, String> {
+    if window.label() != "main" { return Err("permission_denied".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<LocalFilesState>();
+        let grant = state.lock().map_err(|_| "read_failed")?.grant_for(&context, &connection_id)?;
+        if grant.connector_id != "computer-control" || !grant.capabilities.terminal || grant.revision != revision {
+            return Err("permission_denied".into());
+        }
+        shell_jobs_ops::notice(&runner(&app).0, &job_id, &connection_id, revision, delivered)
+    }).await.map_err(|_| "read_failed".to_string())?
 }
 
 /// Where a job's log lives, for tests and for the docs' example paths.

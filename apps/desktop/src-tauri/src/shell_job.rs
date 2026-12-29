@@ -34,6 +34,8 @@ fn flag(args: &Value, key: &str) -> Result<bool, &'static str> {
 /// One `shell_job` call.
 pub fn job(
     runner: &Runner,
+    connection: &str,
+    revision: u64,
     action: &str,
     args: &Value,
     cancelled: &AtomicBool,
@@ -44,8 +46,10 @@ pub fn job(
     if cancelled.load(Ordering::SeqCst) || now_ms() >= expires {
         return Err("cancelled");
     }
+    let read = matches!(action, "list" | "status" | "log" | "wait");
+    let visible = |job: &Job| job.matches_grant(connection, revision, read);
     if action == "list" {
-        let mut items: Vec<&Job> = state.jobs.items.iter().collect();
+        let mut items: Vec<&Job> = state.jobs.items.iter().filter(|job| visible(job)).collect();
         items.sort_by_key(|job| std::cmp::Reverse(job.started_ms));
         let now = now_ms();
         let jobs = items
@@ -65,7 +69,7 @@ pub fn job(
     }
     let id = state
         .jobs
-        .find(requested.ok_or("path_invalid")?)?
+        .find(requested.ok_or("path_invalid")?, visible)?
         .id
         .clone();
     match action {
@@ -266,7 +270,7 @@ pub fn cancel(runner: &Runner, command_id: &str) -> bool {
 }
 
 /// What the background watcher does for every job whose notice is still owed: record the code,
-/// mark it finished, persist, and hand it to the notifier once.
+/// mark it finished, persist, and retry until acknowledged.
 pub fn settle_all(runner: &Runner, notify: &Notify) {
     let Ok(mut state) = runner.state.lock() else {
         return;
@@ -289,12 +293,17 @@ pub fn settle_all(runner: &Runner, notify: &Notify) {
             continue;
         };
         if job.status.finished() && job.notify && !job.notified {
-            let snapshot = job.clone();
-            if notify(&snapshot) {
-                if let Some(stored) = state.jobs.get_mut(&id) {
-                    stored.notified = true;
+            let now = std::time::Instant::now();
+            if job.next_notice.is_some_and(|next| now < next) {
+                continue;
+            }
+            let retire = notify(job);
+            if let Some(stored) = state.jobs.get_mut(&id) {
+                stored.next_notice = Some(now + Duration::from_secs(5));
+                if retire {
+                    stored.notify = false;
+                    let _ = state.jobs.save(&runner.jobs_file);
                 }
-                let _ = state.jobs.save(&runner.jobs_file);
             }
         }
     }
@@ -357,6 +366,31 @@ pub fn resume(runner: &Runner) -> (usize, usize, usize) {
     }
     let _ = state.jobs.save(&runner.jobs_file);
     (adopted, finished, lost)
+}
+
+/// Read from the existing log only on demand. A rejected notice is retired,
+/// never marked delivered. Failed saves remain eligible for idempotent retry.
+pub fn notice(
+    runner: &Runner, id: &str, connection: &str, revision: u64, delivered: Option<bool>,
+) -> Result<Value, String> {
+    let mut state = runner.state.lock().map_err(|_| "read_failed")?;
+    let job = state.jobs.get_mut(id).ok_or("not_found")?;
+    if !job.status.finished() || !job.notify || job.notified || !job.matches_grant(connection, revision, false) {
+        return Err("permission_denied".into());
+    }
+    let Some(accepted) = delivered else {
+        return Ok(event(job));
+    };
+    job.notified = accepted;
+    job.notify = accepted;
+    if let Err(error) = state.jobs.save(&runner.jobs_file) {
+        if let Some(job) = state.jobs.get_mut(id) {
+            job.notified = false;
+            job.notify = true;
+        }
+        return Err(error);
+    }
+    Ok(Value::Null)
 }
 
 /// The event payload for one finished job, as the realtime wire carries it.

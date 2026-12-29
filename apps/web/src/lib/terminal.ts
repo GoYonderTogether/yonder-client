@@ -20,19 +20,8 @@ export async function cancelShell(commandId: string): Promise<void> {
 	await invoke("shell_cancel", { commandId });
 }
 
-/** One finished job, shaped for the realtime `shell.job.finished` event the server turns into a notice. */
-export interface ShellJobFinished {
-	connectionId: string;
-	jobId: string;
-	command: string;
-	status: "done" | "killed" | "lost";
-	exitCode?: number | null;
-	elapsedMs: number;
-	outputTail: string;
-}
-
-/** The realtime event the server turns into one `【事件 · 终端】`. */
-export type ShellJobFinishedEvent = { type: "shell.job.finished" } & ShellJobFinished;
+/** Only these identifiers may be emitted while the main window is disconnected. */
+export type ShellNotice = { connectionId: string; jobId: string; revision: number };
 
 /**
  * Whether a dispatched terminal command may run here: it names a `computer-control` device grant
@@ -74,13 +63,8 @@ export function terminalEligible(
 	);
 }
 
-/**
- * Follow finished jobs. The native watcher sends each one once (`notified` is recorded on disk, so
- * a reconnect or a restart does not send it twice); the runtime forwards it on its own socket.
- */
-export async function listenShellJobFinished(onFinished: (event: ShellJobFinishedEvent) => void): Promise<() => void> {
+/** The native watcher repeats unconfirmed IDs, including after restart. */
+export async function listenShellJobFinished(onFinished: (notice: ShellNotice) => void): Promise<() => void> {
 	const { listen } = await import("@tauri-apps/api/event");
-	return listen<ShellJobFinished>("shell-job-finished", ({ payload }) =>
-		onFinished({ type: "shell.job.finished", ...payload }),
-	);
+	return listen<ShellNotice>("shell-job-finished", ({ payload }) => onFinished(payload));
 }

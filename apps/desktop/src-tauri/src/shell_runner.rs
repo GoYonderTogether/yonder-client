@@ -115,7 +115,7 @@ fn workdir(args: &Value) -> Result<PathBuf, &'static str> {
     path.canonicalize().map_err(|_| "not_found")
 }
 
-/// Whether a background watcher should send the completion event for this job.
+/// Return true only to retire a revoked notice. Emission itself never confirms delivery.
 pub type Notify = Arc<dyn Fn(&Job) -> bool + Send + Sync>;
 
 /// The job directory under the runner's root; one per job, holding the log and the `.exit` file.
@@ -138,6 +138,7 @@ fn finished_status(job: &mut Job, exit: Option<i64>) {
 pub fn start(
     runner: &Runner,
     connection_id: &str,
+    revision: u64,
     command_id: &str,
     args: &Value,
     cancelled: &AtomicBool,
@@ -251,6 +252,8 @@ pub fn start(
         exit_code: None,
         stdin,
         connection_id: connection_id.to_owned(),
+        revision,
+        next_notice: None,
         elevated,
         justification,
     };

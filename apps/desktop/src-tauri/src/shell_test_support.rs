@@ -25,12 +25,12 @@ pub fn run_shell(runner: &Runner, command: &str, args: Value) -> Result<Value, &
     if args.get("command").is_none() {
         args["command"] = json!(command);
     }
-    start(runner, "con_shell", "cmd_1", &args, &cancel, u64::MAX)
+    start(runner, "con_shell", 3, "cmd_1", &args, &cancel, u64::MAX)
 }
 
 pub fn run_job(runner: &Runner, action: &str, args: Value) -> Result<Value, &'static str> {
     let cancel = AtomicBool::new(false);
-    ops::job(runner, action, &args, &cancel, u64::MAX)
+    ops::job(runner, "con_shell", 3, action, &args, &cancel, u64::MAX)
 }
 
 /// Wait for a background job to finish with the runner's own `wait`, then read its state.

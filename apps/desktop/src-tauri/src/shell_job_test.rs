@@ -54,6 +54,8 @@ fn restart_marks_a_vanished_process_lost_with_no_exit_code() {
         exit_code: None,
         stdin: false,
         connection_id: "con_shell".into(),
+        revision: 3,
+        next_notice: None,
         elevated: false,
         justification: None,
     });
@@ -104,6 +106,8 @@ fn restart_reads_the_exit_file_for_a_job_that_ended_while_the_client_was_away() 
         exit_code: None,
         stdin: false,
         connection_id: "con_shell".into(),
+        revision: 3,
+        next_notice: None,
         elevated: false,
         justification: None,
     });
@@ -120,7 +124,7 @@ fn restart_reads_the_exit_file_for_a_job_that_ended_while_the_client_was_away() 
 }
 
 #[test]
-fn the_watcher_notifies_once_and_records_it() {
+fn a_local_emit_is_not_a_receipt_and_unconfirmed_jobs_survive_restart() {
     let (runner, root) = sandbox("notify");
     let result = run_shell(&runner, "printf done", args(json!({"background": true}))).unwrap();
     let id = result["jobId"].as_str().unwrap().to_owned();
@@ -129,13 +133,27 @@ fn the_watcher_notifies_once_and_records_it() {
     let sink = seen.clone();
     let notify: Notify = std::sync::Arc::new(move |job: &Job| {
         sink.lock().unwrap().push(job.id.clone());
-        true
+        false
     });
     settle_all(&runner, &notify);
     settle_all(&runner, &notify);
     assert_eq!(*seen.lock().unwrap(), vec![id.clone()]);
-    let state = runner.state.lock().unwrap();
-    assert!(state.jobs.get(&id).unwrap().notified);
+    let restored = Runner::new(root.join("jobs.json"), root.join("jobs"));
+    resume(&restored);
+    settle_all(&restored, &notify);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    let receipt = |connection, revision, outcome| {
+        crate::shell_job::notice(&restored, &id, connection, revision, outcome)
+    };
+    assert!(receipt("other", 3, Some(true)).is_err());
+    assert!(receipt("con_shell", 4, Some(true)).is_err());
+    assert_eq!(receipt("con_shell", 3, None).unwrap()["outputTail"], "done");
+    assert!(!Jobs::load(&restored.jobs_file).get(&id).unwrap().notified);
+    receipt("con_shell", 3, Some(true)).unwrap();
+    resume(&restored);
+    settle_all(&restored, &notify);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+    assert!(Jobs::load(&restored.jobs_file).get(&id).unwrap().notified);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -158,6 +176,8 @@ fn finished_job(runner: &Runner, index: usize) -> Job {
         exit_code: Some(0),
         stdin: false,
         connection_id: "con_shell".into(),
+        revision: 3,
+        next_notice: None,
         elevated: false,
         justification: None,
     }
@@ -223,12 +243,12 @@ fn retention_after_restart_waits_for_the_lost_job_notice() {
     assert!(log.exists());
     assert!(!jobs.items[2].log_path.exists());
     assert_eq!(Jobs::load(&runner.jobs_file).items.len(), 51);
-    let sent: Notify = std::sync::Arc::new(|job| {
-        assert_eq!(job.status, JobStatus::Lost);
-        assert_eq!(event(job)["outputTail"], "saved");
-        true
-    });
-    settle_all(&runner, &sent);
+    let id = &jobs.items[0].id;
+    let report = crate::shell_job::notice(&runner, id, "con_shell", 3, None).unwrap();
+    assert_eq!(report["status"], "lost");
+    assert_eq!(report["outputTail"], "saved");
+    crate::shell_job::notice(&runner, id, "con_shell", 3, Some(true)).unwrap();
+    settle_all(&runner, &unavailable);
     assert!(!log.exists());
     assert_eq!(Jobs::load(&runner.jobs_file).items.len(), 50);
     std::fs::remove_dir_all(root).unwrap();
@@ -359,4 +379,33 @@ fn restart_adopts_a_live_process_and_notes_its_completion() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn shell_jobs_are_scoped_before_prefix_matching_and_legacy_jobs_are_read_only() {
+    let (runner, root) = sandbox("scope");
+    let mut foreign = finished_job(&runner, 0x11);
+    foreign.connection_id = "other".into();
+    let mut old = finished_job(&runner, 0x12);
+    old.revision = 2;
+    let mut legacy = serde_json::to_value(finished_job(&runner, 3)).unwrap();
+    legacy.as_object_mut().unwrap().remove("revision");
+    let current = finished_job(&runner, 1);
+    runner.state.lock().unwrap().jobs.items = vec![
+        current, foreign, old, serde_json::from_value(legacy).unwrap(),
+    ];
+    let list = run_job(&runner, "list", json!({})).unwrap();
+    assert_eq!(list["jobs"].as_array().unwrap().len(), 2);
+    let call = |action, id: &str| run_job(&runner, action, json!({"jobId": id}));
+    assert_eq!(call("log", "job-1").unwrap()["output"], "saved");
+    assert_eq!(call("status", "job-3").unwrap()["output"], "saved");
+    for id in ["job-11-0000", "job-12-0000"] {
+        for action in ["status", "log", "wait", "write", "kill"] {
+            assert_eq!(call(action, id), Err("job_not_found"));
+        }
+    }
+    for action in ["write", "kill"] {
+        assert_eq!(call(action, "job-3"), Err("job_not_found"));
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }

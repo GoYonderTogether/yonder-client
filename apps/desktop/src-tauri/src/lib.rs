@@ -335,6 +335,7 @@ pub fn run() {
             custom_connector_commands::custom_connector_ack,
                         shell::shell_execute,
             shell::shell_cancel,
+            shell::shell_job_notice,
             env_commands::env_status,
             env_commands::env_ensure,
             env_commands::env_repair,

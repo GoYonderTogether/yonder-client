@@ -1,5 +1,6 @@
 import type {
 	Attachment,
+	ClientEvent,
 	ConfirmConnectorRequest,
 	ConnectorCatalogResponse,
 	ConnectorCommandResult,
@@ -189,6 +190,12 @@ export function connectorEndpoints(client: ApiClient) {
 				raw: { bytes: form },
 				signal,
 			});
+		},
+		submitShellJob(
+			body: Extract<ClientEvent, { type: "shell.job.finished" }> & { revision: number },
+			signal: AbortSignal,
+		): Promise<{ ok: true }> {
+			return client.request("/v1/connectors/shell-jobs/finished", { body, signal });
 		},
 		async submitConnectorResult(
 			commandId: string,

@@ -39,6 +39,11 @@ pub struct Job {
     pub stdin: bool,
     /// The connection the command ran under; the completion event goes to that connection.
     pub connection_id: String,
+    // Older records remain readable but cannot establish the original grant.
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(skip)]
+    pub next_notice: Option<std::time::Instant>,
     /// Whether this command ran with administrator rights (supplement §2). Absent in a record written
     /// before elevation existed, and `false` is exactly right for it.
     #[serde(default)]
@@ -74,6 +79,11 @@ impl JobStatus {
 }
 
 impl Job {
+    pub fn matches_grant(&self, connection: &str, revision: u64, allow_legacy_read: bool) -> bool {
+        self.connection_id == connection && revision != 0
+            && (self.revision == revision || (allow_legacy_read && self.revision == 0))
+    }
+
     /// The first few words, for a list line: enough to recognise the command, never the whole of it.
     pub fn name(&self) -> String {
         let words: Vec<&str> = self.command.split_whitespace().take(6).collect();
@@ -201,14 +211,14 @@ impl Jobs {
     }
 
     /// Full id, or an unambiguous prefix of one.
-    pub fn find(&self, wanted: &str) -> Result<&Job, &'static str> {
-        if let Some(job) = self.items.iter().find(|job| job.id == wanted) {
+    pub fn find(&self, wanted: &str, visible: impl Fn(&Job) -> bool) -> Result<&Job, &'static str> {
+        if let Some(job) = self.items.iter().find(|job| visible(job) && job.id == wanted) {
             return Ok(job);
         }
         let matches: Vec<&Job> = self
             .items
             .iter()
-            .filter(|job| job.id.starts_with(wanted))
+            .filter(|job| visible(job) && job.id.starts_with(wanted))
             .collect();
         match matches.len() {
             1 => Ok(matches[0]),
