@@ -2,10 +2,24 @@
 
 ## [Unreleased]
 
+## [0.3.26122901] - 2026-12-29
+
 ### Added
 
 - 在「设置 → 额度」查看每日点数、会员点数和充值余额。支持支付的客户端可用支付宝开通、续费、升级会员或单次加量。
 - 升级后，原会员剩余时长会暂停，新档到期后自动接回。重置卡使用前可查看预计恢复的点数。
+- chat：let owners save eligible messages and recordings to Records
+- records：replace the timeline home with private posts, source selection and live pins
+- records：expose shared record queries to both record views
+- protocol：support full-library filters by tag and document kind
+- protocol：distinguish recurring plans from individual runs and recording sources
+- records：sync private notes, saved sources and live pins through the API client
+- protocol：filter photo and video records before paging
+- protocol：define private records and live source references
+
+### Fixed
+
+- photos：honor iOS photo transforms and Android mirrored EXIF before encoding and avatar cropping
 
 ## [0.3.26122822] - 2026-12-28
 
