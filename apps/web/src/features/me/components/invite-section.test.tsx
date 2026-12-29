@@ -64,7 +64,10 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => setShare());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	setShare();
+});
 
 test("wide layout shows a panorama but exports the same portrait card without stats", async () => {
 	const { container } = show("zh-CN", "wide");
@@ -134,6 +137,15 @@ test.each(["立即分享", "保存图片", "微信"])("%s saves the card without
 	await userEvent.click(screen.getByRole("button", { name: label }));
 	expect(state.save).toHaveBeenCalledWith(screen.getByRole("img", { name: "分享卡片" }));
 });
+test("a mobile shell with only the text bridge keeps the PNG fallback", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", { invoke: vi.fn().mockResolvedValue(false) });
+	vi.stubGlobal("navigator", { userAgent: "Android" });
+	show();
+	await userEvent.click(screen.getByRole("button", { name: "立即分享" }));
+	expect(state.save).toHaveBeenCalledWith(screen.getByRole("img", { name: "分享卡片" }));
+	expect(state.render).not.toHaveBeenCalled();
+});
+
 test("does not promise another reward after the server's invitation limit", () => {
 	state.data.rewardRule.maxInvites = 3;
 	show();

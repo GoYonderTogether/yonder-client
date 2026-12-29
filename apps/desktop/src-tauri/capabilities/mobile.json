@@ -10,6 +10,7 @@
 		"yonder-wechat:allow-share",
 		"yonder-wechat:allow-auth-app-id",
 		"yonder-wechat:allow-authorize",
+		"yonder-system-share:allow-share-text",
 		"yonder-device-download:allow-open",
 		"yonder-device-download:allow-share",
 		"yonder-device-download:allow-copy",

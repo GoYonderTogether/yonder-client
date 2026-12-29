@@ -1,15 +1,26 @@
 import { isTauri } from "./keychain.ts";
+import { currentPlatform } from "./platform.ts";
 
 export type ShareContent = { text: string; url?: string };
 export type ShareScene = "session" | "timeline";
 
 export function canShareNatively(): boolean {
-	return typeof navigator !== "undefined" && typeof navigator.share === "function";
+	return (
+		typeof navigator !== "undefined" &&
+		(typeof navigator.share === "function" || (isTauri() && currentPlatform() !== "desktop"))
+	);
 }
 
 export async function shareNatively(data: ShareData): Promise<void> {
 	try {
-		await navigator.share(data);
+		if (typeof navigator.share === "function") return await navigator.share(data);
+		// The native fallback only hands text to the chooser. Files must keep their own save path.
+		if (!canShareNatively() || data.files?.length) throw new Error("Sharing unavailable");
+		const text = [data.text || data.title, data.url && !data.text?.includes(data.url) ? data.url : null]
+			.filter(Boolean)
+			.join("\n");
+		const { invoke } = await import("@tauri-apps/api/core");
+		await invoke("plugin:yonder-system-share|share_text", { text });
 	} catch (error) {
 		if (error instanceof DOMException && error.name === "AbortError") return;
 		throw error;

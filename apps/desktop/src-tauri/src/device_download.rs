@@ -76,13 +76,41 @@ async fn copy<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> 
 #[cfg(mobile)]
 #[tauri::command]
 async fn share<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
-    let url = download_url(&url)?.to_string();
+    show_sheet(app, download_url(&url)?.to_string(), true).await
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn share_text<R: Runtime>(app: AppHandle<R>, text: String) -> Result<(), String> {
+    // Stay below the Android Binder transaction limit, including UTF-16 expansion.
+    if text.trim().is_empty() || text.contains('\0') || text.len() > 256 * 1024 {
+        return Err("Invalid share text".into());
+    }
+    show_sheet(app, text, false).await
+}
+
+#[cfg(mobile)]
+pub fn system_share<R: Runtime>() -> TauriPlugin<R> {
+    tauri::plugin::Builder::new("yonder-system-share")
+        .invoke_handler(tauri::generate_handler![share_text])
+        .build()
+}
+
+// Returning Ok means handoff only. The user can still cancel without sending.
+#[cfg(mobile)]
+async fn show_sheet<R: Runtime>(
+    app: AppHandle<R>,
+    text: String,
+    as_url: bool,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    let _ = as_url;
 
     #[cfg(target_os = "android")]
     return app
         .state::<AndroidShare<R>>()
         .0
-        .run_mobile_plugin_async("share", serde_json::json!({ "url": url }))
+        .run_mobile_plugin_async("share", serde_json::json!({ "text": text }))
         .await
         .map_err(|error| error.to_string());
 
@@ -90,16 +118,21 @@ async fn share<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String>
     {
         use std::ffi::{c_char, c_void, CString};
         extern "C" {
-            fn yonder_ios_share_download(webview: *mut c_void, url: *const c_char) -> bool;
+            fn yonder_ios_share_sheet(
+                webview: *mut c_void,
+                text: *const c_char,
+                as_url: bool,
+            ) -> bool;
         }
 
-        let url = CString::new(url).map_err(|error| error.to_string())?;
+        let text = CString::new(text).map_err(|error| error.to_string())?;
         let (send, mut receive) = tauri::async_runtime::channel(1);
         app.get_webview_window("main")
             .ok_or("The Yonder window is not available.")?
             .with_webview(move |webview| {
                 // with_webview supplies a live WKWebView on the UI thread.
-                let shown = unsafe { yonder_ios_share_download(webview.inner(), url.as_ptr()) };
+                let shown =
+                    unsafe { yonder_ios_share_sheet(webview.inner(), text.as_ptr(), as_url) };
                 let _ = send.try_send(shown);
             })
             .map_err(|error| error.to_string())?;

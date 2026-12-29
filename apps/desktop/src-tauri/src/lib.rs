@@ -413,7 +413,9 @@ pub fn run() {
     let builder = builder.manage(browser_skill::BrowserSkillState::default());
     let context = tauri::generate_context!();
     #[cfg(mobile)]
-    let builder = builder.plugin(wechat::init());
+    let builder = builder
+        .plugin(wechat::init())
+        .plugin(device_download::system_share());
     let builder = builder.plugin(web_navigation::guard());
     let app = builder
         .on_window_event(lan_direct::on_window_event)

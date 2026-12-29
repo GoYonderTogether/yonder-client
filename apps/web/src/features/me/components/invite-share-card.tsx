@@ -3,7 +3,7 @@ import { useShellChrome } from "@yonder/ui-shell";
 import { Copy, Download, Link2, Share } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { canShareNatively, shareNatively } from "../../../lib/external-share.ts";
+import { shareNatively } from "../../../lib/external-share.ts";
 import { ShareActions } from "../../shared/share-actions.tsx";
 import { INVITE_CARD_FILENAME, renderInviteCard, saveInviteCard } from "./invite-card-image.ts";
 import sky from "./sky.svg?inline";
@@ -59,7 +59,8 @@ export function InviteShareCard({
 	/** Share the PNG card via the system sheet (WeChat / Moments / AirDrop) or fall back to long-press PNG preview. */
 	async function shareImage(viaWeChat = false) {
 		if (!poster.current) return;
-		if (!canShareNatively()) {
+		// The shell’s text-only chooser cannot share the invitation artwork.
+		if (typeof navigator.share !== "function") {
 			await save(viaWeChat ? "longPressToWeChat" : "longPressToSave");
 			return;
 		}

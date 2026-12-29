@@ -262,6 +262,10 @@ fn main() {
                 tauri_build::InlinedPlugin::new().commands(&["available", "share", "auth_app_id", "authorize", "pay_app_id", "pay"]),
             )
             .plugin(
+                "yonder-system-share",
+                tauri_build::InlinedPlugin::new().commands(&["share_text"]),
+            )
+            .plugin(
                 "yonder-device-download",
                 tauri_build::InlinedPlugin::new().commands(&["open", "share", "copy"]),
             )
