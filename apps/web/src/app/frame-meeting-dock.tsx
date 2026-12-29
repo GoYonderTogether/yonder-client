@@ -8,7 +8,7 @@ import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.t
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { focusInChat } from "../pages/item-focus.ts";
 import { ConversationPage } from "../pages/messages-page.tsx";
-import { UpdateTopNotice } from "../updates/top-notice.tsx";
+import { UpdateGuardContext, UpdateTopNotice } from "../updates/top-notice.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { AI_PATH, conversationPath } from "./conversation-path.ts";
@@ -187,6 +187,19 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const chatVisible = !nav.meOpen && dock === composer && Boolean(chat.target || nav.taskSelection === "new");
 
 	return {
+		updateGuard: {
+			context: localContext,
+			draft: draft.reloadSnapshot,
+			draftText: draft.text,
+			canDiscardDraft: draft.canDiscardDraft,
+			recordingInfo: meeting.active
+				? { id: meeting.active.id, title: meeting.active.title, paused: Boolean(meeting.recorder.state.paused) }
+				: undefined,
+			recording: Boolean(meeting.recorder.state.activeId || meeting.shortVoiceActive),
+			shortVoice: meeting.shortVoiceActive,
+			busy: () => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || nav.isDirty(),
+			persist: draft.preserveBeforeReload,
+		},
 		localFiles,
 		canQuote,
 		localContext,
@@ -224,7 +237,9 @@ export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeeti
 					pending={dock.meeting.live.pendingRecordings}
 					listeningConversationId={dock.recordingSurface.listeningConversationId}
 				>
-					<RecordDockProvider register={dock.recordDock.register}>{children}</RecordDockProvider>
+					<RecordDockProvider register={dock.recordDock.register}>
+						<UpdateGuardContext value={dock.updateGuard}>{children}</UpdateGuardContext>
+					</RecordDockProvider>
 				</MeetingPanelProvider>
 			</AskMainBotProvider>
 		</ComposerQuoteContext>
@@ -245,25 +260,7 @@ export function FrameMeetingDockOverlays({ nav, dock }: { nav: FrameNavigationSt
 			>
 				{dock.composer}
 			</BotPresetOverlay>
-			<UpdateTopNotice
-				context={dock.localContext}
-				draft={dock.draft.reloadSnapshot}
-				draftText={dock.draft.text}
-				canDiscardDraft={dock.draft.canDiscardDraft}
-				recordingInfo={
-					dock.meeting.active
-						? {
-								id: dock.meeting.active.id,
-								title: dock.meeting.active.title,
-								paused: Boolean(dock.meeting.recorder.state.paused),
-							}
-						: undefined
-				}
-				recording={Boolean(dock.meeting.recorder.state.activeId || dock.meeting.shortVoiceActive)}
-				shortVoice={dock.meeting.shortVoiceActive}
-				busy={() => !dock.meeting.recorder.ready || dock.meeting.recorder.busy || dock.draft.sending || nav.isDirty()}
-				persist={dock.draft.preserveBeforeReload}
-			/>
+			<UpdateTopNotice {...dock.updateGuard} />
 			{dock.recordingSurface.endConfirm}
 		</>
 	);

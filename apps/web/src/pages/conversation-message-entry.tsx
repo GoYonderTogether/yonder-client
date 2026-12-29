@@ -6,20 +6,20 @@ import {
 	voicePresentation,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
+import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SendRetry } from "../app/voice-retry.tsx";
 import { QuotaPause, StorageLimitNotice } from "../features/me/index.ts";
+import { ReleaseUpdateCard } from "../updates/top-notice.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
 import { ConversationMessageBody } from "./conversation-message-body.tsx";
-import { useOpenMeetingDetail } from "./meeting-detail.tsx";
-import { MeetingMessageCard } from "./meeting-message-card.tsx";
+import { MeetingMessageCard, RecordingLink } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
 import { getAttachmentDownloadItem, localMessageFiles, MessageAttachments } from "./message-attachments.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
@@ -112,6 +112,7 @@ export function MessageEntry({
 			!message.options?.length &&
 			!message.attachments.length &&
 			!local &&
+			!message.releaseUpdate &&
 			!message.replyUI &&
 			!message.replyTo &&
 			message.body
@@ -272,6 +273,9 @@ export function MessageEntry({
 			{original && (!showText || showVoice || question || message.options?.length) && menuRows && onMenu ? (
 				<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
 			) : null}
+			{!self && !sharedConversation && message.senderKind === "bot" && message.releaseUpdate?.id ? (
+				<ReleaseUpdateCard />
+			) : null}
 			{quote}
 			{modelStatus}
 			{message.inRecording && !message.channelSource ? (
@@ -363,24 +367,6 @@ export function MessageEntry({
 				</MessageFullscreenReader>
 			) : null}
 		</article>
-	);
-}
-
-function RecordingLink({ id, onOpen }: { id: string; onOpen: MessageEntryProps["onOpenMeeting"] }) {
-	const { t } = useTranslation();
-	const openRecording = useOpenMeetingDetail();
-	return (
-		<button
-			type="button"
-			aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
-			className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
-			onClick={() => {
-				if (id && !openRecording(id)) onOpen?.(id);
-			}}
-		>
-			<RecordingGlyph size={14} aria-hidden="true" />
-			{t("meetingRecorder.quoted")}
-		</button>
 	);
 }
 

@@ -62,6 +62,7 @@ async function prepare(
 	holdStage = false,
 	dark = false,
 	nativeCapture = false,
+	releaseCard = false,
 ) {
 	await page.route("**/*", (route) =>
 		new URL(route.request().url()).hostname === "127.0.0.1" ? route.fallback() : route.abort("blockedbyclient"),
@@ -71,6 +72,14 @@ async function prepare(
 		items: [
 			message("preview-01", "稍后帮我整理一下今天讨论的产品方案。", true),
 			message("preview-02", "好，我会按决策、待解决的问题和下一步来整理。"),
+			...(releaseCard
+				? [
+						{
+							...message("preview-03", "Yonder 有新版本可以更新了！"),
+							releaseUpdate: { id: "example", url: "https://not-an-installer.invalid" },
+						},
+					]
+				: []),
 		],
 	});
 	if (platform !== "web")
@@ -201,6 +210,36 @@ async function prepare(
 	await expect(page.getByText("好，我会按决策、待解决的问题和下一步来整理。")).toBeVisible();
 	return { post, get, socket, notice: page.getByRole("complementary", { name: "有新版本" }) };
 }
+
+test("a release card uses the current device even after Later and follows a verified upgrade", async ({ page }) => {
+	const { notice, socket } = await prepare(page, "web", false, false, false, false, true);
+	const card = page.locator(".release-update-card");
+	await notice.getByRole("button", { name: "稍后" }).click();
+	await expect(card.getByRole("button", { name: "立即刷新" })).toBeVisible();
+	await expect.poll(socket.connected).toBe(true);
+	let upToDate = false;
+	await page.route("**/v1/devices/update**", (route) =>
+		route.fulfill({ json: { release: null, ...(upToDate ? { upToDate: true } : {}) } }),
+	);
+	socket.updateOffer();
+	await expect(card).toContainText("这台设备暂无可用更新");
+	upToDate = true;
+	await card.getByRole("button", { name: "检查更新" }).click();
+	await expect(card).toContainText("这台设备已是最新版本");
+	await expect(card.getByRole("button")).toHaveCount(0);
+});
+
+test.describe("Release card on iOS", () => {
+	test.use(ios);
+	test("opens the authenticated invitation and ignores message URLs", async ({ page }) => {
+		const { notice } = await prepare(page, "ios", false, false, false, false, true);
+		await notice.getByRole("button", { name: "稍后" }).click();
+		const card = page.locator(".release-update-card");
+		await card.getByRole("button", { name: "打开 TestFlight" }).click();
+		await expect.poll(() => calls(page)).toContain(`plugin:opener|open_url ${testFlight}`);
+		expect((await calls(page)).filter((cmd) => cmd.includes("not-an-installer"))).toEqual([]);
+	});
+});
 
 for (const name of ["mobile", "desktop"] as const) {
 	test.describe(`layout overlay on ${name}`, () => {

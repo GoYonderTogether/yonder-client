@@ -127,26 +127,39 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		: null;
 	const installedChannel = installedReleaseChannel(platform);
 	const scope = owner && channel ? `${owner}:${platform}:${BUILD_VERSION}:${channel}` : null;
-	const readOffer = useCallback(
+	const readSelection = useCallback(
 		async (signal?: AbortSignal, allowAppStore = false) => {
 			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
-			if (internalBuild() || !owner || !selected) return null;
+			if (internalBuild() || !owner || !selected) return { offer: null };
 			const path =
 				selected === "testflight-public"
 					? `${PATH}?channel=${selected}&build=${import.meta.env.VITE_YONDER_TESTFLIGHT_BUILD}`
 					: `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });
-				return readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel);
+				const data = reply as { release?: unknown; upToDate?: unknown } | null;
+				return {
+					offer: readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel),
+					upToDate: data?.release === null && data.upToDate === true,
+				};
 			} catch (error) {
-				if (error instanceof ApiError && error.status === 404) return null;
+				if (error instanceof ApiError && error.status === 404) return { offer: null };
 				throw error;
 			}
 		},
 		[client, owner, channel, choice, installedChannel, platform],
 	);
+	const readOffer = useCallback(
+		async (signal?: AbortSignal, allowAppStore = false) => (await readSelection(signal, allowAppStore)).offer,
+		[readSelection],
+	);
 	const dismissal = scope ? `update-notice.dismissed.${scope}` : null;
-	const [result, setResult] = useState<{ scope: string; offer: UpdateOffer | null; failed?: true }>();
+	const [result, setResult] = useState<{
+		scope: string;
+		offer: UpdateOffer | null;
+		upToDate?: boolean;
+		failed?: true;
+	}>();
 	const [dismissed, setDismissed] = useState<{ scope: string; id: string }>();
 	const acknowledged = useRef(new Set<string>());
 	useEffect(() => {
@@ -163,11 +176,10 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 			}
 			running = true;
 			try {
-				const offer = await readOffer(controller.signal);
-				if (!controller.signal.aborted) setResult({ scope, offer });
+				const next = await readSelection(controller.signal);
+				if (!controller.signal.aborted) setResult({ scope, ...next });
 			} catch {
-				if (!controller.signal.aborted && (channel !== "stable" || installedChannel === "beta"))
-					setResult({ scope, offer: null, failed: true });
+				if (!controller.signal.aborted) setResult({ scope, offer: null, failed: true });
 			} finally {
 				running = false;
 				if (pending) {
@@ -182,7 +194,11 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 			sawOpen = true;
 		});
 		const unEvent = realtime.subscribeEvents((event) => {
-			if (event.type === "device.update.available") void check();
+			if (
+				event.type === "device.update.available" ||
+				(event.type === "message.created" && event.message.senderKind === "bot" && event.message.releaseUpdate?.id)
+			)
+				void check();
 		});
 		const foreground = () => {
 			if (
@@ -200,13 +216,13 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 			unEvent();
 			document.removeEventListener("visibilitychange", foreground);
 		};
-	}, [realtime, scope, channel, installedChannel, platform, readOffer]);
+	}, [realtime, scope, channel, installedChannel, platform, readSelection]);
 
 	const refresh = useCallback(async () => {
-		const offer = await readOffer();
-		if (scope) setResult({ scope, offer });
-		return offer;
-	}, [readOffer, scope]);
+		const next = await readSelection();
+		if (scope) setResult({ scope, ...next });
+		return next.offer;
+	}, [readSelection, scope]);
 
 	const selection = result?.scope === scope ? result : undefined;
 	const offer = selection?.offer ?? null;
@@ -233,5 +249,5 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		},
 		[dismissal, storage],
 	);
-	return { offer: visible, selection, dismiss, acknowledge, readOffer, refresh };
+	return { offer: visible, enabled: !!scope, selection, dismiss, acknowledge, readOffer, refresh };
 }

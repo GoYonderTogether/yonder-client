@@ -80,6 +80,7 @@ test("headless App Store lookup skips an iPhone installed with another bundle ID
 	vi.mocked(useUpdater).mockReturnValue(null);
 	vi.mocked(useOfferedUpdate).mockReturnValue({
 		offer: null,
+		enabled: false,
 		selection: undefined,
 		dismiss: vi.fn(),
 		acknowledge: vi.fn(),

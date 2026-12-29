@@ -143,3 +143,21 @@ function meetingRange(start: Date, end: Date | null, locale: string | undefined)
 	const from = `${date.format(start)} ${time.format(start)}`;
 	return end ? `${from} – ${sameDay ? "" : `${date.format(end)} `}${time.format(end)}` : from;
 }
+
+export function RecordingLink({ id, onOpen }: { id: string; onOpen: ((id: string) => void) | undefined }) {
+	const { t } = useTranslation();
+	const openRecording = useOpenMeetingDetail();
+	return (
+		<button
+			type="button"
+			aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
+			className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+			onClick={() => {
+				if (id && !openRecording(id)) onOpen?.(id);
+			}}
+		>
+			<RecordingGlyph size={14} aria-hidden="true" />
+			{t("meetingRecorder.quoted")}
+		</button>
+	);
+}

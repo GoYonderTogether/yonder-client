@@ -1,5 +1,5 @@
 import { Spinner } from "@yonder/ui-components";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useTopNoticeTarget } from "../features/shared/notice.tsx";
@@ -22,9 +22,53 @@ async function openTestFlight(url: string) {
 	await invoke<void>("plugin:opener|open_url", { url });
 }
 
-export function UpdateTopNotice(guard: Guard) {
-	const target = useTopNoticeTarget();
+export const UpdateGuardContext = createContext<Guard | null>(null);
+
+export function ReleaseUpdateCard() {
+	const guard = useContext(UpdateGuardContext);
 	const context = useOfferedUpdate();
+	const { t } = useTranslation();
+	const [checking, setChecking] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const selection = context?.selection;
+	const status =
+		checking || (context?.enabled && !selection)
+			? "checking"
+			: failed || selection?.failed
+				? "checkFailed"
+				: selection?.upToDate
+					? "currentDevice"
+					: !context?.enabled
+						? "notChecked"
+						: "noDeviceUpdate";
+	async function refresh() {
+		setChecking(true);
+		try {
+			await context?.refresh();
+			setFailed(false);
+		} catch {
+			setFailed(true);
+		} finally {
+			setChecking(false);
+		}
+	}
+	if (guard && selection?.offer) return <OfferSurface guard={guard} inline />;
+	return (
+		<div className="release-update-card update-top-notice">
+			<div className="update-top-notice__version">
+				<h2>{t("me.update.deviceTitle")}</h2>
+				<small role="status">{t(`me.update.${status}`)}</small>
+			</div>
+			{context?.enabled && status !== "checking" && status !== "currentDevice" ? (
+				<button type="button" className="update-top-notice__later" onClick={() => void refresh()}>
+					{t("me.update.check")}
+				</button>
+			) : null}
+		</div>
+	);
+}
+
+export function UpdateTopNotice(guard: Guard) {
 	const channel = useUpdateSettings()?.state.data?.channel;
 	const latest = useRef(guard);
 	latest.current = guard;
@@ -49,7 +93,21 @@ export function UpdateTopNotice(guard: Guard) {
 		};
 	}, [returnToStable]);
 	const updater = useUpdater();
-	const offer = context?.offer;
+	const snapshot = useSyncExternalStore(
+		updater?.subscribe ?? subscribeIdle,
+		updater?.getSnapshot ?? readIdle,
+		readIdle,
+	);
+	const restartDialog = useRestartDialog(snapshot, latest);
+	return restartDialog ?? <OfferSurface guard={guard} inline={false} />;
+}
+
+function OfferSurface({ guard, inline }: { guard: Guard; inline: boolean }) {
+	const target = useTopNoticeTarget();
+	const context = useOfferedUpdate();
+	const updater = useUpdater();
+	const { t } = useTranslation();
+	const offer = inline ? context?.selection?.offer : context?.offer;
 	const snapshot = useSyncExternalStore(
 		updater?.subscribe ?? subscribeIdle,
 		updater?.getSnapshot ?? readIdle,
@@ -59,7 +117,7 @@ export function UpdateTopNotice(guard: Guard) {
 	const native = offer?.platform === "macos" || offer?.platform === "windows" || offer?.platform === "android";
 
 	useEffect(() => {
-		if (!native || !offer || !updater || attempted.current === offer) return;
+		if (inline || !native || !offer || !updater || attempted.current === offer) return;
 		if (snapshot.status === "checking" || snapshot.status === "downloading" || snapshot.status === "installing") return;
 		attempted.current = offer;
 		if (
@@ -68,13 +126,16 @@ export function UpdateTopNotice(guard: Guard) {
 		)
 			return;
 		void updater.check(offer.version);
-	}, [native, offer, updater, snapshot]);
+	}, [inline, native, offer, updater, snapshot]);
 
 	const staged = canRestart(snapshot) || snapshot.status === "installing";
-	const restartDialog = useRestartDialog(snapshot, latest);
-	if (restartDialog) return restartDialog;
-	if (!context || !offer || (native && !updater)) return null;
-	if (native && snapshot.version === offer.version && snapshot.status === "installerOpened") return null;
+	if (!context || !offer) return null;
+	if (native && (!updater || (snapshot.version === offer.version && snapshot.status === "installerOpened")))
+		return inline ? (
+			<div className="release-update-card" role="status">
+				{t(updater ? "me.update.installerOpened" : "me.update.noDeviceUpdate")}
+			</div>
+		) : null;
 	const ready = snapshot.version === offer.version && staged;
 	const webChannel = browserBeta(window.location.pathname) ? "beta" : "stable";
 	const action = native
@@ -92,9 +153,9 @@ export function UpdateTopNotice(guard: Guard) {
 					? "noticeBeta"
 					: "noticeStable"
 			: "noticeTestFlight";
-	if (!target) return null;
-	return createPortal(
+	const notice = (
 		<TopNotice
+			inline={inline}
 			key={offer.id}
 			snapshot={snapshot}
 			offer={offer}
@@ -103,12 +164,13 @@ export function UpdateTopNotice(guard: Guard) {
 			dismiss={context.dismiss}
 			acknowledge={context.acknowledge}
 			updater={native ? updater : null}
-		/>,
-		target,
+		/>
 	);
+	return inline ? notice : target ? createPortal(notice, target) : null;
 }
 
 function TopNotice({
+	inline,
 	snapshot,
 	offer,
 	guard,
@@ -117,6 +179,7 @@ function TopNotice({
 	dismiss,
 	updater,
 }: {
+	inline: boolean;
 	snapshot: UpdateState;
 	offer: UpdateOffer;
 	guard: Guard;
@@ -146,6 +209,9 @@ function TopNotice({
 	const restart = useRestartAction(snapshot);
 	const restarting = action === "noticeRestart";
 	const desktop = offer.platform === "macos" || offer.platform === "windows";
+	const title = inline
+		? t(desktop ? "me.update.desktopTitle" : offer.platform === "web" ? "me.update.webTitle" : "me.update.phoneTitle")
+		: t("me.update.notice");
 	const blocked = (current: Guard) => (desktop ? current.shortVoice : current.recording) || current.busy();
 
 	useLayoutEffect(() => {
@@ -156,7 +222,7 @@ function TopNotice({
 	}, []);
 
 	useEffect(() => {
-		if (!focused || guard.recording || offer.platform !== "android") return;
+		if (inline || !focused || guard.recording || offer.platform !== "android") return;
 		const paint = requestAnimationFrame(() => {
 			const notice = element.current;
 			const box = notice?.getBoundingClientRect();
@@ -167,9 +233,10 @@ function TopNotice({
 				acknowledge(offer);
 		});
 		return () => cancelAnimationFrame(paint);
-	}, [focused, offer, acknowledge, guard.recording]);
+	}, [inline, focused, offer, acknowledge, guard.recording]);
 
 	useEffect(() => {
+		if (inline) return;
 		const up = (event: PointerEvent) => {
 			const point = start.current;
 			if (!point || event.pointerId !== point.pointer) return;
@@ -187,7 +254,7 @@ function TopNotice({
 			document.removeEventListener("pointerup", up);
 			document.removeEventListener("pointercancel", cancel);
 		};
-	}, [dismiss, offer.id, restart.busy, restart.waiting]);
+	}, [inline, dismiss, offer.id, restart.busy, restart.waiting]);
 
 	async function update() {
 		if (inFlight.current || blocked(latest.current)) return;
@@ -232,21 +299,19 @@ function TopNotice({
 
 	return (
 		<aside
-			className="update-top-notice app-notice-surface"
+			className={inline ? "update-top-notice release-update-card" : "update-top-notice app-notice-surface"}
 			data-waiting={(restarting && restart.waiting) || undefined}
 			ref={element}
-			aria-label={t("me.update.notice")}
+			aria-label={title}
 			onPointerDown={(event) => {
-				if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
+				if (inline || !event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
 				start.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
 				event.preventDefault();
 			}}
 		>
 			<div className="update-top-notice__version">
-				<h2 aria-live="polite">{(restarting && restart.message) || t("me.update.notice")}</h2>
-				<small>
-					{BUILD_VERSION} → {offer.version}
-				</small>
+				<h2 aria-live="polite">{(restarting && restart.message) || title}</h2>
+				<small>{inline ? offer.version : `${BUILD_VERSION} → ${offer.version}`}</small>
 			</div>
 			{restarting && restart.busy ? (
 				<Spinner size="sm" />
@@ -263,7 +328,7 @@ function TopNotice({
 					>
 						{(restarting && restart.action) || t(`me.update.${action}`)}
 					</button>
-					{!(restarting && restart.waiting) ? (
+					{!inline && !(restarting && restart.waiting) ? (
 						<button
 							type="button"
 							className="update-top-notice__later"
