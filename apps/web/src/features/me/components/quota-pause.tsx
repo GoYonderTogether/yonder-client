@@ -6,9 +6,10 @@ import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { dailyQuota, useInviteRewardLabel } from "./quota-daily.tsx";
 import { share } from "./quota-share.ts";
-import { checkoutAvailable, checkoutMode, PointsCheckout } from "./quota-wallet.tsx";
+import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
 
 const frame = "w-full max-w-[21rem] self-start [--color-bg-surface:var(--color-bg-card)] [--color-border:transparent]";
 const actions = "flex flex-wrap items-center justify-between gap-[var(--spacing-2)]";
@@ -39,7 +40,7 @@ function spendableCard(q: QuotaResponse) {
 		return first.id;
 }
 
-function AddPoints({ checkout }: { checkout: ReturnType<typeof checkoutMode> }) {
+function AddPoints({ checkout }: { checkout: ReturnType<typeof useCheckoutMode> }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [show, setShow] = useState(false);
@@ -119,6 +120,7 @@ export function QuotaPause({
 	const { t, i18n } = useTranslation();
 	const open = useChatQuotaNavigation();
 	const { data, refetch } = useQuota();
+	const checkout = useCheckoutMode(data?.membership);
 	const reset = useResetQuota();
 	const { retry } = useRunActions();
 
@@ -233,7 +235,7 @@ export function QuotaPause({
 			</SystemNotice>
 		);
 	const first = spendableCard(data);
-	const checkout = data.membership && checkoutMode(data.membership);
+
 	const deadline = data.cycle.resetsAt;
 	const canResume = !notice || notice.tasks.every((task) => task.canResume);
 	async function resume(card?: string) {

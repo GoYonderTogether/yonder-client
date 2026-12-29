@@ -5,9 +5,10 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { PaymentReminder } from "./quota-payment.tsx";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
-import { BalanceSummary, checkoutAvailable, checkoutMode, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
+import { BalanceSummary, checkoutAvailable, PointsCheckout, PointsWallet } from "./quota-wallet.tsx";
 import "./quota-membership.css";
 
 type Catalog = NonNullable<QuotaResponse["membership"]>;
@@ -32,6 +33,7 @@ export function QuotaMembership({
 	const selected = selection ?? catalog.wallet?.tier ?? "pro";
 	const [ordered, setOrdered] = useState(false);
 	const [view, setView] = useState<"plan" | "packs" | "usage" | "compare" | null>(null);
+	const checkout = useCheckoutMode(catalog);
 	const active = catalog.wallet?.tier ?? "free";
 	const lower = (tier: string) =>
 		["free", "plus", "pro", "max"].indexOf(tier) < ["free", "plus", "pro", "max"].indexOf(active);
@@ -56,7 +58,7 @@ export function QuotaMembership({
 		option.dailyPoints !== undefined && option.monthlyPoints > 0
 			? t("me.quota.membership.extraPoints", { points: option.monthlyPoints.toLocaleString(locale) })
 			: undefined;
-	const checkout = checkoutMode(catalog);
+
 	const buy = Boolean(catalog.wallet && checkoutAvailable(checkout));
 	const showOrder = buy && plan.id !== "free";
 	const action = showOrder
@@ -110,7 +112,12 @@ export function QuotaMembership({
 					{catalog.wallet && (
 						<div className="membership-account">
 							<BalanceSummary wallet={catalog.wallet} recharge={buy ? () => setView("packs") : undefined} />
-							{!view && checkout === "live" && <PaymentReminder onResume={() => setView("packs")} />}
+							{!view && (checkout === "live" || typeof checkout === "object") && (
+								<PaymentReminder
+									appId={typeof checkout === "object" ? checkout.appId : undefined}
+									onResume={() => setView("packs")}
+								/>
+							)}
 						</div>
 					)}
 					<div className="membership-picker">

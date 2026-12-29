@@ -9,6 +9,7 @@ import type {
 	UsagePage,
 	UsagePurpose,
 	UsageRunPage,
+	WechatAppPayAction,
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
@@ -42,6 +43,7 @@ interface PointsOffer {
 	currency?: "CNY";
 	provider?: BillingProvider;
 	providers?: BillingProvider[];
+	wechatApp?: true;
 }
 
 export interface UsageRunFilter {
@@ -69,8 +71,15 @@ export function quotaEndpoints(client: ApiClient) {
 			return client.request("/v1/quota/quote", { body: selection });
 		},
 		createPointsOrder(
-			selection: PointsSelection & { requestKey: string; amountMinor?: number; provider?: BillingProvider },
-		): Promise<PointsOffer & Omit<CheckoutOrder, "action"> & Partial<Pick<CheckoutOrder, "action">>> {
+			selection: PointsSelection & {
+				requestKey: string;
+				amountMinor?: number;
+				provider?: BillingProvider;
+				wechatApp?: true;
+			},
+		): Promise<
+			PointsOffer & Omit<CheckoutOrder, "action"> & { action?: CheckoutOrder["action"] | WechatAppPayAction }
+		> {
 			return client.request("/v1/quota/orders", { body: selection });
 		},
 		setQuotaAutoReset(settings: { enabled: boolean; dailyLimit: number }): Promise<QuotaResponse> {

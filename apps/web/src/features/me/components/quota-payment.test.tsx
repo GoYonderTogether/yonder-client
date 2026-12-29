@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { paymentAction, useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { PointPayment } from "./quota-payment.tsx";
 
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const actions = vi.hoisted(() => ({
 	read: vi.fn(),
 	refreshQuota: vi.fn(),
@@ -37,6 +40,7 @@ beforeEach(() => {
 	vi.spyOn(window, "open").mockReturnValue(null);
 });
 afterEach(() => {
+	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
@@ -338,4 +342,89 @@ test("mobile browser quotes never offer desktop WeChat QR", async () => {
 	await tick();
 	expect(screen.queryByRole("button", { name: /微信支付/ })).toBeNull();
 	expect(screen.getByRole("button", { name: /支付宝付款/ })).toBeEnabled();
+});
+
+const appId = "wx1234567890abcdef";
+const appParams = {
+	appId,
+	partnerId: "1234567890",
+	prepayId: "example",
+	packageValue: "Sign=WXPay",
+	timeStamp: "1800000000",
+	sign: "fixture",
+	nonceStr: "test",
+} as const;
+const appOrder = { ...wechatOrder, provider: "wechat", action: { type: "wechat-app", ...appParams } } as const;
+
+test.each(["Android", "iPhone"])("WeChat app checkout on %s requires both opt-ins", async (agent) => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+	invoke.mockResolvedValue(appId);
+
+	const { result, rerender } = renderHook(
+		(enabled: boolean) =>
+			useCheckoutMode({
+				checkout: "disabled",
+				providers: ["wechat"],
+				plans: [],
+				packs: [],
+				...(enabled ? { wechatApp: true } : {}),
+			}),
+		{ initialProps: false },
+	);
+	expect(result.current).toBe("disabled");
+	expect(invoke).not.toHaveBeenCalled();
+	await act(async () => {
+		rerender(true);
+	});
+	await tick();
+	if (agent === "Android") {
+		expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-wechat|pay_app_id");
+		expect(result.current).toEqual({ appId });
+	} else {
+		expect(result.current).toBe("disabled");
+		expect(invoke).not.toHaveBeenCalled();
+	}
+});
+
+test("Android app handoff never marks a purchase paid or stores signed launch parameters", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
+	actions.quote.mockResolvedValue({ ...offer, providers: ["wechat", "alipay"], wechatApp: true });
+	actions.create.mockResolvedValue(appOrder);
+	invoke.mockRejectedValueOnce(new Error("cancelled"));
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<PointPayment storageKey="app-order" plan="pro" appId={appId} />
+		</I18nextProvider>,
+	);
+	await click(/微信支付/);
+	expect(actions.create).toHaveBeenCalledWith(expect.objectContaining({ provider: "wechat", wechatApp: true }));
+	expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-wechat|pay", appParams);
+	expect(screen.getByText("无法打开微信支付。")).toBeVisible();
+	expect(screen.queryByRole("img")).toBeNull();
+	expect(localStorage.getItem("app-order")).not.toContain("prepayId");
+	expect(actions.refreshQuota).not.toHaveBeenCalled();
+	await click(/继续原订单/);
+	expect(actions.create).toHaveBeenCalledOnce();
+	expect(invoke).toHaveBeenCalledTimes(2);
+	expect(actions.refreshQuota).not.toHaveBeenCalled();
+	actions.read.mockResolvedValue({ ...receipt, status: "paid", fulfilled: true });
+	await tick(3000);
+	expect(actions.refreshQuota).toHaveBeenCalledOnce();
+	expect(localStorage.getItem("app-order")).toBeNull();
+	expect(paymentAction({ provider: "wechat", wechatApp: true }, appOrder, "wx0000000000000000")).toBeUndefined();
+	expect(paymentAction({ provider: "wechat" }, appOrder, appId)).toBeUndefined();
+});
+
+test("an older Android shell without a payment bridge offers no real checkout even if the server allows it", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", {});
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
+	invoke.mockRejectedValueOnce(new Error("missing"));
+	const { result } = renderHook(() =>
+		useCheckoutMode({ plans: [], packs: [], providers: ["wechat", "alipay"], wechatApp: true, checkout: "alipay" }),
+	);
+	await tick();
+	expect(result.current).toBe("disabled");
+	expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-wechat|pay_app_id");
 });

@@ -4,9 +4,9 @@ import { BrandedQrCode, Button, TextField } from "@yonder/ui-components";
 import { useBillingActions, useMe, usePointsCheckout } from "@yonder/ui-data";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openCommerceUrl, supportsCommerce } from "../../../lib/commerce-url.ts";
+import { supportsCommerce } from "../../../lib/commerce-url.ts";
 import { internalBuild } from "../../../lib/config.ts";
-import { paymentAction, pointProviders } from "../../../lib/payment-providers.ts";
+import { launchPayment, paymentAction, paymentRequest, pointProviders } from "../../../lib/payment-providers.ts";
 import { AlipayIcon } from "../../shared/alipay-icon.tsx";
 
 import "./quota-payment.css";
@@ -15,6 +15,7 @@ type Tier = "plus" | "pro" | "max";
 type Selection = { plan: Tier } | { yuan: number };
 type Attempt = {
 	provider?: BillingProvider;
+	wechatApp?: true;
 	selection: Selection;
 	requestKey: string;
 	amountMinor: number;
@@ -58,7 +59,9 @@ function load(key: string, persistedOnly = false): Attempt | undefined {
 		const a: Attempt = JSON.parse(raw);
 		if (
 			!a?.selection ||
-			(a.provider !== undefined && !pointProviders([a.provider]).length) ||
+			(a.wechatApp !== undefined
+				? a.wechatApp !== true || a.provider !== "wechat"
+				: a.provider !== undefined && !pointProviders([a.provider]).length) ||
 			typeof a.selection !== "object" ||
 			!("plan" in a.selection
 				? ["plus", "pro", "max"].includes(a.selection.plan)
@@ -83,6 +86,7 @@ function load(key: string, persistedOnly = false): Attempt | undefined {
 }
 
 type CheckoutProps = {
+	appId?: string | undefined;
 	plan: Tier | undefined;
 	reminder?: boolean;
 	onResume?: (() => void) | undefined;
@@ -91,8 +95,8 @@ type CheckoutProps = {
 	terms?: string | undefined;
 };
 
-export function PaymentReminder({ onResume }: Pick<CheckoutProps, "onResume">) {
-	return canPay() ? <LiveCheckout plan={undefined} reminder onResume={onResume} /> : null;
+export function PaymentReminder({ onResume, appId }: Pick<CheckoutProps, "onResume" | "appId">) {
+	return appId || canPay() ? <LiveCheckout appId={appId} plan={undefined} reminder onResume={onResume} /> : null;
 }
 
 export function LiveCheckout(props: CheckoutProps) {
@@ -103,6 +107,7 @@ export function LiveCheckout(props: CheckoutProps) {
 
 export function PointPayment({
 	storageKey,
+	appId,
 	plan,
 	reminder,
 	onResume,
@@ -191,9 +196,9 @@ export function PointPayment({
 		};
 	}, [paymentId, read, refreshQuota, retry, storageKey]);
 
-	async function open(url: string, id: string) {
+	async function open(payment: NonNullable<typeof action>, id: string) {
 		try {
-			await openCommerceUrl(url, "alipay", load(storageKey, true)?.id === id);
+			await launchPayment(payment, load(storageKey, true)?.id === id);
 			setPhase((previous) => (previous === "openFailed" ? "pending" : previous));
 		} catch {
 			setPhase((previous) => (previous === "pending" ? "openFailed" : previous));
@@ -215,7 +220,7 @@ export function PointPayment({
 				...a.selection,
 				amountMinor: a.amountMinor,
 				requestKey: a.requestKey,
-				...(a.provider === "wechat" ? { provider: "wechat" } : {}),
+				...paymentRequest(a, appId),
 			});
 			if (
 				!result.id ||
@@ -227,7 +232,7 @@ export function PointPayment({
 				(a.id && result.id !== a.id)
 			)
 				throw Error("Payment changed");
-			const validated = paymentAction(a.provider, result);
+			const validated = paymentAction(a, result, appId);
 			const expiresAt = Date.parse(result.expiresAt);
 			if (!validated || !Number.isFinite(expiresAt)) throw Error("Unexpected payment action");
 			if (load(storageKey)?.requestKey !== a.requestKey) return;
@@ -235,8 +240,7 @@ export function PointPayment({
 			save(storageKey, next);
 			setAttempt(next);
 			setAction(validated);
-			if (validated.type === "redirect" && expiresAt > Date.now() && mounted.current)
-				await open(validated.url, result.id);
+			if (validated.type !== "qr" && expiresAt > Date.now() && mounted.current) await open(validated, result.id);
 		} catch (error) {
 			if (load(storageKey)?.requestKey !== a.requestKey) return;
 			if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status) && !a.id) {
@@ -249,7 +253,17 @@ export function PointPayment({
 	}
 	if (!attempt) {
 		if (reminder) return null;
-		return <PaymentForm key={plan ?? "topup"} plan={plan} terms={terms} price={price} quote={quote} onPay={create} />;
+		return (
+			<PaymentForm
+				appId={appId}
+				key={plan ?? "topup"}
+				plan={plan}
+				terms={terms}
+				price={price}
+				quote={quote}
+				onPay={create}
+			/>
+		);
 	}
 	const done = phase === "credited" || phase === "expired" || phase === "failed" || phase === "conflict";
 	const item =
@@ -269,7 +283,11 @@ export function PointPayment({
 						? t("me.quota.membership.settling")
 						: phase === "pending"
 							? t("me.quota.membership.awaitingPayment")
-							: t(`commerce.billing.${phase ?? "confirming"}`);
+							: t(
+									attempt.wechatApp && phase === "openFailed"
+										? "commerce.billing.wechatOpenFailed"
+										: `commerce.billing.${phase ?? "confirming"}`,
+								);
 	function finish() {
 		setAttempt(undefined);
 		setPhase(undefined);
@@ -328,7 +346,7 @@ export function PointPayment({
 								checkAgain((n) => n + 1);
 								return;
 							}
-							if (action?.type === "redirect" && paymentId) void open(action.url, paymentId);
+							if (action && action.type !== "qr" && paymentId) void open(action, paymentId);
 							else void create(attempt);
 						}}
 					>
@@ -343,12 +361,13 @@ export function PointPayment({
 
 type Quoted = { providers: BillingProvider[] } & Pick<Attempt, "amountMinor" | "points" | "dailyPoints" | "selection">;
 function PaymentForm({
+	appId,
 	plan,
 	terms,
 	quote,
 	price,
 	onPay,
-}: Pick<CheckoutProps, "plan" | "terms"> & {
+}: Pick<CheckoutProps, "plan" | "terms" | "appId"> & {
 	quote: ReturnType<typeof usePointsCheckout>["quote"];
 	price: (minor: number) => string;
 	onPay: (attempt: Attempt) => Promise<void>;
@@ -376,7 +395,10 @@ function PaymentForm({
 			try {
 				const offer = await getQuote(selection);
 				const { amountMinor, points, dailyPoints } = offer;
-				const providers = pointProviders(offer.providers ?? (offer.provider ? [offer.provider] : []));
+				const providers = pointProviders(
+					offer.providers ?? (offer.provider ? [offer.provider] : []),
+					offer.wechatApp ? appId : undefined,
+				);
 				if (stale) return;
 				if (
 					!providers.length ||
@@ -403,7 +425,7 @@ function PaymentForm({
 			stale = true;
 			clearTimeout(timer);
 		};
-	}, [amount, plan, valid, getQuote, retry]);
+	}, [amount, plan, valid, getQuote, retry, appId]);
 	return (
 		<div className="point-payment text-body">
 			{plan ? (
@@ -478,7 +500,13 @@ function PaymentForm({
 						block
 						onClick={() => {
 							const { providers: _, ...offer } = verified;
-							void onPay({ ...offer, provider, requestKey: crypto.randomUUID(), expiresAt: Date.now() + 900000 });
+							void onPay({
+								...offer,
+								provider,
+								...(appId && provider === "wechat" ? { wechatApp: true } : {}),
+								requestKey: crypto.randomUUID(),
+								expiresAt: Date.now() + 900000,
+							});
 						}}
 					>
 						{provider === "alipay" && <AlipayIcon />}

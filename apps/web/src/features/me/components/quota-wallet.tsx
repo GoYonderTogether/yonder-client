@@ -4,7 +4,7 @@ import { Button, ListGroup, ListRow, TextField } from "@yonder/ui-components";
 import { usePointsCheckout, useStorageQuota } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { pointProviders } from "../../../lib/payment-providers.ts";
+import type { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { canPay, LiveCheckout } from "./quota-payment.tsx";
 import { cycleTime } from "./quota-share.ts";
 
@@ -17,21 +17,22 @@ type Props = {
 	onOrderChange?: ((active: boolean) => void) | undefined;
 	plan?: PaidPlan;
 	dailyPoints?: number | undefined;
-	checkout?: "live" | "preview" | "disabled" | undefined;
+	checkout?: ReturnType<typeof useCheckoutMode>;
 };
-export function checkoutMode(catalog: NonNullable<QuotaResponse["membership"]>): Props["checkout"] {
-	if (catalog.checkout === "preview") return "preview";
-	if (catalog.providers) return pointProviders(catalog.providers).length ? "live" : "disabled";
-	return catalog.checkout === "alipay" ? "live" : catalog.checkout;
-}
 export function checkoutAvailable(checkout: Props["checkout"]) {
 	return checkout !== "disabled" && (checkout !== "live" || canPay());
 }
 export function PointsCheckout(props: Props) {
 	const { t } = useTranslation();
 	if (!checkoutAvailable(props.checkout)) return <p className="text-caption">{t("me.quota.membership.unavailable")}</p>;
-	return props.checkout === "live" ? (
-		<LiveCheckout plan={props.plan} onDone={props.onDone} onOrderChange={props.onOrderChange} terms={props.terms} />
+	return props.checkout === "live" || typeof props.checkout === "object" ? (
+		<LiveCheckout
+			appId={typeof props.checkout === "object" ? props.checkout.appId : undefined}
+			plan={props.plan}
+			onDone={props.onDone}
+			onOrderChange={props.onOrderChange}
+			terms={props.terms}
+		/>
 	) : (
 		<>
 			{props.terms && <p className="text-body">{props.terms}</p>}
