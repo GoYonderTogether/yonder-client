@@ -514,6 +514,68 @@ async function daemonFixture(t, { refreshToken, request } = {}) {
 	return { config, replace, wait, sockets, calls, receipts, frame };
 }
 
+it("sends only the protocol command prefix and bounded output for a completed terminal job", async (t) => {
+	const { sockets, calls, frame, wait, receipts, config, replace } = await daemonFixture(t);
+	calls.mock.restore();
+	const previous = process.env.YONDER_HEADLESS_DATA;
+	const dir = path.dirname(process.env.YONDER_HEADLESS_CONFIG);
+	process.env.YONDER_HEADLESS_DATA = dir;
+	t.after(() => {
+		if (previous === undefined) delete process.env.YONDER_HEADLESS_DATA;
+		else process.env.YONDER_HEADLESS_DATA = previous;
+	});
+	const logs = [];
+	await runDaemon({ log: (message) => logs.push(message) });
+	const ws = sockets[0];
+	await ws.handlers.open();
+	const events = [];
+	ws.send = (data) => events.push(JSON.parse(data));
+	const command =
+		process.platform === "win32" ? "Write-Output ('a' * 18000 + 'done')" : "printf '%18000s' a; echo done";
+	const args = { command: `${command} # ${"界".repeat(90)}`, workdir: dir };
+	const send = (id, notify) => ws.message({ ...frame, command: { ...frame.command, id, args: { ...args, notify } } });
+	send("silent", false);
+	await wait(() => receipts.length === 1);
+	send("normal");
+	await wait(() => receipts.length === 2 && events.length > 0);
+	assert.equal(events.length, 1);
+	const [event] = events;
+	assert.equal(event.type, "shell.job.finished");
+	assert.equal(event.command, [...args.command].slice(0, 80).join(""));
+	assert.equal(event.connectionId, frame.command.connectionId);
+	assert.equal(event.status, "done");
+	assert.equal(event.exitCode, 0);
+	assert.ok(event.elapsedMs >= 0);
+	assert.ok(Buffer.byteLength(event.outputTail) <= 16_384);
+	assert.match(event.outputTail, /done\s*$/);
+	assert.equal("outputPath" in event, false);
+	ws.send = () => {
+		throw new Error("send failed");
+	};
+	send("send-error");
+	await wait(() => receipts.length === 3 && logs.some((line) => line.endsWith("completion unavailable")));
+	ws.send = (data) => events.push(JSON.parse(data));
+
+	// Hold the completion's grant check while the local terminal grant is removed.
+	let requests = 0;
+	const started = Promise.withResolvers();
+	const release = Promise.withResolvers();
+	globalThis.fetch.mock.mockImplementation(async (url) => {
+		if (!url.endsWith("/v1/connectors")) return Response.json({ ok: true });
+		if (++requests === 2) {
+			started.resolve();
+			await release.promise;
+		}
+		return Response.json({ items: [{ ...frame.command, id: config.connectionId }] });
+	});
+	send("revoked");
+	await started.promise;
+	await replace({ ...config, capabilities: { terminal: false } });
+	release.resolve();
+	await wait(() => logs.some((line) => line.endsWith("completion withheld")));
+	assert.equal(events.length, 1);
+});
+
 it("a late token refresh must not restore an older local capability mask", async (t) => {
 	const { loadConfig, refreshSession } = await import("./config.mjs");
 	const release = Promise.withResolvers();

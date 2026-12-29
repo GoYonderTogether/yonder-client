@@ -9,6 +9,7 @@ import { dataDir } from "./config.mjs";
 const MAX_OUTPUT_BYTES = 65_536;
 const HEAD_BYTES = 16_384;
 const TAIL_BYTES = 49_152;
+const EVENT_TAIL_BYTES = 16_384;
 const DEFAULT_FOREGROUND_MS = 10_000;
 
 function clipOutput(buf) {
@@ -42,12 +43,12 @@ export class TerminalRunner {
 
 	async run(command) {
 		const args = command.args || {};
-		if (command.operation === "shell") return this.#shell(args);
+		if (command.operation === "shell") return this.#shell(args, command.revision);
 		if (command.operation === "shell_job") return this.#shellJob(args);
 		return { ok: false, error: "operation_failed" };
 	}
 
-	async #shell(args) {
+	async #shell(args, revision) {
 		const cmd = args.command;
 		if (!cmd || typeof cmd !== "string") return { ok: false, error: "operation_failed" };
 		const workdir = args.workdir ? path.resolve(args.workdir) : os.homedir();
@@ -79,8 +80,19 @@ export class TerminalRunner {
 			}, args.timeoutMs);
 		}
 
-		child.stdout?.on("data", (chunk) => logStream.write(chunk));
-		child.stderr?.on("data", (chunk) => logStream.write(chunk));
+		// Keep the event independent of the log path and bounded even for binary output.
+		const notify = this.#onFinished && args.notify !== false;
+		let tail = Buffer.alloc(0);
+		const append = (chunk) => {
+			logStream.write(chunk);
+			if (notify)
+				tail = Buffer.concat([
+					tail.subarray(Math.max(0, tail.length + chunk.length - EVENT_TAIL_BYTES)),
+					chunk.subarray(-EVENT_TAIL_BYTES),
+				]);
+		};
+		child.stdout?.on("data", append);
+		child.stderr?.on("data", append);
 
 		job.donePromise = new Promise((resolve) => {
 			child.on("close", (code) => {
@@ -88,7 +100,24 @@ export class TerminalRunner {
 				logStream.end(() => {
 					if (job.status === "running") job.status = job.timedOut ? "killed" : "done";
 					job.exitCode = code;
-					this.#onFinished?.(job);
+					if (notify) {
+						// UTF-8 replacement characters can expand invalid input beyond the byte limit.
+						const bytes = Buffer.from(tail.toString("utf8").replaceAll("\0", ""));
+						let start = Math.max(0, bytes.length - EVENT_TAIL_BYTES);
+						while ((bytes[start] & 0xc0) === 0x80) start++;
+						this.#onFinished(
+							{
+								jobId,
+								command: [...cmd].slice(0, 80).join(""),
+								status: job.status,
+								exitCode: job.exitCode,
+								elapsedMs: Math.max(0, Date.now() - job.startedAt),
+								outputTail: bytes.toString("utf8", start),
+							},
+							revision,
+						);
+						tail = Buffer.alloc(0);
+					}
 					resolve();
 				});
 			});

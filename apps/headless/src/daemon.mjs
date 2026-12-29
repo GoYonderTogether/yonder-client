@@ -44,21 +44,27 @@ export async function runDaemon({ log = console.log } = {}) {
 
 	const serverUrl = config.serverUrl || DEFAULT_SERVER_URL;
 	const terminal = new TerminalRunner({
-		onFinished: async (job) => {
-			if ((await stillSignedIn()) && socket?.readyState === WebSocket.OPEN) {
-				socket.send(
-					JSON.stringify({
-						type: "shell.job.finished",
-						connectionId: config.connectionId,
-						jobId: job.jobId,
-						status: job.status,
-						exitCode: job.exitCode,
-						outputPath: job.logPath,
-					}),
-				);
-			}
+		onFinished: (report, revision) => {
+			void reportFinished(report, revision).catch(() => log("[yonder-headless] completion unavailable"));
 		},
 	});
+
+	async function reportFinished(report, revision) {
+		const ws = socket;
+		if (ws?.readyState !== WebSocket.OPEN || !(await stillSignedIn())) return;
+		const grants = await currentGrants();
+		if (!(await stillSignedIn()) || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
+		const grant = activeGrant(config, grants);
+		if (
+			grant?.revision !== revision ||
+			!grant?.capabilities?.terminal ||
+			(config.capabilities !== undefined && !config.capabilities?.terminal)
+		) {
+			log("[yonder-headless] completion withheld");
+			return;
+		}
+		ws.send(JSON.stringify({ type: "shell.job.finished", connectionId: grant.id, ...report }));
+	}
 
 	async function stillSignedIn() {
 		const saved = await loadConfig();
