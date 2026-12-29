@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { runDaemon, TOOLS_VERSION } from "./daemon.mjs";
 import { runFileOperation } from "./files.mjs";
+import { openModelRelay } from "./model-relay.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 describe("@yonder/headless file and terminal operations", () => {
@@ -545,4 +548,136 @@ it("recovers a stalled handshake and missing pong without replaying a command af
 	t.mock.timers.tick(25_000);
 	assert.deepEqual(next.sent, ["connector.ready", "ping"]);
 	assert.equal(sockets.length, 3);
+});
+
+it("binds a local Responses service to the signed-in device only, validating revisions and stream completion", {
+	skip: process.platform === "win32",
+}, async (t) => {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "yr-"));
+	const socketPath = path.join(dir, "relay.sock");
+	const pathName = path.join(dir, "local.json");
+	const config = {
+		serverUrl: "http://127.0.0.1:18090",
+		deviceId: "dev",
+		connectionId: "link",
+		accessToken: "fixture",
+	};
+	const grants = [{ id: "link", deviceId: "dev", currentDevice: true }];
+	const endpointId = "00000000-0000-4000-8000-000000000001";
+	const endpoint = { endpointId, revision: 2, name: "Local", models: [{ id: "permitted" }] };
+	await writeFile(
+		pathName,
+		JSON.stringify({
+			serverUrl: config.serverUrl,
+			deviceId: config.deviceId,
+			socketPath,
+			endpoints: [{ ...endpoint, extra: "private" }],
+		}),
+	);
+	const calls = [];
+	const server = createServer(async (req, res) => {
+		let data = "";
+		for await (const part of req) data += part;
+		calls.push({ path: req.url, method: req.method, headers: req.headers, body: JSON.parse(data) });
+		if (calls.length === 3) return res.writeHead(429).end('{"error":"quota_exhausted"}');
+		if (calls.length === 4) return res.writeHead(401).end('{"error":"needs_reauth"}');
+		if (calls.length === 5) return server.emit("waiting");
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		res.write('data: {"type":"response.output_text.delta","delta":"你好"}\r\n\r');
+		res.end(calls.length === 1 ? '\ndata: {"type":"response.completed"}\n\n' : "\n");
+	});
+	t.after(async () => {
+		server.closeAllConnections();
+		server.close();
+		await rm(dir, { recursive: true, force: true });
+	});
+	server.listen(socketPath);
+	await once(server, "listening");
+	const sent = [],
+		synced = [];
+	let items = [{ deviceId: "dev", endpointId: "another" }];
+	t.mock.method(globalThis, "fetch", async (url, init) => {
+		if (url.endsWith("/v1/providers")) return Response.json({ items });
+		assert.equal(url, `${config.serverUrl}/v1/providers/device-sync`);
+		assert.equal(init.method, "PUT");
+		synced.push(JSON.parse(init.body));
+		return Response.json({ ok: true, synced: [{ endpointId, enabled: true }] });
+	});
+	const lifetime = new AbortController();
+	const start = (overrides) =>
+		openModelRelay(
+			pathName,
+			{ ...config, ...overrides },
+			grants,
+			(m) => sent.push(m),
+			lifetime.signal,
+			lifetime.signal,
+		);
+	await assert.rejects(start({ deviceId: "other" }));
+	await assert.rejects(start({ serverUrl: "https://other.invalid" }));
+	const local = await readFile(pathName, "utf8");
+	const remote = "http://127.0.0.1.example.invalid:18090";
+	await writeFile(pathName, local.replace(config.serverUrl, remote));
+	await assert.rejects(start({ serverUrl: remote }), /invalid_response/);
+	await writeFile(pathName, local);
+	await assert.rejects(start(), /endpoint_conflict/);
+	assert.deepEqual(synced, []);
+	items = [{ deviceId: "other", endpointId: "other" }];
+	const relay = await start();
+	const protocol = "openai-responses";
+	assert.deepEqual(synced, [{ deviceId: "dev", endpoints: [{ ...endpoint, protocol }] }]);
+	assert.equal(sent[0].type, "provider.relay.ready");
+	assert.equal(sent[0].endpoints[0].endpointId, endpointId);
+	const body = { model: "permitted", stream: true, store: false, input: [{ role: "user", content: "hello" }] };
+	const msg = {
+		type: "provider.relay.request",
+		mode: "device-local",
+		protocol,
+		endpointId,
+		revision: 2,
+		relayId: "one",
+		operation: "chat",
+		body,
+		expiresAt: new Date(Date.now() + 30000).toISOString(),
+	};
+	for (const [override, expected] of [
+		[{ revision: 1 }, "endpoint_unavailable"],
+		[{ url: "https://fake.invalid" }, "upstream_rejected"],
+		[{ body: { ...body, model: "other" } }, "model_not_found"],
+		[{ expiresAt: "invalid" }, "timeout"],
+	]) {
+		await relay({ ...msg, ...override });
+		assert.equal(sent.at(-1).error, expected);
+	}
+	await relay({ ...msg, operation: "discover", body: undefined });
+	assert.equal(sent.at(-2).part, '{"data":[{"id":"permitted"}]}');
+	assert.equal(calls.length, 0);
+	sent.length = 0;
+	await relay(msg);
+	assert.equal(calls[0].path, "/v1/responses");
+	assert.equal(calls[0].headers["x-yonder-endpoint-id"], endpointId);
+	assert.equal(calls[0].headers["x-yonder-revision"], "2");
+	assert.equal(calls[0].headers.authorization, undefined);
+	assert.deepEqual(calls[0].body, body);
+	assert.deepEqual(
+		sent.map((e) => e.type.split(".").pop()),
+		["head", "chunk", "chunk", "chunk", "end"],
+	);
+	assert.equal(sent.at(-2).part, "data: [DONE]\n\n");
+	assert.equal(sent.at(-1).nextSeq, 3);
+	assert.equal(sent.at(-1).error, undefined);
+	for (const expected of ["connection_interrupted", "quota_exhausted", "upstream_rejected"]) {
+		await relay(msg);
+		assert.equal(sent.at(-1).error, expected);
+	}
+	sent.length = 0;
+	const pending = relay(msg);
+	await once(server, "waiting");
+	await relay(msg);
+	await relay({ ...msg, type: "provider.relay.cancel" });
+	await pending;
+	lifetime.abort();
+	await relay(msg);
+	assert.deepEqual(sent, []);
+	assert.equal(calls.length, 5);
 });

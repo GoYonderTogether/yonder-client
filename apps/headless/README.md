@@ -27,3 +27,25 @@ node apps/headless/src/cli.mjs start
 node apps/headless/src/cli.mjs status
 node apps/headless/src/cli.mjs install-service
 ```
+
+### 可选的本机模型中转
+
+默认关闭。仅在已登录的专用设备上给启动进程设置 `YONDER_HEADLESS_MODEL_CONFIG`，值为独立 JSON 文件的绝对路径。仅信任本机配置的 Unix 套接字，限制其父目录和配置文件的写入权限。服务地址须与登录配置一致，支持 HTTPS 或本机 `http://127.0.0.1:端口`。示例中的设备、端点和模型须改为实际授权值。
+
+```json
+{
+  "serverUrl": "https://example.invalid",
+  "deviceId": "dev_example",
+  "socketPath": "/run/model/relay.sock",
+  "endpoints": [{
+    "endpointId": "00000000-0000-4000-8000-000000000001",
+    "revision": 1,
+    "name": "个人订阅 1",
+    "models": [{"id": "example-model", "efforts": ["low", "medium", "high"]}]
+  }]
+}
+```
+
+每份授权固定一个 UUID 端点和一个模型，授权变化时增加 revision。重连后校验当前设备、同步模型并声明在线。同步会替换该设备的设备同步清单，同一设备只运行一个同步进程。检测到清单外的同设备端点时停止同步，保留原有配置。初始化失败会在后续心跳重试，不改变终端或文件权限。修改配置或取消环境变量后需重启进程。停用后已有供应商会显示离线。
+
+独立服务通过 Unix 套接字提供 HTTP `POST /v1/responses`，校验 `X-Yonder-Endpoint-Id`、`X-Yonder-Revision`、模型和请求内容。请求为 Responses JSON（`stream: true`、`store: false`）。服务自行保存上游凭据、处理续期与脱敏。成功返回 HTTP 200 和 `text/event-stream`，每个事件含 JSON data，单帧不超过 64 KiB。收到 `response.completed` 后客户端补发 `[DONE]`，提前断开按失败处理。失败返回非 200 和形如 `{"error":"quota_exhausted"}` 的 JSON。无法识别的错误码按上游拒绝处理。客户端断开时服务应取消上游请求。
