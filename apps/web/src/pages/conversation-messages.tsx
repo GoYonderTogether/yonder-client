@@ -57,6 +57,8 @@ export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-row
 /** Sender identity belongs to a consecutive run, shared by text and attachment messages. */
 export function ConversationMessages({
 	items,
+	optionHistory = items,
+	focusedItemId,
 	hasFullHistory,
 	conversation,
 	person,
@@ -82,6 +84,8 @@ export function ConversationMessages({
 > & {
 	attachmentActions?: AttachmentActions;
 	items: CachedMessage[];
+	optionHistory?: CachedMessage[] | undefined;
+	focusedItemId?: string;
 	turns?: ReturnType<typeof quotaTurns>;
 	lowQuota?: { messageId: string; percent: number } | undefined;
 	onOpenQuota?: () => void;
@@ -129,8 +133,8 @@ export function ConversationMessages({
 			),
 	);
 	const showAvatars = !isTwoPartyAgentChat(conversation, person?.id);
-	const optionCards = optionCardState(items, person?.id);
-	const openOption = openLegacyOptionId(items, person?.id, conversation.id, optionCards);
+	const optionCards = optionCardState(optionHistory, person?.id);
+	const openOption = openLegacyOptionId(optionHistory, person?.id, conversation.id, optionCards);
 	function resend(message: CachedMessage) {
 		if (!message.clientNonce?.startsWith("option:")) return actions.onResend;
 		const { body } = message;
@@ -153,7 +157,7 @@ export function ConversationMessages({
 	const resumed = receipt && turns.latest.get(receipt.prompt)?.run;
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
-	const linkedTopics = messageTopics(items);
+	const linkedTopics = messageTopics(items, focusedItemId);
 	for (const item of items) {
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)

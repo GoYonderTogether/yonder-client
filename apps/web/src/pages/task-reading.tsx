@@ -27,16 +27,7 @@ export function TaskReading({ item }: { item: ItemDetail }) {
 	const report = item.state === "completed" && !brief && showResult && result.length > 80 ? result : null;
 	return (
 		<div key={item.id} className="flex min-w-0 flex-col gap-[var(--spacing-4)] text-body wrap-anywhere">
-			{question ? (
-				<section className="flex flex-col gap-[var(--spacing-2)]">
-					<h3 className="text-caption font-medium text-[var(--color-text-secondary)]">{t("tasks.needsYou")}</h3>
-					<div className="text-[length:var(--text-h3)] font-medium leading-relaxed">
-						<MessageContent body={question} />
-					</div>
-				</section>
-			) : brief ? (
-				<p>{brief}</p>
-			) : null}
+			{question ? <MessageContent body={question} /> : brief ? <p>{brief}</p> : null}
 			{report ? (
 				<TaskReport body={report} />
 			) : showResult ? (

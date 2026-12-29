@@ -7,7 +7,10 @@ import { useTranslation } from "react-i18next";
 import { activityState } from "./bot-status/activity-item.ts";
 import { ItemCheck } from "./bot-status/item-check.tsx";
 import { itemLatestSummary, itemUpdates, useItemMarks } from "./item-updates.ts";
+import { MessageContent } from "./message-content.tsx";
 import { messagePreview } from "./message-preview.ts";
+import { taskStatement } from "./task-brief.ts";
+import { isReadingTask } from "./task-reading.tsx";
 
 const pageSize = 5;
 const updateState = {
@@ -31,7 +34,20 @@ export function TaskProgress({
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const updates = itemUpdates(item);
-	const summary = itemLatestSummary(item, locale);
+	const title = item.briefTitle?.trim() || messagePreview(item.title);
+	const waiting = isReadingTask(item) && item.state === "waiting_user";
+	const pending = waiting ? item.result?.trim() : undefined;
+	const summary =
+		itemLatestSummary(item, locale) ??
+		(item.state === "running" ? taskStatement(item.activity?.currentLabel, item.title) : null);
+	// A waiting report can carry both verified progress and the only copy of the question.
+	const report =
+		pending &&
+		pending !== item.title.trim() &&
+		pending !== summary &&
+		(!summary || taskStatement(pending, item.title) !== summary)
+			? pending
+			: null;
 	const marks = useItemMarks(item);
 	const [open, setOpen] = useState(true);
 	// Anchor the first revealed update so incoming updates don't push it out of view.
@@ -49,7 +65,7 @@ export function TaskProgress({
 		}
 	}, [start, open, blocker]);
 
-	const state = activityState(item);
+	const state = waiting ? null : activityState(item);
 	const latest = [item.updatedAt, item.endedAt].find((at): at is string =>
 		Boolean(at && Number.isFinite(Date.parse(at))),
 	);
@@ -66,7 +82,7 @@ export function TaskProgress({
 	const label = t("tasks.progressTitle");
 	const line =
 		"relative flex gap-[var(--spacing-2)] pb-[var(--spacing-4)] last:pb-0 before:absolute before:top-[26px] before:bottom-[4px] before:left-[15px] before:w-[2px] before:rounded-full before:bg-[var(--color-border-default)] last:before:hidden";
-	return (
+	const header = (
 		<>
 			{onShowMessages && (
 				<SidePageActions placement="title">
@@ -84,7 +100,11 @@ export function TaskProgress({
 				</SidePageActions>
 			)}
 			<header className="flex flex-col gap-[var(--spacing-2)]">
-				{showTitle && <h2 className="text-body font-medium wrap-anywhere">{messagePreview(item.title)}</h2>}
+				{showTitle && (
+					<h2 title={item.briefTitle ? item.title : undefined} className="text-body font-medium wrap-anywhere">
+						{title}
+					</h2>
+				)}
 				<p className="text-body text-[var(--color-text-secondary)] wrap-anywhere">
 					{marked && <span>{t("tasks.progressMarked")} · </span>}
 					{state && <span>{t(state)}</span>}
@@ -96,13 +116,23 @@ export function TaskProgress({
 							</time>
 						</>
 					)}
-					{summary && summary !== item.title && summary !== (state && t(state)) && (
-						<span>
-							{(state || latest) && " · "}
-							{summary}
-						</span>
-					)}
+					{summary &&
+						summary !== title &&
+						summary !== item.title &&
+						!report?.includes(summary) &&
+						summary !== (state && t(state)) && (
+							<span>
+								{(state || latest) && " · "}
+								{summary}
+							</span>
+						)}
 				</p>
+
+				{report && (
+					<div className="mt-[var(--spacing-2)] text-body wrap-anywhere">
+						<MessageContent body={report} />
+					</div>
+				)}
 				{blocker >= 0 && (!open || blocker < start) && (
 					<button
 						type="button"
@@ -117,6 +147,12 @@ export function TaskProgress({
 					</button>
 				)}
 			</header>
+		</>
+	);
+	if (waiting && !updates.length) return header;
+	return (
+		<>
+			{header}
 			<section className="border-t border-[var(--color-border-default)] pt-[var(--spacing-4)]">
 				<button
 					type="button"

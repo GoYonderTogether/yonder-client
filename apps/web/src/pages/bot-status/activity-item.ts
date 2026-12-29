@@ -4,7 +4,8 @@ import { itemFailure, itemTrailingKey } from "../items-format.ts";
 
 export function activityState(item: ItemSummary) {
 	if (item.state === "completed") return "questionCards.done";
-	if (item.state === "waiting_user") return "tasks.needsYou";
+	if (item.state === "waiting_user" && item.source !== "subtask" && item.source !== "schedule_run")
+		return "tasks.needsYou";
 	return itemTrailingKey(item);
 }
 

@@ -31,3 +31,11 @@ test("explicit source links and replies survive, neighboring messages and recall
 	expect(focusAnchor({ ...item, botMemberId: "other" }, main, visible)).toBeUndefined();
 	expect(focusAnchor(item, main, [row("3", { conversationId: "private" })])).toBeUndefined();
 });
+
+test("a silent follow-up survives refresh, partial local history and an unrelated message", () => {
+	const followup = row("6", { body: "Please include Friday as well." });
+	const linked = { ...item, relatedMessages: [row("1"), followup] };
+	expect(relatedMessages(linked, []).map((m) => m.id)).toEqual(["1", "6"]);
+	expect(relatedMessages(linked, [row("5"), followup]).map((m) => m.id)).toEqual(["1", "6"]);
+	expect(focusAnchor(linked, main, relatedMessages(linked, []))?.id).toBe("6");
+});

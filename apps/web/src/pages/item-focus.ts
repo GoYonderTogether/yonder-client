@@ -36,7 +36,13 @@ export function relatedMessages(item: ItemDetail, history: readonly CachedMessag
 			(message) =>
 				!message.recalled &&
 				message.type === "text" &&
-				(message.body?.trim() || message.attachments.length || message.voice),
+				(message.body?.trim() ||
+					message.attachments.length ||
+					message.voice ||
+					message.questionCard ||
+					message.options?.length ||
+					message.connectorRequestId ||
+					message.cardId),
 		)
 		.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }

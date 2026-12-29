@@ -113,7 +113,7 @@ test("activity shows running tasks and preserves pending questions, decisions, r
 		{ replace: false, state: null },
 	);
 	expect(screen.queryByText(/待办 ·/)).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /整理相册.*等你确认/ }));
+	fireEvent.click(screen.getByRole("button", { name: /整理相册.*待办/ }));
 	expect(navigate).toHaveBeenLastCalledWith(
 		{ pathname: "/ai", search: `lang=zh&activity=items&focus=waiting`, hash: "#anchor" },
 		{ replace: false, state: null },
@@ -281,7 +281,7 @@ test("sorting and folding are independent, filing and undo leave execution intac
 test("a pending checkpoint keeps its question in the list even if the previous run stopped", () => {
 	const pending = { ...task, failureReason: "subtask_budget_limit", waitingReason: "要继续整理吗？" };
 	show({ items: [pending], pending: [], activity: [] });
-	expect(screen.getByRole("button", { name: /整理相册.*等你确认.*要继续整理吗/ })).toBeVisible();
+	expect(screen.getByRole("button", { name: /整理相册.*待办.*要继续整理吗/ })).toBeVisible();
 	expect(screen.queryByText(/这次没有回复/)).toBeNull();
 });
 
@@ -471,9 +471,9 @@ test("return to an item list restores expanded page, scroll position and local m
 	page();
 	expect(screen.getAllByRole("listitem")).toHaveLength(30);
 	expect(screen.getByTestId("scroll").scrollTop).toBe(732);
-	expect(screen.getByText(/你已标记完成 · 等你确认/)).toBeVisible();
+	expect(screen.getByText(/你已标记完成 · 待办/)).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "撤销完成标记 · 整理相册" }));
-	expect(screen.getByText("等你确认")).toBeVisible();
+	expect(screen.getByText("待办")).toBeVisible();
 });
 
 test("quiet waiting items stay actionable under For later without changing recent waits", () => {
@@ -485,9 +485,14 @@ test("quiet waiting items stay actionable under For later without changing recen
 	expect(screen.getByText(quiet.title)).not.toBeVisible();
 	expect(within(screen.getByRole("region", { name: "进行中" })).getByText(task.title)).toBeVisible();
 	fireEvent.click(toggle);
-	expect(within(later).getByRole("button", { name: /历史申请.*等你确认/ })).toBeVisible();
+	expect(within(later).getByRole("button", { name: /历史申请.*待办/ })).toBeVisible();
 	fireEvent.click(within(later).getByRole("button", { name: /标记为已完成.*历史申请/ }));
 	expect(within(screen.getByRole("region", { name: "已结束" })).getByText(quiet.title)).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: /撤销完成标记.*历史申请/ }));
 	expect(within(screen.getByRole("region", { name: "稍后处理" })).getByText(quiet.title)).toBeVisible();
+});
+
+test("long waiting reports have a readable list preview when no generated summary is available", () => {
+	show({ items: [{ ...task, result: "已整理照片。\n\n还有两张缺日期，先跳过吗？" }], pending: [], activity: [] });
+	expect(screen.getByRole("button", { name: /整理相册.*待办.*已整理照片.*先跳过吗/ })).toBeVisible();
 });

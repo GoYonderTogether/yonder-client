@@ -23,6 +23,8 @@ export function FocusedMessages({
 	person,
 	bot,
 	contacts,
+	optionHistory,
+	onChooseOption,
 	disconnected,
 }: {
 	focus: FocusedChat;
@@ -30,6 +32,8 @@ export function FocusedMessages({
 	person: Member | undefined;
 	bot: Member | undefined;
 	contacts: readonly Member[] | undefined;
+	optionHistory?: CachedMessage[] | undefined;
+	onChooseOption?: ((body: string, id: string) => void) | undefined;
 	disconnected: boolean;
 }) {
 	const { t, i18n } = useTranslation();
@@ -89,6 +93,9 @@ export function FocusedMessages({
 	const renderMessages = (items: CachedMessage[]) => (
 		<ConversationMessages
 			items={items}
+			focusedItemId={focus.id}
+			optionHistory={optionHistory}
+			onChooseOption={onChooseOption}
 			conversation={conversation}
 			person={person}
 			bot={bot}
@@ -186,7 +193,9 @@ export function FocusedMessages({
 						onClick={() => change(true)}
 					>
 						<ListChecks size={16} className="shrink-0" aria-hidden />
-						<span className="truncate">{focus.item?.title || t("tasks.viewProgress")}</span>
+						<span className="truncate">
+							{focus.item?.briefTitle?.trim() || focus.item?.title || t("tasks.viewProgress")}
+						</span>
 					</button>
 					<button
 						type="button"

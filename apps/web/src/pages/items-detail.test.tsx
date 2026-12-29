@@ -708,7 +708,14 @@ test("focused progress shows the standalone report unless a message or the summa
 		</MemoryRouter>
 	);
 	const report = state.item;
+	state.item = { ...report, id: "older", state: "waiting_user" };
 	const view = render(focus());
+	expect(screen.queryByText(/The first count/)).toBeNull();
+	state.item = { ...report, state: "waiting_user" };
+	view.rerender(focus());
+	expect(screen.getByText(/The first count/)).toBeVisible();
+	state.item = report;
+	view.rerender(focus());
 	const details = { name: "Detailed result" };
 	expect(screen.getByText(/The first count/)).toBeVisible();
 	expect(screen.queryByRole("link", { name: "Open full task" })).toBeNull();

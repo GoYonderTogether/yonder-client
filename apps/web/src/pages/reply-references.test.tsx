@@ -72,7 +72,7 @@ test("only leading retry labels are shortened", () => {
 test("urgent tasks stay visible and expanded groups survive live updates only for this reply", () => {
 	const i18n = createI18n("zh-CN");
 	const view = (states: string[], id = "run") => {
-		const tasks = states.map((state, i) => ({ state, id: String(i + 1) }));
+		const tasks = states.map((state, i) => ({ state, source: "subtask", id: String(i + 1) }));
 		items.mockReturnValue({ isSuccess: true, data: { pages: [{ items: tasks }] } });
 		const run: Run = {
 			id,
@@ -104,7 +104,7 @@ test("urgent tasks stay visible and expanded groups survive live updates only fo
 	const { rerender } = render(view(initial));
 	const labels = () => screen.getAllByRole("button").map((b) => b.textContent);
 	expect(labels()).toEqual([
-		"任务9等你确认",
+		"任务9待办",
 		"任务10失败",
 		"任务1进行中",
 		"任务2进行中",

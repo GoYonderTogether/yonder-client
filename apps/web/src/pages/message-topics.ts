@@ -4,7 +4,7 @@ import { shortTaskTitle } from "./short-task-title.ts";
 type Topic = { id: string; title: string };
 
 // Keep all associations for quoting. Hide only adjacent repetitions of the same visible chip.
-export function messageTopics(items: readonly CachedMessage[]) {
+export function messageTopics(items: readonly CachedMessage[], focusedItemId?: string) {
 	const topics = new Map<string, Map<string, Topic>>();
 	const repeated = new Map<string, Set<string>>();
 	function add(messageId: string, topic: Topic) {
@@ -25,7 +25,7 @@ export function messageTopics(items: readonly CachedMessage[]) {
 				if (ref?.kind !== "item") continue;
 				add(message.id, ref);
 				if (message.run?.userMessageId) add(message.run.userMessageId, ref);
-				if (previous.has(ref.id) || card?.id === ref.id) {
+				if (ref.id === focusedItemId || previous.has(ref.id) || card?.id === ref.id) {
 					const ids = repeated.get(message.id) ?? new Set<string>();
 					ids.add(ref.id);
 					repeated.set(message.id, ids);

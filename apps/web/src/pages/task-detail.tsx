@@ -72,7 +72,8 @@ export function TaskDetail({
 }) {
 	const { t, i18n } = useTranslation();
 	const query = useItem(id);
-	const item = itemUnavailable(query.error) ? undefined : query.data;
+	const item =
+		!itemUnavailable(query.error) && !query.isPlaceholderData && query.data?.id === id ? query.data : undefined;
 	const { actionMenu, actionError } = useItemControls(
 		onShowMessages ? item : undefined,
 		disconnected || query.isPaused || query.isError || query.isPlaceholderData,
@@ -106,14 +107,7 @@ export function TaskDetail({
 			</div>
 		);
 	const result =
-		onShowMessages &&
-		botId &&
-		item.id === id &&
-		!query.isPlaceholderData &&
-		isReadingTask(item) &&
-		item.state === "completed"
-			? item.result?.trim()
-			: null;
+		onShowMessages && botId && isReadingTask(item) && item.state === "completed" ? item.result?.trim() : null;
 	const summary = result && itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language);
 	const showResult =
 		result &&

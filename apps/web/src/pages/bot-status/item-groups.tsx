@@ -5,7 +5,7 @@ import { ChevronDown, Ellipsis } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { itemLatestSummary, itemUpdatedAt, useItemMarks, useListMarks } from "../item-updates.ts";
-import { localDay } from "../items-format.ts";
+import { cleanSummary, localDay } from "../items-format.ts";
 import { messagePreview } from "../message-preview.ts";
 import { useLongPress } from "../use-long-press.ts";
 import { activityState } from "./activity-item.ts";
@@ -217,7 +217,9 @@ function TaskRow({ row: { item, marked }, name, openItem }: Actions & { row: Row
 	const { t, i18n } = useTranslation();
 	const originalTitle = messagePreview(item.title) || t("tasks.itemHeading");
 	const title = item.briefTitle?.trim() || originalTitle;
-	const summary = itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language);
+	const summary =
+		itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language) ??
+		(item.state === "waiting_user" && item.result ? cleanSummary(item.result) : null);
 	const state = activityState(item);
 	const label = [
 		marked ? t("tasks.activityManual") : null,

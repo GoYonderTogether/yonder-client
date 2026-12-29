@@ -132,6 +132,10 @@ export function ConversationPage({
 	const stopReply = useStopReply();
 	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
+	const chooseOption =
+		send.isPending || !person
+			? undefined
+			: (body: string, id: string) => send.mutate({ type: "text", body, clientNonce: `option:${id}` });
 	const reviewQueued = useReviewQueuedAttachment(conversationId, person?.id);
 	const [review, setReview] = useState<AttachmentRequest>();
 	const { recordings: pendingRecordings, confirm: confirmRecording } = useContext(PendingRecordingsContext);
@@ -301,7 +305,7 @@ export function ConversationPage({
 		);
 	const activeReply = replyWithStatus("running") ?? replyWithStatus("queued");
 	const stopActiveReply = activeReply && stopFor(activeReply);
-	const tasks = agent && !disconnected ? activeAgentSubtasks(agent.memberId, subtasks) : [];
+	const tasks = agent && !focus && !disconnected ? activeAgentSubtasks(agent.memberId, subtasks) : [];
 	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, undefined) : undefined;
 	const statusText =
 		status?.kind === "processing" ? status.step : status?.kind === "typing" ? t("chat.agentStatus.typing") : undefined;
@@ -311,14 +315,14 @@ export function ConversationPage({
 
 	// Phone task headers show the face only. Their existing stop actions stay on the messages.
 	const mobileTask = Boolean(item && mode === "mobile");
-	const headerControls = Boolean(agent && !mobileTask);
+	const headerControls = Boolean(agent && !mobileTask && !focus);
 	const agentHeader = agent ? (
 		<ConversationAgentHeader
 			agent={agent}
 			conversation={conversation}
 			ownedAgent={ownedAgent}
 			title={title}
-			statusText={item ? undefined : statusText}
+			statusText={item || focus ? undefined : statusText}
 			activity={{
 				status: status?.kind ?? (tasks.length ? "processing" : undefined),
 				run: activeReply?.run ?? undefined,
@@ -327,7 +331,7 @@ export function ConversationPage({
 			}}
 			tasks={tasks}
 			onOpenTask={openItem}
-			working={showReplyDots && !disconnected}
+			working={!focus && showReplyDots && !disconnected}
 			reply={
 				headerControls && activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined
 			}
@@ -388,6 +392,8 @@ export function ConversationPage({
 						<FocusedMessages
 							key={focus.id}
 							focus={focus}
+							optionHistory={items ?? []}
+							onChooseOption={live ? chooseOption : undefined}
 							conversation={conversation}
 							person={person}
 							bot={bot}
@@ -562,11 +568,7 @@ export function ConversationPage({
 										);
 									} else actions.retry.mutate(id);
 								}}
-								onChooseOption={
-									send.isPending || !person
-										? undefined
-										: (body, id) => send.mutate({ type: "text", body, clientNonce: `option:${id}` })
-								}
+								onChooseOption={chooseOption}
 							/>
 						) : null}
 						{showReplyDots &&

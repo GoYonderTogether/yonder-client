@@ -28,6 +28,7 @@ export function itemUpdatedAt(item: WithUpdates) {
 export function itemLatestSummary(item: WithUpdates, locale: string): string | null {
 	if (item.state === "waiting_user")
 		return item.waitingReason?.trim() || taskStatement(item.result, item.title) || item.latestSummary?.trim() || null;
+	if (item.state === "running" && item.waitingReason?.trim()) return item.waitingReason.trim();
 	if (item.failureReason) return itemFailure(item.failureReason, locale).text;
 	if (item.state === "failed" || item.state === "cancelled") return null;
 	if (item.latestSummary?.trim()) return item.latestSummary.trim();

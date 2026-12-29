@@ -1,0 +1,145 @@
+import { devices, expect, test } from "@playwright/test";
+import type { ItemDetail } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message, openBotStatus } from "./chat-fixture.ts";
+
+const progress = "已核对周一到周四的记录，整理好四份观察报告。";
+const blocker = "周五的记录有两个版本，时间和地点都不同，暂时无法合并。";
+const question = "请确认采用上午的记录还是下午的记录？";
+const ask = message("ask-01", "帮我整理本周的观鸟报告。", true);
+const reply = message("reply-02", "我先比对每天的观察记录，再合并成一份报告。");
+const followUp = message("ask-04", "补上周五的记录。", true);
+const item: ItemDetail = {
+	id: "task-01",
+	title: "汇总本周的观鸟报告并检查所有记录",
+	briefTitle: "本周观鸟报告",
+	source: "subtask",
+	state: "waiting_user",
+	botMemberId: bot.id,
+	conversationId: conversation.id,
+	startedAt: ask.createdAt,
+	endedAt: "2026-11-15T00:15:00Z",
+	result: [progress, blocker, question].join("\n\n"),
+	failureReason: null,
+	instruction: null,
+	relatedMessages: [ask, reply, followUp],
+	steps: [],
+	cancellable: true,
+	pausable: false,
+};
+
+for (const [layout, viewport] of Object.entries({
+	desktop: { width: 1180, height: 760 },
+	phone: devices["iPhone 13"].viewport,
+})) {
+	test.describe(layout, () => {
+		test.use({
+			...(layout === "phone" ? { isMobile: true, hasTouch: true, userAgent: devices["iPhone 13"].userAgent } : {}),
+			viewport,
+			reducedMotion: "reduce",
+			deviceScaleFactor: 1,
+		});
+		test("focused chat shows original messages without adding an extra confirmation", async ({ page }, info) => {
+			await isolateChat(page, { items: [ask, reply, followUp] });
+			await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: item }));
+			await page.goto(`/ai?focus=${item.id}`);
+			const focus = page.locator("[data-item-focus]");
+			await expect(focus.getByText("补上周五的记录。")).toBeVisible();
+			await page.screenshot({ path: info.outputPath("focus.png") });
+			await expect(focus.getByText(question)).toHaveCount(0);
+			await expect(focus.getByText("等你确认")).toHaveCount(0);
+		});
+		test("pending work stays readable after a follow-up without a Bot reply", async ({ page }, info) => {
+			await isolateChat(page, { items: [ask, reply, message("msg-03", "明天晴天。"), followUp] });
+			await page.route(`**/v1/bots/${bot.id}/status?**`, (r) =>
+				r.fulfill({ json: { items: [item], activity: [], pending: [] } }),
+			);
+			await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: item }));
+			await page.route(
+				(url) => url.pathname === "/v1/items" && url.searchParams.has("activeSubtasks"),
+				(r) =>
+					r.fulfill({
+						json: {
+							items: [{ ...item, id: "other", state: "running", title: "准备下周的行程", endedAt: null, result: null }],
+							nextCursor: null,
+						},
+					}),
+			);
+			await page.goto("/ai");
+			await openBotStatus(page);
+			const row = page.getByRole("button", { name: /本周观鸟报告.*待办/ });
+			await expect(row).toBeVisible();
+			await page.screenshot({ path: info.outputPath("list.png") });
+			await row.click();
+			const pane = page.locator("[data-task-pane-reader]");
+			await expect(pane.getByText("任务已发起")).toHaveCount(0);
+			await expect(pane.getByText("等你确认")).toHaveCount(0);
+			await expect(pane.getByText(progress)).toBeVisible();
+			await page.screenshot({ path: info.outputPath("progress.png") });
+			await expect(pane.getByText(progress)).toBeInViewport();
+			await expect(pane.getByText(blocker)).toBeInViewport();
+			await expect(pane.getByText(question)).toBeInViewport();
+			await expect(pane.getByRole("heading", { name: "本周观鸟报告" })).toBeVisible();
+			await expect(page.locator("[data-chat-agent-task]")).toHaveCount(0);
+			if (layout === "desktop") {
+				const focus = page.locator("[data-item-focus]");
+				await expect(focus.getByText("补上周五的记录。")).toBeInViewport();
+				await expect(focus.getByText(question)).toHaveCount(0);
+				const other = focus.locator('[data-message-id="msg-03"]');
+				await expect(other).toHaveCount(0);
+				await focus.getByRole("button", { name: "展开另 1 条消息" }).click();
+				await expect(other).toContainText("明天晴天。");
+			}
+		});
+	});
+}
+
+test("live resume and a second wait update the same open item without reloading", async ({ page }) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	const chat = await isolateChat(page, { items: [ask, reply, followUp] });
+	let detail = item;
+	await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: detail }));
+	await page.goto(`/ai?activity=items&focus=${item.id}`);
+	await expect.poll(chat.connected).toBe(true);
+	const pane = page.locator("[data-task-pane-reader]");
+	await expect(pane.getByText(question)).toBeVisible();
+	const child = {
+		id: item.id,
+		conversationId: item.conversationId,
+		title: item.title,
+		createdAt: item.startedAt,
+		parentRunId: null,
+	};
+	detail = { ...item, state: "running", result: null, endedAt: null, waitingReason: "等待读取记录" };
+	chat.updateSubtask({ ...child, status: "background" });
+	await expect(pane.getByText(/等待读取记录/)).toBeVisible();
+	await expect(pane.getByText(question)).toHaveCount(0);
+	detail = { ...item, result: "已选用下午的记录。\n\n是否保留原始照片？" };
+	chat.updateSubtask({ ...child, status: "waiting_user" });
+	await expect(pane.getByText("是否保留原始照片？")).toBeVisible();
+	await expect(pane.getByText(/等待读取记录/)).toHaveCount(0);
+	await expect(page).toHaveURL(`/ai?activity=items&focus=${item.id}`);
+});
+
+test("the focused avatar cannot pause an unrelated active reply", async ({ page }, info) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	const other = message("sent-06", "明天有雨吗？", true);
+	const typing = message("reply-07", "正在查询", false, true);
+	const running = {
+		...typing,
+		run: {
+			id: "run-07",
+			conversationId: conversation.id,
+			messageId: typing.id,
+			userMessageId: other.id,
+			status: "running" as const,
+		},
+	};
+	await isolateChat(page, { items: [ask, reply, followUp, other, running] });
+	await page.route(`**/v1/items/${item.id}`, (route) => route.fulfill({ json: item }));
+	await page.goto(`/ai?focus=${item.id}`);
+	await expect(page.locator("[data-item-focus]").getByText("补上周五的记录。")).toBeVisible();
+	const identity = page.locator("[data-chat-agent-identity]");
+	await identity.click({ button: "right" });
+	await page.screenshot({ path: info.outputPath("stop.png") });
+	await expect(page.getByRole("menuitem", { name: "暂停", exact: true })).toHaveCount(0);
+});

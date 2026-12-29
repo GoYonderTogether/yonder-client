@@ -83,13 +83,13 @@ test("a pending decision remains visible exactly once with or without waitingRea
 	const pending = { state: "waiting_user", result: question, instruction: question } as const;
 	const { rerender } = render(view(pending));
 	expect(screen.getAllByText(question)).toHaveLength(1);
-	expect(screen.getByText("等你确认")).toBeVisible();
+	expect(screen.queryByText("等你确认")).toBeNull();
 	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
 	rerender(view({ ...pending, waitingReason: question }));
 	expect(screen.getAllByText(question)).toHaveLength(1);
 	expect(screen.queryByRole("list", { name: "进展" })).toBeNull();
 	expect(screen.queryByText("执行记录")).toBeNull();
-	expect(screen.getAllByText("等你确认")).toHaveLength(1);
+	expect(screen.queryByText("等你确认")).toBeNull();
 });
 
 test("short outcomes stay visible once and ordinary conversations and meetings are unaffected", () => {
@@ -142,7 +142,6 @@ test("a long single paragraph stays bounded and a pending decision wins over the
 
 test.each([
 	["completed", "已完成"],
-	["waiting_user", "等你确认"],
 	["failed", "失败"],
 	["running", "进行中"],
 	["cancelled", "已取消"],
@@ -191,4 +190,93 @@ test("a real updated time takes priority over the end time, even with curated pr
 	const timeline = screen.getByRole("list", { name: "进展" });
 	expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
 	expect(within(timeline).getByText("已核对记录")).toBeVisible();
+});
+
+const waitingResult = "已完成前两次核对。\n\n两份记录的时间不同。\n\n请确认用哪一份？";
+function progress(overrides: Partial<ItemDetail>) {
+	return (
+		<I18nextProvider i18n={i18n}>
+			<TaskProgress item={{ ...task, state: "waiting_user", result: waitingResult, ...overrides }} />
+		</I18nextProvider>
+	);
+}
+
+test.each(["subtask", "schedule_run"] as const)(
+	"%s shows current progress and the last question without redundant status milestones",
+	(source) => {
+		render(progress({ source }));
+		expect(screen.queryByRole("button", { name: "进展" })).toBeNull();
+		for (const line of waitingResult.split("\n\n")) expect(screen.getByText(line)).toBeVisible();
+	},
+);
+
+test("the last question in a long wait survives a summary and formatted result", () => {
+	render(
+		progress({
+			result: `## 已核对\n\n${"池鹭记录待核实。".repeat(120)}\n\n**请核实最终时间。**`,
+			latestSummary: "尚未完成",
+		}),
+	);
+	expect(screen.getByText("请核实最终时间。")).toBeVisible();
+	expect(screen.getByText(/尚未完成/)).toBeVisible();
+});
+
+test("a distinct waiting reason and report are both available", () => {
+	render(progress({ waitingReason: "等待选择数据来源" }));
+	expect(screen.getByText(/等待选择数据来源/)).toBeVisible();
+	expect(screen.getByText("已完成前两次核对。")).toBeVisible();
+});
+
+test("a question already in the report is not repeated", () => {
+	render(progress({ waitingReason: "请确认用哪一份？" }));
+	expect(screen.getAllByText(/请确认用哪一份/)).toHaveLength(1);
+	expect(screen.getByText("两份记录的时间不同。")).toBeVisible();
+});
+
+test("a short question appears once", () => {
+	render(progress({ result: "可以继续吗？" }));
+	expect(screen.getAllByText(/可以继续吗？/)).toHaveLength(1);
+});
+
+test("reason alone remains readable when there is no report", () => {
+	render(progress({ result: null, waitingReason: "等待访问许可" }));
+	expect(screen.getByText(/等待访问许可/)).toBeVisible();
+});
+
+test("no invented question, raw instruction or tool failure when evidence is missing", () => {
+	const { container } = render(progress({ result: null, failureReason: "unknown_error", instruction: "private" }));
+	expect(container).not.toHaveTextContent(/等你确认|任务已发起/);
+	expect(container).not.toHaveTextContent(/unknown_error|private|确认吗/);
+});
+
+test("a resumed task drops the old question and keeps the new device wait", () => {
+	const { rerender } = render(progress({}));
+	expect(screen.getByText("两份记录的时间不同。")).toBeVisible();
+	rerender(progress({ state: "running", endedAt: null, result: null, waitingReason: "等待电脑返回作业结果" }));
+	expect(screen.queryByText("两份记录的时间不同。")).toBeNull();
+	expect(screen.getByText(/等待电脑返回作业结果/)).toBeVisible();
+});
+
+test("running shows a user-facing activity label and never a raw tool or argument", () => {
+	const { container } = render(
+		progress({
+			state: "running",
+			endedAt: null,
+			result: null,
+			activity: { currentLabel: "比对湿地鸟类清单", currentTool: "internal", at: task.startedAt, lastError: "private" },
+		}),
+	);
+	expect(container).toHaveTextContent("比对湿地鸟类清单");
+	expect(container).not.toHaveTextContent(/internal|private/);
+});
+
+test("uses a brief title without losing the original name", () => {
+	render(progress({ briefTitle: "观鸟清单" }));
+	expect(screen.getByRole("heading", { name: "观鸟清单" })).toHaveAttribute("title", task.title);
+});
+
+test("a single long pending paragraph keeps its final action", () => {
+	const result = `${"已按地点分类。".repeat(120)}最后请确认日期。`;
+	render(progress({ result }));
+	expect(screen.getByText(result)).toBeVisible();
 });
