@@ -2,7 +2,8 @@ import type { ModelEffort } from "../models/provider.ts";
 
 /**
  * A member is either a person or a Bot; the chat platform only knows members (架构-03 第 1 条).
- * `id` is internal and never shown; `handle` is the public, changeable number.
+ * `id` is internal and never shown; `handle` is private to the signed-in person. Outside the owner's record,
+ * the wire field named `handle` carries a card reference for routing.
  */
 export type MemberKind = "person" | "bot";
 
@@ -10,8 +11,10 @@ export interface Member {
 	/** `mem_…` or `bot_…`, ULID-shaped so it sorts by creation time. */
 	id: string;
 	kind: MemberKind;
-	/** Public number: lowercase, 6–20 chars, letter first. */
+	/** Private ID on the authenticated person; an opaque card reference for other members. */
 	handle: string;
+	/** Shareable reference for the signed-in person. Never substitute the private ID. */
+	cardRef?: string;
 	displayName: string;
 	/** Private display preferences for a Bot, returned only to its owner. */
 	nicknames?: string[];
@@ -50,7 +53,7 @@ export interface MeResponse {
 	signInMethods: SignInMethodSummary[];
 	/** True once a password exists. Explicit, so the interface never has to infer it. */
 	hasPassword: boolean;
-	/** Whether the public handle may be changed now (架构-03: first change free, then every 30 days). */
+	/** Whether the private ID may be changed now (架构-03: first change free, then every 30 days). */
 	handleChange: HandleChange;
 	settings: MemberSettings;
 }
@@ -101,9 +104,9 @@ export interface MemberSettings {
  * follows its owner's switches. All three start on: a card is meant to be found and shared.
  */
 export interface PrivacySettings {
-	/** A stranger can find this person by the exact public handle. */
+	/** A stranger can find this person using a shared card code. */
 	searchable: boolean;
-	/** Signed-in people can open the card at `/@handle`. */
+	/** Signed-in people can open the card at `/@cardRef`. */
 	cardForUsers: boolean;
 	/** People who are not signed in can open the card through its link. */
 	cardPublicLink: boolean;
@@ -113,7 +116,7 @@ export interface PrivacySettings {
 export type UpdatePrivacyRequest = Partial<PrivacySettings>;
 
 /**
- * What a person's namecard says beyond who they are. The name, handle, avatar and one-line bio
+ * What a person's namecard says beyond who they are. The name, card reference, avatar and one-line bio
  * belong to the member and are never stored here a second time. Every field is optional, and the
  * owner approves each one before it is published.
  */
@@ -178,7 +181,7 @@ export interface MemberProfileResponse {
 	friend?: boolean;
 	/**
 	 * A person's card only (never a Bot's): their Bots, the reception Bot first. Every one of them
-	 * can be talked to directly (`POST /v1/visits` with its handle); the reception Bot is the one
+	 * can be talked to directly (`POST /v1/visits` with its card reference); the reception Bot is the one
 	 * the person chose for people who come with a matter.
 	 */
 	bots?: CardBot[];
