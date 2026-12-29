@@ -287,6 +287,36 @@ test("a released folder request identifies the target Mac but never offers appro
 	expect(state.confirm).not.toHaveBeenCalled();
 });
 
+test.each(["pending", "dispatched"] as const)(
+	"a %s folder picker cannot be denied or cancelled from another device",
+	(status) => {
+		state.request = view({
+			selectFolder: true,
+			deviceHintId: mac.id,
+			deviceId: status === "dispatched" ? mac.id : null,
+			deviceName: mac.name,
+			state: status,
+		});
+		show();
+		expect(choose("Don't allow")).toBeNull();
+		expect(choose("Cancel")).toBeNull();
+		expect(choose("Choose folder")).toBeNull();
+		expect(state.cancel).not.toHaveBeenCalled();
+	},
+);
+
+test.each([true, false])(
+	"denial remains available at the folder target or for a remote account grant (%s)",
+	(folder) => {
+		state.request = view(folder ? { selectFolder: true, deviceHintId: mac.id } : {});
+		state.localDevice = folder ? mac.id : null;
+		show();
+		expect(choose(folder ? "Choose folder" : "Allow")).toBeEnabled();
+		click("Don't allow");
+		expect(state.cancel).toHaveBeenCalledWith("request");
+	},
+);
+
 test("a phone identifies an offline target by ID, then waits for a manual choice on the reconnected Mac", () => {
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
 	state.localDevice = "phone";

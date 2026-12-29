@@ -203,7 +203,8 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				(!preferred ? (sameHostDevice ?? (selectable.length === 1 ? selectable[0] : undefined)) : undefined))
 			: selectable.find((item) => item.id === selected);
 	const controls = checked?.some((key) => key === "desktop" || key === "terminal");
-	const mayConfirm = confirmable && (!row.selectFolder || folderOnDevice);
+	const canDecide = !row.selectFolder || folderOnDevice;
+	const mayConfirm = confirmable && canDecide;
 	const showPicker = mayConfirm && (picking || !device);
 	const deviceId = confirmable ? device?.id : row.deviceId;
 	const deviceName = confirmable ? device?.name : row.deviceName;
@@ -231,7 +232,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				: range
 			: undefined;
 	const canResume = row.state === "granted" && row.continuation === "failed" && !row.continuationFailure;
-	const cancellable = row.state === "pending" || row.state === "dispatched";
+	const cancellable = canDecide && (row.state === "pending" || row.state === "dispatched");
 	const busy = actions.confirm.isPending || actions.cancel.isPending;
 	const failure = !settled && (actions.confirm.error ?? actions.cancel.error);
 	const actionCode = failure instanceof ApiError ? failure.code : null;
