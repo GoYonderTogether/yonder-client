@@ -63,6 +63,8 @@
 	--radius-control: calc(12px * var(--ui-scale));
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
+	--radius-notice: 20px;
+	--radius-notice-action: 22px;
 	--radius-full: 9999px;
 	--radius-avatar-bot: 30%;
 	--radius-app-icon: 22.45%;

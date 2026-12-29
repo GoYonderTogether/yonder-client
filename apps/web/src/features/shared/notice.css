@@ -86,7 +86,7 @@ html:has([data-shell-frame]:not([inert]) > [data-floating-frame-header] [data-ch
 	gap: 7px;
 	min-block-size: 38px;
 	padding: 8px 16px;
-	border-radius: 20px;
+	border-radius: var(--radius-notice);
 	background: color-mix(in srgb, var(--color-text-primary) 97%, var(--color-bg-surface));
 	color: var(--color-text-inverse);
 	box-shadow: var(--shadow-sm), var(--shadow-md);
@@ -107,7 +107,7 @@ html:has([data-shell-frame]:not([inert]) > [data-floating-frame-header] [data-ch
 .app-notice:has(.app-notice-action) {
 	padding-block: 0;
 	padding-inline-end: 12px;
-	border-radius: 22px;
+	border-radius: var(--radius-notice-action);
 }
 .app-notice:has(.app-notice-action) > span {
 	padding-block: 8px;
