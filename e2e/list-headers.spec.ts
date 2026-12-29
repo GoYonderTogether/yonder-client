@@ -214,3 +214,69 @@ test("recall keeps its active mode when the desktop list is folded", async ({ pa
 	await expect(page.locator(".recall-sidebar")).toBeVisible();
 	await expect(views.getByRole("button", { name: "文件" })).toHaveAttribute("aria-current", "page");
 });
+
+test("record tags filter saved notes, persist favorites and seed removable tags on new notes", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 840 });
+	await isolate(page);
+	const note = (title: string, tags: string[], pinned = false) => ({
+		id: `note:${title}`,
+		kind: "note",
+		title,
+		text: title,
+		tags,
+		at: new Date().toISOString(),
+		saved: true,
+		pinned,
+		attachments: [],
+	});
+	const items = [note("旅行攻略", [], true), note("新猫窝", ["猫咪"]), note("读书清单", ["读书"])];
+	await page.route("**/v1/memory/personal-records**", async (route) => {
+		const request = route.request();
+		if (request.method() === "POST") {
+			const { text, tags } = request.postDataJSON();
+			items.unshift(note(text, tags));
+			return route.fulfill({ json: items[0] });
+		}
+		const params = new URL(request.url()).searchParams;
+		const tag = params.get("tag");
+		const rows = items.filter((r) => !tag || r.tags.includes(tag));
+		return route.fulfill({ json: { items: params.get("view") === "home" ? rows : [], nextCursor: null } });
+	});
+	await page.goto("/memory");
+	const nav = page.locator(".record-nav");
+	await expect(nav.getByText("旅行攻略")).toBeVisible();
+	await expect(nav.getByText("新猫窝")).toHaveCount(0);
+	await expect(page.locator(".record-feed")).not.toContainText("旅行攻略");
+	await nav.getByText("全部标签").click();
+	await page.getByRole("button", { name: "将「猫咪」设为常用" }).click();
+	await page.getByRole("button", { name: "猫咪", exact: true }).click();
+	const feed = page.getByRole("region", { name: "记录", exact: true }).locator(".record-feed");
+	await expect(feed).toContainText("新猫窝");
+	await expect(feed).not.toContainText("读书清单");
+	await page.reload();
+	await expect(nav.getByRole("link", { name: "猫咪" })).toBeVisible();
+	await nav.getByRole("link", { name: "猫咪" }).click();
+	for (const remove of [false, true]) {
+		await page.locator(".composer-record-new").click();
+		const tags = page.getByPlaceholder("添加标签，用空格分隔");
+		await expect(tags).toHaveValue("猫咪");
+		if (remove) await tags.fill("");
+		const text = remove ? "无标签随记" : "今天的猫";
+		await page.getByPlaceholder("想记点什么？").fill(text);
+		await page.getByRole("button", { name: "保存", exact: true }).click();
+		await expect(feed).toContainText(text);
+		expect(items[0]?.tags).toEqual(remove ? [] : ["猫咪"]);
+		await expect(page.locator(".record-tag-heading")).toHaveCount(remove ? 0 : 1);
+	}
+	await nav.getByRole("button", { name: "添加常用标签" }).click();
+	await expect(page.getByRole("button", { name: "读书", exact: true })).toBeVisible();
+	await page.getByPlaceholder("搜索或新建标签").fill("灵感");
+	await page.getByText("将「灵感」加入常用标签").click();
+	await expect(page.locator(".record-tag-heading")).toContainText("灵感");
+	await page.setViewportSize({ width: 390, height: 820 });
+	await page.locator(".record-quick-tags").getByText("全部标签").click();
+	await page.getByRole("button", { name: "从常用标签移除「灵感」" }).click();
+	await page.getByRole("button", { name: "猫咪", exact: true }).click();
+	await expect(page.locator(".record-quick-tags")).not.toContainText("灵感");
+	await expect(feed).toContainText("今天的猫");
+});

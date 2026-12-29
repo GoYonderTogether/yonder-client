@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useRegisterRecordComposer } from "../../app/record-dock.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { MemoryColumn } from "../memory/memory-home.tsx";
@@ -27,8 +27,8 @@ import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordPicker } from "./record-picker.tsx";
-import { recordTitle } from "./record-preview.ts";
 import { RecordSearch, type RecordSearchReturn } from "./record-search.tsx";
+import { RecordLinks, RecordTags, TagHeading, useRecordTag } from "./record-tags.tsx";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
 import "./records.css";
 
@@ -53,41 +53,10 @@ export function RecordsSidebar() {
 				)
 			}
 		>
-			{reviewing ? <RecallModes sidebar /> : <HomeLinks />}
+			{reviewing ? <RecallModes sidebar /> : <RecordLinks />}
 		</ListFrame>
 	);
 }
-function HomeLinks() {
-	const { t } = useTranslation();
-	const [params] = useSearchParams();
-	const { records } = useRecords({ view: "home", limit: 40 });
-	const pinned = records.filter((r) => r.pinned);
-	const recent = records.filter((r) => !r.pinned).slice(0, 7);
-	return (
-		<nav className="record-nav" aria-label={t("nav.memory")}>
-			{[
-				{ label: "records.pinned", list: pinned },
-				{ label: "records.recent", list: recent },
-			].map(({ label, list }) =>
-				list.length ? (
-					<section key={label}>
-						<h2>{t(label)}</h2>
-						{list.map((r) => (
-							<Link
-								key={r.id}
-								to={`/memory?record=${encodeURIComponent(r.id)}`}
-								aria-current={params.get("record") === r.id ? "page" : undefined}
-							>
-								<span>{recordTitle(r, t)}</span>
-							</Link>
-						))}
-					</section>
-				) : null,
-			)}
-		</nav>
-	);
-}
-
 function RecordMenu({
 	record: r,
 	onEdit,
@@ -190,7 +159,8 @@ type OverlayState =
 
 export function RecordsPage() {
 	const { t } = useTranslation();
-	const { mode } = useShellChrome();
+	const { mode, listVisible } = useShellChrome();
+	const tag = useRecordTag();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [params] = useSearchParams();
@@ -200,11 +170,12 @@ export function RecordsPage() {
 	const [sheet, setSheet] = useState<OverlayState>();
 	const resume = useRef<RecordSearchReturn | null>(null);
 	const query = useRecord(id);
-	const page = useRecords({ view: "home", limit: 40 }, !reviewing && !folders);
+	const page = useRecords({ view: "home", limit: 40, ...(tag && { tag }) }, !reviewing && !folders);
 	const { remove } = useRecordActions();
 	const frame = useRef<HTMLElement>(null);
 	const offsets = useRef(new Map<string, number>());
-	const section = id ?? (reviewing ? `recall-${recallMode(params)}` : folders ? "folders" : "home");
+	const section =
+		id ?? (reviewing ? `recall-${recallMode(params)}` : folders ? "folders" : tag ? `tag:${tag}` : "home");
 	useLayoutEffect(() => {
 		const scroll = frame.current?.closest<HTMLElement>("[data-frame-scroll]");
 		if (!scroll) return;
@@ -227,6 +198,7 @@ export function RecordsPage() {
 				replace: Boolean(window.history.state?.attachmentPreview),
 				state: {
 					recordParent: true,
+					...(tag && { recordTag: location.state.recordTag }),
 					...(reviewing && location.state?.recallTag && { recallTag: location.state.recallTag }),
 					...(r.meetingId && search && { recallSearch: search }),
 				},
@@ -319,7 +291,17 @@ export function RecordsPage() {
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (
-						<RecordFeed page={page} onOpen={onOpen} onAdd={onAdd} />
+						<>
+							{!listVisible && <RecordTags compact />}
+							{tag && (
+								<TagHeading
+									tag={tag}
+									count={page.isPending || page.isError ? undefined : page.records.length}
+									more={!!page.hasNextPage}
+								/>
+							)}
+							<RecordFeed pinsInSidebar={!!listVisible && !tag} page={page} onOpen={onOpen} onAdd={onAdd} />
+						</>
 					)}
 				</div>
 				{id &&
@@ -345,16 +327,18 @@ export function RecordsPage() {
 				{(sheet?.kind === "new" || sheet?.kind === "edit") && (
 					<RecordComposer
 						record={sheet.kind === "edit" ? sheet.record : undefined}
+						initialTag={tag}
 						startWithPlace={sheet.kind === "new" && !!sheet.place}
 						files={sheet.kind === "new" ? sheet.files : undefined}
 						onClose={onClose}
-						onSaved={() => {
+						onSaved={(tags) => {
 							onClose();
 							if (sheet.kind !== "new") return;
-							offsets.current.set("home", 0);
+							const keepTag = tag && tags.includes(tag);
+							offsets.current.set(keepTag ? section : "home", 0);
 							const scroll = frame.current?.closest<HTMLElement>("[data-frame-scroll]");
 							if (scroll) scroll.scrollTop = 0;
-							if (section !== "home") navigate(home);
+							if (!keepTag && section !== "home") navigate(home);
 						}}
 					/>
 				)}

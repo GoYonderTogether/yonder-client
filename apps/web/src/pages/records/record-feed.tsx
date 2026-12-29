@@ -230,10 +230,12 @@ function revealRecords(node: HTMLDivElement | null) {
 }
 
 export function RecordFeed({
+	pinsInSidebar = false,
 	page,
 	onOpen,
 	onAdd,
 }: {
+	pinsInSidebar?: boolean;
 	page: ReturnType<typeof useRecords>;
 	onOpen: OpenRecord;
 	onAdd: AddRecord;
@@ -255,7 +257,7 @@ export function RecordFeed({
 		);
 	return (
 		<div ref={revealRecords} className="record-feed">
-			{pins.length > 0 && <Pinned records={pins} onOpen={onOpen} />}
+			{pins.length > 0 && (!pinsInSidebar || !days.length) && <Pinned records={pins} onOpen={onOpen} />}
 			{!page.records.length && <FirstEntry onAdd={onAdd} />}
 			{days.map((day) => (
 				<section className="record-day" key={day.key}>

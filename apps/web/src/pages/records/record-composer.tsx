@@ -77,6 +77,7 @@ export function RecordComposer({
 	record,
 	files,
 	startWithPlace,
+	initialTag = "",
 	onClose,
 	onSaved,
 }: {
@@ -84,7 +85,8 @@ export function RecordComposer({
 	files?: File[] | undefined;
 	startWithPlace: boolean;
 	onClose: () => void;
-	onSaved: () => void;
+	initialTag?: string;
+	onSaved: (tags: string[]) => void;
 }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
@@ -105,7 +107,8 @@ export function RecordComposer({
 	const [place, setPlace] = useState(record?.place ?? "");
 	const [location, setLocation] = useState(record?.location);
 	const [pickerOpen, setPickerOpen] = useState(false);
-	const [tags, setTags] = useState(record?.tags.join(" ") ?? "");
+	const initialTags = record?.tags.join(" ") ?? initialTag;
+	const [tags, setTags] = useState(initialTags);
 	const [at, setAt] = useState(record ? localDate(record.at) : "");
 	const [field, setField] = useState<Field>();
 	const [pinned, setPinned] = useState(!!record?.pinned);
@@ -128,7 +131,7 @@ export function RecordComposer({
 		text !== initialText ||
 		place !== (record?.place ?? "") ||
 		location !== record?.location ||
-		tags !== (record?.tags.join(" ") ?? "") ||
+		tags !== initialTags ||
 		at !== (record ? localDate(record.at) : "") ||
 		pinned !== !!record?.pinned ||
 		uploads.length !== (record?.attachments.length ?? 0) ||
@@ -142,9 +145,9 @@ export function RecordComposer({
 		}
 	};
 	const preview = useRef<string>("");
-	const saved = useRef(false);
+	const saved = useRef<string[] | null>(null);
 	usePreviewHistory(() => {
-		if (saved.current) return onSaved();
+		if (saved.current) return onSaved(saved.current);
 		if (!dirty && !sending.current) return onClose();
 		// Back consumed the guard. Keep the editor protected during confirmation and upload.
 		history.pushState({ ...history.state, attachmentPreview: preview.current }, "");
@@ -198,9 +201,9 @@ export function RecordComposer({
 			if (pinned !== !!record?.pinned)
 				notice({ key: record?.id ?? nonce, text: t(pinned ? "records.pinnedToHome" : "records.unpinnedAndKept") });
 			// Pop only this editor before the parent may navigate from Revisit to Records.
-			saved.current = true;
+			saved.current = data.tags ?? [];
 			if (preview.current && history.state?.attachmentPreview === preview.current) history.back();
-			else onSaved();
+			else onSaved(saved.current);
 		} catch {
 			setFailed(t("records.failed"));
 			sending.current = false;
@@ -297,7 +300,12 @@ export function RecordComposer({
 					{(field === "tags" || tags) && (
 						<label>
 							<Hash />
-							<input placeholder={t("records.enterTags")} value={tags} onChange={(e) => setTags(e.target.value)} />
+							<input
+								placeholder={t("records.enterTags")}
+								onFocus={() => setField("tags")}
+								value={tags}
+								onChange={(e) => setTags(e.target.value)}
+							/>
 						</label>
 					)}
 					{(field === "at" || at) && (

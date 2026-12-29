@@ -1,0 +1,107 @@
+.record-sidebar-tags h2,
+.record-tag-heading,
+.record-tag-picker > div,
+.record-quick-tags {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+}
+.record-sidebar-tags h2 {
+	justify-content: space-between;
+	padding-inline-end: 0;
+}
+.record-sidebar-tags .record-all-tags {
+	width: 100%;
+	margin-top: var(--spacing-1);
+}
+.record-quick-tags {
+	overflow-x: auto;
+	padding: var(--spacing-2) 0;
+	scrollbar-width: none;
+}
+.record-quick-tags a,
+.record-quick-tags .record-all-tags {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	flex: none;
+	max-width: 75%;
+	min-height: 36px;
+	padding: 0 var(--spacing-3);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	border-radius: var(--radius-full);
+	text-decoration: none;
+}
+.record-quick-tags a[aria-current] {
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+}
+.record-quick-tags a span,
+.record-tag-heading h2 {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.record-tag-heading {
+	padding-block: var(--spacing-3);
+	margin-bottom: var(--spacing-3);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.record-tag-heading h2 {
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-semibold);
+}
+.record-tag-heading > svg,
+.record-tag-picker button[aria-label] svg[fill="currentColor"] {
+	color: var(--color-accent-text);
+	flex: none;
+}
+.record-tag-heading small {
+	font-size: var(--text-caption);
+	color: var(--color-text-tertiary);
+	white-space: nowrap;
+}
+.record-tag-heading button {
+	margin-inline-start: auto;
+}
+.record-tag-picker {
+	padding: 0 var(--spacing-5) var(--spacing-5);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--spacing-1);
+}
+.record-tag-picker input {
+	padding: var(--spacing-3);
+	margin-bottom: var(--spacing-2);
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-control-sm);
+}
+.record-tag-picker p {
+	text-align: center;
+	padding: var(--spacing-4);
+	color: var(--color-text-secondary);
+}
+.record-tag-picker > div > button:first-child,
+.record-tag-picker > button:has(svg) {
+	display: flex;
+	align-items: center;
+	flex: 1;
+	gap: var(--spacing-2);
+	text-align: start;
+	overflow-wrap: anywhere;
+	min-width: 0;
+	min-height: 44px;
+	padding: var(--spacing-2);
+	border-radius: var(--radius-control-sm);
+}
+.record-tag-picker svg {
+	flex: none;
+}
+.record-tag-picker > button:has(svg) {
+	color: var(--color-accent-text);
+}
+.record-tag-picker button:hover {
+	background: var(--color-bg-hover);
+}

@@ -62,6 +62,7 @@
 	gap: 2px;
 }
 .record-nav a,
+.record-all-tags,
 .recall-sidebar button {
 	display: flex;
 	align-items: center;
@@ -74,22 +75,20 @@
 	padding: 6px 12px;
 	border-radius: var(--radius-control-sm);
 }
-.record-nav a[aria-current] {
-	background: var(--color-bg-subtle);
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-semibold);
-}
+.record-nav a[aria-current],
 .recall-sidebar button[aria-current] {
 	background: var(--color-accent-subtle);
 	color: var(--color-accent-text);
 	font-weight: var(--font-weight-semibold);
 }
 .recall-sidebar button:not([aria-current]):hover,
-.record-nav a:hover,
+.record-nav a:not([aria-current]):hover,
+.record-all-tags:hover,
 .record-tools button:hover,
 .record-option:hover {
 	background: var(--color-bg-hover);
 }
+.record-nav :where(a) svg,
 .recall-sidebar svg,
 .record-privacy svg,
 .record-tools svg,
