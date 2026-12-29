@@ -58,7 +58,7 @@ afterEach(() => {
 test("empty home has a single writing prompt and hands selected photos to a draft", () => {
 	const { container } = mount();
 	expect(calls.query.mock.calls).toEqual([[{ view: "home", limit: 40 }]]);
-	expect(screen.getByText("想记点什么？")).toBeVisible();
+	expect(screen.getByText("记下第一件小事")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "记一条" }));
 	expect(calls.add).toHaveBeenCalledOnce();
 	const picker = container.querySelector<HTMLInputElement>('input[type="file"]');

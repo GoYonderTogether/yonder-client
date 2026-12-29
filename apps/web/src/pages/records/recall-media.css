@@ -84,3 +84,91 @@
 	object-fit: contain;
 	background: transparent;
 }
+
+.record-body .recall-grid-photos {
+	position: relative;
+	max-width: 362px;
+}
+.record-body .recall-grid-photos[data-count="1"] img.message-attachment-image {
+	width: auto;
+	max-width: 100%;
+	max-height: min(32dvh, 280px);
+}
+.record-body .recall-grid-photos[data-count="1"] .message-attachment-open {
+	justify-content: flex-start;
+}
+.record-photo-count {
+	position: absolute;
+	inset-inline-end: 0;
+	inset-block-end: 0;
+	width: calc((100% - 6px) / 3);
+	height: calc((100% - 6px) / 3);
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-semibold);
+	color: var(--color-on-media);
+	background: var(--color-bg-overlay);
+	border-end-end-radius: var(--radius-control);
+}
+.record-body .recall-media > .message-attachments .message-attachment-file {
+	width: 100%;
+	background: var(--color-bg-card);
+	border: none;
+}
+.record-body .recall-media > .message-attachments .message-attachment:has(.message-attachment-file) {
+	width: min(100%, 420px);
+}
+.record-body .message-attachment-caption {
+	gap: var(--spacing-1);
+}
+.record-body .message-attachment-icon {
+	order: -1;
+}
+.record-body .message-attachment-name {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.record-body .message-voice-button {
+	width: min(100%, 386px);
+	max-width: 100%;
+	border-radius: var(--radius-control);
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+	gap: var(--spacing-2);
+	padding: var(--spacing-2) var(--spacing-3);
+}
+.record-body .message-voice-button > svg {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border-radius: var(--radius-full);
+	padding: 6px;
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+}
+.record-wave {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1px;
+	overflow: hidden;
+	min-width: 0;
+}
+.record-body .record-wave span {
+	flex: 1;
+	max-width: 3px;
+	background: currentColor;
+	border-radius: var(--radius-full);
+	opacity: 0.44;
+}
+.record-body .record-wave span[data-played] {
+	opacity: 1;
+}

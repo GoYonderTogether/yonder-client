@@ -56,6 +56,7 @@ export function AttachmentButton({
 	disabled,
 	expanded,
 	showPlay,
+	detail,
 }: {
 	attachment: Pick<Attachment, "name" | "mimeType"> & { id?: string };
 	media: boolean;
@@ -67,6 +68,7 @@ export function AttachmentButton({
 	disabled?: boolean;
 	expanded?: boolean | undefined;
 	showPlay?: boolean;
+	detail?: string | undefined;
 }) {
 	const { t } = useTranslation();
 	const labels = usePreviewTranslation();
@@ -113,6 +115,7 @@ export function AttachmentButton({
 						<span className="message-attachment-name" title={attachment.name}>
 							{attachment.name}
 						</span>
+						{detail && <small>{detail}</small>}
 					</span>
 					<span
 						className="message-attachment-icon"

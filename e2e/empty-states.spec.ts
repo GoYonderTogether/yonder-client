@@ -44,7 +44,7 @@ const scenarios: Scenario[] = [
 		phoneOnly: true,
 		open: (page) => page.getByRole("link", { name: "浏览目录" }).click(),
 	},
-	{ id: "memory-desktop", path: "/memory", label: "想记点什么？", kind: "page", desktopOnly: true },
+	{ id: "memory-desktop", path: "/memory", label: "记下第一件小事", kind: "page", desktopOnly: true },
 	{ id: "memory-timeline", path: "/memory/timeline", label: "尚未总结", kind: "page" },
 	{ id: "memory-archive", path: "/memory/g/archived", label: "还没有记忆文件", kind: "page" },
 	{ id: "memory-about", path: "/memory/about", label: "还没有内容", kind: "page" },
@@ -280,7 +280,7 @@ for (const layout of ["desktop", "phone"] as const) {
 					const timeline = s.id === "memory-timeline";
 					const empty =
 						s.id === "memory-desktop"
-							? page.locator(".record-feed").getByRole("button", { name: "记一条", exact: true })
+							? page.locator(".record-blank")
 							: timeline
 								? page.locator(".tl-now")
 								: page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();

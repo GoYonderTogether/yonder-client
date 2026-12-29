@@ -361,3 +361,88 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 	await expect(page.locator(".record-quick-tags")).not.toContainText("灵感");
 	await expect(feed).toContainText("今天的猫");
 });
+
+for (const width of [390, 1340]) {
+	test.describe(`record feed ${width}`, () => {
+		const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
+		test.use(width === 390 ? { ...phone, deviceScaleFactor: 1 } : {});
+		test(`record feed clamps five lines and keeps all photos navigable at ${width}px`, async ({ page }, info) => {
+			await page.setViewportSize({ width, height: 844 });
+			await isolate(page);
+			const attachments = Array.from({ length: 12 }, (_, index) => ({
+				id: `record-image-${index}`,
+				kind: "image",
+				mimeType: "image/webp",
+				name: `photo-${index + 1}.webp`,
+				size: 30000,
+			}));
+			const fiveLines =
+				"下船时，码头已经亮灯了。\n路过一家还开着的小店，\n买了一张港口的明信片。\n想了好久要写点什么，\n最后只写了一句：";
+			const items = ["沿着海岸走了一天。", fiveLines, `${fiveLines}\n希望下次能一起看海。`, ""].map((text, index) => ({
+				id: `note:${index}`,
+				kind: "note",
+				text,
+				title: text || "行程单.pdf",
+				tags: ["旅行"],
+				at: new Date(Date.now() - index * 60000).toISOString(),
+				saved: true,
+				pinned: false,
+				attachments:
+					index === 0
+						? attachments
+						: index === 3
+							? [{ id: "ticket", kind: "file", name: "行程单.pdf", mimeType: "application/pdf", size: 4096 }]
+							: [],
+			}));
+			await page.route("**/v1/memory/personal-records**", (route) =>
+				route.fulfill({ json: { items, nextCursor: null } }),
+			);
+			await page.route("**/v1/attachments/record-image-*/download**", (route) =>
+				route.fulfill({
+					json: {
+						url: `https://media-cache-fixture.test/${route.request().url().split("record-image-")[1]?.split("/")[0]}`,
+					},
+				}),
+			);
+			await page.route("https://media-cache-fixture.test/**", (route) =>
+				route.fulfill({
+					path: `apps/web/src/features/landing/views/media/thumbs/${Number(new URL(route.request().url()).pathname.slice(1)) % 4}.webp`,
+					headers: { "Access-Control-Allow-Origin": "*" },
+				}),
+			);
+			await page.goto("/memory");
+			const feed = page.locator(".record-feed");
+			await expect(feed.locator(".record-photo-count")).toHaveText("+3");
+			await expect(feed.locator(".message-attachment-open:visible.message-attachment-media")).toHaveCount(9);
+			await expect(feed.locator("img.message-attachment-image:visible")).toHaveCount(9);
+			await expect(feed.getByText("展开全文")).toHaveCount(1);
+			await expect(feed.locator(".message-attachment-caption small")).toHaveText("PDF · 4 KB");
+			await page.screenshot({ path: info.outputPath("records.png") });
+			await feed.getByText("展开全文").click();
+			await expect(feed.locator(".record-caption").last()).toHaveAttribute("data-expanded", "true");
+			await feed.getByText("收起", { exact: true }).click();
+			await expect(feed.getByText("展开全文")).toBeVisible();
+			const last = feed.locator(".message-attachment-media:visible").last();
+			await last.scrollIntoViewIfNeeded();
+			const top = (await last.boundingBox())?.y;
+			await last.click();
+			const reader = page.locator(".photo-viewer");
+			await expect(reader).toContainText("9 / 12");
+			const swipe = async (x: number, y: number) => {
+				await page.mouse.move(200, 360);
+				await page.mouse.down();
+				await page.mouse.move(x, y, { steps: 8 });
+				await page.mouse.up();
+			};
+			await expect(reader.locator(".attachment-image-area img")).toBeVisible();
+			if (width === 390) await swipe(75, 360);
+			else await page.keyboard.press("ArrowRight");
+			await expect(reader).toContainText("10 / 12");
+			await expect(reader.locator(".attachment-image-area img")).toBeVisible();
+			if (width === 390) await swipe(200, 520);
+			else await page.keyboard.press("Escape");
+			await expect(reader).toHaveCount(0);
+			expect((await last.boundingBox())?.y).toBeCloseTo(top ?? 0, 0);
+		});
+	});
+}

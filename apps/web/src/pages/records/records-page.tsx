@@ -87,10 +87,6 @@ function RecordMenu({
 			recordPinChange(r, !r.pinned),
 			t(!r.pinned ? "records.pinnedToHome" : r.schedule ? "records.unpinned" : "records.unpinnedAndKept"),
 		);
-	const items: MenuItem[] = [
-		{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
-		{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
-	];
 	return (
 		<>
 			{pinOnly ? (
@@ -132,25 +128,33 @@ function RecordMenu({
 					<Bookmark />
 				</IconButton>
 			)}
-			{r.kind === "note" && (
-				<Menu
-					label={t("records.more")}
-					items={items}
-					trigger={(props) => (
-						<IconButton {...props} aria-label={t("records.more")} disabled={change.isPending}>
-							<Ellipsis />
-						</IconButton>
-					)}
-					onSelect={(id) => {
-						if (id === "edit") onEdit();
-						if (id === "delete") onDelete();
-					}}
-				/>
-			)}
+			{r.kind === "note" && <NoteMenu busy={change.isPending} onEdit={onEdit} onDelete={onDelete} />}
 		</>
 	);
 }
 
+function NoteMenu({ onEdit, onDelete, busy = false }: { onEdit: () => void; onDelete: () => void; busy?: boolean }) {
+	const { t } = useTranslation();
+	const items: MenuItem[] = [
+		{ id: "edit", label: t("records.edit"), icon: <Pencil /> },
+		{ id: "delete", label: t("records.remove"), icon: <Trash2 />, tone: "danger" },
+	];
+	return (
+		<Menu
+			label={t("records.more")}
+			items={items}
+			trigger={(props) => (
+				<IconButton {...props} aria-label={t("records.more")} disabled={busy}>
+					<Ellipsis />
+				</IconButton>
+			)}
+			onSelect={(id) => {
+				if (id === "edit") onEdit();
+				if (id === "delete") onDelete();
+			}}
+		/>
+	);
+}
 type OverlayState =
 	| { kind: "edit"; record: PersonalRecord }
 	| { kind: "new"; files?: File[]; place?: boolean }
@@ -220,7 +224,9 @@ export function RecordsPage() {
 		navigate(folders ? "/memory?view=recall&mode=files" : home, { replace: true });
 	};
 	const onAdd = (files?: File[]) => setSheet({ kind: "new", ...(files && { files }) });
-	const docked = useRegisterRecordComposer(!id && !folders ? onAdd : undefined);
+	const docked = useRegisterRecordComposer(
+		!id && !folders && (reviewing || page.records.length > 0 || page.isError) ? onAdd : undefined,
+	);
 	const pick = () => setSheet({ kind: "pick" });
 	const onClose = () => setSheet(undefined);
 	const title =
@@ -301,7 +307,18 @@ export function RecordsPage() {
 									more={!!page.hasNextPage}
 								/>
 							)}
-							<RecordFeed pinsInSidebar={!!listVisible && !tag} page={page} onOpen={onOpen} onAdd={onAdd} />
+							<RecordFeed
+								menu={(record) => (
+									<NoteMenu
+										onEdit={() => setSheet({ kind: "edit", record })}
+										onDelete={() => setSheet({ kind: "delete", record })}
+									/>
+								)}
+								pinsInSidebar={!!listVisible && !tag}
+								page={page}
+								onOpen={onOpen}
+								onAdd={onAdd}
+							/>
 						</>
 					)}
 				</div>
@@ -361,7 +378,7 @@ export function RecordsPage() {
 							remove.mutate(sheet.record.id, {
 								onSuccess: () => {
 									onClose();
-									back();
+									if (id) back();
 								},
 							})
 						}

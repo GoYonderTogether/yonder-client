@@ -75,6 +75,7 @@ function InlineFile({ file, onClose, pending }: { file: Selection; onClose: () =
 
 function MessageAttachment({
 	attachment,
+	detail,
 	hidden = false,
 	pending = false,
 	loaders,
@@ -82,6 +83,7 @@ function MessageAttachment({
 	onOpen,
 }: {
 	attachment: Attachment;
+	detail?: string | undefined;
 	hidden?: boolean;
 	pending?: boolean;
 	loaders: Map<string, Tile>;
@@ -132,6 +134,7 @@ function MessageAttachment({
 	return (
 		<AttachmentTile as="div" elementRef={card} id={attachment.id}>
 			<AttachmentButton
+				detail={detail}
 				attachment={attachment}
 				media={media}
 				url={url}
@@ -167,6 +170,8 @@ type MessageAttachmentsProps = {
 	local?: ReturnType<typeof localMessageFiles>;
 	/** Record grids own their layout but retain full gallery navigation. */
 	stackImages?: boolean;
+	imageLimit?: number | undefined;
+	describeFile?: ((file: Attachment) => string) | undefined;
 	attachments: Attachment[];
 	self?: boolean;
 	pending?: boolean;
@@ -186,6 +191,8 @@ function UploadedAttachments({
 	self = false,
 	pending = false,
 	stackImages = true,
+	imageLimit,
+	describeFile,
 }: MessageAttachmentsProps) {
 	const { t } = useTranslation();
 	const labels = usePreviewTranslation();
@@ -251,27 +258,46 @@ function UploadedAttachments({
 				attachments={attachments}
 				images={stackImages ? images : []}
 				self={self}
-				render={(attachment, hidden) => (
-					<MessageAttachment
-						key={attachment.id}
-						attachment={attachment}
-						hidden={hidden}
-						pending={pending}
-						loaders={loaders.current}
-						onOpen={open}
-						inline={
-							inline && selected?.id === attachment.id ? (
-								<InlineFile file={selected} onClose={close} pending={notice} />
-							) : null
-						}
-					/>
-				)}
+				render={(attachment, hidden) => {
+					// Keep loaders mounted for full-screen navigation beyond the visible grid.
+					const outside = imageLimit !== undefined && images.indexOf(attachment) >= imageLimit;
+					const tile = (
+						<MessageAttachment
+							detail={describeFile?.(attachment)}
+							key={attachment.id}
+							attachment={attachment}
+							hidden={hidden || outside}
+							pending={pending}
+							loaders={loaders.current}
+							onOpen={open}
+							inline={
+								inline && selected?.id === attachment.id ? (
+									<InlineFile file={selected} onClose={close} pending={notice} />
+								) : null
+							}
+						/>
+					);
+					return outside ? (
+						<div key={attachment.id} hidden>
+							{tile}
+						</div>
+					) : (
+						tile
+					);
+				}}
 			/>
 			{selected && !inline ? (
 				<AttachmentPreview
 					file={selected}
 					thumbnail={selected.thumbnail}
 					pending={notice}
+					actions={
+						imageLimit !== undefined && images.length > 1 ? (
+							<span className="whitespace-nowrap tabular-nums">
+								{index + 1} / {images.length}
+							</span>
+						) : null
+					}
 					imageNavigation={galleryAt(images, index, (next) => void open(next))}
 					onClose={close}
 				/>

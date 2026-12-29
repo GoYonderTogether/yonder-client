@@ -1,8 +1,8 @@
-import { Avatar, Button, IconButton, Spinner } from "@yonder/ui-components";
+import { Button, IconButton, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin } from "lucide-react";
-import { useRef, useState } from "react";
+import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, NotebookPen, Pin, Plus } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { revealPageOnce } from "../../app/page-reveal.ts";
@@ -32,19 +32,17 @@ function Day({ date }: { date: Date }) {
 				: "";
 	const name = date.toLocaleDateString(i18n.language, {
 		month: "short",
-		...(today.getFullYear() !== date.getFullYear() && { year: "numeric" }),
+		day: "numeric",
+		...(date.getFullYear() !== today.getFullYear() && { year: "numeric" }),
 	});
 	return (
 		<h2 className="record-date">
-			<time dateTime={dateKey(date)} title={date.toLocaleDateString(i18n.language, { dateStyle: "full" })}>
-				{label ? (
-					<strong>{label}</strong>
-				) : (
-					<>
-						<b>{date.getDate()}</b>
-						<span>{name}</span>
-					</>
-				)}
+			<time dateTime={dateKey(date)}>
+				<strong>{label || name}</strong>
+				<span>
+					{label && `${name} · `}
+					{date.toLocaleDateString(i18n.language, { weekday: "short" })}
+				</span>
 			</time>
 		</h2>
 	);
@@ -58,7 +56,17 @@ function FeedTag({ name }: { name: string }) {
 		</Link>
 	);
 }
-function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
+type EntryMenu = (record: PersonalRecord) => ReactNode;
+
+function Entry({
+	record: r,
+	onOpen,
+	menu,
+}: {
+	record: PersonalRecord;
+	onOpen: OpenRecord;
+	menu?: EntryMenu | undefined;
+}) {
 	const { t, i18n } = useTranslation();
 	const text = r.text?.trim();
 	const note = r.kind === "note";
@@ -79,46 +87,100 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 			? documentPreview((text.startsWith(r.title) ? text.slice(r.title.length) : text).trim().slice(0, 1600))
 			: undefined;
 	const differentDay = r.savedAt && dateKey(recordDate(r.at)) !== dateKey(recordDate(r.savedAt));
+	const showSourceTime = differentDay || (!!r.savedAt && wallTime(r.savedAt) !== wallTime(r.at));
 	const time = differentDay ? sourceTime(r.at, i18n.language, t, r.kind !== "photo") : wallTime(r.at);
 	const when = recording
 		? t("records.sourceAudio", { time })
 		: r.kind === "photo"
 			? t("records.sourcePhoto", { time })
 			: time;
+	const captionRef = useRef<HTMLSpanElement>(null);
+	const [expanded, setExpanded] = useState(false);
+	const [overflow, setOverflow] = useState(false);
+	useLayoutEffect(() => {
+		const node = captionRef.current;
+		if (!node || !caption || !(inline || hasText)) return;
+		const measure = () => {
+			const limit = 5 * Number.parseFloat(getComputedStyle(node).lineHeight);
+			setOverflow(node.scrollHeight > limit + 1);
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [caption, inline, hasText]);
+	const source = !note && !recording && r.kind !== "photo" ? sourceLabel(r, t) : "";
+	const captionNode =
+		note && caption && (inline || hasText) ? (
+			<span ref={captionRef} className="record-caption" data-expanded={expanded || undefined}>
+				{inline ? <RecordInline text={caption} /> : caption}
+			</span>
+		) : null;
 	return (
 		<article className="record-entry">
-			<button type="button" className="record-open" aria-label={recordTitle(r, t)} onClick={() => onOpen(r)}>
-				{hasText && <span className={note ? "record-caption" : "record-name"}>{caption}</span>}
-				{excerpt && <span className="record-excerpt">{excerpt}</span>}
-				{recording && (
-					<span className="record-duration">
-						<AudioLines aria-hidden size={17} />
-						{durationLabel(r.durationMs) || t("records.recording")}
-						<ChevronRight size={15} aria-hidden />
-					</span>
-				)}
+			<button
+				type="button"
+				className="record-clock"
+				onClick={() => onOpen(r)}
+				aria-label={wallTime(r.savedAt ?? r.at) || t("records.detail")}
+			>
+				<time dateTime={r.savedAt ?? r.at}>{wallTime(r.savedAt ?? r.at)}</time>
 			</button>
-			{inline && (
-				<div className="record-caption">
-					<RecordInline text={caption} />
-				</div>
-			)}
-			<RecordMedia record={r} />
-			{place && (
-				<button type="button" className="record-place" onClick={() => onOpen(r)}>
-					<MapPin aria-hidden size={14} />
-					{place}
+			<div className="record-body">
+				<button type="button" className="record-open" aria-label={recordTitle(r, t)} onClick={() => onOpen(r)}>
+					{!inline && captionNode}
+					{hasText && !note && <span className="record-name">{caption}</span>}
+					{excerpt && <span className="record-excerpt">{excerpt}</span>}
+					{recording && (
+						<span className="record-duration">
+							<AudioLines aria-hidden size={17} />
+							{durationLabel(r.durationMs) || t("records.recording")}
+							<ChevronRight size={15} aria-hidden />
+						</span>
+					)}
 				</button>
-			)}
-			<footer className="record-meta">
-				<button type="button" onClick={() => onOpen(r)}>
-					{when && <time dateTime={r.at}>{when}</time>}
-					{!note && !recording && r.kind !== "photo" ? <span>{sourceLabel(r, t)}</span> : null}
-				</button>
-				{r.tags.map((tag) => (
-					<FeedTag key={tag} name={tag} />
-				))}
-			</footer>
+				{inline && captionNode}
+				{captionNode && overflow && (
+					<button
+						type="button"
+						className="record-toggle"
+						aria-expanded={expanded}
+						onClick={() => {
+							if (expanded) {
+								const node = captionRef.current;
+								const scroll = node?.closest<HTMLElement>("[data-frame-scroll]");
+								if (node && scroll && node.getBoundingClientRect().top < scroll.getBoundingClientRect().top)
+									node.scrollIntoView({ block: "start" });
+							}
+							setExpanded(!expanded);
+						}}
+					>
+						{t(expanded ? "records.collapse" : "recall.expand")}
+					</button>
+				)}
+				<RecordMedia record={r} feed />
+				{(!!place || !!source || showSourceTime || r.tags.length > 0) && (
+					<footer className="record-meta">
+						{(source || showSourceTime) && (
+							<button type="button" onClick={() => onOpen(r)}>
+								{showSourceTime && <time dateTime={r.at}>{when}</time>}
+								{source && <span>{source}</span>}
+							</button>
+						)}
+						{r.tags.map((tag) => (
+							<FeedTag key={tag} name={tag} />
+						))}
+						{place && (
+							<button type="button" className="record-place" onClick={() => onOpen(r)}>
+								<MapPin aria-hidden size={14} />
+								{place}
+							</button>
+						)}
+					</footer>
+				)}
+			</div>
+			{note && menu && <div className="record-options">{menu(r)}</div>}
 		</article>
 	);
 }
@@ -203,22 +265,26 @@ function Pinned({ records, onOpen }: { records: PersonalRecord[]; onOpen: OpenRe
 type AddRecord = (files?: File[]) => void;
 
 function FirstEntry({ onAdd }: { onAdd: AddRecord }) {
-	const person = usePerson();
 	const { t } = useTranslation();
 	const photo = useRef<HTMLInputElement>(null);
 	return (
 		<div className="record-blank">
-			<button type="button" aria-label={t("records.add")} onClick={() => onAdd()}>
-				{person && <Avatar size={36} src={person.avatarUrl} name={person.displayName} />}
-				<span>{t("records.placeholder")}</span>
-			</button>
-			<IconButton
-				aria-label={t("records.addPhoto")}
-				title={t("records.addPhoto")}
-				onClick={() => photo.current?.click()}
-			>
-				<Camera />
-			</IconButton>
+			<NotebookPen aria-hidden />
+			<h2>{t("records.first")}</h2>
+			<p>{t("records.firstHint")}</p>
+			<div className="record-blank-actions">
+				<button type="button" onClick={() => onAdd()}>
+					<Plus size={19} aria-hidden />
+					{t("records.add")}
+				</button>
+				<IconButton
+					aria-label={t("records.addPhoto")}
+					title={t("records.addPhoto")}
+					onClick={() => photo.current?.click()}
+				>
+					<Camera />
+				</IconButton>
+			</div>
 			<input
 				ref={photo}
 				type="file"
@@ -240,11 +306,13 @@ function revealRecords(node: HTMLDivElement | null) {
 
 export function RecordFeed({
 	pinsInSidebar = false,
+	menu,
 	page,
 	onOpen,
 	onAdd,
 }: {
 	pinsInSidebar?: boolean;
+	menu?: EntryMenu;
 	page: ReturnType<typeof useRecords>;
 	onOpen: OpenRecord;
 	onAdd: AddRecord;
@@ -273,7 +341,7 @@ export function RecordFeed({
 					<Day date={day.date} />
 					<div>
 						{day.entries.map((r) => (
-							<Entry key={r.id} record={r} onOpen={onOpen} />
+							<Entry menu={menu} key={r.id} record={r} onOpen={onOpen} />
 						))}
 					</div>
 				</section>

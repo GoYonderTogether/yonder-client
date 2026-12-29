@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
 
+const bars = Array.from({ length: 48 }, (_, i) => i);
 type PlaybackState = "idle" | "loading" | "playing" | "paused" | "error";
 type Playback = { context: AudioContext; finish: (state?: PlaybackState) => void };
 let stopPreviousVoice: (() => void) | undefined;
@@ -13,15 +14,19 @@ export function VoiceMessage({
 	additional = [],
 	durationMs,
 	self,
+	showProgress = false,
 }: {
 	attachment: Attachment;
 	additional?: Attachment[];
 	durationMs: number;
 	self: boolean;
+	showProgress?: boolean;
 }) {
 	const { t } = useTranslation();
 	const { load, loadPart } = useAttachmentBlob(attachment);
 	const [state, setState] = useState<PlaybackState>("idle");
+	const [levels, setLevels] = useState<number[]>([]);
+	const [elapsed, setElapsed] = useState(0);
 	const playback = useRef<Playback | null>(null);
 	useEffect(() => () => playback.current?.finish(), []);
 
@@ -46,13 +51,18 @@ export function VoiceMessage({
 		}
 		stopPreviousVoice?.();
 		const stop = () => finish("idle");
+		let timer: number | undefined;
 		function finish(next?: PlaybackState) {
 			if (playback.current?.context !== context) return;
+			window.clearInterval(timer);
 			playback.current = null;
 			if (stopPreviousVoice === stop) stopPreviousVoice = undefined;
 			context.onstatechange = null;
 			void context.close().catch(() => {});
-			if (next) setState(next);
+			if (next) {
+				setElapsed(0);
+				setState(next);
+			}
 		}
 		playback.current = { context, finish };
 		stopPreviousVoice = stop;
@@ -77,6 +87,21 @@ export function VoiceMessage({
 			const update = () => setState(context.state === "running" ? "playing" : "paused");
 			context.onstatechange = update;
 			source.start();
+			if (showProgress && !additional.length && buffer.length) {
+				const data = buffer.getChannelData(0);
+				const width = data.length / bars.length;
+				const peaks = bars.map((i) => {
+					let peak = 0;
+					for (let j = Math.floor(width * i); j < width * (i + 1); j += Math.max(1, Math.floor(width / 256)))
+						peak = Math.max(peak, Math.abs(data[j] ?? 0));
+					return Math.sqrt(peak);
+				});
+				setLevels(peaks);
+				const start = context.currentTime;
+				timer = window.setInterval(() => {
+					if (context.state === "running") setElapsed(Math.min(durationMs, (context.currentTime - start) * 1000));
+				}, 150);
+			}
 			update();
 		}
 		try {
@@ -91,6 +116,12 @@ export function VoiceMessage({
 	const seconds = Math.ceil(durationMs / 1000);
 	const duration =
 		seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}″`;
+	const clock = (ms: number) => {
+		const total = Math.floor(ms / 1000);
+		return [...(total >= 3600 ? [Math.floor(total / 3600)] : []), Math.floor(total / 60) % 60, total % 60]
+			.map((n) => String(n).padStart(2, "0"))
+			.join(":");
+	};
 	const playing = state === "playing";
 	const loading = state === "loading";
 	const failed = state === "error";
@@ -111,8 +142,24 @@ export function VoiceMessage({
 			onClick={() => void togglePlayback()}
 		>
 			<Icon aria-hidden="true" size={17} className={loading ? "motion-safe:animate-spin" : undefined} />
-			<AudioLines aria-hidden="true" size={22} className="message-voice-wave" />
-			<span className="message-voice-duration">{duration}</span>
+			{showProgress ? (
+				<span className="record-wave" aria-hidden>
+					{bars.map((j) => (
+						<span
+							key={j}
+							data-played={j * durationMs < elapsed * bars.length || undefined}
+							style={{ height: 4 + 18 * (levels[j] ?? 0.35) }}
+						/>
+					))}
+				</span>
+			) : (
+				<AudioLines aria-hidden="true" size={22} className="message-voice-wave" />
+			)}
+			<span className="message-voice-duration">
+				{showProgress
+					? (playing || state === "paused" ? `${clock(elapsed)} / ` : "") + clock(seconds * 1000)
+					: duration}
+			</span>
 			{failed ? (
 				<span className="sr-only" role="status">
 					{label}
