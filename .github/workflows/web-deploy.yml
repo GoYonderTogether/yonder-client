@@ -144,7 +144,7 @@ jobs:
         if: steps.live.outputs.deploy == 'true'
         run: |
           node --input-type=module - "$V" "$SHA" "$(git show -s --format=%cI HEAD)" <<'JS'
-          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+          import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
           const [version, commit, builtAt] = process.argv.slice(2);
           if (process.env.STAGE_ONLY === "true") {
             const read = (file) => readFileSync(`apps/web/dist/${file}`, "utf8");
@@ -152,6 +152,11 @@ jobs:
             if (!html.includes('src="/assets/site-') || !html.includes("frame-src 'none'") ||
                 JSON.parse(read("site.webmanifest")).display !== "browser")
               throw new Error("正式快照必须是独立官网");
+            const entry = html.match(/src="\/(assets\/site-[^"]+\.js)"/)?.[1];
+            const scripts = readdirSync("apps/web/dist/assets").filter(file => file.endsWith(".js"));
+            if (!entry || !read(entry).includes("/me/quota") ||
+                !scripts.some(file => read(`assets/${file}`).includes("alipay.trade.wap.pay")))
+              throw new Error("正式官网缺少会员点数入口或手机网站支付");
             const worker = read("yonder-sw.js");
             if (worker !== read("push-sw.js") || !worker.includes("self.registration.unregister()") || !worker.includes("push.unsubscribe()"))
               throw new Error("正式官网的两个 Worker 必须使用同一份退役脚本");
