@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { AddLiveMeetingNoteRequest, MeetingLiveCurrent, MeetingLiveSource, Message } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { bodies, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 /**
  * Phase A previews of the recording scene (TASKS A9): the real components against fixture JSON that
@@ -251,6 +251,65 @@ for (const [name, screen] of [
 ] as const) {
 	test.describe(name, () => {
 		test.use({ ...screen, reducedMotion: "reduce" });
+
+		test("recording chat folds each Markdown message without losing the reading position", async ({ page }) => {
+			if (name === "phone") await page.setViewportSize({ width: 320, height: 700 });
+			const lines = [
+				"请列个**清单**。",
+				bodies.long,
+				`**检查范围** [文档](https://example.org/docs)\n\n${bodies.long}\n\n[末行链接](https://example.org/end)`,
+			];
+			await stageScene(
+				page,
+				scene({
+					photos: [],
+					clips: [],
+					liveSummary: { title: "评审", body: "**[00:02] 范围**\n确认桌面和手机。", throughMs: 64000 },
+				}),
+				lines.map((body, index) => ({
+					...message(`chat-0${index}`, body, index === 0),
+					inRecording: { meetingId: "mtg-scene", serverAtMs: start + 10000 + index * 10000, transcriptThroughMs: 9000 },
+				})),
+			);
+			await page.goto(`/messages/${conversation.id}`);
+			await page.getByRole("button", { name: "展开录音" }).click();
+			const panel = page.locator("[data-recording-panel]");
+			for (const tab of ["转写", "纪要"]) {
+				await panel.getByRole("radio", { name: tab, exact: true }).check();
+				const view = panel.locator(tab === "转写" ? ".meeting-transcript-panel" : ".meeting-summary-panel");
+				const rows = view.locator(".meeting-transcript-message-row");
+				await expect(rows).toHaveCount(3);
+				await expect(rows.first().locator("strong")).toHaveText("清单");
+				await expect(rows.first().getByRole("button")).toHaveCount(0);
+				await expect(view.getByRole("button", { name: "展开消息" })).toHaveCount(2);
+				const last = rows.last();
+				await expect(last.getByRole("link", { name: "文档" })).toBeVisible();
+				const end = last.locator('a[href="https://example.org/end"]');
+				await expect(end).toHaveAttribute("inert", "");
+				const focusEnd = () => end.evaluate((link: HTMLElement) => link.focus({ preventScroll: true }));
+				await focusEnd();
+				await expect(end).not.toBeFocused();
+				await last.getByRole("button", { name: "展开消息" }).click();
+				await expect(end).not.toHaveAttribute("inert", "");
+				await focusEnd();
+				await expect(end).toBeFocused();
+				await expect(view.locator(".meeting-transcript-jump")).toBeVisible();
+				await expect(last.locator("strong")).toBeInViewport({ ratio: 0.99 });
+				await expect(rows.nth(1).getByRole("button", { name: "展开消息" })).toBeVisible();
+				await expect(last.locator("pre code")).toContainText("const filename");
+				expect(
+					await view
+						.locator("section")
+						.first()
+						.evaluate((el) => el.scrollWidth - el.clientWidth),
+				).toBeLessThanOrEqual(1);
+				await last.getByRole("button", { name: "收起消息" }).click();
+				await expect(end).toHaveAttribute("inert", "");
+				await focusEnd();
+				await expect(end).not.toBeFocused();
+				await expect(view.locator(".meeting-transcript-jump")).toHaveCount(0);
+			}
+		});
 
 		test("live topics with notes and photos", async ({ page }, info) => {
 			await stageScene(

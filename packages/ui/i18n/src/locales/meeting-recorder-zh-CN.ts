@@ -256,6 +256,8 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	sendToBot: "发给 Bot",
 	sentToBot: "已发给 Bot",
 	chatOnTimeline: "会话里的消息",
+	expandMessage: "展开消息",
+	collapseMessage: "收起消息",
 	jumpToChat: "在会话里打开这条消息",
 	videoClip: "视频 · {{duration}}",
 	otherDeviceLeft: "{{device}} 断开，录音保存在 {{device}} 上。",

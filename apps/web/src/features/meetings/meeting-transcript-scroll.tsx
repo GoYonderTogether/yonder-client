@@ -1,9 +1,12 @@
 import { IconButton } from "@yonder/ui-components";
 import { ArrowDown } from "lucide-react";
-import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const NEAR_END = 48;
+
+// Expanding a chat line is a reading gesture. Anchor it before the resize observer can jump to the end.
+export const MeetingReading = createContext<(() => void) | null>(null);
 
 type ReaderAnchor = { row: Element; top: number };
 
@@ -34,16 +37,30 @@ export function MeetingTranscriptScroll({
 }) {
 	const { t } = useTranslation();
 	const thread = useRef<HTMLElement>(null);
-	const follow = useRef(true);
+	const mode = useRef<"live" | "expanded" | "manual">("live");
 	const anchor = useRef<ReaderAnchor | null>(null);
 	const commandedTop = useRef<number | undefined>(undefined);
 	const lastTop = useRef(0);
 	const [detached, setDetached] = useState(false);
 
+	const pauseForReading = useCallback(() => {
+		const node = thread.current;
+		if (mode.current !== "live" || !node?.clientHeight || distanceFromEnd(node) <= 1) return;
+		mode.current = "expanded";
+		anchor.current = captureAnchor(node);
+		setDetached(true);
+	}, []);
+
 	const update = useCallback(() => {
 		const node = thread.current;
 		if (!node?.clientHeight) return;
-		if (follow.current) {
+		// A collapsed message can return a live reader to the bottom. Never resume a manual pause.
+		if (mode.current === "expanded" && distanceFromEnd(node) <= 1) {
+			mode.current = "live";
+			anchor.current = null;
+			setDetached(false);
+		}
+		if (mode.current === "live") {
 			const previousTop = node.scrollTop;
 			node.scrollTop = node.scrollHeight;
 			if (node.scrollTop !== previousTop) commandedTop.current = node.scrollTop;
@@ -61,7 +78,7 @@ export function MeetingTranscriptScroll({
 				commandedTop.current = node.scrollTop;
 			}
 		}
-		// A layout/content update preserves the reading mode; only scrolling or Jump changes it.
+		// Keep the anchor when late items arrive while reading.
 		lastTop.current = node.scrollTop;
 		anchor.current = captureAnchor(node);
 	}, []);
@@ -90,17 +107,20 @@ export function MeetingTranscriptScroll({
 				onScroll={({ currentTarget }) => {
 					if (!currentTarget.clientHeight) return;
 					const top = currentTarget.scrollTop;
-					const wasClamped = !follow.current && top < lastTop.current && distanceFromEnd(currentTarget) <= 1;
+					const wasClamped = mode.current !== "live" && top < lastTop.current && distanceFromEnd(currentTarget) <= 1;
 					lastTop.current = top;
 					const fromUpdate = top === commandedTop.current;
 					commandedTop.current = undefined;
 					if (fromUpdate || wasClamped) return;
-					follow.current = distanceFromEnd(currentTarget) <= NEAR_END;
-					setDetached(!follow.current);
-					anchor.current = follow.current ? null : captureAnchor(currentTarget);
+					const live = distanceFromEnd(currentTarget) <= NEAR_END;
+					mode.current = live ? "live" : "manual";
+					setDetached(!live);
+					anchor.current = live ? null : captureAnchor(currentTarget);
 				}}
 			>
-				<div className="meeting-transcript-inner">{children}</div>
+				<div className="meeting-transcript-inner">
+					<MeetingReading value={pauseForReading}>{children}</MeetingReading>
+				</div>
 			</section>
 			{detached ? (
 				<IconButton
@@ -108,7 +128,7 @@ export function MeetingTranscriptScroll({
 					variant="secondary"
 					className="meeting-transcript-jump"
 					onClick={() => {
-						follow.current = true;
+						mode.current = "live";
 						anchor.current = null;
 						setDetached(false);
 						update();

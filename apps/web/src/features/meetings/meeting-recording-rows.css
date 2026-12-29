@@ -35,27 +35,72 @@
 	background: var(--color-bg-active);
 }
 
-/* A chat line sent while recording: the chat's bubble shape, smaller, openable in the chat. */
+/* Short chat turns keep their existing alignment. The timestamp also hosts long-message controls. */
+.meeting-transcript-message-row {
+	min-width: 0;
+	font-size: var(--text-caption);
+	line-height: 1.6;
+}
 .meeting-transcript-message-row[data-self] {
 	text-align: end;
 }
+.meeting-message-meta,
+.meeting-message-meta button {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+}
+.meeting-message-meta {
+	gap: var(--spacing-2);
+	color: var(--color-text-secondary);
+}
+.meeting-message-meta time {
+	color: var(--color-text-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+[data-self] > .meeting-message-meta {
+	justify-content: flex-end;
+}
+.meeting-message-meta button {
+	color: var(--color-accent-text);
+}
 .meeting-transcript-message {
-	display: inline-block;
-	max-width: min(80%, var(--message-bubble-width, calc(var(--width-reading) / 2)));
+	width: fit-content;
+	max-width: min(92%, var(--message-bubble-width, var(--width-reading)));
 	margin-top: var(--spacing-1);
 	padding: var(--spacing-2) var(--spacing-3);
 	border-radius: var(--radius-card);
 	background: var(--color-bg-subtle);
-	font-size: var(--text-caption);
 	color: var(--color-text-primary);
 	text-align: start;
 	overflow-wrap: anywhere;
 }
 .meeting-transcript-message-row[data-self] .meeting-transcript-message {
+	margin-inline-start: auto;
 	background: var(--color-accent-subtle);
 }
-button.meeting-transcript-message:hover {
-	background: var(--color-bg-hover);
+.meeting-message-body:not([data-expanded]) {
+	max-height: 4lh;
+	overflow: clip;
+}
+.meeting-message-body[data-clipped] {
+	mask-image: linear-gradient(black 80%, transparent);
+}
+.meeting-message-body .message-content-heading {
+	display: block;
+	font-weight: var(--font-weight-semibold);
+	font-size: inherit;
+	line-height: inherit;
+}
+.meeting-message-body pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	padding: var(--spacing-2);
+	background: var(--color-bg-base);
+	border-radius: var(--radius-control);
+}
+.meeting-message-body .message-content-block + .message-content-block {
+	margin-top: var(--spacing-1);
 }
 
 /*

@@ -258,6 +258,8 @@ export const meetingRecorderEn = {
 	sendToBot: "Send to Bot",
 	sentToBot: "Sent to Bot",
 	chatOnTimeline: "Message from the chat",
+	expandMessage: "Expand message",
+	collapseMessage: "Collapse message",
 	jumpToChat: "Open this message in the chat",
 	videoClip: "Video · {{duration}}",
 	otherDeviceLeft: "{{device}} disconnected. Its recording is kept on {{device}}.",

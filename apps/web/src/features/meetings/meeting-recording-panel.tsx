@@ -235,10 +235,11 @@ export function MeetingRecordingPanel({
 	const material =
 		view === "summary"
 			? liveRecordingRows([], items ?? [], photos).flatMap((row) => {
-					if (row.kind === "speech" || row.kind === "message") return [];
+					if (row.kind === "speech") return [];
 					const entry = (
 						<MeetingMaterial
 							key={row.item.id}
+							onMessageOpen={onMessageOpen}
 							row={row}
 							onPhotoOpen={openPhoto}
 							onSendToBot={onSendToBot}

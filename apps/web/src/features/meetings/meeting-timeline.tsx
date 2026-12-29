@@ -11,6 +11,7 @@ import {
 	type liveTranscriptEntries,
 	type RecordingRow,
 } from "./live-transcript.ts";
+import { MeetingChatLine } from "./meeting-chat-line.tsx";
 import { MeetingClip } from "./meeting-clip.tsx";
 import type { RecordingWriter } from "./recording-context.tsx";
 import { type SpeakerDisplay, speakerDisplay } from "./speaker-display.ts";
@@ -95,10 +96,15 @@ function Row({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
 	if (row.kind !== "speech")
 		return (
-			<MeetingMaterial row={row} onPhotoOpen={onPhotoOpen} onSendToBot={onSendToBot} onRemoveMedia={onRemoveMedia} />
+			<MeetingMaterial
+				row={row}
+				onMessageOpen={onMessageOpen}
+				onPhotoOpen={onPhotoOpen}
+				onSendToBot={onSendToBot}
+				onRemoveMedia={onRemoveMedia}
+			/>
 		);
 	const last = previous?.kind === "speech" ? previous.timing : undefined;
 	const sameSpeaker = Boolean(
@@ -113,15 +119,18 @@ function Row({
 
 export function MeetingMaterial({
 	row,
+	onMessageOpen,
 	onPhotoOpen,
 	onSendToBot,
 	onRemoveMedia,
 }: {
-	row: Exclude<RecordingRow, { kind: "speech" | "message" }>;
+	row: Exclude<RecordingRow, { kind: "speech" }>;
+	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
+	if (row.kind === "message") return <MeetingChatLine item={row.item} onOpen={onMessageOpen} />;
 	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
 	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
 	return <MeetingNote item={row.item} />;
@@ -320,38 +329,5 @@ function ClipRow({
 			item={item}
 			action={onRemoveMedia ? <RemoveButton kind="clip" id={item.id} onRemove={onRemoveMedia} /> : null}
 		/>
-	);
-}
-
-function MessageRow({
-	item,
-	onOpen,
-}: {
-	item: Extract<LiveTimelineItem, { kind: "message" }>;
-	onOpen?: ((messageId: string) => void) | undefined;
-}) {
-	const { t } = useTranslation();
-	const self = item.sender === "owner";
-	const body = (
-		<>
-			<span className="meeting-transcript-message-text">{item.text}</span>
-		</>
-	);
-	return (
-		<div className="meeting-transcript-entry meeting-transcript-message-row" data-self={self || undefined}>
-			<time>[{formatMeetingTime(item.atMs)}]</time>
-			{onOpen ? (
-				<button
-					type="button"
-					className="meeting-transcript-message"
-					aria-label={t("meetingRecorder.jumpToChat")}
-					onClick={() => onOpen(item.messageId)}
-				>
-					{body}
-				</button>
-			) : (
-				<span className="meeting-transcript-message">{body}</span>
-			)}
-		</div>
 	);
 }
