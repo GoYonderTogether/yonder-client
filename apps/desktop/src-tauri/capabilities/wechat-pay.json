@@ -1,0 +1,6 @@
+{
+	"identifier": "wechat-pay",
+	"windows": ["main"],
+	"platforms": ["android"],
+	"permissions": ["yonder-wechat:allow-pay-app-id", "yonder-wechat:allow-pay"]
+}

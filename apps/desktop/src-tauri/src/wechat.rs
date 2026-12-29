@@ -1,4 +1,6 @@
 mod auth;
+#[cfg(target_os = "android")]
+mod pay;
 use tauri::{plugin::TauriPlugin, AppHandle, Runtime};
 
 #[cfg(all(wechat_sdk, target_os = "android"))]
@@ -152,8 +154,15 @@ pub mod ios {
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    let builder = tauri::plugin::Builder::new("yonder-wechat")
-        .invoke_handler(tauri::generate_handler![available, share, auth::auth_app_id, auth::authorize]);
+    let builder = tauri::plugin::Builder::new("yonder-wechat");
+    #[cfg(target_os = "ios")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        available, share, auth::auth_app_id, auth::authorize
+    ]);
+    #[cfg(target_os = "android")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        available, share, auth::auth_app_id, auth::authorize, pay::pay_app_id, pay::pay
+    ]);
     #[cfg(all(wechat_sdk, target_os = "android"))]
     let builder = builder.setup(|app, api| {
         app.manage(Wechat(api.register_android_plugin(

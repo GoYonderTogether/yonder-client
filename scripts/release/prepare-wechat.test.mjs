@@ -41,6 +41,7 @@ test("only a configured production Android build gets OpenSDK and callback activ
 	on.prepareWechatAndroid(sandbox, root);
 	assert.equal(existsSync(plugin), true);
 	assert.equal(readFileSync(manifest, "utf8").match(/WXEntryActivity/g)?.length, 1);
+	assert.equal(readFileSync(manifest, "utf8").match(/WXPayEntryActivity/g)?.length, 1);
 	assert.equal(readFileSync(gradle, "utf8").match(/wechat-sdk-android/g)?.length, 1);
 	off.prepareWechatAndroid(sandbox, root);
 	assert.equal(existsSync(plugin), false);
@@ -67,4 +68,30 @@ test("iOS keeps existing links and domains when adding WeChat", { skip: process.
 		["recording", "wechat"],
 	);
 	assert.deepEqual(read(entitlements)[domain], ["applinks:example.org", "applinks:yonderbot.net"]);
+});
+
+test("the shipped main-window ACL grants the registered WeChat commands only on supported platforms", () => {
+	const read = (file) => readFileSync(join(root, "src-tauri", file), "utf8");
+	const enabled = JSON.parse(read("tauri.conf.json")).app.security.capabilities;
+	const commands = read("build.rs").match(
+		/"yonder-wechat",\s*tauri_build::InlinedPlugin::new\(\)\.commands\(&\[([^\]]+)\]/,
+	)?.[1];
+	assert.ok(commands);
+	const allowed = new Set();
+	for (const [identifier, platforms] of [
+		["mobile", ["android", "iOS"]],
+		["wechat-pay", ["android"]],
+	]) {
+		assert.ok(enabled.includes(identifier));
+		const cap = JSON.parse(read("capabilities/" + identifier + ".json"));
+		assert.deepEqual(cap.windows, ["main"]);
+		assert.deepEqual(cap.platforms, platforms);
+		for (const permission of cap.permissions.filter((name) => name.startsWith("yonder-wechat:allow-"))) {
+			const command = permission.slice("yonder-wechat:allow-".length).replaceAll("-", "_");
+			assert.equal(command.startsWith("pay"), identifier === "wechat-pay");
+			assert.ok(read("src/wechat.rs").includes(command));
+			allowed.add(command);
+		}
+	}
+	assert.deepEqual([...allowed].sort(), JSON.parse("[" + commands + "]").sort());
 });

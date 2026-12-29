@@ -258,7 +258,7 @@ fn main() {
             )
             .plugin(
                 "yonder-wechat",
-                tauri_build::InlinedPlugin::new().commands(&["available", "share", "auth_app_id", "authorize"]),
+                tauri_build::InlinedPlugin::new().commands(&["available", "share", "auth_app_id", "authorize", "pay_app_id", "pay"]),
             )
             .plugin(
                 "yonder-device-download",

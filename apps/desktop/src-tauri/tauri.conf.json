@@ -35,6 +35,7 @@
 				"android-resources",
 				"apple-resources",
 				"commerce-browser",
+				"wechat-pay",
 				"image-preview-download",
 				"update-testflight"
 			]

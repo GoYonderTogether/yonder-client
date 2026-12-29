@@ -16,7 +16,7 @@ export function prepareWechatAndroid(android, root) {
 		.replace(/^.*implementation\("com.tencent.mm.opensdk:wechat-sdk-android:.*\n/gm, "");
 	let xml = readFileSync(manifest, "utf8")
 		.replace(/^.*<queries><package android:name="com.tencent.mm" \/><\/queries>\n/gm, "")
-		.replace(/^.*<activity android:name="\.wxapi\.WXEntryActivity".*\n/gm, "");
+		.replace(/^.*<activity android:name="\.wxapi\.WX(?:Pay)?EntryActivity".*\n/gm, "");
 	const enabled = appId && build.includes('applicationId = "net.yonderbot.app"');
 	if (enabled) {
 		build = build
@@ -34,7 +34,7 @@ export function prepareWechatAndroid(android, root) {
 			.replace("<application", '<queries><package android:name="com.tencent.mm" /></queries>\n    <application')
 			.replace(
 				"</application>",
-				'<activity android:name=".wxapi.WXEntryActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />\n    </application>',
+				'<activity android:name=".wxapi.WXEntryActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />\n        <activity android:name=".wxapi.WXPayEntryActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />\n    </application>',
 			);
 		if (!build.includes("WECHAT_APP_ID") || !build.includes("wechat-sdk-android") || !xml.includes("WXEntryActivity")) {
 			throw new Error("Unexpected WeChat Android project layout");

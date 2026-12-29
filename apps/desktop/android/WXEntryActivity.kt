@@ -11,7 +11,7 @@ import net.yonderbot.app.BuildConfig
 import net.yonderbot.app.WechatAuth
 
 // Never interpret a return from the external app as delivery confirmation.
-class WXEntryActivity : Activity(), IWXAPIEventHandler {
+open class WXEntryActivity : Activity(), IWXAPIEventHandler {
   override fun onCreate(state: Bundle?) {
     super.onCreate(state)
     val api = WXAPIFactory.createWXAPI(this, BuildConfig.WECHAT_APP_ID, true)
@@ -31,4 +31,9 @@ class WXEntryActivity : Activity(), IWXAPIEventHandler {
       WechatAuth.complete(resp.state, if (resp.errCode == BaseResp.ErrCode.ERR_OK) resp.code else null)
     }
   }
+}
+
+// Only the server's verified order status grants membership or credits.
+class WXPayEntryActivity : WXEntryActivity() {
+  override fun onResp(resp: BaseResp?) = Unit
 }

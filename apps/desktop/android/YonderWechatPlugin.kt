@@ -11,6 +11,7 @@ import com.tencent.mm.opensdk.modelmsg.SendMessageToWX
 import com.tencent.mm.opensdk.modelmsg.WXMediaMessage
 import com.tencent.mm.opensdk.modelmsg.WXTextObject
 import com.tencent.mm.opensdk.modelmsg.WXWebpageObject
+import com.tencent.mm.opensdk.modelpay.PayReq
 import com.tencent.mm.opensdk.openapi.WXAPIFactory
 import java.util.UUID
 
@@ -51,6 +52,35 @@ class YonderWechatPlugin(private val host: Activity) : Plugin(host) {
       })
     }.getOrDefault(false)
     if (!accepted) WechatAuth.complete(args.state, null)
+  }
+
+  private fun supportsPay() = !BuildConfig.DEBUG && installed() &&
+    api.wxAppSupportAPI >= com.tencent.mm.opensdk.constants.Build.PAY_SUPPORTED_SDK_INT
+
+  @Command
+  fun payAppId(invoke: Invoke) {
+    if (runCatching { supportsPay() }.getOrDefault(false)) invoke.resolveObject(BuildConfig.WECHAT_APP_ID)
+    else invoke.resolve()
+  }
+
+  @Command
+  fun pay(invoke: Invoke) {
+    val accepted = runCatching {
+      val args = invoke.parseArgs(WechatPayArgs::class.java)
+      if (!args.validFor(BuildConfig.WECHAT_APP_ID) || !supportsPay() ||
+          !api.registerApp(BuildConfig.WECHAT_APP_ID)) return@runCatching false
+      val req = PayReq().apply {
+        appId = args.appId
+        partnerId = args.partnerId
+        prepayId = args.prepayId
+        packageValue = args.packageValue
+        nonceStr = args.nonceStr
+        timeStamp = args.timeStamp
+        sign = args.sign
+      }
+      req.checkArgs() && api.sendReq(req)
+    }.getOrDefault(false)
+    if (accepted) invoke.resolve() else invoke.reject("Cannot open WeChat Pay")
   }
 
   @Command
@@ -98,4 +128,24 @@ internal object WechatAuth {
     if (code.isNullOrBlank()) invoke.reject("WeChat authorization cancelled")
     else invoke.resolveObject(code)
   }
+}
+
+@InvokeArg
+class WechatPayArgs {
+  lateinit var appId: String
+  lateinit var partnerId: String
+  lateinit var prepayId: String
+  lateinit var nonceStr: String
+  lateinit var timeStamp: String
+  lateinit var packageValue: String
+  lateinit var sign: String
+
+  // Match the server's v3 launch fields. The SDK/merchant validate the signature.
+  fun validFor(expected: String): Boolean =
+    appId == expected && packageValue == "Sign=WXPay" &&
+      partnerId.matches(Regex("[0-9]{1,32}")) &&
+      prepayId.matches(Regex("[A-Za-z0-9_-]{1,64}")) &&
+      nonceStr.matches(Regex("[a-f0-9]{32}")) &&
+      timeStamp.matches(Regex("[0-9]{10}")) &&
+      sign.matches(Regex("[A-Za-z0-9+/]{342}=="))
 }
