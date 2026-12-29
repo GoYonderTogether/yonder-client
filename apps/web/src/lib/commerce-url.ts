@@ -84,13 +84,29 @@ export function isWechatAuthorizationReady(event: MessageEvent, source: Window |
 	}
 }
 
-export function openCommerceUrl(url: string, kind: "alipay") {
+export function openCommerceUrl(url: string, kind: "alipay", resumable = false) {
 	const trusted = trustedCommerceUrl(kind, url);
 	if (!trusted || !supportsCommerce()) throw new Error("Invalid commerce URL");
 	if (isTauri()) {
 		return import("@tauri-apps/api/core").then(({ invoke }) =>
 			invoke<void>("plugin:opener|open_url", { url: trusted }),
 		);
+	}
+	const params = new URL(trusted).searchParams;
+	if (params.getAll("method").includes("alipay.trade.wap.pay")) {
+		if (params.getAll("method").length !== 1 || params.getAll("sign").length !== 1 || !params.get("sign")?.trim())
+			throw new Error("Invalid mobile payment action");
+		// An asynchronous checkout can outlive the browser's popup permission. Only leave this
+		// page if the original order can be recovered on the same origin after the cashier returns.
+		if (
+			resumable &&
+			!isDesktopExperience() &&
+			params.getAll("return_url").length === 1 &&
+			params.get("return_url") === `${window.location.origin}/v1/billing/return/alipay`
+		) {
+			window.location.assign(trusted);
+			return;
+		}
 	}
 	window.open(trusted, "_blank", "noopener,noreferrer");
 }

@@ -38,14 +38,16 @@ export function canPay() {
 // confirmed terms survive navigation, so a lost response can replay the same order.
 const memory = new Map<string, Attempt>();
 function save(key: string, value?: Attempt) {
-	if (value) memory.set(key, value);
-	else memory.delete(key);
+	memory.delete(key);
 	try {
 		if (value) localStorage.setItem(key, JSON.stringify(value));
 		else localStorage.removeItem(key);
-	} catch {}
+	} catch {
+		if (value) memory.set(key, value);
+	}
 }
-function load(key: string): Attempt | undefined {
+function load(key: string, persistedOnly = false): Attempt | undefined {
+	if (memory.has(key)) return persistedOnly ? undefined : memory.get(key);
 	try {
 		const raw = localStorage.getItem(key);
 		if (!raw) return;
@@ -71,7 +73,7 @@ function load(key: string): Attempt | undefined {
 		}
 		return a;
 	} catch {
-		return memory.get(key);
+		return;
 	}
 }
 
@@ -184,9 +186,9 @@ export function PointPayment({
 		};
 	}, [paymentId, read, refreshQuota, retry, storageKey]);
 
-	async function open(url: string) {
+	async function open(url: string, id: string) {
 		try {
-			await openCommerceUrl(url, "alipay");
+			await openCommerceUrl(url, "alipay", load(storageKey, true)?.id === id);
 			setPhase((previous) => (previous === "openFailed" ? "pending" : previous));
 		} catch {
 			setPhase((previous) => (previous === "pending" ? "openFailed" : previous));
@@ -224,7 +226,7 @@ export function PointPayment({
 			save(storageKey, next);
 			setAttempt(next);
 			setLink(url);
-			if (expiresAt > Date.now() && mounted.current) await open(url);
+			if (expiresAt > Date.now() && mounted.current) await open(url, result.id);
 		} catch (error) {
 			if (load(storageKey)?.requestKey !== a.requestKey) return;
 			if (error instanceof ApiError && [400, 403, 404, 409, 422].includes(error.status) && !a.id) {
@@ -310,7 +312,7 @@ export function PointPayment({
 								checkAgain((n) => n + 1);
 								return;
 							}
-							if (link) void open(link);
+							if (link && paymentId) void open(link, paymentId);
 							else void create(attempt);
 						}}
 					>

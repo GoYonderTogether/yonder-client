@@ -196,6 +196,25 @@ test("blocked checkout reopens the same signed action and never creates a second
 	expect(vi.mocked(window.open).mock.calls[0]).toEqual(vi.mocked(window.open).mock.calls[1]);
 });
 
+test("mobile checkout keeps the original page and pending order if browser storage rejects writes", async () => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+	vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+		throw new Error("Storage full");
+	});
+	const url = new URL("https://openapi.alipay.com/gateway.do?method=alipay.trade.wap.pay&sign=fixture");
+	url.searchParams.set("return_url", `${window.location.origin}/v1/billing/return/alipay`);
+	actions.create.mockResolvedValueOnce({ ...receipt, action: { type: "redirect", url: url.href } });
+	const first = page("memory-only");
+	await click(/支付宝付款/);
+	expect(window.open).toHaveBeenCalledWith(url.href, "_blank", "noopener,noreferrer");
+	first.unmount();
+	actions.read.mockResolvedValueOnce({ ...receipt, status: "paid", fulfilled: true });
+	page("memory-only");
+	await tick();
+	expect(screen.getByText("点数已到账")).toBeVisible();
+	expect(actions.create).toHaveBeenCalledOnce();
+});
+
 test("a changed account cannot launch another account's delayed checkout", async () => {
 	const delayed = defer<typeof receipt>();
 	actions.create.mockReturnValueOnce(delayed.promise);
