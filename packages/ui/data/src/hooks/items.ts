@@ -39,15 +39,37 @@ export function useActiveBotSubtasks(botId: string | undefined) {
 	});
 }
 
+// The envelope describes the item. Old links always identify an original execution,
+// including when the first execution doubles as the stable item ID.
+export function executionDetail(detail: ItemDetail, id: string): ItemDetail {
+	if (!detail.executions) return detail;
+	const executions = detail.executions.filter(
+		(row) => row.botMemberId === detail.botMemberId && row.source === detail.source && !row.archived,
+	);
+	const selected = executions.find((row) => row.id === id);
+	if (!selected) throw new Error("Execution missing from item");
+	return {
+		...selected,
+		groupId: detail.id,
+		executionId: id,
+		executionIds: executions.map((row) => row.id),
+		executions,
+	};
+}
+
 /** One item's detail: what was asked, what it produced, and the steps the source recorded. */
-export function useItem(id: string | null) {
+export function useItem(id: string | null, overview = false) {
 	const api = useApi();
 	return useQuery({
 		queryKey: keys.items.detail(id ?? ""),
 		queryFn: () => api.item(id ?? ""),
+		select: (item) => (overview && item.id === id ? item : executionDetail(item, id ?? "")),
 		enabled: Boolean(id),
 		staleTime: 10_000,
-		refetchInterval: (query) => (query.state.data?.state === "running" ? 3000 : false),
+		refetchInterval: (query) =>
+			query.state.data?.state === "running" || query.state.data?.executions?.some((row) => row.state === "running")
+				? 3000
+				: false,
 	});
 }
 
@@ -103,6 +125,10 @@ export function useItemActions() {
 	const client = useQueryClient();
 	const refresh = () => client.invalidateQueries({ queryKey: keys.items.all() });
 	return {
+		split: useMutation({
+			mutationFn: ({ id, executionId }: { id: string; executionId: string }) => api.splitItem(id, executionId),
+			onSuccess: () => Promise.all([refresh(), client.invalidateQueries({ queryKey: keys.botStatus.all() })]),
+		}),
 		cancel: useMutation({ mutationFn: (id: string) => api.cancelItem(id), onSuccess: refresh }),
 		subtask: useMutation({
 			mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" }) =>

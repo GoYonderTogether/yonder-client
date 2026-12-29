@@ -9,7 +9,7 @@ type ItemGroup = {
 	pending: ItemSummary[];
 };
 
-// During a page refresh an older member can still reference an intermediate retry.
+// Legacy responses only. During a page refresh an older member can still reference an intermediate retry.
 function rootKey(key: string, parents: Map<string, string>) {
 	const visited = new Set<string>();
 	let current = key;
@@ -31,7 +31,9 @@ export function groupItems(items: readonly ItemSummary[], marks: readonly (strin
 		if (seen.has(key)) return [];
 		seen.add(key);
 		if (item.archived) return [];
-		if (item.source === "subtask" && item.groupId?.trim() && item.groupId !== item.id) {
+		if (item.executionIds) {
+			for (const id of item.executionIds) seen.add(JSON.stringify([item.botMemberId, item.source, id]));
+		} else if (item.source === "subtask" && item.groupId?.trim() && item.groupId !== item.id) {
 			parents.set(key, JSON.stringify([item.botMemberId, item.source, item.groupId]));
 		}
 		return [{ item, key, mark: marks[index] ?? null, updatedAt: itemUpdatedAt(item) }];
@@ -42,7 +44,7 @@ export function groupItems(items: readonly ItemSummary[], marks: readonly (strin
 	);
 	const groups = new Map<string, ItemGroup>();
 	for (const { item, key, mark, updatedAt } of rows) {
-		const group = rootKey(key, parents);
+		const group = item.executionIds ? key : rootKey(key, parents);
 		const current = groups.get(group);
 		if (!current) {
 			groups.set(group, { item, items: [item], updatedAt, mark, pending: [] });

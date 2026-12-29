@@ -51,6 +51,7 @@ export function FocusedMessages({
 		else {
 			query.delete("activity");
 			query.delete("focus");
+			query.delete("overview");
 		}
 		navigate(
 			{ pathname: location.pathname, search: query.toString(), hash: location.hash },

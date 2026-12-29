@@ -105,6 +105,7 @@ export type {
 	CreateItemResponse,
 	ItemActivity,
 	ItemDetail,
+	ItemExecution,
 	ItemListResponse,
 	ItemProgress,
 	ItemSessionResponse,

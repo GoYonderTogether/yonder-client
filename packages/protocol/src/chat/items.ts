@@ -38,6 +38,10 @@ export interface ItemSummary {
 	iconId?: import("./task-icons.ts").TaskIconId;
 	/** Related executions within this account and Bot. Each item retains its own ID. */
 	groupId?: string;
+	/** Execution surfaced by this item, prioritizing open questions over newer outcomes. */
+	executionId?: string;
+	/** Visible executions, oldest first. Do not infer identity from titles or conversation. */
+	executionIds?: string[];
 	/** User-facing progress from the latest verified report, not an execution state. */
 	progressMarkdown?: string;
 	/** Optional compact label for lists. The original title remains authoritative. */
@@ -114,7 +118,12 @@ export interface ItemActivity {
 }
 
 /** `GET /v1/items/:id`: everything the item page shows. */
-export interface ItemDetail extends ItemSummary {
+export interface ItemDetail extends ItemExecution {
+	/** Original records with their own IDs, messages and lifecycle controls. Oldest first. */
+	executions?: ItemExecution[];
+}
+
+export interface ItemExecution extends ItemSummary {
 	/** Authorized source messages, retaining their original conversation and message IDs. */
 	relatedMessages?: import("./chat.ts").Message[];
 	/** Original visible intake card and first-pass window. Does not imply a current grant. */

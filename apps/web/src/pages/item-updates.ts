@@ -39,7 +39,7 @@ export function itemLatestSummary(item: WithUpdates, locale: string): string | n
 // This never writes the execution state, confirms a grant, or stops the original task.
 const change = "yonder:item-marks";
 function keyFor(item: ItemSummary, nodeId?: string) {
-	return `yonder.item-marks:${JSON.stringify([item.botMemberId, item.id, nodeId ?? null])}`;
+	return `yonder.item-marks:${JSON.stringify([item.botMemberId, item.executionId ?? item.id, nodeId ?? null])}`;
 }
 function subscribe(notify: () => void) {
 	window.addEventListener(change, notify);

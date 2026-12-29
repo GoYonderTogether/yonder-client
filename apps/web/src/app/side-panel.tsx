@@ -173,7 +173,10 @@ export function useSideStack({
 		const id = params.get("focus");
 		const show = (view: "list" | "chat" | "close") => {
 			const next = new URLSearchParams(location.search);
-			if (view !== "chat") next.delete("focus");
+			if (view !== "chat") {
+				next.delete("focus");
+				next.delete("overview");
+			}
 			if (view !== "list") next.delete("activity");
 			void navigate({ search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
 		};
@@ -186,7 +189,14 @@ export function useSideStack({
 			preferredWidth: 396,
 			workspaceMin: 432,
 			content: id ? (
-				<TaskDetail key={id} id={id} disconnected={disconnected} botId={peer.memberId} onShowMessages={collapse} />
+				<TaskDetail
+					key={id}
+					id={id}
+					overview={params.get("overview") === id}
+					disconnected={disconnected}
+					botId={peer.memberId}
+					onShowMessages={collapse}
+				/>
 			) : (
 				<BotStatusPanel
 					itemsOnly

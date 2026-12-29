@@ -11,6 +11,8 @@ export const tasksMessagesZhCN = {
 	noRelatedMessages: "暂无相关对话",
 	replyInMainChat: "回到主聊后可继续对话",
 	replyToItem: "回复此事",
+	splitExecution: "将本次执行拆为独立事项",
+	splitFailed: "未能拆分事项",
 	runEnded: "本次执行结束",
 	activityHistory: "相关记录",
 	activityUnfinished_one: "另有 {{count}} 项未结束",

@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
 	meeting: vi.fn(),
 	cancel: vi.fn(),
 	subtask: vi.fn(),
+	split: vi.fn(),
 }));
 beforeEach(() => {
 	state.status.mockReturnValue({ data: { items: [] }, older: [] });
@@ -42,6 +43,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useItem: () => ({ data: state.item, error: state.error, isError: !!state.error }),
 	useItemActions: () => ({
 		cancel: { isPending: false, isError: false, reset: vi.fn(), mutate: state.cancel },
+		split: { isPending: false, isError: false, reset: vi.fn(), mutate: state.split },
 		subtask: { isPending: false, isError: false, reset: vi.fn(), mutate: state.subtask },
 	}),
 }));
@@ -842,4 +844,70 @@ test("a finished run preserves technical evidence under its original report", ()
 	expect(screen.queryByText(/Users|1a53f099/)).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
 	expect(screen.getByText(/1a53f099/)).toBeVisible();
+});
+
+test("full run history and split target come from detail, independent of status pagination", () => {
+	const current = {
+		...initial,
+		source: "subtask" as const,
+		state: "waiting_user" as const,
+		failureReason: null,
+		waitingReason: "Choose a folder",
+	};
+	const root = { ...current, id: "original", title: "Initial check", state: "completed" as const };
+	state.item = { ...current, executionId: current.id, groupId: root.id, executions: [root, current] };
+	render(
+		<MemoryRouter>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={current.id} botId={current.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>,
+	);
+	expect(screen.getByRole("link", { name: /Initial check.*This run ended/ })).toHaveAttribute(
+		"href",
+		"/?focus=original",
+	);
+	expect(screen.getByText(/Choose a folder/)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Item actions" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Move this run to its own item" }));
+	expect(state.split).toHaveBeenCalledWith({ id: root.id, executionId: current.id });
+});
+
+test("the overview includes the first execution and never sends a control to its ID", () => {
+	const root = {
+		...initial,
+		source: "subtask" as const,
+		state: "completed" as const,
+		title: "Early result",
+		failureReason: null,
+	};
+	const next = {
+		...root,
+		id: "pending",
+		title: "Second review",
+		state: "waiting_user" as const,
+		waitingReason: "Which folder?",
+		cancellable: true,
+	};
+	state.item = {
+		...next,
+		id: root.id,
+		title: "Whole item",
+		executionId: next.id,
+		groupId: root.id,
+		executions: [root, next],
+		progressMarkdown: "**Two more checks**",
+	};
+	render(
+		<MemoryRouter initialEntries={["/ai?focus=cnv_task&overview=cnv_task"]}>
+			<I18nextProvider i18n={createI18n("en")}>
+				<TaskDetail id={root.id} overview botId={root.botMemberId} onShowMessages={vi.fn()} />
+			</I18nextProvider>
+		</MemoryRouter>,
+	);
+	expect(screen.getByText("Whole item")).toBeVisible();
+	expect(screen.getByText("Two more checks")).toBeVisible();
+	expect(screen.getByRole("link", { name: /Early result/ })).toHaveAttribute("href", "/ai?focus=cnv_task");
+	expect(screen.getByRole("link", { name: /Second review/ })).toHaveAttribute("href", "/ai?focus=pending");
+	expect(screen.queryByRole("button", { name: "Item actions" })).toBeNull();
 });

@@ -78,3 +78,21 @@ test("updates to older outcomes only invalidate the matching history", () => {
 	expect(client.getQueryState(other)?.isInvalidated).toBe(false);
 	client.clear();
 });
+
+test("a change to one run refreshes the open sibling and older item list", () => {
+	const client = new QueryClient();
+	const sibling = keys.items.detail("sibling");
+	const history = [...keys.botStatus.view("bot", null, "today"), "history", "cursor"];
+	const row = { id: "root", executionIds: ["root", "sibling", "waiting"] };
+	client.setQueryData(sibling, row);
+	client.setQueryData(history, { pages: [{ items: [row] }] });
+	applyServerEvent(client, {
+		type: "conversation.state_changed",
+		eventId: "reply",
+		at: "2026-11-21T00:00:00Z",
+		conversationId: "chat",
+		itemId: "waiting",
+	});
+	for (const key of [sibling, history]) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+	client.clear();
+});

@@ -61,18 +61,21 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 	) : null;
 }
 
-function RelatedActivity({ item }: { item: ItemDetail }) {
+function RelatedActivity({ item, overview }: { item: ItemDetail; overview: boolean }) {
 	const { t, i18n } = useTranslation();
 	const location = useLocation();
 	// Older roots can acquire siblings before their detail response has a group ID.
-	const status = useBotStatus(item.botMemberId, undefined, activitySince().toISOString(), Boolean(item.groupId));
-	const rows = groupItems([
-		item,
-		...(status.data?.items ?? []),
-		...(status.older ?? []).flatMap((page) => page.items ?? []),
-	])
-		.find((group) => group.items.some((member) => member.id === item.id && member.botMemberId === item.botMemberId))
-		?.items.filter((member) => member.id !== item.id);
+	const status = useBotStatus(
+		item.botMemberId,
+		undefined,
+		activitySince().toISOString(),
+		!item.executions && Boolean(item.groupId),
+	);
+	const rows = item.executions
+		? item.executions.filter((row) => overview || row.id !== item.id).reverse()
+		: groupItems([item, ...(status.data?.items ?? []), ...(status.older ?? []).flatMap((page) => page.items ?? [])])
+				.find((group) => group.items.some((member) => member.id === item.id && member.botMemberId === item.botMemberId))
+				?.items.filter((member) => member.id !== item.id);
 	if (!rows?.length) return null;
 	const date = new Intl.DateTimeFormat(i18n.language, {
 		month: "numeric",
@@ -87,6 +90,7 @@ function RelatedActivity({ item }: { item: ItemDetail }) {
 				{rows.map((row) => {
 					const search = new URLSearchParams(location.search);
 					search.set("focus", row.id);
+					search.delete("overview");
 					const at = itemUpdatedAt(row);
 					const state = activityState(row);
 					return (
@@ -121,21 +125,24 @@ function RelatedActivity({ item }: { item: ItemDetail }) {
 
 export function TaskDetail({
 	id,
+	overview = false,
 	botId,
 	disconnected = false,
 	onShowMessages,
 }: {
+	overview?: boolean;
 	disconnected?: boolean;
 	id: string;
 	botId?: string;
 	onShowMessages?: () => void;
 }) {
 	const { t, i18n } = useTranslation();
-	const query = useItem(id);
+	const query = useItem(id, overview);
 	const item =
 		!itemUnavailable(query.error) && !query.isPlaceholderData && query.data?.id === id ? query.data : undefined;
+	const aggregate = Boolean(overview && item?.executions && item.executions.length > 1);
 	const { actionMenu, actionError } = useItemControls(
-		onShowMessages ? item : undefined,
+		onShowMessages && !aggregate ? item : undefined,
 		disconnected || query.isPaused || query.isError || query.isPlaceholderData,
 		Boolean(
 			item?.source === "conversation" &&
@@ -194,7 +201,7 @@ export function TaskDetail({
 				) : (
 					<MessageContent body={result} />
 				))}
-			{onShowMessages && botId && item.source === "subtask" && <RelatedActivity item={item} />}
+			{onShowMessages && botId && item.source === "subtask" && <RelatedActivity item={item} overview={aggregate} />}
 			{onShowMessages && (item.source === "meeting" || item.source === "conversation") && (
 				<Link
 					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
@@ -227,7 +234,9 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 	const allowed = itemActions(item);
 	const subtaskAction =
 		item.source === "subtask" && item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
-	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
+	const splitRoot =
+		item.source === "subtask" && item.executions && item.executions.length > 1 ? item.groupId : undefined;
+	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending || actions.split.isPending;
 	const options: MenuItem[] = [];
 	if (subtaskAction)
 		options.push({
@@ -235,6 +244,7 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 			label: t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume"),
 			disabled: busy,
 		});
+	if (splitRoot) options.push({ id: "split", label: t("tasks.splitExecution"), disabled: busy });
 	const canStop = item.cancellable && (intake || allowed.cancel);
 	if (canStop) options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
 	const actionMenu = options.length ? (
@@ -249,7 +259,12 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 				)}
 				onSelect={(id) => {
 					if (busy) return;
-					if (id === "subtask" && subtaskAction) {
+					if (id === "split" && splitRoot) {
+						actions.cancel.reset();
+						actions.subtask.reset();
+						actions.split.mutate({ id: splitRoot, executionId: item.id });
+					} else if (id === "subtask" && subtaskAction) {
+						actions.split.reset();
 						actions.cancel.reset();
 						actions.subtask.mutate({ id: item.id, action: subtaskAction });
 					} else if (id === "cancel" && canStop) {
@@ -271,17 +286,21 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 						setStopping(null);
 						if (busy || !canStop) return;
 						actions.subtask.reset();
+						actions.split.reset();
 						actions.cancel.mutate(item.id);
 					}}
 				/>
 			)}
 		</>
 	) : null;
-	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
+	const failed = [actions.cancel, actions.subtask, actions.split].find((action) => action.isError);
 	const failure =
-		failed === actions.cancel
-			? "tasks.itemCancelFailed"
-			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
+		failed === actions.split
+			? "tasks.splitFailed"
+			: failed === actions.cancel
+				? "tasks.itemCancelFailed"
+				: failed &&
+					(actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
 	const reason = failed?.error;
 	const actionError = failure ? (
 		<p role="alert" className="text-caption text-[var(--color-danger)]">

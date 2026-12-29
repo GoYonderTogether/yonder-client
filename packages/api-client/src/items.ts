@@ -68,6 +68,9 @@ export function itemEndpoints(client: ApiClient) {
 		item(id: string): Promise<ItemDetail> {
 			return client.request(`/v1/items/${encodeURIComponent(id)}`);
 		},
+		splitItem(id: string, executionId: string): Promise<ItemDetail> {
+			return client.request(`/v1/items/${encodeURIComponent(id)}/split`, { body: { executionId } });
+		},
 		openItemSession(id: string): Promise<ItemSessionResponse> {
 			return client.request(`/v1/items/${encodeURIComponent(id)}/session`, { body: {} });
 		},

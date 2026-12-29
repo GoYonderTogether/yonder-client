@@ -123,6 +123,8 @@ export function BotStatusPanel({
 			const params = new URLSearchParams(location.search);
 			params.set("activity", "items");
 			params.set("focus", item.id);
+			if (item.executionIds && item.executionIds.length > 1) params.set("overview", item.id);
+			else params.delete("overview");
 			void navigate(
 				{ pathname, search: params.toString(), hash: location.hash },
 				{

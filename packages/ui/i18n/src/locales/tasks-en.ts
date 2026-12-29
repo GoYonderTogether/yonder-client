@@ -11,6 +11,8 @@ export const tasksMessagesEn = {
 	noRelatedMessages: "No related messages yet",
 	replyInMainChat: "Return to the main chat to continue",
 	replyToItem: "Reply about this item",
+	splitExecution: "Move this run to its own item",
+	splitFailed: "Could not split this item",
 	runEnded: "This run ended",
 	activityHistory: "Related activity",
 	activityUnfinished_one: "{{count}} other item still open",

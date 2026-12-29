@@ -4,7 +4,14 @@
  * everything.
  */
 import type { InfiniteData, QueryClient } from "@tanstack/react-query";
-import type { BotStatusHistory, ItemSessionResponse, Member, QuotaConfigResponse, ServerEvent } from "@yonder/protocol";
+import type {
+	BotStatusHistory,
+	ItemDetail,
+	ItemSessionResponse,
+	Member,
+	QuotaConfigResponse,
+	ServerEvent,
+} from "@yonder/protocol";
 import { writeAgentCard } from "../query/agent-cards.ts";
 import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
@@ -92,6 +99,14 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "conversation.state_changed": {
 			void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
 			if (event.itemId) {
+				const changed = event.itemId;
+				void queryClient.invalidateQueries({
+					queryKey: keys.items.all(),
+					predicate: (query) =>
+						query.queryKey[1] === "detail" &&
+						query.queryKey[2] !== changed &&
+						Boolean((query.state.data as ItemDetail | undefined)?.executionIds?.includes(changed)),
+				});
 				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 				// A brief can finish before the very first response. Invalidating
 				// alone would reuse that in-flight read and cache the old result.
@@ -105,7 +120,9 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 						predicate: (query) => {
 							if (query.queryKey[4] !== "history") return true;
 							const data = query.state.data as InfiniteData<BotStatusHistory> | undefined;
-							return !!data?.pages.some((page) => page.items?.some((item) => item.id === event.itemId));
+							return !!data?.pages.some((page) =>
+								page.items?.some((item) => item.id === changed || item.executionIds?.includes(changed)),
+							);
 						},
 					});
 				}

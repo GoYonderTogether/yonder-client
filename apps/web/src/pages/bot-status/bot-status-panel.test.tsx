@@ -578,3 +578,24 @@ test("legacy summaries omit local paths and device identifiers without hiding th
 	expect(screen.getByText(/仍有两处失败/)).toBeVisible();
 	expect(screen.queryByText(/deviceId|dev01M9|12345678|Users/)).toBeNull();
 });
+
+test("one server item opens the aggregate with the waiting reason even when a newer result exists", () => {
+	const row = {
+		...task,
+		id: "root",
+		executionId: "pending",
+		executionIds: ["root", "pending", "latest"],
+		waitingReason: "请选文件夹",
+	};
+	show({
+		items: [row, { ...task, id: "latest", title: "Old duplicate", state: "completed" }],
+		activity: [],
+		pending: [],
+	});
+	expect(screen.queryByText("Old duplicate")).toBeNull();
+	fireEvent.click(screen.getByText("请选文件夹"));
+	expect(navigate).toHaveBeenLastCalledWith(
+		expect.objectContaining({ search: "lang=zh&activity=items&focus=root&overview=root" }),
+		expect.anything(),
+	);
+});
