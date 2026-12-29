@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { prepareAndroidNotifications } from "./android/prepare-notifications.mjs";
 import { prepareAndroidResources } from "./android/prepare-resources.mjs";
 import { prepareAndroidUpdate } from "./android/prepare-update.mjs";
+import { prepareWechatAndroid } from "./prepare-wechat.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const android = resolve(root, "src-tauri/gen/android");
@@ -336,3 +337,4 @@ copyFileSync(
 );
 
 prepareAndroidResources(android, join(root, "android"));
+prepareWechatAndroid(android, root);

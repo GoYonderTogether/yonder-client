@@ -189,6 +189,8 @@ jobs:
           fi
       - name: 重放签名与镜像设置
         if: ${{ !inputs.reuse_signed_apk }}
+        env:
+          YONDER_WECHAT_APP_ID: ${{ vars.YONDER_WECHAT_APP_ID }}
         run: |
           cd apps/desktop
           node prepare-android.mjs --no-mirrors --keystore "$YONDER_ANDROID_KEYSTORE" --alias "$YONDER_ANDROID_KEY_ALIAS"

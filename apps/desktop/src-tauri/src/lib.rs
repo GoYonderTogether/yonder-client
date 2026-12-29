@@ -8,6 +8,8 @@ pub mod browser_host;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod credential_paste;
 mod device_download;
+#[cfg(mobile)]
+mod wechat;
 mod web_navigation;
 #[cfg(desktop)]
 mod image_preview_download;
@@ -409,6 +411,8 @@ pub fn run() {
     #[cfg(any(target_os = "macos", windows))]
     let builder = builder.manage(browser_skill::BrowserSkillState::default());
     let context = tauri::generate_context!();
+    #[cfg(mobile)]
+    let builder = builder.plugin(wechat::init());
     let builder = builder.plugin(web_navigation::guard());
     let app = builder
         .on_window_event(lan_direct::on_window_event)
@@ -473,6 +477,8 @@ pub fn run() {
         }
         #[cfg(target_os = "ios")]
         if let tauri::RunEvent::Opened { ref urls } = event {
+            #[cfg(wechat_sdk)]
+            urls.iter().for_each(wechat::ios::open);
             let target = format!("{}.recording://open", app.config().identifier);
             if urls.iter().any(|url| url.as_str() == target) {
                 if let Some(main) = app.get_webview_window("main") {

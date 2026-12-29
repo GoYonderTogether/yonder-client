@@ -35,6 +35,19 @@ fn internal_admin() {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(wechat_sdk)");
+    // Only the configured platform project includes the SDK and callback entry points.
+    let bridge = match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("android") => Some("gen/android/app/src/main/java/net/yonderbot/app/YonderWechatPlugin.kt"),
+        Ok("ios") => Some("gen/apple/Sources/YonderWechat.mm"),
+        _ => None,
+    };
+    if let Some(path) = bridge {
+        println!("cargo:rerun-if-changed={path}");
+        if std::path::Path::new(path).is_file() {
+            println!("cargo:rustc-cfg=wechat_sdk");
+        }
+    }
     #[cfg(feature = "internal-admin")]
     internal_admin();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
@@ -241,6 +254,10 @@ fn main() {
                 tauri_build::InlinedPlugin::new()
                     .commands(&["system_name", "installation_id"])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
+                "yonder-wechat",
+                tauri_build::InlinedPlugin::new().commands(&["available", "share"]),
             )
             .plugin(
                 "yonder-device-download",

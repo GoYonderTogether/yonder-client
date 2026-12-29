@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { configureWechatIos, prepareWechatIos } from "./prepare-wechat.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const apple = resolve(root, "src-tauri/gen/apple");
@@ -261,6 +262,7 @@ const privacyStep = `    preBuildScripts:
           done`;
 
 function generateProject(spec, version, build) {
+	spec = prepareWechatIos(spec, apple, root);
 	const path = join(apple, "project-yonder.yml");
 	const prepared = spec.includes("    preBuildScripts:")
 		? spec.replace("    preBuildScripts:", privacyStep)
@@ -418,6 +420,7 @@ applyExportCompliance();
 applyAppleFrameworks();
 applyNotifications();
 applySharedKeychainAndIdentity();
+configureWechatIos(infoPlist, entitlements);
 // Tao's scene delegate keeps UIKit and WKWebView safe areas current after rotation.
 execFileSync("/usr/bin/plutil", [
 	"-replace",

@@ -276,6 +276,8 @@ jobs:
         run: node scripts/release/ios-recording.mjs install
 
       - name: 初始化 iOS 工程并重放图标与签名设置
+        env:
+          YONDER_WECHAT_APP_ID: ${{ vars.YONDER_WECHAT_APP_ID }}
         run: |
           set -eu
           cd apps/desktop

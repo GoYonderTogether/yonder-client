@@ -13,6 +13,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		mkdirSync(join(apple, "yonder-desktop.xcodeproj"), { recursive: true });
 		mkdirSync(join(apple, "yonder-desktop_iOS"), { recursive: true });
 		cpSync(resolve("apps/desktop/prepare-ios.mjs"), join(desktop, "prepare-ios.mjs"));
+		cpSync(resolve("apps/desktop/prepare-wechat.mjs"), join(desktop, "prepare-wechat.mjs"));
 		writeFileSync(
 			join(apple, "yonder-desktop.xcodeproj/project.pbxproj"),
 			'INFOPLIST_FILE = "yonder-desktop_iOS/Info.plist"; DEVELOPMENT_TEAM = team;\nOTHER_LDFLAGS = ("$(inherited)", "-framework", "UserNotifications");',
@@ -97,6 +98,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 		writeFileSync(project, "");
 		for (const file of [
 			"apps/desktop/prepare-ios.mjs",
+			"apps/desktop/prepare-wechat.mjs",
 			"apps/desktop/apple/RecordingWidget",
 			"apps/desktop/apple/NotificationService",
 			"brand/assets/png/yonder-tile-ink-1024.png",

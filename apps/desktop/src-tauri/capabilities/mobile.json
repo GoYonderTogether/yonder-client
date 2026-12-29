@@ -6,6 +6,8 @@
 		"core:default",
 		"core:app:allow-exit",
 		"meeting-recorder:default",
+		"yonder-wechat:allow-available",
+		"yonder-wechat:allow-share",
 		"yonder-device-download:allow-open",
 		"yonder-device-download:allow-share",
 		"yonder-device-download:allow-copy",
