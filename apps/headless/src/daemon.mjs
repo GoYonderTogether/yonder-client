@@ -1,4 +1,4 @@
-import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession } from "./config.mjs";
+import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession, sameBinding } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
 import { openModelRelay } from "./model-relay.mjs";
 import { activeGrant, allowedCommand } from "./permissions.mjs";
@@ -44,8 +44,8 @@ export async function runDaemon({ log = console.log } = {}) {
 
 	const serverUrl = config.serverUrl || DEFAULT_SERVER_URL;
 	const terminal = new TerminalRunner({
-		onFinished: (job) => {
-			if (socket?.readyState === WebSocket.OPEN) {
+		onFinished: async (job) => {
+			if ((await stillSignedIn()) && socket?.readyState === WebSocket.OPEN) {
 				socket.send(
 					JSON.stringify({
 						type: "shell.job.finished",
@@ -62,12 +62,8 @@ export async function runDaemon({ log = console.log } = {}) {
 
 	async function stillSignedIn() {
 		const saved = await loadConfig();
-		if (
-			!saved ||
-			saved.connectionId !== config.connectionId ||
-			saved.deviceId !== config.deviceId ||
-			saved.serverUrl !== config.serverUrl
-		) {
+		if (stopped) return false;
+		if (!sameBinding(saved, config)) {
 			shutdown();
 			return false;
 		}
@@ -75,25 +71,37 @@ export async function runDaemon({ log = console.log } = {}) {
 		return true;
 	}
 
-	async function ensureFreshToken() {
+	// Reconnect, the periodic refresh and simultaneous 401s share one rotation.
+	let refreshing;
+	function ensureFreshToken(rejected) {
+		refreshing ??= rotate(rejected).finally(() => {
+			refreshing = undefined;
+		});
+		return refreshing;
+	}
+
+	async function rotate(rejected) {
 		if (!(await stillSignedIn())) return;
-		if (!config.refreshToken) return config.accessToken;
+		if (!config.refreshToken || (rejected && config.accessToken !== rejected)) return config.accessToken;
 		try {
-			config = await refreshSession(config, AbortSignal.timeout(PROBE_TIMEOUT_MS));
-			return config.accessToken;
+			await refreshSession(config, AbortSignal.timeout(PROBE_TIMEOUT_MS));
 		} catch (err) {
 			log(`[yonder-headless] token refresh failed: ${err.message}`);
-			return config.accessToken;
 		}
+		// A CLI status refresh may have won the local commit. Logout or a different
+		// login must stop this daemon even when the network request failed.
+		if (await stillSignedIn()) return config.accessToken;
 	}
 
 	async function postResult(commandId, payload) {
+		if (!(await stillSignedIn())) return;
 		const endpoint = `/v1/connector-commands/${encodeURIComponent(commandId)}/result`;
+		const initial = config.accessToken;
 		try {
-			await apiRequest(serverUrl, endpoint, { method: "POST", token: config.accessToken, body: payload });
+			await apiRequest(serverUrl, endpoint, { method: "POST", token: initial, body: payload });
 		} catch (err) {
 			if (err.status !== 401 || !config.refreshToken) throw err;
-			const token = await ensureFreshToken();
+			const token = await ensureFreshToken(initial);
 			if (token) await apiRequest(serverUrl, endpoint, { method: "POST", token, body: payload });
 		}
 	}

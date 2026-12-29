@@ -440,7 +440,7 @@ describe("headless loopback gateway", () => {
 	});
 });
 
-it("recovers a stalled handshake and missing pong without replaying a command after a lost receipt", async (t) => {
+async function daemonFixture(t, { refreshToken, request } = {}) {
 	const dir = await mkdtemp(path.join(os.tmpdir(), "headless-reconnect-"));
 	const saved = process.env.YONDER_HEADLESS_CONFIG;
 	const listeners = new Map(["SIGINT", "SIGTERM"].map((name) => [name, process.listeners(name)]));
@@ -464,14 +464,9 @@ it("recovers a stalled handshake and missing pong without replaying a command af
 		await rm(dir, { recursive: true, force: true });
 	});
 	process.env.YONDER_HEADLESS_CONFIG = path.join(dir, "config.json");
-	await writeFile(
-		process.env.YONDER_HEADLESS_CONFIG,
-		JSON.stringify({
-			accessToken: "fixture",
-			connectionId: grant.id,
-			deviceId: grant.deviceId,
-		}),
-	);
+	const config = { accessToken: "fixture", refreshToken, connectionId: grant.id, deviceId: grant.deviceId };
+	const replace = (value) => writeFile(process.env.YONDER_HEADLESS_CONFIG, JSON.stringify(value));
+	await replace(config);
 	globalThis.WebSocket = class {
 		static OPEN = 1;
 		readyState = 1;
@@ -495,8 +490,9 @@ it("recovers a stalled handshake and missing pong without replaying a command af
 	};
 	const calls = t.mock.method(TerminalRunner.prototype, "run", async () => ({ ok: true }));
 	const receipts = [];
-	t.mock.method(globalThis, "fetch", async (url) => {
+	t.mock.method(globalThis, "fetch", async (url, options) => {
 		if (url.endsWith("/v1/connectors")) return Response.json({ items: [grant] });
+		if (request) return request(url, options);
 		receipts.push(url);
 		throw new Error("receipt lost");
 	});
@@ -506,6 +502,104 @@ it("recovers a stalled handshake and missing pong without replaying a command af
 		while (!condition() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
 		assert.ok(condition());
 	};
+	const command = {
+		...grant,
+		connectionId: grant.id,
+		id: "first",
+		operation: "shell",
+		expiresAt: new Date(Date.now() + 60_000).toISOString(),
+	};
+	const frame = { type: "connector.command", command };
+	t.mock.method(process, "exit", () => {});
+	return { config, replace, wait, sockets, calls, receipts, frame };
+}
+
+it("a late token refresh must not restore an older local capability mask", async (t) => {
+	const { loadConfig, refreshSession } = await import("./config.mjs");
+	const release = Promise.withResolvers();
+	const { config, replace } = await daemonFixture(t, {
+		refreshToken: "fixture-1",
+		request: () => release.promise,
+	});
+	const pending = refreshSession(config);
+	const restricted = { ...config, capabilities: { terminal: false, fileTools: false } };
+	await replace(restricted);
+	release.resolve(Response.json({ accessToken: "late", refreshToken: "rotated" }));
+	await pending;
+	const saved = await loadConfig();
+	assert.deepEqual(saved.capabilities, restricted.capabilities);
+	assert.equal(saved.refreshToken, "rotated");
+});
+
+it("never reconnects with stale credentials when a login changes during refresh", async (t) => {
+	const started = Promise.withResolvers();
+	const release = Promise.withResolvers();
+	const { config, sockets, replace } = await daemonFixture(t, {
+		refreshToken: "fixture-1",
+		request: async () => {
+			started.resolve();
+			await release.promise;
+			return Response.json({ accessToken: "late", refreshToken: "rotated" });
+		},
+	});
+	const startup = runDaemon({ log() {} });
+	await started.promise;
+	await replace({ ...config, deviceId: "other", connectionId: "other", refreshToken: "other" });
+	release.resolve();
+	await startup;
+	assert.equal(sockets.length, 0);
+	assert.equal(process.exit.mock.callCount(), 1);
+});
+
+it("does not submit a completed command after logout", async (t) => {
+	const { sockets, calls, frame, wait, receipts } = await daemonFixture(t);
+	const gate = Promise.withResolvers();
+	calls.mock.mockImplementation(() => gate.promise);
+	await runDaemon({ log() {} });
+	await sockets[0].handlers.open();
+	sockets[0].message(frame);
+	await wait(() => calls.mock.callCount() === 1);
+	await rm(process.env.YONDER_HEADLESS_CONFIG);
+	gate.resolve({ ok: true });
+	await wait(() => receipts.length || process.exit.mock.callCount());
+	assert.equal(receipts.length, 0);
+	assert.equal(process.exit.mock.callCount(), 1);
+});
+
+it("concurrent unauthorized receipts reuse the same rotation without re-running work", async (t) => {
+	let refreshes = 0;
+	let rejected = 0;
+	let accepted = 0;
+	const bothRejected = Promise.withResolvers();
+	const { sockets, calls, wait, frame } = await daemonFixture(t, {
+		refreshToken: "fixture-1",
+		request: async (url, options) => {
+			if (url.endsWith("/v1/auth/refresh")) {
+				refreshes++;
+				return Response.json({ accessToken: `access-${refreshes}`, refreshToken: `refresh-${refreshes}` });
+			}
+			if (options.headers.authorization === "Bearer access-1") {
+				if (++rejected === 2) bothRejected.resolve();
+				await bothRejected.promise;
+				return Response.json({}, { status: 401 });
+			}
+			accepted++;
+			return Response.json({});
+		},
+	});
+	await runDaemon({ log() {} });
+	await sockets[0].handlers.open();
+	sockets[0].message(frame);
+	sockets[0].message({ ...frame, command: { ...frame.command, id: "second" } });
+	await wait(() => accepted === 2);
+	assert.equal(rejected, 2);
+	assert.equal(refreshes, 2);
+	assert.equal(calls.mock.callCount(), 2);
+});
+
+it("recovers a stalled handshake and missing pong without replaying a command after a lost receipt", async (t) => {
+	const { sockets, calls, receipts, wait, frame } = await daemonFixture(t);
+	const { command } = frame;
 	await runDaemon({ log() {} });
 	t.mock.timers.tick(8_000);
 	assert.equal(sockets[0].readyState, 3);
@@ -518,14 +612,6 @@ it("recovers a stalled handshake and missing pong without replaying a command af
 	ws.message({ type: "pong" });
 	t.mock.timers.tick(8_000);
 	assert.equal(ws.readyState, 1);
-	const command = {
-		...grant,
-		connectionId: grant.id,
-		id: "first",
-		operation: "shell",
-		expiresAt: new Date(Date.now() + 60_000).toISOString(),
-	};
-	const frame = { type: "connector.command", command };
 	ws.message(frame);
 	ws.message(frame);
 	await wait(() => receipts.length === 1);

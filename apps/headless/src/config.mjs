@@ -61,19 +61,27 @@ async function changeConfig(change) {
 	}
 }
 
-export function saveConfig(config, previous) {
+export function sameBinding(saved, config) {
+	return (
+		!!saved &&
+		saved.connectionId === config.connectionId &&
+		saved.deviceId === config.deviceId &&
+		saved.serverUrl === config.serverUrl
+	);
+}
+
+export function saveConfig(values, previous) {
 	return changeConfig(async (target) => {
 		const current = await loadConfig();
-		if (
-			previous
-				? current?.connectionId !== previous.connectionId || current?.refreshToken !== previous.refreshToken
-				: current
-		)
+		if (previous ? !sameBinding(current, previous) || current.refreshToken !== previous.refreshToken : current)
 			throw new Error("登录配置已改变，请重新检查。");
+		// Only rotate credentials; never overwrite a newer local permission mask.
+		const config = previous ? { ...current, ...values } : values;
 		const tmp = `${target}.${process.pid}.tmp`;
 		try {
 			await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" });
 			await rename(tmp, target);
+			return config;
 		} finally {
 			await rm(tmp, { force: true });
 		}
@@ -120,14 +128,14 @@ export async function refreshSession(config, signal) {
 		shell: true,
 	});
 	if (!data?.accessToken) throw new Error("刷新没有返回有效会话。");
-	const updated = {
-		...config,
-		accessToken: data.accessToken,
-		refreshToken: data.refreshToken || config.refreshToken,
-		updatedAt: new Date().toISOString(),
-	};
-	await saveConfig(updated, config);
-	return updated;
+	return saveConfig(
+		{
+			accessToken: data.accessToken,
+			refreshToken: data.refreshToken || config.refreshToken,
+			updatedAt: new Date().toISOString(),
+		},
+		config,
+	);
 }
 
 function safeJson(text) {
