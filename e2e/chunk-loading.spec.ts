@@ -193,14 +193,19 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			const fades = () => page.evaluate(() => sessionStorage.getItem("test-fades") ?? "");
 			const chat = page.getByRole("log");
 			await expect(chat).toBeVisible();
-			for (const [title, content] of [
-				["记录", page.locator(".record-feed")],
-				["持续关注", page.getByText("自动整理", { exact: true })],
-				["聊天", chat],
+			// Visibility can precede animationstart. Observe each fade before a click changes
+			// location.pathname, otherwise a late event gets attributed to the next tab.
+			if (reducedMotion === "no-preference") await expect.poll(fades).toBe("/ai");
+			for (const [title, content, expected] of [
+				["记录", page.locator(".record-feed"), "/ai/memory"],
+				["持续关注", page.getByText("自动整理", { exact: true }), "/ai/memory/tasks"],
+				["聊天", chat, "/ai/memory/tasks"],
 			] as const) {
 				await nav.getByRole("button", { name: title, exact: true }).click();
 				await expect(content).toBeVisible();
+				await expect.poll(fades).toBe(reducedMotion === "reduce" ? "" : expected);
 			}
+			await chat.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 			await page.reload();
 			await expect(chat).toBeVisible();
 			await chat.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
