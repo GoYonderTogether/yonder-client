@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { cancelAppleResource, readyAppleResourceGrants, writeAppleResourceGrant } from "./apple-resources.ts";
 import { browserActivityKey, cancelBrowser, isBrowserCommand } from "./browser.ts";
 import { isComputerAccessSuspended, sameSession } from "./computer-access.ts";
+import { commandReplayGuard } from "./connector-command.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
@@ -89,9 +90,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const written = new Map<string, ConnectorGrant>();
 		const revoked = new Set<string>();
 		let appleReady = new Set<string>();
-		// A socket replay can follow a lost receipt. Remember IDs until the original
-		// command expires, scoped to this session and without retaining any results.
-		const seen = new Map<string, { deadline: number; mobilePhoto: boolean }>();
+		const claim = commandReplayGuard();
 		const mobilePhotos = apple && !files;
 		let photosSuspended = false;
 		let mobileGrants: Awaited<ReturnType<typeof readyAppleResourceGrants>> = [];
@@ -330,14 +329,8 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
 			const expiresAtMs = Date.parse(command.expiresAt);
-			const now = Date.now();
-			for (const [id, { deadline }] of seen) {
-				if (deadline <= now && !pending.has(id)) seen.delete(id);
-			}
-			if (seen.has(command.id)) return;
+			if (!claim(command.id, expiresAtMs)) return;
 			const mobilePhoto = mobilePhotos && command.connectorId === "apple-photos";
-			if (Number.isFinite(expiresAtMs) && expiresAtMs > now)
-				seen.set(command.id, { deadline: expiresAtMs, mobilePhoto });
 			// The server handles loss of readiness as a disconnect. Don't report a user cancellation.
 			if (mobilePhoto && (photosSuspended || !isForeground())) return;
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
@@ -362,6 +355,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				return !browserCommand || browserGrantMatches(command, currentGrant(command.connectionId));
 			};
 			const state: PendingCommand = {
+				mobilePhoto,
 				cancelled: false,
 				connectionId: command.connectionId,
 				revision: command.revision,
@@ -485,7 +479,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const foregroundChanged = () => {
 			if (mobilePhotos && !isForeground() && !photosSuspended) {
 				photosSuspended = true;
-				for (const [id, state] of pending) if (seen.get(id)?.mobilePhoto) cancel(state);
+				for (const state of pending.values()) if (state.mobilePhoto) cancel(state);
 				// A fast resume can supersede the asynchronous native suspension. Withdraw
 				// Photos now while leaving other connectors on their normal refresh path.
 				const otherGrants = mobileGrants.filter(

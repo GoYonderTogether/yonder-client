@@ -7,6 +7,7 @@ import type { beginTrayConnectorWork } from "./tray-bridge.ts";
 
 export type PendingCommand = {
 	cancelled: boolean;
+	mobilePhoto: boolean;
 	connectionId: string;
 	revision: number;
 	cancelNative: () => void;

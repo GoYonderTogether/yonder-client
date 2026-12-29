@@ -12,6 +12,7 @@ import {
 	readyAndroidGrants,
 	revokeAndroidGrant,
 } from "./android-resources.ts";
+import { commandReplayGuard } from "./connector-command.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
@@ -38,6 +39,7 @@ export function AndroidResourcesRuntime() {
 		let ready = new Map<string, number>();
 		let previous = new Set<string>();
 		const pending = new Map<string, AbortController>();
+		const claim = commandReplayGuard();
 		const refreshReady = async () => {
 			const now = ++generation;
 			const current = (list.current ?? []).flatMap((row) => {
@@ -72,11 +74,12 @@ export function AndroidResourcesRuntime() {
 			);
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
+			const expiresAt = Date.parse(command.expiresAt);
+			if (!claim(command.id, expiresAt)) return;
 			const state = new AbortController();
 			pending.set(command.id, state);
 			const finishWork = beginDeviceWork();
 			try {
-				const expiresAt = Date.parse(command.expiresAt);
 				let result: ConnectorCommandResult = { ok: false, error: "permission_denied" };
 				if (eligible(command) && Number.isFinite(expiresAt) && expiresAt > Date.now()) {
 					try {
