@@ -1,5 +1,5 @@
 import type { Endpoints } from "@yonder/api-client";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { chatRecordingHaptics, haptic } from "../lib/haptics.ts";
@@ -40,17 +40,14 @@ export function HoldToTalk({
 		conversationId,
 	});
 	const held = voice.phase === "starting" || voice.phase === "held";
-	const pressedAt = useRef(0);
 	useLayoutEffect(() => {
 		if (!held) return;
-		pressedAt.current = performance.now();
 		chatRecordingHaptics(true);
-		haptic("medium");
 		return () => chatRecordingHaptics(false);
 	}, [held]);
 	useLayoutEffect(() => {
-		// A slow OS grant needs a separate ready cue. Fast starts feel like one press.
-		if (voice.phase === "held" && performance.now() - pressedAt.current > 300) haptic("light");
+		// Permission and hardware startup may take longer than the gesture itself.
+		if (voice.phase === "held") haptic("medium");
 	}, [voice.phase]);
 	const transcribing = voice.phase === "transcribing";
 	const { button, cancelling } = useHoldGesture(textEditor, visible, disabled || transcribing, held, {
@@ -58,7 +55,9 @@ export function HoldToTalk({
 		cancel: voice.cancel,
 		finish: () => void voice.finish(onSend),
 	});
-	const hint = t(cancelling ? "chat.releaseToCancel" : "chat.releaseToSend");
+	const hint = t(
+		cancelling ? "chat.releaseToCancel" : voice.phase === "starting" ? "chat.microphoneStarting" : "chat.releaseToSend",
+	);
 	return (
 		<>
 			<span role="status" className="sr-only">

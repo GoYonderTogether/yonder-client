@@ -108,6 +108,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/LocationSamples.mm");
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
+        println!("cargo:rustc-link-lib=framework=AudioToolbox");
         println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
         println!("cargo:rerun-if-changed=../apple/LiquidGlassIOS.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoCopyUploader.mm");

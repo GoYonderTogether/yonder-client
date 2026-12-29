@@ -1,6 +1,7 @@
 import { chatCacheGeneration } from "@yonder/ui-data";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ChatVoice, VOICE_CHECKPOINT_BYTES, VOICE_MAX_BYTES, VOICE_MIN_BYTES } from "../lib/chat-voice.ts";
+import { isIosChatCaptureSupported, startIosChatCapture } from "../lib/ios-chat-capture.ts";
 import { voiceMicrophone, voiceWorklet } from "../lib/voice-input.ts";
 import { startVoiceTranscript } from "../lib/voice-transcript.ts";
 import type { ComposerProps } from "./composer-props.ts";
@@ -13,6 +14,9 @@ type Capture = {
 	pending: ArrayBuffer[];
 	pendingBytes: number;
 	path: string;
+	native?: Awaited<ReturnType<typeof startIosChatCapture>>;
+	nativeRequest?: AbortController;
+	firstFrameTimer?: ReturnType<typeof setTimeout>;
 	context?: AudioContext;
 	stream?: MediaStream;
 	node?: AudioWorkletNode;
@@ -21,6 +25,8 @@ type Capture = {
 };
 
 function release(capture: Capture) {
+	clearTimeout(capture.firstFrameTimer);
+	capture.nativeRequest?.abort();
 	if (capture.context) capture.context.onstatechange = null;
 	capture.stream?.getTracks().forEach((track) => {
 		track.onended = null;
@@ -66,7 +72,7 @@ export function useChatVoiceCapture({
 	const prepared = useRef<ReturnType<typeof prepareAudio> | null>(null);
 	const wave = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		if (!visible || !globalThis.AudioWorkletNode || !globalThis.AudioContext) return;
+		if (!visible || isIosChatCaptureSupported() || !globalThis.AudioWorkletNode || !globalThis.AudioContext) return;
 		let audio: ReturnType<typeof prepareAudio>;
 		try {
 			audio = prepareAudio();
@@ -128,12 +134,17 @@ export function useChatVoiceCapture({
 			void preparedContext?.close().catch(() => {});
 			return false;
 		}
-		if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext || !globalThis.AudioWorkletNode) {
+		const useNative = isIosChatCaptureSupported();
+		const webAvailable =
+			typeof navigator.mediaDevices?.getUserMedia === "function" &&
+			typeof globalThis.AudioContext === "function" &&
+			typeof globalThis.AudioWorkletNode === "function";
+		if (!useNative && !webAvailable) {
 			void preparedContext?.close().catch(() => {});
 			onError("chat.voiceUnsupported");
 			return false;
 		}
-		const recording = { nonce: crypto.randomUUID(), parts: [] };
+		const recording = { nonce: `hold:${crypto.randomUUID()}`, parts: [] };
 		const capture: Capture = {
 			recording,
 			generation: chatCacheGeneration(),
@@ -147,51 +158,22 @@ export function useChatVoiceCapture({
 		onError("");
 		onActivityChange?.(true);
 		try {
-			const microphone = (async () => {
-				const permission = pendingPermission();
-				if (permission) await permission;
-				if (current.current !== capture) return;
-				const stream = await navigator.mediaDevices.getUserMedia({ audio: voiceMicrophone });
-				if (current.current !== capture) {
-					for (const track of stream.getTracks()) track.stop();
-					return;
-				}
-				capture.stream = stream;
-				return stream;
-			})();
-			const graph = (async () => {
-				const { context, ready } = prepared.current ?? prepareAudio(preparedContext);
-				prepared.current = null;
-				capture.context = context;
-				await Promise.all([context.resume(), ready]);
-				return context;
-			})();
-			const [stream, context] = await Promise.all([microphone, graph]);
-			if (!stream || current.current !== capture) return false;
-			const node = new AudioWorkletNode(context, "voice-input", { processorOptions: { firstFrameSamples: 320 } });
-			capture.node = node;
 			const interrupted = () => {
 				if (current.current !== capture) return;
 				onError("chat.voiceInterrupted");
 				cancel();
 			};
-			stream.getAudioTracks().forEach((track) => {
-				track.onended = interrupted;
-			});
-			context.onstatechange = () => {
-				if (context.state !== "running") interrupted();
-			};
-			node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer | "flushed">) => {
+			const onFrame = (data: ArrayBuffer) => {
 				if (current.current !== capture) return;
-				if (data === "flushed") {
-					capture.flush?.();
-					return;
-				}
 				const capacity = VOICE_MAX_BYTES - capture.bytes;
 				const frame = data.byteLength > capacity ? data.slice(0, capacity) : data;
 				if (!frame.byteLength) return;
-				// First 20 ms prove that the audio thread is actually delivering PCM.
-				if (!capture.bytes && !operation.current) setPhase("held");
+				if (!capture.bytes) {
+					clearTimeout(capture.firstFrameTimer);
+					if (openVoiceSocket)
+						capture.recognition = startVoiceTranscript(openVoiceSocket, () => {}, undefined, conversationId, "hold");
+					setPhase("held");
+				}
 				if (wave.current) {
 					const samples = new Int16Array(frame);
 					const bars = wave.current.children;
@@ -211,9 +193,68 @@ export function useChatVoiceCapture({
 				// Stop the hardware at the limit. The finger still decides send or cancel.
 				if (capture.bytes >= VOICE_MAX_BYTES && !operation.current) release(capture);
 			};
+			const permission = pendingPermission();
+			if (useNative) {
+				void preparedContext?.close().catch(() => {});
+				preparedContext = undefined;
+				if (permission) await permission;
+				if (current.current !== capture) return false;
+				capture.nativeRequest = new AbortController();
+				const native = await startIosChatCapture({
+					onFrame,
+					onInterrupted: interrupted,
+					signal: capture.nativeRequest.signal,
+				});
+				if (current.current !== capture) {
+					native?.cancel();
+					return false;
+				}
+				if (native) {
+					capture.native = native;
+					return true;
+				}
+				// Older iOS shells have no native input bridge. Never switch sources mid-utterance.
+				if (!webAvailable) {
+					onError("chat.voiceUnsupported");
+					cancel();
+					return false;
+				}
+			}
+			const microphone = (async () => {
+				if (!useNative && permission) await permission;
+				if (current.current !== capture) return;
+				const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...voiceMicrophone, channelCount: 1 } });
+				if (current.current !== capture) {
+					for (const track of stream.getTracks()) track.stop();
+					return;
+				}
+				capture.stream = stream;
+				return stream;
+			})();
+			const graph = (async () => {
+				const { context, ready } = prepared.current ?? prepareAudio(preparedContext);
+				prepared.current = null;
+				capture.context = context;
+				await Promise.all([context.resume(), ready]);
+				return context;
+			})();
+			const [stream, context] = await Promise.all([microphone, graph]);
+			if (!stream || current.current !== capture) return false;
+			const node = new AudioWorkletNode(context, "voice-input", { processorOptions: { firstFrameSamples: 320 } });
+			capture.node = node;
+			stream.getAudioTracks().forEach((track) => {
+				track.onended = interrupted;
+			});
+			context.onstatechange = () => {
+				if (context.state !== "running") interrupted();
+			};
+			capture.firstFrameTimer = setTimeout(interrupted, 2500);
+			node.onprocessorerror = interrupted;
+			node.port.onmessage = ({ data }: MessageEvent<ArrayBuffer | "flushed">) => {
+				if (data === "flushed") capture.flush?.();
+				else onFrame(data);
+			};
 			context.createMediaStreamSource(stream).connect(node).connect(context.destination);
-			if (openVoiceSocket)
-				capture.recognition = startVoiceTranscript(openVoiceSocket, () => {}, undefined, conversationId);
 			return true;
 		} catch (error) {
 			if (current.current !== capture) return false;
@@ -231,7 +272,7 @@ export function useChatVoiceCapture({
 		const capture = current.current;
 		if (!capture || operation.current) return;
 		const { recording, recognition, path, generation } = capture;
-		if (path !== window.location.pathname || !capture.node) {
+		if (path !== window.location.pathname || !capture.bytes) {
 			cancel();
 			return;
 		}
@@ -243,14 +284,16 @@ export function useChatVoiceCapture({
 		try {
 			const flushed =
 				capture.bytes >= VOICE_MAX_BYTES ||
-				(await new Promise<boolean>((resolve) => {
-					const fallback = setTimeout(() => resolve(false), 250);
-					capture.flush = () => {
-						clearTimeout(fallback);
-						resolve(true);
-					};
-					capture.node?.port.postMessage("flush");
-				}));
+				(capture.native
+					? await capture.native.finish().catch(() => false)
+					: await new Promise<boolean>((resolve) => {
+							const fallback = setTimeout(() => resolve(false), 1000);
+							capture.flush = () => {
+								clearTimeout(fallback);
+								resolve(true);
+							};
+							capture.node?.port.postMessage("flush");
+						}));
 			if (current.current !== capture) return;
 			current.current = null;
 			release(capture);

@@ -99,7 +99,8 @@ test("entering mobile voice mode prepares permission, and release during permiss
 		fireEvent.keyDown(hold, { key: " " });
 		expect(hold).toHaveAttribute("data-held", "true");
 		expect(feedback.chatRecordingHaptics).toHaveBeenLastCalledWith(true);
-		expect(feedback.haptic).toHaveBeenLastCalledWith("medium");
+		expect(feedback.haptic).not.toHaveBeenCalledWith("medium");
+		expect(screen.getByRole("status")).toHaveTextContent("Starting microphone…");
 		fireEvent.keyUp(hold, { key: " " });
 		expect(feedback.chatRecordingHaptics).toHaveBeenLastCalledWith(false);
 		await act(async () => grant());

@@ -1,12 +1,13 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { haptic } from "../lib/haptics.ts";
+import { isIosChatCaptureSupported } from "../lib/ios-chat-capture.ts";
 
 type Gesture = {
 	id: number | string;
 	y: number;
 	cancel: boolean;
 	events: AbortController;
-	wait?: { context: AudioContext; timer: ReturnType<typeof setTimeout> };
+	wait?: { context: AudioContext | undefined; timer: ReturnType<typeof setTimeout> };
 };
 
 /** One owner for the hold button, the empty editor and keyboard activation. */
@@ -29,7 +30,7 @@ export function useHoldGesture(
 		gesture.events.abort();
 		if (gesture.wait) {
 			clearTimeout(gesture.wait.timer);
-			void gesture.wait.context.close().catch(() => {});
+			void gesture.wait.context?.close().catch(() => {});
 		} else if (!send || gesture.cancel || disabled || document.hidden) actions.cancel();
 		else actions.finish();
 	});
@@ -81,7 +82,7 @@ export function useHoldGesture(
 				// The surface also contains the fullscreen toggle and completion popup.
 				if (event.target !== target && event.target !== input) return;
 				if (!input || input.value || document.activeElement === input) return;
-				if (event.pointerType === "mouse" || !globalThis.AudioContext || !allowed()) {
+				if (event.pointerType === "mouse" || (!globalThis.AudioContext && !isIosChatCaptureSupported()) || !allowed()) {
 					if (event.target === target && input.dataset.textHold) {
 						event.preventDefault();
 						input.focus({ preventScroll: true });
@@ -140,10 +141,12 @@ export function useHoldGesture(
 			if (event.pointerType === "mouse" && event.isTrusted) target?.setPointerCapture(id);
 			if (buttonMode) return record(gesture);
 			const at = performance.now();
-			let context: AudioContext;
+			let context: AudioContext | undefined;
 			try {
-				context = new AudioContext();
-				void context.resume().catch(() => {});
+				if (!isIosChatCaptureSupported()) {
+					context = new AudioContext();
+					void context.resume().catch(() => {});
+				}
 			} catch {
 				abort();
 				input?.focus({ preventScroll: true });

@@ -131,7 +131,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	const overlay = page.locator(".composer-recording");
 	const body = page.locator("body");
 	for (const attempt of ["1", "2"]) {
-		const press = await pressToTalk(page, hold);
+		const press = await pressToTalk(page, hold, "麦克风准备中…");
 		await expect(hold).toHaveText("按住说话");
 		await expect(body).toHaveAttribute("data-pending-microphone", attempt);
 		await expect(overlay).not.toHaveAttribute("data-ready", "true");
@@ -154,10 +154,11 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	expect(wire.sent).toEqual([]);
 	expect(wire.uploaded).toHaveLength(0);
 	expect(capturedBytes()).toBe(0);
-	const press = await pressToTalk(page, hold);
+	const press = await pressToTalk(page, hold, "麦克风准备中…");
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
 	await expect(overlay).toHaveAttribute("data-ready", "true");
+	await expect(overlay.locator(".composer-recording-label")).toHaveText("松手发送，上移取消");
 	// Wait for the 200 ms minimum before releasing.
 	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.2);
 	expect(wire.sent).toEqual([]);
@@ -166,6 +167,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 		.poll(() => wire.sent)
 		.toMatchObject([{ path: `/v1/conversations/${conversation.id}/messages`, body: { type: "text", body: words } }]);
 	expect(firstPcm?.length).toBe(640);
+	expect(wire.sent[0]?.body.clientNonce).toMatch(/^hold:/);
 	expect(wire.uploaded).toHaveLength(0);
 	await expect(page.getByRole("button", { name: /^播放语音/ })).toHaveCount(0);
 });

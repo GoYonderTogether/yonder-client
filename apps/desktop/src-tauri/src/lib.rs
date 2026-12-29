@@ -227,6 +227,7 @@ pub fn run() {
             credential_paste::paste_connector_credential,
             web_navigation::open_external_link,
             ios_chat_microphone::prepare_chat_microphone,
+            ios_chat_microphone::ios_chat_pcm,
             ios_chat_microphone::chat_recording_haptics,
             lan_direct::lan_direct_start,
             lan_direct::lan_direct_stop,

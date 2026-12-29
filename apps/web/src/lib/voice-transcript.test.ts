@@ -35,6 +35,7 @@ test("a single socket sends the opening audio, revises partial sentences, and st
 	if (typeof request !== "string") throw new Error("The preview did not start a session");
 	const start = JSON.parse(request);
 	expect(start).toMatchObject({ type: "start", format: "pcm", sampleRate: 16_000 });
+	expect(start).not.toHaveProperty("holdToTalk");
 	preview.frame(second);
 	expect(socket.send.mock.calls).toEqual([[request]]);
 	socket.receive({ type: "ready", sessionId: "other" });
@@ -181,4 +182,22 @@ test("a slow meeting handshake can complete before the upstream admission deadli
 	socket.receive({ type: "ready", sessionId: start.sessionId, startMs: 50 });
 	expect(await stream.ready).toBe(true);
 	stream.stop();
+});
+
+test("only press-to-talk identifies the explicit release boundary, including an initial message without a conversation", () => {
+	for (const conversationId of [undefined, "cnv_test"]) {
+		const socket = new TestSocket();
+		const stream = startVoiceTranscript(
+			() => socket as unknown as WebSocket,
+			vi.fn(),
+			undefined,
+			conversationId,
+			"hold",
+		);
+		socket.open();
+		const start = JSON.parse(socket.send.mock.calls[0]?.[0] as string);
+		expect(start.holdToTalk).toBe(true);
+		expect(start.conversationId).toBe(conversationId);
+		stream.stop();
+	}
 });

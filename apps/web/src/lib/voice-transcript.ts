@@ -43,6 +43,7 @@ export function startVoiceTranscript(
 		onPosition?: (kind: "ready" | "ack", position: VoiceStreamPosition) => void;
 	},
 	conversationId?: string,
+	gesture?: "hold",
 ) {
 	let resolve: (text: string | undefined) => void = () => {};
 	const result = new Promise<string | undefined>((settle) => {
@@ -122,6 +123,7 @@ export function startVoiceTranscript(
 				sessionId,
 				format: "pcm",
 				sampleRate: SAMPLE_RATE,
+				...(!options && gesture === "hold" ? { holdToTalk: true } : {}),
 				...(options ? { startMs: options.startMs } : conversationId ? { conversationId } : {}),
 			}),
 		);
