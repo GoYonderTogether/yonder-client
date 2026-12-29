@@ -1,7 +1,6 @@
 import { EmptyState } from "@yonder/ui-components";
 import { useMemoryFolders, usePerson } from "@yonder/ui-data";
-import { ListFrame, locate, PageFrame, PageLayers, ShellProvider, useShellChrome } from "@yonder/ui-shell";
-import { FileText } from "lucide-react";
+import { ListFrame, locate, PageFrame, PageLayers, ShellProvider, TabIcon, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -168,7 +167,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 		);
 	return (
 		<div className="flex flex-1 items-center justify-center">
-			<EmptyState className="animate-none!" icon={<FileText />} title={t("nav.memory")} />
+			<EmptyState className="animate-none!" icon={<TabIcon tab="memory" />} title={t("nav.memory")} />
 		</div>
 	);
 }

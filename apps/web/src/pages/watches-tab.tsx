@@ -1,9 +1,9 @@
 import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
 import { Button, ConnectorArtwork, EmptyState, ListGroup, ListRow, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
-import { useSidePanel } from "@yonder/ui-shell";
+import { TabIcon, useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
-import { CircleAlert, NotebookPen } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { revealPageOnce } from "../app/page-reveal.ts";
@@ -262,7 +262,7 @@ export function WatchesTab({
 					);
 				})}
 				{!connectors.size && !failed && !plans.length && !goals.length ? (
-					<EmptyState className="animate-none!" as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
+					<EmptyState className="animate-none!" as="li" icon={<TabIcon tab="tasks" />} title={t("tasks.watchEmpty")} />
 				) : null}
 			</ListGroup>
 		</div>

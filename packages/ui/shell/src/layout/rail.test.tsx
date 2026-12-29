@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import { ICON_STROKE } from "@yonder/ui-tokens";
 import { expect, test, vi } from "vitest";
 import { TABS } from "../navigation/routes.ts";
 import { Rail, type RailProps } from "./rail.tsx";
@@ -94,18 +93,17 @@ test("every tab changes from a hollow outline to the filled glyph when selected"
 	};
 	const { rerender } = render(<Rail {...props} current="ai" meOpen />);
 	for (const name of Object.values(props.labels)) {
-		const icon = screen.getByRole("button", { name }).querySelector("svg.lucide");
+		const icon = screen.getByRole("button", { name }).querySelector("svg");
 		expect(icon).toHaveAttribute("aria-hidden", "true");
 		expect(icon).toHaveAttribute("stroke", "currentColor");
-		expect(icon).toHaveAttribute("stroke-width", String(ICON_STROKE.normal));
 		expect(icon).toHaveAttribute("fill", "none");
 	}
 	for (const current of TABS) {
 		rerender(<Rail {...props} current={current} />);
 		const button = screen.getByRole("button", { name: props.labels[current], current: "page" });
-		const icon = button.querySelector("svg.lucide");
-		expect(icon).toHaveAttribute("stroke-width", String(ICON_STROKE.selected));
+		const icon = button.querySelector("svg");
+		expect(icon).toHaveAttribute("stroke", "none");
 		expect(icon).toHaveAttribute("fill", "currentColor");
-		expect(icon).toHaveAttribute("data-selected", "true");
+		expect(icon).not.toHaveAttribute("fill-opacity");
 	}
 });

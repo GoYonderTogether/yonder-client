@@ -59,6 +59,7 @@ test("empty home has a single writing prompt and hands selected photos to a draf
 	const { container } = mount();
 	expect(calls.query.mock.calls).toEqual([[{ view: "home", limit: 40 }]]);
 	expect(screen.getByText("记下第一件小事")).toBeVisible();
+	expect(container.querySelector('.record-blank > svg[data-tab-icon="memory"]')).toHaveAttribute("fill", "none");
 	fireEvent.click(screen.getByRole("button", { name: "记一条" }));
 	expect(calls.add).toHaveBeenCalledOnce();
 	const picker = container.querySelector<HTMLInputElement>('input[type="file"]');

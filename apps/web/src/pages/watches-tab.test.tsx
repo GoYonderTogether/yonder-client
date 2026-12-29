@@ -108,8 +108,9 @@ test("a second change after the daily pass is pending, not already imported", ()
 
 test("an account with nothing watched says so", () => {
 	state.connectors = [];
-	show("en");
+	const { container } = show("en");
 	expect(screen.getByText("Nothing being watched yet")).toBeVisible();
+	expect(container.querySelector('[data-empty-state] svg[data-tab-icon="tasks"]')).toHaveAttribute("fill", "none");
 });
 
 test("one history per source, hiding query-only and write grants from older responses", () => {

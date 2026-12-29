@@ -1,7 +1,7 @@
 import { Button, IconButton, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
-import { ConfirmDialog } from "@yonder/ui-shell";
-import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, NotebookPen, Pin, Plus } from "lucide-react";
+import { ConfirmDialog, TabIcon } from "@yonder/ui-shell";
+import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin, Plus } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -269,7 +269,7 @@ function FirstEntry({ onAdd }: { onAdd: AddRecord }) {
 	const photo = useRef<HTMLInputElement>(null);
 	return (
 		<div className="record-blank">
-			<NotebookPen aria-hidden />
+			<TabIcon tab="memory" />
 			<h2>{t("records.first")}</h2>
 			<p>{t("records.firstHint")}</p>
 			<div className="record-blank-actions">

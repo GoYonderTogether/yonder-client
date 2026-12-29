@@ -70,6 +70,26 @@ function viewport(width: number) {
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
 }
 
+test("the mobile lens replaces each outline with a solid silhouette at the same size", () => {
+	viewport(390);
+	render(<AppShell {...props} />);
+	const tabs = screen.getByRole("navigation", { name: "Tabs" });
+	const base = tabs.querySelectorAll("[data-liquid-track] svg");
+	const lens = tabs.querySelectorAll("[data-liquid-lens] svg");
+	expect(base).toHaveLength(Object.keys(props.tab.labels).length);
+	expect(lens).toHaveLength(base.length);
+	base.forEach((outline, i) => {
+		const solid = lens.item(i);
+		expect(outline).toHaveAttribute("fill", "none");
+		expect(outline).toHaveAttribute("stroke", "currentColor");
+		expect(solid).toHaveAttribute("fill", "currentColor");
+		expect(solid).toHaveAttribute("stroke", "none");
+		expect(solid).not.toHaveAttribute("fill-opacity");
+		expect(solid.getAttribute("viewBox")).toBe(outline.getAttribute("viewBox"));
+		expect(solid.querySelector("path")?.getAttribute("d")).not.toBe(outline.querySelector("path")?.getAttribute("d"));
+	});
+});
+
 test("the real list/detail frames share one active mobile dock and one safe-area owner", () => {
 	viewport(390);
 	const { container, rerender } = render(<AppShell {...props} />);

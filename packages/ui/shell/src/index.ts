@@ -20,6 +20,7 @@ export { SideLayers, SidePageActions } from "./layout/side-layers.tsx";
 export type { SidePanelControls } from "./layout/side-panel-context.tsx";
 export { SidePanelProvider, useOptionalSidePanel, useSidePanel } from "./layout/side-panel-context.tsx";
 export { SidebarToggleButton } from "./layout/sidebar-toggle-button.tsx";
+export { TabIcon } from "./layout/tab-icons.tsx";
 export type { TabUnread, TabUnreadMap } from "./layout/tab-unread.ts";
 export { WindowGlyph } from "./layout/top-bar.tsx";
 export type { ShellHaptic } from "./navigation/feedback.ts";

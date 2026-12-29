@@ -8,10 +8,10 @@
 //   - "native-clear"   : UIGlassContainerEffect + UIGlassEffectStyleClear   (interactive) + ultra-transparent optical glass
 
 static NSString *yonderSymbolName(NSString *tabId, BOOL selected) {
-    if ([tabId isEqualToString:@"ai"]) return @"sparkles";
-    if ([tabId isEqualToString:@"memory"]) return selected ? @"cloud.fill" : @"cloud";
+    if ([tabId isEqualToString:@"ai"]) return selected ? @"bubble.left.fill" : @"bubble.left";
+    if ([tabId isEqualToString:@"memory"]) return selected ? @"book.closed.fill" : @"book.closed";
     if ([tabId isEqualToString:@"ideas"]) return selected ? @"lightbulb.fill" : @"lightbulb";
-    if ([tabId isEqualToString:@"tasks"]) return @"checklist";
+    if ([tabId isEqualToString:@"tasks"]) return selected ? @"bell.fill" : @"bell";
     if ([tabId isEqualToString:@"people"]) return selected ? @"person.2.fill" : @"person.2";
     return @"circle";
 }
@@ -142,6 +142,8 @@ static NSString *yonderSymbolName(NSString *tabId, BOOL selected) {
     if (self.nativeTabBar == nil) {
         UITabBar *bar = [[UITabBar alloc] initWithFrame:CGRectZero];
         bar.delegate = self;
+        bar.tintColor = UIColor.labelColor;
+        bar.unselectedItemTintColor = UIColor.secondaryLabelColor;
         bar.translatesAutoresizingMaskIntoConstraints = NO;
         bar.alpha = 0.0;
         bar.hidden = YES;
@@ -288,7 +290,7 @@ static NSString *yonderSymbolName(NSString *tabId, BOOL selected) {
         cfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 4, 6, 4);
         UIImageSymbolConfiguration *symCfg =
             [UIImageSymbolConfiguration configurationWithPointSize:19.0
-                                                            weight:(active ? UIImageSymbolWeightSemibold : UIImageSymbolWeightRegular)];
+                                                            weight:UIImageSymbolWeightRegular];
         cfg.image = [UIImage systemImageNamed:yonderSymbolName(tabId, active) withConfiguration:symCfg];
         NSMutableDictionary *attrs = [@{
             NSFontAttributeName: [UIFont systemFontOfSize:10.0 weight:(active ? UIFontWeightSemibold : UIFontWeightMedium)]
