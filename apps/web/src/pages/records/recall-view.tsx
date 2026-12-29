@@ -1,6 +1,6 @@
 import { Spinner } from "@yonder/ui-components";
 import { useShellChrome } from "@yonder/ui-shell";
-import { ArrowUpRight, ChevronDown, FolderOpen, MapPinPlus, Pin, X } from "lucide-react";
+import { ChevronDown, FolderOpen, MapPinPlus, Pin, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -105,18 +105,12 @@ export function RecallView({
 					</div>
 				</>
 			)}
-			{mode === "topics" && (
+			{mode === "topics" && onPickPlan && (
 				<div className="recall-links">
-					{onPickPlan && (
-						<button type="button" className="recall-action" onClick={onPickPlan}>
-							<Pin size={15} />
-							{t("recall.pinPlan")}
-						</button>
-					)}
-					<Link className="recall-action" to="/memory/timeline">
-						{t("recall.fullTimeline")}
-						<ArrowUpRight size={15} />
-					</Link>
+					<button type="button" className="recall-action" onClick={onPickPlan}>
+						<Pin size={15} />
+						{t("recall.pinPlan")}
+					</button>
 				</div>
 			)}
 			{mode === "map" && records.length > 0 && onAddPlace && (

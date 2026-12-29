@@ -105,7 +105,9 @@ for (const width of [1280, 820, 390]) {
 		await expect(views.getByRole("button", { name: "相册" })).toHaveAttribute("aria-current", "page");
 		await expect(page).toHaveURL(/mode=media/);
 		await views.getByRole("button", { name: "主题" }).click();
-		await page.getByRole("link", { name: "完整时间轴" }).click();
+		await expect(views.getByRole("button", { name: "主题" })).toHaveAttribute("aria-current", "page");
+		await expect(page.locator('a[href="/memory/timeline"]')).toHaveCount(0);
+		await page.goto("/memory/timeline");
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
 		const memoryHeader = page.locator("[data-frame-header]");
 		if (width === 1280) {
