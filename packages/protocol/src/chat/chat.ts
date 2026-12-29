@@ -273,6 +273,7 @@ export interface Message {
 	canBrief?: true;
 	friendRequestId?: string;
 	connectorRequestId?: string;
+	releaseUpdate?: { id: string };
 	/** An owner-only Agent card, loaded separately. */
 	cardId?: string;
 	/**
