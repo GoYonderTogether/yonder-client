@@ -242,6 +242,19 @@ export function Examples({ t }: { t: Copy }) {
 	];
 	const [selected, select] = useState(0);
 	const example = cases[selected];
+	const answer = useRef<HTMLDivElement>(null);
+	function choose(index: number) {
+		select(index);
+		// Measure the new answer, including a repeat click on the initially selected example.
+		requestAnimationFrame(() => {
+			const panel = answer.current;
+			const reply = panel?.querySelector("p");
+			if (!panel || !reply) return;
+			const firstLine = reply.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(reply).lineHeight);
+			if (panel.getBoundingClientRect().top >= 0 && firstLine <= window.innerHeight) return;
+			panel.scrollIntoView({ block: "nearest", behavior: "auto" });
+		});
+	}
 	return (
 		<section className="story examples" aria-labelledby="examples-title">
 			<div>
@@ -252,14 +265,14 @@ export function Examples({ t }: { t: Copy }) {
 				</h2>
 				<div className="steps">
 					{cases.map(([who], i) => (
-						<button key={who} type="button" aria-pressed={selected === i} onClick={() => select(i)}>
+						<button key={who} type="button" aria-pressed={selected === i} onClick={() => choose(i)}>
 							<strong>{who}</strong>
 							<ChevronRight size={18} />
 						</button>
 					))}
 				</div>
 			</div>
-			<div className="example-answer" aria-live="polite">
+			<div ref={answer} className="example-answer" aria-live="polite">
 				<small>{t("提问示例", "Example question")}</small>
 				<h3>{example?.[1]}</h3>
 				<small>{t("Yonder 回答示例", "Sample Yonder response")}</small>

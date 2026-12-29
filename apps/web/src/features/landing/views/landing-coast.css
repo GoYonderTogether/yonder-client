@@ -411,6 +411,9 @@ html:has(.landing) {
 :where(.landing) .memory-thumb {
 	overflow: hidden;
 }
+:where(.landing) .devices .tl-step-text {
+	-webkit-line-clamp: none;
+}
 :where(.landing) .devices .tl-card[data-part="dusk"] .tl-msg:not(:has(.tl-msg-icon))::before {
 	content: "";
 	flex: none;

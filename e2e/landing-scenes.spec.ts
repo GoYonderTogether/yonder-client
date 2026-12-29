@@ -81,7 +81,9 @@ test("a recording becomes a draft and a message the user can share", async ({ pa
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/");
-	await expect(page.locator(".phone .screen").getByText("第一页就写妈妈最爱的开心果冰淇淋吧。")).toBeInViewport();
+	const quote = page.locator(".phone .screen").getByText("第一页就写妈妈最爱的开心果冰淇淋吧。");
+	await expect(quote).toBeInViewport({ ratio: 1 });
+	expect(await quote.evaluate((node) => node.scrollHeight === node.clientHeight)).toBe(true);
 	const story = page.locator("#story");
 	const next = story.locator(".next");
 	await story.locator(".note").click();
@@ -108,4 +110,24 @@ test("a recording becomes a draft and a message the user can share", async ({ pa
 		await examples.getByRole("button", { name: new RegExp(role) }).click();
 		await expect(examples.locator(".example-answer")).toContainText(reply);
 	}
+});
+
+test("a mobile example reveals an offscreen answer without moving one already in view", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+	await page.goto("/");
+	const owner = page.getByRole("button", { name: /企业主 ·/ });
+	const answer = page.locator(".example-answer");
+	await owner.evaluate((node) => node.scrollIntoView({ block: "end", behavior: "instant" }));
+	await expect(answer).not.toBeInViewport();
+	await owner.click();
+	await expect(answer).toContainText("周五收货");
+	await expect(answer.locator("p")).toBeInViewport({ ratio: 1 });
+	const offset = await page.evaluate(() => window.scrollY);
+	const professor = page.getByRole("button", { name: /教授 ·/ });
+	await professor.press("Enter");
+	await expect(answer).toContainText("两版草稿");
+	await expect(professor).toBeFocused();
+	await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+	expect(await page.evaluate(() => window.scrollY)).toBe(offset);
 });
