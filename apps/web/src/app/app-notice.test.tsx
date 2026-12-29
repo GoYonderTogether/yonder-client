@@ -56,6 +56,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	fireEvent.click(error);
 	const status = screen.getByRole("status");
 	expect(status).toHaveTextContent("Interruption");
+	expect(status.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 	expect(error).toHaveFocus();
 	act(() => vi.advanceTimersByTime(4000));
 	fireEvent.click(error);
@@ -63,6 +64,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	expect(status).not.toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(500));
 	expect(status).toHaveTextContent("Minor message");
+	expect(status.querySelector("svg")).toBeNull();
 	act(() => vi.advanceTimersByTime(999));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1));
@@ -119,6 +121,7 @@ test("Undo dismisses immediately and leaves the next notice its full second", ()
 	fireEvent.click(screen.getByText("Undo"));
 	expect(undo).toHaveBeenCalledOnce();
 	expect(status).toHaveTextContent("Minor message");
+	expect(status.querySelector("svg")).toBeNull();
 	act(() => vi.advanceTimersByTime(999));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1));
@@ -245,4 +248,21 @@ test("duplicate action labels use the latest target without extending the deadli
 	fireEvent.click(screen.getByText("Archive"));
 	act(() => vi.advanceTimersByTime(1000));
 	expect(screen.getByRole("status")).toBeEmptyDOMElement();
+});
+
+test("success feedback announces the text once and clears after a second", () => {
+	vi.useFakeTimers();
+	const { result } = renderHook(useAppNotice, {
+		wrapper: ({ children }) => <AppNoticeProvider>{children}</AppNoticeProvider>,
+	});
+	const show = () => result.current({ key: "copy", tone: "success", text: "Copied" });
+	act(show);
+	const status = screen.getByRole("status");
+	expect(status).toHaveAttribute("aria-atomic", "true");
+	expect(status).toHaveTextContent(/^Copied$/);
+	expect(status.querySelector('[data-tone="success"] svg')).toHaveAttribute("aria-hidden", "true");
+	act(() => vi.advanceTimersByTime(750));
+	act(show);
+	act(() => vi.advanceTimersByTime(250));
+	expect(status).toBeEmptyDOMElement();
 });

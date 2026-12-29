@@ -162,7 +162,8 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Design group" }));
 	fireEvent.click(dialog.getByRole("button", { name: "Send (2)" }));
-	expect(await screen.findByText("Shared: 1. Failed: 1.")).toBeVisible();
+	expect(await dialog.findByText("Not sent: 1")).toBeVisible();
+	expect(document.querySelector(".app-notice-status")).toBeEmptyDOMElement();
 	expect(close).not.toHaveBeenCalled();
 	expect(api.forward).toHaveBeenNthCalledWith(
 		1,
@@ -177,6 +178,7 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	expect(dialog.queryByRole("checkbox", { name: "Alice" })).not.toBeInTheDocument();
 	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
 	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(screen.getByText("Shared").closest(".app-notice")).toHaveAttribute("data-tone", "success");
 	expect(api.forward).toHaveBeenCalledTimes(3);
 	expect(api.forward.mock.calls[2]).toEqual(api.forward.mock.calls[1]);
 });
@@ -213,7 +215,8 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 	fireEvent.click(dialog.getByRole("checkbox", { name: "Bob" }));
 	fireEvent.click(dialog.getByRole("button", { name: "Send (2)" }));
 
-	expect(await screen.findByText("Shared: 4. Failed: 2.")).toBeVisible();
+	expect(await dialog.findByText("Not sent: 2")).toBeVisible();
+	expect(document.querySelector(".app-notice-status")).toBeEmptyDOMElement();
 	expect(dialog.getByText("Alice")).toBeVisible();
 	expect(dialog.queryByText(/Bob/)).toBeNull();
 	expect(close).not.toHaveBeenCalled();

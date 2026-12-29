@@ -1,4 +1,4 @@
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, TriangleAlert } from "lucide-react";
 import {
 	createContext,
 	type ReactNode,
@@ -12,7 +12,7 @@ import {
 } from "react";
 import "./notice.css";
 
-type Tone = "info" | "warning" | "error";
+type Tone = "info" | "success" | "warning" | "error";
 type Notice = { key: string; text: string; tone?: Tone; action?: { label: string; run: () => void } };
 type EventNotice = Notice & { owner?: symbol | undefined };
 type ActiveNotice = EventNotice & { scope: string | undefined; queuedAt: number; turn: { duration: number } };
@@ -20,8 +20,8 @@ type ActiveNotice = EventNotice & { scope: string | undefined; queuedAt: number;
 const NO_NOTICES = { show: (_notice: EventNotice) => {}, dismiss: (_key: string | symbol) => {} };
 const NoticeContext = createContext(NO_NOTICES);
 const TopNoticeTarget = createContext<HTMLDivElement | null>(null);
-const ICONS = { info: Info, warning: TriangleAlert, error: CircleAlert };
-const NOTICE_MS = { info: 1_000, warning: 4_500, error: 4_500, action: 5_000 };
+const ICONS = { info: null, success: Check, warning: TriangleAlert, error: CircleAlert };
+const NOTICE_MS = { info: 1_000, success: 1_000, warning: 4_500, error: 4_500, action: 5_000 };
 
 export function useTopNoticeTarget() {
 	return useContext(TopNoticeTarget);
@@ -156,7 +156,7 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 				<div className="app-notice-status" role="status" aria-atomic="true">
 					{visible ? (
 						<div key={visible.key} className="app-notice app-notice-surface" data-tone={tone}>
-							<Icon className="app-notice-icon" aria-hidden="true" />
+							{Icon && <Icon className="app-notice-icon" aria-hidden="true" />}
 							<span>{visible.text}</span>
 							{visible.action ? (
 								<button

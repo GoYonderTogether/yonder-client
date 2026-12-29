@@ -118,7 +118,7 @@ export function FallbackModelSection({
 	const ordered = providers.data?.modelOrder !== undefined;
 	const action = ordered ? actions.setDefaultOrder : actions.setDefault;
 	const feedback = useScopedNotice(subtask ? "subtask-model" : "fallback-model");
-	const saved = { onSuccess: () => feedback.show({ key: "saved", text: t("models.saved") }) };
+	const saved = { onSuccess: () => feedback.show({ key: "saved", tone: "success", text: t("models.saved") }) };
 	const footer =
 		action.isError || providers.isError ? (
 			<span role="alert" className="text-[var(--color-danger)]">
@@ -154,7 +154,11 @@ export function FallbackModelSection({
 						}}
 						close={() => setSubscription(undefined)}
 						onSuccess={() => {
-							feedback.show({ key: "saved", text: t("models.chatGpt.done", { model: subscription.name }) });
+							feedback.show({
+								key: "saved",
+								tone: "success",
+								text: t("models.chatGpt.done", { model: subscription.name }),
+							});
 							setSubscription(undefined);
 						}}
 					/>
@@ -303,7 +307,9 @@ export function SceneModelPage({
 		? !ranked.some((id) => findModelChoice(choices, id)?.source === "platform")
 		: sceneUsesOwnKey(entry, choices);
 	const allowDevice = scene === "chat" || scene === "task";
-	const noticeCallbacks = { onSuccess: () => feedback.show({ key: "saved", text: t("models.saved") }) };
+	const noticeCallbacks = {
+		onSuccess: () => feedback.show({ key: "saved", tone: "success", text: t("models.saved") }),
+	};
 	const save = (body: SaveSceneRequest) => {
 		feedback.dismiss("saved");
 		actions.save.mutate({ scene, body }, noticeCallbacks);

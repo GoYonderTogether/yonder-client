@@ -134,7 +134,11 @@ export function SchedulePanel({
 							if (id === "pin" && record && !change.isPending) {
 								change.mutate(recordPinChange(record, !record.pinned), {
 									onSuccess: () =>
-										notice({ key: record.id, text: t(record.pinned ? "records.unpinned" : "records.pinnedToHome") }),
+										notice({
+											key: record.id,
+											tone: "success",
+											text: t(record.pinned ? "records.unpinned" : "records.pinnedToHome"),
+										}),
 									onError: () => notice({ key: record.id, text: t("records.failed"), tone: "error" }),
 								});
 							}

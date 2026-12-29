@@ -140,7 +140,11 @@ export function RecordComposer({
 			if (record) await change.mutateAsync({ ...data, ...recordPinChange(record, pinned), location: location ?? null });
 			else await create.mutateAsync({ ...data, pinned, clientNonce: nonce });
 			if (pinned !== !!record?.pinned)
-				notice({ key: record?.id ?? nonce, text: t(pinned ? "records.pinnedToHome" : "records.unpinnedAndKept") });
+				notice({
+					tone: "success",
+					key: record?.id ?? nonce,
+					text: t(pinned ? "records.pinnedToHome" : "records.unpinnedAndKept"),
+				});
 			// Pop only this editor before the parent may navigate from Revisit to Records.
 			saved.current = data.tags ?? [];
 			if (preview.current && history.state?.attachmentPreview === preview.current) history.back();

@@ -361,7 +361,7 @@ export function ConversationMessages({
 					notice({
 						key: "message-menu-copy",
 						text: t(ok ? "app.copied" : "landing.copyFailed"),
-						tone: ok ? "info" : "error",
+						tone: ok ? "success" : "error",
 					}),
 			};
 			const replyTo = message.replyTo && excerpt ? { ...message.replyTo, snippet: excerpt.excerpt } : message.replyTo;

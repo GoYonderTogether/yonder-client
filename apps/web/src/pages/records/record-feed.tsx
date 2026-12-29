@@ -233,7 +233,11 @@ function PinnedRecord({ record: r, onOpen }: { record: PersonalRecord; onOpen: O
 						change.mutate(recordPinChange(r, false), {
 							onSuccess: () => {
 								setUnpin(false);
-								notice({ key: r.id, text: t(r.schedule ? "records.unpinned" : "records.unpinnedAndKept") });
+								notice({
+									tone: "success",
+									key: r.id,
+									text: t(r.schedule ? "records.unpinned" : "records.unpinnedAndKept"),
+								});
 							},
 						})
 					}

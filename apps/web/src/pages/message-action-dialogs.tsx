@@ -104,7 +104,7 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 						change.mutate(
 							{ id, saved: true },
 							{
-								onSuccess: () => notify({ key: id, text: t("records.saved") }),
+								onSuccess: () => notify({ key: id, tone: "success", text: t("records.saved") }),
 								onError: () => notify({ key: id, text: t("records.failed"), tone: "error" }),
 							},
 						);

@@ -233,7 +233,8 @@ for (const touch of [false, true]) {
 				for (const target of forwarded)
 					await activate(dialog.getByRole("checkbox", { name: target.title, exact: true }));
 				await activate(dialog.getByRole("button", { name: "发送（2）", exact: true }));
-				await expect(page.getByText("分享成功 1 条，失败 1 条。", { exact: true })).toBeVisible();
+				await expect(dialog.getByText("有 1 条消息未发送", { exact: true })).toBeVisible();
+				await expect(page.locator(".app-notice-status")).toBeEmpty();
 				expect(api.forwards.map(({ conversationId }) => conversationId).sort()).toEqual(
 					forwarded.map(({ id }) => id).sort(),
 				);
@@ -241,6 +242,7 @@ for (const touch of [false, true]) {
 				expect(api.forwards.every(({ clientNonce }) => Boolean(clientNonce))).toBe(true);
 				const failed = api.forwards.find(({ conversationId }) => conversationId === forwarded[1]?.id);
 				await activate(dialog.getByRole("button", { name: "重试", exact: true }));
+				await expect(page.locator('.app-notice[data-tone="success"]')).toHaveText("已分享");
 				await expect(dialog).toBeHidden();
 				expect(api.forwards).toHaveLength(3);
 				expect(api.forwards.at(-1)).toEqual(failed);

@@ -37,6 +37,8 @@ for (const mobile of [false, true]) {
 			await expect(notice).toHaveCount(1);
 			const bubble = notice.locator(".app-notice");
 			await expect(bubble).toHaveCSS("pointer-events", "none");
+			await expect(bubble).toHaveCSS("border-top-width", "0px");
+			await expect(bubble.locator("svg")).toHaveAttribute("aria-hidden", "true");
 			await expect(bubble.locator("span")).toHaveCSS("pointer-events", "none");
 			await expect(bubble).toHaveCSS("animation-duration", "0s");
 			const box = await bubble.boundingBox();

@@ -37,6 +37,9 @@ test("keyboard jump returns to the same quote and reading offset after loading o
 	await button.press("Enter");
 	const retry = page.locator(".app-notice-action");
 	await expect(retry).toBeVisible();
+	const hitArea = await retry.boundingBox();
+	expect(hitArea?.width).toBeGreaterThanOrEqual(44);
+	expect(hitArea?.height).toBeGreaterThanOrEqual(44);
 	failed = false;
 	await retry.press("Enter");
 	const row = page.locator(target);

@@ -39,6 +39,7 @@ export function useRecordingWriter(
 			);
 			pending.current.delete(key);
 			feedback.show({
+				tone: "success",
 				key: kind,
 				text: t(
 					entry.speakerCorrection

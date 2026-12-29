@@ -76,7 +76,7 @@ function RecordMenu({
 		change.mutate(
 			{ id: r.id, ...patch },
 			{
-				onSuccess: () => notice({ key: r.id, text: receipt }),
+				onSuccess: () => notice({ tone: "success", key: r.id, text: receipt }),
 				onError: () => notice({ key: r.id, text: t("records.failed"), tone: "error" }),
 			},
 		);

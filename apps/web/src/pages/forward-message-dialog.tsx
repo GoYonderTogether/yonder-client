@@ -134,7 +134,7 @@ export function ForwardMessageDialog({
 		notify({
 			key: "forward-copy",
 			text: t(copied ? "app.copied" : "landing.copyFailed"),
-			tone: copied ? "info" : "error",
+			tone: copied ? "success" : "error",
 		});
 		if (copied) onClose();
 	}
@@ -192,13 +192,8 @@ export function ForwardMessageDialog({
 			sending.current = false;
 			setBusy(false);
 			setRetry(failed);
-		}
-		notify({
-			key: `message-forward-${crypto.randomUUID()}`,
-			text: t("chat.forwardResult", { success: targets.length - failed.length, failed: failed.length }),
-			tone: failed.length ? "warning" : "info",
-		});
-		if (!failed.length) {
+		} else {
+			notify({ key: "message-forward", text: t("chat.forwardResult"), tone: "success" });
 			onComplete?.();
 			onClose();
 		}

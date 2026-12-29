@@ -130,7 +130,11 @@ export function ReferencePreview({
 						variant="link"
 						onClick={() =>
 							void copyText(source, { fallback: true }).then((ok) =>
-								notice({ key: "copy-reference", text: t(ok ? "app.copied" : "landing.copyFailed") }),
+								notice({
+									key: "copy-reference",
+									tone: ok ? "success" : "error",
+									text: t(ok ? "app.copied" : "landing.copyFailed"),
+								}),
 							)
 						}
 					>

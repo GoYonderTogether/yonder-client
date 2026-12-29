@@ -34,17 +34,20 @@
 }
 
 .app-notice-surface {
-	display: flex;
-	gap: var(--spacing-2);
 	box-sizing: border-box;
 	min-inline-size: 0;
+	animation: app-notice-enter var(--duration-base) var(--ease-decelerate) both;
+}
+
+/* The persistent update offer shares the stack but keeps its own light/dark card. */
+.update-top-notice.app-notice-surface {
+	column-gap: var(--spacing-2);
 	padding: var(--spacing-2) var(--spacing-3);
 	border: 1px solid var(--color-border-subtle);
 	border-radius: var(--radius-control);
 	background: var(--color-bg-surface);
 	box-shadow: var(--shadow-app-icon);
 	color: var(--color-text-primary);
-	animation: app-notice-enter var(--duration-base) var(--ease-decelerate) both;
 }
 
 .app-notice-viewport:has(.update-top-notice) .app-notice-status:not(:empty) {
@@ -76,33 +79,39 @@ html:has([data-shell-frame]:not([inert]) > [data-floating-frame-header] [data-ch
 	.app-notice-viewport:has(.update-top-notice) .app-notice-status:not(:empty) {
 		margin-block-start: var(--control-lg);
 	}
-
-	.app-notice:not(:has(.app-notice-action)) {
-		padding-block: var(--spacing-1);
-	}
 }
 .app-notice {
-	align-items: start;
-	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-block-size: 38px;
+	padding: 8px 16px;
+	border-radius: 20px;
+	background: color-mix(in srgb, var(--color-text-primary) 97%, var(--color-bg-surface));
+	color: var(--color-text-inverse);
+	box-shadow: var(--shadow-sm), var(--shadow-md);
+	font-size: max(14px, var(--text-caption));
+	font-weight: var(--font-weight-medium);
+	line-height: 1.45;
 	overflow-wrap: anywhere;
 }
-
+[data-theme="dark"] .app-notice {
+	background: var(--color-bg-raised);
+	color: var(--color-text-primary);
+}
 .app-notice-icon {
 	flex: none;
-	inline-size: var(--icon-sm);
-	block-size: var(--text-body--line-height);
-	color: var(--color-text-secondary);
+	inline-size: 1.15em;
+	block-size: 1.15em;
 }
-
-.app-notice[data-tone="warning"] .app-notice-icon {
-	color: var(--color-warning);
+.app-notice:has(.app-notice-action) {
+	padding-block: 0;
+	padding-inline-end: 12px;
+	border-radius: 22px;
 }
-
-.app-notice[data-tone="error"] .app-notice-icon {
-	color: var(--color-danger);
+.app-notice:has(.app-notice-action) > span {
+	padding-block: 8px;
 }
-
 @keyframes app-notice-enter {
 	from {
 		opacity: 0;
@@ -118,8 +127,18 @@ html:has([data-shell-frame]:not([inert]) > [data-floating-frame-header] [data-ch
 
 .app-notice-action {
 	pointer-events: auto;
-	margin-inline-start: auto;
-	color: var(--color-accent);
-	white-space: nowrap;
+	min-inline-size: var(--hit-target);
+	min-block-size: var(--hit-target);
+	padding-inline: 4px;
+	margin-inline-start: 4px;
+	color: color-mix(in srgb, var(--color-accent) 40%, var(--color-on-media));
 	font-weight: var(--font-weight-semibold);
+	overflow-wrap: anywhere;
+	flex: none;
+	max-inline-size: 50%;
+}
+.app-notice-action:focus-visible {
+	outline-color: currentColor;
+	outline-offset: -3px;
+	border-radius: var(--radius-control);
 }

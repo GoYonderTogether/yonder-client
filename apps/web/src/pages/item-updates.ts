@@ -88,6 +88,7 @@ export function useItemMarks(item: ItemSummary) {
 		}
 		notify({
 			key,
+			tone: "success",
 			text: t(!nodeId && item.state === "running" ? "tasks.activityMarkedRunning" : "tasks.activityMarked"),
 			action: {
 				label: t("tasks.activityUndo"),

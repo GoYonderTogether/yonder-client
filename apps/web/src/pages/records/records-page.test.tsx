@@ -227,7 +227,7 @@ test.each(["recording", "message", "photo", "attachment", "file", "place", "memo
 		fireEvent.click(screen.getByRole("button", { name: "记下" }));
 		expect(pin).toHaveBeenCalledTimes(1);
 		expect(pin).toHaveBeenCalledWith({ id: opened.id, saved: true }, expect.anything());
-		expect(notice).toHaveBeenCalledWith({ key: opened.id, text: "已记到「记录」" });
+		expect(notice).toHaveBeenCalledWith({ key: opened.id, text: "已记到「记录」", tone: "success" });
 	},
 );
 

@@ -81,6 +81,7 @@ export function BotConversationActions({ conversationId }: { conversationId: str
 				setConfirming(false);
 				notify({
 					key: `bot-conversation:${conversationId}:${clearHistory}`,
+					tone: "success",
 					text: t(clearHistory ? "bots.historyCleared" : "bots.restarted"),
 				});
 			},
