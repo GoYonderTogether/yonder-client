@@ -5,7 +5,7 @@
 // is a malloc'd copy the Rust side frees with `yonder_desktop_free`.
 //
 // Read and act go through the Accessibility API (AXUIElement): the tree is walked to a bounded
-// depth, each node given a ref ("n0", "n1", …) cached for the rest of the run so `desktop_input`
+// depth, each node given a ref ("n0", "n1", …) cached until the next read so `desktop_input`
 // can name it, and a node is acted on with AXUIElementPerformAction — never a synthesized mouse
 // event, so the cursor and focus stay put. Screenshots use CGWindowListCreateImage (only the target
 // window by default) and carry pixel dimensions so a model can map them back through the backing
@@ -119,45 +119,62 @@ CFArrayRef appWindows(AXUIElementRef app) {
     return (CFArrayRef)windows;
 }
 
-// The AX window element for `windowId`, or nullptr. A window id is its CGWindow number (what
-// `desktop_windows` reports); AX elements do not expose that number, so we match by the window's
-// title against the CG window list, falling back to the first window (single-window apps).
+// CGWindow bounds and AX position/size use the same top-left screen points,
+// including negative coordinates on secondary displays. Do not scale to pixels.
 AXUIElementRef windowElement(const std::string &windowId, pid_t pid) {
-    AXUIElementRef app = AXUIElementCreateApplication(pid);
-    if (!app) return nullptr;
-    CFArrayRef windows = appWindows(app);
-    if (!windows) {
-        CFRelease(app);
-        return nullptr;
-    }
-    // The CG title for this window id, used to pick the matching AX window.
-    std::string wantedTitle;
     NSArray *info = CFBridgingRelease(CGWindowListCopyWindowInfo(
         kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
-    for (NSDictionary *window in info) {
-        if ([window[(id)kCGWindowNumber] intValue] == atoi(windowId.c_str())) {
-            wantedTitle = nsToUtf8(window[(id)kCGWindowName] ?: @"");
+    auto normalFrame = [pid](NSDictionary *entry) {
+        NSDictionary *bounds = entry[(id)kCGWindowBounds];
+        CGRect frame;
+        if ([entry[(id)kCGWindowOwnerPID] intValue] != pid || [entry[(id)kCGWindowLayer] intValue] != 0 ||
+            !bounds || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &frame) ||
+            CGRectIsEmpty(frame)) return CGRectNull;
+        return frame;
+    };
+    NSDictionary *target = nil;
+    for (NSDictionary *entry in info) {
+        NSNumber *number = entry[(id)kCGWindowNumber];
+        if (number && std::to_string(number.intValue) == windowId) {
+            target = entry;
             break;
         }
     }
-    AXUIElementRef chosen = nullptr;
-    CFIndex count = CFArrayGetCount(windows);
-    for (CFIndex i = 0; i < count; i++) {
-        AXUIElementRef window = (AXUIElementRef)CFArrayGetValueAtIndex(windows, i);
-        CFTypeRef title = nullptr;
-        bool match = false;
-        if (!wantedTitle.empty() &&
-            AXUIElementCopyAttributeValue(window, kAXTitleAttribute, &title) == kAXErrorSuccess && title) {
-            match = (cfString(title) == wantedTitle);
-            CFRelease(title);
-        }
-        if (match || (chosen == nullptr && (count == 1 || wantedTitle.empty()))) {
-            chosen = (AXUIElementRef)CFRetain(window);
-            if (match) break;
-        }
+    CGRect bounds = normalFrame(target);
+    if (CGRectIsNull(bounds)) return nullptr;
+    std::string wantedTitle = nsToUtf8(target[(id)kCGWindowName] ?: @"");
+    // AX can omit a window. Require an unambiguous match on the CG side too.
+    for (NSDictionary *entry in info) {
+        if (entry == target || !CGRectEqualToRect(normalFrame(entry), bounds)) continue;
+        std::string other = nsToUtf8(entry[(id)kCGWindowName] ?: @"");
+        if (wantedTitle.empty() || other.empty() || wantedTitle == other) return nullptr;
     }
-    CFRelease(windows);
+
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    if (!app) return nullptr;
+    CFArrayRef windows = appWindows(app);
     CFRelease(app);
+    if (!windows) return nullptr;
+    AXUIElementRef chosen = nullptr;
+    for (CFIndex i = 0; i < CFArrayGetCount(windows); i++) {
+        AXUIElementRef window = (AXUIElementRef)CFArrayGetValueAtIndex(windows, i);
+        CGRect frame;
+        if (!axBounds(window, &frame) || !CGRectEqualToRect(frame, bounds)) continue;
+        if (!wantedTitle.empty()) {
+            CFTypeRef title = nullptr;
+            if (AXUIElementCopyAttributeValue(window, kAXTitleAttribute, &title) != kAXErrorSuccess || !title) continue;
+            bool matches = cfString(title) == wantedTitle;
+            CFRelease(title);
+            if (!matches) continue;
+        }
+        if (chosen) {
+            chosen = nullptr; // Ambiguous, including two untitled windows at the same position.
+            break;
+        }
+        chosen = window;
+    }
+    if (chosen) CFRetain(chosen);
+    CFRelease(windows);
     return chosen;
 }
 
@@ -653,6 +670,12 @@ char *yonder_desktop_input(const char *json, bool foreground) {
         if ([ref isKindOfClass:NSString.class]) {
             NSInteger index = atoi(ref.UTF8String + 1);  // strip the leading 'n'
             if (index < 0 || (size_t)index >= gRefs.size()) return copyString("{\"error\":\"element_not_found\"}");
+            // The OS can close or replace a window between the read and the click.
+            AXUIElementRef current = windowElement(id, pid);
+            if (!current) return copyString("{\"error\":\"window_not_found\"}");
+            bool same = CFEqual(current, gRefs.front());
+            CFRelease(current);
+            if (!same) return copyString("{\"error\":\"element_not_found\"}");
             AXUIElementRef element = gRefs[index];
             if (action == "click") {
                 AXError error = AXUIElementPerformAction(element, kAXPressAction);
