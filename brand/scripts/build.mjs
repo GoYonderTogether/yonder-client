@@ -117,8 +117,8 @@ function appIconHTML({ size, tile, viewport = tile }) {
 	const inset = (size - tile) / 2;
 	const rounded = tile < size;
 	const radius = rounded ? Math.round(tile * 0.2245) : 0;
-	// The bubble fills 62 of its 64 units. Aim for 71% of the visible tile.
-	const mark = viewport * (64 / 62) * 0.71;
+	// The bubble fills 62 of its 64 units. Aim for 61% of the visible tile.
+	const mark = viewport * (64 / 62) * 0.61;
 	return `<style>html,body{margin:0;background:transparent}
 .t{position:absolute;left:${inset}px;top:${inset}px;width:${tile}px;height:${tile}px;border-radius:${radius}px;background:#fff;display:grid;place-items:center}
 svg{width:${mark}px;height:${mark}px;display:block}</style><div class="t">${botSVG()}</div>`;
