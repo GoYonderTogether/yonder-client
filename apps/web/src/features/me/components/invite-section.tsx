@@ -248,7 +248,7 @@ export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () 
 		data?.activation?.remaining === 0
 			? t(cards ? "me.quota.inviteClosed" : "inviteExperience.full")
 			: data?.pointRewards
-				? referralLabel(t, data.pointRewards)
+				? referralLabel(t, data.pointRewards, "entry")
 				: cards
 					? cards.capacityReached
 						? t("me.quota.inviteFull")

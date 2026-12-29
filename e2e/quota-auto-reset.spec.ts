@@ -186,14 +186,21 @@ test("beta card limits, partial restore and invitation rules show points without
 		await expect(confirm.getByText(/预计补回 50 点，余下 250 点不保留/)).toBeVisible();
 		await expect(confirm.getByRole("button", { name: "使用重置卡", exact: true })).toBeVisible();
 		expect(redemptions).toEqual([]);
-		await page.getByRole("button", { name: /邀请好友.*双方各得 1 张重置卡/ }).click();
+		await confirm.getByRole("button", { name: /邀请好友.*双方各得 1 张重置卡/ }).click();
 		await expect(page.getByText(/本月已获 2 次奖励/)).toBeVisible();
 		await page.getByRole("button", { name: "规则", exact: true }).click();
 		const rules = page.getByRole("dialog", { name: "规则", exact: true });
 		await expect(
-			rules.getByText(/双方各得 1 张重置卡。只打招呼不计入。卡片 30 天有效，每月最多获 10 次邀请奖励/),
+			rules.getByText(
+				/好友首次完成带工具或文件的任务，双方各得 1 张重置卡。只打招呼不计入。卡片 30 天有效，每月最多获 10 次邀请奖励/,
+			),
 		).toBeVisible();
 		await expect(rules.getByText(/10M|主额度|Token/)).toHaveCount(0);
+		await page.goto("/me");
+		const entry = page.getByRole("button", { name: /邀请好友.*去邀请/ });
+		await expect(entry.getByText("双方各得 1 张重置卡", { exact: true })).toBeVisible();
+		await entry.click();
+		await expect(page).toHaveURL(/\/me\/invite$/);
 	} finally {
 		await page.close();
 	}

@@ -21,7 +21,9 @@ export function useInviteRewardLabel(paused = false) {
 	const { t } = useTranslation();
 	const invite = useInvite().data;
 	if (invite?.pointRewards) {
-		return invite.activation?.remaining !== 0 ? referralLabel(t, invite.pointRewards, paused) : undefined;
+		return invite.activation?.remaining !== 0
+			? referralLabel(t, invite.pointRewards, paused ? "action" : "detail")
+			: undefined;
 	}
 	const reward = invite?.cardRewards;
 	return reward &&
