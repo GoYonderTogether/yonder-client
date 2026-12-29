@@ -130,7 +130,7 @@ export function ReferenceButton({
 				notice({
 					key: "recording-reference-copy",
 					text: t(ok ? "app.copied" : "landing.copyFailed"),
-					tone: ok ? "success" : "error",
+					tone: ok ? "info" : "error",
 				});
 			const items: MessageMenuItem[] = [
 				{

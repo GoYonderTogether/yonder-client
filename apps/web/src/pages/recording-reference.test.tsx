@@ -7,6 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ProductLinkContext, type ProductTarget, productTarget, useProductLinks } from "../app/product-links.ts";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { EntryDrawer } from "./memory/memory-drawer.tsx";
 import { MemoryMarkdown } from "./memory/memory-markdown.tsx";
@@ -376,7 +377,12 @@ describe("recording reference context menu and fallback", () => {
 		try {
 			const { links, open } = makeLinks();
 			const fullLabel = "这是一段非常非常长的产品评审录音片段标题";
-			renderWithProviders(<RecordingReference href={VALID_URL} label={fullLabel} />, links);
+			renderWithProviders(
+				<AppNoticeProvider>
+					<RecordingReference href={VALID_URL} label={fullLabel} />
+				</AppNoticeProvider>,
+				links,
+			);
 			const button = screen.getByRole("button");
 
 			fireEvent.contextMenu(button);
@@ -391,6 +397,9 @@ describe("recording reference context menu and fallback", () => {
 			fireEvent.contextMenu(button);
 			await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "复制链接" })));
 			expect(writeText).toHaveBeenLastCalledWith(VALID_URL);
+			const status = screen.getByRole("status");
+			expect(status).toHaveTextContent("已复制");
+			expect(status.querySelector("svg")).toBeNull();
 
 			fireEvent.contextMenu(button);
 			fireEvent.click(screen.getByRole("menuitem", { name: "打开" }));

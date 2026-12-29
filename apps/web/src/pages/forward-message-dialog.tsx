@@ -134,7 +134,7 @@ export function ForwardMessageDialog({
 		notify({
 			key: "forward-copy",
 			text: t(copied ? "app.copied" : "landing.copyFailed"),
-			tone: copied ? "success" : "error",
+			tone: copied ? "info" : "error",
 		});
 		if (copied) onClose();
 	}

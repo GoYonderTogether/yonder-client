@@ -31,7 +31,13 @@ for (const mobile of [false, true]) {
 				});
 			}
 			await page.getByRole("button", { name: "添加附件" }).click();
-			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
+			const record = page.getByRole("button", { name: "录音笔记", exact: true });
+			await expect(record).toBeEnabled();
+			// Freeze only the feedback interval so capturing a slow screenshot cannot consume it.
+			const start = new Date();
+			await page.clock.install({ time: start });
+			await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+			await record.click();
 
 			const notice = page.getByRole("status").filter({ hasText: "请在系统设置中允许麦克风访问。" });
 			await expect(notice).toHaveCount(1);
@@ -71,8 +77,10 @@ for (const mobile of [false, true]) {
 			if (mobile) await page.touchscreen.tap(point.x, point.y);
 			else await page.mouse.click(point.x, point.y);
 			await expect(page.locator("#notice-hit-target")).toHaveAttribute("data-clicked", "yes");
+			await page.clock.runFor(4499);
 			await expect(notice).toBeVisible();
-			await expect(notice).toHaveCount(0, { timeout: 5000 });
+			await page.clock.runFor(1);
+			await expect(notice).toHaveCount(0);
 		});
 	});
 }

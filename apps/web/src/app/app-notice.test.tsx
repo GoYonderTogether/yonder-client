@@ -65,7 +65,7 @@ test("passive notices preserve focus and each unique queued notice gets a full t
 	act(() => vi.advanceTimersByTime(500));
 	expect(status).toHaveTextContent("Minor message");
 	expect(status.querySelector("svg")).toBeNull();
-	act(() => vi.advanceTimersByTime(999));
+	act(() => vi.advanceTimersByTime(1499));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1));
 	expect(status).toBeEmptyDOMElement();
@@ -88,7 +88,7 @@ test("action timers pause for both the keyboard and the pointer without keeping 
 	fireEvent.click(screen.getByText("Show info"));
 	fireEvent.click(screen.getByText("Archive"));
 	expect(status).toHaveTextContent("Minor message");
-	act(() => vi.advanceTimersByTime(1000));
+	act(() => vi.advanceTimersByTime(1500));
 	const action = screen.getByText("Undo");
 	fireEvent.mouseEnter(action);
 	fireEvent.click(screen.getByText("Show info"));
@@ -106,7 +106,7 @@ test("action timers pause for both the keyboard and the pointer without keeping 
 	expect(undo).not.toHaveBeenCalled();
 });
 
-test("Undo dismisses immediately and leaves the next notice its full second", () => {
+test("Undo dismisses immediately and leaves the next notice its full duration", () => {
 	vi.useFakeTimers();
 	const undo = vi.fn();
 	render(
@@ -122,7 +122,7 @@ test("Undo dismisses immediately and leaves the next notice its full second", ()
 	expect(undo).toHaveBeenCalledOnce();
 	expect(status).toHaveTextContent("Minor message");
 	expect(status.querySelector("svg")).toBeNull();
-	act(() => vi.advanceTimersByTime(999));
+	act(() => vi.advanceTimersByTime(1499));
 	expect(status).toHaveTextContent("Minor message");
 	act(() => vi.advanceTimersByTime(1));
 	expect(status).toBeEmptyDOMElement();
@@ -250,19 +250,30 @@ test("duplicate action labels use the latest target without extending the deadli
 	expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
-test("success feedback announces the text once and clears after a second", () => {
+test.each([
+	["info", "Copied", 1500, null],
+	["success", "Shared", 1500, "check"],
+	["warning", "Interrupted", 4500, "triangle-alert"],
+	["error", "Failed", 4500, "circle-alert"],
+] as const)("%s feedback does not restart on repeat", (tone, text, duration, icon) => {
 	vi.useFakeTimers();
 	const { result } = renderHook(useAppNotice, {
 		wrapper: ({ children }) => <AppNoticeProvider>{children}</AppNoticeProvider>,
 	});
-	const show = () => result.current({ key: "copy", tone: "success", text: "Copied" });
+	const show = () => result.current({ key: "notice", tone, text });
 	act(show);
 	const status = screen.getByRole("status");
 	expect(status).toHaveAttribute("aria-atomic", "true");
-	expect(status).toHaveTextContent(/^Copied$/);
-	expect(status.querySelector('[data-tone="success"] svg')).toHaveAttribute("aria-hidden", "true");
+	expect(status).toHaveTextContent(text);
+	const svg = status.querySelector("svg");
+	if (icon) {
+		expect(svg).toHaveClass(`lucide-${icon}`);
+		expect(svg).toHaveAttribute("aria-hidden", "true");
+	} else expect(svg).toBeNull();
 	act(() => vi.advanceTimersByTime(750));
 	act(show);
-	act(() => vi.advanceTimersByTime(250));
+	act(() => vi.advanceTimersByTime(duration - 751));
+	expect(status).toHaveTextContent(text);
+	act(() => vi.advanceTimersByTime(1));
 	expect(status).toBeEmptyDOMElement();
 });

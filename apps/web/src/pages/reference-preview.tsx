@@ -132,7 +132,7 @@ export function ReferencePreview({
 							void copyText(source, { fallback: true }).then((ok) =>
 								notice({
 									key: "copy-reference",
-									tone: ok ? "success" : "error",
+									tone: ok ? "info" : "error",
 									text: t(ok ? "app.copied" : "landing.copyFailed"),
 								}),
 							)

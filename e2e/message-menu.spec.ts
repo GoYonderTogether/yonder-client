@@ -109,6 +109,9 @@ test("copy writes the selected message text to the clipboard", async ({ page }) 
 	await incoming.locator(".message-bubble").click({ button: "right" });
 	await messageMenu(page).getByRole("menuitem", { name: "复制" }).click();
 	await expect(page.locator("body")).toHaveAttribute("data-copied-text", incomingText);
+	const notice = page.locator('.app-notice[data-tone="info"]');
+	await expect(notice).toHaveText("已复制");
+	await expect(notice.locator("svg")).toHaveCount(0);
 });
 
 test("system lines, question cards and failure notices have no message menu", async ({ page }) => {
