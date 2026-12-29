@@ -20,4 +20,5 @@ android {
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_1_8 } }
 dependencies {
     implementation(project(":tauri-android"))
+    api("androidx.work:work-runtime-ktx:2.9.1")
 }

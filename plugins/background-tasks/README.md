@@ -11,6 +11,27 @@
 
 录音中、可续录的中断、备用音轨沿用各自原有策略。连接器读取按原设备、授权和命令执行。新增调用方需显式申请，注册能力不会创建任务、扩大访问范围或自动同步相册。
 
+## 可以延后执行的本地计算
+
+如果用户已经交办一件事，设备可以稍后离线处理本地文件，使用下面的原生入口。只需传送已准备好的数据时继续走上传接口。系统决定可运行的时机，不能用它维持实时连接、常驻监听或准点提醒。
+
+1. 先在原业务记录中保存任务归属、来源版本、授权范围和已完成的位置。调度器只接收唤醒标识和资源条件。正文、设备路径、密钥和账号信息留在原业务边界内。
+2. 原生处理器在没有页面的情况下也要能取回任务。每次读取和提交前检查账号、授权、来源版本和停止信号。按短段处理，结果和进度一起提交，重复收到同一段只生效一次。
+3. 取消先让业务记录失效，再撤销对应的调度。已运行的代码需要配合停止。系统拒绝、资源不足或被打断时保留已确认的进度，重新取得运行机会后再核对。只有业务回执能证明任务完成。
+
+| 平台 | 如何接入 | 去重和取消 |
+| --- | --- | --- |
+| Android | 实现 [DeferredLocalWorker](android/src/main/java/net/yonder/backgroundtasks/DeferredLocalWorker.kt) 的 `process`，用 `enqueue` 提交随机 UUID，可要求联网或充电。无界面重启依赖公开的标准 Worker 构造器 | 同类、同 UUID 的未完成工作只保留一份。检查 `isStopped`，仅对可恢复的失败返回 `Result.retry()`。取消传入原类型和 UUID。升级时保留仍在排队的 Worker 类名 |
+| iOS | 宿主按需声明 `processing` 和 `net.yonder.local-analysis`，在启动完成前向 [DeferredProcessing.localAnalysis](ios/Sources/DeferredProcessing.swift) 注册一次 `step`，通过 `request` 指定网络、外接电源和最早时间 | 同一类型只需一次唤醒，已有请求保留原条件。每步调用 `Task.checkCancellation()`，只有还有可立即处理的工作才返回 true。取消某一项只移除该业务记录，整类都无需执行时才调用 `cancel()` |
+
+以上接口由原生业务显式接入。示例仅在测试宿主中执行，不会为用户创建分析任务。两端均用六行文本验证中断后从已保存的位置恢复，非空行总数应为四。
+
+## 客户端恢复执行时
+
+需要从本地记录补办工作时，复用 [scheduleTaskRecovery](../../apps/web/src/lib/task-recovery.ts)。每个已启用的业务按当前账号创建实例，在新记录出现时调用 `wake()`，停用、退出或切号时调用 `dispose()`。扫描函数接收停止信号，返回下次检查前的毫秒数，返回 `undefined` 则等待新事件。重新联网时由业务决定哪些等待可以提前结束。
+
+录音笔记的[实时分片](../../apps/web/src/app/use-meeting-live.ts)与[已保存录音](../../apps/web/src/app/use-meeting-upload.ts)沿用各自的提交记录。页面恢复时合并同一轮唤醒，补查过期的定时器，仍在续录窗口内或等待空间的录音继续等待。这个入口只在客户端能运行时生效。
+
 ## 怎么接入
 
 1. 业务方在原有任务记录里保存归属、重试标识和恢复所需的数据。用户退出、切换账号或取消时中止对应的 AbortSignal。相册读取授权不包含整库上传许可。
@@ -31,6 +52,9 @@
 - 展示只包含传输状态，不显示文件名、聊天内容、收件人。通用传输没有读取相册、后台定位或启动录音的权限。
 
 ## 验证
+
+- iOS 延后计算用 `bash plugins/background-tasks/ios/Tests/check-deferred.sh` 验证文件处理和中断。传入已启动的隔离模拟器 UDID 后，独立测试宿主验证注册、请求、查询和取消。退出码 77 表示系统调度不可用。提交成功也不能证明系统已唤醒任务。
+- Android 延后计算复用下方测试 APK。先运行 `adb shell am instrument -w -e phase prepare net.yonder.backgroundtasks.test/net.yonder.backgroundtasks.UploadTest`，确认结果为 -1 后用 `adb shell am force-stop net.yonder.backgroundtasks.test` 结束测试进程，再把阶段改为 `resume` 运行。核对同一工作 ID、不同进程以及仅出现一次的 0、2、4 三个分段起点。第二阶段明确启动了应用，不能据此推断强退后会自行启动。
 
 - 在客户端根目录运行 `bash plugins/background-tasks/ios/Tests/check.sh`。附加已启动的隔离模拟器 UDID 可以验证切后台后的回执。
 - Android 在生成的 Gradle 工程构建 `:tauri-plugin-background-tasks:assembleDebugAndroidTest`。在隔离模拟器安装测试 APK 并允许测试包发通知，运行 `adb shell am instrument -w net.yonder.backgroundtasks.test/net.yonder.backgroundtasks.UploadTest`。

@@ -45,14 +45,20 @@ class UploadTest : Instrumentation() {
     private val uploads by lazy { UploadQueue.get(targetContext) }
     private val manager by lazy { requireNotNull(targetContext.getSystemService(NotificationManager::class.java)) }
     private val report = Bundle()
+    private var phase: String? = null
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        phase = arguments?.getString("phase")
         start()
     }
 
     override fun onStart() {
         val test = runCatching {
+            phase?.let {
+                DeferredWorkTest(this, report).verify(it)
+                return@runCatching
+            }
             fun showActivity() = startActivitySync(Intent(targetContext, UploadTestActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var activity = showActivity()
