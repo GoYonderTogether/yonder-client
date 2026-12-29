@@ -33,6 +33,7 @@ const hit: PersonalRecord = {
 	tags: ["hike"],
 };
 vi.mock("./records-api.ts", () => ({
+	useRecordTags: () => ({ tags: [] }),
 	useRecord: () => ({ data: opened }),
 	useRecords: (query: PersonalRecordQuery, enabled = true) => {
 		if (query.view === "home") return { records: [record] };

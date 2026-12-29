@@ -32,10 +32,12 @@ function detailTime(record: PersonalRecord, locale: string) {
 
 export function RecallDetail({
 	record: r,
+	recordOwner,
 	onOpen,
 	search,
 }: {
 	record: PersonalRecord;
+	recordOwner?: string | undefined;
 	onOpen: OpenRecord;
 	search?: string | undefined;
 }) {
@@ -102,7 +104,11 @@ export function RecallDetail({
 			{r.tags.length > 0 && (
 				<div className="recall-tags">
 					{r.tags.map((tag) => (
-						<Link key={tag} to="/memory?view=recall&mode=topics" state={{ recallTag: tag }}>
+						<Link
+							key={tag}
+							to={recordOwner ? "/memory" : "/memory?view=recall&mode=topics"}
+							state={recordOwner ? { recordTag: { owner: recordOwner, name: tag } } : { recallTag: tag }}
+						>
 							#{tag}
 						</Link>
 					))}

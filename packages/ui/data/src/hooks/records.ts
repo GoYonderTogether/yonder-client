@@ -10,6 +10,7 @@ import type {
 	CreatePersonalRecordRequest,
 	PersonalRecordPage,
 	PersonalRecordQuery,
+	RecordTagChange,
 	UpdatePersonalRecordRequest,
 } from "@yonder/protocol";
 import { useMemo } from "react";
@@ -93,7 +94,28 @@ export function useRecordActions() {
 			);
 			forgetDeletedRecord(client, owner, id);
 			void client.invalidateQueries(lists);
+			void client.invalidateQueries({ queryKey: [...keys.memory.records(owner), "tags"] });
 		},
 	});
 	return { change, create, remove };
+}
+
+export function useRecordTags() {
+	const api = useApi();
+	const client = useQueryClient();
+	const owner = usePerson()?.id ?? "";
+	const queryKey = [...keys.memory.records(owner), "tags"];
+	const query = useQuery({
+		queryKey,
+		queryFn: ({ signal }) => api.recordTags(signal),
+		enabled: !!owner,
+		staleTime: 15000,
+		refetchInterval: 60000,
+		retry: false,
+	});
+	const changeTag = useMutation({
+		mutationFn: (body: RecordTagChange) => api.changeRecordTag(body),
+		onSuccess: () => client.invalidateQueries({ queryKey }),
+	});
+	return { ...query, tags: query.data?.items ?? [], changeTag };
 }

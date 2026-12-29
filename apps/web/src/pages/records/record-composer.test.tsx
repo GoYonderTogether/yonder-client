@@ -37,6 +37,7 @@ vi.mock("./record-map.tsx", () => ({
 }));
 vi.mock("@yonder/ui-data", () => ({ useApi: () => ({ uploadAttachment: calls.upload }), usePerson: () => undefined }));
 vi.mock("./records-api.ts", () => ({
+	useRecordTags: () => ({ tags: [] }),
 	useRecordActions: () => ({ create: { mutateAsync: calls.create }, change: { mutateAsync: calls.change } }),
 }));
 const i18n = createI18n("zh-CN");

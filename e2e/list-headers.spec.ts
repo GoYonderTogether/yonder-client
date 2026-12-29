@@ -131,16 +131,15 @@ for (const width of [1280, 820, 390]) {
 test.describe("phone header", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
-	test("keeps compact tag controls reachable and shows temporary selections", async ({ page }) => {
+	test("keeps compact tag controls reachable and retains used tags", async ({ page }) => {
 		await isolate(page);
 		const long = "每周和家人一起去过的公园与咖啡馆";
-		await page.addInitScript(
-			(last) =>
-				localStorage.setItem(
-					"yonder.record-tags:settings-person",
-					JSON.stringify(["猫咪", "灵感", "生活", "旅行", last]),
-				),
-			long,
+		await page.route("**/v1/memory/record-tags", (route) =>
+			route.fulfill({
+				json: {
+					items: ["猫咪", "灵感", "生活", "旅行", long, "散步"].map((name) => ({ name, pinned: false, count: 1 })),
+				},
+			}),
 		);
 		await page.route("**/v1/memory/personal-records**", (route) => {
 			const tag = new URL(route.request().url()).searchParams.get("tag");
@@ -179,7 +178,7 @@ test.describe("phone header", () => {
 		await page.getByRole("button", { name: "散步", exact: true }).tap();
 		await expect(bar.getByRole("link", { name: "散步" })).toHaveAttribute("aria-current", "page");
 		await all.tap();
-		await expect(bar.getByText("散步")).toHaveCount(0);
+		await expect(bar.getByText("散步")).toHaveCount(1);
 		await expect(all).toHaveAttribute("aria-current", "page");
 		await expect(page.locator(".record-pin")).toHaveCount(1);
 	});
@@ -268,7 +267,7 @@ test("recall keeps its active mode when the desktop list is folded", async ({ pa
 	await expect(views.getByRole("button", { name: "文件" })).toHaveAttribute("aria-current", "page");
 });
 
-test("record tags filter saved notes, persist favorites and seed removable tags on new notes", async ({ page }) => {
+test("record tags filter saved notes, show automatic counts and seed removable tags on new notes", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 840 });
 	await isolate(page);
 	const note = (title: string, tags: string[], pinned = false) => ({
@@ -283,6 +282,29 @@ test("record tags filter saved notes, persist favorites and seed removable tags 
 		attachments: [],
 	});
 	const items = [note("旅行攻略", [], true), note("新猫窝", ["猫咪"]), note("读书清单", ["读书"])];
+	const created = new Set<string>();
+	const pins = new Set<string>();
+	await page.route("**/v1/memory/record-tags", (route) => {
+		const request = route.request();
+		if (request.method() === "POST") {
+			const { name, action } = request.postDataJSON();
+			if (action === "create") created.add(name);
+			if (action === "forget") created.delete(name);
+			if (action === "pin") pins.add(name);
+			if (action === "unpin") pins.delete(name);
+			return route.fulfill({ json: { ok: true } });
+		}
+		const names = new Set([...pins, ...created, ...items.flatMap((item) => item.tags)]);
+		return route.fulfill({
+			json: {
+				items: [...names].map((name) => ({
+					name,
+					count: items.filter((r) => r.tags.includes(name)).length,
+					pinned: pins.has(name),
+				})),
+			},
+		});
+	});
 	await page.route("**/v1/memory/personal-records**", async (route) => {
 		const request = route.request();
 		if (request.method() === "POST") {
@@ -300,9 +322,10 @@ test("record tags filter saved notes, persist favorites and seed removable tags 
 	await expect(nav.getByText("旅行攻略")).toBeVisible();
 	await expect(nav.getByText("新猫窝")).toHaveCount(0);
 	await expect(page.locator(".record-feed")).not.toContainText("旅行攻略");
-	await nav.getByText("全部标签").click();
-	await page.getByRole("button", { name: "将「猫咪」设为常用" }).click();
-	await page.getByRole("button", { name: "猫咪", exact: true }).click();
+	await expect(nav.getByRole("link", { name: "猫咪" })).toContainText("1");
+	await expect(nav.getByText("查看全部标签")).toHaveCount(0);
+	await page.locator(".record-feed").getByText("#猫咪", { exact: true }).click();
+	await expect(nav.getByRole("link", { name: "猫咪" })).toHaveAttribute("aria-current", "page");
 	const feed = page.getByRole("region", { name: "记录", exact: true }).locator(".record-feed");
 	await expect(feed).toContainText("新猫窝");
 	await expect(feed).not.toContainText("读书清单");
@@ -311,9 +334,9 @@ test("record tags filter saved notes, persist favorites and seed removable tags 
 	await nav.getByRole("link", { name: "猫咪" }).click();
 	for (const remove of [false, true]) {
 		await page.locator(".composer-record-new").click();
-		const tags = page.getByPlaceholder("添加标签，用空格分隔");
-		await expect(tags).toHaveValue("猫咪");
-		if (remove) await tags.fill("");
+		const chip = page.getByRole("button", { name: "移除标签「猫咪」" });
+		await expect(chip).toBeVisible();
+		if (remove) await chip.click();
 		const text = remove ? "无标签随记" : "今天的猫";
 		await page.getByPlaceholder("想记点什么？").fill(text);
 		await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -321,18 +344,20 @@ test("record tags filter saved notes, persist favorites and seed removable tags 
 		expect(items[0]?.tags).toEqual(remove ? [] : ["猫咪"]);
 		await expect(page.locator(".record-tag-heading")).toHaveCount(remove ? 0 : 1);
 	}
-	await nav.getByRole("button", { name: "添加常用标签" }).click();
-	await expect(page.getByRole("button", { name: "读书", exact: true })).toBeVisible();
+	await nav.getByRole("button", { name: "添加标签" }).click();
+	await page.getByRole("button", { name: "置顶「读书」", exact: true }).click();
+	await expect(page.getByRole("button", { name: "取消置顶「读书」" })).toBeVisible();
+	await expect(nav.locator(".record-sidebar-tags a").first()).toContainText("读书");
 	await page.getByPlaceholder("搜索或新建标签").fill("灵感");
-	await page.getByText("将「灵感」加入常用标签").click();
+	await page.getByText("新建「灵感」").click();
 	await expect(page.locator(".record-tag-heading")).toContainText("灵感");
 	await page.setViewportSize({ width: 390, height: 820 });
 	const bar = page.locator(".record-quick-tags");
 	await expect(bar.getByRole("link", { name: "灵感" })).toHaveAttribute("aria-current", "page");
 	await expect(page.getByRole("region", { name: "记录", exact: true }).locator(".record-tag-heading")).toHaveCount(0);
 	await bar.getByRole("button", { name: "全部标签" }).click();
-	await page.getByRole("button", { name: "从常用标签移除「灵感」" }).click();
-	await page.getByRole("button", { name: "猫咪", exact: true }).click();
+	await page.getByRole("button", { name: "移除空标签「灵感」" }).click();
+	await bar.getByRole("link", { name: "猫咪" }).click();
 	await expect(page.locator(".record-quick-tags")).not.toContainText("灵感");
 	await expect(feed).toContainText("今天的猫");
 });

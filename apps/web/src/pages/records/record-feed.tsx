@@ -4,6 +4,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { AudioLines, Camera, ChevronDown, ChevronRight, ChevronUp, MapPin, Pin } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { revealPageOnce } from "../../app/page-reveal.ts";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { documentPreview } from "../message-preview.ts";
@@ -49,6 +50,14 @@ function Day({ date }: { date: Date }) {
 	);
 }
 
+function FeedTag({ name }: { name: string }) {
+	const owner = usePerson()?.id;
+	return (
+		<Link to="/memory" state={{ recordTag: { owner, name } }}>
+			#{name}
+		</Link>
+	);
+}
 function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
 	const { t, i18n } = useTranslation();
 	const text = r.text?.trim();
@@ -105,10 +114,10 @@ function Entry({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenReco
 				<button type="button" onClick={() => onOpen(r)}>
 					{when && <time dateTime={r.at}>{when}</time>}
 					{!note && !recording && r.kind !== "photo" ? <span>{sourceLabel(r, t)}</span> : null}
-					{r.tags.slice(0, 2).map((tag) => (
-						<span key={tag}>#{tag}</span>
-					))}
 				</button>
+				{r.tags.map((tag) => (
+					<FeedTag key={tag} name={tag} />
+				))}
 			</footer>
 		</article>
 	);
