@@ -120,3 +120,50 @@ for (const width of [1180, 390]) {
 		});
 	});
 }
+
+for (const locale of ["zh-CN", "en"] as const) {
+	test(`four mobile sharing actions keep complete, balanced rows in ${locale}`, async ({ page }) => {
+		await isolateChat(page, { locale, items: [message("share-row", "East Lake")] });
+		await page.setViewportSize({ width: 390, height: 820 });
+		await page.goto("/ai");
+		const bubble = page.locator('[data-message-id="share-row"] .message-bubble');
+		await expect(bubble).toBeVisible();
+		await page.evaluate(() => {
+			Object.defineProperty(window, "__TAURI_INTERNALS__", {
+				value: { invoke: async (name: string) => name === "plugin:yonder-wechat|available" },
+			});
+			Object.defineProperty(navigator, "share", { value: async () => {} });
+		});
+		await bubble.click({ button: "right" });
+		await page.getByRole("menuitem", { name: locale === "en" ? "Forward" : "转发", exact: true }).click();
+		const buttons = page.locator(".forward-share-actions button");
+		await expect(buttons).toHaveCount(4);
+		await page.evaluate(() => document.fonts.ready);
+		for (const width of [390, 320]) {
+			await page.setViewportSize({ width, height: 820 });
+			const positions = await buttons.evaluateAll((items) =>
+				items.map((button) => {
+					const box = button.getBoundingClientRect();
+					const icon = button.querySelector("span");
+					if (!icon || !button.lastChild) throw Error("Missing share icon or label");
+					const label = document.createRange();
+					label.selectNodeContents(button.lastChild);
+					const text = label.getBoundingClientRect();
+					return {
+						y: box.top,
+						fits:
+							label.getClientRects().length === 1 &&
+							text.left >= box.left - 1 &&
+							text.right <= box.right + 1 &&
+							text.top >= icon.getBoundingClientRect().bottom,
+					};
+				}),
+			);
+			expect(positions.every((item) => item.fits)).toBe(true);
+			const [first, second, third, fourth] = positions.map((item) => item.y);
+			expect(first).toBe(second);
+			expect(third).toBe(fourth);
+			if (locale === "zh-CN" && width === 390) expect(second).toBe(third);
+		}
+	});
+}

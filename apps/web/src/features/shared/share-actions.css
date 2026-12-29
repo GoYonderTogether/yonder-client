@@ -25,12 +25,18 @@
 }
 
 @media (width < 640px) {
-	.forward-share-actions button {
-		flex-direction: row;
-		gap: var(--spacing-1);
+	.forward-share-actions {
+		gap: var(--spacing-3) var(--spacing-1);
 	}
-	.forward-share-actions span {
-		width: var(--control-sm);
-		height: var(--control-sm);
+	.forward-share-actions button {
+		flex: 1 1 0;
+	}
+	.forward-share-actions:lang(en):has(> button:nth-child(4)) button {
+		flex-basis: 40%;
+	}
+}
+@media (width < 360px) {
+	.forward-share-actions:has(> button:nth-child(4)) button {
+		flex-basis: 40%;
 	}
 }
