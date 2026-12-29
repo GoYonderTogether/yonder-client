@@ -34,7 +34,7 @@ for (const path of ["/", "/download", "/download/"]) {
 	test(`${path} renders the web entry before application modules load`, async ({ page }) => {
 		await page.route("**/assets/*.js", (route) => route.abort());
 		await page.goto(path);
-		await expect(page.getByRole("heading", { name: "Yonder remembers every day." })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Yonder helps you follow through." })).toBeVisible();
 		await expectPublicNavigation(page);
 		await expect(page.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "/download");
 	});
@@ -175,14 +175,14 @@ test("the Chinese marketing intro stays off protected routes and native shells",
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
 	await expect(hero.locator('h1 img[src="/favicon.svg"]')).toBeVisible();
-	await expect(hero.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
+	await expect(hero.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toBeVisible();
 	const download = page.getByRole("link", { name: "下载 Yonder", exact: true });
 	await expect(download).toBeVisible();
 	const before = await download.boundingBox();
 	await expectPublicNavigation(page);
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toBeVisible();
 	await expectPublicNavigation(page);
 	expect(await download.boundingBox()).toEqual(before);
 	await expect(page.getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute("href", "/download");
@@ -191,7 +191,7 @@ test("the Chinese marketing intro stays off protected routes and native shells",
 		if (request.url().includes("coast")) images.push(request.url());
 	});
 	await page.goto("/messages/main");
-	await expect(page.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toHaveCount(0);
 	await page.addInitScript(() => Object.assign(window, { __TAURI_INTERNALS__: {} }));
 	await page.goto("/");
 	await expect(page.locator("[data-landing-intro]")).toHaveCount(0);

@@ -67,7 +67,7 @@ export const landingPageZhCN: LandingPageMessages = {
 		download: "下载",
 	},
 	hero: {
-		title: "记住你走过的每一天",
+		title: "把聊过的事，接着做下去",
 		download: "下载 Yonder",
 		lead: "不用每次手打背景。经你授权，Yonder 主动梳理你散落在相册、录音、聊天和电脑里的存量与增量信息，让每一次讨论、决策和提醒都贴合你此刻的真实处境。",
 		compareLabel: "同一句话，两种结果的对比演示",

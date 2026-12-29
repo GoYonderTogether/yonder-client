@@ -65,7 +65,7 @@ export const landingPageEn = {
 		download: "Download",
 	},
 	hero: {
-		title: "remembers every day.",
+		title: "helps you follow through.",
 		download: "Download Yonder",
 		lead: "Stop pasting background into every chat. With your permission, Yonder actively gathers and organizes your photos, recordings, chats, and files so every answer fits your real life.",
 		compareLabel: "Interactive comparison: same question, two results",

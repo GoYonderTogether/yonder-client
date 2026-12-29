@@ -302,7 +302,7 @@ export function InviteOnboarding({
 									? t(`${inviterName} 邀请你使用 Yonder`, `${inviterName} invited you to Yonder`)
 									: t("邀请你一起使用 Yonder", "You’re invited to Yonder")}
 						</h1>
-						<p className="io-subtitle">{t("让所有 AI 都认识你", "So every AI knows you")}</p>
+						<p className="io-subtitle">{t("把聊过的事，接着做下去。", "Pick up where the conversation left off.")}</p>
 
 						{account ? (
 							<div className="io-form">
@@ -472,9 +472,7 @@ export function InviteOnboarding({
 							<img className="io-bot" src="/favicon.svg" alt="" />
 						</div>
 						<h1 className="io-title">{t("下载 Yonder", "Download Yonder")}</h1>
-						<p className="io-subtitle">
-							{t("收纳你的全部数字资产，让所有 AI 都认识你。", "Keep all your records, so every AI knows you.")}
-						</p>
+						<p className="io-subtitle">{t("把聊过的事，接着做下去。", "Pick up where the conversation left off.")}</p>
 
 						<div className="io-download-card">
 							{inApp ? (

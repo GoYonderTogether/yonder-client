@@ -26,8 +26,16 @@ function Timeline({ t, open, period, paused }: Demo) {
 		events: [
 			{
 				part: "morning",
-				headline: t("和妈妈坐上了去小镇的第一班船", "The first ferry into town with Mum"),
-				steps: [{ at: "08:20", kind: "photo", text: "", photos: ["0", "2", "1"] }, quote(0)],
+				headline: t("在早班船上，录下旅行食谱的开头", "A voice note for the cookbook on the early ferry"),
+				steps: [
+					{
+						at: "08:20",
+						kind: "recording",
+						text: t("第一页就写妈妈最爱的开心果冰淇淋吧。", "Let’s start with Mum’s favorite pistachio gelato."),
+					},
+					{ at: "08:20", kind: "photo", text: "", photos: ["0", "2", "1"] },
+					quote(0),
+				],
 			},
 			{
 				part: "noon",
@@ -108,10 +116,10 @@ function Chat({ t, open, added, add, access, setAccess, period }: Demo) {
 	const pair =
 		[
 			[
-				t("和妈妈到码头了，今天先去哪儿？", "Mum and I are at the pier. Where first?"),
+				t("用刚才的录音，给旅行食谱写个开头。", "Start my travel cookbook with that voice note."),
 				t(
-					"先沿海边走走吧。你上次收藏的冰淇淋店就在钟楼下。",
-					"Walk along the harbor. The gelato shop you saved is below the bell tower.",
+					"「早班船刚靠岸，妈妈就认出了钟楼下那家冰淇淋店。」",
+					"“As the ferry docked, Mum spotted the gelato shop under the bell tower.”",
 				),
 			],
 			[
@@ -131,8 +139,8 @@ function Chat({ t, open, added, add, access, setAccess, period }: Demo) {
 			[
 				t("周一的选题会，我要带什么？", "What should I bring to the pitch meeting?"),
 				t(
-					"陈屿想先看一页旅行食谱。你说过，想用今天这盘番茄面开篇。",
-					"Chen Yu asked for a page of your travel cookbook. You wanted to start with today’s pasta.",
+					"陈屿想先看一页旅行食谱。这回你想换成午餐的番茄面。",
+					"Chen Yu asked for a page of your travel cookbook. Now you want to open with the pasta.",
 				),
 			],
 			[

@@ -11,7 +11,7 @@ import { Daylight } from "./landing-daylight.tsx";
 import { Scene } from "./landing-devices.tsx";
 import { DownloadControls } from "./landing-download.tsx";
 import { landingPhotos } from "./landing-photos.ts";
-import { Story } from "./landing-scene.tsx";
+import { Examples, Story } from "./landing-scene.tsx";
 import { type Copy, type Demo, type Detail, Original, Sources, sources } from "./landing-sources.tsx";
 import "./landing.css";
 
@@ -165,7 +165,7 @@ export function LandingView({
 			document.removeEventListener("pointerdown", close);
 		};
 	}, []);
-	const title = t("记住你走过的每一天", "remembers every day.");
+	const title = t("把聊过的事，接着做下去", "helps you follow through.");
 	useEffect(() => {
 		const lang = en ? "en" : "zh-CN";
 
@@ -180,7 +180,7 @@ export function LandingView({
 				{t("时间线", "Timeline")}
 			</a>
 			<a onClickCapture={closeMenu} href="#story">
-				{t("主动整理", "How it works")}
+				{t("聊完以后", "How it works")}
 			</a>
 			<a onClickCapture={closeMenu} href="#sources">
 				{t("消息来源", "Sources")}
@@ -247,7 +247,7 @@ export function LandingView({
 							<span>
 								{en ? (
 									<>
-										remembers <em>every day.</em>
+										helps you <em>follow through.</em>
 									</>
 								) : (
 									title
@@ -255,9 +255,9 @@ export function LandingView({
 							</span>
 						</h1>
 						<p>
-							{t("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}
+							{t("从一段录音开始，找回当时的原话，", "Find the exact words in a recording.")}
 							<br />
-							{t("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}
+							{t("对照过去的想法，写好下一步的草稿。", "Compare earlier ideas and draft your next step.")}
 						</p>
 						{inviteCode && <InviteNote code={inviteCode} t={t} />}
 						<div className="hero-actions">
@@ -285,6 +285,7 @@ export function LandingView({
 					)}
 				</div>
 				<Story {...props} />
+				<Examples t={t} />
 				<Sources t={t} open={open} />
 				<section id="trust" className="trust">
 					<div>
@@ -336,7 +337,7 @@ export function LandingView({
 					</div>
 				</section>
 				<section id="get" className="outro" aria-labelledby="download-heading">
-					<h2 id="download-heading">{t("从今天，慢慢懂你。", "Getting to know you, day by day.")}</h2>
+					<h2 id="download-heading">{t("从下一次对话开始。", "Start with your next conversation.")}</h2>
 					{connectDevice && <p>{translate("landing.deviceGuide")}</p>}
 					<DownloadList
 						version={version}
@@ -377,7 +378,7 @@ export function LandingView({
 							{translate("landingPage.footer.icp", { number: "鄂ICP备2026027205号-2" })}
 						</a>
 					)}
-					<span>{t("对话、照片与日志均为场景演示。", "Conversations, photos and entries are illustrative.")}</span>
+					<span>{t("对话、录音、照片与草稿均为场景示例。", "Chats, recordings, photos and drafts are examples.")}</span>
 					<a onClickCapture={closeMenu} href="#top">
 						{t("回到顶部 ↑", "Back to top ↑")}
 					</a>

@@ -14,7 +14,9 @@ function Morning({ t, open }: Demo) {
 	return (
 		<div className="tl-card">
 			<div className="tl-body">
-				<h3 className="tl-card-title">{t("和妈妈坐上了去小镇的第一班船", "The first ferry into town with Mum")}</h3>
+				<h3 className="tl-card-title">
+					{t("在早班船上，录下旅行食谱的开头", "A voice note for the cookbook on the early ferry")}
+				</h3>
 				<div className="tl-step-photo">
 					<div className="tl-strip tl-strip-3">
 						{[0, 2, 1].map((i) => (

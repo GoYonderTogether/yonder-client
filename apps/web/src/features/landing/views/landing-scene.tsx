@@ -1,11 +1,42 @@
-import { BrandIcon } from "@yonder/ui-components";
-import { ArrowRight, CalendarDays, Check, ChevronRight, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 
 import { landingPhotos } from "./landing-photos.ts";
-import { type Demo, thumbnails, useNearViewport } from "./landing-sources.tsx";
+import { Brand, type Copy, type Demo, sources, thumbnails, useNearViewport } from "./landing-sources.tsx";
 
-export function Story({ t, open, added, add, access, setAccess, blocked }: Demo) {
+export function Story({ t, open, blocked }: Demo) {
+	const editor = sources(t)[2];
+	const choices = [
+		[
+			t("记住当时的原话", "Find the exact words"),
+			t(
+				"晚饭时才想起，编辑下午说周一要带什么？点开陈屿的消息，看看你们当时怎么说。",
+				"At dinner, you wonder what the editor wanted for Monday. Open Chen Yu’s message to check.",
+			),
+		],
+		[
+			t("看看想法是怎么变的", "See what changed"),
+			t(
+				"把早上的录音和午后的回复放在一起。你想写的第一道菜变了，但两次都提到了妈妈。",
+				"Compare your morning recording with your reply. The first dish changed, but Mum is in both stories.",
+			),
+		],
+		[
+			t("把聊过的事写成初稿", "Make a first draft"),
+			t(
+				"试着问一句「用妈妈和那盘番茄面开篇，帮我写一段」。有了开头，就能接着往下写。",
+				"Ask Yonder to open with Mum and the tomato pasta. Now you have a paragraph to work from.",
+			),
+		],
+		[
+			t("选一段，和对方接着做", "Bring someone in"),
+			t(
+				"把想听意见的那段挑出来，自己发给陈屿。你们可以一起定下周一的样稿，原始录音留给自己。",
+				"Choose what to send Chen Yu for feedback. Agree on Monday’s page together and keep the recording private.",
+			),
+		],
+	];
+
 	const [step, show] = useState(0);
 	const stage = useRef<HTMLDivElement>(null);
 	const nearby = useNearViewport(stage);
@@ -31,42 +62,19 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 	const running = visible && foreground && !blocked && playing;
 	useEffect(() => {
 		if (!running) return;
-		const timer = setTimeout(() => show((step + 1) % 3), 6000);
+		const timer = setTimeout(() => show((step + 1) % choices.length), 6000);
 		return () => clearTimeout(timer);
-	}, [running, step]);
+	}, [running, step, choices.length]);
 	function takeControl(e: SyntheticEvent) {
 		if (!(e.target instanceof Element)) return;
 		if (e.target.closest("button:not(.story-play)")) setPlaying(false);
 	}
 
-	const choices = [
-		[
-			t("把零散的日常，串成时间线。", "One story across your apps."),
-			t(
-				"一张照片，一条微信，一句随口说的明年再来。Yonder 主动把同一天的事整理在一起。",
-				"A photo, a message and a promise to return. Yonder brings the pieces of your day together.",
-			),
-		],
-		[
-			t("缺了日历，它会先问你。", "It asks for what’s missing."),
-			t(
-				"要挑一个你有空的周末，Yonder 会建议接入日历。遇到小众工具，它还能为你写专用的连接器。",
-				"To find a free weekend, Yonder suggests connecting your calendar. For less common tools, it can write a custom connector.",
-			),
-		],
-		[
-			t("到了明年，还记得那句话。", "A year later, it still remembers."),
-			t(
-				"妈妈生日快到了。Yonder 翻出那次的船和小店，把重游安排好，等你决定。",
-				"Mum’s birthday is coming up. Yonder finds the ferry and the café, then drafts a day out for you to review.",
-			),
-		],
-	];
 	return (
 		<section
 			id="story"
 			className="story"
-			aria-label={t("和妈妈的海边一日游", "A day by the sea with Mum")}
+			aria-label={t("旅行食谱示例", "Travel cookbook example")}
 			onPointerDownCapture={takeControl}
 			onClickCapture={takeControl}
 			onFocusCapture={(e) => {
@@ -75,9 +83,9 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 		>
 			<div>
 				<h2>
-					{t("一句「明年再来」", "One small promise.")}
+					{t("一句「周一带张样稿」", "A passing request.")}
 					<br />
-					{t("它记了一整年。", "A year remembered.")}
+					{t("有了第一页。", "A first page.")}
 				</h2>
 				<div className="steps">
 					{choices.map(([title, body], i) => (
@@ -96,8 +104,8 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 				<div className="storyframe" key={step}>
 					{step === 0 ? (
 						<>
-							<button type="button" className="snapshot" onClick={(e) => open(2, e)}>
-								<img src={nearby ? landingPhotos[2] : thumbnails[2]} alt={t("六月的渡轮", "The June ferry")} />
+							<button type="button" className="snapshot" onClick={(e) => open(3, e)}>
+								<img src={nearby ? landingPhotos[3] : thumbnails[3]} alt={t("手工番茄面", "Handmade tomato pasta")} />
 								<span>Portofino, 14.06.26</span>
 							</button>
 							<button type="button" className="snapshot second" onClick={(e) => open(1, e)}>
@@ -106,80 +114,53 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 									alt={t("两份开心果冰淇淋", "Pistachio gelato for two")}
 								/>
 							</button>
-							<button type="button" className="note" onClick={() => open("source")}>
-								<BrandIcon name="wechat" size={32} />
+							<button type="button" className="note" onClick={() => open(editor)}>
+								<Brand source={editor} />
 								<div>
-									<b>{t("妈妈", "Mum")}</b>
-									<p>
-										{t("明年生日，我们还来这里吃冰淇淋吧。", "Let’s come back for gelato on my birthday next year.")}
-									</p>
+									<b>{editor.who}</b>
+									<p>{editor.text}</p>
 								</div>
 								<ChevronRight size={17} />
 							</button>
 						</>
 					) : step === 1 ? (
 						<div className="paper">
-							<CalendarDays size={30} />
-							<h3>
-								{access
-									? t("已接入示例日历", "Sample calendar connected")
-									: t("看看六月哪天有空？", "Find a free day in June?")}
-							</h3>
+							<BookOpen size={26} />
+							<h3>{t("08:20 · 码头录音", "08:20 · Voice note")}</h3>
 							<p>
-								{access
-									? t(
-											"6 月 12 日有摄影课，13 日周日一整天都空着。",
-											"Photography class on June 12. Sunday the 13th is wide open.",
-										)
-									: t(
-											"允许读取示例日历里的忙闲时间，我就能帮你挑一天和妈妈去海边。",
-											"With free/busy times from the sample calendar, I can find a day at the coast with Mum.",
-										)}
+								{t("“第一页就写妈妈最爱的开心果冰淇淋吧。”", "“Let’s start with Mum’s favorite pistachio gelato.”")}
 							</p>
-							<div className="actions">
-								{access ? (
-									<>
-										<button type="button" onClick={() => setAccess(false)}>
-											{t("断开", "Disconnect")}
-										</button>
-										<button type="button" className="pill" onClick={() => show(2)}>
-											{t("看计划", "See plan")}
-											<ArrowRight size={15} />
-										</button>
-									</>
-								) : (
-									<>
-										<button type="button" onClick={() => show(2)}>
-											{t("先跳过", "Skip")}
-										</button>
-										<button type="button" className="pill" onClick={() => setAccess(true)}>
-											{t("允许接入", "Allow")}
-										</button>
-									</>
+							<h3>{t("14:25 · 给陈屿的回复", "14:25 · Your reply")}</h3>
+							<p>{editor.reply}</p>
+							<button type="button" className="pill" onClick={() => show(2)}>
+								{t("看初稿", "Read the draft")}
+								<ArrowRight size={15} />
+							</button>
+						</div>
+					) : step === 2 ? (
+						<div className="paper">
+							<button type="button" className="plan-photo" onClick={(e) => open(3, e)}>
+								<img src={landingPhotos[3]} alt={t("手工番茄面", "Tomato pasta")} />
+							</button>
+							<h3>{t("旅行食谱 · 第一页初稿", "Travel cookbook · Draft")}</h3>
+							<p>
+								{t(
+									"妈妈把蓝格子桌布往我这边拉了拉。我们俩凑到窗边，分一盘比海边的太阳还红的番茄面。",
+									"Mum tugged the blue checked tablecloth my way. By the window we shared a plate of tomato pasta redder than the seaside sun.",
 								)}
-							</div>
+							</p>
 						</div>
 					) : (
 						<div className="paper">
-							<button type="button" className="plan-photo" onClick={(e) => open(0, e)}>
-								<img src={landingPhotos[0]} alt={t("海边小镇", "Coastal village")} />
-							</button>
-							<h3>
-								{access
-									? t("6 月 13 日，带妈妈去海边", "June 13 with Mum")
-									: t("和妈妈的海边一日游", "A day by the sea with Mum")}
-							</h3>
+							<h3>{t("给陈屿的消息草稿", "Draft for Chen Yu")}</h3>
+							<p>{t("我想用这句开篇，你看怎么样？", "What do you think of this opening?")}</p>
+							<p>{t("“妈妈把蓝格子桌布往我这边拉了拉。”", "“Mum tugged the blue checked tablecloth my way.”")}</p>
 							<p>
-								{access ? t("周日全天有空。", "Sunday is open. ") : t("日期待定。", "Date to be decided. ")}
 								{t(
-									"坐早船进小镇，在码头吃开心果冰淇淋，中午去蓝格子桌布那家店。",
-									"Take the early ferry, stop for pistachio gelato, then lunch at the café with blue checked tablecloths.",
+									"如果合适，你选一张配图，我来补做法。",
+									"If it works, could you pick the photo? I’ll write the recipe.",
 								)}
 							</p>
-							<button type="button" className="pill" onClick={() => (added ? open("plan") : add(true))}>
-								{added ? <Check size={16} /> : <Plus size={16} />}
-								{added ? t("查看已存计划", "View saved plan") : t("加入计划", "Save plan")}
-							</button>
 						</div>
 					)}
 				</div>
@@ -197,8 +178,8 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 							<button type="button" key={title} aria-label={title} aria-current={step === i} onClick={() => show(i)} />
 						))}
 					</div>
-					<button type="button" className="next" onClick={() => show((step + 1) % 3)}>
-						{step === 2 ? (
+					<button type="button" className="next" onClick={() => show((step + 1) % choices.length)}>
+						{step === choices.length - 1 ? (
 							<>
 								<RotateCcw size={15} />
 								{t("重新看", "Replay")}
@@ -211,6 +192,78 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 						)}
 					</button>
 				</div>
+			</div>
+		</section>
+	);
+}
+
+export function Examples({ t }: { t: Copy }) {
+	const cases = [
+		[
+			t("创业者 · 一天见了五个人", "Founder · Five meetings today"),
+			t("大家说的和我上周想的一样吗？", "How did today compare with my idea last week?"),
+			t(
+				"上周你想加个搜索框。今天三个人都说，会后常忘记自己的承诺。可以这样回访「上次你答应了谁、漏了哪件事？我们一起翻翻当时的记录吧。」",
+				"Last week you wanted a search box. Today three people said they forgot promises after meetings. Try asking “Which promise slipped through last time? Can we look back at that conversation together?”",
+			),
+		],
+		[
+			t("投资人 · 一周看了二十个项目", "Investor · Twenty pitches this week"),
+			t("哪两家值得再聊？下次问什么？", "Which two should I revisit?"),
+			t(
+				"北岸提过三家试用客户，可以问谁续了费。南巷说交付快了一半，值得看一次从下单到验收的记录。",
+				"North Pier mentioned three pilots. Ask who renewed. South Lane said delivery time halved. Ask for an order history.",
+			),
+		],
+		[
+			t("销售 · 跟进十几个客户", "Sales rep · A dozen conversations"),
+			t("我答应谁今天回信？帮我起个头。", "Who needs a reply today? Start it for me."),
+			t(
+				"你答应下午给林经理回复。草稿「上次您提到店员换班时容易漏单，周五我带一份交接样表来，咱们一起试试？」",
+				"You owe Lin a reply this afternoon. Draft “You mentioned missed orders at shift changes. Could we try a handover sheet on Friday?”",
+			),
+		],
+		[
+			t("教授 · 接连参加几场研讨", "Professor · Back-to-back seminars"),
+			t("今天的分歧在哪儿？", "Where did the speakers disagree?"),
+			t(
+				"上午讨论的是学生写得更快了，下午关心的是学生能不能独立修改。下次可以请大家带来同一篇作文的两版草稿。",
+				"One group focused on writing speed, the other on independent revision. Ask each group to bring two drafts of the same essay.",
+			),
+		],
+		[
+			t("企业主 · 刚聊完员工、供应商和客户", "Owner · Staff, suppliers and customers"),
+			t("这批货卡在哪儿？先找谁？", "What’s holding up this order?"),
+			t(
+				"客户想周五收货，供应商只答应周五发货。先问仓库能否用现货补上，再跟客户确认到货时间。",
+				"The customer expects delivery Friday. The supplier only promised to ship Friday. Check warehouse stock before confirming delivery.",
+			),
+		],
+	];
+	const [selected, select] = useState(0);
+	const example = cases[selected];
+	return (
+		<section className="story examples" aria-labelledby="examples-title">
+			<div>
+				<h2 id="examples-title">
+					{t("一天聊了很多，", "So many conversations.")}
+					<br />
+					{t("哪些事值得接着做？", "Where do you pick up?")}
+				</h2>
+				<div className="steps">
+					{cases.map(([who], i) => (
+						<button key={who} type="button" aria-pressed={selected === i} onClick={() => select(i)}>
+							<strong>{who}</strong>
+							<ChevronRight size={18} />
+						</button>
+					))}
+				</div>
+			</div>
+			<div className="example-answer" aria-live="polite">
+				<small>{t("提问示例", "Example question")}</small>
+				<h3>{example?.[1]}</h3>
+				<small>{t("Yonder 回答示例", "Sample Yonder response")}</small>
+				<p>{example?.[2]}</p>
 			</div>
 		</section>
 	);

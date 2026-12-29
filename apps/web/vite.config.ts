@@ -167,18 +167,18 @@ function intro(lang: keyof typeof landingResources) {
 	} = landingResources[lang].translation;
 	const copy = (zh: string, en: string) => (lang === "en" ? en : zh);
 	const brand = `<img src="/favicon.svg" alt="">${text(app.name)}`;
-	const title = text(hero.title).replace("every day.", "<em>every day.</em>");
+	const title = text(hero.title).replace("follow through.", "<em>follow through.</em>");
 	return `<div data-landing-intro class="landing" lang="${lang}">
  <header class="bar">
  <a class="wordmark" href="#top">${brand}</a>
- <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("主动整理", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
+ <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("聊完以后", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
  <div class="tools"><span class="lang">${icon(Globe, 16)}</span>
  <a data-intro-download class="pill" href="/download">${icon(Download, 15)}${text(nav.download)}</a>
  <span class="menu">${icon(Menu, 19)}</span></div></header>
  <main id="top"><section class="hero">
  <div class="coast" aria-hidden="true"><div class="sun"></div></div>
  <div class="intro"><h1><span class="wordmark">${brand}</span> <span>${title}</span></h1>
- <p>${copy("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}<br>${copy("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}</p>
+ <p>${copy("从一段录音开始，找回当时的原话，", "Find the exact words in a recording.")}<br>${copy("对照过去的想法，写好下一步的草稿。", "Compare earlier ideas and draft your next step.")}</p>
  <div class="hero-actions"><div class="lp-download"><div class="lp-actions">
  <div class="lp-download-split"><a data-intro-download class="pill lp-download-main" href="/download">${icon(Download, 16)}${text(hero.download)}</a>
  <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div></div>
@@ -209,7 +209,7 @@ function siteDownloadIntro() {
 			const {title,button,names} = ${JSON.stringify(labels).replaceAll("<", "\\u003c")}[card.lang];
 			card.querySelector("h1").textContent = title;
 			card.querySelector(".io-subtitle").textContent = card.lang === "zh-CN"
-				? "收纳你的全部数字资产，让所有 AI 都认识你。" : "Keep all your records, so every AI knows you.";
+				? "把聊过的事，接着做下去。" : "Pick up where the conversation left off.";
 			const action = card.querySelector("a[data-intro-download]");
 			action.textContent = button.replace("{{platform}}", names[platform]);
 			action.href = url;

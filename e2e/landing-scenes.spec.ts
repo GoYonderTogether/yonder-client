@@ -69,3 +69,36 @@ test("a navigation click before the app loads reaches its section after startup"
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.locator(".lp-hero h1")).toBeInViewport({ ratio: 1 });
 });
+
+test("a recording becomes a draft and a message the user can share", async ({ page }) => {
+	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	await expect(page.locator(".phone .screen").getByText("第一页就写妈妈最爱的开心果冰淇淋吧。")).toBeInViewport();
+	const story = page.locator("#story");
+	const next = story.locator(".next");
+	await story.locator(".note").click();
+	await expect(page.locator(".tl-drawer-lines")).toContainText("周一带张样稿");
+	await page.keyboard.press("Escape");
+	await next.click();
+	await expect(story.locator(".paper")).toContainText("开心果冰淇淋");
+	await expect(story.locator(".paper")).toContainText("番茄面");
+	await story.getByRole("button", { name: "看初稿" }).click();
+	await expect(story.locator(".paper")).toContainText("旅行食谱 · 第一页初稿");
+	await next.click();
+	await expect(story.locator(".paper")).toContainText("给陈屿的消息草稿");
+	await next.click();
+	await expect(story.locator(".note")).toBeVisible();
+	const examples = page.locator(".examples");
+	await expect(examples.locator(".steps button")).toHaveCount(5);
+	for (const [role, reply] of [
+		["创业者", "上周你想加个搜索框"],
+		["投资人", "试用客户"],
+		["销售", "交接样表"],
+		["教授", "两版草稿"],
+		["企业主", "周五收货"],
+	] as const) {
+		await examples.getByRole("button", { name: new RegExp(role) }).click();
+		await expect(examples.locator(".example-answer")).toContainText(reply);
+	}
+});

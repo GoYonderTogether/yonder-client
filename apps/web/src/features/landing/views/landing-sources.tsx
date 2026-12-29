@@ -93,7 +93,7 @@ export function sources(t: Copy): [Source, Source, Source, Source] {
 			who: t("陈屿", "Chen Yu"),
 			before: t("周一的选题会，大家都带一个故事来。", "Bring one story to Monday’s pitch meeting."),
 			text: t("你说的那本旅行食谱，周一带张样稿看看？", "Could we see a page from your travel cookbook on Monday?"),
-			reply: t("好，我想用今天的午餐做第一页。", "Sure. I’ll start with today’s lunch."),
+			reply: t("好，我想先写和妈妈分的那盘番茄面。", "Sure. I’ll start with the pasta Mum and I shared."),
 		},
 		{
 			label: "Telegram",

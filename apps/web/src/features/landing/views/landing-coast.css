@@ -210,7 +210,7 @@ html:has(.landing) {
 	letter-spacing: -0.045em;
 }
 :where(.landing) :lang(en) .intro h1 {
-	font-size: clamp(48px, 5.6vw, 96px);
+	font-size: clamp(43px, 5.35vw, 92px);
 	line-height: 1.03;
 	letter-spacing: -0.065em;
 }
@@ -1064,11 +1064,11 @@ body:has(.landing dialog[open]) {
 	:where(.landing) .intro h1 {
 		flex-direction: column;
 		gap: 0.18em;
-		font-size: clamp(30px, 9.6vw, 58px);
+		font-size: min(8.35vw, 58px);
 		line-height: 1.26;
 	}
 	:where(.landing) :lang(en) .intro h1 {
-		font-size: min(9.5vw, 58px);
+		font-size: min(8.5vw, 58px);
 	}
 	:where(.landing) .intro p {
 		font-size: clamp(13px, 3.65vw, 17px);
@@ -1459,4 +1459,32 @@ body:has(.landing dialog[open]) {
 	color: var(--gray);
 	font-size: 12px;
 	text-align: center;
+}
+:where(.landing) .examples .steps button {
+	justify-content: space-between;
+	align-items: center;
+	color: var(--gray);
+}
+:where(.landing) .examples .steps button[aria-pressed="true"] {
+	color: #874520;
+}
+:where(.landing) .examples .steps button[aria-pressed="true"] svg {
+	transform: translateX(4px);
+}
+:where(.landing) .example-answer {
+	padding: clamp(22px, 4vw, 52px);
+	border-radius: 24px;
+	background: #eee8dd;
+}
+:where(.landing) .example-answer small {
+	color: #685a4d;
+}
+:where(.landing) .example-answer h3 {
+	margin: 8px 0 32px;
+	font: 500 clamp(22px, 2vw, 32px) / 1.4 var(--serif);
+}
+:where(.landing) .example-answer p {
+	margin-top: 8px;
+	line-height: 1.85;
+	font-size: 17px;
 }
