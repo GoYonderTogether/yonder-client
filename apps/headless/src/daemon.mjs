@@ -6,6 +6,7 @@ import { TerminalRunner } from "./terminal.mjs";
 // V6 supports terminal jobs. V7 also requires byte ranges for file reads and
 // byte positions for grep hits, while this client provides line-based results.
 export const TOOLS_VERSION = 6;
+const PROBE_TIMEOUT_MS = 8_000;
 const HEARTBEAT_MS = 25_000;
 const REFRESH_EVERY_MS = 10 * 60_000;
 
@@ -34,6 +35,9 @@ export async function runDaemon({ log = console.log } = {}) {
 	let stopped = false;
 	let socket = null;
 	let heartbeatTimer = null;
+	let watchdog = null;
+	// Survive a reconnect without storing terminal output or file contents.
+	const seen = new Map();
 	let refreshTimer = null;
 	let backoffMs = 1_000;
 
@@ -74,7 +78,7 @@ export async function runDaemon({ log = console.log } = {}) {
 		if (!(await stillSignedIn())) return;
 		if (!config.refreshToken) return config.accessToken;
 		try {
-			config = await refreshSession(config);
+			config = await refreshSession(config, AbortSignal.timeout(PROBE_TIMEOUT_MS));
 			return config.accessToken;
 		} catch (err) {
 			log(`[yonder-headless] token refresh failed: ${err.message}`);
@@ -87,21 +91,28 @@ export async function runDaemon({ log = console.log } = {}) {
 		try {
 			await apiRequest(serverUrl, endpoint, { method: "POST", token: config.accessToken, body: payload });
 		} catch (err) {
-			if (err.status === 401 && config.refreshToken) {
-				await ensureFreshToken();
-				await apiRequest(serverUrl, endpoint, { method: "POST", token: config.accessToken, body: payload });
-				return;
-			}
-			log(`[yonder-headless] post result failed (${commandId}): ${err.message}`);
+			if (err.status !== 401 || !config.refreshToken) throw err;
+			const token = await ensureFreshToken();
+			if (token) await apiRequest(serverUrl, endpoint, { method: "POST", token, body: payload });
 		}
 	}
 
 	async function currentGrants() {
-		const result = await apiRequest(serverUrl, "/v1/connectors", { token: config.accessToken });
+		const result = await apiRequest(serverUrl, "/v1/connectors", {
+			token: config.accessToken,
+			signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+		});
 		return result?.items;
 	}
 
 	async function handleCommand(command, ws) {
+		const now = Date.now();
+		for (const [id, deadline] of seen) if (deadline <= now) seen.delete(id);
+		if (!command.id || seen.has(command.id)) return;
+		// Claim before the first await: even a duplicate whose grant lookup fails
+		// must not race the original receipt. The server owns dispatch and expiry.
+		const deadline = Date.parse(command.expiresAt);
+		if (deadline > now) seen.set(command.id, deadline);
 		let payload;
 		try {
 			const grants = await currentGrants();
@@ -109,25 +120,57 @@ export async function runDaemon({ log = console.log } = {}) {
 			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
 			if (!allowedCommand(config, command, grants)) {
 				payload = { ok: false, error: "permission_denied" };
-			} else if (command.operation === "shell" || command.operation === "shell_job") {
-				payload = await terminal.run(command);
 			} else {
-				payload = await runFileOperation(command);
+				payload =
+					command.operation === "shell" || command.operation === "shell_job"
+						? await terminal.run(command)
+						: await runFileOperation(command);
 			}
 		} catch (err) {
 			payload = { ok: false, error: mapFsError(err) };
 		}
-		await postResult(command.id, payload);
+		try {
+			await postResult(command.id, payload);
+		} catch (err) {
+			log(`[yonder-headless] post result failed (${command.id}): ${err.message}`);
+		}
+	}
+
+	function reconnect(reason) {
+		if (stopped) return;
+		log(`[yonder-headless] disconnected (${reason}), reconnecting in ${backoffMs}ms`);
+		const delay = backoffMs;
+		backoffMs = Math.min(30_000, backoffMs * 2);
+		setTimeout(() => void connect(), delay);
 	}
 
 	async function connect() {
 		if (stopped) return;
 		const token = await ensureFreshToken();
-		if (!token || stopped) return;
+		if (stopped) return;
+		if (!token) return reconnect("missing token");
 		const ws = new WebSocket(realtimeUrl(serverUrl, token));
 		socket = ws;
+		const disconnect = (reason) => {
+			if (ws !== socket) return;
+			socket = null;
+			clearInterval(heartbeatTimer);
+			heartbeatTimer = null;
+			clearTimeout(watchdog);
+			reconnect(reason);
+		};
+		// Do not wait for close: a half-open connection may never deliver it.
+		const arm = () => {
+			watchdog = setTimeout(() => {
+				if (ws !== socket) return;
+				disconnect("timeout");
+				ws.close();
+			}, PROBE_TIMEOUT_MS);
+		};
+		arm();
 
 		ws.addEventListener("open", async () => {
+			if (ws !== socket || stopped) return;
 			const grants = await currentGrants().catch(() => null);
 			if (!(await stillSignedIn())) return;
 			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
@@ -135,6 +178,7 @@ export async function runDaemon({ log = console.log } = {}) {
 				ws.close();
 				return;
 			}
+			clearTimeout(watchdog);
 			backoffMs = 1_000;
 			ws.send(
 				JSON.stringify({
@@ -151,35 +195,28 @@ export async function runDaemon({ log = console.log } = {}) {
 				}),
 			);
 			log(`[yonder-headless] connected (${config.deviceName || config.deviceId}, connection=${config.connectionId})`);
-			if (heartbeatTimer) clearInterval(heartbeatTimer);
 			heartbeatTimer = setInterval(() => {
-				if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
+				if (ws !== socket || stopped) return;
+				arm();
+				if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping", at: new Date().toISOString() }));
 			}, HEARTBEAT_MS);
 		});
 
 		ws.addEventListener("message", (event) => {
+			if (ws !== socket || stopped) return;
 			let msg;
 			try {
 				msg = JSON.parse(String(event.data));
 			} catch {
 				return;
 			}
+			if (msg?.type === "pong" && heartbeatTimer) clearTimeout(watchdog);
 			if (msg?.type === "connector.command" && msg.command) {
 				void handleCommand(msg.command, ws);
 			}
 		});
 
-		ws.addEventListener("close", (event) => {
-			if (heartbeatTimer) {
-				clearInterval(heartbeatTimer);
-				heartbeatTimer = null;
-			}
-			if (stopped) return;
-			log(`[yonder-headless] disconnected (code=${event.code}), reconnecting in ${backoffMs}ms`);
-			const delay = backoffMs;
-			backoffMs = Math.min(30_000, backoffMs * 2);
-			setTimeout(() => void connect(), delay);
-		});
+		ws.addEventListener("close", (event) => disconnect(`code=${event.code}`));
 
 		ws.addEventListener("error", () => {
 			// close event handles reconnect
@@ -192,6 +229,7 @@ export async function runDaemon({ log = console.log } = {}) {
 	const shutdown = () => {
 		if (stopped) return;
 		stopped = true;
+		clearTimeout(watchdog);
 		if (heartbeatTimer) clearInterval(heartbeatTimer);
 		if (refreshTimer) clearInterval(refreshTimer);
 		try {

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { TOOLS_VERSION } from "./daemon.mjs";
+import { runDaemon, TOOLS_VERSION } from "./daemon.mjs";
 import { runFileOperation } from "./files.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
@@ -435,4 +435,114 @@ describe("headless loopback gateway", () => {
 		);
 		assert.equal(await h.config(), null);
 	});
+});
+
+it("recovers a stalled handshake and missing pong without replaying a command after a lost receipt", async (t) => {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "headless-reconnect-"));
+	const saved = process.env.YONDER_HEADLESS_CONFIG;
+	const listeners = new Map(["SIGINT", "SIGTERM"].map((name) => [name, process.listeners(name)]));
+	const sockets = [];
+	const grant = {
+		id: "link",
+		deviceId: "dev",
+		revision: 1,
+		scope: "device",
+		connectorId: "computer-control",
+		capabilities: { terminal: true },
+		currentDevice: true,
+	};
+	const OriginalSocket = globalThis.WebSocket;
+	t.after(async () => {
+		for (const [name, prior] of listeners)
+			for (const fn of process.listeners(name)) if (!prior.includes(fn)) process.off(name, fn);
+		globalThis.WebSocket = OriginalSocket;
+		if (saved === undefined) delete process.env.YONDER_HEADLESS_CONFIG;
+		else process.env.YONDER_HEADLESS_CONFIG = saved;
+		await rm(dir, { recursive: true, force: true });
+	});
+	process.env.YONDER_HEADLESS_CONFIG = path.join(dir, "config.json");
+	await writeFile(
+		process.env.YONDER_HEADLESS_CONFIG,
+		JSON.stringify({
+			accessToken: "fixture",
+			connectionId: grant.id,
+			deviceId: grant.deviceId,
+		}),
+	);
+	globalThis.WebSocket = class {
+		static OPEN = 1;
+		readyState = 1;
+		sent = [];
+		handlers = {};
+		constructor() {
+			sockets.push(this);
+		}
+		addEventListener(name, handler) {
+			this.handlers[name] = handler;
+		}
+		send(data) {
+			this.sent.push(JSON.parse(data).type);
+		}
+		close() {
+			this.readyState = 3;
+		}
+		message(data) {
+			this.handlers.message({ data: JSON.stringify(data) });
+		}
+	};
+	const calls = t.mock.method(TerminalRunner.prototype, "run", async () => ({ ok: true }));
+	const receipts = [];
+	t.mock.method(globalThis, "fetch", async (url) => {
+		if (url.endsWith("/v1/connectors")) return Response.json({ items: [grant] });
+		receipts.push(url);
+		throw new Error("receipt lost");
+	});
+	t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+	const wait = async (condition) => {
+		const deadline = Date.now() + 2000;
+		while (!condition() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+		assert.ok(condition());
+	};
+	await runDaemon({ log() {} });
+	t.mock.timers.tick(8_000);
+	assert.equal(sockets[0].readyState, 3);
+	t.mock.timers.tick(1_000);
+	await wait(() => sockets.length === 2);
+	const ws = sockets[1];
+	await ws.handlers.open();
+	t.mock.timers.tick(25_000);
+	assert.deepEqual(ws.sent, ["connector.ready", "ping"]);
+	ws.message({ type: "pong" });
+	t.mock.timers.tick(8_000);
+	assert.equal(ws.readyState, 1);
+	const command = {
+		...grant,
+		connectionId: grant.id,
+		id: "first",
+		operation: "shell",
+		expiresAt: new Date(Date.now() + 60_000).toISOString(),
+	};
+	const frame = { type: "connector.command", command };
+	ws.message(frame);
+	ws.message(frame);
+	await wait(() => receipts.length === 1);
+	t.mock.timers.tick(17_000);
+	t.mock.timers.tick(8_000);
+	assert.equal(ws.readyState, 3);
+	t.mock.timers.tick(1_000);
+	await wait(() => sockets.length === 3);
+	const next = sockets[2];
+	await next.handlers.open();
+	ws.handlers.close({ code: 1006 });
+	ws.message({ ...frame, command: { ...command, id: "stale" } });
+	next.message(frame);
+	next.message({ ...frame, command: { ...command, id: "second" } });
+	await wait(() => receipts.length >= 2);
+	assert.deepEqual(
+		calls.mock.calls.map(({ arguments: [cmd] }) => cmd.id),
+		["first", "second"],
+	);
+	t.mock.timers.tick(25_000);
+	assert.deepEqual(next.sent, ["connector.ready", "ping"]);
+	assert.equal(sockets.length, 3);
 });
