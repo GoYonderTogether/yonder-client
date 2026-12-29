@@ -1,5 +1,6 @@
 import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
+import { openModelRelay } from "./model-relay.mjs";
 import { activeGrant, allowedCommand } from "./permissions.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
@@ -151,9 +152,41 @@ export async function runDaemon({ log = console.log } = {}) {
 		if (!token) return reconnect("missing token");
 		const ws = new WebSocket(realtimeUrl(serverUrl, token));
 		socket = ws;
+		const lifetime = new AbortController();
+		let relay;
+		let syncing = false;
+		async function announce(grants) {
+			const path = process.env.YONDER_HEADLESS_MODEL_CONFIG;
+			if (!path || relay || syncing || lifetime.signal.aborted) return;
+			syncing = true;
+			try {
+				const current = grants ?? (await currentGrants());
+				if (!(await stillSignedIn()) || ws !== socket || stopped) return;
+				relay = await openModelRelay(
+					path,
+					config,
+					current,
+					(message) => {
+						if (ws === socket && ws.readyState === WebSocket.OPEN && !stopped) ws.send(JSON.stringify(message));
+					},
+					AbortSignal.any([lifetime.signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)]),
+					lifetime.signal,
+				);
+			} catch (err) {
+				if (!lifetime.signal.aborted)
+					log(
+						err.message === "endpoint_conflict"
+							? "[yonder-headless] model endpoint conflict"
+							: "[yonder-headless] model relay setup failed",
+					);
+			} finally {
+				syncing = false;
+			}
+		}
 		const disconnect = (reason) => {
 			if (ws !== socket) return;
 			socket = null;
+			lifetime.abort();
 			clearInterval(heartbeatTimer);
 			heartbeatTimer = null;
 			clearTimeout(watchdog);
@@ -195,6 +228,7 @@ export async function runDaemon({ log = console.log } = {}) {
 				}),
 			);
 			log(`[yonder-headless] connected (${config.deviceName || config.deviceId}, connection=${config.connectionId})`);
+			void announce(grants);
 			heartbeatTimer = setInterval(() => {
 				if (ws !== socket || stopped) return;
 				arm();
@@ -210,7 +244,11 @@ export async function runDaemon({ log = console.log } = {}) {
 			} catch {
 				return;
 			}
-			if (msg?.type === "pong" && heartbeatTimer) clearTimeout(watchdog);
+			if (msg?.type === "pong" && heartbeatTimer) {
+				clearTimeout(watchdog);
+				void announce();
+			}
+			if (relay && (msg?.type === "provider.relay.request" || msg?.type === "provider.relay.cancel")) void relay(msg);
 			if (msg?.type === "connector.command" && msg.command) {
 				void handleCommand(msg.command, ws);
 			}
