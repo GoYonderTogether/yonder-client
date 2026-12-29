@@ -155,7 +155,7 @@ export const meetingRecorderEn = {
 		stopOne: "Stop recording",
 		savingShort: "Saving…",
 		snapshot: "Snapshot",
-		autoCapture: "Auto-capture",
+		autoCapture: "Capture on change",
 		autoCaptureOn: "Turn off auto-capture on screen changes",
 		autoCaptureOff: "Turn on auto-capture on screen changes",
 		snapshotSaved: "Snapshot added to the recording.",
