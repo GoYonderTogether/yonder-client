@@ -1,6 +1,4 @@
-import type { ConnectorCommand, ConnectorGrant, ConnectorInstance } from "@yonder/protocol";
 import { invokeLocalFiles, type LocalFilesContext } from "./local-files.ts";
-import { browserGrantMatches } from "./task-browser-connector.ts";
 
 /**
  * Browser control's native side, as the runtime sees it: commands go to `task_browser_execute`, and the
@@ -27,27 +25,4 @@ export function isBrowserCommand(operation: string): boolean {
 /** The tray label key for a browser operation, matching `tray.connector.<key>`. */
 export function browserActivityKey(operation: string): string {
 	return operation.startsWith("browser_") ? operation : "browser_status";
-}
-
-/**
- * Whether a dispatched browser command may run here: it names a `computer-control` device grant that
- * still carries `browser`, for this device, holding the current revision, not revoked, and — when the
- * grant was written by this runtime — already recorded. A second look in front of `task_browser_execute`,
- * which re-checks the stored grant (browser.md §3).
- */
-export function browserEligible(
-	command: ConnectorCommand,
-	state: {
-		deviceId: string;
-		revoked: ReadonlySet<string>;
-		written: ReadonlyMap<string, ConnectorGrant>;
-		granted: readonly ConnectorInstance[];
-	},
-): boolean {
-	const id = command.connectionId;
-	return (
-		command.deviceId === state.deviceId &&
-		!state.revoked.has(id) &&
-		browserGrantMatches(command, state.written.get(id) ?? state.granted.find((item) => item.id === id))
-	);
 }

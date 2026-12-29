@@ -10,7 +10,7 @@ import { keys, useConnectors, useData, useDataQueryClient } from "@yonder/ui-dat
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cancelAppleResource, readyAppleResourceGrants, writeAppleResourceGrant } from "./apple-resources.ts";
-import { browserActivityKey, browserEligible, cancelBrowser, isBrowserCommand } from "./browser.ts";
+import { browserActivityKey, cancelBrowser, isBrowserCommand } from "./browser.ts";
 import { isComputerAccessSuspended, sameSession } from "./computer-access.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
@@ -26,6 +26,7 @@ import {
 import { grantError } from "./local-files-errors.ts";
 import { DESKTOP_OPERATIONS, runConnectorCommand, toConnectorErrorResult } from "./local-files-executors.ts";
 import type { PendingCommand } from "./local-files-runtime-types.ts";
+import { browserGrantMatches } from "./task-browser-connector.ts";
 import { cancelShell, listenShellJobFinished } from "./terminal.ts";
 import { beginTrayConnectorWork } from "./tray-bridge.ts";
 
@@ -50,26 +51,32 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		appleLocation: apple,
 	});
 	// `null` means the list has not loaded yet, which is not the same as having no connections.
-	const connections = useMemo<ConnectorInstance[] | null>(
+	const connections = useMemo<Map<string, ConnectorInstance> | null>(
 		() =>
-			connectors.data ? connectors.data.items.filter((connection) => connection.deviceId === context?.deviceId) : null,
+			connectors.data
+				? new Map(
+						connectors.data.items
+							.filter((connection) => connection.deviceId === context?.deviceId)
+							.map((connection) => [connection.id, connection]),
+					)
+				: null,
 		[connectors.data, context?.deviceId],
 	);
 	const connectionsRef = useRef(connections);
 	connectionsRef.current = connections;
 	const listKey = connections
-		? connections
+		? [...connections.values()]
 				.map((connection) => `${connection.id}:${connection.revision}`)
 				.sort()
 				.join("\n")
 		: null;
 	/** Set by the effect below: answer a list that changed since the last one answered for. */
-	const syncListRef = useRef<((listed: ConnectorInstance[]) => void) | null>(null);
+	const syncListRef = useRef<(() => void) | null>(null);
 	const answeredKey = useRef<string | null>(null);
 	useEffect(() => {
 		if (connections === null || listKey === null || listKey === answeredKey.current) return;
 		answeredKey.current = listKey;
-		syncListRef.current?.(connections);
+		syncListRef.current?.();
 	}, [connections, listKey]);
 	useEffect(() => {
 		if (!context) return;
@@ -88,27 +95,25 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		let mobileGrants: Awaited<ReturnType<typeof readyAppleResourceGrants>> = [];
 		let readyAttempt = 0;
 		let trayConversations: Promise<{ items: Conversation[] }> | undefined;
-		const knownConnections = () =>
-			[
-				...new Map([
-					...(connectionsRef.current ?? [])
-						.filter((item) => !apple || !isAppleConnector(item.connectorId))
-						.map((item) => [item.id, item.revision] as const),
-					...Array.from(written, ([id, grant]) => [id, grant.revision] as const),
-				]),
-			]
-				.filter(([id]) => !revoked.has(id))
-				.map(([id, revision]) => ({ id, revision }));
-		const eligible = (connectionId: string) =>
-			!revoked.has(connectionId) &&
-			(written.has(connectionId) || (connectionsRef.current ?? []).some((item) => item.id === connectionId));
+		const listedConnections = () => Array.from(connectionsRef.current?.values() ?? []);
+		const listedGrant = (id: string) => connectionsRef.current?.get(id);
+		const currentGrant = (id: string) => {
+			const saved = written.get(id);
+			const listed = listedGrant(id);
+			return saved && (!listed || saved.revision > listed.revision) ? saved : listed;
+		};
+		const knownConnections = () => {
+			const ids = new Set([...(connectionsRef.current?.keys() ?? []), ...written.keys()]);
+			return Array.from(ids).flatMap((id) => {
+				const grant = currentGrant(id);
+				if (!grant || revoked.has(id) || (apple && isAppleConnector(grant.connectorId))) return [];
+				return [{ id, revision: grant.revision }];
+			});
+		};
+		const eligible = (id: string, revision: number) => !revoked.has(id) && currentGrant(id)?.revision === revision;
 		const eligibleCapability = (command: ConnectorCommand, capability: "terminal" | "desktop") => {
-			const grant =
-				written.get(command.connectionId) ?? connectionsRef.current?.find((item) => item.id === command.connectionId);
+			const grant = currentGrant(command.connectionId);
 			return (
-				files &&
-				!revoked.has(command.connectionId) &&
-				command.deviceId === context.deviceId &&
 				command.connectorId === "computer-control" &&
 				command.scope === "device" &&
 				command.capabilities[capability] === true &&
@@ -118,35 +123,27 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				grant.capabilities[capability] === true
 			);
 		};
-		const eligibleApple = (command: ConnectorCommand) =>
-			apple &&
-			!revoked.has(command.connectionId) &&
-			(files || isForeground()) &&
-			command.deviceId === context.deviceId &&
-			command.scope === "device" &&
-			command.capabilities.fileTools === false &&
-			command.capabilities.terminal !== true &&
-			command.capabilities.browser !== true &&
-			command.path === "" &&
-			appleReady.has(`${command.connectionId}:${command.revision}`) &&
-			(connectionsRef.current ?? []).some(
-				(item) =>
-					item.id === command.connectionId &&
-					item.revision === command.revision &&
-					item.connectorId === command.connectorId &&
-					item.scope === command.scope &&
-					item.capabilities.fileTools === false &&
-					item.capabilities.terminal !== true &&
-					item.capabilities.browser !== true,
+		const eligibleApple = (command: ConnectorCommand) => {
+			const item = listedGrant(command.connectionId);
+			return (
+				apple &&
+				!revoked.has(command.connectionId) &&
+				(files || isForeground()) &&
+				command.deviceId === context.deviceId &&
+				command.scope === "device" &&
+				command.capabilities.fileTools === false &&
+				command.capabilities.terminal !== true &&
+				command.capabilities.browser !== true &&
+				command.path === "" &&
+				appleReady.has(`${command.connectionId}:${command.revision}`) &&
+				item?.revision === command.revision &&
+				item.connectorId === command.connectorId &&
+				item.scope === command.scope &&
+				item.capabilities.fileTools === false &&
+				item.capabilities.terminal !== true &&
+				item.capabilities.browser !== true
 			);
-		const eligibleBrowser = (command: ConnectorCommand) =>
-			files &&
-			browserEligible(command, {
-				deviceId: context.deviceId,
-				revoked,
-				written,
-				granted: connectionsRef.current ?? [],
-			});
+		};
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
 			api.failConnectorRequest(requestId, error, dispatchSeq).catch(() => {});
 
@@ -168,7 +165,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			};
 			const readyApple = async () => {
 				if (!apple) return [];
-				const listed = (connectionsRef.current ?? [])
+				const listed = listedConnections()
 					.filter(
 						(item) =>
 							!revoked.has(item.id) &&
@@ -183,7 +180,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					const grants = await readyAppleResourceGrants(context, listed);
 					// Restore only this device's server binding. Native authorize checks the
 					// existing OS permission without prompting, even on an unfocused Mac.
-					const location = connectionsRef.current?.find(
+					const location = listedConnections().find(
 						(item) => item.connectorId === "apple-location" && listed.some((entry) => entry.id === item.id),
 					);
 					if (location && !grants.some((entry) => entry.id === location.id)) {
@@ -193,7 +190,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 								active &&
 								attempt === readyAttempt &&
 								(files || isForeground()) &&
-								eligible(location.id) &&
+								eligible(location.id, location.revision) &&
 								policy.current === true &&
 								policy.connectionId === location.id &&
 								policy.connectionRevision === location.revision
@@ -223,7 +220,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			if (attempt !== readyAttempt || realtime.status !== "open") return;
 			const appleGrants = appleResult.status === "fulfilled" ? (appleResult.value ?? []) : [];
 			if (mobilePhotos) {
-				mobileGrants = connectionsRef.current?.some((item) => item.connectorId === "apple-photos") ? appleGrants : [];
+				mobileGrants = listedConnections().some((item) => item.connectorId === "apple-photos") ? appleGrants : [];
 				photosSuspended = !isForeground();
 			}
 			appleReady = new Set(appleGrants.map(({ id, revision }) => `${id}:${revision}`));
@@ -231,6 +228,29 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				type: "connector.ready",
 				connections: [...(fileResult.status === "fulfilled" ? (fileResult.value ?? []) : []), ...appleGrants],
 			});
+		};
+
+		const cancel = (state: PendingCommand) => {
+			if (state.cancelled) return;
+			state.cancelled = true;
+			state.upload?.abort();
+			state.tray?.finish();
+			state.cancelNative();
+		};
+
+		// Settings and chat can finish native authorization in a different order from the server list.
+		// Invalidate old work immediately, before a refetch or an upload can finish.
+		const superseded = ({ connectionId, revision }: ConnectorGrant) =>
+			revoked.has(connectionId) || (currentGrant(connectionId)?.revision ?? 0) > revision;
+		const rememberGrant = (grant: ConnectorGrant) => {
+			if (superseded(grant)) return false;
+			const id = grant.connectionId;
+			if (listedGrant(id)?.revision === grant.revision) written.delete(id);
+			else written.set(id, grant);
+			for (const state of pending.values()) {
+				if (state.connectionId === id && state.revision !== grant.revision) cancel(state);
+			}
+			return true;
 		};
 
 		// Keep completed rounds for this session too. A replay after reconnect must not prompt again.
@@ -248,11 +268,14 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				folderRounds.set(requestId, round);
 			}
 			const current = () => active && (!folder || folderRounds.get(requestId) === round);
+			// A brand-new request may precede its list entry. A known entry disappearing is a removal.
+			const known = new Set(grants.map((item) => item.connectionId).filter((id) => currentGrant(id)));
+			const removed = (id: string) => known.has(id) && !currentGrant(id);
 			try {
 				await invokeLocalFiles("local_files_activate", { context });
 				for (const item of grants) {
 					if (!current()) return;
-					if (revoked.has(item.connectionId)) throw new Error("permission_denied");
+					if (removed(item.connectionId) || superseded(item)) throw new Error("permission_denied");
 					await invokeLocalFiles("local_files_authorize", {
 						context,
 						config: {
@@ -264,8 +287,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							revision: item.revision,
 						},
 					});
-					if (!current() || revoked.has(item.connectionId)) return;
-					written.set(item.connectionId, item);
+					if (!current() || removed(item.connectionId) || !rememberGrant(item)) return;
 				}
 			} catch (error) {
 				if (!active) return;
@@ -310,8 +332,16 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					: browserCommand
 						? "browser"
 						: "fileTools";
-			const suspended = () =>
-				!appleCommand && command.scope === "device" && isComputerAccessSuspended(context, capability);
+			// Recheck the same authorization before starting, uploading and returning a result.
+			const authorized = () => {
+				if (appleCommand) return eligibleApple(command);
+				if (!files || command.deviceId !== context.deviceId || !eligible(command.connectionId, command.revision))
+					return false;
+				if (command.scope === "device" && isComputerAccessSuspended(context, capability)) return false;
+				if (terminalCommand) return eligibleCapability(command, "terminal");
+				if (desktopCommand) return eligibleCapability(command, "desktop");
+				return !browserCommand || browserGrantMatches(command, currentGrant(command.connectionId));
+			};
 			const state: PendingCommand = {
 				cancelled: false,
 				connectionId: command.connectionId,
@@ -323,17 +353,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			const finishWork = beginDeviceWork(work);
 			try {
 				let result: ConnectorCommandResult;
-				if (
-					appleCommand
-						? !eligibleApple(command)
-						: !files || !eligible(command.connectionId) || command.deviceId !== context.deviceId || suspended()
-				)
-					result = { ok: false, error: "permission_denied" };
-				else if (terminalCommand && !eligibleCapability(command, "terminal"))
-					result = { ok: false, error: "permission_denied" };
-				else if (desktopCommand && !eligibleCapability(command, "desktop"))
-					result = { ok: false, error: "permission_denied" };
-				else if (browserCommand && !eligibleBrowser(command)) result = { ok: false, error: "permission_denied" };
+				if (!authorized()) result = { ok: false, error: "permission_denied" };
 				else if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) result = { ok: false, error: "cancelled" };
 				else {
 					const { origin } = command;
@@ -385,19 +405,13 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							state,
 							expiresAtMs,
 							stillAllowed: () =>
-								active &&
-								!state.cancelled &&
-								!suspended() &&
-								realtime.status === "open" &&
-								(appleCommand ? eligibleApple(command) : eligible(command.connectionId)) &&
-								expiresAtMs > Date.now(),
+								active && !state.cancelled && realtime.status === "open" && expiresAtMs > Date.now() && authorized(),
 						});
 					} catch (error) {
 						result = toConnectorErrorResult(error);
 					}
 				}
-				if (result.ok && (suspended() || (appleCommand && (!eligibleApple(command) || expiresAtMs <= Date.now()))))
-					result = { ok: false, error: "cancelled" };
+				if (result.ok && (expiresAtMs <= Date.now() || !authorized())) result = { ok: false, error: "cancelled" };
 				if (appleCommand && !result.ok && result.error === "permission_denied") void refreshReady();
 				if (active && !state.cancelled && realtime.status === "open") {
 					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
@@ -414,13 +428,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 		};
 
-		const cancel = (state: PendingCommand) => {
-			if (state.cancelled) return;
-			state.cancelled = true;
-			state.upload?.abort();
-			state.tray?.finish();
-			state.cancelNative();
-		};
 		const stopEvents = realtime.subscribeEvents((event) => {
 			if (event.type === "connector.command") void execute(event.command);
 			else if (event.type === "connector.grant.request") void grant(event.requestId, event.grants, event.dispatchSeq);
@@ -439,18 +446,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const stopGrants = onLocalFilesChanged((connectionId, saved) => {
 			if (saved) {
 				if (!files || !sameSession(context, saved.context)) return;
-				// Use the exact receipt just persisted by Settings, as with a chat grant.
-				// Reading the previous list here temporarily takes every sibling offline.
-				const { grant } = saved;
-				const id = grant.connectionId;
-				const listed = connectionsRef.current?.find((item) => item.id === id);
-				if (
-					revoked.has(id) ||
-					(listed && listed.revision > grant.revision) ||
-					(written.get(id)?.revision ?? 0) > grant.revision
-				)
-					return;
-				if (!listed || listed.revision < grant.revision) written.set(id, grant);
+				if (!rememberGrant(saved.grant)) return;
 			}
 			if (connectionId) {
 				revoked.add(connectionId);
@@ -468,11 +464,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				// A fast resume can supersede the asynchronous native suspension. Withdraw
 				// Photos now while leaving other connectors on their normal refresh path.
 				const otherGrants = mobileGrants.filter(
-					({ id, revision }) =>
-						!revoked.has(id) &&
-						connectionsRef.current?.some(
-							(item) => item.id === id && item.revision === revision && item.connectorId !== "apple-photos",
-						),
+					({ id, revision }) => eligible(id, revision) && listedGrant(id)?.connectorId !== "apple-photos",
 				);
 				if (otherGrants.length !== mobileGrants.length && realtime.status === "open")
 					realtime.send({ type: "connector.ready", connections: otherGrants });
@@ -493,15 +485,12 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					else stop();
 				})
 				.catch(() => {});
-		syncListRef.current = (listed) => {
-			const current = new Map(listed.map((connection) => [connection.id, connection.revision]));
+		syncListRef.current = () => {
 			for (const [id, grant] of written) {
-				const revision = current.get(id);
-				if (revision === undefined || revision >= grant.revision) written.delete(id);
+				if (!listedGrant(id) || currentGrant(id) !== grant) written.delete(id);
 			}
 			for (const state of pending.values()) {
-				if ((written.get(state.connectionId)?.revision ?? current.get(state.connectionId)) !== state.revision)
-					cancel(state);
+				if (!eligible(state.connectionId, state.revision)) cancel(state);
 			}
 			void refreshReady();
 		};

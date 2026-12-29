@@ -346,6 +346,16 @@ test("a late folder cancellation retains its own round after a manual retry", as
 		});
 		await act(async () => dismiss?.("folder_selection_cancelled"));
 		expect(setup.fail).toHaveBeenCalledExactlyOnceWith("folder", "folder_selection_cancelled", 3);
+		await act(async () => {
+			setup.status("reconnecting");
+			setup.status("open");
+			pick(3);
+		});
+		expect(setup.invoke).toHaveBeenLastCalledWith("local_files_ready", {
+			context: setup.context,
+			connections: expect.arrayContaining([{ id: "con_4", revision: 2 }]),
+		});
+		expect(setup.invoke.mock.calls.filter(([name]) => name === "local_files_authorize")).toHaveLength(2);
 	} finally {
 		unmount();
 	}
@@ -371,3 +381,44 @@ test("a stale successful picker cannot add readiness after retry", async () => {
 		unmount();
 	}
 });
+
+test.each(["settings", "list", "removed"])(
+	"a delayed chat grant cannot overwrite a newer %s receipt",
+	async (change) => {
+		let finish!: () => void;
+		setup.invoke.mockImplementation(async (name: string, payload) => {
+			if (name === "local_files_authorize")
+				return new Promise<void>((resolve) => {
+					finish = resolve;
+				});
+			if (name === "local_files_ready") return payload.connections;
+		});
+		const { unmount } = render(<LocalFilesRuntime />);
+		try {
+			await act(async () =>
+				setup.event({
+					type: "connector.grant.request",
+					requestId: "request",
+					eventId: "old",
+					at: new Date().toISOString(),
+					grants: [grant()],
+				}),
+			);
+			await act(async () => {
+				if (change === "settings") setup.saved({ context: setup.context, grant: grant({ revision: 3 }) });
+				else setup.connections.set(change === "removed" ? [] : [{ id: "con_a", deviceId: "dev_a", revision: 3 }]);
+			});
+			await act(async () => finish());
+			await act(async () => {
+				setup.status("reconnecting");
+				setup.status("open");
+			});
+			expect(setup.realtime.send).toHaveBeenLastCalledWith({
+				type: "connector.ready",
+				connections: change === "removed" ? [] : [{ id: "con_a", revision: 3 }],
+			});
+		} finally {
+			unmount();
+		}
+	},
+);

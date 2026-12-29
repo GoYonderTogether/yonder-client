@@ -161,6 +161,23 @@ test("a freshly stored browser grant requires the exact revision before the list
 	expect(setup.executeBrowser).not.toHaveBeenCalled();
 	dispatch(command());
 	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("cmd_browser", reply));
+	// A lagging server list cannot roll back local readiness. A later revision replaces it.
+	for (const [listedRevision, expected] of [
+		[revision - 1, revision],
+		[revision + 1, revision + 1],
+	] as const) {
+		await act(async () => setup.connections.set([{ ...browser, revision: listedRevision }]));
+		expect(setup.invoke).toHaveBeenLastCalledWith("local_files_ready", {
+			context: setup.context,
+			connections: [{ id, revision: expected }],
+		});
+		const commandId = `cmd_${listedRevision}`;
+		dispatch(command({ id: commandId, revision: expected }));
+		await waitFor(() => expect(setup.submit).toHaveBeenCalledWith(commandId, reply));
+	}
+	dispatch(command({ id: "superseded" }));
+	expect(setup.submit).toHaveBeenCalledWith("superseded", { ok: false, error: "permission_denied" });
+	expect(setup.executeBrowser).toHaveBeenCalledTimes(3);
 	unmount();
 });
 

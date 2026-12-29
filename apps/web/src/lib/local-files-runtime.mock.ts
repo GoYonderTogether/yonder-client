@@ -157,7 +157,6 @@ vi.mock("./desktop.ts", () => ({
 vi.mock("./browser.ts", async () => {
 	const actual = (await vi.importActual("./browser.ts")) as typeof import("./browser.ts");
 	return {
-		browserEligible: actual.browserEligible,
 		isBrowserCommand: actual.isBrowserCommand,
 		browserActivityKey: actual.browserActivityKey,
 		executeBrowser: setup.executeBrowser,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, waitFor } from "@testing-library/react";
 import type { ConnectorCommand } from "@yonder/protocol";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { setup } from "./local-files-runtime.mock.ts";
 
 import { LocalFilesRuntime } from "./local-files-runtime.tsx";
@@ -176,4 +176,75 @@ test("stopping the round cancels a desktop command without touching the shell", 
 	// Desktop cancels go through `local_files_cancel` (the generic path), not `shell_cancel`.
 	expect(setup.cancelShell).not.toHaveBeenCalled();
 	unmount();
+});
+
+test.each(["settings", "chat", "disconnect", "sign-out", "revoke"])(
+	"%s invalidates in-flight desktop work before any late native result can escape",
+	async (change) => {
+		setup.connections.set([desktop]);
+		let finish!: (value: unknown) => void;
+		setup.invoke.mockResolvedValue(undefined);
+		setup.executeDesktop.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const { rerender, unmount } = render(<LocalFilesRuntime />);
+		const grant = {
+			...desktop,
+			connectionId: desktop.id,
+			revision: 6,
+			capabilities: { ...desktop.capabilities, desktop: false },
+		};
+		try {
+			dispatch(command());
+			expect(setup.executeDesktop).toHaveBeenCalledOnce();
+			await act(async () => {
+				if (change === "settings") setup.saved({ context: setup.context, grant });
+				if (change === "chat")
+					setup.event({
+						type: "connector.grant.request",
+						requestId: "request",
+						eventId: "change",
+						at: new Date().toISOString(),
+						grants: [grant],
+					});
+				if (change === "disconnect") {
+					setup.status("reconnecting");
+					setup.status("open");
+				}
+				if (change === "revoke") setup.revoke(desktop.id);
+			});
+			if (change === "sign-out") {
+				setup.account.current = { ...setup.context, ownerId: "mem_b", sessionId: "ses_b" };
+				rerender(<LocalFilesRuntime />);
+			}
+			await act(async () => finish({ ok: true, result: { kind: "desktop_windows", windows: [] } }));
+			expect(setup.submit).not.toHaveBeenCalled();
+			expect(setup.invoke).toHaveBeenCalledWith("local_files_cancel", { commandId: "cmd_desktop" });
+		} finally {
+			unmount();
+		}
+	},
+);
+
+test("an expired desktop result cannot carry screen content in the receipt", async () => {
+	setup.connections.set([desktop]);
+	const original = command({ operation: "desktop_shot" });
+	const now = vi.spyOn(Date, "now");
+	setup.executeDesktop.mockImplementation(async () => {
+		now.mockReturnValue(Date.parse(original.expiresAt) + 1);
+		return { ok: true, result: { kind: "desktop_shot", content: "private" } };
+	});
+	const { unmount } = render(<LocalFilesRuntime />);
+	try {
+		await act(async () => {
+			dispatch(original);
+		});
+		expect(setup.submit).toHaveBeenCalledExactlyOnceWith(original.id, { ok: false, error: "cancelled" });
+	} finally {
+		now.mockRestore();
+		unmount();
+	}
 });

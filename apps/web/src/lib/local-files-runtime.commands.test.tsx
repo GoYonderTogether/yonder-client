@@ -71,6 +71,15 @@ test("ready uses the existing socket and cancelled or foreign-device work cannot
 	await waitFor(() =>
 		expect(setup.submit).toHaveBeenCalledWith("cmd_other", { ok: false, error: "permission_denied" }),
 	);
+	act(() =>
+		setup.event({
+			type: "connector.command",
+			eventId: "event_stale",
+			at: new Date().toISOString(),
+			command: { ...command, id: "cmd_stale", revision: 1 },
+		}),
+	);
+	expect(setup.submit).toHaveBeenCalledWith("cmd_stale", { ok: false, error: "permission_denied" });
 	expect(setup.invoke.mock.calls.filter(([name]) => name === "local_files_execute")).toHaveLength(1);
 	unmount();
 	expect(setup.realtime.send).toHaveBeenLastCalledWith({ type: "connector.ready", connections: [] });
