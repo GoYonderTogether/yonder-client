@@ -1,6 +1,7 @@
-import type { DeviceInfo, SignInResponse, WechatWebAttempt } from "@yonder/protocol";
+import type { DeviceInfo, SignInResponse, WechatWebAttempt, WechatWebStatus } from "@yonder/protocol";
 import { Button, ListRow } from "@yonder/ui-components";
 import { useWechatWebActions, useWechatWebEnabled } from "@yonder/ui-data";
+import { MessageCircle } from "lucide-react";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,6 +13,7 @@ import {
 import { apiBaseUrl } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { useCommerceRequest } from "../lib/use-commerce-request.ts";
+import { useWechatMobile } from "../lib/use-wechat-mobile.ts";
 import { CommerceDialog } from "./commerce-dialog.tsx";
 
 type Props =
@@ -38,7 +40,8 @@ type Attempt = Pick<WechatWebAttempt, "ticket"> & { frameUrl: string; expiresAt:
 
 export function WechatWebEntry(props: Props) {
 	const { t, i18n } = useTranslation();
-	const enabled = useWechatWebEnabled(supportsCommerce());
+	const mobile = useWechatMobile(props.mode === "link");
+	const enabled = useWechatWebEnabled(supportsCommerce()) || mobile.enabled;
 	const { start, status, refreshAccount } = useWechatWebActions();
 	const { run, cancel } = useCommerceRequest();
 	const [open, setOpen] = useState(false);
@@ -82,6 +85,15 @@ export function WechatWebEntry(props: Props) {
 		setOpen(true);
 		setAttempt(undefined);
 		setPhase("starting");
+		if (mobile.enabled) {
+			setPhase("pending");
+			run(
+				(signal) => mobile.authorize(signal, props.mode === "sign-in" ? props.device : undefined),
+				(result) => receive(result, 0),
+				() => setPhase("failed"),
+			);
+			return;
+		}
 		run(
 			(signal) => start(linking, signal),
 			(result) => {
@@ -99,35 +111,38 @@ export function WechatWebEntry(props: Props) {
 		);
 	}
 
+	function receive(result: WechatWebStatus, expiresAt: number): number | undefined {
+		switch (result.status) {
+			case "pending":
+				if (Date.now() < expiresAt) return 2000;
+				setPhase("expired");
+				break;
+			case "signed_in":
+				if (props.mode === "sign-in" && result.accessToken) {
+					setPhase("finishing");
+					void props.onSignedIn(result).catch(() => setPhase("failed"));
+				} else setPhase("failed");
+				break;
+			case "linked":
+				setPhase(linking ? "linked" : "failed");
+				if (linking) void refreshAccount();
+				break;
+			case "expired":
+			case "failed":
+			case "unlinked":
+				setPhase(result.status);
+				break;
+			default:
+				setPhase("failed");
+		}
+		return undefined;
+	}
+
 	function watch(ticket: Attempt) {
 		setPhase("pending");
 		run(
 			(signal) => status(ticket.ticket, linking, props.mode === "sign-in" ? props.device : undefined, signal),
-			(result) => {
-				switch (result.status) {
-					case "pending":
-						if (Date.now() < ticket.expiresAt) return 2000;
-						setPhase("expired");
-						break;
-					case "signed_in":
-						if (props.mode === "sign-in" && result.accessToken) {
-							setPhase("finishing");
-							void props.onSignedIn(result).catch(() => setPhase("failed"));
-						} else setPhase("failed");
-						break;
-					case "linked":
-						setPhase(linking ? "linked" : "failed");
-						if (linking) void refreshAccount();
-						break;
-					case "expired":
-					case "failed":
-					case "unlinked":
-						setPhase(result.status);
-						break;
-					default:
-						setPhase("failed");
-				}
-			},
+			(result) => receive(result, ticket.expiresAt),
 			() => setPhase("checkingFailed"),
 		);
 	}
@@ -136,9 +151,29 @@ export function WechatWebEntry(props: Props) {
 	return (
 		<>
 			{props.mode === "link" ? (
-				<ListRow title={title} onClick={begin} chevron />
+				mobile.linked ? (
+					<ListRow
+						leading={<MessageCircle aria-hidden />}
+						title={t("commerce.wechat.signIn")}
+						trailing={t("me.loginMethods.wechatBound")}
+						disabled
+					/>
+				) : (
+					<ListRow
+						leading={mobile.enabled ? <MessageCircle aria-hidden /> : undefined}
+						title={title}
+						onClick={begin}
+						chevron
+					/>
+				)
 			) : (
-				<Button className="self-start" variant="link" disabled={props.disabled} onClick={begin}>
+				<Button
+					className="self-start"
+					variant="link"
+					{...(mobile.enabled ? { size: "sm" as const } : {})}
+					disabled={props.disabled}
+					onClick={begin}
+				>
 					{title}
 				</Button>
 			)}

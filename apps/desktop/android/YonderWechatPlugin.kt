@@ -6,6 +6,7 @@ import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
+import com.tencent.mm.opensdk.modelmsg.SendAuth
 import com.tencent.mm.opensdk.modelmsg.SendMessageToWX
 import com.tencent.mm.opensdk.modelmsg.WXMediaMessage
 import com.tencent.mm.opensdk.modelmsg.WXTextObject
@@ -34,6 +35,25 @@ class YonderWechatPlugin(private val host: Activity) : Plugin(host) {
   }
 
   @Command
+  fun authAppId(invoke: Invoke) {
+    if (runCatching { installed() }.getOrDefault(false)) invoke.resolveObject(BuildConfig.WECHAT_APP_ID)
+    else invoke.resolve()
+  }
+
+  @Command
+  fun authorize(invoke: Invoke) {
+    val args = invoke.parseArgs(WechatAuthArgs::class.java)
+    WechatAuth.begin(args.state, invoke)
+    val accepted = runCatching {
+      installed() && api.registerApp(BuildConfig.WECHAT_APP_ID) && api.sendReq(SendAuth.Req().apply {
+        state = args.state
+        scope = "snsapi_userinfo"
+      })
+    }.getOrDefault(false)
+    if (!accepted) WechatAuth.complete(args.state, null)
+  }
+
+  @Command
   fun share(invoke: Invoke) {
     val args = invoke.parseArgs(WechatShareArgs::class.java)
     val accepted = runCatching {
@@ -52,5 +72,30 @@ class YonderWechatPlugin(private val host: Activity) : Plugin(host) {
       req.checkArgs() && api.sendReq(req)
     }.getOrDefault(false)
     if (accepted) invoke.resolve() else invoke.reject("Cannot open WeChat")
+  }
+}
+
+// Store only the live SDK request, never the server's redemption ticket.
+@InvokeArg
+class WechatAuthArgs { lateinit var state: String }
+
+internal object WechatAuth {
+  private var pending: Pair<String, Invoke>? = null
+  private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+  @Synchronized
+  fun begin(state: String, invoke: Invoke) {
+    pending?.second?.reject("WeChat authorization superseded")
+    pending = Pair(state, invoke)
+    handler.postDelayed({ complete(state, null) }, 300_000L)
+  }
+
+  @Synchronized
+  fun complete(state: String?, code: String?) {
+    val (expected, invoke) = pending ?: return
+    if (state != expected) return
+    pending = null
+    if (code.isNullOrBlank()) invoke.reject("WeChat authorization cancelled")
+    else invoke.resolveObject(code)
   }
 }

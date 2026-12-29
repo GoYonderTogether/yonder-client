@@ -6,7 +6,9 @@ import com.tencent.mm.opensdk.modelbase.BaseReq
 import com.tencent.mm.opensdk.modelbase.BaseResp
 import com.tencent.mm.opensdk.openapi.IWXAPIEventHandler
 import com.tencent.mm.opensdk.openapi.WXAPIFactory
+import com.tencent.mm.opensdk.modelmsg.SendAuth
 import net.yonderbot.app.BuildConfig
+import net.yonderbot.app.WechatAuth
 
 // Never interpret a return from the external app as delivery confirmation.
 class WXEntryActivity : Activity(), IWXAPIEventHandler {
@@ -24,5 +26,9 @@ class WXEntryActivity : Activity(), IWXAPIEventHandler {
   }
 
   override fun onReq(req: BaseReq?) = Unit
-  override fun onResp(resp: BaseResp?) = Unit
+  override fun onResp(resp: BaseResp?) {
+    if (resp is SendAuth.Resp) {
+      WechatAuth.complete(resp.state, if (resp.errCode == BaseResp.ErrCode.ERR_OK) resp.code else null)
+    }
+  }
 }
