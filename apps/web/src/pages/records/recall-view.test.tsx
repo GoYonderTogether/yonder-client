@@ -118,6 +118,13 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
+function scaleControl() {
+	return screen.getByRole("combobox", { name: "Time scale" });
+}
+function chooseScale(value: string) {
+	fireEvent.change(scaleControl(), { target: { value: value.toLowerCase() } });
+}
+
 test("local calendar dates, Monday weeks and half-open date filters survive leap days", () => {
 	expect(dayOf("2024-02-29")).toBe("2024-02-29");
 	expect(periodStart("2024-03-03", "week")).toBe("2024-02-26");
@@ -147,10 +154,8 @@ test("timeline keeps original chat records available without a second AI entry",
 	expect(open).toHaveBeenCalledWith(calls.records[4]);
 	fireEvent.click(screen.getByText("Collapse sources"));
 	expect(screen.queryByText("entry 4")).toBeNull();
-	fireEvent.click(screen.getByText("Year"));
-	expect(screen.queryByText("2024")).toBeNull();
+	expect(screen.queryByRole("combobox", { name: "Time scale" })).toBeNull();
 	expect(screen.queryByText("entry 4")).toBeNull();
-	fireEvent.click(screen.getByText("Day"));
 	expect(calls.draft).not.toHaveBeenCalled();
 	expect(screen.queryByText("Ask Yonder")).toBeNull();
 });
@@ -213,13 +218,13 @@ test("wide scales request a bounded history, and report a partial oldest bucket"
 	calls.more = true;
 	mount(<RecallView onOpen={vi.fn()} />);
 	expect(calls.next).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByText("Month"));
+	chooseScale("Month");
 	expect(calls.next).toHaveBeenCalledOnce();
 	expect(screen.getByText("2 loaded")).toBeTruthy();
 	cleanup();
 	calls.pageCount = 3;
 	mount(<RecallView onOpen={vi.fn()} />);
-	fireEvent.click(screen.getByText("Month"));
+	chooseScale("Month");
 	expect(calls.next).toHaveBeenCalledOnce();
 	fireEvent.click(screen.getByText("Load earlier records"));
 	expect(calls.next).toHaveBeenCalledTimes(2);
@@ -279,7 +284,7 @@ test("an untitled photo post keeps its image count instead of a filename at ever
 	];
 	mount(<RecallView onOpen={vi.fn()} />);
 	for (const label of ["Day", "Month", "Year", "Week"]) {
-		fireEvent.click(screen.getByText(label));
+		chooseScale(label);
 		expect(screen.queryByText("image.jpg")).toBeNull();
 		expect(screen.getByText(/3 photos/)).toBeTruthy();
 	}
@@ -530,20 +535,36 @@ test("the photo library swipes between pictures in a post and across months whil
 	expect(open).toHaveBeenLastCalledWith(calls.records[0]);
 });
 
+test("the overview shares one date heading with the selector and drills down to the original day", () => {
+	calls.records = [row("A walk", { kind: "note" })];
+	const view = mount(<RecallView onOpen={vi.fn()} />);
+	chooseScale("Year");
+	for (const next of ["month", "week", "day"]) {
+		const heading = view.container.querySelector(".recall-date-heading");
+		expect(heading?.contains(scaleControl())).toBe(true);
+		expect(heading?.textContent).toContain("2024");
+		const title = heading?.querySelector("button");
+		if (!title) throw new Error("Missing period title");
+		fireEvent.click(title);
+		expect(scaleControl()).toHaveProperty("value", next);
+	}
+	expect(screen.getByText("A walk")).toBeTruthy();
+});
+
 test("a two-finger gesture on a short timeline can leave the year view without zooming the page", () => {
 	calls.records = [row("one", { kind: "note" })];
 	mount(<RecallView onOpen={vi.fn()} />);
-	const target = screen.getByRole("button", { name: "Year" }).closest(".recall-timeline");
+	const target = scaleControl().closest(".recall-timeline");
 	if (!target) throw new Error("Missing timeline");
 	const points = (radius: number) => [
 		{ pageX: 180 + radius, pageY: 320 },
 		{ pageX: 180 - radius, pageY: 320 },
 	];
-	fireEvent.click(screen.getByRole("button", { name: "Year" }));
+	chooseScale("Year");
 	expect(fireEvent.touchStart(target, { touches: points(30) })).toBe(false);
 	expect(fireEvent.touchMove(target, { touches: points(95) })).toBe(false);
 	fireEvent.touchEnd(target, { touches: [] });
-	expect(screen.getByRole("button", { name: "Month", pressed: true })).toBeTruthy();
+	expect(scaleControl()).toHaveProperty("value", "month");
 });
 
 test("days and intervals descend after genuine overlap has been identified", () => {
@@ -590,7 +611,7 @@ test("a loaded day has one disclosure for all other sources, including duplicate
 	for (const r of docs) expect(screen.getByText(r.title)).toBeTruthy();
 	fireEvent.click(screen.getByText("Collapse sources"));
 	for (const scale of ["Week", "Month", "Year", "Day"]) {
-		fireEvent.click(screen.getByText(scale));
+		chooseScale(scale);
 		for (const r of docs) expect(screen.queryByText(r.title)).toBeNull();
 	}
 });
@@ -750,9 +771,9 @@ test("an unselected all-day calendar entry stays in sources and is searchable wi
 	expect(otherDays[0]?.archive).toEqual([another]);
 	mount(<RecallView onOpen={vi.fn()} />);
 	expect(screen.queryByText("Date only")).toBeNull();
-	fireEvent.click(screen.getByText("Month"));
+	chooseScale("Month");
 	expect(screen.queryByText("January 2024")).toBeNull();
-	fireEvent.click(screen.getByText("Day"));
+	chooseScale("Day");
 	expect(timelineDays(calls.records, true).days.flatMap((d) => d.moments.map((m) => m.record))).toContain(floating);
 });
 
@@ -773,9 +794,8 @@ test("the scale control remains with the active date after scrolling past the ne
 	fireEvent.scroll(frame);
 	expect(tools.textContent).toContain("April 13");
 	for (const scale of ["Week", "Month", "Year", "Day"]) {
-		const control = screen.getByRole("button", { name: scale });
-		expect(tools.contains(control)).toBe(true);
-		fireEvent.click(control);
-		expect(screen.getByRole("button", { name: scale, pressed: true })).toBeTruthy();
+		expect(tools.contains(scaleControl())).toBe(true);
+		chooseScale(scale);
+		expect(scaleControl()).toHaveProperty("value", scale.toLowerCase());
 	}
 });

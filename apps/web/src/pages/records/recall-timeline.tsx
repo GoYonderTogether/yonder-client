@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { dayName } from "../memory/memory-format.ts";
@@ -202,16 +202,18 @@ export function RecallTimeline({
 		frame.addEventListener("scroll", sync, { passive: true });
 		return () => frame.removeEventListener("scroll", sync);
 	}, [root, scale, groups]);
-	const scaleControl = (
-		<fieldset className="recall-scale" aria-label={t("recall.scale")}>
-			{scales.map((s) => (
-				<button key={s} type="button" aria-pressed={scale === s} onClick={() => zoom(s)}>
-					{t(`recall.${s}`)}
-				</button>
-			))}
-		</fieldset>
+	const nextScale = scales[scales.indexOf(scale) + 1];
+	const periodTitle = (group: (typeof groups)[number]) => (
+		<>
+			{group.name}
+			<small>
+				{hasMore && group.date === groups.at(-1)?.date
+					? t("recall.loadedCount", { count: group.records.length })
+					: group.sub}
+				<ChevronRight size={16} aria-hidden />
+			</small>
+		</>
 	);
-
 	const range = hasMore && oldest && scale !== "day" && (
 		<small className="recall-scope" role="status">
 			{t("recall.loaded", { date: periodLabel(dayOf(oldest.at), "day", locale) })}
@@ -221,16 +223,39 @@ export function RecallTimeline({
 		<div className="recall-timeline" ref={root}>
 			<div className="recall-time-tools" ref={controls}>
 				{navigation}
-				<div className="recall-date-heading">
-					{scale === "day" && active && (
-						<h2>
-							{active.name}
-							<small>{active.sub}</small>
-						</h2>
-					)}
-					{range}
-					{scaleControl}
-				</div>
+				{active && (
+					<div className="recall-date-heading">
+						{scale === "day" ? (
+							<h2>
+								{active.name}
+								<small>{active.sub}</small>
+							</h2>
+						) : (
+							<button
+								type="button"
+								className="recall-period-title"
+								onClick={() => zoom(nextScale, active.records[0]?.at)}
+							>
+								{periodTitle(active)}
+							</button>
+						)}
+						<div className="recall-scale">
+							<select
+								aria-label={t("recall.scale")}
+								value={scale}
+								onChange={(event) => zoom(scales.find((s) => s === event.currentTarget.value))}
+							>
+								{scales.map((s) => (
+									<option key={s} value={s}>
+										{t(`recall.${s}Long`)}
+									</option>
+								))}
+							</select>
+							<ChevronDown size={14} aria-hidden />
+						</div>
+					</div>
+				)}
+				{range}
 			</div>
 			{scroll && groups.length > 1 && (
 				<div className="recall-rail">
@@ -245,7 +270,8 @@ export function RecallTimeline({
 				</div>
 			)}
 			<div className="recall-periods" data-scale={scale}>
-				{groups.map(({ date, name, sub, records, lead, day, covers }, index) => {
+				{groups.map((group, index) => {
+					const { date, name, sub, records, lead, day, covers } = group;
 					const first = records[0];
 					if (!first) return null;
 
@@ -268,17 +294,10 @@ export function RecallTimeline({
 									data-period={date}
 									className="recall-period"
 									type="button"
-									onClick={() => zoom(scales[scales.indexOf(scale) + 1], first.at)}
+									aria-label={index === 0 ? [name, lead].filter(Boolean).join(" ") : undefined}
+									onClick={() => zoom(nextScale, first.at)}
 								>
-									<b>
-										{name}
-										<small>
-											{hasMore && date === groups.at(-1)?.date
-												? t("recall.loadedCount", { count: records.length })
-												: sub}
-										</small>
-										<ChevronRight size={16} aria-hidden />
-									</b>
+									{index > 0 && <b className="recall-period-title">{periodTitle(group)}</b>}
 									{covers.length > 0 && (
 										<span className="recall-collection">
 											{covers.map((attachment) => (
