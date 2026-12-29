@@ -9,7 +9,7 @@ import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
 import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SendRetry } from "../app/voice-retry.tsx";
 import { QuotaPause, StorageLimitNotice } from "../features/me/index.ts";
@@ -38,6 +38,7 @@ import { VoiceMessage } from "./voice-message.tsx";
 export interface MessageEntryProps {
 	windowed?: boolean;
 	quote?: ReactNode;
+	modelStatus?: ReactNode;
 	recordingQuote?: ReactNode;
 	repeatedTopics?: ReadonlySet<string> | undefined;
 	message: CachedMessage;
@@ -62,6 +63,7 @@ export interface MessageEntryProps {
 export function MessageEntry({
 	windowed,
 	quote,
+	modelStatus,
 	recordingQuote,
 	repeatedTopics,
 	message,
@@ -271,6 +273,7 @@ export function MessageEntry({
 				<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
 			) : null}
 			{quote}
+			{modelStatus}
 			{message.inRecording && !message.channelSource ? (
 				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
 			) : null}
@@ -452,5 +455,62 @@ function ScheduleFailureNotice({ notice }: { notice: { title: string; reason: st
 		<SystemNotice as="div" tone={failure.tone} role="alert">
 			{failure.text}
 		</SystemNotice>
+	);
+}
+
+/** Mounted on the owner's input, keyed by run. A normal running reply has no recovery label. */
+export function ModelTurnStatus({
+	run,
+	onStop,
+	onRetry,
+	retrying,
+	disconnected,
+}: {
+	run: NonNullable<CachedMessage["run"]>;
+	onStop: (() => void) | undefined;
+	onRetry: (id: string) => void;
+	retrying: boolean;
+	disconnected: boolean;
+}) {
+	const { t } = useTranslation();
+	const waiting = run.status === "queued" && run.failureReason === "waiting_model";
+	const [wasWaiting, setWasWaiting] = useState(waiting);
+	useEffect(() => {
+		if (waiting) setWasWaiting(true);
+	}, [waiting]);
+	const failed = run.status === "failed" && run.failureReason === "model_unavailable";
+	if (!failed && !waiting && !(wasWaiting && run.status === "running")) return null;
+	return (
+		<span
+			role={failed ? "alert" : "status"}
+			className="inline-flex items-center gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]"
+		>
+			{t(
+				failed
+					? "models.policy.unavailable"
+					: disconnected
+						? "chat.reconnectingReply"
+						: waiting
+							? "models.policy.waiting"
+							: "models.policy.resuming",
+			)}
+			{failed ? (
+				run.canRetry !== false && (
+					<Button
+						variant="link"
+						size="sm"
+						disabled={disconnected}
+						loading={retrying}
+						onClick={() => onRetry(run.userMessageId)}
+					>
+						{t("app.retry")}
+					</Button>
+				)
+			) : onStop ? (
+				<Button variant="link" size="sm" onClick={onStop}>
+					{t("models.policy.stop")}
+				</Button>
+			) : null}
+		</span>
 	);
 }

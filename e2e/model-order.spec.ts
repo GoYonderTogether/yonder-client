@@ -343,3 +343,30 @@ test.describe("phone", () => {
 		await page.screenshot({ path: testInfo.outputPath("phone-model-order.png") });
 	});
 });
+
+test("device transfer needs a single explicit grant and never enables extra credit", async ({ page }) => {
+	const { policyWrites } = await setup(page, [qwen], true);
+	await page.goto("/me/models");
+	await page.getByRole("button", { name: /^自动回退/ }).click();
+	const grant = page.getByRole("button", { name: "允许设备转云" });
+	await expect(grant).toBeVisible();
+	await expect(page.getByRole("switch", { name: /允许设备模型转云端/ })).toHaveCount(0);
+	await grant.click();
+	await expect(page.getByText(/对话和文件内容.*不使用额外余额/)).toBeVisible();
+	await page.getByRole("button", { name: "取消", exact: true }).click();
+	expect(policyWrites).toEqual([]);
+	await page.getByRole("radio", { name: "仅用自己的模型" }).click();
+	const own = page.getByRole("switch", { name: /允许设备模型转云端/ });
+	await expect(own).not.toBeChecked();
+	await page.getByRole("radio", { name: "使用 Yonder" }).click();
+	await page.getByRole("button", { name: "确认开启" }).click();
+	const revoke = page.getByRole("button", { name: "撤销设备转云" });
+	await expect(revoke).toBeVisible();
+	await revoke.click();
+	await expect(grant).toBeVisible();
+	expect(policyWrites.map(({ fallback, allowCloud, allowExtra }) => [fallback, allowCloud, allowExtra])).toEqual([
+		["own", false, false],
+		["official", true, false],
+		["official", false, false],
+	]);
+});

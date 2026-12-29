@@ -494,6 +494,7 @@ export function ConversationPage({
 								onOpenMember={onOpenMember}
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
+								onStopModelFor={stopFor}
 								{...(!headerControls ? { onStopFor: stopFor } : {})}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								attachmentActions={{
@@ -549,7 +550,18 @@ export function ConversationPage({
 											: undefined,
 									);
 								}}
-								onRetry={(id) => actions.retry.mutate(id)}
+								onRetry={(id) => {
+									const run = turns.latest.get(id)?.run;
+									if (run?.failureReason === "model_unavailable" && run.status === "failed") {
+										actions.retry.mutate(
+											{ messageId: id, runId: run.id },
+											{
+												onError: () =>
+													notify({ key: "model-retry", text: t("models.policy.retryFailed"), tone: "error" }),
+											},
+										);
+									} else actions.retry.mutate(id);
+								}}
 								onChooseOption={
 									send.isPending || !person
 										? undefined
@@ -557,7 +569,13 @@ export function ConversationPage({
 								}
 							/>
 						) : null}
-						{showReplyDots ? (
+						{showReplyDots &&
+						!(
+							waitingReply &&
+							waitingReply.run?.failureReason === "waiting_model" &&
+							waitingReply.run.status === "queued" &&
+							ownedAgent
+						) ? (
 							<BotWaitingBubble
 								key={waitingReply ? waitingReply.run?.id : conversationId}
 								run={

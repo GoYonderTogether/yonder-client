@@ -10,7 +10,8 @@ import {
 	useProviders,
 	useSaveModelPolicy,
 } from "@yonder/ui-data";
-import { shellHaptic } from "@yonder/ui-shell";
+import { ConfirmDialog, shellHaptic } from "@yonder/ui-shell";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelOrderList } from "../../shared/index.ts";
 import { isBackgroundScene, NoModels, SceneModelPage } from "./scenes-section.tsx";
@@ -29,6 +30,7 @@ export function ModelPolicyPage({
 	const { t } = useTranslation();
 	const policy = useModelPolicy(!scene || isBackgroundScene(scene));
 	const save = useSaveModelPolicy();
+	const [confirmRevision, setConfirmRevision] = useState<number>();
 	const providers = useProviders({ enabled: page === "background", liveDevices: page === "background" });
 	if (scene) return <SceneModelPage scene={scene} policy={policy.data} localModels={localModels} />;
 	if (policy.isError || (page === "background" && providers.isError))
@@ -78,9 +80,35 @@ export function ModelPolicyPage({
 		);
 	}
 	const update = (patch: Partial<ModelPolicy>) => save.mutate({ ...data, ...patch });
+	const official = data.fallback === "official";
+	const cloudAction = official ? (
+		<span className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-2)] text-[var(--color-text-secondary)]">
+			{t(data.allowCloud ? "models.policy.cloudOn" : "models.policy.cloudOff")}
+			<Button
+				variant="link"
+				size="sm"
+				disabled={busy}
+				onClick={() => (data.allowCloud ? update({ allowCloud: false }) : setConfirmRevision(data.revision))}
+			>
+				{t(data.allowCloud ? "models.policy.revoke" : "models.policy.grant")}
+			</Button>
+		</span>
+	) : null;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<ListGroup title={t("models.policy.title")} footer={footer}>
+			<ListGroup
+				title={t("models.policy.title")}
+				footer={
+					official ? (
+						<>
+							{cloudAction}
+							{footer}
+						</>
+					) : (
+						footer
+					)
+				}
+			>
 				{(["official", "own", "pause"] as const).map((fallback) => (
 					<ListOption
 						key={fallback}
@@ -91,7 +119,7 @@ export function ModelPolicyPage({
 						subtitle={t(`models.policy.${fallback}Hint`)}
 						checked={fallback === data.fallback}
 						disabled={busy}
-						onSelect={() => update({ fallback })}
+						onSelect={() => (fallback === "official" ? setConfirmRevision(data.revision) : update({ fallback }))}
 					/>
 				))}
 			</ListGroup>
@@ -106,14 +134,34 @@ export function ModelPolicyPage({
 							onChange={(allowExtra) => update({ allowExtra })}
 						/>
 					)}
-					<ListSwitch
-						title={t("models.policy.cloud")}
-						subtitle={t("models.policy.cloudHint")}
-						checked={data.allowCloud}
-						busy={busy}
-						onChange={(allowCloud) => update({ allowCloud })}
-					/>
+					{data.fallback === "own" && (
+						<ListSwitch
+							title={t("models.policy.cloud")}
+							subtitle={t("models.policy.cloudHint")}
+							checked={data.allowCloud}
+							busy={busy}
+							onChange={(allowCloud) => update({ allowCloud })}
+						/>
+					)}
 				</ListGroup>
+			)}
+			{confirmRevision === data.revision && (
+				<ConfirmDialog
+					open
+					tone="primary"
+					compact
+					title={t("models.policy.confirmTitle")}
+					body={t(data.allowExtra ? "models.policy.confirmExtra" : "models.policy.confirmBase")}
+					closeLabel={t("app.close")}
+					cancelLabel={t("app.cancel")}
+					confirmLabel={t("models.policy.confirm")}
+					busy={busy}
+					onCancel={() => setConfirmRevision(undefined)}
+					onConfirm={() => {
+						setConfirmRevision(undefined);
+						update({ fallback: "official", allowCloud: true });
+					}}
+				/>
 			)}
 		</div>
 	);

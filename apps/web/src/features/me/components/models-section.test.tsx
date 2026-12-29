@@ -648,7 +648,15 @@ test("fallback choices preserve the revision and the other permissions", async (
 		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, fallback: "own" });
 		await userEvent.click(screen.getByText("Use extra balance"));
 		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, allowExtra: true });
-		await userEvent.click(screen.getByText("Allow cloud fallback"));
+		expect(screen.getByText("Device models won’t switch to the cloud.")).toBeVisible();
+		expect(screen.queryByRole("switch", { name: "Allow cloud fallback" })).toBeNull();
+		const grant = screen.getByRole("button", { name: "Allow cloud fallback" });
+		await userEvent.click(grant);
+		expect(screen.getByText(/only use your base allowance/)).toBeVisible();
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(policy.mutate).not.toHaveBeenCalledWith(expect.objectContaining({ allowCloud: true }));
+		await userEvent.click(grant);
+		await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
 		expect(policy.mutate).toHaveBeenCalledWith({ ...policy.data, allowCloud: true });
 	} finally {
 		policy.data = null;

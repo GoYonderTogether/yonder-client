@@ -135,7 +135,11 @@ function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage"
 				{roles && policy.data && (
 					<ModelRow
 						title={t("models.policy.name")}
-						value={t(`models.policy.${policy.data.fallback}`)}
+						value={
+							policy.data.fallback === "official" && !policy.data.allowCloud
+								? t("models.policy.limited")
+								: t(`models.policy.${policy.data.fallback}`)
+						}
 						onClick={() => onOpenPage("policy")}
 					/>
 				)}

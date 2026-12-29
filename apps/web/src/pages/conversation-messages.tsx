@@ -23,7 +23,12 @@ import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
 import { SourceAvatar } from "./channel-source.tsx";
-import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
+import {
+	MessageEntry,
+	type MessageEntryProps,
+	ModelTurnStatus,
+	RunFailureNotice,
+} from "./conversation-message-entry.tsx";
 import {
 	isOwnedBotChat,
 	type MessageActions,
@@ -67,6 +72,7 @@ export function ConversationMessages({
 	onJumpToQuote,
 	onShowInChat,
 	onStopFor,
+	onStopModelFor,
 	selectionSlot,
 	attachmentActions,
 	...actions
@@ -91,6 +97,7 @@ export function ConversationMessages({
 	onJumpToQuote?: (id: string, keyboard: boolean, button: HTMLButtonElement, excerpt?: string) => void;
 	onShowInChat?: (id: string) => void;
 	onStopFor?: (message: CachedMessage) => (() => void) | undefined;
+	onStopModelFor?: (message: CachedMessage) => (() => void) | undefined;
 	messageActions?: MessageActions;
 	selectionSlot?: HTMLElement | null;
 	onRetry: (userMessageId: string) => void;
@@ -226,6 +233,13 @@ export function ConversationMessages({
 			.filter((message) => {
 				const { run } = message;
 				if (run?.status !== "failed") return false;
+				if (
+					ownedBotChat &&
+					run.failureReason === "model_unavailable" &&
+					sourceMessages.get(run.userMessageId)?.senderId === person?.id &&
+					!message.outwardDraft
+				)
+					return false;
 				if (quotaFailure(message) && run.userMessageId && turns.latest.get(run.userMessageId)?.id !== message.id)
 					return false;
 				// Retrying creates another run. Old speech failures must stay hidden when the original clip becomes text.
@@ -370,10 +384,29 @@ export function ConversationMessages({
 					});
 				return rows;
 			};
+			const reply = self && ownedBotChat ? turns.latest.get(message.id) : undefined;
+			const step = reply?.run;
 			const entry = (
 				<MessageEntry
 					key={message.id}
 					message={visibleMessage}
+					modelStatus={
+						reply &&
+						!reply.outwardDraft &&
+						step &&
+						(step.status === "queued" ||
+							(step.status === "running" && !reply.body?.trim()) ||
+							(step.status === "failed" && step.failureReason === "model_unavailable")) ? (
+							<ModelTurnStatus
+								key={step.id}
+								run={step}
+								onStop={onStopModelFor?.(reply)}
+								onRetry={actions.onRetry}
+								retrying={actions.retrying}
+								disconnected={actions.disconnected}
+							/>
+						) : null
+					}
 					windowed={windowed && menuId !== message.id}
 					repeatedTopics={linkedTopics.repeated.get(message.id)}
 					self={self}
