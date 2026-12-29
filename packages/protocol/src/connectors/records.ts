@@ -1,5 +1,7 @@
 /** Event.context shapes. Unlisted keys are disallowed. Fields not in "required" may be omitted. */
 export const CUSTOM_RECORD_PRESETS = {
+	/** A known conversation whose type or speaker the source cannot establish. */
+	message: { required: ["thread"], optional: ["sender"] },
 	direct: { required: ["thread", "sender"], optional: [] },
 	group: { required: ["thread", "sender"], optional: [] },
 	assistant: { required: ["thread", "role"], optional: ["sender"] },
