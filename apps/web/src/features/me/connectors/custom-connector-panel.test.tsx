@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ConnectorInstance } from "@yonder/protocol";
@@ -91,4 +92,55 @@ test("disconnect requires confirmation, checks a lost response and retries the r
 	expect(api.deleteConnector).toHaveBeenCalledExactlyOnceWith(item.id);
 	expect(refresh).toHaveBeenCalledWith({ queryKey: keys.watches() });
 	expect(refresh).toHaveBeenCalledWith({ queryKey: keys.connectors.list() });
+});
+
+test("a previously approved full record never qualifies for immediate reminders", async () => {
+	api.customConnectorDetails.mockResolvedValueOnce({
+		manifest: {
+			name: item.name,
+			allowWake: true,
+			poll: { everySeconds: 60, tool: "notes", reason: "同步笔记" },
+			tools: [{ name: "notes", mode: "query" }],
+			events: {
+				note: { level: 1, weight: 3, visibility: "private", recordFormat: "text", reason: "一条完整的记录" },
+			},
+		},
+	});
+	show();
+	expect(await screen.findByText(/没有符合提醒条件的事件/)).toBeVisible();
+	expect(screen.queryByText(/一条完整的记录」可交由/)).toBeNull();
+});
+
+test.each([
+	[{}, "尚未确认来源同步时间", "历史进度未知"],
+	[{ sourceSyncedAt: "2026-12-25T07:26:00Z", historyPending: true }, "来源上次同步成功", "仍有历史记录待补"],
+	[
+		{ sourceSyncedAt: "2026-12-25T07:26:00Z", sourceFailedAt: "2026-12-25T07:26:00Z", historyPending: true },
+		"来源同步未完成",
+		"仍有历史记录待补",
+	],
+	[
+		{ sourceSyncedAt: "2026-12-25T07:26:00Z", sourceFailedAt: "2026-12-25T07:21:00Z", historyPending: false },
+		"来源上次同步成功",
+		"本次检查未发现待补历史",
+	],
+] as const)("distinguishes device polling, source sync and backfill in %o", async (progress, source, history) => {
+	api.customConnectorDetails.mockResolvedValueOnce({
+		manifest: {
+			name: item.name,
+			poll: { everySeconds: 60, tool: "notes", reason: "同步笔记" },
+			tools: [{ name: "notes", mode: "query" }],
+			events: { note: { level: 0, weight: 0, visibility: "private", recordFormat: "text", reason: "完整的记录" } },
+		},
+		pollAt: "2026-12-25T07:45:00Z",
+		pollFailed: false,
+		pollCount: 0,
+		...progress,
+	});
+	show();
+	expect(await screen.findByText(/本轮未收到记录/)).toBeVisible();
+	expect(screen.getByText(source, { exact: false })).toBeVisible();
+	expect(screen.getByText(history, { exact: false })).toBeVisible();
+	expect(screen.queryByText(/没有新变化/)).toBeNull();
+	expect(screen.getByText("每分钟检查一次")).toBeVisible();
 });

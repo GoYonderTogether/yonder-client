@@ -92,6 +92,9 @@ export function connectorEndpoints(client: ApiClient) {
 			pollAt: string | null;
 			pollFailed: boolean | null;
 			pollCount: number | null;
+			sourceSyncedAt?: string | null;
+			sourceFailedAt?: string | null;
+			historyPending?: boolean | null;
 			lastEventAt: string | null;
 		}> {
 			return client.request(`/v1/connectors/custom/${encodeURIComponent(id)}`);

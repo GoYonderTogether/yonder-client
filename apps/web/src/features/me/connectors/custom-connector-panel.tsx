@@ -4,6 +4,7 @@ import { Button, ListGroup, ListRow } from "@yonder/ui-components";
 import { useApi, useDevices, useWatches } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { customWakeReasons } from "../../../lib/custom-connector-access.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { snapshotUnavailable } from "./connector-status.ts";
 import { CustomConnectorDisconnect } from "./custom-connector-disconnect.tsx";
@@ -26,6 +27,7 @@ export function CustomConnectorPanel({
 		queryFn: () => api.customConnectorDetails(item.id),
 		retry: false,
 		gcTime: 0,
+		refetchInterval: ({ state }) => (state.data?.historyPending ? 15000 : state.data?.manifest.poll ? 60000 : false),
 	});
 	const data = query.isSuccess && !query.isPlaceholderData && !query.isPaused ? query.data : undefined;
 	const manifest = data?.manifest;
@@ -67,9 +69,28 @@ export function CustomConnectorPanel({
 		seconds / { hour: 3600, minute: 60, second: 1 }[unit],
 	);
 	const events = Object.entries(manifest?.events ?? {});
-	const notifyTypes = events
-		.filter(([, e]) => e.visibility === "private" && e.level === 1 && e.weight === 3)
-		.map(([name, e]) => e.reason || name);
+	const notifyTypes = manifest
+		? customWakeReasons(
+				manifest,
+				manifest.tools.map((tool) => tool.name),
+			)
+		: [];
+	const { sourceSyncedAt, sourceFailedAt, historyPending } = data ?? {};
+	const showCoverage = Boolean(
+		sourceSyncedAt || sourceFailedAt || historyPending != null || events.some(([, e]) => e.recordFormat),
+	);
+	const sourceFailed = sourceFailedAt && (!sourceSyncedAt || Date.parse(sourceFailedAt) >= Date.parse(sourceSyncedAt));
+	const sourceStatus = [
+		sourceFailed && t("connectors.customDetails.sourceFailed", { at: date(sourceFailedAt) }),
+		sourceSyncedAt
+			? t("connectors.customDetails.sourceSynced", { at: date(sourceSyncedAt) })
+			: t("connectors.customDetails.sourceUnknown"),
+		historyPending == null
+			? t("connectors.customDetails.historyUnknown")
+			: t(historyPending ? "connectors.customDetails.historyPending" : "connectors.customDetails.historyDone"),
+	]
+		.filter(Boolean)
+		.join(" · ");
 	const policy = !manifest?.allowWake
 		? t("connectors.customDetails.passive")
 		: !notifyTypes.length
@@ -87,7 +108,7 @@ export function CustomConnectorPanel({
 			: !data?.pollAt || data.pollFailed == null || data.pollCount == null
 				? t("connectors.customDetails.pending")
 				: data.pollCount === 0
-					? t("tasks.watchQuiet")
+					? t("connectors.customDetails.quiet")
 					: t("connectors.customDetails.updates", { count: data.pollCount });
 	const checkedAt =
 		watch?.lastCheckOutcome === "error" || watch?.lastCheckOutcome === "device_offline"
@@ -146,7 +167,11 @@ export function CustomConnectorPanel({
 							<>
 								<ListGroup
 									title={
-										poll ? t("connectors.customDetails.every", { interval }) : t("connectors.customDetails.manual")
+										poll
+											? seconds === 60
+												? t("connectors.customDetails.minute")
+												: t("connectors.customDetails.every", { interval })
+											: t("connectors.customDetails.manual")
 									}
 								>
 									{poll?.reason && (
@@ -171,6 +196,12 @@ export function CustomConnectorPanel({
 										<ListRow
 											title={t("connectors.customDetails.poll")}
 											subtitle={[checkedAt && date(checkedAt), pollResult].filter(Boolean).join(" · ")}
+										/>
+									)}
+									{poll && showCoverage && (
+										<ListRow
+											title={t("connectors.customDetails.coverage")}
+											subtitle={<span className="whitespace-normal break-words">{sourceStatus}</span>}
 										/>
 									)}
 									{data.lastEventAt && (
