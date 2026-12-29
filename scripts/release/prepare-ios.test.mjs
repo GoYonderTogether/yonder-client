@@ -256,7 +256,7 @@ test("native share delivery checks the recipient and retries with a stable nonce
 			"-o",
 			binary,
 		]);
-		assert.match(execFileSync(binary, [], { encoding: "utf8" }), /PASS share recipient/);
+		assert.match(execFileSync(binary, [], { encoding: "utf8" }), /^PASS recipient selection,/m);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
