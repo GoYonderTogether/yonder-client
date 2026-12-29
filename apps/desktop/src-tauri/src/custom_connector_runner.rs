@@ -418,6 +418,38 @@ pub fn run_call(
     )
 }
 
+/// Only typed coverage facts may leave the device. Cursor contents and the raw status stay local.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PollProgress {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_synced_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_failed_at: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history_pending: Option<bool>,
+}
+
+impl PollProgress {
+    fn read(value: &Value) -> Self {
+        let at = value["lastSyncAt"].as_u64().filter(|at| *at > 0 && *at <= now_ms() / 1000);
+        let ok = value["lastSyncOk"].as_bool();
+        Self {
+            source_synced_at: at.filter(|_| ok == Some(true)),
+            source_failed_at: at.filter(|_| ok == Some(false)),
+            history_pending: value["historyPending"].as_bool(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct PollPage {
+    pub events: Value,
+    pub next: Option<String>,
+    pub truncated: bool,
+    pub progress: PollProgress,
+}
+
 /// Poll a package once: run its manifest poll tool with `{tool, args: {cursor}}`, then return the
 /// cut event list and the cursor this batch would advance to. The caller keeps the returned cursor
 /// as pending and commits it only when the server acknowledges the batch (03b).
@@ -426,7 +458,7 @@ pub fn poll(
     cursors: &Cursors,
     connection_id: &str,
     cancelled: &AtomicBool,
-) -> Result<(Value, Option<String>, bool), String> {
+) -> Result<PollPage, String> {
     let poll = package.manifest.poll.as_ref().ok_or("poll_not_declared")?;
     if poll.every_seconds < POLL_MIN_SECONDS {
         return Err("poll_interval_invalid".into());
@@ -468,5 +500,22 @@ pub fn poll(
     if records && next.as_deref() == Some(cursor.as_str()) {
         return Err("invalid_record_cursor".into());
     }
-    Ok((cut["events"].clone(), next, records && value["truncated"] == true))
+    Ok(PollPage {
+        events: cut["events"].clone(),
+        next,
+        truncated: records && value["truncated"] == true,
+        progress: PollProgress::read(&value),
+    })
+}
+#[test]
+fn poll_progress_never_derives_history_or_success_from_a_cursor_or_sample() {
+    for (input, expected) in [
+        (json!({"lastSyncAt": 100, "hasMore": true, "truncated": true}), json!({})),
+        (json!({"lastSyncAt": 100, "lastSyncOk": false}), json!({"sourceFailedAt": 100})),
+        (json!({"lastSyncAt": 100, "lastSyncOk": true, "historyPending": false, "private": "local"}),
+         json!({"sourceSyncedAt": 100, "historyPending": false})),
+        (json!({"lastSyncAt": now_ms(), "lastSyncOk": true, "historyPending": "false"}), json!({})),
+    ] {
+        assert_eq!(serde_json::to_value(PollProgress::read(&input)).unwrap(), expected);
+    }
 }

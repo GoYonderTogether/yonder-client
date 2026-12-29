@@ -87,14 +87,7 @@ export type ClientEvent =
 	/** The device's answer to one `connector.custom.call`; refused when it names no live call it was given. */
 	| ({ type: "connector.custom.result" } & CustomCallResult)
 	/** One batch from polling a custom package; the cursor advances only after the server's ack. */
-	| {
-			type: "connector.event";
-			connectionId: string;
-			revision: number;
-			batchId: string;
-			events: CustomEventBatch["events"];
-			pollOutcome?: "quiet" | "failed";
-	  }
+	| ({ type: "connector.event"; pollOutcome?: "quiet" | "failed" } & CustomEventBatch)
 	/** Separate discriminator prevents an excerpt-only server from acknowledging full records. */
 	| ({ type: "connector.record" } & CustomEventBatch)
 	/** The device answers one relayed provider call: a head, then body parts, then an end. */

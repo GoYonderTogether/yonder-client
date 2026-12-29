@@ -108,7 +108,7 @@ fn a_poll_runs_the_manifest_tool_and_returns_its_cut_batch() {
     );
     let package = custom_connectors::load("notes", &root).unwrap();
     let cursors: Cursors = Cursors::new();
-    let (events, cursor, truncated) = custom_connector_runner::poll(&package, &cursors, "con_a", &AtomicBool::new(false)).unwrap();
+    let custom_connector_runner::PollPage { events, next: cursor, truncated, .. } = custom_connector_runner::poll(&package, &cursors, "con_a", &AtomicBool::new(false)).unwrap();
     assert_eq!(events.as_array().unwrap().len(), 1);
     assert_eq!(events[0]["type"], "note");
     assert_eq!(cursor.as_deref(), Some("c2"));
@@ -281,7 +281,7 @@ fn a_record_poll_requires_a_new_cursor_and_preserves_the_full_private_text() {
     let page = json!({
         "events": [{"sourceId":"n1","occurredAt":"2026-11-28T01:00:00Z","body":text,
                     "record":{"kind":"text","text":text,"ignored":"extra"}}],
-        "cursor":"history-end","truncated":true
+        "cursor":"history-end","truncated":true,"lastSyncAt":100,"lastSyncOk":true,"historyPending":true
     });
     let script = format!(r#"grep -q '"recordFormat":"text"' || exit 1
 printf '%s' '{page}'"#);
@@ -294,12 +294,13 @@ printf '%s' '{page}'"#);
     let poll = || custom_connector_runner::poll(
         &package, &store::load_cursors(&file).unwrap(), "con_a", &AtomicBool::new(false)
     );
-    let (events, next, truncated) = poll().unwrap();
+    let custom_connector_runner::PollPage { events, next, truncated, progress } = poll().unwrap();
+    assert_eq!(serde_json::to_value(progress).unwrap(), json!({"sourceSyncedAt":100, "historyPending":true}));
     assert!(truncated);
     assert_eq!(events[0]["body"].as_str().unwrap().chars().count(), 2000);
     assert_eq!(events[0]["record"], json!({"kind":"text", "text":text}));
     assert!(record_poll(&file, &pending, "con_a", "con_a-1", "", next.as_deref(), true).unwrap());
-    assert_eq!(poll().unwrap().0, events);
+    assert_eq!(poll().unwrap().events, events);
     assert!(!ack_in(&file, &pending, "con_a", "con_a-other").unwrap());
     assert!(ack_in(&file, &pending, "con_a", "con_a-1").unwrap());
     assert!(!ack_in(&file, &pending, "con_a", "con_a-1").unwrap());

@@ -110,6 +110,8 @@ pub struct PolledBatch {
     r#type: &'static str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     truncated: bool,
+    #[serde(flatten)]
+    progress: custom_connector_runner::PollProgress,
     connection_id: String,
     revision: u64,
     batch_id: String,
@@ -122,6 +124,7 @@ fn polled_batch_serializes_as_the_realtime_event() {
     let batch = PolledBatch {
         r#type: "connector.event",
         truncated: false,
+        progress: Default::default(),
         connection_id: "con_c".into(),
         revision: 3,
         batch_id: "con_c-2".into(),
@@ -559,7 +562,7 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
     let cursors = custom_connector_store::load_cursors(&cursors_file()?)?;
     let cancelled = AtomicBool::new(false);
     match custom_connector_runner::poll(&package, &cursors, &cursor_key, &cancelled) {
-        Ok((output, next, truncated)) => {
+        Ok(custom_connector_runner::PollPage { events: output, next, truncated, progress }) => {
             let events = output.as_array().ok_or("invalid_result")?;
             if !custom_connector_store::load_grants(&grant_file()?)?.contains(grant) {
                 return Err("permission_denied".into());
@@ -573,12 +576,15 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
                 next.as_deref(),
                 !events.is_empty(),
             )? {
-                return Ok(json!({ "emitted": Value::Null }));
+                let mut quiet = json!(progress);
+                quiet["emitted"] = Value::Null;
+                return Ok(quiet);
             }
             let batch = PolledBatch {
                 // An older server ignores this discriminator, so cannot ack records as excerpts.
                 r#type: if events[0].get("record").is_some() { "connector.record" } else { "connector.event" },
                 truncated,
+                progress,
                 connection_id: connection_id.to_owned(),
                 revision: grant.revision,
                 batch_id: batch_id.to_owned(),

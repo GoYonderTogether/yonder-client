@@ -166,6 +166,12 @@ export type CustomCallResult =
  * lost ack means the same events are sent again and the source-id upsert makes that harmless.
  */
 export interface CustomEventBatch {
+	/** Source service's last successful sync in Unix seconds, independent of the device poll time. */
+	sourceSyncedAt?: number;
+	/** A failed upstream sync in Unix seconds. Failures take precedence at equal timestamps. */
+	sourceFailedAt?: number;
+	/** A known history backlog, independent of whether more live records can be fetched. */
+	historyPending?: boolean;
 	connectionId: string;
 	revision: number;
 	batchId: string;

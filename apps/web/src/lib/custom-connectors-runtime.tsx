@@ -133,13 +133,30 @@ export function CustomConnectorsRuntime(): null {
 			continuation.delete(connectionId);
 			const batchId = newBatchId(connectionId);
 			const revision = targets.find((c) => c.connectionId === connectionId)?.revision;
-			const report = (pollOutcome: "quiet" | "failed") => {
+			const report = (pollOutcome: "quiet" | "failed", receipt?: object) => {
 				if (active && realtime.status === "open" && revision)
-					realtime.send({ type: "connector.event", connectionId, revision, batchId, events: [], pollOutcome });
+					realtime.send({
+						type: "connector.event",
+						connectionId,
+						revision,
+						batchId,
+						events: [],
+						pollOutcome,
+						...(receipt && "sourceSyncedAt" in receipt && typeof receipt.sourceSyncedAt === "number"
+							? { sourceSyncedAt: receipt.sourceSyncedAt }
+							: {}),
+						...(receipt && "sourceFailedAt" in receipt && typeof receipt.sourceFailedAt === "number"
+							? { sourceFailedAt: receipt.sourceFailedAt }
+							: {}),
+						...(receipt && "historyPending" in receipt && typeof receipt.historyPending === "boolean"
+							? { historyPending: receipt.historyPending }
+							: {}),
+					});
 			};
 			try {
 				const result = await invoke("custom_connector_collect", { connectionId, batchId });
-				if (result && typeof result === "object" && "emitted" in result && result.emitted === null) report("quiet");
+				if (result && typeof result === "object" && "emitted" in result && result.emitted === null)
+					report("quiet", result);
 				else if (result && typeof result === "object" && ("blocked" in result || "error" in result)) report("failed");
 			} catch (error) {
 				report("failed");
