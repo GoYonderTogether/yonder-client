@@ -50,7 +50,7 @@ export function QuotaMembership({
 	const [selection, select] = useState<string | undefined>(initialPlan);
 	const storage = useStorageQuota().data;
 	const [ordered, setOrdered] = useState(false);
-	const [view, setView] = useState<"packs" | "usage" | "compare" | null>(null);
+	const [view, setView] = useState<"packs" | "usage" | null>(null);
 	const { wallet, plans } = catalog;
 	const checkout = useCheckoutMode(wallet ? catalog : undefined);
 	const active = wallet?.tier ?? "free";
@@ -219,7 +219,7 @@ export function QuotaMembership({
 								/>
 							)}
 						</section>
-						{wallet ? (
+						{wallet && (
 							<>
 								<div className="membership-terms">
 									{renew && wallet.expiresAt && (
@@ -248,11 +248,7 @@ export function QuotaMembership({
 											</p>
 										))}
 								</div>
-								{plan.id === "free" ? (
-									<button className="membership-action" type="button" onClick={back}>
-										{t("app.back")}
-									</button>
-								) : buy ? (
+								{plan.id === "free" ? null : buy ? (
 									<PointsCheckout
 										key={checkout === "preview" || !checkout ? plan.id : "live"}
 										checkout={checkout}
@@ -269,10 +265,6 @@ export function QuotaMembership({
 									<p className="membership-note">{t("me.quota.membership.unavailable")}</p>
 								)}
 							</>
-						) : (
-							<button className="membership-action" type="button" onClick={() => setView("compare")}>
-								{t("me.quota.membership.compare")}
-							</button>
 						)}
 					</div>
 				</div>
@@ -281,13 +273,7 @@ export function QuotaMembership({
 				<Overlay
 					mode={mode}
 					open={view !== null}
-					title={t(
-						view === "usage"
-							? "me.quota.membership.usage"
-							: view === "packs"
-								? "me.quota.membership.topup"
-								: "me.quota.membership.compare",
-					)}
+					title={t(view === "usage" ? "me.quota.membership.usage" : "me.quota.membership.topup")}
 					size="small"
 					mobilePresentation={view === "usage" ? "tall-sheet" : "sheet"}
 					closeLabel={t("app.close")}
@@ -313,45 +299,11 @@ export function QuotaMembership({
 							</>
 						) : (
 							<>
-								{view === "packs" ? (
-									<ul className="flex flex-wrap gap-[var(--spacing-3)]">
-										{catalog.packs.map((pack) => (
-											<li key={pack.points}>{points(pack.points)}</li>
-										))}
-									</ul>
-								) : (
-									<div className="membership-compare">
-										{plans.map((option) => (
-											<button
-												key={option.id}
-												type="button"
-												aria-pressed={option.id === plan.id}
-												onClick={() => {
-													select(option.id);
-													setView(null);
-												}}
-											>
-												<span>{t(`me.quota.membership.${option.id}`)}</span>
-												<strong className="text-end tabular-nums">
-													{t(
-														option.dailyPoints !== undefined
-															? "me.quota.membership.dailyPoints"
-															: "me.quota.membership.monthlyPoints",
-														{ points: (option.dailyPoints ?? option.monthlyPoints).toLocaleString(locale) },
-													)}
-													{option.dailyPoints !== undefined && option.monthlyPoints > 0 && (
-														<span className="block text-caption">
-															{t("me.quota.membership.extraPoints", {
-																points: option.monthlyPoints.toLocaleString(locale),
-															})}
-														</span>
-													)}
-												</strong>
-												<Check {...icon} className={option.id === plan.id ? "" : "invisible"} />
-											</button>
-										))}
-									</div>
-								)}
+								<ul className="flex flex-wrap gap-[var(--spacing-3)]">
+									{catalog.packs.map((pack) => (
+										<li key={pack.points}>{points(pack.points)}</li>
+									))}
+								</ul>
 								<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.preview")}</p>
 							</>
 						)}

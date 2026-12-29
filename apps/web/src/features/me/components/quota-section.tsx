@@ -29,7 +29,7 @@ import { PointHistory } from "./quota-history.tsx";
 import { QuotaMembership } from "./quota-membership.tsx";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
 import { CloudStorage } from "./quota-storage.tsx";
-import { PointsWallet } from "./quota-wallet.tsx";
+import { PointsWallet, TopUpPage } from "./quota-wallet.tsx";
 // --- Chat low-quota banner ---
 
 export interface QuotaLowBannerProps {
@@ -162,6 +162,7 @@ export type QuotaPage =
 	| {
 			kind:
 				| "plans"
+				| "topup"
 				| "storage"
 				| "plans-plus"
 				| "plans-pro"
@@ -184,6 +185,7 @@ export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (page.endsWith("-7d") && (page.startsWith("pool-") || page.startsWith("purpose-"))) page = page.slice(0, -3);
 	if (
 		page === "plans" ||
+		page === "topup" ||
 		page === "storage" ||
 		page === "plans-plus" ||
 		page === "plans-pro" ||
@@ -227,6 +229,8 @@ export function quotaPagePath(page: QuotaPage): string {
 
 export function quotaPageTitle(page: QuotaPage, t: TFunction, locale: string): string {
 	switch (page.kind) {
+		case "topup":
+			return t("me.quota.membership.addPoints");
 		case "storage":
 			return t("me.quota.membership.storage");
 		case "plans-plus":
@@ -305,6 +309,7 @@ function QuotaContent({
 			<p role="status">{t("app.loading")}</p>
 		);
 	}
+	if (sub?.kind === "topup") return <TopUpPage catalog={quota.data.membership} onDone={() => onOpenPage("")} />;
 	if (sub?.kind === "storage") return <CloudStorage catalog={quota.data.membership} open={onOpenPage} />;
 	if (dailyQuota(quota.data)) {
 		switch (sub?.kind) {

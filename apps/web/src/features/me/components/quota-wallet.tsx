@@ -4,7 +4,7 @@ import { Button, ListGroup, ListRow, MembershipMark, TextField } from "@yonder/u
 import { usePointsCheckout, useStorageQuota } from "@yonder/ui-data";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ChevronRight, Cloud, Gift, History, Layers, type LucideIcon } from "lucide-react";
+import { ChevronRight, Cloud, Gift, History, Layers, type LucideIcon, WalletCards } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
@@ -139,13 +139,13 @@ function PreviewCheckout({ plan, dailyPoints }: Props) {
 	);
 }
 
-function summaryValue(points: number, locale: string) {
+export function summaryValue(points: number, locale: string) {
 	// Restore four-decimal ledger precision before truncating so exact hundredths such as 0.29 survive.
 	const hundredths = Math.floor(Math.round(points * 10_000) / 100);
 	if (points > 0 && hundredths === 0) return "<0.01";
 	return (hundredths / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
 }
-function availablePoints(wallet: Wallet) {
+export function availablePoints(wallet: Wallet) {
 	return wallet.gift + wallet.membership + wallet.purchased + (wallet.legacy ?? 0) + (wallet.daily?.remaining ?? 0);
 }
 const chevron = <ChevronRight aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />;
@@ -173,12 +173,12 @@ function WalletRow({
 export function BalanceSummary({
 	wallet,
 	recharge,
-	cards,
+	membership,
 	reset,
 }: {
 	wallet: Wallet;
 	recharge?: (() => void) | undefined;
-	cards?: { count: number; open: () => void };
+	membership?: () => void;
 	reset?: string;
 }) {
 	const { t, i18n } = useTranslation();
@@ -192,20 +192,30 @@ export function BalanceSummary({
 				{total}
 			</strong>
 			{reset && <span className="text-caption text-[var(--color-text-secondary)]">{reset}</span>}
-			<div className="wallet-actions">
-				{recharge && (
-					<button type="button" onClick={recharge}>
-						{t("me.quota.membership.recharge")}
-					</button>
-				)}
-				{cards && (
-					<button type="button" className="wallet-cards" onClick={cards.open}>
-						{t("me.quota.cards")}{" "}
-						<span className="text-caption whitespace-nowrap">{t("me.quota.cardCount", { amount: cards.count })}</span>
-					</button>
-				)}
-			</div>
+			{(membership || recharge) && (
+				<div className="wallet-actions">
+					{membership && (
+						<button type="button" onClick={membership}>
+							{t("me.quota.membership.center")}
+						</button>
+					)}
+					{recharge && (
+						<button type="button" onClick={recharge}>
+							{t("me.quota.membership.addPoints")}
+						</button>
+					)}
+				</div>
+			)}
 		</section>
+	);
+}
+
+export function TopUpPage({ catalog, onDone }: { catalog: QuotaResponse["membership"]; onDone: () => void }) {
+	const checkout = useCheckoutMode(catalog);
+	return (
+		<div className="wallet-details">
+			<PointsCheckout checkout={catalog?.wallet ? checkout : "disabled"} onDone={onDone} />
+		</div>
 	);
 }
 
@@ -227,16 +237,12 @@ export function WalletHome({
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const [view, show] = useState<"recharge" | "cards" | null>(null);
-	const [ordered, setOrdered] = useState(false);
+	const [showCards, setShowCards] = useState(false);
 	const checkout = useCheckoutMode(catalog);
 	const total = useStorageQuota().data?.total;
 	const live = checkout === "live" || typeof checkout === "object";
-	const close = () => {
-		show(null);
-		setOrdered(false);
-	};
-	const recharge = () => show("recharge");
+	const close = () => setShowCards(false);
+	const recharge = () => open("topup");
 	const daily = wallet.daily?.granted ?? catalog.plans.find((p) => p.id === wallet.tier)?.dailyPoints;
 	const subtitle = wallet.expiresAt
 		? t("me.quota.expires", {
@@ -263,18 +269,12 @@ export function WalletHome({
 						wallet={wallet}
 						reset={resetLabel(quota, locale, t)}
 						recharge={checkoutAvailable(checkout) ? recharge : undefined}
-						cards={{ count: quota.resetCards?.items.length ?? 0, open: () => show("cards") }}
+						membership={() => open("plans")}
 					/>
-					{live && !view && (
+					{live && !showCards && (
 						<PaymentReminder appId={typeof checkout === "object" ? checkout.appId : undefined} onResume={recharge} />
 					)}
-					<button
-						type="button"
-						className="wallet-member"
-						data-tier={wallet.tier}
-						data-membership-mark={wallet.tier}
-						onClick={() => open("plans")}
-					>
+					<div className="wallet-member" data-tier={wallet.tier} data-membership-mark={wallet.tier}>
 						<span className="wallet-mark">
 							<MembershipMark tier={wallet.tier} />
 						</span>
@@ -282,13 +282,15 @@ export function WalletHome({
 							<strong>{t(`me.quota.membership.${wallet.tier}`)}</strong>
 							{subtitle && <small>{subtitle}</small>}
 						</span>
-						<span className="wallet-target">
-							{t("me.quota.membership.center")}
-							{chevron}
-						</span>
-					</button>
+					</div>
 					<div className="wallet-links">
 						<WalletRow icon={Layers} label={t("me.quota.membership.breakdown")} onClick={() => open("details")} />
+						<WalletRow
+							icon={WalletCards}
+							label={t("me.quota.cards")}
+							value={t("me.quota.cardCount", { amount: quota.resetCards?.items.length ?? 0 })}
+							onClick={() => setShowCards(true)}
+						/>
 						<WalletRow icon={Gift} label={invite} onClick={() => open("invite")} />
 						{total && (
 							<WalletRow
@@ -303,26 +305,14 @@ export function WalletHome({
 			</PageFrame>
 			<Overlay
 				mode={mode}
-				open={view !== null}
-				title={t(
-					view === "cards"
-						? "me.quota.cards"
-						: ordered
-							? "me.quota.membership.orderTitle"
-							: "me.quota.membership.recharge",
-				)}
+				open={showCards}
+				title={t("me.quota.cards")}
 				size="small"
 				mobilePresentation="sheet"
 				closeLabel={t("app.close")}
 				onClose={close}
 			>
-				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
-					{view === "recharge" ? (
-						<PointsCheckout checkout={checkout} onDone={close} onOrderChange={setOrdered} />
-					) : view === "cards" ? (
-						cards(close)
-					) : null}
-				</div>
+				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">{showCards && cards(close)}</div>
 			</Overlay>
 		</div>
 	);

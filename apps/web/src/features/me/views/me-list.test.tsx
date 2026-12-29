@@ -7,8 +7,10 @@ import { expect, test, vi } from "vitest";
 import { MeList } from "./me-list.tsx";
 import { ME_SECTION_IDS } from "./sections.tsx";
 
+const quota = vi.hoisted(() => ({ data: undefined as unknown }));
 const chrome = vi.hoisted(() => ({ mode: "wide" }));
 vi.mock("@yonder/ui-data", () => ({
+	useQuota: () => quota,
 	useInvite: () => ({ data: undefined }),
 	useMe: () => ({ data: { member: { displayName: "A person", handle: "person", bio: "Long profile biography" } } }),
 }));
@@ -36,7 +38,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	const { open } = show(mode);
 	const nav = screen.getByRole("navigation", { name: "Me" });
 	expect(nav.querySelector("[aria-expanded]")).toBeNull();
-	expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(5);
+	expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(4);
 	const profile = button("Edit profile");
 	expect(profile).toHaveTextContent("A person");
 	expect(profile).not.toHaveTextContent("@person");
@@ -71,4 +73,30 @@ test.each(["wide", "mobile"])("%s keeps deep links, keyboard activation and Back
 	button("About").focus();
 	await userEvent.keyboard(" ");
 	expect(open).toHaveBeenLastCalledWith("about");
+});
+
+test.each(["wide", "mobile"])("%s keeps usable points and both shortcuts right below invitations", (mode) => {
+	const wallet = { gift: 25, purchased: 3000, membership: 62, legacy: 1, daily: { remaining: 10.75 } };
+	const membership = { plans: [{ id: "free" }], wallet, checkout: "preview" };
+	quota.data = { membership, resetCards: {}, pools: { main: { daily: {} } } };
+	try {
+		const { open, navigate } = show(mode);
+		const balance = button("Usage & credits 3,098.75 pts");
+		expect(balance).toBeVisible();
+		expect(screen.getAllByRole("button").indexOf(balance)).toBe(ME_SECTION_IDS.indexOf("invite") + 1);
+		fireEvent.click(balance);
+		fireEvent.click(button("Membership"));
+		fireEvent.click(button("Top up points"));
+		expect(open.mock.calls).toEqual([["quota"], ["quota/plans"], ["quota/topup"]]);
+		navigate("quota");
+		expect(screen.queryByRole("button", { name: "Membership" }) !== null).toBe(mode === "mobile");
+		membership.checkout = "disabled";
+		wallet.purchased = 0;
+		navigate("quota");
+		expect(button("Usage & credits 98.75 pts")).toHaveAttribute("aria-current", "page");
+		expect(screen.queryByRole("button", { name: "Top up points" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Membership" })).toBeNull();
+	} finally {
+		quota.data = undefined;
+	}
 });

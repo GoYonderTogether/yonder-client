@@ -1,11 +1,14 @@
-import { Avatar, cn } from "@yonder/ui-components";
-import { useMe } from "@yonder/ui-data";
+import { Avatar, Button, cn } from "@yonder/ui-components";
+import { useMe, useQuota } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_STROKE } from "@yonder/ui-tokens";
-import { ChevronRight, Info, type LucideIcon } from "lucide-react";
+import { ChevronRight, Gauge, Info, type LucideIcon } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
+import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { InviteEntry } from "../components/invite-section.tsx";
+import { dailyQuota } from "../components/quota-daily.tsx";
+import { availablePoints, checkoutAvailable, summaryValue } from "../components/quota-wallet.tsx";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 import "./me-list.css";
 
@@ -18,20 +21,30 @@ const ROW =
 export interface MeListProps {
 	/** The section open on the right on desktop; highlighted in the list. */
 	current: string | null;
+	page?: string | undefined;
 	onOpen: (section: string) => void;
 }
 
-export function MeList({ current, onOpen }: MeListProps) {
-	const { t } = useTranslation();
+export function MeList({ current, page, onOpen }: MeListProps) {
+	const { t, i18n } = useTranslation();
+	const quota = useQuota().data;
+	const catalog = quota?.membership;
+	const wallet = catalog?.wallet;
+	const checkout = useCheckoutMode(catalog);
+	const points = wallet && summaryValue(availablePoints(wallet), i18n.resolvedLanguage ?? i18n.language);
+	const canPurchase = quota && dailyQuota(quota) && wallet && catalog.plans.length > 0 && checkoutAvailable(checkout);
+
 	const person = useMe().data?.member;
-	const mobile = useShellChrome().mode === "mobile";
+	const { mode } = useShellChrome();
+	const mobile = mode === "mobile";
+	const walletOpen = mode === "wide" && current === "quota" && !page;
 	const name = person?.displayName ?? t("app.loading");
-	function row(id: string, label: string, Icon: LucideIcon | null) {
+	function row(id: string, label: string, Icon: LucideIcon | null, value?: string) {
 		return (
 			<button
 				type="button"
 				aria-current={current === id ? "page" : undefined}
-				aria-label={id === "profile" ? label : undefined}
+				aria-label={id === "profile" ? label : value ? `${label} ${value}` : undefined}
 				className={cn(
 					ROW,
 					mobile
@@ -66,6 +79,9 @@ export function MeList({ current, onOpen }: MeListProps) {
 							/>
 						)}
 						<span className="min-w-0 flex-1">{label}</span>
+						{value && (
+							<span className="max-w-1/2 text-end font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</span>
+						)}
 					</>
 				)}
 				{mobile && (
@@ -94,14 +110,36 @@ export function MeList({ current, onOpen }: MeListProps) {
 						</h2>
 						<ul>
 							{group.sections
-								.filter((section) => section.id !== "invite")
+								.filter((section) => section.id !== "invite" && section.id !== "quota")
 								.map((section) => (
 									<li key={section.id}>
 										{row(section.id, t(sectionLabelKey(section)), "icon" in section ? section.icon : null)}
 									</li>
 								))}
 						</ul>
-						{group.id === "account" && <InviteEntry current={current === "invite"} onOpen={() => onOpen("invite")} />}
+						{group.id === "account" && (
+							<>
+								<InviteEntry current={current === "invite"} onOpen={() => onOpen("invite")} />
+								<div className="me-quota">
+									{row(
+										"quota",
+										t("me.quota.membership.usageAndCredits"),
+										Gauge,
+										points ? t("me.quota.membership.points", { points }) : undefined,
+									)}
+									{canPurchase && !walletOpen ? (
+										<div className="grid grid-cols-2 gap-[var(--spacing-2)] px-[var(--spacing-3)] pb-[var(--spacing-3)]">
+											<Button pill size="sm" onClick={() => onOpen("quota/plans")}>
+												{t("me.quota.membership.center")}
+											</Button>
+											<Button pill size="sm" onClick={() => onOpen("quota/topup")}>
+												{t("me.quota.membership.addPoints")}
+											</Button>
+										</div>
+									) : null}
+								</div>
+							</>
+						)}
 					</section>
 				))}
 				{row("about", t("me.sections.about"), Info)}

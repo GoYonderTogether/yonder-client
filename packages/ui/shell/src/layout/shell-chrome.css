@@ -345,8 +345,9 @@ html[data-native-mobile="true"] [role="dialog"] [data-frame-header]:has(+ [data-
 	padding-inline: max(var(--spacing-5), var(--safe-area-left)) max(var(--spacing-5), var(--safe-area-right));
 }
 
-/* Keep the inactive sidebar's floating header behind the active settings detail. */
-html[data-native-mobile="true"] [data-settings-sidebar][inert] {
+/* Each mounted settings frame owns its native header. Otherwise the parent's
+   raised bar can paint above a child page with its own stacking context. */
+html[data-native-mobile="true"] [data-me-layers] [data-shell-frame] {
 	isolation: isolate;
 }
 

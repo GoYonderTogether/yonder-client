@@ -3,7 +3,6 @@ import {
 	BookOpen,
 	Bot,
 	Boxes,
-	Gauge,
 	Gift,
 	Laptop,
 	Plug,
@@ -20,6 +19,7 @@ export const ME_GROUPS = [
 			{ id: "profile", labelKey: "me.editProfile" },
 			{ id: "account", icon: ShieldCheck },
 			{ id: "invite", icon: Gift },
+			{ id: "quota" },
 		],
 	},
 	{
@@ -44,10 +44,6 @@ export const ME_GROUPS = [
 			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 			{ id: "general", icon: SlidersHorizontal },
 		],
-	},
-	{
-		id: "usage",
-		sections: [{ id: "quota", icon: Gauge }],
 	},
 ] as const;
 

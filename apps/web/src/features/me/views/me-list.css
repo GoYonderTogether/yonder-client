@@ -1,3 +1,35 @@
+.me-quota {
+	margin-top: var(--spacing-3);
+	background-color: var(--color-bg-card);
+	border-radius: var(--radius-card);
+}
+
+.me-quota > button {
+	min-height: var(--row-height);
+	border-radius: var(--radius-card);
+}
+
+.me-quota > :where(div) > button {
+	height: auto;
+	min-height: var(--control-sm);
+	padding: var(--spacing-1) var(--spacing-2);
+	background-color: var(--color-accent-subtle);
+	color: color-mix(in srgb, var(--color-accent-text) 73%, var(--color-text-primary));
+	overflow-wrap: anywhere;
+}
+
+.me-quota:has(> [aria-current]) {
+	background-color: var(--color-bg-selected);
+}
+.me-quota > button[aria-current] {
+	background-color: transparent;
+}
+@media (pointer: coarse) {
+	.me-quota > :where(div) > button {
+		min-height: var(--hit-target);
+	}
+}
+
 [data-settings-sidebar] [data-shell-frame]:has(.me-phone-list) {
 	background-color: var(--color-bg-chrome);
 }

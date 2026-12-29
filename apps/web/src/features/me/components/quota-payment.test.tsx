@@ -137,7 +137,7 @@ test("a top-up shows the quoted points, opens the cashier once and returns autom
 	actions.quote.mockResolvedValue(oneYuan);
 	actions.create.mockResolvedValue({ ...receipt, ...oneYuan, dailyPoints: undefined });
 	page("payment-user", "topup", done);
-	await click(/^¥1$/);
+	inputAmount("1");
 	await tick(250);
 	expect(actions.quote).toHaveBeenCalledWith({ yuan: 1 });
 	expect(screen.getByText("20 点")).toBeVisible();
@@ -162,6 +162,19 @@ test("a top-up shows the quoted points, opens the cashier once and returns autom
 	expect(done).toHaveBeenCalledOnce();
 });
 
+test("larger top-ups show the current quoted price, including the maximum custom amount", async () => {
+	actions.quote.mockImplementation(async ({ yuan }) => ({ ...oneYuan, points: yuan * 20, amountMinor: yuan * 100 }));
+	page("large-topup", "topup");
+	await click(/^¥500$/);
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledWith({ yuan: 500 });
+	expect(screen.getByRole("button", { name: /支付宝付款.*500/ })).toBeEnabled();
+	inputAmount("9999");
+	await tick(250);
+	expect(actions.quote).toHaveBeenCalledWith({ yuan: 9999 });
+	expect(screen.getByRole("button", { name: /支付宝付款.*9,999/ })).toBeEnabled();
+	expect(actions.create).not.toHaveBeenCalled();
+});
 test("only the last valid whole amount is quotable; stale replies cannot change the offer", async () => {
 	const deferred = defer<typeof oneYuan>();
 	actions.quote

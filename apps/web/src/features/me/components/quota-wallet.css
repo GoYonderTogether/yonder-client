@@ -60,10 +60,6 @@
 	font-size: var(--text-h3);
 	font-weight: var(--font-weight-medium);
 }
-.wallet-actions .wallet-cards {
-	color: var(--color-accent-text);
-	background: var(--color-accent-subtle);
-}
 .wallet-member {
 	display: flex;
 	width: 100%;
@@ -122,15 +118,6 @@
 	line-height: var(--text-caption--line-height);
 	opacity: 0.75;
 }
-.wallet-target {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-	font-weight: var(--font-weight-medium);
-	max-width: 40%;
-}
-.wallet-target svg,
 .wallet-row svg {
 	flex-shrink: 0;
 }

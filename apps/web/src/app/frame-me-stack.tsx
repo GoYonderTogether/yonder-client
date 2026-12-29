@@ -30,6 +30,7 @@ export function frameMeStack({
 		standaloneLabel,
 		list: (
 			<MeList
+				page={detail[1]}
 				current={
 					section === "connectors" && detail[1] === "devices" && deviceOrigin === "/me/devices" ? "devices" : section
 				}

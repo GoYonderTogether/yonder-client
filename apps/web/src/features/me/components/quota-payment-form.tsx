@@ -163,14 +163,14 @@ export function PaymentForm({
 			{!plan && (
 				<>
 					<fieldset className="point-payment-presets" aria-label={t("me.quota.membership.amountLabel")}>
-						{[1, 10, 50, 100].map((yuan) => (
+						{[10, 50, 100, 500].map((yuan) => (
 							<Button key={yuan} size="lg" aria-pressed={String(yuan) === amount} onClick={() => change(String(yuan))}>
 								{price(yuan * 100)}
 							</Button>
 						))}
 					</fieldset>
 					<label className="point-payment-input">
-						<span>{t("me.quota.membership.amountLabel")}</span>
+						<span>{t("me.quota.membership.customAmount")}</span>
 						<span>
 							¥
 							<input

@@ -73,7 +73,7 @@ test("wide desktop settings use grouped navigation and only deeper pages show Ba
 	const selectedColor = await models.evaluate((element) => getComputedStyle(element).backgroundColor);
 	await models.hover();
 	await expect.poll(() => models.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(selectedColor);
-	await sidebar.getByRole("button", { name: "额度", exact: true }).click();
+	await sidebar.getByRole("button", { name: "用量与额度", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/quota$/);
 	await models.focus();
 	await page.keyboard.press("Enter");
@@ -330,4 +330,46 @@ test("Devices returns to the account shortcut, but a direct link returns to Sett
 	await page.goto("/me/devices");
 	await page.getByRole("button", { name: "返回", exact: true }).last().click();
 	await expect(page).toHaveURL(/\/me$/);
+});
+
+test("native settings keep the wallet header behind the membership page", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await isolate(page);
+	await page.route("**/v1/quota", (route) =>
+		route.fulfill({
+			json: {
+				...quota,
+				resetCards: { items: [] },
+				pools: { ...quota.pools, main: { ...quota.pools.main, daily: { remaining: 1000000 } } },
+				membership: {
+					checkout: "preview",
+					plans: [
+						{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
+						{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
+					],
+					packs: [],
+					wallet: { tier: "free", membership: 0, purchased: 0, gift: 100, expiresAt: null },
+				},
+			},
+		}),
+	);
+	await page.goto("/me");
+	await page.evaluate(() => {
+		document.documentElement.dataset.nativeMobile = "true";
+		document.documentElement.style.setProperty("--native-safe-area-inset-top", "47px");
+	});
+	const balance = page.getByRole("button", { name: "用量与额度 100 点" });
+	await expect(balance).toBeVisible();
+	await page.getByRole("button", { name: "会员中心", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/quota\/plans$/);
+	const header = page.locator('[data-page-layer="/me/quota/plans"] [data-shell-topbar]');
+	await expect(header).toContainText("会员中心");
+	await expect(header).toHaveCSS("padding-top", "47px");
+	// Inert pages don't receive pointer hits but can still paint over the active bar.
+	const parent = page.locator('[data-page-layer="/me/quota"]');
+	await expect(parent).toHaveAttribute("inert", "");
+	await expect(parent.locator("[data-shell-frame]")).toHaveCSS("isolation", "isolate");
+	await page.getByRole("button", { name: "返回", exact: true }).first().click();
+	await expect(page).toHaveURL(/\/me\/quota$/);
+	await expect(page.getByRole("button", { name: "使用记录", exact: true })).toBeVisible();
 });

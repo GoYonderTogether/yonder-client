@@ -39,34 +39,8 @@
 	cursor: pointer;
 	border-radius: var(--radius-full);
 }
-.membership-compare {
-	display: grid;
-	gap: var(--spacing-1);
-}
-.membership-compare button {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) var(--icon-sm);
-	align-items: center;
-	gap: var(--spacing-2);
-	text-align: start;
-	min-height: var(--hit-target);
-	padding: var(--spacing-3) var(--spacing-2);
-	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
-	border-radius: var(--radius-control);
-	cursor: pointer;
-	overflow-wrap: anywhere;
-}
-.membership-compare button:disabled {
-	opacity: var(--opacity-disabled);
-	cursor: not-allowed;
-}
-.membership-compare button[aria-pressed="true"] {
-	background: var(--color-accent-subtle);
-}
 .membership-page button:focus-visible,
-.membership-page label:has(input:focus-visible),
-.membership-compare button:focus-visible {
+.membership-page label:has(input:focus-visible) {
 	outline: 2px solid currentColor;
 	outline-offset: 2px;
 }
@@ -170,14 +144,10 @@
 	margin: var(--spacing-4) var(--spacing-1);
 	text-wrap: pretty;
 }
-.membership-action {
-	margin-top: var(--spacing-4);
-}
 .point-payment-plan {
 	display: grid;
 	gap: var(--spacing-3);
 }
-.membership-action,
 .membership-page .point-payment-plan > button {
 	width: 100%;
 	min-height: max(var(--control-lg), var(--hit-target));
@@ -202,12 +172,10 @@
 .membership-page .point-payment-plan > button:disabled {
 	cursor: not-allowed;
 }
-.membership-action:active,
 .membership-tools button:active {
 	opacity: var(--opacity-disabled);
 }
 @media (hover: hover) and (pointer: fine) {
-	.membership-action:hover,
 	.point-payment-plan button:enabled:hover {
 		filter: brightness(1.12);
 	}

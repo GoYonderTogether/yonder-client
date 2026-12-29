@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { StorageQuota } from "@yonder/api-client";
 import type { QuotaResponse } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
@@ -8,7 +8,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { CardsPage, DailyHome, type DailyQuota, DailyRules } from "./quota-daily.tsx";
 import { QuotaPause } from "./quota-pause.tsx";
-import { exhaustedPools, QuotaSection } from "./quota-section.tsx";
+import { exhaustedPools, parseQuotaPage, QuotaSection } from "./quota-section.tsx";
 
 const data = vi.hoisted(() => ({
 	quota: undefined as QuotaResponse | undefined,
@@ -363,10 +363,8 @@ test("offer preview switches tiers by keyboard and leaves existing quota control
 	expect(screen.queryByText("重置卡")).toBeNull();
 	expect(screen.getByText("1,197 点")).toBeTruthy();
 	expect(screen.queryByText(/[¥￥$]|倍|单价|月费/)).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "对比方案" }));
-	expect(screen.getByText(/暂未开放/)).toBeTruthy();
-	expect(screen.getByRole("button", { name: /Pro.*1,234 点/ })).toBeTruthy();
-	fireEvent.click(screen.getByRole("button", { name: /免费版.*37 点/ }));
+	expect(screen.queryByRole("button", { name: "对比方案" })).toBeNull();
+	fireEvent.click(screen.getByRole("radio", { name: "免费版" }));
 	expect(screen.getByRole("radio", { name: "免费版", checked: true })).toBeTruthy();
 	expect(screen.queryByText("1,197 点")).toBeNull();
 	expect(data.reset).not.toHaveBeenCalled();
@@ -440,8 +438,8 @@ test("free users see Plus first, can compare grants in place and return without 
 	fireEvent.click(screen.getByRole("radio", { name: "免费版" }));
 	expect(screen.getByText("300 点")).toBeVisible();
 	expect(screen.queryByText("额外点数")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "返回" }));
-	expect(open).toHaveBeenCalledWith("");
+	expect(screen.queryByRole("button", { name: /返回|对比方案|开通|升级|付款/ })).toBeNull();
+	expect(open).not.toHaveBeenCalled();
 });
 test.each([
 	["plus", "Plus", "69"],
@@ -463,7 +461,7 @@ test("free user without cards sees next reset, referral and top-up in the paused
 	expect(screen.getByText("北京时间 04:00 补足")).toBeTruthy();
 	expect(screen.getByText("邀请好友得重置卡")).toBeTruthy();
 	fireEvent.click(screen.getByText("充值"));
-	expect(screen.getByRole("textbox", { name: /充值金额/ })).toBeTruthy();
+	expect(screen.getByRole("textbox", { name: /自定义金额/ })).toBeTruthy();
 	expect(data.reset).not.toHaveBeenCalled();
 	expect(data.retry).not.toHaveBeenCalled();
 });
@@ -548,13 +546,30 @@ test("home links to plans and separate balance details when the card wallet is e
 	const balance = screen.getByRole("region", { name: "Pro · 可用点数" });
 	expect(balance).toHaveTextContent("2,287");
 	expect(screen.getByRole("button", { name: /重置卡.*0 张/ })).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: /会员中心/ }));
+	fireEvent.click(within(balance).getByRole("button", { name: "会员中心" }));
 	expect(open).toHaveBeenCalledWith("plans");
 	fireEvent.click(screen.getByText("点数明细"));
 	expect(open).toHaveBeenCalledWith("details");
-	fireEvent.click(screen.getByRole("button", { name: "充值" }));
-	expect(screen.getByRole("textbox", { name: /充值金额/ })).toBeVisible();
+	fireEvent.click(within(balance).getByRole("button", { name: "充值点数" }));
+	expect(open).toHaveBeenCalledWith("topup");
+	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.queryByText(/原档剩余天数/)).toBeNull();
+});
+test("direct top-up opens the amount input with no intermediate purchase dialog", () => {
+	data.quota = pointsAccount("free");
+	expect(parseQuotaPage("topup")).toEqual({ kind: "topup" });
+	display(<QuotaSection page="topup" />);
+	expect(screen.getByRole("textbox", { name: /自定义金额/ })).toBeVisible();
+	expect(screen.queryByRole("dialog")).toBeNull();
+});
+test("a direct link respects unavailable checkout", () => {
+	const q = pointsAccount("free");
+	if (!q.membership) throw Error();
+	q.membership.checkout = "disabled";
+	data.quota = q;
+	display(<QuotaSection page="topup" />);
+	expect(screen.queryByRole("textbox")).toBeNull();
+	expect(screen.getByText("当前暂不支持购买。")).toBeVisible();
 });
 test("unavailable checkout keeps balances, cards and usage accessible without purchase buttons", () => {
 	const q = pointsAccount("pro");
@@ -563,7 +578,7 @@ test("unavailable checkout keeps balances, cards and usage accessible without pu
 	const open = vi.fn();
 	display(<DailyHome quota={q} open={open} />);
 	expect(screen.getByRole("region", { name: "Pro · 可用点数" })).toBeVisible();
-	expect(screen.queryByRole("button", { name: "充值" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "充值点数" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "续费 Pro" })).toBeNull();
 	expect(screen.getByRole("button", { name: /^重置卡/ })).toBeVisible();
 	fireEvent.click(screen.getByText("使用记录"));
