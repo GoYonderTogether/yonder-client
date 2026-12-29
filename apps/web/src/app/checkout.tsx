@@ -1,9 +1,9 @@
 import type { BillingProduct, BillingProvider, CheckoutOrder } from "@yonder/protocol";
 import { BrandedQrCode, Button, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
 import { useBillingActions, useBillingCatalog } from "@yonder/ui-data";
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AlipayIcon } from "../features/shared/alipay-icon.tsx";
 import { openCommerceUrl, supportsCommerce, trustedCommerceUrl } from "../lib/commerce-url.ts";
 import { useCommerceRequest } from "../lib/use-commerce-request.ts";
 import { CommerceDialog } from "./commerce-dialog.tsx";
@@ -143,7 +143,10 @@ function Checkout({ products, onClose }: { products: BillingProduct[]; onClose: 
 								<Button onClick={() => place(item, "wechat")}>{t("commerce.billing.wechat")}</Button>
 							) : null}
 							{item.providers.includes("alipay") ? (
-								<Button onClick={() => place(item, "alipay")}>{t("commerce.billing.alipay")}</Button>
+								<Button onClick={() => place(item, "alipay")}>
+									<AlipayIcon />
+									{t("commerce.billing.alipay")}
+								</Button>
 							) : null}
 						</div>
 					</FormSection>
@@ -164,7 +167,7 @@ function Checkout({ products, onClose }: { products: BillingProduct[]; onClose: 
 							className="self-start"
 							onClick={() => void openPayment(activeOrder)}
 						>
-							<ExternalLink size={16} aria-hidden="true" />
+							<AlipayIcon />
 							{t("commerce.billing.openAlipay")}
 						</Button>
 					) : null}

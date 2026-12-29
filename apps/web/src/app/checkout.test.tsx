@@ -9,7 +9,7 @@ import { CheckoutEntry } from "./checkout.tsx";
 const actions = vi.hoisted(() => ({ create: vi.fn(), read: vi.fn(), refreshQuota: vi.fn() }));
 vi.mock("@yonder/ui-data", () => ({
 	useBillingCatalog: () => [
-		{ id: "fixture", title: "Credit pack", amountMinor: 1234, currency: "CNY", providers: ["wechat"] },
+		{ id: "fixture", title: "Credit pack", amountMinor: 1234, currency: "CNY", providers: ["wechat", "alipay"] },
 	],
 	useBillingActions: () => actions,
 }));
@@ -48,4 +48,27 @@ test("checkout follows the server after expiry and refreshes credits only once p
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("Alipay selection and checkout show the brand without changing button names", async () => {
+	const order = { id: "fixture-order", status: "pending", expiresAt: new Date(Date.now() + 60000).toISOString() };
+	actions.create.mockResolvedValue({
+		...order,
+		action: { type: "redirect", url: "https://openapi.alipay.com/gateway.do?sign=fixture" },
+	});
+	actions.read.mockResolvedValue(order);
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<CheckoutEntry />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Buy credits" }));
+	const select = screen.getByRole("button", { name: "Alipay" });
+	const logo = select.querySelector("img");
+	expect(logo).toHaveAttribute("alt", "");
+	expect(logo).toHaveAttribute("aria-hidden", "true");
+	expect(screen.getByRole("button", { name: "WeChat Pay" }).querySelector("img")?.src).not.toBe(logo?.src);
+	await act(async () => fireEvent.click(select));
+	expect(actions.create).toHaveBeenCalledWith("fixture", "alipay", expect.any(AbortSignal));
+	expect(screen.getByRole("button", { name: "Open Alipay checkout" }).querySelector("img")?.src).toBe(logo?.src);
 });

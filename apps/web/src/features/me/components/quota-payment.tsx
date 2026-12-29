@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { openCommerceUrl, supportsCommerce } from "../../../lib/commerce-url.ts";
 import { internalBuild } from "../../../lib/config.ts";
 import { paymentAction, pointProviders } from "../../../lib/payment-providers.ts";
+import { AlipayIcon } from "../../shared/alipay-icon.tsx";
 
 import "./quota-payment.css";
 
@@ -331,6 +332,7 @@ export function PointPayment({
 							else void create(attempt);
 						}}
 					>
+						{!wechat && <AlipayIcon />}
 						{action?.type === "redirect" ? t("me.quota.membership.reopen") : t("me.quota.membership.continuePayment")}
 					</Button>
 				</>
@@ -479,6 +481,7 @@ function PaymentForm({
 							void onPay({ ...offer, provider, requestKey: crypto.randomUUID(), expiresAt: Date.now() + 900000 });
 						}}
 					>
+						{provider === "alipay" && <AlipayIcon />}
 						{provider === "wechat"
 							? `${t("commerce.billing.wechat")} ${price(verified.amountMinor)}`
 							: t("me.quota.membership.pay", { price: price(verified.amountMinor) })}
