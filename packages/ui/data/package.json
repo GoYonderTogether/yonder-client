@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/ui-data",
 	"private": true,
-	"version": "0.3.26122904",
+	"version": "0.3.26122905",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
@@ -10,12 +10,12 @@
 	"dependencies": {
 		"@tanstack/react-query": "5.107.1",
 		"@tanstack/react-query-persist-client": "5.107.1",
-		"@yonder/api-client": "0.3.26122904",
-		"@yonder/protocol": "0.3.26122904",
-		"@yonder/ui-i18n": "0.3.26122904",
-		"@yonder/ui-tokens": "0.3.26122904",
+		"@yonder/api-client": "0.3.26122905",
+		"@yonder/protocol": "0.3.26122905",
+		"@yonder/ui-i18n": "0.3.26122905",
+		"@yonder/ui-tokens": "0.3.26122905",
 		"zustand": "5.1.0",
-		"@yonder/chat-model": "0.3.26122904"
+		"@yonder/chat-model": "0.3.26122905"
 	},
 	"peerDependencies": {
 		"react": ">=19"
