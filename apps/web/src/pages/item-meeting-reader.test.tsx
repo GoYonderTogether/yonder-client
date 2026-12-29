@@ -613,3 +613,24 @@ test("report renders Markdown safely and copies its original source", async () =
 	expect(await screen.findByText("已复制")).toBeTruthy();
 	expect(writeText).toHaveBeenCalledWith(summary);
 });
+
+test("short fillers keep time, an edit button and explicit speaker names", () => {
+	renderReading(
+		makeMeeting({
+			batches: [],
+			transcript: [
+				"00:00:01.000–00:00:02.100 第1段说话人1：哦。",
+				"00:00:02.100–00:00:03.000 第1段说话人2：呃。",
+				"00:00:03.000–00:00:04.000 第1段说话人3：没问题。",
+			].join("\n"),
+			speakerLabels: [{ batch: "1", number: "2", name: "小林" }],
+		}),
+	);
+	expect(screen.getByText("哦。")).toBeTruthy();
+	expect(screen.getByText("00:01")).toBeTruthy();
+	expect(screen.queryByText("说话人 1")).toBeNull();
+	expect(screen.getByText("小林")).toBeTruthy();
+	expect(screen.getByText("说话人 3")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "编辑说话人 1" }));
+	expect(screen.getByRole("textbox")).toBeTruthy();
+});

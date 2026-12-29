@@ -5,6 +5,7 @@ import { useContacts, useMeetingSpeaker, usePerson } from "@yonder/ui-data";
 import { Pencil } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { SpeakerDisplay } from "../features/meetings/speaker-display.ts";
 
 function Friends({ query, select }: { query: string; select: (friend: Member) => void }) {
 	const { t } = useTranslation();
@@ -161,11 +162,11 @@ function EditSpeaker({
 export function MeetingSpeaker({
 	meeting,
 	speaker,
-	showBatch,
+	display,
 }: {
 	meeting: MeetingRecord;
 	speaker: MeetingTranscriptSpeaker;
-	showBatch: boolean;
+	display: ReturnType<SpeakerDisplay>;
 }) {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
@@ -176,7 +177,7 @@ export function MeetingSpeaker({
 		? label.memberId
 			? `@${label.name}`
 			: label.name
-		: t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", { ...speaker });
+		: t(display === "scoped" ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", { ...speaker });
 	return (
 		<>
 			<Button
@@ -187,7 +188,7 @@ export function MeetingSpeaker({
 				aria-label={t("meetingRecorder.editSpeaker", { name })}
 				onClick={() => setOpen(!open)}
 			>
-				<strong className="truncate">{name}</strong>
+				{label || display !== "quiet" || open ? <strong className="truncate">{name}</strong> : null}
 				<Pencil size={12} aria-hidden />
 			</Button>
 			{open ? (

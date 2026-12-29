@@ -1,5 +1,5 @@
 import { formatMeetingTime } from "@yonder/protocol";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
@@ -13,6 +13,7 @@ import {
 } from "./live-transcript.ts";
 import { MeetingClip } from "./meeting-clip.tsx";
 import type { RecordingWriter } from "./recording-context.tsx";
+import { type SpeakerDisplay, speakerDisplay } from "./speaker-display.ts";
 
 /**
  * The recording timeline. In the single-source case it is the plain transcript-plus-photos list it
@@ -46,7 +47,10 @@ export function MeetingTimeline({
 			? grouped.flatMap<RecordingRow>((row) => (row.kind === "speech" && row.turns ? row.turns : [row]))
 			: grouped;
 	}, [transcript, photos, items, editable]);
-	const batches = new Set(transcript.flatMap(({ timing }) => (timing?.speaker ? [timing.speaker.batch] : [])));
+	const display = speakerDisplay(
+		transcript,
+		items?.filter((item) => item.kind === "note"),
+	);
 	const latest = rows.findLast((entry) => entry.kind === "speech");
 	return rows.map((row, index) => (
 		<Row
@@ -55,7 +59,7 @@ export function MeetingTimeline({
 			row={row}
 			previous={rows[index - 1]}
 			current={row === latest}
-			showBatch={batches.size > 1}
+			display={display}
 			onPhotoOpen={onPhotoOpen}
 			onSendToBot={onSendToBot}
 			onMessageOpen={onMessageOpen}
@@ -74,7 +78,7 @@ function Row({
 	previous,
 	row,
 	current,
-	showBatch,
+	display,
 	onPhotoOpen,
 	onSendToBot,
 	onMessageOpen,
@@ -85,7 +89,7 @@ function Row({
 	row: RecordingRow;
 	previous: RecordingRow | undefined;
 	current: boolean;
-	showBatch: boolean;
+	display: SpeakerDisplay;
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
@@ -104,7 +108,7 @@ function Row({
 			row.timing.speaker.number === last.speaker.number &&
 			row.timing.startMs - last.endMs < 30_000,
 	);
-	return <SpeechRow writer={writer} entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
+	return <SpeechRow writer={writer} entry={row} current={current} display={display} sameSpeaker={sameSpeaker} />;
 }
 
 export function MeetingMaterial({
@@ -142,21 +146,28 @@ function SpeechRow({
 	sameSpeaker,
 	entry,
 	current,
-	showBatch,
+	display,
 }: {
 	writer?: RecordingWriter | undefined;
 	entry: Extract<RecordingRow, { kind: "speech" }>;
 	sameSpeaker: boolean;
 	current: boolean;
-	showBatch: boolean;
+	display: SpeakerDisplay;
 }) {
 	const { t } = useTranslation();
 	const { timing, text } = entry;
 	const previous = Number(timing?.speaker?.number ?? 0);
+	const label = timing?.speaker && display(timing.speaker);
 	const meta = timing && (
 		<>
-			{timing.speaker ? (
-				<span>{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", timing.speaker)}</span>
+			{label === "quiet" ? (
+				writer ? (
+					<Pencil size={12} aria-hidden />
+				) : null
+			) : timing.speaker ? (
+				<span>
+					{t(label === "scoped" ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", timing.speaker)}
+				</span>
 			) : null}
 			<time>{formatMeetingTime(timing.startMs)}</time>
 		</>

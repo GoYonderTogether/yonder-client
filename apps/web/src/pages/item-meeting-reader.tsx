@@ -18,6 +18,7 @@ import { recordingSentenceHash } from "../app/product-links.ts";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { MeetingLiveDocument } from "../features/meetings/meeting-live-document.tsx";
 import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
+import { type SpeakerDisplay, speakerDisplay } from "../features/meetings/speaker-display.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
@@ -121,13 +122,13 @@ function TranscriptParagraph({
 	paragraph: { startMs, endMs, speaker, text, sentences },
 	meeting,
 	position,
-	showBatch,
+	display,
 	onSeek,
 }: {
 	paragraph: MeetingTranscriptParagraph;
 	meeting: MeetingRecord;
 	position: number | null;
-	showBatch: boolean;
+	display: SpeakerDisplay;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
 	const { t } = useTranslation();
@@ -219,7 +220,7 @@ function TranscriptParagraph({
 					) : (
 						<time>{time}</time>
 					)}
-					{speaker ? <MeetingSpeaker meeting={meeting} speaker={speaker} showBatch={showBatch} /> : null}
+					{speaker ? <MeetingSpeaker meeting={meeting} speaker={speaker} display={display(speaker)} /> : null}
 				</div>
 			) : null}
 			<p ref={content} {...handlers} className="select-text whitespace-pre-wrap wrap-anywhere">
@@ -234,13 +235,13 @@ function TranscriptParagraphs({
 	meeting,
 	paragraphs,
 	position,
-	showBatch,
+	display,
 	onSeek,
 }: {
 	paragraphs: MeetingTranscriptParagraph[];
 	meeting: MeetingRecord;
 	position: number | null;
-	showBatch: boolean;
+	display: SpeakerDisplay;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
 	return paragraphs.map((paragraph, index) => (
@@ -250,7 +251,7 @@ function TranscriptParagraphs({
 			paragraph={paragraph}
 			meeting={meeting}
 			position={position}
-			showBatch={showBatch}
+			display={display}
 			onSeek={onSeek}
 		/>
 	));
@@ -421,17 +422,20 @@ export function MeetingReading({
 	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const { entries, fallback, paragraphs, showBatch } = useMemo(() => {
+	const { entries, fallback, paragraphs, display } = useMemo(() => {
 		const entries = recordingEntries(meeting);
 		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
 		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
 		const paragraphs = batches.length ? batches.flatMap((batch) => batch.paragraphs) : fallback;
-		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
+
 		return {
 			entries,
 			paragraphs,
 			fallback: batches.length ? null : fallback,
-			showBatch: speakerBatches.size > 1,
+			display: speakerDisplay(
+				paragraphs.flatMap((p) => p.sentences),
+				meeting.notes,
+			),
 		};
 	}, [meeting]);
 	const audioDuration = useMemo(
@@ -763,7 +767,7 @@ export function MeetingReading({
 										meeting={meeting}
 										position={position}
 										paragraphs={fallback}
-										showBatch={showBatch}
+										display={display}
 										onSeek={seekTo}
 									/>
 								</div>
@@ -789,7 +793,7 @@ export function MeetingReading({
 											meeting={meeting}
 											position={position}
 											paragraphs={entry.paragraphs}
-											showBatch={showBatch}
+											display={display}
 											onSeek={seekTo}
 										/>
 									</section>
