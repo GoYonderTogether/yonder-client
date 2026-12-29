@@ -3,6 +3,7 @@ import { GesturePanel, SidePageActions, useShellChrome } from "@yonder/ui-shell"
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { canShareNatively, shareNatively } from "../lib/external-share.ts";
 import { savePreviewImage, supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
@@ -45,16 +46,13 @@ export function downloadAttachment(file: PreviewFile) {
 		typeof File !== "undefined" &&
 		/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) &&
 		typeof navigator.canShare === "function" &&
-		typeof navigator.share === "function"
+		canShareNatively()
 	) {
 		const shareFile = new File([file.blob], file.name, {
 			type: file.mimeType || file.blob.type || "application/octet-stream",
 		});
 		if (navigator.canShare({ files: [shareFile] })) {
-			void navigator.share({ files: [shareFile] }).catch((error: unknown) => {
-				if (error instanceof DOMException && error.name === "AbortError") return;
-				triggerBrowserDownload(file);
-			});
+			void shareNatively({ files: [shareFile] }).catch(() => triggerBrowserDownload(file));
 			return;
 		}
 	}

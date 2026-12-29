@@ -68,3 +68,18 @@ test("uses the native UTF-8 and invitation link limits without truncating", () =
 	expect(fitsWechat({ text: "邀请", url: "https://other.example/i/abc" })).toBe(false);
 	expect(fitsWechat({ text: "字".repeat(171), url: "https://yonderbot.net/i/abc" })).toBe(false);
 });
+
+test("permits canonical public content links only", () => {
+	const url = "https://yonderbot.net/s/abcdef0123456789abcdef0123456789";
+	expect(fitsWechat({ text: "分享", url })).toBe(true);
+	for (const invalid of [
+		url.slice(0, -1),
+		url.toUpperCase(),
+		`${url}/more`,
+		`${url}?ticket=x`,
+		`${url}#x`,
+		url.replace(".net/", ".net.example/"),
+	]) {
+		expect(fitsWechat({ text: "分享", url: invalid })).toBe(false);
+	}
+});

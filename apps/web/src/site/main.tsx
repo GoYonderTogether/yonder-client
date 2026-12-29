@@ -1,6 +1,6 @@
 /**
  * Entry of the public site (`VITE_YONDER_SURFACE=site`): the landing, the download page, the two legal
- * documents and shared invitation links. The application and private account pages are not part
+ * documents, invitations and public text links. The application and private account pages are not part
  * of this build; any other address goes back to the landing.
  */
 import { resolveDownload } from "../features/landing/downloads.ts";
@@ -12,7 +12,10 @@ if (!root) throw new Error("site.html has no #root element");
 const path = location.pathname.replace(/\/+$/, "") || "/";
 const invitation = /^\/i\/([A-Za-z0-9_-]{1,64})$/.exec(path)?.[1];
 
-if (invitation) {
+if (path === "/s" || path.startsWith("/s/")) {
+	const code = /^\/s\/([a-f0-9]{32})$/.exec(path)?.[1];
+	void import("./mount-share.tsx").then(({ mountShare }) => mountShare(root, code));
+} else if (invitation) {
 	void import("./mount-invite.tsx").then(({ mountInvite }) =>
 		mountInvite(root, { mode: "invite", inviteCode: invitation }),
 	);

@@ -31,7 +31,9 @@ export function fitsWechat({ text, url }: ShareContent) {
 	if (!text.trim() || text.includes("\0")) return false;
 	const size = new TextEncoder().encode(text).length;
 	if (url === undefined) return size < 10240;
-	return size <= 512 && url.length <= 1024 && /^https:\/\/yonderbot\.net\/i\/[A-Za-z0-9_-]+$/.test(url);
+	return (
+		size <= 512 && url.length <= 1024 && /^https:\/\/yonderbot\.net\/(?:i\/[A-Za-z0-9_-]+|s\/[0-9a-f]{32})$/.test(url)
+	);
 }
 
 /** A successful handoff opens the composer. The sender still decides whether to publish. */

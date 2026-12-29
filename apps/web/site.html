@@ -2,6 +2,13 @@
 <html lang="en">
 	<head>
 		<meta charset="UTF-8" />
+		<script>
+			if (location.pathname.startsWith("/s/")) {
+				for (const [name, content] of [["referrer", "no-referrer"], ["robots", "noindex, nofollow, noarchive"]]) {
+					document.head.append(Object.assign(document.createElement("meta"), { name, content }));
+				}
+			}
+		</script>
 		<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 		<meta name="description" content="Yonder 记住你走过的每一天。把聊天、照片和日程整理成时间线，帮你回顾过去，安排下一步。" />

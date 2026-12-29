@@ -30,7 +30,7 @@ async fn available<R: Runtime>(app: AppHandle<R>) -> bool {
     }
 }
 
-#[cfg(wechat_sdk)]
+#[cfg(any(wechat_sdk, test))]
 fn valid(scene: &str, text: &str, url: Option<&str>) -> bool {
     if !matches!(scene, "session" | "timeline") || text.trim().is_empty() || text.contains('\0') {
         return false;
@@ -40,7 +40,7 @@ fn valid(scene: &str, text: &str, url: Option<&str>) -> bool {
         Some(link) => {
             text.len() <= 512
                 && link.len() <= 1024
-                && link
+                && (link
                     .strip_prefix("https://yonderbot.net/i/")
                     .is_some_and(|code| {
                         !code.is_empty()
@@ -48,6 +48,14 @@ fn valid(scene: &str, text: &str, url: Option<&str>) -> bool {
                                 .bytes()
                                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
                     })
+                    || link
+                        .strip_prefix("https://yonderbot.net/s/")
+                        .is_some_and(|code| {
+                            code.len() == 32
+                                && code
+                                    .bytes()
+                                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+                        }))
         }
     }
 }
@@ -154,4 +162,24 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         Ok(())
     });
     builder.build()
+}
+
+#[test]
+fn wechat_validates_public_links_before_entering_the_sdk() {
+    let url = "https://yonderbot.net/s/abcdef0123456789abcdef0123456789";
+    assert!(valid("session", "分享", Some(url)));
+    assert!(valid(
+        "timeline",
+        "邀请",
+        Some("https://yonderbot.net/i/test_1")
+    ));
+    for invalid in [
+        format!("{url}?ticket=x"),
+        format!("{url}/more"),
+        url.replace("abcdef", "ABCDEF"),
+        url.replace(".net/", ".net.example/"),
+        url[..url.len() - 1].into(),
+    ] {
+        assert!(!valid("session", "分享", Some(&invalid)));
+    }
 }
