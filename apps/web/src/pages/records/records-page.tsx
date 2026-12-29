@@ -293,7 +293,7 @@ export function RecordsPage() {
 					) : (
 						<>
 							{!listVisible && <RecordTags compact />}
-							{tag && (
+							{listVisible && tag && (
 								<TagHeading
 									tag={tag}
 									count={page.isPending || page.isError ? undefined : page.records.length}

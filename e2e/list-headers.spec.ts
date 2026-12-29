@@ -131,6 +131,59 @@ for (const width of [1280, 820, 390]) {
 test.describe("phone header", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
+	test("keeps compact tag controls reachable and shows temporary selections", async ({ page }) => {
+		await isolate(page);
+		const long = "每周和家人一起去过的公园与咖啡馆";
+		await page.addInitScript(
+			(last) =>
+				localStorage.setItem(
+					"yonder.record-tags:settings-person",
+					JSON.stringify(["猫咪", "灵感", "生活", "旅行", last]),
+				),
+			long,
+		);
+		await page.route("**/v1/memory/personal-records**", (route) => {
+			const tag = new URL(route.request().url()).searchParams.get("tag");
+			const items = ["疫苗时间表", "旅行攻略", "午后散步"].map((title, i) => ({
+				id: `note:${i}`,
+				title,
+				text: title,
+				kind: "note",
+				saved: true,
+				pinned: i < 2,
+				attachments: [],
+				at: new Date().toISOString(),
+				tags: i === 2 ? ["散步", long] : [],
+			}));
+			return route.fulfill({
+				json: { items: items.filter((item) => !tag || item.tags.includes(tag)), nextCursor: null },
+			});
+		});
+		await page.goto("/memory");
+		const bar = page.locator(".record-quick-tags");
+		const all = bar.getByRole("link", { name: "全部", exact: true });
+		const manage = bar.getByRole("button", { name: "全部标签" });
+		await expect(all).toHaveAttribute("aria-current", "page");
+		await expect(page.locator(".record-pin")).toHaveCount(1);
+		await page.locator(".record-pins .record-expand").tap();
+		await expect(page.locator(".record-pin")).toHaveCount(2);
+		await manage.tap();
+		await page.getByRole("button", { name: long, exact: true }).tap();
+		const current = bar.getByRole("link", { name: long });
+		await expect(current).toHaveAttribute("aria-current", "page");
+		await expect(current).toBeInViewport({ ratio: 0.98 });
+		await expect(all).toBeInViewport({ ratio: 1 });
+		await expect(manage).toBeInViewport({ ratio: 1 });
+		await expect(page.getByRole("region", { name: "记录", exact: true }).locator(".record-tag-heading")).toHaveCount(0);
+		await manage.tap();
+		await page.getByRole("button", { name: "散步", exact: true }).tap();
+		await expect(bar.getByRole("link", { name: "散步" })).toHaveAttribute("aria-current", "page");
+		await all.tap();
+		await expect(bar.getByText("散步")).toHaveCount(0);
+		await expect(all).toHaveAttribute("aria-current", "page");
+		await expect(page.locator(".record-pin")).toHaveCount(1);
+	});
+
 	test("shows settings on AI and centered titles on Tasks and Memory", async ({ page }, info) => {
 		await isolate(page);
 		await page.goto("/ai");
@@ -274,7 +327,10 @@ test("record tags filter saved notes, persist favorites and seed removable tags 
 	await page.getByText("将「灵感」加入常用标签").click();
 	await expect(page.locator(".record-tag-heading")).toContainText("灵感");
 	await page.setViewportSize({ width: 390, height: 820 });
-	await page.locator(".record-quick-tags").getByText("全部标签").click();
+	const bar = page.locator(".record-quick-tags");
+	await expect(bar.getByRole("link", { name: "灵感" })).toHaveAttribute("aria-current", "page");
+	await expect(page.getByRole("region", { name: "记录", exact: true }).locator(".record-tag-heading")).toHaveCount(0);
+	await bar.getByRole("button", { name: "全部标签" }).click();
 	await page.getByRole("button", { name: "从常用标签移除「灵感」" }).click();
 	await page.getByRole("button", { name: "猫咪", exact: true }).click();
 	await expect(page.locator(".record-quick-tags")).not.toContainText("灵感");

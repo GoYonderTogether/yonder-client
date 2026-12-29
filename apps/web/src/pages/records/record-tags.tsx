@@ -2,7 +2,7 @@ import { Button, IconButton, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { Hash, Layers, Pin, Plus, Star, Tags, X } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { recordTitle } from "./record-preview.ts";
@@ -99,36 +99,70 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 	const [picker, setPicker] = useState<"add" | "all">();
 	const tag = useRecordTag();
 	const [params] = useSearchParams();
-	const all = (
-		<button type="button" className="record-all-tags" onClick={() => setPicker("all")}>
-			<Tags size={18} aria-hidden />
-			{t("records.allTags")}
-		</button>
-	);
+	// Keep a one-off selection visible without adding it to the user's favorites.
+	const names = compact && tag && !favorites.includes(tag) ? [tag, ...favorites] : favorites;
+	const strip = useRef<HTMLDivElement>(null);
+	const selectedIndex = compact ? names.indexOf(tag) : -1;
+	useLayoutEffect(() => {
+		const row = strip.current;
+		if (!row) return;
+		const selected = row.children.item(selectedIndex);
+		if (!tag || !selected) {
+			row.scrollLeft = 0;
+			return;
+		}
+		// Only move the horizontal strip. The feed restores its own vertical offset.
+		const reveal = () => {
+			const bounds = row.getBoundingClientRect();
+			const item = selected.getBoundingClientRect();
+			if (item.left < bounds.left) row.scrollLeft += item.left - bounds.left;
+			else if (item.right > bounds.right) row.scrollLeft += item.right - bounds.right;
+		};
+		reveal();
+		const observer = new ResizeObserver(reveal);
+		observer.observe(row);
+		return () => observer.disconnect();
+	}, [tag, selectedIndex]);
+	const links = names.map((name) => (
+		<Link
+			key={name}
+			to="/memory"
+			state={{ recordTag: { owner, name } }}
+			aria-current={!params.has("record") && tag === name ? "page" : undefined}
+		>
+			{!compact && <Hash size={17} aria-hidden />}
+			<span>{name}</span>
+		</Link>
+	));
 	return (
 		<section className={compact ? "record-quick-tags" : "record-sidebar-tags"}>
 			{compact ? (
-				all
-			) : (
-				<h2>
-					{t("records.favorites")}
-					<IconButton aria-label={t("records.addTag")} onClick={() => setPicker("add")}>
-						<Plus />
+				<>
+					<Link to="/memory" aria-current={!tag ? "page" : undefined}>
+						<span>{t("records.searchTypes.all")}</span>
+					</Link>
+					<div ref={strip} className="record-tag-strip">
+						{links}
+					</div>
+					<IconButton aria-label={t("records.allTags")} title={t("records.allTags")} onClick={() => setPicker("all")}>
+						<Tags />
 					</IconButton>
-				</h2>
+				</>
+			) : (
+				<>
+					<h2>
+						{t("records.favorites")}
+						<IconButton aria-label={t("records.addTag")} onClick={() => setPicker("add")}>
+							<Plus />
+						</IconButton>
+					</h2>
+					{links}
+					<button type="button" className="record-all-tags" onClick={() => setPicker("all")}>
+						<Tags size={18} aria-hidden />
+						{t("records.allTags")}
+					</button>
+				</>
 			)}
-			{favorites.map((name) => (
-				<Link
-					key={name}
-					to="/memory"
-					state={{ recordTag: { owner, name } }}
-					aria-current={!params.has("record") && tag === name ? "page" : undefined}
-				>
-					<Hash size={17} aria-hidden />
-					<span>{name}</span>
-				</Link>
-			))}
-			{!compact && all}
 			{picker && <TagPicker add={picker === "add"} close={() => setPicker(undefined)} />}
 		</section>
 	);

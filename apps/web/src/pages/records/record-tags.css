@@ -15,34 +15,51 @@
 	margin-top: var(--spacing-1);
 }
 .record-quick-tags {
-	overflow-x: auto;
-	padding: var(--spacing-2) 0;
-	scrollbar-width: none;
+	padding-block: var(--spacing-1);
+	border-bottom: 1px solid var(--color-border-subtle);
+	gap: var(--spacing-1);
 }
-.record-quick-tags a,
-.record-quick-tags .record-all-tags {
+.record-tag-strip {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	gap: var(--spacing-1);
+	overflow-x: auto;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+}
+.record-quick-tags a {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--spacing-1);
 	flex: none;
-	max-width: 75%;
+	max-width: 100%;
 	min-height: 36px;
-	padding: 0 var(--spacing-3);
-	background: var(--color-bg-subtle);
 	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
+	font-size: var(--text-body);
 	border-radius: var(--radius-full);
 	text-decoration: none;
 }
-.record-quick-tags a[aria-current] {
-	background: var(--color-accent-subtle);
-	color: var(--color-accent-text);
+@media (pointer: coarse) {
+	.record-quick-tags a {
+		min-height: var(--hit-target);
+		min-width: var(--hit-target);
+		justify-content: center;
+	}
+}
+.record-quick-tags a span {
+	line-height: 36px;
+	padding-inline: var(--spacing-3);
+	border-radius: var(--radius-full);
 }
 .record-quick-tags a span,
 .record-tag-heading h2 {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.record-quick-tags a[aria-current] span {
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
 }
 .record-tag-heading {
 	padding-block: var(--spacing-3);

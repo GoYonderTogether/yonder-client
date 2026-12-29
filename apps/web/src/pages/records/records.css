@@ -525,6 +525,23 @@
 	color: var(--color-danger);
 }
 @container (max-width: 470px) {
+	.record-pins {
+		margin-bottom: var(--spacing-4);
+	}
+	.record-pin {
+		padding: var(--spacing-3);
+	}
+	.record-pin-title strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.record-pin .record-items > span:not(:first-child) {
+		display: none;
+	}
+	.record-pin .record-excerpt {
+		-webkit-line-clamp: 1;
+	}
 	.record-day {
 		grid-template-columns: 3.25em minmax(0, 1fr);
 		gap: var(--spacing-3);
@@ -545,9 +562,6 @@
 @container (max-width: 310px) {
 	.record-feed {
 		padding-block-start: var(--spacing-2);
-	}
-	.record-pins {
-		margin-bottom: var(--spacing-4);
 	}
 	.record-day {
 		display: block;
