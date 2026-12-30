@@ -8,6 +8,7 @@ import type { ClipInfo } from "../../app/use-meeting-screen-capture.ts";
 import { useMeetingSystemAudio } from "../../app/use-meeting-system-audio.ts";
 import { MAIN_BOT_PATH } from "../../app/use-phone-tabs.ts";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { useScopedNotice } from "../shared/notice.tsx";
 import { CameraDraftError } from "./camera-draft.tsx";
 import {
 	MeetingRecorderCapsule,
@@ -54,6 +55,22 @@ interface LiveMeetingView {
 }
 const NO_PHOTOS: MeetingPhoto[] = [];
 const START_CHECK_MS = 2000;
+
+// Two missed one-minute recorder heartbeats. Uploads and observer activity are not heartbeats.
+// Both timestamps come from the server, so local clock skew cannot mark a healthy phone stale.
+function useUnconfirmedCapture(scene: MeetingLiveCurrent | null) {
+	const confirmed = scene?.captureState === "recording" ? scene.captureConfirmedAt : undefined;
+	const serverTime = scene?.serverAtMs;
+	const [expired, setExpired] = useState<number>();
+	const remaining =
+		confirmed !== undefined && serverTime !== undefined ? 120_000 - Math.max(0, serverTime - confirmed) : undefined;
+	useEffect(() => {
+		if (remaining === undefined || remaining <= 0) return;
+		const timer = window.setTimeout(() => setExpired(confirmed), remaining);
+		return () => window.clearTimeout(timer);
+	}, [confirmed, remaining]);
+	return remaining !== undefined && (remaining <= 0 || expired === confirmed);
+}
 
 type Session = {
 	recordingBot?: RecordingBot | undefined;
@@ -213,6 +230,8 @@ export function useMeetingRecordingSurface(
 			(recording) => recording.id === joinScene.clientRecordingId && recording.state === "ended",
 		);
 	const joinable = !id && joinScene && joinScene.captureState !== "ended" && !stoppedHere ? joinScene : null;
+	const unconfirmed = useUnconfirmedCapture(joinable);
+	const stopNotice = useScopedNotice(`meeting-stop-${ownerId}`);
 	const joinScope = joinable ? `join:${joinable.meetingId}` : undefined;
 	const joinForeground = Boolean(joinable && joinable.conversationId === foregroundConversationId);
 
@@ -306,8 +325,6 @@ export function useMeetingRecordingSurface(
 		return true;
 	};
 	function joinEndConfirm(scene: MeetingLiveCurrent) {
-		// Ending from a joined device seals the recording remotely so a sleeping or offline primary
-		// device cannot leave the session stuck open.
 		return (
 			<ConfirmDialog
 				open={confirmingJoinEnd}
@@ -327,7 +344,9 @@ export function useMeetingRecordingSurface(
 						.then(() => joinMediaFinish.current?.())
 						.then(() => backup?.stop(scene.meetingId))
 						.then(() => api.setLiveMeetingState(scene.meetingId, { state: "ended" }))
-						.then(() => {
+						.then((result) => {
+							if (result.stopRequested)
+								stopNotice.show({ key: scene.meetingId, text: t("meetingRecorder.waitingForSync") });
 							setConfirmingJoinEnd(false);
 							setExpanded((current) => (current === joinScope ? undefined : current));
 							queryClient.setQueryData?.<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (current) =>
@@ -423,6 +442,7 @@ export function useMeetingRecordingSurface(
 				<MeetingJoinCapsule
 					backupDurationMs={backupRecording ? backup?.active?.durationMs : undefined}
 					scene={joinable}
+					unconfirmed={unconfirmed}
 					offline={networkOffline}
 					onOpen={openRecording}
 					capsuleRef={capsule}
@@ -433,6 +453,7 @@ export function useMeetingRecordingSurface(
 				<MeetingJoinPanel
 					key={joinable.meetingId}
 					scene={joinable}
+					unconfirmed={unconfirmed}
 					offline={networkOffline}
 					onEndRequest={() => {
 						setEndError(undefined);
@@ -451,6 +472,7 @@ export function useMeetingRecordingSurface(
 				!recovery &&
 				backupRecording &&
 				!networkOffline &&
+				!unconfirmed &&
 				joinable?.captureState === "recording" &&
 				joinable.sources.some((source) => source.role === "primary_audio" && source.leftAt === null)
 					? joinable.conversationId

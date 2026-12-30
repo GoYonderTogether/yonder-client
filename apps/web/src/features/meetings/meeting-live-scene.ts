@@ -120,7 +120,15 @@ export function useMeetingLiveScene(
 					return refreshScene(previous, {
 						...next,
 						...(request === stateChangedDuring
-							? { captureState: previous.captureState, pausedBy: previous.pausedBy }
+							? {
+									captureState: previous.captureState,
+									pausedBy: previous.pausedBy,
+									captureInterrupted: previous.captureInterrupted ?? false,
+									...(previous.captureConfirmedAt !== undefined
+										? { captureConfirmedAt: previous.captureConfirmedAt }
+										: {}),
+									...(previous.serverAtMs !== undefined ? { serverAtMs: previous.serverAtMs } : {}),
+								}
 							: {}),
 						sources: initial.sources !== previous.sources ? previous.sources : next.sources,
 						...(initial.transcript !== previous.transcript

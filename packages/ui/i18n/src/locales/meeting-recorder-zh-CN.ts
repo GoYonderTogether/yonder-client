@@ -90,6 +90,8 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		left: "已断开",
 	},
 	liveSummary: "实时纪要",
+	captureUnconfirmed: "录音状态待确认",
+	waitingForSync: "已请求结束，等待录音设备同步",
 	observerOffline: "本机离线",
 	transcriptThrough: "转写至 {{time}}",
 	summaryThrough: "已整理至 {{time}}",

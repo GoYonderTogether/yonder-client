@@ -25,11 +25,12 @@ vi.mock("@yonder/ui-data", async (load) => ({
 	useData: () => ({ realtime }),
 }));
 
-function state(captureState: MeetingLiveCurrent["captureState"], meetingId = "remote") {
+function state(captureState: MeetingLiveCurrent["captureState"], meetingId = "remote", captureConfirmedAt?: number) {
 	const event = {
 		type: "meeting.live.state",
 		eventId: captureState,
-		at: "now",
+		at: new Date(captureConfirmedAt ?? Date.now()).toISOString(),
+		...(captureConfirmedAt === undefined ? {} : { captureConfirmedAt, captureInterrupted: captureState === "paused" }),
 		meetingId,
 		captureState,
 		pausedBy: null,
@@ -261,7 +262,7 @@ test("an explicit start check cannot be overwritten by an earlier empty response
 	expect(result.current).toBeNull();
 });
 
-test("a pause arriving during an explicit lookup wins over a stale recording response", async () => {
+test("a capture interruption arriving during an explicit lookup wins over a stale recording response", async () => {
 	let finish!: (value: { live: MeetingLiveCurrent }) => void;
 	const check = { current: null as (() => Promise<void>) | null };
 	api.currentLiveMeeting.mockResolvedValueOnce({ live: remote }).mockReturnValueOnce(
@@ -272,12 +273,24 @@ test("a pause arriving during an explicit lookup wins over a stale recording res
 	const { result } = renderHook(() => useMeetingLiveScene("owner", check));
 	await act(async () => undefined);
 	const checking = check.current?.();
-	await act(async () => state("paused"));
+	await act(async () => state("paused", "remote", 500));
 	await act(async () => {
-		finish({ live: remote });
+		finish({ live: { ...remote, captureConfirmedAt: 100, serverAtMs: 150, captureInterrupted: false } });
 		await checking;
 	});
-	expect(result.current?.captureState).toBe("paused");
+	expect(result.current).toMatchObject({
+		captureState: "paused",
+		captureInterrupted: true,
+		captureConfirmedAt: 500,
+		serverAtMs: 500,
+	});
+	await act(async () => state("recording", "remote", 600));
+	expect(result.current).toMatchObject({
+		captureState: "recording",
+		captureInterrupted: false,
+		captureConfirmedAt: 600,
+		serverAtMs: 600,
+	});
 });
 
 test("open remote notes follow draft updates without polling an empty or ended scene", async () => {

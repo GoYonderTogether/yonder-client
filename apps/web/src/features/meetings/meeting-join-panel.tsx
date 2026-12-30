@@ -21,9 +21,11 @@ import {
 import { RecordingIndicator, recordingDuration } from "./meeting-recorder-capsule.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
-function observerStatus(scene: MeetingLiveCurrent, offline: boolean, disconnected: boolean) {
+function observerStatus(scene: MeetingLiveCurrent, offline: boolean, disconnected: boolean, unconfirmed: boolean) {
 	if (offline) return "meetingRecorder.observerOffline";
 	if (disconnected) return "meetingRecorder.deviceRole.left";
+	if (scene.captureInterrupted) return "meetingRecorder.interruptedCapsule";
+	if (unconfirmed) return "meetingRecorder.captureUnconfirmed";
 	if (scene.captureState === "paused") return "meetingRecorder.timerPaused";
 	return undefined;
 }
@@ -35,12 +37,14 @@ function observerStatus(scene: MeetingLiveCurrent, offline: boolean, disconnecte
  */
 export function MeetingJoinPanel({
 	scene,
+	unconfirmed = false,
 	offline,
 	onEndRequest,
 	backup,
 	onLocalMediaFinish,
 }: {
 	scene: MeetingLiveCurrent;
+	unconfirmed?: boolean;
 	offline: boolean;
 	onEndRequest: () => void;
 	backup?: MeetingBackup | undefined;
@@ -149,7 +153,7 @@ export function MeetingJoinPanel({
 	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
 	const primary = scene.sources.find((source) => source.role === "primary_audio");
 	const deviceLeftName = primary?.leftAt != null ? primary.deviceName : undefined;
-	const status = observerStatus(scene, offline, primary?.leftAt != null);
+	const status = observerStatus(scene, offline, primary?.leftAt != null, unconfirmed);
 	const through = transcript.findLast((entry) => entry.timing)?.timing?.endMs;
 	const detail = status
 		? t(status)
@@ -220,12 +224,14 @@ export function MeetingJoinPanel({
 // A remote live scene may outlast the microphone while its final segment uploads.
 export function MeetingJoinCapsule({
 	scene,
+	unconfirmed = false,
 	offline,
 	onOpen,
 	capsuleRef,
 	backupDurationMs,
 }: {
 	scene: MeetingLiveCurrent;
+	unconfirmed?: boolean;
 	offline?: boolean;
 	onOpen: () => void;
 	capsuleRef: Ref<HTMLElement>;
@@ -236,7 +242,7 @@ export function MeetingJoinCapsule({
 	const device = audio?.deviceName || t("meetingRecorder.name");
 	const paused = scene.captureState === "paused";
 	if (backupDurationMs === undefined) {
-		const status = observerStatus(scene, Boolean(offline), audio?.leftAt != null);
+		const status = observerStatus(scene, Boolean(offline), audio?.leftAt != null, unconfirmed);
 		const label = status
 			? `${t(status)} · ${device}`
 			: audio?.deviceName

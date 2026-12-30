@@ -89,6 +89,8 @@ export const meetingRecorderEn = {
 		left: "Disconnected",
 	},
 	liveSummary: "Live notes",
+	captureUnconfirmed: "Recording status unknown",
+	waitingForSync: "Stop requested. Waiting for the recorder to sync.",
 	observerOffline: "Offline here",
 	transcriptThrough: "Transcribed to {{time}}",
 	summaryThrough: "Updated through {{time}}",

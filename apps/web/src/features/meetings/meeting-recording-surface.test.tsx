@@ -567,3 +567,30 @@ test("offline without an existing scene starts locally without a lookup", () => 
 		online.mockRestore();
 	}
 });
+
+test("an observer expires only the last confirmed heartbeat, regardless of local clock or uploads", () => {
+	vi.useFakeTimers();
+	const recorder = controller(undefined);
+	liveScene.value = { ...remoteScene, serverAtMs: 120000, captureConfirmedAt: 1000 };
+	const view = () => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source="source" recorder={recorder} />
+		</I18nextProvider>
+	);
+	try {
+		const { rerender } = render(view());
+		const capsule = screen.getByRole("button", { name: "Expand recording" });
+		expect(capsule).not.toHaveTextContent("Recording status unknown");
+		act(() => vi.advanceTimersByTime(999));
+		liveScene.value = { ...liveScene.value, transcript: "More uploads" };
+		rerender(view());
+		act(() => vi.advanceTimersByTime(1));
+		expect(capsule).toHaveTextContent("Recording status unknown");
+		liveScene.value = { ...liveScene.value, serverAtMs: 121100, captureConfirmedAt: 121000 };
+		rerender(view());
+		expect(capsule).not.toHaveTextContent("Recording status unknown");
+	} finally {
+		liveScene.value = null;
+		vi.useRealTimers();
+	}
+});

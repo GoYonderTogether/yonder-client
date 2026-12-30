@@ -7,7 +7,12 @@
  * relies on the events from then on.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import type { MeetingLiveCaptionChanged, MeetingLiveCurrent, MeetingLiveItem } from "@yonder/protocol";
+import type {
+	MeetingLiveCaptionChanged,
+	MeetingLiveCurrent,
+	MeetingLiveItem,
+	MeetingLiveStateChanged,
+} from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 
 const TIMESTAMP = String.raw`\d{2}:[0-5]\d:[0-5]\d\.\d{3}`;
@@ -88,19 +93,23 @@ function patchScene(
 }
 
 /** `meeting.live.state`: the capture state and the device that paused or ended it. */
-export function applyLiveState(
-	client: QueryClient,
-	update: {
-		meetingId: string;
-		captureState: MeetingLiveCurrent["captureState"];
-		pausedBy: string | null;
-		endedBy: string | null;
-	},
-) {
+export function applyLiveState(client: QueryClient, update: MeetingLiveStateChanged & { at?: string }) {
 	patchScene(client, update.meetingId, (scene) =>
 		update.captureState === "ended"
 			? null
-			: { ...scene, captureState: update.captureState, pausedBy: update.pausedBy, endedBy: update.endedBy },
+			: {
+					...scene,
+					captureState: update.captureState,
+					pausedBy: update.pausedBy,
+					endedBy: update.endedBy,
+					captureInterrupted: update.captureInterrupted ?? false,
+					...(update.captureConfirmedAt !== undefined
+						? {
+								captureConfirmedAt: update.captureConfirmedAt,
+								serverAtMs: update.at ? Date.parse(update.at) : update.captureConfirmedAt,
+							}
+						: {}),
+				},
 	);
 }
 
