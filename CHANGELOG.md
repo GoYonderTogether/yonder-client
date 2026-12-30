@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.26123003] - 2026-12-30
+
+### Fixed
+
+- composer：scope post-send IME guard and harden iOS accessory removal
+- ci：restore unit and e2e tests after connector and animation updates
+- web：support older Chromium/Edge browsers on public site and web bundles
+
 ## [0.3.26123002] - 2026-12-30
 
 ### Fixed
