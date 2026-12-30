@@ -26,12 +26,15 @@ static UIView *yonderContentView(WKWebView *webView) {
 static void yonderDisableInputAccessory(WKWebView *webView) {
     UIView *contentView = yonderContentView(webView);
     if (contentView == nil) return;
-    NSString *className = NSStringFromClass([contentView class]);
+    // Use object_getClass so we subclass any active KVO NSKVONotifying_* class instead of clobbering it.
+    Class origClass = object_getClass(contentView);
+    if (origClass == nil) return;
+    NSString *className = NSStringFromClass(origClass);
     if ([className hasSuffix:@"_YonderNoAccessory"]) return;
     NSString *subName = [className stringByAppendingString:@"_YonderNoAccessory"];
     Class subClass = objc_getClass(subName.UTF8String);
     if (subClass == nil) {
-        subClass = objc_allocateClassPair([contentView class], subName.UTF8String, 0);
+        subClass = objc_allocateClassPair(origClass, subName.UTF8String, 0);
         if (subClass == nil) return;
         class_addMethod(subClass, @selector(inputAccessoryView), (IMP)yonderNilInputAccessoryView, "@@:");
         objc_registerClassPair(subClass);

@@ -594,7 +594,7 @@ test("reading quotes stay out of the question, are scoped to the owner and only 
 test("a leaked trailing newline during submit still clears the sent draft while new text survives", async () => {
 	const { result } = renderHook(() => useChatDraft("alice", "newline-race"));
 	await waitFor(() => expect(result.current.loaded).toBe(true));
-	act(() => result.current.setText("你看我微信今天加的好友就知道是谁了"));
+	act(() => result.current.setText("明天早上九点一起去咖啡店碰面讨论方案"));
 
 	let resolveSend!: () => void;
 	const send = vi.fn(
@@ -608,7 +608,7 @@ test("a leaked trailing newline during submit still clears the sent draft while 
 		pending = result.current.submit(send);
 	});
 	await waitFor(() => expect(send).toHaveBeenCalledOnce());
-	act(() => result.current.setText("你看我微信今天加的好友就知道是谁了\n"));
+	act(() => result.current.setText("明天早上九点一起去咖啡店碰面讨论方案\n"));
 	await act(async () => {
 		resolveSend();
 		await pending;

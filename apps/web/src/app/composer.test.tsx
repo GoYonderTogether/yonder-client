@@ -671,3 +671,45 @@ test("empty mobile composer never shows the fullscreen expand button even with s
 		if (original) Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", original);
 	}
 });
+
+test("backspacing a short draft to empty does not swallow retyping the same text or call resetIosIme", () => {
+	const changed = vi.fn();
+	const postMessage = vi.fn();
+	const webkitKey = "webkit" as const;
+	const prevWebkit = (window as unknown as Record<string, unknown>)[webkitKey];
+	(window as unknown as Record<string, unknown>)[webkitKey] = {
+		messageHandlers: { yonderImeReset: { postMessage } },
+	};
+	try {
+		const i18n = createI18n("zh-CN");
+		const frame = (draft: string) => (
+			<I18nextProvider i18n={i18n}>
+				<Composer
+					recipientName="Bot"
+					scope="edit"
+					draft={draft}
+					onDraftChange={changed}
+					onSend={vi.fn()}
+					disabled={false}
+					disconnected={false}
+					mobilePicker
+					sendOnEnter={false}
+				/>
+			</I18nextProvider>
+		);
+		const view = render(frame("好"));
+		const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+		input.focus();
+		fireEvent.input(input, { target: { value: "" }, inputType: "deleteContentBackward" });
+		view.rerender(frame(""));
+		expect(postMessage).not.toHaveBeenCalled();
+
+		changed.mockClear();
+		fireEvent.input(input, { target: { value: "好" }, inputType: "insertText", data: "好" });
+		expect(input.value).toBe("好");
+		expect(changed).toHaveBeenCalledWith("好");
+	} finally {
+		if (prevWebkit === undefined) delete (window as unknown as Record<string, unknown>)[webkitKey];
+		else (window as unknown as Record<string, unknown>)[webkitKey] = prevWebkit;
+	}
+});

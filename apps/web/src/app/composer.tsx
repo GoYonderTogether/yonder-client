@@ -250,44 +250,69 @@ export function Composer({
 		}
 		// An IME can start after Send but before the draft clears. Keep any genuinely new native edit.
 		if (draft === "" && prior.draft !== "") {
+			const clearedAfterSend = Boolean(
+				sentSnapshot.current &&
+					sentSnapshot.current.scope === scope &&
+					isSameDraftText(sentSnapshot.current.text, prior.draft),
+			);
 			if (field.value === "" || isSameDraftText(field.value, prior.draft)) {
 				const wasComposing = Boolean(composing.current);
 				composing.current = false;
 				delete field.dataset.composing;
-				lastCleared.current = { scope, text: prior.draft.trim(), at: performance.now() };
 				sentSnapshot.current = null;
 				if (field.value !== "") field.value = "";
 				field.scrollTop = 0;
-				if (field === document.activeElement) {
-					if (wasComposing || mobilePicker) resetIosIme();
-					try {
-						field.setSelectionRange(0, 0);
-					} catch {
-						// Ignore non-selectable field states.
+				// useComposerEditor's layout effect ran before composing was cleared; re-sync now.
+				editor.syncDraft(field);
+				if (clearedAfterSend) {
+					lastCleared.current = { scope, text: prior.draft.trim(), at: performance.now() };
+					if (field === document.activeElement) {
+						if (wasComposing || mobilePicker) resetIosIme();
+						try {
+							field.setSelectionRange(0, 0);
+						} catch {
+							// Ignore non-selectable field states.
+						}
 					}
+					frame = requestAnimationFrame(() => {
+						if (
+							input.current === field &&
+							latestDraft.current === "" &&
+							field.value &&
+							isSameDraftText(field.value, prior.draft)
+						) {
+							composing.current = false;
+							delete field.dataset.composing;
+							field.value = "";
+							field.scrollTop = 0;
+							editor.syncDraft(field);
+						}
+					});
+				} else {
+					lastCleared.current = null;
 				}
-				frame = requestAnimationFrame(() => {
-					if (
-						input.current === field &&
-						latestDraft.current === "" &&
-						field.value &&
-						isSameDraftText(field.value, prior.draft)
-					) {
-						composing.current = false;
-						delete field.dataset.composing;
-						field.value = "";
-						field.scrollTop = 0;
-						editor.syncDraft(field);
-					}
-				});
+			} else if (!clearedAfterSend) {
+				sentSnapshot.current = null;
+				lastCleared.current = null;
 			}
 		} else if (!composing.current && field.value !== draft) {
 			field.value = draft;
 			field.scrollTop = 0;
+			editor.syncDraft(field);
 		}
 		return () => cancelAnimationFrame(frame);
 	}, [input, scope, draft, mobilePicker, latestDraft, editor.syncDraft]);
-	function consumeStaleDomText(field: HTMLTextAreaElement, inputType?: string) {
+	function consumeStaleDomText(
+		field: HTMLTextAreaElement,
+		inputType?: string,
+		source: "input" | "compositionend" | "blur" = "input",
+	) {
+		const ghostSource =
+			source === "compositionend" ||
+			source === "blur" ||
+			inputType === "insertCompositionText" ||
+			inputType === "insertFromComposition" ||
+			Boolean(composing.current);
 		if (
 			inputType !== "insertFromPaste" &&
 			latestDraft.current === "" &&
@@ -295,7 +320,8 @@ export function Composer({
 			lastCleared.current.scope === scope &&
 			performance.now() - lastCleared.current.at < 800 &&
 			field.value &&
-			isSameDraftText(field.value, lastCleared.current.text)
+			isSameDraftText(field.value, lastCleared.current.text) &&
+			(ghostSource || (inputType === "insertText" && lastCleared.current.text.length >= 2))
 		) {
 			composing.current = false;
 			delete field.dataset.composing;
@@ -313,6 +339,13 @@ export function Composer({
 		) {
 			field.value = sentSnapshot.current.text;
 			return true;
+		}
+		if (
+			source === "input" &&
+			(inputType === "deleteContentBackward" || inputType === "deleteContentForward" || inputType === "deleteByCut")
+		) {
+			sentSnapshot.current = null;
+			lastCleared.current = null;
 		}
 		return false;
 	}
@@ -598,7 +631,7 @@ export function Composer({
 								onBlur={(event) => {
 									allowNativeEnter.current = false;
 									finishComposition(event.currentTarget);
-									consumeStaleDomText(event.currentTarget);
+									consumeStaleDomText(event.currentTarget, undefined, "blur");
 									completion.close();
 								}}
 								onScroll={(event) => {
@@ -644,7 +677,7 @@ export function Composer({
 								}
 								onCompositionStart={(event) => startComposition(event.currentTarget, "composition")}
 								onCompositionEnd={(event) => {
-									if (consumeStaleDomText(event.currentTarget)) return;
+									if (consumeStaleDomText(event.currentTarget, undefined, "compositionend")) return;
 									if (!composing.current) return;
 									finishComposition(event.currentTarget);
 									completion.sync(event.currentTarget);
