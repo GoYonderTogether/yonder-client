@@ -187,7 +187,7 @@ export type ServerEvent =
 	| { type: "schedule.changed"; eventId: string; at: string; schedule: Schedule }
 	| { type: "goals.changed"; eventId: string; at: string }
 	/** Timeline days and/or memory file paths changed. */
-	| { type: "memory.changed"; eventId: string; at: string; dates?: string[]; paths?: string[] }
+	| { type: "memory.changed"; eventId: string; at: string; dates?: string[]; paths?: string[]; source?: "connector" }
 	| { type: "session.revoked"; eventId: string; at: string; sessionId: string }
 	/** Sent only to the bound device's sessions: make this HTTP call locally and stream it back. */
 	| {
