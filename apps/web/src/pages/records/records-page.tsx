@@ -1,5 +1,5 @@
 import type { PersonalRecord } from "@yonder/protocol";
-import { Avatar, Button, IconButton, Menu, type MenuItem, Segmented, Spinner } from "@yonder/ui-components";
+import { Button, IconButton, Menu, type MenuItem, Segmented, Spinner } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import {
@@ -27,31 +27,17 @@ import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordSearch, type RecordSearchReturn } from "./record-search.tsx";
-import { RecordLinks, RecordTags, useRecordTag } from "./record-tags.tsx";
+import { AllRecordsLink, RecordLinks, RecordTags, useRecordTag } from "./record-tags.tsx";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
 import "./records.css";
 
 const home = "/memory";
 const recall = "/memory?view=recall&mode=timeline";
 export function RecordsSidebar() {
-	const { t } = useTranslation();
 	const [params] = useSearchParams();
-	const person = usePerson();
 	const reviewing = params.get("view") === "recall" || params.get("view") === "folders";
 	return (
-		<ListFrame
-			edgeFade
-			title={
-				person ? (
-					<span className="record-owner">
-						<Avatar size={28} src={person.avatarUrl} name={person.displayName} />
-						{person.displayName}
-					</span>
-				) : (
-					t("nav.memory")
-				)
-			}
-		>
+		<ListFrame edgeFade title={reviewing ? undefined : <AllRecordsLink />}>
 			{reviewing ? <RecallModes sidebar /> : <RecordLinks />}
 		</ListFrame>
 	);

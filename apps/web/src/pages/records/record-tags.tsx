@@ -18,19 +18,29 @@ export function useRecordTag() {
 		: "";
 }
 
-export function RecordLinks() {
+export function AllRecordsLink() {
 	const { t } = useTranslation();
 	const [params] = useSearchParams();
 	const tag = useRecordTag();
+	const id = params.get("record");
+	return (
+		<div className="record-nav record-home">
+			<Link to="/memory" aria-current={!id && !tag ? "page" : undefined}>
+				<Layers aria-hidden />
+				<span className="truncate">{t("records.all")}</span>
+			</Link>
+		</div>
+	);
+}
+
+export function RecordLinks() {
+	const { t } = useTranslation();
+	const [params] = useSearchParams();
 	const id = params.get("record");
 	const { records } = useRecords({ view: "home", limit: 40 });
 	const pinned = records.filter((r) => r.pinned);
 	return (
 		<nav className="record-nav" aria-label={t("nav.memory")}>
-			<Link to="/memory" aria-current={!id && !tag ? "page" : undefined}>
-				<Layers aria-hidden />
-				{t("records.all")}
-			</Link>
 			{pinned.length > 0 && (
 				<section>
 					<h2>{t("records.pinned")}</h2>
