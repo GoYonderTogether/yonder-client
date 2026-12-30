@@ -47,7 +47,7 @@ test("two independent browser permissions can be enabled and one revoked", async
 			<BrowserEngineSetting />
 		</I18nextProvider>,
 	);
-	const chromeSwitch = screen.getByRole("switch", { name: "Chrome" });
+	const chromeSwitch = await screen.findByRole("switch", { name: "Chrome" });
 	await waitFor(() => expect(chromeSwitch).toBeChecked());
 	expect(screen.getByRole("switch", { name: "Edge" })).toBeChecked();
 	fireEvent.click(chromeSwitch);
@@ -60,7 +60,7 @@ test("one explicit browser switch can approve a sole profile without a second pr
 			<BrowserEngineSetting />
 		</I18nextProvider>,
 	);
-	const chromeSwitch = screen.getByRole("switch", { name: "Chrome" });
+	const chromeSwitch = await screen.findByRole("switch", { name: "Chrome" });
 	await waitFor(() => expect(chromeSwitch).toBeEnabled());
 	fireEvent.click(chromeSwitch);
 	await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
@@ -79,7 +79,7 @@ async function enableChrome() {
 			<BrowserEngineSetting />
 		</I18nextProvider>,
 	);
-	const toggle = screen.getByRole("switch", { name: "Chrome" });
+	const toggle = await screen.findByRole("switch", { name: "Chrome" });
 	await waitFor(() => expect(toggle).toBeEnabled());
 	fireEvent.click(toggle);
 }
@@ -272,3 +272,144 @@ test.each(["incompatibleEngines", "unavailableEngines"])(
 		expect(screen.queryByRole("dialog")).toBeNull();
 	},
 );
+test("hides uninstalled Chrome and warns when only outdated Edge is installed", async () => {
+	invoke.mockResolvedValue({
+		selected: "builtin",
+		cliStatus: "ready",
+		daemonRunning: false,
+		daemonCompatible: null,
+		profiles: [],
+		installedBrowsers: [
+			{ engine: "edge", name: "Edge", version: "85.0.564.67", compatible: false, reason: "browser_outdated" },
+		],
+	});
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<BrowserEngineSetting />
+		</I18nextProvider>,
+	);
+	await screen.findByText("Edge");
+	expect(screen.queryByText("Chrome")).toBeNull();
+	expect(screen.getByText("当前版本过旧（85.0.564.67），请先升级 Edge 后再安装扩展。")).toBeVisible();
+	expect(screen.queryByRole("switch", { name: "Edge" })).toBeNull();
+});
+test("shows a clear message when no compatible Chrome or Edge browser is detected", async () => {
+	invoke.mockResolvedValue({
+		selected: "builtin",
+		cliStatus: "ready",
+		daemonRunning: false,
+		daemonCompatible: null,
+		profiles: [],
+		installedBrowsers: [],
+	});
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<BrowserEngineSetting />
+		</I18nextProvider>,
+	);
+	await screen.findByText("未检测到可用的浏览器");
+	expect(screen.queryByRole("switch")).toBeNull();
+});
+
+function showBrowserSettings() {
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<BrowserEngineSetting />
+		</I18nextProvider>,
+	);
+}
+test("an outdated saved browser can still be revoked", async () => {
+	invoke.mockResolvedValue({
+		...ready,
+		selections: [edge],
+		profiles: [],
+		installedBrowsers: [{ engine: "edge", name: "Edge", version: "85", compatible: false }],
+	});
+	showBrowserSettings();
+	expect(await screen.findByRole("link", { name: "升级 Edge" })).toHaveAttribute(
+		"href",
+		"https://www.microsoft.com/edge/download",
+	);
+	const toggle = screen.getByRole("switch", { name: "Edge" });
+	expect(toggle).toBeChecked();
+	fireEvent.click(toggle);
+	expect(selections()).toEqual([["task_browser_select_engine", { engine: "edge", disconnect: true }]]);
+});
+test("a startup failure offers retry instead of downloads and recovers", async () => {
+	invoke
+		.mockResolvedValueOnce({
+			...ready,
+			cliStatus: "start_failed",
+			daemonRunning: false,
+			profiles: [],
+			installedBrowsers: [],
+		})
+		.mockResolvedValue(ready);
+	showBrowserSettings();
+	await screen.findByText(/浏览器服务启动失败/);
+	expect(screen.queryByRole("link")).toBeNull();
+	fireEvent.click(screen.getByText("重试"));
+	await screen.findByRole("switch", { name: "Chrome" });
+	expect(selections()).toEqual([]);
+});
+test("a different Chromium browser uses its own name and requires explicit approval", async () => {
+	const brave = { engine: "chrome", browserName: "Brave", id: "Brave:123", label: "个人" };
+	invoke.mockResolvedValue({ ...ready, profiles: [brave], installedBrowsers: [] });
+	showBrowserSettings();
+	fireEvent.click(await screen.findByRole("switch", { name: "Brave" }));
+	const dialog = within(await screen.findByRole("dialog"));
+	expect(await screen.findByRole("dialog", { name: "连接 Brave" })).toBeVisible();
+	expect(selections()).toEqual([]);
+	expect(dialog.queryByText("在其他配置中安装")).toBeNull();
+	fireEvent.click(dialog.getByRole("button", { name: "个人" }));
+	expect(selections()).toEqual([
+		["task_browser_select_engine", { engine: "chrome", browserId: brave.id, privateMode: false }],
+	]);
+});
+test("multiple browsers on the same channel identify matching profile names", async () => {
+	invoke.mockResolvedValue({
+		...ready,
+		profiles: [
+			{ ...chrome, browserName: "Chrome", label: "工作" },
+			{ ...chrome, browserName: "Brave", id: "Brave:q", label: "工作" },
+		],
+	});
+	showBrowserSettings();
+	fireEvent.click(await screen.findByRole("switch", { name: "Chrome / Brave" }));
+	await screen.findByRole("button", { name: "Chrome · 工作" });
+	await screen.findByRole("button", { name: "Brave · 工作" });
+	expect(selections()).toEqual([]);
+});
+test("a profile that disappears never redirects to the Chrome store", async () => {
+	invoke
+		.mockResolvedValueOnce({ ...ready, profiles: [{ ...chrome, browserName: "Brave", id: "Brave:abc" }] })
+		.mockResolvedValue({ ...ready, profiles: [] });
+	showBrowserSettings();
+	fireEvent.click(await screen.findByRole("switch", { name: "Brave" }));
+	await screen.findByText(/打开 Brave/);
+	expect(screen.queryByText("去安装扩展")).toBeNull();
+	expect(selections()).toEqual([]);
+});
+test("a browser service error during connection has an actionable message", async () => {
+	const stopped = { ...ready, daemonRunning: false, profiles: [] };
+	invoke.mockResolvedValueOnce(stopped).mockResolvedValueOnce(stopped).mockRejectedValueOnce("browser_start_failed");
+	await enableChrome();
+	expect(await screen.findByRole("alert")).toHaveTextContent("浏览器服务启动失败");
+	expect(screen.queryByText("去安装扩展")).toBeNull();
+	expect(selections()).toEqual([]);
+});
+test("service failure does not hide the old Edge upgrade or a saved Brave permission", async () => {
+	invoke.mockResolvedValue({
+		...ready,
+		cliStatus: "start_failed",
+		daemonRunning: false,
+		selections: [{ engine: "chrome", id: "Brave:abcd0123" }],
+		profiles: [],
+		installedBrowsers: [{ engine: "edge", name: "Edge", version: "85", compatible: false }],
+	});
+	showBrowserSettings();
+	await screen.findByText(/浏览器服务启动失败/);
+	expect(screen.getByRole("link", { name: "升级 Edge" })).toBeVisible();
+	expect(screen.getByRole("switch", { name: "Brave" })).toBeChecked();
+	expect(screen.queryByRole("switch", { name: "Chrome" })).toBeNull();
+});

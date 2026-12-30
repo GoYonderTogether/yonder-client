@@ -58,10 +58,38 @@ impl Engine {
 #[serde(rename_all = "camelCase")]
 struct Profile {
     engine: Engine,
+    browser_name: String,
     id: String,
     label: String,
     version: String,
     extension_version: String,
+}
+
+impl Profile {
+    // The UI and persisted choice include the brand; bsk routes by raw instance ID only.
+    fn instance_id(&self) -> &str {
+        self.id.rsplit(':').next().unwrap_or_default()
+    }
+}
+
+fn discovered_browser(row: &Value) -> Option<(Engine, &str)> {
+    let name = row["browser_name"].as_str()?.trim();
+    match name.to_ascii_lowercase().as_str() {
+        "chrome" | "google chrome" => Some((Engine::Chrome, "Chrome")),
+        "edge" | "microsoft edge" => Some((Engine::Edge, "Edge")),
+        // bsk sends browser_name, not an engine enum. Its Firefox backend uses a
+        // different control path. Only an explicit live extension choice can bind a new brand.
+        "firefox" | "mozilla firefox" | "safari" | "unknown" | "builtin" => None,
+        _ if !name.is_empty()
+            && name.len() <= 64
+            && name
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '.')) =>
+        {
+            Some((Engine::Chrome, name))
+        }
+        _ => None,
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -177,7 +205,7 @@ fn parse_profiles(rows: &[Value]) -> ProfileScan {
         .collect();
     let mut scan = ProfileScan::default();
     for (index, row) in rows.iter().enumerate() {
-        let Some(engine) = row["browser_name"].as_str().and_then(Engine::parse) else {
+        let Some((engine, browser_name)) = discovered_browser(row) else {
             continue;
         };
         let id = row["instance_id"].as_str().unwrap_or_default();
@@ -204,7 +232,11 @@ fn parse_profiles(rows: &[Value]) -> ProfileScan {
         } else {
             scan.profiles.push(Profile {
                 engine,
-                id: id.into(),
+                browser_name: browser_name.into(),
+                id: match browser_name {
+                    "Chrome" | "Edge" => id.into(),
+                    _ => format!("{browser_name}:{id}"),
+                },
                 label: clipped(row["label"].as_str().unwrap_or(""), 100),
                 version: clipped(row["browser_version"].as_str().unwrap_or(""), 64),
                 extension_version: extension.into(),
@@ -218,6 +250,25 @@ fn parse_profiles(rows: &[Value]) -> ProfileScan {
         }
     }
     scan
+}
+
+#[test]
+fn discovered_chromium_profiles_are_brand_bound_and_duplicate_ids_never_route() {
+    let scan = parse_profiles(&[
+        json!({"browser_name":"Brave","instance_id":"abcd0123","extension_version":"0.7.1"}),
+        json!({"browser_name":"Arc","instance_id":"shared","extension_version":"0.7.1"}),
+        json!({"browser_name":"Chrome","instance_id":"shared","extension_version":"0.7.1"}),
+        json!({"browser_name":"Firefox","instance_id":"unknown","extension_version":"0.7.1"}),
+        json!({"browser_name":"Other","instance_id":"test","extension_version":"0.7.1"}),
+    ]);
+    assert_eq!(scan.profiles.len(), 2);
+    let profile = &scan.profiles[0];
+    assert_eq!(json!(profile)["browserName"], "Brave");
+    assert_eq!(profile.id, "Brave:abcd0123");
+    assert_eq!(profile.instance_id(), "abcd0123");
+    assert!(persistent_id(&profile.id));
+    assert!(!persistent_id(&scan.profiles[1].id));
+    assert!(scan.unavailable.contains(&Engine::Chrome));
 }
 
 #[test]
@@ -408,6 +459,7 @@ impl State {
 }
 
 fn persistent_id(id: &str) -> bool {
+    let id = id.rsplit(':').next().unwrap_or_default();
     id.len() == 8
         && id
             .bytes()
@@ -517,6 +569,7 @@ mod tests {
         };
         let profile = Profile {
             engine: Engine::Chrome,
+            browser_name: "Chrome".into(),
             id: "abcd0123".into(),
             label: "not persisted".into(),
             version: String::new(),

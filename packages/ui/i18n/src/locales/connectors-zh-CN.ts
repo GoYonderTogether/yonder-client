@@ -537,7 +537,7 @@ export const connectorMessagesZhCN = {
 	},
 	browser: {
 		name: "浏览器控制",
-		description: "在 Chrome 或 Edge 打开和读取你允许的网站。",
+		description: "在你连接的浏览器中打开和读取网页。",
 		disconnected: "已选的 {{name}} 用户配置已断开。请重新连接或选择其他浏览器。",
 	},
 	androidClock: {

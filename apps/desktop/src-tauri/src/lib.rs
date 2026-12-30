@@ -477,6 +477,10 @@ pub fn run() {
     #[cfg(target_os = "ios")]
     notifications::install_ios_delegate();
     app.run(|app, event| {
+        #[cfg(windows)]
+        if matches!(&event, tauri::RunEvent::Exit) {
+            task_browser_bsk::stop_managed_daemon();
+        }
         #[cfg(target_os = "macos")]
         if matches!(&event, tauri::RunEvent::Exit) {
             app.state::<browser_host::BrowserHost>().stop();

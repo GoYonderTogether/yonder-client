@@ -50,7 +50,7 @@ pub(super) fn start(
         "session",
         "start",
         "--browser",
-        &selected.profile.id,
+        selected.profile.instance_id(),
         "--request-id",
         &ticket,
         "--no-focus",
@@ -72,7 +72,7 @@ pub(super) fn start(
         if cli.daemon().as_ref() != Some(&daemon) {
             return Err("browser_session_not_found".into());
         }
-        if raw["browser_instance_id"] != selected.profile.id {
+        if raw["browser_instance_id"] != selected.profile.instance_id() {
             return Err("permission_denied".into());
         }
         let upstream = raw["session_id"]

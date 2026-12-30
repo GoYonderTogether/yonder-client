@@ -103,8 +103,24 @@ fn external_row(
         .row(external_status(engine, selected, connected), mode)
 }
 
+// Windows owns its foreground service only for this app process. A restored
+// grant can be used before the user next opens the browser settings.
+fn task_cli(app: &AppHandle, scope: &Scope) -> Result<Bsk, &'static str> {
+    scope.require(app).map_err(|_| "permission_denied")?;
+    let cli = Bsk::installed(app)?;
+    #[cfg(windows)]
+    {
+        cli.start_daemon().map_err(|error| match error {
+            "browser_start_failed" => "browser_disconnected",
+            other => other,
+        })?;
+        scope.require(app).map_err(|_| "permission_denied")?;
+    }
+    Ok(cli)
+}
+
 pub fn status(app: &AppHandle, scope: &Scope) -> Value {
-    let scan = Bsk::installed(app).and_then(|cli| scan_profiles(&cli));
+    let scan = task_cli(app, scope).and_then(|cli| scan_profiles(&cli));
     let connected = scan.as_ref().map_err(|error| *error);
     let choices = choices(
         app,
@@ -129,11 +145,13 @@ pub fn start_external(
     requested: Provider,
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
-    scope.require(app)?;
     if cancel.load(Ordering::SeqCst) {
         return Err("cancelled".into());
     }
-    let cli = Bsk::installed(app)?;
+    let cli = task_cli(app, scope)?;
+    if cancel.load(Ordering::SeqCst) {
+        return Err("cancelled".into());
+    }
     let daemon = cli.ready_daemon()?;
     let connected = profiles(&cli)?;
     let selected = choices(app, &scope.context, &connected)
@@ -206,6 +224,7 @@ mod tests {
     fn a_connected_profile_is_not_automatically_authorized() {
         let profile = Profile {
             engine: Engine::Chrome,
+            browser_name: "Chrome".into(),
             id: "private-profile".into(),
             label: String::new(),
             version: String::new(),

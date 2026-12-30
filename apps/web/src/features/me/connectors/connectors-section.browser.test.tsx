@@ -10,7 +10,7 @@ test("the browser row is self-contained with no external engine picker or bsk in
 	const row = within(dialog).getByRole("switch", { name: /Browser control/ });
 	expect(row).toBeVisible();
 	expect(row).toBeEnabled();
-	expect(within(dialog).getByText("Open and read pages you allow in Chrome or Edge.")).toBeVisible();
+	expect(within(dialog).getByText("Open and read pages in a browser you connect.")).toBeVisible();
 	expect(within(dialog).queryByRole("button", { name: "Install browser control" })).toBeNull();
 	expect(state.create).not.toHaveBeenCalled();
 });
@@ -133,10 +133,9 @@ test("a different browser grant cannot inherit a previous selection when lookup 
 	state.instances = [{ ...grant, id: "new" }];
 	rerender(local);
 	expect(screen.queryByText("Original")).toBeNull();
-	const toggle = screen.getByRole("switch", { name: "Chrome" });
-	expect(toggle).not.toBeChecked();
-	await waitFor(() => expect(toggle).toBeEnabled());
-	expect(toggle).not.toBeChecked();
+	expect(screen.queryByRole("switch", { name: "Chrome" })).toBeNull();
+	await screen.findByText("Couldn’t check the browser service.");
+	expect(screen.queryByRole("switch", { name: "Chrome" })).toBeNull();
 });
 test("turning browser control back on probes both engines again without opening the store", async () => {
 	const grant = {

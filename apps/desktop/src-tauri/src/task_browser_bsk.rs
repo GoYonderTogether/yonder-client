@@ -3,8 +3,12 @@
 use serde_json::Value;
 use std::io::Read;
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::process::Child;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri::Manager;
@@ -47,6 +51,19 @@ pub struct Daemon {
 impl Daemon {
     pub fn compatible(&self) -> bool {
         compatible_version(&self.version)
+    }
+}
+
+#[cfg(windows)]
+static MANAGED_DAEMON: Mutex<Option<Child>> = Mutex::new(None);
+
+#[cfg(windows)]
+pub fn stop_managed_daemon() {
+    if let Ok(mut slot) = MANAGED_DAEMON.lock() {
+        if let Some(mut child) = slot.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -113,7 +130,43 @@ impl Bsk {
         }
         #[cfg(target_os = "macos")]
         return Err("browser_disconnected");
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            let mut slot = MANAGED_DAEMON.lock().map_err(|_| "browser_start_failed")?;
+            if self.daemon().is_some() {
+                return self.ready_daemon().map(|_| ());
+            }
+            // Never lose ownership of a still-running child if its state file disappears.
+            if let Some(child) = slot.as_mut() {
+                if !matches!(child.try_wait(), Ok(Some(_))) {
+                    return Err("browser_start_failed");
+                }
+                slot.take();
+            }
+            std::fs::create_dir_all(&self.home).map_err(|_| "browser_start_failed")?;
+            let mut child = self
+                .foreground()
+                .spawn()
+                .map_err(|_| "browser_start_failed")?;
+            let deadline = Instant::now() + Duration::from_secs(6);
+            while Instant::now() < deadline {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    break;
+                }
+                if let Some(service) = self.daemon() {
+                    if service.pid == child.id() && service.compatible() {
+                        *slot = Some(child);
+                        return Ok(());
+                    }
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(80));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            Err("browser_start_failed")
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         self.run(
             &["daemon", "start", "--mode", "local"],
             Duration::from_secs(15),
@@ -153,15 +206,7 @@ impl Bsk {
         serde_json::from_str(&stdout).map_err(|_| "operation_failed")
     }
 
-    fn run(
-        &self,
-        args: &[&str],
-        timeout: Duration,
-        cancel: Option<&AtomicBool>,
-    ) -> Result<String, &'static str> {
-        if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
-            return Err("cancelled");
-        }
+    fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
         for (key, _) in std::env::vars_os() {
             if key
@@ -173,21 +218,47 @@ impl Bsk {
             }
         }
         command
-            .args(args)
             .env("BSK_HOME", &self.home)
             .env("BSK_AUTO_START", "0")
             .env("BSK_AUTO_UPDATE", "off")
             .env("BSK_BROWSER_WAIT_MS", "0")
-            .env("BSK_UPDATE_MANIFEST_URL", "http://127.0.0.1:1/disabled")
-            .env("BSK_CANCEL_ON_STDIN_CLOSE", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .env("BSK_UPDATE_MANIFEST_URL", "http://127.0.0.1:1/disabled");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x0800_0000);
         }
+        command
+    }
+
+    #[cfg(any(windows, test))]
+    fn foreground(&self) -> Command {
+        let mut command = self.command();
+        command
+            .args(["daemon", "start", "--foreground", "--port", "52800"])
+            .env("BSK_DAEMON_IDLE", "never")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
+    }
+
+    fn run(
+        &self,
+        args: &[&str],
+        timeout: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<String, &'static str> {
+        if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err("cancelled");
+        }
+        let mut command = self.command();
+        command
+            .args(args)
+            .env("BSK_CANCEL_ON_STDIN_CLOSE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|_| "browser_not_installed")?;
         let input = child.stdin.take();
         let stdout = child.stdout.take().ok_or("operation_failed")?;
@@ -294,6 +365,33 @@ fn drain(mut pipe: impl Read) -> Result<String, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn foreground_service_does_not_detach_or_inherit_cli_cancellation() {
+        let cli = Bsk {
+            program: "bsk.exe".into(),
+            home: "test-home".into(),
+        };
+        let command = cli.foreground();
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["daemon", "start", "--foreground", "--port", "52800"]
+        );
+        let env: std::collections::HashMap<_, _> = command.get_envs().collect();
+        assert_eq!(
+            env[std::ffi::OsStr::new("BSK_HOME")],
+            Some(cli.home.as_os_str())
+        );
+        assert_eq!(
+            env[std::ffi::OsStr::new("BSK_AUTO_START")],
+            Some(std::ffi::OsStr::new("0"))
+        );
+        assert!(env
+            .get(std::ffi::OsStr::new("BSK_CANCEL_ON_STDIN_CLOSE"))
+            .copied()
+            .flatten()
+            .is_none());
+    }
 
     #[test]
     fn incompatible_running_daemon_blocks_start_and_commands() {

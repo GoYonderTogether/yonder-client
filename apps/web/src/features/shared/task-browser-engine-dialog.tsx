@@ -6,25 +6,35 @@ import { useTranslation } from "react-i18next";
 import { grantError } from "../../lib/local-files-errors.ts";
 import {
 	browserEngineIssue,
+	browserName,
+	browserNames,
 	browserProfileIssue,
 	browserSelection,
 	connectTaskBrowserEngine,
 	type ExternalBrowserEngine,
+	installedBrowserInfo,
 	readTaskBrowserEngines,
 	selectTaskBrowserEngine,
 	type TaskBrowserEngines,
 } from "../../lib/task-browser-engines.ts";
 
+function connectionError(error: unknown) {
+	const code = error instanceof Error ? error.message : String(error);
+	if (code === "browser_start_failed") return "nav.browserStartFailed";
+	if (code === "browser_outdated") return "nav.browserUpgradeHint";
+	return undefined;
+}
 type Props = {
 	engine: ExternalBrowserEngine;
 	close: () => void;
 	viaSwitch?: "connect" | "choose";
 	expectedId?: string | undefined;
+	expectedName?: string | undefined;
 };
 export function TaskBrowserEngineDialog(props: Props) {
 	return <EngineDialog key={props.engine} {...props} />;
 }
-function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
+function EngineDialog({ engine, close, viaSwitch, expectedId, expectedName }: Props) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [state, setState] = useState<TaskBrowserEngines>();
@@ -42,13 +52,30 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 	const [expired, setExpired] = useState(false);
 	const [storeFailed, setStoreFailed] = useState(false);
 	const [working, setWorking] = useState(false);
+	const [starting, setStarting] = useState(false);
 	const [failure, setFailure] = useState<
-		"connectors.browser.disconnected" | "connectors.connectFailed" | "nav.browserActionFailed"
+		| "connectors.browser.disconnected"
+		| "connectors.connectFailed"
+		| "nav.browserEngineServiceUnknown"
+		| "nav.browserStartFailed"
+		| "nav.browserUpgradeHint"
 	>();
-	const name = engine === "chrome" ? "Chrome" : "Edge";
-	const issue = state && browserEngineIssue(state);
+	const installed = state && installedBrowserInfo(state, engine);
+	const outdated =
+		installed &&
+		!installed.compatible &&
+		(!expectedName || expectedName === browserName(engine)) &&
+		!state?.profiles.some((item) => item.engine === engine);
+	const issue = state && (browserEngineIssue(state) || (outdated ? "nav.browserUpgradeHint" : undefined));
 	const profiles = state?.daemonRunning && !issue ? state.profiles.filter((item) => item.engine === engine) : [];
-	const profileIssue = state && browserProfileIssue(state, engine);
+	const name = !profiles.length && expectedName ? expectedName : browserNames(engine, profiles);
+	function profileLabel(item: TaskBrowserEngines["profiles"][number], index: number) {
+		const brand = item.browserName || browserName(engine);
+		const label = item.label && item.label !== item.id ? item.label : undefined;
+		return !label ? `${brand} ${index + 1}` : brand === name ? label : `${brand} · ${label}`;
+	}
+	const lostAlternative = !profiles.length && expectedName && expectedName !== browserName(engine);
+	const profileIssue = lostAlternative ? "nav.browserReconnectProfile" : state && browserProfileIssue(state, engine);
 	const update = profileIssue === "nav.browserUpdateExtension";
 	const hint = update ? "nav.browserUpdateHint" : profileIssue ? "nav.browserReconnectHint" : undefined;
 	const saved = state && browserSelection(state, engine);
@@ -62,7 +89,7 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 	const expanded = optionsOpen ?? privateMode;
 	const waiting = (!profiles.length || !!viaSwitch || !!profileIssue) && !issue && !working && !failure;
 	// Only an explicit switch may finish setup. Never transfer that intent to a replacement profile.
-	const canAutoSelect = useRef(viaSwitch === "connect");
+	const canAutoSelect = useRef(viaSwitch === "connect" && (!expectedName || expectedName === browserName(engine)));
 	const cancelled = useRef(false);
 	function dismiss() {
 		cancelled.current = true;
@@ -93,15 +120,22 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 				if (!current || cancelled.current) return;
 				if (next && (browserSelection(next, engine) || browserProfileIssue(next, engine)))
 					canAutoSelect.current = false;
-				if (viaSwitch && next && !next.daemonRunning && !browserEngineIssue(next)) {
+				if (
+					viaSwitch &&
+					next &&
+					!next.daemonRunning &&
+					!browserEngineIssue(next) &&
+					installedBrowserInfo(next, engine)?.compatible !== false
+				) {
+					setStarting(true);
 					await connectTaskBrowserEngine(engine);
 					if (!current || cancelled.current) return;
 					next = await readTaskBrowserEngines();
 					if (!current || cancelled.current) return;
-					if (!next?.daemonRunning) throw new Error("browser_disconnected");
+					if (!next?.daemonRunning && !(next && browserEngineIssue(next))) throw new Error("browser_start_failed");
 				}
 				if (!next) {
-					setFailure("nav.browserActionFailed");
+					setFailure("nav.browserEngineServiceUnknown");
 					return;
 				}
 				// The service can answer before extension profiles have registered.
@@ -129,6 +163,7 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 						canAutoSelect.current &&
 						matches.length === 1 &&
 						matches[0]?.id &&
+						(!matches[0].browserName || matches[0].browserName === browserName(engine)) &&
 						(!expectedId || matches[0].id === expectedId)
 					)
 						selectOrdinary(matches[0].id);
@@ -140,9 +175,10 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 					timer = setTimeout(() => {
 						if (!document.hidden) void check();
 					}, 3000);
-			} catch {
-				if (current) setFailure("nav.browserActionFailed");
+			} catch (error) {
+				if (current) setFailure(connectionError(error) ?? "nav.browserEngineServiceUnknown");
 			} finally {
+				if (current) setStarting(false);
 				busy = false;
 			}
 		}
@@ -164,7 +200,10 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 			await effect();
 		} catch (error) {
 			setFailure(
-				grantError(error) === "browser_disconnected" ? "connectors.browser.disconnected" : "connectors.connectFailed",
+				connectionError(error) ??
+					(grantError(error) === "browser_disconnected"
+						? "connectors.browser.disconnected"
+						: "connectors.connectFailed"),
 			);
 		} finally {
 			setWorking(false);
@@ -186,12 +225,14 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 					setStoreOpened(true);
 				}
 			} catch (error) {
-				if (!openStore) throw error;
+				if (!openStore || connectionError(error)) throw error;
 				setStoreFailed(true);
 			}
 		});
 
 	const ready = !failure && profiles.length > 0;
+	const canOpenStore =
+		!profiles.length || profiles.some((item) => !item.browserName || item.browserName === browserName(engine));
 	const warning = failure || issue || storeFailed;
 	const pending = storeOpened && !failure && !ready && !storeFailed && !issue && state?.daemonRunning;
 	const showReady = ready && !viaSwitch && selected;
@@ -240,10 +281,10 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 						<p role="alert" className="text-body text-balance">
 							{t(failure ?? "nav.browserEngineStoreFailed", { name })}
 						</p>
-					) : !state ? (
-						<Spinner label={t("app.loading")} />
+					) : starting || !state ? (
+						<p className="text-body">{t(starting ? "nav.browserStarting" : "nav.browserChecking")}</p>
 					) : issue ? (
-						<p className="text-body">{t(issue, { version: state?.daemonVersion })}</p>
+						<p className="text-body">{t(issue, { name, version: state?.daemonVersion })}</p>
 					) : ready && viaSwitch ? (
 						working ? (
 							<Spinner label={t("app.loading")} />
@@ -262,7 +303,7 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 									value={selected?.id ?? t("nav.browserEngineChooseProfile")}
 									options={profiles.map((item, index) => ({
 										value: item.id,
-										label: item.label && item.label !== item.id ? item.label : `${name} ${index + 1}`,
+										label: profileLabel(item, index),
 									}))}
 									disabled={working}
 									onChange={setProfile}
@@ -301,7 +342,7 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 					working ? null : (
 						profiles.map((item, index) => (
 							<Button key={item.id} block pill onClick={() => select(item.id, false)}>
-								{item.label && item.label !== item.id ? item.label : `${name} ${index + 1}`}
+								{profileLabel(item, index)}
 								{saved?.id === item.id && !saved.privateMode ? <Check size={16} aria-hidden /> : null}
 							</Button>
 						))
@@ -346,7 +387,11 @@ function EngineDialog({ engine, close, viaSwitch, expectedId }: Props) {
 						{t("nav.browserEngineConnect")}
 					</Button>
 				) : null}
-				{state?.daemonRunning && !issue && !failure && (!ready || ((viaSwitch || profileIssue) && !working)) ? (
+				{canOpenStore &&
+				state?.daemonRunning &&
+				!issue &&
+				!failure &&
+				(!ready || ((viaSwitch || profileIssue) && !working)) ? (
 					<Button
 						block
 						pill

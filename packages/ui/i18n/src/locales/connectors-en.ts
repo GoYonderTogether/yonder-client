@@ -550,7 +550,7 @@ export const connectorMessagesEn = {
 	},
 	browser: {
 		name: "Browser control",
-		description: "Open and read pages you allow in Chrome or Edge.",
+		description: "Open and read pages in a browser you connect.",
 		disconnected: "The selected {{name}} profile is disconnected. Reconnect or choose another browser.",
 	},
 	androidClock: {
