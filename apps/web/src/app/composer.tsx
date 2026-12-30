@@ -1,12 +1,9 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
 import { Button } from "@yonder/ui-components";
-import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ArrowUp, Keyboard, Mic, Plus, TriangleAlert } from "lucide-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useMcpPaste } from "../features/me/connectors/mcp-chat.tsx";
-import { StorageLimitNotice } from "../features/me/index.ts";
 import { haptic } from "../lib/haptics.ts";
 import { prepareIosChatMicrophone } from "../lib/ios-chat-microphone.ts";
 import { CompletionPopup } from "./completion/completion-popup.tsx";
@@ -14,42 +11,32 @@ import { useComposerCompletion } from "./completion/use-composer-completion.ts";
 import { useTextareaEdit } from "./completion/use-textarea-edit.ts";
 import { ComposerAttachmentMenu, ComposerFileInputs } from "./composer-attachment-menu.tsx";
 import { ComposerEditor, useComposerEditor } from "./composer-editor.tsx";
+import { useFilePicker } from "./composer-file-picker.ts";
 import { ComposerFiles } from "./composer-files.tsx";
 import {
 	IosAttachmentSendStatus,
 	IosComposerAttachmentPanel,
 	useIosComposerAttachments,
 } from "./composer-ios-attachments.tsx";
+import { deriveComposerViewState } from "./composer-mode.ts";
+import type { ComposerProps } from "./composer-props.ts";
+import { ComposerQuoteBar } from "./composer-quote.tsx";
+import {
+	ComposerAddButton,
+	ComposerAlerts,
+	ComposerDropOverlay,
+	ComposerMobileVoiceToggle,
+	ComposerSendButton,
+} from "./composer-view.tsx";
 import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, shouldConvertPasteToFile } from "./draft-file.ts";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
 import { useComposerNotice } from "./use-composer-notice.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
-import { MicrophoneRecovery, VoiceControl } from "./voice-control.tsx";
+import { useTextSurface } from "./use-text-surface.ts";
+import { VoiceControl } from "./voice-control.tsx";
 import "./composer.css";
 import "./composer-voice.css";
-import { useFilePicker } from "./composer-file-picker.ts";
-import type { ComposerProps } from "./composer-props.ts";
-import { ComposerQuoteBar } from "./composer-quote.tsx";
-
-const toolIcon = {
-	className: "icon-scaled",
-	size: ICON_SIZE.md,
-	strokeWidth: ICON_STROKE.normal,
-	"aria-hidden": true,
-} as const;
-
-function isSameDraftText(value: string, expected: string) {
-	return value === expected || (Boolean(expected.trim()) && value.trim() === expected.trim());
-}
-
-function resetIosIme() {
-	(
-		window as unknown as {
-			webkit?: { messageHandlers?: { yonderImeReset?: { postMessage: (value: null) => void } } };
-		}
-	).webkit?.messageHandlers?.yonderImeReset?.postMessage(null);
-}
 
 /**
  * The one composer (11 第七节第 3 条). It is mounted once by the frame and stays mounted across tabs,
@@ -112,6 +99,7 @@ export function Composer({
 	const [voiceSendingScope, setVoiceSendingScope] = useState<string | null>(null);
 	const voiceNotice = useComposerNotice(scope, "speech");
 	const [micError, setMicError] = useState<string>();
+	const clearMicError = useCallback(() => setMicError(undefined), []);
 	const reportVoice = (message: string) => {
 		// An unavailable permission needs a local explanation until the user moves on.
 		const permission = message === "chat.microphoneDenied" || message === "chat.voiceUnsupported";
@@ -132,12 +120,6 @@ export function Composer({
 	}, [menu, mobilePicker]);
 	const [dragging, setDragging] = useState(false);
 	const dragDepth = useRef(0);
-	const composing = useRef<false | "input" | "composition">(false);
-	const sentSnapshot = useRef<{ scope: string; text: string; at: number } | null>(null);
-	const lastCleared = useRef<{ scope: string; text: string; at: number } | null>(null);
-	// A mobile IME may change the live value before dispatching input. React's controlled
-	// restore on an unrelated render would replace that marked text and move the caret.
-	const previous = useRef({ scope, draft });
 	const consumeEdit = useTextareaEdit(input, scope);
 	const completion = useComposerCompletion({
 		input,
@@ -161,40 +143,12 @@ export function Composer({
 	const hasContent = Boolean(draft.trim() || files.length);
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
-	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
+	const composingReaderRef = useRef<() => boolean>(() => false);
+	const readComposing = useCallback(() => composingReaderRef.current(), []);
+	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode, readComposing);
 	const attachmentPending = Boolean(pickedFiles?.failed || pickedFiles?.busy || pickedFiles?.ready === false);
 	const voiceUnavailable = attachmentPending || disabled || readOnly || microphoneOccupied || !onSendVoice;
-	const showModel = !holdMode && Boolean(modelPicker);
-	const expanded = showModel || (!holdMode && (files.length > 0 || (mobilePicker && editor.multiline)));
-	function toggleVoiceMode() {
-		reportVoice("");
-		if (holdMode) {
-			flushSync(() => setVoiceScope(null));
-			input.current?.focus({ preventScroll: true });
-		} else {
-			input.current?.blur();
-			// Start the permission prompt before the press, so hold-to-talk feedback begins at once.
-			const preparation = microphonePreparation.current ?? prepareIosChatMicrophone();
-			microphonePreparation.current = preparation;
-			void preparation?.then(() => {
-				if (microphonePreparation.current === preparation) microphonePreparation.current = undefined;
-			});
-			setVoiceScope(scope);
-		}
-	}
-	function addDraftFiles(files: File[]) {
-		if (files.length) setVoiceScope(null);
-		onFiles?.(files);
-	}
-	async function sendVoice(...args: Parameters<NonNullable<ComposerProps["onSendVoice"]>>) {
-		setVoiceSendingScope(scope);
-		try {
-			await onSendVoice?.(...args);
-			setVoiceScope((active) => (active === scope ? null : active));
-		} finally {
-			setVoiceSendingScope((pending) => (pending === scope ? null : pending));
-		}
-	}
+	const markSendRef = useRef<(text: string) => void>(() => {});
 	const {
 		voice,
 		active: voiceActive,
@@ -218,7 +172,7 @@ export function Composer({
 				input.current.value = draft;
 				return;
 			}
-			sentSnapshot.current = { scope, text: latestDraft.current, at: performance.now() };
+			markSendRef.current(latestDraft.current);
 			onSend();
 		},
 		onError: reportVoice,
@@ -230,153 +184,6 @@ export function Composer({
 		microphoneOccupied,
 		onActivityChange: mobilePicker ? undefined : onVoiceActivityChange,
 	});
-	useLayoutEffect(() => {
-		const prior = previous.current;
-		previous.current = { scope, draft };
-		if (prior.scope !== scope || prior.draft !== draft) setMicError(undefined);
-		const field = input.current;
-		if (!field) return;
-		let frame = 0;
-		if (prior.scope !== scope) {
-			sentSnapshot.current = null;
-			lastCleared.current = null;
-			composing.current = false;
-			delete field.dataset.composing;
-			if (field.value !== draft) {
-				field.value = draft;
-				field.scrollTop = 0;
-			}
-			return;
-		}
-		// An IME can start after Send but before the draft clears. Keep any genuinely new native edit.
-		if (draft === "" && prior.draft !== "") {
-			const clearedAfterSend = Boolean(
-				sentSnapshot.current &&
-					sentSnapshot.current.scope === scope &&
-					isSameDraftText(sentSnapshot.current.text, prior.draft),
-			);
-			if (field.value === "" || isSameDraftText(field.value, prior.draft)) {
-				const wasComposing = Boolean(composing.current);
-				composing.current = false;
-				delete field.dataset.composing;
-				sentSnapshot.current = null;
-				if (field.value !== "") field.value = "";
-				field.scrollTop = 0;
-				// useComposerEditor's layout effect ran before composing was cleared; re-sync now.
-				editor.syncDraft(field);
-				if (clearedAfterSend) {
-					lastCleared.current = { scope, text: prior.draft.trim(), at: performance.now() };
-					if (field === document.activeElement) {
-						if (wasComposing || mobilePicker) resetIosIme();
-						try {
-							field.setSelectionRange(0, 0);
-						} catch {
-							// Ignore non-selectable field states.
-						}
-					}
-					frame = requestAnimationFrame(() => {
-						if (
-							input.current === field &&
-							latestDraft.current === "" &&
-							field.value &&
-							isSameDraftText(field.value, prior.draft)
-						) {
-							composing.current = false;
-							delete field.dataset.composing;
-							field.value = "";
-							field.scrollTop = 0;
-							editor.syncDraft(field);
-						}
-					});
-				} else {
-					lastCleared.current = null;
-				}
-			} else if (!clearedAfterSend) {
-				sentSnapshot.current = null;
-				lastCleared.current = null;
-			}
-		} else if (!composing.current && field.value !== draft) {
-			field.value = draft;
-			field.scrollTop = 0;
-			editor.syncDraft(field);
-		}
-		return () => cancelAnimationFrame(frame);
-	}, [input, scope, draft, mobilePicker, latestDraft, editor.syncDraft]);
-	function consumeStaleDomText(
-		field: HTMLTextAreaElement,
-		inputType?: string,
-		source: "input" | "compositionend" | "blur" = "input",
-	) {
-		const ghostSource =
-			source === "compositionend" ||
-			source === "blur" ||
-			inputType === "insertCompositionText" ||
-			inputType === "insertFromComposition" ||
-			Boolean(composing.current);
-		if (
-			inputType !== "insertFromPaste" &&
-			latestDraft.current === "" &&
-			lastCleared.current &&
-			lastCleared.current.scope === scope &&
-			performance.now() - lastCleared.current.at < 800 &&
-			field.value &&
-			isSameDraftText(field.value, lastCleared.current.text) &&
-			(ghostSource || (inputType === "insertText" && lastCleared.current.text.length >= 2))
-		) {
-			composing.current = false;
-			delete field.dataset.composing;
-			field.value = "";
-			field.scrollTop = 0;
-			editor.syncDraft(field);
-			return true;
-		}
-		if (
-			sentSnapshot.current &&
-			sentSnapshot.current.scope === scope &&
-			(sending || performance.now() - sentSnapshot.current.at < 500) &&
-			field.value !== sentSnapshot.current.text &&
-			field.value.replace(/[\r\n]+$/, "") === sentSnapshot.current.text
-		) {
-			field.value = sentSnapshot.current.text;
-			return true;
-		}
-		if (
-			source === "input" &&
-			(inputType === "deleteContentBackward" || inputType === "deleteContentForward" || inputType === "deleteByCut")
-		) {
-			sentSnapshot.current = null;
-			lastCleared.current = null;
-		}
-		return false;
-	}
-	function updateDraft(field: HTMLTextAreaElement) {
-		if (mcp.intercept(field.value)) {
-			field.value = latestDraft.current;
-			return;
-		}
-		if (field.value && !isSameDraftText(field.value, lastCleared.current?.text ?? "")) {
-			lastCleared.current = null;
-			sentSnapshot.current = null;
-		}
-		const edit = consumeEdit(latestDraft.current, field.value);
-		latestDraft.current = field.value;
-		if (edit) setDraft(field.value, edit);
-		else setDraft(field.value);
-	}
-	function startComposition(field: HTMLTextAreaElement, source: "input" | "composition") {
-		interrupt();
-		composing.current = source;
-		field.dataset.composing = "true";
-		completion.suspend();
-	}
-	function finishComposition(field: HTMLTextAreaElement) {
-		if (!composing.current) return;
-		composing.current = false;
-		delete field.dataset.composing;
-		// Some keyboards deliver the committed value at compositionend or blur without a final input.
-		if (field.value !== latestDraft.current) updateDraft(field);
-		editor.finishComposition(field);
-	}
 	const filePicker = useFilePicker({
 		scope,
 		mobile: mobilePicker,
@@ -415,50 +222,96 @@ export function Composer({
 				onClose={() => setMenuScope(undefined)}
 			/>
 		) : null;
-	const enterSends = sendOnEnter && !editor.fullscreen;
-	const mobileSend = mobilePicker && enterSends;
-	const allowNativeEnter = useRef(false);
-	// Some software keyboards request a line break without an Enter keydown.
-	const beforeInput = useEffectEvent((event: InputEvent) => {
-		if (composing.current === "input" && event.isComposing === false && input.current) {
-			finishComposition(input.current);
-		}
-		if (
-			!event.cancelable ||
-			event.defaultPrevented ||
-			event.isComposing ||
-			composing.current ||
-			allowNativeEnter.current
-		)
-			return;
-		const isNewline =
-			event.inputType === "insertLineBreak" ||
-			event.inputType === "insertParagraph" ||
-			(event.inputType === "insertText" && (event.data === "\n" || event.data === "\r\n"));
-		if (!isNewline) return;
-		event.preventDefault();
-		const match = completion.matches[completion.active];
-		if (match && completion.accept(match)) return;
-		send();
+	const view = deriveComposerViewState({
+		mobilePicker,
+		voiceScope,
+		scope,
+		hasModelPicker: Boolean(modelPicker),
+		filesCount: files.length,
+		multiline: editor.multiline,
+		fullscreen: editor.fullscreen,
+		sendOnEnter,
+		voiceActive,
+		hasContent,
+		voiceUnavailable,
+		menuOpen: menu,
+		iosAttachmentsBusy: iosAttachments.busy,
+		iosAttachmentsOpen: iosAttachments.open,
+		attachmentPending,
+		hasAttachmentMenu: attachmentMenu !== null,
+		sending,
+		hasSendVoice: Boolean(onSendVoice),
 	});
-	useLayoutEffect(() => {
-		const field = input.current;
-		if (!mobileSend || !field) return;
-		const handleInput = (event: InputEvent) => beforeInput(event);
-		field.addEventListener("beforeinput", handleInput);
-		return () => field.removeEventListener("beforeinput", handleInput);
-	}, [input, mobileSend]);
+	const surface = useTextSurface({
+		input,
+		scope,
+		draft,
+		latestDraft,
+		mobile: mobilePicker,
+		sending,
+		mobileSend: view.mobileSend,
+		enterSends: view.enterSends,
+		hasCompletions: completion.matches.length > 0,
+		isInsertingCompletion: () => completion.inserting.current,
+		onAcceptActiveCompletion: () => {
+			const match = completion.matches[completion.active];
+			return Boolean(match && completion.accept(match));
+		},
+		onCompletionKeyDown: completion.keyDown,
+		onCompletionSync: completion.sync,
+		onCompletionSuspend: completion.suspend,
+		onCompletionClose: completion.close,
+		onBeforeDraftChange: (value) => !mcp.intercept(value),
+		onDraftCommit: (value) => {
+			const edit = consumeEdit(latestDraft.current, value);
+			latestDraft.current = value;
+			if (edit) setDraft(value, edit);
+			else setDraft(value);
+		},
+		onSend: send,
+		onInterrupt: interrupt,
+		onDomSync: editor.syncDraft,
+		onFinishComposition: editor.finishComposition,
+		onScopeOrDraftChange: clearMicError,
+	});
+	composingReaderRef.current = surface.isComposing;
+	markSendRef.current = surface.markSend;
 
-	const showSend = !holdMode && (voiceActive || files.length > 0 || (hasContent && !mobileSend));
-	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
-	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
-	const showAttachmentGrid = mobilePicker && !attachmentPending && attachmentMenu !== null;
-	const attachmentPanelOpen = iosAttachments.open || showAttachmentGrid;
 	useLayoutEffect(() => {
-		if (!attachmentPanelOpen || !onAttachmentPanelChange) return;
+		if (!view.attachmentPanelOpen || !onAttachmentPanelChange) return;
 		onAttachmentPanelChange(true);
 		return () => onAttachmentPanelChange(false);
-	}, [attachmentPanelOpen, onAttachmentPanelChange]);
+	}, [view.attachmentPanelOpen, onAttachmentPanelChange]);
+
+	function toggleVoiceMode() {
+		reportVoice("");
+		if (view.holdMode) {
+			flushSync(() => setVoiceScope(null));
+			input.current?.focus({ preventScroll: true });
+		} else {
+			input.current?.blur();
+			// Start the permission prompt before the press, so hold-to-talk feedback begins at once.
+			const preparation = microphonePreparation.current ?? prepareIosChatMicrophone();
+			microphonePreparation.current = preparation;
+			void preparation?.then(() => {
+				if (microphonePreparation.current === preparation) microphonePreparation.current = undefined;
+			});
+			setVoiceScope(scope);
+		}
+	}
+	function addDraftFiles(selected: File[]) {
+		if (selected.length) setVoiceScope(null);
+		onFiles?.(selected);
+	}
+	async function sendVoice(...args: Parameters<NonNullable<ComposerProps["onSendVoice"]>>) {
+		setVoiceSendingScope(scope);
+		try {
+			await onSendVoice?.(...args);
+			setVoiceScope((active) => (active === scope ? null : active));
+		} finally {
+			setVoiceSendingScope((pending) => (pending === scope ? null : pending));
+		}
+	}
 	function toggleAttachments() {
 		const toggle = () => {
 			if (iosAttachments.iphone) iosAttachments.toggle();
@@ -467,7 +320,7 @@ export function Composer({
 		};
 		const root = composer.current;
 		if (mobilePicker) input.current?.blur();
-		if (!mobilePicker || attachmentPanelOpen || !root) return toggle();
+		if (!mobilePicker || view.attachmentPanelOpen || !root) return toggle();
 		// Opening also removes the Bot tab bar. Move by the actual change in position.
 		root.style.removeProperty("--composer-rise");
 		const top = root.getBoundingClientRect().top;
@@ -475,23 +328,17 @@ export function Composer({
 		root.style.setProperty("--composer-rise", `${Math.max(0, top - root.getBoundingClientRect().top)}px`);
 	}
 	const addControl = (
-		<div ref={addMenu} className="composer-add">
-			<button
-				type="button"
-				className="composer-tool"
-				disabled={
-					disabled ||
-					(mobilePicker && attachmentPending) ||
-					(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
-				}
-				aria-label={t("chat.attach")}
-				aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
-				onClick={toggleAttachments}
-			>
-				<Plus {...toolIcon} />
-			</button>
-			{!mobilePicker ? attachmentMenu : null}
-		</div>
+		<ComposerAddButton
+			containerRef={addMenu}
+			disabled={
+				disabled ||
+				(mobilePicker && attachmentPending) ||
+				(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
+			}
+			expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
+			menu={!mobilePicker ? attachmentMenu : null}
+			onClick={toggleAttachments}
+		/>
 	);
 
 	return (
@@ -501,20 +348,7 @@ export function Composer({
 			className="relative flex flex-col gap-[var(--spacing-2)]"
 		>
 			{mcp.panel}
-			{[cacheFailed && "chat.cacheFailed", error, micError].map(
-				(message) =>
-					message && (
-						<p
-							key={message}
-							role="alert"
-							className="flex items-start gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
-						>
-							<TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[var(--color-danger)]" />
-							{message === "chat.storageFull" ? <StorageLimitNotice /> : t(message)}
-							{message === "chat.microphoneDenied" && <MicrophoneRecovery onGrant={() => setMicError(undefined)} />}
-						</p>
-					),
-			)}
+			<ComposerAlerts cacheFailed={cacheFailed} error={error} micError={micError} onGrantMic={clearMicError} />
 			<IosAttachmentSendStatus pickedFiles={pickedFiles} importing={iosAttachments.importing} disabled={disabled} />
 			{visitRelay?.status}
 			<fieldset
@@ -561,23 +395,14 @@ export function Composer({
 							}}
 						/>
 					) : null}
-					{dragging ? (
-						<div className="composer-drop-hint" role="status">
-							<Plus size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
-							{t("chat.dropFiles")}
-						</div>
-					) : null}
-					<ComposerLayout as="div" expanded={expanded} modelPicker={showModel}>
+					{dragging ? <ComposerDropOverlay /> : null}
+					<ComposerLayout as="div" expanded={view.expanded} modelPicker={view.showModel}>
 						{mobilePicker ? (
-							<button
-								type="button"
-								className="composer-tool composer-mobile-toggle"
-								aria-label={t(holdMode ? "chat.textInput" : "chat.voiceInput")}
-								disabled={iosAttachments.importing || (!holdMode && voiceUnavailable)}
-								onClick={toggleVoiceMode}
-							>
-								{holdMode ? <Keyboard {...toolIcon} /> : <Mic {...toolIcon} />}
-							</button>
+							<ComposerMobileVoiceToggle
+								holdMode={view.holdMode}
+								disabled={iosAttachments.importing || (!view.holdMode && voiceUnavailable)}
+								onToggle={toggleVoiceMode}
+							/>
 						) : (
 							addControl
 						)}
@@ -593,7 +418,7 @@ export function Composer({
 							text={draft}
 							bindings={bindings}
 							token={completion.token}
-							hidden={holdMode}
+							hidden={view.holdMode}
 							mobile={mobilePicker}
 							readOnly={readOnly}
 							popup={editor.fullscreen ? <CompletionPopup completion={completion} /> : null}
@@ -602,37 +427,15 @@ export function Composer({
 								ref={input}
 								readOnly={readOnly}
 								defaultValue={draft}
-								enterKeyHint={mobileSend ? "send" : undefined}
-								onInputCapture={(event) => {
-									// Some keyboards only mark InputEvents. A same-value commit skips React onChange.
-									const { isComposing, inputType } = event.nativeEvent as InputEvent;
-									if (consumeStaleDomText(event.currentTarget, inputType)) return;
-									if (isComposing && !composing.current) startComposition(event.currentTarget, "input");
-									if (isComposing === false && composing.current === "input") {
-										finishComposition(event.currentTarget);
-										completion.sync(event.currentTarget);
-									}
-								}}
-								onChange={(event) => {
-									if (consumeStaleDomText(event.currentTarget, (event.nativeEvent as InputEvent).inputType)) return;
-									if (completion.inserting.current || event.currentTarget.value === latestDraft.current) return;
-									interrupt();
-									updateDraft(event.currentTarget);
-									completion.sync(event.currentTarget, Boolean(composing.current));
-								}}
+								enterKeyHint={view.mobileSend ? "send" : undefined}
+								{...surface.textareaHandlers}
 								onClick={(event) => {
-									if (!readOnly && !composing.current && event.currentTarget === document.activeElement)
+									if (!readOnly && !surface.isComposing() && event.currentTarget === document.activeElement)
 										onEditorTap?.();
 								}}
 								onFocus={() => {
 									iosAttachments.close();
 									if (mobilePicker && !readOnly) haptic("light");
-								}}
-								onBlur={(event) => {
-									allowNativeEnter.current = false;
-									finishComposition(event.currentTarget);
-									consumeStaleDomText(event.currentTarget, undefined, "blur");
-									completion.close();
 								}}
 								onScroll={(event) => {
 									if (editor.highlight.current) {
@@ -643,12 +446,11 @@ export function Composer({
 								onPointerDown={interrupt}
 								onSelect={(event) => {
 									if (selectionMoved(event.currentTarget)) interrupt();
-									completion.sync(event.currentTarget, Boolean(composing.current));
+									completion.sync(event.currentTarget, surface.isComposing());
 								}}
 								onPaste={(event) => {
 									interrupt();
-									lastCleared.current = null;
-									sentSnapshot.current = null;
+									surface.clearGuards();
 									const pastedText = event.clipboardData.getData("text/plain");
 									if (mcp.intercept(pastedText)) {
 										event.preventDefault();
@@ -668,64 +470,26 @@ export function Composer({
 								}}
 								aria-label={editorLabel}
 								placeholder={placeholder ?? (mobilePicker && onSendVoice ? t("chat.holdPlaceholder") : undefined)}
-								aria-description={textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
+								aria-description={view.textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
 								rows={1}
 								aria-autocomplete="list"
 								aria-controls={completion.token ? completion.id : undefined}
 								aria-activedescendant={
 									completion.token && completion.matches.length ? `${completion.id}-${completion.active}` : undefined
 								}
-								onCompositionStart={(event) => startComposition(event.currentTarget, "composition")}
-								onCompositionEnd={(event) => {
-									if (consumeStaleDomText(event.currentTarget, undefined, "compositionend")) return;
-									if (!composing.current) return;
-									finishComposition(event.currentTarget);
-									completion.sync(event.currentTarget);
-								}}
-								onKeyUp={() => {
-									allowNativeEnter.current = false;
-								}}
-								onKeyDown={(event) => {
-									if (
-										composing.current === "input" &&
-										!event.nativeEvent.isComposing &&
-										event.nativeEvent.keyCode !== 229
-									) {
-										finishComposition(event.currentTarget);
-									}
-									const confirming =
-										composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-									allowNativeEnter.current = event.key === "Enter" && (event.shiftKey || !!confirming);
-									// Legacy WebKit can fire compositionend before the confirming keydown, which still has keyCode 229.
-									if (confirming) {
-										interrupt();
-										return;
-									}
-									const enter = event.key === "Enter" && !event.shiftKey;
-									if (event.repeat && enter && (enterSends || completion.matches.length > 0)) {
-										event.preventDefault();
-										return;
-									}
-									if (completion.keyDown(event)) return;
-									if (!enter || !enterSends) {
-										interrupt();
-										return;
-									}
-									event.preventDefault();
-									send();
-								}}
 								data-empty={mobilePicker && !draft ? true : undefined}
-								data-text-hold={textHoldAvailable || undefined}
+								data-text-hold={view.textHoldAvailable || undefined}
 								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-none bg-transparent"
 							/>
 						</ComposerEditor>
 						{mobilePicker && onSendVoice ? (
 							<HoldToTalk
 								key={scope}
-								visible={holdMode}
+								visible={view.holdMode}
 								{...speech}
 								textEditor={input}
-								disabled={holdDisabled}
+								surfaceRef={editor.surface}
+								disabled={view.holdDisabled}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
 								onError={reportVoice}
@@ -741,22 +505,17 @@ export function Composer({
 							/>
 						) : null}
 						{mobilePicker ? readingSource : null}
-						{mobilePicker && (!showSend || expanded) ? addControl : null}
-						{showModel ? <div className="composer-model">{modelPicker}</div> : null}
-						{showSend && (
-							<button
-								type="button"
+						{mobilePicker && (!view.showSend || view.expanded) ? addControl : null}
+						{view.showModel ? <div className="composer-model">{modelPicker}</div> : null}
+						{view.showSend && (
+							<ComposerSendButton
 								disabled={
 									attachmentPending || sending || voiceSending || iosAttachments.importing || (disabled && !voiceActive)
 								}
 								onClick={() => {
-									if (!composing.current) send();
+									if (!surface.isComposing()) send();
 								}}
-								aria-label={t("chat.disabledSend")}
-								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] focus-visible:outline-current focus-visible:-outline-offset-4 disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
-							>
-								<ArrowUp {...toolIcon} />
-							</button>
+							/>
 						)}
 					</ComposerLayout>
 				</ComposerFrame>
@@ -766,7 +525,7 @@ export function Composer({
 					{t("chat.stopSend")}
 				</Button>
 			) : null}
-			{showAttachmentGrid ? attachmentMenu : null}
+			{view.showAttachmentGrid ? attachmentMenu : null}
 			{iosAttachments.open ? (
 				<IosComposerAttachmentPanel
 					key={scope}

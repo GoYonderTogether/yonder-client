@@ -9,6 +9,7 @@ import { mobileComposerLimit, mobileDraftIsMultiline } from "./composer-limit.ts
 
 const DESKTOP_COMPOSER_MAX_LINES = 11;
 const DESKTOP_COMPOSER_MAX_SHARE = 0.4;
+const NOT_COMPOSING = () => false;
 
 /** The mirror sizes the field. Only the available space limits how many rows it can show. */
 function editorLimit(
@@ -51,6 +52,7 @@ export function useComposerEditor(
 	mobile: boolean,
 	scope: string,
 	hidden: boolean,
+	isComposing: () => boolean = NOT_COMPOSING,
 ) {
 	const surface = useRef<HTMLDialogElement>(null);
 	const highlight = useRef<HTMLDivElement>(null);
@@ -60,19 +62,25 @@ export function useComposerEditor(
 	const fullscreenScope = useRef<string | null>(null);
 	const [fullscreen, setFullscreen] = useState(false);
 
-	const syncDraft = useCallback((editor: HTMLTextAreaElement) => {
-		const probe = inline.current;
-		const mirror = highlight.current;
-		// Pinyin can wrap where the chosen characters fit. Let the field grow vertically,
-		// but don't move the toolbar or change the typing column under the active IME.
-		const hasText = Boolean(editor.value);
-		if (probe && !editor.dataset.composing) {
-			const nextMultiline = hasText && mobileDraftIsMultiline(probe.scrollHeight, probe.clientHeight);
-			setMultiline(nextMultiline);
-			setOverflow(nextMultiline && editor.scrollHeight > editor.clientHeight + 1);
-		}
-		if (mirror && mirror.scrollTop !== editor.scrollTop) mirror.scrollTop = editor.scrollTop;
-	}, []);
+	const syncDraft = useCallback(
+		(editor: HTMLTextAreaElement, composing = isComposing()) => {
+			const probe = inline.current;
+			const mirror = highlight.current;
+			// Hard invariant: an empty field is never multiline or overflowing.
+			if (!editor.value) {
+				setMultiline(false);
+				setOverflow(false);
+			} else if (probe && !composing) {
+				// Pinyin can wrap where the chosen characters fit. Let the field grow vertically,
+				// but don't move the toolbar or change the typing column under the active IME.
+				const nextMultiline = mobileDraftIsMultiline(probe.scrollHeight, probe.clientHeight);
+				setMultiline(nextMultiline);
+				setOverflow(nextMultiline && editor.scrollHeight > editor.clientHeight + 1);
+			}
+			if (mirror && mirror.scrollTop !== editor.scrollTop) mirror.scrollTop = editor.scrollTop;
+		},
+		[isComposing],
+	);
 
 	useLayoutEffect(() => {
 		const node = surface.current;
@@ -125,12 +133,12 @@ export function useComposerEditor(
 			setOverflow(false);
 		}
 		// Only follow an edit at the end that actually crossed the bottom of the visible draft.
-		if (editor === document.activeElement && editor.selectionStart === draft.length && !editor.dataset.composing) {
+		if (editor === document.activeElement && editor.selectionStart === draft.length && !isComposing()) {
 			const bottom = editor.scrollHeight - editor.clientHeight;
 			if (bottom > editor.scrollTop + 1) editor.scrollTop = bottom;
 		}
 		syncDraft(editor);
-	}, [draft, input, hidden, syncDraft]);
+	}, [draft, input, hidden, syncDraft, isComposing]);
 
 	function toggle() {
 		const node = surface.current;

@@ -19,6 +19,7 @@ export function HoldToTalk({
 	onActivityChange,
 	transcription,
 	textEditor,
+	surfaceRef,
 }: {
 	visible: boolean;
 	conversationId?: string | undefined;
@@ -29,6 +30,7 @@ export function HoldToTalk({
 	onActivityChange?: ((active: boolean) => void) | undefined;
 	transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 	textEditor: RefObject<HTMLTextAreaElement | null>;
+	surfaceRef?: RefObject<HTMLElement | null> | undefined;
 }) {
 	const { t } = useTranslation();
 	const voice = useChatVoiceCapture({
@@ -50,11 +52,18 @@ export function HoldToTalk({
 		if (voice.phase === "held") haptic("medium");
 	}, [voice.phase]);
 	const transcribing = voice.phase === "transcribing";
-	const { button, cancelling } = useHoldGesture(textEditor, visible, disabled || transcribing, held, {
-		start: voice.start,
-		cancel: voice.cancel,
-		finish: () => void voice.finish(onSend),
-	});
+	const { button, cancelling } = useHoldGesture(
+		textEditor,
+		visible,
+		disabled || transcribing,
+		held,
+		{
+			start: voice.start,
+			cancel: voice.cancel,
+			finish: () => void voice.finish(onSend),
+		},
+		surfaceRef,
+	);
 	const hint = t(
 		cancelling ? "chat.releaseToCancel" : voice.phase === "starting" ? "chat.microphoneStarting" : "chat.releaseToSend",
 	);

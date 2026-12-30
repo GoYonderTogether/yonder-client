@@ -17,6 +17,7 @@ export function useHoldGesture(
 	disabled: boolean,
 	held: boolean,
 	actions: { start: (context?: AudioContext) => Promise<boolean>; cancel: () => void; finish: () => void },
+	surface?: RefObject<HTMLElement | null>,
 ) {
 	const button = useRef<HTMLButtonElement>(null);
 	const [cancelling, setCancelling] = useState(false);
@@ -44,7 +45,9 @@ export function useHoldGesture(
 	}, [disabled, held]);
 
 	useLayoutEffect(() => {
-		const target: HTMLElement | null = buttonMode ? button.current : (editor.current?.parentElement ?? null);
+		const target: HTMLElement | null = buttonMode
+			? button.current
+			: (surface?.current ?? editor.current?.parentElement ?? null);
 		if (!target) return;
 		const isFocused = (input: HTMLTextAreaElement) => document.activeElement === input && input.matches(":focus");
 		const focusEditor = (input: HTMLTextAreaElement) => {
@@ -253,6 +256,6 @@ export function useHoldGesture(
 			listeners.abort();
 			abort();
 		};
-	}, [buttonMode, editor]);
+	}, [buttonMode, editor, surface]);
 	return { button, cancelling };
 }
