@@ -19,10 +19,10 @@
 2. 原生处理器在没有页面的情况下也要能取回任务。每次读取和提交前检查账号、授权、来源版本和停止信号。按短段处理，结果和进度一起提交，重复收到同一段只生效一次。
 3. 取消先让业务记录失效，再撤销对应的调度。已运行的代码需要配合停止。系统拒绝、资源不足或被打断时保留已确认的进度，重新取得运行机会后再核对。只有业务回执能证明任务完成。
 
-| 平台 | 如何接入 | 去重和取消 |
-| --- | --- | --- |
-| Android | 实现 [DeferredLocalWorker](android/src/main/java/net/yonder/backgroundtasks/DeferredLocalWorker.kt) 的 `process`，用 `enqueue` 提交随机 UUID，可要求联网或充电。无界面重启依赖公开的标准 Worker 构造器 | 同类、同 UUID 的未完成工作只保留一份。检查 `isStopped`，仅对可恢复的失败返回 `Result.retry()`。取消传入原类型和 UUID。升级时保留仍在排队的 Worker 类名 |
-| iOS | 宿主按需声明 `processing` 和 `net.yonder.local-analysis`，在启动完成前向 [DeferredProcessing.localAnalysis](ios/Sources/DeferredProcessing.swift) 注册一次 `step`，通过 `request` 指定网络、外接电源和最早时间 | 同一类型只需一次唤醒，已有请求保留原条件。每步调用 `Task.checkCancellation()`，只有还有可立即处理的工作才返回 true。取消某一项只移除该业务记录，整类都无需执行时才调用 `cancel()` |
+| 平台    | 如何接入                                                                                                                                                                                                       | 去重和取消                                                                                                                                                                        |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android | 实现 [DeferredLocalWorker](android/src/main/java/net/yonder/backgroundtasks/DeferredLocalWorker.kt) 的 `process`，用 `enqueue` 提交随机 UUID，可要求联网或充电。无界面重启依赖公开的标准 Worker 构造器         | 同类、同 UUID 的未完成工作只保留一份。检查 `isStopped`，仅对可恢复的失败返回 `Result.retry()`。取消传入原类型和 UUID。升级时保留仍在排队的 Worker 类名                            |
+| iOS     | 宿主按需声明 `processing` 和 `net.yonder.local-analysis`，在启动完成前向 [DeferredProcessing.localAnalysis](ios/Sources/DeferredProcessing.swift) 注册一次 `step`，通过 `request` 指定网络、外接电源和最早时间 | 同一类型只需一次唤醒，已有请求保留原条件。每步调用 `Task.checkCancellation()`，只有还有可立即处理的工作才返回 true。取消某一项只移除该业务记录，整类都无需执行时才调用 `cancel()` |
 
 以上接口由原生业务显式接入。示例仅在测试宿主中执行，不会为用户创建分析任务。两端均用六行文本验证中断后从已保存的位置恢复，非空行总数应为四。
 
