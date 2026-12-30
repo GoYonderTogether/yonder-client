@@ -73,7 +73,7 @@ test("wide desktop settings use grouped navigation and only deeper pages show Ba
 	const selectedColor = await models.evaluate((element) => getComputedStyle(element).backgroundColor);
 	await models.hover();
 	await expect.poll(() => models.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(selectedColor);
-	await sidebar.getByRole("button", { name: "用量与额度", exact: true }).click();
+	await sidebar.getByRole("button", { name: "会员与点数", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/quota$/);
 	await models.focus();
 	await page.keyboard.press("Enter");
@@ -189,7 +189,7 @@ test.describe("phone settings", () => {
 			expect(closeBox.height).toBe(closeBox.width);
 			expect(cardBox.y).toBeGreaterThan(closeBox.y + closeBox.height);
 			expect(cardBox.height).toBeLessThan(100);
-			await expect(dialog.getByRole("button", { name: /邀请好友.*去邀请/ })).toHaveCount(1);
+			await expect(dialog.getByRole("button", { name: /^邀请好友/ })).toHaveCount(1);
 			await expect(dialog.locator("[data-bot-switcher]")).toHaveCount(0);
 			const appearance = await close.evaluate((element) => {
 				const style = getComputedStyle(element);
@@ -227,10 +227,10 @@ test.describe("phone settings", () => {
 			}),
 		);
 		await page.goto("/me");
-		const entry = page.getByRole("button", { name: /邀请好友.*去邀请/ });
+		const entry = page.getByRole("button", { name: /^邀请好友/ });
 		await expect(entry).toContainText("10M");
 		await expect(page.getByRole("button", { name: "账号与安全" }).locator("xpath=ancestor::section[1]")).toContainText(
-			"去邀请",
+			"邀请好友",
 		);
 		await page.screenshot({ path: testInfo.outputPath("entry.png"), animations: "disabled" });
 		await entry.click();
@@ -332,54 +332,87 @@ test("Devices returns to the account shortcut, but a direct link returns to Sett
 	await expect(page).toHaveURL(/\/me$/);
 });
 
-test("native settings keep the wallet header behind the membership page", async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await isolate(page);
-	await page.route("**/v1/quota", (route) =>
-		route.fulfill({
-			json: {
-				...quota,
-				resetCards: { items: [] },
-				pools: { ...quota.pools, main: { ...quota.pools.main, daily: { remaining: 1000000 } } },
-				membership: {
-					checkout: "preview",
-					plans: [
-						{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
-						{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
-					],
-					packs: [],
-					wallet: {
-						tier: "free",
-						membership: 0,
-						purchased: 100,
-						gift: 0,
-						expiresAt: null,
-						daily: { granted: 300, remaining: 0, resetsAt: "2026-12-29T20:30:00Z" },
+for (const mobile of [true, false])
+	test(`wallet and membership share one settings page (mobile=${mobile})`, async ({ page }, testInfo) => {
+		await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1360, height: 920 });
+		await isolate(page);
+		await page.route("**/v1/quota", (route) =>
+			route.fulfill({
+				json: {
+					...quota,
+					resetCards: { items: [] },
+					pools: { ...quota.pools, main: { ...quota.pools.main, daily: { remaining: 1000000 } } },
+					membership: {
+						checkout: "preview",
+						plans: [
+							{ id: "free", dailyPoints: 300, monthlyPoints: 0 },
+							{ id: "plus", dailyPoints: 330, monthlyPoints: 1000 },
+						],
+						packs: [],
+						wallet: {
+							tier: "free",
+							membership: 0,
+							purchased: 100,
+							gift: 0,
+							expiresAt: null,
+							daily: { granted: 300, remaining: 0, resetsAt: "2026-12-29T20:30:00Z" },
+						},
 					},
 				},
-			},
-		}),
-	);
-	await page.goto("/me");
-	await page.evaluate(() => {
-		document.documentElement.dataset.nativeMobile = "true";
-		document.documentElement.style.setProperty("--native-safe-area-inset-top", "47px");
+			}),
+		);
+		await page.goto("/me");
+		if (mobile)
+			await page.evaluate(() => {
+				document.documentElement.dataset.nativeMobile = "true";
+				document.documentElement.style.setProperty("--native-safe-area-inset-top", "47px");
+			});
+		const balance = page.getByRole("button", { name: /会员与点数.*免费版/ });
+		await expect(balance.getByRole("progressbar")).toHaveCount(0);
+		await balance.click();
+		const panel = page.locator(".wallet-panel");
+		await expect(panel).toBeVisible();
+		const offsets = await panel.evaluate((node) => {
+			const rect = node.getBoundingClientRect();
+			function field(selector: string) {
+				const item = node.querySelector(selector);
+				if (!item) throw Error(selector);
+				return item;
+			}
+			const box = (selector: string) => field(selector).getBoundingClientRect();
+			const number = box(".wallet-sum strong"),
+				unit = box(".wallet-sum span");
+			return {
+				center: Math.abs((number.left + unit.right - rect.left - rect.right) / 2),
+				label: Math.abs(box(".wallet-balance > span").left - box(".wallet-fund-row span").left),
+				refill: getComputedStyle(field(".wallet-balance small")).textAlign,
+			};
+		});
+		expect(offsets.center).toBeLessThan(1);
+		expect(offsets.label).toBeLessThan(1);
+		expect(offsets.refill).toBe("center");
+		await page.screenshot({ path: testInfo.outputPath("points.png") });
+		await panel.getByRole("button", { name: /充值余额.*100 点/ }).click();
+		const dialog = page.getByRole("dialog", { name: "充值点数" });
+		await expect(dialog.getByRole("textbox")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+		await page.getByRole("button", { name: "会员中心", exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/quota$/);
+		await expect(page.getByRole("radio", { name: "Plus", checked: true })).toBeVisible();
+		await expect(page.getByText("充值余额")).toHaveCount(0);
+		if (mobile) await expect(page.locator(".membership-page [data-shell-topbar]")).toHaveCSS("padding-top", "47px");
+		await page.getByRole("button", { name: "我的额度", exact: true }).click();
+		await expect(panel).toBeVisible();
+		const bounds = await panel.boundingBox();
+		if (!bounds) throw Error("Missing wallet panel");
+		const x = bounds.x + bounds.width * 0.8,
+			y = bounds.y + 45;
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x - 185, y, { steps: 8 });
+		await page.mouse.up();
+		await expect(page.getByRole("button", { name: "会员中心", pressed: true })).toBeVisible();
+		await page.mouse.wheel(-120, 0);
+		await expect(panel).toBeVisible();
 	});
-	const balance = page.getByRole("button", { name: /用量与额度.*免费版.*可用 100 点/ });
-	await expect(balance).toContainText("每日赠送 0 / 300 点");
-	await expect(balance).toContainText("每天 04:30 补足");
-	await expect(balance.getByRole("progressbar")).toHaveAttribute("value", "0");
-	await expect(balance).toBeVisible();
-	await page.getByRole("button", { name: "会员中心", exact: true }).click();
-	await expect(page).toHaveURL(/\/me\/quota\/plans$/);
-	const header = page.locator('[data-page-layer="/me/quota/plans"] [data-shell-topbar]');
-	await expect(header).toContainText("会员中心");
-	await expect(header).toHaveCSS("padding-top", "47px");
-	// Inert pages don't receive pointer hits but can still paint over the active bar.
-	const parent = page.locator('[data-page-layer="/me/quota"]');
-	await expect(parent).toHaveAttribute("inert", "");
-	await expect(parent.locator("[data-shell-frame]")).toHaveCSS("isolation", "isolate");
-	await page.getByRole("button", { name: "返回", exact: true }).first().click();
-	await expect(page).toHaveURL(/\/me\/quota$/);
-	await expect(page.getByRole("button", { name: "使用记录", exact: true })).toBeVisible();
-});

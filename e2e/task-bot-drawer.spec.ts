@@ -191,13 +191,21 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
 	test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
 
-	test("the scheduled tab still prepares the main Bot draft", async ({ page }, info) => {
+	test("new schedule opens the Bot sidebar ready to type", async ({ page }, info) => {
 		const api = await isolateChat(page);
 		await page.goto("/tasks/scheduled");
 		await openPreset(page);
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await expect(page.locator('[data-layout-mode="wide"]')).toBeVisible();
-		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(schedulePreset);
+		const input = page.getByRole("textbox", { name: composerName });
+		await expect(page.getByRole("log")).toContainText(bodies.question);
+		await expect(input).toHaveValue(schedulePreset);
+		await expect(input).toBeFocused();
+		await page.keyboard.insertText("明早八点");
+		await expect(input).toHaveValue(`${schedulePreset}明早八点`);
+		await openPreset(page);
+		await expect(input).toBeFocused();
+		await expect(input).toHaveValue(`${schedulePreset}明早八点`);
 		expect(api.sent).toEqual([]);
 		await page.screenshot({ path: info.outputPath("desktop-main-bot-scheduled.png"), animations: "disabled" });
 	});

@@ -1,14 +1,15 @@
 import { Spinner } from "@yonder/ui-components";
 import { useShellChrome } from "@yonder/ui-shell";
-import { ChevronDown, FolderOpen, MapPinPlus, X } from "lucide-react";
+import { ChevronDown, MapPinPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
+import { FileList, FileToolbar } from "./recall-files.tsx";
 import { RecallGallery } from "./recall-gallery.tsx";
 import { RecallMap } from "./recall-map.tsx";
 import { type FileType, fileTypes, type OpenRecord } from "./recall-model.ts";
 import { RecallModes, recallMode } from "./recall-modes.tsx";
-import { FoldedRows, RecordRow } from "./recall-rows.tsx";
+import { FoldedRows } from "./recall-rows.tsx";
 import { RecallTimeline } from "./recall-timeline.tsx";
 import { type PersonalRecordQuery, useRecords } from "./records-api.ts";
 import "./recall.css";
@@ -22,6 +23,7 @@ export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPl
 	const { listVisible } = useShellChrome();
 	const type = fileTypes.find((v) => v === params.get("type")) ?? "recent";
 	const [tag, setTag] = useState<string>(state?.recallTag ?? "");
+	const [ascending, setAscending] = useState(false);
 	const [expanded, setExpanded] = useState(false);
 	const [topic, setTopic] = useState("");
 	useEffect(() => {
@@ -31,7 +33,9 @@ export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPl
 		view: "all",
 		limit: 500,
 		...(mode !== "timeline" && { mode }),
-		...(mode === "files" && type !== "recent" && { fileType: type }),
+		...(mode === "files" &&
+			type !== "recent" &&
+			(type === "image" || type === "video" ? { mode: "media" as const } : { fileType: type })),
 	};
 	const index = useRecords(options);
 	const rows = index.records;
@@ -72,7 +76,7 @@ export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPl
 	const navigation = listVisible ? null : <RecallModes />;
 	const timeline = mode === "timeline" && !errors && !query.isPending && records.length > 0;
 	return (
-		<div className="recall" ref={root}>
+		<div className="recall" data-mode={mode} ref={root}>
 			{tag && (
 				<button className="recall-tag" aria-label={t("recall.reset")} type="button" onClick={clearTag}>
 					<span>#{tag}</span>
@@ -81,21 +85,7 @@ export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPl
 			)}
 			{!timeline && navigation && <div className="recall-time-tools">{navigation}</div>}
 			{mode === "files" && (
-				<>
-					<div className="recall-links">
-						<Link className="recall-action" to="/memory?view=folders">
-							<FolderOpen size={16} />
-							{t("recall.openFolders")}
-						</Link>
-					</div>
-					<div className="recall-options">
-						{fileTypes.map((f) => (
-							<button type="button" key={f} aria-pressed={type === f} onClick={() => choose(f)}>
-								{t(`recall.${f}`)}
-							</button>
-						))}
-					</div>
-				</>
+				<FileToolbar type={type} choose={choose} ascending={ascending} toggle={() => setAscending(!ascending)} />
 			)}
 			{mode === "map" && records.length > 0 && onAddPlace && (
 				<div className="recall-links">
@@ -166,7 +156,7 @@ export function RecallView({ onOpen, onAddPlace }: { onOpen: OpenRecord; onAddPl
 			) : mode === "media" ? (
 				<RecallGallery records={records} onOpen={onOpen} />
 			) : mode === "files" ? (
-				records.map((r) => <RecordRow key={r.id} record={r} style="file" onOpen={onOpen} />)
+				<FileList records={records} type={type} ascending={ascending} onOpen={onOpen} hasMore={!!query.hasNextPage} />
 			) : (
 				<>
 					<div className="recall-heading">

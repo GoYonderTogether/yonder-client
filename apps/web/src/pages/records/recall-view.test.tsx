@@ -236,7 +236,7 @@ test("file types and exact topic filters are applied before server pagination", 
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "files", fileType: "links" }));
 	fireEvent.click(screen.getByText("Audio"));
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ fileType: "audio" }));
-	fireEvent.click(screen.getByText("Files"));
+	fireEvent.click(screen.getByRole("button", { name: "Files" }));
 	fireEvent.click(screen.getByText("Topics"));
 	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "topics", tag: "topic" }));
 });
@@ -497,8 +497,8 @@ test("old and current photo links open the library directly, with no duplicate f
 		mount(<RecallView onOpen={vi.fn()} />, mode);
 		expect(screen.getByText("Photos")).toHaveAttribute("aria-current", "page");
 		expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "media" }));
-		fireEvent.click(screen.getByText("Files"));
-		expect(screen.getByText("Files")).toHaveAttribute("aria-current", "page");
+		fireEvent.click(screen.getByRole("button", { name: "Files" }));
+		expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-current", "page");
 		expect(screen.queryByText("Photos & videos")).toBeNull();
 		expect(screen.getAllByRole("button", { name: "Photos" })).toHaveLength(1);
 		expect(calls.query).toHaveBeenLastCalledWith({ view: "all", mode: "files", limit: 500 });
@@ -797,4 +797,35 @@ test("the scale control remains with the active date after scrolling past the ne
 		chooseScale(scale);
 		expect(scaleControl()).toHaveProperty("value", scale.toLowerCase());
 	}
+});
+
+test("files split mixed records, open each attachment independently and keep the source accessible", () => {
+	const open = vi.fn();
+	const post = row("Post", {
+		kind: "note",
+		attachments: [
+			{ id: "one", name: "one.jpg", kind: "image", mimeType: "image/jpeg", size: 2048 },
+			{ id: "two", name: "two.pdf", kind: "file", mimeType: "application/pdf", size: 3145728 },
+			{ id: "three", name: "three.mov", kind: "file", mimeType: "video/quicktime", size: 1 },
+		],
+	});
+	calls.records = [post, row("Meeting", { kind: "recording", meetingId: "m", at: "2023-01-01", durationMs: 45000 })];
+	const view = mount(<RecallView onOpen={open} />, "files");
+	const files = () => Array.from(view.container.querySelectorAll(".files-info > span"), (node) => node.textContent);
+	expect(files()).toEqual(["one.jpg", "two.pdf", "three.mov", "Meeting"]);
+	expect(screen.getByText("3 MB")).toBeTruthy();
+	expect(screen.getByText("00:45")).toBeTruthy();
+	fireEvent.click(screen.getByText("Time"));
+	expect(files()).toEqual(["Meeting", "one.jpg", "two.pdf", "three.mov"]);
+	fireEvent.click(screen.getByText("Videos"));
+	expect(calls.query).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "media" }));
+	expect(files()).toEqual(["three.mov"]);
+	fireEvent.click(screen.getByText("Images"));
+	expect(files()).toEqual(["one.jpg"]);
+	fireEvent.click(screen.getByText("Documents"));
+	expect(files()).toEqual(["two.pdf"]);
+	fireEvent.click(screen.getByText("View original record"));
+	expect(open).toHaveBeenCalledWith(post);
+	fireEvent.click(screen.getByText("two.pdf"));
+	expect(screen.getByText("preview two.pdf")).toBeTruthy();
 });

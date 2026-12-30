@@ -33,6 +33,10 @@ for (const width of [390, 1366])
 			await q.fill("周报");
 			await expect(dialog.getByRole("status")).toContainText("找到 2 条");
 			if (width === 1366) {
+				const field = await q.boundingBox();
+				const categories = await dialog.getByRole("navigation").boundingBox();
+				if (!field || !categories) throw new Error("Missing desktop search controls");
+				expect(field.y + field.height).toBeLessThan(categories.y);
 				const trigger = await open.boundingBox();
 				const panel = await dialog.boundingBox();
 				if (!trigger || !panel) throw new Error("Missing search anchor or panel");

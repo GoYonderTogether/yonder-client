@@ -18,19 +18,29 @@ export function useRecordTag() {
 		: "";
 }
 
-export function RecordLinks() {
+export function AllRecordsLink() {
 	const { t } = useTranslation();
 	const [params] = useSearchParams();
 	const tag = useRecordTag();
+	const id = params.get("record");
+	return (
+		<div className="record-nav record-home">
+			<Link to="/memory" aria-current={!id && !tag ? "page" : undefined}>
+				<Layers aria-hidden />
+				<span className="truncate">{t("records.all")}</span>
+			</Link>
+		</div>
+	);
+}
+
+export function RecordLinks() {
+	const { t } = useTranslation();
+	const [params] = useSearchParams();
 	const id = params.get("record");
 	const { records } = useRecords({ view: "home", limit: 40 });
 	const pinned = records.filter((r) => r.pinned);
 	return (
 		<nav className="record-nav" aria-label={t("nav.memory")}>
-			<Link to="/memory" aria-current={!id && !tag ? "page" : undefined}>
-				<Layers aria-hidden />
-				{t("records.all")}
-			</Link>
 			{pinned.length > 0 && (
 				<section>
 					<h2>{t("records.pinned")}</h2>
@@ -86,12 +96,13 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 		observer.observe(row);
 		return () => observer.disconnect();
 	}, [tag, selectedIndex]);
+	const currentTag = params.has("record") ? undefined : tag;
 	const links = names.map(({ name, pinned, count }) => (
 		<Link
 			key={name}
 			to="/memory"
-			state={{ recordTag: { owner, name } }}
-			aria-current={!params.has("record") && tag === name ? "page" : undefined}
+			state={!compact && currentTag === name ? null : { recordTag: { owner, name } }}
+			aria-current={currentTag === name ? "page" : undefined}
 		>
 			{!compact && <Hash size={17} aria-hidden />}
 			<span>{name}</span>

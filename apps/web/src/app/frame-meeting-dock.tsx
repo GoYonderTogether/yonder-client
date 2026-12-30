@@ -207,7 +207,16 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		meeting,
 		chat,
 		draft,
-		preset,
+		preset: {
+			...preset,
+			addGoal() {
+				preset.addGoal();
+				if (nav.phone || !pageConversation) return;
+				showHistory(true);
+				const editor = chat.editorRef.current;
+				if (editor) editor.setSelectionRange(editor.value.length, editor.value.length);
+			},
+		},
 		pageConversation,
 		historyVisible,
 		history,

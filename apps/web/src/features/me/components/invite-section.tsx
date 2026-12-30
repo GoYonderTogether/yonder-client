@@ -2,7 +2,7 @@ import { Button, cn } from "@yonder/ui-components";
 import { useInvite, useMe } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Copy, UserRoundPlus } from "lucide-react";
+import { ChevronRight, Copy, UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
@@ -276,7 +276,12 @@ export function InviteEntry({ current, onOpen }: { current: boolean; onOpen: () 
 				{t("inviteExperience.title")}
 				{caption && <span className="text-caption font-medium text-[var(--color-accent-text)]">{caption}</span>}
 			</span>
-			<strong>{t("inviteExperience.go")}</strong>
+			<ChevronRight
+				aria-hidden
+				className="ms-auto shrink-0 text-[var(--color-text-tertiary)]"
+				size={ICON_SIZE.sm}
+				strokeWidth={ICON_STROKE.normal}
+			/>
 		</button>
 	);
 }

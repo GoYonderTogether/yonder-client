@@ -118,6 +118,7 @@ export function ConversationActions({
 	);
 	return (
 		<SearchPanel
+			searchFirst={compact && !!close}
 			label={t("messages.searchHistory")}
 			compact={compact}
 			close={close}

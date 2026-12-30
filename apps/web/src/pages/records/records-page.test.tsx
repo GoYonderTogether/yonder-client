@@ -7,7 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { BrowserRouter, MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordDockProvider } from "../../app/record-dock.tsx";
-import { RecordsPage } from "./records-page.tsx";
+import { RecordsPage, RecordsSidebar } from "./records-page.tsx";
 
 const pin = vi.hoisted(() => vi.fn());
 const notice = vi.hoisted(() => vi.fn());
@@ -23,6 +23,7 @@ const record: PersonalRecord = {
 	pinned: false,
 };
 let opened = record;
+const sidebarTags = vi.hoisted(() => vi.fn((): string[] => []));
 const searchQuery = vi.hoisted(() => vi.fn());
 const hit: PersonalRecord = {
 	...record,
@@ -33,7 +34,7 @@ const hit: PersonalRecord = {
 	tags: ["hike"],
 };
 vi.mock("./records-api.ts", () => ({
-	useRecordTags: () => ({ tags: [] }),
+	useRecordTags: () => ({ tags: sidebarTags().map((name) => ({ name, count: 1 })) }),
 	useRecord: () => ({ data: opened }),
 	useRecords: (query: PersonalRecordQuery, enabled = true) => {
 		if (query.view === "home") return { records: [record] };
@@ -42,9 +43,11 @@ vi.mock("./records-api.ts", () => ({
 	},
 	useRecordActions: () => ({ change: { mutate: pin }, remove: {} }),
 }));
-vi.mock("@yonder/ui-data", () => ({ usePerson: () => undefined }));
+vi.mock("@yonder/ui-data", () => ({ usePerson: () => ({ id: "test" }) }));
 vi.mock("../memory/memory-home.tsx", () => ({ MemoryColumn: () => null }));
-vi.mock("./record-feed.tsx", () => ({ RecordFeed: () => <p>Saved notes</p> }));
+vi.mock("./record-feed.tsx", () => ({
+	RecordFeed: ({ activeTag }: { activeTag: string }) => <p>{activeTag ? "Filtered notes" : "Saved notes"}</p>,
+}));
 vi.mock("./record-composer.tsx", () => ({ RecordComposer: () => null }));
 vi.mock("./recall-detail.tsx", () => ({
 	RecallDetail: ({ search }: { search?: string }) => {
@@ -276,4 +279,28 @@ test("a failed bookmark keeps the original action available", () => {
 	fireEvent.click(screen.getByRole("button", { name: "记下" }));
 	expect(notice).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
 	expect(screen.getByRole("button", { name: "记下" })).toBeEnabled();
+});
+
+test("clicking the selected sidebar tag again restores all records", () => {
+	sidebarTags.mockReturnValue(["吃饭", "旅行"]);
+	render(
+		<I18nextProvider i18n={i18n}>
+			<MemoryRouter initialEntries={["/memory"]}>
+				<ShellProvider value={{ mode: "wide", left: null, meOpen: false, listVisible: true }}>
+					<RecordsSidebar />
+					<RecordsPage />
+				</ShellProvider>
+			</MemoryRouter>
+		</I18nextProvider>,
+	);
+	const tag = (name: string) => screen.getByRole("link", { name });
+	fireEvent.click(tag("吃饭"));
+	expect(tag("吃饭").getAttribute("aria-current")).toBe("page");
+	expect(screen.getByText("Filtered notes")).toBeTruthy();
+	fireEvent.click(tag("旅行"));
+	expect(tag("旅行").getAttribute("aria-current")).toBe("page");
+	fireEvent.click(tag("旅行"));
+	expect(tag("旅行").hasAttribute("aria-current")).toBe(false);
+	expect(tag("全部记录").getAttribute("aria-current")).toBe("page");
+	expect(screen.getByText("Saved notes")).toBeTruthy();
 });

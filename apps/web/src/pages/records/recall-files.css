@@ -1,0 +1,216 @@
+.records:has(> div:not([hidden]) > .recall[data-mode="files"]),
+.recall[data-mode="files"] {
+	max-width: 960px;
+}
+[data-frame-scroll] > div:has(> .records > div:not([hidden]) > .recall[data-mode="files"]) {
+	padding-top: 0;
+	padding-inline: var(--spacing-6);
+}
+.recall[data-mode="files"] {
+	padding-bottom: var(--spacing-16);
+}
+.files-heading,
+.files-tools,
+.files-filters,
+.files-time,
+.files-row,
+.files-open,
+.files-source {
+	display: flex;
+	align-items: center;
+}
+.files-heading {
+	gap: 16px;
+	margin-bottom: 8px;
+}
+.files-heading h1 {
+	margin-right: auto;
+	font-size: var(--text-h1);
+	font-weight: var(--font-weight-semibold);
+	line-height: var(--text-h1--line-height);
+}
+.files-tools {
+	gap: 12px;
+	justify-content: space-between;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--color-border);
+	color: var(--color-text-secondary);
+}
+.files-filters {
+	overflow-x: auto;
+	scrollbar-width: none;
+	gap: 4px;
+}
+.files-filters button,
+.files-time {
+	white-space: nowrap;
+	flex: none;
+	min-height: 36px;
+	border-radius: var(--radius-full);
+	padding-inline: 16px;
+}
+.files-time {
+	gap: 6px;
+	padding-inline: 10px;
+}
+.files-filters button:hover,
+.files-time:hover,
+.files-row:is(:hover, :focus-within) {
+	background: var(--color-bg-subtle);
+}
+.files-filters button[aria-pressed="true"] {
+	color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+	font-weight: var(--font-weight-semibold);
+}
+.files-entry h2 {
+	padding-block: 20px 12px;
+	color: var(--color-text-secondary);
+	font-weight: var(--font-weight-semibold);
+}
+.files-entry + .files-entry h2 {
+	padding-top: 26px;
+}
+.files-row {
+	border-radius: var(--radius-control);
+	padding-right: 8px;
+	color: var(--color-text-secondary);
+}
+.files-open {
+	flex: 1;
+	min-width: 0;
+	text-align: left;
+	gap: 21px;
+	padding: 8px 18px;
+	min-height: 68px;
+}
+.files-icon {
+	display: grid;
+	place-items: center;
+	width: 50px;
+	height: 50px;
+	flex: none;
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-control);
+	color: var(--color-accent);
+	background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.files-icon[data-kind="pdf"] {
+	color: var(--color-danger);
+}
+.files-icon[data-kind="spreadsheet"] {
+	color: var(--color-success);
+}
+.files-icon[data-kind="audio"] {
+	color: var(--color-memory-ai);
+}
+.files-icon:is([data-kind="image"], [data-kind="video"], [data-kind="other"]) {
+	color: var(--color-text-tertiary);
+}
+.files-icon .memory-thumb,
+.files-icon img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	background: transparent;
+	border-radius: inherit;
+}
+.files-play {
+	position: absolute;
+	display: none;
+	color: var(--color-on-accent);
+}
+.files-icon:has(img) .files-play {
+	display: block;
+}
+.files-info {
+	display: grid;
+	min-width: 0;
+	gap: 2px;
+}
+.files-info span,
+.files-info small {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.files-info span {
+	color: var(--color-text-primary);
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-semibold);
+}
+.files-info small {
+	font-size: var(--text-body);
+	color: var(--color-text-secondary);
+}
+.files-source {
+	gap: 4px;
+	padding: 8px 18px;
+	color: var(--color-accent-text);
+	white-space: nowrap;
+	font-weight: var(--font-weight-medium);
+}
+@media (hover: hover) {
+	.files-heading[data-links="false"]:not(:hover, :focus-within) .recall-action,
+	.files-row:not(:hover, :focus-within) .files-source {
+		opacity: 0;
+	}
+}
+@container (max-width: 560px) {
+	.files-heading {
+		gap: 10px;
+	}
+	.files-heading h1 {
+		font-size: var(--text-h2);
+	}
+	.files-open {
+		padding-inline: 4px;
+		gap: 12px;
+	}
+	.files-info small {
+		font-size: var(--text-caption);
+	}
+	.files-source {
+		display: none;
+	}
+	.files-filters button,
+	.files-time {
+		padding-inline: 8px;
+	}
+	.files-tools {
+		gap: 4px;
+	}
+	.files-row {
+		padding-right: 0;
+	}
+	.files-icon {
+		width: 40px;
+		height: 40px;
+	}
+}
+
+@container (max-width: 400px) {
+	.files-tools {
+		gap: 6px;
+	}
+	.files-filters {
+		gap: 0;
+	}
+	.files-filters button,
+	.files-time {
+		font-size: var(--text-caption);
+		padding-inline: 6px;
+	}
+}
+@container (max-width: 330px) {
+	.files-time {
+		padding-inline: 2px;
+		gap: 2px;
+	}
+	.files-filters button {
+		padding-inline: 4px;
+	}
+}

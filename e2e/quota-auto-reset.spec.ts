@@ -164,7 +164,8 @@ test("beta card limits, partial restore and invitation rules show points without
 		});
 		// An inert header cannot intercept taps, but its floating layer can still hide controls.
 		// Hiding the background settings list must not change a single pixel of the foreground header.
-		const bar = page.locator(".wallet-page [data-frame-header]");
+		const bar = page.locator("[data-quota-tab=home] [data-frame-header]");
+		await page.evaluate(() => document.fonts.ready.then(() => undefined));
 		const visible = await bar.screenshot({ animations: "disabled" });
 		const hidden = await bar.screenshot({
 			animations: "disabled",
@@ -197,7 +198,7 @@ test("beta card limits, partial restore and invitation rules show points without
 		).toBeVisible();
 		await expect(rules.getByText(/10M|主额度|Token/)).toHaveCount(0);
 		await page.goto("/me");
-		const entry = page.getByRole("button", { name: /邀请好友.*去邀请/ });
+		const entry = page.getByRole("button", { name: /^邀请好友/ });
 		await expect(entry.getByText("双方各得 1 张重置卡", { exact: true })).toBeVisible();
 		await entry.click();
 		await expect(page).toHaveURL(/\/me\/invite$/);

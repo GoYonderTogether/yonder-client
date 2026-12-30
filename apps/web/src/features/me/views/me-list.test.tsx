@@ -47,7 +47,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	expect(profile).not.toHaveTextContent("Long profile biography");
 	const rows = screen.getAllByRole("button");
 	expect(rows).toHaveLength(13);
-	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 12 : 0);
+	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 13 : 2);
 	const icons = nav.querySelectorAll("svg.lucide:not(.lucide-chevron-right)");
 	expect(icons).toHaveLength(12);
 	for (const icon of icons) {
@@ -88,76 +88,25 @@ test.each(["wide", "mobile"])("%s keeps deep links, keyboard activation and Back
 	expect(open).toHaveBeenLastCalledWith("about");
 });
 
-test.each(["wide", "mobile"])("%s keeps usable points and both shortcuts right below invitations", (mode) => {
-	const wallet = {
-		tier: "plus",
-		gift: 25,
-		purchased: 3000,
-		membership: 62,
-		legacy: 1,
-		daily: { remaining: 10.75, granted: 330, resetsAt: "2026-12-30T21:30:00Z" },
+test.each(["wide", "mobile"])("%s has one stable membership entry, with no payment shortcuts", (mode) => {
+	quota.data = {
+		membership: { wallet: { tier: "plus", purchased: 200 }, checkout: "preview", plans: [{ id: "plus" }] },
 	};
-	const membership = { plans: [{ id: "free" }], wallet, checkout: "preview" };
-	quota.data = { membership, resetCards: {}, pools: { main: { daily: {} } } };
 	try {
 		const { open, navigate } = show(mode);
-		const balance = screen.getByRole("button", { name: /Usage & credits.*Plus.*3,098.75/ });
-		expect(balance).toHaveTextContent("10.75 / 330");
-		expect(balance).toHaveTextContent("05:30");
-		const bar = screen.getByRole("progressbar", { name: /Daily/i });
-		expect(bar).toHaveAttribute("max", "330");
-		expect(bar).toHaveAttribute("value", "10.75");
-		expect(balance).toBeVisible();
-		expect(screen.getAllByRole("button").indexOf(balance)).toBe(ME_SECTION_IDS.indexOf("invite") + 1);
-		fireEvent.click(balance);
-		fireEvent.click(button("Membership"));
-		fireEvent.click(button("Top up points"));
-		expect(open.mock.calls).toEqual([["quota"], ["quota/plans"], ["quota/topup"]]);
-		navigate("quota");
-		expect(screen.queryByRole("button", { name: "Membership" }) !== null).toBe(mode === "mobile");
-		membership.checkout = "disabled";
-		wallet.purchased = 0;
-		navigate("quota");
-		expect(screen.getByRole("button", { name: /Usage & credits.*98.75/ })).toHaveAttribute("aria-current", "page");
-		expect(screen.queryByRole("button", { name: "Top up points" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Membership" })).toBeNull();
+		const entry = screen.getByRole("button", { name: /Membership & points.*Plus/ });
+		expect(screen.getAllByRole("button").indexOf(entry)).toBe(ME_SECTION_IDS.indexOf("invite") + 1);
+		fireEvent.click(entry);
+		expect(open.mock.calls).toEqual([["quota"]]);
+		for (const current of ["quota", "invite", "quota"]) {
+			navigate(current);
+			expect(entry).toBeVisible();
+			expect(entry.hasAttribute("aria-current")).toBe(current === "quota");
+			expect(screen.queryByRole("button", { name: "Top up points" })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Membership" })).toBeNull();
+			expect(screen.queryByRole("progressbar")).toBeNull();
+		}
 	} finally {
 		quota.data = undefined;
 	}
 });
-
-test.each([
-	{ daily: { remaining: 0, granted: 300 }, purchased: 0, expected: "0 pts", showBar: true },
-	{ daily: { remaining: 0, granted: 300 }, purchased: 4_000_000.25, expected: "4,000,000.25 pts", showBar: true },
-	{ daily: undefined, purchased: 500, expected: "500 pts", showBar: false },
-	{ daily: { remaining: NaN, granted: 300 }, purchased: 2, expected: "2 pts", showBar: false },
-	{ daily: { remaining: -40, granted: 0 }, purchased: 0, expected: "0 pts", showBar: false },
-])(
-	"settings show $expected without making daily credit promises on invalid grants ($daily)",
-	({ daily, purchased, expected, showBar }) => {
-		const wallet = { tier: "free", daily, purchased, gift: 0, membership: 0 };
-		quota.data = {
-			membership: { plans: [], wallet, checkout: "disabled" },
-			cycle: { resetsAt: "2026-12-29T20:15:00Z" },
-			pools: { main: {} },
-		};
-		try {
-			const { open } = show("mobile");
-			const summary = screen.getByRole("button", { name: /Usage & credits.*Free/ });
-			expect(summary).toHaveTextContent(expected);
-			expect(summary).not.toHaveTextContent(/NaN|Infinity/);
-			if (showBar) {
-				expect(screen.getByRole("progressbar")).toHaveAttribute("value", "0");
-				expect(summary).toHaveTextContent("04:15");
-			} else {
-				expect(screen.queryByRole("progressbar")).toBeNull();
-				expect(summary).not.toHaveTextContent("04:15");
-			}
-			fireEvent.click(summary);
-			expect(open).toHaveBeenCalledWith("quota");
-			expect(screen.queryByRole("button", { name: "Top up points" })).toBeNull();
-		} finally {
-			quota.data = undefined;
-		}
-	},
-);

@@ -1,12 +1,13 @@
 import type { QuotaResponse } from "@yonder/protocol";
 import { MembershipMark, Segmented } from "@yonder/ui-components";
 import { useStorageQuota } from "@yonder/ui-data";
-import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ChartNoAxesColumn, Check, CirclePlus, WalletCards } from "lucide-react";
+import { ChartNoAxesColumn, Check, ChevronRight, CirclePlus, WalletCards } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
+import { QuotaFrame } from "./quota-frame.tsx";
 import { usePlanPrices } from "./quota-payment-form.tsx";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
 import { cloudBytes } from "./quota-storage.tsx";
@@ -16,14 +17,34 @@ import "./quota-membership.css";
 type Catalog = NonNullable<QuotaResponse["membership"]>;
 const tiers = ["free", "plus", "pro", "max"];
 
-function Grant({ label, points, hint }: { label: string; points: string; hint?: string | undefined }) {
+function Grant({
+	label,
+	points,
+	hint,
+	onOpen,
+}: {
+	label: string;
+	points: string;
+	hint?: string | undefined;
+	onOpen?: () => void;
+}) {
+	const content = (
+		<>
+			<Check aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+			{label}
+			<strong>{points}</strong>
+		</>
+	);
 	return (
 		<div className="membership-grant">
-			<div>
-				<Check aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
-				{label}
-				<strong>{points}</strong>
-			</div>
+			{onOpen ? (
+				<button type="button" onClick={onOpen}>
+					{content}
+					<ChevronRight aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+				</button>
+			) : (
+				<div>{content}</div>
+			)}
 			{hint && <p>{hint}</p>}
 		</div>
 	);
@@ -34,6 +55,7 @@ export function QuotaMembership({
 	catalog,
 	reserved,
 	initialPlan,
+	onSelect,
 	onOpen,
 	children,
 }: {
@@ -41,6 +63,7 @@ export function QuotaMembership({
 	catalog: Catalog;
 	reserved?: boolean;
 	initialPlan?: string | undefined;
+	onSelect?: (id: string) => void;
 	onOpen: (page: string) => void;
 	children?: (navigate: (page: string) => void) => ReactNode;
 }) {
@@ -112,163 +135,176 @@ export function QuotaMembership({
 		</div>
 	);
 	return (
-		<div className="membership-page" data-tier={plan.id}>
-			<PageFrame
-				action={tools}
-				title={
-					wallet ? (
-						<h1 className="text-h3 font-semibold text-[var(--membership-ink)]">{t("me.quota.membership.center")}</h1>
-					) : undefined
-				}
-				width="full"
-			>
-				<div className="membership-body">
-					<div>
-						<div className="membership-logo" key={plan.id}>
-							<MembershipMark tier={plan.id} />
-						</div>
-						<p className="membership-tagline">{t(`me.quota.membership.subtitle.${plan.id}`)}</p>
-						<Segmented
-							className="membership-tabs"
-							size="tiles"
-							aria-label={t("me.quota.membership.title")}
-							disabled={ordered}
-							options={plans.map(({ id }) => {
-								const amount = offers[id]?.amountMinor;
-								return {
-									value: id,
-									disabled: lower(id),
-									label: (
-										<>
-											{t(`me.quota.membership.${id}`)}
-											{wallet && (
-												<small aria-hidden>
-													{id === active
-														? t("me.quota.membership.currentPlan")
-														: lower(id)
-															? t("me.quota.membership.lower")
-															: amount
-																? price(amount)
-																: buy
-																	? "—"
-																	: ""}
-												</small>
-											)}
-										</>
-									),
-								};
-							})}
-							value={plan.id}
-							onChange={select}
-						/>
-						{active !== "free" && <p className="membership-note">{t("me.quota.membership.lowerLater")}</p>}
+		<QuotaFrame tier={plan.id} tab={wallet ? "center" : undefined} switchTab={back} action={tools} locked={ordered}>
+			<div className="membership-body">
+				<div>
+					<div className="membership-logo" key={plan.id}>
+						<MembershipMark tier={plan.id} />
 					</div>
-					<div className="membership-details">
-						<section className="membership-benefits" aria-live="polite">
-							<div className="membership-heading">
-								<strong>
-									{offer ? (
-										<>
-											{price(offer.amountMinor)} <small>{t("me.quota.membership.term")}</small>
-										</>
-									) : (
-										name
-									)}
-								</strong>
-								<span>
-									{offer
-										? renew
-											? action
-											: name
+					<p className="membership-tagline">
+						{renew && wallet?.expiresAt ? (
+							<time dateTime={wallet.expiresAt} title={cycleTime(wallet.expiresAt, locale)}>
+								{t("me.quota.expires", {
+									date: new Date(wallet.expiresAt).toLocaleDateString(locale, {
+										year: "numeric",
+										month: "long",
+										day: "numeric",
+										timeZone: "Asia/Shanghai",
+									}),
+								})}
+							</time>
+						) : (
+							t(`me.quota.membership.subtitle.${plan.id}`)
+						)}
+					</p>
+					<Segmented
+						className="membership-tabs"
+						size="tiles"
+						aria-label={t("me.quota.membership.title")}
+						disabled={ordered}
+						options={plans.map(({ id }) => {
+							const amount = offers[id]?.amountMinor;
+							return {
+								value: id,
+								disabled: lower(id),
+								label: (
+									<>
+										{t(`me.quota.membership.${id}`)}
+										{wallet && (
+											<small aria-hidden>
+												{id === active
+													? t("me.quota.membership.currentPlan")
+													: lower(id)
+														? t("me.quota.membership.afterExpiry")
+														: amount
+															? price(amount)
+															: buy
+																? "—"
+																: ""}
+											</small>
+										)}
+									</>
+								),
+							};
+						})}
+						value={plan.id}
+						onChange={(id) => {
+							select(id);
+							onSelect?.(id);
+						}}
+					/>
+				</div>
+				<div className="membership-details">
+					<section className="membership-benefits" aria-live="polite">
+						<div className="membership-heading" data-renew={renew || undefined}>
+							<strong>
+								{renew ? (
+									t("me.quota.membership.planMember", { tier: name })
+								) : offer ? (
+									<>
+										{price(offer.amountMinor)} <small>{t("me.quota.membership.term")}</small>
+									</>
+								) : (
+									name
+								)}
+							</strong>
+							<span>
+								{renew
+									? t("me.quota.membership.inUse")
+									: offer
+										? name
 										: wallet && active === plan.id
 											? t("me.quota.membership.currentPlan")
 											: null}
-								</span>
-							</div>
-							{plan.dailyPoints !== undefined && (
-								<Grant
-									label={t("me.quota.membership.dailyGrant")}
-									points={points(plan.dailyPoints)}
-									hint={t("me.quota.membership.dailyHint")}
-								/>
-							)}
-							{plan.monthlyPoints > 0 && (
-								<Grant
-									label={t(
-										plan.dailyPoints !== undefined ? "me.quota.membership.extraGrant" : "me.quota.membership.monthly",
-									)}
-									points={points(plan.monthlyPoints)}
-									hint={t("me.quota.membership.extraHint")}
-								/>
-							)}
-							{capacity !== undefined && capacity > 0 && (
-								<Grant
-									label={t("me.quota.membership.storage")}
-									points={cloudBytes(capacity, locale)}
-									hint={
-										storage?.retention
-											? t("me.quota.membership.temporaryGrant", { days: storage.retention.days })
-											: undefined
-									}
-								/>
-							)}
-							{!wallet && prior && plan.dailyPoints === undefined && (
-								<Grant
-									label={t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}
-									points={points(plan.monthlyPoints - prior.monthlyPoints)}
-								/>
-							)}
-						</section>
-						{wallet && (
-							<>
-								<div className="membership-terms">
-									{renew && wallet.expiresAt && (
-										<p>{t("me.quota.expires", { date: cycleTime(wallet.expiresAt, locale) })}</p>
-									)}
-									{free
-										? t("me.quota.membership.freeHint")
-										: changed
-											? t("me.quota.membership.changedRenewHint", { activeDaily })
-											: renew
-												? t("me.quota.membership.renewHint")
-												: gain !== undefined
-													? t(upgrade ? "me.quota.membership.upgradeTerms" : "me.quota.membership.activation", {
-															name: t(`me.quota.membership.${active}`),
-															points: gain.toLocaleString(locale),
-														})
-													: t(upgrade ? "me.quota.membership.upgradeHint" : "me.quota.membership.paidTerms")}
-									{renew &&
-										wallet.paused?.map((period) => (
-											<p key={period.startsAt}>
-												{t("me.quota.membership.resumeTier", {
-													tier: t(`me.quota.membership.${period.tier}`),
-													start: cycleTime(period.startsAt, locale),
-													end: cycleTime(period.expiresAt, locale),
-												})}
-											</p>
-										))}
-								</div>
-								{plan.id === "free" ? null : buy ? (
-									<PointsCheckout
-										key={checkout === "preview" || !checkout ? plan.id : "live"}
-										checkout={checkout}
-										plan={plan.id}
-										planOffer={offer}
-										planAction={action}
-										quoteFailed={failed[plan.id]}
-										onRetryQuote={retry}
-										dailyPoints={plan.dailyPoints}
-										onDone={back}
-										onOrderChange={setOrdered}
-									/>
-								) : (
-									<p className="membership-note">{t("me.quota.membership.unavailable")}</p>
-								)}
-							</>
+							</span>
+						</div>
+						{renew && offer && (
+							<p className="membership-note membership-renew-price">
+								{t("me.quota.membership.renewPrice")} {price(offer.amountMinor)} {t("me.quota.membership.term")}
+							</p>
 						)}
-					</div>
+						{plan.dailyPoints !== undefined && (
+							<Grant
+								label={t("me.quota.membership.dailyGrant")}
+								points={points(plan.dailyPoints)}
+								hint={t("me.quota.membership.dailyHint")}
+							/>
+						)}
+						{plan.monthlyPoints > 0 && (
+							<Grant
+								label={t(
+									plan.dailyPoints !== undefined ? "me.quota.membership.extraGrant" : "me.quota.membership.monthly",
+								)}
+								points={points(plan.monthlyPoints)}
+								hint={t("me.quota.membership.extraHint")}
+							/>
+						)}
+						{capacity !== undefined && capacity > 0 && (
+							<Grant
+								label={t("me.quota.membership.storage")}
+								points={cloudBytes(capacity, locale)}
+								onOpen={() => onOpen("storage")}
+								hint={
+									storage?.retention
+										? t("me.quota.membership.temporaryGrant", { days: storage.retention.days })
+										: undefined
+								}
+							/>
+						)}
+						{!wallet && prior && plan.dailyPoints === undefined && (
+							<Grant
+								label={t("me.quota.membership.increase", { name: t(`me.quota.membership.${prior.id}`) })}
+								points={points(plan.monthlyPoints - prior.monthlyPoints)}
+							/>
+						)}
+					</section>
+					{wallet && (
+						<>
+							<div className="membership-terms">
+								{free
+									? t("me.quota.membership.freeHint")
+									: changed
+										? t("me.quota.membership.changedRenewHint", { activeDaily })
+										: renew
+											? t("me.quota.membership.renewHint")
+											: gain !== undefined
+												? t(upgrade ? "me.quota.membership.upgradeTerms" : "me.quota.membership.activation", {
+														name: t(`me.quota.membership.${active}`),
+														points: gain.toLocaleString(locale),
+													})
+												: t(upgrade ? "me.quota.membership.upgradeHint" : "me.quota.membership.paidTerms")}
+								{renew &&
+									wallet.paused?.map((period) => (
+										<p key={period.startsAt}>
+											{t("me.quota.membership.resumeTier", {
+												tier: t(`me.quota.membership.${period.tier}`),
+												start: cycleTime(period.startsAt, locale),
+												end: cycleTime(period.expiresAt, locale),
+											})}
+										</p>
+									))}
+							</div>
+							{plan.id === "free" ? null : buy ? (
+								<PointsCheckout
+									key={checkout === "preview" || !checkout ? plan.id : "live"}
+									checkout={checkout}
+									plan={plan.id}
+									planOffer={offer}
+									planAction={action}
+									quoteFailed={failed[plan.id]}
+									onRetryQuote={retry}
+									dailyPoints={plan.dailyPoints}
+									onDone={back}
+									onOrderChange={setOrdered}
+								/>
+							) : (
+								<p className="membership-note">{t("me.quota.membership.unavailable")}</p>
+							)}
+						</>
+					)}
 				</div>
-			</PageFrame>
+			</div>
+
 			{!wallet && (
 				<Overlay
 					mode={mode}
@@ -310,6 +346,6 @@ export function QuotaMembership({
 					</div>
 				</Overlay>
 			)}
-		</div>
+		</QuotaFrame>
 	);
 }
