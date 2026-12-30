@@ -1,0 +1,71 @@
+name: Promote Android manifest
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 已暂存的正式 Android 版本号，例如 0.3.26122404
+        required: true
+        type: string
+
+# Share the lock with all-platform promotion, which writes the same Android pointers.
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  checks: read
+  contents: write # GitHub requires push access to see unpublished release drafts.
+
+jobs:
+  promote-android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify signed Android candidate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0[.][0-9]+[.][0-9]{8}$ ]]
+          tag="v$VERSION"
+          sha=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main
+          node scripts/release/ci-status.mjs --sha "$sha"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android-release.yml/runs?head_sha=$sha&event=workflow_dispatch" |
+            jq -e --arg tag "$tag" --arg sha "$sha" '
+              .workflow_runs | any(.head_branch == $tag and .head_sha == $sha and .conclusion == "success")
+            ' >/dev/null
+          digest=$(gh release view "$tag" --json isDraft,isPrerelease,assets |
+            jq -er 'select(.isDraft and (.isPrerelease | not)) | .assets[] |
+              select(.name == "yonder-android.apk" and .size > 0) | .digest')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "APK_DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: Promote only the Android alias and manifest
+        env:
+          YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
+          YONDER_RELEASE_OSS_ENDPOINT: ${{ vars.YONDER_RELEASE_OSS_ENDPOINT }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+        run: |
+          node --input-type=module -e '
+            import { promoteNative } from "./scripts/release/promote-native.mjs";
+            import { readCredentials } from "./scripts/release/oss.mjs";
+            await promoteNative({
+              version: process.env.VERSION,
+              credentials: readCredentials(),
+              androidOnly: true,
+              apkDigest: process.env.APK_DIGEST,
+            });
+          '

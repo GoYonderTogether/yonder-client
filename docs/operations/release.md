@@ -12,6 +12,7 @@ gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"             
 ## Channel Rules & Constraints
 
 - **Promote requirements**: green tag CI, signed macOS/Windows/Android artifacts, matching Web snapshot still retained. Reuses exact candidate bytes, advances stable updates and public Web root, sets GitHub Latest, and requests TestFlight Beta App Review.
+- **Android stable hotfix** requires a stable draft on main, green tag CI and a successful signed Android workflow on that tag. Run `gh workflow run promote-android-manifest.yml --ref main -f version="$VERSION"` with the version without `v`. Verify the release certificate and digest before dispatch. Check the fixed APK URL and stable manifest afterwards. The release stays a draft and other channels stay unchanged.
 - **Stable-only draft**: stages signed packages and Web snapshot as a GitHub draft, starts CI on the exact tag; builds no iOS package and sends no invitations until promotion.
 - **Migrations**: must keep supported clients and the rollback backend compatible with the production database.
 - **Beta opt-in**: operators grant **启用测试版** in account detail using the dedicated beta credential. **接收测试版** in **检查更新** opts the account in; revoking eligibility clears beta selection without affecting stored product data. Pre-setting stable builds need `/beta/me/about?beta-setup=1` or the signed beta installer first.

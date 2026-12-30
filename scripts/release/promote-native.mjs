@@ -10,17 +10,21 @@ export async function promoteNative({
 	version,
 	credentials,
 	pubkey,
+	androidOnly = false,
+	apkDigest,
 	transport = { getObject, getPublicReleaseObject, putObject },
 	sleepImpl = sleep,
 }) {
 	if (!parseVersion(version)) throw new Error("需要一个有效的候选版本");
 	const apkPath = versionedApkPath(version);
-	const targets = [
-		{ source: `beta/desktop/${version}/darwin.json`, key: "desktop/darwin.json" },
-		{ source: `beta/desktop/${version}/windows.json`, key: "desktop/windows.json" },
-		{ source: `beta/android/${version}/latest.json`, key: LATEST_OBJECT },
-	];
-	const [mac, windows, android] = await Promise.all(
+	const desktopTargets = androidOnly
+		? []
+		: [
+				{ source: `beta/desktop/${version}/darwin.json`, key: "desktop/darwin.json" },
+				{ source: `beta/desktop/${version}/windows.json`, key: "desktop/windows.json" },
+			];
+	const targets = [...desktopTargets, { source: `beta/android/${version}/latest.json`, key: LATEST_OBJECT }];
+	const publications = await Promise.all(
 		targets.map(async ({ source, key }) => {
 			const [body, existing] = await Promise.all([
 				transport.getObject({ key: source, credentials }),
@@ -42,6 +46,10 @@ export async function promoteNative({
 			return { key, body, manifest, live };
 		}),
 	);
+	const android = publications.at(-1);
+	if (androidOnly && (!/^sha256:[a-f0-9]{64}$/.test(apkDigest) || apkDigest !== `sha256:${android.manifest.sha256}`)) {
+		throw new Error("候选 APK 与 GitHub Release 摘要不符");
+	}
 	const verifyDesktop = async (publication, target, artifact) => {
 		const key = `desktop/${version}/${artifact}`;
 		const platform = publication.manifest.platforms?.[target];
@@ -66,15 +74,19 @@ export async function promoteNative({
 	) {
 		throw new Error("候选 APK 版本或地址不符");
 	}
-	await Promise.all([
-		verifyDesktop(mac, "darwin-aarch64", "Yonder.app.tar.gz"),
-		verifyDesktop(windows, "windows-x86_64", `Yonder_${version}_x64-setup.exe`),
-		verifyAndroid(apkPath),
-		transport.getPublicReleaseObject(`desktop/${version}/Yonder_${version}_aarch64.dmg`),
-	]);
+	const checks = [verifyAndroid(apkPath)];
+	if (!androidOnly) {
+		const [mac, windows] = publications;
+		checks.push(
+			verifyDesktop(mac, "darwin-aarch64", "Yonder.app.tar.gz"),
+			verifyDesktop(windows, "windows-x86_64", `Yonder_${version}_x64-setup.exe`),
+			transport.getPublicReleaseObject(`desktop/${version}/Yonder_${version}_aarch64.dmg`),
+		);
+	}
+	await Promise.all(checks);
 	await transport.putObject({ key: APK_OBJECT, copyFrom: apkPath, credentials });
 	await verifyAndroid(APK_OBJECT, android.live);
-	for (const { key, body } of [mac, windows, android]) {
+	for (const { key, body } of publications) {
 		await transport.putObject({
 			key,
 			body,
