@@ -29,6 +29,8 @@ export interface ConnectorWatchItem {
 export interface ScheduledRecordBinding {
 	scheduleId: string;
 	scheduleVersion: number;
+	/** True only when the plan may report findings but cannot act on the original instruction. */
+	reportOnly?: boolean;
 	goalId: string | null;
 	connectorId: string;
 	connectionId: string;
