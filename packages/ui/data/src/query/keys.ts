@@ -78,6 +78,7 @@ export const keys = {
 	taskSessionModel: (id: string) => ["task-session-model", id] as const,
 	connectors: {
 		all: () => ["connectors"] as const,
+		followUps: () => ["connectors", "follow-ups"] as const,
 		external: () => ["connectors", "external"] as const,
 		approvals: (conversationId: string) => ["connectors", "approvals", conversationId] as const,
 		catalog: () => ["connectors", "catalog"] as const,

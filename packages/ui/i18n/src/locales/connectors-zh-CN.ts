@@ -331,6 +331,15 @@ export const connectorMessagesZhCN = {
 	},
 	requestContinue: "继续任务",
 	requestContinueFailed: "未能继续任务，请稍后再试。",
+	followUps: {
+		title: "接入待办",
+		requestTitle: "{{source}} 接入请求待处理",
+		reviewTitle: "{{source}} 收录范围待核对",
+		request: "请 Bot 继续处理 {{source}} 接入",
+		review: "请 Bot 核对{{source}}计划的收录范围",
+		privateReply: "点下方文字会回复到与 Bot 的原私聊，不会授权。",
+		notSent: "还没收到发送回执。请检查网络后再试。",
+	},
 	customContinuation: {
 		pending: "已授权，等待 Bot 完成检查",
 		stored: "Bot 上次没能完成接入检查。继续时会沿用这次授权，已收录的记录会保留。",

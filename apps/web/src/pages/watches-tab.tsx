@@ -7,6 +7,7 @@ import { CircleAlert } from "lucide-react";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../app/product-links.ts";
+import { ConnectorFollowUps } from "../features/me/connectors/connector-follow-ups.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { WatchPaused } from "./connector-intake-card.tsx";
@@ -171,6 +172,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 					</Button>
 				</p>
 			) : null}
+			{!failed && <ConnectorFollowUps />}
 			{goals.length ? (
 				<ListGroup>
 					{goals.map((goal) => (

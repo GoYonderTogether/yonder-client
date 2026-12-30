@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
 	refetch: vi.fn(),
 	details: vi.fn(),
 }));
+vi.mock("./connector-follow-ups.tsx", () => ({ ConnectorFollowUps: () => null }));
 vi.mock("@yonder/ui-data", () => ({
 	useApi: () => ({ customConnectorDetails: state.details }),
 	useQuestionCardAction: (...args: unknown[]) => {

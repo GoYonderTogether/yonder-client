@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
 	bindings: [] as ScheduledRecordBinding[],
 }));
 
+vi.mock("../features/me/connectors/connector-follow-ups.tsx", () => ({ ConnectorFollowUps: () => null }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useData: () => ({ realtime: { subscribeEvents: () => () => {} } }),

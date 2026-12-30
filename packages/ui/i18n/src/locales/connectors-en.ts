@@ -336,6 +336,15 @@ export const connectorMessagesEn = {
 	},
 	requestContinue: "Continue task",
 	requestContinueFailed: "Could not continue the task. Try again in a moment.",
+	followUps: {
+		title: "Connector follow-ups",
+		requestTitle: "{{source}} setup requested",
+		reviewTitle: "Check what the {{source}} plan imports",
+		request: "Please continue setting up {{source}}.",
+		review: "Please check what the {{source}} plan imports.",
+		privateReply: "Tap below to reply in your original private chat with the Bot. This grants no access.",
+		notSent: "Delivery hasn’t been confirmed. Check your connection and try again.",
+	},
 	customContinuation: {
 		pending: "Authorized. Waiting for your Bot to finish checking.",
 		stored:

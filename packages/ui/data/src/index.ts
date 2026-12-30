@@ -56,6 +56,7 @@ export type { OutgoingFile } from "./hooks/chat-outbox.ts";
 export { useBillingActions, useBillingCatalog, useWechatWebActions, useWechatWebEnabled } from "./hooks/commerce.ts";
 export { useCompactConversation } from "./hooks/compact.ts";
 export {
+	useConnectorFollowUps,
 	useConnectorRequest,
 	useConnectorRequestActions,
 	useConnectorRequestDevices,

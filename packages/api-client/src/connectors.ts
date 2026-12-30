@@ -8,6 +8,7 @@ import type {
 	ConnectorFilePreviewRequest,
 	ConnectorFilePreviewStatus,
 	ConnectorFileTextPage,
+	ConnectorFollowUpsResponse,
 	ConnectorInstance,
 	ConnectorListResponse,
 	ConnectorRequestDevicesResponse,
@@ -99,6 +100,9 @@ export function connectorEndpoints(client: ApiClient) {
 			lastEventAt: string | null;
 		}> {
 			return client.request(`/v1/connectors/custom/${encodeURIComponent(id)}`);
+		},
+		connectorFollowUps(signal?: AbortSignal): Promise<ConnectorFollowUpsResponse> {
+			return client.request("/v1/connectors/follow-ups", signal ? { signal } : undefined);
 		},
 		connectorRequest(id: string): Promise<ConnectorRequestView> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}`);

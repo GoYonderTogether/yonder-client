@@ -6,6 +6,7 @@
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type {
 	BotStatusHistory,
+	ConnectorFollowUpsResponse,
 	ItemDetail,
 	ItemSessionResponse,
 	Member,
@@ -38,6 +39,7 @@ export interface EventHandlers {
 // Device presence also emits devices.changed. Leave unrelated lists and details in place.
 function resetConnectorRecords(client: QueryClient, deviceChange = false) {
 	void client.resetQueries({ queryKey: keys.memory.connectorSources() });
+	if (!deviceChange) void client.resetQueries({ queryKey: keys.connectors.followUps() });
 	const watches = { queryKey: keys.watches(), exact: true };
 	const current = client.getQueryState<WatchesResponse>(watches.queryKey);
 	if (current && (current.data?.recordBindings?.length || current.fetchStatus !== "idle")) {
@@ -149,6 +151,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			const queryKey = keys.connectorRequest(event.request.id);
 			void queryClient.cancelQueries({ queryKey, exact: true });
 			queryClient.setQueryData(queryKey, event.request);
+			void queryClient.resetQueries({ queryKey: keys.connectors.followUps() });
 			break;
 		}
 		case "connectors.changed": {
@@ -171,7 +174,10 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "conversation.updated": {
 			const cutoff = event.conversation.historyClearedThrough;
-			if (cutoff) applyChatHistoryClear(queryClient, event.conversation.id, cutoff);
+			if (cutoff) {
+				applyChatHistoryClear(queryClient, event.conversation.id, cutoff);
+				void queryClient.resetQueries({ queryKey: keys.connectors.followUps() });
+			}
 			writeConversation(queryClient, event.conversation);
 			void queryClient.invalidateQueries({ queryKey: keys.contacts() });
 			break;
@@ -217,6 +223,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			// The conversation left this account's list: the row, its cached history and any open view go
 			// with it (19 第三节). The handler is how the frame returns to the message list.
 			removeConversation(queryClient, event.conversationId);
+			void queryClient.resetQueries({ queryKey: keys.connectors.followUps() });
 			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			handlers.onConversationRemoved?.(event.conversationId);
 			break;
@@ -258,6 +265,18 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "message.created":
 		case "message.updated": {
 			updateMessage(queryClient, event.message);
+			const followUps = keys.connectors.followUps();
+			const { id, replyToId, clientNonce } = event.message;
+			if (
+				queryClient
+					.getQueryData<ConnectorFollowUpsResponse>(followUps)
+					?.items.some(
+						(item) =>
+							item.messageId === id ||
+							(item.kind !== "continuation" && item.messageId === replyToId && item.clientNonce === clientNonce),
+					)
+			)
+				void queryClient.resetQueries({ queryKey: followUps });
 			if (
 				event.type === "message.updated" &&
 				(event.message.recalled || event.message.editedAt || event.message.meeting)
@@ -282,6 +301,12 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			// The server deleted a row it had reserved for a run and never filled (an empty reply slot).
 			// Drop it by id so no bubble, divider or unread count is left behind.
 			removeMessage(queryClient, event.conversationId, event.messageId);
+			if (
+				queryClient
+					.getQueryData<ConnectorFollowUpsResponse>(keys.connectors.followUps())
+					?.items.some((item) => item.messageId === event.messageId)
+			)
+				void queryClient.resetQueries({ queryKey: keys.connectors.followUps() });
 			break;
 		}
 		case "run.updated": {
@@ -313,6 +338,7 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "goals.changed":
 		case "schedule.changed": {
+			void queryClient.resetQueries({ queryKey: keys.connectors.followUps() });
 			// Invalidation alone reuses a first fetch with no cached data, even if it predates the change.
 			if (event.type === "schedule.changed") {
 				void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });

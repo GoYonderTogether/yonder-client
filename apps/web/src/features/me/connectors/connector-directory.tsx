@@ -4,6 +4,7 @@ import { CircleCheck, MonitorSmartphone, Plug, Plus, SquareTerminal } from "luci
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
+import { ConnectorFollowUps } from "./connector-follow-ups.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { connectedForDisplay } from "./connector-status.ts";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
@@ -262,6 +263,9 @@ export function ConnectorDirectory({
 					) : loadingDevices ? (
 						<p role="status">{t("app.loading")}</p>
 					) : null)}
+				{!recommendedOnly && !text && category === "custom" && !loadingDevices && !failedDevices && (
+					<ConnectorFollowUps instances={missing ? [] : instances} />
+				)}
 				{!recommendedOnly && (text || category === "recommended" || category === "mail") && mail.notice}
 				{(text || category === "external" || category === "recommended") && external.notice}
 				{filters.length > 1 && (

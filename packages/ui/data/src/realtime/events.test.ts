@@ -568,3 +568,29 @@ test("a subtask event refreshes the item list and any open item detail", () => {
 	expect(client.getQueryState(list)?.isInvalidated).toBe(true);
 	expect(client.getQueryState(detail)?.isInvalidated).toBe(true);
 });
+
+test("removing an anchor immediately retires its follow-up, without invalidating on unrelated messages", () => {
+	const client = new QueryClient(),
+		key = keys.connectors.followUps();
+	const seed = {
+		items: [{ kind: "request", conversationId: "private", messageId: "quote", source: "qq", clientNonce: "n" }],
+	};
+	const event = {
+		type: "message.removed",
+		conversationId: "private",
+		eventId: "event",
+		at: "2026-12-20T00:00:00Z",
+	} as const;
+	client.setQueryData(key, seed);
+	applyServerEvent(client, { ...event, messageId: "other" });
+	expect(client.getQueryData(key)).toEqual(seed);
+	applyServerEvent(client, { ...event, messageId: "quote" });
+	expect(client.getQueryData(key)).toBeUndefined();
+	client.setQueryData(key, seed);
+	applyServerEvent(client, { type: "connectors.changed", eventId: "revoked", at: event.at });
+	expect(client.getQueryData(key)).toBeUndefined();
+	client.setQueryData(key, seed);
+	reconcileRealtime(client);
+	expect(client.getQueryData(key)).toBeUndefined();
+	client.clear();
+});
