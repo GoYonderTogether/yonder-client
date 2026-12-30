@@ -263,8 +263,10 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $installer = Join-Path $PWD "dist/$env:NAME"
           if (-not (Test-Path $installer)) { throw "找不到安装包 $installer" }
-          Write-Host "运行 $installer /S"
-          $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          # NSIS requires /D= to be the final, unquoted argument.
+          $dir = Join-Path $env:RUNNER_TEMP "Yonder install $([guid]::NewGuid())"
+          "INSTALL_DIR=$dir" >> $env:GITHUB_ENV
+          $process = Start-Process -FilePath $installer -ArgumentList '/S',"/D=$dir" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "安装程序退出码 $($process.ExitCode)" }
         env:
           NAME: ${{ steps.download.outputs.name }}
@@ -289,17 +291,66 @@ jobs:
             $setup.Dispose()
           }
 
+      - name: 验证覆盖更新能替换运行中的 BrowserSkill，且不影响其他目录的同名进程
+        id: browser_update
+        timeout-minutes: 3
+        shell: pwsh
+        env:
+          NAME: ${{ steps.download.outputs.name }}
+          VERSION: ${{ steps.download.outputs.version }}
+          SIGNER_THUMBPRINT: ${{ steps.download.outputs.signer_thumbprint }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $browser = Join-Path $env:INSTALL_DIR 'browser-skill/bsk.exe'
+          if (!(Test-Path -LiteralPath $browser -PathType Leaf)) {
+            if ($env:SIGNER_THUMBPRINT -and [version]$env:VERSION -ge [version]'0.3.26122802') {
+              throw '签名包安装后缺少 BrowserSkill'
+            }
+            Write-Host '::warning::安装包不含 BrowserSkill，未测试占用更新'
+            'result=不含 BrowserSkill，未测试覆盖更新' >> $env:GITHUB_OUTPUT
+            return
+          }
+          $expected = (Get-FileHash -LiteralPath $browser -Algorithm SHA256).Hash
+          $control = Join-Path $env:RUNNER_TEMP "$([guid]::NewGuid())/bsk.exe"
+          New-Item -ItemType Directory -Path (Split-Path $control) | Out-Null
+          $holders = @()
+          $setup = $null
+          try {
+            foreach ($path in @($browser, $control)) {
+              Copy-Item -LiteralPath "$env:SystemRoot/System32/ping.exe" -Destination $path -Force
+              $holders += Start-Process -FilePath $path -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+            }
+            if ((Get-FileHash -LiteralPath $browser -Algorithm SHA256).Hash -eq $expected) { throw '占用样本未替换原文件' }
+            if ($holders[0].WaitForExit(500) -or $holders[1].HasExited) { throw '模拟占用进程未保持运行' }
+            try {
+              [IO.File]::Open($browser, 'Open', 'Write', 'ReadWrite').Dispose()
+              throw '占用期间仍能打开文件写入，测试条件不成立'
+            } catch [IO.IOException], [UnauthorizedAccessException] {
+              Write-Host "已确认 bsk.exe 被占用，PID=$($holders[0].Id)"
+            }
+            $installer = Join-Path $PWD "dist/$env:NAME"
+            $setup = Start-Process -FilePath $installer -ArgumentList '/S','/UPDATE',"/D=$env:INSTALL_DIR" -PassThru
+            if (!$setup.WaitForExit(120000)) { throw 'BrowserSkill 占用时静默更新超时' }
+            if ($setup.ExitCode -ne 0) { throw "覆盖更新退出码 $($setup.ExitCode)" }
+            if ($holders[1].HasExited) { throw '安装器关闭了其他目录的同名进程' }
+            $actual = (Get-FileHash -LiteralPath $browser -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw "更新未恢复安装包内的 bsk.exe：$actual != $expected" }
+            "result=占用更新成功，同名对照进程存活，SHA256 $actual" >> $env:GITHUB_OUTPUT
+          } finally {
+            foreach ($process in @($setup) + $holders) {
+              if (!$process) { continue }
+              if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+              $process.Dispose()
+            }
+            Remove-Item -LiteralPath (Split-Path $control) -Recurse -Force
+          }
+
       - name: 找到安装后的可执行文件
         id: app
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $roots = @(
-            @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)}) |
-              Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Yonder' } |
-              Where-Object { Test-Path -LiteralPath $_ -PathType Container }
-          )
-          if ($roots.Count -eq 0) { throw '安装后找不到 Yonder 目录（找过 LOCALAPPDATA / ProgramFiles / ProgramFiles(x86)）' }
+          $roots = @($env:INSTALL_DIR)
           $candidates = @('Yonder.exe', 'yonder-desktop.exe', 'yonder_desktop.exe')
           $exe = $null
           foreach ($name in $candidates) {
@@ -502,6 +553,7 @@ jobs:
           OS_ARCHITECTURE: ${{ steps.platform.outputs.architecture }}
           APP_DIR: ${{ steps.app.outputs.dir }}
           APP_MACHINE: ${{ steps.app.outputs.machine }}
+          BROWSER_UPDATE: ${{ steps.browser_update.outputs.result }}
           WINDOW_HANDLE: ${{ steps.launch.outputs.window_handle }}
           RESULT: ${{ job.status }}
         run: |
@@ -516,6 +568,7 @@ jobs:
             "- 发布者证书指纹：$env:SIGNER_THUMBPRINT"
             "- 安装路径：$env:APP_DIR"
             "- 应用 PE Machine：$env:APP_MACHINE"
+            "- BrowserSkill 覆盖更新：$env:BROWSER_UPDATE"
             "- 主窗口句柄：$env:WINDOW_HANDLE"
             "- 结果：$env:RESULT"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
