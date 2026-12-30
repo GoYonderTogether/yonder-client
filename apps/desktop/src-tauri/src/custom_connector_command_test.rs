@@ -414,6 +414,38 @@ fn editing_only_the_manifest_does_not_upgrade_a_legacy_grant() {
 }
 
 #[test]
+fn a_neutral_message_keeps_the_thread_without_guessing_the_sender_or_chat_kind() {
+    let mut spec: custom_connectors::Manifest = serde_json::from_value(manifest("notes", true)).unwrap();
+    spec.events.get_mut("note").unwrap()["recordFormat"] = json!("text");
+    let thread = json!({"id":"t1","name":"Trip"});
+    let sender = json!({"id":"s1","name":"Alice"});
+    let mut page = json!({"events":[{
+        "sourceId":"n1","occurredAt":"2026-11-28T01:00:00Z","record":{"kind":"text","text":"hello"},
+        "conversation":"thread:t1","context":{"preset":"message","thread":thread}
+    }],"cursor":"c1"});
+    spec.events.get_mut("note").unwrap()["preset"] = json!("message");
+    let result = custom_connector_runner::poll_output(&page, &spec).unwrap();
+    assert_eq!(result["events"][0]["context"], page["events"][0]["context"]);
+    page["events"][0]["context"]["sender"] = sender.clone();
+    let result = custom_connector_runner::poll_output(&page, &spec).unwrap();
+    assert_eq!(result["events"][0]["context"], page["events"][0]["context"]);
+    for bad in [
+        json!({"preset":"message","sender":sender}),
+        json!({"preset":"message","thread":thread,"sender":{"id":"bad id","name":"Alice"}}),
+        json!({"preset":"message","thread":thread,"role":"user"}),
+        json!({"preset":"direct","thread":thread,"sender":sender}),
+    ] {
+        page["events"][0]["context"] = bad;
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    }
+    for preset in ["direct", "group"] {
+        spec.events.get_mut("note").unwrap()["preset"] = json!(preset);
+        page["events"][0]["context"] = json!({"preset":preset,"thread":thread});
+        assert!(custom_connector_runner::poll_output(&page, &spec).is_err());
+    }
+}
+
+#[test]
 fn record_preset_round_trip_keeps_identities_and_only_private_asset_references() {
     let mut spec: custom_connectors::Manifest = serde_json::from_value(manifest("notes", true)).unwrap();
     spec.events.get_mut("note").unwrap()["recordFormat"] = json!("text");

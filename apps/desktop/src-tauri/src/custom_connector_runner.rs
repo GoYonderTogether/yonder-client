@@ -211,6 +211,7 @@ pub fn parse_result(bytes: &[u8]) -> Result<Value, String> {
 fn record_context(value: &Value, preset: &str) -> Result<(), String> {
     let object = value.as_object().ok_or("invalid_record_context")?;
     let (required, optional): (&[&str], &[&str]) = match preset {
+        "message" => (&["thread"], &["sender"]),
         "group" | "direct" => (&["thread", "sender"], &[]),
         "assistant" => (&["thread", "role"], &["sender"]),
         "link" => (&["link"], &["thread", "sender"]),
