@@ -4,9 +4,8 @@ import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { TabIcon, useSidePanel } from "@yonder/ui-shell";
 import type { TFunction } from "i18next";
 import { CircleAlert } from "lucide-react";
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { revealPageOnce } from "../app/page-reveal.ts";
 import { ProductLinkContext } from "../app/product-links.ts";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
@@ -48,15 +47,7 @@ function watchedSources(rows: ConnectorWatchItem[] = []) {
 	return sources;
 }
 
-export function WatchesTab({
-	active,
-	onOpenItem,
-	onManage,
-}: {
-	active?: boolean | undefined;
-	onOpenItem: OpenItem;
-	onManage: () => void;
-}) {
+export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onManage: () => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
@@ -141,9 +132,6 @@ export function WatchesTab({
 	const loading =
 		!denied &&
 		((watches.isLoading && !watches.data) || (schedules.isLoading && !schedules.data && !snapshot?.schedules?.length));
-	useLayoutEffect(() => {
-		if (active && !loading && !failed) revealPageOnce("tasks", list.current);
-	}, [active, loading, failed]);
 	if (loading)
 		return (
 			<ListGroup>

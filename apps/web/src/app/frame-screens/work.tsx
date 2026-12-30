@@ -13,7 +13,6 @@ export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): Fram
 	const { navigation, taskSelection } = ctx;
 	const watches = (
 		<TasksList
-			active={!taskSelection && !ctx.meOpen && !ctx.sideCover}
 			onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 			onAddGoal={ctx.preset.addGoal}
 			onManage={() => navigation.open("/me/connectors", { fromTaskSources: true })}
