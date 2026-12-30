@@ -117,8 +117,8 @@ for (const width of [320, 390]) {
 			await expect(send).toHaveCount(0);
 			expect(await slot(attach)).toEqual(initial);
 			await input.fill("明");
-			await expect(send).toHaveCount(0);
-			expect(await slot(attach)).toEqual(initial);
+			await expect(send).toBeEnabled();
+			expect(await slot(send)).toEqual(initial);
 			expect((await metrics(input)).width).toBe(initialWidth);
 			await expect(expand).toHaveCount(0);
 			const one = await metrics(input);
@@ -140,7 +140,7 @@ for (const width of [320, 390]) {
 				expect(current.mirrorFont).toBe(current.font);
 			}
 			await expect(expand).toHaveCount(0);
-			await expect(send).toHaveCount(0);
+			await expect(send).toBeVisible();
 			await expect(attach).toBeVisible();
 			await expect.poll(async () => (await metrics(input)).width, { timeout: 2000 }).toBeGreaterThan(one.width);
 			const expanded = await metrics(input);
@@ -203,8 +203,8 @@ for (const width of [320, 390]) {
 			await input.fill(Array.from({ length: 6 }, (_, i) => `第 ${i + 1} 行`).join("\n"));
 			await expect(expand).toBeVisible();
 			const iconBounds = await expand.boundingBox();
-			await expect(send).toHaveCount(0);
-			for (const name of ["添加附件", "语音输入"]) {
+			await expect(send).toBeVisible();
+			for (const name of ["添加附件", "语音输入", "发送"]) {
 				const button = page.getByRole("button", { name, exact: true });
 				const bounds = await button.boundingBox();
 				expect(iconBounds && bounds && iconBounds.y + iconBounds.height <= bounds.y).toBe(true);

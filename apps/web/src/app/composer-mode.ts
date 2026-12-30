@@ -41,7 +41,7 @@ export function deriveComposerViewState(input: ComposerViewStateInput): Composer
 	const expanded = showModel || (!holdMode && (input.filesCount > 0 || (input.mobilePicker && input.multiline)));
 	const enterSends = input.sendOnEnter && !input.fullscreen;
 	const mobileSend = input.mobilePicker && enterSends;
-	const showSend = !holdMode && (input.voiceActive || input.filesCount > 0 || (input.hasContent && !mobileSend));
+	const showSend = !holdMode && (input.voiceActive || input.hasContent);
 	const holdDisabled = input.voiceUnavailable || input.menuOpen || input.iosAttachmentsBusy || input.sending;
 	const textHoldAvailable = Boolean(input.mobilePicker && input.hasSendVoice && !holdMode && !holdDisabled);
 	const showAttachmentGrid = input.mobilePicker && !input.attachmentPending && input.hasAttachmentMenu;

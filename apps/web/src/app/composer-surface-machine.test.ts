@@ -261,7 +261,7 @@ test("deriveComposerViewState computes mutually exclusive interaction modes", ()
 	const textMode = deriveComposerViewState(base);
 	expect(textMode.mode).toBe("text");
 	expect(textMode.mobileSend).toBe(true);
-	expect(textMode.showSend).toBe(false);
+	expect(textMode.showSend).toBe(true);
 	expect(textMode.textHoldAvailable).toBe(true);
 
 	const holdMode = deriveComposerViewState({ ...base, voiceScope: "s1" });

@@ -461,7 +461,7 @@ test("failed direct photos keep local previews and a single retry, separately fr
 	expect(onDraftChange).toHaveBeenCalled();
 	fireEvent.keyDown(editor, { key: "Enter" });
 	expect(onSend).not.toHaveBeenCalled();
-	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 	expect(screen.getByRole("button", { name: "Voice input" })).toBeDisabled();
 	const preview = screen.getByRole("button", { name: "Preview b.jpg" });
 	expect(await within(preview).findByRole("img")).toHaveAttribute("src", "blob:failed-original");

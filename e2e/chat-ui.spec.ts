@@ -563,7 +563,7 @@ test.describe("actual phone conversation route", () => {
 		isMobile: true,
 		hasTouch: true,
 	});
-	test("Shift+Enter adds a newline and Enter posts once without a separate Send button", async ({ page }) => {
+	test("Shift+Enter adds a newline and Enter posts once alongside the Send button", async ({ page }) => {
 		const api = await isolateChat(page);
 		await openChat(page);
 		const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
@@ -572,7 +572,7 @@ test.describe("actual phone conversation route", () => {
 		await input.press("Shift+Enter");
 		await expect(input).toHaveValue("手机第一行\n");
 		expect(api.sent).toHaveLength(0);
-		await expect(page.locator(".composer-send")).toHaveCount(0);
+		await expect(page.locator(".composer-send")).toBeVisible();
 		await input.press("Enter");
 		await expect.poll(() => api.sent.length).toBe(1);
 		expect(api.sent[0]?.body).toBe("手机第一行");
