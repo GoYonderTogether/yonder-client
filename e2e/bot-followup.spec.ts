@@ -108,7 +108,8 @@ for (const [layout, viewport] of Object.entries({
 			await expect(status).toBeVisible();
 
 			await input.fill(initial);
-			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
+			await expect(send).toBeVisible();
+			await expect(send).toBeEnabled();
 			if (layout === "phone") await input.press("Enter");
 			else await send.click();
 			await expect(log.locator('[data-message-id="sent-11"]')).toContainText(initial);
@@ -121,7 +122,8 @@ for (const [layout, viewport] of Object.entries({
 			await expect(page.getByRole("button", { name: "暂停", exact: true })).toHaveCount(0);
 			await screenshot("00-queued-empty-draft");
 			await input.fill(whileWaiting);
-			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
+			await expect(send).toBeVisible();
+			await expect(send).toBeEnabled();
 			await screenshot("01-queued-with-draft");
 			if (layout === "phone") await input.press("Enter");
 			else await send.click();
@@ -138,7 +140,8 @@ for (const [layout, viewport] of Object.entries({
 			const incoming = log.locator(`[data-message-id="${running.id}"]`);
 			await expect(incoming).toContainText(firstPart);
 			await input.fill(whileStreaming);
-			await expect(send).toHaveCount(layout === "phone" ? 0 : 1);
+			await expect(send).toBeVisible();
+			await expect(send).toBeEnabled();
 			await screenshot("02-streaming-with-draft");
 			await input.press("Enter");
 			await expect(log.locator('[data-message-id="sent-13"]')).toContainText(whileStreaming);
