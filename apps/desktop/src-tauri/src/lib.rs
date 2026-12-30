@@ -294,6 +294,8 @@ pub fn run() {
             desktop_tray::tray_publish_activity,
             desktop_tray::tray_panel_action,
             desktop_update::restore_channel_update,
+            #[cfg(windows)]
+            desktop_update::prepare_windows_update,
             contact_window::open_add_contacts,
             contact_window::request_main_session,
             contact_window::provide_contacts_session,

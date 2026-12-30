@@ -1,6 +1,7 @@
 import { ApiError, NetworkError } from "@yonder/api-client";
 import { BUILD_VERSION, internalBuild, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
+import { isWindowsDesktopShell } from "../lib/platform.ts";
 import { type UpdateCandidate, type UpdateDriver, UpdateInstallError, type UpdatePlatform } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
 import { compareVersions } from "./version.ts";
@@ -141,6 +142,11 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 			try {
 				if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
 				if (!installed) {
+					if (isWindowsDesktopShell()) {
+						const { invoke } = await import("@tauri-apps/api/core");
+						await invoke("prepare_windows_update");
+						if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
+					}
 					await update.install();
 					installed = true;
 				}

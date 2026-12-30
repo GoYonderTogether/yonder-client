@@ -15,6 +15,20 @@ pub struct UpdateMetadata {
 #[path = "internal_desktop_update.rs"]
 mod internal;
 
+// The Windows updater starts the installer and calls process::exit without RunEvent::Exit.
+// Give our own daemon time to finish its six-second startup and release bsk.exe. An
+// unresponsive child must not block the installer, which also handles stale processes.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn prepare_windows_update(webview: Webview) -> Result<(), String> {
+    if crate::env_paths::INTERNAL || webview.label() != "main" {
+        return Err("Only the main window can prepare a desktop update".into());
+    }
+    let stop = tauri::async_runtime::spawn_blocking(crate::task_browser_bsk::stop_managed_daemon);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(8), stop).await;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn restore_channel_update(
     webview: Webview,
