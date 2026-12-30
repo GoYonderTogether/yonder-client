@@ -414,6 +414,12 @@ pub fn run() {
     #[cfg(any(target_os = "macos", windows))]
     let builder = builder.manage(browser_skill::BrowserSkillState::default());
     let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let context = {
+        let mut context = context;
+        desktop_tray::configure_background_checks(&mut context.config_mut().app.windows);
+        context
+    };
     #[cfg(mobile)]
     let builder = builder
         .plugin(wechat::init())

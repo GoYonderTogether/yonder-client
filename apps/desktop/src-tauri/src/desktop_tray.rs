@@ -9,6 +9,33 @@ use tauri::{
 
 const MAIN: &str = "main";
 const PANEL: &str = "tray-panel";
+
+// The main WebView owns the signed-in connector timers. When sent to the tray,
+// let WebKit limit its CPU use without suspending those timers altogether.
+#[cfg(target_os = "macos")]
+pub(crate) fn configure_background_checks(windows: &mut [tauri::utils::config::WindowConfig]) {
+    if let Some(window) = windows.iter_mut().find(|window| window.label == MAIN) {
+        window.background_throttling =
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Throttle);
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn background_checks_only_keep_the_main_webview_schedulable() {
+    use tauri::utils::config::{BackgroundThrottlingPolicy, WindowConfig};
+
+    let mut windows = [PANEL, MAIN, "preview"].map(|label| WindowConfig {
+        label: label.into(),
+        ..Default::default()
+    });
+    windows[2].background_throttling = Some(BackgroundThrottlingPolicy::Suspend);
+    let mut expected = windows.clone();
+    expected[1].background_throttling = Some(BackgroundThrottlingPolicy::Throttle);
+    configure_background_checks(&mut windows);
+    assert_eq!(windows, expected);
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) const TRAY: &str = "yonder-tasks";
 #[cfg(any(target_os = "macos", target_os = "windows"))]
