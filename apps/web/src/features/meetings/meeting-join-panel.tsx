@@ -41,6 +41,7 @@ export function MeetingJoinPanel({
 	offline,
 	onEndRequest,
 	backup,
+	foregroundOnly,
 	onLocalMediaFinish,
 }: {
 	scene: MeetingLiveCurrent;
@@ -48,6 +49,7 @@ export function MeetingJoinPanel({
 	offline: boolean;
 	onEndRequest: () => void;
 	backup?: MeetingBackup | undefined;
+	foregroundOnly?: boolean | undefined;
 	onLocalMediaFinish?: ((finish: (() => Promise<void>) | null) => void) | undefined;
 }) {
 	const { t } = useTranslation();
@@ -167,6 +169,7 @@ export function MeetingJoinPanel({
 	return (
 		<MeetingRecordingPanel
 			contextId={scene.meetingId}
+			foregroundOnly={foregroundOnly}
 			onJoinViewer={currentSourceId ? undefined : () => source.join("viewer")}
 			observer={
 				recording ? undefined : (

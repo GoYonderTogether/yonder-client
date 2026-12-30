@@ -4,7 +4,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import type { MeetingRecorderState } from "../features/meetings/index.ts";
+import { MEETING_RESUME_WINDOW_MS, type MeetingRecorderState } from "../features/meetings/index.ts";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
@@ -12,7 +12,7 @@ import { useMeetingRecorder } from "./use-meeting-recorder.ts";
 const { invoke, report, supported, mac, microphoneStatus, requestMicrophone } = vi.hoisted(() => ({
 	invoke: vi.fn(),
 	report: vi.fn(),
-	supported: { value: true, observe: false },
+	supported: { value: true, observe: false, android: false },
 	mac: { enabled: false },
 	microphoneStatus: vi.fn(),
 	requestMicrophone: vi.fn(),
@@ -23,11 +23,13 @@ vi.mock("../lib/performance-hours.ts", () => ({
 }));
 vi.mock("../lib/keychain.ts", async (original) => ({
 	...(await original<object>()),
-	isTauri: () => mac.enabled,
+	isTauri: () => mac.enabled || supported.android,
 }));
 vi.mock("../lib/platform.ts", async (original) => ({
 	...(await original<object>()),
 	isMacDesktopShell: () => mac.enabled,
+	currentPlatform: () => (supported.android ? "android" : "desktop"),
+	isDesktopExperience: () => !supported.android,
 }));
 vi.mock("../lib/mac-permissions.ts", () => ({
 	macPermissionStatus: microphoneStatus,
@@ -49,6 +51,7 @@ afterEach(() => {
 	invoke.mockReset();
 	supported.value = true;
 	supported.observe = false;
+	supported.android = false;
 	mac.enabled = false;
 });
 
@@ -495,6 +498,128 @@ test("mobile permission and notification errors become actionable messages witho
 		invoke.mockRejectedValueOnce(`${native}: /private/internal/path`);
 		await act(async () => result.current.start("Meeting"));
 		expect(onActionError).toHaveBeenLastCalledWith(expected);
+	}
+});
+
+test("Android requests only the microphone, then starts the original recording once", async () => {
+	supported.android = true;
+	const active = {
+		...saved,
+		activeId: "saved",
+		foregroundOnly: true,
+		recordings: saved.recordings.map((row) => ({ ...row, state: "recording", endedAt: null })),
+	};
+	invoke
+		.mockResolvedValueOnce(saved)
+		.mockResolvedValueOnce(true)
+		.mockResolvedValueOnce(active)
+		.mockResolvedValue(saved);
+	const { result } = renderHook(() => useMeetingRecorder("person"));
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	await act(async () => {
+		await Promise.all([result.current.start("Meeting", "chat", true, "live"), result.current.start("Duplicate")]);
+	});
+	expect(invoke.mock.calls).toEqual([
+		["set_owner", { ownerId: "person" }],
+		["request_microphone", {}],
+		[
+			"start",
+			{ ownerId: "person", title: "Meeting", conversationId: "chat", separateSpeakers: true, transportMode: "live" },
+		],
+	]);
+	expect(result.current.state.foregroundOnly).toBe(true);
+	await act(async () => {
+		await result.current.stop("saved");
+	});
+	expect(result.current.state.foregroundOnly).toBeUndefined();
+});
+
+test("Android denial leaves the saved audio alone; only manual continuation can ask again", async () => {
+	supported.android = true;
+	const interrupted = {
+		...saved,
+		recordings: saved.recordings.map((row) => ({ ...row, endedAt: Date.now(), error: "foreground_only_backgrounded" })),
+	};
+	invoke.mockResolvedValue(interrupted);
+	const onError = vi.fn();
+	const { result } = renderHook(() => useMeetingRecorder("person", onError));
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	invoke.mockResolvedValueOnce(false);
+	await act(async () => result.current.resume?.("saved"));
+	expect(onError).toHaveBeenCalledWith("permission_denied");
+	expect(result.current.state.recordings).toEqual(interrupted.recordings);
+	expect(result.current.busy).toBe(false);
+	await act(async () => result.current.recover("saved"));
+	invoke.mockResolvedValueOnce(true);
+	await act(async () => result.current.resume?.("saved"));
+	expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+		"set_owner",
+		"request_microphone",
+		"request_microphone",
+		"resume",
+	]);
+	expect(invoke).toHaveBeenLastCalledWith("resume", { ownerId: "person", recordingId: "saved" });
+});
+
+test.each(["switch", "close"])("Android ignores a late grant after owner %s", async (change) => {
+	supported.android = true;
+	let allow = () => {};
+	invoke
+		.mockResolvedValue(saved)
+		.mockResolvedValueOnce(saved)
+		.mockImplementationOnce(
+			() =>
+				new Promise<boolean>((resolve) => {
+					allow = () => resolve(true);
+				}),
+		);
+	const { result, rerender, unmount } = renderHook(({ owner }) => useMeetingRecorder(owner), {
+		initialProps: { owner: "person" },
+	});
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	let pending: Promise<void> | undefined;
+	await act(async () => {
+		pending = result.current.start("Meeting");
+	});
+	expect(invoke).toHaveBeenLastCalledWith("request_microphone", {});
+	if (change === "switch") rerender({ owner: "someone-else" });
+	else unmount();
+	await act(async () => {
+		allow();
+		await pending;
+	});
+	expect(invoke.mock.calls.map(([command]) => command)).not.toContain("start");
+});
+
+test("Android does not request access for an expired interrupted recording", async () => {
+	supported.android = true;
+	invoke.mockResolvedValue(saved);
+	const onError = vi.fn();
+	const { result } = renderHook(() => useMeetingRecorder("person", onError));
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	await act(async () => result.current.resume?.("saved"));
+	expect(onError).toHaveBeenCalledWith("resume_expired");
+	expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_owner"]);
+});
+
+test("Android rechecks the continuation window when the microphone prompt returns", async () => {
+	supported.android = true;
+	const endedAt = Date.now();
+	invoke.mockResolvedValue({ ...saved, recordings: saved.recordings.map((row) => ({ ...row, endedAt })) });
+	const onError = vi.fn();
+	const { result } = renderHook(() => useMeetingRecorder("person", onError));
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	const clock = vi.spyOn(Date, "now");
+	try {
+		invoke.mockImplementationOnce(async () => {
+			clock.mockReturnValue(endedAt + MEETING_RESUME_WINDOW_MS);
+			return true;
+		});
+		await act(async () => result.current.resume?.("saved"));
+		expect(onError).toHaveBeenCalledWith("resume_expired");
+		expect(invoke.mock.calls.map(([command]) => command)).toEqual(["set_owner", "request_microphone"]);
+	} finally {
+		clock.mockRestore();
 	}
 });
 

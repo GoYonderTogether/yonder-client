@@ -52,6 +52,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	pause: "暂停录音",
 	resume: "继续录音",
 	listening: "正在听",
+	foregroundOnly: "本次录音请保持 Yonder 在前台，切到后台会中断。",
 	inputRecovering: "正在恢复收音",
 	audioSilent: "未检测到声音，请检查麦克风",
 	inputFallback: "已切至内置麦克风",

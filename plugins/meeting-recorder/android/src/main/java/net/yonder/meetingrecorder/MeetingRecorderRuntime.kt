@@ -26,9 +26,12 @@ internal object MeetingRecorderRuntime {
     private var owner: String? = null
     // While recording, only the active row can change. Ending or replacing it drops the list.
     private var cachedRecordings: JSONArray? = null
+    // The Activity owns capture only when Android could not run the microphone service.
+    private var captureOwner: Context? = null
     private var active: JSONObject? = null
         set(value) {
             field = value
+            if (value == null) captureOwner = null
             cachedRecordings = null
         }
     private var preview: PreviewPcm? = null
@@ -114,6 +117,7 @@ internal object MeetingRecorderRuntime {
             }
         }
         return JSONObject().put("supported", true).put("activeId", current?.getString("id") ?: JSONObject.NULL)
+            .put("foregroundOnly", captureOwner is android.app.Activity)
             .put("audioLevel", if (current == null) 0.0 else audioLevel).put("paused", paused).put("pauseSupported", true)
             .put("inputFallback", current != null && inputFallback && !recovering)
             .put("inputRecovering", current != null && !paused && (recovering || switchingInputId != null))
@@ -283,6 +287,7 @@ internal object MeetingRecorderRuntime {
             val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode, backup)
             portrait.clear()
             inputFallback = false; recovering = false; audioSilent = false
+            captureOwner = context
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (transportMode == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
@@ -301,8 +306,10 @@ internal object MeetingRecorderRuntime {
         state(context, requested)
     }
 
-    fun stop(reason: String?, requested: String? = null, id: String? = null, expectedAudio: AudioRecord? = null) {
+    fun stop(reason: String?, requested: String? = null, id: String? = null, expectedAudio: AudioRecord? = null,
+             expectedOwner: Context? = null) {
         val capture = synchronized(lock) {
+            if (expectedOwner != null && captureOwner !== expectedOwner) return
             if (expectedAudio != null && (audio !== expectedAudio || !running.get())) return
             if (requested != null) require(owner == requested) { "wrong_owner" }
             if (id != null && active != null) require(active!!.getString("id") == id) { "wrong_recording" }
@@ -362,6 +369,7 @@ internal object MeetingRecorderRuntime {
             storage(context).save(record)
             portrait.clear()
             inputFallback = false; recovering = false; audioSilent = false
+            captureOwner = context
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (record.optString("transportMode") == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)

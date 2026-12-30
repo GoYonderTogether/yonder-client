@@ -11,17 +11,23 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class RecordingStoreTest : Instrumentation() {
-    private var emulatorCapture = false
+    private var probeOwner: String? = null
+    private var capture: String? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
-        emulatorCapture = arguments?.getString("capture") == "isolated-no-audio-emulator"
+        capture = arguments?.getString("capture")
+        probeOwner = arguments?.getString("probeOwner")
         start()
     }
 
     override fun onStart() {
-        if (emulatorCapture) {
+        if (capture != null) {
             val report = Bundle()
-            val result = runCatching { verifyEmulatorCapture(targetContext, report) }
+            val result = runCatching {
+                val mode = requireNotNull(capture)
+                if (mode == "isolated-no-audio-emulator") verifyEmulatorCapture(targetContext, report)
+                else verifyRecorderPermissions(mode, report, probeOwner)
+            }
             result.exceptionOrNull()?.let { report.putString("failure", it.toString()) }
             finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, report)
             return

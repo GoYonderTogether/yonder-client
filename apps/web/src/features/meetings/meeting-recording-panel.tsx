@@ -75,6 +75,7 @@ export function MeetingRecordingPanel({
 	busy = false,
 	audioLevel,
 	input,
+	foregroundOnly,
 	sources,
 	currentSourceId,
 	transcript,
@@ -113,6 +114,7 @@ export function MeetingRecordingPanel({
 	busy?: boolean;
 	audioLevel?: number | undefined;
 	input?: InputStatus | undefined;
+	foregroundOnly?: boolean | undefined;
 	sources: readonly MeetingLiveSource[];
 	currentSourceId?: string | null | undefined;
 	transcript: ReturnType<typeof liveTranscriptEntries>;
@@ -310,6 +312,12 @@ export function MeetingRecordingPanel({
 			</header>
 			<div className="meeting-recording-center">
 				{stage}
+				{foregroundOnly && (
+					<p className="meeting-input-notice" role="status">
+						<TriangleAlert className="shrink-0" size={16} aria-hidden="true" />
+						<span className="text-balance">{t("meetingRecorder.foregroundOnly")}</span>
+					</p>
+				)}
 				{input && (
 					<p className="meeting-input-notice" role="status" data-input={input}>
 						{input === "inputFallback" ? (

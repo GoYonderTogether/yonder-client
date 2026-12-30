@@ -15,7 +15,7 @@ import {
 	readMeetingAudio,
 } from "../lib/meeting-recorder.ts";
 import { isRecordingPollObserved, reportRecordingPoll } from "../lib/performance-hours.ts";
-import { isMacDesktopShell } from "../lib/platform.ts";
+import { currentPlatform, isMacDesktopShell } from "../lib/platform.ts";
 import { sameSegments } from "../lib/sync-meeting-live.ts";
 
 // The native edge model preparation check runs at most once every 15 seconds.
@@ -66,6 +66,7 @@ function recorderState(value: unknown): MeetingRecorderState {
 				supported: Boolean(candidate.supported),
 				activeId: candidate.activeId ?? null,
 				paused: Boolean(candidate.activeId && candidate.paused),
+				...(candidate.activeId && candidate.foregroundOnly === true ? { foregroundOnly: true } : {}),
 				pauseSupported: Boolean(candidate.pauseSupported),
 				inputSelectionSupported: Boolean(candidate.inputSelectionSupported),
 				...(candidate.activeId && !candidate.paused
@@ -356,7 +357,21 @@ export function useMeetingRecorder(
 		actionPending.current = true;
 		setBusy(true);
 		try {
-			if ((command === "start" || command === "resume") && isMacDesktopShell()) {
+			const capture = command === "start" || command === "resume";
+			if (capture && isTauri() && currentPlatform() === "android") {
+				// Android never restarts the microphone without an explicit user action.
+				if (!mayRequestPermission) return false;
+				let deadline: number | undefined;
+				if (command === "resume" && state.activeId !== args.recordingId) {
+					const row = state.recordings.find((r) => r.id === args.recordingId && r.ownerId === ownerId);
+					deadline = row ? (resumeDeadline(row) ?? 0) : 0;
+					if (Date.now() >= deadline) throw new Error("resume_expired");
+				}
+				const granted = await invokeMeetingRecorder<boolean>("request_microphone", {});
+				if (!isCurrent()) return false;
+				if (granted !== true) throw new Error("permission_denied");
+				if (deadline !== undefined && Date.now() >= deadline) throw new Error("resume_expired");
+			} else if (capture && isMacDesktopShell()) {
 				const { microphone } = await macPermissionStatus();
 				if (!isCurrent()) return false;
 				const granted =

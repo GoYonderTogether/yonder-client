@@ -177,6 +177,26 @@ test("the listening pose stays with its source chat and stops during pause or a 
 	expect(source).toBeEmptyDOMElement();
 });
 
+test("a foreground-only recording shows the app visibility requirement independently of microphone health", async () => {
+	const recorder = controller(active);
+	recorder.state.foregroundOnly = true;
+	const view = () => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source="source" recorder={recorder} />
+		</I18nextProvider>
+	);
+	const { rerender } = render(view());
+	expect(await screen.findByText(/Keep Yonder open/)).toBeVisible();
+	expect(screen.getByTestId("listening-chat")).toHaveTextContent("source");
+	recorder.state.audioSilent = true;
+	rerender(view());
+	expect(screen.getByText(/Keep Yonder open/)).toBeVisible();
+	expect(screen.getByText(/No sound detected/)).toBeVisible();
+	recorder.state.foregroundOnly = false;
+	rerender(view());
+	expect(screen.queryByText(/Keep Yonder open/)).not.toBeInTheDocument();
+});
+
 test("real input faults take priority over a fallback notice and clear when capture recovers", async () => {
 	const recorder = controller(active);
 	Object.assign(recorder.state, { inputFallback: true, inputRecovering: true, audioSilent: true });

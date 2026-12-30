@@ -73,6 +73,9 @@ pub struct RecorderState {
     pub active_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_duration_ms: Option<u64>,
+    #[cfg(target_os = "android")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub foreground_only: bool,
     pub active_id: Option<String>,
     pub audio_level: f32,
     #[serde(default)]

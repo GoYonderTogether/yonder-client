@@ -101,6 +101,18 @@ async fn get_state<R: Runtime>(
     }
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn request_microphone<R: Runtime>(window: WebviewWindow<R>) -> Result<bool, String> {
+    main_window(&window)?;
+    window
+        .state::<MobileRecorder<R>>()
+        .0
+        .run_mobile_plugin_async("requestMicrophone", serde_json::json!({}))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 async fn start<R: Runtime>(
     app: AppHandle<R>,
@@ -715,6 +727,8 @@ fn build<R: Runtime>(
             edge::edge_transcribe,
             set_owner,
             get_state,
+            #[cfg(target_os = "android")]
+            request_microphone,
             start,
             stop,
             pause,

@@ -7,11 +7,11 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.PowerManager
-import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.os.Build
 import android.webkit.WebView
-import app.tauri.PermissionState
+import android.view.View
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -48,8 +48,7 @@ class MeetingArgs {
 }
 
 @TauriPlugin(permissions = [
-    Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
-    Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")
+    Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")
 ])
 class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
     private var recordingView: WebView? = null
@@ -146,51 +145,63 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    private fun hasMicrophone() =
+        activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    @Command
+    fun requestMicrophone(invoke: Invoke) {
+        if (hasMicrophone()) invoke.resolveObject(true)
+        else requestPermissionForAlias("microphone", invoke, "microphoneResult")
+    }
+
+    @PermissionCallback
+    fun microphoneResult(invoke: Invoke) = invoke.resolveObject(hasMicrophone())
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onStop() {
+        MeetingRecorderRuntime.stop("foreground_only_backgrounded", expectedOwner = activity)
+    }
+
+    private fun visible() = !activity.isFinishing && !activity.isDestroyed &&
+        activity.window.decorView.windowVisibility == View.VISIBLE
+
+    // Stay on the activity thread through fallback so onStop cannot race a new foreground-only capture.
+    private fun launch(invoke: Invoke, owner: String, intent: Intent) = activity.runOnUiThread {
+        try {
+            require(hasMicrophone()) { "microphone_denied" }
+            require(visible()) { "activity_unavailable" }
+            val state = MeetingRecorderRuntime.state(activity, owner)
+            require(state.isNull("activeId") && MeetingRecorderService.startResult == null) { "recording_busy" }
+            fun complete(result: Result<Unit>) {
+                try {
+                    if (result.exceptionOrNull() is MeetingRecorderService.ForegroundUnavailable) {
+                        require(visible()) { "activity_unavailable" }
+                        requireNotNull(MeetingRecorderService.startArguments(intent)).capture(activity)
+                    } else result.getOrThrow()
+                    invoke.resolve(JSObject(MeetingRecorderRuntime.state(activity, owner).toString()))
+                } catch (error: Exception) {
+                    invoke.reject(error.message ?: "meeting_recorder_start_failed")
+                }
+            }
+            MeetingRecorderService.startResult = ::complete
+            try {
+                // A visible app can start an ordinary service and promote it immediately. If promotion
+                // is refused, there is no unfulfilled startForegroundService deadline.
+                checkNotNull(activity.startService(intent))
+            } catch (error: RuntimeException) {
+                MeetingRecorderService.startResult = null
+                complete(Result.failure(MeetingRecorderService.ForegroundUnavailable(error)))
+            }
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "meeting_recorder_start_failed")
+        }
+    }
+
     @Command
     fun start(invoke: Invoke) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) {
-            requestPermissionForAlias("microphone", invoke, "microphoneResult")
-            return
-        }
-        ensureNotificationPermission(invoke)
-    }
-
-    @PermissionCallback
-    fun microphoneResult(invoke: Invoke) {
-        if (getPermissionState("microphone") != PermissionState.GRANTED) invoke.reject("microphone_denied")
-        else ensureNotificationPermission(invoke)
-    }
-
-    private fun ensureNotificationPermission(invoke: Invoke) {
-        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
-            requestPermissionForAlias("notifications", invoke, "notificationResult")
-        } else begin(invoke)
-    }
-
-    @PermissionCallback
-    fun notificationResult(invoke: Invoke) {
-        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
-            // M1 requires an accessible background control. Declining must not start a hidden recorder.
-            invoke.reject("notifications_denied")
-        } else begin(invoke)
-    }
-
-    private fun begin(invoke: Invoke) {
         try {
             val args = invoke.parseArgs(MeetingArgs::class.java)
             val owner = requireNotNull(args.ownerId) { "invalid_owner" }
-            require(!activity.isFinishing) { "activity_unavailable" }
-            val notifications = activity.getSystemService(NotificationManager::class.java)
-            require(notifications.areNotificationsEnabled()) { "notifications_disabled" }
-            if (Build.VERSION.SDK_INT >= 26) {
-                require(notifications.getNotificationChannel("meeting-recording")?.importance != NotificationManager.IMPORTANCE_NONE) { "notifications_disabled" }
-            }
-            val state = MeetingRecorderRuntime.state(activity, owner)
-            require(state.isNull("activeId") && MeetingRecorderService.startResult == null) { "recording_busy" }
-            MeetingRecorderService.startResult = { result ->
-                result.fold({ invoke.resolve(JSObject(MeetingRecorderRuntime.state(activity, owner).toString())) },
-                    { error -> invoke.reject(error.message ?: "meeting_recorder_start_failed") })
-            }
             val intent = Intent(activity, MeetingRecorderService::class.java).setAction("start")
                 .putExtra("ownerId", owner).putExtra("title", args.title).putExtra("conversationId", args.conversationId)
                 .putExtra("separateSpeakers", args.separateSpeakers)
@@ -201,9 +212,8 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
                     .putExtra("backupClockOffsetMs", backup.clockOffsetMs)
                     .putExtra("backupFirstSegmentIndex", backup.firstSegmentIndex)
             }
-            if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
+            launch(invoke, owner, intent)
         } catch (error: Exception) {
-            MeetingRecorderService.startResult = null
             invoke.reject(error.message ?: "meeting_recorder_start_failed")
         }
     }
@@ -240,20 +250,9 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
 
     // Use the foreground service so a continued recording runs when the UI goes to the background.
     private fun resumeInterrupted(invoke: Invoke, args: MeetingArgs, owner: String, inputId: String? = null) {
-        try {
-            if (getPermissionState("microphone") != PermissionState.GRANTED) { invoke.reject("microphone_denied"); return }
-            require(MeetingRecorderService.startResult == null) { "recording_busy" }
-            MeetingRecorderService.startResult = { result ->
-                result.fold({ invoke.resolve(JSObject(MeetingRecorderRuntime.state(activity, owner).toString())) },
-                    { error -> invoke.reject(error.message ?: "meeting_recorder_resume_failed") })
-            }
-            val intent = Intent(activity, MeetingRecorderService::class.java).setAction("resume")
-                .putExtra("ownerId", owner).putExtra("recordingId", args.recordingId).putExtra("inputId", inputId)
-            if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
-        } catch (error: Exception) {
-            MeetingRecorderService.startResult = null
-            invoke.reject(error.message ?: "meeting_recorder_resume_failed")
-        }
+        val intent = Intent(activity, MeetingRecorderService::class.java).setAction("resume")
+            .putExtra("ownerId", owner).putExtra("recordingId", args.recordingId).putExtra("inputId", inputId)
+        launch(invoke, owner, intent)
     }
 
     @Command

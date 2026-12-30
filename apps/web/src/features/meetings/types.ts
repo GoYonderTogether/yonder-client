@@ -35,6 +35,8 @@ export interface MeetingRecorderState {
 	activeId: string | null;
 	paused?: boolean;
 	pauseSupported?: boolean;
+	/** The active recording cannot continue once the app leaves the foreground. */
+	foregroundOnly?: boolean;
 	inputSelectionSupported?: boolean;
 	inputRecovering?: boolean;
 	inputFallback?: boolean;

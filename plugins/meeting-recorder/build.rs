@@ -57,6 +57,7 @@ fn main() {
         "edge_transcribe",
         "set_owner",
         "get_state",
+        "request_microphone",
         "start",
         "stop",
         "pause",

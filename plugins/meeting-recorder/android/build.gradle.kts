@@ -20,6 +20,11 @@ android {
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_1_8 } }
 dependencies {
     implementation(project(":tauri-android"))
+    // Host the actual Tauri permission launcher and Invoke in the instrumented test.
+    androidTestImplementation("androidx.core:core-ktx:1.7.0")
+    androidTestImplementation("androidx.appcompat:appcompat:1.6.0")
+    androidTestImplementation("com.google.android.material:material:1.7.0")
+    androidTestImplementation("com.fasterxml.jackson.core:jackson-databind:2.15.3")
 }
 
 // Supply the two shared libraries used by the native recognizer. The generated

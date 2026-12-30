@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -19,7 +20,14 @@ import kotlin.concurrent.thread
 internal enum class InputStatus { NORMAL, RECOVERING, SILENT, FALLBACK }
 
 class MeetingRecorderService : Service() {
-    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null, val backup: JSONObject? = null)
+    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null, val backup: JSONObject? = null) {
+        fun capture(context: Context) {
+            if (resumeId != null) MeetingRecorderRuntime.resumeInterrupted(context, ownerId, resumeId, inputId)
+            else MeetingRecorderRuntime.start(context, ownerId, title, conversationId, separateSpeakers, transportMode, backup)
+        }
+    }
+
+    internal class ForegroundUnavailable(cause: RuntimeException) : Exception(cause)
 
     companion object {
         internal var startResult: ((Result<Unit>) -> Unit)? = null
@@ -54,12 +62,14 @@ class MeetingRecorderService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
+    private fun promote() {
         val notifications = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL, TITLE, NotificationManager.IMPORTANCE_LOW))
         }
+        val foreground = notification(0, false)
+        if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, foreground, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(NOTIFICATION, foreground)
         MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused, status, portrait ->
             // Never interrupt capture if notification permission changes in the background.
             try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused, status, portrait)) } catch (_: RuntimeException) { }
@@ -107,7 +117,7 @@ class MeetingRecorderService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "stop") {
-            MeetingRecorderRuntime.stop(null)
+            MeetingRecorderRuntime.stop(null, expectedOwner = this)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -115,35 +125,28 @@ class MeetingRecorderService : Service() {
         // Never restart the microphone after process death or a service restart without a new user start.
         val arguments = startArguments(intent)
         if (arguments == null) { stopSelf(); return START_NOT_STICKY }
-        val foreground = notification(0, false)
-        val callback = startResult
+        val callback = startResult ?: run { stopSelf(); return START_NOT_STICKY }
         startResult = null
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, foreground, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(NOTIFICATION, foreground)
-            if (arguments.resumeId != null && arguments.inputId != null) {
-                thread(name = "meeting-audio-route") {
-                    val result = runCatching {
-                        MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId, arguments.inputId)
-                        Unit
-                    }
-                    callback?.invoke(result)
-                    if (result.isFailure) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
-                }
-            } else {
-                if (arguments.resumeId != null) MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId)
-                else MeetingRecorderRuntime.start(this, arguments.ownerId, arguments.title, arguments.conversationId, arguments.separateSpeakers, arguments.transportMode, arguments.backup)
-                callback?.invoke(Result.success(Unit))
-            }
-        } catch (error: Exception) {
-            callback?.invoke(Result.failure(error))
-            stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+            promote()
+        } catch (error: RuntimeException) {
+            stopSelf()
+            callback(Result.failure(ForegroundUnavailable(error)))
+            return START_NOT_STICKY
         }
+        // A microphone, storage, or ownership error must never retry capture through the Activity.
+        fun capture() {
+            val result = runCatching { arguments.capture(this) }
+            if (result.isFailure) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            callback(result)
+        }
+        if (arguments.inputId != null) thread(name = "meeting-audio-route") { capture() }
+        else capture()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        MeetingRecorderRuntime.stop("service_stopped")
+        MeetingRecorderRuntime.stop("service_stopped", expectedOwner = this)
         MeetingRecorderRuntime.didStop = null
         MeetingRecorderRuntime.didChangeClock = null
         super.onDestroy()

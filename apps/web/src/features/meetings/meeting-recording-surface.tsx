@@ -460,6 +460,7 @@ export function useMeetingRecordingSurface(
 						setConfirmingJoinEnd(true);
 					}}
 					backup={backup}
+					foregroundOnly={backupRecording && recorder.state.foregroundOnly}
 					onLocalMediaFinish={registerJoinMediaFinish}
 				/>
 			) : null;
@@ -540,6 +541,7 @@ export function useMeetingRecordingSurface(
 				paused={paused}
 				audioLevel={recorder.state.audioLevel}
 				input={input}
+				foregroundOnly={recorder.state.foregroundOnly}
 				sources={ownerScene?.sources ?? []}
 				currentSourceId={primarySource?.id}
 				busy={recorder.busy}

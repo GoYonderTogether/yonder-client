@@ -50,6 +50,7 @@ export const meetingRecorderEn = {
 	pause: "Pause recording",
 	resume: "Resume recording",
 	listening: "Listening",
+	foregroundOnly: "Keep Yonder open for this recording. Switching to another app will interrupt it.",
 	inputRecovering: "Reconnecting microphone…",
 	audioSilent: "No sound detected. Check your microphone.",
 	inputFallback: "Switched to the built-in microphone",
