@@ -40,12 +40,16 @@ const connectorCodes: ReadonlySet<string> = new Set<DiagnosticConnectorCode>([
 export type DiagnosticSignalEvent = { signal: DiagnosticSignal; code?: DiagnosticConnectorCode };
 const listeners = new Set<(entry: DiagnosticSignalEvent) => void>();
 
+export function connectorDiagnosticCode(candidate: unknown): DiagnosticConnectorCode | undefined {
+	return typeof candidate === "string" && connectorCodes.has(candidate)
+		? (candidate as DiagnosticConnectorCode)
+		: undefined;
+}
+
 export function reportDeviceDiagnostic(signal: DiagnosticSignal, candidate?: unknown): void {
 	const code =
-		(signal === "connector_call_failed" || signal === "connector_poll_failed") &&
-		typeof candidate === "string" &&
-		connectorCodes.has(candidate)
-			? (candidate as DiagnosticConnectorCode)
+		signal === "connector_call_failed" || signal === "connector_poll_failed"
+			? connectorDiagnosticCode(candidate)
 			: undefined;
 	const entry = code ? { signal, code } : { signal };
 	for (const listener of listeners) listener(entry);

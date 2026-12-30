@@ -2,6 +2,7 @@
 import { render } from "@testing-library/react";
 import type { ConnectorInstance, CustomCallRequest } from "@yonder/protocol";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { subscribeDeviceDiagnostics } from "./device-diagnostics-signals.ts";
 
 /**
  * The bridge between the socket and the device's native commands. The native invoke and the socket
@@ -168,6 +169,55 @@ describe("wire messages", () => {
 });
 
 describe("runtime", () => {
+	test.each([
+		[{ error: "invalid_record_preset" }, "read_failed"],
+		[{ error: "invalid_record_cursor" }, "read_failed"],
+		[{ error: "poll_failed" }, "read_failed"],
+		[{ error: "entry_unavailable" }, "unavailable"],
+		[{ blocked: "needs_reauth" }, "permission_denied"],
+		[{ error: "timeout" }, "timeout"],
+		[{ error: "private_name" }, "operation_failed"],
+		[{ error: "/users/private/raw message" }, "operation_failed"],
+		[new Error("permission_denied"), "permission_denied"],
+		[new Error("private_name"), "operation_failed"],
+		[{ emitted: null }, null],
+		[{ emitted: "sent" }, null],
+	] as const)("only fixed poll diagnostics leave the shell for %j", async (result, code) => {
+		vi.useFakeTimers();
+		const events: unknown[] = [];
+		const stop = subscribeDeviceDiagnostics((event) => events.push(event));
+		native.connections = [connection()];
+		native.invoke.mockImplementation(async (command: string) => {
+			if (command === "custom_connector_poll")
+				return { installed: [{ connectionId: "con_c", revision: 3, everySeconds: 60 }], blocked: [] };
+			if (result instanceof Error) throw result;
+			return result;
+		});
+		const view = render(<CustomConnectorsRuntime />);
+		try {
+			await vi.advanceTimersByTimeAsync(61_000);
+			expect(events).toEqual(code ? [{ signal: "connector_poll_failed", code }] : []);
+			if (code) {
+				expect(native.send.mock.calls).toEqual([
+					[
+						{
+							type: "connector.event",
+							batchId: expect.any(String),
+							connectionId: "con_c",
+							revision: 3,
+							pollOutcome: "failed",
+							events: [],
+						},
+					],
+				]);
+			}
+		} finally {
+			view.unmount();
+			stop();
+			vi.useRealTimers();
+		}
+	});
+
 	test("a poll due offline resumes on reconnect and reports an entry failure", async () => {
 		vi.useFakeTimers();
 		native.connections = [connection()];

@@ -17,7 +17,7 @@ import type { ClientEvent, ConnectorInstance, CustomCallRequest, ServerEvent } f
 import { useConnectors, useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
 import { prepareRecordImages } from "./custom-record-images.ts";
-import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
+import { connectorDiagnosticCode, reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isTauri } from "./keychain.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "./local-files.ts";
@@ -84,6 +84,21 @@ export function customResultMessage(
 export function refusalCode(error: unknown): string {
 	const text = error instanceof Error ? error.message : String(error);
 	return /^[a-z][a-z_]{1,39}$/.test(text) ? text : "operation_failed";
+}
+
+/** The shell can reject collection either as a structured result or by throwing. */
+function pollDiagnostic(error: unknown) {
+	const code = error instanceof Error ? error.message : error;
+	if (code === "needs_reauth") return "permission_denied";
+	if (code === "entry_unavailable") return "unavailable";
+	if (
+		code === "poll_failed" ||
+		code === "invalid_result" ||
+		code === "batch_too_large" ||
+		(typeof code === "string" && code.startsWith("invalid_record"))
+	)
+		return "read_failed";
+	return connectorDiagnosticCode(code) ?? "operation_failed";
 }
 
 /** A batch id: unique per poll, bounded, and made only of ids and a short salt. */
@@ -153,14 +168,19 @@ export function CustomConnectorsRuntime(): null {
 							: {}),
 					});
 			};
+			const failed = (reason: unknown) => {
+				report("failed");
+				if (active) reportDeviceDiagnostic("connector_poll_failed", pollDiagnostic(reason));
+			};
 			try {
 				const result = await invoke("custom_connector_collect", { connectionId, batchId });
-				if (result && typeof result === "object" && "emitted" in result && result.emitted === null)
-					report("quiet", result);
-				else if (result && typeof result === "object" && ("blocked" in result || "error" in result)) report("failed");
+				if (result && typeof result === "object") {
+					if ("blocked" in result) failed(result.blocked);
+					else if ("error" in result) failed(result.error);
+					else if ("emitted" in result && result.emitted === null) report("quiet", result);
+				}
 			} catch (error) {
-				report("failed");
-				if (active) reportDeviceDiagnostic("connector_poll_failed", refusalCode(error));
+				failed(error);
 			}
 			collecting.delete(connectionId);
 			if (!timers.has(connectionId)) schedule(connectionId);
