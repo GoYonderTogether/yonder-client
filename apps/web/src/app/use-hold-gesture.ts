@@ -23,6 +23,7 @@ export function useHoldGesture(
 	const start = useEffectEvent(actions.start);
 	const allowed = useEffectEvent(() => !disabled && !held && !document.hidden);
 	const current = useRef<Gesture | null>(null);
+	const suppressClick = useRef(false);
 	const stop = useEffectEvent((send = false) => {
 		const gesture = current.current;
 		if (!gesture) return;
@@ -31,8 +32,11 @@ export function useHoldGesture(
 		if (gesture.wait) {
 			clearTimeout(gesture.wait.timer);
 			void gesture.wait.context?.close().catch(() => {});
-		} else if (!send || gesture.cancel || disabled || document.hidden) actions.cancel();
-		else actions.finish();
+		} else {
+			suppressClick.current = true;
+			if (!send || gesture.cancel || disabled || document.hidden) actions.cancel();
+			else actions.finish();
+		}
 	});
 
 	useLayoutEffect(() => {
@@ -42,6 +46,34 @@ export function useHoldGesture(
 	useLayoutEffect(() => {
 		const target: HTMLElement | null = buttonMode ? button.current : (editor.current?.parentElement ?? null);
 		if (!target) return;
+		const isFocused = (input: HTMLTextAreaElement) => document.activeElement === input && input.matches(":focus");
+		const focusEditor = (input: HTMLTextAreaElement) => {
+			input.focus({ preventScroll: true });
+			input.click();
+		};
+		const suppressTrailingTap = () => {
+			// Survives listeners.abort() if focusEditor() synchronously opens a sheet and unmounts this composer.
+			const guard = new AbortController();
+			const { signal } = guard;
+			const timer = setTimeout(() => guard.abort(), 400);
+			const done = () => {
+				clearTimeout(timer);
+				guard.abort();
+			};
+			const blockMouse = (event: Event) => {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			};
+			const blockClick = (event: MouseEvent) => {
+				if (event.detail === 0) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				done();
+			};
+			window.addEventListener("pointerdown", done, { capture: true, signal });
+			window.addEventListener("mousedown", blockMouse, { capture: true, signal });
+			window.addEventListener("click", blockClick, { capture: true, signal });
+		};
 		const abort = () => stop();
 		function record(gesture: Gesture, context?: AudioContext) {
 			void start(context).then((started) => {
@@ -81,17 +113,20 @@ export function useHoldGesture(
 			if (!buttonMode) {
 				// The surface also contains the fullscreen toggle and completion popup.
 				if (event.target !== target && event.target !== input) return;
-				if (!input || input.value || document.activeElement === input) return;
+				suppressClick.current = false;
+				if (!input || input.value || isFocused(input)) return;
 				if (event.pointerType === "mouse" || (!globalThis.AudioContext && !isIosChatCaptureSupported()) || !allowed()) {
-					if (event.target === target && input.dataset.textHold) {
+					if (event.target === target && input.dataset.textHold && event.pointerType === "mouse") {
 						event.preventDefault();
-						input.focus({ preventScroll: true });
-						input.click();
+						focusEditor(input);
 					}
 					return;
 				}
-			} else if (!allowed()) return;
-			event.preventDefault();
+			} else {
+				suppressClick.current = false;
+				if (!allowed()) return;
+				event.preventDefault();
+			}
 			const { pointerId: id, clientY: y, clientX: x } = event;
 			const gesture = begin(id, y);
 			const options = { capture: true, signal: gesture.events.signal };
@@ -116,14 +151,14 @@ export function useHoldGesture(
 			}
 			function up(e: PointerEvent) {
 				if (e.pointerId !== id) return;
-				const tap = gesture.wait && allowed();
+				const tap = Boolean(gesture.wait && allowed());
 				// Only a deliberate move back can re-arm sending, never a stale up coordinate.
 				stop(y - e.clientY < 54);
 				if (tap && input) {
 					// Suppressing the iOS callout also suppresses touch-generated clicks.
 					// A short tap must still open the contextual Bot sheet.
-					input.focus({ preventScroll: true });
-					input.click();
+					focusEditor(input);
+					if (event.pointerType === "touch") suppressTrailingTap();
 				}
 			}
 			window.addEventListener("pointermove", move, options);
@@ -148,14 +183,16 @@ export function useHoldGesture(
 					void context.resume().catch(() => {});
 				}
 			} catch {
-				abort();
+				current.current = null;
+				gesture.events.abort();
 				input?.focus({ preventScroll: true });
 				return;
 			}
 			const timer = setTimeout(
 				() => {
-					if (!allowed() || input?.value || input === document.activeElement) return abort();
+					if (!allowed() || input?.value || (input && isFocused(input))) return abort();
 					delete gesture.wait;
+					suppressClick.current = true;
 					record(gesture, context);
 				},
 				Math.max(0, 220 - (performance.now() - at)),
@@ -182,12 +219,26 @@ export function useHoldGesture(
 		const listeners = new AbortController();
 		const options = { signal: listeners.signal };
 		target.addEventListener("pointerdown", down, options);
-		// WKWebView may still invoke the loupe after a cancelled pointerdown. Only intercept
-		// the active hold, leaving ordinary text editing and chat selections untouched.
+		// Only cancel touchstart once a hold is active (buttonMode or past the 220ms wait).
+		// Cancelling touchstart during the tap-vs-hold wait keeps a cold iOS WKWebView from
+		// activating (document.hasFocus() stays false) and prevents the software keyboard from opening.
+		function suppressTouchStart(event: Event) {
+			if (current.current && !current.current.wait) event.preventDefault();
+		}
 		function suppress(event: Event) {
 			if (current.current) event.preventDefault();
 		}
-		target.addEventListener("touchstart", suppress, { ...options, passive: false });
+		function surfaceClick(event: MouseEvent) {
+			const input = editor.current;
+			if (event.target !== target || current.current || !input || !input.dataset.textHold) return;
+			if (suppressClick.current) {
+				suppressClick.current = false;
+				if (event.detail !== 0) return;
+			}
+			if (isFocused(input)) return;
+			focusEditor(input);
+		}
+		target.addEventListener("touchstart", suppressTouchStart, { ...options, passive: false });
 		target.addEventListener("selectstart", suppress, options);
 		target.addEventListener("contextmenu", suppress, options);
 		if (buttonMode) {
@@ -195,6 +246,8 @@ export function useHoldGesture(
 			target.addEventListener("keyup", key, options);
 			target.addEventListener("click", click, options);
 			target.addEventListener("blur", abort, options);
+		} else {
+			target.addEventListener("click", surfaceClick, options);
 		}
 		return () => {
 			listeners.abort();

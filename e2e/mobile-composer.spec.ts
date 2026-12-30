@@ -485,9 +485,22 @@ test("a tap still focuses the empty editor, while a hold sends only recognized t
 			const { x, y, width, height } = editor.getBoundingClientRect();
 			return document.elementFromPoint(x + width / 2, y + height / 2) === editor;
 		});
-	// A direct hit on the editable element lets iOS start its text magnifier before the hold.
+	// A direct hit on the editable element lets touch hosts start focus/magnifier before the hold.
 	expect(await hitsEditor()).toBe(false);
+	await composer.locator(".composer-input-surface").evaluate((surface) => {
+		const record = (event: Event) => {
+			(window as unknown as Record<string, boolean>)[`__${event.type}Prevented`] = event.defaultPrevented;
+		};
+		surface.addEventListener("pointerdown", record, { once: true });
+		surface.addEventListener("touchstart", record, { once: true });
+	});
 	await composer.locator(".composer-input-surface").tap();
+	expect(
+		await page.evaluate(() => ({
+			pointerdown: (window as unknown as Record<string, boolean>).__pointerdownPrevented,
+			touchstart: (window as unknown as Record<string, boolean>).__touchstartPrevented,
+		})),
+	).toEqual({ pointerdown: false, touchstart: false });
 	await expect(input).toBeFocused();
 	expect(await hitsEditor()).toBe(true);
 	await expect(page.locator("body")).not.toHaveAttribute("data-requested-audio");
@@ -511,7 +524,48 @@ test("a tap still focuses the empty editor, while a hold sends only recognized t
 	await held.release();
 	await expect.poll(() => wire.sent).toMatchObject([{ body: { type: "text", body: finalText } }]);
 	await expect(input).toHaveValue("");
+	await expect(input).not.toBeFocused();
 	expect(wire.uploaded).toHaveLength(0);
+
+	const androidContext = await page
+		.context()
+		.browser()
+		?.newContext({
+			...devices["Pixel 7"],
+			reducedMotion: "reduce",
+		});
+	if (!androidContext) throw new Error("An Android browser context is needed");
+	try {
+		const androidPage = await androidContext.newPage();
+		await speechWire(androidPage);
+		await androidPage.goto(new URL("/messages/main", page.url()).href);
+		const androidComposer = androidPage.locator(".composer-box");
+		const androidInput = androidComposer.getByRole("textbox");
+		const androidHitsEditor = () =>
+			androidInput.evaluate((editor) => {
+				const { x, y, width, height } = editor.getBoundingClientRect();
+				return document.elementFromPoint(x + width / 2, y + height / 2) === editor;
+			});
+		expect(await androidHitsEditor()).toBe(false);
+		await androidComposer.locator(".composer-input-surface").evaluate((surface) => {
+			const record = (event: Event) => {
+				(window as unknown as Record<string, boolean>)[`__${event.type}Prevented`] = event.defaultPrevented;
+			};
+			surface.addEventListener("pointerdown", record, { once: true });
+			surface.addEventListener("touchstart", record, { once: true });
+		});
+		await androidComposer.locator(".composer-input-surface").tap();
+		expect(
+			await androidPage.evaluate(() => ({
+				pointerdown: (window as unknown as Record<string, boolean>).__pointerdownPrevented,
+				touchstart: (window as unknown as Record<string, boolean>).__touchstartPrevented,
+			})),
+		).toEqual({ pointerdown: false, touchstart: false });
+		await expect(androidInput).toBeFocused();
+		expect(await androidHitsEditor()).toBe(true);
+	} finally {
+		await androidContext.close();
+	}
 });
 
 test("the phone draft sits directly on the single composer card and the voice action remains a pill", async ({

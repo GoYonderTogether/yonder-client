@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
+import { useRef } from "react";
 import { I18nextProvider } from "react-i18next";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { haptic } from "../lib/haptics.ts";
 import { startIosChatCapture } from "../lib/ios-chat-capture.ts";
 import { HoldToTalk } from "./hold-to-talk.tsx";
@@ -17,6 +18,10 @@ vi.mock("../lib/voice-transcript.ts", () => ({ startVoiceTranscript: () => strea
 beforeEach(() => {
 	vi.clearAllMocks();
 	stream.finish.mockResolvedValue("先不要发布。");
+});
+
+afterEach(() => {
+	vi.useRealTimers();
 });
 
 function defer<T>() {
@@ -128,4 +133,201 @@ test("leaving the page during native finalization discards the tail and never se
 	expect(stream.frame).toHaveBeenCalledOnce();
 	expect(stream.finish).not.toHaveBeenCalled();
 	expect(mic.send).not.toHaveBeenCalled();
+});
+
+function pointerEvent(type: string, init: Record<string, unknown> = {}) {
+	const event = new Event(type, { bubbles: true, cancelable: true });
+	Object.assign(
+		event,
+		{ button: 0, isPrimary: true, pointerId: 1, pointerType: "touch", clientX: 20, clientY: 20 },
+		init,
+	);
+	return event;
+}
+
+function TextSurfaceHarness() {
+	const editor = useRef<HTMLTextAreaElement>(null);
+	return (
+		<I18nextProvider i18n={createI18n("en")}>
+			<dialog open>
+				<textarea ref={editor} data-empty="true" data-text-hold="true" />
+			</dialog>
+			<HoldToTalk
+				visible={false}
+				disabled={false}
+				pendingMicrophonePermission={() => undefined}
+				onSend={vi.fn().mockResolvedValue(undefined)}
+				onError={vi.fn()}
+				textEditor={editor}
+				transcription={{ openVoiceSocket: vi.fn() }}
+			/>
+		</I18nextProvider>
+	);
+}
+
+function renderTextSurface() {
+	render(<TextSurfaceHarness />);
+	const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+	const surface = input.parentElement as HTMLElement;
+	return { input, surface };
+}
+
+test("empty editor touch tap preserves native activation, focuses once, and skips duplicate click", () => {
+	const { input, surface } = renderTextSurface();
+	const focusSpy = vi.spyOn(input, "focus");
+	const clickSpy = vi.spyOn(input, "click");
+	const down = pointerEvent("pointerdown");
+	const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+	surface.dispatchEvent(down);
+	surface.dispatchEvent(touch);
+	expect(down.defaultPrevented).toBe(false);
+	expect(touch.defaultPrevented).toBe(false);
+	window.dispatchEvent(pointerEvent("pointerup"));
+	expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	expect(clickSpy).toHaveBeenCalledOnce();
+	expect(input.matches(":focus")).toBe(true);
+	fireEvent.click(surface);
+	expect(focusSpy).toHaveBeenCalledOnce();
+	expect(clickSpy).toHaveBeenCalledOnce();
+});
+
+test("touch tap suppresses trailing compatibility mousedown and click on siblings until the next pointerdown", () => {
+	const { surface } = renderTextSurface();
+	const sibling = document.createElement("div");
+	document.body.appendChild(sibling);
+	const onMouseDown = vi.fn();
+	const onClick = vi.fn();
+	sibling.addEventListener("mousedown", onMouseDown);
+	sibling.addEventListener("click", onClick);
+	try {
+		surface.dispatchEvent(pointerEvent("pointerdown"));
+		window.dispatchEvent(pointerEvent("pointerup"));
+
+		const ghostMouseDown = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 });
+		const ghostClick = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+		sibling.dispatchEvent(ghostMouseDown);
+		sibling.dispatchEvent(ghostClick);
+		expect(ghostMouseDown.defaultPrevented).toBe(true);
+		expect(ghostClick.defaultPrevented).toBe(true);
+		expect(onMouseDown).not.toHaveBeenCalled();
+		expect(onClick).not.toHaveBeenCalled();
+
+		// A second tap also clears the guard immediately on pointerdown even before any click arrives.
+		surface.dispatchEvent(pointerEvent("pointerdown", { pointerId: 2 }));
+		window.dispatchEvent(pointerEvent("pointerup", { pointerId: 2 }));
+		sibling.dispatchEvent(pointerEvent("pointerdown", { pointerId: 3 }));
+		const nextMouseDown = new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 });
+		const nextClick = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+		sibling.dispatchEvent(nextMouseDown);
+		sibling.dispatchEvent(nextClick);
+		expect(nextMouseDown.defaultPrevented).toBe(false);
+		expect(nextClick.defaultPrevented).toBe(false);
+		expect(onMouseDown).toHaveBeenCalledOnce();
+		expect(onClick).toHaveBeenCalledOnce();
+	} finally {
+		sibling.remove();
+	}
+});
+
+test("empty editor tap still focuses when activeElement is stuck without :focus", () => {
+	const { input, surface } = renderTextSurface();
+	input.focus();
+	const focusSpy = vi.spyOn(input, "focus");
+	const clickSpy = vi.spyOn(input, "click");
+	const matchesSpy = vi.spyOn(input, "matches").mockReturnValue(false);
+	try {
+		expect(document.activeElement).toBe(input);
+		surface.dispatchEvent(pointerEvent("pointerdown"));
+		window.dispatchEvent(pointerEvent("pointerup"));
+		expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		expect(clickSpy).toHaveBeenCalledOnce();
+	} finally {
+		matchesSpy.mockRestore();
+	}
+});
+
+test("jitter past 10px cancels hold timer without blocking click fallback focus", () => {
+	vi.useFakeTimers();
+	const { input, surface } = renderTextSurface();
+	const focusSpy = vi.spyOn(input, "focus");
+	const clickSpy = vi.spyOn(input, "click");
+	surface.dispatchEvent(pointerEvent("pointerdown", { clientX: 20, clientY: 20 }));
+	window.dispatchEvent(pointerEvent("pointermove", { clientX: 35, clientY: 20 }));
+	vi.advanceTimersByTime(300);
+	expect(startIosChatCapture).not.toHaveBeenCalled();
+	fireEvent.click(surface);
+	expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	expect(clickSpy).toHaveBeenCalledOnce();
+});
+
+test("hold release suppresses trailing click focus while an immediate fresh tap still focuses", async () => {
+	vi.useFakeTimers();
+	const cancel = vi.fn();
+	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: vi.fn().mockResolvedValue(true), cancel });
+	const { input, surface } = renderTextSurface();
+	const focusSpy = vi.spyOn(input, "focus");
+	const clickSpy = vi.spyOn(input, "click");
+	surface.dispatchEvent(pointerEvent("pointerdown"));
+	await act(async () => {
+		vi.advanceTimersByTime(250);
+	});
+	expect(startIosChatCapture).toHaveBeenCalledOnce();
+	await act(async () => {
+		window.dispatchEvent(pointerEvent("pointerup"));
+	});
+	fireEvent.click(surface, { detail: 1 });
+	expect(focusSpy).not.toHaveBeenCalled();
+	expect(clickSpy).not.toHaveBeenCalled();
+	surface.dispatchEvent(pointerEvent("pointerdown", { pointerId: 2 }));
+	window.dispatchEvent(pointerEvent("pointerup", { pointerId: 2 }));
+	expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	expect(clickSpy).toHaveBeenCalledOnce();
+});
+
+test("early-aborted hold suppresses trailing click even if finger lifts over 400ms later", async () => {
+	vi.useFakeTimers();
+	vi.mocked(startIosChatCapture).mockResolvedValue(undefined);
+	const { input, surface } = renderTextSurface();
+	const focusSpy = vi.spyOn(input, "focus");
+	const clickSpy = vi.spyOn(input, "click");
+	surface.dispatchEvent(pointerEvent("pointerdown"));
+	await act(async () => {
+		vi.advanceTimersByTime(250);
+	});
+	expect(startIosChatCapture).toHaveBeenCalledOnce();
+	await act(async () => {
+		vi.advanceTimersByTime(800);
+	});
+	window.dispatchEvent(pointerEvent("pointerup"));
+	fireEvent.click(surface, { detail: 1 });
+	expect(focusSpy).not.toHaveBeenCalled();
+	expect(clickSpy).not.toHaveBeenCalled();
+	surface.dispatchEvent(pointerEvent("pointerdown", { pointerId: 2 }));
+	window.dispatchEvent(pointerEvent("pointerup", { pointerId: 2 }));
+	expect(focusSpy).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+	expect(clickSpy).toHaveBeenCalledOnce();
+});
+
+test("hold button mode still cancels pointerdown and touchstart immediately", () => {
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<HoldToTalk
+				visible
+				disabled={false}
+				pendingMicrophonePermission={() => undefined}
+				onSend={vi.fn().mockResolvedValue(undefined)}
+				onError={vi.fn()}
+				textEditor={{ current: null }}
+				transcription={{ openVoiceSocket: vi.fn() }}
+			/>
+		</I18nextProvider>,
+	);
+	const hold = screen.getByRole("button", { name: "Hold to talk" });
+	const down = pointerEvent("pointerdown");
+	const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+	hold.dispatchEvent(down);
+	hold.dispatchEvent(touch);
+	expect(down.defaultPrevented).toBe(true);
+	expect(touch.defaultPrevented).toBe(true);
+	window.dispatchEvent(pointerEvent("pointerup"));
 });
