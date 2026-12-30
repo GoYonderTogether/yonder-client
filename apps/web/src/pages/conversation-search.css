@@ -162,3 +162,45 @@ mark[data-query-hit] {
 	color: inherit;
 	border-radius: calc(var(--spacing-1) / 2);
 }
+
+.search-controls.search-first {
+	gap: calc(11px * var(--ui-scale));
+
+	& > div {
+		gap: inherit;
+	}
+
+	& [data-input-frame] {
+		border-color: var(--color-border-strong);
+		padding-inline: var(--spacing-3) calc(6px * var(--ui-scale));
+
+		& button svg {
+			width: calc(17px * var(--ui-scale));
+			height: calc(17px * var(--ui-scale));
+		}
+	}
+
+	& .search-categories {
+		--tabbar-height: calc(33px * var(--ui-scale));
+		color: var(--color-text-secondary);
+		padding-inline: 0;
+	}
+
+	& :is([data-liquid-track], [data-liquid-layer]) {
+		gap: var(--spacing-2);
+	}
+
+	& [data-liquid-lens] {
+		inset-inline-start: 0;
+		background: var(--color-accent-subtle);
+		font-weight: var(--font-weight-semibold);
+	}
+}
+
+:root:not([data-theme="dark"]) .search-controls.search-first {
+	--color-border-strong: #cdd2d8;
+	--color-accent-subtle: #eaf2ff;
+	--color-accent-text: #1672ff;
+	--color-text-secondary: #535960;
+	--color-text-tertiary: #95999e;
+}

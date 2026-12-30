@@ -112,6 +112,7 @@ function SearchDialog({
 }
 
 export function SearchPanel<K extends string>({
+	searchFirst = false,
 	label,
 	compact = false,
 	close,
@@ -130,6 +131,7 @@ export function SearchPanel<K extends string>({
 	children,
 }: {
 	label: string;
+	searchFirst?: boolean;
 	compact?: boolean;
 	close?: (() => void) | undefined;
 	query: string;
@@ -168,41 +170,48 @@ export function SearchPanel<K extends string>({
 		observer.observe(element);
 		return () => observer.disconnect();
 	}, [previousTop, list]);
+	const categories = close && (
+		<LiquidLensBar
+			ariaLabel={label}
+			className={cn(
+				"mb-0 max-w-none",
+				searchFirst ? "search-categories" : "glass-control [--tabbar-height:var(--control-md)]",
+			)}
+			cellClassName={cn("text-body", !searchFirst && "font-medium")}
+			items={options.map(({ id, label }) => ({
+				id,
+				label,
+				selected: selected === id,
+				render: (layer) => (
+					<span className={cn("truncate", layer === "lens" && "text-[var(--color-accent-text)]")}>{label}</span>
+				),
+				onSelect: () => {
+					onSelect(id);
+					focusSearch();
+				},
+			}))}
+		/>
+	);
 	return (
 		<div
 			className={cn(
-				"flex flex-col gap-[var(--spacing-2)]",
+				"flex flex-col",
+				!searchFirst && "gap-[var(--spacing-2)]",
 				close &&
 					!compact &&
 					"h-full px-[var(--spacing-5)] pt-[max(var(--spacing-4),var(--safe-area-top,env(safe-area-inset-top)))] pb-[calc(var(--spacing-2)+var(--dock-bottom-inset,env(safe-area-inset-bottom)))]",
 				compact && "max-h-[inherit] p-[var(--spacing-2)]",
+				searchFirst && "gap-[var(--spacing-1)] pt-[calc(6px*var(--ui-scale))]",
 			)}
 		>
 			<div
 				className={cn(
 					close && "search-controls flex shrink-0 flex-col gap-[var(--spacing-2)]",
 					close && !compact && "order-last",
+					searchFirst && "search-first",
 				)}
 			>
-				{close && (
-					<LiquidLensBar
-						ariaLabel={label}
-						className="glass-control mb-0 max-w-none [--tabbar-height:var(--control-md)]"
-						cellClassName="text-body font-medium"
-						items={options.map(({ id, label }) => ({
-							id,
-							label,
-							selected: selected === id,
-							render: (layer) => (
-								<span className={cn("truncate", layer === "lens" && "text-[var(--color-accent-text)]")}>{label}</span>
-							),
-							onSelect: () => {
-								onSelect(id);
-								focusSearch();
-							},
-						}))}
-					/>
-				)}
+				{!searchFirst && categories}
 				<div ref={input} className="flex items-center gap-[var(--spacing-2)]">
 					<SearchInput
 						aria-label={label}
@@ -210,7 +219,11 @@ export function SearchPanel<K extends string>({
 						value={query}
 						onChange={(e) => onQuery(e.target.value)}
 						fieldSize={close && !compact ? "lg" : "md"}
-						className={cn("flex-1", close && "glass-control [&_input::-webkit-search-cancel-button]:hidden")}
+						className={cn(
+							"flex-1",
+							close && "[&_input::-webkit-search-cancel-button]:hidden",
+							close && !searchFirst && "glass-control",
+						)}
 						trailing={
 							close &&
 							query && (
@@ -234,11 +247,16 @@ export function SearchPanel<K extends string>({
 					/>
 					{extra}
 					{close && (
-						<IconButton className="glass-control size-[var(--control-lg)]!" aria-label={t("app.close")} onClick={close}>
+						<IconButton
+							className={searchFirst ? "w-[calc(29px*var(--ui-scale))]!" : "glass-control size-[var(--control-lg)]!"}
+							aria-label={t("app.close")}
+							onClick={close}
+						>
 							<X size={ICON_SIZE.lg} aria-hidden />
 						</IconButton>
 					)}
 				</div>
+				{searchFirst && categories}
 			</div>
 			{beforeList}
 			<div
@@ -248,6 +266,7 @@ export function SearchPanel<K extends string>({
 					close && "min-h-0 overflow-y-auto overscroll-contain",
 					close && !compact && "flex-1 pb-[var(--spacing-3)]",
 					compact && show && "min-h-[min(11rem,30dvh)]",
+					searchFirst && "max-h-[22.25rem]",
 				)}
 			>
 				{children}
