@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.26123005] - 2026-12-30
+
+### Fixed
+
+- windows：release the managed browser helper before installing desktop updates
+- windows：move a locked BrowserSkill executable aside before NSIS replacement
+- android：declare both permissions required for WebView microphone capture
+
 ## [0.3.26123004] - 2026-12-30
 
 ### Fixed
