@@ -71,6 +71,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 			"Accelerate",
 			"Network",
 			"BackgroundTasks",
+			"Intents",
 			"PhotosUI",
 			"AVKit",
 			"QuickLook",
