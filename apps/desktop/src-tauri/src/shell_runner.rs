@@ -123,8 +123,13 @@ fn job_dir(root: &Path, id: &str) -> PathBuf {
     root.join(id)
 }
 
-fn finished_status(job: &mut Job, exit: Option<i64>) {
-    job.exit_code = exit;
+fn done(log: &Path, exit: Option<i64>) -> Value {
+    let (output, truncated) = shell_output::bounded(log);
+    json!({
+        "kind": "shell", "status": "done", "exitCode": exit,
+        "output": output, "truncated": truncated,
+        "outputPath": log.to_string_lossy(),
+    })
 }
 
 /// Spawn the wrapper, record the job, and hand back the record.
@@ -224,7 +229,10 @@ pub fn start(
     }
     let pid = running.pid();
     let token = shell_process::start_token(pid);
-    let deadline = timeout.map(|ms| now + ms);
+    // Waiting for the OS prompt must not consume the command's timeout or foreground
+    // window. Keep the original timestamp paired with the job directory for retention.
+    let execution_start = if elevated { now_ms() } else { now };
+    let deadline = timeout.map(|ms| execution_start + ms);
     state.live.insert(
         id.clone(),
         Live {
@@ -271,7 +279,7 @@ pub fn start(
     // Foreground: wait up to the window. The state lock is released between checks so another
     // command's `shell_job`, or a cancel for this one, never waits behind a command that is slow.
     drop(state);
-    let until = now + SHELL_FOREGROUND_MS;
+    let until = execution_start + SHELL_FOREGROUND_MS;
     loop {
         let mut state = runner.state.lock().map_err(|_| "operation_failed")?;
         if cancelled.load(Ordering::SeqCst) || now_ms() >= expires {
@@ -280,9 +288,12 @@ pub fn start(
             return Err("cancelled");
         }
         let Some(live) = state.live.get(&id) else {
-            // `shell_job kill` (or the round's cancel) ended this job while the foreground waited;
-            // the command no longer has an outcome of its own to report.
-            return Err("cancelled");
+            // A watcher or a concurrent status call can reap the child between polls.
+            // Return that recorded result without starting the command a second time.
+            return match state.jobs.get(&id) {
+                Some(job) if job.status == JobStatus::Done => Ok(done(&log, job.exit_code)),
+                _ => Err("cancelled"),
+            };
         };
         let polled = {
             let mut child = live.child.lock().map_err(|_| "operation_failed")?;
@@ -326,15 +337,10 @@ pub fn start(
             let exit = shell_output::exit_code(&exit_path).or(code);
             if let Some(job) = state.jobs.get_mut(&id) {
                 job.status = JobStatus::Done;
-                finished_status(job, exit);
+                job.exit_code = exit;
             }
             let _ = state.jobs.save(&runner.jobs_file);
-            let (output, truncated) = shell_output::bounded(&log);
-            return Ok(json!({
-                "kind": "shell", "status": "done", "exitCode": exit,
-                "output": output, "truncated": truncated,
-                "outputPath": log.to_string_lossy(),
-            }));
+            return Ok(done(&log, exit));
         }
         if now_ms() >= until {
             break;

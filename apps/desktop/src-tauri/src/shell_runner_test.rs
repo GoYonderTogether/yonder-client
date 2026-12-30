@@ -353,3 +353,42 @@ fn another_call_is_not_blocked_while_a_foreground_command_waits() {
     assert_eq!(result, Err("cancelled"));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn foreground_recovers_the_result_when_the_watcher_settles_first() {
+    let (runner, root) = sandbox("foreground-settled");
+    let runner = Arc::new(runner);
+    let command = if cfg!(windows) {
+        "while (!(Test-Path go)) { Start-Sleep -Milliseconds 10 }; Write-Output 'once'; exit 7"
+    } else {
+        "while [ ! -f go ]; do sleep 0.01; done; printf 'once'; exit 7"
+    };
+    let foreground = {
+        let runner = runner.clone();
+        let cwd = root.clone();
+        std::thread::spawn(move || run_shell(&runner, command, json!({"workdir": cwd})))
+    };
+    // Hold the same lock as the watcher as the command exits. The foreground waiter
+    // is guaranteed to see the persisted result after the live handle is removed.
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(std::time::Instant::now() < until, "command did not start");
+        let mut state = runner.state.lock().unwrap();
+        if let Some(id) = state.live.keys().next().cloned() {
+            std::fs::write(root.join("go"), b"").unwrap();
+            while state.live.contains_key(&id) {
+                assert!(std::time::Instant::now() < until, "command did not exit");
+                ops::settle(&mut state, &id, &runner.jobs_file);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            break;
+        }
+        drop(state);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let result = foreground.join().unwrap().unwrap();
+    assert_eq!(result["status"], "done");
+    assert_eq!(result["exitCode"], 7);
+    assert_eq!(result["output"].as_str().unwrap().trim(), "once");
+    let _ = std::fs::remove_dir_all(root);
+}

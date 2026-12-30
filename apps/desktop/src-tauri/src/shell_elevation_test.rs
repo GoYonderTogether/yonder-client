@@ -126,8 +126,10 @@ fn outcomes_map_to_error_codes_and_an_elevated_job_records_it() {
     })));
     let done = run_shell(
         &runner,
-        "printf elevated-output",
-        shell_args(json!({"elevated": true, "justification": "install into /usr/local?"})),
+        if cfg!(windows) { "Write-Output elevated-output" } else { "printf elevated-output" },
+        shell_args(json!({
+            "elevated": true, "justification": "install into /usr/local?", "timeoutMs": 1500
+        })),
     )
     .unwrap();
     assert_eq!(done["status"], "done");
@@ -161,6 +163,8 @@ impl Elevate for Fake {
             // Run the command exactly as the ordinary path would, so the job's log and `.exit` file are
             // real and the record the runner writes is honest.
             FakeKind::Run => {
+                // Approval takes longer than the command timeout. Execution gets its own budget.
+                std::thread::sleep(std::time::Duration::from_millis(1600));
                 let launch = match shell_process::launch(
                     request.job_dir,
                     request.command,
