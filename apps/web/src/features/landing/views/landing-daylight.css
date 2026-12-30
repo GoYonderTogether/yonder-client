@@ -1,7 +1,7 @@
-:where(.landing) .hero {
+.landing .hero {
 	overflow: visible;
 }
-:where(.landing) .coast {
+.landing .coast {
 	--noon: 0;
 	--eve: 0;
 	--sun-x: 91.2%;
@@ -11,28 +11,31 @@
 	overflow: hidden;
 	background-color: #f4eada;
 }
-:where(.landing) .coast > * {
+.landing .coast > * {
 	pointer-events: none;
 	position: absolute;
-	inset: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
 }
-:where(.landing) .noon {
+.landing .noon {
 	opacity: var(--noon);
 	background: linear-gradient(172deg, #93c6edf0, #fffde960 38%, transparent 53%, #129eaf40 79%, transparent);
 	mix-blend-mode: multiply;
 }
-:where(.landing) .eve {
+.landing .eve {
 	opacity: calc(0.91 * var(--eve));
 	background: linear-gradient(171deg, #a295bb, #f5c1b6 31%, #ffb46e 48%, #ffc586 56%, #995863 72%, #414068 90%);
 	mix-blend-mode: multiply;
 }
-:where(.landing) .vapor {
+.landing .vapor {
 	width: 148%;
 	height: 48%;
 	opacity: 0.62;
 	mix-blend-mode: screen;
 }
-:where(.landing) .sun {
+.landing .sun {
 	--sun-size: clamp(43px, 4.45vw, 87px);
 	width: var(--sun-size);
 	height: var(--sun-size);
@@ -47,14 +50,14 @@
 		0 0 76px 27px #ffeca080,
 		0 0 160px 52px #ffe8b467;
 }
-:where(.landing) .air {
+.landing .air {
 	width: 100%;
 	height: 65%;
 }
-:where(.landing) .intro {
+.landing .intro {
 	position: relative;
 }
-:where(.landing) .daylight {
+.landing .daylight {
 	z-index: 1;
 	position: absolute;
 	left: 50%;
@@ -73,14 +76,14 @@
 	border-radius: 30px;
 	backdrop-filter: blur(15px);
 }
-:where(.landing) .daylight time {
+.landing .daylight time {
 	font-size: 12px;
 	letter-spacing: 0.015em;
 	font-weight: 500;
 	min-width: 36px;
 	font-variant-numeric: tabular-nums;
 }
-:where(.landing) .daylight button {
+.landing .daylight button {
 	height: 38px;
 	width: 32px;
 	display: grid;
@@ -89,20 +92,20 @@
 	border-radius: 50%;
 }
 /* The whole waveform shares one color strip. Each bar shows its own slice. */
-:where(.landing) .scrub {
+.landing .scrub {
 	--step: 4px;
 	position: relative;
 	width: calc(44 * var(--step));
 	height: 38px;
 	margin-left: 6px;
 }
-:where(.landing) .wave {
+.landing .wave {
 	height: 100%;
 	display: flex;
 	align-items: center;
 	pointer-events: none;
 }
-:where(.landing) .wave i {
+.landing .wave i {
 	width: var(--step);
 	clip-path: inset(0 1px round 2px);
 	background-image:
@@ -112,7 +115,7 @@
 	background-repeat: no-repeat;
 	background-position: calc(var(--i) * 100% / 43) center;
 }
-:where(.landing) .scrub input {
+.landing .scrub input {
 	opacity: 0;
 	position: absolute;
 	left: -7px;
@@ -123,7 +126,7 @@
 	touch-action: pan-y;
 	margin: 0;
 }
-:where(.landing) .scrub:after {
+.landing .scrub:after {
 	content: "";
 	position: absolute;
 	pointer-events: none;
@@ -139,93 +142,93 @@
 		height 0.25s,
 		top 0.25s;
 }
-:where(.landing) .scrub:has(:focus-visible) {
+.landing .scrub:has(:focus-visible) {
 	border-radius: 5px;
 }
-:where(.landing) .scrub:hover:after,
-:where(.landing) .scrub:active:after {
+.landing .scrub:hover:after,
+.landing .scrub:active:after {
 	height: 26px;
 	top: 6px;
 }
-:where(.landing) .intro {
+.landing .intro {
 	padding-top: clamp(141px, 10.8vw, 204px);
 }
-:where(.landing) .intro p {
+.landing .intro p {
 	margin: 16px 0 22px;
 }
-:where(.landing) .devices {
+.landing .devices {
 	margin-top: 91px;
 	scroll-margin-top: 53px;
 }
 @media (max-width: 779px) {
-	:where(.landing) .coast {
+	.landing .coast {
 		--sun-x: 94.9%;
 		--sun-y: 27%;
 	}
 
-	:where(.landing) .intro {
+	.landing .intro {
 		padding-top: 106px;
 	}
-	:where(.landing) .daylight {
+	.landing .daylight {
 		top: calc(100% + 19px);
 	}
-	:where(.landing) .devices {
+	.landing .devices {
 		margin-top: 88px;
 		scroll-margin-top: 33px;
 	}
-	:where(.landing) .sun {
+	.landing .sun {
 		--sun-size: 30px;
 	}
-	:where(.landing) .vapor {
+	.landing .vapor {
 		height: 32%;
 	}
-	:where(.landing) .scrub {
+	.landing .scrub {
 		--step: 3.5px;
 	}
-	:where(.landing) .daylight {
+	.landing .daylight {
 		background: #fffdf8ab;
 	}
 }
 @media (prefers-reduced-motion: no-preference) {
-	:where(.landing) .pill svg,
-	:where(.landing) .steps svg,
-	:where(.landing) .next svg {
+	.landing .pill svg,
+	.landing .steps svg,
+	.landing .next svg {
 		transition: transform 0.32s;
 	}
-	:where(.landing) .pill:hover svg,
-	:where(.landing) .next:hover svg {
+	.landing .pill:hover svg,
+	.landing .next:hover svg {
 		transform: translateX(3px);
 	}
-	:where(.landing) .intro .pill:hover svg {
+	.landing .intro .pill:hover svg {
 		transform: translateY(2px);
 	}
-	:where(.landing) .snapshot,
-	:where(.landing) .note {
+	.landing .snapshot,
+	.landing .note {
 		transition:
 			transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
 			box-shadow 0.48s;
 	}
-	:where(.landing) .snapshot:hover {
+	.landing .snapshot:hover {
 		transform: rotate(-5deg) translate(-3px, -7px);
 	}
-	:where(.landing) .snapshot.second:hover {
+	.landing .snapshot.second:hover {
 		transform: rotate(6deg) translate(2px, -5px);
 	}
-	:where(.landing) .note:hover {
+	.landing .note:hover {
 		transform: translateY(-4px);
 		box-shadow: 0 10px 28px #4738191f;
 	}
-	:where(.landing) .desktop,
-	:where(.landing) .phone {
+	.landing .desktop,
+	.landing .phone {
 		animation: landing-unfold 0.88s cubic-bezier(0.19, 0.75, 0.12, 1) backwards;
 	}
-	:where(.landing) .phone {
+	.landing .phone {
 		animation-delay: 0.12s;
 	}
-	:where(.landing) .bar nav a {
+	.landing .bar nav a {
 		position: relative;
 	}
-	:where(.landing) .bar nav a:after {
+	.landing .bar nav a:after {
 		content: "";
 		position: absolute;
 		bottom: 1px;
@@ -236,26 +239,26 @@
 		transform: scaleX(0);
 		transition: transform 0.28s;
 	}
-	:where(.landing) .bar nav a:hover:after {
+	.landing .bar nav a:hover:after {
 		transform: scaleX(1);
 	}
-	:where(.landing) .chat > * {
+	.landing .chat > * {
 		animation: landing-unfold 0.46s cubic-bezier(0.19, 0.75, 0.12, 1) backwards;
 	}
-	:where(.landing) .chat > :nth-child(3) {
+	.landing .chat > :nth-child(3) {
 		animation-delay: 0.12s;
 	}
-	:where(.landing) .chat > :nth-child(n + 4) {
+	.landing .chat > :nth-child(n + 4) {
 		animation-delay: 0.22s;
 	}
-	:where(.landing) .chat > :nth-child(n + 5) {
+	.landing .chat > :nth-child(n + 5) {
 		animation-delay: 0.32s;
 	}
-	:where(.landing) .steps button:hover svg {
+	.landing .steps button:hover svg {
 		transform: rotate(90deg);
 	}
-	:where(.landing) .steps svg,
-	:where(.landing) .trust summary svg {
+	.landing .steps svg,
+	.landing .trust summary svg {
 		transition: transform 0.3s;
 	}
 	@keyframes landing-unfold {
@@ -269,11 +272,11 @@
 		}
 	}
 	@supports (animation-timeline: view()) {
-		:where(.landing) .stage,
-		:where(.landing) .story h2,
-		:where(.landing) .sources h2,
-		:where(.landing) .trust h2,
-		:where(.landing) .outro h2 {
+		.landing .stage,
+		.landing .story h2,
+		.landing .sources h2,
+		.landing .trust h2,
+		.landing .outro h2 {
 			animation: landing-unfold linear both;
 			animation-timeline: view();
 			animation-range: entry 0% entry 50%;
@@ -281,13 +284,13 @@
 	}
 }
 
-:where(.landing) .screen[data-seek="dusk"] .tl-day {
+.landing .screen[data-seek="dusk"] .tl-day {
 	padding-bottom: 144px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
 	@supports (animation-timeline: scroll()) and (animation-range: 0px 1050px) {
-		:where(.landing) .coast {
+		.landing .coast {
 			animation: landing-parallax linear both;
 			animation-timeline: scroll(root);
 			animation-range: 0px 1050px;

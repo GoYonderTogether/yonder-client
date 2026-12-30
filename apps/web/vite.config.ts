@@ -136,9 +136,9 @@ function criticalCss(coast: string, mobile: string) {
 	return `
  body{margin:0}
  [data-landing-intro]{min-height:100vh;font:400 15px/22px -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI","Noto Sans SC","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-variant-numeric:tabular-nums}
- :where([data-landing-intro]) *{box-sizing:border-box;margin:0;padding:0;border:0 solid}
- :where([data-landing-intro]) a{color:inherit;text-decoration:none}
- :where([data-landing-intro]) img,:where([data-landing-intro]) svg{display:block}
+ [data-landing-intro] *{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+ [data-landing-intro] a{color:inherit;text-decoration:none}
+ [data-landing-intro] img,[data-landing-intro] svg{display:block}
  [data-landing-intro] .daylight>span{display:grid;place-items:center;width:32px;padding-left:6px}
  ${rules}`;
 }
@@ -341,6 +341,10 @@ export default defineConfig({
 	},
 	build: {
 		...(site ? { rollupOptions: { input: here("./site.html") } } : {}),
+		// Keep public pages and embedded WebViews compatible with Chromium/Edge 80+,
+		// Firefox 78+ and Safari 14+ instead of Vite 8's Chrome 111 baseline.
+		target: "es2020",
+		cssTarget: ["chrome80", "edge80", "firefox78", "safari14"],
 		// The landing and sign-in chunks are small; a single vendor chunk keeps the first paint simple.
 		chunkSizeWarningLimit: 800,
 	},

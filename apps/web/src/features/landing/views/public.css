@@ -1,6 +1,8 @@
 .public-page {
 	box-sizing: border-box;
 	display: flex;
+	min-height: 100vh;
+	/* biome-ignore lint/suspicious/noDuplicateProperties: fallback for hosts without dvh. */
 	min-height: 100dvh;
 	flex-direction: column;
 	padding: max(var(--spacing-4), var(--safe-area-top, env(safe-area-inset-top)))

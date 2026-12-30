@@ -3,6 +3,8 @@
  * documents, invitations, retired share addresses and the signed-in points checkout. Any other address
  * goes back to the landing without loading the application.
  */
+import "../lib/browser-compat.ts";
+
 import { resolveDownload } from "../features/landing/downloads.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 

@@ -74,6 +74,7 @@
 	font-weight: var(--font-weight-semibold);
 	text-align: start;
 }
-.downloads-ios :is(a, button):hover {
+.downloads-ios a:hover,
+.downloads-ios button:hover {
 	text-decoration: underline;
 }
