@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ConnectorRequestView } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 
 /**
@@ -21,6 +23,9 @@ const state = vi.hoisted(() => ({
 	cancel: vi.fn(),
 	handoffLocal: vi.fn(),
 	focusDesktop: vi.fn(),
+	resume: vi.fn(),
+	details: vi.fn(),
+	connections: vi.fn(),
 	devices: [] as { id: string; status: "online" | "offline"; topology?: { sameHostWithCurrent?: boolean } }[],
 	tauri: true,
 	fault: "",
@@ -29,6 +34,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
+	useConnectors: state.connections,
+	useApi: () => ({ customConnectorDetails: state.details }),
 	useDevices: (options?: { live?: boolean }) => {
 		state.observe(options);
 		return {
@@ -38,6 +45,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 		};
 	},
 	useConnectorRequestActions: () => ({
+		resume: { mutate: state.resume, isPending: false, isError: false },
 		cancel: { mutateAsync: state.cancel, isPending: false, isError: false },
 		handoffLocal: { mutateAsync: state.handoffLocal, isPending: false, isError: false },
 	}),
@@ -117,6 +125,95 @@ beforeEach(() => {
 	state.devices = [];
 	state.tauri = true;
 	state.fault = "";
+});
+
+function showContinuation(
+	overrides: Partial<ConnectorRequestView> = {},
+	grant: object = {},
+	snapshotUnavailable = false,
+) {
+	state.connections.mockReturnValue({
+		isSuccess: true,
+		data: {
+			items: [{ id: "con_c", connectorId: "custom:notes", revision: 1, deviceId: "dev_a", ...grant }],
+			snapshotUnavailable,
+		},
+	});
+	return render(
+		<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+			<MemoryRouter>
+				<I18nextProvider i18n={createI18n("zh-CN")}>
+					<CustomConnectorRequestCard row={view({ state: "granted", continuation: "failed", ...overrides })} />
+				</I18nextProvider>
+			</MemoryRouter>
+		</QueryClientProvider>,
+	);
+}
+
+test.each([
+	["2026-12-29T04:05:00Z", true, "Bot 上次没能完成接入检查。继续时会沿用这次授权，已收录的记录会保留。"],
+	[null, true, "Bot 上次没能完成接入检查。可以继续检查，无需再次授权。"],
+	["2026-12-29T04:05:00Z", false, "Bot 上次没能完成接入检查。可以继续检查，无需再次授权。"],
+] as const)(
+	"retry only the failed continuation, last event %s and text-only %s",
+	async (lastEventAt, textOnly, label) => {
+		state.context = null;
+		state.details.mockResolvedValue({
+			manifest: textOnly ? { ...manifest, events: { note: { recordFormat: "text" } } } : manifest,
+			lastEventAt,
+			pollFailed: true,
+		});
+		showContinuation();
+		expect(await screen.findByText(label)).toBeVisible();
+		expect(state.details).toHaveBeenCalledWith("con_c");
+		const button = screen.getByRole("button", { name: "继续检查" });
+		fireEvent.click(button);
+		fireEvent.click(button);
+		expect(state.resume).toHaveBeenCalledExactlyOnceWith("request", expect.anything());
+		expect(state.invoke).not.toHaveBeenCalled();
+		expect(state.cancel).not.toHaveBeenCalled();
+		expect(state.handoffLocal).not.toHaveBeenCalled();
+	},
+);
+
+test.each([{ id: "another" }, { revision: 2 }, { connectorId: "custom:other" }, { deviceId: "other" }])(
+	"a replacement grant %o can only open settings",
+	(grant) => {
+		showContinuation({}, grant);
+		expect(screen.getByText("授权范围已变化，请先查看当前连接。")).toBeVisible();
+		expect(screen.getByRole("link", { name: "查看连接" })).toHaveAttribute("href", "/me/connectors");
+		expect(screen.queryByRole("button", { name: "继续检查" })).toBeNull();
+		expect(state.details).not.toHaveBeenCalled();
+	},
+);
+
+test.each([
+	[{ continuation: "pending" }, "已授权，等待 Bot 完成检查"],
+	[{ continuationFailure: "target_unavailable" }, "无法从这张卡继续检查。可以在对话里让 Bot 核对接入进度。"],
+	[{ continuationFailure: "grant_changed" }, "授权范围已变化，请先查看当前连接。"],
+] as const)("automatic or terminal state %o never offers another authorization", (overrides, label) => {
+	showContinuation(overrides);
+	expect(screen.getByText(label)).toBeVisible();
+	expect(screen.queryByRole("button", { name: "继续检查" })).toBeNull();
+	expect(state.details).not.toHaveBeenCalled();
+	expect(state.invoke).not.toHaveBeenCalled();
+});
+
+test("an unavailable snapshot cannot promise that the old grant is still valid", () => {
+	showContinuation({}, {}, true);
+	expect(screen.queryByText(/无需再次授权/)).toBeNull();
+	expect(screen.queryByRole("button", { name: "继续检查" })).toBeNull();
+	expect(state.details).not.toHaveBeenCalled();
+});
+
+test("a failed receipt read offers a refresh without authorizing or resuming", async () => {
+	state.details.mockRejectedValue(new Error("unavailable"));
+	showContinuation();
+	await screen.findByText(/加载失败|无法加载/);
+	expect(screen.queryByText(/无需再次授权/)).toBeNull();
+	expect(screen.queryByRole("button", { name: "继续检查" })).toBeNull();
+	expect(state.invoke).not.toHaveBeenCalled();
+	expect(state.resume).not.toHaveBeenCalled();
 });
 
 test("the card names the device and every tool's read or write in words", () => {

@@ -139,9 +139,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const dismiss = useDismissAppNotice();
 	useLayoutEffect(() => {
 		// A rendered continuation card already owns the explanation and the retry.
-		if (!request.isError && !row?.proposal && row?.state === "granted" && (row.continuation || row.continuationFailure))
+		if (!request.isError && row?.state === "granted" && (row.continuation || row.continuationFailure))
 			dismiss(`connector-continuation:${id}`);
-	}, [dismiss, id, request.isError, row?.state, row?.proposal, row?.continuation, row?.continuationFailure]);
+	}, [dismiss, id, request.isError, row?.state, row?.continuation, row?.continuationFailure]);
 	const retry = row?.state === "expired" || row?.state === "failed";
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
 	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;

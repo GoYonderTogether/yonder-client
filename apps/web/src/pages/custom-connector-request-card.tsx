@@ -1,11 +1,13 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import type { ConnectorRequestView, CustomConnectorProposal } from "@yonder/protocol";
 import { Button, ConnectorArtwork, InlineError } from "@yonder/ui-components";
-import { useConnectorRequestActions, useDevices } from "@yonder/ui-data";
+import { useConnectorRequestActions, useConnectors, useDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link, useLocation } from "react-router";
+import { useCustomConnectorReceipt } from "../features/me/connectors/custom-connector-receipt.ts";
 import { DeviceText } from "../features/shared/device-reference.tsx";
 import { currentCustomProposal, customConfirmation, customWakeReasons } from "../lib/custom-connector-access.ts";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
@@ -17,8 +19,8 @@ import { CustomConnectorScope, CustomScopeIntro } from "./custom-connector-scope
 
 interface CardProps {
 	row: ConnectorRequestView;
-	unavailable?: boolean;
-	onRefresh?: () => Promise<ConnectorRequestView | undefined>;
+	unavailable?: boolean | undefined;
+	onRefresh?: (() => Promise<ConnectorRequestView | undefined>) | undefined;
 }
 
 export function CustomConnectorRequestCard(props: CardProps) {
@@ -31,6 +33,103 @@ export function CustomConnectorRequestCard(props: CardProps) {
 }
 
 type Phase = "idle" | "confirming" | "denying" | "reported" | "handoff" | "changed" | "error";
+
+/** Only a failed continuation can take this path. The original grant stays untouched. */
+function ResumeCustomTask({
+	row,
+	proposal,
+	unavailable,
+	onRefresh,
+	resume,
+}: CardProps & { proposal: CustomConnectorProposal; resume: ReturnType<typeof useConnectorRequestActions>["resume"] }) {
+	const { t } = useTranslation();
+	const location = useLocation();
+	const retrying = useRef(false);
+	const current = useConnectors({ enabled: !unavailable && !row.continuationFailure });
+	const deviceId = row.deviceId ?? row.deviceHintId;
+	const known =
+		current.isSuccess && !current.isPaused && !current.isPlaceholderData && !current.data.snapshotUnavailable;
+	const grant =
+		known && !unavailable && !row.continuationFailure
+			? current.data.items.find(
+					(item) =>
+						row.connectionIds.length === 1 &&
+						item.id === row.connectionIds[0] &&
+						item.connectorId === proposal.connectorId &&
+						item.revision === proposal.revision &&
+						item.deviceId === deviceId &&
+						item.deviceId === proposal.deviceId,
+				)
+			: undefined;
+	const receipt = useCustomConnectorReceipt(grant);
+	const events = Object.values(receipt.data?.manifest.events ?? {});
+	// A mixed connector may have reported a notification with no stored text.
+	const stored =
+		receipt.isSuccess &&
+		!receipt.isPaused &&
+		!receipt.isPlaceholderData &&
+		receipt.data.lastEventAt &&
+		events.length > 0 &&
+		events.every((event) => event.recordFormat === "text");
+
+	if (row.continuationFailure === "target_unavailable")
+		return <InlineError>{t("connectors.customContinuation.unavailable")}</InlineError>;
+	if (row.continuationFailure === "grant_changed" || (!unavailable && known && !grant))
+		return (
+			<>
+				<p className="interaction-card-status">{t("connectors.customContinuation.changed")}</p>
+				<Link
+					className="inline-flex min-h-[var(--hit-target)] items-center font-medium text-[var(--color-accent)] underline underline-offset-4"
+					to="/me/connectors"
+					state={{
+						tabLocation: location.pathname + location.search + location.hash,
+						connectorId: proposal.connectorId,
+						connectorDeviceId: proposal.deviceId,
+					}}
+				>
+					{t("connectors.customContinuation.view")}
+				</Link>
+			</>
+		);
+	if (unavailable || (!current.isLoading && !grant) || receipt.isError || receipt.isPaused)
+		return (
+			<InlineError
+				onRetry={() => {
+					if (unavailable) void onRefresh?.();
+					else if (grant) void receipt.refetch();
+					else void current.refetch();
+				}}
+				retryLabel={t("app.retry")}
+			>
+				{t("connectors.loadFailed")}
+			</InlineError>
+		);
+	if (!grant || current.isFetching || receipt.isLoading) return <p role="status">{t("app.loading")}</p>;
+	return (
+		<>
+			<p className="interaction-card-status" role="status">
+				{t(stored ? "connectors.customContinuation.stored" : "connectors.customContinuation.failed")}
+			</p>
+			{resume.isError && <InlineError>{t("connectors.requestContinueFailed")}</InlineError>}
+			<InteractionCardActions as="div">
+				<Button
+					variant="primary"
+					onClick={() => {
+						if (retrying.current) return;
+						retrying.current = true;
+						resume.mutate(row.id, {
+							onSettled: () => {
+								retrying.current = false;
+							},
+						});
+					}}
+				>
+					{t("connectors.customContinuation.retry")}
+				</Button>
+			</InteractionCardActions>
+		</>
+	);
+}
 
 function GrantCard({
 	row,
@@ -47,7 +146,7 @@ function GrantCard({
 	const [phase, setPhase] = useState<Phase>("idle");
 	const pending = row.state === "pending";
 	const settled = !pending && row.state !== "dispatched";
-	const { cancel, handoffLocal } = useConnectorRequestActions();
+	const { cancel, handoffLocal, resume } = useConnectorRequestActions();
 	const devices = useDevices({ enabled: pending && !isTauri() });
 	const busy = phase === "confirming" || phase === "denying" || cancel.isPending || Boolean(handoffLocal?.isPending);
 	const reported = phase === "reported" || row.state === "dispatched";
@@ -120,7 +219,10 @@ function GrantCard({
 
 	const device = proposal.deviceName || t("connectors.requestCustomTarget");
 	const title = t("connectors.requestCustomTitle", { name: manifest.name, device });
-	const stateText = t(`connectors.requestState.${row.state}`);
+	const continuing =
+		row.state === "granted" &&
+		(row.continuation === "pending" || (row.continuation === "failed" && !row.continuationFailure && resume.isPending));
+	const stateText = continuing ? t("connectors.customContinuation.pending") : t(`connectors.requestState.${row.state}`);
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 	const detail = manifest.description || row.reason;
 	const ref = { embedded: phase === "changed", name: proposal.deviceName, deviceId };
@@ -177,17 +279,29 @@ function GrantCard({
 			title={canChoose || settled || reported ? <DeviceText {...ref} text={title} /> : manifest.name}
 			label={settled ? stateText : title}
 			marker={
-				settled ? (
+				settled && !continuing ? (
 					<span className="interaction-card-state-badge">
 						<Glyph aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
 						{stateText}
 					</span>
 				) : undefined
 			}
-			markerAside={settled}
+			markerAside={settled && row.continuation !== "failed"}
 			glyph={<ConnectorArtwork id={proposal.connectorId} brand={manifest.brand} size={settled ? 24 : 28} />}
 		>
-			{settled ? (
+			{continuing ? (
+				<p role="status" className="interaction-card-status">
+					{stateText}
+				</p>
+			) : row.state === "granted" && row.continuation === "failed" ? (
+				<ResumeCustomTask
+					row={row}
+					proposal={proposal}
+					unavailable={unavailable}
+					onRefresh={onRefresh}
+					resume={resume}
+				/>
+			) : settled ? (
 				<details>
 					<summary>{t("connectors.requestCustomReview")}</summary>
 					{content}

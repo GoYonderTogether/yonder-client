@@ -327,6 +327,16 @@ export const connectorMessagesEn = {
 	},
 	requestContinue: "Continue task",
 	requestContinueFailed: "Could not continue the task. Try again in a moment.",
+	customContinuation: {
+		pending: "Authorized. Waiting for your Bot to finish checking.",
+		stored:
+			"Your Bot couldn’t finish checking the connection. It can use this approval to continue. Saved records will be kept.",
+		failed: "Your Bot couldn’t finish checking the connection. It can continue without asking for permission again.",
+		retry: "Continue checking",
+		changed: "Access has changed. Check the current connection first.",
+		view: "View connection",
+		unavailable: "This card can no longer resume the check. Ask your Bot in chat to check the connection.",
+	},
 	requestDevicesTitle: "Choose a device",
 	requestDevice: "Device: {{device}}",
 	requestDeviceOffline: "The target device is offline. Open Yonder on that computer and try again.",
