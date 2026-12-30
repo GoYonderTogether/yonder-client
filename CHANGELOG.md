@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26123002] - 2026-12-30
+
+### Fixed
+
+- ios：link Intents framework in prepare-ios for release archive
+
 ## [0.3.26123001] - 2026-12-30
 
 ### Fixed
