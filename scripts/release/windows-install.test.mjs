@@ -32,10 +32,10 @@ test("both Windows installer configurations use the same post-install check", ()
 
 const compiler = process.env.MAKENSIS || "makensis";
 const skip = spawnSync(compiler, ["-VERSION"]).error?.code === "ENOENT" && "requires makensis";
-test("NSIS stops before success on stale or missing installation files", { skip }, (t) => {
+test("NSIS rejects unsupported Windows before installing and verifies installed files", { skip }, (t) => {
 	const cwd = mkdtempSync(join(tmpdir(), "yonder-nsis-"));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	function compile(name, patch, body) {
+	function compile(name, patch, body, overrides = "") {
 		writeFileSync(
 			join(cwd, "test.nsi"),
 			`RequestExecutionLevel user
@@ -56,6 +56,7 @@ Var UpdateMode
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_INSTFILES
 ${nsis.languages.map((lang) => `!insertmacro MUI_LANGUAGE "${lang}"`).join("\n")}
+${overrides}
 Function .onInit
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
@@ -78,8 +79,12 @@ SectionEnd
 	compile("current", 38873, "");
 	compile("old", 38872, "");
 	compile("check", 38874, "!insertmacro NSIS_HOOK_POSTINSTALL");
+	compile("win7", 38874, "", `!define /ReDef AtLeastWin10 '"" LogicLib_AlwaysFalse ""'`);
+	compile("win32", 38874, "", `!define /ReDef RunningX64 '"" LogicLib_AlwaysFalse ""'`);
 	if (process.platform !== "win32") return t.diagnostic("Compiled only. Execution requires Windows.");
-	const check = () => spawnSync(join(cwd, "check.exe"), [], { cwd, timeout: 10000 }).status;
+	const check = (name = "check") => spawnSync(join(cwd, `${name}.exe`), [], { cwd, timeout: 10000 }).status;
+	assert.equal(check("win7"), 1633);
+	assert.equal(check("win32"), 1633);
 	copyFileSync(join(cwd, "current.exe"), join(cwd, "Yonder.exe"));
 	assert.equal(check(), 2);
 	writeFileSync(join(cwd, "uninstall.exe"), "partial");

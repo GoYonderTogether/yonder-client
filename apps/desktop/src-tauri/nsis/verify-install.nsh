@@ -1,4 +1,7 @@
-﻿; Tauri sets both flags before invoking this macro in .onInit. MUI normally
+﻿!include WinVer.nsh
+!include x64.nsh
+
+; Tauri sets both flags before invoking this macro in .onInit. MUI normally
 ; prompts on /P updates without a saved language and hides the manual choice
 ; after the first install. Keep its registry and language list for both paths.
 !macroundef MUI_LANGDLL_DISPLAY
@@ -19,6 +22,22 @@
       ${If} $LANGUAGE == "cancel"
         Abort
       ${EndIf}
+    ${EndIf}
+
+    ; .onInit runs before Tauri offers to uninstall the previous version.
+    ${IfNot} ${AtLeastWin10}
+    ${OrIfNot} ${RunningX64}
+      ${IfNot} ${Silent}
+      ${AndIf} $PassiveMode != 1
+      ${AndIf} $UpdateMode != 1
+        ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
+          MessageBox MB_OK|MB_ICONSTOP "Yonder 桌面版需要 64 位 Windows 10 或更高版本。$\r$\n请用手机打开 https://yonderbot.net/download 下载手机版。"
+        ${Else}
+          MessageBox MB_OK|MB_ICONSTOP "Yonder desktop requires 64-bit Windows 10 or later.$\r$\nVisit https://yonderbot.net/download on your phone to get the mobile app."
+        ${EndIf}
+      ${EndIf}
+      SetErrorLevel 1633 ; ERROR_INSTALL_PLATFORM_UNSUPPORTED
+      Abort
     ${EndIf}
   !endif
 !macroend
