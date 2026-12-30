@@ -202,6 +202,40 @@ describe("applyServerEvent", () => {
 		for (const key of targets) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
 		client.clear();
 	});
+	test.each(["connectors.changed", "devices.changed", "reconnect"] as const)(
+		"%s discards cached private previews, including late replies, but keeps unrelated records",
+		async (type) => {
+			const client = new QueryClient();
+			const source = { id: "event:one", connector: "custom:chat", text: "private" };
+			const detail = keys.memory.record("owner", source.id);
+			const search = keys.memory.recordList("owner", { view: "all", q: "one" });
+			const home = keys.memory.recordList("owner", { view: "home" });
+			const other = keys.memory.recordList("owner", { view: "all", kind: "note" });
+			const note = { pages: [{ items: [{ id: "note:1" }] }] };
+			client.setQueryData(other, note);
+			client.setQueryData(detail, source);
+			for (const key of [home, search]) client.setQueryData(key, { pages: [...note.pages, { items: [source] }] });
+			const pending = keys.memory.recordList("owner", { view: "all", q: "two" });
+			let finish!: () => void;
+			const late = new Promise<typeof note>((resolve) => {
+				finish = () => resolve({ pages: [{ items: [source] }] });
+			});
+			const previous = client.fetchQuery({ queryKey: pending, queryFn: () => late }).catch(() => undefined);
+			if (type === "reconnect") reconcileRealtime(client);
+			else applyServerEvent(client, { type, eventId: "access", at: "2026-11-16T01:00:00Z" });
+			expect(client.getQueryData(detail)).toBeUndefined();
+			for (const key of [search, home]) {
+				expect(client.getQueryData(key)).toEqual({ pages: [...note.pages, { items: [] }] });
+				expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+			}
+			if (type === "devices.changed") expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+			finish();
+			await previous;
+			expect(client.getQueryData(pending)).toBeUndefined();
+			expect(client.getQueryData(other)).toEqual(note);
+			client.clear();
+		},
+	);
 	test("a memory change invalidates the timeline, and a reconnect reconciles it", () => {
 		const queryClient = new QueryClient();
 		queryClient.setQueryData(keys.memory.days(), { pages: [] });

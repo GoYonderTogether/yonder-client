@@ -9,6 +9,9 @@ import type {
 	ItemDetail,
 	ItemSessionResponse,
 	Member,
+	PersonalRecord,
+	PersonalRecordPage,
+	PersonalRecordQuery,
 	QuotaConfigResponse,
 	ServerEvent,
 } from "@yonder/protocol";
@@ -30,8 +33,42 @@ export interface EventHandlers {
 	onMemberRemoved?: (memberId: string) => void;
 }
 
+// A revoked source must disappear while access is rechecked, even if the read fails.
+// Device presence also emits devices.changed. Leave unrelated lists and details in place.
+function resetConnectorRecords(client: QueryClient, deviceChange = false) {
+	void client.resetQueries({ queryKey: keys.memory.connectorSources() });
+	const custom = (record?: PersonalRecord) => record?.connector?.startsWith("custom:") === true;
+	for (const { queryKey, state } of client.getQueryCache().findAll({ queryKey: keys.memory.allRecords() })) {
+		const [, , , kind, arg] = queryKey;
+		const target = { queryKey, exact: true };
+		const pending = state.fetchStatus !== "idle";
+		if (kind === "detail") {
+			if (
+				custom(state.data as PersonalRecord | undefined) ||
+				(pending && typeof arg === "string" && arg.startsWith("event:"))
+			)
+				void client.resetQueries(target);
+			continue;
+		}
+		if (kind !== "list") continue;
+		const options = arg as PersonalRecordQuery;
+		const data = state.data as InfiniteData<PersonalRecordPage> | undefined;
+		const inFlight = pending && !options.mode && (!options.kind || options.kind === "event");
+		if (!inFlight && !data?.pages?.some((page) => page.items.some(custom))) continue;
+		void client.cancelQueries(target);
+		if (data?.pages)
+			client.setQueryData(queryKey, {
+				...data,
+				pages: data.pages.map((page) => ({ ...page, items: page.items.filter((row) => !custom(row)) })),
+			});
+		// Connectors and reconnect already refresh all records below.
+		if (deviceChange) void client.invalidateQueries(target);
+	}
+}
+
 /** A socket can miss events while disconnected; reconcile the currently observed data on open. */
 export function reconcileRealtime(queryClient: QueryClient): void {
+	resetConnectorRecords(queryClient);
 	void queryClient.invalidateQueries({ queryKey: keys.me() });
 	void queryClient.invalidateQueries({ queryKey: keys.devices() });
 	void queryClient.invalidateQueries({ queryKey: keys.connectors.list() });
@@ -74,12 +111,14 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "connectors.changed": {
+			resetConnectorRecords(queryClient);
 			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			void queryClient.invalidateQueries({ queryKey: keys.goals() });
 			void queryClient.invalidateQueries({ queryKey: keys.connectors.list() });
 			break;
 		}
 		case "devices.changed": {
+			resetConnectorRecords(queryClient, true);
 			void queryClient.invalidateQueries({ queryKey: keys.devices() });
 			void queryClient.invalidateQueries({ queryKey: keys.sessions() });
 			break;

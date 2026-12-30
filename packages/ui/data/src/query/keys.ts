@@ -23,6 +23,11 @@ export const keys = {
 		liveScene: () => ["meetings", "live-scene"] as const,
 	},
 	memory: {
+		connectorSources: () => ["memory", "connector-sources"] as const,
+		original: (owner: string | undefined, eventId: string) =>
+			["memory", "connector-sources", owner, "original", eventId] as const,
+		evidence: (owner: string | undefined, selected: string, scope?: { threadId: string } | { senderId: string }) =>
+			["memory", "connector-sources", owner, "evidence", selected, scope] as const,
 		allRecords: () => ["memory", "records"] as const,
 		records: (owner: string) => ["memory", "records", owner] as const,
 		recordList: (owner: string, options: PersonalRecordQuery) => ["memory", "records", owner, "list", options] as const,

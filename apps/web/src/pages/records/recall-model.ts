@@ -23,7 +23,12 @@ export type Scale = (typeof scales)[number];
 export const fileTypes = ["recent", "docs", "audio", "links", "other"] as const;
 export type FileType = (typeof fileTypes)[number];
 
+export function isConnectorThread(r: PersonalRecord): r is PersonalRecord & { connector: string; threadRef: string } {
+	return r.kind === "event" && r.id.startsWith("event:") && !!r.connector?.startsWith("custom:") && !!r.threadRef;
+}
+
 export function sourceLabel(r: PersonalRecord, t: TFunction) {
+	if (isConnectorThread(r)) return t("recall.kind.message");
 	switch (r.connector) {
 		case "wechat-history":
 			return t("recall.wechatHistory");

@@ -19,7 +19,16 @@ import { memoryFormat } from "../memory/memory-format.ts";
 import { MemoryThumb } from "../memory/memory-media.tsx";
 import { messagePreview } from "../message-preview.ts";
 import { MomentPhotos, recordPhotos } from "./recall-gallery.tsx";
-import { type Day, dayOf, foldSteps, type Moment, type OpenRecord, photoCount, sourceLabel } from "./recall-model.ts";
+import {
+	type Day,
+	dayOf,
+	foldSteps,
+	isConnectorThread,
+	type Moment,
+	type OpenRecord,
+	photoCount,
+	sourceLabel,
+} from "./recall-model.ts";
 import { durationLabel } from "./record-time.ts";
 import type { PersonalRecord } from "./records-api.ts";
 
@@ -44,7 +53,7 @@ function RecordMark({ record: r }: { record: PersonalRecord }) {
 
 export function RecordCover({ record }: { record: PersonalRecord }) {
 	const image = record.attachments.find((a) => a.kind === "image" && a.mimeType !== "image/svg+xml");
-	const Icon = icons[record.kind];
+	const Icon = isConnectorThread(record) ? MessageCircle : icons[record.kind];
 	return image ? (
 		<MemoryThumb className="recall-cover" media={{ attachment: image, durationMs: null }} persistent={false} />
 	) : (
@@ -199,7 +208,7 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 	]
 		.filter(Boolean)
 		.join(" · ");
-	const Icon = icons[r.kind];
+	const Icon = isConnectorThread(r) ? MessageCircle : icons[r.kind];
 	return (
 		<article className="recall-moment" data-during={during || undefined}>
 			<button type="button" onClick={() => onOpen(r)}>

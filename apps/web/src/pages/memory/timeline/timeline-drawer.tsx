@@ -5,12 +5,14 @@ import { Overlay, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StaticMessageBubble } from "../../static-message-bubble.tsx";
+import "./timeline-drawer.css";
 
 export interface DrawerLine {
 	id: string;
 	at: string;
 	who: string;
 	text: ReactNode;
+	action?: ReactNode;
 	self?: boolean;
 	avatarUrl?: string;
 	avatar?: ReactNode;
@@ -73,7 +75,7 @@ export function ChatDrawer({
 								}
 								sender={
 									<div className="tl-line-who">
-										{line.who}
+										{line.who ? <span>{line.who}</span> : null}
 										<time>{line.at}</time>
 									</div>
 								}
@@ -83,6 +85,7 @@ export function ChatDrawer({
 										{line.text}
 									</span>
 								</StaticMessageBubble>
+								{line.action}
 							</MessageRun>
 						</li>
 					);

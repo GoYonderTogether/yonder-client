@@ -1,8 +1,8 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type CustomRecordContext, type CustomRecordView } from "@yonder/protocol";
 import { Avatar, BrandIcon, Button } from "@yonder/ui-components";
-import { useApi, usePerson } from "@yonder/ui-data";
+import { keys, useApi, usePerson } from "@yonder/ui-data";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
@@ -146,15 +146,96 @@ export function RecordButton({
 
 type Scope = { threadId: string } | { senderId: string };
 
-function RecordDrawer({ eventId, onClose }: { eventId: string; onClose: () => void }) {
+function RecordParticipants({ record, onOpen }: { record: CustomRecordView; onOpen: (scope: Scope) => void }) {
+	const { t } = useTranslation();
+	const { thread, sender } = record.context;
+	const sameLabel = !!thread && thread.name === sender?.name;
+	return (
+		<>
+			{thread ? (
+				<Button variant="link" onClick={() => onOpen({ threadId: thread.id })}>
+					{identity(thread)}
+					<span className="truncate">{thread.name}</span>
+				</Button>
+			) : null}
+			{sender ? (
+				<Button variant="link" onClick={() => onOpen({ senderId: sender.id })}>
+					{!sameLabel && identity(sender)}
+					<span className="truncate">{sameLabel ? t("memory.recordBySender") : sender.name}</span>
+				</Button>
+			) : null}
+		</>
+	);
+}
+
+// Fetch the original only when opening it. A withdrawn source must not fall back
+// to the preview, even if the timeline was already open when access changed.
+export function ConnectorMessage({ eventId, source, threadId }: { eventId: string; source: string; threadId: string }) {
+	const api = useApi();
+	const owner = usePerson()?.id;
+	const { t } = useTranslation();
+	const labels = useLabels();
+	const [scope, setScope] = useState<Scope>();
+	const query = useQuery({
+		queryKey: keys.memory.original(owner, eventId),
+		enabled: !!owner,
+		gcTime: 0,
+		retry: false,
+		queryFn: ({ signal }) => api.memoryRecord(eventId, signal),
+	});
+	const record = query.data?.record;
+	if (
+		!owner ||
+		query.isError ||
+		!record ||
+		record.eventId !== eventId ||
+		record.source !== source ||
+		record.context.thread?.id !== threadId
+	)
+		return <span role="status">{t(query.isFetching ? "app.loading" : "memory.recordMissing")}</span>;
+	const { brand, who } = labels(record);
+	const title = record.title.trim();
+	const distinct = title && ![record.context.thread.name, record.context.sender?.name, record.text].includes(title);
+	return (
+		<>
+			{distinct ? <h1>{title}</h1> : null}
+			<div className="flex max-w-full flex-wrap items-center gap-2">
+				<RecordButton
+					eventId={eventId}
+					className="inline-flex min-w-0 max-w-full items-center gap-1 text-caption text-[var(--color-accent-text)]"
+				>
+					<BrandIcon name={record.brand} size={16} title={brand} />
+					<span className="truncate">
+						{brand} · {t("memory.recordOpen")}
+					</span>
+				</RecordButton>
+				<RecordParticipants record={record} onOpen={setScope} />
+				{who && (!record.context.sender || record.direction === "outgoing") ? <span>{who}</span> : null}
+			</div>
+			<p>{record.text}</p>
+			{record.context.link ? <LinkPreview link={record.context.link} open /> : null}
+			{scope ? <RecordDrawer eventId={eventId} initialScope={scope} onClose={() => setScope(undefined)} /> : null}
+		</>
+	);
+}
+
+function RecordDrawer({
+	eventId,
+	initialScope,
+	onClose,
+}: {
+	eventId: string;
+	initialScope?: Scope;
+	onClose: () => void;
+}) {
 	const api = useApi();
 	const owner = usePerson()?.id;
 	const { t, i18n } = useTranslation();
 	const labels = useLabels();
-	const [scope, setScope] = useState<Scope>();
+	const [scope, setScope] = useState<Scope | undefined>(initialScope);
 	const [selected, setSelected] = useState(eventId);
 	const query = useInfiniteQuery({
-		queryKey: ["record-evidence", owner, selected, scope],
+		queryKey: keys.memory.evidence(owner, selected, scope),
 		initialPageParam: undefined as string | undefined,
 		enabled: !!owner,
 		gcTime: 0,
@@ -169,7 +250,6 @@ function RecordDrawer({ eventId, onClose }: { eventId: string; onClose: () => vo
 	const records = !owner || query.isError ? [] : (query.data?.pages.flatMap((p) => p.records) ?? []);
 	const first = records[0];
 	const stamp = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
-	const { thread, sender } = first?.context ?? {};
 	const footer = (
 		<div className="flex max-w-full flex-wrap items-center gap-2">
 			{scope || selected !== eventId ? (
@@ -183,18 +263,7 @@ function RecordDrawer({ eventId, onClose }: { eventId: string; onClose: () => vo
 					{t("memory.previewQuote", { source: t("memory.sources") })}
 				</Button>
 			) : null}
-			{!scope && thread ? (
-				<Button variant="link" onClick={() => setScope({ threadId: thread.id })}>
-					{identity(thread)}
-					<span className="truncate">{thread.name}</span>
-				</Button>
-			) : null}
-			{!scope && sender ? (
-				<Button variant="link" onClick={() => setScope({ senderId: sender.id })}>
-					{identity(sender)}
-					<span className="truncate">{sender.name}</span>
-				</Button>
-			) : null}
+			{!scope && first ? <RecordParticipants record={first} onOpen={setScope} /> : null}
 			{query.hasNextPage && !query.isError ? (
 				<Button variant="link" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
 					{t("app.more")}
@@ -220,19 +289,20 @@ function RecordDrawer({ eventId, onClose }: { eventId: string; onClose: () => vo
 					<>
 						<span className="whitespace-pre-wrap">{r.text}</span>
 						{r.context.link ? <LinkPreview link={r.context.link} open /> : null}
-						{scope ? (
-							<Button
-								variant="link"
-								onClick={() => {
-									setSelected(r.eventId);
-									setScope(undefined);
-								}}
-							>
-								{t("memory.recordOpen")}
-							</Button>
-						) : null}
 					</>
 				),
+				action: scope ? (
+					<Button
+						className="tl-line-original"
+						variant="link"
+						onClick={() => {
+							setSelected(r.eventId);
+							setScope(undefined);
+						}}
+					>
+						{t("memory.recordOpen")}
+					</Button>
+				) : null,
 			}))}
 		/>
 	);

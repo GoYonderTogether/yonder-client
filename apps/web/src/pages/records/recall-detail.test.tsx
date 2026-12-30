@@ -8,6 +8,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import { RecallDetail } from "./recall-detail.tsx";
 
 const openFile = vi.hoisted(() => vi.fn());
+vi.mock("../memory/record-source.tsx", () => ({
+	ConnectorMessage: ({ eventId, source, threadId }: { eventId: string; source: string; threadId: string }) => (
+		<div data-testid="source">{[eventId, source, threadId].join("/")}</div>
+	),
+}));
 vi.mock("../memory/memory-file-detail.tsx", () => ({ useOpenMemoryFile: () => openFile }));
 vi.mock("../memory/memory-navigation.ts", () => ({ useSourceNavigation: () => ({ target: vi.fn() }) }));
 vi.mock("../task-detail.tsx", () => ({ useOpenTaskDetail: () => vi.fn() }));
@@ -82,4 +87,16 @@ test("an unlinked event displays a date without inventing an external action, mi
 	expect(screen.queryByText(/00:00|unknown-internal-key/)).toBeNull();
 	expect(screen.queryByRole("button")).toBeNull();
 	expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("a connector conversation rechecks the selected event without exposing its cached snippet", () => {
+	openDetail({ connector: "custom:chat", threadRef: "thread", text: "stale snippet" });
+	expect(screen.getByTestId("source")).toHaveTextContent("1/custom:chat/thread");
+	expect(screen.queryByText("stale snippet")).toBeNull();
+});
+test("unthreaded lifecycle records remain readable without an invented chat", () => {
+	openDetail({ connector: "custom:chat", text: "Task finished" });
+	expect(screen.getByText("Task finished")).toBeVisible();
+	expect(screen.queryByTestId("source")).toBeNull();
+	expect(screen.queryByRole("button")).toBeNull();
 });

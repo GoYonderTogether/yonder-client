@@ -97,6 +97,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	sources: "出处",
 	sourceMail: "邮件",
 	recordOpen: "查看原文",
+	recordBySender: "查看此人发言",
 	recordMissing: "这条记录暂时无法查看",
 	recordGroup: "群聊",
 	recordFeed: "动态",

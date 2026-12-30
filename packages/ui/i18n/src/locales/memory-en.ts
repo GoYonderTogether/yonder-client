@@ -96,6 +96,7 @@ export const memoryMessagesEn = {
 	sources: "Sources",
 	sourceMail: "Email",
 	recordOpen: "View original",
+	recordBySender: "Messages from this person",
 	recordMissing: "This record is unavailable",
 	recordGroup: "Group",
 	recordFeed: "Post",

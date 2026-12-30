@@ -2,11 +2,12 @@ import { ArrowUpRight, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { memoryFormat } from "../memory/memory-format.ts";
+import { ConnectorMessage } from "../memory/record-source.tsx";
 import { MessageContent } from "../message-content.tsx";
 import { messagePreview } from "../message-preview.ts";
 import { MapAction } from "./recall-map.tsx";
 import { RecordMedia } from "./recall-media.tsx";
-import { dayOf, type OpenRecord, periodLabel, sourceLabel } from "./recall-model.ts";
+import { dayOf, isConnectorThread, type OpenRecord, periodLabel, sourceLabel } from "./recall-model.ts";
 import { originalAction, useOpenOriginal } from "./recall-original.tsx";
 import { mapLink } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
@@ -47,6 +48,16 @@ export function RecallDetail({
 		return (
 			<article className="recall-detail">
 				<RecallRecording id={r.meetingId} search={search} onOpen={onOpen} />
+			</article>
+		);
+	if (isConnectorThread(r))
+		return (
+			<article className="recall-detail">
+				<header>
+					<time dateTime={r.at}>{detailTime(r, i18n.language)}</time>
+					<span>{sourceLabel(r, t)}</span>
+				</header>
+				<ConnectorMessage key={r.id} eventId={r.id.slice(6)} source={r.connector} threadId={r.threadRef} />
 			</article>
 		);
 	const action = originalAction(r);
