@@ -144,6 +144,44 @@ export interface ConnectorRequestView {
 	proposal?: CustomConnectorProposal;
 }
 
+interface FollowUpInstallation {
+	requestId: string;
+	connectorId: CustomConnectorId;
+	connectionId: string;
+	deviceId: string;
+	revision: number;
+}
+
+interface FollowUpPlan {
+	scheduleId: string;
+	goalId: string;
+}
+
+/** On-demand owner actions. A continuation uses the existing request's Continue action.
+ * A review or request is an ordinary explicit reply to the referenced message, with
+ * clientNonce shared between surfaces. No draft, transcript or new permission is implied. */
+export type ConnectorFollowUp = {
+	conversationId: string;
+	messageId: string;
+} & (
+	| (FollowUpInstallation & {
+			kind: "continuation";
+			continuation: "failed" | "pending";
+			scopePlan?: FollowUpPlan;
+	  })
+	| (FollowUpInstallation & {
+			kind: "review";
+			scopePlan: FollowUpPlan;
+			source: string;
+			clientNonce: string;
+	  })
+	| { kind: "request"; source: string; clientNonce: string }
+);
+
+export interface ConnectorFollowUpsResponse {
+	items: ConnectorFollowUp[];
+}
+
 /** One grant a device session is asked to store; the device reports readiness through `connector.ready`. */
 export interface ConnectorGrant {
 	connectionId: string;

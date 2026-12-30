@@ -24,9 +24,32 @@ export interface ConnectorWatchItem {
 	sessionId: string | null;
 }
 
+/** A plan's current private record source. Its scheduled result and its source's
+ * timestamps are independent. Unknown receipts remain null on older installations. */
+export interface ScheduledRecordBinding {
+	scheduleId: string;
+	scheduleVersion: number;
+	goalId: string | null;
+	connectorId: string;
+	connectionId: string;
+	deviceId: string;
+	revision: number;
+	name: string;
+	brand?: string;
+	baselineReady: boolean;
+	lastPollAt: string | null;
+	pollFailed: boolean | null;
+	pollCount: number | null;
+	sourceSyncedAt: string | null;
+	sourceFailedAt: string | null;
+	historyPending: boolean | null;
+}
+
 export interface WatchesResponse {
 	/** The connectors that keep watching a source: Apple Notes, Calendar, Reminders, Photos. */
 	connectors: ConnectorWatchItem[];
+	/** Present when the server can attest to the selected sources on these plans. */
+	recordBindings?: ScheduledRecordBinding[];
 	/** The plans that run on their own schedule, non-once and not archived. */
 	schedules: Schedule[];
 	/** The goals still being followed, excluding system goals and proposals. */

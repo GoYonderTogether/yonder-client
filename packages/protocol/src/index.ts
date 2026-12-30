@@ -150,7 +150,7 @@ export type {
 	UpdateSubtaskRequest,
 } from "./chat/subtask.ts";
 export { TASK_ICONS, type TaskIconId, taskIconFor } from "./chat/task-icons.ts";
-export type { ConnectorWatchItem, WatchesResponse } from "./chat/watches.ts";
+export type { ConnectorWatchItem, ScheduledRecordBinding, WatchesResponse } from "./chat/watches.ts";
 export type { ApiErrorBody, ErrorCode, Timestamp } from "./common/error.ts";
 export { ERROR_CODES } from "./common/error.ts";
 export type { CreateShareLinkInput, PublicShareLink, ShareLinkList, ShareLinkSource } from "./common/links.ts";
@@ -238,6 +238,8 @@ export type {
 	ConnectorFilePreviewStatus,
 	ConnectorFileTextPage,
 	ConnectorFileTextPageRequest,
+	ConnectorFollowUp,
+	ConnectorFollowUpsResponse,
 	ConnectorGrant,
 	ConnectorId,
 	ConnectorInstance,
