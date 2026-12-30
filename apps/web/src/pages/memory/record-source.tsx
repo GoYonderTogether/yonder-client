@@ -144,7 +144,7 @@ export function RecordButton({
 	);
 }
 
-type Scope = { threadId: string } | { senderId: string };
+type Scope = { threadId: string; source: string; latest?: true } | { senderId: string };
 
 function RecordParticipants({ record, onOpen }: { record: CustomRecordView; onOpen: (scope: Scope) => void }) {
 	const { t } = useTranslation();
@@ -153,7 +153,7 @@ function RecordParticipants({ record, onOpen }: { record: CustomRecordView; onOp
 	return (
 		<>
 			{thread ? (
-				<Button variant="link" onClick={() => onOpen({ threadId: thread.id })}>
+				<Button variant="link" onClick={() => onOpen({ threadId: thread.id, source: record.source })}>
 					{identity(thread)}
 					<span className="truncate">{thread.name}</span>
 				</Button>
@@ -234,20 +234,51 @@ function RecordDrawer({
 	const labels = useLabels();
 	const [scope, setScope] = useState<Scope | undefined>(initialScope);
 	const [selected, setSelected] = useState(eventId);
+	const thread = scope && "threadId" in scope ? scope : undefined;
 	const query = useInfiniteQuery({
 		queryKey: keys.memory.evidence(owner, selected, scope),
 		initialPageParam: undefined as string | undefined,
 		enabled: !!owner,
 		gcTime: 0,
 		retry: false,
+		refetchOnMount: "always",
 		queryFn: async ({ signal, pageParam }) => {
-			if (scope) return api.memoryRecords({ ...scope, ...(pageParam ? { before: pageParam } : {}) }, signal);
+			if (thread) {
+				// The cursor is exclusive. Recheck the exact quote independently of the preview
+				// and prepend it only on the first page opened from that point in the chat.
+				const here = !thread.latest && !pageParam;
+				const before = here ? selected : pageParam;
+				const [page, quote] = await Promise.all([
+					api.memoryRecords({ threadId: thread.threadId, ...(before && { before }) }, signal),
+					here ? api.memoryRecord(selected, signal) : undefined,
+				]);
+				const records = quote ? [quote.record, ...page.records] : page.records;
+				if (
+					(here && quote?.record.eventId !== selected) ||
+					records.some((r) => r.source !== thread.source || r.context.thread?.id !== thread.threadId)
+				)
+					throw new Error("unavailable_record");
+				return { ...page, records };
+			}
+			if (scope && "senderId" in scope)
+				return api.memoryRecords({ ...scope, ...(pageParam ? { before: pageParam } : {}) }, signal);
 			const { record } = await api.memoryRecord(selected, signal);
+			if (record.eventId !== selected) throw new Error("unavailable_record");
 			return { records: [record], nextBefore: undefined };
 		},
-		getNextPageParam: (last) => last.nextBefore,
+		getNextPageParam: (last, _, _cursor, cursors) => (cursors.includes(last.nextBefore) ? undefined : last.nextBefore),
 	});
-	const records = !owner || query.isError ? [] : (query.data?.pages.flatMap((p) => p.records) ?? []);
+	const records: CustomRecordView[] = [];
+	const seen = new Set<string>();
+	if (owner && !query.isError && query.isFetchedAfterMount) {
+		for (const page of query.data?.pages ?? []) {
+			for (const record of page.records) {
+				if (seen.has(record.eventId)) continue;
+				seen.add(record.eventId);
+				records.push(record);
+			}
+		}
+	}
 	const first = records[0];
 	const stamp = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 	const footer = (
@@ -260,13 +291,18 @@ function RecordDrawer({
 						setScope(undefined);
 					}}
 				>
-					{t("memory.previewQuote", { source: t("memory.sources") })}
+					{thread ? t("memory.recordBack") : t("memory.previewQuote", { source: t("memory.sources") })}
 				</Button>
 			) : null}
 			{!scope && first ? <RecordParticipants record={first} onOpen={setScope} /> : null}
+			{thread && first && !thread.latest ? (
+				<Button variant="link" onClick={() => setScope({ ...thread, latest: true })}>
+					{t("memory.recordLatest")}
+				</Button>
+			) : null}
 			{query.hasNextPage && !query.isError ? (
 				<Button variant="link" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
-					{t("app.more")}
+					{thread ? t("memory.recordEarlier") : t("app.more")}
 				</Button>
 			) : null}
 			{!first ? <span role="status">{t(query.isFetching ? "app.loading" : "memory.recordMissing")}</span> : null}
@@ -277,7 +313,7 @@ function RecordDrawer({
 			title={first ? labels(first).label : t("memory.sources")}
 			onClose={onClose}
 			footer={footer}
-			anchor={selected}
+			anchor={thread?.latest ? "" : selected}
 			icon={first ? <BrandIcon name={first.brand} size={16} title={labels(first).brand} /> : null}
 			lines={records.map((r) => ({
 				id: r.eventId,
@@ -291,18 +327,19 @@ function RecordDrawer({
 						{r.context.link ? <LinkPreview link={r.context.link} open /> : null}
 					</>
 				),
-				action: scope ? (
-					<Button
-						className="tl-line-original"
-						variant="link"
-						onClick={() => {
-							setSelected(r.eventId);
-							setScope(undefined);
-						}}
-					>
-						{t("memory.recordOpen")}
-					</Button>
-				) : null,
+				action:
+					scope && (!thread || thread.latest || r.eventId !== selected) ? (
+						<Button
+							className="tl-line-original"
+							variant="link"
+							onClick={() => {
+								setSelected(r.eventId);
+								setScope(undefined);
+							}}
+						>
+							{t("memory.recordOpen")}
+						</Button>
+					) : null,
 			}))}
 		/>
 	);

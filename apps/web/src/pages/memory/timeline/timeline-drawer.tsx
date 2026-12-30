@@ -39,9 +39,10 @@ export function ChatDrawer({
 	const { t } = useTranslation();
 	const target = useRef<HTMLLIElement>(null);
 	const mode = useLayoutMode(useRef(document.documentElement), undefined, useShellChrome().desktop);
+	const scrollTarget = lines[0]?.id !== anchor && lines.some((line) => line.id === anchor) ? anchor : null;
 	useEffect(() => {
-		if (anchor && lines.length > 1) target.current?.scrollIntoView({ block: "nearest" });
-	}, [anchor, lines.length]);
+		if (scrollTarget) target.current?.scrollIntoView({ block: "nearest" });
+	}, [scrollTarget]);
 
 	return (
 		<Overlay
