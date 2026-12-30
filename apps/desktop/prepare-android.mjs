@@ -308,13 +308,10 @@ if (existsSync(manifest)) {
 			'<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application',
 		);
 	}
-	if (!source.includes("android.permission.RECORD_AUDIO")) {
-		source = source.replace(
-			/<application\b/,
-			'<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application',
-		);
-	}
 	for (const permission of [
+		// Wry grants WebView audio capture only when both permissions are granted.
+		"android.permission.RECORD_AUDIO",
+		"android.permission.MODIFY_AUDIO_SETTINGS",
 		"android.permission.ACCESS_NETWORK_STATE",
 		"android.permission.ACCESS_WIFI_STATE",
 		"android.permission.CHANGE_WIFI_MULTICAST_STATE",

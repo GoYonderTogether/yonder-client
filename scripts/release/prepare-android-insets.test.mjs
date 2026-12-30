@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 
-test("Android preparation restores launcher branding, camera permission, native insets, and Room startup rules after regeneration", () => {
+test("Android preparation restores launcher branding, camera and microphone permissions, native insets, and Room startup rules after regeneration", () => {
 	const root = mkdtempSync(join(tmpdir(), "yonder-android-insets-"));
 	try {
 		const desktop = join(root, "apps/desktop");
@@ -65,6 +65,8 @@ test("Android preparation restores launcher branding, camera permission, native 
 		assert.doesNotMatch(first, /maxOf\(bars\.bottom, ime\)/);
 		const firstManifest = readFileSync(manifest, "utf8");
 		assert.equal(firstManifest.match(/android\.permission\.CAMERA/g)?.length, 1);
+		assert.equal(firstManifest.match(/android\.permission\.RECORD_AUDIO/g)?.length, 1);
+		assert.equal(firstManifest.match(/android\.permission\.MODIFY_AUDIO_SETTINGS/g)?.length, 1);
 		assert.match(firstManifest, /<application\b[^>]*\sandroid:icon="@mipmap\/ic_launcher"/);
 		assert.match(firstManifest, /<application\b[^>]*\sandroid:roundIcon="@mipmap\/ic_launcher_round"/);
 		const adaptive = "mipmap-anydpi-v26/ic_launcher.xml";
