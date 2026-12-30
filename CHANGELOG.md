@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26123001] - 2026-12-30
+
+### Fixed
+
+- composer：restore mobile tap-to-type on empty hold-to-talk input
+
 ## [0.3.26122914] - 2026-12-29
 
 ## [0.3.26122913] - 2026-12-29
