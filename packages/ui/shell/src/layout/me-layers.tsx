@@ -77,7 +77,7 @@ export function MeLayers({
 				docked
 					? "z-10 h-full w-full"
 					: floating
-						? "z-10 h-full max-h-[var(--settings-window-height)] w-full max-w-[var(--settings-window-width)] overflow-hidden rounded-[var(--radius-panel)] bg-[var(--color-bg-base)] shadow-[var(--shadow-lg)] motion-safe:animate-pop-in"
+						? "z-10 h-full max-h-[var(--settings-window-height)] w-full max-w-[var(--settings-window-width)] overflow-hidden rounded-[var(--radius-panel)] bg-[var(--color-bg-base)] shadow-[var(--shadow-lg)]"
 						: "z-20",
 				!direct && !desktop && mode !== "mobile" && "start-[var(--rail-width)]",
 				// Native traffic lights don't shrink with the WebView UI scale. Keep a physical inset

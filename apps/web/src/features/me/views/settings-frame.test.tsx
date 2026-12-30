@@ -21,6 +21,7 @@ test.each(["wide", "medium", "compact", "mobile"] as const)("%s keeps the surfac
 	const checkSurface = (section: string) => {
 		const detail = screen.getByText("Content").closest("[data-settings-detail]");
 		expect(detail).toHaveAttribute("data-settings-detail", section);
+		expect(detail).not.toHaveClass("motion-safe:animate-fade-in");
 		if (mode === "wide") {
 			expect(detail).toHaveAttribute("data-settings-wide", "true");
 			expect(detail).not.toHaveAttribute("data-surface");

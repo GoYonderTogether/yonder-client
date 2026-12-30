@@ -199,6 +199,7 @@ test.each([1280, 820, 390])("desktop settings suspend the main rail at %spx", (w
 	expect(screen.queryByRole("navigation", { name: "Tabs" })).not.toBeInTheDocument();
 	const settings = screen.getByRole("dialog", { name: "Me" });
 	expect(settings).toHaveAttribute("aria-modal", "true");
+	expect(settings).not.toHaveClass("motion-safe:animate-pop-in");
 	fireEvent.click(settings);
 	expect(close).not.toHaveBeenCalled();
 	const backdrop = container.querySelector("[data-overlay-backdrop]");

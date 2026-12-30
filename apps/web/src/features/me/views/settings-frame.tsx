@@ -26,7 +26,7 @@ export function SettingsFrame({
 				data-settings-detail={section ?? "subpage"}
 				data-settings-wide={wide || undefined}
 				data-surface={wide ? undefined : "chrome"}
-				className="flex min-w-0 flex-1 flex-col motion-safe:animate-fade-in"
+				className="flex min-w-0 flex-1 flex-col"
 			>
 				{wide && section === "invite" && <div className="sr-only">{heading}</div>}
 				{wide && section !== "invite" && (
