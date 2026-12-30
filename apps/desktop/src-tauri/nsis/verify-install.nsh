@@ -42,11 +42,60 @@
   !endif
 !macroend
 
+; Older uninstallers may leave a running browser helper behind. Work only in
+; the chosen install directory, including on manual reinstalls and /UPDATE.
+Var YonderMovedBsk
+!macro YONDER_CLEAN_BSK
+  Delete "$INSTDIR\browser-skill\bsk.exe.yonder-*.old"
+  ; An older process may still be using its image. Retry on the next setup.
+  ClearErrors
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro YONDER_CLEAN_BSK
+!macroend
+
+!macro NSIS_HOOK_PREINSTALL
+  StrCpy $YonderMovedBsk ""
+  !insertmacro YONDER_CLEAN_BSK
+  IfFileExists "$INSTDIR\browser-skill\bsk.exe" 0 yonder_bsk_ready
+  Push $0
+  ; Open for writing without truncating. Leave a writable helper untouched.
+  FileOpen $0 "$INSTDIR\browser-skill\bsk.exe" a
+  IfErrors yonder_bsk_busy
+  FileClose $0
+  Goto yonder_bsk_done
+
+  yonder_bsk_busy:
+    System::Call 'kernel32::GetCurrentProcessId() i.r0'
+    StrCpy $YonderMovedBsk "$INSTDIR\browser-skill\bsk.exe.yonder-$0.old"
+    ClearErrors
+    Rename "$INSTDIR\browser-skill\bsk.exe" "$YonderMovedBsk"
+    IfErrors 0 yonder_bsk_done
+    SetErrorLevel 32
+    ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
+      Abort "无法替换 Yonder 浏览器组件。请关闭 Yonder 并检查安装目录写入权限后重试。"
+    ${Else}
+      Abort "Cannot replace the Yonder browser helper. Close Yonder and check installation folder permissions before retrying."
+    ${EndIf}
+  yonder_bsk_done:
+    Pop $0
+  yonder_bsk_ready:
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   !ifmacrodef YONDER_VERIFY_SIGNATURE
     !insertmacro YONDER_VERIFY_SIGNATURE
   !endif
 
+  ; Ignoring a failed copy must not turn a missing replacement into success.
+  ${If} $YonderMovedBsk != ""
+    IfFileExists "$INSTDIR\browser-skill\bsk.exe" yonder_bsk_replaced
+    Rename "$YonderMovedBsk" "$INSTDIR\browser-skill\bsk.exe"
+    Goto yonder_install_failed
+    yonder_bsk_replaced:
+    Delete "$YonderMovedBsk"
+  ${EndIf}
   ; Compare the actual PE resources, not the long semver patch as a 16-bit field.
   !getdllversion /packed "${MAINBINARYSRCPATH}" YONDER_PE_
   Push $0

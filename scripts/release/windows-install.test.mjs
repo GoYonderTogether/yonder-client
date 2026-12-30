@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -33,7 +33,7 @@ test("both Windows installer configurations use the same post-install check", ()
 const compiler = process.env.MAKENSIS || "makensis";
 const skip = spawnSync(compiler, ["-VERSION"]).error?.code === "ENOENT" && "requires makensis";
 test("NSIS rejects unsupported Windows before installing and verifies installed files", { skip }, (t) => {
-	const cwd = mkdtempSync(join(tmpdir(), "yonder-nsis-"));
+	const cwd = mkdtempSync(join(tmpdir(), "Yonder 中文 (x86) -"));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	function compile(name, patch, body, overrides = "") {
 		writeFileSync(
@@ -64,11 +64,13 @@ Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
 Section Uninstall
+  !insertmacro NSIS_HOOK_PREUNINSTALL
 SectionEnd
 !define MAINBINARYSRCPATH "current.exe"
 !define MAINBINARYNAME "Yonder"
 Section
 StrCpy $INSTDIR "$EXEDIR"
+SetOutPath "$INSTDIR"
 ${body}
 SetErrorLevel 0
 SectionEnd
@@ -79,6 +81,26 @@ SectionEnd
 	compile("current", 38873, "");
 	compile("old", 38872, "");
 	compile("check", 38874, "!insertmacro NSIS_HOOK_POSTINSTALL");
+	// Reproduce a previous uninstaller leaving bsk.exe in place. Share read and
+	// delete (5) to allow renaming, then share read only (1) to block both.
+	const helper = String.raw`$INSTDIR\browser-skill\bsk.exe`;
+	const replace = String.raw`File "/oname=browser-skill\bsk.exe" "current.exe"`;
+	function upgrade(share, copy = replace) {
+		return `
+System::Call 'kernel32::CreateFileW(w "${helper}", i 0x80000000, i ${share}, p 0, i 3, i 0, p 0) p.r4'
+IntCmp $4 -1 0 handle_open handle_open
+SetErrorLevel 33
+Abort
+handle_open:
+!insertmacro NSIS_HOOK_PREINSTALL
+${copy}
+System::Call 'kernel32::CloseHandle(p r4)'
+!insertmacro NSIS_HOOK_POSTINSTALL`;
+	}
+	compile("upgrade", 38874, upgrade(5));
+	compile("locked", 38874, upgrade(1));
+	compile("missing", 38874, upgrade(5, ""));
+	compile("clean", 38874, `!insertmacro NSIS_HOOK_PREINSTALL\n${replace}\n!insertmacro NSIS_HOOK_POSTINSTALL`);
 	compile("win7", 38874, "", `!define /ReDef AtLeastWin10 '"" LogicLib_AlwaysFalse ""'`);
 	compile("win32", 38874, "", `!define /ReDef RunningX64 '"" LogicLib_AlwaysFalse ""'`);
 	if (process.platform !== "win32") return t.diagnostic("Compiled only. Execution requires Windows.");
@@ -93,6 +115,22 @@ SectionEnd
 	assert.equal(check(), 2);
 	copyFileSync(join(cwd, "check.exe"), join(cwd, "uninstall.exe"));
 	assert.equal(check(), 0);
+	const dir = join(cwd, "browser-skill");
+	mkdirSync(dir);
+	const file = join(dir, "bsk.exe");
+	const old = readFileSync(join(cwd, "old.exe"));
+	const current = readFileSync(join(cwd, "current.exe"));
+	assert.equal(check("clean"), 0);
+	assert.deepEqual(readFileSync(file), current);
+	writeFileSync(file, old);
+	assert.equal(check("locked"), 32);
+	assert.deepEqual(readFileSync(file), old);
+	assert.equal(check("missing"), 2);
+	assert.deepEqual(readFileSync(file), old);
+	writeFileSync(join(dir, "bsk.exe.yonder-123.old"), old);
+	assert.equal(check("upgrade"), 0);
+	assert.deepEqual(readFileSync(file), current);
+	assert.deepEqual(readdirSync(dir), ["bsk.exe"]);
 	copyFileSync(join(cwd, "check.exe"), join(cwd, "Yonder.exe"));
 	assert.equal(check(), 2);
 });
