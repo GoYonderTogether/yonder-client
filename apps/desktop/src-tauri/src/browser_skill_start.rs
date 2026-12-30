@@ -1,6 +1,6 @@
 use super::{
-    choices, identifier, notify, ops, BrowserSkillState, Bsk, Daemon, Engine, Selection, Session,
-    LIMIT, NEXT, QUICK,
+    choices, identifier, ops, BrowserSkillState, Bsk, Daemon, Engine, Selection, Session, LIMIT,
+    NEXT, QUICK,
 };
 use crate::local_files_text::now_ms;
 use crate::task_browser::Scope;
@@ -127,10 +127,8 @@ pub(super) fn start(
             upstream,
             daemon: daemon.clone(),
             owned_tabs: HashSet::from([initial_tab.id]),
-            approved: HashSet::new(),
             refs: HashMap::new(),
             observation: None,
-            pending_origin: None,
             url: String::new(),
             title: String::new(),
             busy: false,
@@ -149,8 +147,6 @@ pub(super) fn start(
         Ok(item) => {
             let row = item.known(scope, &id);
             state.sessions.insert(id.clone(), item);
-            drop(state);
-            notify(app);
             Ok(json!({"kind":"browser_session","sessionId":id,
                 "provider": selected.profile.engine.provider().id(),"sessions":[row]}))
         }

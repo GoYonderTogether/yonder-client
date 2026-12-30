@@ -1,5 +1,5 @@
 use crate::local_files_store::{Context, LocalFilesState, Store};
-use crate::task_browser::{self, Scope};
+use crate::task_browser::Scope;
 use crate::task_browser_bsk::{Bsk, Daemon};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -79,10 +79,8 @@ struct Session {
     upstream: String,
     daemon: Daemon,
     owned_tabs: HashSet<i64>,
-    approved: HashSet<String>,
     refs: HashMap<String, String>,
     observation: Option<Observation>,
-    pending_origin: Option<String>,
     url: String,
     title: String,
     busy: bool,
@@ -106,12 +104,6 @@ impl Session {
             return json!({"id":id,"url":"","title":""});
         }
         json!({"id":id,"url":self.url,"title":self.title,"provider":self.engine.provider().id()})
-    }
-
-    fn ui(&self, id: &str) -> Value {
-        json!({"id":id,"engine":self.engine,"conversationId": self.scope.conversation,"botId":self.scope.bot,
-            "url":self.url,"title":self.title,"userControlled":false,"status":"ready","canGoBack":false,"canGoForward":false,
-            "pendingOrigin":self.pending_origin})
     }
 }
 
@@ -285,26 +277,6 @@ pub fn list(app: &AppHandle, scope: &Scope) -> Vec<Value> {
         .collect()
 }
 
-pub fn snapshot(app: &AppHandle, store: &Store) -> Vec<Value> {
-    let Some(state) = app.try_state::<BrowserSkillState>() else {
-        return Vec::new();
-    };
-    let Ok(state) = state.lock() else {
-        return Vec::new();
-    };
-    state
-        .sessions
-        .iter()
-        .filter(|(_, session)| session.scope.allowed(store))
-        .map(|(id, item)| item.ui(id))
-        .collect()
-}
-
-fn notify(app: &AppHandle) {
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || task_browser::notify(&handle));
-}
-
 pub fn revoke(app: &AppHandle) {
     let Some(state) = app.try_state::<BrowserSkillState>() else {
         return;
@@ -442,109 +414,6 @@ fn persistent_id(id: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-pub fn approve(app: &AppHandle, id: &str, origin: &str, approved: bool) -> Result<(), String> {
-    let state = app.state::<BrowserSkillState>();
-    let scope = state
-        .lock()
-        .map_err(|_| "read_failed")?
-        .sessions
-        .get(id)
-        .ok_or("browser_session_not_found")?
-        .scope
-        .clone();
-    scope.require(app)?;
-    let mut state = state.lock().map_err(|_| "read_failed")?;
-    let item = state
-        .sessions
-        .get_mut(id)
-        .filter(|item| item.scope == scope)
-        .ok_or("browser_session_not_found")?;
-    if item.pending_origin.as_deref() != Some(origin) {
-        return Err("permission_denied".into());
-    }
-    if approved {
-        item.approved.insert(origin.into());
-    }
-    item.pending_origin = None;
-    drop(state);
-    notify(app);
-    Ok(())
-}
-
-pub fn owns(id: &str) -> bool {
-    id.starts_with("bsk-session-")
-}
-
-pub fn user_stop(app: &AppHandle, id: &str) -> Result<(), String> {
-    let state = app.state::<BrowserSkillState>();
-    let scope = state
-        .lock()
-        .map_err(|_| "read_failed")?
-        .sessions
-        .get(id)
-        .ok_or("browser_session_not_found")?
-        .scope
-        .clone();
-    execute(
-        app,
-        &scope,
-        "browser_session",
-        &json!({"action":"stop","sessionId":id}),
-        &AtomicBool::new(false),
-    )
-    .map(|_| ())
-}
-
-// This runs on the command's blocking worker. Keep the navigation pending while
-// the existing origin prompt is visible, leaving time for navigation within 60s.
-fn wait_for_origin(
-    app: &AppHandle,
-    item: &mut Session,
-    id: &str,
-    url: &str,
-    cancel: &AtomicBool,
-) -> Result<(), String> {
-    let origin = task_browser::web_url(app, url)
-        .ok_or("permission_denied")?
-        .origin()
-        .ascii_serialization();
-    if item.approved.contains(&origin) {
-        return Ok(());
-    }
-    let state = app.state::<BrowserSkillState>();
-    item.pending_origin = None;
-    state
-        .lock()
-        .map_err(|_| "read_failed")?
-        .sessions
-        .get_mut(id)
-        .ok_or("browser_session_not_found")?
-        .pending_origin = Some(origin.clone());
-    notify(app);
-    let until = std::time::Instant::now() + Duration::from_secs(25);
-    loop {
-        if cancel.load(Ordering::SeqCst) {
-            return Err("cancelled".into());
-        }
-        if std::time::Instant::now() >= until {
-            return Err("timeout".into());
-        }
-        {
-            let state = state.lock().map_err(|_| "read_failed")?;
-            let live = state.sessions.get(id).ok_or("browser_session_not_found")?;
-            if live.pending_origin.is_none() {
-                if !live.approved.contains(&origin) {
-                    return Err("permission_denied".into());
-                }
-                item.approved.insert(origin);
-                break;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    item.scope.require(app)
-}
-
 pub fn execute(
     app: &AppHandle,
     scope: &Scope,
@@ -559,7 +428,7 @@ pub fn execute(
     let cli = Bsk::installed(app)?;
     let id = args["sessionId"]
         .as_str()
-        .filter(|id| owns(id))
+        .filter(|id| id.starts_with("bsk-session-"))
         .ok_or("permission_denied")?;
     let state = app.state::<BrowserSkillState>();
     let mut item = {
@@ -575,17 +444,11 @@ pub fn execute(
         item.busy = true;
         item.clone()
     };
-    let result = (|| {
-        if op == "browser_navigate" {
-            if let Some(url) = args["url"].as_str() {
-                wait_for_origin(app, &mut item, id, url, cancel)?;
-            }
-        }
-        if cli.daemon().as_ref() != Some(&item.daemon) {
-            return Err("browser_session_not_found".into());
-        }
+    let result = if cli.daemon().as_ref() != Some(&item.daemon) {
+        Err("browser_session_not_found".into())
+    } else {
         ops::run(app, &cli, &mut item, id, op, args, cancel)
-    })();
+    };
     let mut state = state.lock().map_err(|_| "read_failed")?;
     if !state.sessions.contains_key(id) {
         return Err("permission_denied".into());
@@ -601,8 +464,6 @@ pub fn execute(
         item.busy = false;
         state.sessions.insert(id.into(), item);
     }
-    drop(state);
-    notify(app);
     result
 }
 
@@ -743,7 +604,20 @@ mod tests {
         assert!(after.selected.is_empty());
         after.restore(&cold, &context, &connected);
         assert_eq!(after.selected.len(), 2);
+        let scope = Scope {
+            context: context.clone(),
+            connection: grant.connection_id.clone(),
+            revision: grant.revision,
+            conversation: "conversation".into(),
+            bot: "bot".into(),
+            task: Some("run_browser".into()),
+        };
+        assert!(scope.allowed(&cold));
+        cold.allowed.remove(&grant.connection_id);
+        assert!(!scope.allowed(&cold));
+        cold.allowed.insert(grant.connection_id.clone());
         cold.grants[0].revision += 1;
+        assert!(!scope.allowed(&cold));
         after.clear_revoked_choice(&cold);
         after.restore(&cold, &context, &connected);
         assert!(after.selected.is_empty());

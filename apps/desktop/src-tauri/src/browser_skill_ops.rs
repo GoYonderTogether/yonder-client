@@ -65,25 +65,16 @@ pub(super) fn owned_tab(cli: &Bsk, session: &Session, cancel: &AtomicBool) -> Re
         .ok_or_else(|| "browser_session_not_found".into())
 }
 
-fn authorize_page(app: &AppHandle, session: &mut Session, url: &str) -> Result<(), String> {
-    if blank(url) {
-        return Ok(());
+fn validate_page(app: &AppHandle, url: &str) -> Result<(), String> {
+    if blank(url) || web_url(app, url).is_some() {
+        Ok(())
+    } else {
+        Err("permission_denied".into())
     }
-    let origin = web_url(app, url)
-        .ok_or("permission_denied")?
-        .origin()
-        .ascii_serialization();
-    if session.approved.contains(&origin) {
-        return Ok(());
-    }
-    session.pending_origin = Some(origin);
-    session.forget_observation();
-    Err("permission_denied".into())
 }
 
 fn refresh(app: &AppHandle, session: &mut Session, tab: &Tab) -> Result<(), String> {
-    authorize_page(app, session, &tab.url)?;
-    session.pending_origin = None;
+    validate_page(app, &tab.url)?;
     session.url = page_url(&tab.url);
     session.title = clipped(&tab.title, 500);
     Ok(())
@@ -107,20 +98,20 @@ fn guard_same_page(
 fn mutation_context(
     app: &AppHandle,
     cli: &Bsk,
-    session: &mut Session,
+    session: &Session,
     tab: &Tab,
     cancel: &AtomicBool,
 ) -> Result<Option<Observation>, String> {
     if blank(&tab.url) {
         return Ok(None);
     }
-    authorize_page(app, session, &tab.url)?;
+    validate_page(app, &tab.url)?;
     let (observation, _) = synchronize(cli, session, tab, cancel, Instant::now() + QUICK)?;
     let current = tabs(cli, &session.upstream, cancel)?
         .into_iter()
         .find(|current| current.id == tab.id)
         .ok_or("browser_session_not_found")?;
-    authorize_page(app, session, &current.url)?;
+    validate_page(app, &current.url)?;
     if current.url != tab.url || current.active != tab.active {
         return Err("operation_failed".into());
     }
@@ -152,7 +143,6 @@ pub fn run(
     if op == "browser_navigate" {
         let (program, url) = match (&args["direction"], &args["url"]) {
             (Value::Null, Value::String(url)) if web_url(app, url).is_some() => {
-                authorize_page(app, session, url)?;
                 ("navigate", Some(url.as_str()))
             }
             (Value::String(direction), Value::Null) if !blank(&tab.url) => {

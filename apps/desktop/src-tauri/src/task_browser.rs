@@ -3,12 +3,11 @@ use crate::browser_skill::{self, providers};
 use crate::local_files_store::{Context, LocalFilesState, Store};
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Arc};
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewWindow};
+use tauri::{AppHandle, Manager, Url, WebviewWindow};
 
 #[path = "task_browser_command_auth.rs"]
 mod auth;
 use auth::{authorize, handle, Command, Ticket};
-const STATE_EVENT: &str = "desktop:task-browser-state";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Scope {
@@ -44,22 +43,26 @@ impl Scope {
 }
 
 pub(crate) fn web_url(app: &AppHandle, value: &str) -> Option<Url> {
-    let url = Url::parse(value).ok()?;
-    let host = url.host_str()?.trim_end_matches('.');
-    let local_app = tauri::is_dev()
-        && app
-            .config()
+    checked_web_url(
+        value,
+        app.config()
             .build
             .dev_url
             .as_ref()
-            .is_some_and(|dev| dev.origin() == url.origin());
+            .filter(|_| tauri::is_dev()),
+    )
+}
+
+fn checked_web_url(value: &str, dev_url: Option<&Url>) -> Option<Url> {
+    let url = Url::parse(value).ok()?;
+    let host = url.host_str()?.trim_end_matches('.');
     (matches!(url.scheme(), "http" | "https")
         && value.len() <= 8192
         && !host.ends_with(".localhost")
         && url.username().is_empty()
         && url.password().is_none()
-        && !local_app)
-        .then_some(url)
+        && !dev_url.is_some_and(|dev| dev.origin() == url.origin()))
+    .then_some(url)
 }
 
 pub(crate) fn page_url(value: &str) -> String {
@@ -71,25 +74,8 @@ pub(crate) fn page_url(value: &str) -> String {
     url.as_str().chars().take(8192).collect()
 }
 
-fn snapshot(app: &AppHandle) -> Value {
-    let state = app.state::<LocalFilesState>();
-    let Ok(store) = state.lock() else {
-        return json!({"sessions":[]});
-    };
-    json!({"sessions":browser_skill::snapshot(app,&store)})
-}
-
-pub(crate) fn notify(app: &AppHandle) {
-    let _ = app.emit_to(
-        tauri::EventTarget::webview("main"),
-        STATE_EVENT,
-        snapshot(app),
-    );
-}
-
 pub fn grants_changed(app: &AppHandle) {
     browser_skill::revoke(app);
-    notify(app);
 }
 
 fn execute(ticket: Arc<Ticket>, command: Command) -> Result<Value, String> {
@@ -166,34 +152,29 @@ pub fn task_browser_cancel(window: WebviewWindow, command_id: String) -> Result<
     Ok(())
 }
 
-#[tauri::command]
-pub fn task_browser_state(window: WebviewWindow) -> Result<Value, String> {
-    if window.label() != "main" {
-        return Err("permission_denied".into());
-    }
-    Ok(snapshot(window.app_handle()))
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[tauri::command]
-pub fn task_browser_approve_origin(
-    window: WebviewWindow,
-    session_id: String,
-    origin: String,
-    approved: bool,
-) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("permission_denied".into());
+    #[test]
+    fn browser_grant_covers_new_sites_but_not_privileged_urls() {
+        let dev = Url::parse("http://localhost:1420/").unwrap();
+        for url in [
+            "https://example.org/start",
+            "https://example.net:8443/next",
+            "http://example.com/",
+        ] {
+            assert!(checked_web_url(url, Some(&dev)).is_some());
+        }
+        for url in [
+            "file:///tmp/example",
+            "javascript:void(0)",
+            "chrome://settings",
+            "https://user:password@example.org/",
+            "http://tauri.localhost/",
+            "http://localhost:1420/settings",
+        ] {
+            assert!(checked_web_url(url, Some(&dev)).is_none());
+        }
     }
-    browser_skill::approve(window.app_handle(), &session_id, &origin, approved)
-}
-
-#[tauri::command]
-pub async fn task_browser_stop(window: WebviewWindow, session_id: String) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("permission_denied".into());
-    }
-    let app = window.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || browser_skill::user_stop(&app, &session_id))
-        .await
-        .map_err(|_| "operation_failed")?
 }

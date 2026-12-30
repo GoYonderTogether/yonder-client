@@ -10,7 +10,6 @@ import { currentCustomProposal, customConfirmation } from "../lib/custom-connect
 import { invokeLocalFiles, localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorScope, CustomScopeIntro } from "../pages/custom-connector-scope.tsx";
 import { settingPath } from "../pages/setting-action.tsx";
-import { BrowserPermission } from "./browser-permission.tsx";
 
 function resolveSettingTarget(settingId: string | undefined): { route: string; connectorId?: string } {
 	if (settingId && isSettingId(settingId)) {
@@ -90,7 +89,7 @@ function DesktopLocalConfirmOverlay() {
 		return () => clearInterval(timer);
 	}, [activeHandoffId]);
 
-	if (!pending) return context ? <BrowserPermission key={context.sessionId} /> : null;
+	if (!pending) return null;
 
 	const expiresAtMs = pending.expiresAt ? Date.parse(pending.expiresAt) : Number.NaN;
 	const remainingSec = Number.isFinite(expiresAtMs) ? Math.max(0, Math.ceil((expiresAtMs - now) / 1_000)) : null;

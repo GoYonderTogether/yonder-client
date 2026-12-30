@@ -20,7 +20,6 @@ vi.mock("../lib/local-files.ts", () => ({
 	useLocalFilesContext: () => ({ ownerId: "mem_self", deviceId: state.deviceId, sessionId: "ses_a" }),
 	invokeLocalFiles: state.invoke,
 }));
-vi.mock("./browser-permission.tsx", () => ({ BrowserPermission: () => null }));
 vi.mock("../pages/setting-action.tsx", () => ({ settingPath: () => null }));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),

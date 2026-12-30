@@ -38,10 +38,6 @@ export const detailPaneEn = {
 	browserEngineConnect: "Connect browser",
 	browserEngineStore: "Install extension",
 	browserEngineStoreFailed: "Could not open {{name}}. Check that it is installed and try again.",
-	browserAccess: "Allow access in {{name}}?",
-	browserGrantOnce: "Allow for this session",
-	browserDeny: "Deny",
-	browserStop: "Stop {{name}} control",
 };
 
 export const detailPaneZhCN: Record<keyof typeof detailPaneEn, string> = {
@@ -84,8 +80,4 @@ export const detailPaneZhCN: Record<keyof typeof detailPaneEn, string> = {
 	browserEngineConnect: "连接浏览器",
 	browserEngineStore: "去安装扩展",
 	browserEngineStoreFailed: "无法打开 {{name}}，请确认本机已安装后重试。",
-	browserAccess: "允许在 {{name}} 中访问此网站？",
-	browserGrantOnce: "本次允许",
-	browserDeny: "拒绝",
-	browserStop: "停止控制 {{name}}",
 };

@@ -315,13 +315,7 @@ pub fn run() {
             #[cfg(any(target_os = "macos", windows))]
             task_browser::task_browser_execute,
             #[cfg(any(target_os = "macos", windows))]
-            task_browser::task_browser_state,
-            #[cfg(any(target_os = "macos", windows))]
             task_browser::task_browser_cancel,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser::task_browser_approve_origin,
-            #[cfg(any(target_os = "macos", windows))]
-            task_browser::task_browser_stop,
 
             #[cfg(target_os = "macos")]
             local_files::quicklook::local_files_quicklook,
