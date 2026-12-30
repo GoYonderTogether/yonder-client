@@ -10,6 +10,8 @@ import { GoalPanel } from "./goal-panel.tsx";
 const model = vi.hoisted(() => ({
 	goals: [] as Goal[],
 	plan: undefined as Schedule | undefined,
+	bindings: [] as object[],
+	push: vi.fn(),
 	change: vi.fn(),
 	remove: vi.fn(),
 	close: vi.fn(),
@@ -17,6 +19,7 @@ const model = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useWatches: () => ({ isSuccess: true, data: { connectors: [], recordBindings: model.bindings } }),
 	useGoals: () => ({ data: { items: model.goals }, isError: false }),
 	useSchedule: () => ({ data: model.plan }),
 	useSchedules: () => ({
@@ -28,7 +31,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 }));
 vi.mock("@yonder/ui-shell", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-shell")>()),
-	useSidePanel: () => ({ open: vi.fn(), push: vi.fn(), back: vi.fn(), close: model.close }),
+	useSidePanel: () => ({ open: vi.fn(), push: model.push, back: vi.fn(), close: model.close }),
 }));
 
 const goal: Goal = {
@@ -61,7 +64,50 @@ function menu(names: string[]) {
 
 beforeEach(() => {
 	model.plan = undefined;
-	for (const fn of [model.change, model.remove, model.close, model.ask]) fn.mockReset();
+	model.bindings = [];
+	for (const fn of [model.change, model.remove, model.close, model.ask, model.push]) fn.mockReset();
+});
+
+test("a bound goal opens its actual schedule instead of presenting the truncated outcome as the full request", () => {
+	const outcome = "x".repeat(130);
+	model.goals = [{ ...goal, outcome }];
+	model.plan = {
+		id: "real",
+		conversationId: goal.conversationId,
+		title: "Daily check",
+		version: 2,
+		goalId: goal.id,
+		kind: "daily",
+		status: "active",
+		action: "task",
+		at: "09:00",
+		message: null,
+		weekdays: [],
+		timezone: "Asia/Shanghai",
+		nextRunAt: "2026-12-31T01:00:00Z",
+		lastRunAt: null,
+		lastResult: null,
+		createdBy: "user",
+		recentRuns: [],
+		createdAt: "2026-12-30T01:00:00Z",
+		instruction: outcome + " Only report changes.",
+		progressHistory: [],
+	};
+	model.bindings = [
+		{
+			scheduleId: "real",
+			scheduleVersion: 2,
+			goalId: goal.id,
+			name: "Calendar",
+			baselineReady: true,
+			reportOnly: true,
+		},
+	];
+	show();
+	expect(screen.queryByText(outcome)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /View notification criteria/ }));
+	expect(model.push).toHaveBeenCalledWith(expect.objectContaining({ key: "schedule:real" }));
+	expect(model.ask).not.toHaveBeenCalled();
 });
 
 test("a proposed goal is an idea: the panel offers no way to confirm or decline it", () => {

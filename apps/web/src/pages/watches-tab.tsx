@@ -14,6 +14,7 @@ import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { describePlan, orderPlans } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
+import { checkSummary, type RecordCheck, recordChecks } from "./watch-records.ts";
 import { watchFacts } from "./watch-subtitle.ts";
 
 type OpenItem = (id: string) => void;
@@ -50,7 +51,7 @@ function watchedSources(rows: ConnectorWatchItem[] = []) {
 export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onManage: () => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
-	const watches = useWatches();
+	const watches = useWatches(true, { livePlans: true });
 	const tracked = useGoals();
 	const schedules = useSchedules();
 	const side = useSidePanel();
@@ -139,6 +140,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			</ListGroup>
 		);
 	const connectors = watchedSources(snapshot?.connectors);
+	const checks = recordChecks(watches, planRows ?? []);
 	const goals = goalRows?.filter((g) => !g.system && (g.state === "active" || g.state === "paused")) ?? [];
 	const plans = orderPlans(planRows ?? [], { mode: "list" }).filter(
 		({ plan }) => !goals.some((g) => g.id === plan.goalId),
@@ -178,9 +180,13 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 							wrapTitle
 							title={<WatchTitle title={goal.title} paused={goal.state === "paused"} />}
 							subtitle={
-								goal.progress || goal.outcome ? (
+								checkSubtitle(
+									[...checks.values()].filter(({ plan }) => plan.goalId === goal.id),
+									t,
+								) ??
+								(goal.progress || goal.outcome ? (
 									<span className="line-clamp-2 whitespace-normal wrap-anywhere">{goal.progress || goal.outcome}</span>
-								) : null
+								) : null)
 							}
 							chevron
 							data-watch-row
@@ -191,18 +197,33 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			) : null}
 			{plans.length ? (
 				<ListGroup title={t("tasks.watchSchedules")}>
-					{plans.map(({ plan }) => (
-						<ListRow
-							key={plan.id}
-							wrapTitle
-							title={<WatchTitle title={plan.title} paused={plan.status === "paused"} warning={planWarning(plan, t)} />}
-							subtitle={<span className="whitespace-normal wrap-anywhere">{describePlan(plan, t)}</span>}
-							leading={<TaskIcon title={plan.title} variant="soft" />}
-							chevron
-							data-watch-row
-							onClick={(event) => openPlan(plan, event.currentTarget)}
-						/>
-					))}
+					{plans.map(({ plan }) => {
+						const check = checks.get(plan.id);
+						return (
+							<ListRow
+								key={plan.id}
+								wrapTitle
+								title={
+									<WatchTitle
+										title={plan.title}
+										paused={plan.status === "paused"}
+										warning={check ? null : planWarning(plan, t)}
+									/>
+								}
+								subtitle={
+									check ? (
+										checkSubtitle([check], t)
+									) : (
+										<span className="whitespace-normal wrap-anywhere">{describePlan(plan, t)}</span>
+									)
+								}
+								leading={<TaskIcon title={plan.title} variant="soft" />}
+								chevron
+								data-watch-row
+								onClick={(event) => openPlan(plan, event.currentTarget)}
+							/>
+						);
+					})}
 				</ListGroup>
 			) : null}
 			<ListGroup
@@ -254,6 +275,23 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 				) : null}
 			</ListGroup>
 		</div>
+	);
+}
+
+function checkSubtitle(checks: RecordCheck[], t: TFunction) {
+	if (!checks.length) return null;
+	return (
+		<span className="whitespace-normal wrap-anywhere">
+			{checks.map((check) => {
+				const { title, status } = checkSummary(check, t);
+				return (
+					<span key={check.plan.id} className="block text-balance">
+						{title}
+						{status && <span className="block">{status}</span>}
+					</span>
+				);
+			})}
+		</span>
 	);
 }
 

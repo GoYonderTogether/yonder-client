@@ -44,6 +44,11 @@ export const connectorMessagesZhCN = {
 		emptyHint: "粘贴服务官网的 MCP 配置，或请 Bot 协助连接电脑上的应用。",
 	},
 	customDetails: {
+		collectionAndChecks: "自动收录与定时检查",
+		importMinute: "每分钟检查并收录新记录",
+		importEvery: "每 {{interval}} 检查并收录新记录",
+		noPerRecord: "收录时不逐条提醒。",
+		checkDetails: "检查记录、工具与事件规则",
 		loading: "暂时无法查看授权详情",
 		tools: "已授权工具",
 		events: "事件规则",

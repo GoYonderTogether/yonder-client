@@ -14,6 +14,7 @@ import type {
 	PersonalRecordQuery,
 	QuotaConfigResponse,
 	ServerEvent,
+	WatchesResponse,
 } from "@yonder/protocol";
 import { writeAgentCard } from "../query/agent-cards.ts";
 import { keys } from "../query/keys.ts";
@@ -37,6 +38,14 @@ export interface EventHandlers {
 // Device presence also emits devices.changed. Leave unrelated lists and details in place.
 function resetConnectorRecords(client: QueryClient, deviceChange = false) {
 	void client.resetQueries({ queryKey: keys.memory.connectorSources() });
+	const watches = { queryKey: keys.watches(), exact: true };
+	const current = client.getQueryState<WatchesResponse>(watches.queryKey);
+	if (current && (current.data?.recordBindings?.length || current.fetchStatus !== "idle")) {
+		void client.cancelQueries(watches);
+		client.setQueryData<WatchesResponse>(watches.queryKey, (data) => data && { ...data, recordBindings: [] });
+		// The other callers already invalidate the parent goals key.
+		if (deviceChange) void client.invalidateQueries(watches);
+	}
 	const custom = (record?: PersonalRecord) => record?.connector?.startsWith("custom:") === true;
 	for (const { queryKey, state } of client.getQueryCache().findAll({ queryKey: keys.memory.allRecords() })) {
 		const [, , , kind, arg] = queryKey;

@@ -36,6 +36,7 @@ vi.mock("../pages/records/records-api.ts", () => ({
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useData: () => ({ storage }),
+	useWatches: () => ({ isSuccess: false }),
 	useGoals: () => useQuery({ queryKey: ["goals"], queryFn: goals }),
 	useSchedule: () =>
 		useQuery({

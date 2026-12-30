@@ -1,6 +1,6 @@
 import type { ScheduleRun } from "@yonder/protocol";
 import { IconButton, ListGroup, ListRow, Menu, TaskIcon } from "@yonder/ui-components";
-import { ApiError, useGoals, useSchedule, useScheduleActions } from "@yonder/ui-data";
+import { ApiError, useGoals, useSchedule, useScheduleActions, useWatches } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis, Pin, PinOff } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
@@ -17,6 +17,7 @@ import { useRecord, useRecordActions } from "./records/records-api.ts";
 import { EarlierEvidence } from "./reference-history.tsx";
 import { describePlan, formatInstant, planStatusKey, resultWord } from "./schedule-format.ts";
 import { WatchSource } from "./watch-origin.tsx";
+import { checkSummary, recordChecks } from "./watch-records.ts";
 
 /**
  * One recurring plan, opened from the goals tab: what it does, when, and how its last runs went.
@@ -45,6 +46,9 @@ export function SchedulePanel({
 	const [deleting, setDeleting] = useState(false);
 	const schedule = schedules.data?.id === scheduleId ? schedules.data : undefined;
 	const detail = useWatchDetail(schedules, schedule?.title, actions.remove.error, onDeleted);
+	const watches = useWatches(detail.ready && schedule?.action === "task" && schedule.kind !== "once", {
+		livePlans: true,
+	});
 	const recordId = `item:${scheduleId}`;
 	const query = useRecord(detail.ready && schedule ? recordId : null);
 	const record = query.isSuccess && query.data?.id === recordId && query.data.schedule ? query.data : undefined;
@@ -63,6 +67,8 @@ export function SchedulePanel({
 			/>
 		);
 	const status = planStatusKey(schedule.status);
+	const check = recordChecks(watches, [schedule]).get(schedule.id);
+	const summary = check && checkSummary(check, t);
 	const goal =
 		!goals.isError && !schedules.isError ? goals.data?.items.find((entry) => entry.id === schedule.goalId) : undefined;
 	const contents = schedule.action === "reminder" ? schedule.message : schedule.instruction;
@@ -154,8 +160,29 @@ export function SchedulePanel({
 				</SidePageActions>
 				<article className="flex flex-col gap-[var(--spacing-4)] wrap-anywhere">
 					<p className="text-caption text-[var(--color-text-secondary)]">
-						<span>{t(status ?? "tasks.scheduleActive")}</span> · {describePlan(schedule, t)}
+						<span>{t(status ?? "tasks.scheduleActive")}</span>
+						{!summary && <> · {describePlan(schedule, t)}</>}
 					</p>
+					{summary && (
+						<div>
+							<p className="text-body">{summary.title}</p>
+							<p className="text-caption text-[var(--color-text-secondary)]">
+								{t(summary.reportOnly ? "tasks.reportOnlyScope" : "tasks.recordPlanScope")}
+							</p>
+							{summary.progress && (
+								<p className="text-caption text-[var(--color-text-secondary)]">{summary.progress}</p>
+							)}
+						</div>
+					)}
+					{summary && contents ? (
+						<details key={scheduleId} className="text-body">
+							<summary className="cursor-pointer py-[var(--spacing-2)]">
+								{t(summary.reportOnly ? "tasks.reportCriteria" : "tasks.planInstructions")}
+							</summary>
+							<p className="text-caption text-[var(--color-text-secondary)]">{t("tasks.savedInstructions")}</p>
+							<p className="mt-[var(--spacing-2)] whitespace-pre-wrap wrap-anywhere">{contents}</p>
+						</details>
+					) : null}
 					{failure && !deleting ? (
 						<p role="alert" className="text-caption text-[var(--color-danger)]">
 							{failure}
@@ -175,7 +202,7 @@ export function SchedulePanel({
 								.join(" · ")}
 						</p>
 					) : null}
-					{!schedule.goalId && contents && contents !== schedule.title ? (
+					{!summary && !schedule.goalId && contents && contents !== schedule.title ? (
 						<MessageContent body={contents} fromPerson enableReferences />
 					) : null}
 					{goal ? (
@@ -212,7 +239,7 @@ export function SchedulePanel({
 							schedule.kind !== "once" ? (
 								<p>{t("tasks.nextRun", { at: formatInstant(schedule.timezone, schedule.nextRunAt, locale) })}</p>
 							) : null}
-							{schedule.goalId && contents && contents !== schedule.title ? (
+							{!summary && schedule.goalId && contents && contents !== schedule.title ? (
 								<div className="text-caption text-[var(--color-text-secondary)] wrap-anywhere">
 									<MessageContent body={contents} fromPerson enableReferences />
 								</div>

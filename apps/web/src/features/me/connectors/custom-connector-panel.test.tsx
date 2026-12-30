@@ -6,11 +6,16 @@ import type { ConnectorInstance } from "@yonder/protocol";
 import { keys } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { CustomConnectorPanel } from "./custom-connector-panel.tsx";
 
-const api = vi.hoisted(() => ({ customConnectorDetails: vi.fn(), deleteConnector: vi.fn(), connectors: vi.fn() }));
+const api = vi.hoisted(() => ({
+	customConnectorDetails: vi.fn(),
+	deleteConnector: vi.fn(),
+	connectors: vi.fn(),
+	watches: vi.fn(),
+}));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useApi: () => api,
@@ -18,7 +23,10 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useDevices: () => ({ isSuccess: true, data: { items: [{ id: "mac", status: "online" }] } }),
 	useWatches: () => ({
 		isSuccess: true,
-		data: { connectors: [{ connectorId: "custom:project", deviceId: "other", sessionId: "other-import" }] },
+		data: {
+			connectors: [{ connectorId: "custom:project", deviceId: "other", sessionId: "other-import" }],
+			...api.watches(),
+		},
 	}),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
@@ -50,6 +58,10 @@ beforeEach(() => {
 		},
 	});
 });
+function Destination() {
+	const location = useLocation();
+	return <output data-testid="destination">{JSON.stringify([location.pathname, location.state])}</output>;
+}
 function show() {
 	const client = new QueryClient();
 	const close = vi.fn();
@@ -59,6 +71,7 @@ function show() {
 			<I18nextProvider i18n={createI18n("zh-CN")}>
 				<MemoryRouter>
 					<CustomConnectorPanel item={item} onClose={close} />
+					<Destination />
 				</MemoryRouter>
 			</I18nextProvider>
 		</QueryClientProvider>,
@@ -95,6 +108,68 @@ test("failed details can retry and a missing device grant is not an offline devi
 	expect(screen.queryByText("整理记录")).toBeNull();
 	expect(screen.getByText(/没有符合提醒条件的事件/)).toBeVisible();
 });
+test.each([{}, { revision: 1 }, { deviceId: "other" }, { connectorId: "custom:other" }, { connectionId: "other" }])(
+	"collection and Bot checks are separate and belong to the current installation (%o)",
+	async (changes) => {
+		api.watches.mockReturnValue({
+			schedules: [
+				{
+					id: "plan",
+					version: 3,
+					kind: "daily",
+					action: "task",
+					instruction: "Check changes",
+					at: "09:00",
+					goalId: null,
+					status: "active",
+				},
+			],
+			recordBindings: [
+				{
+					scheduleId: "plan",
+					scheduleVersion: 3,
+					goalId: null,
+					connectorId: item.connectorId,
+					connectionId: item.id,
+					deviceId: item.deviceId,
+					revision: item.revision,
+					name: item.name,
+					baselineReady: true,
+					...changes,
+				},
+			],
+		});
+		api.customConnectorDetails.mockResolvedValueOnce({
+			manifest: {
+				name: item.name,
+				allowWake: false,
+				poll: { everySeconds: 60, tool: "notes", reason: "设备检查原因" },
+				tools: [],
+				events: {},
+			},
+		});
+		const { close } = show();
+		const reason = await screen.findByText("设备检查原因");
+		if (Object.keys(changes).length) {
+			expect(screen.queryByText(/Bot 检查项目笔记/)).toBeNull();
+			expect(reason).toBeVisible();
+			return;
+		}
+		expect(screen.getByText("每分钟检查并收录新记录")).toBeVisible();
+		expect(screen.getByText("每天 09:00，Bot 检查项目笔记的新记录")).toBeVisible();
+		expect(screen.queryByText("查看提醒依据")).toBeNull();
+		expect(screen.getByText("查看计划委托")).toBeVisible();
+		expect(reason).not.toBeVisible();
+		fireEvent.click(screen.getByText("检查记录、工具与事件规则"));
+		expect(reason).toBeVisible();
+		fireEvent.click(screen.getByText("查看计划委托"));
+		expect(close).toHaveBeenCalledOnce();
+		expect(JSON.parse(screen.getByTestId("destination").textContent ?? "")).toEqual([
+			"/tasks",
+			{ sourceWatch: { kind: "schedule", id: "plan" } },
+		]);
+	},
+);
 test("disconnect requires confirmation, checks a lost response and retries the read alone", async () => {
 	api.deleteConnector.mockRejectedValueOnce(new Error("timeout"));
 	api.connectors.mockResolvedValueOnce({ items: [], snapshotUnavailable: true }).mockResolvedValueOnce({ items: [] });

@@ -47,6 +47,11 @@ export const connectorMessagesEn = {
 		emptyHint: "Paste the official MCP configuration or ask the Bot to connect an app on your computer.",
 	},
 	customDetails: {
+		collectionAndChecks: "Automatic imports and scheduled checks",
+		importMinute: "Checks for new records every minute and imports them",
+		importEvery: "Checks for new records every {{interval}} and imports them",
+		noPerRecord: "Imports don’t trigger a notification for each record.",
+		checkDetails: "Check history, tools and event rules",
 		loading: "Access details unavailable",
 		tools: "Approved tools",
 		events: "Event rules",

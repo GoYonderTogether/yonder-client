@@ -11,6 +11,7 @@ import { SchedulePanel } from "./schedule-panel.tsx";
 
 const state = vi.hoisted(() => ({
 	schedules: [] as Schedule[],
+	bindings: [] as object[],
 	pinned: false,
 	change: vi.fn(),
 	record: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("./records/records-api.ts", () => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedule: (id: string) => ({ data: state.schedules.find((plan) => plan.id === id), isError: false }),
+	useWatches: () => ({ isSuccess: true, data: { connectors: [], recordBindings: state.bindings } }),
 	useGoals: () => ({
 		data: { items: [{ id: "goal", title: "Meeting", progress: "West gate", nextStep: "Check time" }] },
 	}),
@@ -89,11 +91,40 @@ function show() {
 
 beforeEach(() => {
 	state.schedules = [plan];
+	state.bindings = [];
 	state.failure = null;
 	state.pinned = false;
 	state.change.mockClear();
 	for (const fn of [state.remove, state.close, state.ask]) fn.mockClear();
 });
+
+test.each([undefined, false, true])(
+	"a bound check exposes the full saved instructions and only labels confirmed reporting plans (%s)",
+	(reportOnly) => {
+		const instruction = `${"Existing task. ".repeat(16)}\nOnly report if attendance changed.`;
+		state.schedules = [{ ...plan, goalId: "goal", instruction }];
+		state.bindings = [
+			{
+				scheduleId: plan.id,
+				scheduleVersion: plan.version,
+				goalId: "goal",
+				reportOnly,
+				name: "Calendar",
+				baselineReady: true,
+			},
+		];
+		show();
+		const heading = screen.getByText(reportOnly ? "Notification criteria" : "Plan instructions");
+		const saved = screen.getByText("Full instructions saved with this plan");
+		expect(saved).not.toBeVisible();
+		expect(Boolean(screen.queryByText(/decide whether to notify/))).toBe(reportOnly === true);
+		fireEvent.click(heading);
+		expect(saved).toBeVisible();
+		expect(saved.nextElementSibling?.textContent).toBe(instruction);
+		expect(saved.nextElementSibling).toBeVisible();
+		expect(state.ask).not.toHaveBeenCalled();
+	},
+);
 
 test("the menu includes pinning and edit fills the main Bot draft", () => {
 	show();

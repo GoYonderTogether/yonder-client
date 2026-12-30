@@ -163,6 +163,18 @@ describe("applyServerEvent", () => {
 		for (const key of [keys.devices(), keys.sessions()])
 			expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 	});
+	test.each(["devices.changed", "connectors.changed", "reconnect"] as const)(
+		"%s discards source bindings before refetch without discarding unrelated plans",
+		(type) => {
+			const client = new QueryClient();
+			const rows = { goals: [{ id: "g" }], schedules: [{ id: "s" }], connectors: [] };
+			client.setQueryData(keys.watches(), { ...rows, recordBindings: [{ scheduleId: "s", name: "private" }] });
+			if (type === "reconnect") reconcileRealtime(client);
+			else applyServerEvent(client, { type, eventId: "1", at: "2026-11-15T00:00:00Z" });
+			expect(client.getQueryData(keys.watches())).toEqual({ ...rows, recordBindings: [] });
+			expect(client.getQueryState(keys.watches())?.isInvalidated).toBe(true);
+		},
+	);
 	test("changes to connected sources and goals refresh ongoing watches", () => {
 		const client = new QueryClient();
 		for (const type of ["goals.changed", "connectors.changed"] as const) {

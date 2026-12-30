@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
+import type { ConnectorWatchItem, Goal, Schedule, ScheduledRecordBinding } from "@yonder/protocol";
 import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
 	goals: [] as Goal[],
 	connectors: [] as ConnectorWatchItem[] | undefined,
 	plans: [] as Schedule[],
+	bindings: [] as ScheduledRecordBinding[],
 }));
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
@@ -29,7 +30,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useGoals: () => ({ ...state.tracked, isSuccess: !state.tracked.error }),
 	useDevices: () => ({ data: { items: [{ id: "dev_1", name: "MacBook Pro", status: "offline" }] } }),
 	useWatches: () => ({
-		data: { connectors: state.connectors, schedules: state.plans, goals: state.goals },
+		data: { connectors: state.connectors, schedules: state.plans, goals: state.goals, recordBindings: state.bindings },
 		isLoading: false,
 		...state.watches,
 		isError: !!state.watches.error,
@@ -258,6 +259,68 @@ test("event-driven goals remain visible and a supporting schedule is not a secon
 	expect(screen.getByText("Monitor venues")).toBeVisible();
 	expect(screen.queryByText("Daily check")).toBeNull();
 	state.goals = [];
+});
+
+test("only the current plan version and goal can show a private source and a notification check", () => {
+	const first = {
+		scheduleId: "p",
+		scheduleVersion: 2,
+		goalId: "g",
+		name: "笔记",
+		connectorId: "custom:notes",
+		connectionId: "connection",
+		deviceId: "laptop",
+		revision: 2,
+		baselineReady: true,
+		pollFailed: false,
+		lastPollAt: "2026-10-03T12:00:00Z",
+		pollCount: 0,
+		sourceSyncedAt: null,
+		sourceFailedAt: null,
+		historyPending: true,
+	};
+	state.goals = [
+		{ id: "g", state: "active", title: "复盘", outcome: "原始委托原文" },
+		{ id: "other", state: "active", title: "复盘", outcome: "同名未绑定的委托" },
+	] as Goal[];
+	state.plans = [
+		{
+			id: "p",
+			goalId: "g",
+			title: "定时复盘",
+			version: 2,
+			status: "active",
+			kind: "daily",
+			at: "09:00",
+			action: "task",
+			lastResult: "failed",
+		},
+	] as Schedule[];
+	state.connectors = [];
+	state.bindings = [first];
+	try {
+		const view = show("zh-CN");
+		expect(screen.getByText("每天 09:00，Bot 检查笔记的新记录")).toBeVisible();
+		expect(screen.getByText(/上次计划运行失败.*仍有历史记录待补/)).toBeVisible();
+		expect(screen.getByText("同名未绑定的委托")).toBeVisible();
+		expect(screen.queryByText("原始委托原文")).toBeNull();
+		state.bindings = [
+			first,
+			{ ...first, name: "日历", connectionId: "calendar", connectorId: "custom:calendar", pollFailed: true },
+		];
+		view.rerender(watchList("zh-CN"));
+		expect(screen.getByText(/日历 · 上次收录检查失败/)).toBeVisible();
+		for (const change of [{ scheduleId: "other" }, { scheduleVersion: 1 }, { goalId: "other" }]) {
+			state.bindings = [{ ...first, ...change }];
+			view.rerender(watchList("zh-CN"));
+			expect(screen.queryByText(/Bot 检查/)).toBeNull();
+			expect(screen.getByText("原始委托原文")).toBeVisible();
+		}
+	} finally {
+		state.goals = [];
+		state.plans = [];
+		state.bindings = [];
+	}
 });
 
 test("paused goals keep their latest facts without repeating a heading or empty import panel", () => {
