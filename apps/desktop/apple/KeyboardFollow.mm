@@ -1,11 +1,62 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
+#import <objc/runtime.h>
 
 // WKWebView reports the keyboard to the page only after it has finished moving, and reveals the
 // focused field by scrolling the whole document. Both made the composer jump after the keyboard
 // had already settled. This tells the page where the keyboard will end and how long it takes the
 // moment it starts, so the page moves its bottom container in the same animation, and holds the
 // document still while the keyboard is up so nothing else shifts.
+static id yonderNilInputAccessoryView(id self, SEL _cmd) {
+    return nil;
+}
+
+static UIView *yonderContentView(WKWebView *webView) {
+    for (UIView *subview in webView.scrollView.subviews) {
+        if ([NSStringFromClass([subview class]) hasPrefix:@"WKContent"]) {
+            return subview;
+        }
+    }
+    return nil;
+}
+
+// wry overrides inputAccessoryView on WKWebView, not on WKContentView (the actual first responder
+// inside scrollView.subviews), so iOS still renders the ^ v ✓ accessory bar unless WKContentView
+// itself returns nil.
+static void yonderDisableInputAccessory(WKWebView *webView) {
+    UIView *contentView = yonderContentView(webView);
+    if (contentView == nil) return;
+    NSString *className = NSStringFromClass([contentView class]);
+    if ([className hasSuffix:@"_YonderNoAccessory"]) return;
+    NSString *subName = [className stringByAppendingString:@"_YonderNoAccessory"];
+    Class subClass = objc_getClass(subName.UTF8String);
+    if (subClass == nil) {
+        subClass = objc_allocateClassPair([contentView class], subName.UTF8String, 0);
+        if (subClass == nil) return;
+        class_addMethod(subClass, @selector(inputAccessoryView), (IMP)yonderNilInputAccessoryView, "@@:");
+        objc_registerClassPair(subClass);
+    }
+    object_setClass(contentView, subClass);
+}
+
+@interface YonderImeResetHandler : NSObject <WKScriptMessageHandler>
+@property(nonatomic, weak) WKWebView *webView;
+@end
+
+@implementation YonderImeResetHandler
+
+- (void)userContentController:(WKUserContentController *)userContentController
+      didReceiveScriptMessage:(WKScriptMessage *)message {
+    WKWebView *view = self.webView;
+    if (view == nil) return;
+    UIView *content = yonderContentView(view);
+    if (content != nil && [content respondsToSelector:@selector(unmarkText)]) {
+        [(id<UITextInput>)content unmarkText];
+    }
+}
+
+@end
+
 @interface YonderKeyboardFollower : NSObject
 @property(nonatomic, weak) WKWebView *webView;
 @property(nonatomic) BOOL pinned;
@@ -18,6 +69,10 @@
         _webView = webView;
         // Only lock the document. Media viewers still handle their own two-finger gestures.
         webView.scrollView.pinchGestureRecognizer.enabled = NO;
+        yonderDisableInputAccessory(webView);
+        YonderImeResetHandler *imeReset = [[YonderImeResetHandler alloc] init];
+        imeReset.webView = webView;
+        [webView.configuration.userContentController addScriptMessageHandler:imeReset name:@"yonderImeReset"];
         [NSNotificationCenter.defaultCenter addObserver:self
                                                selector:@selector(keyboardWillChange:)
                                                    name:UIKeyboardWillChangeFrameNotification
@@ -40,6 +95,7 @@
     WKWebView *view = self.webView;
     UIScreen *screen = view.window.windowScene.screen;
     if (view == nil || screen == nil) return;
+    yonderDisableInputAccessory(view);
     CGRect end = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     // A hardware keyboard's shortcut bar and a dismissal both end at or below the bottom edge.
     CGRect keyboard = [view convertRect:end fromCoordinateSpace:screen.coordinateSpace];

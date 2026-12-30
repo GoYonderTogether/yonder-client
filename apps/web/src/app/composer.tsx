@@ -39,6 +39,18 @@ const toolIcon = {
 	"aria-hidden": true,
 } as const;
 
+function isSameDraftText(value: string, expected: string) {
+	return value === expected || (Boolean(expected.trim()) && value.trim() === expected.trim());
+}
+
+function resetIosIme() {
+	(
+		window as unknown as {
+			webkit?: { messageHandlers?: { yonderImeReset?: { postMessage: (value: null) => void } } };
+		}
+	).webkit?.messageHandlers?.yonderImeReset?.postMessage(null);
+}
+
 /**
  * The one composer (11 第七节第 3 条). It is mounted once by the frame and stays mounted across tabs,
  * so what was typed survives a tab switch.
@@ -121,22 +133,11 @@ export function Composer({
 	const [dragging, setDragging] = useState(false);
 	const dragDepth = useRef(0);
 	const composing = useRef<false | "input" | "composition">(false);
+	const sentSnapshot = useRef<{ scope: string; text: string; at: number } | null>(null);
+	const lastCleared = useRef<{ scope: string; text: string; at: number } | null>(null);
 	// A mobile IME may change the live value before dispatching input. React's controlled
 	// restore on an unrelated render would replace that marked text and move the caret.
 	const previous = useRef({ scope, draft });
-	useLayoutEffect(() => {
-		const prior = previous.current;
-		previous.current = { scope, draft };
-		if (prior.scope !== scope || prior.draft !== draft) setMicError(undefined);
-		const field = input.current;
-		if (!field) return;
-		// An IME can start after Send but before the draft clears. Keep any new native edit.
-		if (prior.scope !== scope || (draft === "" && prior.draft !== "" && field.value === prior.draft)) {
-			composing.current = false;
-			delete field.dataset.composing;
-		}
-		if (!composing.current && field.value !== draft) field.value = draft;
-	}, [input, scope, draft]);
 	const consumeEdit = useTextareaEdit(input, scope);
 	const completion = useComposerCompletion({
 		input,
@@ -217,6 +218,7 @@ export function Composer({
 				input.current.value = draft;
 				return;
 			}
+			sentSnapshot.current = { scope, text: latestDraft.current, at: performance.now() };
 			onSend();
 		},
 		onError: reportVoice,
@@ -228,10 +230,100 @@ export function Composer({
 		microphoneOccupied,
 		onActivityChange: mobilePicker ? undefined : onVoiceActivityChange,
 	});
+	useLayoutEffect(() => {
+		const prior = previous.current;
+		previous.current = { scope, draft };
+		if (prior.scope !== scope || prior.draft !== draft) setMicError(undefined);
+		const field = input.current;
+		if (!field) return;
+		let frame = 0;
+		if (prior.scope !== scope) {
+			sentSnapshot.current = null;
+			lastCleared.current = null;
+			composing.current = false;
+			delete field.dataset.composing;
+			if (field.value !== draft) {
+				field.value = draft;
+				field.scrollTop = 0;
+			}
+			return;
+		}
+		// An IME can start after Send but before the draft clears. Keep any genuinely new native edit.
+		if (draft === "" && prior.draft !== "") {
+			if (field.value === "" || isSameDraftText(field.value, prior.draft)) {
+				const wasComposing = Boolean(composing.current);
+				composing.current = false;
+				delete field.dataset.composing;
+				lastCleared.current = { scope, text: prior.draft.trim(), at: performance.now() };
+				sentSnapshot.current = null;
+				if (field.value !== "") field.value = "";
+				field.scrollTop = 0;
+				if (field === document.activeElement) {
+					if (wasComposing || mobilePicker) resetIosIme();
+					try {
+						field.setSelectionRange(0, 0);
+					} catch {
+						// Ignore non-selectable field states.
+					}
+				}
+				frame = requestAnimationFrame(() => {
+					if (
+						input.current === field &&
+						latestDraft.current === "" &&
+						field.value &&
+						isSameDraftText(field.value, prior.draft)
+					) {
+						composing.current = false;
+						delete field.dataset.composing;
+						field.value = "";
+						field.scrollTop = 0;
+						editor.syncDraft(field);
+					}
+				});
+			}
+		} else if (!composing.current && field.value !== draft) {
+			field.value = draft;
+			field.scrollTop = 0;
+		}
+		return () => cancelAnimationFrame(frame);
+	}, [input, scope, draft, mobilePicker, latestDraft, editor.syncDraft]);
+	function consumeStaleDomText(field: HTMLTextAreaElement, inputType?: string) {
+		if (
+			inputType !== "insertFromPaste" &&
+			latestDraft.current === "" &&
+			lastCleared.current &&
+			lastCleared.current.scope === scope &&
+			performance.now() - lastCleared.current.at < 800 &&
+			field.value &&
+			isSameDraftText(field.value, lastCleared.current.text)
+		) {
+			composing.current = false;
+			delete field.dataset.composing;
+			field.value = "";
+			field.scrollTop = 0;
+			editor.syncDraft(field);
+			return true;
+		}
+		if (
+			sentSnapshot.current &&
+			sentSnapshot.current.scope === scope &&
+			(sending || performance.now() - sentSnapshot.current.at < 500) &&
+			field.value !== sentSnapshot.current.text &&
+			field.value.replace(/[\r\n]+$/, "") === sentSnapshot.current.text
+		) {
+			field.value = sentSnapshot.current.text;
+			return true;
+		}
+		return false;
+	}
 	function updateDraft(field: HTMLTextAreaElement) {
 		if (mcp.intercept(field.value)) {
 			field.value = latestDraft.current;
 			return;
+		}
+		if (field.value && !isSameDraftText(field.value, lastCleared.current?.text ?? "")) {
+			lastCleared.current = null;
+			sentSnapshot.current = null;
 		}
 		const edit = consumeEdit(latestDraft.current, field.value);
 		latestDraft.current = field.value;
@@ -295,6 +387,9 @@ export function Composer({
 	const allowNativeEnter = useRef(false);
 	// Some software keyboards request a line break without an Enter keydown.
 	const beforeInput = useEffectEvent((event: InputEvent) => {
+		if (composing.current === "input" && event.isComposing === false && input.current) {
+			finishComposition(input.current);
+		}
 		if (
 			!event.cancelable ||
 			event.defaultPrevented ||
@@ -303,7 +398,11 @@ export function Composer({
 			allowNativeEnter.current
 		)
 			return;
-		if (event.inputType !== "insertLineBreak" && event.inputType !== "insertParagraph") return;
+		const isNewline =
+			event.inputType === "insertLineBreak" ||
+			event.inputType === "insertParagraph" ||
+			(event.inputType === "insertText" && (event.data === "\n" || event.data === "\r\n"));
+		if (!isNewline) return;
 		event.preventDefault();
 		const match = completion.matches[completion.active];
 		if (match && completion.accept(match)) return;
@@ -473,7 +572,8 @@ export function Composer({
 								enterKeyHint={mobileSend ? "send" : undefined}
 								onInputCapture={(event) => {
 									// Some keyboards only mark InputEvents. A same-value commit skips React onChange.
-									const { isComposing } = event.nativeEvent as InputEvent;
+									const { isComposing, inputType } = event.nativeEvent as InputEvent;
+									if (consumeStaleDomText(event.currentTarget, inputType)) return;
 									if (isComposing && !composing.current) startComposition(event.currentTarget, "input");
 									if (isComposing === false && composing.current === "input") {
 										finishComposition(event.currentTarget);
@@ -481,6 +581,7 @@ export function Composer({
 									}
 								}}
 								onChange={(event) => {
+									if (consumeStaleDomText(event.currentTarget, (event.nativeEvent as InputEvent).inputType)) return;
 									if (completion.inserting.current || event.currentTarget.value === latestDraft.current) return;
 									interrupt();
 									updateDraft(event.currentTarget);
@@ -497,6 +598,7 @@ export function Composer({
 								onBlur={(event) => {
 									allowNativeEnter.current = false;
 									finishComposition(event.currentTarget);
+									consumeStaleDomText(event.currentTarget);
 									completion.close();
 								}}
 								onScroll={(event) => {
@@ -512,6 +614,8 @@ export function Composer({
 								}}
 								onPaste={(event) => {
 									interrupt();
+									lastCleared.current = null;
+									sentSnapshot.current = null;
 									const pastedText = event.clipboardData.getData("text/plain");
 									if (mcp.intercept(pastedText)) {
 										event.preventDefault();
@@ -540,6 +644,7 @@ export function Composer({
 								}
 								onCompositionStart={(event) => startComposition(event.currentTarget, "composition")}
 								onCompositionEnd={(event) => {
+									if (consumeStaleDomText(event.currentTarget)) return;
 									if (!composing.current) return;
 									finishComposition(event.currentTarget);
 									completion.sync(event.currentTarget);
@@ -548,6 +653,13 @@ export function Composer({
 									allowNativeEnter.current = false;
 								}}
 								onKeyDown={(event) => {
+									if (
+										composing.current === "input" &&
+										!event.nativeEvent.isComposing &&
+										event.nativeEvent.keyCode !== 229
+									) {
+										finishComposition(event.currentTarget);
+									}
 									const confirming =
 										composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
 									allowNativeEnter.current = event.key === "Enter" && (event.shiftKey || !!confirming);

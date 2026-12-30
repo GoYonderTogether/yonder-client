@@ -13,7 +13,7 @@ export function useCustomConnectorReceipt(item: ConnectorInstance | undefined, l
 		gcTime: 0,
 		refetchIntervalInBackground: false,
 		refetchInterval: live
-			? ({ state }) => (state.data?.historyPending ? 15_000 : state.data?.manifest.poll ? 60_000 : false)
+			? ({ state }) => (state.data?.historyPending ? 15_000 : state.data?.manifest?.poll ? 60_000 : false)
 			: false,
 	});
 }
@@ -33,7 +33,8 @@ export function manualConnectorMode({ tools }: CustomConnectorManifest) {
 export function useCustomDirectoryStatus(item: ConnectorInstance, offline: boolean) {
 	const { t, i18n } = useTranslation();
 	const query = useCustomConnectorReceipt(item, !offline);
-	const data = query.isSuccess && !query.isPlaceholderData && !query.isPaused ? query.data : undefined;
+	const data =
+		query.isSuccess && !query.isPlaceholderData && !query.isPaused && query.data?.manifest ? query.data : undefined;
 	const absent = t("connectors.customDetails.importUnknown");
 	const offlineLabel = t("connectors.directory.authorizedOffline");
 	if (!data) {

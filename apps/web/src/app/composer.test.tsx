@@ -527,3 +527,147 @@ test("pasting 600+ chars or 15+ lines converts plain text into a .txt attachment
 	expect(onFiles).toHaveBeenCalledTimes(2);
 	expect(onFiles.mock.calls[1]?.[0]?.[0]?.name).toMatch(/^pasted-text-\d{8}-\d{6}\.txt$/);
 });
+
+test("mobile beforeinput insertText newline sends and prevents default", () => {
+	const onSend = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<Composer
+				recipientName="Bot"
+				draft="你好"
+				onDraftChange={vi.fn()}
+				onSend={onSend}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter
+			/>
+		</I18nextProvider>,
+	);
+	const input = screen.getByRole("textbox");
+	const event = new InputEvent("beforeinput", {
+		bubbles: true,
+		cancelable: true,
+		inputType: "insertText",
+		data: "\n",
+	});
+	expect(fireEvent(input, event)).toBe(false);
+	expect(onSend).toHaveBeenCalledOnce();
+});
+
+test("leaked trailing newline during send is stripped and clear wipes composing value with newline", () => {
+	const { changed, send, frame, view, input } = mobileIme();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).toHaveBeenCalledOnce();
+	view.rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<Composer
+				recipientName="Bot"
+				scope="one"
+				draft="甲乙"
+				sending
+				onDraftChange={changed}
+				onSend={send}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter={false}
+			/>
+		</I18nextProvider>,
+	);
+	input.value = "甲乙\n";
+	fireEvent.input(input, { inputType: "insertText", data: "\n" });
+	expect(input.value).toBe("甲乙");
+	expect(changed).not.toHaveBeenCalled();
+
+	fireEvent.compositionStart(input);
+	input.value = "甲乙\n";
+	view.rerender(frame("one", ""));
+	expect(input.value).toBe("");
+	expect(input.dataset.composing).toBeUndefined();
+});
+
+test("ghost compositionEnd, input, and blur after clear are wiped while paste of the same text works", () => {
+	const { changed, send, frame, view, input } = mobileIme();
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).toHaveBeenCalledOnce();
+	view.rerender(frame("one", ""));
+	expect(input.value).toBe("");
+
+	input.value = "甲乙";
+	fireEvent.compositionEnd(input, { data: "甲乙" });
+	expect(input.value).toBe("");
+	expect(changed).not.toHaveBeenCalled();
+
+	input.value = "甲乙";
+	fireEvent.input(input, { inputType: "insertCompositionText", data: "甲乙", isComposing: true });
+	expect(input.value).toBe("");
+	expect(input.dataset.composing).toBeUndefined();
+	expect(changed).not.toHaveBeenCalled();
+
+	input.value = "甲乙";
+	fireEvent.blur(input);
+	expect(input.value).toBe("");
+	expect(changed).not.toHaveBeenCalled();
+
+	// Explicitly pasting the same text again is allowed.
+	fireEvent.paste(input, {
+		clipboardData: { files: [], getData: (type: string) => (type === "text/plain" ? "甲乙" : "") },
+	});
+	fireEvent.input(input, { target: { value: "甲乙" }, inputType: "insertFromPaste", data: "甲乙" });
+	expect(input.value).toBe("甲乙");
+	expect(changed).toHaveBeenCalledWith("甲乙");
+});
+
+test("stuck input-based composing flag clears on non-composing Enter keyDown so mobile Return sends", () => {
+	const onSend = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<Composer
+				recipientName="Bot"
+				draft="你好"
+				onDraftChange={vi.fn()}
+				onSend={onSend}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter
+			/>
+		</I18nextProvider>,
+	);
+	const input = screen.getByRole("textbox");
+	fireEvent.input(input, { inputType: "insertCompositionText", data: "ni", isComposing: true });
+	expect(input.dataset.composing).toBe("true");
+	expect(fireEvent.keyDown(input, { key: "Enter", isComposing: false, keyCode: 13 })).toBe(false);
+	expect(input.dataset.composing).toBeUndefined();
+	expect(onSend).toHaveBeenCalledOnce();
+});
+
+test("empty mobile composer never shows the fullscreen expand button even with scrollHeight overhang", () => {
+	const original = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "scrollHeight");
+	Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
+		configurable: true,
+		get() {
+			return 100;
+		},
+	});
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<Composer
+					recipientName="Bot"
+					draft=""
+					onDraftChange={vi.fn()}
+					onSend={vi.fn()}
+					disabled={false}
+					disconnected={false}
+					mobilePicker
+					sendOnEnter
+				/>
+			</I18nextProvider>,
+		);
+		expect(screen.queryByRole("button", { name: "展开输入框" })).not.toBeInTheDocument();
+	} finally {
+		if (original) Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", original);
+	}
+});

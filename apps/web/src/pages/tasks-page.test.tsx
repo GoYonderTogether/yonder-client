@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
 	loadError: false,
 }));
 
+vi.mock("../features/me/connectors/connector-follow-ups.tsx", () => ({ ConnectorFollowUps: () => null }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedules: () => ({ data: { items: state.schedules } }),

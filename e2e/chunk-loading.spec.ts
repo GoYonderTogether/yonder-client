@@ -192,23 +192,29 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			const fades = () => page.evaluate(() => sessionStorage.getItem("test-fades") ?? "");
 			const chat = page.getByRole("log");
 			await expect(chat).toBeVisible();
-			// Visibility can precede animationstart. Observe each fade before a click changes
-			// location.pathname, otherwise a late event gets attributed to the next tab.
-			if (reducedMotion === "no-preference") await expect.poll(fades).toBe("/ai");
-			for (const [title, content, expected] of [
-				["记录", page.locator(".record-feed"), "/ai/memory"],
-				["持续关注", page.getByText("自动整理", { exact: true }), "/ai/memory/tasks"],
-				["聊天", chat, "/ai/memory/tasks"],
+			// Main chat and watch list skip fade-in so desktop windows stay readable when animations pause;
+			// only the memory feed reveals once per session.
+			expect(await fades()).toBe("");
+			const feed = page.locator(".record-feed");
+			const expected = reducedMotion === "reduce" ? "" : "/memory";
+			await nav.getByRole("button", { name: "记录", exact: true }).click();
+			await expect(feed).toBeVisible();
+			await expect.poll(fades).toBe(expected);
+			await feed.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+			for (const [title, content] of [
+				["持续关注", page.getByText("自动整理", { exact: true })],
+				["聊天", chat],
 			] as const) {
 				await nav.getByRole("button", { name: title, exact: true }).click();
 				await expect(content).toBeVisible();
-				await expect.poll(fades).toBe(reducedMotion === "reduce" ? "" : expected);
+				await expect.poll(fades).toBe(expected);
 			}
-			await chat.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 			await page.reload();
 			await expect(chat).toBeVisible();
-			await chat.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
-			expect(await fades()).toBe(reducedMotion === "reduce" ? "" : "/ai/memory/tasks");
+			await nav.getByRole("button", { name: "记录", exact: true }).click();
+			await expect(feed).toBeVisible();
+			await feed.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+			expect(await fades()).toBe(expected);
 		});
 	});
 }

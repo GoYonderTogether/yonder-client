@@ -590,3 +590,48 @@ test("reading quotes stay out of the question, are scoped to the owner and only 
 	expect(result.current.readingQuote).toBeUndefined();
 	expect(result.current.text).toBe("");
 });
+
+test("a leaked trailing newline during submit still clears the sent draft while new text survives", async () => {
+	const { result } = renderHook(() => useChatDraft("alice", "newline-race"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	act(() => result.current.setText("你看我微信今天加的好友就知道是谁了"));
+
+	let resolveSend!: () => void;
+	const send = vi.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				resolveSend = resolve;
+			}),
+	);
+	let pending!: Promise<boolean | undefined>;
+	act(() => {
+		pending = result.current.submit(send);
+	});
+	await waitFor(() => expect(send).toHaveBeenCalledOnce());
+	act(() => result.current.setText("你看我微信今天加的好友就知道是谁了\n"));
+	await act(async () => {
+		resolveSend();
+		await pending;
+	});
+	expect(result.current.text).toBe("");
+
+	act(() => result.current.setText("第一句"));
+	let resolveSecond!: () => void;
+	const sendSecond = vi.fn(
+		() =>
+			new Promise<void>((resolve) => {
+				resolveSecond = resolve;
+			}),
+	);
+	let pendingSecond!: Promise<boolean | undefined>;
+	act(() => {
+		pendingSecond = result.current.submit(sendSecond);
+	});
+	await waitFor(() => expect(sendSecond).toHaveBeenCalledOnce());
+	act(() => result.current.setText("第二句新内容"));
+	await act(async () => {
+		resolveSecond();
+		await pendingSecond;
+	});
+	expect(result.current.text).toBe("第二句新内容");
+});

@@ -466,21 +466,22 @@ export function useChatDraft(
 			if (owner)
 				for (const attachment of attachments)
 					void removeChatCache(attachmentCacheKey(owner, attachment.id)).catch(() => {});
-			const clearSent = (value = empty()): Draft => ({
-				unsentVoice: value.unsentVoice,
-				text: value.revision === draft.revision ? "" : value.text,
-				readingQuote: sameReadingQuote(readingQuote, value.readingQuote) ? undefined : value.readingQuote,
-				quote:
-					value.quote?.replyTo.id === draft.quote?.replyTo.id && value.quote?.excerpt === draft.quote?.excerpt
-						? undefined
-						: value.quote,
-				files: value.files.filter((file) => !sentIds.has(file.id)),
-				bindings:
-					value.revision === draft.revision
-						? []
-						: (value.bindings ?? []).filter((binding) => !sentBindings.has(binding.key)),
-				revision: value.revision + 1,
-			});
+			const clearSent = (value = empty()): Draft => {
+				const clearText =
+					value.revision === draft.revision || (Boolean(draft.text.trim()) && value.text.trim() === draft.text.trim());
+				return {
+					unsentVoice: value.unsentVoice,
+					text: clearText ? "" : value.text,
+					readingQuote: sameReadingQuote(readingQuote, value.readingQuote) ? undefined : value.readingQuote,
+					quote:
+						value.quote?.replyTo.id === draft.quote?.replyTo.id && value.quote?.excerpt === draft.quote?.excerpt
+							? undefined
+							: value.quote,
+					files: value.files.filter((file) => !sentIds.has(file.id)),
+					bindings: clearText ? [] : (value.bindings ?? []).filter((binding) => !sentBindings.has(binding.key)),
+					revision: value.revision + 1,
+				};
+			};
 			if (cacheGeneration !== chatCacheGeneration()) return;
 			if (current.current.key === scope) change(clearSent, scope);
 			else {

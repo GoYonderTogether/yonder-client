@@ -135,6 +135,18 @@ export async function isolateChat(
 			});
 		if (/^\/v1\/models\/providers\/[^/]+\/references$/.test(path))
 			return route.fulfill({ json: { references: { scenes: [], bots: [], taskSessions: [] } } });
+		if (path.startsWith("/v1/connectors/custom/"))
+			return route.fulfill({
+				json: {
+					manifest: { name: "", tools: [] },
+					readAt: null,
+					readOk: null,
+					pollAt: null,
+					pollFailed: null,
+					pollCount: null,
+					lastEventAt: null,
+				},
+			});
 		if (path === "/v1/invite")
 			return route.fulfill({
 				json: {

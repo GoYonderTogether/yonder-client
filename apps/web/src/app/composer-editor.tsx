@@ -65,9 +65,11 @@ export function useComposerEditor(
 		const mirror = highlight.current;
 		// Pinyin can wrap where the chosen characters fit. Let the field grow vertically,
 		// but don't move the toolbar or change the typing column under the active IME.
+		const hasText = Boolean(editor.value);
 		if (probe && !editor.dataset.composing) {
-			setMultiline(mobileDraftIsMultiline(probe.scrollHeight, probe.clientHeight));
-			setOverflow(editor.scrollHeight > editor.clientHeight + 1);
+			const nextMultiline = hasText && mobileDraftIsMultiline(probe.scrollHeight, probe.clientHeight);
+			setMultiline(nextMultiline);
+			setOverflow(nextMultiline && editor.scrollHeight > editor.clientHeight + 1);
 		}
 		if (mirror && mirror.scrollTop !== editor.scrollTop) mirror.scrollTop = editor.scrollTop;
 	}, []);
@@ -118,6 +120,10 @@ export function useComposerEditor(
 	useLayoutEffect(() => {
 		const editor = input.current;
 		if (!editor || hidden) return;
+		if (!draft && !editor.value) {
+			setMultiline(false);
+			setOverflow(false);
+		}
 		// Only follow an edit at the end that actually crossed the bottom of the visible draft.
 		if (editor === document.activeElement && editor.selectionStart === draft.length && !editor.dataset.composing) {
 			const bottom = editor.scrollHeight - editor.clientHeight;
@@ -162,7 +168,7 @@ export function useComposerEditor(
 		surface.current?.setAttribute("open", "");
 		setFullscreen(false);
 	};
-	return { surface, highlight, inline, multiline, overflow, fullscreen, toggle, onClose, finishComposition };
+	return { surface, highlight, inline, multiline, overflow, fullscreen, toggle, onClose, finishComposition, syncDraft };
 }
 
 export function ComposerEditor({
@@ -219,7 +225,7 @@ export function ComposerEditor({
 						<CompletionHighlight text={text} bindings={bindings} token={token} markdown={markdown} />
 					</div>
 					{children}
-					{mobile && (editor.fullscreen || (editor.overflow && !readOnly)) ? (
+					{mobile && (editor.fullscreen || (editor.multiline && editor.overflow && Boolean(text) && !readOnly)) ? (
 						<button
 							type="button"
 							className="composer-tool composer-fullscreen-toggle"
