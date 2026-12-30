@@ -65,6 +65,7 @@ test("resuming a persisted recording joins its idempotent cloud task and sends o
 	expect(f.api.startLiveMeeting).toHaveBeenCalledWith(
 		expect.objectContaining({
 			clientRecordingId: f.recording.id,
+			supportsStopRequest: true,
 			conversationId: f.recording.conversationId,
 			transportMode: "live",
 		}),
@@ -507,4 +508,35 @@ test("a stale stop snapshot cannot hand off audio or seal after the device resum
 	expect(await syncMeetingLive({ ...f, getDeviceState: () => device })).toBe(false);
 	expect(f.api.uploadLiveMeetingSegment.mock.calls[0]?.[4]).toBeUndefined();
 	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});
+
+test("backlog upload activity cannot suppress the primary recorder heartbeat", async () => {
+	const f = setup();
+	f.api.startLiveMeeting.mockResolvedValueOnce({
+		...f.status(1),
+		captureConfirmedAt: Date.now() + 120000,
+		serverAtMs: Date.now() + 181000,
+	});
+	await syncMeetingLive({ ...f, captureState: "recording" });
+	expect(f.api.checkpointLiveMeeting).toHaveBeenCalledBefore(f.api.uploadLiveMeetingSegment);
+	expect(f.api.checkpointLiveMeeting.mock.calls.map(([, state]) => state)).toEqual(["recording"]);
+});
+
+test("a fast device clock cannot force a checkpoint on each sync pass", async () => {
+	const f = setup();
+	f.api.startLiveMeeting.mockResolvedValueOnce({ ...f.status(1), captureConfirmedAt: 1000, serverAtMs: 2000 });
+	await syncMeetingLive({ ...f, captureState: "recording" });
+	expect(f.api.checkpointLiveMeeting).not.toHaveBeenCalled();
+});
+
+test("draining an ended capture does not send a recording heartbeat", async () => {
+	const f = setup({ state: "ended", endedAt: Date.now() });
+	f.api.startLiveMeeting.mockResolvedValueOnce({
+		...f.status(1),
+		captureConfirmedAt: 1000,
+		serverAtMs: 120000,
+		previewEnabled: true,
+	});
+	expect(await syncMeetingLive({ ...f, previewChoice: () => false })).toBe(true);
+	expect(f.api.checkpointLiveMeeting).not.toHaveBeenCalled();
 });

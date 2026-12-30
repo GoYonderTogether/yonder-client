@@ -23,6 +23,7 @@ const client = new ApiClient({
 const { api, drainPhotos, preview, submitted, read } = vi.hoisted(() => ({
 	api: {
 		startLiveMeeting: vi.fn(),
+		checkpointLiveMeeting: vi.fn(),
 		liveMeeting: vi.fn(),
 		uploadLiveMeetingSegment: vi.fn(),
 		uploadMeetingLivePhoto: vi.fn(),
@@ -33,6 +34,8 @@ const { api, drainPhotos, preview, submitted, read } = vi.hoisted(() => ({
 	submitted: vi.fn(),
 	read: vi.fn(),
 }));
+type StateListener = (event: { type: string; captureState: string; meetingId: string }) => void;
+const realtime = { subscribeEvents: vi.fn((_listener: StateListener) => () => {}) };
 vi.mock("@yonder/ui-data", () => ({
 	keys: {
 		items: { all: () => ["items"] },
@@ -41,6 +44,7 @@ vi.mock("@yonder/ui-data", () => ({
 	},
 	useData: () => ({
 		api,
+		realtime,
 		client,
 		storage: {
 			get: (key: string) => {
@@ -1061,5 +1065,112 @@ test("a synchronous scan failure waits for an external wake and a disposed wake 
 		session.mockRestore();
 		vi.useRealTimers();
 		for (const mock of Object.values(api)) mock.mockReset();
+	}
+});
+
+test("remote stop reaches the primary during a pending upload and targets only this meeting", async () => {
+	const local = recorder("primary");
+	api.startLiveMeeting.mockResolvedValueOnce(progress("primary", "", 0));
+	api.uploadLiveMeetingSegment.mockReturnValueOnce(new Promise(() => {}));
+	const { unmount } = renderHook(() => useMeetingLive("owner", local));
+	try {
+		await act(async () => undefined);
+		expect(api.uploadLiveMeetingSegment).toHaveBeenCalledOnce();
+		const notify = realtime.subscribeEvents.mock.calls.at(-1)?.[0];
+		const stopped = { type: "meeting.live.state", captureState: "ended", meetingId: "other" };
+		notify?.(stopped);
+		expect(local.stop).not.toHaveBeenCalled();
+		notify?.({ ...stopped, meetingId: "cloud-primary" });
+		notify?.({ ...stopped, meetingId: "cloud-primary" });
+		expect(local.stop).toHaveBeenCalledExactlyOnceWith("primary");
+		expect(submitted).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+		for (const mock of Object.values(api)) mock.mockReset();
+	}
+});
+
+test.each(["recording", "interrupted"] as const)(
+	"reconnect stops %s primary before sealing the final local snapshot",
+	async (state) => {
+		vi.useFakeTimers();
+		const local = recorder("reconnect");
+		const first = local.state.recordings[0];
+		if (!first) throw new Error("Missing recording");
+		if (state === "interrupted") {
+			local.state.activeId = null;
+			first.state = state;
+			first.endedAt = Date.now();
+		}
+		const stopping = { ...progress("reconnect", ""), stopRequested: true, captureState: "ended" };
+		api.startLiveMeeting.mockResolvedValueOnce(stopping);
+		api.liveMeeting.mockResolvedValue(stopping);
+		api.uploadLiveMeetingSegment.mockResolvedValue({ ...stopping, nextSegmentIndex: 2 });
+		const { rerender, unmount } = renderHook((device) => useMeetingLive("owner", device), { initialProps: local });
+		try {
+			await act(async () => undefined);
+			expect(local.stop).toHaveBeenCalledExactlyOnceWith("reconnect");
+			expect(submitted).not.toHaveBeenCalled();
+			expect(api.finalizeLiveMeeting).not.toHaveBeenCalled();
+			const ended = {
+				...first,
+				state: "ended" as const,
+				endedAt: Date.now(),
+				durationMs: 5000,
+				savedDurationMs: 5000,
+				segments: [...first.segments, { index: 1, durationMs: 1000, byteLength: 32044 }],
+			};
+			rerender({ ...local, state: { ...local.state, activeId: null, recordings: [ended] } });
+			await act(async () => vi.advanceTimersByTimeAsync(1500));
+			expect(local.readAudio).toHaveBeenCalledExactlyOnceWith("reconnect", 1);
+			expect(api.uploadLiveMeetingSegment).toHaveBeenCalledBefore(api.finalizeLiveMeeting);
+			expect(api.finalizeLiveMeeting).toHaveBeenCalledExactlyOnceWith(
+				"cloud-reconnect",
+				expect.objectContaining({ state: "ended", segmentCount: 2 }),
+				expect.any(AbortSignal),
+			);
+			expect(submitted).toHaveBeenCalledExactlyOnceWith("meeting-live-submitted.owner.reconnect", "1");
+		} finally {
+			unmount();
+			vi.useRealTimers();
+			for (const mock of Object.values(api)) mock.mockReset();
+			submitted.mockReset();
+		}
+	},
+);
+
+test("a local interruption preempts a stalled upload and reports before retrying the tail", async () => {
+	vi.useFakeTimers();
+	const local = recorder("interruption");
+	const first = local.state.recordings[0];
+	if (!first) throw new Error("Missing recording");
+	api.startLiveMeeting.mockResolvedValueOnce(progress("interruption", "", 0));
+	api.liveMeeting.mockResolvedValue(progress("interruption", "", 0));
+	api.checkpointLiveMeeting.mockResolvedValue({ ...progress("interruption", "", 0), captureState: "interrupted" });
+	api.uploadLiveMeetingSegment
+		.mockImplementationOnce(
+			(_id, _index, _blob, signal: AbortSignal) =>
+				new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+		)
+		.mockResolvedValue({ ...progress("interruption", ""), captureState: "interrupted" });
+	const { rerender, unmount } = renderHook((device) => useMeetingLive("owner", device), { initialProps: local });
+	try {
+		await act(async () => undefined);
+		expect(api.uploadLiveMeetingSegment).toHaveBeenCalledOnce();
+		const interrupted = { ...first, state: "interrupted" as const, endedAt: Date.now() };
+		rerender({ ...local, state: { ...local.state, activeId: null, recordings: [interrupted] } });
+		await act(async () => vi.advanceTimersByTimeAsync(1200));
+		expect(api.checkpointLiveMeeting).toHaveBeenCalledExactlyOnceWith(
+			"cloud-interruption",
+			"interrupted",
+			expect.any(AbortSignal),
+		);
+		expect(api.uploadLiveMeetingSegment).toHaveBeenCalledTimes(2);
+		expect(api.finalizeLiveMeeting).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockReset();
 	}
 });

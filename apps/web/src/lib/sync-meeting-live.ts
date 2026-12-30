@@ -160,6 +160,7 @@ export async function syncMeetingLive({
 					startedAt,
 					title,
 					transportMode,
+					...(transportMode === "live" ? { supportsStopRequest: true } : {}),
 					...(initialPreview !== undefined ? { previewEnabled: initialPreview } : {}),
 				},
 				signal,
@@ -179,7 +180,15 @@ export async function syncMeetingLive({
 		if (!status.recording && status.nextSegmentIndex < localCount) throw new IncompleteMeetingSeal();
 	}
 	async function reconcileCapture(syncCaptureState: boolean) {
-		if (recording.transportMode !== "live" || !status.recording || status.captureState === "ended") return;
+		if (
+			recording.transportMode !== "live" ||
+			// A preview change also confirms capture on newer servers. Never renew a stopped microphone.
+			(recording.state === "ended" && status.captureConfirmedAt !== undefined) ||
+			!status.recording ||
+			status.stopRequested ||
+			status.captureState === "ended"
+		)
+			return;
 		const nextState = (syncCaptureState ? captureState : undefined) ?? status.captureState;
 		const desiredPreview = previewChoice?.();
 		const updatePreview =
@@ -187,7 +196,9 @@ export async function syncMeetingLive({
 				? desiredPreview
 				: undefined;
 		const keepAlive =
-			syncCaptureState && recording.state === "recording" && Date.now() - status.lastClientSeenAt >= HEARTBEAT_MS;
+			syncCaptureState &&
+			recording.state === "recording" &&
+			(status.serverAtMs ?? Date.now()) - (status.captureConfirmedAt ?? status.lastClientSeenAt) >= HEARTBEAT_MS;
 		if (nextState === status.captureState && updatePreview === undefined && !keepAlive) return;
 		if ((nextState !== status.captureState && nextState !== "recording") || updatePreview === false) {
 			await awaitPreviewClose?.();
@@ -227,7 +238,7 @@ export async function syncMeetingLive({
 	// A previous seal may have succeeded even if its response was lost or another device ended it.
 	if (!status.recording) return finalizeReady(localPhotoCount);
 	if (recording.transportMode === "live") {
-		if (notifyInterruption && status.captureState !== "interrupted") {
+		if (!status.stopRequested && notifyInterruption && status.captureState !== "interrupted") {
 			await awaitPreviewClose?.();
 			assertCurrent();
 			status = await api.checkpointLiveMeeting(verifiedId, "interrupted", signal);

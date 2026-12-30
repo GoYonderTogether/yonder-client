@@ -59,7 +59,8 @@ export interface MeetingLiveSummary extends MeetingLiveChapter {
 }
 
 /** Everything the joining device and the panel need about a recording in progress. */
-export interface MeetingLiveCurrent {
+export interface MeetingLiveCurrent extends SetLiveMeetingStateResponse {
+	serverAtMs?: number;
 	liveSummaryState?: MeetingLiveSummaryState;
 	liveSummary?: MeetingLiveSummary;
 	meetingId: string;
@@ -68,10 +69,6 @@ export interface MeetingLiveCurrent {
 	title: string;
 	/** Server time the recording started, epoch ms; every other time is measured from it. */
 	startedAtMs: number;
-	captureState: MeetingLiveCaptureState;
-	/** The source that paused or ended the recording. */
-	pausedBy: string | null;
-	endedBy: string | null;
 	sources: MeetingLiveSource[];
 	photos: MeetingLivePhotoItem[];
 	clips: MeetingLiveClip[];
@@ -126,6 +123,10 @@ export interface SetLiveMeetingStateRequest {
 
 export interface SetLiveMeetingStateResponse {
 	captureState: MeetingLiveCaptureState;
+	captureInterrupted?: boolean;
+	/** Server time of the latest explicit recorder checkpoint, independent of upload progress. */
+	captureConfirmedAt?: number;
+	stopRequested?: boolean;
 	pausedBy: string | null;
 	endedBy: string | null;
 }
@@ -140,11 +141,8 @@ export interface InRecordingMessageRef {
 }
 
 /** Events sent over the existing realtime channel (DESIGN 4.2). */
-export interface MeetingLiveStateChanged {
+export interface MeetingLiveStateChanged extends SetLiveMeetingStateResponse {
 	meetingId: string;
-	captureState: MeetingLiveCaptureState;
-	pausedBy: string | null;
-	endedBy: string | null;
 }
 
 export interface MeetingLiveSourcesChanged {

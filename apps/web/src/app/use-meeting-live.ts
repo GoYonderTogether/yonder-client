@@ -61,12 +61,27 @@ export function useMeetingLive(
 	onSubmitted?: () => void,
 	wait?: WaitForRecordingSpace,
 ) {
-	const { api, client, storage } = useData();
+	const { api, client, storage, realtime } = useData();
 	const query = useDataQueryClient();
 	const owner = useRef(ownerId);
 	owner.current = ownerId;
 	const latest = useRef(recorder);
 	latest.current = recorder;
+	// Socket delivery can race a cursor response or a pending audio upload.
+	const stopping = useRef(new Set<string>());
+	const stopCapture = useEffectEvent(async (id: string, recordingId: string) => {
+		const device = latest.current;
+		if (owner.current !== id || device.busy || stopping.current.has(recordingId)) return;
+		const local = device.state.recordings.find((row) => row.id === recordingId && row.ownerId === id);
+		if (!local || local.backup || local.transportMode !== "live" || local.state === "ended") return;
+		if (device.state.activeId !== recordingId && (device.state.activeId || local.state !== "interrupted")) return;
+		stopping.current.add(recordingId);
+		try {
+			await device.stop(recordingId);
+		} finally {
+			stopping.current.delete(recordingId);
+		}
+	});
 	const previewClosing = useRef(new Map<string, Promise<unknown>>()).current;
 	function chosenPreview(id: string, recordingId: string) {
 		// An older recording can still carry a saved choice when it resumes.
@@ -74,6 +89,7 @@ export function useMeetingLive(
 		return stored === null ? undefined : stored === "1";
 	}
 	const interruptions = useRef(new Map<string, { endedAt: number; acknowledged: boolean }>());
+	const activePass = useRef<{ recordingId: string; controller: AbortController } | null>(null);
 	const interruptionOwner = useRef(ownerId);
 	useLayoutEffect(() => {
 		if (interruptionOwner.current !== ownerId) {
@@ -90,6 +106,8 @@ export function useMeetingLive(
 				continue;
 			if (interruptions.current.get(recording.id)?.endedAt !== recording.endedAt) {
 				interruptions.current.set(recording.id, { endedAt: recording.endedAt, acknowledged: false });
+				// A stalled segment must not delay the interruption checkpoint until the pass timeout.
+				if (activePass.current?.recordingId === recording.id) activePass.current.controller.abort();
 			}
 		}
 	}, [ownerId, recorder.state.recordings]);
@@ -177,6 +195,8 @@ export function useMeetingLive(
 				if (!conversationId) return;
 				// A stalled transport must not occupy the only backlog slot indefinitely.
 				const deadline = new AbortController();
+				if (state.activeId === recording.id && recording.transportMode === "live")
+					activePass.current = { recordingId: recording.id, controller: deadline };
 				const timeout = setTimeout(
 					() => deadline.abort(new DOMException("meeting_sync_timeout", "TimeoutError")),
 					SYNC_PASS_TIMEOUT_MS,
@@ -257,8 +277,9 @@ export function useMeetingLive(
 							if (!previousRetry) uploadState("uploading");
 							const interrupted = interruptions.current.get(recording.id);
 							if (interrupted && progress.captureState === "interrupted") interrupted.acknowledged = true;
+							if (progress.stopRequested || (!progress.recording && progress.captureState === "ended"))
+								void stopCapture(id, recording.id);
 							if (!current()) return;
-							if (!progress.recording && progress.captureState === "ended") void latest.current.stop(recording.id);
 							const transcript = progress.transcript.trim();
 							const text = transcript.split(/\n+/).at(-1) ?? "";
 							updateStatus((previous) => ({
@@ -309,7 +330,7 @@ export function useMeetingLive(
 						void query.invalidateQueries({ queryKey: keys.messages.latest(conversationId) });
 					}
 				} catch (error) {
-					if (signal.aborted || owner.current !== id) return;
+					if (signal.aborted || owner.current !== id || deadline.signal.reason?.name === "AbortError") return;
 					try {
 						checkSession();
 					} catch {
@@ -343,6 +364,7 @@ export function useMeetingLive(
 					uploadState(transient ? "queued" : "failed");
 					updateStatus((status) => ({ ...status, offline, syncFailed: !offline, storageFull: false }));
 				} finally {
+					if (activePass.current?.controller === deadline) activePass.current = null;
 					clearTimeout(timeout);
 				}
 			}
@@ -355,6 +377,12 @@ export function useMeetingLive(
 		setUploads(new Map());
 		if (!ownerId || !enabled) return;
 		const ids = new Map<string, string>();
+		const unsubscribe = realtime.subscribeEvents((event) => {
+			if (event.type !== "meeting.live.state" || event.captureState !== "ended") return;
+			for (const [recordingId, meetingId] of ids) {
+				if (meetingId === event.meetingId) void stopCapture(ownerId, recordingId);
+			}
+		});
 		const retry = new Map<string, UploadRetry>();
 		const inFlight = new Set<string>();
 		const backlogCursor = { after: null as string | null };
@@ -376,9 +404,10 @@ export function useMeetingLive(
 		};
 		return () => {
 			kick.current = () => {};
+			unsubscribe();
 			recovery.dispose();
 		};
-	}, [ownerId, enabled]);
+	}, [ownerId, enabled, realtime]);
 	useEffect(() => {
 		if (ownerId !== owner.current || !recorder.ready || !recorder.state.supported) return;
 		// Wake on capture start and again on first audio, only for the current recording.

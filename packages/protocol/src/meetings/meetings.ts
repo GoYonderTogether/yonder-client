@@ -124,6 +124,8 @@ export interface RetryMeetingRequest {
 }
 
 export interface StartLiveMeetingRequest {
+	/** This recorder stops on request and drains its local tail before finalizing. */
+	supportsStopRequest?: boolean;
 	transportMode?: "live" | "record";
 	previewEnabled?: boolean;
 	clientRecordingId: string;
@@ -135,6 +137,10 @@ export interface StartLiveMeetingRequest {
 export type LiveMeetingCaptureState = "recording" | "paused" | "interrupted";
 
 export interface LiveMeetingProgress {
+	serverAtMs?: number;
+	/** Capture must stop, but the upload cursor remains open until finalize. */
+	stopRequested?: boolean;
+	captureConfirmedAt?: number;
 	liveSummaryState?: MeetingLiveSummaryState;
 	liveSummary?: MeetingLiveSummary;
 	/** The final seal boundary when reading a source that may finish syncing after stop. */
