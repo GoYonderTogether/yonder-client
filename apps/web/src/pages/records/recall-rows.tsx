@@ -20,6 +20,7 @@ import { MemoryThumb } from "../memory/memory-media.tsx";
 import { messagePreview } from "../message-preview.ts";
 import { MomentPhotos, recordPhotos } from "./recall-gallery.tsx";
 import {
+	channelName,
 	type Day,
 	dayOf,
 	foldSteps,
@@ -246,13 +247,59 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 	);
 }
 
+function ChannelRow({ moments, onOpen }: { moments: Moment[]; onOpen: OpenRecord }) {
+	const { t, i18n } = useTranslation();
+	const { id, group, open, toggle } = useFold();
+	const latest = moments[0];
+	if (!latest) return null;
+	const r = latest.record;
+	const when = memoryFormat.time(r.at, i18n.language);
+	const Icon = moments.every((m) => isConnectorThread(m.record)) ? MessageCircle : BookOpen;
+	return (
+		<>
+			<div className="recall-moment" ref={group}>
+				<button
+					type="button"
+					className="recall-channel"
+					onClick={toggle}
+					aria-expanded={open}
+					aria-controls={open ? id : undefined}
+				>
+					<span className="recall-stamp">
+						{when && <time dateTime={r.at}>{when}</time>}
+						<span className="recall-channel-name">
+							<Icon size={14} strokeWidth={1.7} aria-hidden />
+							{channelName(r, i18n.language) || t("recall.connector")}
+						</span>
+						<small>
+							{t("recall.channelCount", { count: moments.length })}
+							<ChevronDown size={14} aria-hidden />
+						</small>
+					</span>
+				</button>
+			</div>
+			{open && (
+				<div id={id} className="recall-channel-items">
+					{moments.map((moment) => (
+						<MomentRow key={moment.record.id} moment={moment} onOpen={onOpen} />
+					))}
+				</div>
+			)}
+		</>
+	);
+}
+
 export function TimelineDay({ day, onOpen }: { day: Day; onOpen: OpenRecord }) {
 	return (
 		<>
 			<div className="recall-axis">
-				{day.moments.map((moment) => (
-					<MomentRow key={moment.record.id} moment={moment} onOpen={onOpen} />
-				))}
+				{day.rows.map((row) =>
+					"channel" in row ? (
+						<ChannelRow key={row.channel} moments={row.moments} onOpen={onOpen} />
+					) : (
+						<MomentRow key={row.record.id} moment={row} onOpen={onOpen} />
+					),
+				)}
 			</div>
 			{day.archive.length > 0 && <Between records={day.archive} onOpen={onOpen} archive />}
 		</>

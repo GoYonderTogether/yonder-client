@@ -56,6 +56,7 @@ export const recall = {
 	photoCount: "{{count}} 张照片",
 	loaded: "已回看到 {{date}}",
 	loadedCount: "已载入 {{count}} 条",
+	channelCount: "已载入 {{count}} 条记录",
 	moreTopics: "更多主题",
 	save: "记下",
 	removed: "已从记录首页移除",

@@ -57,6 +57,7 @@ export const recall = {
 	photoCount: "{{count}} photos",
 	loaded: "Showing records since {{date}}",
 	loadedCount: "{{count}} loaded",
+	channelCount: "{{count}} entries loaded",
 	moreTopics: "More topics",
 	save: "Save",
 	removed: "Removed from Records",

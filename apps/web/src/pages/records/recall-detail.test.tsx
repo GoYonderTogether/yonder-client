@@ -116,6 +116,98 @@ test("a source label is display-only, even for two conversations with the same t
 	expect(onOpen).toHaveBeenLastCalledWith(second);
 	expect(screen.queryByText(/hidden-slug|thread/)).toBeNull();
 });
+test("the day folds loaded events by app, preserves page order and opens each exact record", () => {
+	const event: PersonalRecord = {
+		...record,
+		saved: false,
+		connector: "custom:one",
+		recordSource: { brand: "wechat", preset: "group" },
+		title: "同名群",
+		threadRef: "one",
+	};
+	const note: PersonalRecord = { ...record, kind: "note", id: "note:1", title: "随记内容", at: "2025-05-06T16:40:00" };
+	const direct: PersonalRecord = {
+		...event,
+		id: "event:2",
+		title: "小琳",
+		connector: "custom:two",
+		threadRef: "two",
+		recordSource: { brand: "wechat", preset: "direct" },
+		at: "2025-05-06T16:30:00",
+	};
+	const qq: PersonalRecord = {
+		...event,
+		id: "event:3",
+		connector: "custom:three",
+		recordSource: { brand: "qq", preset: "group" },
+		at: "2025-05-06T16:20:00",
+	};
+	const chat: PersonalRecord = {
+		...event,
+		id: "event:4",
+		title: "其他聊天",
+		recordSource: { brand: "wechat", preset: "message" },
+		at: "2025-05-06T16:10:00",
+	};
+	const onOpen = vi.fn();
+	function axis(rows: PersonalRecord[], searching = false) {
+		return (
+			<I18nextProvider i18n={i18n}>
+				{timelineDays(rows, searching).days.map((day) => (
+					<TimelineDay day={day} key={day.date} onOpen={onOpen} />
+				))}
+			</I18nextProvider>
+		);
+	}
+	const first = [qq, direct, note, event];
+	const view = render(axis(first));
+	const buttons = screen.getAllByRole("button");
+	expect(buttons).toHaveLength(3);
+	const group = screen.getByRole("button", { name: /微信.*已载入 2 条记录/ });
+	expect(buttons[0]).toBe(group);
+	expect(group).not.toHaveTextContent(/同名群|群聊|custom:/);
+	expect(buttons[1]).toHaveTextContent(note.title);
+	fireEvent.click(screen.getByRole("button", { name: /QQ · 群聊/ }));
+	expect(onOpen).toHaveBeenLastCalledWith(qq);
+	fireEvent.click(group);
+	const next = [...first, qq, chat, { ...event, id: "event:5", at: "2025-05-05T23:59:00", title: "昨天" }];
+	view.rerender(axis(next));
+	expect(group).toHaveAttribute("aria-expanded", "true");
+	expect(group).toHaveTextContent("已载入 3 条记录");
+	expect(screen.getAllByRole("button", { name: /QQ · 群聊/ })).toHaveLength(1);
+	expect(screen.getByText("昨天")).toBeVisible();
+	for (const r of [direct, chat]) {
+		fireEvent.click(screen.getByText(r.title));
+		expect(onOpen).toHaveBeenLastCalledWith(r);
+	}
+	fireEvent.click(group);
+	expect(screen.queryByText("其他聊天")).toBeNull();
+	view.rerender(axis(next, true));
+	expect(screen.getAllByRole("button")).toHaveLength(6);
+	expect(screen.queryByRole("button", { expanded: false })).toBeNull();
+});
+
+test("unbranded channels never merge by display name or absorb an imported experience and its recording", () => {
+	const common: PersonalRecord = { ...record, recordSource: { name: "Weekend", preset: "feed" }, saved: false };
+	const rows = ["a", "b", "a", "b"].map((key, i) => ({ ...common, connector: `custom:${key}`, id: `event:${i}` }));
+	const audio: PersonalRecord = { ...record, kind: "recording", meetingId: "audio", id: "recording:1" };
+	const history: PersonalRecord = {
+		...record,
+		kind: "memory",
+		connector: "wechat-history",
+		sourceMeetingId: "audio",
+		id: "memory:1",
+	};
+	const [day] = timelineDays([...rows, audio, history, { ...history, id: "memory:2", connector: "ai-history" }]).days;
+	const onOpen = vi.fn();
+	render(<I18nextProvider i18n={i18n}>{day && <TimelineDay day={day} onOpen={onOpen} />}</I18nextProvider>);
+	const groups = screen.getAllByRole("button", { name: /Weekend.*已载入 2 条记录/ });
+	expect(groups).toHaveLength(2);
+	expect(screen.queryByText(/custom:/)).toBeNull();
+	expect(day?.moments).toHaveLength(6);
+	expect(day?.moments.find((m) => m.record === history)?.recording).toBe(audio);
+});
+
 test.each([
 	[{ brand: "wechat", preset: "direct" }, "微信 · 私聊"],
 	[{ brand: "wechat", preset: "message" }, "微信 · 聊天"],

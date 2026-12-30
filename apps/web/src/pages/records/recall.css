@@ -591,6 +591,41 @@
 	font-weight: var(--font-weight-medium);
 	line-height: 1.47;
 }
+.recall-channel .recall-stamp {
+	column-gap: var(--spacing-1);
+}
+.recall-channel-name {
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-primary);
+}
+.recall-channel .recall-stamp small {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	color: var(--color-text-secondary);
+}
+.recall-channel[aria-expanded="true"] small svg {
+	transform: rotate(180deg);
+}
+.recall-channel-items .recall-moment {
+	padding-block: var(--spacing-2);
+}
+.recall-channel-items .recall-moment-title {
+	font-size: var(--text-body);
+}
+.recall-channel-items .recall-moment > button {
+	padding-inline-start: var(--spacing-4);
+}
+.recall-channel-items .recall-moment::before {
+	display: none;
+}
+@media (pointer: coarse) {
+	.recall-moment > .recall-channel {
+		min-height: var(--hit-target);
+		margin-block: calc((32px - var(--hit-target)) / 2);
+	}
+}
 .recall-moment-photos {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -677,7 +712,8 @@
 	.recall-moment:not([data-during])::before {
 		display: none;
 	}
-	.recall-moment:not(:last-child)::after {
+	.recall-moment:not(:last-child)::after,
+	.recall-channel-items:not(:last-child) .recall-moment::after {
 		content: "";
 		position: absolute;
 		inset-inline-start: var(--axis);

@@ -31,12 +31,18 @@ export function isConnectorThread(r: PersonalRecord): r is PersonalRecord & { co
 	return isConnectorEvent(r) && !!r.threadRef;
 }
 
+function channelBrand(r: PersonalRecord) {
+	return BRANDS.find((item) => item.id === r.recordSource?.brand);
+}
+
+export function channelName(r: PersonalRecord, locale: string) {
+	return channelBrand(r)?.name[locale.startsWith("zh") ? "zh" : "en"] ?? r.recordSource?.name;
+}
+
 export function sourceLabel(r: PersonalRecord, t: TFunction, locale: string) {
 	if (isConnectorEvent(r)) {
-		const source = r.recordSource;
-		const preset = source?.preset;
-		const brand = BRANDS.find((item) => item.id === source?.brand);
-		const name = brand?.name[locale.startsWith("zh") ? "zh" : "en"] ?? source?.name;
+		const preset = r.recordSource?.preset;
+		const name = channelName(r, locale);
 		const kind =
 			preset && Object.hasOwn(CUSTOM_RECORD_PRESETS, preset)
 				? t(`recall.preset.${preset}`)
@@ -189,7 +195,31 @@ export type Moment = {
 	until: string | undefined;
 	during: boolean;
 };
-export type Day = { date: string; moments: Moment[]; archive: PersonalRecord[] };
+type Channel = { channel: string; moments: Moment[] };
+export type Day = { date: string; moments: Moment[]; rows: (Moment | Channel)[]; archive: PersonalRecord[] };
+
+/** Fold only the day display. The first (newest) occurrence fixes a channel's
+ * position, while other scales and source actions still use the original moments. */
+function dayRows(moments: Moment[]) {
+	const rows: Day["rows"] = [];
+	const positions = new Map<string, number>();
+	for (const moment of moments) {
+		const r = moment.record;
+		const channel = isConnectorEvent(r) && (channelBrand(r)?.id ?? r.connector);
+		if (!channel) {
+			rows.push(moment);
+			continue;
+		}
+		const index = positions.get(channel) ?? rows.length;
+		const row = rows[index];
+		if (!row) {
+			positions.set(channel, index);
+			rows.push(moment);
+		} else if ("channel" in row) row.moments.push(moment);
+		else rows[index] = { channel, moments: [row, moment] };
+	}
+	return rows;
+}
 
 function endInstant(r: PersonalRecord) {
 	if (isDateOnly(r.at)) return;
@@ -248,7 +278,7 @@ export function timelineDays(records: PersonalRecord[], searching = false) {
 	const otherDays: Day[] = [];
 	for (const { start: date, records: rows } of periods(records, "day")) {
 		rows.sort((a, b) => timelineOrder(a.at) - timelineOrder(b.at));
-		const day: Day = { date, moments: [], archive: [] };
+		const day: Day = { date, moments: [], rows: [], archive: [] };
 		const sources = new Set(
 			rows.flatMap((r) => {
 				const key = (r.saved || r.pinned) && evidenceKey(r);
@@ -310,6 +340,7 @@ export function timelineDays(records: PersonalRecord[], searching = false) {
 		// Build bursts and overlaps forwards. Reverse only the presentation of
 		// their start times, never the shots or endpoints inside a burst.
 		day.moments.sort((a, b) => timelineOrder(b.record.at) - timelineOrder(a.record.at));
+		day.rows = searching ? day.moments : dayRows(day.moments);
 		day.archive.sort((a, b) => timelineOrder(b.at) - timelineOrder(a.at));
 		(day.moments.length ? days : otherDays).push(day);
 	}
