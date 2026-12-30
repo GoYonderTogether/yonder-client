@@ -92,9 +92,7 @@ function useLabels() {
 				: sender?.name || (role ? t(`memory.recordRole_${role}`) : "");
 		const place =
 			preset === "feed"
-				? record.brand === "wechat"
-					? t("memory.sourceMoments")
-					: t("memory.recordFeed")
+				? t("memory.recordFeed")
 				: preset === "group"
 					? [t("memory.recordGroup"), thread?.name].join(" · ")
 					: thread?.name;

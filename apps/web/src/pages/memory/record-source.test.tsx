@@ -70,6 +70,17 @@ afterEach(() => {
 	vi.resetAllMocks();
 	vi.unstubAllGlobals();
 });
+test.each([row.brand, "qq"])(
+	"feed references use the source-neutral post label and open the exact %s event",
+	async (brand) => {
+		const record: CustomRecordView = { ...row, brand, context: { preset: "feed", sender: { id: "s", name: "Alice" } } };
+		api.memoryRecord.mockResolvedValue({ record: { ...record, text: "Original post" } });
+		show(record);
+		fireEvent.click(screen.getByText("Post · Alice"));
+		await screen.findByText("Original post");
+		expect(api.memoryRecord).toHaveBeenCalledWith(record.eventId, expect.anything());
+	},
+);
 test("open an exact timeline citation and read only its group or person", async () => {
 	api.memoryRecord.mockImplementation(async (eventId: string) => ({ record: { ...row, eventId, text: "Original" } }));
 	api.memoryRecords.mockResolvedValue({ records: [{ ...row, eventId: "related", text: "Related" }] });
