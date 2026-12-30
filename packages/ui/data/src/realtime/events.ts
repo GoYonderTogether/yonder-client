@@ -3,7 +3,7 @@
  * event either patches a cached row in place or invalidates a parent key. It never refetches
  * everything.
  */
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import type {
 	BotStatusHistory,
 	ItemDetail,
@@ -63,6 +63,38 @@ function resetConnectorRecords(client: QueryClient, deviceChange = false) {
 			});
 		// Connectors and reconnect already refresh all records below.
 		if (deviceChange) void client.invalidateQueries(target);
+	}
+}
+
+const pendingRecordRefresh = new WeakSet<Query>();
+
+/** Backfill changes the head of recall. Preserve the reader's position and any page in flight.
+ * Once they leave a paginated view, reopen from a fresh head instead of fetching every old cursor. */
+function refreshConnectorRecords(client: QueryClient) {
+	const cache = client.getQueryCache();
+	for (const query of cache.findAll({ queryKey: keys.memory.allRecords() })) {
+		const [, , , kind, arg] = query.queryKey;
+		if (kind !== "list" || pendingRecordRefresh.has(query)) continue;
+		const options = arg as PersonalRecordQuery;
+		if (options.view !== "all" || options.mode || (options.kind && options.kind !== "event")) continue;
+		const paged = () => ((query.state.data as InfiniteData<PersonalRecordPage> | undefined)?.pages?.length ?? 0) > 1;
+		const busy = () => query.state.fetchStatus === "fetching" || (paged() && query.getObserversCount() > 0);
+		const refresh = () => {
+			if (paged()) cache.remove(query);
+			else void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
+		};
+		if (!busy()) {
+			refresh();
+			continue;
+		}
+		pendingRecordRefresh.add(query);
+		const unsubscribe = cache.subscribe((event) => {
+			if (event.type !== "removed" && event.type !== "observerRemoved" && event.type !== "updated") return;
+			if (event.query !== query || (event.type !== "removed" && busy())) return;
+			unsubscribe();
+			pendingRecordRefresh.delete(query);
+			if (event.type === "observerRemoved" || (event.type === "updated" && event.action.type === "success")) refresh();
+		});
 	}
 }
 
@@ -284,7 +316,8 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "memory.changed": {
-			void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
+			if (event.source === "connector") refreshConnectorRecords(queryClient);
+			else void queryClient.invalidateQueries({ queryKey: keys.memory.allRecords() });
 			for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: keys.memory.days() })) {
 				const oldest = timelineSnapshot(data)?.pages.at(-1)?.nextCursor;
 				// A day before the loaded cursor will be fresh when the user fetches that page.
