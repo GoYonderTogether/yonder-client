@@ -239,14 +239,6 @@ html[data-native-mobile="true"] [data-frame-header],
 	padding-bottom: var(--floating-status-height, 0px);
 }
 
-[data-layout-mode="mobile"] [data-conversation-scroll] {
-	scrollbar-width: none;
-}
-
-[data-layout-mode="mobile"] [data-conversation-scroll]::-webkit-scrollbar {
-	display: none;
-}
-
 [data-layout-mode]:not([data-layout-mode="mobile"]) [data-conversation-scroll] {
 	scrollbar-gutter: stable both-edges;
 }

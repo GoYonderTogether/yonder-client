@@ -45,7 +45,7 @@ async function memoryNotes(page: import("@playwright/test").Page) {
 }
 
 for (const variant of ["desktop", "narrow", "phone"] as const) {
-	test(`${variant} lists scroll using a thumb without a visible track`, async ({ page }, info) => {
+	test(`${variant} lists scroll without a visible scrollbar`, async ({ page }, info) => {
 		const mobile = variant === "phone";
 		const dark = variant === "narrow";
 		await page.setViewportSize({ width: mobile ? 390 : dark ? 900 : 1440, height: 850 });
@@ -63,7 +63,7 @@ for (const variant of ["desktop", "narrow", "phone"] as const) {
 		await expect(first).toBeVisible();
 		const scroller = first.locator("xpath=ancestor::*[@data-frame-scroll or @data-overlay-body][1]");
 		await expect.poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);
-		await expectThumbOnly(scroller);
+		await expect(scroller).toHaveCSS("scrollbar-width", "none");
 		if (mobile) {
 			await expect
 				.poll(() => scroller.evaluate((node) => Math.abs(node.getBoundingClientRect().right - innerWidth)))
@@ -76,7 +76,7 @@ for (const variant of ["desktop", "narrow", "phone"] as const) {
 	});
 }
 
-test("mobile chat keeps its intentional hidden scrollbar while the chat remains scrollable", async ({ page }) => {
+test("mobile chat keeps a visible thumb on a transparent track", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 850 });
 	await page.addInitScript(() =>
 		Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 14) Mobile" }),
@@ -88,7 +88,8 @@ test("mobile chat keeps its intentional hidden scrollbar while the chat remains 
 	});
 	await page.goto(`/messages/${conversation.id}`);
 	const scroller = page.locator("main [data-conversation-scroll]");
-	await expect(scroller).toHaveCSS("scrollbar-width", "none");
+	await expect(scroller).toHaveCSS("scrollbar-width", "thin");
+	await expectThumbOnly(scroller);
 	await expect.poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);
 });
 

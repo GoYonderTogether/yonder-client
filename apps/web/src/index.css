@@ -74,10 +74,13 @@ time,
 	background: var(--color-bg-selected);
 }
 
-/* The scroll thumb remains draggable; don't paint a visible rail behind it. Keep the defaults in
-   the base layer so scrolling surfaces that intentionally hide their bar can still opt out. */
+/* Only the message history shows a scroll thumb. Keep native scrolling everywhere. */
 @layer base {
 	* {
+		scrollbar-width: none;
+	}
+
+	[data-conversation-scroll] {
 		scrollbar-color: var(--color-border-strong) transparent;
 		scrollbar-width: thin;
 	}
@@ -85,38 +88,41 @@ time,
 	/* On older WebKit use the scrollbar parts directly. In current engines the standard
 	   declarations above preserve native thumb hit testing. */
 	@supports (not (scrollbar-color: auto)) and selector(::-webkit-scrollbar) {
-		* {
+		:not([data-conversation-scroll])::-webkit-scrollbar {
+			display: none;
+		}
+
+		[data-conversation-scroll] {
 			scrollbar-width: auto;
 		}
 
-		::-webkit-scrollbar {
+		[data-conversation-scroll]::-webkit-scrollbar {
 			width: var(--spacing-2);
 			height: var(--spacing-2);
 			background: transparent;
 		}
 
-		::-webkit-scrollbar-track,
-		::-webkit-scrollbar-track-piece,
-		::-webkit-scrollbar-corner {
+		[data-conversation-scroll]::-webkit-scrollbar-track,
+		[data-conversation-scroll]::-webkit-scrollbar-track-piece,
+		[data-conversation-scroll]::-webkit-scrollbar-corner {
 			background: transparent;
 			border: 0;
 			box-shadow: none;
 		}
 
-		::-webkit-scrollbar-button {
+		[data-conversation-scroll]::-webkit-scrollbar-button {
 			display: none;
 		}
 
-		::-webkit-scrollbar-thumb {
+		[data-conversation-scroll]::-webkit-scrollbar-thumb {
 			background: var(--color-border-strong);
 			border-radius: var(--radius-full);
 		}
 	}
 
 	@media (forced-colors: active) {
-		* {
+		[data-conversation-scroll] {
 			scrollbar-color: auto;
-			scrollbar-width: thin;
 		}
 	}
 }

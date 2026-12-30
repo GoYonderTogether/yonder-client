@@ -66,6 +66,6 @@ test("mobile chat uses the same inner margins on both sides while normal sentenc
 	expect(boxes.lineCount).toBeGreaterThan(1);
 	expect(boxes.overflow).toBeLessThanOrEqual(1);
 	expect(boxes.pageWidth).toBeLessThanOrEqual(boxes.viewportWidth);
-	expect(boxes.scrollbar).toBe("none");
+	expect(boxes.scrollbar).toBe("thin");
 	await page.screenshot({ path: test.info().outputPath("mobile-message-wrap.png"), animations: "disabled" });
 });

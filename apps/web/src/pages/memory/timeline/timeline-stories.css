@@ -12,7 +12,6 @@
 	overflow-x: auto;
 	overscroll-behavior-inline: contain;
 	scroll-padding-inline-start: var(--name);
-	scrollbar-width: thin;
 }
 .memory-stories-horizontal .memory-story-grid {
 	position: relative;
