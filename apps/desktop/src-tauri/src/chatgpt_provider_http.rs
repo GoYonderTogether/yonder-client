@@ -335,7 +335,7 @@ async fn receive(
 ) -> Result<(), Error> {
     let mut response = accepted(response).await?;
     // The Codex subscription endpoint can return HTTP 200 with no Content-Type.
-    // Still require a valid SSE stream ending in response.completed.
+    // Still require a verified Responses terminal, including an explicit output ceiling.
     if let Some(header) = response.headers().get("content-type") {
         let mime = header.to_str().map_err(|_| "invalid_response")?;
         if !mime
@@ -395,13 +395,15 @@ impl ResponseGuard {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let mut event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         // Error bodies can mention account details. Map their code locally and never forward them.
-        response_event(&event, &mut |_| Ok(()))?;
-        if self.require_astra
-            && matches!(
-                event["type"].as_str(),
-                Some("response.created" | "response.completed")
-            )
-        {
+        let limited = event["type"] == "response.incomplete"
+            && event["response"]["incomplete_details"]["reason"] == "max_output_tokens"
+            && event["response"]["status"] == "incomplete"
+            && event["response"]["error"].is_null();
+        // Only the frame relay can resume. The text-only caller still rejects an incomplete reply.
+        if !limited {
+            response_event(&event, &mut |_| Ok(()))?;
+        }
+        if self.require_astra {
             if let Some(model) = event
                 .pointer("/response/model")
                 .filter(|value| !value.is_null())
@@ -440,7 +442,10 @@ impl ResponseGuard {
         {
             self.saw_text = true;
         }
-        let frame = if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
+        let frame = if limited {
+            // SseFrames has reduced this terminal to the reason, token counts and call marker.
+            frame
+        } else if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
         {
             response.retain(|key, _| {
                 matches!(key.as_str(), "model" | "usage" | "status" | "reasoning")
@@ -476,7 +481,7 @@ impl ResponseGuard {
         if frame.len() > 64 * 1024 {
             return Err("invalid_response");
         }
-        if held > 0 && event["type"] != "response.completed" {
+        if held > 0 && event["type"] != "response.completed" && !limited {
             self.prefix.drain(..self.prefix.len() - held);
             self.held.push(frame);
             return Ok(());
@@ -856,6 +861,63 @@ mod tests {
                 .efforts
                 .is_none()
         );
+    }
+
+    #[test]
+    fn output_limit_is_relayed_only_for_resumable_responses() {
+        let mut event = json!({"type":"response.incomplete","extra":"hidden","response":{
+            "status":"incomplete","model":ASTRA,"incomplete_details":{"reason":"max_output_tokens"},
+            "usage":{"output_tokens":21,"input_tokens_details":{"cached_tokens":12},"extra":"hidden"},
+            "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]},
+                {"type":"function_call","arguments":"hidden"}]
+        }});
+        let forward = |event: &Value, streamed: bool| {
+            let mut guard = ResponseGuard {
+                require_astra: true,
+                ..Default::default()
+            };
+            let mut frames = vec![];
+            let mut wire = String::new();
+            if streamed {
+                wire.push_str(
+                    "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n",
+                );
+            }
+            wire.push_str(&format!("data: {event}\n\n"));
+            let result = codex_parser().push(wire.as_bytes(), Some("secret"), &mut |frame| {
+                guard.forward(frame, "secret", Some("private-workspace"), &mut |data| {
+                    frames.push(data);
+                    Ok(())
+                })
+            });
+            (result, frames)
+        };
+        for streamed in [false, true] {
+            let (result, frames) = forward(&event, streamed);
+            assert_eq!(result, Ok(true));
+            assert_eq!(frames.len(), 2);
+            assert!(frames[0].contains("OK"));
+            assert!(!frames.join("").contains("hidden"));
+            let terminal: Value = serde_json::from_str(&frames[1][6..]).unwrap();
+            assert_eq!(terminal["type"], "response.incomplete");
+            assert_eq!(terminal["response"]["usage"]["output_tokens"], 21);
+            assert_eq!(
+                terminal["response"]["usage"]["input_tokens_details"]["cached_tokens"],
+                12
+            );
+            assert_eq!(terminal["response"]["output"][0]["type"], "function_call");
+            assert_eq!(
+                response_event(&terminal, &mut |_| Ok(())),
+                Err("upstream_rejected")
+            );
+        }
+        event["response"]["model"] = json!("other");
+        assert_eq!(forward(&event, false), (Err("model_unavailable"), vec![]));
+        event["response"]["model"] = json!(ASTRA);
+        event["response"]["output"][0]["content"][0]["text"] = json!("private-workspace");
+        assert_eq!(forward(&event, false), (Err("invalid_response"), vec![]));
+        event["response"]["incomplete_details"]["reason"] = json!("content_filter");
+        assert_eq!(forward(&event, false), (Err("upstream_rejected"), vec![]));
     }
 
     #[test]

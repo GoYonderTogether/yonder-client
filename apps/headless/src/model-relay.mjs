@@ -136,7 +136,49 @@ function post(socketPath, endpoint, body, signal) {
 	});
 }
 
+// An incomplete envelope can echo instructions and partial tool arguments.
+// Only the stop reason, counts and presence of a call are needed to resume.
+function outputLimit(response) {
+	const usage = {};
+	for (const key of ["input_tokens", "output_tokens", "total_tokens"]) {
+		const count = response.usage?.[key];
+		if (Number.isSafeInteger(count) && count >= 0) usage[key] = count;
+	}
+	const cached = response.usage?.input_tokens_details?.cached_tokens;
+	if (Number.isSafeInteger(cached) && cached >= 0) usage.input_tokens_details = { cached_tokens: cached };
+	return {
+		type: "response.incomplete",
+		response: {
+			status: "incomplete",
+			incomplete_details: { reason: "max_output_tokens" },
+			usage: Object.keys(usage).length ? usage : undefined,
+			output: response.output?.some((item) => item.type === "function_call") ? [{ type: "function_call" }] : undefined,
+		},
+	};
+}
+
 async function stream(response, chunk) {
+	// Preserve whole SSE frames; the gateway bounds both byte count and relay sequence numbers.
+	let batch = "",
+		bytes = 0,
+		lastSent = 0,
+		sawText = false;
+	function flush() {
+		if (!batch) return;
+		chunk(batch);
+		batch = "";
+		bytes = 0;
+		lastSent = Date.now();
+	}
+	function append(event) {
+		const frame = `data: ${JSON.stringify(event)}\n\n`;
+		const size = Buffer.byteLength(frame);
+		check(size <= 65536);
+		if (bytes + size > 65536) flush();
+		batch += frame;
+		bytes += size;
+		if (!lastSent || Date.now() - lastSent >= 64) flush();
+	}
 	response.setEncoding("utf8");
 	let pending = "";
 	if (response.statusCode !== 200) {
@@ -163,11 +205,34 @@ async function stream(response, chunk) {
 			if (!raw) continue;
 			const event = JSON.parse(raw);
 			check(typeof event?.type === "string");
-			if (["error", "response.failed", "response.incomplete"].includes(event.type)) {
+			const r = event.response;
+			const limited =
+				event.type === "response.incomplete" &&
+				r?.incomplete_details?.reason === "max_output_tokens" &&
+				(r.status == null || r.status === "incomplete");
+			if (
+				event.type === "error" ||
+				event.type === "response.failed" ||
+				event.error != null ||
+				r?.error != null ||
+				(event.type === "response.incomplete" && !limited) ||
+				(event.type === "response.completed" && r?.status != null && r.status !== "completed")
+			) {
 				throw new Error(errors.has(event.error) ? event.error : "upstream_rejected");
 			}
-			chunk(`data: ${JSON.stringify(event)}\n\n`);
-			if (event.type === "response.completed") {
+			if (event.type === "response.output_text.delta" && event.delta) sawText = true;
+			if (limited && !sawText) {
+				let text = "";
+				for (const item of r.output ?? []) {
+					if (item.type !== "message" || item.role !== "assistant") continue;
+					for (const part of item.content ?? [])
+						if (part.type === "output_text" && typeof part.text === "string") text += part.text;
+				}
+				if (text) append({ type: "response.output_text.delta", delta: text });
+			}
+			append(limited ? outputLimit(r) : event);
+			if (limited || event.type === "response.completed") {
+				flush();
 				chunk("data: [DONE]\n\n");
 				return;
 			}

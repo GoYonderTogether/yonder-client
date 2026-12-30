@@ -7,7 +7,7 @@
 //! only then does the parser report the terminal.
 
 use crate::device_model_http::{Wire, contains_credential, rejection};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub type Error = &'static str;
 const MAX_FRAME: usize = 64 * 1024;
@@ -23,11 +23,12 @@ pub struct SseFrames {
     event: Option<(String, Option<String>)>,
     event_name: Option<String>,
     total: usize,
+    saw_text: bool,
 }
 
 impl SseFrames {
     pub fn new(wire: Wire) -> Self {
-        Self { wire, max_line: MAX_FRAME - 3, reject: rejection, line: Vec::new(), event: None, event_name: None, total: 0 }
+        Self { wire, max_line: MAX_FRAME - 3, reject: rejection, line: Vec::new(), event: None, event_name: None, total: 0, saw_text: false }
     }
 
     pub fn with_line_limit(mut self, bytes: usize) -> Self {
@@ -60,6 +61,9 @@ impl SseFrames {
                         let kind = kind.as_deref().ok_or("invalid_response")?;
                         if event_name.as_deref().is_some_and(|name| name != kind) { return Err("invalid_response"); }
                         if self.wire == Wire::OpenAiResponses {
+                            if kind == "response.incomplete" {
+                                return self.output_limit(&event, emit);
+                            }
                             emit(format!("data: {event}\n\n"))?;
                             if kind == "response.completed" { return Ok(true); }
                             self.line.clear();
@@ -89,6 +93,11 @@ impl SseFrames {
                         let status = error["code"].as_u64().and_then(|n| u16::try_from(n).ok()).unwrap_or(0);
                         return Err((self.reject)(code, status));
                     }
+                    if parsed["type"] == "response.output_text.delta"
+                        && parsed["delta"].as_str().is_some_and(|s| !s.is_empty())
+                    {
+                        self.saw_text = true;
+                    }
                     if self.wire != Wire::OpenAi {
                         let name = parsed.get("type").and_then(Value::as_str).ok_or("invalid_response")?;
                         if name.is_empty() || name.len() > 64 || !name.bytes().all(|c| {
@@ -111,6 +120,60 @@ impl SseFrames {
             self.line.clear();
         }
         Ok(false)
+    }
+
+    // The final envelope can echo the prompt, authorization metadata and
+    // incomplete tool arguments. Only the length stop can be continued.
+    fn output_limit(&self, raw: &str, emit: &mut impl FnMut(String) -> Result<(), Error>) -> Result<bool, Error> {
+        let event: Value = serde_json::from_str(raw).map_err(|_| "invalid_response")?;
+        let response = &event["response"];
+        if response["incomplete_details"]["reason"] != "max_output_tokens"
+            || !response["error"].is_null()
+            || (!response["status"].is_null() && response["status"] != "incomplete")
+        {
+            return Err("upstream_rejected");
+        }
+        let mut safe = json!({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}});
+        if let Some(model) = response["model"].as_str() {
+            safe["model"] = json!(model);
+        } else if !response["model"].is_null() {
+            return Err("invalid_response");
+        }
+        for field in ["input_tokens", "output_tokens", "total_tokens"] {
+            if let Some(count) = response["usage"][field].as_u64() {
+                safe["usage"][field] = json!(count);
+            }
+        }
+        if let Some(count) = response.pointer("/usage/input_tokens_details/cached_tokens").and_then(Value::as_u64) {
+            safe["usage"]["input_tokens_details"]["cached_tokens"] = json!(count);
+        }
+        let mut text = String::new();
+        for item in response["output"].as_array().into_iter().flatten() {
+            if item["type"] == "function_call" {
+                safe["output"] = json!([{"type":"function_call"}]);
+            } else if !self.saw_text && item["type"] == "message" && item["role"] == "assistant" {
+                for part in item["content"].as_array().into_iter().flatten() {
+                    if part["type"] == "output_text" {
+                        text.push_str(part["text"].as_str().ok_or("invalid_response")?);
+                    }
+                }
+            }
+        }
+        if !text.is_empty() {
+            let mut delta = json!({"type":"response.output_text.delta","delta":text});
+            // Keep the terminal model check ahead of any synthesized text.
+            if let Some(model) = safe.get("model") {
+                delta["response"]["model"] = model.clone();
+            }
+            let frame = format!("data: {delta}\n\n");
+            if frame.len() > MAX_FRAME { return Err("invalid_response"); }
+            emit(frame)?;
+        }
+        let terminal = json!({"type":"response.incomplete","response":safe});
+        let frame = format!("data: {terminal}\n\n");
+        if frame.len() > MAX_FRAME { return Err("invalid_response"); }
+        emit(frame)?;
+        Ok(true)
     }
 }
 

@@ -736,6 +736,21 @@ it("binds a local Responses service to the signed-in device only, validating rev
 		if (calls.length === 4) return res.writeHead(401).end('{"error":"needs_reauth"}');
 		if (calls.length === 5) return server.emit("waiting");
 		res.writeHead(200, { "content-type": "text/event-stream" });
+		const reason = calls.at(-1).body.instructions;
+		if (reason) {
+			const terminal = {
+				type: "response.incomplete",
+				private: "hidden",
+				response: {
+					status: "incomplete",
+					incomplete_details: { reason },
+					output: [{ type: "function_call", arguments: "hidden" }],
+					usage: { output_tokens: 3000, extra: "hidden" },
+				},
+			};
+			const delta = 'data: {"type":"response.output_text.delta","delta":"你好"}\r\n\r\n';
+			return res.end(`${delta.repeat(3000)}data: ${JSON.stringify(terminal)}\n\n`);
+		}
 		res.write('data: {"type":"response.output_text.delta","delta":"你好"}\r\n\r');
 		res.end(calls.length === 1 ? '\ndata: {"type":"response.completed"}\n\n' : "\n");
 	});
@@ -829,10 +844,45 @@ it("binds a local Responses service to the signed-in device only, validating rev
 	await relay(msg);
 	await relay({ ...msg, type: "provider.relay.cancel" });
 	await pending;
+	assert.deepEqual(sent, []);
+	await relay({ ...msg, body: { ...body, instructions: "max_output_tokens" } });
+	const chunks = sent.filter((e) => e.type === "provider.relay.chunk");
+	assert.ok(chunks.length < 2048);
+	assert.equal(sent.at(-1).nextSeq, chunks.length);
+	assert.equal(sent.at(-1).error, undefined);
+	assert.equal(chunks.at(-1).part, "data: [DONE]\n\n");
+	for (const [index, { part, seq }] of chunks.entries()) {
+		assert.equal(seq, index);
+		assert.ok(Buffer.byteLength(part) <= 65536);
+		assert.ok(part.endsWith("\n\n"));
+		assert.ok(!part.includes("hidden"));
+	}
+	const events = chunks.slice(0, -1).flatMap(({ part }) =>
+		part
+			.trim()
+			.split("\n\n")
+			.map((line) => JSON.parse(line.slice(6))),
+	);
+	assert.equal(events.length, 3001);
+	assert.ok(events.slice(0, -1).every((e) => e.delta === "你好"));
+	assert.deepEqual(events.at(-1), {
+		type: "response.incomplete",
+		response: {
+			status: "incomplete",
+			incomplete_details: { reason: "max_output_tokens" },
+			output: [{ type: "function_call" }],
+			usage: { output_tokens: 3000 },
+		},
+	});
+	sent.length = 0;
+	await relay({ ...msg, body: { ...body, instructions: "content_filter" } });
+	assert.equal(sent.at(-1).error, "upstream_rejected");
+	assert.ok(!sent.some((e) => e.part?.includes("[DONE]")));
+	sent.length = 0;
 	lifetime.abort();
 	await relay(msg);
 	assert.deepEqual(sent, []);
-	assert.equal(calls.length, 5);
+	assert.equal(calls.length, 7);
 });
 
 it("completion recovery keeps no second output copy, drops foreign jobs and never confirms a lost exit", async (t) => {
