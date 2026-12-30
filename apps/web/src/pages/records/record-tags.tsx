@@ -235,18 +235,3 @@ function TagPicker({ add, close }: { add: boolean; close: () => void }) {
 		</Overlay>
 	);
 }
-
-export function TagHeading({ tag, count, more }: { tag: string; count: number | undefined; more: boolean }) {
-	const { t } = useTranslation();
-	const navigate = useNavigate();
-	return (
-		<div className="record-tag-heading">
-			<Hash size={20} aria-hidden />
-			<h2>{tag}</h2>
-			{count !== undefined && <small>{t(more ? "records.loadedCount" : "records.tagCount", { count })}</small>}
-			<IconButton aria-label={t("records.all")} onClick={() => navigate("/memory", { replace: true })}>
-				<X />
-			</IconButton>
-		</div>
-	);
-}

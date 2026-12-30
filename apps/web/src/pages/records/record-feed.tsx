@@ -59,15 +59,18 @@ function FeedTag({ name }: { name: string }) {
 type EntryMenu = (record: PersonalRecord) => ReactNode;
 
 function Entry({
+	activeTag,
 	record: r,
 	onOpen,
 	menu,
 }: {
+	activeTag: string;
 	record: PersonalRecord;
 	onOpen: OpenRecord;
 	menu?: EntryMenu | undefined;
 }) {
 	const { t, i18n } = useTranslation();
+	const tags = activeTag ? r.tags.filter((tag) => tag !== activeTag) : r.tags;
 	const text = r.text?.trim();
 	const note = r.kind === "note";
 	const recording = r.kind === "recording";
@@ -160,7 +163,7 @@ function Entry({
 					</button>
 				)}
 				<RecordMedia record={r} feed />
-				{(!!place || !!source || showSourceTime || r.tags.length > 0) && (
+				{(!!place || !!source || showSourceTime || tags.length > 0) && (
 					<footer className="record-meta">
 						{(source || showSourceTime) && (
 							<button type="button" onClick={() => onOpen(r)}>
@@ -168,7 +171,7 @@ function Entry({
 								{source && <span>{source}</span>}
 							</button>
 						)}
-						{r.tags.map((tag) => (
+						{tags.map((tag) => (
 							<FeedTag key={tag} name={tag} />
 						))}
 						{place && (
@@ -309,12 +312,14 @@ function revealRecords(node: HTMLDivElement | null) {
 }
 
 export function RecordFeed({
+	activeTag = "",
 	pinsInSidebar = false,
 	menu,
 	page,
 	onOpen,
 	onAdd,
 }: {
+	activeTag?: string;
 	pinsInSidebar?: boolean;
 	menu?: EntryMenu;
 	page: ReturnType<typeof useRecords>;
@@ -345,7 +350,7 @@ export function RecordFeed({
 					<Day date={day.date} />
 					<div>
 						{day.entries.map((r) => (
-							<Entry menu={menu} key={r.id} record={r} onOpen={onOpen} />
+							<Entry activeTag={activeTag} menu={menu} key={r.id} record={r} onOpen={onOpen} />
 						))}
 					</div>
 				</section>

@@ -331,6 +331,10 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 	const feed = page.getByRole("region", { name: "记录", exact: true }).locator(".record-feed");
 	await expect(feed).toContainText("新猫窝");
 	await expect(feed).not.toContainText("读书清单");
+	await expect(page.locator(".record-tag-heading")).toHaveCount(0);
+	await expect(feed.locator(".record-meta")).toHaveCount(0);
+	await nav.getByRole("link", { name: "全部记录" }).click();
+	await expect(feed.getByText("#猫咪")).toBeVisible();
 	await page.reload();
 	await expect(nav.getByRole("link", { name: "猫咪" })).toBeVisible();
 	await nav.getByRole("link", { name: "猫咪" }).click();
@@ -344,7 +348,7 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 		await page.getByRole("button", { name: "保存", exact: true }).click();
 		await expect(feed).toContainText(text);
 		expect(items[0]?.tags).toEqual(remove ? [] : ["猫咪"]);
-		await expect(page.locator(".record-tag-heading")).toHaveCount(remove ? 0 : 1);
+		await expect(nav.locator("a[aria-current]")).toContainText(remove ? "全部记录" : "猫咪");
 	}
 	await nav.getByRole("button", { name: "添加标签" }).click();
 	await page.getByRole("button", { name: "置顶「读书」", exact: true }).click();
@@ -352,7 +356,7 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 	await expect(nav.locator(".record-sidebar-tags a").first()).toContainText("读书");
 	await page.getByPlaceholder("搜索或新建标签").fill("灵感");
 	await page.getByText("新建「灵感」").click();
-	await expect(page.locator(".record-tag-heading")).toContainText("灵感");
+	await expect(nav.locator("a[aria-current]")).toContainText("灵感");
 	await page.setViewportSize({ width: 390, height: 820 });
 	const bar = page.locator(".record-quick-tags");
 	await expect(bar.getByRole("link", { name: "灵感" })).toHaveAttribute("aria-current", "page");

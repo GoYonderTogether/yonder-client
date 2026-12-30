@@ -27,7 +27,7 @@ import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
 import { recordPinChange } from "./record-marks.ts";
 import { RecordSearch, type RecordSearchReturn } from "./record-search.tsx";
-import { RecordLinks, RecordTags, TagHeading, useRecordTag } from "./record-tags.tsx";
+import { RecordLinks, RecordTags, useRecordTag } from "./record-tags.tsx";
 import { useRecord, useRecordActions, useRecords } from "./records-api.ts";
 import "./records.css";
 
@@ -296,14 +296,8 @@ export function RecordsPage() {
 					) : (
 						<>
 							{!listVisible && <RecordTags compact />}
-							{listVisible && tag && (
-								<TagHeading
-									tag={tag}
-									count={page.isPending || page.isError ? undefined : page.records.length}
-									more={!!page.hasNextPage}
-								/>
-							)}
 							<RecordFeed
+								activeTag={tag}
 								menu={(record) => (
 									<NoteMenu
 										onEdit={() => setSheet({ kind: "edit", record })}
