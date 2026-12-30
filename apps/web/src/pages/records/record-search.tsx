@@ -236,7 +236,14 @@ function SearchHit({
 	const { t, i18n } = useTranslation();
 	const date = memoryFormat.date(dayOf(r.at), i18n.language, !r.at.startsWith(String(new Date().getFullYear())));
 	const title = messagePreview(recordTitle(r, t));
-	const meta = [date, memoryFormat.time(r.at, i18n.language), sourceLabel(r, t), durationLabel(r.durationMs), r.place]
+	const label = sourceLabel(r, t, i18n.language);
+	const meta = [
+		date,
+		memoryFormat.time(r.at, i18n.language),
+		!r.recordSource && label,
+		durationLabel(r.durationMs),
+		r.place,
+	]
 		.filter(Boolean)
 		.join(" · ");
 	const body = q && r.text && r.text !== r.title ? messagePreview(r.text) : "";
@@ -252,7 +259,10 @@ function SearchHit({
 						{highlightLabel(body.slice(Math.max(0, offset - 18)), q)}
 					</span>
 				)}
-				<small>{highlightLabel(meta, q)}</small>
+				<small data-record-source={r.recordSource ? true : undefined}>
+					<span>{highlightLabel(meta, q)}</span>
+					{r.recordSource && <span>{highlightLabel(label, q)}</span>}
+				</small>
 			</span>
 		</button>
 	);

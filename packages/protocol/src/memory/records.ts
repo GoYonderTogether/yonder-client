@@ -1,4 +1,6 @@
+import type { BrandId } from "../brands.ts";
 import type { Attachment } from "../chat/chat.ts";
+import type { CustomRecordPreset } from "../connectors/records.ts";
 
 export type PersonalRecordKind =
 	| "note"
@@ -36,6 +38,8 @@ export interface PersonalRecord {
 	entryId?: string;
 	/** Present only for a verified single source, never inferred from the subject. */
 	connector?: string;
+	/** Granted text event only. Use a registered brand or the installed display name, never a source identifier. */
+	recordSource?: { brand?: BrandId; name?: string; preset?: CustomRecordPreset };
 	/** Owner-scoped opaque grouping key. Never a contact name or the upstream thread ID. */
 	threadRef?: string;
 	itemId?: string;

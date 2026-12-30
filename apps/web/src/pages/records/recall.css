@@ -293,6 +293,14 @@
 	font-size: var(--text-caption);
 	color: var(--color-text-tertiary);
 }
+.recall-summary small[data-record-source],
+.recall-detail > header[data-record-source] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--spacing-2);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 .recall-summary small svg {
 	display: inline;
 	vertical-align: middle;

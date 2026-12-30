@@ -6,6 +6,8 @@ import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecallDetail } from "./recall-detail.tsx";
+import { timelineDays } from "./recall-model.ts";
+import { TimelineDay } from "./recall-rows.tsx";
 
 const openFile = vi.hoisted(() => vi.fn());
 vi.mock("../memory/record-source.tsx", () => ({
@@ -91,8 +93,38 @@ test("an unlinked event displays a date without inventing an external action, mi
 
 test("a connector conversation rechecks the selected event without exposing its cached snippet", () => {
 	openDetail({ connector: "custom:chat", threadRef: "thread", text: "stale snippet" });
+	expect(screen.getByText("聊天")).toBeVisible();
 	expect(screen.getByTestId("source")).toHaveTextContent("1/custom:chat/thread");
 	expect(screen.queryByText("stale snippet")).toBeNull();
+});
+test("a source label is display-only, even for two conversations with the same title", () => {
+	const base = { ...record, connector: "custom:hidden-slug", threadRef: "thread" };
+	const first = { ...base, recordSource: { brand: "wechat", preset: "group" } } satisfies PersonalRecord;
+	const second = {
+		...base,
+		id: "event:2",
+		connector: "custom:another-hidden-slug",
+		recordSource: { brand: "qq", preset: "group" },
+	} satisfies PersonalRecord;
+	const [day] = timelineDays([first, second]).days;
+	const onOpen = vi.fn();
+	render(<I18nextProvider i18n={i18n}>{day && <TimelineDay day={day} onOpen={onOpen} />}</I18nextProvider>);
+	expect(screen.getAllByText(record.title)).toHaveLength(2);
+	fireEvent.click(screen.getByRole("button", { name: /微信 · 群聊/ }));
+	expect(onOpen).toHaveBeenLastCalledWith(first);
+	fireEvent.click(screen.getByRole("button", { name: /QQ · 群聊/ }));
+	expect(onOpen).toHaveBeenLastCalledWith(second);
+	expect(screen.queryByText(/hidden-slug|thread/)).toBeNull();
+});
+test.each([
+	[{ brand: "wechat", preset: "direct" }, "微信 · 私聊"],
+	[{ brand: "wechat", preset: "message" }, "微信 · 聊天"],
+	[{ name: "Kimi", preset: "assistant" }, "Kimi · AI 对话"],
+	[{ preset: "feed" }, "动态"],
+	[{ preset: "link" }, "分享链接"],
+] as const)("labels the declared event without deriving its type from a conversation: %s", (recordSource, label) => {
+	openDetail({ connector: "custom:chat", threadRef: "thread", recordSource });
+	expect(screen.getByText(label)).toBeVisible();
 });
 test("unthreaded lifecycle records remain readable without an invented chat", () => {
 	openDetail({ connector: "custom:chat", text: "Task finished" });

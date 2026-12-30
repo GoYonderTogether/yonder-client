@@ -110,7 +110,7 @@ function Entry({
 		observer.observe(node);
 		return () => observer.disconnect();
 	}, [caption, inline, hasText]);
-	const source = !note && !recording && r.kind !== "photo" ? sourceLabel(r, t) : "";
+	const source = !note && !recording && r.kind !== "photo" ? sourceLabel(r, t, i18n.language) : "";
 	const captionNode =
 		note && caption && (inline || hasText) ? (
 			<span ref={captionRef} className="record-caption" data-expanded={expanded || undefined}>

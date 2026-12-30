@@ -53,9 +53,9 @@ export function RecallDetail({
 	if (isConnectorThread(r))
 		return (
 			<article className="recall-detail">
-				<header>
+				<header data-record-source={r.recordSource ? true : undefined}>
 					<time dateTime={r.at}>{detailTime(r, i18n.language)}</time>
-					<span>{sourceLabel(r, t)}</span>
+					<span>{sourceLabel(r, t, i18n.language)}</span>
 				</header>
 				<ConnectorMessage key={r.id} eventId={r.id.slice(6)} source={r.connector} threadId={r.threadRef} />
 			</article>
@@ -81,11 +81,11 @@ export function RecallDetail({
 	const content = heading && heading[1]?.trim() === title ? body?.slice(heading[0].length).trimStart() : body;
 	return (
 		<article className="recall-detail" data-photo={photo || undefined}>
-			<header>
+			<header data-record-source={r.recordSource ? true : undefined}>
 				<time dateTime={at}>
 					{update ? t("records.updated", { time: sourceTime(at, i18n.language, t) }) : detailTime(r, i18n.language)}
 				</time>
-				{!photo && <span>{sourceLabel(r, t)}</span>}
+				{!photo && <span>{sourceLabel(r, t, i18n.language)}</span>}
 			</header>
 			{showHeading && <h1>{title}</h1>}
 			{photo && media}

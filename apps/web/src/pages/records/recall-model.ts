@@ -1,4 +1,4 @@
-import { PlaceClusters } from "@yonder/protocol";
+import { BRANDS, CUSTOM_RECORD_PRESETS, PlaceClusters } from "@yonder/protocol";
 import type { TFunction } from "i18next";
 import { localDay } from "../items-format.ts";
 import { isDateOnly, parseDay, timelineOrder } from "../memory/memory-format.ts";
@@ -23,12 +23,28 @@ export type Scale = (typeof scales)[number];
 export const fileTypes = ["recent", "docs", "audio", "links", "other"] as const;
 export type FileType = (typeof fileTypes)[number];
 
-export function isConnectorThread(r: PersonalRecord): r is PersonalRecord & { connector: string; threadRef: string } {
-	return r.kind === "event" && r.id.startsWith("event:") && !!r.connector?.startsWith("custom:") && !!r.threadRef;
+function isConnectorEvent(r: PersonalRecord) {
+	return r.kind === "event" && r.id.startsWith("event:") && !!r.connector?.startsWith("custom:");
 }
 
-export function sourceLabel(r: PersonalRecord, t: TFunction) {
-	if (isConnectorThread(r)) return t("recall.kind.message");
+export function isConnectorThread(r: PersonalRecord): r is PersonalRecord & { connector: string; threadRef: string } {
+	return isConnectorEvent(r) && !!r.threadRef;
+}
+
+export function sourceLabel(r: PersonalRecord, t: TFunction, locale: string) {
+	if (isConnectorEvent(r)) {
+		const source = r.recordSource;
+		const preset = source?.preset;
+		const brand = BRANDS.find((item) => item.id === source?.brand);
+		const name = brand?.name[locale.startsWith("zh") ? "zh" : "en"] ?? source?.name;
+		const kind =
+			preset && Object.hasOwn(CUSTOM_RECORD_PRESETS, preset)
+				? t(`recall.preset.${preset}`)
+				: r.threadRef
+					? t("recall.kind.message")
+					: undefined;
+		return [name, kind].filter(Boolean).join(" · ") || t("recall.connector");
+	}
 	switch (r.connector) {
 		case "wechat-history":
 			return t("recall.wechatHistory");

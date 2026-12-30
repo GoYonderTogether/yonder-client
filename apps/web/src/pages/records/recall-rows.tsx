@@ -76,12 +76,13 @@ export function RecordRow({
 	const locale = i18n.language;
 	const when = memoryFormat.time(r.at, locale);
 	const count = photoCount(r);
-	const kind = sourceLabel(r, t);
+	const kind = sourceLabel(r, t, locale);
+	const source = r.recordSource && style === "date" ? kind : undefined;
 	const date = memoryFormat.date(dayOf(r.at), locale, !r.at.startsWith(String(new Date().getFullYear())));
 	const meta = [
 		date,
 		style === "date" && when,
-		style === "date" && kind,
+		style === "date" && !source && kind,
 		r.sourceMeetingId && t("recall.related"),
 		durationLabel(r.durationMs),
 		style === "file" && !count && r.attachments[0]?.name !== r.title && r.attachments[0]?.name,
@@ -94,9 +95,12 @@ export function RecordRow({
 			<RecordCover record={r} />
 			<span className="recall-summary">
 				<span>{count ? t("recall.photoCount", { count }) : messagePreview(r.title) || r.title || r.text || kind}</span>
-				<small>
-					<RecordMark record={r} />
-					{meta}
+				<small data-record-source={source ? true : undefined}>
+					<span>
+						<RecordMark record={r} />
+						{meta}
+					</span>
+					{source && <span>{source}</span>}
 				</small>
 			</span>
 		</button>
@@ -199,7 +203,7 @@ function MomentRow({ moment, onOpen }: { moment: Moment; onOpen: OpenRecord }) {
 	const audioRange = audio && !sameRange ? timeRange(audio, audio.endsAt, i18n.language) : "";
 	const images = records.reduce((n, row) => n + recordPhotos(row).length, 0);
 	const count = images || photoCount(r);
-	const source = sourceLabel(r, t);
+	const source = sourceLabel(r, t, i18n.language);
 	const title = photoCount(r) ? "" : messagePreview(r.title) || r.title || r.text;
 	const caption = [
 		r.kind !== "photo" || r.connector ? source : "",
