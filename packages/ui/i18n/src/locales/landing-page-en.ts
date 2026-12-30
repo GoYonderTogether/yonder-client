@@ -38,6 +38,7 @@ export const landingEn = {
 	macRequirement: "Apple silicon",
 	unavailable: "Not available",
 	version: "Version {{version}}",
+	unsupportedWindows: "Yonder requires 64-bit Windows 10 or later. Open the download link on another device.",
 	windowsRequirement: "64-bit Windows 10+",
 	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "Web" },
 	apps: {

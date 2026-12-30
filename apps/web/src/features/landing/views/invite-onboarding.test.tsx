@@ -38,6 +38,16 @@ test.each([
 	expect(screen.getByRole("checkbox")).not.toBeChecked();
 });
 
+test.each(["download", "invite"] as const)("Windows 7 offers another device instead of an exe on %s", async (mode) => {
+	vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 6.1; Win64; x64");
+	vi.stubGlobal("fetch", async () => Response.json({ account: { ...account, hasInviter: true } }));
+	show(mode);
+	expect(await screen.findByRole("button", { name: "复制下载链接" })).toBeEnabled();
+	expect(screen.getByText(/需要 64 位 Windows 10/)).toBeVisible();
+	expect(document.querySelector('a[href$=".exe"]')).toBeNull();
+	expect(screen.getByRole("link", { name: "Android" })).toBeVisible();
+});
+
 test("the standard sign-in form has no invitation shortcut", async () => {
 	vi.stubGlobal("fetch", async () => Response.json({ account: null }));
 	show("login");

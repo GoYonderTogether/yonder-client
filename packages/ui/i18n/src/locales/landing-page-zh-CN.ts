@@ -40,6 +40,7 @@ export const landingZhCN = {
 	macRequirement: "Apple silicon",
 	unavailable: "暂未提供",
 	version: "版本 {{version}}",
+	unsupportedWindows: "桌面版需要 64 位 Windows 10 或更高版本。请在手机或其他电脑上打开下载链接。",
 	windowsRequirement: "64 位 Windows 10 及以上",
 	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "网页版" },
 	apps: {

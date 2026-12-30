@@ -91,10 +91,14 @@ export function DownloadList({
 	);
 	const [copied, setCopied] = useState<boolean | null>(null);
 
-	if (environment.type === "in-app" && !onNativeOpen) {
+	if (environment.type !== "browser" && !onNativeOpen) {
 		return (
 			<div className="downloads-list">
-				<p>{t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}</p>
+				<p>
+					{environment.type === "unsupported-windows"
+						? t("landing.unsupportedWindows")
+						: t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}
+				</p>
 				<Button
 					variant="primary"
 					size="lg"

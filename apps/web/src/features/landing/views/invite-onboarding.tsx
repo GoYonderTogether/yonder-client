@@ -80,6 +80,7 @@ export function InviteOnboarding({
 
 	const otpInputRef = useRef<HTMLInputElement>(null);
 	const download = resolveDownload(version, iosUrl);
+	const unsupportedWindows = download.environment.type === "unsupported-windows";
 	const inApp = download.environment.type === "in-app";
 	const [selected, select] = useState(() => {
 		const started =
@@ -481,12 +482,12 @@ export function InviteOnboarding({
 						<p className="io-subtitle">{t("把聊过的事，接着做下去。", "Pick up where the conversation left off.")}</p>
 
 						<div className="io-download-card">
-							{inApp ? (
+							{inApp || (unsupportedWindows && !recommended) ? (
 								<>
 									<button
 										type="button"
 										className="io-primary-btn"
-										disabled={account === undefined || Boolean(account && !handoff)}
+										disabled={inApp && (account === undefined || Boolean(account && !handoff))}
 										onClick={() => void copyText(publicDownloadUrl, { fallback: true }).then((ok) => setCopied(ok))}
 									>
 										<Copy size={17} aria-hidden="true" />
@@ -497,10 +498,12 @@ export function InviteOnboarding({
 												: t("复制下载链接", "Copy download link")}
 									</button>
 									<p className="io-meta">
-										{t(
-											"也可点右上角 ···，选择“在浏览器中打开”",
-											"Or tap ··· in the top right and choose “Open in Browser”.",
-										)}
+										{unsupportedWindows
+											? landingResources[locale].translation.landing.unsupportedWindows
+											: t(
+													"也可点右上角 ···，选择“在浏览器中打开”",
+													"Or tap ··· in the top right and choose “Open in Browser”.",
+												)}
 									</p>
 								</>
 							) : recommended?.url ? (

@@ -24,7 +24,7 @@ export function DownloadControls({
 }: DownloadProps) {
 	const { t } = useTranslation();
 	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-	const inApp = environment.type === "in-app";
+	const copyOnly = environment.type !== "browser";
 	const RecommendedIcon = recommended ? DEVICE_PLATFORM_ICONS[recommended.platform] : Download;
 	const downloadOptions = Object.values(catalog).flatMap((entry) => {
 		const item = entry.platform;
@@ -43,10 +43,14 @@ export function DownloadControls({
 	});
 
 	return (
-		<div className={inApp ? "lp-download lp-download-inapp" : "lp-download"}>
-			{inApp ? (
+		<div className={copyOnly ? "lp-download lp-download-inapp" : "lp-download"}>
+			{copyOnly ? (
 				<div className="lp-inapp-card">
-					<p className="lp-download-hint">{t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}</p>
+					<p className="lp-download-hint">
+						{environment.type === "unsupported-windows"
+							? t("landing.unsupportedWindows")
+							: t("landing.inApp", { app: t(`landing.apps.${environment.app}`) })}
+					</p>
 					<div className="lp-actions">
 						<button
 							type="button"
@@ -55,7 +59,7 @@ export function DownloadControls({
 								void copyText(shareUrl, { fallback: true }).then((ok) => setCopyStatus(ok ? "copied" : "failed"))
 							}
 						>
-							{t("landing.copyLink")}
+							{t(environment.type === "unsupported-windows" ? "landing.copyDownloadLink" : "landing.copyLink")}
 						</button>
 					</div>
 					<span className="lp-download-note" role="status">

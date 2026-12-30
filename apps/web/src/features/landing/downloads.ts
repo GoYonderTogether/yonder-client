@@ -33,6 +33,7 @@ export function createDownloadCatalog(
 export function resolveDownload(version: string, iosUrl?: string, connectorPlatforms: readonly string[] = []) {
 	const environment = detectEnvironment(navigator.userAgent, navigator.maxTouchPoints);
 	const catalog = createDownloadCatalog(version, iosUrl ? { iosUrl } : {});
+	if (environment.type === "unsupported-windows") catalog.windows.url = null;
 	const entry = environment.type === "browser" && environment.platform !== "web" ? catalog[environment.platform] : null;
 	const recommended =
 		entry?.url && (!connectorPlatforms.length || connectorPlatforms.includes(entry.platform)) ? entry : null;

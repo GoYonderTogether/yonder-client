@@ -24,6 +24,7 @@ describe("detectEnvironment", () => {
 		],
 		["Android", "Mozilla/5.0 (Linux; Android 14)", 5, { type: "browser", platform: "android" }],
 		["macOS", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0, { type: "browser", platform: "macos" }],
+		["Windows 7", "Mozilla/5.0 (Windows NT 6.1; Win64; x64)", 0, { type: "unsupported-windows" }],
 		["Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 0, { type: "browser", platform: "windows" }],
 		["Linux", "Mozilla/5.0 (X11; Linux x86_64)", 0, { type: "browser", platform: "web" }],
 		["empty", "", 0, { type: "browser", platform: "web" }],
@@ -33,6 +34,19 @@ describe("detectEnvironment", () => {
 });
 
 describe("resolveDownload", () => {
+	test.each(["5.1", "6.1", "6.2", "6.3"])("never offers the installer on Windows NT %s", (version) => {
+		vi.stubGlobal("navigator", { userAgent: `Windows NT ${version}; Win64; x64`, maxTouchPoints: 0 });
+		try {
+			const { href, catalog, recommended } = resolveDownload("1");
+			expect(href).toBe("#get");
+			expect(recommended).toBeNull();
+			expect(catalog.windows.url).toBeNull();
+			expect(catalog.android.url).toBeTruthy();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	test.each([
 		["Macintosh", 0, "_aarch64.dmg"],
 		["Windows NT 10.0; Win64; x64", 0, "_x64-setup.exe"],

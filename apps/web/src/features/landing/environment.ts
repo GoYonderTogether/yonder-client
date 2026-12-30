@@ -4,7 +4,10 @@ export type LandingStorage = Pick<Storage, "get" | "set" | "remove">;
 
 export type DownloadPlatform = "macos" | "windows" | "android" | "ios" | "web";
 export type EmbeddedApp = "wechat" | "qq" | "weibo" | "dingtalk" | "feishu" | "lark" | "alipay";
-export type Environment = { type: "in-app"; app: EmbeddedApp } | { type: "browser"; platform: DownloadPlatform };
+export type Environment =
+	| { type: "unsupported-windows" }
+	| { type: "in-app"; app: EmbeddedApp }
+	| { type: "browser"; platform: DownloadPlatform };
 
 /** The first match wins, including the iPad's desktop-style user agent. */
 export function detectEnvironment(userAgent: string, maxTouchPoints: number): Environment {
@@ -20,6 +23,7 @@ export function detectEnvironment(userAgent: string, maxTouchPoints: number): En
 	}
 	if (/Android/i.test(userAgent)) return { type: "browser", platform: "android" };
 	if (/Macintosh/i.test(userAgent)) return { type: "browser", platform: "macos" };
+	if (/Windows NT [0-9]\b/i.test(userAgent)) return { type: "unsupported-windows" };
 	if (/Windows NT/i.test(userAgent)) return { type: "browser", platform: "windows" };
 	return { type: "browser", platform: "web" };
 }
