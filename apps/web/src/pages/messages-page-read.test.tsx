@@ -101,7 +101,7 @@ const conversation = (): Conversation => ({
 });
 const page = (
 	props: Partial<
-		Pick<ComponentProps<typeof ConversationPage>, "readActive" | "disconnected" | "header" | "focus">
+		Pick<ComponentProps<typeof ConversationPage>, "readActive" | "disconnected" | "header" | "focus" | "mainBotHome">
 	> = {},
 	routeState?: unknown,
 ) => (
@@ -169,8 +169,7 @@ test("a lost connection does not mark the chat read", () => {
 	expect(marked()).toBeUndefined();
 });
 
-test("a Bot chat titled with its owner keeps its avatar beside the owner caption", () => {
-	state.botChat = true;
+function stubResizeObserver() {
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
@@ -179,6 +178,31 @@ test("a Bot chat titled with its owner keeps its avatar beside the owner caption
 			disconnect() {}
 		},
 	);
+}
+
+test("the main chat starts visible without animation frames and waits for focus to mark messages read", () => {
+	state.botChat = true;
+	state.foreground = false;
+	stubResizeObserver();
+	try {
+		const view = render_(page({ mainBotHome: true }));
+		const log = view.getByRole("log");
+		expect(log).not.toHaveClass("motion-safe:animate-fade-in");
+		expect(marked()).toBeUndefined();
+		state.foreground = true;
+		view.rerender(page({ mainBotHome: true, readActive: false }));
+		expect(marked()).toBeUndefined();
+		view.rerender(page({ mainBotHome: true }));
+		expect(view.getByRole("log")).toBe(log);
+		expect(marked()).toBe("last");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test("a Bot chat titled with its owner keeps its avatar beside the owner caption", () => {
+	state.botChat = true;
+	stubResizeObserver();
 	const alone = render_(page());
 	expect(alone.container.querySelector("[data-frame-header] [data-chat-agent-title]")).not.toBeNull();
 	alone.unmount();
