@@ -20,7 +20,7 @@ export const sources = [
 ] as const satisfies readonly PersonalRecordKind[];
 export const scales = ["year", "month", "week", "day"] as const;
 export type Scale = (typeof scales)[number];
-export const fileTypes = ["recent", "docs", "audio", "links", "other"] as const;
+export const fileTypes = ["recent", "docs", "audio", "video", "image", "other", "links"] as const;
 export type FileType = (typeof fileTypes)[number];
 
 function isConnectorEvent(r: PersonalRecord) {

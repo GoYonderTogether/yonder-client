@@ -255,7 +255,13 @@ export function RecordsPage() {
 	);
 	const Frame = mode === "wide" ? PageFrame : ListFrame;
 	return (
-		<Frame edgeFade title={title} leading={leading} action={action}>
+		<Frame
+			width={reviewing && !id && recallMode(params) === "files" ? "full" : "reading"}
+			edgeFade
+			title={title}
+			leading={leading}
+			action={action}
+		>
 			<section
 				className="records"
 				aria-label={t("nav.memory")}

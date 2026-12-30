@@ -64,35 +64,26 @@ export function RecordCover({ record }: { record: PersonalRecord }) {
 	);
 }
 
-export function RecordRow({
-	record: r,
-	onOpen,
-	style = "date",
-}: {
-	record: PersonalRecord;
-	onOpen: OpenRecord;
-	style?: "file" | "date";
-}) {
+function RecordRow({ record: r, onOpen }: { record: PersonalRecord; onOpen: OpenRecord }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const when = memoryFormat.time(r.at, locale);
 	const count = photoCount(r);
 	const kind = sourceLabel(r, t, locale);
-	const source = r.recordSource && style === "date" ? kind : undefined;
+	const source = r.recordSource ? kind : undefined;
 	const date = memoryFormat.date(dayOf(r.at), locale, !r.at.startsWith(String(new Date().getFullYear())));
 	const meta = [
 		date,
-		style === "date" && when,
-		style === "date" && !source && kind,
+		when,
+		!source && kind,
 		r.sourceMeetingId && t("recall.related"),
 		durationLabel(r.durationMs),
-		style === "file" && !count && r.attachments[0]?.name !== r.title && r.attachments[0]?.name,
 		r.place,
 	]
 		.filter(Boolean)
 		.join(" · ");
 	return (
-		<button className="recall-row" type="button" data-layout={style} onClick={() => onOpen(r)}>
+		<button className="recall-row" type="button" data-layout="date" onClick={() => onOpen(r)}>
 			<RecordCover record={r} />
 			<span className="recall-summary">
 				<span>{count ? t("recall.photoCount", { count }) : messagePreview(r.title) || r.title || r.text || kind}</span>
