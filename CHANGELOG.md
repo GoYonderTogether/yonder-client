@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.3.26123004] - 2026-12-30
+
+### Fixed
+
+- recording：distinguish interrupted and unconfirmed remote capture and acknowledge pending sync
+- recording：stop capture on remote request and drain the final local audio before sealing
+- composer：show mobile Send alongside keyboard submission
+
+### Changed
+
+- composer：separate state machine, DOM/IME adapter, and presentation view
+
 ## [0.3.26123003] - 2026-12-30
 
 ### Fixed
