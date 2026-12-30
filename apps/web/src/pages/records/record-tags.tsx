@@ -96,12 +96,13 @@ export function RecordTags({ compact = false }: { compact?: boolean }) {
 		observer.observe(row);
 		return () => observer.disconnect();
 	}, [tag, selectedIndex]);
+	const currentTag = params.has("record") ? undefined : tag;
 	const links = names.map(({ name, pinned, count }) => (
 		<Link
 			key={name}
 			to="/memory"
-			state={{ recordTag: { owner, name } }}
-			aria-current={!params.has("record") && tag === name ? "page" : undefined}
+			state={!compact && currentTag === name ? null : { recordTag: { owner, name } }}
+			aria-current={currentTag === name ? "page" : undefined}
 		>
 			{!compact && <Hash size={17} aria-hidden />}
 			<span>{name}</span>
