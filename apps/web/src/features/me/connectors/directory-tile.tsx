@@ -99,7 +99,7 @@ function CustomDirectoryTile({ item, ...props }: TileProps & { item: ConnectorIn
 	return <DirectoryEntry {...props} summary={summary} />;
 }
 
-function DirectoryEntry({
+export function DirectoryEntry({
 	id,
 	brand,
 	name,

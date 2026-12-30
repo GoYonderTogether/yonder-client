@@ -9,6 +9,7 @@ import { ConnectorPanel } from "./connector-panel.tsx";
 import { connectedForDisplay } from "./connector-status.ts";
 import type { ConnectorsSectionProps } from "./connectors-section.tsx";
 import { CustomConnectorPanel } from "./custom-connector-panel.tsx";
+import { DirectoryOverview } from "./directory-overview.tsx";
 import { DirectoryTile, directoryStatusLabels, WelcomeTile } from "./directory-tile.tsx";
 import { McpImport } from "./mcp-import.tsx";
 
@@ -60,6 +61,7 @@ export function ConnectorDirectory({
 		category,
 		setCategory,
 		tabs,
+		all,
 		platform,
 		groups,
 		current,
@@ -78,6 +80,8 @@ export function ConnectorDirectory({
 		failedDevices,
 		localFiles,
 	});
+	const [browsing, setBrowsing] = useState(false);
+	const overview = !recommendedOnly && !browsing && !text;
 	const categoryName = useId();
 	const strip = useRef<HTMLDivElement>(null);
 	const drag = useDragScroll("x", strip);
@@ -210,49 +214,63 @@ export function ConnectorDirectory({
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
 						/>
-						<div
-							ref={drag}
-							role="radiogroup"
-							aria-label={t("connectors.directory.categories")}
-							className="relative flex min-w-0 shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none [scrollbar-width:none]"
-						>
-							{tabs.map((id, index) => (
-								<label
-									key={id}
-									data-focus-frame
-									className="relative inline-flex min-h-[var(--hit-target)] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] px-[var(--spacing-4)] text-body text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)] has-checked:bg-[var(--color-accent-subtle)] has-checked:font-medium has-checked:text-[var(--color-accent-text)]"
+						{browsing && (
+							<>
+								<Button
+									variant="link"
+									className="self-start"
+									onClick={() => {
+										setBrowsing(false);
+										selectCategory("recommended");
+									}}
 								>
-									<input
-										type="radio"
-										name={categoryName}
-										data-focus-proxy
-										value={id}
-										checked={selectedIndex === index}
-										tabIndex={Math.max(0, selectedIndex) === index ? 0 : -1}
-										className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0"
-										onChange={() => selectCategory(id)}
-										onKeyDown={(event) => {
-											const next =
-												event.key === "Home"
-													? 0
-													: event.key === "End"
-														? tabs.length - 1
-														: event.key === "ArrowRight" || event.key === "ArrowDown"
-															? (index + 1) % tabs.length
-															: event.key === "ArrowLeft" || event.key === "ArrowUp"
-																? (index + tabs.length - 1) % tabs.length
-																: null;
-											if (next === null) return;
-											event.preventDefault();
-											const value = tabs[next];
-											if (value) selectCategory(value);
-											strip.current?.querySelectorAll("input")[next]?.focus({ preventScroll: true });
-										}}
-									/>
-									{t(`connectors.directory.${id}`)}
-								</label>
-							))}
-						</div>
+									{t("connectors.directory.back")}
+								</Button>
+								<div
+									ref={drag}
+									role="radiogroup"
+									aria-label={t("connectors.directory.categories")}
+									className="relative flex min-w-0 shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none [scrollbar-width:none]"
+								>
+									{tabs.map((id, index) => (
+										<label
+											key={id}
+											data-focus-frame
+											className="relative inline-flex min-h-[var(--hit-target)] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] px-[var(--spacing-4)] text-body text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)] has-checked:bg-[var(--color-accent-subtle)] has-checked:font-medium has-checked:text-[var(--color-accent-text)]"
+										>
+											<input
+												type="radio"
+												name={categoryName}
+												data-focus-proxy
+												value={id}
+												checked={selectedIndex === index}
+												tabIndex={Math.max(0, selectedIndex) === index ? 0 : -1}
+												className="absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0"
+												onChange={() => selectCategory(id)}
+												onKeyDown={(event) => {
+													const next =
+														event.key === "Home"
+															? 0
+															: event.key === "End"
+																? tabs.length - 1
+																: event.key === "ArrowRight" || event.key === "ArrowDown"
+																	? (index + 1) % tabs.length
+																	: event.key === "ArrowLeft" || event.key === "ArrowUp"
+																		? (index + tabs.length - 1) % tabs.length
+																		: null;
+													if (next === null) return;
+													event.preventDefault();
+													const value = tabs[next];
+													if (value) selectCategory(value);
+													strip.current?.querySelectorAll("input")[next]?.focus({ preventScroll: true });
+												}}
+											/>
+											{t(`connectors.directory.${id}`)}
+										</label>
+									))}
+								</div>
+							</>
+						)}
 					</>
 				)}
 				{(text || (category !== "mail" && category !== "external")) &&
@@ -268,84 +286,97 @@ export function ConnectorDirectory({
 				)}
 				{!recommendedOnly && (text || category === "recommended" || category === "mail") && mail.notice}
 				{(text || category === "external" || category === "recommended") && external.notice}
-				{filters.length > 1 && (
-					<fieldset
-						aria-label={t("connectors.directory.filterSystem")}
-						className="flex min-w-0 items-center gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
-					>
-						{filters.map(({ system, title }) => (
-							<Button
-								key={system.id}
-								variant="ghost"
-								aria-label={title}
-								aria-pressed={active?.system.id === system.id}
-								className="flex-1 h-auto! px-[var(--spacing-1)]! py-[var(--spacing-2)]"
-								onClick={() => selectSystem(system.id)}
+				{overview ? (
+					<DirectoryOverview
+						items={all}
+						manage={manage}
+						browse={(id) => {
+							selectCategory(id);
+							setBrowsing(true);
+						}}
+					/>
+				) : (
+					<>
+						{filters.length > 1 && (
+							<fieldset
+								aria-label={t("connectors.directory.filterSystem")}
+								className="flex min-w-0 items-center gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
 							>
-								<span className="flex flex-col items-center gap-[var(--spacing-1)] whitespace-nowrap text-caption">
-									{system.id === "linux" ? (
-										<SquareTerminal size={ICON_SIZE.sm} aria-hidden />
-									) : system.id === "apple" ? (
-										<MonitorSmartphone size={ICON_SIZE.sm} aria-hidden />
-									) : (
-										<DeviceIcon platform={system.id} className="size-[var(--icon-sm)]" />
-									)}
-									{system.id === "apple" ? "Apple" : title}
-								</span>
-							</Button>
-						))}
-					</fieldset>
-				)}
-				{visible.map(([title, entries]) =>
-					recommendedOnly ? (
-						<div
-							key={title}
-							className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-x-[var(--spacing-3)] gap-y-[8px] sm:gap-y-[10px]"
-						>
-							{entries.map((item) => (
-								<WelcomeTile key={item.id} {...item} />
-							))}
-						</div>
-					) : (
-						<ListGroup
-							className={filters.length > 1 ? "[&>h2]:sr-only" : ""}
-							key={title}
-							title={!text && (category === "recommended" || category === "custom") ? undefined : title}
-						>
-							{entries.map((item) => (
-								<DirectoryTile key={item.id} {...item} />
-							))}
-						</ListGroup>
-					),
-				)}
-				{empty && !recommendedOnly && !text && category === "custom" ? (
-					<EmptyState
-						icon={<Plug />}
-						title={t("connectors.directory.noCustom")}
-						body={t(external.enabled ? "connectors.mcp.emptyHint" : "connectors.directory.customHint")}
-						action={customAction}
-					/>
-				) : noSuggestions ? (
-					<EmptyState
-						icon={<CircleCheck />}
-						title={t("connectors.directory.noSuggestions")}
-						action={
-							<div className="flex flex-col items-center gap-[var(--spacing-2)]">
-								<Button onClick={() => setCategory("system")}>{t("connectors.directory.browseSystem")}</Button>
-								{manage}
-							</div>
-						}
-					/>
-				) : empty && !recommendedOnly && !text && category === "recommended" ? (
-					mailLoading && !mail.notice && !external.notice && <p role="status">{t("app.loading")}</p>
-				) : empty ? (
-					<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-						{t(text ? "connectors.directory.noResults" : "connectors.empty")}
-					</p>
-				) : null}
-				{!text && category === "custom" && !recommendedOnly && groups.length > 0 && customAction}
-				{!recommendedOnly && !text && !noSuggestions && (category === "recommended" || category === "system") && (
-					<div className="self-start">{manage}</div>
+								{filters.map(({ system, title }) => (
+									<Button
+										key={system.id}
+										variant="ghost"
+										aria-label={title}
+										aria-pressed={active?.system.id === system.id}
+										className="flex-1 h-auto! px-[var(--spacing-1)]! py-[var(--spacing-2)]"
+										onClick={() => selectSystem(system.id)}
+									>
+										<span className="flex flex-col items-center gap-[var(--spacing-1)] whitespace-nowrap text-caption">
+											{system.id === "linux" ? (
+												<SquareTerminal size={ICON_SIZE.sm} aria-hidden />
+											) : system.id === "apple" ? (
+												<MonitorSmartphone size={ICON_SIZE.sm} aria-hidden />
+											) : (
+												<DeviceIcon platform={system.id} className="size-[var(--icon-sm)]" />
+											)}
+											{system.id === "apple" ? "Apple" : title}
+										</span>
+									</Button>
+								))}
+							</fieldset>
+						)}
+						{visible.map(([title, entries]) =>
+							recommendedOnly ? (
+								<div
+									key={title}
+									className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-x-[var(--spacing-3)] gap-y-[8px] sm:gap-y-[10px]"
+								>
+									{entries.map((item) => (
+										<WelcomeTile key={item.id} {...item} />
+									))}
+								</div>
+							) : (
+								<ListGroup
+									className={filters.length > 1 ? "[&>h2]:sr-only" : ""}
+									key={title}
+									title={!text && (category === "recommended" || category === "custom") ? undefined : title}
+								>
+									{entries.map((item) => (
+										<DirectoryTile key={item.id} {...item} />
+									))}
+								</ListGroup>
+							),
+						)}
+						{empty && !recommendedOnly && !text && category === "custom" ? (
+							<EmptyState
+								icon={<Plug />}
+								title={t("connectors.directory.noCustom")}
+								body={t(external.enabled ? "connectors.mcp.emptyHint" : "connectors.directory.customHint")}
+								action={customAction}
+							/>
+						) : noSuggestions ? (
+							<EmptyState
+								icon={<CircleCheck />}
+								title={t("connectors.directory.noSuggestions")}
+								action={
+									<div className="flex flex-col items-center gap-[var(--spacing-2)]">
+										<Button onClick={() => setCategory("system")}>{t("connectors.directory.browseSystem")}</Button>
+										{manage}
+									</div>
+								}
+							/>
+						) : empty && !recommendedOnly && !text && category === "recommended" ? (
+							mailLoading && !mail.notice && !external.notice && <p role="status">{t("app.loading")}</p>
+						) : empty ? (
+							<p role="status" className="text-caption text-[var(--color-text-secondary)]">
+								{t(text ? "connectors.directory.noResults" : "connectors.empty")}
+							</p>
+						) : null}
+						{!text && category === "custom" && !recommendedOnly && groups.length > 0 && customAction}
+						{!recommendedOnly && !text && !noSuggestions && (category === "recommended" || category === "system") && (
+							<div className="self-start">{manage}</div>
+						)}
+					</>
 				)}
 			</div>
 			{importing && external.enabled && <McpImport onClose={() => setImporting(false)} onAsk={onTryConnector} />}

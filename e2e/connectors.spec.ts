@@ -80,6 +80,7 @@ test("system apps retain all platforms, scope shared grants and separate custom 
 	);
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
+	await page.getByRole("button", { name: "更多浏览方式" }).click();
 	const nav = directory.getByRole("radiogroup", { name: "连接器分类" });
 	await expect(nav.locator("label")).toHaveText(["推荐", "系统能力", "自定义"]);
 	await nav.getByRole("radio", { name: "自定义" }).check();
@@ -724,4 +725,50 @@ test("one usable computer keeps the directory connected while each peer exposes 
 	await dialog.getByRole("button", { name: "切换设备" }).click();
 	await row(mac.name).click();
 	await expect(dialog.getByRole("switch", { name: /电脑文件.*仅可读取/ })).toBeChecked();
+});
+
+test("overview groups live apps by task and opens existing grants without changing them", async ({ page }, info) => {
+	await page.setViewportSize({ width: 1180, height: 940 });
+	await setupDirectory(page, [browser, mac], [grant("files", "local-files", mac)]);
+	const full: ConnectorDefinition[] = [
+		...catalog,
+		...(
+			[
+				"apple-mail",
+				"apple-contacts",
+				"apple-calendar",
+				"apple-reminders",
+				"apple-notes",
+				"apple-photos",
+				"apple-music",
+			] as const
+		).map((id) => ({ id, name: id, kind: "device" as const, description: "", platforms: ["macos" as const] })),
+		...(["android-location", "android-notifications", "android-usage"] as const).map((id) => ({
+			id,
+			name: id,
+			kind: "device" as const,
+			description: "",
+			platforms: ["android" as const],
+		})),
+	];
+	await page.route(
+		(url) => url.pathname === "/v1/connectors/catalog",
+		(r) => r.fulfill({ json: { items: full } }),
+	);
+	await page.goto("/me/connectors");
+	const directory = page.locator("[data-connector-directory]");
+	const row = (name: string) => directory.getByRole("button", { name: new RegExp(name) });
+	for (const name of ["邮件与通讯", "日程与记录", "文件与照片", "生活服务", "资讯与影音", "通知与使用记录"])
+		await expect(row(name)).toBeVisible();
+	await expect(row("已连接 · 电脑文件")).toBeVisible();
+	await expect(row("终端与开发")).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("overview.png") });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(row("文件与照片")).toBeVisible();
+	await page.screenshot({ path: info.outputPath("mobile.png") });
+	await row("文件与照片").click();
+	await expect(row("Apple 相册")).toBeVisible();
+	await expect(row("已连接 · 电脑文件")).toBeVisible();
+	await row("已连接 · 电脑文件").click();
+	await expect(page.getByRole("dialog", { name: "电脑文件" })).toBeVisible();
 });

@@ -472,6 +472,7 @@ export function useDirectoryGroups({
 		category,
 		setCategory,
 		tabs,
+		all,
 		groups,
 		current,
 		target,

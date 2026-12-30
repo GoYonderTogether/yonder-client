@@ -242,6 +242,7 @@ test("desktop & mobile: unified app directory, QQ paste with spaces, multi-accou
 
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
+	await page.getByRole("button", { name: "更多浏览方式" }).click();
 	const filters = directory.getByRole("radiogroup", { name: "连接器分类" });
 	const recommended = filters.getByRole("radio", { name: "推荐", exact: true });
 	await expect(recommended).toBeChecked();
@@ -331,6 +332,7 @@ test("Gmail 1-click OAuth works on web even when no Mac/Windows device is connec
 
 	await page.goto("/me/connectors");
 	const directory = page.locator("[data-connector-directory]");
+	await page.getByRole("button", { name: "更多浏览方式" }).click();
 	await directory.getByRole("radio", { name: "邮件", exact: true }).check();
 	await expect(directory.getByRole("button", { name: "连接 · Gmail" })).toBeVisible();
 
@@ -376,6 +378,7 @@ test("history-only preview keeps grants read-only without claiming mailbox or de
 	);
 	await page.goto("/me/connectors");
 
+	await page.getByRole("button", { name: "更多浏览方式" }).click();
 	await page.getByRole("radio", { name: "邮件", exact: true }).check();
 	const unknownMail = page.getByRole("button", { name: "Gmail", exact: true });
 	await expect(unknownMail).toBeVisible();

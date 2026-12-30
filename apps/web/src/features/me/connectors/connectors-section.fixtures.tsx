@@ -123,7 +123,7 @@ function adapter(): LocalFilesAdapter {
 		revoke: vi.fn().mockResolvedValue(undefined),
 	};
 }
-function showDirectory(
+function showOverview(
 	localFiles?: LocalFilesAdapter,
 	onTryConnector?: (draft: string) => void,
 	initialConnectorId?: string,
@@ -152,8 +152,13 @@ function showDirectory(
 	});
 	return (files: LocalFilesAdapter | undefined) => view.rerender(page(files));
 }
+function showDirectory(...args: Parameters<typeof showOverview>) {
+	const refresh = showOverview(...args);
+	if (!args[2] && !args[3] && !args[5]) fireEvent.click(screen.getByRole("button", { name: "More ways to browse" }));
+	return refresh;
+}
 function show(...args: Parameters<typeof showDirectory>) {
-	const rerender = showDirectory(...args);
+	const rerender = showOverview(...args);
 	if (!args[2] && !args[3]) {
 		fireEvent.click(screen.getByRole("button", { name: "Device app permissions" }));
 	}
@@ -182,4 +187,4 @@ beforeEach(() => {
 	state.details.mockReset().mockResolvedValue({ manifest: { events: {}, tools: [] } });
 });
 
-export { adapter, base, both, firstDevice, show, showDirectory, state };
+export { adapter, base, both, firstDevice, show, showDirectory, showOverview, state };

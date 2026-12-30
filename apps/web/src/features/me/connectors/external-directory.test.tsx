@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { adapter, base, firstDevice, showDirectory, state } from "./connectors-section.fixtures.tsx";
+import { adapter, base, firstDevice, showDirectory, showOverview, state } from "./connectors-section.fixtures.tsx";
 import { credentialValue } from "./external-directory.tsx";
 
 beforeEach(() => {
@@ -290,4 +290,19 @@ test("sending a configuration only passes a single token and clears the field", 
 	fireEvent.click(panel.getByRole("button", { name: "Verify and connect" }));
 	await waitFor(() => expect(state.change).toHaveBeenCalledWith("luckin", "connect", "sample-coffee-token"));
 	expect(field).toHaveValue("");
+});
+
+test("overview follows the live catalog and opens the existing service panel without connecting", () => {
+	state.external.push({ id: "mcdonalds", name: "McDonald’s", connected: false, needsCredential: true });
+	const refresh = showOverview();
+	expect(screen.queryByText("Notifications and usage")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /Everyday services.*2/ }));
+	expect(screen.queryByText("Hacker News")).toBeNull();
+	fireEvent.click(screen.getByText("Amap"));
+	expect(screen.getByRole("dialog")).toBeVisible();
+	expect(state.change).not.toHaveBeenCalled();
+	state.external = [];
+	refresh(undefined);
+	expect(screen.queryByText("Everyday services")).toBeNull();
+	expect(screen.getByRole("button", { name: "Add other apps" })).toBeVisible();
 });

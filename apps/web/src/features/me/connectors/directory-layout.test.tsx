@@ -16,8 +16,8 @@ test("one keyboard-accessible category selector clears a global search and shows
 	expect(tabs.getByRole("radio", { name: "Custom" })).toBeChecked();
 	const empty = screen.getByRole("heading", { name: "No custom connectors yet" }).closest("[data-empty-state]");
 	expect(empty).toBeVisible();
-	expect(screen.getAllByRole("button")).toHaveLength(1);
-	expect(empty).toContainElement(screen.getByRole("button"));
+	expect(screen.getAllByRole("button")).toHaveLength(2);
+	expect(empty?.querySelectorAll("button")).toHaveLength(1);
 });
 test("system filtering defaults to this computer and only renders one platform at a time", () => {
 	state.catalog = [
