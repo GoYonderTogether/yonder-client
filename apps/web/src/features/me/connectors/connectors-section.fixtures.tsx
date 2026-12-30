@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
@@ -24,8 +25,10 @@ const state = vi.hoisted(() => ({
 	update: vi.fn(),
 	remove: vi.fn(),
 	refetch: vi.fn(),
+	details: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useApi: () => ({ customConnectorDetails: state.details }),
 	useQuestionCardAction: (...args: unknown[]) => {
 		state.question(...args);
 		return { mutateAsync: state.answer };
@@ -142,7 +145,10 @@ function showDirectory(
 			/>
 		</I18nextProvider>
 	);
-	const view = render(page(localFiles));
+	const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const view = render(page(localFiles), {
+		wrapper: ({ children }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider>,
+	});
 	return (files: LocalFilesAdapter | undefined) => view.rerender(page(files));
 }
 function show(...args: Parameters<typeof showDirectory>) {
@@ -172,6 +178,7 @@ beforeEach(() => {
 	state.update.mockReset();
 	state.remove.mockReset().mockResolvedValue({ ok: true });
 	state.refetch.mockReset();
+	state.details.mockReset().mockResolvedValue({ manifest: { events: {}, tools: [] } });
 });
 
 export { adapter, base, both, firstDevice, show, showDirectory, state };

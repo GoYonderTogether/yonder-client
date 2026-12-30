@@ -336,9 +336,20 @@ export function useDirectoryGroups({
 				: item.choices.length === 1
 					? item.choices[0]?.device.id
 					: undefined;
+		// A combined tile has no single receipt until the user selects a computer.
+		const bound = item.choices.find((choice) => choice.device.id === defaultDevice)?.bound;
+		const custom =
+			item.id.startsWith("custom:") &&
+			item.status.connected &&
+			!missing &&
+			bound?.length === 1 &&
+			bound[0]?.connectorId === item.id
+				? bound[0]
+				: undefined;
 		return {
 			id: item.id,
 			name: item.title,
+			custom,
 			description: recommendedOnly
 				? t(`connectors.welcomeBenefits.${item.capability ?? groupKey(item.group)}`, { defaultValue: item.description })
 				: scope

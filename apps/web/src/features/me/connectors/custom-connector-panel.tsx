@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import type { ConnectorInstance } from "@yonder/protocol";
 import { Button, ListGroup, ListRow } from "@yonder/ui-components";
-import { useApi, useDevices, useWatches } from "@yonder/ui-data";
+import { useDevices, useWatches } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { customWakeReasons } from "../../../lib/custom-connector-access.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { snapshotUnavailable } from "./connector-status.ts";
 import { CustomConnectorDisconnect } from "./custom-connector-disconnect.tsx";
+import { manualConnectorMode, sourceSyncFailed, useCustomConnectorReceipt } from "./custom-connector-receipt.ts";
 
 export function CustomConnectorPanel({
 	item,
@@ -21,14 +21,7 @@ export function CustomConnectorPanel({
 	onTry?: ((draft: string) => void) | undefined;
 }) {
 	const { t, i18n } = useTranslation();
-	const api = useApi();
-	const query = useQuery({
-		queryKey: ["custom-connector-details", item.id, item.revision],
-		queryFn: () => api.customConnectorDetails(item.id),
-		retry: false,
-		gcTime: 0,
-		refetchInterval: ({ state }) => (state.data?.historyPending ? 15000 : state.data?.manifest.poll ? 60000 : false),
-	});
+	const query = useCustomConnectorReceipt(item, true);
 	const data = query.isSuccess && !query.isPlaceholderData && !query.isPaused ? query.data : undefined;
 	const manifest = data?.manifest;
 	const poll = manifest?.poll;
@@ -79,9 +72,9 @@ export function CustomConnectorPanel({
 	const showCoverage = Boolean(
 		sourceSyncedAt || sourceFailedAt || historyPending != null || events.some(([, e]) => e.recordFormat),
 	);
-	const sourceFailed = sourceFailedAt && (!sourceSyncedAt || Date.parse(sourceFailedAt) >= Date.parse(sourceSyncedAt));
+	const sourceFailed = sourceSyncFailed(sourceFailedAt, sourceSyncedAt);
 	const sourceStatus = [
-		sourceFailed && t("connectors.customDetails.sourceFailed", { at: date(sourceFailedAt) }),
+		sourceFailed && t("connectors.customDetails.sourceFailed", { at: date(sourceFailed) }),
 		sourceSyncedAt
 			? t("connectors.customDetails.sourceSynced", { at: date(sourceSyncedAt) })
 			: t("connectors.customDetails.sourceUnknown"),
@@ -171,7 +164,7 @@ export function CustomConnectorPanel({
 											? seconds === 60
 												? t("connectors.customDetails.minute")
 												: t("connectors.customDetails.every", { interval })
-											: t("connectors.customDetails.manual")
+											: t(manualConnectorMode(manifest))
 									}
 								>
 									{poll?.reason && (
@@ -181,17 +174,19 @@ export function CustomConnectorPanel({
 											subtitle={<span className="whitespace-normal break-words">{policy}</span>}
 										/>
 									)}
-									<ListRow
-										title={t("connectors.customDetails.read")}
-										subtitle={
-											data.readAt && data.readOk != null
-												? [
-														date(data.readAt),
-														t(data.readOk ? "connectors.customDetails.success" : "connectors.customDetails.failure"),
-													].join(" · ")
-												: t("connectors.customDetails.unverified")
-										}
-									/>
+									{manifest.tools.some((tool) => tool.mode === "query") && (
+										<ListRow
+											title={t("connectors.customDetails.read")}
+											subtitle={
+												data.readAt && data.readOk != null
+													? [
+															date(data.readAt),
+															t(data.readOk ? "connectors.customDetails.success" : "connectors.customDetails.failure"),
+														].join(" · ")
+													: t("connectors.customDetails.unverified")
+											}
+										/>
+									)}
 									{poll && (
 										<ListRow
 											title={t("connectors.customDetails.poll")}
@@ -225,27 +220,29 @@ export function CustomConnectorPanel({
 										/>
 									)}
 								</ListGroup>
-								<ListGroup title={t("connectors.customDetails.tools")}>
-									{manifest.tools.map((tool) => (
-										<ListRow
-											key={tool.name}
-											title={tool.description || tool.name}
-											wrapTitle
-											subtitle={[
-												t(
-													tool.name === poll?.tool
-														? "connectors.customDetails.pollTool"
-														: tool.mode === "query"
-															? "connectors.customDetails.query"
-															: "connectors.customDetails.act",
-												),
-												tool.description && tool.name,
-											]
-												.filter(Boolean)
-												.join(" · ")}
-										/>
-									))}
-								</ListGroup>
+								{manifest.tools.length > 0 && (
+									<ListGroup title={t("connectors.customDetails.tools")}>
+										{manifest.tools.map((tool) => (
+											<ListRow
+												key={tool.name}
+												title={tool.description || tool.name}
+												wrapTitle
+												subtitle={[
+													t(
+														tool.name === poll?.tool
+															? "connectors.customDetails.pollTool"
+															: tool.mode === "query"
+																? "connectors.customDetails.query"
+																: "connectors.customDetails.act",
+													),
+													tool.description && tool.name,
+												]
+													.filter(Boolean)
+													.join(" · ")}
+											/>
+										))}
+									</ListGroup>
+								)}
 								<ListGroup title={t("connectors.customDetails.events")}>
 									{!events.length && <ListRow title={t("connectors.customDetails.noEvents")} />}
 									{events.map(([type, event]) => (

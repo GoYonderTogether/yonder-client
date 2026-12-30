@@ -65,6 +65,26 @@ function show() {
 	);
 	return { close, refresh };
 }
+test.each([
+	[["query"], "仅查询，未自动收录"],
+	[["act"], "按需使用，未自动收录"],
+	[["query", "act"], "按需使用，未自动收录"],
+	[[], "未设置自动检查"],
+] as const)("non-polling custom details with %j only show a query row for query access", async (modes, expected) => {
+	api.customConnectorDetails.mockResolvedValueOnce({
+		manifest: {
+			name: item.name,
+			tools: modes.map((mode) => ({ name: mode, mode })),
+			events: { update: { level: 1, weight: 2, visibility: "private", timeline: "review" } },
+		},
+	});
+	show();
+	expect(await screen.findByText(expected)).toBeVisible();
+	expect(Boolean(screen.queryByText("最近查询"))).toBe(modes.some((mode) => mode === "query"));
+	expect(Boolean(screen.queryByText("已授权工具"))).toBe(modes.length > 0);
+	expect(screen.getByText("事件规则")).toBeVisible();
+});
+
 test("failed details can retry and a missing device grant is not an offline device or another device's history", async () => {
 	api.customConnectorDetails.mockRejectedValueOnce(new Error("timeout"));
 	show();

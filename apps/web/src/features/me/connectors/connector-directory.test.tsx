@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { adapter, base, firstDevice, showDirectory, state } from "./connectors-section.fixtures.tsx";
 
@@ -7,6 +8,142 @@ function search(value: string) {
 	fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
 }
 const other = { ...firstDevice, id: "other", current: false, name: "Laptop", status: "offline" as const };
+const custom = { ...base, id: "desk", connectorId: "custom:desk" as const, name: "Desk" };
+const at = "2026-12-29T07:45:00Z";
+const receipt = {
+	manifest: { poll: { everySeconds: 60 }, events: { note: { recordFormat: "text" } } },
+	pollAt: at,
+	pollFailed: false,
+	pollCount: 0,
+	lastEventAt: at,
+};
+
+test.each([
+	[{ pollFailed: true, historyPending: true }, "Last check failed"],
+	[{ sourceSyncedAt: at, sourceFailedAt: at }, "Source sync incomplete"],
+	[{ historyPending: true, pollCount: 100 }, "Older records are still pending"],
+	[{ historyPending: false }, "No records received in this check"],
+] as const)("a visible custom receipt shows %j and the most recent import separately", async (facts, summary) => {
+	state.instances = [custom];
+	state.details.mockResolvedValue({ ...receipt, ...facts });
+	showDirectory();
+	expect(state.details).not.toHaveBeenCalled();
+	search("Desk");
+	const tile = await screen.findByRole("button", { name: new RegExp(summary) });
+	expect(tile).toHaveTextContent(summary);
+	expect(tile).toHaveTextContent("Last imported");
+	expect(state.details.mock.calls).toEqual([["desk"]]);
+});
+
+test("a visible custom receipt separates query-only tools, missing authorizations and a changed revision", async () => {
+	state.instances = [custom];
+	state.details.mockResolvedValueOnce(receipt).mockResolvedValueOnce({
+		manifest: { events: {}, tools: [{ mode: "query" }] },
+		lastEventAt: at,
+	});
+	const redraw = showDirectory();
+	search("Desk");
+	expect(await screen.findByText(/Last imported/)).toBeVisible();
+	state.instances = [{ ...custom, revision: 2 }];
+	redraw(undefined);
+	expect(screen.queryByText(/Last imported/)).toBeNull();
+	expect(await screen.findByText(/Query only/)).toHaveTextContent("No automatic imports");
+	state.instances = [];
+	redraw(undefined);
+	expect(screen.queryByText(/Query only/)).toBeNull();
+	expect(state.details.mock.calls).toEqual([["desk"], ["desk"]]);
+});
+
+test("a visible custom receipt cannot attribute mixed notifications to imported text", async () => {
+	state.instances = [custom];
+	state.details.mockResolvedValue({
+		...receipt,
+		manifest: { ...receipt.manifest, events: { ...receipt.manifest.events, notify: {} } },
+	});
+	showDirectory();
+	search("Desk");
+	expect(await screen.findByText(/Last event/)).toBeVisible();
+	expect(screen.queryByText(/Last imported/)).toBeNull();
+});
+
+test.each([
+	[["act"], "On demand. No automatic imports."],
+	[["query", "act"], "On demand. No automatic imports."],
+	[[], "No automatic check configured"],
+] as const)("a non-polling custom entry with %j describes its actual tools", async (modes, expected) => {
+	state.instances = [custom];
+	state.details.mockResolvedValue({
+		manifest: { events: { update: {} }, tools: modes.map((mode) => ({ mode })) },
+	});
+	showDirectory();
+	search("Desk");
+	expect(await screen.findByText(expected)).toBeVisible();
+	expect(screen.queryByText(/Query only/)).toBeNull();
+});
+
+test.each([false, true])("a visible custom receipt on multiple devices, with a current computer %s", (current) => {
+	state.devices = [
+		{ ...firstDevice, current },
+		{ ...other, status: "online" },
+	];
+	state.instances = [
+		{ ...custom, id: "second", deviceId: other.id, currentDevice: false },
+		{ ...custom, currentDevice: current },
+	];
+	showDirectory();
+	search("Desk");
+	expect(screen.getByText("Desk")).toBeVisible();
+	expect(state.details.mock.calls).toEqual(current ? [["desk"]] : []);
+});
+
+test("a visible custom receipt cannot override a conflicting online status or a missing device snapshot", () => {
+	state.devices = [{ ...firstDevice, status: "offline" }];
+	state.instances = [custom];
+	const redraw = showDirectory();
+	search("Desk");
+	expect(state.details).not.toHaveBeenCalled();
+	state.devices = [firstDevice];
+	state.snapshotUnavailable = true;
+	redraw(undefined);
+	expect(state.details).not.toHaveBeenCalled();
+});
+
+test.each([true, false])("a visible custom receipt on an offline computer, with a trusted time %s", async (known) => {
+	state.devices = [{ ...firstDevice, status: "offline" }];
+	state.instances = [{ ...custom, status: "offline" }];
+	if (known) state.details.mockResolvedValue(receipt);
+	else state.details.mockRejectedValue(new Error("unavailable"));
+	showDirectory();
+	search("Desk");
+	expect(await screen.findByText(known ? /Last imported/ : /Last import unknown/)).toHaveTextContent("device offline");
+	expect(screen.queryByText(/No records received/)).toBeNull();
+});
+
+test("a visible custom receipt refreshes pending history only while the directory is in front", async () => {
+	vi.useFakeTimers();
+	try {
+		state.instances = [custom];
+		state.details.mockResolvedValue({ ...receipt, historyPending: true });
+		showDirectory();
+		const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+		search("Desk");
+		await advance(10);
+		expect(state.details).toHaveBeenCalledTimes(1);
+		await advance(15_000);
+		expect(state.details).toHaveBeenCalledTimes(2);
+		focusManager.setFocused(false);
+		await advance(60_000);
+		expect(state.details).toHaveBeenCalledTimes(2);
+		search("");
+		focusManager.setFocused(true);
+		await advance(60_000);
+		expect(state.details).toHaveBeenCalledTimes(2);
+	} finally {
+		focusManager.setFocused(undefined);
+		vi.useRealTimers();
+	}
+});
+
 test("the four computer capabilities exist without a device and show a compatible setup path", () => {
 	state.devices = [];
 	const onAddDevice = vi.fn();

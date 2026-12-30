@@ -1,4 +1,4 @@
-import type { MailCloudProviderId } from "@yonder/protocol";
+import type { ConnectorInstance, MailCloudProviderId } from "@yonder/protocol";
 import { Button, ConnectorArtwork, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMailAccounts, useMailProviders } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { AccountConnectorPanel } from "./account-connector-panel.tsx";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { type ConnectorStatus, connectedForDisplay, mailStatus, snapshotUnavailable } from "./connector-status.ts";
+import { useCustomDirectoryStatus } from "./custom-connector-receipt.ts";
 
 export const directoryStatusLabels = {
 	available: "connectors.connect",
@@ -45,6 +46,7 @@ interface TileProps {
 	description: string;
 	status: ConnectorStatus;
 	device?: boolean;
+	custom?: ConnectorInstance | undefined;
 	onOpen: () => void;
 }
 
@@ -84,13 +86,39 @@ export function WelcomeTile({ id, brand, name, description, status, onOpen }: Ti
 	);
 }
 
-export function DirectoryTile({ id, brand, name, description, status, device = false, onOpen }: TileProps) {
+export function DirectoryTile(props: TileProps) {
+	return props.custom && (props.status.ready || props.status.kind === "offline") ? (
+		<CustomDirectoryTile {...props} item={props.custom} />
+	) : (
+		<DirectoryEntry {...props} />
+	);
+}
+
+function CustomDirectoryTile({ item, ...props }: TileProps & { item: ConnectorInstance }) {
+	const summary = useCustomDirectoryStatus(item, props.status.kind === "offline");
+	return <DirectoryEntry {...props} summary={summary} />;
+}
+
+function DirectoryEntry({
+	id,
+	brand,
+	name,
+	description,
+	status,
+	device = false,
+	onOpen,
+	summary,
+}: TileProps & {
+	summary?: ReturnType<typeof useCustomDirectoryStatus>;
+}) {
 	const { t } = useTranslation();
 	// At the capability level a disconnected device still retains its authorization.
 	const key = status.reason ?? status.kind;
-	const label = t(device && key === "offline" ? "connectors.directory.authorizedOffline" : directoryStatusLabels[key]);
+	const label =
+		summary?.text ??
+		t(device && key === "offline" ? "connectors.directory.authorizedOffline" : directoryStatusLabels[key]);
 	const title = status.kind === "unknown" ? name : `${label} · ${name}`;
-	const Icon = statusIcon(status);
+	const Icon = summary?.loading ? Loader : summary?.failed ? AlertCircle : statusIcon(status);
 	const danger = Icon === AlertCircle && key !== "disabled" && key !== "offline";
 	return (
 		<ListRow
@@ -101,7 +129,7 @@ export function DirectoryTile({ id, brand, name, description, status, device = f
 				Icon === AlertCircle ? (
 					<span className={danger ? "text-[var(--color-danger)]" : undefined}>{label}</span>
 				) : (
-					description
+					(summary?.text ?? description)
 				)
 			}
 			trailing={
