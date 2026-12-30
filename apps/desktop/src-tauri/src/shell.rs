@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, WebviewWindow};
 
-/// The app-managed runner. One per process: capacity is shared, job access is scoped to the originating grant.
+/// One runner per app process. Job access is scoped to the originating grant.
 pub struct ShellState(pub Arc<Runner>);
 
 const WATCH_MS: u64 = 700;
@@ -254,9 +254,6 @@ pub const SHELL_OUTPUT_HEAD_BYTES: usize = 16 * 1024;
 
 /// Bytes of the finished job's log put into the completion event, 16 KiB.
 pub const SHELL_EVENT_TAIL_BYTES: usize = 16 * 1024;
-
-/// Commands one device runs at once, across every connection, 4.
-pub const SHELL_MAX_RUNNING: usize = 4;
 
 /// Jobs kept in `jobs.json` after they finish, 50.
 pub const SHELL_MAX_FINISHED_JOBS: usize = 50;

@@ -18,7 +18,7 @@ use crate::local_files_text::now_ms;
 use crate::shell_elevation::{self, Outcome};
 use crate::shell_jobs::{Job, JobStatus, Jobs};
 use crate::shell::{
-    self as shell_output, SHELL_COMMAND_BYTES, SHELL_FOREGROUND_MS, SHELL_MAX_RUNNING,
+    self as shell_output, SHELL_COMMAND_BYTES, SHELL_FOREGROUND_MS,
     SHELL_TIMEOUT_MAX_MS, SHELL_WORKDIR_BYTES,
 };
 use crate::shell_process::{self, Running};
@@ -182,9 +182,6 @@ pub fn start(
     if cancelled.load(Ordering::SeqCst) || now_ms() >= expires {
         return Err("cancelled");
     }
-    if state.jobs.running() >= SHELL_MAX_RUNNING {
-        return Err("operation_failed");
-    }
     let now = now_ms();
     let id = new_id(now);
     let dir = job_dir(&runner.jobs_root, &id);
@@ -192,9 +189,7 @@ pub fn start(
     let log = dir.join("output.log");
     let exit_path = dir.join("output.exit");
 
-    // Take the process. An ordinary command spawns the wrapper child under the lock (the cap was just
-    // checked). An elevated one raises the owner's approval first — which waits for a human — so the
-    // lock is released for its duration and retaken afterwards.
+    // Release the lock while waiting for the owner to approve an elevated command.
     let running = if elevated {
         let request = shell_elevation::Request {
             job_dir: &dir,

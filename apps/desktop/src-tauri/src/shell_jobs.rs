@@ -236,13 +236,6 @@ impl Jobs {
         self.items.iter_mut().find(|job| job.id == id)
     }
 
-    pub fn running(&self) -> usize {
-        self.items
-            .iter()
-            .filter(|job| job.status == JobStatus::Running)
-            .count()
-    }
-
     /// Keep the most recent finished jobs, plus anything that still owes a local notice.
     pub fn prune(&mut self, keep: usize, jobs_root: &Path) -> HashSet<String> {
         let mut dropped = HashSet::new();

@@ -302,23 +302,22 @@ fn write_reaches_standard_input_only_when_it_was_requested() {
 }
 
 #[test]
-fn the_concurrency_cap_refuses_a_fifth_command_instead_of_queueing_it() {
+fn a_fifth_command_runs_while_four_background_jobs_remain_active() {
     let (runner, root) = sandbox("concurrency");
-    for _ in 0..SHELL_MAX_RUNNING {
-        let result = run_shell(&runner, "sleep 5", args(json!({"background": true}))).unwrap();
+    let mut jobs = Vec::new();
+    for _ in 0..4 {
+        let result = run_shell(&runner, "sleep 30", args(json!({"background": true}))).unwrap();
         assert_eq!(result["status"], "running");
+        jobs.push(result["jobId"].clone());
     }
-    assert_eq!(
-        run_shell(&runner, "sleep 5", args(json!({"background": true}))),
-        Err("operation_failed")
-    );
-    // Ending one frees a slot.
-    let id = {
-        let state = runner.state.lock().unwrap();
-        state.jobs.items[0].id.clone()
-    };
-    run_job(&runner, "kill", args(json!({"jobId": id}))).unwrap();
-    assert!(run_shell(&runner, "printf freed", args(json!({}))).is_ok());
+    let result = run_shell(&runner, "printf fifth", args(json!({}))).unwrap();
+    assert_eq!(result["status"], "done");
+    assert_eq!(result["output"], "fifth");
+    for id in jobs {
+        let job = run_job(&runner, "status", args(json!({"jobId": id}))).unwrap();
+        assert_eq!(job["running"], true);
+        run_job(&runner, "kill", args(json!({"jobId": id}))).unwrap();
+    }
     let _ = std::fs::remove_dir_all(root);
 }
 
