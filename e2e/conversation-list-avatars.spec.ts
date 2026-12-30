@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
-import { bot, conversation, isolateChat } from "./chat-fixture.ts";
+import { bot, closeMyBots, conversation, isolateChat, switchChatBot } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 const secondBot = {
@@ -39,7 +39,7 @@ for (const phone of [false, true]) {
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
 		await page.getByRole("button", { name: "设置", exact: true }).click();
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-		const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+		const list = page.locator('[data-settings-detail="bots"] li');
 		const first = list.filter({ hasText: "界面验收 BOT" });
 		const second = list.filter({ hasText: "第二个 BOT" });
 		await expect(first).toBeVisible();
@@ -71,7 +71,8 @@ for (const phone of [false, true]) {
 			animations: "disabled",
 		});
 		// The AI page shows the main Bot's chat, and a second own Bot is another chat at the same tab.
-		await second.locator("[data-open-chat]").click();
+		await closeMyBots(page);
+		await switchChatBot(page, "第二个 BOT");
 		await expect(page).toHaveURL(/\/ai\/second-own-bot$/);
 		const header = page.locator('[data-page-layer="detail"]', { hasText: "第二个 BOT" });
 		await expect(header.getByText("第二个 BOT", { exact: true }).first()).toBeVisible();

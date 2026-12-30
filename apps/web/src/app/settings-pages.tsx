@@ -129,7 +129,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		return page ? (
 			<BotSettingsPage botId={page} leaf={leaf} modelPage={botModelPage} localModels={localModels} {...props} />
 		) : (
-			<MyBotsPage onChat={props.onBack} onOpen={(id) => props.onOpen(botSettingsPath(id))} />
+			<MyBotsPage onOpen={(id) => props.onOpen(botSettingsPath(id))} />
 		);
 	}
 	if (section === "models" && page === "bots") {
@@ -257,7 +257,7 @@ function BotModelDirectory({ onOpen }: { onOpen: (id: string) => void }) {
 		<SettingsPage title={t("models.botModels")}>
 			<BotList
 				onOpen={onOpen}
-				modelSummary={(bot) => findModelChoice(choices, bot.modelChoice)?.name ?? t("models.botModelFollowScene")}
+				trailing={(bot) => findModelChoice(choices, bot.modelChoice)?.name ?? t("models.botModelFollowScene")}
 			/>
 		</SettingsPage>
 	);

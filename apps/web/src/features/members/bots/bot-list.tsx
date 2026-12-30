@@ -9,16 +9,15 @@ export interface BotListProps {
 	/** Tapping a row opens that Bot's detail. */
 	onOpen: (botId: string) => void;
 	main?: Member | undefined;
-	chatAction?: (bot: Member) => ReactNode;
 	current?: string | undefined;
-	modelSummary?: (bot: Member) => ReactNode;
+	trailing?: (bot: Member) => ReactNode;
 }
 
 /**
  * 「我 › Bot」: one row per Bot this account owns, the default Bot first (15 第二节第 3 条,
  * 17 3.5). Only owned Bots — another person's Bot is not managed here.
  */
-export function BotList({ onOpen, modelSummary, main, chatAction, current }: BotListProps) {
+export function BotList({ onOpen, trailing, main, current }: BotListProps) {
 	const { t } = useTranslation();
 	const person = usePerson();
 	const contacts = useContacts();
@@ -52,9 +51,8 @@ export function BotList({ onOpen, modelSummary, main, chatAction, current }: Bot
 			leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
 			title={<BotName compact="list" name={bot.displayName} ownedBot={bot} />}
 			wrapTitle
-			trailing={modelSummary?.(bot)}
+			trailing={trailing?.(bot)}
 			selected={current === bot.id}
-			endAction={chatAction?.(bot)}
 			chevron
 			onClick={() => onOpen(bot.id)}
 		/>

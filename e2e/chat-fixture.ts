@@ -229,6 +229,19 @@ export async function openBotStatus(page: Page) {
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 }
 
+export async function closeMyBots(page: Page) {
+	await page.locator('[data-settings-detail="bots"]').waitFor();
+	const back = page.getByRole("button", { name: "返回", exact: true });
+	if (await back.isVisible()) await back.click();
+	await page.getByRole("button", { name: "关闭", exact: true }).click();
+}
+
+export async function switchChatBot(page: Page, name: string) {
+	const choices = page.locator("[data-bot-choices]");
+	if (!(await choices.isVisible())) await openBotStatus(page);
+	await choices.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
+}
+
 export async function openBotProfile(page: Page) {
 	await openBotStatus(page);
 	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });

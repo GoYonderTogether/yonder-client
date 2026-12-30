@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus, switchChatBot } from "./chat-fixture.ts";
 import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 async function simulateMacShell(page: Page) {
@@ -86,14 +86,9 @@ test("Mac keeps a draft when switching Bots in a narrow window and restores the 
 	await expect(page.getByRole("log")).toBeVisible();
 	const chatInput = page.getByRole("textbox", { name: new RegExp(other.title) });
 	await chatInput.fill("切换宽度时保留草稿");
-	const switchBot = async (name: string) => {
-		await page.getByRole("button", { name: "设置", exact: true }).click();
-		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-		await page.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
-	};
-	await switchBot(bot.displayName);
+	await switchChatBot(page, bot.displayName);
 	await expect(page).toHaveURL(/\/ai$/);
-	await switchBot(secondary.displayName);
+	await switchChatBot(page, secondary.displayName);
 	await expect(chatInput).toHaveValue("切换宽度时保留草稿");
 
 	await page.goto("/memory");

@@ -61,7 +61,7 @@ for (const phone of [false, true]) {
 			await expect(page.getByRole("img", { name: "免打扰会话中有未读消息" })).toBeVisible();
 			await page.getByRole("button", { name: "设置", exact: true }).click();
 			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-			const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+			const list = page.locator('[data-settings-detail="bots"] li');
 			const row = list.filter({ hasText: "第二个 BOT" });
 			await expect(row).toBeVisible();
 			// A muted Bot's unread is a dot, as in the retired row: no count, the rail's AI cell skips

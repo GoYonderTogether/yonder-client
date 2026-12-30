@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Run } from "@yonder/protocol";
-import { bot as accountBot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import {
+	bot as accountBot,
+	conversation,
+	isolateChat,
+	message,
+	openBotStatus,
+	person,
+	switchChatBot,
+} from "./chat-fixture.ts";
 import { expectBotBubble, expectHeaderFade } from "./fixtures/surface.ts";
 
 // The isolated chat fixture owns /v1 routes, including in WebKit.
@@ -243,12 +251,6 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(secondaryName).toBeVisible();
 				// Status opens directly on recent work.
 				await expect(statusPanel.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
-				// The Bot picker lives in personal settings.
-				const switchBot = async (name: string) => {
-					await page.getByRole("button", { name: "设置", exact: true }).click();
-					await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-					await page.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
-				};
 				await page.route("**/v1/bots/*/soul", (route) => route.fulfill({ json: { content: "简短回答" } }));
 				const role = identityPanel.getByRole("textbox", { name: "我的偏好" });
 				const row = statusPanel.getByRole("button", { name: "角色设定", exact: true });
@@ -265,7 +267,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				const discard = page.getByRole("dialog", { name: "放弃更改", exact: true });
 				await discard.getByRole("button", { name: "放弃更改" }).click();
 				await expect(statusPanel).toBeVisible();
-				await switchBot(accountBot.displayName);
+				await switchChatBot(page, accountBot.displayName);
 				await expect(page).toHaveURL(/\/ai$/);
 				await openBotStatus(page);
 				await expect(mainName).toBeVisible();
@@ -278,7 +280,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(mainName).toHaveCount(0);
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(statusPanel).toBeVisible();
-				await switchBot(secondaryBot.displayName);
+				await switchChatBot(page, secondaryBot.displayName);
 				await expect(page).toHaveURL(/\/ai\/secondary-chat$/);
 				await openBotStatus(page);
 				await expect(secondaryName).toBeVisible();
@@ -295,7 +297,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await statusPanel.getByRole("button", { name: "基本资料", exact: true }).click();
 				await expect(identityPanel.getByRole("region", { name: /^基本资料/ })).toBeVisible();
 				await identityPanel.getByRole("button", { name: "收起详情", exact: true }).click();
-				await switchBot(accountBot.displayName);
+				await switchChatBot(page, accountBot.displayName);
 				await expect(mainName).toHaveCount(0);
 				await openBotStatus(page);
 				await expect(mainName).toBeVisible();

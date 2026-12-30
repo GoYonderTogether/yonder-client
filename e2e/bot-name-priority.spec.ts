@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { bot, closeMyBots, conversation, isolateChat, message, person } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 test.beforeEach(({ page }) => simulateDesktopListHost(page));
@@ -194,7 +194,7 @@ test.describe("wide desktop", () => {
 
 		await page.getByRole("button", { name: "设置", exact: true }).click();
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-		const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+		const list = page.locator('[data-settings-detail="bots"] li');
 		const ownRow = list.getByRole("button", { name: new RegExp(`^${main.displayName}`) });
 		const ordinaryRow = list.getByRole("button", { name: new RegExp(`^${ordinary.displayName}`) });
 		await expect(ownRow).toBeVisible();
@@ -221,7 +221,7 @@ test.describe("wide desktop", () => {
 		await expect(star).toHaveCSS("justify-content", "center");
 		await expect(star).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expect(ordinaryRow.locator("[data-bot-label]")).toHaveText("AI");
-		await page.locator(`[data-open-chat="${bot.id}"]`).click();
+		await closeMyBots(page);
 		const header = page.locator("[data-chat-agent-title]");
 		await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", main.displayName);
 		await expect(header.locator("[data-chat-agent-name]")).toHaveText(main.displayName);

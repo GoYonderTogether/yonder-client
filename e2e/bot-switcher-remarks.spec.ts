@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, Member } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { bot, closeMyBots, conversation, isolateChat, message, person, switchChatBot } from "./chat-fixture.ts";
 
-test("the Bot chat switcher shows saved remarks beside the right names", async ({ page }, info) => {
+test("My Bots shows saved remarks beside the right names", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1180, height: 820 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const bots: Member[] = [
@@ -79,14 +79,14 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: chats } }));
 	await page.goto("/ai");
 	const trigger = page.getByRole("button", { name: "我的 Bot", exact: true });
-	const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
-	const archive = page.locator('[data-open-chat="pepper-2"]');
+	const selected = page.locator("[data-settings-detail=bots] [data-list-row][aria-current=true]");
+
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
 	await expect(selected).toContainText("Yonder");
-	await expect(page.getByRole("button", { name: "打开与 Pepper 产品调研 的对话" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "打开与 Pepper 资料归档 的对话" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "打开与 Patches 行程整理 的对话" })).toBeVisible();
+	await expect(page.getByRole("button", { name: /^Pepper.*产品调研/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: /^Pepper.*资料归档/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: /^Patches.*行程整理/ })).toBeVisible();
 	const remark = page.locator("[data-bot-duty]").filter({ hasText: "行程整理" });
 	await expect(remark).toHaveCSS("border-inline-start-width", "1px");
 	await expect(remark).toHaveCSS(
@@ -103,12 +103,13 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await expect(page.getByRole("button", { name: /^Willow/ }).locator("[data-bot-duty]")).toHaveCount(0);
 	await page.mouse.move(45, 440);
 	await page.screenshot({ path: info.outputPath("bot-remarks.png"), animations: "disabled" });
-	await archive.click();
+	await closeMyBots(page);
+	await switchChatBot(page, "Pepper · 资料归档");
 	await expect(page).toHaveURL(/\/ai\/chat-pepper-2$/);
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
 	await expect(selected).toContainText("资料归档");
-	await archive.click();
+	await closeMyBots(page);
 	const composer = page.locator("[data-native-composer]");
 	const editor = composer.locator("textarea");
 	const transcript = page.getByRole("log");
@@ -127,7 +128,7 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await trigger.click();
 	await expect(selected).toContainText("资料归档");
 	await expect(selected.locator("[data-bot-duty]")).toBeVisible();
-	await archive.click();
+	await closeMyBots(page);
 	await page.mouse.move(45, 440);
 	await page.screenshot({ path: info.outputPath("bot-switcher-wide.png"), animations: "disabled" });
 	await expect(page.locator("[data-detail-reveal], [data-sidebar-toggle=right]:visible")).toHaveCount(0);
@@ -137,9 +138,7 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 		await expect(editor).toHaveValue("宽窄切换不应丢掉这条草稿");
 		await expect(page.locator("[data-frame-header]").getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	}
-	await page.getByRole("button", { name: "设置", exact: true }).click();
-	await trigger.click();
-	await page.locator(`[data-open-chat="${bot.id}"]`).click();
+	await switchChatBot(page, "Yonder");
 	await page.setViewportSize({ width: 1180, height: 820 });
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
@@ -152,7 +151,7 @@ test("a single Bot remains manageable without a redundant conversation button", 
 	await page.goto("/me/bots");
 	const profile = page.getByRole("button", { name: /^界面验收 BOT/ });
 	await expect(profile).toBeVisible();
-	await expect(page.locator("[data-open-chat]")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: /^打开与/ })).toHaveCount(0);
 	await profile.click();
 	await expect(page).toHaveURL(/\/me\/bots\/chat-bot$/);
 });

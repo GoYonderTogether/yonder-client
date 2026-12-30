@@ -2,7 +2,7 @@ import { conversationPeer } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { MessageCircle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
@@ -13,7 +13,7 @@ import { conversationPath } from "./conversation-path.ts";
 import { useConversationGroups } from "./use-conversation-groups.ts";
 import type { PageNavigationState } from "./use-page-navigation.ts";
 
-export function MyBotsPage({ onOpen, onChat }: { onOpen: (botId: string) => void; onChat: (path: string) => void }) {
+export function MyBotsPage({ onOpen }: { onOpen: (botId: string) => void }) {
 	const { ctx, own } = useConversationGroups();
 	const currentPath = (useLocation().state as PageNavigationState | null)?.tabLocation?.split(/[?#]/)[0];
 	const chats = new Map(own.map((chat) => [conversationPeer(chat, ctx.personId)?.memberId, chat]));
@@ -39,30 +39,10 @@ export function MyBotsPage({ onOpen, onChat }: { onOpen: (botId: string) => void
 				onOpen={onOpen}
 				main={ctx.bot ?? undefined}
 				current={current && conversationPeer(current, ctx.personId)?.memberId}
-				chatAction={(bot) => {
+				trailing={(bot) => {
 					const chat = chats.get(bot.id);
-					if (own.length < 2 || !chat || chat.closedReason) return null;
-					const name = t("bots.openChat", {
-						name: [bot.displayName, bot.botRoleLabel?.trim()].filter(Boolean).join(" "),
-					});
-					return (
-						<IconButton
-							size="md"
-							variant="secondary"
-							data-open-chat={bot.id}
-							aria-label={name}
-							title={name}
-							className="relative shrink-0"
-							onClick={() => onChat(conversationPath(chat, ctx))}
-						>
-							<MessageCircle aria-hidden size={ICON_SIZE.md} />
-							{chat !== current && chat.unreadCount > 0 && (
-								<span className="absolute -top-1 -end-1">
-									<UnreadBadge count={chat.unreadCount} dot={Boolean(chat.muted)} />
-								</span>
-							)}
-						</IconButton>
-					);
+					if (own.length < 2 || !chat || chat.closedReason || chat === current || !chat.unreadCount) return null;
+					return <UnreadBadge count={chat.unreadCount} dot={Boolean(chat.muted)} />;
 				}}
 			/>
 			<Overlay open={creating} title={label} closeLabel={t("app.close")} mode={mode} onClose={close}>

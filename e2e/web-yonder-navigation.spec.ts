@@ -1,6 +1,15 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Conversation, Member } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import {
+	bot,
+	closeMyBots,
+	conversation,
+	isolateChat,
+	message,
+	openBotStatus,
+	person,
+	switchChatBot,
+} from "./chat-fixture.ts";
 
 const main = { ...bot, displayName: "Yonder", avatarColor: "2" };
 const secondary = (id: string, displayName: string, botRoleLabel: string, avatarColor: string): Member => ({
@@ -120,24 +129,27 @@ for (const width of [1440, 880, 390]) {
 			await page.getByRole("button", { name: "设置", exact: true }).click();
 			await expect(page.getByRole("button", { name: "切换 Bot" })).toHaveCount(0);
 			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
-			await expect(page.locator("[data-open-chat]")).toHaveCount(4);
+			await expect(page.locator("[data-settings-detail=bots] li button")).toHaveCount(4);
+			await expect(page.getByRole("button", { name: /^打开与/ })).toHaveCount(0);
 		};
 		await directory();
-		const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
+		const selected = page.locator("[data-settings-detail=bots] [data-list-row][aria-current=true]");
 		await expect(selected).toContainText("Yonder");
-		const open = page.locator('[data-open-chat="willow"]');
+		const open = page.getByRole("button", { name: /^Willow/ });
 		await expect(open).toBeInViewport();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 		await expect(page.getByText("访客 Bot", { exact: true })).toHaveCount(0);
 		await expect(page.getByText("做饭管家", { exact: true })).toBeVisible();
 		if (width === 880)
 			await page.screenshot({ path: info.outputPath("01-yonder-web-bots.png"), animations: "disabled" });
-		await open.click();
+		await closeMyBots(page);
+		await switchChatBot(page, cook.displayName);
 		await expect(page).toHaveURL(/\/ai\/willow$/);
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Willow/ })).toBeVisible();
 		await directory();
 		await expect(selected).toContainText("Willow");
-		await page.locator(`[data-open-chat="${main.id}"]`).click();
+		await closeMyBots(page);
+		await switchChatBot(page, main.displayName);
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Yonder/ })).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
 		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
