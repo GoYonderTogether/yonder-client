@@ -94,14 +94,25 @@ type HomeProps = { quota: DailyQuota; open: (page: string) => void };
 function PointsHome({ quota, open }: HomeProps) {
 	const { t } = useTranslation();
 	const label = useInviteRewardLabel(true);
+	const [plans, setPlans] = useState(false);
+	const [selection, setSelection] = useState<string>();
 	const catalog = quota.membership;
 	if (!catalog?.wallet) return null;
+	if (plans)
+		return (
+			<QuotaMembership
+				catalog={catalog}
+				initialPlan={selection}
+				onSelect={setSelection}
+				onOpen={(page) => (page ? open(page) : setPlans(false))}
+			/>
+		);
 	return (
 		<WalletHome
 			quota={quota}
 			catalog={catalog}
 			wallet={catalog.wallet}
-			open={open}
+			open={(page) => (page === "plans" ? setPlans(true) : open(page))}
 			invite={label ?? t("inviteExperience.title")}
 			cards={(close) => (
 				<CardsPage

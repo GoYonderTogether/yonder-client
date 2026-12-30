@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { StorageQuota } from "@yonder/api-client";
 import type { QuotaResponse } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
@@ -21,6 +21,10 @@ const data = vi.hoisted(() => ({
 	full: false,
 }));
 vi.mock("@yonder/ui-data", () => ({
+	useUsageRuns: () => ({}),
+	useQuotaLedger: () => ({}),
+	usePerson: () => ({}),
+	useConversations: () => ({}),
 	useInvite: () => {
 		data.invites();
 		if (data.quota?.membership?.wallet)
@@ -531,7 +535,7 @@ test("a paused lower subscription displays its return window", () => {
 	expect(screen.getByText(/Plus 将于.*恢复/)).toBeVisible();
 });
 
-test("home links to plans and separate balance details when the card wallet is empty", () => {
+test("wallet groups funds and opens top-up in place, with no duplicate summary or payment shortcut", () => {
 	const q = pointsAccount("pro");
 	const wallet = q.membership?.wallet;
 	if (!wallet?.daily) throw Error();
@@ -546,22 +550,31 @@ test("home links to plans and separate balance details when the card wallet is e
 	display(<DailyHome quota={q} open={open} />);
 	const balance = screen.getByRole("region", { name: "Pro · 可用点数" });
 	expect(balance).toHaveTextContent("2,287");
-	expect(balance).not.toHaveTextContent(/补足|恢复/);
-	expect(screen.getByText("北京时间 05:15 补足")).toBeVisible();
-	const daily = screen.getByRole("progressbar", { name: "每日赠送剩余点数" });
-	expect(daily).toHaveAttribute("value", "251");
-	expect(daily).toHaveAttribute("max", "400");
-	for (const label of ["会员点数", "2,000 点", "赠送点数", "12 点", "原有额度", "4 点", "20 点", "长期有效"])
+	expect(balance).toHaveTextContent("每日赠送于 05:15 补足");
+	expect(screen.queryByRole("progressbar")).toBeNull();
+	for (const label of ["会员点数", "2,000 点", "赠送点数", "12 点", "原有额度", "4 点", "251 点"])
 		expect(screen.getByText(label)).toBeVisible();
 	expect(screen.getByRole("button", { name: /重置卡.*0 张/ })).toBeVisible();
-	fireEvent.click(within(balance).getByRole("button", { name: "会员中心" }));
-	expect(open).toHaveBeenCalledWith("plans");
-	fireEvent.click(screen.getByText("点数明细"));
-	expect(open).toHaveBeenCalledWith("details");
-	fireEvent.click(within(balance).getByRole("button", { name: "充值点数" }));
-	expect(open).toHaveBeenCalledWith("topup");
-	expect(screen.queryByRole("dialog")).toBeNull();
-	expect(screen.queryByText(/原档剩余天数/)).toBeNull();
+	expect(screen.queryByText(/长期有效|点数明细/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /充值余额.*20 点/ }));
+	expect(screen.getByRole("dialog", { name: "充值点数" })).toBeVisible();
+	expect(open).not.toHaveBeenCalled();
+});
+test("wallet switches plans locally and returns to a single daily total", () => {
+	const q = pointsAccount("free");
+	const daily = q.membership?.wallet?.daily;
+	if (!daily) throw Error();
+	daily.remaining = 300;
+	const open = vi.fn();
+	display(<DailyHome quota={q} open={open} />);
+	expect(screen.getByText("300")).toBeVisible();
+	expect(screen.queryByText("今日赠送剩余")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "会员中心" }));
+	expect(screen.queryByText("充值余额")).toBeNull();
+	expect(screen.getByRole("radio", { name: "Plus", checked: true })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "我的额度" }));
+	expect(screen.getByText("充值余额")).toBeVisible();
+	expect(open).not.toHaveBeenCalled();
 });
 test.each([0, 2300000])("spent daily points only advertise a remaining balance when there is one (%i)", (purchased) => {
 	const q = pointsAccount("free");
@@ -572,9 +585,9 @@ test.each([0, 2300000])("spent daily points only advertise a remaining balance w
 	q.resetCards.items = [{ id: "expired", source: "campaign", expiresAt: "2000-01-01T00:00:00Z" }];
 	display(<DailyHome quota={q} open={vi.fn()} />);
 	expect(screen.getByText("今日赠送已用完")).toBeVisible();
-	expect(screen.getByText("北京时间 04:00 补足")).toBeVisible();
+	expect(screen.getByText(purchased ? "每日赠送于 04:00 补足" : "每天 04:00 补足")).toBeVisible();
 	expect(screen.getByRole("button", { name: /重置卡.*0 张/ })).toBeVisible();
-	expect(Boolean(screen.queryByText("还有其他点数，可以继续使用"))).toBe(purchased > 0);
+
 	expect(screen.getByRole("region", { name: "免费版 · 可用点数" })).toHaveTextContent(
 		purchased.toLocaleString("zh-CN"),
 	);
@@ -621,7 +634,7 @@ test("unavailable checkout keeps balances, cards and usage accessible without pu
 	expect(screen.queryByRole("button", { name: "续费 Pro" })).toBeNull();
 	expect(screen.getByRole("button", { name: /^重置卡/ })).toBeVisible();
 	fireEvent.click(screen.getByText("使用记录"));
-	expect(open).toHaveBeenCalledWith("history");
+	expect(screen.getByRole("dialog", { name: "使用记录" })).toBeVisible();
 });
 
 const limits = { free: 10e9, plus: 50e9, pro: 200e9, max: 1e12 };
@@ -651,11 +664,13 @@ test("account storage uses the combined limit and links to a plan that fits afte
 	fireEvent.click(screen.getByRole("button", { name: "刷新" }));
 	expect(data.refetch).toHaveBeenCalledOnce();
 });
-test("cloud row shows the shared allowance and opens the storage page", () => {
+test("the plan storage benefit opens storage without a duplicate home row", () => {
 	const open = vi.fn();
 	cloud("plus", 7.5e9);
 	display(<QuotaSection onOpenPage={open} />);
-	fireEvent.click(screen.getByRole("button", { name: /云空间.*7.5 GB.*50 GB/ }));
+	expect(screen.queryByText("云空间")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "会员中心" }));
+	fireEvent.click(screen.getByRole("button", { name: /云空间.*50 GB/ }));
 	expect(open).toHaveBeenCalledWith("storage");
 });
 test.each([

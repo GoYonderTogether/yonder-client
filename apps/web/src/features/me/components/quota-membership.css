@@ -110,7 +110,8 @@
 	border-radius: var(--radius-panel);
 }
 .membership-heading,
-.membership-grant > div {
+.membership-grant > div,
+.membership-grant > button {
 	display: flex;
 	align-items: center;
 	gap: var(--spacing-2);
@@ -132,6 +133,10 @@
 	margin-top: var(--spacing-5);
 	padding-top: var(--spacing-5);
 	border-top: 1px solid var(--membership-rule);
+}
+.membership-grant > button {
+	width: 100%;
+	cursor: pointer;
 }
 .membership-grant strong {
 	margin-inline-start: auto;
@@ -249,5 +254,49 @@
 	}
 	.membership-benefits {
 		padding: var(--spacing-4);
+	}
+}
+.membership-heading[data-renew] strong {
+	font-size: var(--text-title);
+}
+.membership-heading[data-renew] span::before {
+	content: "";
+	display: inline-block;
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--membership-stop-1, currentColor);
+	margin-inline-end: var(--spacing-1);
+}
+.membership-note.membership-renew-price {
+	text-align: start;
+	margin: var(--spacing-2) 0 0;
+}
+[data-quota-tab="center"] .membership-body {
+	padding-block: var(--spacing-4) max(var(--spacing-4), var(--safe-area-bottom, 0px));
+}
+[data-quota-tab="center"] .membership-grant {
+	padding-top: var(--spacing-4);
+	margin-top: var(--spacing-4);
+}
+@container membership (max-width: 38rem) {
+	[data-quota-tab="center"] .membership-logo {
+		max-width: 7.5rem;
+	}
+	[data-quota-tab="center"] .membership-tagline {
+		margin-block: var(--spacing-2) var(--spacing-3);
+	}
+	[data-quota-tab="center"] .membership-body {
+		gap: var(--spacing-3);
+	}
+	[data-quota-tab="center"] .membership-benefits {
+		padding: var(--spacing-4);
+	}
+	[data-quota-tab="center"] .membership-grant {
+		padding-top: var(--spacing-2);
+		margin-top: var(--spacing-2);
+	}
+	[data-quota-tab="center"] .membership-grant p {
+		margin-top: var(--spacing-1);
 	}
 }
