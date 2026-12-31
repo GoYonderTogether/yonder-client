@@ -162,16 +162,20 @@ test("beta card limits, partial restore and invitation rules show points without
 		await page.evaluate(() => {
 			document.documentElement.dataset.nativeMobile = "true";
 		});
-		// An inert header cannot intercept taps, but its floating layer can still hide controls.
-		// Hiding the background settings list must not change a single pixel of the foreground header.
+		// Recolor the inert header without removing its compositing layer. If it covers
+		// the quota controls, the two foreground screenshots cannot be identical.
+		const sidebarHeader = "[data-settings-sidebar][inert] [data-frame-header]";
+		await expect(page.locator(sidebarHeader)).toHaveCount(1);
 		const bar = page.locator("[data-quota-tab=home] [data-frame-header]");
 		await page.evaluate(() => document.fonts.ready.then(() => undefined));
-		const visible = await bar.screenshot({ animations: "disabled" });
-		const hidden = await bar.screenshot({
-			animations: "disabled",
-			style: "[data-settings-sidebar][inert] { visibility: hidden !important; }",
-		});
-		expect(visible.equals(hidden)).toBe(true);
+		const capture = (color: string) =>
+			bar.screenshot({
+				animations: "disabled",
+				style: `${sidebarHeader} { background: ${color} !important; }`,
+			});
+		const dark = await capture("black");
+		const light = await capture("white");
+		expect(dark.equals(light)).toBe(true);
 		await cards.click();
 		await expect(page.getByText(/最多补 300 点/).first()).toBeVisible();
 		await page.getByRole("switch", { name: /自动使用重置卡/ }).click();
