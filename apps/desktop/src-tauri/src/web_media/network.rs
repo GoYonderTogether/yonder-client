@@ -1,13 +1,12 @@
 use super::{Job, Result};
+use hyper_util::client::proxy::matcher::Matcher;
 use reqwest::{blocking::Response, redirect::Policy, Url};
 use std::{
     io::{Read, Write},
-    net::{IpAddr, ToSocketAddrs},
+    net::{IpAddr, SocketAddr, ToSocketAddrs},
     time::Duration,
 };
 
-// Keep the OS trust store and TLS name verification, but choose the actual peer
-// before dialing. No cookies, environment proxies, user headers, credentials or automatic redirects.
 fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
@@ -61,84 +60,60 @@ fn host(url: &Url) -> Result<&str> {
     }
     Ok(name)
 }
-// Only the built-in public text providers can use a system-selected tunnel.
-// The proxy resolves these exact hosts. Arbitrary pages and media always pin DNS.
-#[cfg(target_os = "macos")]
-fn provider(url: &Url) -> bool {
-    let path = url.path();
-    let leaf = path.strip_suffix('/').unwrap_or(path);
-    let object_id = |id: &str| id.len() == 24 && id.bytes().all(|b| b.is_ascii_hexdigit());
-    let video_id =
-        |id: &str| (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit());
-    let slug = |id: &str| {
-        id.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+// Select the route once per hop. A CONNECT proxy resolves the destination;
+// its own (often loopback) address is not the origin address.
+fn proxy_for(url: &Url, matcher: &Matcher) -> Result<Option<reqwest::Proxy>> {
+    let uri = url
+        .origin()
+        .ascii_serialization()
+        .parse()
+        .map_err(|_| "invalid_input")?;
+    let Some(route) = matcher.intercept(&uri) else {
+        return Ok(None);
     };
-    match url.host_str() {
-        Some("www.bing.com" | "cn.bing.com") => path == "/search",
-        Some("api.github.com") => path == "/" || path.starts_with("/repos/"),
-        Some("www.bilibili.com") => path == "/" || path.starts_with("/video/"),
-        Some("api.bilibili.com") => path.starts_with("/x/"),
-        Some("www.iesdouyin.com") => leaf.strip_prefix("/share/video/").is_some_and(video_id),
-        Some("www.douyin.com") => leaf.strip_prefix("/video/").is_some_and(video_id),
-        Some("www.xiaoyuzhoufm.com") => leaf.strip_prefix("/episode/").is_some_and(object_id),
-        Some("m.okjike.com") => leaf.strip_prefix("/topics/").is_some_and(object_id),
-        Some("www.youtube.com") => {
-            path == "/watch"
-                && url
-                    .query_pairs()
-                    .any(|(k, v)| k == "v" && v.len() == 11 && slug(&v))
-        }
-        Some("v.douyin.com" | "b23.tv") => leaf
-            .strip_prefix('/')
-            .is_some_and(|id| (4..=32).contains(&id.len()) && slug(id)),
-        _ => false,
+    let mut proxy = reqwest::Proxy::https(route.uri().to_string()).map_err(|_| "network_error")?;
+    if let Some(auth) = route.basic_auth() {
+        proxy = proxy.custom_http_auth(auth.clone());
+    } else if let Some((user, password)) = route.raw_auth() {
+        proxy = proxy.basic_auth(user, password);
     }
+    Ok(Some(proxy))
 }
-fn route(url: &Url, text: bool) -> Option<std::net::SocketAddr> {
-    #[cfg(target_os = "macos")]
-    if text && provider(url) {
-        extern "C" {
-            fn yonder_provider_proxy_port(url: *const std::ffi::c_char) -> u16;
-        }
-        let raw = std::ffi::CString::new(url.as_str()).ok()?;
-        let port = unsafe { yonder_provider_proxy_port(raw.as_ptr()) };
-        if port != 0 {
-            return Some(([127, 0, 0, 1], port).into());
-        }
-    }
-    let _ = (url, text);
-    None
-}
-fn request(url: &Url, referer: Option<&str>, job: &Job, text: bool) -> Result<(Response, bool)> {
-    let name = host(url)?;
-    let peers: Vec<_> = (name, 443)
-        .to_socket_addrs()
-        .map_err(|_| "network_error")?
-        .collect();
-    let proxy = route(url, text);
-    if peers.is_empty()
-        || peers.iter().any(|p| {
-            !public(p.ip())
-                && !(proxy.is_some()
-                    && matches!(p.ip(), IpAddr::V4(addr) if matches!(addr.octets(), [198,18,..])))
+
+fn direct_peers(addrs: impl Iterator<Item = SocketAddr>) -> Result<Vec<SocketAddr>> {
+    // Clash TUN maps domain lookups into 198.18.0.0/15. Literal IP URLs
+    // are rejected by host() before routing. Pin only usable DNS answers.
+    let peers: Vec<_> = addrs
+        .filter(|addr| {
+            public(addr.ip())
+                || matches!(addr.ip(), IpAddr::V4(ip) if matches!(ip.octets(), [198, 18..=19, ..]))
         })
-    {
+        .collect();
+    if peers.is_empty() {
         return Err("address_forbidden");
     }
+    Ok(peers)
+}
+
+fn request(url: &Url, referer: Option<&str>, job: &Job) -> Result<Response> {
+    let name = host(url)?;
+    let proxy = proxy_for(url, &Matcher::from_system())?;
     job.check()?;
     let _ = rustls::crypto::ring::default_provider().install_default();
     let builder = reqwest::blocking::Client::builder()
         .no_proxy()
         .https_only(true)
         .redirect(Policy::none())
-        .resolve_to_addrs(name, &peers)
         .connect_timeout(Duration::from_secs(8))
         .timeout(job.remaining()?)
         .user_agent("Yonder/1.0 (compatible; Mobile; LinkReader)");
-    let builder = if let Some(addr) = proxy {
-        builder.proxy(reqwest::Proxy::https(format!("http://{addr}")).map_err(|_| "network_error")?)
+    let mut peers = None;
+    let builder = if let Some(proxy) = proxy {
+        builder.proxy(proxy)
     } else {
+        let addresses = direct_peers((name, 443).to_socket_addrs().map_err(|_| "network_error")?)?;
+        let builder = builder.resolve_to_addrs(name, &addresses);
+        peers = Some(addresses);
         builder
     };
     #[cfg(target_os = "android")]
@@ -175,13 +150,15 @@ fn request(url: &Url, referer: Option<&str>, job: &Job, text: bool) -> Result<(R
             "network_error"
         }
     })?;
-    if !response
-        .remote_addr()
-        .is_some_and(|peer| proxy.map_or_else(|| peers.contains(&peer), |addr| addr == peer))
-    {
-        return Err("address_forbidden");
+    if let Some(peers) = peers {
+        if !response
+            .remote_addr()
+            .is_some_and(|addr| peers.contains(&addr))
+        {
+            return Err("address_forbidden");
+        }
     }
-    Ok((response, proxy.is_some()))
+    Ok(response)
 }
 
 pub(super) fn gzip_encoding(headers: &reqwest::header::HeaderMap, text: bool) -> Result<bool> {
@@ -279,20 +256,14 @@ pub(super) fn download(
     job: &Job,
 ) -> Result<(Url, String, u64)> {
     let mut target = Url::parse(url).map_err(|_| "invalid_input")?;
-    let mut provider_only = false;
     for _ in 0..5 {
         job.check()?;
-        let (response, routed) = request(&target, referer, job, text)?;
-        provider_only |= routed;
+        let response = request(&target, referer, job)?;
         let header = |key: &str| response.headers().get(key).and_then(|h| h.to_str().ok());
         if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             target = target
                 .join(header("location").ok_or("network_error")?)
                 .map_err(|_| "network_error")?;
-            #[cfg(target_os = "macos")]
-            if provider_only && !provider(&target) {
-                return Err("address_forbidden");
-            }
             continue;
         }
         if response.status() != 200 {
@@ -312,19 +283,6 @@ pub(super) fn download(
             .unwrap_or_default()
             .trim()
             .to_ascii_lowercase();
-        if provider_only
-            && !(mime.starts_with("text/")
-                || matches!(
-                    mime.as_str(),
-                    "application/json"
-                        | "application/xml"
-                        | "application/rss+xml"
-                        | "application/atom+xml"
-                        | "application/xhtml+xml"
-                ))
-        {
-            return Err("media_unavailable");
-        }
         let limit = if text {
             limit.min(4 * super::MIB)
         } else {
@@ -339,47 +297,49 @@ pub(super) fn download(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(target_os = "macos")]
     #[test]
-    fn provider_scope() {
-        for url in [
-            "https://api.github.com.attacker.org/repos/a/b",
-            "https://github.com/repos/a/b",
-            "https://api.github.com/user",
-            "https://cdn.bilivideo.com/file",
-            "https://cn.bing.com/other",
-            "https://example.org/video/",
-            "https://m.okjike.com/topics/5ad027e9109cf90017f79587/post",
-            "https://www.xiaoyuzhoufm.com/episode/65fcf65f2d9eae5d0a50b631%2f",
-            "https://www.youtube.com/watch?v=bad",
-            "https://www.youtube.com/watch/other?v=wgpOsxHkeTw",
-            "https://www.douyin.com/video/7724647951104758515.mp4",
-            "https://www.iesdouyin.com/share/video/123/audio",
-            "https://v.douyin.com/foo/bar",
-            "https://b23.tv/video.mp4",
-            "https://b23.tv.example.org/f83tYhg",
+    fn proxy_applies_to_ordinary_pages_and_providers() {
+        for proxy in [
+            "http://127.0.0.1:7890",
+            "https://proxy.example.org:443",
+            "socks5h://localhost:1080",
         ] {
-            let url = Url::parse(url).unwrap();
-            assert!(!provider(&url));
-            assert!(route(&url, true).is_none());
-        }
-        for url in [
-            "https://www.bing.com/search",
-            "https://www.xiaoyuzhoufm.com/episode/65fcf65f2d9eae5d0a50b631",
-            "https://m.okjike.com/topics/5ad027e9109cf90017f79587/",
-            "https://www.youtube.com/watch?v=wgpOsxHkeTw",
-            "https://www.douyin.com/video/7724647951104758515",
-            "https://www.iesdouyin.com/share/video/7724647951104758515/",
-            "https://v.douyin.com/abc_-xyz1/",
-            "https://b23.tv/a1bCDef",
-            "https://api.github.com/repos/a/b/issues/1",
-            "https://api.bilibili.com/x/web-interface/view",
-        ] {
-            let url = Url::parse(url).unwrap();
-            assert!(provider(&url));
-            assert!(route(&url, false).is_none());
+            let matcher = Matcher::builder()
+                .https(proxy)
+                .no("direct.example.org")
+                .build();
+            for url in ["https://example.org/a", "https://api.github.com/repos/a/b"] {
+                let url = Url::parse(url).unwrap();
+                assert!(host(&url).is_ok());
+                assert!(proxy_for(&url, &matcher).unwrap().is_some());
+            }
+            let direct = Url::parse("https://direct.example.org").unwrap();
+            assert!(proxy_for(&direct, &matcher).unwrap().is_none());
         }
     }
+
+    #[test]
+    fn pin_only_public_or_tun_answers() {
+        let peers = |ips: &[&str]| {
+            direct_peers(ips.iter().map(|s| SocketAddr::new(s.parse().unwrap(), 443)))
+        };
+        for ip in [
+            "198.18.0.1",
+            "198.19.255.254",
+            "8.8.8.8",
+            "2606:4700:4700::1111",
+        ] {
+            assert_eq!(
+                peers(&["::1", ip, "127.0.0.1"]).unwrap(),
+                peers(&[ip]).unwrap()
+            );
+        }
+        assert_eq!(
+            peers(&["127.0.0.1", "169.254.169.254", "fd00::1"]),
+            Err("address_forbidden")
+        );
+    }
+
     #[test]
     fn public_only() {
         for address in [

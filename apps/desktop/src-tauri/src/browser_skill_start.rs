@@ -70,7 +70,7 @@ pub(super) fn start(
         )?;
         let raw = cli.json(&argv, Duration::from_secs(22), Some(cancel))?;
         if cli.daemon().as_ref() != Some(&daemon) {
-            return Err("browser_session_not_found".into());
+            return Err("browser_disconnected".into());
         }
         if raw["browser_instance_id"] != selected.profile.instance_id() {
             return Err("permission_denied".into());

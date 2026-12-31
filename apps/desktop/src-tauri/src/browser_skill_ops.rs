@@ -121,6 +121,23 @@ fn mutation_context(
     Ok(Some(observation))
 }
 
+fn navigation(args: &Value, blank_tab: bool) -> Result<(&'static str, Option<&str>), &'static str> {
+    fn field(value: &Value) -> Result<&str, &'static str> {
+        match value {
+            Value::Null => Ok(""),
+            Value::String(text) => Ok(text.trim()),
+            _ => Err("invalid_arguments"),
+        }
+    }
+    match (field(&args["direction"])?, field(&args["url"])?) {
+        ("", url) if !url.is_empty() => Ok(("navigate", Some(url))),
+        ("back", "") if !blank_tab => Ok(("navigate-back", None)),
+        ("forward", "") if !blank_tab => Ok(("navigate-forward", None)),
+        ("reload", "") if !blank_tab => Ok(("reload", None)),
+        _ => Err("invalid_arguments"),
+    }
+}
+
 pub fn run(
     app: &AppHandle,
     cli: &Bsk,
@@ -141,21 +158,10 @@ pub fn run(
     let tab = owned_tab(cli, session, cancel)?;
     let tab_id = tab.id.to_string();
     if op == "browser_navigate" {
-        let (program, url) = match (&args["direction"], &args["url"]) {
-            (Value::Null, Value::String(url)) if web_url(app, url).is_some() => {
-                ("navigate", Some(url.as_str()))
-            }
-            (Value::String(direction), Value::Null) if !blank(&tab.url) => {
-                let program = match direction.as_str() {
-                    "back" => "navigate-back",
-                    "forward" => "navigate-forward",
-                    "reload" => "reload",
-                    _ => return Err("permission_denied".into()),
-                };
-                (program, None)
-            }
-            _ => return Err("permission_denied".into()),
-        };
+        let (program, url) = navigation(args, blank(&tab.url))?;
+        if url.is_some_and(|value| web_url(app, value).is_none()) {
+            return Err("invalid_arguments".into());
+        }
         session.forget_observation();
         let context = mutation_context(app, cli, session, &tab, cancel)?;
         let wait = if args["waitUntil"] == "domcontentloaded" {
@@ -210,3 +216,28 @@ mod listing;
 #[path = "browser_skill_observe.rs"]
 mod observation;
 use observation::{observe, synchronize};
+
+#[test]
+fn navigation_accepts_empty_optional_fields_but_not_conflicts() {
+    let url = "https://example.org";
+    assert_eq!(
+        navigation(&json!({"direction":" ", "url":format!(" {url} ")}), true),
+        Ok(("navigate", Some(url)))
+    );
+    assert_eq!(
+        navigation(&json!({"direction":"back", "url":null}), false),
+        Ok(("navigate-back", None))
+    );
+    for args in [
+        json!({}),
+        json!({"url":" "}),
+        json!({"url":42}),
+        json!({"url":url,"direction":"reload"}),
+    ] {
+        assert_eq!(navigation(&args, false), Err("invalid_arguments"));
+    }
+    assert_eq!(
+        navigation(&json!({"direction":"back"}), true),
+        Err("invalid_arguments")
+    );
+}

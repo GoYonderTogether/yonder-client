@@ -40,6 +40,7 @@ export const CONNECTOR_ERRORS = new Set([
 	"element_not_found",
 	// Browser control: bsk is not installed, no browser is attached, or the session a call named is
 	// gone. Each is passed through so the model tells the owner the right next step (browser.md §5).
+	"invalid_arguments",
 	"browser_not_installed",
 	"browser_disconnected",
 	"browser_session_not_found",

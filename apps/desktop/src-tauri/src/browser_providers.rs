@@ -47,7 +47,7 @@ pub fn requested(operation: &str, args: &Value) -> Result<Option<Provider>, Stri
             }
         }
     }
-    Err("invalid_request".into())
+    Err("invalid_arguments".into())
 }
 
 fn matching_profile(selection: &Selection, connected: &[Profile]) -> bool {
@@ -145,20 +145,40 @@ pub fn start_external(
     requested: Provider,
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
-    if cancel.load(Ordering::SeqCst) {
-        return Err("cancelled".into());
+    // Re-discover the daemon and the authorized profile. The failed start
+    // has already cancelled its ticket. Never replay navigation or actions.
+    retry_start(cancel, || {
+        let cli = task_cli(app, scope)?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err("cancelled".into());
+        }
+        let daemon = cli.ready_daemon()?;
+        let connected = profiles(&cli)?;
+        let selected = choices(app, &scope.context, &connected)
+            .into_iter()
+            .find(|s| s.profile.engine.provider() == requested);
+        let selected = selected_profile(selected, &connected, Some(requested))?;
+        start::start(app, &cli, scope, &selected, daemon, cancel)
+    })
+}
+
+fn retry_start(
+    cancel: &AtomicBool,
+    mut start: impl FnMut() -> Result<Value, String>,
+) -> Result<Value, String> {
+    let mut attempt = || {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("cancelled".into());
+        }
+        start()
+    };
+    match attempt() {
+        Err(error) if error == "browser_disconnected" => {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            attempt()
+        }
+        result => result,
     }
-    let cli = task_cli(app, scope)?;
-    if cancel.load(Ordering::SeqCst) {
-        return Err("cancelled".into());
-    }
-    let daemon = cli.ready_daemon()?;
-    let connected = profiles(&cli)?;
-    let selected = choices(app, &scope.context, &connected)
-        .into_iter()
-        .find(|s| s.profile.engine.provider() == requested);
-    let selected = selected_profile(selected, &connected, Some(requested))?;
-    start::start(app, &cli, scope, &selected, daemon, cancel)
 }
 
 fn selected_profile(
@@ -183,6 +203,32 @@ fn selected_profile(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_only_disconnected_starts_once() {
+        let cancel = AtomicBool::new(false);
+        for second in [
+            Ok(json!("connected")),
+            Err("browser_disconnected".to_owned()),
+        ] {
+            let mut results = [Err("browser_disconnected".into()), second.clone()].into_iter();
+            assert_eq!(retry_start(&cancel, || results.next().unwrap()), second);
+        }
+        for error in [
+            "permission_denied",
+            "cancelled",
+            "invalid_arguments",
+            "timeout",
+        ] {
+            let mut once = Some(Err(error.to_string()));
+            assert_eq!(
+                retry_start(&cancel, || once.take().unwrap()),
+                Err(error.into())
+            );
+        }
+        cancel.store(true, Ordering::SeqCst);
+        assert_eq!(retry_start(&cancel, || panic!()), Err("cancelled".into()));
+    }
 
     #[test]
     fn provider_only_selects_at_session_start() {

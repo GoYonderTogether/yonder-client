@@ -306,18 +306,21 @@ impl Bsk {
         let code = value["code"]
             .as_str()
             .or_else(|| value["error"]["code"].as_str());
-        Err(match code {
-            Some("no_browser_connected" | "browser_disconnected" | "daemon_unavailable") => {
-                "browser_disconnected"
-            }
-            Some("not_found" | "session_not_found" | "user_interrupted") => {
-                "browser_session_not_found"
-            }
-            Some("permission_denied") => "permission_denied",
-            Some("cancelled") => "cancelled",
-            _ if status.code() == Some(2) => "browser_disconnected",
-            _ => "operation_failed",
-        })
+        Err(cli_error(code, status.code()))
+    }
+}
+
+fn cli_error(code: Option<&str>, status: Option<i32>) -> &'static str {
+    match code {
+        Some("invalid_arguments" | "invalid_argument" | "invalid_request") => "invalid_arguments",
+        Some("no_browser_connected" | "browser_disconnected" | "daemon_unavailable") => {
+            "browser_disconnected"
+        }
+        Some("not_found" | "session_not_found" | "user_interrupted") => "browser_session_not_found",
+        Some("permission_denied") => "permission_denied",
+        Some("cancelled") => "cancelled",
+        None if status == Some(2) => "browser_disconnected",
+        _ => "operation_failed",
     }
 }
 
@@ -365,6 +368,20 @@ fn drain(mut pipe: impl Read) -> Result<String, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn structured_errors_take_priority_over_exit_status() {
+        assert_eq!(
+            cli_error(Some("invalid_arguments"), Some(2)),
+            "invalid_arguments"
+        );
+        assert_eq!(
+            cli_error(Some("no_browser_connected"), Some(1)),
+            "browser_disconnected"
+        );
+        assert_eq!(cli_error(Some("other"), Some(2)), "operation_failed");
+        assert_eq!(cli_error(None, Some(2)), "browser_disconnected");
+    }
 
     #[test]
     fn foreground_service_does_not_detach_or_inherit_cli_cancellation() {

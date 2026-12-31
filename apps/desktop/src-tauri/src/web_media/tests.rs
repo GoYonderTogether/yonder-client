@@ -61,6 +61,10 @@ fn stop_cancels_every_member_of_a_request() {
 fn deny_local_hops_and_credentials() {
     for url in [
         "https://127.0.0.1/file",
+        "https://localhost/",
+        "https://[::1]/",
+        "https://198.18.0.1/",
+        "https://169.254.169.254/",
         "https://192.168.0.2",
         "http://example.org",
         "file:///etc/passwd",
@@ -270,4 +274,21 @@ fn live_bilibili_video_page() {
             && text.contains("__INITIAL_STATE__")
     );
     println!("Bilibili video page title, bvid and __INITIAL_STATE__ verified, decoded={size}");
+}
+
+#[test]
+#[ignore = "explicit public network check"]
+fn live_ordinary_https() {
+    let mut bytes = Vec::new();
+    let (_, mime, _) = network::download(
+        "https://example.org/",
+        None,
+        &mut bytes,
+        4 * MIB,
+        true,
+        &job(),
+    )
+    .unwrap();
+    assert_eq!(mime, "text/html");
+    assert!(String::from_utf8_lossy(&bytes).contains("Example Domain"));
 }

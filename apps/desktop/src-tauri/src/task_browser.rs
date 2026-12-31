@@ -97,7 +97,7 @@ fn execute(ticket: Arc<Ticket>, command: Command) -> Result<Value, String> {
         ("browser_session", Some("start")) => providers::start_external(
             app,
             scope,
-            provider.ok_or("permission_denied")?,
+            provider.ok_or("invalid_arguments")?,
             &ticket.cancelled,
         ),
         ("browser_session", Some("list")) => {
@@ -129,7 +129,6 @@ pub async fn task_browser_execute(
     .await;
     match outcome {
         Ok(result) => json!({"ok":true,"result":result}),
-        Err(error) if error == "invalid_request" => json!({"ok":false,"error":"operation_failed"}),
         Err(error) => json!({"ok":false,"error":error}),
     }
 }

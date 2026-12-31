@@ -170,12 +170,6 @@ fn main() {
         if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
             println!("cargo:rustc-link-lib=framework=SystemConfiguration");
             println!("cargo:rustc-link-lib=framework=CFNetwork");
-            println!("cargo:rerun-if-changed=../apple/WebProviderRoute.mm");
-            cc::Build::new()
-                .cpp(true)
-                .flag("-fobjc-arc")
-                .file("../apple/WebProviderRoute.mm")
-                .compile("yonder_web_provider_route");
             println!("cargo:rustc-link-lib=framework=Intents");
             println!("cargo:rustc-link-lib=framework=Security");
             println!("cargo:rustc-link-lib=framework=ImageIO");
