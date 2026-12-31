@@ -248,10 +248,40 @@ fn log_pages_by_absolute_byte_offset() {
     assert_eq!(page["offset"], 4);
     assert_eq!(page["next"], 10);
     assert_eq!(page["truncated"], false);
+    assert_eq!(page["running"], false);
     let past = run_job(&runner, "log", args(json!({"jobId": id, "offset": 100}))).unwrap();
     assert_eq!(past["output"], "");
     assert_eq!(past["offset"], 10);
     let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn long_utf8_output_survives_device_log_pages() {
+    let (runner, root) = sandbox("utf8-pages");
+    let source = "界😀".repeat(30_000);
+    let file = root.join("source");
+    std::fs::write(&file, &source).unwrap();
+    let command = format!("cat '{}'", file.display());
+    let result = run_shell(&runner, &command, args(json!({}))).unwrap();
+    assert_eq!(result["truncated"], true);
+    assert!(!result["output"].as_str().unwrap().contains('�'));
+    let id = runner.state.lock().unwrap().jobs.items[0].id.clone();
+    let mut offset = 0;
+    let mut text = String::new();
+    loop {
+        let input = args(json!({"jobId": id, "offset": offset}));
+        let page = run_job(&runner, "log", input).unwrap();
+        let next = page["next"].as_u64().unwrap();
+        assert_eq!(page["offset"], offset);
+        assert!(next > offset);
+        text.push_str(page["output"].as_str().unwrap());
+        offset = next;
+        if page["truncated"] == false {
+            break;
+        }
+    }
+    assert_eq!(text, source);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

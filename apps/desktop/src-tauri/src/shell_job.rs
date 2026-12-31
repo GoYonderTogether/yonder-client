@@ -76,7 +76,8 @@ pub fn job(
         "status" => {
             settle(&mut state, &id, &runner.jobs_file);
             let job = state.jobs.get(&id).ok_or("job_not_found")?;
-            let (output, truncated) = shell_output::bounded(&job.log_path);
+            let (output, truncated) =
+                shell_output::bounded(&job.log_path, job.status == JobStatus::Running);
             Ok(json!({
                 "kind": "shell_job",
                 "output": output,
@@ -86,15 +87,18 @@ pub fn job(
             }))
         }
         "log" => {
+            settle(&mut state, &id, &runner.jobs_file);
             let job = state.jobs.get(&id).ok_or("job_not_found")?;
             let offset = match args.get("offset") {
                 None | Some(Value::Null) => 0,
                 Some(value) => value.as_u64().ok_or("path_invalid")?,
             };
-            let (output, offset, next, truncated) = shell_output::page(&job.log_path, offset)?;
+            let running = job.status == JobStatus::Running;
+            let (output, offset, next, truncated) =
+                shell_output::page(&job.log_path, offset, running)?;
             Ok(json!({
                 "kind": "shell_job", "output": output,
-                "offset": offset, "next": next, "truncated": truncated,
+                "offset": offset, "next": next, "truncated": truncated, "running": running,
             }))
         }
         "wait" => {
@@ -239,7 +243,8 @@ pub fn wait(runner: &Runner, id: &str, limit: u64) -> Result<Value, &'static str
             settle(&mut state, id, &runner.jobs_file);
             let job = state.jobs.get(id).ok_or("job_not_found")?;
             if job.status.finished() || now_ms() >= until {
-                let (output, truncated) = shell_output::bounded(&job.log_path);
+                let (output, truncated) =
+                    shell_output::bounded(&job.log_path, job.status == JobStatus::Running);
                 return Ok(json!({
                     "kind": "shell_job",
                     "output": output,

@@ -1,28 +1,74 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, open, readFile } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { createShellRunner } from "./codex-shell.mjs";
 import { EVENT_TAIL_BYTES, eventTail } from "./completions.mjs";
 import { dataDir } from "./config.mjs";
 
 const MAX_OUTPUT_BYTES = 65_536;
 const HEAD_BYTES = 16_384;
-const TAIL_BYTES = 49_152;
+const MARKER = "\n... [truncated] ...\n";
+const TAIL_BYTES = MAX_OUTPUT_BYTES - HEAD_BYTES - MARKER.length;
 const DEFAULT_FOREGROUND_MS = 10_000;
 
-function clipOutput(buf) {
-	if (buf.length <= MAX_OUTPUT_BYTES) return { output: buf.toString("utf8"), truncated: false };
-	const head = buf.subarray(0, HEAD_BYTES).toString("utf8");
-	const tail = buf.subarray(buf.length - TAIL_BYTES).toString("utf8");
-	return { output: `${head}\n... [truncated] ...\n${tail}`, truncated: true };
+// Withhold a partial character until the next read. Offsets always count file bytes,
+// including malformed bytes which may decode to a larger replacement character.
+function completePrefix(buf) {
+	let i = buf.length - 1;
+	while (i > 0 && buf.length - i < 4 && (buf[i] & 0xc0) === 0x80) i--;
+	const first = buf[i];
+	if (i < 0 || first < 0xc2 || first > 0xf4) return buf;
+	const width = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+	return i + width > buf.length ? buf.subarray(0, i) : buf;
+}
+
+async function readBytes(file, offset, length) {
+	const buf = Buffer.alloc(length);
+	for (let pos = 0; pos < length; ) {
+		const { bytesRead } = await file.read(buf, pos, length - pos, offset + pos);
+		if (!bytesRead) throw new Error("Short log read");
+		pos += bytesRead;
+	}
+	return buf;
+}
+
+// Take one length snapshot per read. A preview never loads the omitted middle of a large log.
+async function readLog(job, requested) {
+	const file = await open(job.logPath, "r");
+	try {
+		const running = job.status === "running";
+		const { size } = await file.stat();
+		const preview = requested === undefined;
+		const offset = Math.min(size, requested ?? 0);
+		const limit = preview && size > MAX_OUTPUT_BYTES ? HEAD_BYTES : MAX_OUTPUT_BYTES;
+		let bytes = await readBytes(file, offset, Math.min(limit, size - offset));
+		if (running || offset + bytes.length < size) bytes = completePrefix(bytes);
+		if (Buffer.byteLength(bytes.toString()) > limit) bytes = completePrefix(bytes.subarray(0, Math.floor(limit / 3)));
+		const next = offset + bytes.length;
+		const output = bytes.toString();
+		if (!preview) return { output, offset, next, truncated: next < size, running };
+		if (size <= MAX_OUTPUT_BYTES) return { output, truncated: next < size, running };
+		const tail = await readBytes(file, size - TAIL_BYTES, TAIL_BYTES);
+		return {
+			output: output + MARKER + eventTail(running ? completePrefix(tail) : tail, TAIL_BYTES),
+			truncated: true,
+			running,
+		};
+	} finally {
+		await file.close();
+	}
 }
 
 function spawnShell(command, workdir, useStdin) {
 	if (process.platform === "win32") {
-		return spawn("powershell.exe", ["-NoProfile", "-Command", command], {
+		// Windows PowerShell otherwise uses the system code page for redirected pipes.
+		const utf8 = "$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);";
+		const input = useStdin ? "[Console]::InputEncoding = $OutputEncoding;" : "";
+		return spawn("powershell.exe", ["-NoProfile", "-Command", `${utf8}${input}\n${command}`], {
 			cwd: workdir,
 			stdio: [useStdin ? "pipe" : "ignore", "pipe", "pipe"],
 			windowsHide: true,
@@ -30,8 +76,54 @@ function spawnShell(command, workdir, useStdin) {
 	}
 	return spawn("/bin/bash", ["-lc", command], {
 		cwd: workdir,
+		detached: true,
 		stdio: [useStdin ? "pipe" : "ignore", "pipe", "pipe"],
 	});
+}
+
+// Native Unix jobs own a process group. A shell can close its pipes before its
+// descendants exit, so wait for the group as well as the child's close event.
+async function stopProcess(child, force) {
+	if (child.managed) {
+		child.kill(force ? "SIGKILL" : "SIGTERM");
+		return;
+	}
+	if (!child.pid) return;
+	if (process.platform === "win32") {
+		await new Promise((resolve, reject) => {
+			execFile("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, timeout: 5000 }, (err) =>
+				err ? reject(err) : resolve(),
+			);
+		});
+		return;
+	}
+	try {
+		for (const signal of force ? ["SIGKILL"] : ["SIGTERM", "SIGKILL"]) {
+			process.kill(-child.pid, signal);
+			const until = Date.now() + 3000;
+			do {
+				await delay(25);
+				process.kill(-child.pid, 0);
+			} while (Date.now() < until);
+		}
+		throw new Error("Unconfirmed process group exit");
+	} catch (error) {
+		if (error.code !== "ESRCH") throw error;
+	}
+}
+
+async function waitForJob(job, ms) {
+	let timer;
+	try {
+		await Promise.race([
+			job.donePromise,
+			new Promise((resolve) => {
+				timer = setTimeout(resolve, ms);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export class TerminalRunner {
@@ -70,6 +162,8 @@ export class TerminalRunner {
 			logFailed = true;
 		});
 		const child = this.#spawnShell(cmd, workdir, Boolean(args.stdin));
+		// A process may close its pipe between the writable check and the actual write.
+		child.stdin?.on("error", () => child.stdin.destroy());
 
 		const job = {
 			jobId,
@@ -80,6 +174,8 @@ export class TerminalRunner {
 			logPath,
 			child,
 			timedOut: false,
+			closed: false,
+			stopping: null,
 			donePromise: null,
 		};
 		this.#jobs.set(jobId, job);
@@ -88,7 +184,10 @@ export class TerminalRunner {
 		if (typeof args.timeoutMs === "number" && args.timeoutMs > 0) {
 			hardTimer = setTimeout(() => {
 				job.timedOut = true;
-				child.kill("SIGKILL");
+				job.stopping ??= stopProcess(child, true).then(
+					() => true,
+					() => false,
+				);
 			}, args.timeoutMs);
 		}
 
@@ -112,10 +211,11 @@ export class TerminalRunner {
 				failed = true;
 			});
 			child.once("close", (code) => {
+				job.closed = true;
 				if (hardTimer) clearTimeout(hardTimer);
-				logStream.end((error) => {
-					if (job.status === "running")
-						job.status = failed || error || logFailed ? "lost" : job.timedOut || child.killed ? "killed" : "done";
+				logStream.end(async (error) => {
+					const stopped = await job.stopping;
+					job.status = failed || error || logFailed || stopped === false ? "lost" : stopped ? "killed" : "done";
 					job.exitCode = job.status === "lost" ? null : code;
 					if (notify) {
 						this.#onFinished(
@@ -144,13 +244,13 @@ export class TerminalRunner {
 		}
 
 		const waitMs = typeof args.timeoutMs === "number" ? Math.min(args.timeoutMs + 500, 60_000) : DEFAULT_FOREGROUND_MS;
-		await Promise.race([job.donePromise, new Promise((r) => setTimeout(r, waitMs))]);
-		const buf = await readFile(logPath).catch(() => Buffer.alloc(0));
-		const { output, truncated } = clipOutput(buf);
-
+		await waitForJob(job, waitMs);
 		if (job.status === "lost") return { ok: false, error: "operation_failed" };
 		if (job.timedOut) return { ok: false, error: "timeout" };
-		if (job.status === "running") {
+		const preview = await readLog(job).catch(() => null);
+		if (!preview) return { ok: false, error: "output_unavailable" };
+		const { output, truncated, running } = preview;
+		if (running) {
 			return {
 				ok: true,
 				result: { kind: "shell", status: "running", output, truncated, outputPath: logPath, jobId },
@@ -199,7 +299,7 @@ export class TerminalRunner {
 
 		if (action === "wait") {
 			const waitMs = Math.min(60_000, Math.max(100, args.timeoutMs || 15_000));
-			await Promise.race([job.donePromise, new Promise((r) => setTimeout(r, waitMs))]);
+			await waitForJob(job, waitMs);
 			return {
 				ok: true,
 				result: {
@@ -212,52 +312,34 @@ export class TerminalRunner {
 
 		if (action === "log") {
 			const offset = Math.max(0, args.offset || 0);
-			const fh = await open(job.logPath, "r").catch(() => null);
-			if (!fh) return { ok: false, error: "output_unavailable" };
-			try {
-				const st = await fh.stat();
-				const len = Math.min(MAX_OUTPUT_BYTES, Math.max(0, st.size - offset));
-				const buf = Buffer.alloc(len);
-				if (len > 0) await fh.read(buf, 0, len, offset);
-				return {
-					ok: true,
-					result: {
-						kind: "shell_job",
-						output: buf.toString("utf8"),
-						offset,
-						next: offset + len,
-						truncated: offset + len < st.size,
-						running: job.status === "running",
-						...(job.status !== "running" ? { exitCode: job.exitCode } : {}),
-					},
-				};
-			} finally {
-				await fh.close();
-			}
+			const page = await readLog(job, offset).catch(() => null);
+			if (!page) return { ok: false, error: "output_unavailable" };
+			return {
+				ok: true,
+				result: { kind: "shell_job", ...page, ...(!page.running ? { exitCode: job.exitCode } : {}) },
+			};
 		}
 
 		if (action === "write") {
-			if (!job.child.stdin || job.status !== "running") return { ok: false, error: "operation_failed" };
-			if (args.text) job.child.stdin.write(args.text);
-			if (args.eof) job.child.stdin.end();
+			if (!job.child.stdin?.writable || job.status !== "running") return { ok: false, error: "operation_failed" };
+			const ok = await new Promise((resolve) => {
+				const done = (err) => resolve(!err);
+				if (args.eof) job.child.stdin.end(args.text || "", done);
+				else if (args.text) job.child.stdin.write(args.text, done);
+				else resolve(true);
+			});
+			if (!ok) return { ok: false, error: "operation_failed" };
 			return { ok: true, result: { kind: "shell_job", running: job.status === "running" } };
 		}
 
-		if (action === "kill" && job.child.managed) {
-			job.child.kill("SIGTERM");
-			await job.donePromise;
-			if (job.status === "lost") return { ok: false, error: "operation_failed" };
-			return { ok: true, result: { kind: "shell_job", running: false } };
-		}
-
 		if (action === "kill") {
-			job.status = "killed";
-			job.child.kill("SIGTERM");
-			setTimeout(() => {
-				try {
-					job.child.kill("SIGKILL");
-				} catch {}
-			}, 3000).unref();
+			if (!job.closed)
+				job.stopping ??= stopProcess(job.child, false).then(
+					() => true,
+					() => false,
+				);
+			await waitForJob(job, 6500);
+			if (job.status === "lost" || job.status === "running") return { ok: false, error: "operation_failed" };
 			return { ok: true, result: { kind: "shell_job", running: false } };
 		}
 

@@ -9,10 +9,12 @@ const binding = (config) =>
 	hash(JSON.stringify([config.serverUrl || DEFAULT_SERVER_URL, config.deviceId, config.connectionId]));
 export const EVENT_TAIL_BYTES = 16_384;
 
-export function eventTail(tail) {
+export function eventTail(tail, limit = EVENT_TAIL_BYTES) {
 	// Invalid input can grow when decoded. Stay on UTF-8 boundaries after replacement.
-	const bytes = Buffer.from(tail.toString("utf8").replaceAll("\0", ""));
-	let start = Math.max(0, bytes.length - EVENT_TAIL_BYTES);
+	let cut = 0;
+	while ((tail[cut] & 0xc0) === 0x80) cut++;
+	const bytes = Buffer.from(tail.toString("utf8", cut).replaceAll("\0", ""));
+	let start = Math.max(0, bytes.length - limit);
 	while ((bytes[start] & 0xc0) === 0x80) start++;
 	return bytes.toString("utf8", start);
 }

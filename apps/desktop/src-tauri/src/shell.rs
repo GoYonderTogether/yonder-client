@@ -292,12 +292,45 @@ fn clean_utf8(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).replace('\0', "")
 }
 
+// Defer only a trailing partial character. Invalid bytes inside the log are still
+// replaced, and absolute offsets always count the original bytes.
+fn complete_prefix(bytes: &[u8]) -> &[u8] {
+    for i in bytes.len().saturating_sub(3)..bytes.len() {
+        if let Err(error) = std::str::from_utf8(&bytes[i..]) {
+            if error.error_len().is_none() {
+                return &bytes[..i + error.valid_up_to()];
+            }
+        }
+    }
+    bytes
+}
+
 /// Read both ends from one open file at its original length, even while the job appends.
-fn log_output(log: &Path, max: usize, head: usize) -> std::io::Result<(String, bool)> {
+fn log_output(
+    log: &Path,
+    max: usize,
+    head: usize,
+    running: bool,
+) -> std::io::Result<(String, bool)> {
     let file = std::fs::File::open(log)?;
     let length = file.metadata()?.len();
     let bytes = read_window(file, length, max, head)?;
-    Ok((clean_utf8(&bytes), length > max as u64))
+    let complete = if running {
+        complete_prefix(&bytes)
+    } else {
+        &bytes
+    };
+    let mut text = clean_utf8(complete);
+    // Replacement characters in binary data may exceed the protocol's byte limit.
+    if text.len() > max {
+        if head == 0 {
+            text.drain(..text.ceil_char_boundary(text.len() - max));
+        } else {
+            text.truncate(text.floor_char_boundary(max));
+        }
+        return Ok((text, true));
+    }
+    Ok((text, length > max as u64 || complete.len() < bytes.len()))
 }
 
 fn read_window(
@@ -331,29 +364,42 @@ fn read_window(
 }
 
 /// The result's `output`: the whole log up to the cap, else its first 16 KiB and last 48 KiB.
-pub fn bounded(log: &Path) -> (String, bool) {
-    log_output(log, SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES).unwrap_or_default()
+pub fn bounded(log: &Path, running: bool) -> (String, bool) {
+    log_output(log, SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES, running).unwrap_or_default()
 }
 
 /// The completion event's tail, capped at `SHELL_EVENT_TAIL_BYTES`.
 pub fn tail(log: &Path, max: usize) -> String {
-    log_output(log, max, 0).unwrap_or_default().0
+    log_output(log, max, 0, false).unwrap_or_default().0
 }
 
 /// One page of a log at an absolute byte offset, up to [`SHELL_LOG_BYTES`].
-pub fn page(log: &Path, offset: u64) -> Result<(String, u64, u64, bool), &'static str> {
+pub fn page(
+    log: &Path,
+    offset: u64,
+    running: bool,
+) -> Result<(String, u64, u64, bool), &'static str> {
     let mut file = std::fs::File::open(log).map_err(|_| "output_unavailable")?;
     let length = file.metadata().map_err(|_| "output_unavailable")?.len();
     let start = offset.min(length);
     file.seek(SeekFrom::Start(start))
         .map_err(|_| "output_unavailable")?;
-    let mut bytes = Vec::with_capacity(SHELL_LOG_BYTES);
-    (&mut file)
-        .take(SHELL_LOG_BYTES as u64)
-        .read_to_end(&mut bytes)
+    let available = length - start;
+    let mut buf = vec![0; available.min(SHELL_LOG_BYTES as u64) as usize];
+    file.read_exact(&mut buf)
         .map_err(|_| "output_unavailable")?;
+    let mut bytes = if running || available > SHELL_LOG_BYTES as u64 {
+        complete_prefix(&buf)
+    } else {
+        &buf
+    };
+    let mut output = clean_utf8(bytes);
+    if output.len() > SHELL_LOG_BYTES {
+        bytes = complete_prefix(&bytes[..SHELL_LOG_BYTES / 3]);
+        output = clean_utf8(bytes);
+    }
     let next = start + bytes.len() as u64;
-    Ok((clean_utf8(&bytes), start, next, false))
+    Ok((output, start, next, next < length))
 }
 
 /// The wrapper's recorded exit code. Absent until the wrapper has written it.
@@ -433,17 +479,51 @@ mod tests {
         file.write_all(b"last").unwrap();
         drop(file);
 
-        assert_eq!(bounded(&log), ("firstlast".into(), true));
+        assert_eq!(bounded(&log, false), ("firstlast".into(), true));
         assert_eq!(tail(&log, SHELL_EVENT_TAIL_BYTES), "last");
         assert_eq!(tail(&log, 0), "");
         assert_eq!(
-            page(&log, offset).unwrap(),
+            page(&log, offset, false).unwrap(),
             ("last".into(), offset, offset + 4, false)
         );
         assert_eq!(std::fs::metadata(&log).unwrap().len(), offset + 4);
         std::fs::remove_file(&log).unwrap();
-        assert_eq!(bounded(&log), (String::new(), false));
+        assert_eq!(bounded(&log, false), (String::new(), false));
         assert_eq!(tail(&log, SHELL_EVENT_TAIL_BYTES), "");
+    }
+
+    #[test]
+    fn byte_pages_reassemble_chinese_and_emoji_and_wait_for_live_bytes() {
+        let log = std::env::temp_dir().join(format!("yonder-page-{}", std::process::id()));
+        for text in ["界".repeat(30_000), "界😀".repeat(30_000)] {
+            std::fs::write(&log, &text).unwrap();
+            let mut full = String::new();
+            let mut cursor = 0;
+            loop {
+                let (part, start, next, more) = page(&log, cursor, false).unwrap();
+                assert_eq!(start, cursor);
+                assert!(next > start);
+                assert_eq!(next - start, part.len() as u64);
+                assert_eq!(more, next < text.len() as u64);
+                full.push_str(&part);
+                cursor = next;
+                if !more {
+                    break;
+                }
+            }
+            assert_eq!(full, text);
+        }
+        std::fs::write(&log, b"a\xf0\x9f").unwrap();
+        assert_eq!(bounded(&log, true), ("a".into(), true));
+        assert_eq!(page(&log, 0, true).unwrap(), ("a".into(), 0, 1, true));
+        std::fs::write(&log, "a😀").unwrap();
+        assert_eq!(page(&log, 1, false).unwrap(), ("😀".into(), 1, 5, false));
+        std::fs::write(&log, vec![0xff; SHELL_OUTPUT_BYTES]).unwrap();
+        assert!(bounded(&log, false).0.len() <= SHELL_OUTPUT_BYTES);
+        assert!(tail(&log, 64).len() <= 64);
+        let (binary, _, next, more) = page(&log, 0, false).unwrap();
+        assert!(more && next > 0 && binary.len() <= SHELL_OUTPUT_BYTES);
+        std::fs::remove_file(log).unwrap();
     }
 
     #[test]
@@ -453,9 +533,9 @@ mod tests {
         let log = dir.join("out.log");
         std::fs::write(&log, b"h\x00e\x00llo \xe4\xb8\xad\xe6\x96\x87\x00\n").unwrap();
 
-        assert_eq!(bounded(&log), ("hello 中文\n".to_string(), false));
+        assert_eq!(bounded(&log, false), ("hello 中文\n".to_string(), false));
         assert_eq!(tail(&log, 64), "hello 中文\n".to_string());
-        let (text, start, next, truncated) = page(&log, 0).unwrap();
+        let (text, start, next, truncated) = page(&log, 0, false).unwrap();
         assert_eq!(text, "hello 中文\n");
         assert_eq!(start, 0);
         assert_eq!(next, 16);

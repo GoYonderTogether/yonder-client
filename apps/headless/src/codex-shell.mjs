@@ -70,6 +70,7 @@ function connect(cli) {
 		if (pending && !child.killed) {
 			child.managed = false;
 			const fallback = pending.native(pending.command, pending.workdir, false);
+			child.pid = fallback.pid;
 			child.kill = (signal) => fallback.kill(signal);
 			fallback.stdout.on("data", (chunk) => child.stdout.emit("data", chunk));
 			fallback.stderr.on("data", (chunk) => child.stderr.emit("data", chunk));

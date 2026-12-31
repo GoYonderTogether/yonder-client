@@ -163,7 +163,12 @@ describe("@yonder/headless file and terminal operations", () => {
 
 			const bg = await runner.run({
 				operation: "shell",
-				args: { command: "echo bg-line && sleep 0.2", workdir: dir, background: true },
+				args: {
+					command:
+						process.platform === "win32" ? "echo bg-line; Start-Sleep -Milliseconds 200" : "echo bg-line && sleep 0.2",
+					workdir: dir,
+					background: true,
+				},
 			});
 			assert.equal(bg.ok, true);
 			assert.equal(bg.result.status, "running");
@@ -987,25 +992,141 @@ it("a spawn failure settles once with an unknown exit", async (t) => {
 	assert.equal(reports[0].exitCode, null);
 });
 
-describe("Codex shell execution", { skip: process.platform === "win32" }, () => {
-	async function workspace(t) {
-		const dir = await mkdtemp(path.join(os.tmpdir(), "shell 资料#% "));
-		const { YONDER_CODEX_CLI, YONDER_HEADLESS_DATA } = process.env;
-		process.env.YONDER_HEADLESS_DATA = dir;
-		t.after(async () => {
-			for (const [key, value] of Object.entries({ YONDER_CODEX_CLI, YONDER_HEADLESS_DATA })) {
-				if (value === undefined) delete process.env[key];
-				else process.env[key] = value;
-			}
-			await rm(dir, { recursive: true, force: true });
-		});
-		return dir;
+async function terminalWorkspace(t) {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "shell 资料#% "));
+	const { YONDER_CODEX_CLI, YONDER_HEADLESS_DATA } = process.env;
+	process.env.YONDER_HEADLESS_DATA = dir;
+	t.after(async () => {
+		for (const [key, value] of Object.entries({ YONDER_CODEX_CLI, YONDER_HEADLESS_DATA })) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		await rm(dir, { recursive: true, force: true });
+	});
+	return dir;
+}
+
+it("preserves UTF-8 preview, completion and byte pages through native and default runners", async (t) => {
+	const dir = await terminalWorkspace(t);
+	const reports = [];
+	const runner = new TerminalRunner({ onFinished: (r) => reports.push(r) });
+	for (const stdin of [true, false]) {
+		const source = `${"界😀".repeat(30_000)}尾`;
+		const command = process.platform === "win32" ? "[Console]::Write(('界😀' * 30000) + '尾')" : "cat source";
+		await writeFile(path.join(dir, "source"), source);
+		const { result } = await runner.run({ operation: "shell", args: { command, workdir: dir, stdin } });
+		assert.equal(result.truncated, true);
+		assert.ok(Buffer.byteLength(result.output) <= 65_536);
+		assert.doesNotMatch(result.output, /�/);
+		assert.ok(result.output.startsWith("界😀"));
+		assert.ok(result.output.endsWith("尾"));
+		const { jobId, outputTail } = reports.at(-1);
+		assert.ok(source.endsWith(outputTail));
+		assert.ok(Buffer.byteLength(outputTail) > 16_380);
+		let text = "";
+		let offset = 0;
+		for (;;) {
+			const { result: page } = await runner.run({ operation: "shell_job", args: { action: "log", jobId, offset } });
+			assert.equal(page.offset, offset);
+			assert.equal(page.next - offset, Buffer.byteLength(page.output));
+			assert.ok(page.next > offset);
+			offset = page.next;
+			text += page.output;
+			if (!page.truncated) break;
+		}
+		assert.equal(text, source);
 	}
+});
+
+describe("Codex shell execution", { skip: process.platform === "win32" }, () => {
+	it("bounds replacement bytes for malformed data without altering the on-disk log", async (t) => {
+		const dir = await terminalWorkspace(t);
+		const runner = new TerminalRunner();
+		const source = Buffer.alloc(90_000, 0xff);
+		await writeFile(path.join(dir, "binary"), source);
+		const { result } = await runner.run({ operation: "shell", args: { command: "cat binary", workdir: dir } });
+		assert.equal(result.truncated, true);
+		assert.ok(Buffer.byteLength(result.output) <= 65_536);
+		assert.deepEqual(await readFile(result.outputPath), source);
+		const { result: list } = await runner.run({ operation: "shell_job", args: { action: "list" } });
+		const { jobId } = list.jobs[0];
+		const { result: page } = await runner.run({ operation: "shell_job", args: { action: "log", jobId } });
+		assert.equal(page.next, page.output.length);
+		assert.ok(Buffer.byteLength(page.output) <= 65_536);
+		assert.equal(page.truncated, true);
+	});
+
+	it("does not advance over a character split between live writes", async (t) => {
+		const dir = await terminalWorkspace(t);
+		const runner = new TerminalRunner();
+		const command = "printf 'a\\360\\237'; read -r line; printf '\\230\\200'";
+		const { result: task } = await runner.run({
+			operation: "shell",
+			args: { command, stdin: true, background: true, workdir: dir },
+		});
+		const run = (action, opts) => runner.run({ operation: "shell_job", args: { action, jobId: task.jobId, ...opts } });
+		for (let tries = 0; tries < 100 && (await readFile(task.outputPath).catch(() => [])).length < 3; tries++)
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		const { result: first } = await run("log");
+		assert.equal(first.output, "a");
+		assert.equal(first.next, 1);
+		assert.equal(first.running, true);
+		assert.equal((await run("write", { text: "\n", eof: true })).ok, true);
+		assert.equal((await run("write", { text: "late" })).ok, false);
+		assert.equal((await run("wait", { timeoutMs: 2000 })).result.running, false);
+		const { result: end } = await run("log", { offset: first.next });
+		assert.equal(end.output, "😀");
+		assert.equal(end.next, 5);
+		assert.equal(end.truncated, false);
+	});
+
+	it("waits for native descendants even when their shell and pipes close first", async (t) => {
+		const dir = await terminalWorkspace(t);
+		const cli = path.join(dir, "incompatible");
+		await writeFile(cli, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+		process.env.YONDER_CODEX_CLI = cli;
+		const reports = [];
+		const runner = new TerminalRunner({ onFinished: (r) => reports.push(r) });
+		const { result: task } = await runner.run({
+			operation: "shell",
+			args: {
+				command: "(trap '' TERM; echo ready > ready; exec sleep 10) >/dev/null 2>&1 & echo $! > pid; wait",
+				workdir: dir,
+				background: true,
+			},
+		});
+		for (let tries = 0; tries < 100 && !(await readFile(path.join(dir, "ready")).catch(() => null)); tries++)
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		const pid = Number(await readFile(path.join(dir, "pid"), "utf8"));
+		assert.ok(pid > 1);
+		process.kill(pid, 0);
+		const run = (action) => runner.run({ operation: "shell_job", args: { action, jobId: task.jobId } });
+		const stopped = run("kill");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.equal((await run("status")).result.running, true);
+		assert.equal((await stopped).ok, true);
+		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+		assert.equal(reports.length, 1);
+		assert.equal(reports[0].status, "killed");
+	});
+
+	it("kills native descendants on a hard timeout", async (t) => {
+		const dir = await terminalWorkspace(t);
+		const runner = new TerminalRunner();
+		const result = await runner.run({
+			operation: "shell",
+			args: { command: "(sleep 1 && touch late) & echo $! > pid; wait", stdin: true, workdir: dir, timeoutMs: 500 },
+		});
+		assert.deepEqual(result, { ok: false, error: "timeout" });
+		const pid = Number(await readFile(path.join(dir, "pid"), "utf8"));
+		assert.ok(pid > 1);
+		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+	});
 
 	it("uses the real exec-server for raw stdout, stderr, cwd, exit status and process-group cancellation", async (t) => {
 		const { codexExecutable, createShellRunner } = await import("./codex-shell.mjs");
 		if (!codexExecutable()) return t.skip("Codex CLI unavailable");
-		const dir = await workspace(t);
+		const dir = await terminalWorkspace(t);
 		const saved = process.env.YONDER_REMOVED_TEST;
 		t.after(() => {
 			if (saved === undefined) delete process.env.YONDER_REMOVED_TEST;
@@ -1063,7 +1184,7 @@ describe("Codex shell execution", { skip: process.platform === "win32" }, () => 
 	});
 
 	it("escalates an unconfirmed stop and reports a disconnected executor as lost", async (t) => {
-		const dir = await workspace(t);
+		const dir = await terminalWorkspace(t);
 		const cli = path.join(dir, "cli");
 		process.env.YONDER_CODEX_CLI = cli;
 		await writeFile(
@@ -1100,7 +1221,7 @@ exit 1
 	});
 
 	it("keeps native stdin EOF and only falls back before dispatch", async (t) => {
-		const dir = await workspace(t);
+		const dir = await terminalWorkspace(t);
 		const runner = new TerminalRunner();
 		const file = path.join(dir, "cli");
 		process.env.YONDER_CODEX_CLI = file;

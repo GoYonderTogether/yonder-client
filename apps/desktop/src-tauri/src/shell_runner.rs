@@ -124,7 +124,7 @@ fn job_dir(root: &Path, id: &str) -> PathBuf {
 }
 
 fn done(log: &Path, exit: Option<i64>) -> Value {
-    let (output, truncated) = shell_output::bounded(log);
+    let (output, truncated) = shell_output::bounded(log, false);
     json!({
         "kind": "shell", "status": "done", "exitCode": exit,
         "output": output, "truncated": truncated,
@@ -268,7 +268,7 @@ pub fn start(
     }
 
     if background {
-        let (output, truncated) = shell_output::bounded(&log);
+        let (output, truncated) = shell_output::bounded(&log, true);
         return Ok(json!({
             "kind": "shell", "status": "running", "jobId": id,
             "output": output, "truncated": truncated,
@@ -350,7 +350,7 @@ pub fn start(
         drop(state);
         std::thread::sleep(Duration::from_millis(50));
     }
-    let (output, truncated) = shell_output::bounded(&log);
+    let (output, truncated) = shell_output::bounded(&log, true);
     Ok(json!({
         "kind": "shell", "status": "running", "jobId": id,
         "output": output, "truncated": truncated,
