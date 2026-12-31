@@ -156,6 +156,7 @@ fn window_step(
 pub fn search_file(
     query: &Query,
     mut file: std::fs::File,
+    is_root: bool,
     shown: &str,
     outcome: &mut Outcome,
     cancelled: &AtomicBool,
@@ -163,8 +164,10 @@ pub fn search_file(
     budget: &Budget,
     scanned: &mut u64,
 ) -> Result<Progress, &'static str> {
-    if !file.metadata().map_err(|_| "operation_failed")?.is_file() {
-        return Ok(Progress::Continue);
+    match file.metadata() {
+        Ok(meta) if meta.is_file() => (),
+        Err(_) if is_root => return Err("operation_failed"),
+        _ => return Ok(Progress::Continue),
     }
     let mark = (
         outcome.matches.len(),
@@ -194,9 +197,14 @@ pub fn search_file(
             return Ok(Progress::Stop(StopReason::Budget));
         }
         let want = (GREP_SCAN_BYTES - *scanned).min(chunk.len() as u64) as usize;
-        let n = file
-            .read(&mut chunk[..want])
-            .map_err(|_| "operation_failed")?;
+        let n = match file.read(&mut chunk[..want]) {
+            Ok(n) => n,
+            Err(_) if is_root => return Err("operation_failed"),
+            Err(_) => {
+                rollback(outcome, mark);
+                return Ok(Progress::Continue);
+            }
+        };
         if n == 0 {
             break;
         }

@@ -408,6 +408,8 @@ pub fn walk(
                                 full = true;
                                 break;
                             }
+                            // Skip the subtree if its ignore rules could not be read.
+                            Err("operation_failed") => continue,
                             Err(error) => return Err(error),
                         }
                     }

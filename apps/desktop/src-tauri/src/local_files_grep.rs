@@ -152,6 +152,7 @@ pub fn run(
         match search_file(
             query,
             file,
+            is_root,
             &shown,
             &mut outcome,
             cancelled,
@@ -226,6 +227,45 @@ mod tests {
             u64::MAX,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn mixed_tree_keeps_readable_hits_and_isolates_read_errors() {
+        let root = fixture("grep-mixed");
+        std::fs::write(root.join("good"), "needle").unwrap();
+        std::fs::write(root.join("binary"), b"needle\0").unwrap();
+        std::os::unix::fs::symlink(root.join("good"), root.join("alias")).unwrap();
+        std::os::unix::fs::symlink(root.join("missing"), root.join("broken")).unwrap();
+        let q = query("needle", true, true, 10).unwrap();
+        let result = search(&root, &q);
+        assert_eq!(result["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(result["matches"][0]["path"], "good");
+
+        // A write-only descriptor fails on read even when tests run as root.
+        let mut outcome = Outcome {
+            matches: vec![result["matches"][0].clone()],
+            files: vec![],
+            stop: None,
+            hits_payload: 1,
+            binary_skipped: 0,
+        };
+        let mut attempt = |is_root| {
+            search_file(
+                &q,
+                std::fs::File::create(root.join("bad")).unwrap(),
+                is_root,
+                "bad",
+                &mut outcome,
+                &AtomicBool::new(false),
+                u64::MAX,
+                &Budget::new(u64::MAX),
+                &mut 0,
+            )
+        };
+        assert!(matches!(attempt(false), Ok(Progress::Continue)));
+        assert!(matches!(attempt(true), Err("operation_failed")));
+        assert_eq!(outcome.matches.len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
