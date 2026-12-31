@@ -198,9 +198,9 @@ mark[data-query-hit] {
 }
 
 :root:not([data-theme="dark"]) .search-controls.search-first {
-	--color-border-strong: #cdd2d8;
-	--color-accent-subtle: #eaf2ff;
-	--color-accent-text: #1672ff;
-	--color-text-secondary: #535960;
-	--color-text-tertiary: #95999e;
+	--color-border-strong: var(--color-search-border-strong);
+	--color-accent-subtle: var(--color-search-accent-subtle);
+	--color-accent-text: var(--color-search-accent-text);
+	--color-text-secondary: var(--color-search-text-secondary);
+	--color-text-tertiary: var(--color-search-text-tertiary);
 }

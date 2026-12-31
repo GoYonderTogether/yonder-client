@@ -277,6 +277,13 @@
 	--color-on-media: #ffffff;
 	--color-media-scrim: rgba(0, 0, 0, 0.42);
 
+	/* Light compact search controls. */
+	--color-search-border-strong: #cdd2d8;
+	--color-search-accent-subtle: #eaf2ff;
+	--color-search-accent-text: #1672ff;
+	--color-search-text-secondary: #535960;
+	--color-search-text-tertiary: #95999e;
+
 	--color-segment-track: rgba(46, 50, 56, 0.08);
 	--color-segment-active: var(--color-bg-raised);
 	--shadow-segment: 0 0 0 1px rgba(28, 31, 35, 0.05), 0 1px 3px rgba(28, 31, 35, 0.14);

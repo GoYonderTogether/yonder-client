@@ -20,7 +20,7 @@ vi.mock("../query/provider.tsx", () => ({ useApi: () => api }));
 const queued = vi.hoisted(() => vi.fn());
 vi.mock("../storage/chat-cache.ts", async (original) => ({
 	...(await original<typeof import("../storage/chat-cache.ts")>()),
-	chatCacheKeys: queued,
+	listChatCache: queued,
 }));
 
 test("a late continue response cannot replace the started state from the socket", async () => {
@@ -156,7 +156,9 @@ async function follow(item: ConnectorFollowUp) {
 
 test("a private follow-up never jumps ahead of a message already in the local outbox", async () => {
 	const { run, close } = await follow(request);
-	queued.mockResolvedValue(["pending"]);
+	queued.mockResolvedValue([
+		{ request: { type: "text", body: "Earlier", clientNonce: "pending" }, message: { pending: true } },
+	]);
 	await expect(run()).rejects.toThrow("outbox_pending");
 	expect(api.sendMessage).not.toHaveBeenCalled();
 	close();
