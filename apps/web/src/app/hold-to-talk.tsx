@@ -78,11 +78,10 @@ export function HoldToTalk({
 					? "chat.voiceAtLimit"
 					: "chat.releaseToSend",
 	);
-	const fallback = voice.fallback && !voice.atLimit && !cancelling ? t("chat.voiceFallback") : "";
 	return (
 		<>
-			<span role="status" className={transcribing ? "composer-transcribing" : "sr-only"}>
-				{held ? [hint, fallback].join(" ") : transcribing ? t("chat.transcribing") : ""}
+			<span role="status" className="sr-only">
+				{held ? hint : transcribing ? t("chat.transcribing") : ""}
 			</span>
 			{held &&
 				createPortal(
@@ -92,13 +91,7 @@ export function HoldToTalk({
 						data-ready={voice.phase === "held" || undefined}
 						aria-hidden="true"
 					>
-						{voice.phase === "held" && (
-							<strong className="composer-recording-time">
-								{Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, "0")}
-							</strong>
-						)}
 						<span className="composer-recording-label">{hint}</span>
-						{fallback && <span className="text-caption">{fallback}</span>}
 						<div className="composer-recording-wave" ref={voice.wave}>
 							{bars.map((n) => (
 								<i key={n} />

@@ -159,7 +159,7 @@ export function ConversationMessages({
 	for (const item of items) {
 		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
-			voiceMessages.set(item.id, item.voice.transcription === "failed");
+			voiceMessages.set(item.id, item.voice.transcription === "failed" || item.voice.transcription === "pending");
 		if (item.outwardRequest?.result && item.replyToId) delivered.add(item.replyToId);
 		if (
 			item.outwardDraft &&
@@ -245,8 +245,8 @@ export function ConversationMessages({
 				if (quotaFailure(message) && run.userMessageId && turns.latest.get(run.userMessageId)?.id !== message.id)
 					return false;
 				// Retrying creates another run. Old speech failures must stay hidden when the original clip becomes text.
-				const failed = voiceMessages.get(run.userMessageId);
-				return failed === undefined || (!failed && !run.failureReason?.startsWith("speech_"));
+				const waitingForText = voiceMessages.get(run.userMessageId);
+				return waitingForText === undefined || (!waitingForText && !run.failureReason?.startsWith("speech_"));
 			})
 			.map((message) => (
 				<RunFailureNotice

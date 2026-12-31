@@ -2,6 +2,7 @@ import { conversationPeer, visitRelayTarget } from "@yonder/chat-model";
 import type { Conversation, MeetingLiveCurrent, SendMessageRequest } from "@yonder/protocol";
 import {
 	keys,
+	useApi,
 	useCompactConversation,
 	useConnectors,
 	useCreateItem,
@@ -16,6 +17,7 @@ import { invokeLocalFiles, type LocalFilesContext, localFilesSupported } from ".
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
+import { replayVoice } from "../lib/replay-voice.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { useFocusedChat } from "../pages/focus-context.ts";
 import type { ItemFocus } from "../pages/item-focus.ts";
@@ -63,6 +65,7 @@ export function useFrameChat({
 	const target = localTask ? undefined : task ? itemSession.data?.conversation : conversation;
 	const scope = creating ? "new-item" : focus && target ? `${target.id}:focus:${focus.id}` : target?.id;
 	const queryClient = useDataQueryClient();
+	const api = useApi();
 	// The recording surface subscribes to this same cache in the frame. Never start a second poll.
 	const scene = queryClient.getQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene());
 	const remote =
@@ -112,21 +115,24 @@ export function useFrameChat({
 			chatEpoch.current = null;
 		};
 	}, [scope, personId]);
-	async function deliver(input: Parameters<typeof send.enqueue>[0], topic?: DraftQuote["topic"], retry = false) {
+	async function deliver(
+		input: Parameters<typeof send.enqueue>[0],
+		topic?: DraftQuote["topic"],
+		mode: "send" | "retry" | "interrupted" = "send",
+	) {
 		// A focused reply stays in this chat. Never let an item quote open a private worker session.
 		if (focus) {
 			if (!anchor || topic || (input.replyToId && input.replyToId !== anchor.id))
 				throw new Error("focus_anchor_unavailable");
-			return send.enqueue(
-				{
-					...input,
-					replyToId: anchor.id,
-					replyTo: { id: anchor.id, senderId: anchor.senderId, snippet: quoteSnippet(anchor) },
-				},
-				onDelivered,
-			);
+			const reply = {
+				...input,
+				replyToId: anchor.id,
+				replyTo: { id: anchor.id, senderId: anchor.senderId, snippet: quoteSnippet(anchor) },
+			};
+			return mode === "interrupted" ? send.enqueueInterrupted(reply) : send.enqueue(reply, onDelivered);
 		}
 		if (!topic || task || !target?.isPrimary) {
+			if (mode === "interrupted") return send.enqueueInterrupted(input);
 			const epoch = chatEpoch.current;
 			if (
 				privateChat &&
@@ -134,7 +140,7 @@ export function useFrameChat({
 				target.members.some((member) => member.kind === "bot") &&
 				epoch?.scope === scope &&
 				epoch?.personId === personId &&
-				!retry &&
+				mode === "send" &&
 				!topic &&
 				!draft.readingQuote &&
 				!draft.quote &&
@@ -150,6 +156,7 @@ export function useFrameChat({
 			}
 			return send.enqueue(input, onDelivered);
 		}
+		if (mode === "interrupted") return send.sendToItem(topic.id, input, undefined, "interrupted");
 		await send.sendToItem(topic.id, input, onDelivered);
 		onTopicSent?.(topic.id);
 	}
@@ -266,7 +273,7 @@ export function useFrameChat({
 		targetId: target?.id,
 		quote: draft.quote,
 		readingQuote: draft.readingQuote,
-		setUnsentVoice: draft.setUnsentVoice,
+		keepVoice,
 		recordingId,
 	});
 	liveVoiceRef.current = {
@@ -276,7 +283,7 @@ export function useFrameChat({
 		targetId: target?.id,
 		quote: draft.quote,
 		readingQuote: draft.readingQuote,
-		setUnsentVoice: draft.setUnsentVoice,
+		keepVoice,
 		recordingId,
 	};
 	const lockedVoiceRef = useRef<(VoiceContextSnapshot & { active: boolean; destinationChanged: boolean }) | null>(null);
@@ -307,7 +314,7 @@ export function useFrameChat({
 		if (!isRetry) lockedVoiceRef.current = null;
 		if (locked && (locked.destinationChanged || !sameVoiceDestination(locked, live))) {
 			if (locked.personId === live.personId && "parts" in spoken) {
-				await locked.setUnsentVoice({
+				await locked.keepVoice({
 					spoken: { ...spoken, audioOnly: true },
 					quote: locked.quote,
 					readingQuote: locked.readingQuote,
@@ -336,7 +343,7 @@ export function useFrameChat({
 			(directAttachments.enabled && directAttachments.blocksSubmission()) ||
 			(!isRetry && "parts" in spoken && (spoken.audioOnly || !privateBot))
 		) {
-			await draft.setUnsentVoice(pending);
+			await keepVoice(pending);
 			return;
 		}
 		const controller = new AbortController();
@@ -347,21 +354,33 @@ export function useFrameChat({
 		try {
 			// A new task has no outbox until its first message creates the conversation.
 			if (creating && !unsent) await draft.setUnsentVoice(pending);
-			const createdId = await deliverVoice(pending, controller.signal, isRetry);
+			const createdId = await deliverVoice(pending, controller.signal, isRetry ? "retry" : "send");
 			if (creating || unsent) await draft.setUnsentVoice();
 			if (createdId && !controller.signal.aborted) onCreated(createdId);
 		} catch {
-			await draft.setUnsentVoice({ ...pending, ...("parts" in spoken && { sendFailed: true }) });
+			await draft.setUnsentVoice(pending);
 		} finally {
 			signal.removeEventListener("abort", abort);
 			voiceFlight.current = null;
 			setVoiceBusy(false);
 		}
 	};
+	// A detached hold retains the destination and quote captured at touch-down.
+	async function keepVoice(pending: NonNullable<typeof draft.unsentVoice>) {
+		if (target && !creating && "parts" in pending.spoken) {
+			try {
+				await deliverVoice(pending, new AbortController().signal, "interrupted");
+				return;
+			} catch {
+				// If the outbox cannot be written, keep the original clip available in the composer.
+			}
+		}
+		await draft.setUnsentVoice(pending);
+	}
 	async function deliverVoice(
 		{ spoken, readingQuote, quote: referenced, recordingId }: NonNullable<typeof draft.unsentVoice>,
 		signal: AbortSignal,
-		retry: boolean,
+		mode: "send" | "retry" | "interrupted",
 	) {
 		if (!creating && !target) throw new Error("voice_conversation_missing");
 		const files =
@@ -382,6 +401,13 @@ export function useFrameChat({
 					};
 		signal.throwIfAborted();
 		if (creating) {
+			if (model.local && "parts" in spoken) {
+				if (mode !== "retry" || !model.accepts(true)) throw new Error("unsupported_input");
+				const text = (await replayVoice(new Blob(spoken.parts), api.openVoiceSocket, signal)).trim();
+				signal.throwIfAborted();
+				if (!text) throw new Error("speech_no_text");
+				return model.startLocal(text);
+			}
 			if (!model.accepts(input.type === "text")) throw new Error("unsupported_input");
 			if (model.local) return model.startLocal(input.body);
 			const ids: string[] = [];
@@ -403,7 +429,8 @@ export function useFrameChat({
 					? readingQuote
 					: undefined;
 			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, readingBody(reading, input.body));
-			await deliver({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, referenced?.topic, retry);
+			await deliver({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, referenced?.topic, mode);
+			if (mode === "interrupted") return;
 			if (recordingId) clearOmission();
 			if (reading) draft.setReadingQuote(undefined, reading);
 			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);
@@ -439,7 +466,6 @@ export function useFrameChat({
 		submitVoice,
 		setVoiceActive,
 		voiceBusy,
-		canSendVoiceAudio: !model.local,
 		retryVoice: () => {
 			if (draft.unsentVoice) void submitVoice(draft.unsentVoice.spoken, new AbortController().signal);
 		},
@@ -464,7 +490,7 @@ export function useFrameChat({
 }
 
 type VoiceContextSnapshot = {
-	setUnsentVoice: ReturnType<typeof useChatDraft>["setUnsentVoice"];
+	keepVoice: (voice: NonNullable<ReturnType<typeof useChatDraft>["unsentVoice"]>) => Promise<void>;
 	personId: string | undefined;
 	scope: string | undefined;
 	creating: boolean;

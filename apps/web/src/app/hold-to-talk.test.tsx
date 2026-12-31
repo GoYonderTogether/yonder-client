@@ -12,17 +12,11 @@ vi.mock("../lib/ios-chat-capture.ts", () => ({ isIosChatCaptureSupported: () => 
 vi.mock("../lib/haptics.ts", () => ({ chatRecordingHaptics: vi.fn(), haptic: vi.fn() }));
 vi.mock("@yonder/ui-data", () => ({ chatCacheGeneration: () => 1 }));
 
-const stream = vi.hoisted(() => ({
-	result: new Promise<string | undefined>(() => {}),
-	frame: vi.fn(),
-	finish: vi.fn(),
-	stop: vi.fn(),
-}));
+const stream = vi.hoisted(() => ({ frame: vi.fn(), finish: vi.fn(), stop: vi.fn() }));
 vi.mock("../lib/voice-transcript.ts", () => ({ startVoiceTranscript: () => stream }));
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	stream.result = new Promise(() => {});
 	stream.finish.mockResolvedValue("先不要发布。");
 });
 
@@ -144,17 +138,14 @@ test("leaving during native finalization keeps a local draft without accepting l
 	);
 });
 
-test("stream failure is visible and release submits the entire clip once for recovery", async () => {
-	const failure = defer<undefined>();
-	stream.result = failure.promise;
+test("stream failure preserves the original hold UI and submits the entire clip once on release", async () => {
 	stream.finish.mockResolvedValue(undefined);
 	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: vi.fn().mockResolvedValue(true), cancel: vi.fn() });
 	const mic = await press();
 	act(() => mic.onFrame(new ArrayBuffer(32000)));
-	await act(async () => failure.resolve(undefined));
-	expect(screen.getByRole("status")).toHaveTextContent("Live transcription stopped");
 	act(() => mic.onFrame(new ArrayBuffer(254 * 32000)));
-	expect(screen.getByText("4:15")).toBeVisible();
+	expect(document.querySelector(".composer-recording")?.textContent).toBe("Release to send, slide up to cancel");
+	expect(screen.getByRole("status")).toHaveClass("sr-only");
 	await act(async () => mic.release());
 	expect(mic.send).toHaveBeenCalledOnce();
 	const clip = mic.send.mock.calls[0]?.[0];
@@ -168,7 +159,7 @@ test("the ten minute boundary stops recording, signals the limit and still allow
 	act(() => mic.onFrame(new ArrayBuffer(601 * 32000)));
 	expect(mic.signal.aborted).toBe(true);
 	expect(screen.getByRole("status")).toHaveTextContent("10-minute limit reached");
-	expect(screen.getByText("10:00")).toBeVisible();
+	expect(document.querySelector(".composer-recording-label")).toHaveTextContent("10-minute limit reached");
 	expect(mic.send).not.toHaveBeenCalled();
 	fireEvent.keyDown(window, { key: "Escape" });
 	mic.release();

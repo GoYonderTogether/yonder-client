@@ -14,7 +14,6 @@ import type { CachedMessage } from "../realtime/cached-message.ts";
 import { removeMessage, updateMessage } from "../realtime/message-cache.ts";
 import {
 	chatCacheGeneration,
-	chatCacheKeys,
 	LOCAL_OUTBOX_ATTACHMENT,
 	listChatCache,
 	outboxCacheKey,
@@ -252,8 +251,11 @@ class ChatOutbox {
 						throw new Error("session_changed");
 					if (!inFlight) {
 						// Recheck the original tab's session fence after authentication. Never pass an older queued send.
-						const keys = await chatCacheKeys(outboxCacheKey(owner, conversation));
-						if (keys.length) throw new Error("outbox_pending");
+						const waiting = await listChatCache<OutboxRecord | CachedMessage>(outboxCacheKey(owner, conversation));
+						if (
+							waiting.some((entry) => !("request" in entry) || entry.request.type !== "voice" || entry.message.pending)
+						)
+							throw new Error("outbox_pending");
 						if (!current() || this.accessToken?.() !== token) throw new Error("session_changed");
 					}
 					if (interrupted || globalThis.navigator?.onLine === false) throw new Error("offline");
@@ -292,8 +294,10 @@ class ChatOutbox {
 		input: SendInput,
 		onDelivered?: () => void,
 		location?: ForegroundLocation,
+		mode?: "interrupted",
 	) {
 		const generation = chatCacheGeneration();
+		if (mode && (input.type !== "voice" || !input.voice || !input.files?.length)) throw new Error("voice_missing");
 		if (input.clientNonce.startsWith("option:")) throw new Error("immediate_answer_required");
 		if (this.owner() !== owner) throw new Error("session_changed");
 		const { attachments, files = [], replyTo: _replyTo, ...request } = input;
@@ -301,11 +305,15 @@ class ChatOutbox {
 		const existing = await readChatCache<OutboxRecord | CachedMessage>(key);
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
 		if (existing && "request" in existing) {
-			this.flush();
+			if (!mode) this.flush();
 			return;
 		}
 		const message = outgoingMessage(conversation, owner, input);
 		message.queuedLocally = true;
+		if (mode) {
+			message.pending = false;
+			message.sendFailed = true;
+		}
 		this.lastEnqueuedAt = Math.max(Date.now(), this.lastEnqueuedAt + 1);
 		message.createdAt = new Date(this.lastEnqueuedAt).toISOString();
 		const prefix = `${LOCAL_OUTBOX_ATTACHMENT}${encodeURIComponent(conversation)}:${encodeURIComponent(request.clientNonce)}:`;
@@ -339,7 +347,7 @@ class ChatOutbox {
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
 		if (onDelivered || location) this.deliveryCallbacks.set(key, { sent: onDelivered, location });
 		if (!this.confirmed(owner, conversation, request.clientNonce)) showOutgoingMessage(this.client, message);
-		this.flush();
+		if (!mode) this.flush();
 	}
 
 	async review(conversation: string, owner: string, nonce: string) {

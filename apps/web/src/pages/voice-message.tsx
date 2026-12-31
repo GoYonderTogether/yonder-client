@@ -12,12 +12,14 @@ let stopPreviousVoice: (() => void) | undefined;
 export function VoiceMessage({
 	attachment,
 	additional = [],
+	localParts,
 	durationMs,
 	self,
 	showProgress = false,
 }: {
 	attachment: Attachment;
 	additional?: Attachment[];
+	localParts?: readonly Blob[];
 	durationMs: number;
 	self: boolean;
 	showProgress?: boolean;
@@ -67,27 +69,33 @@ export function VoiceMessage({
 		playback.current = { context, finish };
 		stopPreviousVoice = stop;
 		setState("loading");
-		async function playPart(part: Promise<Blob | undefined>, index: number) {
-			const blob = await part;
+		const count = localParts?.length ?? additional.length + 1;
+		async function loadAudio(index: number) {
+			if (localParts) return localParts[index];
+			if (!index) return load();
+			const next = additional[index - 1];
+			return next && loadPart(next);
+		}
+		async function playPart(index: number) {
+			const blob = await loadAudio(index);
 			if (playback.current?.context !== context) return;
 			if (!blob) throw new Error("voice_part_missing");
-			const decoder = additional.length ? new OfflineAudioContext(1, 1, 16_000) : context;
+			const decoder = count > 1 ? new OfflineAudioContext(1, 1, 16_000) : context;
 			const buffer = await decoder.decodeAudioData(await blob.arrayBuffer());
 			if (playback.current?.context !== context) return;
 			const source = context.createBufferSource();
 			source.buffer = buffer;
 			source.connect(context.destination);
-			const next = additional[index];
-			source.onended = next
-				? () => {
-						if (playback.current?.context === context)
-							void playPart(loadPart(next), index + 1).catch(() => finish("error"));
-					}
-				: stop;
+			source.onended =
+				index + 1 < count
+					? () => {
+							if (playback.current?.context === context) void playPart(index + 1).catch(() => finish("error"));
+						}
+					: stop;
 			const update = () => setState(context.state === "running" ? "playing" : "paused");
 			context.onstatechange = update;
 			source.start();
-			if (showProgress && !additional.length && buffer.length) {
+			if (showProgress && count === 1 && buffer.length) {
 				const data = buffer.getChannelData(0);
 				const width = data.length / bars.length;
 				const peaks = bars.map((i) => {
@@ -106,8 +114,7 @@ export function VoiceMessage({
 		}
 		try {
 			// Unlock audio in this click. The private file may take longer than the activation lasts.
-			const [, blob] = await Promise.all([context.resume(), load()]);
-			await playPart(Promise.resolve(blob), 0);
+			await Promise.all([context.resume(), playPart(0)]);
 		} catch {
 			finish("error");
 		}

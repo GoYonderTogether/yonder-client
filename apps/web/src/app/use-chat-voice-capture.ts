@@ -1,13 +1,11 @@
 import { chatCacheGeneration } from "@yonder/ui-data";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MEETING_RATE } from "../lib/browser-meeting-wav.ts";
 import { type ChatVoice, VOICE_CHECKPOINT_BYTES, VOICE_MAX_BYTES, VOICE_MIN_BYTES } from "../lib/chat-voice.ts";
 import { isIosChatCaptureSupported, startIosChatCapture } from "../lib/ios-chat-capture.ts";
 import { voiceMicrophone, voiceWorklet } from "../lib/voice-input.ts";
 import { startVoiceTranscript } from "../lib/voice-transcript.ts";
 import type { ComposerProps } from "./composer-props.ts";
 
-const bytesPerSecond = MEETING_RATE * 2;
 type Phase = "idle" | "starting" | "held" | "transcribing";
 type Capture = {
 	recording: ChatVoice;
@@ -76,8 +74,7 @@ export function useChatVoiceCapture({
 	openVoiceSocket?: (() => WebSocket) | undefined;
 }) {
 	const [phase, setPhase] = useState<Phase>("idle");
-	const [seconds, setSeconds] = useState(0);
-	const [fallback, setFallback] = useState(false);
+	const [atLimit, setAtLimit] = useState(false);
 	const current = useRef<Capture | null>(null);
 	const prepared = useRef<ReturnType<typeof prepareAudio> | null>(null);
 	const wave = useRef<HTMLDivElement>(null);
@@ -179,8 +176,7 @@ export function useChatVoiceCapture({
 			path: window.location.pathname,
 		};
 		current.current = capture;
-		setSeconds(0);
-		setFallback(false);
+		setAtLimit(false);
 		setPhase("starting");
 		onError("");
 		onActivityChange?.(true);
@@ -197,12 +193,8 @@ export function useChatVoiceCapture({
 				if (!frame.byteLength) return;
 				if (!capture.bytes) {
 					clearTimeout(capture.firstFrameTimer);
-					if (openVoiceSocket) {
+					if (openVoiceSocket)
 						capture.recognition = startVoiceTranscript(openVoiceSocket, () => {}, undefined, conversationId, "hold");
-						void capture.recognition.result.then((text) => {
-							if (!text && current.current === capture && !capture.stopped) setFallback(true);
-						});
-					}
 					setPhase("held");
 				}
 				if (wave.current) {
@@ -217,15 +209,15 @@ export function useChatVoiceCapture({
 					}
 				}
 				capture.recognition?.frame(frame);
-				const previous = Math.floor(capture.bytes / bytesPerSecond);
 				capture.bytes += frame.byteLength;
-				const elapsed = Math.floor(capture.bytes / bytesPerSecond);
-				if (elapsed !== previous) setSeconds(elapsed);
 				capture.pending.push(frame);
 				capture.pendingBytes += frame.byteLength;
 				if (capture.pendingBytes >= VOICE_CHECKPOINT_BYTES) checkpoint(capture);
 				// Stop the hardware at the limit. The finger still decides send or cancel.
-				if (capture.bytes >= VOICE_MAX_BYTES && !operation.current) release(capture);
+				if (capture.bytes >= VOICE_MAX_BYTES && !operation.current) {
+					setAtLimit(true);
+					release(capture);
+				}
 			};
 			const permission = pendingPermission();
 			if (useNative) {
@@ -369,8 +361,6 @@ export function useChatVoiceCapture({
 		finish,
 		cancel: () => stop(false),
 		interrupt: () => stop(true),
-		seconds,
-		fallback,
-		atLimit: seconds * bytesPerSecond >= VOICE_MAX_BYTES,
+		atLimit,
 	};
 }

@@ -11,6 +11,7 @@ import * as messageActions from "./conversation-message-menu-rows.tsx";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import { messageJumpTarget } from "./message-jump-target.ts";
 import { quotaTurns } from "./quota-turns.ts";
+import { VoiceMessage } from "./voice-message.tsx";
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
@@ -556,6 +557,61 @@ test("task previews honour an explicit semantic icon and infer one for older tit
 	).toEqual(["coffee", "travel"]);
 });
 
+test("a local draft plays every WAV part without a remote attachment or a server conversation", async () => {
+	const decoded: number[] = [];
+	let ended: (() => void) | undefined;
+	class Audio {
+		state = "running";
+		async resume() {}
+		async close() {}
+		createBufferSource() {
+			return {
+				connect() {},
+				onended: undefined as (() => void) | undefined,
+				start() {
+					ended = this.onended;
+				},
+			};
+		}
+		async decodeAudioData(data: ArrayBuffer) {
+			decoded.push(...new Uint8Array(data));
+			return {};
+		}
+	}
+	vi.stubGlobal("AudioContext", Audio);
+	vi.stubGlobal("OfflineAudioContext", Audio);
+	try {
+		const parts = [1, 2].map((value) =>
+			Object.assign(new Blob(), { arrayBuffer: async () => new Uint8Array([value]).buffer }),
+		);
+		const view = render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<VoiceMessage
+					attachment={{ id: "local", kind: "audio", mimeType: "audio/wav", size: 1, name: "voice.wav" }}
+					localParts={parts}
+					durationMs={255254}
+					self
+				/>
+			</I18nextProvider>,
+		);
+		const button = view.getByRole("button", { name: "播放语音 · 4:15" });
+		await act(async () => {
+			fireEvent.click(button);
+		});
+		expect(decoded).toEqual([1]);
+		await act(async () => {
+			ended?.();
+		});
+		expect(decoded).toEqual([1, 2]);
+		await act(async () => {
+			ended?.();
+		});
+		expect(button).toHaveAttribute("data-voice-state", "idle");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
 test("voice transcription retries the accepted message and its completed text replaces the clip", () => {
 	const failed = message("voice-1", person.id, {
 		body: "",
@@ -578,13 +634,17 @@ test("voice transcription retries the accepted message and its completed text re
 	});
 	const screen = render(view([failed, notice], { onRetry, onResend }));
 	expect(screen.queryByRole("alert")).toBeNull();
-	expect(screen.getByText("转写失败，原音已保留")).toBeVisible();
+	expect(screen.queryByText(/转写失败|重试转写/)).toBeNull();
+	const retry = screen.getByRole("button", { name: "重试转写" });
+	expect(retry).toHaveAttribute("data-retry-voice");
+	expect(retry.textContent).toBe("");
+	expect(screen.container.querySelectorAll("[data-retry-voice]")).toHaveLength(1);
 	expect(screen.getByRole("button", { name: "播放语音 · 1″" })).toHaveTextContent("1″");
-	fireEvent.click(screen.getByRole("button", { name: "重试转写" }));
+	fireEvent.click(retry);
 	expect(onRetry).toHaveBeenCalledWith(failed.id);
 	expect(onResend).not.toHaveBeenCalled();
 	screen.rerender(view([{ ...failed, voice: { durationMs: 255254, transcription: "pending" } }]));
-	expect(screen.getByText("正在转写，长录音可能需要几分钟")).toBeVisible();
+	expect(screen.queryByText(/转写/)).toBeNull();
 	expect(screen.getByRole("button", { name: "播放语音 · 4:15" })).toHaveTextContent("4:15");
 	expect(screen.queryByRole("button", { name: "重试转写" })).toBeNull();
 	screen.rerender(
@@ -703,9 +763,18 @@ test("voice handoff retry remains separate from transcription and from a complet
 	});
 	const screen = render(view([failed], { onRetry, onResend }));
 	expect(screen.queryByRole("button", { name: "重试转写" })).toBeNull();
+	expect(screen.container.querySelectorAll("[data-retry-voice]")).toHaveLength(1);
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(screen.queryByRole("status")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "语音未发送，点击重试" }));
 	expect(onResend).toHaveBeenCalledExactlyOnceWith(failed);
 	expect(onRetry).not.toHaveBeenCalled();
+	screen.rerender(
+		view([{ ...failed, voice: { durationMs: 1400 }, pending: true, sendFailed: false }], { onResend, onRetry }),
+	);
+	expect(screen.queryByRole("status")).toBeNull();
+	expect(screen.getByRole("button", { name: "播放语音 · 1″" })).toBeVisible();
+	expect(screen.container.querySelector("[data-retry-voice]")).toBeNull();
 	const transcript = { ...failed, body: "正文", voice: { durationMs: 1400, transcription: "completed" as const } };
 	screen.rerender(view([transcript], { onRetry, onResend }));
 	expect(screen.getByText("正文")).toBeVisible();

@@ -36,7 +36,9 @@ export function hasAttachments(entry: OutboxRecord) {
 }
 export function queueState(entry: OutboxRecord) {
 	if (entry.message.pending) return "send";
-	if (!entry.message.sendFailed || !hasAttachments(entry)) return "skip";
+	// A voice clip waits for an explicit click on its own bubble. It is not
+	// an attachment review barrier for later messages or a discardable tail.
+	if (!entry.message.sendFailed || entry.request.type === "voice" || !hasAttachments(entry)) return "skip";
 	return stage(entry) === "refused" ? "choose" : "retry";
 }
 export function ordered(entries: RecordValue[], owner: string, conversation?: string) {

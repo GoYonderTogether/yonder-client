@@ -90,7 +90,14 @@ export function MessageEntry({
 	const displayed = local ? { ...message, body: local.body } : message;
 	const showText = displayed.body?.trim() || (message.streaming && message.senderKind !== "bot");
 	const failed = self && message.sendFailed && message.senderKind === "person" && personId === message.senderId;
-	const resend = failed && message.clientNonce?.trim() && onResend ? () => onResend(message) : undefined;
+	const retryTranscript =
+		self && personId === message.senderId && showVoice && !message.sendFailed && voice?.transcription === "failed";
+	const resend =
+		retryTranscript && onRetry
+			? () => onRetry(message.id)
+			: failed && message.clientNonce?.trim() && onResend
+				? () => onResend(message)
+				: undefined;
 	const question = message.questionCard;
 	const selected = optionReply && !optionReply.pending && !optionReply.sendFailed ? optionReply.body : null;
 	const choose =
@@ -192,7 +199,11 @@ export function MessageEntry({
 		>
 			{resend ? (
 				<div className="self-center">
-					<SendRetry retry={resend} voice={Boolean(voice)} />
+					<SendRetry
+						retry={resend}
+						voice={retryTranscript ? "transcription" : Boolean(voice)}
+						disabled={!!retryTranscript && (disconnected || !!retrying || message.run?.canRetry === false)}
+					/>
 				</div>
 			) : null}
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
@@ -266,37 +277,9 @@ export function MessageEntry({
 				<ReleaseUpdateCard />
 			) : null}
 			{quote}
-			{modelStatus}
+			{!showVoice && modelStatus}
 			{message.inRecording && !message.channelSource ? (
 				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
-			) : null}
-			{showVoice && self && (message.sendFailed || message.pending) ? (
-				<span role="status" className="text-caption text-[var(--color-text-secondary)]">
-					{t(message.sendFailed ? "chat.voiceSendFailed" : "chat.voiceDraftUploading")}
-				</span>
-			) : showVoice && self && (voice?.transcription === "pending" || voice?.transcription === "failed") ? (
-				<div className="flex flex-wrap items-center justify-end gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-					<span role="status">
-						{t(
-							voice.transcription === "failed"
-								? "chat.voiceDraftFailed"
-								: voice.durationMs >= 60000
-									? "chat.voiceProcessing"
-									: "chat.transcribing",
-						)}
-					</span>
-					{voice.transcription === "failed" && onRetry && message.run?.canRetry !== false ? (
-						<Button
-							variant="link"
-							size="sm"
-							disabled={disconnected}
-							loading={!!retrying}
-							onClick={() => onRetry(message.id)}
-						>
-							{t("chat.retryVoiceTranscription")}
-						</Button>
-					) : null}
-				</div>
 			) : null}
 			{voice || (!ordinaryAttachments.length && !local) ? null : (
 				<MessageAttachments
@@ -307,7 +290,7 @@ export function MessageEntry({
 					pending={Boolean(message.pending && !message.sendFailed)}
 				/>
 			)}
-			{runStatus === "queued" || runStatus === "running" ? (
+			{!showVoice && (runStatus === "queued" || runStatus === "running") ? (
 				<span
 					role="status"
 					className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
@@ -351,11 +334,11 @@ export function MessageEntry({
 					{...(onOpenMeeting ? { onOpen: onOpenMeeting } : {})}
 				/>
 			) : null}
-			{failed && message.storageBlocked ? (
+			{failed && !voice && message.storageBlocked ? (
 				<div role="alert" className="text-caption text-[var(--color-text-secondary)]">
 					<StorageLimitNotice />
 				</div>
-			) : failed && !resend ? (
+			) : failed && !voice && !resend ? (
 				<SystemNotice as="div" tone="quiet" role="alert">
 					{t("chat.sendFailed")}
 				</SystemNotice>

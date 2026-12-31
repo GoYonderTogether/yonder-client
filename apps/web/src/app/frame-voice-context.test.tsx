@@ -24,6 +24,8 @@ type DraftEntry = {
 
 const mocks = vi.hoisted(() => ({
 	enqueue: vi.fn<(input: Record<string, unknown>, onDelivered?: () => void) => Promise<void>>(),
+	interrupted: vi.fn<(conversation: string, input: Record<string, unknown>) => Promise<void>>(),
+	replay: vi.fn(),
 	liveScene: null as MeetingLiveCurrent | null,
 	local: false,
 	startLocal: vi.fn(() => "local-1"),
@@ -72,8 +74,14 @@ vi.mock("@yonder/ui-data", () => ({
 	useDataQueryClient: () => ({ getQueryData: () => mocks.liveScene }),
 	useItemSession: () => ({ data: undefined }),
 	useMessages: () => ({ data: { pages: [] } }),
-	useSendMessage: () => ({ enqueue: mocks.enqueue }),
+	useSendMessage: (conversation: string) => ({
+		enqueue: mocks.enqueue,
+		enqueueInterrupted: (input: Record<string, unknown>) => mocks.interrupted(conversation, input),
+	}),
 }));
+
+vi.mock("../preview/use-attachment-blob.ts", () => ({ useAttachmentBlob: () => ({}) }));
+vi.mock("../lib/replay-voice.ts", () => ({ replayVoice: mocks.replay }));
 
 vi.mock("../lib/local-files.ts", () => ({
 	localFilesSupported: () => false,
@@ -271,6 +279,8 @@ function VoiceHarness({
 
 beforeEach(() => {
 	mocks.enqueue.mockReset();
+	mocks.interrupted.mockReset().mockResolvedValue(undefined);
+	mocks.replay.mockReset().mockResolvedValue("本地文字");
 	mocks.enqueue.mockResolvedValue(undefined);
 	mocks.setQuoteSpy.mockReset();
 	mocks.setTextSpy.mockReset();
@@ -565,10 +575,17 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		act(() => mocks.captured.onVoiceActivityChange?.(true));
 		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], audioOnly: true, nonce: "audio" });
 		expect(mocks.enqueue).not.toHaveBeenCalled();
-		expect(mocks.drafts.get("p1:conv-a")?.unsentVoice?.spoken).toMatchObject({ audioOnly: true, nonce: "audio" });
-		fireEvent.click(screen.getByRole("button", { name: "发送并转写" }));
-		await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce());
-		expect(mocks.enqueue.mock.calls[0]?.[0]?.voice).toEqual({ durationMs: 200, transcribe: true });
+		expect(mocks.interrupted).toHaveBeenCalledWith(
+			"conv-a",
+			expect.objectContaining({
+				type: "voice",
+				body: "",
+				voice: { durationMs: 200, transcribe: true },
+				clientNonce: "audio",
+				recordingId: "rec-1",
+			}),
+		);
+		expect(getDraft("p1:conv-a").unsentVoice).toBeUndefined();
 		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("保留草稿");
 	});
 
@@ -578,7 +595,7 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		act(() => mocks.captured.onVoiceActivityChange?.(true));
 		view.rerender(<VoiceHarness {...props} conversation={makeConversation("conv-b")} />);
 		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], audioOnly: true, nonce: "recovered" });
-		expect(getDraft("p1:conv-a").unsentVoice?.spoken.nonce).toBe("recovered");
+		expect(mocks.interrupted).toHaveBeenCalledWith("conv-a", expect.objectContaining({ clientNonce: "recovered" }));
 		expect(getDraft("p1:conv-b").unsentVoice).toBeUndefined();
 		expect(mocks.enqueue).not.toHaveBeenCalled();
 	});
@@ -597,8 +614,38 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		act(() => mocks.captured.onVoiceActivityChange?.(true));
 		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], nonce: "local" });
 		expect(mocks.startLocal).not.toHaveBeenCalled();
-		expect(screen.getByRole("button", { name: "转文字编辑" })).toBeVisible();
-		expect(screen.queryByRole("button", { name: "发送并转写" })).toBeNull();
+		expect(screen.getByRole("button", { name: /^播放语音/ })).toBeVisible();
+		mocks.replay.mockRejectedValueOnce(new Error("offline"));
+		fireEvent.click(screen.getByRole("button", { name: "retry-voice" }));
+		await waitFor(() => expect(mocks.replay).toHaveBeenCalledOnce());
+		expect(mocks.startLocal).not.toHaveBeenCalled();
+		fireEvent.click(await screen.findByRole("button", { name: "retry-voice" }));
+		await waitFor(() => expect(mocks.startLocal).toHaveBeenCalledWith("本地文字"));
+	});
+
+	test("a saved recording from an older client remains playable and uses the original nonce on retries", async () => {
+		getDraft("p1:conv-a").unsentVoice = {
+			spoken: { nonce: "legacy", parts: [new Blob([new Uint8Array(6400)])], audioOnly: true },
+			quote: undefined,
+			recordingId: null,
+		};
+		mocks.enqueue.mockRejectedValueOnce(new Error("offline"));
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", null)}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		expect(screen.getByRole("button", { name: /^播放语音/ })).toBeVisible();
+		fireEvent.click(screen.getByRole("button", { name: "retry-voice" }));
+		await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce());
+		fireEvent.click(await screen.findByRole("button", { name: "retry-voice" }));
+		await waitFor(() => expect(getDraft("p1:conv-a").unsentVoice).toBeUndefined());
+		expect(mocks.enqueue).toHaveBeenCalledTimes(2);
+		for (const [input] of mocks.enqueue.mock.calls)
+			expect(input).toMatchObject({ clientNonce: "legacy", voice: { transcribe: true } });
 	});
 
 	test("a mixed group never receives raw audio automatically", async () => {
@@ -615,7 +662,7 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		act(() => mocks.captured.onVoiceActivityChange?.(true));
 		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], nonce: "group" });
 		expect(mocks.enqueue).not.toHaveBeenCalled();
-		expect(getDraft("p1:conv-a").unsentVoice?.spoken.nonce).toBe("group");
+		expect(mocks.interrupted).toHaveBeenCalledWith("conv-a", expect.objectContaining({ clientNonce: "group" }));
 	});
 
 	test("clears implicit recording binding when recording changes in same conversation", async () => {

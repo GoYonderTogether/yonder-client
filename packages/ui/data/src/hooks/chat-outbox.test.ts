@@ -979,3 +979,93 @@ test("a failed background batch cancels siblings and restart reuses only complet
 		stopAgain();
 	}
 });
+
+test("an interrupted voice stays local across restarts without blocking later messages until a single explicit retry", async () => {
+	const clip: SendInput = {
+		type: "voice",
+		body: "",
+		clientNonce: "hold:interrupted",
+		voice: { durationMs: 255254, transcribe: true },
+		replyToId: "quoted",
+		files: ["a", "b"].map((nonce) => ({
+			nonce,
+			name: `${nonce}.wav`,
+			kind: "audio",
+			mimeType: "audio/wav",
+			blob: new Blob([nonce]),
+		})),
+	};
+	const uploadAttachment = vi.fn(async (_file: File, nonce: string) => ({ id: `uploaded-${nonce}` }));
+	const sendMessage = vi.fn(async (conversation: string, input: SendInput) => ({
+		clientNonce: input.clientNonce,
+		message: {
+			...outgoingMessage(conversation, "alice", input),
+			id: `server-${input.clientNonce}`,
+			version: 1,
+			pending: false,
+		},
+	}));
+	const api = { me: async () => alice, sendMessage, uploadAttachment } as unknown as Endpoints;
+	const key = outboxCacheKey("alice", "one", clip.clientNonce);
+	const original = chatOutbox(query(), api);
+	const stop = original.start(
+		() => "token",
+		async () => false,
+	);
+	try {
+		await original.enqueue("one", "alice", clip, undefined, undefined, "interrupted");
+		const record = records.get(key) as OutboxRecord;
+		expect(record.message).toMatchObject({
+			conversationId: "one",
+			pending: false,
+			sendFailed: true,
+			queuedLocally: true,
+			clientNonce: clip.clientNonce,
+			voice: { durationMs: 255254 },
+			replyToId: "quoted",
+		});
+		expect(record.message.attachments.map((a) => a.id)).toEqual([
+			"outbox-attachment:one:hold%3Ainterrupted:0",
+			"outbox-attachment:one:hold%3Ainterrupted:1",
+		]);
+		expect(await Promise.all(record.files.map((f) => f.blob.text()))).toEqual(["a", "b"]);
+	} finally {
+		stop();
+	}
+	const restarted = chatOutbox(query(), api);
+	const finish = restarted.start(
+		() => "token",
+		async () => false,
+	);
+	try {
+		restarted.resume();
+		await restarted.enqueue("one", "alice", first);
+		await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce());
+		expect(sendMessage.mock.calls[0]?.[1]).toEqual(first);
+		expect(uploadAttachment).not.toHaveBeenCalled();
+		expect(await restarted.review("one", "alice", clip.clientNonce)).toBeUndefined();
+		expect(await restarted.retry("one", "bob", clip.clientNonce)).toBe(false);
+		expect(records.has(key)).toBe(true);
+		await Promise.all([
+			restarted.retry("one", "alice", clip.clientNonce),
+			restarted.retry("one", "alice", clip.clientNonce),
+		]);
+		await vi.waitFor(() => expect(records.has(key)).toBe(false));
+		expect(uploadAttachment.mock.calls.map(([, nonce]) => nonce)).toEqual(["a", "b"]);
+		expect(sendMessage).toHaveBeenCalledTimes(2);
+		expect(sendMessage.mock.calls[1]).toEqual([
+			"one",
+			{
+				type: "voice",
+				body: "",
+				clientNonce: clip.clientNonce,
+				voice: clip.voice,
+				replyToId: "quoted",
+				attachmentIds: ["uploaded-a", "uploaded-b"],
+			},
+			{ retried: true },
+		]);
+	} finally {
+		finish();
+	}
+});

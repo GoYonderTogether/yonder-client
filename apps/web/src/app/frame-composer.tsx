@@ -2,11 +2,13 @@ import type { ConversationGroupContext } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
 import { useData, useSkills, useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import { type RefObject, useCallback } from "react";
+import { type RefObject, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { McpApproval } from "../features/me/connectors/mcp-chat.tsx";
+import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { ItemModelPicker } from "../pages/item-model-picker.tsx";
+import { VoiceMessage } from "../pages/voice-message.tsx";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import { ComposerStatus } from "./composer-status.tsx";
@@ -14,7 +16,6 @@ import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
-import { VoiceDraft } from "./voice-draft.tsx";
 import { VoiceRetry } from "./voice-retry.tsx";
 
 /** The mobile shell may retain two composer docks during a transition. Only the frame owns the header action. */
@@ -93,29 +94,33 @@ export function FrameComposer({
 		chat.directAttachments.busy ||
 		chat.directAttachments.ready === false;
 	const unsent = draft.unsentVoice?.spoken;
+	const parts = useMemo(() => (unsent && "parts" in unsent ? voiceFiles(unsent) : []), [unsent]);
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
 	const editor = sheetEditor ?? chat.editorRef;
 	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
 	return (
 		<>
-			{unsent && "parts" in unsent ? (
-				<VoiceDraft
-					key={unsent.nonce}
-					recording={unsent}
-					conversationId={chat.target?.id}
-					busy={chat.voiceBusy}
-					failed={!!draft.unsentVoice?.sendFailed}
-					disabled={retryDisabled}
-					hasBot={chat.hasBot}
-					send={chat.canSendVoiceAudio ? chat.retryVoice : undefined}
-					discard={() => void draft.setUnsentVoice()}
-					edit={(text) => draft.editVoiceText(unsent.nonce, text)}
-				/>
-			) : unsent && !chat.voiceBusy ? (
+			{unsent && !chat.voiceBusy ? (
 				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
 					<VoiceRetry retry={chat.retryVoice} disabled={retryDisabled} />
-					<span className="message-bubble message-bubble-outgoing truncate">{unsent.text}</span>
+					{"text" in unsent ? (
+						<span className="message-bubble message-bubble-outgoing truncate">{unsent.text}</span>
+					) : parts[0] ? (
+						<VoiceMessage
+							key={unsent.nonce}
+							self
+							durationMs={voiceDuration(unsent)}
+							attachment={{
+								id: unsent.nonce,
+								kind: "audio",
+								name: parts[0].name,
+								mimeType: parts[0].type,
+								size: parts[0].size,
+							}}
+							localParts={parts}
+						/>
+					) : null}
 					<IconButton size="sm" aria-label={t("app.cancel")} onClick={() => void draft.setUnsentVoice()}>
 						<X size={16} aria-hidden />
 					</IconButton>

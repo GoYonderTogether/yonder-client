@@ -8,14 +8,16 @@ export function VoiceRetry(props: RetryProps) {
 	return <SendRetry {...props} voice />;
 }
 
-export function SendRetry({ retry, disabled, voice }: RetryProps & { voice?: boolean }) {
+export function SendRetry({ retry, disabled, voice }: RetryProps & { voice?: boolean | "transcription" }) {
 	const { t } = useTranslation();
 	return (
 		<IconButton
 			className="rounded-full! bg-transparent! enabled:hover:[&_circle]:brightness-90 enabled:active:[&_circle]:brightness-80"
 			data-retry-voice={voice ? "" : undefined}
-			aria-label={t(voice ? "chat.retryVoiceSend" : "app.retry")}
-			aria-description={t("chat.sendFailed")}
+			aria-label={t(
+				voice === "transcription" ? "chat.retryVoiceTranscription" : voice ? "chat.retryVoiceSend" : "app.retry",
+			)}
+			aria-description={voice === "transcription" ? undefined : t("chat.sendFailed")}
 			onClick={retry}
 			disabled={disabled}
 		>

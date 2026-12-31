@@ -470,7 +470,7 @@ export function Composer({
 								}}
 								aria-label={editorLabel}
 								placeholder={placeholder ?? (mobilePicker && onSendVoice ? t("chat.holdPlaceholder") : undefined)}
-								aria-description={view.textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
+								aria-description={view.textHoldAvailable ? t("chat.releaseToSend") : undefined}
 								rows={1}
 								aria-autocomplete="list"
 								aria-controls={completion.token ? completion.id : undefined}

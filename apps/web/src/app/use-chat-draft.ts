@@ -62,7 +62,6 @@ interface Draft {
 	unsentVoice?:
 		| {
 				spoken: Spoken;
-				sendFailed?: boolean;
 				readingQuote?: ReadingQuote | undefined;
 				quote: DraftQuote | undefined;
 				recordingId: string | null;
@@ -580,17 +579,6 @@ export function useChatDraft(
 			if (pending) await persist(key, save(pending.value));
 			else await updateChatCache<Draft>(key, save, sessionGeneration);
 		},
-		editVoiceText: (nonce: string, text: string) =>
-			change((draft) =>
-				draft.unsentVoice?.spoken.nonce === nonce
-					? {
-							...draft,
-							revision: draft.revision + 1,
-							text: [draft.text, text].filter(Boolean).join("\n"),
-							unsentVoice: undefined,
-						}
-					: draft,
-			),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>
 			void change((draft) =>
 				sentQuoteId && draft.quote?.replyTo.id !== sentQuoteId

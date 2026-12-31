@@ -636,7 +636,7 @@ test("a leaked trailing newline during submit still clears the sent draft while 
 	expect(result.current.text).toBe("第二句新内容");
 });
 
-test("an interrupted voice returns to its original draft and can be edited without overwriting typed text", async () => {
+test("a fallback recording returns to its original draft without overwriting typed text", async () => {
 	const { result, rerender } = renderHook(({ id }) => useChatDraft("alice", id), { initialProps: { id: "bot" } });
 	await waitFor(() => expect(result.current.loaded).toBe(true));
 	act(() => result.current.setText("之前写的"));
@@ -653,10 +653,5 @@ test("an interrupted voice returns to its original draft and can be edited witho
 	expect(result.current.unsentVoice).toBeUndefined();
 	rerender({ id: "bot" });
 	await waitFor(() => expect(result.current.unsentVoice?.spoken.nonce).toBe("held"));
-	await act(() => result.current.editVoiceText("old", "其他录音"));
 	expect(result.current.text).toBe("之前写的");
-	await act(() => result.current.editVoiceText("held", "转写结果"));
-	expect(result.current.text).toBe("之前写的\n转写结果");
-	expect(result.current.unsentVoice).toBeUndefined();
-	expect(local.values.get("draft:alice:bot")).toMatchObject({ text: "之前写的\n转写结果", unsentVoice: undefined });
 });

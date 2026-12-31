@@ -166,7 +166,7 @@ export function useSendMessage(conversationId: string | null, personId: string |
 	return {
 		...mutation,
 		// A quoted topic is a destination, not a second copy of a main-chat turn.
-		sendToItem: async (itemId: string, body: SendInput, onDelivered?: () => void) => {
+		sendToItem: async (itemId: string, body: SendInput, onDelivered?: () => void, mode?: "interrupted") => {
 			if (!conversationId || !personId || generation !== chatCacheGeneration()) throw new Error("session_changed");
 			const { conversation } = await api.openItemSession(itemId);
 			if (generation !== chatCacheGeneration()) throw new Error("session_changed");
@@ -182,9 +182,15 @@ export function useSendMessage(conversationId: string | null, personId: string |
 				throw new Error("item_conversation_unavailable");
 			// The original message and recording are scoped to the main conversation.
 			const { replyToId: _replyId, replyTo: _reply, recordingId: _recording, ...input } = body;
-			if (input.files?.length) return outbox.enqueue(conversation.id, personId, input, onDelivered);
+			if (mode || input.files?.length)
+				return outbox.enqueue(conversation.id, personId, input, onDelivered, undefined, mode);
 			await outbox.sendDirect(conversation.id, personId, generation, input, inFlightSends);
 			onDelivered?.();
+		},
+		enqueueInterrupted: async (body: SendInput) => {
+			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
+			if (generation !== chatCacheGeneration()) throw new Error("session_changed");
+			await outbox.enqueue(conversationId, personId, body, undefined, undefined, "interrupted");
 		},
 		enqueue: async (body: SendInput, onDelivered?: () => void, location?: ForegroundLocation) => {
 			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
