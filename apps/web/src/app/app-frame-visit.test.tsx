@@ -72,6 +72,7 @@ vi.mock("@yonder/ui-data", () => {
 		useMe: () => ({ data: { hasPassword: true } }),
 		useHealth: () => ({ data: null }),
 		useSkills: () => ({ data: { items: [] } }),
+		useFriendRequests: () => ({ data: { items: [] } }),
 		useContacts: () => ({ data: { items: [] } }),
 		useCreateItem: () => ({}),
 		useItem: () => ({ data: undefined }),

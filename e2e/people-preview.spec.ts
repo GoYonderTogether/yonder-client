@@ -167,12 +167,12 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/friend-chat");
 			await expect(page).toHaveURL(/\/people\/friend-chat$/);
 		});
-		test("search a person by exact public ID, show my ID and request friendship", async ({ page }) => {
+		test("search a person by phone and request friendship", async ({ page }) => {
 			await isolatePeople(page);
 			const stranger = { ...lin, id: "friend-c", handle: "qiu", displayName: "秋" };
 			await page.route("**/v1/contacts/search?*", (route) =>
 				route.fulfill({
-					json: { items: new URL(route.request().url()).searchParams.get("q") === stranger.handle ? [stranger] : [] },
+					json: { items: new URL(route.request().url()).searchParams.get("q") === "13800000002" ? [stranger] : [] },
 				}),
 			);
 			const outgoing: FriendRequest = {
@@ -197,12 +197,12 @@ for (const mobile of [false, true]) {
 			await page.getByRole("menuitem", { name: "添加好友" }).click();
 			await expect(page).toHaveURL(/\/people\/add$/);
 			const form = actionPage(page, "添加好友");
-			await expect(form.getByText(`@${person.handle}`, { exact: true })).toBeVisible();
-			await form.getByRole("searchbox").fill("unknown");
+			await expect(form.getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
+			await form.getByRole("searchbox").fill("13800000001");
 			await form.getByRole("button", { name: "搜索", exact: true }).click();
 			await expect(form.getByText("没有找到联系人")).toBeVisible();
 			await expect(form.getByRole("button", { name: /邀请好友/ })).toHaveCount(0);
-			await form.getByRole("searchbox").fill(`@${stranger.handle}`);
+			await form.getByRole("searchbox").fill("13800000002");
 			await form.getByRole("button", { name: "搜索", exact: true }).click();
 			await expect(form.getByRole("paragraph").filter({ hasText: stranger.displayName })).toBeVisible();
 			await expect(form.getByText(/双方主 Bot 可查聊天/)).toBeVisible();
@@ -228,7 +228,7 @@ for (const mobile of [false, true]) {
 			await expect(invite.getByText("isolated-invite")).toBeVisible();
 			await expect(invite.locator("[data-shell-frame]")).toHaveCount(0);
 			await expect(invite.getByRole("button", { name: "返回" })).toHaveCount(1);
-			await expect(invite.getByText(/仍需扫码或搜索账号添加好友/)).toBeVisible();
+			await expect(invite.getByText(/仍需扫码或搜索手机号添加好友/)).toBeVisible();
 			await expect(invite.getByRole("button", { name: "复制邀请码" })).toBeVisible();
 			await expect(invite.getByRole("button", { name: /复制邀请说明|立即分享/ })).toBeVisible();
 			expect(
@@ -242,7 +242,7 @@ for (const mobile of [false, true]) {
 			).toBe(true);
 			await invite.getByRole("button", { name: "返回" }).click();
 			await expect(page).toHaveURL(/\/people\/contacts\/add$/);
-			await expect(add.getByText(`@${person.handle}`, { exact: true })).toBeVisible();
+			await expect(add.getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
 			await add.getByRole("button", { name: "返回" }).click();
 			await expect(page).toHaveURL(/\/people\/contacts$/);
 			await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();
@@ -261,7 +261,7 @@ for (const mobile of [false, true]) {
 			await expect(group.getByRole("button", { name: "完成" })).toHaveCount(0);
 			await group.getByRole("button", { name: "添加好友" }).click();
 			await expect(page).toHaveURL(/\/people\/group\/add$/);
-			await expect(actionPage(page, "添加好友").getByText(`@${person.handle}`, { exact: true })).toBeVisible();
+			await expect(actionPage(page, "添加好友").getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
 			if (mobile) await page.goBack();
 			else await page.keyboard.press("Escape");
 			await expect(page).toHaveURL(/\/people\/group$/);

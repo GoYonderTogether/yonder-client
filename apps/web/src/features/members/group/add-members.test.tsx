@@ -31,7 +31,8 @@ test("selecting a recent contact also selects their full-list row, and searching
 	const owner = contact("mem_owner", "Owner");
 	const existing = contact("mem_existing", "Existing");
 	const old = contact("mem_old", "Anna");
-	const newest = contact("bot_recent", "Helper", "bot");
+	const newest = contact("mem_recent", "Helper");
+	const bot = contact("bot_recent", "Bot", "bot");
 	const unmessaged = contact("mem_solo", "Sol");
 	const host = contact("mem_host", "Watcher");
 	const group: Conversation = {
@@ -52,14 +53,12 @@ test("selecting a recent contact also selects their full-list row, and searching
 		members: [participant(owner), participant(member)],
 		lastMessageAt,
 	});
-	data.contacts = [old, newest, unmessaged, existing, host];
+	data.contacts = [old, newest, unmessaged, existing, host, bot];
 	data.chats = [
 		{ ...direct(old, "2026-11-15T14:00:00.000Z"), pinned: true },
 		direct(existing, "2026-11-18T14:00:00.000Z"),
 		{
 			...direct(newest, "2026-11-17T14:00:00.000Z"),
-			members: [participant(owner), participant(host), participant(newest)],
-			visit: { id: "visit", role: "visitor", botId: newest.id },
 		},
 		direct(unmessaged, null),
 	];
@@ -73,6 +72,7 @@ test("selecting a recent contact also selects their full-list row, and searching
 	const all = within(screen.getByRole("group", { name: "All contacts" }));
 	const recentRows = recent.getAllByRole("checkbox");
 	expect(recentRows).toHaveLength(2);
+	expect(all.queryByRole("checkbox", { name: "Bot" })).toBeNull();
 	expect(recentRows[0]).toHaveAccessibleName("Helper");
 	expect(recentRows[1]).toHaveAccessibleName("Anna");
 	expect(all.getByRole("checkbox", { name: "Sol" })).toBeVisible();
@@ -88,5 +88,5 @@ test("selecting a recent contact also selects their full-list row, and searching
 	await userEvent.type(input, "Sol");
 	await userEvent.click(screen.getByRole("checkbox", { name: "Sol" }));
 	await userEvent.click(screen.getByRole("button", { name: "Add" }));
-	expect(onAdd).toHaveBeenCalledWith(["bot_recent", "mem_solo"]);
+	expect(onAdd).toHaveBeenCalledWith(["mem_recent", "mem_solo"]);
 });

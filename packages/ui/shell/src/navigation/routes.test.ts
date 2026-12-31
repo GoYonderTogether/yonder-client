@@ -4,10 +4,10 @@ import { isTab, locate, MOBILE_TABS, ROUTES, TAB_SPECS, TABS, tabPath } from "./
 describe("the tab registry", () => {
 	test("desktop and phone expose the same destinations in the same order", () => {
 		expect(MOBILE_TABS).toBe(TABS);
-		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/tasks"]);
+		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/tasks", "/people"]);
 		expect(TAB_SPECS.ai).toMatchObject({ hasList: false, composer: true });
 		expect(isTab("me")).toBe(false);
-		expect(isTab("people")).toBe(false);
+		expect(isTab("people")).toBe(true);
 		expect(isTab("messages")).toBe(false);
 		expect(isTab("contacts")).toBe(false);
 	});
@@ -31,6 +31,8 @@ describe("the route table", () => {
 
 describe("locate", () => {
 	test("locates tab roots, segments and details", () => {
+		expect(locate("/people")).toEqual({ tab: "people", detail: [] });
+		expect(locate("/people/contacts")).toEqual({ tab: "people", detail: ["contacts"] });
 		expect(locate("/ai")).toEqual({ tab: "ai", detail: [] });
 		expect(locate("/ai/my%20bot")).toEqual({ tab: "ai", detail: ["my bot"] });
 		expect(locate("/ai/visits/conv_1")).toEqual({ tab: "ai", detail: ["visits", "conv_1"] });
@@ -51,8 +53,6 @@ describe("locate", () => {
 
 	test("does not locate retired or public routes", () => {
 		expect(locate("/today")).toBeNull();
-		expect(locate("/people")).toBeNull();
-		expect(locate("/people/contacts")).toBeNull();
 		expect(locate("/messages")).toBeNull();
 		expect(locate("/contacts")).toBeNull();
 		expect(locate("/sign-in")).toBeNull();

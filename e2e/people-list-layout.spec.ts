@@ -294,7 +294,7 @@ for (const width of [320, 390, 1180]) {
 						const faces = chats
 							.getByRole("button")
 							.filter({ hasText: `${size}人群` })
-							.locator("[data-avatar-fallback]");
+							.locator("[data-conversation-avatar-slot] > span > span");
 						await expect(faces).toHaveCount(size);
 						const xs = await faces.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
 						expect(new Set(xs).size).toBe(size === 3 ? 3 : 2);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import type { Conversation } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
@@ -62,29 +62,23 @@ function open(id: string, onSwitch = vi.fn()) {
 	);
 }
 
-test("a friend's Bot half is titled with the person, captioned with the Bot, and toggles to the person", () => {
+test("a friend's Bot cannot be opened through a People URL", () => {
 	state.items = [friend, friendBot];
 	state.pair = { person: friend, bot: friendBot };
-	const onSwitch = vi.fn();
-	open("friend-bot", onSwitch);
-	expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-	expect(screen.getByTestId("title")).toHaveTextContent("Chen");
-	expect(screen.getByTestId("caption")).toHaveTextContent("Ink · AI");
-	fireEvent.click(screen.getByRole("button", { name: "Chat with Chen" }));
-	expect(onSwitch).toHaveBeenCalledWith("friend");
+	open("friend-bot");
+	expect(screen.getByText("Can’t chat right now")).toBeVisible();
+	expect(screen.queryByTestId("caption")).not.toBeInTheDocument();
 });
 
-test("a friend's person half has no caption and toggles to the Bot", () => {
+test("a person's chat explains main Bot visibility without switching into their Bot", () => {
 	state.items = [friend, friendBot];
 	state.pair = { person: friend, bot: friendBot };
-	const onSwitch = vi.fn();
-	open("friend", onSwitch);
-	expect(screen.getByTestId("caption")).toBeEmptyDOMElement();
-	fireEvent.click(screen.getByRole("button", { name: "Chat with Ink" }));
-	expect(onSwitch).toHaveBeenCalledWith("friend-bot");
+	open("friend");
+	expect(screen.getByTestId("caption")).toHaveTextContent("Both main Bots can read this chat but won’t join in.");
+	expect(screen.queryByRole("button", { name: "Chat with Ink" })).not.toBeInTheDocument();
 });
 
-test("a stranger's Bot is titled with its owner, has no toggle, and keeps Add friend", () => {
+test("a stranger's Bot does not expose their profile through People", () => {
 	const strangerBot = direct("stranger", {
 		memberId: "river-bot",
 		kind: "bot",
@@ -96,8 +90,7 @@ test("a stranger's Bot is titled with its owner, has no toggle, and keeps Add fr
 	state.items = [strangerBot];
 	state.pair = null;
 	open("stranger");
-	expect(screen.getByTestId("title")).toHaveTextContent("River");
-	expect(screen.getByTestId("caption")).toHaveTextContent("Rivulet · AI");
-	expect(screen.queryByRole("button", { name: /^Chat with/ })).not.toBeInTheDocument();
-	expect(screen.getByRole("button", { name: /add friend/i })).toBeInTheDocument();
+	expect(screen.getByText("Can’t chat right now")).toBeVisible();
+	expect(screen.queryByText("River")).not.toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: /add friend/i })).not.toBeInTheDocument();
 });

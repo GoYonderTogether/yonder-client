@@ -6,7 +6,7 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 	ideas: { explore: "探索记录", snapshot: "上下文快照 · {{date}}" },
 	people: {
 		inviteNewUser: "对方还没注册时使用",
-		inviteInstructions: "注册时填写邀请码。注册后，仍需扫码或搜索账号添加好友。",
+		inviteInstructions: "注册时填写邀请码。注册后，仍需扫码或搜索手机号添加好友。",
 		directRead: "双方主 Bot 可查聊天，不会插话",
 		groupRead: "成员主 Bot 可查群聊，不会插话",
 		mixedHistory: "在此群发消息可能唤醒 Bot，当前仅可查看记录。",

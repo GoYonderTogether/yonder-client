@@ -4,7 +4,7 @@ import { Avatar, Button, Checkbox, cn, EmptyState, SearchInput } from "@yonder/u
 import { useContacts, useConversations } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PEOPLE_ENABLED } from "../../../app/conversation-path.ts";
+import { isPeopleConversation } from "../../../app/conversation-path.ts";
 import { memberFailureText } from "../profile/failure.ts";
 
 export interface AddMembersProps {
@@ -32,7 +32,7 @@ export function AddMembers({ conversation, personId, adding, error, inPage, onAd
 	const [selected, setSelected] = useState<string[]>([]);
 	const viewer = personId ?? conversation.ownerId;
 	const items = addableFor(conversation, contacts.data?.items ?? [], viewer).filter(
-		(member) => !PEOPLE_ENABLED || member.kind === "person",
+		(member) => !isPeopleConversation(conversation) || member.kind === "person",
 	);
 	const eligible = new Map(items.map((member) => [member.id, member]));
 	const selectedIds = selected.filter((id) => eligible.has(id));

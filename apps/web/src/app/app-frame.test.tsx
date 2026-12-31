@@ -87,6 +87,7 @@ vi.mock("@yonder/ui-data", () => {
 			run() {},
 			reset() {},
 		}),
+		useFriendRequests: () => ({ data: { items: [] } }),
 		useContacts: () => ({ data: { items: [] } }),
 		useCreateItem: () => ({}),
 		useItem: (id: string | null) => ({ data: id ? { id, source: "conversation" } : undefined }),
