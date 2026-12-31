@@ -219,15 +219,6 @@ export function MessageEntry({
 				</MessageOptions>
 			) : showVoice && voice && attachment ? (
 				<div className="relative flex items-center gap-[var(--spacing-2)]">
-					{self &&
-					!message.sendFailed &&
-					voice.transcription === "failed" &&
-					onRetry &&
-					message.run?.canRetry !== false ? (
-						<Button variant="link" size="sm" loading={!!retrying} onClick={() => onRetry(message.id)}>
-							{t("chat.retryVoiceTranscription")}
-						</Button>
-					) : null}
 					<VoiceMessage
 						key={attachment.id}
 						attachment={attachment}
@@ -278,6 +269,34 @@ export function MessageEntry({
 			{modelStatus}
 			{message.inRecording && !message.channelSource ? (
 				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
+			) : null}
+			{showVoice && self && (message.sendFailed || message.pending) ? (
+				<span role="status" className="text-caption text-[var(--color-text-secondary)]">
+					{t(message.sendFailed ? "chat.voiceSendFailed" : "chat.voiceDraftUploading")}
+				</span>
+			) : showVoice && self && (voice?.transcription === "pending" || voice?.transcription === "failed") ? (
+				<div className="flex flex-wrap items-center justify-end gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+					<span role="status">
+						{t(
+							voice.transcription === "failed"
+								? "chat.voiceDraftFailed"
+								: voice.durationMs >= 60000
+									? "chat.voiceProcessing"
+									: "chat.transcribing",
+						)}
+					</span>
+					{voice.transcription === "failed" && onRetry && message.run?.canRetry !== false ? (
+						<Button
+							variant="link"
+							size="sm"
+							disabled={disconnected}
+							loading={!!retrying}
+							onClick={() => onRetry(message.id)}
+						>
+							{t("chat.retryVoiceTranscription")}
+						</Button>
+					) : null}
+				</div>
 			) : null}
 			{voice || (!ordinaryAttachments.length && !local) ? null : (
 				<MessageAttachments

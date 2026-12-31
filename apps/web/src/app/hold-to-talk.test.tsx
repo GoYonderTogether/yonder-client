@@ -12,11 +12,17 @@ vi.mock("../lib/ios-chat-capture.ts", () => ({ isIosChatCaptureSupported: () => 
 vi.mock("../lib/haptics.ts", () => ({ chatRecordingHaptics: vi.fn(), haptic: vi.fn() }));
 vi.mock("@yonder/ui-data", () => ({ chatCacheGeneration: () => 1 }));
 
-const stream = vi.hoisted(() => ({ frame: vi.fn(), finish: vi.fn(), stop: vi.fn() }));
+const stream = vi.hoisted(() => ({
+	result: new Promise<string | undefined>(() => {}),
+	frame: vi.fn(),
+	finish: vi.fn(),
+	stop: vi.fn(),
+}));
 vi.mock("../lib/voice-transcript.ts", () => ({ startVoiceTranscript: () => stream }));
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	stream.result = new Promise(() => {});
 	stream.finish.mockResolvedValue("先不要发布。");
 });
 
@@ -118,7 +124,7 @@ test("an incomplete native drain preserves the original without sending a partia
 	);
 });
 
-test("leaving the page during native finalization discards the tail and never sends", async () => {
+test("leaving during native finalization keeps a local draft without accepting late frames", async () => {
 	const drain = defer<boolean>();
 	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: () => drain.promise, cancel: vi.fn() });
 	const mic = await press();
@@ -132,7 +138,54 @@ test("leaving the page during native finalization discards the tail and never se
 	expect(mic.signal.aborted).toBe(true);
 	expect(stream.frame).toHaveBeenCalledOnce();
 	expect(stream.finish).not.toHaveBeenCalled();
+	expect(mic.send).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ audioOnly: true, parts: [expect.objectContaining({ size: 8000 })] }),
+		expect.objectContaining({ aborted: false }),
+	);
+});
+
+test("stream failure is visible and release submits the entire clip once for recovery", async () => {
+	const failure = defer<undefined>();
+	stream.result = failure.promise;
+	stream.finish.mockResolvedValue(undefined);
+	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: vi.fn().mockResolvedValue(true), cancel: vi.fn() });
+	const mic = await press();
+	act(() => mic.onFrame(new ArrayBuffer(32000)));
+	await act(async () => failure.resolve(undefined));
+	expect(screen.getByRole("status")).toHaveTextContent("Live transcription stopped");
+	act(() => mic.onFrame(new ArrayBuffer(254 * 32000)));
+	expect(screen.getByText("4:15")).toBeVisible();
+	await act(async () => mic.release());
+	expect(mic.send).toHaveBeenCalledOnce();
+	const clip = mic.send.mock.calls[0]?.[0];
+	expect(clip.audioOnly).toBeUndefined();
+	expect(new Blob(clip.parts).size).toBe(255 * 32000);
+});
+
+test("the ten minute boundary stops recording, signals the limit and still allows cancellation", async () => {
+	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: vi.fn(), cancel: vi.fn() });
+	const mic = await press();
+	act(() => mic.onFrame(new ArrayBuffer(601 * 32000)));
+	expect(mic.signal.aborted).toBe(true);
+	expect(screen.getByRole("status")).toHaveTextContent("10-minute limit reached");
+	expect(screen.getByText("10:00")).toBeVisible();
 	expect(mic.send).not.toHaveBeenCalled();
+	fireEvent.keyDown(window, { key: "Escape" });
+	mic.release();
+	expect(mic.send).not.toHaveBeenCalled();
+});
+
+test("the microphone stopping mid-hold preserves a draft once, without finalizing partial text", async () => {
+	vi.mocked(startIosChatCapture).mockResolvedValue({ finish: vi.fn(), cancel: vi.fn() });
+	const mic = await press();
+	act(() => mic.onFrame(new ArrayBuffer(8000)));
+	act(() => mic.onInterrupted());
+	mic.release();
+	expect(mic.send).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ audioOnly: true, parts: [expect.objectContaining({ size: 8000 })] }),
+		expect.objectContaining({ aborted: false }),
+	);
+	expect(stream.finish).not.toHaveBeenCalled();
 });
 
 function pointerEvent(type: string, init: Record<string, unknown> = {}) {

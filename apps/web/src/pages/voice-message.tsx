@@ -113,7 +113,7 @@ export function VoiceMessage({
 		}
 	}
 
-	const seconds = Math.ceil(durationMs / 1000);
+	const seconds = Math.max(1, Math.floor(durationMs / 1000));
 	const duration =
 		seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}″`;
 	const clock = (ms: number) => {

@@ -20,29 +20,54 @@
 	--record-color: var(--color-accent);
 	--record-edge: color-mix(in srgb, var(--color-memory-chat) 50%, var(--color-accent));
 	position: fixed;
-	inset: 0;
+	inset: auto 0 0;
+	pointer-events: none;
+	text-align: center;
+	padding-inline: var(--spacing-4);
 	z-index: 60;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: flex-end;
 	padding-bottom: calc(var(--spacing-16) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) * 0.4);
-	gap: var(--spacing-8);
+	gap: var(--spacing-2);
 	color: var(--color-on-media);
 }
 
-/* Only tint the bottom. The entire overlay intercepts a second finger before it reaches the dock. */
+/* Keep the hidden composer inert. The recording indicator leaves the chat interactive. */
+body:has(> .composer-recording) [data-composer-mobile] .composer-box {
+	pointer-events: none;
+}
+.composer-transcribing {
+	position: absolute;
+	bottom: 100%;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: var(--spacing-1) var(--spacing-3);
+	border-radius: var(--radius-full);
+	font-size: var(--text-caption);
+	background: var(--color-bg-card);
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+}
+.composer-recording-time {
+	font-size: var(--text-title);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--font-weight-medium);
+}
+
 .composer-recording::before {
 	content: "";
 	position: absolute;
 	inset: auto 0 0;
 	z-index: -1;
-	height: calc(clamp(13rem, 34dvh, 20rem) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
-	background:
-		radial-gradient(ellipse 89% 71% at 62% 80%, var(--record-color), transparent),
-		linear-gradient(85deg, color-mix(in srgb, var(--record-edge) 80%, var(--color-on-media)), var(--record-color));
-	mask-image: radial-gradient(ellipse 98% 93% at 54% 100%, black 53%, transparent);
-	backdrop-filter: blur(var(--spacing-2));
+	height: calc(100% + var(--spacing-12));
+	background: linear-gradient(
+		110deg,
+		color-mix(in srgb, var(--record-edge) 70%, var(--color-mask-solid)),
+		color-mix(in srgb, var(--record-color) 82%, var(--color-mask-solid))
+	);
+	mask-image: linear-gradient(to bottom, transparent, black var(--spacing-12));
 }
 
 .composer-recording[data-cancel] {
@@ -52,7 +77,6 @@
 .composer-recording-label {
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
-	opacity: 0.9;
 }
 .composer-recording-wave {
 	display: flex;

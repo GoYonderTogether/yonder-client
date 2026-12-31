@@ -266,6 +266,7 @@ export function useFrameChat({
 		targetId: target?.id,
 		quote: draft.quote,
 		readingQuote: draft.readingQuote,
+		setUnsentVoice: draft.setUnsentVoice,
 		recordingId,
 	});
 	liveVoiceRef.current = {
@@ -275,6 +276,7 @@ export function useFrameChat({
 		targetId: target?.id,
 		quote: draft.quote,
 		readingQuote: draft.readingQuote,
+		setUnsentVoice: draft.setUnsentVoice,
 		recordingId,
 	};
 	const lockedVoiceRef = useRef<(VoiceContextSnapshot & { active: boolean; destinationChanged: boolean }) | null>(null);
@@ -297,14 +299,24 @@ export function useFrameChat({
 		return () => voiceFlight.current?.abort();
 	}, [personId, scope]);
 	const submitVoice: NonNullable<ComposerProps["onSendVoice"]> = async (spoken, signal) => {
-		if (directAttachments.enabled && directAttachments.blocksSubmission()) return;
 		const unsent = draft.unsentVoice;
 		const isRetry = Boolean(unsent && unsent.spoken.nonce === spoken.nonce);
-		if (voiceFlight.current || signal.aborted || (unsent && !isRetry)) return;
+		if (voiceFlight.current || signal.aborted) return;
 		const live = liveVoiceRef.current;
 		const locked = isRetry ? null : lockedVoiceRef.current;
 		if (!isRetry) lockedVoiceRef.current = null;
-		if (locked && (locked.destinationChanged || !sameVoiceDestination(locked, live))) return;
+		if (locked && (locked.destinationChanged || !sameVoiceDestination(locked, live))) {
+			if (locked.personId === live.personId && "parts" in spoken) {
+				await locked.setUnsentVoice({
+					spoken: { ...spoken, audioOnly: true },
+					quote: locked.quote,
+					readingQuote: locked.readingQuote,
+					recordingId: locked.recordingId,
+				});
+			}
+			return;
+		}
+		if (unsent && !isRetry) return;
 		const pending =
 			unsent && isRetry
 				? unsent
@@ -316,7 +328,14 @@ export function useFrameChat({
 							recordingId: locked.recordingId === live.recordingId ? locked.recordingId : null,
 						}
 					: { spoken, readingQuote: live.readingQuote, quote: live.quote, recordingId: live.recordingId };
-		if (!isRetry && "parts" in spoken && spoken.audioOnly) {
+		// Never silently share audio with another person on a failed text transcription.
+		const privateBot =
+			(creating && !model.local) ||
+			(hasBot && target?.kind === "direct" && !target.visit && target.members.length === 2);
+		if (
+			(directAttachments.enabled && directAttachments.blocksSubmission()) ||
+			(!isRetry && "parts" in spoken && (spoken.audioOnly || !privateBot))
+		) {
 			await draft.setUnsentVoice(pending);
 			return;
 		}
@@ -332,7 +351,7 @@ export function useFrameChat({
 			if (creating || unsent) await draft.setUnsentVoice();
 			if (createdId && !controller.signal.aborted) onCreated(createdId);
 		} catch {
-			if (!controller.signal.aborted) await draft.setUnsentVoice(pending);
+			await draft.setUnsentVoice({ ...pending, ...("parts" in spoken && { sendFailed: true }) });
 		} finally {
 			signal.removeEventListener("abort", abort);
 			voiceFlight.current = null;
@@ -359,7 +378,7 @@ export function useFrameChat({
 						type: "voice",
 						body: "",
 						clientNonce: spoken.nonce,
-						voice: { durationMs: voiceDuration(spoken), ...(hasBot && !spoken.audioOnly ? { transcribe: true } : {}) },
+						voice: { durationMs: voiceDuration(spoken), ...(hasBot ? { transcribe: true } : {}) },
 					};
 		signal.throwIfAborted();
 		if (creating) {
@@ -420,6 +439,7 @@ export function useFrameChat({
 		submitVoice,
 		setVoiceActive,
 		voiceBusy,
+		canSendVoiceAudio: !model.local,
 		retryVoice: () => {
 			if (draft.unsentVoice) void submitVoice(draft.unsentVoice.spoken, new AbortController().signal);
 		},
@@ -444,6 +464,7 @@ export function useFrameChat({
 }
 
 type VoiceContextSnapshot = {
+	setUnsentVoice: ReturnType<typeof useChatDraft>["setUnsentVoice"];
 	personId: string | undefined;
 	scope: string | undefined;
 	creating: boolean;

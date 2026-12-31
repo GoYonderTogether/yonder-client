@@ -1,6 +1,7 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { haptic } from "../lib/haptics.ts";
 import { isIosChatCaptureSupported } from "../lib/ios-chat-capture.ts";
+import { trackHeldTouches } from "./held-touches.ts";
 
 type Gesture = {
 	id: number | string;
@@ -16,7 +17,12 @@ export function useHoldGesture(
 	buttonMode: boolean,
 	disabled: boolean,
 	held: boolean,
-	actions: { start: (context?: AudioContext) => Promise<boolean>; cancel: () => void; finish: () => void },
+	actions: {
+		start: (context?: AudioContext) => Promise<boolean>;
+		cancel: () => void;
+		interrupt: () => void;
+		finish: () => void;
+	},
 	surface?: RefObject<HTMLElement | null>,
 ) {
 	const button = useRef<HTMLButtonElement>(null);
@@ -25,7 +31,7 @@ export function useHoldGesture(
 	const allowed = useEffectEvent(() => !disabled && !held && !document.hidden);
 	const current = useRef<Gesture | null>(null);
 	const suppressClick = useRef(false);
-	const stop = useEffectEvent((send = false) => {
+	const stop = useEffectEvent((reason: "release" | "discard" | "interrupt" = "interrupt") => {
 		const gesture = current.current;
 		if (!gesture) return;
 		current.current = null;
@@ -35,8 +41,9 @@ export function useHoldGesture(
 			void gesture.wait.context?.close().catch(() => {});
 		} else {
 			suppressClick.current = true;
-			if (!send || gesture.cancel || disabled || document.hidden) actions.cancel();
-			else actions.finish();
+			if (reason === "release" && !disabled && !document.hidden) actions.finish();
+			else if (reason === "discard") actions.cancel();
+			else actions.interrupt();
 		}
 	});
 
@@ -92,20 +99,17 @@ export function useHoldGesture(
 			window.addEventListener("blur", abort, { signal });
 			window.addEventListener("pagehide", abort, options);
 			window.addEventListener("popstate", abort, options);
-			function interrupt(event: Event) {
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				abort();
-			}
 			const hide = () => {
 				if (document.hidden) abort();
 			};
 			const onEscape = (event: KeyboardEvent) => {
-				if (event.key === "Escape") interrupt(event);
+				if (event.key !== "Escape") return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				stop("discard");
 			};
 			document.addEventListener("visibilitychange", hide, options);
-			window.addEventListener("yonder-native-tab", interrupt, options);
-			window.addEventListener("pointerdown", interrupt, options);
+			window.addEventListener("yonder-native-tab", abort, options);
 			window.addEventListener("keydown", onEscape, options);
 			return gesture;
 		}
@@ -156,7 +160,7 @@ export function useHoldGesture(
 				if (e.pointerId !== id) return;
 				const tap = Boolean(gesture.wait && allowed());
 				// Only a deliberate move back can re-arm sending, never a stale up coordinate.
-				stop(y - e.clientY < 54);
+				stop(gesture.cancel || y - e.clientY >= 54 ? "discard" : "release");
 				if (tap && input) {
 					// Suppressing the iOS callout also suppresses touch-generated clicks.
 					// A short tap must still open the contextual Bot sheet.
@@ -167,13 +171,9 @@ export function useHoldGesture(
 			window.addEventListener("pointermove", move, options);
 			window.addEventListener("pointerup", up, options);
 			if (event.pointerType === "touch") {
-				// A missing pointerup is an interruption, never consent to send.
-				const ended = () =>
-					setTimeout(() => {
-						if (current.current === gesture) abort();
-					}, 0);
-				window.addEventListener("touchcancel", abort, options);
-				window.addEventListener("touchend", ended, options);
+				trackHeldTouches(gesture.events.signal, () => {
+					if (current.current === gesture) abort();
+				});
 			}
 			// Touch and pen already capture implicitly. Mouse may leave the browser window.
 			if (event.pointerType === "mouse" && event.isTrusted) target?.setPointerCapture(id);
@@ -207,14 +207,14 @@ export function useHoldGesture(
 			if (event.key !== " " && event.key !== "Enter") return;
 			event.preventDefault();
 			if (event.type === "keyup") {
-				if (current.current?.id === event.key) stop(true);
+				if (current.current?.id === event.key) stop("release");
 			} else if (!event.repeat && !current.current && allowed()) {
 				record(begin(event.key));
 			}
 		}
 		function click(event: MouseEvent) {
 			if (event.detail !== 0) return;
-			if (current.current?.id === "assistive") stop(true);
+			if (current.current?.id === "assistive") stop("release");
 			else if (!current.current && allowed()) {
 				record(begin("assistive"));
 			}
@@ -248,7 +248,13 @@ export function useHoldGesture(
 			target.addEventListener("keydown", key, options);
 			target.addEventListener("keyup", key, options);
 			target.addEventListener("click", click, options);
-			target.addEventListener("blur", abort, options);
+			target.addEventListener(
+				"blur",
+				() => {
+					if (typeof current.current?.id === "string") abort();
+				},
+				options,
+			);
 		} else {
 			target.addEventListener("click", surfaceClick, options);
 		}

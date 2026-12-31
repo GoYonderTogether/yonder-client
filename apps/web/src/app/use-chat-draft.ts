@@ -62,6 +62,7 @@ interface Draft {
 	unsentVoice?:
 		| {
 				spoken: Spoken;
+				sendFailed?: boolean;
 				readingQuote?: ReadingQuote | undefined;
 				quote: DraftQuote | undefined;
 				recordingId: string | null;
@@ -569,7 +570,27 @@ export function useChatDraft(
 			cacheFailed &&
 			Boolean(value.text || value.files.length || value.unsentVoice || value.quote || value.readingQuote),
 		sending,
-		setUnsentVoice: (unsentVoice?: Draft["unsentVoice"]) => change((draft) => ({ ...draft, unsentVoice })),
+		setUnsentVoice: async (unsentVoice?: Draft["unsentVoice"]) => {
+			if (!key || sessionGeneration !== chatCacheGeneration()) return;
+			if (current.current.key === key && current.current.loaded) return change((draft) => ({ ...draft, unsentVoice }));
+			// A system interruption can arrive after navigation. Only touch the original draft.
+			if (!unsentVoice) return;
+			const save = (draft = empty()) => (draft.unsentVoice ? draft : { ...draft, unsentVoice });
+			const pending = unsaved.drafts.get(key);
+			if (pending) await persist(key, save(pending.value));
+			else await updateChatCache<Draft>(key, save, sessionGeneration);
+		},
+		editVoiceText: (nonce: string, text: string) =>
+			change((draft) =>
+				draft.unsentVoice?.spoken.nonce === nonce
+					? {
+							...draft,
+							revision: draft.revision + 1,
+							text: [draft.text, text].filter(Boolean).join("\n"),
+							unsentVoice: undefined,
+						}
+					: draft,
+			),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>
 			void change((draft) =>
 				sentQuoteId && draft.quote?.replyTo.id !== sentQuoteId

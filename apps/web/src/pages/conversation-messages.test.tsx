@@ -578,9 +578,15 @@ test("voice transcription retries the accepted message and its completed text re
 	});
 	const screen = render(view([failed, notice], { onRetry, onResend }));
 	expect(screen.queryByRole("alert")).toBeNull();
+	expect(screen.getByText("转写失败，原音已保留")).toBeVisible();
+	expect(screen.getByRole("button", { name: "播放语音 · 1″" })).toHaveTextContent("1″");
 	fireEvent.click(screen.getByRole("button", { name: "重试转写" }));
 	expect(onRetry).toHaveBeenCalledWith(failed.id);
 	expect(onResend).not.toHaveBeenCalled();
+	screen.rerender(view([{ ...failed, voice: { durationMs: 255254, transcription: "pending" } }]));
+	expect(screen.getByText("正在转写，长录音可能需要几分钟")).toBeVisible();
+	expect(screen.getByRole("button", { name: "播放语音 · 4:15" })).toHaveTextContent("4:15");
+	expect(screen.queryByRole("button", { name: "重试转写" })).toBeNull();
 	screen.rerender(
 		view([{ ...failed, body: "已完成识别", voice: { durationMs: 1400, transcription: "completed" } }, notice]),
 	);

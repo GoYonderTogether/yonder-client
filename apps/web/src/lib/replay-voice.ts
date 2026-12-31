@@ -1,6 +1,7 @@
 import { startVoiceTranscript } from "./voice-transcript.ts";
 
-const FRAME_BYTES = 3200;
+const FRAME_MS = 100;
+const FRAME_BYTES = 32 * FRAME_MS;
 
 /** Replay saved PCM through one recognition session at the same rate as microphone input. */
 export async function replayVoice(
@@ -12,7 +13,7 @@ export async function replayVoice(
 ): Promise<string> {
 	signal.throwIfAborted();
 	if (!pcm.size || pcm.size % 2) throw new Error("voice_audio_invalid");
-	const stream = startVoiceTranscript(openSocket, onText, undefined, conversationId);
+	const stream = startVoiceTranscript(openSocket, onText, undefined, conversationId, "hold");
 	signal.addEventListener("abort", stream.stop, { once: true });
 	let closed = false;
 	void stream.result.then(() => {
@@ -20,11 +21,17 @@ export async function replayVoice(
 	});
 	try {
 		if (await stream.ready) {
+			// Compensate for slow reads and timer drift on long clips without bursting after a suspended tab.
+			let next = performance.now();
 			for (let offset = 0; offset < pcm.size && !closed; offset += FRAME_BYTES) {
 				signal.throwIfAborted();
 				const data = await pcm.slice(offset, offset + FRAME_BYTES).arrayBuffer();
 				stream.frame(data);
-				if (offset + FRAME_BYTES < pcm.size) await new Promise((resolve) => setTimeout(resolve, 100));
+				if (offset + FRAME_BYTES < pcm.size) {
+					const now = performance.now();
+					next = Math.max(next + FRAME_MS, now);
+					await new Promise((resolve) => setTimeout(resolve, next - now));
+				}
 			}
 		}
 		const text = await stream.finish();

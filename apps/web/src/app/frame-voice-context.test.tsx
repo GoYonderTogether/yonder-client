@@ -25,6 +25,8 @@ type DraftEntry = {
 const mocks = vi.hoisted(() => ({
 	enqueue: vi.fn<(input: Record<string, unknown>, onDelivered?: () => void) => Promise<void>>(),
 	liveScene: null as MeetingLiveCurrent | null,
+	local: false,
+	startLocal: vi.fn(() => "local-1"),
 	drafts: new Map<string, DraftEntry>(),
 	setQuoteSpy: vi.fn(),
 	setTextSpy: vi.fn(),
@@ -89,10 +91,10 @@ vi.mock("../lib/notification-permission.ts", () => ({
 vi.mock("./use-new-task-model.ts", () => ({
 	useNewTaskModel: () => ({
 		picker: null,
-		local: false,
+		local: mocks.local,
 		params: {},
 		accepts: () => true,
-		startLocal: () => "local-1",
+		startLocal: mocks.startLocal,
 	}),
 }));
 
@@ -274,6 +276,8 @@ beforeEach(() => {
 	mocks.setTextSpy.mockReset();
 	mocks.setUnsentVoiceSpy.mockReset();
 	mocks.liveScene = null;
+	mocks.local = false;
+	mocks.startLocal.mockClear();
 	mocks.drafts.clear();
 	mocks.listeners.clear();
 	mocks.captured.onVoiceActivityChange = undefined;
@@ -548,7 +552,7 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("原有文字");
 	});
 
-	test("a recognition failure keeps audio local until explicit send, without asking the bot to transcribe again", async () => {
+	test("an interruption keeps audio local until explicit send and the bot transcribes it", async () => {
 		mocks.drafts.set("p1:conv-a", { text: "保留草稿", quote: undefined, unsentVoice: undefined });
 		render(
 			<VoiceHarness
@@ -562,10 +566,56 @@ describe("FrameComposer + useFrameChat voice context locking", () => {
 		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], audioOnly: true, nonce: "audio" });
 		expect(mocks.enqueue).not.toHaveBeenCalled();
 		expect(mocks.drafts.get("p1:conv-a")?.unsentVoice?.spoken).toMatchObject({ audioOnly: true, nonce: "audio" });
-		fireEvent.click(screen.getByRole("button", { name: "仅发送原音" }));
+		fireEvent.click(screen.getByRole("button", { name: "发送并转写" }));
 		await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce());
-		expect(mocks.enqueue.mock.calls[0]?.[0]?.voice).toEqual({ durationMs: 200 });
+		expect(mocks.enqueue.mock.calls[0]?.[0]?.voice).toEqual({ durationMs: 200, transcribe: true });
 		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("保留草稿");
+	});
+
+	test("an interrupted recording stays with the original chat after navigation", async () => {
+		const props = { personId: "p1", meeting: makeMeeting("conv-a", null), onOuterVoiceActivity: vi.fn() };
+		const view = render(<VoiceHarness {...props} conversation={makeConversation("conv-a")} />);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		view.rerender(<VoiceHarness {...props} conversation={makeConversation("conv-b")} />);
+		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], audioOnly: true, nonce: "recovered" });
+		expect(getDraft("p1:conv-a").unsentVoice?.spoken.nonce).toBe("recovered");
+		expect(getDraft("p1:conv-b").unsentVoice).toBeUndefined();
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+
+	test("a text-only local task keeps the original recording for transcription instead of sending an empty prompt", async () => {
+		mocks.local = true;
+		render(
+			<VoiceHarness
+				task="new"
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", null)}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], nonce: "local" });
+		expect(mocks.startLocal).not.toHaveBeenCalled();
+		expect(screen.getByRole("button", { name: "转文字编辑" })).toBeVisible();
+		expect(screen.queryByRole("button", { name: "发送并转写" })).toBeNull();
+	});
+
+	test("a mixed group never receives raw audio automatically", async () => {
+		const conversation = makeConversation("conv-a");
+		conversation.kind = "group";
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={conversation}
+				meeting={makeMeeting("conv-a", null)}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], nonce: "group" });
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+		expect(getDraft("p1:conv-a").unsentVoice?.spoken.nonce).toBe("group");
 	});
 
 	test("clears implicit recording binding when recording changes in same conversation", async () => {
