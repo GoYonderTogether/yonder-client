@@ -80,10 +80,8 @@ const scenarios: Scenario[] = [
 		desktopOnly: true,
 		open: forward,
 	},
-	{ id: "settings-channels", path: "/me/channels", label: "还没有助理", kind: "inline", noBot: true },
 	{ id: "settings-account", path: "/me/account", label: "还没有登录设备", kind: "inline" },
 	{ id: "settings-models", path: "/me/models/suppliers", label: "还没有可用模型或自定义供应商", kind: "inline" },
-	{ id: "settings-skills", path: "/me/skills", label: "还没有技能", kind: "inline" },
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
 	{ id: "settings-bots", path: "/me/bots", label: "还没有助理", kind: "inline", noBot: true },
 	{

@@ -24,12 +24,8 @@ const ModelsSection = lazy(() =>
 	import("../components/models-section.tsx").then((module) => ({ default: module.ModelsSection })),
 );
 
-const SkillsSection = lazy(() =>
-	import("../skills/skills-section.tsx").then((module) => ({ default: module.SkillsSection })),
-);
-
 export interface MeSectionPageProps {
-	section: Exclude<MeSectionId, "bots" | "channels" | "notifications"> | null;
+	section: Exclude<MeSectionId, "bots" | "notifications"> | null;
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
 	onManageApps?: (deviceId: string) => void;
@@ -70,13 +66,6 @@ function modelsTitleKey(page: string | null) {
 	if (page === "suppliers") return "models.suppliers";
 	if (page === "add" || page === "add-openai" || page?.startsWith("duplicate-")) return "models.add";
 	return page ? "models.edit" : "me.sections.models";
-}
-
-function skillsTitleKey(page: string | null) {
-	if (page === "import") return "skills.import";
-	if (page?.startsWith("replace-")) return "skills.replace";
-	if (page?.startsWith("view-")) return "skills.detail";
-	return "skills.title";
 }
 
 /**
@@ -138,9 +127,6 @@ export function MeSectionPage(props: MeSectionPageProps) {
 				/>
 			);
 		}
-		case "skills":
-			return frame(heading(t(skillsTitleKey(page))), <SkillsSection page={page} onOpenPage={onOpenPage} />);
-
 		case "models":
 			return frame(
 				t(modelsTitleKey(page)),

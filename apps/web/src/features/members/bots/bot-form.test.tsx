@@ -348,14 +348,7 @@ test("a stored picture is cleared before the colour is set, because one call cha
 
 function overview(member: Member, onDeleted = vi.fn()) {
 	return localised(
-		<BotSettingsOverview
-			bot={member}
-			onEdit={vi.fn()}
-			onSoul={vi.fn()}
-			onModel={vi.fn()}
-			onChannels={vi.fn()}
-			onDeleted={onDeleted}
-		/>,
+		<BotSettingsOverview bot={member} onEdit={vi.fn()} onSoul={vi.fn()} onModel={vi.fn()} onDeleted={onDeleted} />,
 	);
 }
 
@@ -364,7 +357,7 @@ test("the default Bot has no delete button at all", () => {
 	expect(screen.getByRole("button", { name: "Basic profile" })).toHaveAccessibleDescription("Edit avatar and name");
 	expect(screen.getByRole("button", { name: "Role instructions" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "What it knows about you" })).toBeNull();
-	expect(screen.getByRole("button", { name: "Channels" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "Delete assistant" })).toBeNull();
 });
 

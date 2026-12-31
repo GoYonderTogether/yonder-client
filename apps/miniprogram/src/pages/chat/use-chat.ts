@@ -331,7 +331,7 @@ export function useChat(id: string) {
 			setError(t("无法保存待发送消息，请重试", "Could not save the pending message. Try again."));
 		}
 	};
-	const send = (body: string, files: LocalChatFile[], skillIds: string[], retryNonce?: string) => {
+	const send = (body: string, files: LocalChatFile[], retryNonce?: string) => {
 		if (!id || !memberId || status !== "signed-in" || messagesOwner.current !== outboxKey) return;
 		const nonce = retryNonce ?? newNonce();
 		return enqueue(
@@ -349,7 +349,6 @@ export function useChat(id: string) {
 				streaming: false,
 				version: 0,
 				clientNonce: nonce,
-				skillIds,
 			},
 			files,
 		);

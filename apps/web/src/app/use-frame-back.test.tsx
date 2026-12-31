@@ -9,7 +9,7 @@ import { usePhoneTabs } from "./use-phone-tabs.ts";
 function Frame() {
 	const navigation = usePageNavigation("/tasks/1");
 	const tabs = usePhoneTabs(navigation, true, false);
-	const back = useFrameBack({ navigation, tabs, tab: "tasks", tabLocation: "/tasks/1", splitMe: false, search: "" });
+	const back = useFrameBack({ navigation, tabs, tab: "tasks", tabLocation: "/tasks/1", splitMe: false });
 	return (
 		<button type="button" onClick={back}>
 			Back

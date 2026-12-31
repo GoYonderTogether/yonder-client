@@ -1,8 +1,8 @@
 import { accountMessagesZhCN } from "./account-zh-CN.ts";
 import { botStatusZhCN } from "./bot-status-zh-CN.ts";
 import { botMessagesZhCN } from "./bots-zh-CN.ts";
-import { channelsZhCN } from "./channels.ts";
 import { commerceZhCN } from "./commerce.ts";
+import { completionMessagesZhCN } from "./completion-zh-CN.ts";
 import { composerAttachmentsZhCN } from "./composer-attachments-zh-CN.ts";
 import { composerInputZhCN } from "./composer-input.ts";
 import { connectorIntakeZhCN } from "./connector-intake-zh-CN.ts";
@@ -27,7 +27,6 @@ import { recall } from "./recall-zh-CN.ts";
 import { recordsZhCN } from "./records.ts";
 import { settingsDetailZhCN } from "./settings-detail.ts";
 import { setupMessagesZhCN } from "./setup-zh-CN.ts";
-import { skillMessagesZhCN } from "./skills-zh-CN.ts";
 import { tasksMessagesZhCN } from "./tasks-zh-CN.ts";
 import { trayZhCN } from "./tray-zh-CN.ts";
 import { visitsMessagesZhCN } from "./visits-zh-CN.ts";
@@ -39,7 +38,6 @@ import { visitsMessagesZhCN } from "./visits-zh-CN.ts";
 export const zhCN: Messages = {
 	settingsDetail: settingsDetailZhCN,
 	bots: botMessagesZhCN,
-	channels: channelsZhCN,
 	commerce: commerceZhCN,
 	composerAttachments: composerAttachmentsZhCN,
 	connectors: connectorMessagesZhCN,
@@ -52,7 +50,7 @@ export const zhCN: Messages = {
 	meetingRecorder: meetingRecorderZhCN,
 	members: membersMessagesZhCN,
 	setup: setupMessagesZhCN,
-	skills: skillMessagesZhCN,
+	completion: completionMessagesZhCN,
 	visits: visitsMessagesZhCN,
 	...pagesZhCN,
 	tray: trayZhCN,

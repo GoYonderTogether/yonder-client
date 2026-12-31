@@ -28,8 +28,7 @@ test("public pages and protected redirects defer the application chunks", async 
 	const requested = observeChunks(page);
 	await page.goto("/");
 	await expect(page.locator(".lp-download-main")).toBeVisible();
-	for (const chunk of ["app-frame", "models-section", "skills-section", "memory-page"])
-		expect(loaded(requested, chunk)).toBe(false);
+	for (const chunk of ["app-frame", "models-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
 	await page.screenshot({ path: testInfo.outputPath("landing.png") });
 	await page.goto("/sign-in");
 	await expect(page.locator("#sign-in-phone")).toBeVisible();
@@ -40,8 +39,7 @@ test("public pages and protected redirects defer the application chunks", async 
 	await expect(page.locator("#sign-in-phone")).toHaveValue(/138\s*0013\s*8000/);
 	await page.goto("/messages/main");
 	await expect(page).toHaveURL(/\/sign-in\?next=/);
-	for (const chunk of ["app-frame", "models-section", "skills-section", "memory-page"])
-		expect(loaded(requested, chunk)).toBe(false);
+	for (const chunk of ["app-frame", "models-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
 });
 
 test("features load on navigation while the chat draft survives", async ({ page }, testInfo) => {
@@ -53,22 +51,19 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	const draft = page.getByRole("textbox", { name: "和 界面验收 BOT 说…" });
 	await draft.fill("保留这条未发送草稿");
 	expect(loaded(requested, "app-frame")).toBe(true);
-	for (const chunk of ["models-section", "skills-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
+	for (const chunk of ["models-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await nav.getByRole("button", { name: "设置", exact: true }).click();
 	await page.getByRole("button", { name: "模型与服务", exact: true }).click();
 	await expect(page.getByRole("button", { name: /^全局默认模型/ })).toBeVisible();
 	expect(loaded(requested, "models-section")).toBe(true);
-	expect(loaded(requested, "skills-section")).toBe(false);
+	expect(loaded(requested)).toBe(false);
 	await page.screenshot({ path: testInfo.outputPath("models.png") });
 	await page.getByRole("button", { name: "我的供应商与设备", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 	await expect(page.getByRole("searchbox", { name: "搜索模型或供应商" })).toBeVisible();
-	expect(loaded(requested, "skills-section")).toBe(false);
-	await page.getByRole("button", { name: "技能", exact: true }).click();
-	await expect(page.getByRole("searchbox", { name: "搜索技能" })).toBeVisible();
-	expect(loaded(requested, "skills-section")).toBe(true);
-	await page.screenshot({ path: testInfo.outputPath("skills.png") });
+	expect(loaded(requested)).toBe(false);
+	await expect(page.getByRole("button", { name: /^(?:技能|消息渠道)$/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "关闭", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
 	await nav.getByRole("button", { name: "记录", exact: true }).click();
@@ -96,7 +91,7 @@ test("a direct memory entry starts the visible route before the app frame finish
 	try {
 		await expect.poll(() => loaded(requested, "app-frame")).toBe(true);
 		await expect.poll(() => loaded(requested, "memory-page")).toBe(true);
-		for (const chunk of ["tasks-page", "settings-pages", "models-section", "skills-section"])
+		for (const chunk of ["tasks-page", "settings-pages", "models-section"])
 			expect(loaded(requested, chunk)).toBe(false);
 	} finally {
 		releaseFrame();

@@ -26,7 +26,6 @@ export const accountMessagesZhCN = {
 			account: "账号与安全",
 			quota: "额度",
 			models: "模型与服务",
-			skills: "技能",
 			invite: "邀请和分享",
 			devices: "我的设备",
 			connectors: "连接应用",
@@ -48,7 +47,6 @@ export const accountMessagesZhCN = {
 			publishFailed: "未能发布名片。",
 		},
 		account: {
-			noChannels: "未连接",
 			phone: "手机号",
 			password: "密码",
 			passwordSet: "已设置",

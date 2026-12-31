@@ -109,7 +109,6 @@ export function useFrameBridge(
 				standaloneLabel: nav.directQuota ? t("me.sections.quota") : undefined,
 				detail: nav.settingsDetail,
 				deviceOrigin: nav.settingsState?.deviceOrigin,
-				channelOrigin: nav.settingsState?.channelOriginBotId,
 				locationKey: nav.location.key,
 				closeLabel: t("app.close"),
 				onClose: () => nav.navigation.back(nav.tabLocation),

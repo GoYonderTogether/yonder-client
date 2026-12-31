@@ -43,7 +43,7 @@ export interface EntityAlias {
 	kind: EntityAliasKind;
 }
 
-/** One thing an entity is tied to: a member, a channel conversation, an asset, an event and so on. */
+/** One thing an entity is tied to: a member, a conversation, an asset, an event and so on. */
 export interface EntityReference {
 	kind: EntityReferenceKind;
 	/** The referenced row's own stable id (a member id, a conversation id, an asset id, `ent_…`). */

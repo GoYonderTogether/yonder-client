@@ -81,99 +81,39 @@ test("keeps Bot recordings on failure or a chat switch and reuses the transcript
 	expect(local.values.get("draft:alice:bot")).toMatchObject({ files: [{ blob: file }] });
 });
 
-test("only confirmed skill markers bind IDs; deleting a marker clears it and member IDs stay local", async () => {
-	const result = renderHook(() => useChatDraft("alice", "completion"));
-	await waitFor(() => expect(result.result.current.loaded).toBe(true));
-	act(() => result.result.current.setText("/pdf "));
-	expect(result.result.current.skillIds).toEqual([]);
-	act(() =>
-		result.result.current.acceptCompletion("/pdf ", { id: "s", kind: "skill", marker: "/pdf", start: 0, end: 4 }),
-	);
-	expect(result.result.current.skillIds).toEqual(["s"]);
-	act(() => result.result.current.setText("/pd "));
-	act(() => result.result.current.setText("/pdf "));
-	expect(result.result.current.skillIds).toEqual([]);
-	act(() =>
-		result.result.current.acceptCompletion("@Alex Doe ", {
-			id: "m",
-			kind: "member",
-			marker: "@Alex Doe",
-			start: 0,
-			end: 9,
-		}),
-	);
-	expect(result.result.current.bindings?.[0]).toMatchObject({ id: "m", kind: "member" });
+test("restoring an old draft keeps the words but binds only current member mentions", async () => {
+	local.values.set("draft:alice:completion", {
+		text: "/pdf @Alex Doe ",
+		files: [],
+		revision: 1,
+		bindings: [
+			{ id: "old", kind: "skill", marker: "/pdf", start: 0, end: 4 },
+			{ id: "m", kind: "member", marker: "@Alex Doe", start: 5, end: 14 },
+		],
+	});
+	const { result } = renderHook(() => useChatDraft("alice", "completion"));
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.bindings?.map(({ id }) => id)).toEqual(["m"]);
 	const send = vi.fn().mockResolvedValue({});
-	await act(() => result.result.current.submit(send));
-	expect(send).toHaveBeenCalledWith(expect.objectContaining({ body: "@Alex Doe" }));
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[0]?.[0]).toMatchObject({ body: "/pdf @Alex Doe", mentionedMemberIds: ["m"] });
 	expect(send.mock.calls[0]?.[0]).not.toHaveProperty("skillIds");
-	expect(send.mock.calls[0]?.[0]).not.toHaveProperty("mentions");
 });
 
-test("confirmation survives failed retries, respects five IDs, and is scoped to the conversation", async () => {
-	const result = renderHook(({ conversation }) => useChatDraft("alice", conversation), {
-		initialProps: { conversation: "a" },
+test("confirmed mentions survive failed retries and stay scoped to the conversation", async () => {
+	const { result, rerender } = renderHook((conversation) => useChatDraft("alice", conversation), {
+		initialProps: "first",
 	});
-	await waitFor(() => expect(result.result.current.loaded).toBe(true));
-	for (let i = 0; i < 6; i++) {
-		const before = result.result.current.text;
-		const marker = `/skill-${i}`;
-		act(() =>
-			result.result.current.acceptCompletion(`${before}${marker} `, {
-				id: `s${i}`,
-				kind: "skill",
-				marker,
-				start: before.length,
-				end: before.length + marker.length,
-			}),
-		);
-	}
-	expect(result.result.current.skillIds).toEqual(["s0", "s1", "s2", "s3", "s4"]);
-	expect(result.result.current.text).not.toContain("/skill-5");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	act(() => result.current.acceptCompletion("@Alex ", { id: "m", kind: "member", marker: "@Alex", start: 0, end: 5 }));
 	const send = vi.fn().mockRejectedValue(new Error("network"));
-	await act(() => result.result.current.submit(send));
-	const payload = send.mock.calls[0]?.[0];
-	await act(() => result.result.current.submit(send));
-	expect(send.mock.calls[1]?.[0]).toEqual(payload);
-	result.rerender({ conversation: "b" });
-	await waitFor(() => expect(result.result.current.loaded).toBe(true));
-	expect(result.result.current.skillIds).toEqual([]);
-});
-
-test("a successful send removes sent bindings but preserves confirmations added during that send", async () => {
-	const result = renderHook(() => useChatDraft("alice", "active"));
-	await waitFor(() => expect(result.result.current.loaded).toBe(true));
-	act(() =>
-		result.result.current.acceptCompletion("/pdf ", { id: "s1", kind: "skill", marker: "/pdf", start: 0, end: 4 }),
-	);
-	let finish!: () => void;
-	const send = vi.fn(
-		(_input: unknown) =>
-			new Promise<void>((resolve) => {
-				finish = resolve;
-			}),
-	);
-	let pending!: Promise<boolean | undefined>;
-	act(() => {
-		pending = result.result.current.submit(send);
-	});
-	await waitFor(() => expect(send).toHaveBeenCalledOnce());
-	act(() =>
-		result.result.current.acceptCompletion("/pdf /notes ", {
-			id: "s2",
-			kind: "skill",
-			marker: "/notes",
-			start: 5,
-			end: 11,
-		}),
-	);
-	await act(async () => {
-		finish();
-		await pending;
-	});
-	expect(send.mock.calls[0]?.[0]).toMatchObject({ skillIds: ["s1"] });
-	expect(result.result.current.skillIds).toEqual(["s2"]);
-	expect(result.result.current.text).toContain("/notes");
+	await act(() => result.current.submit(send));
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[0]?.[0]).toMatchObject({ mentionedMemberIds: ["m"] });
+	expect(send.mock.calls[1]?.[0]).toEqual(send.mock.calls[0]?.[0]);
+	rerender("other");
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.bindings ?? []).toEqual([]);
 });
 
 test("optimized and original byte choices survive restore and keep separate stable upload nonces", async () => {
@@ -317,8 +257,9 @@ test("a response after account cleanup cannot restore old files or send under th
 	expect(local.values.has("blob:alice:att_old")).toBe(false);
 });
 
-test.each(["skill", "member"] as const)("same-name %s IDs survive only at the actual edited side", async (kind) => {
-	const marker = kind === "skill" ? "/same" : "@Same Name";
+test("same-name member IDs survive only at the actual edited side", async () => {
+	const kind = "member";
+	const marker = "@Same Name";
 	const span = marker.length + 1;
 	for (const removeFirst of [true, false]) {
 		const hook = renderHook(() => useChatDraft("alice", `${kind}-${removeFirst}`));
@@ -349,35 +290,35 @@ test.each(["skill", "member"] as const)("same-name %s IDs survive only at the ac
 test("native undo and redo restore the identities of same-name confirmations and deleted markers", async () => {
 	const hook = renderHook(() => useChatDraft("alice", "undo"));
 	await waitFor(() => expect(hook.result.current.loaded).toBe(true));
-	act(() => hook.result.current.setText("/same"));
+	act(() => hook.result.current.setText("@same"));
 	act(() =>
-		hook.result.current.acceptCompletion("/same ", {
+		hook.result.current.acceptCompletion("@same ", {
 			id: "a",
-			kind: "skill",
-			marker: "/same",
+			kind: "member",
+			marker: "@same",
 			start: 0,
 			end: 5,
 		}),
 	);
-	act(() => hook.result.current.setText("/same /same", { start: 6, end: 6 }));
+	act(() => hook.result.current.setText("@same @same", { start: 6, end: 6 }));
 	act(() =>
 		hook.result.current.acceptCompletion(
-			"/same /same ",
-			{ id: "b", kind: "skill", marker: "/same", start: 6, end: 11 },
+			"@same @same ",
+			{ id: "b", kind: "member", marker: "@same", start: 6, end: 11 },
 			{ start: 6, end: 11 },
 		),
 	);
-	act(() => hook.result.current.setText("/same ", { start: 0, end: 6 }));
-	expect(hook.result.current.skillIds).toEqual(["b"]);
-	act(() => hook.result.current.setText("/same /same ", { start: 0, end: 6, inputType: "historyUndo" }));
-	expect(hook.result.current.skillIds).toEqual(["a", "b"]);
-	act(() => hook.result.current.setText("/same ", { start: 0, end: 12, inputType: "historyRedo" }));
-	expect(hook.result.current.skillIds).toEqual(["b"]);
-	act(() => hook.result.current.setText("/same /same ", { start: 0, end: 6, inputType: "historyUndo" }));
-	act(() => hook.result.current.setText("/same /same", { start: 0, end: 12, inputType: "historyUndo" }));
-	expect(hook.result.current.skillIds).toEqual(["a"]);
-	act(() => hook.result.current.setText("/same /same ", { start: 0, end: 11, inputType: "historyRedo" }));
-	expect(hook.result.current.skillIds).toEqual(["a", "b"]);
+	act(() => hook.result.current.setText("@same ", { start: 0, end: 6 }));
+	expect(hook.result.current.bindings?.map(({ id }) => id)).toEqual(["b"]);
+	act(() => hook.result.current.setText("@same @same ", { start: 0, end: 6, inputType: "historyUndo" }));
+	expect(hook.result.current.bindings?.map(({ id }) => id)).toEqual(["a", "b"]);
+	act(() => hook.result.current.setText("@same ", { start: 0, end: 12, inputType: "historyRedo" }));
+	expect(hook.result.current.bindings?.map(({ id }) => id)).toEqual(["b"]);
+	act(() => hook.result.current.setText("@same @same ", { start: 0, end: 6, inputType: "historyUndo" }));
+	act(() => hook.result.current.setText("@same @same", { start: 0, end: 12, inputType: "historyUndo" }));
+	expect(hook.result.current.bindings?.map(({ id }) => id)).toEqual(["a"]);
+	act(() => hook.result.current.setText("@same @same ", { start: 0, end: 11, inputType: "historyRedo" }));
+	expect(hook.result.current.bindings?.map(({ id }) => id)).toEqual(["a", "b"]);
 });
 
 test("a failed cache write neither blocks the send nor marks a successful upload failed", async () => {

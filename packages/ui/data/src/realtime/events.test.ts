@@ -77,16 +77,10 @@ describe("applyServerEvent", () => {
 		client.clear();
 	});
 
-	test("terminal runs without a chat message refresh skills and task results", () => {
+	test("terminal runs without a chat message refresh task results", () => {
 		for (const status of ["queued", "running", "completed", "failed", "cancelled"] as const) {
 			const queryClient = new QueryClient();
-			const relatedKeys = [
-				keys.skills.list(),
-				keys.skills.detail("s"),
-				keys.skills.file("s", "v1", "SKILL.md"),
-				keys.items.list(null),
-				keys.items.detail("meeting"),
-			];
+			const relatedKeys = [keys.items.list(null), keys.items.detail("meeting")];
 			for (const key of relatedKeys) queryClient.setQueryData(key, {});
 			applyServerEvent(queryClient, {
 				type: "run.updated",

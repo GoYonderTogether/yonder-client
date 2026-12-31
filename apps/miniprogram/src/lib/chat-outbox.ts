@@ -13,7 +13,6 @@ export type OutboxMessage = Message & {
 	pending?: boolean;
 	sendFailed?: boolean;
 	deliveryError?: string;
-	skillIds?: string[];
 	localFiles?: LocalChatFile[];
 	outboxSource?: string;
 };
@@ -114,7 +113,6 @@ export function createChatOutbox(options: {
 							type: "text",
 							body: row.body ?? "",
 							attachmentIds,
-							...(row.skillIds?.length ? { skillIds: row.skillIds } : {}),
 							clientNonce: nonce,
 						});
 						if (!current()) return;

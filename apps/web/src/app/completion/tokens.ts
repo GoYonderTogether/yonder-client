@@ -25,12 +25,9 @@ export function completionToken(text: string, start: number, end = start): Compl
 
 export interface CompletionItem {
 	id: string;
-	kind: "skill" | "member" | "command";
+	kind: "member" | "command";
 	name: string;
 	description?: string;
-	/** Search by ID without displaying it in the suggestion row. */
-	searchAlias?: string;
-	source?: "platform" | "user";
 	memberKind?: "person" | "bot";
 	avatarUrl?: string | null;
 }
@@ -41,8 +38,8 @@ export function filterCompletions(items: readonly CompletionItem[], query: strin
 	const term = query.toLocaleLowerCase();
 	return items.filter(
 		(item) =>
-			(prefix === "@" ? item.kind === "member" : item.kind !== "member") &&
-			`${item.name} ${item.description ?? ""} ${item.searchAlias ?? ""}`.toLocaleLowerCase().includes(term),
+			(prefix === "@" ? item.kind === "member" : item.kind === "command") &&
+			`${item.name} ${item.description ?? ""}`.toLocaleLowerCase().includes(term),
 	);
 }
 

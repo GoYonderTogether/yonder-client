@@ -40,7 +40,6 @@ export function indexConversation(messages: readonly Message[], kind: SearchKind
 			message.recalled ||
 			message.type !== "text" ||
 			message.friendRequestId ||
-			message.channelAttemptId ||
 			delivered.has(message.id) ||
 			emptyRowReason(message, { recordingNotes: true, taskSessions: true })
 		)

@@ -96,13 +96,6 @@ export const keys = {
 	connectorRequest: (id: string) => ["connector-request", id] as const,
 	/** Devices a pending request may be allowed on; fetched only when the user must choose. */
 	connectorRequestDevices: (id: string) => ["connector-request", id, "devices"] as const,
-	skills: {
-		all: () => ["skills"] as const,
-		list: () => ["skills", "list"] as const,
-		detail: (id: string) => ["skills", "detail", id] as const,
-		files: (id: string) => ["skills", "file", id] as const,
-		file: (id: string, revision: string, path: string) => ["skills", "file", id, revision, path] as const,
-	},
 	botStatus: {
 		all: () => ["bot-status"] as const,
 		view: (id: string, scope: string | null, since: string) => ["bot-status", id, scope, since] as const,
@@ -148,7 +141,6 @@ export const ALL_ROOT_KEYS: readonly string[] = [
 	"friend-requests",
 	"contact-search",
 	"usage",
-	"skills",
 	"connectors",
 	"mail",
 	"connector-request",

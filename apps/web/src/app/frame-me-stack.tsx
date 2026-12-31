@@ -8,7 +8,6 @@ export function frameMeStack({
 	section,
 	detail,
 	deviceOrigin,
-	channelOrigin,
 	locationKey,
 	standaloneLabel,
 	closeLabel,
@@ -19,7 +18,6 @@ export function frameMeStack({
 	section: ComponentProps<typeof MeList>["current"];
 	detail: string[];
 	deviceOrigin: string | undefined;
-	channelOrigin: string | undefined;
 	locationKey: string;
 	standaloneLabel?: string | undefined;
 	closeLabel: string;
@@ -37,7 +35,7 @@ export function frameMeStack({
 				onOpen={(id) => page.onOpen(`/me/${id}`)}
 			/>
 		),
-		pages: settingsPagePaths(detail, channelOrigin, deviceOrigin).map((key) => ({
+		pages: settingsPagePaths(detail, deviceOrigin).map((key) => ({
 			key,
 			content: defer(
 				<SettingsRoutePage key={key.startsWith("/me/models/") ? locationKey : key} path={key} {...page} />,

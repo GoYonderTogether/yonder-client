@@ -58,7 +58,6 @@ vi.mock("@yonder/ui-data", () => ({
 	keys: { meetings: { liveScene: () => ["meetings", "live-scene"] } },
 	useData: () => ({ api: {} }),
 	useApi: () => ({}),
-	useSkills: () => ({ data: { items: [] } }),
 	useTaskSessionModelSaving: () => false,
 	useCompactConversation: () => ({
 		isPending: false,
@@ -148,7 +147,6 @@ vi.mock("./use-chat-draft.ts", () => ({
 			files: [],
 			revision: 0,
 			bindings: [],
-			skillIds: [],
 			quote: entry.quote,
 			readingQuote: entry.readingQuote,
 			setReadingQuote: (readingQuote?: ReadingQuote) => {

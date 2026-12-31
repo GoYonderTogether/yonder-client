@@ -23,7 +23,7 @@ export function isAgentCardId(id: unknown): id is string {
  * has no sentence, draws nothing rather than a blank line, and must not leave a divider either.
  */
 export type RowRendering = {
-	/** The mini program lacks Web's contact, channel, import and task notice rows. */
+	/** The mini program lacks Web's contact, import and task notice rows. */
 	miniProgram?: boolean;
 	/** The words a system row shows in this reader's language; empty when the event has no wording. */
 	systemText?: ((event: SystemEvent) => string | undefined) | undefined;
@@ -68,12 +68,7 @@ function drawsNothing(message: Row, rendering: RowRendering): boolean {
 	if (message.scheduleNotice || message.sendFailed) return false;
 	if (
 		!rendering.miniProgram &&
-		(message.outwardDraft ||
-			message.channelAttemptId ||
-			message.memberCard ||
-			message.connectorIntake ||
-			message.taskNotice ||
-			message.burstNotice)
+		(message.outwardDraft || message.memberCard || message.connectorIntake || message.taskNotice || message.burstNotice)
 	)
 		return false;
 	if (message.senderKind === "bot" && rendering.agentCards && isAgentCardId(message.cardId)) return false;

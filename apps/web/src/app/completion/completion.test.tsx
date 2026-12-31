@@ -15,10 +15,8 @@ const items: CompletionItem[] = [
 		{ length: 6 },
 		(_, i): CompletionItem => ({
 			id: `s${i}`,
-			kind: "skill",
-			name: `pdf-${i}`,
-			description: `PDF workflow ${i}`,
-			source: "platform",
+			kind: "member",
+			name: `ann-${i}`,
 		}),
 	),
 	{ id: "member", kind: "member", name: "Alex Doe", description: "@alex", memberKind: "person" },
@@ -78,17 +76,17 @@ function setup(initial = "", scope = "one") {
 	return { input, type, accepted, sent, manage, changeScope: (scope: string) => view.rerender(element(scope)) };
 }
 
-test.each(["Enter", "Tab"])("%s replaces only the active skill token and keeps the caret", async (key) => {
+test.each(["Enter", "Tab"])("%s replaces only the active mention and keeps the caret", async (key) => {
 	const { input, type, accepted, sent } = setup();
 	expect(screen.queryByRole("listbox")).toBeNull();
 	expect(screen.queryByText("Compact context")).toBeNull();
-	type("before /pdf-2 after", 13);
-	expect(input.value).toBe("before /pdf-2 after");
+	type("before @ann-2 after", 13);
+	expect(input.value).toBe("before @ann-2 after");
 	expect(screen.getAllByRole("option")).toHaveLength(1);
 	fireEvent.keyDown(input, { key });
 	await waitFor(() => expect(input.selectionStart).toBe(13));
-	expect(input.value).toBe("before /pdf-2 after");
-	expect(accepted).toHaveBeenCalledWith({ id: "s2", kind: "skill", marker: "/pdf-2", start: 7, end: 13 });
+	expect(input.value).toBe("before @ann-2 after");
+	expect(accepted).toHaveBeenCalledWith({ id: "s2", kind: "member", marker: "@ann-2", start: 7, end: 13 });
 	expect(sent).not.toHaveBeenCalled();
 	expect(input).toHaveFocus();
 	expect(screen.queryByRole("listbox")).toBeNull();
@@ -96,7 +94,7 @@ test.each(["Enter", "Tab"])("%s replaces only the active skill token and keeps t
 
 test("paging and active descendants keep focus; edge arrows and Shift+Tab retain native behaviour", () => {
 	const { input, type, accepted } = setup();
-	type("/");
+	type("@");
 	expect(screen.getAllByRole("option")).toHaveLength(4);
 	fireEvent.keyDown(input, { key: "PageDown" });
 	expect(screen.getByText("2 / 2")).toBeVisible();
@@ -111,7 +109,7 @@ test("paging and active descendants keep focus; edge arrows and Shift+Tab retain
 		const editing = new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true, ...modifier });
 		fireEvent(input, editing);
 		expect(editing.defaultPrevented).toBe(false);
-		expect(input).toHaveValue("/");
+		expect(input).toHaveValue("@");
 	}
 	fireEvent.keyDown(input, { key: "ArrowUp" });
 	fireEvent.keyDown(input, { key: "Tab" });
@@ -121,9 +119,9 @@ test("paging and active descendants keep focus; edge arrows and Shift+Tab retain
 
 test("IME confirmation restores the correct filter for the next Enter to select", () => {
 	const { input, type, accepted, sent } = setup();
-	type("/");
+	type("@");
 	fireEvent.compositionStart(input);
-	type("/pdf-3");
+	type("@ann-3");
 	expect(screen.queryByRole("listbox")).toBeNull();
 	const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
 	fireEvent(input, tab);
@@ -134,14 +132,28 @@ test("IME confirmation restores the correct filter for the next Enter to select"
 	expect(screen.getAllByRole("option")).toHaveLength(1);
 	fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
 	fireEvent.keyUp(input, { key: "Enter" });
-	expect(input).toHaveValue("/pdf-3");
+	expect(input).toHaveValue("@ann-3");
 	clock.mockReturnValue(2000);
 	expect(accepted).not.toHaveBeenCalled();
 	fireEvent.keyDown(input, { key: "Enter" });
-	expect(input).toHaveValue("/pdf-3 ");
+	expect(input).toHaveValue("@ann-3 ");
 	expect(accepted).toHaveBeenCalledWith(expect.objectContaining({ id: "s3" }));
 	expect(sent).not.toHaveBeenCalled();
 	clock.mockRestore();
+});
+
+test("an unmatched slash closes command suggestions and sends as plain text", () => {
+	const { input, type, sent, manage } = setup();
+	type("/co");
+	expect(screen.getByRole("option")).toHaveTextContent("compact");
+	expect(document.querySelector(".composer-completion-mark")).toHaveTextContent("/co");
+	type("/meeting-follow-up");
+	expect(screen.queryByRole("listbox")).toBeNull();
+	expect(input).not.toHaveAttribute("aria-controls");
+	expect(document.querySelector(".composer-completion-mark")).toBeNull();
+	fireEvent.keyDown(input, { key: "Enter" });
+	expect(sent).toHaveBeenCalledWith("/meeting-follow-up");
+	expect(manage).not.toHaveBeenCalled();
 });
 
 test("dismissed and unmatched text sends normally; dismissal and selection do not rewrite it", () => {
@@ -164,17 +176,18 @@ test("dismissed and unmatched text sends normally; dismissal and selection do no
 	type("");
 	type("/");
 	expect(screen.getByRole("listbox")).toBeVisible();
-	type("/pdf-");
+	expect(screen.getByRole("option")).toHaveTextContent("compact");
+	type("@ann-");
 	fireEvent.pointerDown(document.body);
 	expect(screen.queryByRole("listbox")).toBeNull();
-	type("/pdf-0");
+	type("@ann-0");
 	fireEvent.select(input, { target: { selectionStart: 0, selectionEnd: 6 } });
 	expect(screen.queryByRole("listbox")).toBeNull();
 });
 
 test("at only offers real members; clicking inserts a spaced display name, commands require confirmation", () => {
 	const { input, type, accepted, manage } = setup();
-	type("@");
+	type("@Alex");
 	expect(screen.getAllByRole("option")).toHaveLength(1);
 	fireEvent.pointerDown(screen.getByRole("option"));
 	fireEvent.click(screen.getByRole("option"));
@@ -189,9 +202,9 @@ test("at only offers real members; clicking inserts a spaced display name, comma
 
 test("accepting a completion never reclaims the caret on the next frame", async () => {
 	const { input, type } = setup();
-	type("/pdf-3");
+	type("@ann-3");
 	fireEvent.keyDown(input, { key: "Enter" });
-	expect(input.value).toBe("/pdf-3 ");
+	expect(input.value).toBe("@ann-3 ");
 	input.setSelectionRange(1, 1);
 	fireEvent.compositionStart(input);
 	await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -200,7 +213,7 @@ test("accepting a completion never reclaims the caret on the next frame", async 
 
 test("input-only IME suppresses completion until a same-value commit", () => {
 	const { input, accepted } = setup();
-	fireEvent.input(input, { target: { value: "/pdf-3" }, isComposing: true });
+	fireEvent.input(input, { target: { value: "@ann-3" }, isComposing: true });
 	expect(screen.queryByRole("listbox")).toBeNull();
 	fireEvent.keyDown(input, { key: "Enter" });
 	expect(accepted).not.toHaveBeenCalled();
@@ -213,7 +226,7 @@ test("input-only IME suppresses completion until a same-value commit", () => {
 test("a late compositionend after blur cannot reopen completion", () => {
 	const { input, type } = setup();
 	fireEvent.compositionStart(input);
-	type("/pdf-3");
+	type("@ann-3");
 	fireEvent.blur(input);
 	fireEvent.compositionEnd(input);
 	expect(screen.queryByRole("listbox")).toBeNull();

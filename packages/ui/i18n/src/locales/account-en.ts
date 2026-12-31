@@ -26,7 +26,6 @@ export const accountMessagesEn = {
 			account: "Account and security",
 			quota: "Quota",
 			models: "Models and services",
-			skills: "Skills",
 			invite: "Invite and share",
 			devices: "My devices",
 			connectors: "Connect apps",
@@ -48,7 +47,6 @@ export const accountMessagesEn = {
 			publishFailed: "Could not publish the card.",
 		},
 		account: {
-			noChannels: "Not connected",
 			phone: "Phone number",
 			password: "Password",
 			passwordSet: "Set",

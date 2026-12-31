@@ -450,7 +450,7 @@ textarea.mini-chat-input,
 	bottom: calc(100% + var(--spacing-2));
 	left: 0;
 	z-index: 50;
-	min-width: calc(var(--control-md) * 4);
+	min-width: calc(var(--composer-button-size) * 4);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius-card);
 	background: var(--color-bg-raised);
@@ -461,7 +461,8 @@ textarea.mini-chat-input,
 .mini-chat-add-menu button {
 	display: block;
 	width: 100%;
-	min-height: var(--control-md);
+	min-height: var(--composer-button-size);
+	white-space: nowrap;
 	margin: 0;
 	padding: var(--spacing-2) var(--spacing-3);
 	border-radius: var(--radius-control-sm);
@@ -535,22 +536,8 @@ textarea.mini-chat-input,
 	}
 }
 
-.mini-chat-files,
-.mini-chat-skills {
+.mini-chat-files {
 	padding: var(--spacing-2);
-}
-
-.mini-chat-skills {
-	display: flex;
-	flex-direction: column;
-	gap: var(--spacing-2);
-}
-
-.mini-chat-skill {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-2);
-	min-height: var(--control-md);
 }
 
 .mini-chat-file-icon {

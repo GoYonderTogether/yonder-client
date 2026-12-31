@@ -1,7 +1,7 @@
 import type { Endpoints } from "@yonder/api-client";
 import type { ReactNode, RefObject } from "react";
 import type { Spoken } from "../lib/chat-voice.ts";
-import type { CompletionBinding, CompletionMarker, TextEditRange } from "./completion/bindings.ts";
+import type { CompletionBinding, TextEditRange } from "./completion/bindings.ts";
 import type { CompletionItem } from "./completion/tokens.ts";
 import type { DraftFile } from "./use-chat-draft.ts";
 import type { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
@@ -30,9 +30,8 @@ export interface ComposerProps {
 	disconnected: boolean;
 	sendOnEnter: boolean;
 	completionItems?: readonly CompletionItem[];
-	selectedSkillIds?: readonly string[];
 	bindings?: readonly CompletionBinding[];
-	onAcceptCompletion?: (text: string, marker: CompletionMarker, edit: TextEditRange) => void;
+	onAcceptCompletion?: (text: string, marker: CompletionBinding, edit: TextEditRange) => void;
 	onCompact?: () => void;
 	commandStatus?: ReactNode;
 	modelPicker?: ReactNode;

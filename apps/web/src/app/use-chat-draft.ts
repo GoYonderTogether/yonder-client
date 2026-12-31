@@ -19,9 +19,7 @@ import { isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-im
 import { replayVoice, savedVoicePcm } from "../lib/replay-voice.ts";
 import {
 	boundMemberIds,
-	boundSkillIds,
 	type CompletionBinding,
-	type CompletionMarker,
 	reconcileBindings,
 	type TextEditRange,
 } from "./completion/bindings.ts";
@@ -137,6 +135,7 @@ export function useChatDraft(
 					const loaded = saved
 						? {
 								...saved,
+								bindings: saved.bindings?.filter((binding) => binding.kind === "member") ?? [],
 								files: saved.files.map((file) => ({
 									...file,
 									status: file.status === "uploading" || file.status === "preparing" ? ("ready" as const) : file.status,
@@ -350,7 +349,6 @@ export function useChatDraft(
 		}
 		const draft = current.current.value;
 		if (looksLikeMcp(draft.text)) return;
-		const skillIds = boundSkillIds(draft.text, draft.bindings ?? []);
 		const mentionedMemberIds = boundMemberIds(draft.text, draft.bindings ?? []);
 		if (!draft.text.trim() && !draft.files.length) return;
 		const readingQuote = allowReadingQuote && !draft.quote && draft.text.trim() ? draft.readingQuote : undefined;
@@ -454,13 +452,9 @@ export function useChatDraft(
 				...(durationMs > 0 && durationMs <= 120_000 && attachments[0]?.kind === "audio"
 					? { voice: { durationMs } }
 					: {}),
-				...(skillIds?.length ? { skillIds } : {}),
 				...(mentionedMemberIds.length ? { mentionedMemberIds } : {}),
 			});
 			const sentIds = new Set(draft.files.map((file) => file.id));
-			const sentBindings = new Set(
-				(draft.bindings ?? []).filter((binding) => binding.kind === "skill").map((binding) => binding.key),
-			);
 			for (const id of sentIds) preparations.current.delete(id);
 			// The server holds the bytes now, so the resend copy in the blob cache is no longer needed.
 			if (owner)
@@ -478,7 +472,7 @@ export function useChatDraft(
 							? undefined
 							: value.quote,
 					files: value.files.filter((file) => !sentIds.has(file.id)),
-					bindings: clearText ? [] : (value.bindings ?? []).filter((binding) => !sentBindings.has(binding.key)),
+					bindings: clearText ? [] : (value.bindings ?? []),
 					revision: value.revision + 1,
 				};
 			};
@@ -553,7 +547,6 @@ export function useChatDraft(
 			);
 		},
 		files,
-		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
 		reloadSnapshot: state,
 		canDiscardDraft: () =>
@@ -596,21 +589,15 @@ export function useChatDraft(
 				key,
 				edit?.inputType,
 			),
-		acceptCompletion: (text: string, marker: CompletionMarker, edit?: TextEditRange) =>
+		acceptCompletion: (text: string, marker: CompletionBinding, edit?: TextEditRange) =>
 			void change((draft) => {
 				const bindings = reconcileBindings(draft.text, text, draft.bindings ?? [], edit).filter(
 					(binding) => binding.end <= marker.start || binding.start >= marker.end,
 				);
-				if (
-					marker.kind === "skill" &&
-					!boundSkillIds(text, bindings).includes(marker.id) &&
-					boundSkillIds(text, bindings).length >= 5
-				)
-					return draft;
 				return {
 					...draft,
 					text,
-					bindings: [...bindings, { ...marker, key: crypto.randomUUID() }],
+					bindings: [...bindings, marker],
 					revision: draft.revision + 1,
 				};
 			}),

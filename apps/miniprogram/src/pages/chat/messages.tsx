@@ -270,7 +270,7 @@ export function renderMessageBlock(
 										canChoose
 											? (option) => {
 													followAfterLayout();
-													void chat.send(option, [], [], `option:${message.id}`);
+													void chat.send(option, [], `option:${message.id}`);
 												}
 											: undefined
 									}

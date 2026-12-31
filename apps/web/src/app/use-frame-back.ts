@@ -22,14 +22,12 @@ export function useFrameBack({
 	tab,
 	tabLocation,
 	splitMe,
-	search,
 }: {
 	navigation: ReturnType<typeof usePageNavigation>;
 	tabs: ReturnType<typeof usePhoneTabs>;
 	tab: TabId;
 	tabLocation: string;
 	splitMe: boolean;
-	search: string;
 }) {
 	const back = () => {
 		const live = locate(navigation.current());
@@ -60,14 +58,11 @@ export function useFrameBack({
 		}
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();
-		const parent = settingsPagePaths(live.detail, state?.channelOriginBotId, state?.deviceOrigin).at(-2);
+		const parent = settingsPagePaths(live.detail, state?.deviceOrigin).at(-2);
 		if (live.detail[0] === "quota" && state?.fromChatQuota) return navigation.returnToSource();
 		// A connector child can remount the frame and lose its in-memory trail. Pop the actual
 		// opener so its source (a task, chat or Settings) and its own Back action survive.
 		if (parent === "/me/connectors" && state?.fromConnectorPage) return navigation.returnToSource();
-		if (parent === "/me/channels")
-			return navigation.back(state?.channelParentPath ?? `${parent}${search}`, state ?? undefined);
-		if (parent?.startsWith("/me/channels/")) return navigation.back(`${parent}${search}`, state ?? undefined);
 		if (parent) return navigation.back(parent);
 		if (
 			live.detail[0] === "connectors" &&

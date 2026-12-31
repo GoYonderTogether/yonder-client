@@ -1,17 +1,6 @@
 import { botBubblePath, botFacePaths } from "@yonder/chat-model";
 import { ICON_STROKE } from "@yonder/ui-tokens";
-import {
-	Bell,
-	BookOpen,
-	createLucideIcon,
-	Laptop,
-	Layers2,
-	Link2,
-	Mail,
-	Settings2,
-	ShieldCheck,
-	UserRoundPlus,
-} from "lucide-react";
+import { Bell, createLucideIcon, Laptop, Layers2, Link2, Settings2, ShieldCheck, UserRoundPlus } from "lucide-react";
 
 // Match the unselected tab portrait. Leave room for the outer half of the stroke.
 const scale = (0.75 * 24) / 64;
@@ -47,8 +36,6 @@ export const ME_GROUPS = [
 		sections: [
 			{ id: "bots", icon: BotOutline, labelKey: "bots.myBots" },
 			{ id: "models", icon: Layers2 },
-			{ id: "skills", icon: BookOpen },
-			{ id: "channels", icon: Mail, labelKey: "channels.title" },
 		],
 	},
 	{

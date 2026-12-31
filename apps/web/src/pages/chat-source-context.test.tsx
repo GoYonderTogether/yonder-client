@@ -226,7 +226,7 @@ function IntegrationHarness({
 	);
 	const navigation = usePageNavigation("/memory");
 	const tabs = usePhoneTabs(navigation, true, false);
-	const back = useFrameBack({ navigation, tabs, tab: "ai", tabLocation: "/ai", splitMe: false, search: "" });
+	const back = useFrameBack({ navigation, tabs, tab: "ai", tabLocation: "/ai", splitMe: false });
 	return (
 		<>
 			<button type="button" onClick={() => links.open({ conversation: "cnv_1", message: "msg_1" }, "entry_1")}>

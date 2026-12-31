@@ -228,7 +228,7 @@ test("does not send or clear the user's draft if the outbox cannot be saved", as
 	await act(async () => root.render(createElement(Probe, { id: "one" })));
 	let result: boolean | undefined;
 	await act(async () => {
-		result = state.send("keep this", [], []);
+		result = state.send("keep this", []);
 	});
 	expect(result).toBeUndefined();
 	expect(mock.send).not.toHaveBeenCalled();
@@ -259,8 +259,8 @@ test("queues two messages immediately and delivers in order after a request is l
 	const root = createRoot(document.createElement("div"));
 	await act(async () => root.render(createElement(Probe, { id: "one" })));
 	await act(async () => {
-		expect(state.send("first", [], [])).toBe(true);
-		expect(state.send("second", [], [])).toBe(true);
+		expect(state.send("first", [])).toBe(true);
+		expect(state.send("second", [])).toBe(true);
 	});
 	const rows = state.messages.map(({ body, clientNonce, pending }) => ({ body, clientNonce, pending }));
 	expect(rows).toEqual([
@@ -304,11 +304,9 @@ test("persists local attachments before upload and keeps them with a rejected me
 	await act(async () => root.render(createElement(Probe, { id: "one" })));
 	await act(async () => {
 		expect(
-			state.send(
-				"with a photo",
-				[{ key: "photo", path: "/temp/photo.jpg", name: "photo.jpg", kind: "image", size: 5 }],
-				[],
-			),
+			state.send("with a photo", [
+				{ key: "photo", path: "/temp/photo.jpg", name: "photo.jpg", kind: "image", size: 5 },
+			]),
 		).toBe(true);
 	});
 	expect(state.messages[0]).toMatchObject({

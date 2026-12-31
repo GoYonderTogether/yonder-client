@@ -1,7 +1,7 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { CompletionMarker, TextEditRange } from "./bindings.ts";
+import type { CompletionBinding, TextEditRange } from "./bindings.ts";
 import {
 	COMPLETION_PAGE_SIZE,
 	type CompletionItem,
@@ -16,7 +16,6 @@ export function useComposerCompletion({
 	text,
 	scope,
 	items,
-	selectedIds,
 	blocked,
 	onAccept,
 	onCommand,
@@ -25,9 +24,8 @@ export function useComposerCompletion({
 	text: string;
 	scope: string;
 	items: readonly CompletionItem[];
-	selectedIds: readonly string[];
 	blocked: boolean;
-	onAccept?: ((text: string, marker: CompletionMarker, edit: TextEditRange) => void) | undefined;
+	onAccept?: ((text: string, marker: CompletionBinding, edit: TextEditRange) => void) | undefined;
 	onCommand?: ((text: string, edit: TextEditRange) => void) | undefined;
 }) {
 	const id = useId();
@@ -36,8 +34,9 @@ export function useComposerCompletion({
 	const dismissed = useRef("");
 	const dismissedText = useRef("");
 	const [state, setState] = useState<{ token: CompletionToken; scope: string; active: number } | null>(null);
-	const token = !blocked && state?.scope === scope && state.token.text === text ? state.token : null;
-	const matches = token ? filterCompletions(items, token.query, token.prefix) : [];
+	const candidate = !blocked && state?.scope === scope && state.token.text === text ? state.token : null;
+	const matches = candidate ? filterCompletions(items, candidate.query, candidate.prefix) : [];
+	const token = candidate?.prefix === "/" && !matches.length ? null : candidate;
 	const active = Math.min(state?.active ?? 0, Math.max(0, matches.length - 1));
 	const page = Math.floor(active / COMPLETION_PAGE_SIZE);
 	const signature = (next: CompletionToken) => `${scope}:${next.start}:${next.prefix}:${next.query}`;
@@ -62,17 +61,13 @@ export function useComposerCompletion({
 			active: previous?.scope === scope && signature(previous.token) === signature(next) ? previous.active : 0,
 		}));
 	}
-	function canAccept(item: CompletionItem) {
-		return item.kind !== "skill" || selectedIds.includes(item.id) || selectedIds.length < 5;
-	}
 	function accept(item: CompletionItem) {
-		if (!token || !onAccept || !canAccept(item)) return false;
+		if (!token || !onAccept) return false;
 		if (item.kind === "command") {
 			onCommand?.(text.slice(0, token.start) + text.slice(token.end), { start: token.start, end: token.end });
 			close();
 			return true;
 		}
-		const kind = item.kind;
 		const marker = token.prefix + item.name;
 		const space = /\s/u.test(text[token.end] ?? "") ? "" : " ";
 		const next = text.slice(0, token.start) + marker + space + text.slice(token.end);
@@ -93,7 +88,7 @@ export function useComposerCompletion({
 		flushSync(() => {
 			onAccept(
 				next,
-				{ id: item.id, kind, marker, start: token.start, end: token.start + marker.length },
+				{ id: item.id, kind: "member", marker, start: token.start, end: token.start + marker.length },
 				{ start: token.start, end: token.end },
 			);
 			close();
@@ -142,7 +137,6 @@ export function useComposerCompletion({
 		active,
 		page,
 		accept,
-		canAccept,
 		close,
 		sync,
 		keyDown,

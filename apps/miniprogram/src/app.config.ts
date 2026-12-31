@@ -18,7 +18,6 @@ export default defineAppConfig({
 		"pages/models/index",
 		"pages/quota/index",
 		"pages/devices/index",
-		"pages/skills/index",
 		"pages/invite/index",
 		"pages/legal/index",
 	],

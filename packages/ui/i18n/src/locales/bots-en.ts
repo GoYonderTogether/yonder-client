@@ -21,8 +21,6 @@ export const botMessagesEn = {
 	moreSettings: "More settings",
 	basicProfile: "Basic profile",
 	basicProfileSummary: "Edit avatar and name",
-	channels: "Channels",
-	channelsSummary: "View this assistant’s channel connections",
 	avatarSection: "Avatar",
 	saveProfile: "Save profile",
 	name: "Name",

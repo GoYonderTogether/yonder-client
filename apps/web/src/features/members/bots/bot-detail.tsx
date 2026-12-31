@@ -35,20 +35,18 @@ export function BotSettingsOverview({
 
 	onEdit,
 	onModel,
-	onChannels,
 	onDeleted,
 	onSoul,
-	previews,
+	modelPreview,
 	children,
 }: {
 	bot: Member;
 
 	onEdit?: (() => void) | undefined;
 	onModel: () => void;
-	onChannels: () => void;
 	onDeleted: (conversationId: string | undefined) => void;
 	onSoul: () => void;
-	previews?: { model: string | undefined; channels: string | undefined };
+	modelPreview?: string | undefined;
 	children?: ReactNode;
 }) {
 	const { t } = useTranslation();
@@ -74,16 +72,9 @@ export function BotSettingsOverview({
 				<ListRow
 					title={t("models.botModelTitle")}
 					aria-label={t("models.botModelTitle")}
-					trailing={previews?.model}
+					trailing={modelPreview}
 					chevron
 					onClick={onModel}
-				/>
-				<ListRow
-					title={t("bots.channels")}
-					aria-label={t("bots.channels")}
-					trailing={previews?.channels}
-					chevron
-					onClick={onChannels}
 				/>
 			</ListGroup>
 			{children}

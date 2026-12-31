@@ -1,13 +1,10 @@
-import { skillDisplay } from "@yonder/chat-model";
-import type { ConversationMember, Member, SkillSummary } from "@yonder/protocol";
+import type { ConversationMember, Member } from "@yonder/protocol";
 import type { CompletionItem } from "./tokens.ts";
 
 export function completionItems(
-	skills: readonly SkillSummary[],
 	contacts: readonly Member[],
 	members: readonly ConversationMember[],
 	bot: Member | undefined,
-	locale: string,
 	compactLabel?: string,
 ): CompletionItem[] {
 	const people = new Map<string, CompletionItem>();
@@ -33,17 +30,6 @@ export function completionItems(
 		...(compactLabel
 			? [{ id: "command:compact", kind: "command" as const, name: "compact", description: compactLabel }]
 			: []),
-		...skills
-			.filter((skill) => skill.enabled)
-			.map(
-				(skill): CompletionItem => ({
-					id: skill.id,
-					kind: "skill",
-					...skillDisplay(skill, locale),
-					searchAlias: skill.name,
-					source: skill.source,
-				}),
-			),
 		...people.values(),
 	];
 }

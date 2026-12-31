@@ -10,6 +10,7 @@ import {
 } from "@yonder/chat-model";
 import { MessageRun, MessageTime } from "@yonder/chat-presentation";
 import type { Conversation, Member } from "@yonder/protocol";
+import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
@@ -18,11 +19,10 @@ import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { share } from "../features/me/components/quota-share.ts";
-import { FeishuAttemptCard, QuotaPause, QuotaReceipt } from "../features/me/index.ts";
+import { QuotaPause, QuotaReceipt } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { type AttachmentActions, AttachmentMenu, failedAttachment } from "./attachment-decision.tsx";
-import { SourceAvatar } from "./channel-source.tsx";
 import {
 	MessageEntry,
 	type MessageEntryProps,
@@ -279,16 +279,6 @@ export function ConversationMessages({
 			conversation.kind === "group" && !conversation.closedReason && person && !self && peer && onMention
 				? () => onMention(peer.memberId, name)
 				: undefined;
-		// A single sender run can contain both app and external messages.
-		// A shared badge is accurate only if every message came through the same channel.
-		const source =
-			self &&
-			first.senderKind === "person" &&
-			showAvatars &&
-			first.channelSource &&
-			spoken.every((item) => item.channelSource === first.channelSource)
-				? first.channelSource
-				: undefined;
 		const entries = spoken.map((message) => {
 			const quotaAlert = ownedBotChat ? turns.notices.get(message.id) : undefined;
 			if (quotaAlert === null) return <span key={message.id} data-message-id={message.id} hidden />;
@@ -297,14 +287,10 @@ export function ConversationMessages({
 					<QuotaPause key={message.id} messageId={message.id} notice={quotaAlert} onOpenTask={actions.onOpenMeeting} />
 				);
 
-			if (message.friendRequestId || message.channelAttemptId)
+			if (message.friendRequestId)
 				return (
 					<div key={message.id} data-message-id={message.id}>
-						{message.friendRequestId ? (
-							<FriendRequestCard id={message.friendRequestId} />
-						) : message.channelAttemptId ? (
-							<FeishuAttemptCard id={message.channelAttemptId} />
-						) : null}
+						<FriendRequestCard id={message.friendRequestId} />
 					</div>
 				);
 			const request = message.outwardRequest;
@@ -429,7 +415,6 @@ export function ConversationMessages({
 							? recordingQuoteContent(visibleMessage, person.id, menuContext.onQuote)
 							: null
 					}
-					sourceOnAvatar={Boolean(source)}
 					sourceMessages={sourceMessages}
 					sharedConversation={conversation.kind === "group" || Boolean(conversation.visit)}
 					showGroupBotStatus={conversation.kind === "group" && self}
@@ -516,9 +501,8 @@ export function ConversationMessages({
 			);
 		const owner = first.senderKind === "person" && first.senderId === conversation.ownerId;
 		const face = (
-			<SourceAvatar
+			<Avatar
 				memberId={member ? first.senderId : undefined}
-				source={source}
 				name={name}
 				src={member?.avatarUrl}
 				color={member?.avatarColor}

@@ -460,7 +460,6 @@ export function useFrameChat({
 		task,
 		target,
 		localTask,
-		hasBot,
 		itemSession,
 		submit,
 		submitVoice,

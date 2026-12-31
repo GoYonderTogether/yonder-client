@@ -20,8 +20,6 @@ export const botMessagesZhCN: Messages["bots"] = {
 	moreSettings: "更多设置",
 	basicProfile: "基本资料",
 	basicProfileSummary: "修改头像和名字",
-	channels: "渠道",
-	channelsSummary: "查看这位助理的渠道连接",
 	avatarSection: "头像",
 	saveProfile: "保存资料",
 	name: "名字",

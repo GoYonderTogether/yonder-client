@@ -1,6 +1,6 @@
 import type { ConversationGroupContext } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
-import { useData, useSkills, useTaskSessionModelSaving } from "@yonder/ui-data";
+import { useData, useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import { type RefObject, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -71,9 +71,8 @@ export function FrameComposer({
 	sheetEditor?: RefObject<HTMLTextAreaElement | null> | undefined;
 	onShowHistory?: ((focus?: boolean) => void) | undefined;
 }) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const { api } = useData();
-	const skills = useSkills();
 	const { bot, contacts, personId } = group;
 	const mobilePicker = !isDesktopExperience();
 	const { draft, compact, setVoiceActive } = chat;
@@ -171,14 +170,11 @@ export function FrameComposer({
 				disconnected={disconnected}
 				sendOnEnter
 				completionItems={completionItems(
-					chat.hasBot ? (skills.data?.items ?? []) : [],
 					humanChat ? [] : (contacts ?? []),
 					chat.target?.members ?? [],
 					humanChat ? undefined : (bot ?? undefined),
-					i18n.language,
-					chat.target && !humanChat ? t("skills.compact") : undefined,
+					chat.target && !humanChat ? t("completion.compact") : undefined,
 				)}
-				selectedSkillIds={draft.skillIds}
 				bindings={draft.bindings ?? []}
 				visitRelay={relay.action ? { action: relay.action, status: relay.status } : undefined}
 				onAcceptCompletion={draft.acceptCompletion}

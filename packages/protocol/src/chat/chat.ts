@@ -296,9 +296,6 @@ export interface Message {
 	}[];
 	reaction?: string;
 	outwardRequest?: import("./outward.ts").OutwardRequestCard;
-	channelAttemptId?: string;
-	/** The channel through which the owner sent this message to their Bot. */
-	channelSource?: import("./channels.ts").ChannelProvider;
 	outwardDraft?: boolean;
 	options?: string[];
 	questionCard?: import("./questions.ts").QuestionCard;

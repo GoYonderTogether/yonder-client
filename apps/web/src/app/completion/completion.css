@@ -40,9 +40,6 @@
 .composer-completion [role="option"]:hover {
 	background: var(--color-bg-subtle);
 }
-.composer-completion [role="option"]:disabled {
-	opacity: 0.5;
-}
 .composer-completion-name {
 	display: flex;
 	align-items: center;

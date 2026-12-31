@@ -57,7 +57,6 @@ export function Composer({
 	disabled,
 	sendOnEnter,
 	completionItems = [],
-	selectedSkillIds = [],
 	bindings = [],
 	onAcceptCompletion,
 	onCompact,
@@ -126,7 +125,6 @@ export function Composer({
 		text: draft,
 		scope,
 		items: completionItems,
-		selectedIds: selectedSkillIds,
 		blocked: disabled || readOnly,
 		onAccept: (text, marker, edit) => {
 			interrupt();

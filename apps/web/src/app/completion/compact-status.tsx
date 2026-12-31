@@ -13,16 +13,16 @@ export function CompactStatus({ command }: { command: ReturnType<typeof useCompa
 	if (!command.isPending && !command.isError && !command.data) return null;
 	const code = command.error instanceof ApiError ? command.error.code : "";
 	const message = command.isPending
-		? "skills.compacting"
+		? "completion.compacting"
 		: command.isError
 			? code === "compact_busy"
-				? "skills.compactBusy"
+				? "completion.compactBusy"
 				: code === "compact_unsupported"
-					? "skills.compactUnsupported"
-					: "skills.compactFailed"
+					? "completion.compactUnsupported"
+					: "completion.compactFailed"
 			: command.data?.status === "compacted"
-				? "skills.compacted"
-				: "skills.compactUnchanged";
+				? "completion.compacted"
+				: "completion.compactUnchanged";
 	return (
 		<div className="absolute bottom-full right-0 z-50 mb-[var(--spacing-2)] flex max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] glass-sheet px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 			<span role={command.isError ? "alert" : "status"}>{t(message)}</span>

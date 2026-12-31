@@ -73,7 +73,6 @@ vi.mock("@yonder/ui-data", () => {
 		useMessages: () => ({ data: { pages: [] } }),
 		useHealth: () => ({ data: null }),
 		useMe: () => ({ data: { hasPassword: true } }),
-		useSkills: () => ({ data: { items: [] } }),
 		useMeetings: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: async () => {} }),
 		useMeeting: () => ({ data: undefined, isLoading: false, isError: false, refetch: async () => {} }),
 		useMeetingActions: () => ({

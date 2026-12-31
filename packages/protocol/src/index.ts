@@ -52,14 +52,6 @@ export type {
 export { BRANDS, type Brand, type BrandId, type BrandKind } from "./brands.ts";
 export type { BotStatusEntry, BotStatusHistory } from "./chat/bot-status.ts";
 export type {
-	ChannelAttempt,
-	ChannelConnection,
-	ChannelConversationAction,
-	ChannelProvider,
-	ExternalChannelConversation,
-	ExternalChannelMessagePage,
-} from "./chat/channels.ts";
-export type {
 	AddContactResponse,
 	AddGroupMembersRequest,
 	ApproveVisitRequest,

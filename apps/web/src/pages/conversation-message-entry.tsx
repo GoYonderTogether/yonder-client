@@ -16,7 +16,6 @@ import { SendRetry } from "../app/voice-retry.tsx";
 import { QuotaPause, StorageLimitNotice } from "../features/me/index.ts";
 import { ReleaseUpdateCard } from "../updates/top-notice.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
-import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
 import { ConversationMessageBody } from "./conversation-message-body.tsx";
@@ -43,7 +42,6 @@ export interface MessageEntryProps {
 	recordingQuote?: ReactNode;
 	message: CachedMessage;
 	self: boolean;
-	sourceOnAvatar?: boolean;
 	sharedConversation?: boolean;
 	sourceMessages?: ReadonlyMap<string, CachedMessage>;
 	showGroupBotStatus?: boolean;
@@ -68,7 +66,6 @@ export function MessageEntry({
 	message: raw,
 	self,
 	showGroupBotStatus,
-	sourceOnAvatar,
 	sharedConversation,
 	sourceMessages,
 	disconnected,
@@ -255,9 +252,6 @@ export function MessageEntry({
 				</div>
 			) : showText ? (
 				<MessageBubble as="div" self={self} menu={menuEnabled}>
-					{!sourceOnAvatar && self && message.senderKind === "person" && message.channelSource && (
-						<ChannelBadge source={message.channelSource} />
-					)}
 					{message.questionReply?.question ? (
 						<blockquote className="m-0 mb-[var(--spacing-2)] whitespace-pre-wrap break-words border-s border-[var(--color-border-subtle)] ps-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 							{message.questionReply.question}
@@ -292,9 +286,7 @@ export function MessageEntry({
 			) : null}
 			{quote}
 			{!showVoice && modelStatus}
-			{message.inRecording && !message.channelSource ? (
-				<RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} />
-			) : null}
+			{message.inRecording ? <RecordingLink id={message.inRecording.meetingId} onOpen={onOpenMeeting} /> : null}
 			{voice || (!ordinaryAttachments.length && !local) ? null : (
 				<MessageAttachments
 					local={local}

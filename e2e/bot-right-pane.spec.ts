@@ -1,40 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { bot, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
-import { skipDeviceWelcome } from "./fixtures/device-welcome.ts";
 
 const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
 const collapse = (page: Page) => dock(page).getByRole("button", { name: "收起详情", exact: true });
 const reveal = (page: Page) => page.locator("[data-detail-reveal]");
 const back = (page: Page) => dock(page).getByRole("button", { name: "返回", exact: true });
-const buttons = (page: Page, label: RegExp) => dock(page).getByRole("button", { name: label });
 const closeReader = (panel: Locator) => panel.getByRole("button", { name: "关闭全部", exact: true });
 async function start(page: Page, items = [message("review-01", "帮我整理本周的项目进度。", true)]) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page, { items });
-	await page.route("**/v1/channels", (route) =>
-		route.fulfill({
-			json: {
-				available: true,
-				wechatAvailable: true,
-				items: [
-					{
-						id: "example-feishu",
-						botId: bot.id,
-						provider: "feishu",
-						brand: "feishu",
-						name: "项目助手",
-						enabled: true,
-						allowExternalDm: true,
-						allowGroups: false,
-						credentialState: "valid",
-						status: "connected",
-						missingPermissions: [],
-					},
-				],
-			},
-		}),
-	);
 	await page.goto("/ai");
 }
 async function inSettings(page: Page) {
@@ -87,51 +62,7 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await enter(/^可调用模型/, "可调用模型", "07-allowed-models.png");
 	await back(page).click();
 	await back(page).click();
-	await enter(/^渠道/, "消息渠道", "08-channels.png");
-	await enter(/^飞书/, "飞书", "09-feishu.png");
-	await page.route("**/v1/channels/example-feishu/conversations", (route) =>
-		route.fulfill({
-			json: {
-				items: [
-					{
-						id: "test-dm",
-						title: "林宇",
-						kind: "direct",
-						state: "open",
-						lastMessageAt: new Date().toISOString(),
-						lastMessage: "上午十点见",
-					},
-				],
-			},
-		}),
-	);
-	await page.route("**/v1/channel-conversations/test-dm/messages", (route) =>
-		route.fulfill({
-			json: {
-				items: [
-					{
-						id: "test-reply",
-						sender: "bot",
-						text: "上午十点见",
-						delivery: "sent",
-						createdAt: new Date().toISOString(),
-					},
-				],
-				before: null,
-			},
-		}),
-	);
-	await enter(/^会话记录/, "会话记录", "09a-chat-history.png");
-	await enter(/林宇/, "林宇", "09b-read-only.png");
-	await expect(dock(page).getByRole("region", { name: "只读会话" })).toContainText("上午十点见");
-	await back(page).click();
-	await expect(buttons(page, /林宇/)).toBeVisible();
-	await back(page).click();
-	await expect(buttons(page, /^会话记录/)).toBeVisible();
-	await back(page).click();
-	await enter(/^微信 iLink/, "微信 iLink", "10-wechat.png");
-	await back(page).click();
-	await enter(/^QQ/, "QQ", "11-qq.png");
+	await expect(page.getByRole("button", { name: /^渠道/ })).toHaveCount(0);
 });
 
 test("a narrow profile returns to Bot settings and preserves edits across resizing", async ({ page }, info) => {

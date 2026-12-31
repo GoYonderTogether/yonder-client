@@ -199,7 +199,7 @@ export function useFrameNavigation() {
 		visitsRoute ||
 		fromTimeline ||
 		(Boolean(taskSelection) && hasTaskOpener(settingsState));
-	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
+	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe });
 
 	return {
 		navigate,

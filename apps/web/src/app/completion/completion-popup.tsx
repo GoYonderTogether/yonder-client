@@ -28,9 +28,9 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 	return (
 		<div className="composer-completion glass-sheet" ref={completion.popup}>
 			<div className="composer-completion-heading">
-				{t(completion.token.prefix === "@" ? "skills.members" : "skills.commandsAndSkills")}
+				{t(completion.token.prefix === "@" ? "completion.members" : "completion.commands")}
 			</div>
-			<div id={id} role="listbox" aria-label={t("skills.suggestions")}>
+			<div id={id} role="listbox" aria-label={t("completion.suggestions")}>
 				{matches.slice(page * COMPLETION_PAGE_SIZE, (page + 1) * COMPLETION_PAGE_SIZE).map((item, offset) => {
 					const index = page * COMPLETION_PAGE_SIZE + offset;
 					return (
@@ -41,7 +41,6 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 							role="option"
 							tabIndex={-1}
 							aria-selected={index === active}
-							disabled={!completion.canAccept(item)}
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={() => completion.accept(item)}
 						>
@@ -51,15 +50,13 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 								) : null}
 								<span>{item.name}</span>
 								<small>
-									{item.kind === "skill"
-										? t(`skills.source.${item.source ?? "user"}`)
-										: t(
-												item.kind === "command"
-													? "skills.command"
-													: item.memberKind === "bot"
-														? "skills.bot"
-														: "skills.contact",
-											)}
+									{t(
+										item.kind === "command"
+											? "completion.command"
+											: item.memberKind === "bot"
+												? "completion.bot"
+												: "completion.contact",
+									)}
 								</small>
 							</span>
 							{item.description ? <span className="composer-completion-description">{item.description}</span> : null}
@@ -67,27 +64,26 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 					);
 				})}
 			</div>
-			{!matches.length ? <p role="status">{t("skills.noSuggestions")}</p> : null}
-			{matches.some((item) => !completion.canAccept(item)) ? <p role="status">{t("skills.selectionLimit")}</p> : null}
+			{!matches.length ? <p role="status">{t("completion.noSuggestions")}</p> : null}
 			<div className="composer-completion-footer">
-				<span>{t("skills.acceptHint")}</span>
+				<span>{t("completion.acceptHint")}</span>
 				{pages > 1 ? (
 					<span className="composer-completion-pagination">
 						<button
 							type="button"
 							tabIndex={-1}
-							aria-label={t("skills.previousPage")}
+							aria-label={t("completion.previousPage")}
 							disabled={page === 0}
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={() => completion.setPage(-1)}
 						>
 							<ChevronLeft size={14} aria-hidden />
 						</button>
-						<span>{t("skills.page", { current: page + 1, total: pages })}</span>
+						<span>{t("completion.page", { current: page + 1, total: pages })}</span>
 						<button
 							type="button"
 							tabIndex={-1}
-							aria-label={t("skills.nextPage")}
+							aria-label={t("completion.nextPage")}
 							disabled={page === pages - 1}
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={() => completion.setPage(1)}

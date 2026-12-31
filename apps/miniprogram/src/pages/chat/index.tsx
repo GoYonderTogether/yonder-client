@@ -1,4 +1,4 @@
-import { Checkbox, Image, Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
+import { Image, Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import {
 	conversationBotOwner,
@@ -6,14 +6,12 @@ import {
 	groupMessages,
 	isTwoPartyAgentChat,
 	optionCardState,
-	skillDisplay,
 } from "@yonder/chat-model";
 import { ComposerFrame, ComposerLayout, UploadTile } from "@yonder/chat-presentation";
-import type { SkillSummary } from "@yonder/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, go, Page, State } from "../../components/ui";
 import { t, useLocale } from "../../lib/i18n";
-import { api, useCachedBots } from "../../lib/runtime";
+import { useCachedBots } from "../../lib/runtime";
 import { AgentTitle } from "./agent-title";
 import { ChatAvatar } from "./avatar";
 import { chatBotId } from "./bot-entry";
@@ -51,9 +49,6 @@ export default function Chat() {
 			return { scope: draftKey, value: typeof value === "function" ? value(currentValue) : value };
 		});
 	};
-	const [skills, setSkills] = useState<SkillSummary[]>([]);
-	const [selected, setSelected] = useState<string[]>([]);
-	const [showSkills, setShowSkills] = useState(false);
 	const [showAttachMenu, setShowAttachMenu] = useState(false);
 	const [uploadNotice, setUploadNotice] = useState("");
 	const [voicePreview, setVoicePreview] = useState("");
@@ -122,7 +117,7 @@ export default function Chat() {
 	);
 	const presentation = { showMessageAvatars, showSenderNames: isGroup, locale, contacts: useCachedBots() };
 	const optionCards = optionCardState(chat.messages, chat.me?.member.id);
-	const expanded = text.includes("\n") || uploads.uploads.length > 0 || showSkills;
+	const expanded = text.includes("\n") || uploads.uploads.length > 0;
 	const layoutSignature = `${contentHeight}:${expanded}`;
 	const canSend = Boolean(text.trim() || uploads.uploads.length);
 	const submitted = useRef<{ draft: typeof draft; files: typeof uploads.uploads }>();
@@ -186,29 +181,12 @@ export default function Chat() {
 	const send = () => {
 		const files = uploads.uploads;
 		if (!canSend || (submitted.current?.draft === draft && submitted.current.files === files)) return;
-		if (!chat.send(text, files, [...selected])) return;
+		if (!chat.send(text, files)) return;
 		submitted.current = { draft, files };
 		setFollow(true);
 		setScrollTop(undefined);
 		uploads.clearSentUploads(files.map(({ key }) => key));
 		setDraft((current) => (current === draft ? { ...current, value: "" } : current));
-	};
-
-	const openSkills = async () => {
-		setShowSkills((current) => !current);
-		setShowAttachMenu(false);
-		if (!showSkills)
-			try {
-				setSkills((await api.skills()).items.filter((skill) => skill.enabled));
-			} catch {
-				// The composer keeps the current selection if the skills request is unavailable.
-			}
-	};
-
-	const toggleSkill = (skill: SkillSummary) => {
-		setSelected((current) =>
-			current.includes(skill.id) ? current.filter((value) => value !== skill.id) : [...current, skill.id],
-		);
 	};
 
 	return (
@@ -373,17 +351,6 @@ export default function Chat() {
 								))}
 							</View>
 						) : null}
-						{showSkills ? (
-							<View className="mini-chat-skills">
-								{!skills.length ? <Text className="mini-muted">{t("暂无已启用技能", "No enabled skills")}</Text> : null}
-								{skills.map((skill) => (
-									<View className="mini-chat-skill" key={skill.id} onClick={() => toggleSkill(skill)}>
-										<Checkbox value={skill.id} checked={selected.includes(skill.id)} />
-										<Text>{skillDisplay(skill, locale).name}</Text>
-									</View>
-								))}
-							</View>
-						) : null}
 						<ComposerLayout as={ChatView} expanded={expanded}>
 							<View className="composer-add">
 								<NativeButton
@@ -392,7 +359,6 @@ export default function Chat() {
 									onClick={() => {
 										if (!showAttachMenu) void uploads.refreshQuota();
 										setShowAttachMenu((current) => !current);
-										setShowSkills(false);
 									}}
 								>
 									<Text className="mini-chat-plus-icon">+</Text>
@@ -416,9 +382,6 @@ export default function Chat() {
 											}}
 										>
 											{t("文件", "File")}
-										</NativeButton>
-										<NativeButton ariaLabel={t("技能", "Skills")} onClick={() => void openSkills()}>
-											{selected.length ? `${t("技能", "Skills")} · ${selected.length}` : t("技能", "Skills")}
 										</NativeButton>
 									</View>
 								) : null}

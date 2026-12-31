@@ -115,7 +115,6 @@ export function reconcileRealtime(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: keys.me() });
 	void queryClient.invalidateQueries({ queryKey: keys.devices() });
 	void queryClient.invalidateQueries({ queryKey: keys.connectors.list() });
-	void queryClient.invalidateQueries({ queryKey: keys.skills.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.sessions() });
 	void queryClient.invalidateQueries({ queryKey: keys.conversations.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.messages.root() });
@@ -312,11 +311,8 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "run.updated": {
 			if (event.run.messageId) updateRun(queryClient, event.run);
 			const finished = ["completed", "failed", "cancelled"].includes(event.run.status);
-			if (finished) {
-				void queryClient.invalidateQueries({ queryKey: keys.skills.all() });
-				if (!event.run.messageId && !event.run.userMessageId)
-					void queryClient.invalidateQueries({ queryKey: keys.items.all() });
-			}
+			if (finished && !event.run.messageId && !event.run.userMessageId)
+				void queryClient.invalidateQueries({ queryKey: keys.items.all() });
 			// A user-created item's id is its private conversation id. Its chat runs carry the same
 			// message ids as other chat runs, so refresh the item for a queued or settled reply.
 			if (

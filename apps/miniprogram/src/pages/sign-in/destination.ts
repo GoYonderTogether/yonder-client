@@ -9,7 +9,6 @@ const pages = new Set([
 	"models",
 	"quota",
 	"devices",
-	"skills",
 	"invite",
 	"legal",
 ]);

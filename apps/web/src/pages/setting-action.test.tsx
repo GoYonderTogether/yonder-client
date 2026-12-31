@@ -129,6 +129,21 @@ test("every directory, scene and static panel resolves inside the settings tree"
 		}
 	}
 });
+test("retired settings never resolve from historical cards or the settings directory", () => {
+	for (const id of [
+		"channels",
+		"channel-qq",
+		"channel-wechat",
+		"channel-feishu",
+		"channel-external",
+		"skills",
+		"skill-import",
+	]) {
+		expect(ME_SECTION_IDS).not.toContain(id);
+		expect(isSettingId(id)).toBe(false);
+		expect(settingPath(id as SettingId, "bot/a")).toBeNull();
+	}
+});
 test("cards cannot supply a URL, path, credential or prototype property", () => {
 	for (const id of [
 		"https://example.org",
@@ -145,7 +160,6 @@ test("cards cannot supply a URL, path, credential or prototype property", () => 
 		expect(settingPath(id as SettingId)).toBeNull();
 	}
 	expect(settingPath("bot-profile", "..")).toBe("/me/bots");
-	expect(settingPath("channel-qq", "a/b?x=3")).toBe("/me/channels/qq?bot=a%2Fb%3Fx%3D3");
 });
 test("notification preview waits for persistence and refetches after conflict", async () => {
 	const applied = show("notification-preview");

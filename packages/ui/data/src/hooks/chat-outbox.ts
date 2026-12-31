@@ -92,7 +92,6 @@ export function outgoingMessage(conversationId: string, owner: string, input: Se
 		version: 0,
 		clientNonce: input.clientNonce,
 		pending: true,
-		...(input.skillIds ? { skillIds: input.skillIds } : {}),
 		...(input.mentionedMemberIds ? { mentionedMemberIds: input.mentionedMemberIds } : {}),
 	};
 }

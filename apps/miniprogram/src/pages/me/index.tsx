@@ -19,7 +19,6 @@ export default function Me() {
 					["bots", t("Bot", "Bots")],
 					["contacts", t("联系人", "Contacts")],
 					["models", t("模型", "Models")],
-					["skills", t("技能", "Skills")],
 					["quota", t("额度与用量", "Quota & usage")],
 					["devices", t("设备与登录会话", "Devices & sessions")],
 					["invite", t("邀请朋友", "Invite friends")],

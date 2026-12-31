@@ -492,7 +492,7 @@ test("desktop Enter inserts the highlighted mention, Shift+Enter adds a newline,
 	await input.press("Shift+Enter");
 	await expect(input).toHaveValue("@界面验收 BOT \n");
 	await input.pressSequentially("/co");
-	await expect(heading).toHaveText("命令和技能");
+	await expect(heading).toHaveText("命令");
 	await expect(marks).toHaveText(["@界面验收 BOT", "/co"]);
 	await page.screenshot({ path: testInfo.outputPath("composer-keyboard-slash.png"), animations: "disabled" });
 	for (let index = 0; index < 3; index++) await input.press("Backspace");

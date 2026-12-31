@@ -14,14 +14,7 @@ import { lazy, type ReactNode, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import type { MeSectionPageProps } from "../features/me/index.ts";
-import {
-	ChannelSettings,
-	ChannelsSection,
-	FeishuExternalConversations,
-	isMeSection,
-	isMessageChannel,
-	MeSectionPage,
-} from "../features/me/index.ts";
+import { isMeSection, MeSectionPage } from "../features/me/index.ts";
 import { SettingsFrame } from "../features/me/views/settings-frame.tsx";
 import { BotForm, BotList, BotModelPage, type BotModelSubpage, botConversation } from "../features/members/index.ts";
 import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
@@ -46,7 +39,7 @@ import { DeviceDiagnosticsSetting } from "./device-diagnostics-setting.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
 import { MyBotsPage } from "./my-bots-page.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
-import { botSettingsPath, channelsSettingsPath } from "./settings-navigation.ts";
+import { botSettingsPath } from "./settings-navigation.ts";
 import { BotSoulEditor } from "./social-settings.tsx";
 import { renderSystemAuthorization } from "./system-authorization.tsx";
 import { useHasPassword } from "./use-has-password.ts";
@@ -68,7 +61,7 @@ function SettingsPage({
 	description,
 	children,
 }: {
-	section?: "notifications" | "channels";
+	section?: "notifications";
 	title: string;
 	description?: string;
 	children: ReactNode;
@@ -145,51 +138,6 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 			/>
 		) : (
 			<BotModelDirectory onOpen={(id) => props.onOpen(`/me/models/bots/${encodeURIComponent(id)}`)} />
-		);
-	}
-	if (section === "channels") {
-		const botId = new URLSearchParams(location.search).get("bot") ?? undefined;
-		const state = location.state as PageNavigationState | null;
-		if (botId && ((page === "external" && !leaf) || (page === "feishu" && leaf === "external" && detail.length <= 4))) {
-			return (
-				<FeishuExternalConversations
-					botId={botId}
-					chatId={extra}
-					onOpen={(id) =>
-						props.onOpen(`/me/channels/feishu/external/${encodeURIComponent(id)}${location.search}`, state ?? undefined)
-					}
-				/>
-			);
-		}
-		if (botId && isMessageChannel(page) && !leaf) {
-			return (
-				<SettingsPage title={t(`channels.${page}`)}>
-					<ChannelSettings
-						key={`${botId}:${page}`}
-						botId={botId}
-						provider={page}
-						{...(page === "feishu" && {
-							onOpenExternal: () => props.onOpen(channelsSettingsPath(botId, "external"), state ?? undefined),
-						})}
-					/>
-				</SettingsPage>
-			);
-		}
-		return page ? (
-			<NotFoundPage />
-		) : (
-			<SettingsPage section="channels" title={t("channels.title")}>
-				<ChannelsSection
-					selectedBotId={botId}
-					onSelectBot={(botId) => navigate(channelsSettingsPath(botId), { replace: true, state })}
-					onOpenChannel={(botId, channel) =>
-						props.onOpen(channelsSettingsPath(botId, channel), {
-							...state,
-							channelParentPath: `${location.pathname}${location.search}`,
-						})
-					}
-				/>
-			</SettingsPage>
 		);
 	}
 	return (
@@ -378,7 +326,6 @@ function BotSettingsPage({
 				onEdit={() => onOpen(`${path}/profile`)}
 				onSoul={() => onOpen(`${path}/soul`)}
 				onModel={() => onOpen(`${path}/model`)}
-				onChannels={() => onOpen(channelsSettingsPath(botId), { channelOriginBotId: botId })}
 				onDeleted={(conversationId) => {
 					onBack("/me/bots");
 					onBotDeleted(conversationId);

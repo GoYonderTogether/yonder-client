@@ -1,13 +1,9 @@
-export interface CompletionMarker {
+export interface CompletionBinding {
 	id: string;
-	kind: "skill" | "member";
+	kind: "member";
 	marker: string;
 	start: number;
 	end: number;
-}
-
-export interface CompletionBinding extends CompletionMarker {
-	key: string;
 }
 
 export interface TextEditRange {
@@ -32,7 +28,7 @@ export function textareaEditRange(
 	return undefined;
 }
 
-export function isBindingPresent(text: string, binding: CompletionMarker): boolean {
+export function isBindingPresent(text: string, binding: CompletionBinding): boolean {
 	return (
 		text.slice(binding.start, binding.end) === binding.marker &&
 		(binding.start === 0 || /\s/u.test(text[binding.start - 1] ?? "")) &&
@@ -84,21 +80,11 @@ export function reconcileBindings(
 	});
 }
 
-export function boundSkillIds(text: string, bindings: readonly CompletionBinding[]): string[] {
-	return [
-		...new Set(
-			bindings
-				.filter((binding) => binding.kind === "skill" && isBindingPresent(text, binding))
-				.map((binding) => binding.id),
-		),
-	];
-}
-
 export function boundMemberIds(text: string, bindings: readonly CompletionBinding[]): string[] {
 	return [
 		...new Set(
 			bindings
-				.filter((binding) => binding.kind === "member" && isBindingPresent(text, binding))
+				.filter((binding) => isBindingPresent(text, binding))
 				.sort((first, second) => first.start - second.start)
 				.map((binding) => binding.id),
 		),

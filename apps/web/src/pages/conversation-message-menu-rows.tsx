@@ -61,7 +61,6 @@ export function messageCanForward(message: CachedMessage) {
 		!message.cardId &&
 		!message.connectorRequestId &&
 		!message.outwardRequest &&
-		!message.channelAttemptId &&
 		!message.friendRequestId &&
 		!message.connectorIntake
 	);

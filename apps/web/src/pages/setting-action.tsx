@@ -67,7 +67,7 @@ export function settingPath(setting: SettingId, botId?: string) {
 	const target = SETTINGS_CATALOG[setting];
 	if (target.mode !== "panel") return null;
 	if (target.path.includes(":bot") && (!botId || botId === "." || botId === "..")) {
-		return target.path.startsWith("channels/") ? "/me/channels" : "/me/bots";
+		return "/me/bots";
 	}
 	return panelPath(setting, target.path, botId);
 }

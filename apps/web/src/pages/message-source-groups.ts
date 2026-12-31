@@ -3,7 +3,7 @@ import { BRANDS, type BrandId, type Run } from "@yonder/protocol";
 
 import type { CachedMessage } from "@yonder/ui-data";
 
-export type SourceMessages = ReadonlyMap<string, Pick<CachedMessage, "conversationId" | "channelSource" | "createdAt">>;
+export type SourceMessages = ReadonlyMap<string, Pick<CachedMessage, "conversationId" | "createdAt">>;
 export type MemorySource = NonNullable<NonNullable<Run["activity"]>[number]["memorySources"]>[number];
 type WebSource = ReturnType<typeof runSources>[number];
 export type SourceKind = BrandId | `record:${string}` | "web" | "recording" | "message" | "memory";
@@ -97,10 +97,9 @@ export function sourceTimeBucket(timestampMs: number, nowMs: number, locale: str
 	return { label: age, tier: "stale" };
 }
 
-// Only delivery metadata and explicit source directories identify an app.
-function memoryKind(source: MemorySource, channel?: BrandId): Exclude<SourceKind, "web"> {
+// Only event metadata and explicit source directories identify an app.
+function memoryKind(source: MemorySource): Exclude<SourceKind, "web"> {
 	if (source.eventId && source.brand) return BRANDS.find((b) => b.id === source.brand)?.id ?? `record:${source.brand}`;
-	if (channel) return channel;
 	const folder = source.path?.match(/^\/sources\/([^/]+)(?:\/|$)/)?.[1];
 	switch (folder) {
 		case "recordings":
@@ -151,7 +150,7 @@ export function messageSourceGroups(run: Run | null | undefined, messages?: Sour
 			const ts = sourceTimestamp(source, source.eventId ? source.occurredAt : original?.createdAt);
 			add({
 				key,
-				kind: memoryKind(source, original?.channelSource),
+				kind: memoryKind(source),
 				source,
 				createdAt: original?.createdAt,
 				timestampMs: ts?.timestampMs,

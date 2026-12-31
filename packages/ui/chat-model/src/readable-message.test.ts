@@ -98,10 +98,7 @@ test("only a capable renderer keeps a card-only Bot output and marks it readable
 	const options = { ...blank, options: ["A", "B"] };
 	expect(newestReadableMessage([options], "mem_reader", mini)).toBe(blank.id);
 	expect(newestReadableMessage([options], "mem_reader")).toBe(blank.id);
-	for (const webOnly of [
-		{ ...blank, memberCard: { handle: "friend" } },
-		{ ...blank, channelAttemptId: "attempt" },
-	]) {
+	for (const webOnly of [{ ...blank, memberCard: { handle: "friend" } }]) {
 		expect(newestReadableMessage([webOnly], "mem_reader")).toBe(blank.id);
 		expect(newestReadableMessage([webOnly], "mem_reader", mini)).toBeUndefined();
 		expect(groupMessages([webOnly], false, mini)).toEqual([]);

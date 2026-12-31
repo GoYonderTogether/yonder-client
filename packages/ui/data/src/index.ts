@@ -43,13 +43,6 @@ export {
 	useUpdateBot,
 	useUploadBotAvatar,
 } from "./hooks/bots.ts";
-export {
-	useChannelActions,
-	useChannelAttempt,
-	useChannelConversations,
-	useChannelMessages,
-	useChannels,
-} from "./hooks/channels.ts";
 export type { CachedMessage } from "./hooks/chat.ts";
 export { useConversations, useMessages, useRunActions, useSendMessage, useStopReply } from "./hooks/chat.ts";
 export type { OutgoingFile } from "./hooks/chat-outbox.ts";
@@ -153,7 +146,6 @@ export {
 	useTaskSessionModelSaving,
 } from "./hooks/scenes.ts";
 export { useSchedule, useScheduleActions, useSchedules } from "./hooks/schedules.ts";
-export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";
 export { type ReleaseChannel, type UpdateChannel, useUpdateChannel } from "./hooks/update-channel.ts";
 export { useReviewQueuedAttachment } from "./hooks/use-review-queued-attachment.ts";
 export { useOutwardActions, useStartBotChat, useVisitActions } from "./hooks/visits.ts";

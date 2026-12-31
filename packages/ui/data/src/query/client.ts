@@ -47,8 +47,6 @@ export const dehydrateOptions: DehydrateOptions = {
 		![
 			"custom-connector-details",
 			"contact-search",
-			"channel-messages",
-			"channel-conversations",
 			"member-profile",
 			"notifications",
 			"agent-card",

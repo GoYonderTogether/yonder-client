@@ -6,7 +6,6 @@
 import { accountEndpoints } from "./account.ts";
 import { agentCardEndpoints } from "./agent-cards.ts";
 import { authEndpoints } from "./auth.ts";
-import { channelEndpoints } from "./channels.ts";
 import type { ApiClient } from "./client.ts";
 import { commerceEndpoints } from "./commerce.ts";
 import { connectorEndpoints } from "./connectors.ts";
@@ -23,7 +22,6 @@ import { quotaEndpoints } from "./quota.ts";
 import { recordEndpoints } from "./records.ts";
 import { sceneEndpoints } from "./scenes.ts";
 import { scheduleEndpoints } from "./schedules.ts";
-import { skillEndpoints } from "./skills.ts";
 import { watchEndpoints } from "./watches.ts";
 
 export type { SessionSummary } from "./account.ts";
@@ -41,8 +39,6 @@ export function createEndpoints(client: ApiClient) {
 		...connectorEndpoints(client),
 		...deviceLocationEndpoints(client),
 		...mailEndpoints(client),
-		...channelEndpoints(client),
-		...skillEndpoints(client),
 		...memberEndpoints(client),
 		...providerEndpoints(client),
 		...sceneEndpoints(client),

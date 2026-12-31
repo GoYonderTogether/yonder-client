@@ -74,14 +74,9 @@ test("subscribed updates keep same-run sources and reset disclosure for another 
 	expect(screen.queryByRole("link")).toBeNull();
 });
 
-test("groups references from loaded channels and explicit folders, keeping one row per unique source", () => {
+test("groups references from messages and explicit folders, keeping one row per unique source", () => {
 	const first = { messageId: "m2", conversationId: "c1", factId: "f2", title: "收到" };
-	const messages = new Map(
-		["m2", "m3"].map((id) => [
-			id,
-			{ conversationId: "c1", createdAt: "2026-01-01T12:00:00Z", channelSource: "wechat" as const },
-		]),
-	);
+	const messages = new Map(["m2", "m3"].map((id) => [id, { conversationId: "c1", createdAt: "2026-01-01T12:00:00Z" }]));
 	const memorySources = [
 		first,
 		first,
@@ -99,8 +94,8 @@ test("groups references from loaded channels and explicit folders, keeping one r
 		</MemoryRouter>,
 	);
 	const button = screen.getByRole("button", { name: "6 个来源" });
-	expect(button.title).toBe("微信 2 · 备忘录 1 · 照片 1 · 记忆 2");
-	expect(button.querySelectorAll("img")).toHaveLength(3);
+	expect(button.title).toBe("消息 2 · 备忘录 1 · 照片 1 · 记忆 2");
+	expect(button.querySelectorAll("img")).toHaveLength(2);
 	expect(button.querySelector(".message-sources-sep")).toBeNull();
 	expect(button.textContent).toContain("6");
 	fireEvent.click(button);
@@ -131,11 +126,9 @@ test("a source in another conversation carries keyboard intent without its DOM b
 	expect(router.state.location.state).toEqual({ statusMessageId: "m2", keyboard: true });
 });
 
-test("never infers another conversation's channel from its title or a colliding cached id", () => {
+test("never infers another conversation's source from its title or a colliding cached id", () => {
 	const memorySources = [{ messageId: "m2", conversationId: "other", title: "微信 · 收到" }];
-	const messages = new Map([
-		["m2", { conversationId: "c1", createdAt: "2026-01-01T12:00:00Z", channelSource: "wechat" as const }],
-	]);
+	const messages = new Map([["m2", { conversationId: "c1", createdAt: "2026-01-01T12:00:00Z" }]]);
 	const screen = render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<MessageSources run={{ ...run, activity: [{ label: "", memorySources }] }} messages={messages} />

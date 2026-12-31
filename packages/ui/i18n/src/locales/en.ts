@@ -1,8 +1,8 @@
 import { accountMessagesEn } from "./account-en.ts";
 import { botStatusEn } from "./bot-status-en.ts";
 import { botMessagesEn } from "./bots-en.ts";
-import { channelsEn } from "./channels.ts";
 import { commerceEn } from "./commerce.ts";
+import { completionMessagesEn } from "./completion-en.ts";
 import { composerAttachmentsEn } from "./composer-attachments-en.ts";
 import { composerInputEn } from "./composer-input.ts";
 import { connectorIntakeEn } from "./connector-intake-en.ts";
@@ -26,7 +26,6 @@ import { recall } from "./recall-en.ts";
 import { recordsEn } from "./records.ts";
 import { settingsDetailEn } from "./settings-detail.ts";
 import { setupMessagesEn } from "./setup-en.ts";
-import { skillMessagesEn } from "./skills-en.ts";
 import { tasksMessagesEn } from "./tasks-en.ts";
 import { trayEn } from "./tray-en.ts";
 import { visitsMessagesEn } from "./visits-en.ts";
@@ -37,7 +36,6 @@ import { visitsMessagesEn } from "./visits-en.ts";
 export const en = {
 	settingsDetail: settingsDetailEn,
 	bots: botMessagesEn,
-	channels: channelsEn,
 	commerce: commerceEn,
 	composerAttachments: composerAttachmentsEn,
 	connectors: connectorMessagesEn,
@@ -50,7 +48,7 @@ export const en = {
 	meetingRecorder: meetingRecorderEn,
 	members: membersMessagesEn,
 	setup: setupMessagesEn,
-	skills: skillMessagesEn,
+	completion: completionMessagesEn,
 	visits: visitsMessagesEn,
 	...pagesEn,
 	tray: trayEn,

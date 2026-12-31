@@ -12,8 +12,6 @@ export interface PageNavigationState {
 	fromConnectorPage?: boolean;
 	deviceOrigin?: string;
 	connectorDeviceId?: string;
-	channelOriginBotId?: string;
-	channelParentPath?: string;
 }
 
 /** Return through entries we actually visited; a deep link replaces itself with its parent. */

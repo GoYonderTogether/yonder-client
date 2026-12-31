@@ -54,7 +54,6 @@ test("only the rendered message can contribute text, never tool activity, hidden
 		row("system", hidden, { type: "system" }),
 		row("task", hidden, { type: "task_notice" }),
 		row("invite", hidden, { friendRequestId: "friend" }),
-		row("channel", hidden, { channelAttemptId: "id" }),
 		row("audio", hidden, {
 			voice: { durationMs: 50, transcription: "pending" },
 			attachments: [{ ...file, kind: "audio", name: hidden }],

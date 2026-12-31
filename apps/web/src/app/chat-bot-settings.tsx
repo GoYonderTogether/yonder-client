@@ -6,7 +6,6 @@ import {
 	modelChoices,
 	orderedModelIds,
 	useBot,
-	useChannels,
 	useContacts,
 	useProviders,
 	useResetBotConversation,
@@ -14,7 +13,6 @@ import {
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChannelDirectory, ChannelSettings, channelStatus, FeishuExternalConversations } from "../features/me/index.ts";
 import { BotForm, BotModelPage, BotSettingsOverview } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
@@ -28,11 +26,6 @@ export const CHAT_BOT_PAGE_TITLE = {
 	"model-primary": "models.primaryTitle",
 	"model-subtask": "models.subtaskTitle",
 	"model-allowed": "models.botModelAllowed",
-	channels: "channels.title",
-	feishu: "channels.feishu",
-	wechat: "channels.wechat",
-	qq: "channels.qq",
-	external: "channels.externalConversations",
 } as const;
 
 export type ChatBotPage = keyof typeof CHAT_BOT_PAGE_TITLE;
@@ -56,7 +49,6 @@ export function ChatBotSettings({
 			onEdit={inline ? undefined : () => onOpenPage("profile")}
 			onSoul={() => onOpenPage("soul")}
 			onModel={() => onOpenPage("model")}
-			onChannels={() => onOpenPage("channels")}
 			onDeleted={onDeleted}
 		>
 			{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
@@ -179,15 +171,6 @@ export function ChatBotSettingsChild({
 				return <BotModelPage bot={bot} page="default" localModels={localModels} />;
 			case "model-allowed":
 				return <BotModelPage bot={bot} page="allowed" localModels={localModels} />;
-			case "channels":
-				return <ChannelDirectory botId={bot.id} onOpenChannel={onOpenPage} />;
-			case "feishu":
-				return <ChannelSettings botId={bot.id} provider={page} onOpenExternal={() => onOpenPage("external")} />;
-			case "wechat":
-			case "qq":
-				return <ChannelSettings botId={bot.id} provider={page} />;
-			case "external":
-				return <FeishuExternalConversations botId={bot.id} />;
 		}
 	}
 }
@@ -213,24 +196,12 @@ function ChatSettingsBody({ children }: { children: ReactNode }) {
 	return <div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">{children}</div>;
 }
 
-export function BotOverviewWithValues(props: Omit<ComponentProps<typeof BotSettingsOverview>, "previews">) {
+export function BotOverviewWithValues(props: Omit<ComponentProps<typeof BotSettingsOverview>, "modelPreview">) {
 	const { bot } = props;
 	const { t } = useTranslation();
 	const providers = useProviders();
-	const channels = useChannels();
 	const choices = modelChoices(providers.data, t("models.smart"));
 	const choice = orderedModelIds(choices, bot.modelOrder, bot.modelChoice)[0];
 	const model = choice ? findModelChoice(choices, choice)?.name : t("models.botModelFollowScene");
-	const connected = channels.data?.items
-		?.filter((c) => c.botId === bot.id && channelStatus(c) === "connected")
-		.map((c) => t(`channels.${c.provider ?? "feishu"}`));
-	return (
-		<BotSettingsOverview
-			{...props}
-			previews={{
-				model: providers.data ? model : undefined,
-				channels: connected && (connected.join(" · ") || t("me.account.noChannels")),
-			}}
-		/>
-	);
+	return <BotSettingsOverview {...props} modelPreview={providers.data ? model : undefined} />;
 }

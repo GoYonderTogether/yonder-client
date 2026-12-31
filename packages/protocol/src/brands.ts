@@ -31,7 +31,7 @@ export const BRANDS = [
 		id: "wechat",
 		name: { zh: "微信", en: "WeChat" },
 		kind: "im",
-		aliases: ["微信", "WeChat", "weixin", "WeChat iLink", "iLink"],
+		aliases: ["微信", "WeChat", "weixin"],
 	},
 	{
 		id: "qq",

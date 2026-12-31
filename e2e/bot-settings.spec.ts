@@ -113,15 +113,7 @@ for (const phone of [false, true]) {
 
 			await back.click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
-			await page.getByRole("button", { name: "渠道", exact: true }).click();
-			await expect(page).toHaveURL(new RegExp(`/me/channels\\?bot=${settingsBot.id}$`));
-			await expect(page.getByRole("radio", { name: "更名助手", exact: true })).toBeChecked();
-			const defaultOption = page.getByRole("radio", { name: defaultBot.displayName, exact: true });
-			await defaultOption.click();
-			await expect(page).toHaveURL(new RegExp(`/me/channels\\?bot=${defaultBot.id}$`));
-			await expect(defaultOption).toBeChecked();
-			await back.click();
-			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
+			await expect(page.getByRole("button", { name: "渠道", exact: true })).toHaveCount(0);
 			await back.click();
 			await expect(page).toHaveURL(/\/me\/bots$/);
 			await expect(page.getByRole("button", { name: /更名助手/ })).toBeVisible();

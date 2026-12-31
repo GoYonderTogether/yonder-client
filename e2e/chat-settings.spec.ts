@@ -106,10 +106,10 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 		ownBot = { ...ownBot, displayName: rename, avatarColor: "3", version: 2 };
 		return route.fulfill({ json: ownBot });
 	});
-	let channelReads = 0;
-	await page.route("**/v1/channels", (route) => {
-		channelReads++;
-		return route.fulfill({ json: { available: true, wechatAvailable: true, items: [] } });
+	const retiredRequests: string[] = [];
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (/^\/v1\/(?:channels|skills)(?:\/|$)/.test(path)) retiredRequests.push(path);
 	});
 	const capture = async (panel: Locator, name: string) => {
 		await expect
@@ -129,7 +129,7 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await expect(detail.getByRole("button", { name: "基本资料", exact: true })).toHaveCount(1);
 	await expect(detail.getByRole("button", { name: "更多设置" })).toHaveCount(0);
 	await expect(detail.getByRole("button", { name: "删除助理" })).toHaveCount(0);
-	expect(channelReads).toBeGreaterThanOrEqual(1);
+	await expect(detail.getByRole("button", { name: /^渠道/ })).toHaveCount(0);
 	await detail.getByRole("button", { name: /^基本资料/ }).click();
 	const edit = pane(page).getByRole("region", { name: "基本资料" });
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
@@ -154,22 +154,7 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await expect(edit).toHaveCount(0);
 	await expect(status.getByRole("radio", { name: "设定" })).toBeChecked();
 	await expect(status.getByText(rename, { exact: true })).toBeVisible();
-	await detail.getByRole("button", { name: /^渠道/ }).click();
-	const channels = pane(page).getByRole("region", { name: "消息渠道" });
-	const feishu = channels.getByRole("button", { name: "飞书 连接", exact: true });
-	await expect(feishu).toBeVisible();
-	await expect(channels.getByRole("button", { name: "微信 iLink 连接", exact: true })).toBeVisible();
-	await expect(channels.getByRole("button", { name: "QQ 暂不可用", exact: true })).toBeVisible();
-	await capture(channels, "desktop-bot-channels.png");
-	await feishu.click();
-	const channel = pane(page).getByRole("region", { name: "飞书", exact: true });
-	await expect(channel.getByRole("button", { name: "连接飞书", exact: true })).toBeVisible();
-	await sideBack(page).click();
-	await expect(channel).toHaveCount(0);
-	await expect(feishu).toBeFocused();
-	await sideBack(page).click();
-	await expect(channels).toHaveCount(0);
-	await expect(detail.getByRole("button", { name: /^渠道/ })).toBeInViewport();
+	expect(retiredRequests).toEqual([]);
 	await status.getByRole("button", { name: "清空历史聊天" }).click();
 	await page.getByRole("button", { name: "取消", exact: true }).click();
 	await expect(status.getByRole("radio", { name: "设定" })).toBeChecked();
@@ -327,7 +312,6 @@ test.describe("phone chat settings", () => {
 
 	test("Bot settings unwind to the original tab through back buttons and browser Back", async ({ page }) => {
 		await isolateChat(page, { items: [] });
-		await page.route("**/v1/channels", (r) => r.fulfill({ json: { available: true, items: [] } }));
 		await page.route(`**/v1/bots/${bot.id}/soul`, (r) => r.fulfill({ json: { content: "简洁" } }));
 		await page.goto(chatPath);
 		const status = page.getByRole("dialog", { name: "助理状态", exact: true });
@@ -337,7 +321,7 @@ test.describe("phone chat settings", () => {
 		await expect(status.getByRole("radio", { name: "动态" })).toBeChecked();
 		const preferences = status.getByRole("radio", { name: "设定" });
 		await preferences.click();
-		for (const label of [/^角色设定/, /^模型/, /^渠道/]) {
+		for (const label of [/^角色设定/, /^模型/]) {
 			await status.getByRole("button", { name: label }).click();
 			await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 			await page.goBack();

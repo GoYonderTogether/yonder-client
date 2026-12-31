@@ -625,7 +625,6 @@ export function ConversationPage({
 											...(message.replyToId ? { replyToId: message.replyToId } : {}),
 											...(message.replyTo ? { replyTo: message.replyTo } : {}),
 											...(message.voice ? { voice: message.voice } : {}),
-											...(message.skillIds ? { skillIds: message.skillIds } : {}),
 											...(message.mentionedMemberIds ? { mentionedMemberIds: message.mentionedMemberIds } : {}),
 										},
 										onDelivered
