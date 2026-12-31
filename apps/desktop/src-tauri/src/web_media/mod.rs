@@ -76,8 +76,8 @@ async fn work(
     let base = root(&app)?;
     let ticket = {
         let mut jobs = JOBS.lock().map_err(|_| "media_unavailable")?;
-        if jobs.len() >= 4 {
-            return Err("media_unavailable");
+        if jobs.len() >= 12 {
+            return Err("busy");
         }
         let job = Arc::new(Job {
             #[cfg(mobile)]

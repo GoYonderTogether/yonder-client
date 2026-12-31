@@ -484,3 +484,33 @@ test("a public short-video caption is neither the full media nor the marketing c
 	expect(page.text).toContain("作品文案");
 	expect(page.video).toBeUndefined();
 });
+
+test("twelve reads overlap and 101 receipts never block a fresh read or repeat an evicted action", async () => {
+	const ui = render(<DeviceWebRuntime />);
+	try {
+		await waitFor(() => expect(mock.send).toHaveBeenCalledTimes(1));
+		const issue = (i: number) => mock.receive({ ...event, requestId: `web_${i}` });
+		const replies = () => mock.send.mock.calls.filter(([e]) => e.result?.ok);
+		for (let first = 0; first < 101; first += 12) {
+			const end = Math.min(101, first + 12);
+			for (let index = first; index < end; index++) issue(index);
+			if (!first) {
+				issue(0);
+				issue(101);
+				expect(mock.send).toHaveBeenCalledWith(
+					expect.objectContaining({ requestId: "web_101", result: { ok: false, code: "busy" } }),
+				);
+			}
+			await waitFor(() => expect(replies()).toHaveLength(end));
+		}
+		issue(0);
+		expect(mock.send).toHaveBeenLastCalledWith(
+			expect.objectContaining({ requestId: "web_0", result: { ok: false, code: "result_expired" } }),
+		);
+		issue(100);
+		expect(replies()).toHaveLength(102);
+		expect(mock.invoke.mock.calls.filter(([name]) => name.endsWith("|fetch_public"))).toHaveLength(101);
+	} finally {
+		ui.unmount();
+	}
+});

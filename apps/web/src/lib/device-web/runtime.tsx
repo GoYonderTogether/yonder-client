@@ -17,6 +17,9 @@ export function DeviceWebRuntime() {
 		const pending = new Map<string, AbortController>();
 		const downloads: DownloadCache = new Map();
 		const recent = new Map<string, { expires: number; result: DeviceWebReadResult }>();
+		// A reconnect may retry an export until the original deadline. Discard heavy results
+		// under pressure, but never execute an evicted request a second time.
+		const evicted = new Map<string, number>();
 		function advertise() {
 			if (active && ready && realtime.status === "open") realtime.send({ type: "web_read.ready", version: 1 });
 		}
@@ -47,7 +50,9 @@ export function DeviceWebRuntime() {
 			for (const [id, item] of recent) if (item.expires <= now) recent.delete(id);
 			const cached = recent.get(requestId);
 			if (cached) return reply(requestId, cached.result);
-			if (pending.size >= 4 || recent.size >= 100) return reply(requestId, { ok: false, code: "busy" });
+			for (const [id, expiry] of evicted) if (expiry <= now) evicted.delete(id);
+			if (evicted.has(requestId)) return reply(requestId, { ok: false, code: "result_expired" });
+			if (pending.size >= 12) return reply(requestId, { ok: false, code: "busy" });
 			const ctrl = new AbortController();
 			pending.set(requestId, ctrl);
 			const done = beginDeviceWork();
@@ -55,6 +60,13 @@ export function DeviceWebRuntime() {
 			try {
 				const result = await executeWeb(input, { owner, requestId, transform, signal: ctrl.signal, downloads });
 				if (!active || ctrl.signal.aborted || Date.now() >= expires) return;
+				if (recent.size >= 100) {
+					const first = recent.entries().next().value;
+					if (first) {
+						recent.delete(first[0]);
+						evicted.set(first[0], first[1].expires);
+					}
+				}
 				recent.set(requestId, { expires, result });
 				reply(requestId, result);
 			} finally {
@@ -82,6 +94,7 @@ export function DeviceWebRuntime() {
 			unsubscribe();
 			for (const id of pending.keys()) cancel(id);
 			recent.clear();
+			evicted.clear();
 			downloads.clear();
 			void webNative("clear_media", { owner }).catch(() => {});
 		};
