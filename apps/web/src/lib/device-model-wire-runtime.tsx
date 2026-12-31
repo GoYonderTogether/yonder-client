@@ -10,7 +10,12 @@ import { useData } from "@yonder/ui-data";
 import { useEffect } from "react";
 import { chatGptDevice } from "./chatgpt-device.ts";
 import { useChatGptProvider } from "./chatgpt-provider-native.ts";
-import { deviceModelDeadline, deviceModelError, nativeRequestLimit } from "./device-local-wire.ts";
+import {
+	DEVICE_MODEL_CONCURRENCY,
+	deviceModelDeadline,
+	deviceModelError,
+	nativeRequestLimit,
+} from "./device-local-wire.ts";
 import { deviceModelBatches } from "./device-model-batches.ts";
 import { type DeviceModelEndpoint, invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { beginDeviceWork } from "./device-work.ts";
@@ -18,7 +23,6 @@ import { useLocalFilesContext } from "./local-files.ts";
 
 const REQUEST_IDS = /^[a-z0-9_-]{1,100}$/iu;
 const ENDPOINT_IDS = /^[a-f0-9]{8}-[a-f0-9]{4}-[45][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
-const MAX_PENDING = 4;
 
 type NativeFrame = { type: "data"; data: string } | { type: "done" };
 
@@ -120,8 +124,12 @@ export function DeviceModelWireRuntime() {
 			const { signal } = controller;
 			const result = (body: unknown) => client.request(`${path}/result`, { body, signal });
 			const deadline = deviceModelDeadline(expiresAtMs);
-			if (deadline === null || ready.get(endpointId)?.revision !== revision || pending.size >= MAX_PENDING) {
+			if (deadline === null || ready.get(endpointId)?.revision !== revision) {
 				await result({ error: deadline === null ? "timeout" : "endpoint_unavailable" }).catch(() => {});
+				return;
+			}
+			if (pending.size >= DEVICE_MODEL_CONCURRENCY) {
+				await result({ error: "rate_limited" }).catch(() => {});
 				return;
 			}
 			pending.set(requestId, controller);

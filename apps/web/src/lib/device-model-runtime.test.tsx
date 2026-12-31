@@ -258,3 +258,56 @@ test.each(["provider.relay", "device_model"])(
 		}
 	},
 );
+
+test.each(["provider.relay", "device_model"])(
+	"%s accepts twelve in-flight native requests and reports saturation without dropping the thirteenth",
+	async (wire) => {
+		const { endpointId, protocol } = fixture;
+		const endpoint = { endpointId, revision: 2, protocol, label: "Local" };
+		const local = wire === "provider.relay";
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		fixture.send.mockClear();
+		data.client.request.mockClear();
+		fixture.invoke.mockClear().mockImplementation(async (name: string, args) => {
+			if (name === "device_model_ready") return [endpoint];
+			if (name === "device_model_execute") {
+				await held;
+				args.channel.emit({ type: "done" });
+				return { models: ["local"] };
+			}
+		});
+		const view = render(local ? <DeviceModelRuntime /> : <DeviceModelWireRuntime />);
+		try {
+			await waitFor(() => expect(fixture.send).toHaveBeenCalledWith({ type: `${wire}.ready`, endpoints: [endpoint] }));
+			for (let i = 0; i < 13; i++) {
+				const id = `parallel-${i}`;
+				fixture.receive({
+					type: `${wire}.request`,
+					...(local ? { mode: "device-local", relayId: id, protocol } : { requestId: id }),
+					operation: "discover",
+					endpointId,
+					revision: 2,
+					expiresAt: new Date(Date.now() + 90_000).toISOString(),
+				});
+			}
+			await waitFor(() =>
+				expect(fixture.invoke.mock.calls.filter(([name]) => name === "device_model_execute")).toHaveLength(12),
+			);
+			if (local)
+				expect(fixture.send).toHaveBeenCalledWith(
+					expect.objectContaining({ relayId: "parallel-12", error: "rate_limited" }),
+				);
+			else
+				expect(data.client.request).toHaveBeenCalledWith(
+					expect.stringContaining("parallel-12/result"),
+					expect.objectContaining({ body: { error: "rate_limited" } }),
+				);
+		} finally {
+			view.unmount();
+			release();
+		}
+	},
+);

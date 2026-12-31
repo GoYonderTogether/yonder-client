@@ -735,6 +735,10 @@ it("binds a local Responses service to the signed-in device only, validating rev
 		if (calls.length === 3) return res.writeHead(429).end('{"error":"quota_exhausted"}');
 		if (calls.length === 4) return res.writeHead(401).end('{"error":"needs_reauth"}');
 		if (calls.length === 5) return server.emit("waiting");
+		if (calls.at(-1).body.instructions === "hold") {
+			if (calls.length === 19) server.emit("allActive");
+			return;
+		}
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		const reason = calls.at(-1).body.instructions;
 		if (reason) {
@@ -879,10 +883,26 @@ it("binds a local Responses service to the signed-in device only, validating rev
 	assert.equal(sent.at(-1).error, "upstream_rejected");
 	assert.ok(!sent.some((e) => e.part?.includes("[DONE]")));
 	sent.length = 0;
+	assert.equal(calls.length, 7);
+	const batch = Array.from({ length: 12 }, (_, i) => ({
+		...msg,
+		relayId: `hold_${i}`,
+		body: { ...body, instructions: "hold" },
+	}));
+	const active = batch.map(relay);
+	await once(server, "allActive", { signal: AbortSignal.timeout(3000) });
+	await relay(msg);
+	assert.equal(sent.pop().error, "rate_limited");
+	await relay({ ...msg, revision: 99 });
+	assert.equal(sent.pop().error, "endpoint_unavailable");
+	for (const task of batch) await relay({ ...task, type: "provider.relay.cancel" });
+	await Promise.all(active);
+	await relay({ ...msg, operation: "discover", body: undefined });
+	assert.equal(sent.at(-1).error, undefined);
+	sent.length = 0;
 	lifetime.abort();
 	await relay(msg);
 	assert.deepEqual(sent, []);
-	assert.equal(calls.length, 7);
 });
 
 it("completion recovery keeps no second output copy, drops foreign jobs and never confirms a lost exit", async (t) => {

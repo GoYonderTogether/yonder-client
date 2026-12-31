@@ -276,9 +276,10 @@ function modelRelay(socketPath, endpoints, send, disconnected) {
 		let error;
 		try {
 			const endpoint = endpoints.find((e) => e.endpointId === msg.endpointId && e.revision === msg.revision);
-			check(endpoint && msg.protocol === protocol && running.size < 4, "endpoint_unavailable");
+			check(endpoint && msg.protocol === protocol, "endpoint_unavailable");
 			check(remaining > 0 && remaining <= 125000, "timeout");
 			check(msg.url === undefined && msg.headers === undefined, "upstream_rejected");
+			check(running.size < 12, "rate_limited");
 			running.set(relayId, cancel);
 			if (operation === "discover" && body === undefined) {
 				chunk(JSON.stringify({ data: endpoint.models.map(({ id }) => ({ id })) }));

@@ -16,7 +16,7 @@ use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewWindow};
 use tokio::sync::{oneshot, watch};
 
 const MAX_ENDPOINTS: usize = 8;
-const MAX_PENDING: usize = 4;
+const MAX_PENDING: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -395,8 +395,11 @@ pub async fn device_model_execute(
     let (local, cancel, generation) = {
         let mut active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
         scope(&active, &context)?;
-        if active.pending.len() >= MAX_PENDING || active.pending.contains_key(&request.request_id) {
+        if active.pending.contains_key(&request.request_id) {
             return Err("endpoint_unavailable");
+        }
+        if active.pending.len() >= MAX_PENDING {
+            return Err("rate_limited");
         }
         let local = match profiles(&app)?.into_iter().find(|p| p.matches_request(&context, &request)) {
             Some(profile) => {

@@ -10,6 +10,7 @@ import { useData, useProviders } from "@yonder/ui-data";
 import { useEffect, useMemo } from "react";
 import {
 	chunkMessage,
+	DEVICE_MODEL_CONCURRENCY,
 	type DeviceLocalRequest,
 	deviceLocalRequest,
 	deviceModelDeadline,
@@ -193,10 +194,14 @@ export function DeviceModelRuntime() {
 
 		async function model(request: DeviceLocalRequest) {
 			const { relayId, endpointId, expiresAt, operation, protocol } = request;
-			if (!context || !active || running.has(relayId) || realtime.status !== "open" || running.size >= 4) return;
+			if (!context || !active || running.has(relayId) || realtime.status !== "open") return;
 			const deadline = deviceModelDeadline(Date.parse(expiresAt));
 			if (deadline === null || protocols.get(endpointId) !== protocol) {
 				send(endMessage(relayId, 0, deadline === null ? "timeout" : "endpoint_unavailable"));
+				return;
+			}
+			if (running.size >= DEVICE_MODEL_CONCURRENCY) {
+				send(endMessage(relayId, 0, "rate_limited"));
 				return;
 			}
 			const title = known.find((item) => item.endpointId === endpointId)?.label;
