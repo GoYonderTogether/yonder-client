@@ -1,8 +1,10 @@
-import type { MessageNotification } from "@yonder/protocol";
+import { newestReadableMessage } from "@yonder/chat-model";
+import type { Conversation, Message, MessageNotification, ServerEvent } from "@yonder/protocol";
 import { useConversations, useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
+import { haptic } from "../lib/haptics.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { messageSoundEnabled } from "../lib/message-sound.ts";
 import {
@@ -19,6 +21,69 @@ import { webNotificationArtwork } from "./web-notification-artwork.ts";
 export function notificationDestination(id: string, itemId: string | undefined, primaryId: string | undefined): string {
 	if (itemId) return `/tasks/${encodeURIComponent(itemId)}`;
 	return id === primaryId ? MAIN_BOT_PATH : `/messages/${encodeURIComponent(id)}`;
+}
+
+/** A phone can receive a live chat message without a separate notification being sent. */
+export function useIncomingMessageHaptic(
+	personId: string | undefined,
+	conversation: Conversation | undefined,
+	items: readonly Message[] | undefined,
+	canRead: () => boolean,
+) {
+	const { realtime } = useData();
+	const conversationId =
+		conversation?.muted || conversation?.kind === "system" || conversation?.visit?.role === "host"
+			? undefined
+			: conversation?.id;
+	const incoming = useRef(new Set<string>());
+	const last = useRef(-Infinity);
+	const receive = useEffectEvent((event: ServerEvent, streams: Set<string>) => {
+		if (event.type !== "message.created" && event.type !== "message.updated") return;
+		const { message } = event;
+		if (!items || message.conversationId !== conversationId || message.type !== "text" || message.senderId === personId)
+			return;
+		if (message.streaming) {
+			// A whole reply can arrive between two renders.
+			remember(streams, message.id);
+			return;
+		}
+		const streamed = streams.delete(message.id);
+		if (!(items.length ? canRead() : isForeground())) return;
+		const previous = items.findLast((item) => item.id === message.id);
+		if (previous && !previous.streaming) return;
+		if (event.type === "message.updated" && (!message.readableAt || !(streamed || previous?.streaming))) return;
+		remember(incoming.current, message.id);
+	});
+	useEffect(() => {
+		if (!personId || !conversationId || !isNativeMobileNotifications()) return;
+		const streams = new Set<string>();
+		const unsubscribe = realtime.subscribeEvents((event) => receive(event, streams));
+		return () => {
+			incoming.current.clear();
+			unsubscribe();
+		};
+	}, [realtime, personId, conversationId]);
+	// Check the committed chat, including its first bubble, before giving feedback.
+	useEffect(() => {
+		const pending = incoming.current;
+		if (!pending.size) return;
+		const delivered = items?.filter(
+			(message) =>
+				pending.has(message.id) &&
+				!message.recalled &&
+				!message.editedAt &&
+				!message.scheduleNotice &&
+				!message.burstNotice &&
+				!message.connectorIntake &&
+				(!message.run || message.run.status === "completed"),
+		);
+		pending.clear();
+		if (!personId || !delivered || !canRead() || !newestReadableMessage(delivered, personId, { agentCards: true }))
+			return;
+		const now = performance.now();
+		if (now - last.current >= 800) haptic("light");
+		last.current = now;
+	}, [items, personId, canRead]);
 }
 
 /** Only user-facing deliveries reach this surface. Internal work events never create a second alert. */

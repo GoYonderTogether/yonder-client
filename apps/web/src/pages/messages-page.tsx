@@ -28,6 +28,7 @@ import { ArrowDown, ChevronLeft, ChevronsDown, CornerUpLeft } from "lucide-react
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { useIncomingMessageHaptic } from "../app/message-notifications.tsx";
 import { exhaustedPools, QuotaLowBanner, useChatQuotaNavigation } from "../features/me/index.ts";
 import { PendingRecordingsContext, withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
@@ -238,6 +239,8 @@ export function ConversationPage({
 		readActive && !focus && !disconnected && foreground && !messages.isFetching && !quota.isFetching,
 	);
 	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
+	const active = readActive && !focus && !disconnected;
+	useIncomingMessageHaptic(person?.id, active ? conversation : undefined, serverItems, canRead);
 	useMarkConversationRead(
 		person?.id,
 		conversationId,

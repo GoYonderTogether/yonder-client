@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { act, render } from "@testing-library/react";
-import type { ServerEvent } from "@yonder/protocol";
+import { act, render, renderHook } from "@testing-library/react";
+import type { Conversation, Message, ServerEvent } from "@yonder/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
-import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
+import { MessageNotifications, notificationDestination, useIncomingMessageHaptic } from "./message-notifications.tsx";
 
 const desktop = vi.hoisted(() => ({
 	refresh: vi.fn(),
 	foreground: true,
 	mac: false,
 	phone: false,
+	haptic: vi.fn(),
 	listener: undefined as ((event: ServerEvent) => void) | undefined,
 	item: vi.fn(),
 	show: vi.fn(async () => true),
@@ -16,19 +17,20 @@ const desktop = vi.hoisted(() => ({
 	soundEnabled: true,
 	open: undefined as ((target: Record<string, string>) => void) | undefined,
 }));
+const realtime = {
+	subscribeEvents(listener: (event: ServerEvent) => void) {
+		desktop.listener = listener;
+		return () => {
+			desktop.listener = undefined;
+		};
+	},
+};
 vi.mock("@yonder/ui-data", () => ({
 	useConversations: () => ({ refetch: desktop.refresh }),
 	useData: () => ({
 		api: { item: desktop.item },
 		storage: { get: () => null, set: () => {}, remove: () => {}, clear: () => {} },
-		realtime: {
-			subscribeEvents(listener: (event: ServerEvent) => void) {
-				desktop.listener = listener;
-				return () => {
-					desktop.listener = undefined;
-				};
-			},
-		},
+		realtime,
 	}),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -37,6 +39,7 @@ vi.mock("../lib/foreground.ts", () => ({
 	subscribeForeground: () => () => {},
 }));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
+vi.mock("../lib/haptics.ts", () => ({ haptic: desktop.haptic }));
 vi.mock("../lib/platform.ts", () => ({ isMacDesktopShell: () => desktop.mac }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	isNativeMobileNotifications: () => desktop.phone,
@@ -60,10 +63,161 @@ beforeEach(() => {
 	desktop.foreground = true;
 	desktop.mac = false;
 	desktop.phone = false;
+	desktop.haptic.mockClear();
 	desktop.item.mockReset();
 	desktop.show.mockClear();
 	desktop.dismiss.mockClear();
 	desktop.soundEnabled = true;
+});
+
+const chat: Conversation = {
+	id: "chat",
+	kind: "direct",
+	title: null,
+	members: [],
+	lastMessageAt: null,
+	unreadCount: 0,
+	pinned: false,
+	version: 1,
+};
+const incoming = (id: string, changes: Partial<Message> = {}): Message => ({
+	id,
+	conversationId: chat.id,
+	senderId: "friend",
+	senderKind: "person",
+	type: "text",
+	body: "Hi",
+	attachments: [],
+	replyToId: null,
+	createdAt: "2026-12-31T00:00:00Z",
+	editedAt: null,
+	streaming: false,
+	version: 1,
+	...changes,
+});
+function chatView() {
+	let items: Message[] = [];
+	const state = { conversation: chat as Conversation | undefined, covered: false };
+	const canRead = () => !state.covered && desktop.foreground;
+	const { rerender } = renderHook(() => useIncomingMessageHaptic("me", state.conversation, items, canRead));
+	const emit = (message: Message, type: "message.created" | "message.updated" = "message.created") =>
+		desktop.listener?.({ type, at: message.createdAt, eventId: message.id, message });
+	const commit = (message: Message) => {
+		items = [...items.filter((old) => old.id !== message.id), message];
+		rerender();
+	};
+	return { state, emit, commit, rerender };
+}
+
+test("a visible phone chat gives one light tap per burst of new messages, never for history or a duplicate", () => {
+	desktop.phone = true;
+	const { emit, commit } = chatView();
+	const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+	try {
+		const first = incoming("first", {
+			body: null,
+			attachments: [{ id: "img", name: "image", kind: "image", size: 1, mimeType: "image/png" }],
+		});
+		emit(first);
+		expect(desktop.haptic).not.toHaveBeenCalled();
+		commit(first);
+		expect(desktop.haptic).toHaveBeenCalledExactlyOnceWith("light");
+		emit(incoming("burst"));
+		commit(incoming("burst"));
+		now.mockReturnValue(3000);
+		commit(incoming("older"));
+		emit(first);
+		commit(first);
+		emit(incoming("edited"), "message.updated");
+		commit(incoming("edited"));
+		desktop.listener?.({
+			type: "notification.created",
+			at: first.createdAt,
+			eventId: "notice",
+			notification: {
+				id: "notice",
+				kind: "message",
+				conversationId: chat.id,
+				messageId: first.id,
+				senderName: "Friend",
+				senderKind: "person",
+				body: "Image",
+			},
+		});
+		expect(desktop.haptic).toHaveBeenCalledTimes(1);
+		emit(incoming("later"));
+		commit(incoming("later"));
+		expect(desktop.haptic).toHaveBeenCalledTimes(2);
+	} finally {
+		now.mockRestore();
+	}
+});
+
+test.each(["live", "restored", "batched"])("a %s Bot stream taps only when its reply finishes", (mode) => {
+	desktop.phone = true;
+	const { emit, commit } = chatView();
+	const initial = incoming("bot-reply", { senderKind: "bot", senderId: "bot", streaming: true, body: null });
+	const part = { ...initial, body: "Hel" };
+	if (mode !== "restored") emit(initial);
+	if (mode !== "batched") commit(initial);
+	if (mode === "live") {
+		emit(part, "message.updated");
+		commit(part);
+	}
+	expect(desktop.haptic).not.toHaveBeenCalled();
+	const final = { ...part, body: "Hello", streaming: false, readableAt: "2026-12-31T00:00:07Z" };
+	emit(final, "message.updated");
+	commit(final);
+	expect(desktop.haptic).toHaveBeenCalledExactlyOnceWith("light");
+});
+
+test("only incoming chat content in the unmuted, uncovered foreground can tap", () => {
+	desktop.phone = true;
+	const { state, emit, commit, rerender } = chatView();
+	const send = (message: Message) => {
+		emit(message);
+		commit(message);
+	};
+	send(incoming("own", { senderId: "me" }));
+	send(incoming("other", { conversationId: "other" }));
+	send(incoming("system", { type: "system" }));
+	send(incoming("task", { senderKind: "bot", type: "task_notice" }));
+	send(incoming("schedule", { senderKind: "bot", scheduleNotice: { id: "s", title: "Meeting", reason: "paused" } }));
+	send(incoming("empty", { senderKind: "bot", body: "" }));
+	const run = { id: "r", conversationId: chat.id, userMessageId: "own", messageId: "bot", status: "failed" } as const;
+	desktop.listener?.({ type: "run.updated", eventId: "r", at: "2026-12-31T00:00:01Z", run });
+	send(incoming("bot", { senderKind: "bot", run }));
+	desktop.foreground = false;
+	emit(incoming("background"));
+	desktop.foreground = true;
+	commit(incoming("background"));
+	state.covered = true;
+	send(incoming("covered"));
+	state.covered = false;
+	state.conversation = { ...chat, muted: true };
+	rerender();
+	send(incoming("muted"));
+	state.conversation = {
+		...chat,
+		visit: { id: "visit", botId: "bot", role: "host", state: "open", trialSent: 0, trialLimit: 1 },
+	};
+	rerender();
+	send(incoming("watched"));
+	state.conversation = undefined;
+	rerender();
+	send(incoming("inactive"));
+	state.conversation = chat;
+	rerender();
+	expect(desktop.haptic).not.toHaveBeenCalled();
+	send(incoming("proactive", { senderId: "bot", senderKind: "bot" }));
+	expect(desktop.haptic).toHaveBeenCalledExactlyOnceWith("light");
+});
+
+test("a desktop chat never taps on a realtime message", () => {
+	const { emit, commit } = chatView();
+	emit(incoming("desktop"));
+	commit(incoming("desktop"));
+	expect(desktop.haptic).not.toHaveBeenCalled();
 });
 
 test("current chat stays quiet, another chat uses a silent system alert, background plays sound", async () => {
