@@ -386,7 +386,35 @@ fn another_call_is_not_blocked_while_a_foreground_command_waits() {
 
 #[test]
 fn foreground_recovers_the_result_when_the_watcher_settles_first() {
-    let (runner, root) = sandbox("foreground-settled");
+    delayed_poll(Poll::Watcher);
+}
+
+#[test]
+fn delayed_foreground_poll_preserves_finished_exit_code() {
+    delayed_poll(Poll::LateForeground);
+}
+
+#[test]
+fn delayed_watcher_poll_preserves_finished_exit_code() {
+    delayed_poll(Poll::LateWatcher);
+}
+
+#[test]
+fn delayed_watcher_timeout_does_not_report_user_cancellation() {
+    delayed_poll(Poll::WatcherTimeout);
+}
+
+#[derive(Debug, PartialEq)]
+enum Poll {
+    Watcher,
+    LateForeground,
+    LateWatcher,
+    WatcherTimeout,
+}
+
+fn delayed_poll(poll: Poll) {
+    let (runner, root) = sandbox(&format!("poll-{poll:?}"));
+    let finish = poll != Poll::WatcherTimeout;
     let runner = Arc::new(runner);
     let command = if cfg!(windows) {
         "while (!(Test-Path go)) { Start-Sleep -Milliseconds 10 }; Write-Output 'once'; exit 7"
@@ -396,29 +424,49 @@ fn foreground_recovers_the_result_when_the_watcher_settles_first() {
     let foreground = {
         let runner = runner.clone();
         let cwd = root.clone();
-        std::thread::spawn(move || run_shell(&runner, command, json!({"workdir": cwd})))
+        std::thread::spawn(move || {
+            run_shell(
+                &runner,
+                command,
+                json!({"workdir": cwd, "timeoutMs": 30000}),
+            )
+        })
     };
-    // Hold the same lock as the watcher as the command exits. The foreground waiter
-    // is guaranteed to see the persisted result after the live handle is removed.
+    // Keep both pollers out while a real command exits. Advance the deadline only
+    // after observing that exit, or while deliberately leaving the child blocked.
     let until = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         assert!(std::time::Instant::now() < until, "command did not start");
         let mut state = runner.state.lock().unwrap();
-        if let Some(id) = state.live.keys().next().cloned() {
-            std::fs::write(root.join("go"), b"").unwrap();
-            while state.live.contains_key(&id) {
-                assert!(std::time::Instant::now() < until, "command did not exit");
+        if let Some((id, live)) = state.live.iter_mut().next() {
+            let id = id.clone();
+            if finish {
+                std::fs::write(root.join("go"), b"").unwrap();
+                while live.child.lock().unwrap().poll().unwrap().is_none() {
+                    assert!(std::time::Instant::now() < until, "command did not exit");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            if poll != Poll::Watcher {
+                live.deadline = Some(now_ms());
+            }
+            if poll != Poll::LateForeground {
                 ops::settle(&mut state, &id, &runner.jobs_file);
-                std::thread::sleep(Duration::from_millis(10));
+                assert!(!state.live.contains_key(&id));
             }
             break;
         }
         drop(state);
         std::thread::sleep(Duration::from_millis(10));
     }
-    let result = foreground.join().unwrap().unwrap();
-    assert_eq!(result["status"], "done");
-    assert_eq!(result["exitCode"], 7);
-    assert_eq!(result["output"].as_str().unwrap().trim(), "once");
+    let result = foreground.join().unwrap();
     let _ = std::fs::remove_dir_all(root);
+    if finish {
+        let result = result.unwrap();
+        assert_eq!(result["status"], "done");
+        assert_eq!(result["exitCode"], 7);
+        assert_eq!(result["output"].as_str().unwrap().trim(), "once");
+    } else {
+        assert_eq!(result, Err("timeout"));
+    }
 }

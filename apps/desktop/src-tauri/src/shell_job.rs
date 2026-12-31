@@ -9,7 +9,7 @@ use crate::shell::{
     SHELL_STDIN_BYTES, SHELL_WAIT_MS,
 };
 use crate::shell_process;
-use crate::shell_runner::{kill_live, Notify, Runner, State};
+use crate::shell_runner::{kill_live, settle_live, Notify, Runner, State};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -179,47 +179,12 @@ pub fn job(
 /// Bring one record up to date from the process: still running, exited with a code, or gone without
 /// one. Also finishes the kill of a hard deadline that arrived while nobody was calling.
 pub(crate) fn settle(state: &mut State, id: &str, jobs_file: &Path) {
-    let exit_path = state
-        .jobs
-        .get(id)
-        .map(|job| job.log_path.with_extension("exit"));
     let mut changed = false;
-    if let Some(live) = state.live.get(id) {
-        if live.deadline.is_some_and(|at| now_ms() >= at) {
-            let live = state.live.remove(id).expect("checked above");
-            if let Ok(mut child) = live.child.lock() {
-                child.kill();
-            }
-            if let Some(job) = state.jobs.get_mut(id) {
-                job.status = JobStatus::Killed;
-                job.exit_code = None;
-            }
-            changed = true;
-        } else {
-            let exited = live
-                .child
-                .lock()
-                .ok()
-                .and_then(|mut child| child.poll().ok().flatten());
-            if let Some(code) = exited {
-                state.live.remove(id);
-                // The `.exit` file is authoritative: on macOS the tracked child is `osascript`, whose
-                // code is not the command's; the file holds the real one. Absent (a signal), the child
-                // code or `None` stands.
-                let exit = exit_path
-                    .as_deref()
-                    .and_then(shell_output::exit_code)
-                    .or(code);
-                if let Some(job) = state.jobs.get_mut(id) {
-                    job.status = JobStatus::Done;
-                    job.exit_code = exit;
-                }
-                changed = true;
-            }
-        }
+    if state.live.contains_key(id) {
+        changed = settle_live(state, id).unwrap_or(false);
     } else if let Some(job) = state.jobs.get_mut(id) {
         if job.status == JobStatus::Running && !shell_process::alive(job.pid, &job.start_token) {
-            let exit = exit_path.as_deref().and_then(shell_output::exit_code);
+            let exit = shell_output::exit_code(&job.log_path.with_extension("exit"));
             job.exit_code = exit;
             job.status = if exit.is_some() {
                 JobStatus::Done

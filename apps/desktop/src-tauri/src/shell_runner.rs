@@ -39,6 +39,8 @@ pub struct Live {
     pub child: Mutex<Running>,
     /// A hard timeout the caller asked for; the job is killed when it passes.
     pub deadline: Option<u64>,
+    /// Preserve the reason if a watcher reaches the deadline before the foreground waiter.
+    timed_out: Option<Arc<AtomicBool>>,
 }
 
 /// Everything the runner keeps between calls: the records (with the file they persist to), the
@@ -233,11 +235,13 @@ pub fn start(
     // window. Keep the original timestamp paired with the job directory for retention.
     let execution_start = if elevated { now_ms() } else { now };
     let deadline = timeout.map(|ms| execution_start + ms);
+    let timed_out = (!background && deadline.is_some()).then(|| Arc::new(AtomicBool::new(false)));
     state.live.insert(
         id.clone(),
         Live {
             child: Mutex::new(running),
             deadline,
+            timed_out: timed_out.clone(),
         },
     );
     state.commands.insert(command_id.to_owned(), id.clone());
@@ -287,60 +291,21 @@ pub fn start(
             let _ = state.jobs.save(&runner.jobs_file);
             return Err("cancelled");
         }
-        let Some(live) = state.live.get(&id) else {
-            // A watcher or a concurrent status call can reap the child between polls.
-            // Return that recorded result without starting the command a second time.
+        if settle_live(&mut state, &id)? {
+            let _ = state.jobs.save(&runner.jobs_file);
+        }
+        if !state.live.contains_key(&id) {
+            // A watcher or status call can also settle the job between polls.
             return match state.jobs.get(&id) {
                 Some(job) if job.status == JobStatus::Done => Ok(done(&log, job.exit_code)),
+                _ if timed_out
+                    .as_ref()
+                    .is_some_and(|flag| flag.load(Ordering::Relaxed)) =>
+                {
+                    Err("timeout")
+                }
                 _ => Err("cancelled"),
             };
-        };
-        let polled = {
-            let mut child = live.child.lock().map_err(|_| "operation_failed")?;
-            child.poll().map_err(|_| "operation_failed")?
-        };
-        let timed_out = match polled {
-            Some(code) => Some(code),
-            None => {
-                if live.deadline.is_some_and(|at| now_ms() >= at) {
-                    Some(None)
-                } else {
-                    None
-                }
-            }
-        };
-        if let Some(code) = timed_out {
-            let hit_deadline = state
-                .live
-                .get(&id)
-                .is_some_and(|live| live.deadline.is_some_and(|at| now_ms() >= at));
-            if hit_deadline {
-                if let Some(live) = state.live.remove(&id) {
-                    if let Ok(mut child) = live.child.lock() {
-                        child.kill();
-                    }
-                }
-                if let Some(job) = state.jobs.get_mut(&id) {
-                    job.status = JobStatus::Killed;
-                    job.exit_code = None;
-                }
-                let _ = state.jobs.save(&runner.jobs_file);
-                return Err("timeout");
-            }
-            state.live.remove(&id);
-            // The `.exit` file is the command's own code and is written before the tracked process
-            // exits. It must win over the child's code: on macOS the tracked child is `osascript`,
-            // whose exit code (0/1) is not the command's, while the file holds the real code the
-            // elevated wrapper recorded. For an ordinary command the two agree (the wrapper exits with
-            // the same code it wrote). Only when the file is absent (killed by a signal) does the
-            // child's code, or `None`, stand.
-            let exit = shell_output::exit_code(&exit_path).or(code);
-            if let Some(job) = state.jobs.get_mut(&id) {
-                job.status = JobStatus::Done;
-                job.exit_code = exit;
-            }
-            let _ = state.jobs.save(&runner.jobs_file);
-            return Ok(done(&log, exit));
         }
         if now_ms() >= until {
             break;
@@ -348,7 +313,8 @@ pub fn start(
         // Release before the pause: a sleep with the guard alive would hold the lock for most of
         // every interval, and other calls would queue behind the wait anyway.
         drop(state);
-        std::thread::sleep(Duration::from_millis(50));
+        let wake = deadline.unwrap_or(until).min(until);
+        std::thread::sleep(Duration::from_millis(wake.saturating_sub(now_ms()).min(50)));
     }
     let (output, truncated) = shell_output::bounded(&log, true);
     Ok(json!({
@@ -356,6 +322,33 @@ pub fn start(
         "output": output, "truncated": truncated,
         "outputPath": log.to_string_lossy(),
     }))
+}
+
+/// Both pollers must observe an already finished child before enforcing the
+/// deadline. A late poll does not mean the command was still running at expiry.
+/// Returns true when the caller needs to save a changed job.
+pub(crate) fn settle_live(state: &mut State, id: &str) -> Result<bool, &'static str> {
+    let Some(live) = state.live.get(id) else {
+        return Ok(false);
+    };
+    let exited = live.child.lock().map_err(|_| "operation_failed")?.poll();
+    if let Ok(Some(code)) = exited {
+        state.live.remove(id);
+        if let Some(job) = state.jobs.get_mut(id) {
+            // The wrapper records the command's code. The child may be osascript.
+            job.exit_code = shell_output::exit_code(&job.log_path.with_extension("exit")).or(code);
+            job.status = JobStatus::Done;
+        }
+        return Ok(true);
+    }
+    if live.deadline.is_some_and(|at| now_ms() >= at) {
+        if let Some(flag) = &live.timed_out {
+            flag.store(true, Ordering::Relaxed);
+        }
+        kill_live(state, id);
+        return Ok(true);
+    }
+    exited.map(|_| false).map_err(|_| "operation_failed")
 }
 
 /// Kill one live job tree and record it. Used by `kill`, by cancellation, and by the timeout path.
