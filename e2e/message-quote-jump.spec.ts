@@ -239,3 +239,20 @@ test("a late history page cannot replace a newer jump", async ({ page }) => {
 	await expect(newer).toBeInViewport();
 	await expect(page.locator(target)).not.toHaveAttribute("data-message-highlighted");
 });
+
+test("a quote at the end has one return shortcut and restores the original offset", async ({ page }) => {
+	await isolateChat(page, { items: items.slice(0, 29) });
+	await page.goto("/ai");
+	const button = page.locator(quote);
+	await expect(button).toBeInViewport();
+	const offset = () => button.evaluate((el) => el.getBoundingClientRect().top);
+	const before = await offset();
+	await button.click();
+	const back = page.getByRole("button", { name: "回到引用位置" });
+	await expect(back).toBeInViewport();
+	await expect(page.locator("[data-chat-jump-latest]")).toHaveCount(0);
+	await back.click();
+	await expect(button).toHaveAttribute("data-message-jump-target");
+	await expect.poll(offset).toBeCloseTo(before, 0);
+	await expect(back).toHaveCount(0);
+});

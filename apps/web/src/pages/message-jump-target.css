@@ -52,3 +52,22 @@
 		color: HighlightText;
 	}
 }
+
+[data-quote-return] {
+	justify-content: flex-end;
+	align-items: center;
+	padding-inline: var(--spacing-4);
+}
+
+[data-quote-return] [data-chat-jump-back] {
+	min-height: var(--spacing-10);
+	border-radius: var(--radius-full);
+	padding-inline: var(--spacing-3) var(--spacing-4);
+	color: var(--color-accent-text);
+	background-color: var(--color-bg-surface);
+	box-shadow: var(--shadow-md);
+}
+
+[data-quote-return] [data-chat-jump-back]:hover {
+	background-color: var(--color-accent-subtle);
+}

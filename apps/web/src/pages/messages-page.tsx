@@ -24,7 +24,7 @@ import {
 	useStopReply,
 } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, ChevronLeft, CornerUpLeft } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronsDown, CornerUpLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -172,6 +172,8 @@ export function ConversationPage({
 	const {
 		jumpBar,
 		jump: jumpToQuote,
+		backToQuote,
+		fromEnd,
 		goBack,
 		reset: clearJump,
 	} = useMessageQuoteJump(conversationId, bottom, atBottom, messages);
@@ -604,6 +606,7 @@ export function ConversationPage({
 			{!focus ? (
 				<div
 					ref={jumpBar}
+					data-quote-return={backToQuote && !atBottom ? true : undefined}
 					className="absolute inset-x-0 min-h-[var(--control-sm)] bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center gap-[var(--spacing-2)] pointer-events-none"
 				>
 					{goBack && !atBottom && (
@@ -612,13 +615,13 @@ export function ConversationPage({
 							variant="secondary"
 							size="sm"
 							onClick={(event) => goBack(event.detail === 0)}
-							className={jumpButtonClass}
+							className={backToQuote ? "pointer-events-auto" : jumpButtonClass}
 						>
-							<CornerUpLeft size={16} aria-hidden="true" />
-							{t("app.back")}
+							{backToQuote ? <ChevronsDown size={16} aria-hidden /> : <CornerUpLeft size={16} aria-hidden />}
+							{backToQuote ? t("chat.backToQuote") : t("app.back")}
 						</Button>
 					)}
-					{showJumpLatest && (
+					{showJumpLatest && (!fromEnd || newCount > 0) && (
 						<Button
 							data-chat-jump-latest
 							aria-label={newCount > 0 ? t("chat.newMessages", { count: newCount }) : t("chat.jumpToLatest")}

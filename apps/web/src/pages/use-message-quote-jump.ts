@@ -6,7 +6,7 @@ import { highlightMessageExcerpt, messageJumpTarget, revealMessageExcerpt } from
 import { isAtEnd } from "./message-scroll-rules.ts";
 import { revealMessageRow } from "./use-message-window.ts";
 
-type Origin = { id: string; button: HTMLElement; offset: number };
+type Origin = { id: string; button: HTMLElement; offset: number; fromEnd: boolean };
 type Jump = {
 	conversationId: string;
 	id: string;
@@ -160,8 +160,13 @@ export function useMessageQuoteJump(
 		// Keep the quote's viewport offset, not scrollTop: history loading prepends rows.
 		const source = button?.closest<HTMLElement>("[data-message-id]")?.dataset.messageId;
 		const origin =
-			source && button && scroll?.contains(button) && !isAtEnd(scroll)
-				? { id: source, button, offset: button.getBoundingClientRect().top - scroll.getBoundingClientRect().top }
+			source && button && scroll?.contains(button) && (button.matches("[data-message-quote]") || !isAtEnd(scroll))
+				? {
+						id: source,
+						button,
+						fromEnd: isAtEnd(scroll),
+						offset: button.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
+					}
 				: undefined;
 		setRequest({ conversationId, id, keyboard, origin, excerpt, errorAt: errorUpdatedAt });
 	}
@@ -183,7 +188,15 @@ export function useMessageQuoteJump(
 				) ?? messageJumpTarget(row));
 		scroll.scrollTop += button.getBoundingClientRect().top - scroll.getBoundingClientRect().top - origin.offset;
 		scroll.dispatchEvent(new Event("scroll"));
+		if (button.matches("[data-message-quote]")) setHighlight({ row, target: button, range: undefined });
 		if (keyboard) focusTarget(button);
 	}
-	return { jumpBar, jump, reset, goBack: origin ? goBack : undefined };
+	return {
+		jumpBar,
+		jump,
+		reset,
+		backToQuote: origin?.button.matches("[data-message-quote]"),
+		fromEnd: origin?.fromEnd,
+		goBack: origin ? goBack : undefined,
+	};
 }
