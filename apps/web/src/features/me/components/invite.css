@@ -12,6 +12,21 @@
 	border-radius: var(--radius-card);
 	color: var(--color-text-primary);
 }
+.invite-entry:not([aria-current]) {
+	background:
+		radial-gradient(
+			ellipse 76% 155% at 0 0,
+			color-mix(in srgb, var(--color-invite-highlight) 17%, transparent),
+			transparent 93%
+		),
+		radial-gradient(
+			ellipse 53% 105% at 79% 110%,
+			color-mix(in srgb, var(--color-invite-highlight) 7.5%, transparent),
+			transparent
+		),
+		var(--color-bg-card);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-invite-highlight) 23%, transparent);
+}
 .me-phone-list .invite-entry {
 	padding-inline: var(--spacing-4);
 }
