@@ -118,8 +118,8 @@ extern "C" int32_t yonder_voice_memos_request(void) {
             BOOL chinese = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
             panel.prompt = chinese ? @"允许访问" : @"Allow Access";
             panel.message = chinese
-                ? @"请选择“语音备忘录”的 Recordings 文件夹，以便 Yonder 读取录音，无需前往系统设置。"
-                : @"Select the Voice Memos Recordings folder so Yonder can read recordings without going to System Settings.";
+                ? @"请选择“语音备忘录”的 Recordings 文件夹，以便小未读取录音，无需前往系统设置。"
+                : @"Select the Voice Memos Recordings folder so 小未 can read recordings without going to System Settings.";
 
             if (NSApp) [NSApp activateIgnoringOtherApps:YES];
 

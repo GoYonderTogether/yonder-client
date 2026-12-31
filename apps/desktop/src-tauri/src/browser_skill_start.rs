@@ -55,7 +55,7 @@ pub(super) fn start(
         &ticket,
         "--no-focus",
         "--agent-name",
-        "Yonder",
+        "小未",
         "--controller-color",
         "#2684ff",
     ];

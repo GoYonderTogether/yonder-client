@@ -13,6 +13,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		mkdirSync(join(apple, "yonder-desktop.xcodeproj"), { recursive: true });
 		mkdirSync(join(apple, "yonder-desktop_iOS"), { recursive: true });
 		cpSync(resolve("apps/desktop/prepare-ios.mjs"), join(desktop, "prepare-ios.mjs"));
+		cpSync(resolve("apps/desktop/src-tauri/tauri.conf.json"), join(desktop, "src-tauri/tauri.conf.json"));
 		cpSync(resolve("apps/desktop/prepare-wechat.mjs"), join(desktop, "prepare-wechat.mjs"));
 		writeFileSync(
 			join(apple, "yonder-desktop.xcodeproj/project.pbxproj"),
@@ -99,6 +100,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 		writeFileSync(project, "");
 		for (const file of [
 			"apps/desktop/prepare-ios.mjs",
+			"apps/desktop/src-tauri/tauri.conf.json",
 			"apps/desktop/prepare-wechat.mjs",
 			"apps/desktop/apple/RecordingWidget",
 			"apps/desktop/apple/ShareExtension",
@@ -134,6 +136,7 @@ targets:
 				env: {
 					...process.env,
 					IOS_SIGNING_STYLE: style,
+					IOS_APP_NAME: style === "development" ? "小未体验" : "Old name",
 					IOS_BUNDLE_ID: "net.test.preview",
 					IOS_PROFILE_NAME: "Fixture App",
 					IOS_RECORDING_PROFILE_NAME: "Fixture Widget",
@@ -149,6 +152,9 @@ targets:
 		run("development");
 		const share = join(apple, "ShareExtension/Info.plist");
 		const shareKeys = join(apple, "ShareExtension/ShareExtension.entitlements");
+		for (const file of [plist, share, join(apple, "RecordingWidget/Info.plist")]) {
+			assert.equal(get(file, "CFBundleDisplayName"), "小未体验");
+		}
 		assert.equal(get(share, "NSExtension.NSExtensionPointIdentifier"), "com.apple.share-services");
 		assert.equal(get(share, "NSExtension.NSExtensionAttributes.IntentsSupported.0"), "INSendMessageIntent");
 		assert.equal(
@@ -218,6 +224,9 @@ targets:
 		const hostEntitlements = join(apple, "yonder-desktop_iOS/yonder-desktop_iOS.entitlements");
 		assert.equal(get(hostEntitlements, "com\\.apple\\.developer\\.usernotifications\\.communication"), "true");
 		const service = join(apple, "NotificationService/Info.plist");
+		for (const file of [plist, share, service, join(apple, "RecordingWidget/Info.plist")]) {
+			assert.equal(get(file, "CFBundleDisplayName"), "小未");
+		}
 		assert.equal(get(service, "NSExtension.NSExtensionPointIdentifier"), "com.apple.usernotifications.service");
 		assert.equal(get(service, "CFBundleVersion"), "127");
 		const blocks = withNotifications

@@ -160,7 +160,7 @@ func yonderAlarmWrite(
                     reply(context, 4, nil, 0); return
                 }
                 let preview = "\(title)\n\(date.formatted(date: .abbreviated, time: .shortened))"
-                guard await confirm(title: chinese ? "设置 Yonder 闹钟" : "Schedule Yonder alarm", message: preview),
+                guard await confirm(title: chinese ? "设置小未闹钟" : "Schedule 小未 alarm", message: preview),
                       allowed(context) else { reply(context, 9, nil, 0); return }
                 guard date.timeIntervalSinceNow > 0 else { reply(context, 4, nil, 0); return }
                 let id = UUID()
@@ -194,7 +194,7 @@ func yonderAlarmWrite(
                       let alarm = try manager.alarms.first(where: { $0.id == id }),
                       case .fixed(let date) = alarm.schedule else { reply(context, 3, nil, 0); return }
                 let preview = "\(title)\n\(date.formatted(date: .abbreviated, time: .shortened))"
-                guard await confirm(title: chinese ? "取消 Yonder 闹钟" : "Cancel Yonder alarm", message: preview),
+                guard await confirm(title: chinese ? "取消小未闹钟" : "Cancel 小未 alarm", message: preview),
                       allowed(context) else { reply(context, 9, nil, 0); return }
                 try manager.cancel(id: id)
                 var titles = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]

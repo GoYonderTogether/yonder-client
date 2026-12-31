@@ -18,7 +18,7 @@ run("patch", "-p1", "-i", import.meta.dirname + "/extension.patch");
 for (const locale of readdirSync(cwd + "/packages/i18n/src/locales")) {
 	const path = cwd + "/packages/i18n/src/locales/" + locale + "/extension.json";
 	const strings = readFileSync(path, "utf8");
-	writeFileSync(path, strings.replaceAll("BrowserSkill", "Yonder"));
+	writeFileSync(path, strings.replaceAll("BrowserSkill", "小未"));
 }
 const app = cwd + "/apps/extension";
 copyFileSync(new URL("../../apps/desktop/src-tauri/icons/128x128.png", import.meta.url), app + "/assets/logo.png");
@@ -31,8 +31,8 @@ const manifest = JSON.parse(readFileSync(path, "utf8"));
 assert.equal(manifest.version, "0.7.1");
 assert.equal(manifest.manifest_version, 3);
 assert.ok(!manifest.key && !manifest.update_url);
-manifest.name = manifest.action.default_title = "Yonder";
-manifest.description = "Connect this browser to Yonder on this computer.";
+manifest.name = manifest.action.default_title = "小未";
+manifest.description = "将此浏览器连接到这台电脑上的小未。";
 manifest.permissions.push("nativeMessaging");
 writeFileSync(path, JSON.stringify(manifest, null, 2));
 copyFileSync(cwd + "/LICENSE", out + "/BrowserSkill-LICENSE.txt");

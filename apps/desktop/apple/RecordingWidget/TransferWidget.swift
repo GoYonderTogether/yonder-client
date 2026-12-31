@@ -42,7 +42,7 @@ private struct TransferWidget: Widget {
       VStack(spacing: 12) {
         HStack {
           mark(context.isStale)
-          Text("Yonder").font(.headline)
+          Text("小未").font(.headline)
           Text(title(context)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.8)
           Spacer()
           if context.state.percent != nil { amount(context) }
@@ -54,7 +54,7 @@ private struct TransferWidget: Widget {
       .activityBackgroundTint(.black)
     } dynamicIsland: { context in
       DynamicIsland {
-        DynamicIslandExpandedRegion(.leading) { Label("Yonder", systemImage: "arrow.up.circle.fill") }
+        DynamicIslandExpandedRegion(.leading) { Label("小未", systemImage: "arrow.up.circle.fill") }
         DynamicIslandExpandedRegion(.trailing) { amount(context) }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(spacing: 8) { Text(title(context)); bar(context) }.padding(.vertical, 4)

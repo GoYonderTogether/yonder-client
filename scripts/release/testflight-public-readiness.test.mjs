@@ -8,7 +8,7 @@ const url = "https://testflight.apple.com/join/8C5Y9KHQ";
 const env = { BUNDLE_ID: "net.yonderbot.app", MARKETING_VERSION: "0.3.26122301", BUILD_NUMBER: "26122301.1" };
 const id = "00000000-1234-4567-8123-123456789abc";
 const now = Date.parse("2026-12-23T01:00:00Z");
-const html = `<section class="section-header"><div class="beta-status"><span>To join the Yonder beta, open the link on your iPhone, iPad, or Mac after you install TestFlight.</span></div>
+const html = `<section class="section-header"><div class="beta-status"><span>To join the 小未 beta, open the link on your iPhone, iPad, or Mac after you install TestFlight.</span></div>
 <a class="button button-outline" href="itms-beta://testflight.apple.com/join/8C5Y9KHQ" target="_self">View in TestFlight</a></section>
 When the testing period is over, you'll no longer be able to open the beta build.`;
 function fixture() {
@@ -98,6 +98,11 @@ test("checks exact assignment and current capacity without exposing tester data"
 	f.build.attributes.expirationDate = "2026-12-23T01:01:00Z";
 	assert.equal((await f.check()).expiresAt, "2026-12-23T01:01:00.000Z");
 });
+test("accepts an invitation still showing the previous product name", async () => {
+	const f = fixture();
+	f.html = html.replace("小未", "Yonder");
+	assert.equal((await f.check()).url, url);
+});
 test("rejects ambiguous, missing, unrelated or invalid evidence", async () => {
 	for (const change of [
 		(f) => (f.env.BUNDLE_ID = "other"),
@@ -114,6 +119,7 @@ test("rejects ambiguous, missing, unrelated or invalid evidence", async () => {
 		(f) => (f.build.relationships.betaGroups.data = []),
 		(f) => (f.count.total = null),
 		(f) => (f.html = "OK"),
+		(f) => (f.html = html.replace("小未", "Other")),
 		(f) => (f.html = html.replace("8C5Y9KHQ", "12345678")),
 		(f) => (f.routes["/v1/builds/build/buildBetaDetail"].data.attributes.externalBuildState = "UNKNOWN"),
 	]) {

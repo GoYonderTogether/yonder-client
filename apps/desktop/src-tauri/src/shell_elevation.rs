@@ -300,7 +300,7 @@ impl Elevate for MacElevate {
 #[cfg(target_os = "macos")]
 fn prompt_text(request: &Request<'_>) -> String {
     format!(
-        "Yonder 需要管理员权限在这台电脑上运行命令：{}",
+        "小未需要管理员权限在这台电脑上运行命令：{}",
         request.justification
     )
 }

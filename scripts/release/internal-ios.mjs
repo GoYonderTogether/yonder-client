@@ -28,11 +28,11 @@ export function simulatorConfig(plan) {
 	)
 		throw new Error("Unsafe iOS capability or CSP");
 	return {
-		productName: "Yonder Internal",
+		productName: plan.config.productName,
 		identifier: id,
 		version: JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version,
 		build: { frontendDist: "../../../dist" },
-		app: { windows: [{ label: "main", title: "Yonder Internal" }], security },
+		app: { windows: [{ label: "main", title: plan.config.productName }], security },
 		bundle: { active: false, icon: ["icons/icon.png"] },
 	};
 }

@@ -8,7 +8,9 @@ output=${2:?Pass the QA output directory}
 bundle=dev.yonder.apple-connector-status-qa
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
-team="$(codesign -dv /Applications/Yonder.app 2>&1 | awk -F= '$1=="TeamIdentifier"{print $2}')"
+desktop=/Applications/小未.app
+[[ -d "$desktop" ]] || desktop=/Applications/Yonder.app
+team="$(codesign -dv "$desktop" 2>&1 | awk -F= '$1=="TeamIdentifier"{print $2}')"
 [[ "$team" =~ ^[A-Z0-9]{10}$ ]]
 cat > "$output/project.yml" <<YAML
 name: AppleStatusQA

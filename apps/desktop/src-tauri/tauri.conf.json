@@ -1,6 +1,6 @@
 {
 	"$schema": "https://schema.tauri.app/config/2",
-	"productName": "Yonder",
+	"productName": "小未",
 	"version": "0.3.26123102",
 	"identifier": "dev.yonder.desktop",
 	"build": {
@@ -10,7 +10,7 @@
 		"windows": [
 			{
 				"label": "main",
-				"title": "Yonder",
+				"title": "小未",
 				"width": 1180,
 				"height": 760,
 				"minWidth": 360,

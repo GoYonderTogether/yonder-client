@@ -10,7 +10,7 @@ After each Tauri init rerun `prepare-ios.mjs` or `prepare-android.mjs`. iOS reje
 
 ## 桌面托盘
 
-右键单击 macOS 菜单栏或 Windows 通知区域的 Yonder 图标，可检查更新或退出应用。按 Esc 或点窗口外收起菜单。左键打开本机任务，录音期间左键返回录音。Windows 可能把图标放在任务栏的隐藏图标区。
+右键单击 macOS 菜单栏或 Windows 通知区域的小未图标，可检查更新或退出应用。按 Esc 或点窗口外收起菜单。左键打开本机任务，录音期间左键返回录音。Windows 可能把图标放在任务栏的隐藏图标区。
 
 ## 真机调试
 

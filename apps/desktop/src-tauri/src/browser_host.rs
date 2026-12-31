@@ -139,7 +139,7 @@ impl Package {
     fn register(&self) -> io::Result<()> {
         let dir = self.manifest.parent().unwrap();
         fs::create_dir_all(dir)?;
-        let value = json!({"name":NAME,"type":"stdio","description":"Yonder browser pairing",
+        let value = json!({"name":NAME,"type":"stdio","description":"小未 browser pairing",
             "path":self.exe,"allowed_origins":[self.sender]});
         let mut file = tempfile::NamedTempFile::new_in(dir)?;
         file.write_all(value.to_string().as_bytes())?;

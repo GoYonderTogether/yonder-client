@@ -54,7 +54,16 @@ test("ios-install: 只装开发签名，不碰分发证书和 TestFlight", () =>
 
 test("ios-install: 构建用的 Exported IPA 与安装路径一致", () => {
 	assert.match(script, /gen\/apple\/build\/arm64/);
-	assert.match(script, /Yonder\.ipa/);
+	const tauri = fileURLToPath(new URL("../../apps/desktop/src-tauri/tauri.conf.json", import.meta.url));
+	const { productName } = JSON.parse(readFileSync(tauri, "utf8"));
+	const assignment = script.match(/^IPA=.+$/m)?.[0];
+	assert.ok(assignment?.includes("productName"));
+	const ipa = execFileSync("/bin/bash", ["-eu", "-c", `${assignment}\nprintf '%s' "$IPA"`], {
+		env: { ...process.env, TAURI_CONF: tauri, BUILD_DIR: "/build/arm64" },
+		encoding: "utf8",
+	});
+	assert.equal(productName, "小未");
+	assert.equal(ipa, `/build/arm64/${productName}.ipa`);
 });
 
 test("ios-install: 构建号取版本号最后一段，避免 CFBundleVersion 超长", () => {

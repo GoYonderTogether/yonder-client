@@ -155,13 +155,14 @@ jobs:
           npx --no-install tauri build --bundles app --config "$RUNNER_TEMP/yonder-browser/tauri.browser.conf.json"
       - run: |
           set -eu
-          app="apps/desktop/src-tauri/target/release/bundle/macos/Yonder.app"
+          app="apps/desktop/src-tauri/target/release/bundle/macos/小未.app"
           test -d "$app"
           plist="$app/Contents/Info.plist"
           identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
           version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
           expected="$(node -p "require('./apps/desktop/package.json').version")"
           test "$identifier" = "dev.yonder.desktop"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$plist")" = "小未"
           test "$version" = "$expected"
           codesign --verify --deep --strict "$app"
       - name: Package the verified macOS app for internal preview
@@ -170,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
-          app=apps/desktop/src-tauri/target/release/bundle/macos/Yonder.app
+          app=apps/desktop/src-tauri/target/release/bundle/macos/小未.app
           plist="$app/Contents/Info.plist"
           version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
@@ -188,16 +189,16 @@ jobs:
           }
           trap cleanup EXIT
           mkdir -p "$out"
-          ditto "$app" "$stage/Yonder.app"
+          ditto "$app" "$stage/小未.app"
           dmg="$out/$name.dmg"
-          hdiutil create -srcfolder "$stage" -volname "Yonder Internal Preview" -format UDZO "$dmg"
+          hdiutil create -srcfolder "$stage" -volname "小未体验" -format UDZO "$dmg"
           hdiutil verify "$dmg"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" "$dmg"
           mounted=1
-          actual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount_point/Yonder.app/Contents/Info.plist")"
+          actual="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount_point/小未.app/Contents/Info.plist")"
           [[ "$actual" = "$version" ]]
-          codesign --verify --deep --strict "$mount_point/Yonder.app"
-          codesign -dvv "$mount_point/Yonder.app" 2>&1 | grep -Fx 'Signature=adhoc'
+          codesign --verify --deep --strict "$mount_point/小未.app"
+          codesign -dvv "$mount_point/小未.app" 2>&1 | grep -Fx 'Signature=adhoc'
           hdiutil detach "$mount_point"
           mounted=0
           (cd "$out" && shasum -a 256 "$name.dmg" > SHA256SUMS)

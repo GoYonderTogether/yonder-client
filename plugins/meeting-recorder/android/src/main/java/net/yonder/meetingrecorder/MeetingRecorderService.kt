@@ -94,7 +94,7 @@ class MeetingRecorderService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setLargeIcon(portrait ?: classic)
             .setContentTitle(if (paused) "$label · $duration" else label)
-            .setContentText(if (chinese) "Yonder · 点按返回" else "Yonder · Tap to return")
+            .setContentText(if (chinese) "小未 · 点按返回" else "小未 · Tap to return")
             .setWhen(System.currentTimeMillis() - elapsedMs)
             .setShowWhen(!paused)
             .setUsesChronometer(!paused)

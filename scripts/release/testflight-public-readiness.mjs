@@ -39,9 +39,12 @@ async function verifyInvitation(request) {
 	);
 	const statuses = [...header.matchAll(/<div class="beta-status">([\s\S]*?)<\/span>/g)];
 	requireReady(statuses.length === 1);
+	// The public invitation may still carry the previous App Store Connect name.
 	requireReady(
-		statuses[0][1].endsWith(
-			"<span>To join the Yonder beta, open the link on your iPhone, iPad, or Mac after you install TestFlight.",
+		["小未", "Yonder"].some((name) =>
+			statuses[0][1].endsWith(
+				`<span>To join the ${name} beta, open the link on your iPhone, iPad, or Mac after you install TestFlight.`,
+			),
 		),
 	);
 	requireReady(

@@ -35,7 +35,7 @@ test("NSIS can only install the isolated app for this user and forbids downgrade
 	assert.equal(windowsPlan(env, revision, version, "arm64").target, "windows-aarch64");
 	assert.match(plan.config.identifier, /^dev\.yonder\.desktop\.internal\.x[a-f0-9]{16}$/);
 	assert.equal(plan.config.mainBinaryName, "yonder-internal");
-	assert.equal(plan.config.productName, "Yonder Internal");
+	assert.equal(plan.config.productName, "小未内测");
 	assert.deepEqual(plan.config.bundle.targets, ["nsis"]);
 	assert.equal(plan.config.bundle.windows.allowDowngrades, false);
 	assert.equal(plan.config.bundle.windows.nsis.installMode, "currentUser");
@@ -77,10 +77,10 @@ test("reject production, local, unpinned, shared or ambiguous signing inputs", (
 
 test("valid Authenticode must match the pinned certificate, timestamp, product and version", () => {
 	const plan = windowsPlan(env, revision, version, "x64");
-	const info = { valid: true, timestamp: true, pin: plan.pin, version, name: "Yonder Internal", debug: false };
+	const info = { valid: true, timestamp: true, pin: plan.pin, version, name: "小未内测", debug: false };
 	checkSigned(info, plan);
 	for (const change of [
-		{ name: "Yonder" },
+		{ name: "小未" },
 		{ debug: true },
 		{ timestamp: false },
 		{ valid: false },

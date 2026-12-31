@@ -185,7 +185,7 @@ jobs:
           if [ "$STABLE_ONLY" != "true" ]; then set -- "$@" --prerelease; fi
           for _ in 1 2 3; do
             gh release create "v$VERSION" \
-              --title "Yonder $VERSION" \
+              --title "小未 $VERSION" \
               --notes-file release-notes.md \
               "$@" && exit 0
             sleep 15

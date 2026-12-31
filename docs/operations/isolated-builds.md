@@ -18,7 +18,7 @@ Use the directory printed at the end of the build as OUTPUT_FOLDER. Web and mini
 | ------- | ----------------------------------------------------------------------------------------------------------------------- |
 | web     | Same-origin static bundle. Deploy only on a separate test host.                                                         |
 | mini    | Guest preview with subscriptions disabled. A real experience release requires an independent AppID and allowed domains. |
-| macos   | Ad hoc signed Yonder Internal.app. No notarization or public distribution.                                              |
+| macos   | Ad hoc signed 小未内测.app. No notarization or public distribution.                                                     |
 | windows | Portable build on Windows. Keep resources alongside the executable.                                                     |
 | android | Isolated Android application ID and debug signature. Check the certificate before upgrading.                            |
 | ios     | Simulator only. An installable device release requires separate signing, app groups and push configuration.             |

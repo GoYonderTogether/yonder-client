@@ -135,12 +135,12 @@ async fn callback_connection(
                 if accepted {
                     (
                         StatusCode::OK,
-                        "请返回 Yonder 完成连接。 Return to Yonder to finish connecting.",
+                        "请返回小未完成连接。 Return to 小未 to finish connecting.",
                     )
                 } else {
                     (
                         StatusCode::BAD_REQUEST,
-                        "连接未完成。 Return to Yonder to try again.",
+                        "连接未完成。 Return to 小未 to try again.",
                     )
                 }
             }

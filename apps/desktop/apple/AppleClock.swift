@@ -115,15 +115,15 @@ func yonderClockRead(
     }
 
     let headings: [String: (String, String)] = [
-        "apple_timers_create": ("开始 Yonder 倒计时", "Start Yonder timer"),
-        "apple_timers_pause": ("暂停 Yonder 倒计时", "Pause Yonder timer"),
-        "apple_timers_resume": ("继续 Yonder 倒计时", "Resume Yonder timer"),
-        "apple_timers_cancel": ("取消 Yonder 倒计时", "Cancel Yonder timer"),
-        "apple_stopwatch_start": ("开始 Yonder 秒表", "Start Yonder stopwatch"),
-        "apple_stopwatch_pause": ("暂停 Yonder 秒表", "Pause Yonder stopwatch"),
-        "apple_stopwatch_resume": ("继续 Yonder 秒表", "Resume Yonder stopwatch"),
-        "apple_stopwatch_lap": ("记录 Yonder 秒表计圈", "Record Yonder stopwatch lap"),
-        "apple_stopwatch_reset": ("复位 Yonder 秒表", "Reset Yonder stopwatch"),
+        "apple_timers_create": ("开始小未倒计时", "Start 小未 timer"),
+        "apple_timers_pause": ("暂停小未倒计时", "Pause 小未 timer"),
+        "apple_timers_resume": ("继续小未倒计时", "Resume 小未 timer"),
+        "apple_timers_cancel": ("取消小未倒计时", "Cancel 小未 timer"),
+        "apple_stopwatch_start": ("开始小未秒表", "Start 小未 stopwatch"),
+        "apple_stopwatch_pause": ("暂停小未秒表", "Pause 小未 stopwatch"),
+        "apple_stopwatch_resume": ("继续小未秒表", "Resume 小未 stopwatch"),
+        "apple_stopwatch_lap": ("记录小未秒表计圈", "Record 小未 stopwatch lap"),
+        "apple_stopwatch_reset": ("复位小未秒表", "Reset 小未 stopwatch"),
     ]
     guard let labels = headings[name] else { reply(context, 4, nil, 0); return }
     let heading = chinese ? labels.0 : labels.1

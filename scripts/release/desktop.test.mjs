@@ -27,6 +27,20 @@ function signedArtifact(artifact, signedVersion = version) {
 	return { pubkey, signature };
 }
 
+test("desktop labels share the product name while the Linux package keeps its install identity", () => {
+	const desktop = new URL("../../apps/desktop/src-tauri/", import.meta.url);
+	const config = JSON.parse(readFileSync(new URL("tauri.conf.json", desktop)));
+	assert.equal(config.productName, "小未");
+	assert.equal(config.app.windows[0].title, config.productName);
+	assert.equal(config.identifier, "dev.yonder.desktop");
+	// Tauri also builds the AppImage launcher from the Debian desktop template.
+	const linux = JSON.parse(readFileSync(new URL("tauri.linux.conf.json", desktop)));
+	assert.equal(linux.productName, "Yonder");
+	const entry = readFileSync(new URL(linux.bundle.linux.deb.desktopTemplate, desktop), "utf8");
+	assert.equal(entry.match(/^Name=(.+)$/m)?.[1], config.productName);
+	assert.match(entry, /^Exec=\{\{exec\}\}/m);
+});
+
 test("release overlay requires a valid public key and current release version", () => {
 	const { pubkey } = signedArtifact(Buffer.from("artifact"));
 	assert.deepEqual(updaterConfig({ pubkey, version }), { version, plugins: { updater: { pubkey } } });

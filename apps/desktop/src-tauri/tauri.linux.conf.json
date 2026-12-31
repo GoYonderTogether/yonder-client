@@ -1,0 +1,6 @@
+{
+	"productName": "Yonder",
+	"bundle": {
+		"linux": { "deb": { "desktopTemplate": "linux.desktop" } }
+	}
+}

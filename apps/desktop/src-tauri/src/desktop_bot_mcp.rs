@@ -199,7 +199,7 @@ async fn dispatch(
     let (answer, receive) = oneshot::channel();
     {
         let Ok(mut pending) = pending.lock() else {
-            return ToolOutcome::failure("Yonder desktop is unavailable.");
+            return ToolOutcome::failure("小未 desktop is unavailable.");
         };
         pending.insert(
             request_id,
@@ -214,12 +214,12 @@ async fn dispatch(
         id: request_id,
     };
     if channel.send(Call { request_id, tool }).is_err() {
-        return ToolOutcome::failure("Yonder desktop is unavailable.");
+        return ToolOutcome::failure("小未 desktop is unavailable.");
     }
     match timeout(deadline, receive).await {
         Ok(Ok(outcome)) => outcome,
         _ => ToolOutcome::failure(
-            "Yonder did not confirm the operation. Check the chat before sending again.",
+            "小未 did not confirm the operation. Check the chat before sending again.",
         ),
     }
 }

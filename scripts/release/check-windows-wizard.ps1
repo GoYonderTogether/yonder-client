@@ -18,12 +18,12 @@ public delegate bool Visit(IntPtr window, IntPtr state);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, int flags);
 public struct RECT { public int Left, Top, Right, Bottom; }
 
-public static IntPtr Dialog(int pid, bool selector) {
+public static IntPtr Dialog(int pid, bool selector, string product) {
     IntPtr result = IntPtr.Zero;
     EnumWindows((h, _) => {
         GetWindowThreadProcessId(h, out int owner);
         if (owner != pid || !IsWindowVisible(h)) return true;
-        if (selector ? Combo(h) == IntPtr.Zero : !Text(h).Contains("Yonder")) return true;
+        if (selector ? Combo(h) == IntPtr.Zero : !Text(h).Contains(product)) return true;
         result = h;
         return false;
     }, IntPtr.Zero);
@@ -67,7 +67,7 @@ public static void Confirm(IntPtr dialog) {
 function Wait-WizardDialog($Process, [bool]$Selector) {
     for ($i = 0; $i -lt 200; $i++) {
         if ($Process.HasExited) { throw "Installer exited early ($($Process.ExitCode))" }
-        $window = [NSIS.Wizard]::Dialog($Process.Id, $Selector)
+        $window = [NSIS.Wizard]::Dialog($Process.Id, $Selector, $product)
         if ($window -ne [IntPtr]::Zero) {
             Start-Sleep -Milliseconds 300
             return $window
@@ -94,6 +94,8 @@ function Save-WizardWindow($Window, $Name) {
 }
 
 New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+$product = (Get-Item -LiteralPath $Installer).VersionInfo.ProductName
+if ($product -notin @('Yonder', '小未')) { throw "Unknown installer product name $product" }
 $languages = @('en')
 if ($Mode -eq 'bilingual') { $languages += 'zh' }
 foreach ($lang in $languages) {
@@ -110,7 +112,7 @@ foreach ($lang in $languages) {
         Save-WizardWindow $page "welcome-$lang"
         $text = [NSIS.Wizard]::Text($page)
         Write-Host $text
-        $welcome = if ($lang -eq 'zh') { '欢迎.*Yonder' } else { 'Welcome.*Yonder' }
+        $welcome = if ($lang -eq 'zh') { "欢迎.*$product" } else { "Welcome.*$product" }
         $next = if ($lang -eq 'zh') { '下一步' } else { 'Next' }
         if ($text -notmatch $welcome -or $text -notmatch $next) { throw "Unexpected welcome page for $lang" }
     } finally {

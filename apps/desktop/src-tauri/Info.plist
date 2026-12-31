@@ -7,7 +7,7 @@
     <key>NSAppDataUsageDescription</key>
     <string>Allow your assistant to read recordings when you use the Voice Memos connector / 允许你的助理通过语音备忘录连接器读取录音</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Use Notes, Music or Mail when you connect that app in Yonder / 在你接入后访问备忘录、音乐或邮件</string>
+    <string>Use Notes, Music or Mail when you connect that app in 小未 / 在你接入后访问备忘录、音乐或邮件</string>
     <key>NSCalendarsUsageDescription</key>
     <string>Allow your assistant to read calendar events when you use the Calendar connector / 允许你的助理通过日历连接器读取日程</string>
     <key>NSCalendarsFullAccessUsageDescription</key>

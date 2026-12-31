@@ -29,6 +29,9 @@ const iconSet = join(apple, "Assets.xcassets/AppIcon.appiconset");
 const brandIcon = resolve(root, "../../brand/assets/png/yonder-tile-ink-1024.png");
 const flutter = join(root, "scripts/flatten-icon.swift");
 
+const tauri = JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8"));
+const appName =
+	(process.env.IOS_SIGNING_STYLE === "development" && process.env.IOS_APP_NAME?.trim()) || tauri.productName;
 const team = process.env.IOS_TEAM_ID ?? "D4UZU32UN9";
 const profile = process.env.IOS_PROFILE_NAME ?? "Yonder App Store";
 const shareProfile = process.env.IOS_SHARE_PROFILE_NAME?.trim();
@@ -253,11 +256,8 @@ function applySharedKeychainAndIdentity() {
 		if (updated !== project) writeFileSync(projectFile, updated);
 		console.log(`prepare-ios: bundle id -> ${bundleId}`);
 	}
-	const appName = process.env.IOS_APP_NAME?.trim() || (development ? "Yonder" : "");
-	if (appName) {
-		execFileSync("/usr/bin/plutil", ["-replace", "CFBundleDisplayName", "-string", appName, infoPlist]);
-		console.log(`prepare-ios: display name -> ${appName}`);
-	}
+	execFileSync("/usr/bin/plutil", ["-replace", "CFBundleDisplayName", "-string", appName, infoPlist]);
+	console.log(`prepare-ios: display name -> ${appName}`);
 }
 
 // Tauri merges Info.plist (also required by macOS debug builds) into Info.ios.plist
@@ -305,8 +305,7 @@ function prepareProject() {
 	const widgetProfile = process.env.IOS_RECORDING_PROFILE_NAME?.trim();
 	const specPath = join(apple, "project.yml");
 	if (!existsSync(specPath)) return;
-	const version =
-		process.env.MARKETING_VERSION || JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8")).version;
+	const version = process.env.MARKETING_VERSION || tauri.version;
 	// Tauri defaults to its complete version locally. CI sets BUILD_NUMBER and bundle.iOS.bundleVersion together.
 	const build = process.env.BUILD_NUMBER || version;
 	if (!development && !widgetProfile) {
@@ -373,7 +372,7 @@ function prepareProject() {
     info:
       path: ShareExtension/Info.plist
       properties:
-        CFBundleDisplayName: ${JSON.stringify(process.env.IOS_APP_NAME?.trim() || "Yonder")}
+        CFBundleDisplayName: ${JSON.stringify(appName)}
         CFBundleShortVersionString: ${JSON.stringify(version)}
         CFBundleVersion: ${JSON.stringify(build)}
         YonderShareGroup: ${JSON.stringify(shareGroup)}
@@ -416,7 +415,7 @@ function prepareProject() {
     info:
       path: NotificationService/Info.plist
       properties:
-        CFBundleDisplayName: Yonder
+        CFBundleDisplayName: ${JSON.stringify(appName)}
         CFBundleShortVersionString: ${JSON.stringify(version)}
         CFBundleVersion: ${JSON.stringify(build)}
         NSExtension:
@@ -453,7 +452,7 @@ function prepareProject() {
     info:
       path: RecordingWidget/Info.plist
       properties:
-        CFBundleDisplayName: Yonder
+        CFBundleDisplayName: ${JSON.stringify(appName)}
         CFBundleShortVersionString: ${JSON.stringify(version)}
         CFBundleVersion: ${JSON.stringify(build)}
         NSExtension:
@@ -567,7 +566,7 @@ execFileSync("/usr/bin/plutil", [
 	"-replace",
 	"NSLocalNetworkUsageDescription",
 	"-string",
-	"Discover your own Yonder devices on the local network for faster direct links / 发现同一局域网下你自己的 Yonder 设备以建立直连",
+	"Discover your own 小未 devices on the local network for faster direct links / 发现同一局域网下你自己的小未设备以建立直连",
 	infoPlist,
 ]);
 execFileSync("/usr/bin/plutil", [

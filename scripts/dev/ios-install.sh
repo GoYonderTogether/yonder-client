@@ -1,5 +1,5 @@
 #!/bin/bash
-# 本机一键把 Yonder iOS 装到自己的 iPhone，不经过 TestFlight。
+# 本机一键把小未 iOS 装到自己的 iPhone，不经过 TestFlight。
 #
 # TestFlight 只能装 Apple 已经处理完、且分组正常的构建；内测账号一旦卡在 INVITED（见
 # 2026-11/12 的账号级故障），上传进 TestFlight 的包对本机就是不可用的。这条路径改用
@@ -31,7 +31,7 @@ DESKTOP="$ROOT/apps/desktop"
 TAURI_CONF="$DESKTOP/src-tauri/tauri.conf.json"
 RUST_TOOLCHAIN="${YONDER_RUST_TOOLCHAIN:-1.99.0}"
 BUILD_DIR="$DESKTOP/src-tauri/gen/apple/build/arm64"
-IPA="$BUILD_DIR/Yonder.ipa"
+IPA="$BUILD_DIR/$(node -p 'require(process.argv[1]).productName' "$TAURI_CONF").ipa"
 LAUNCH_BUNDLE="net.yonderbot.app"
 
 action="${1:-query}"

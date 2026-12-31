@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=小未
+Exec={{exec}}{{exec_arg}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories={{categories}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+{{#if mime_type}}
+MimeType={{mime_type}}
+{{/if}}

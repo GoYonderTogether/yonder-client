@@ -17,13 +17,13 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyUpdaterSignature } from "./desktop.mjs";
 import { isolatedUpdaterKey, releaseOrigin } from "./internal-desktop-key.mjs";
-import { buildEnvironment, nativePlan } from "./internal-native.mjs";
+import { buildEnvironment, internalProductName, nativePlan } from "./internal-native.mjs";
 
 export { isolatedUpdaterKey };
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const desktop = join(root, "apps/desktop");
-const appName = "Yonder Internal.app";
+const appName = `${internalProductName}.app`;
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const requireCheck = (ok, reason) => {
 	if (!ok) throw Error(reason);
@@ -76,6 +76,7 @@ export function checkBundle(folder, plan, run, signed) {
 	const bin = join(app, "Contents/MacOS/yonder-internal");
 	requireCheck(
 		prop("CFBundleIdentifier") === plan.applicationId &&
+			prop("CFBundleDisplayName") === internalProductName &&
 			prop("CFBundleExecutable") === "yonder-internal" &&
 			prop("CFBundleShortVersionString") === plan.version &&
 			readFileSync(bin).includes(plan.applicationId) &&

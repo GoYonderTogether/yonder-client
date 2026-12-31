@@ -11,6 +11,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const desktop = join(root, "apps/desktop");
 const target = join(desktop, "src-tauri/target/internal");
 const hosts = { macos: "darwin", windows: "win32" };
+export const internalProductName = "小未内测";
 
 export function nativePlan(platform, env) {
 	const ios = platform === "ios";
@@ -65,7 +66,7 @@ export function nativePlan(platform, env) {
 			: {}),
 		config: {
 			identifier,
-			productName: "Yonder Internal",
+			productName: internalProductName,
 			...(platform === "macos" ? { mainBinaryName: "yonder-internal" } : {}),
 			plugins: { updater: null },
 			bundle: {
@@ -73,6 +74,9 @@ export function nativePlan(platform, env) {
 				...(ios ? { resources: [] } : platform === "macos" ? { targets: ["app"] } : { active: false }),
 			},
 			app: {
+				windows: JSON.parse(readFileSync(join(desktop, "src-tauri/tauri.conf.json"), "utf8")).app.windows.map(
+					(window) => ({ ...window, title: internalProductName }),
+				),
 				security: {
 					csp,
 					devCsp: csp,
@@ -165,12 +169,12 @@ function build(plan) {
 		mkdirSync(join(desktop, ".data"), { recursive: true });
 		const output = mkdtempSync(join(desktop, ".data/internal-"));
 		if (plan.platform === "macos") {
-			const app = join(target, "release/bundle/macos/Yonder Internal.app");
+			const app = join(target, `release/bundle/macos/${internalProductName}.app`);
 			// Ad hoc only. No Apple identity, notarization or upload.
 			run("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", app]);
 			run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
-			cpSync(app, join(output, "Yonder Internal.app"), { recursive: true, verbatimSymlinks: true });
-			run("/usr/bin/codesign", ["--verify", "--deep", "--strict", join(output, "Yonder Internal.app")]);
+			cpSync(app, join(output, `${internalProductName}.app`), { recursive: true, verbatimSymlinks: true });
+			run("/usr/bin/codesign", ["--verify", "--deep", "--strict", join(output, `${internalProductName}.app`)]);
 		} else {
 			const release = join(target, "release");
 			cpSync(join(release, "yonder-desktop.exe"), join(output, "yonder-internal.exe"));

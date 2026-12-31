@@ -25,7 +25,6 @@ const root = resolve(import.meta.dirname, "../..");
 const desktop = join(root, "apps/desktop");
 const resources = ["artifact-scripts", "qq-mail"];
 const appName = "yonder-internal.exe";
-const product = "Yonder Internal";
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function windowsPlan(env, revision, version, arch) {
@@ -128,7 +127,7 @@ export function checkSigned(info, plan) {
 			info.timestamp === true &&
 			info.debug === false &&
 			info.pin === plan.pin &&
-			info.name === product &&
+			info.name === plan.config.productName &&
 			info.version === plan.version,
 		"Invalid internal Windows signature or version",
 	);
@@ -224,7 +223,7 @@ function build(revision, version, destination) {
 				"-NoProfile",
 				"-NonInteractive",
 				"-Command",
-				"$ErrorActionPreference='Stop';function Pin($c){[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)).Replace('-','').ToLowerInvariant()};" +
+				"[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ErrorActionPreference='Stop';function Pin($c){[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData)).Replace('-','').ToLowerInvariant()};" +
 					script,
 			],
 			extra,

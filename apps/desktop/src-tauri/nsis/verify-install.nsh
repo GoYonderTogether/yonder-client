@@ -1,6 +1,42 @@
 ﻿!include WinVer.nsh
 !include x64.nsh
 
+; Tauri defines its keys after including this file. Bind them to the original
+; install ID at the first page, before either the reinstall or uninstall code.
+; PRODUCTNAME still controls the wizard, DisplayName and new shortcuts.
+!macroundef MUI_PAGE_WELCOME
+!macro MUI_PAGE_WELCOME
+  !if "${PRODUCTNAME}" == "小未"
+    !define YONDER_INSTALL_ID "Yonder"
+  !else if "${PRODUCTNAME}" == "小未内测"
+    !define YONDER_INSTALL_ID "Yonder Internal"
+  !endif
+  !ifdef YONDER_INSTALL_ID
+    !define /redef UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${YONDER_INSTALL_ID}"
+    !define /redef MANUPRODUCTKEY "${MANUKEY}\${YONDER_INSTALL_ID}"
+    !define /redef MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
+  !endif
+  !insertmacro MUI_PAGE_INIT
+  !insertmacro MUI_PAGEDECLARATION_WELCOME
+!macroend
+
+; /UPDATE skips creating shortcuts. Carry forward only links to this install.
+!macro YONDER_RENAME_LINK DIR
+  !insertmacro IsShortcutTarget "${DIR}\${YONDER_INSTALL_ID}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
+      !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+      Pop $0
+      ${If} $0 = 1
+        Delete "${DIR}\${YONDER_INSTALL_ID}.lnk"
+      ${EndIf}
+    ${Else}
+      Rename "${DIR}\${YONDER_INSTALL_ID}.lnk" "${DIR}\${PRODUCTNAME}.lnk"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Tauri sets both flags before invoking this macro in .onInit. MUI normally
 ; prompts on /P updates without a saved language and hides the manual choice
 ; after the first install. Keep its registry and language list for both paths.
@@ -17,7 +53,7 @@
     ${IfNot} ${Silent}
     ${AndIf} $PassiveMode != 1
     ${AndIf} $UpdateMode != 1
-      LangDLL::LangDialog "Yonder" "请选择安装语言 / Select a language" A ${MUI_LANGDLL_LANGUAGES} ""
+      LangDLL::LangDialog "${PRODUCTNAME}" "请选择安装语言 / Select a language" A ${MUI_LANGDLL_LANGUAGES} ""
       Pop $LANGUAGE
       ${If} $LANGUAGE == "cancel"
         Abort
@@ -31,9 +67,9 @@
       ${AndIf} $PassiveMode != 1
       ${AndIf} $UpdateMode != 1
         ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
-          MessageBox MB_OK|MB_ICONSTOP "Yonder 桌面版需要 64 位 Windows 10 或更高版本。$\r$\n请用手机打开 https://yonderbot.net/download 下载手机版。"
+          MessageBox MB_OK|MB_ICONSTOP "${PRODUCTNAME}桌面版需要 64 位 Windows 10 或更高版本。$\r$\n请用手机打开 https://yonderbot.net/download 下载手机版。"
         ${Else}
-          MessageBox MB_OK|MB_ICONSTOP "Yonder desktop requires 64-bit Windows 10 or later.$\r$\nVisit https://yonderbot.net/download on your phone to get the mobile app."
+          MessageBox MB_OK|MB_ICONSTOP "${PRODUCTNAME} desktop requires 64-bit Windows 10 or later.$\r$\nVisit https://yonderbot.net/download on your phone to get the mobile app."
         ${EndIf}
       ${EndIf}
       SetErrorLevel 1633 ; ERROR_INSTALL_PLATFORM_UNSUPPORTED
@@ -74,9 +110,9 @@ Var YonderMovedBsk
     IfErrors 0 yonder_bsk_done
     SetErrorLevel 32
     ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
-      Abort "无法替换 Yonder 浏览器组件。请关闭 Yonder 并检查安装目录写入权限后重试。"
+      Abort "无法替换${PRODUCTNAME}浏览器组件。请关闭${PRODUCTNAME}并检查安装目录写入权限后重试。"
     ${Else}
-      Abort "Cannot replace the Yonder browser helper. Close Yonder and check installation folder permissions before retrying."
+      Abort "Cannot replace the ${PRODUCTNAME} browser helper. Close ${PRODUCTNAME} and check installation folder permissions before retrying."
     ${EndIf}
   yonder_bsk_done:
     Pop $0
@@ -125,9 +161,21 @@ Var YonderMovedBsk
   yonder_install_failed:
     SetErrorLevel 2
     ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
-      Abort "Yonder 安装未完成。请检查文件权限和安全软件日志。"
+      Abort "${PRODUCTNAME}安装未完成。请检查文件权限和安全软件日志。"
     ${Else}
-      Abort "Yonder installation incomplete. Check file permissions and security software logs."
+      Abort "${PRODUCTNAME} installation incomplete. Check file permissions and security software logs."
     ${EndIf}
   yonder_install_verified:
+  !ifdef YONDER_INSTALL_ID
+    Push $0
+    Push $1
+    Push $2
+    Push $3
+    !insertmacro YONDER_RENAME_LINK "$SMPROGRAMS"
+    !insertmacro YONDER_RENAME_LINK "$DESKTOP"
+    Pop $3
+    Pop $2
+    Pop $1
+    Pop $0
+  !endif
 !macroend

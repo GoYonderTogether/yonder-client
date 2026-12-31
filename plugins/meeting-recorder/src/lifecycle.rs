@@ -12,7 +12,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let open = MenuItem::with_id(
         app,
         "meeting-open",
-        "打开 Yonder / Open Yonder",
+        "打开小未 / Open 小未",
         true,
         None::<&str>,
     )?;
@@ -26,7 +26,7 @@ pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let quit = MenuItem::with_id(
         app,
         "meeting-quit",
-        "退出 Yonder / Quit Yonder",
+        "退出小未 / Quit 小未",
         true,
         None::<&str>,
     )?;

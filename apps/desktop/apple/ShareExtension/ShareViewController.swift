@@ -102,7 +102,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
             stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -16)
         ])
         guard let target, YonderShareDelivery.root != nil else {
-            finish("请先打开 Yonder 并登录，再重新分享。")
+            finish("请先打开小未并登录，再重新分享。")
             return
         }
         suggested = (extensionContext?.intent as? INSendMessageIntent)?.conversationIdentifier
@@ -134,7 +134,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
                     offline = true
                     all = [ShareRecipient(id: target.conversationId, name: target.botName, detail: "我的助理", isBot: true)]
                 } catch {
-                    finish("无法读取聊天。请打开 Yonder 检查登录状态后重试。")
+                    finish("无法读取聊天。请打开小未检查登录状态后重试。")
                     return
                 }
                 guard !Task.isCancelled, ShareDestination.current()?.identifier == target.identifier,
@@ -144,7 +144,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
                 }
                 if let suggested {
                     guard let match = all.first(where: { "\(target.accountId):\($0.id)" == suggested }) else {
-                        finish("这条分享建议已失效。请重新选择 Yonder。")
+                        finish("这条分享建议已失效。请重新选择小未。")
                         return
                     }
                     selected = [match]
@@ -194,7 +194,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
         confirming = false
         status.text = message
         status.isHidden = false
-        heading.text = "Yonder"
+        heading.text = "小未"
         cancel.setTitle("关闭", for: .normal)
         cancel.isEnabled = true
         sender.isEnabled = false
@@ -302,7 +302,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
             if failed.isEmpty && pending.isEmpty { close(); return }
             var messages = [String]()
             if !failed.isEmpty { messages.append("未发送：\(failed.joined(separator: "、"))。请核对聊天和内容后重新分享。") }
-            if !pending.isEmpty { messages.append("尚未确认送达：\(pending.joined(separator: "、"))。联网后打开 Yonder 将自动续发。") }
+            if !pending.isEmpty { messages.append("尚未确认送达：\(pending.joined(separator: "、"))。联网后打开小未将自动续发。") }
             finish(messages.joined(separator: "\n"))
         }
     }

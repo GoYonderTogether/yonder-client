@@ -259,7 +259,7 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
         }),
         json!({
             "name": "list_bots",
-            "description": "List Yonder Bots with a direct chat available to the signed-in user.",
+            "description": "List 小未 Bots with a direct chat available to the signed-in user.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
         }),
         json!({
@@ -292,7 +292,7 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
         }),
         json!({
             "name": "send_message",
-            "description": "Send text to a Yonder Bot in a direct chat. Returns a message ID. Use get_reply to check for its reply.",
+            "description": "Send text to a 小未 Bot in a direct chat. Returns a message ID. Use get_reply to check for its reply.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -305,7 +305,7 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
         }),
         json!({
             "name": "get_reply",
-            "description": "Check for the reply to one message. Poll the same ID while pending. With conversationId, a message sent before Yonder restarted can still be found.",
+            "description": "Check for the reply to one message. Poll the same ID while pending. With conversationId, a message sent before 小未 restarted can still be found.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -333,7 +333,7 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
         }),
         json!({
             "name": "dispatch_subtask",
-            "description": "Dispatch a task straight into Yonder's shared task list, with its own model and effort. Runs with execution tools and no private memory. Returns the task id at once in background mode.",
+            "description": "Dispatch a task straight into 小未's shared task list, with its own model and effort. Runs with execution tools and no private memory. Returns the task id at once in background mode.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

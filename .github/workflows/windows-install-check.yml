@@ -111,14 +111,16 @@ jobs:
         id: bundle
         shell: pwsh
         run: |
-          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $config = Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json
+          $version = $config.version
           if ($version -cnotmatch '\A0\.[0-9]+\.[0-9]{8}\z') { throw '桌面版本格式无效' }
           $name = "Yonder_${version}_x64-setup.exe"
           $release = 'apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release'
-          $installer = Join-Path $release "bundle/nsis/$name"
+          $installer = Join-Path $release "bundle/nsis/$($config.productName)_${version}_x64-setup.exe"
+          if ((Get-Item -LiteralPath $installer).VersionInfo.ProductName -cne $config.productName) { throw '安装包未使用应用名' }
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           New-Item -ItemType Directory -Force -Path source-candidate | Out-Null
-          Copy-Item -LiteralPath $installer -Destination source-candidate
+          Copy-Item -LiteralPath $installer -Destination "source-candidate/$name"
           "name=$name" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
@@ -268,6 +270,12 @@ jobs:
           "INSTALL_DIR=$dir" >> $env:GITHUB_ENV
           $process = Start-Process -FilePath $installer -ArgumentList '/S',"/D=$dir" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "安装程序退出码 $($process.ExitCode)" }
+          if ((Get-Item -LiteralPath $installer).VersionInfo.ProductName -ceq '小未') {
+            $record = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Yonder'
+            if ($record.DisplayName -cne '小未' -or $record.InstallLocation.Trim('"') -ne $dir) {
+              throw '旧卸载记录未指向改名后的小未安装目录'
+            }
+          }
         env:
           NAME: ${{ steps.download.outputs.name }}
 

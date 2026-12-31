@@ -97,7 +97,7 @@ struct RecordingWidget: Widget {
         RecordingAvatar(data: context.state.avatar, size: 48)
         VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 8) {
-            Text("Yonder").font(.headline)
+            Text("小未").font(.headline)
             Text(label(context.state)).font(.subheadline).foregroundStyle(.white.opacity(0.85))
           }
           .lineLimit(1)
@@ -117,7 +117,7 @@ struct RecordingWidget: Widget {
         DynamicIslandExpandedRegion(.leading) {
           HStack(spacing: 5) {
             RecordingAvatar(data: context.state.avatar, size: 28)
-            Text("Yonder").lineLimit(1).minimumScaleFactor(0.8)
+            Text("小未").lineLimit(1).minimumScaleFactor(0.8)
           }
           .font(.subheadline.weight(.medium))
           .padding(.leading, 6)

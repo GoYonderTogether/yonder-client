@@ -425,7 +425,7 @@ jobs:
           if [ -f "$profile" ]; then args+=(--config "$profile"); fi
           npx --no-install tauri build --target aarch64-apple-darwin "${args[@]}" --bundles app,dmg
           if [ -f "$profile" ]; then
-            app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Yonder.app
+            app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/小未.app
             cmp "$RUNNER_TEMP/yonder-macos-signing/embedded.provisionprofile" "$app/Contents/embedded.provisionprofile"
             signed="$RUNNER_TEMP/yonder-macos-signing/signed.plist"
             codesign -d --entitlements - --xml "$app" > "$signed"
@@ -435,7 +435,7 @@ jobs:
         if: ${{ steps.signing.outputs.enabled == 'true' }}
         run: |
           set -euo pipefail
-          dmg="apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Yonder_${VERSION}_aarch64.dmg"
+          dmg="apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/小未_${VERSION}_aarch64.dmg"
           # Tauri signs the dmg but only submits the app for notarization.
           xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
             --issuer "$APPLE_API_ISSUER" --wait --output-format json > "$RUNNER_TEMP/yonder-macos-notary.json"
@@ -447,11 +447,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # 文件名由 Tauri 按 productName/version/arch 生成；到这里架构是固定的。
+          # Tauri 使用应用名打包，公开下载地址沿用稳定文件名。
           name="Yonder_${VERSION}_aarch64.dmg"
           bundle="apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle"
-          test -f "$bundle/dmg/$name"
-          contents="$bundle/macos/Yonder.app/Contents"
+          dmg="$bundle/dmg/小未_${VERSION}_aarch64.dmg"
+          test -f "$dmg"
+          contents="$bundle/macos/小未.app/Contents"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
           lipo "$contents/MacOS/$executable" -verify_arch arm64
           for helper in bsk bsk-previous; do
@@ -460,9 +461,8 @@ jobs:
             test -x "$binary"
             codesign --verify --strict "$binary"
           done
-          codesign --verify --deep --strict "$bundle/macos/Yonder.app"
+          codesign --verify --deep --strict "$bundle/macos/小未.app"
           if [ "${{ steps.signing.outputs.enabled }}" = true ]; then
-            dmg="$bundle/dmg/$name"
             codesign --verify --deep --strict "$dmg"
             # The install policy is for packages; Gatekeeper assesses disk images with the open policy.
             spctl -a -vv -t install "$dmg" || echo '::warning::install policy did not accept the dmg; checking disk-image open policy'
@@ -472,14 +472,14 @@ jobs:
             mkdir -p "$mountpoint"
             hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg"
             trap 'hdiutil detach "$mountpoint" >/dev/null || true' EXIT
-            app="$mountpoint/Yonder.app"
+            app="$mountpoint/小未.app"
             codesign --verify --deep --strict "$app"
             spctl -a -vv "$app"
             xcrun stapler validate "$app"
           fi
-          mkdir -p dist && cp "$bundle/dmg/$name" "dist/$name"
+          mkdir -p dist && cp "$dmg" "dist/$name"
           # Archive the same signed app Tauri put in the dmg; it is notarized when Apple secrets are configured.
-          tar -czf dist/Yonder.app.tar.gz -C "$bundle/macos" Yonder.app
+          tar -czf dist/Yonder.app.tar.gz -C "$bundle/macos" 小未.app
           echo "file=$name" >> "$GITHUB_OUTPUT"
       - name: Sign updater archive
         working-directory: apps/desktop
@@ -604,7 +604,7 @@ jobs:
         run: |
           $name = "Yonder_$($env:VERSION)_x64-setup.exe"
           $release = "apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release"
-          $src = "$release/bundle/nsis/$name"
+          $src = "$release/bundle/nsis/小未_$($env:VERSION)_x64-setup.exe"
           if (-not (Test-Path $src)) { throw "missing $src" }
           if ($env:SIGNING_THUMBPRINT) {
             $signature = Get-AuthenticodeSignature -LiteralPath $src

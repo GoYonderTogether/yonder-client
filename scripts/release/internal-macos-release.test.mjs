@@ -43,12 +43,13 @@ test("internal updater cannot reuse the production key under a different key ID"
 test("recheck extracted app identity, architecture, Developer ID requirement, executable and tree", (t) => {
 	const folder = mkdtempSync(join(tmpdir(), "internal-mac-test-"));
 	t.after(() => rmSync(folder, { recursive: true, force: true }));
-	const dir = join(folder, "Yonder Internal.app/Contents/MacOS");
+	const dir = join(folder, "小未内测.app/Contents/MacOS");
 	mkdirSync(dir, { recursive: true });
 	const bin = join(dir, "yonder-internal");
 	writeFileSync(bin, plan.applicationId + plan.pubkey);
 	const props = {
 		CFBundleIdentifier: plan.applicationId,
+		CFBundleDisplayName: "小未内测",
 		CFBundleExecutable: "yonder-internal",
 		CFBundleShortVersionString: plan.version,
 	};

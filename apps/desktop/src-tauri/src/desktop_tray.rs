@@ -139,8 +139,12 @@ fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<(bool
     let result = tray.set_title(title.as_ref().map(|v| v.1.as_str()));
     #[cfg(target_os = "windows")]
     let result = tray.set_tooltip(Some(match title.as_ref() {
-        Some((paused, elapsed)) => format!("Yonder  {} {elapsed}", if *paused { "Ⅱ" } else { "●" }),
-        None => "Yonder".to_string(),
+        Some((paused, elapsed)) => format!(
+            "{}  {} {elapsed}",
+            app.package_info().name,
+            if *paused { "Ⅱ" } else { "●" }
+        ),
+        None => app.package_info().name.clone(),
     }));
     if result.is_ok() {
         *current = title;
@@ -357,7 +361,7 @@ pub fn setup(app: &AppHandle) {
         if let Some(panel) = app.get_webview_window(PANEL) {
             let _ = panel.destroy();
         }
-        eprintln!("Yonder tray setup incomplete: {e}");
+        eprintln!("小未 tray setup incomplete: {e}");
     }
     let _ = app;
 }
@@ -383,7 +387,7 @@ fn setup_native(app: &AppHandle) -> Result<(), String> {
     // An unavailable WebView must not remove the user's route back to the main window.
     TrayIconBuilder::with_id(TRAY)
         .icon(TRAY_ICON.clone())
-        .tooltip("Yonder")
+        .tooltip(&app.package_info().name)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -415,7 +419,7 @@ fn setup_native(app: &AppHandle) -> Result<(), String> {
         .map_err(error)?;
 
     let builder = WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html?tray-panel=1".into()))
-        .title("Yonder")
+        .title(&app.package_info().name)
         .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
         .visible(false)
         .focused(false)

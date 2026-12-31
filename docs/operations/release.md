@@ -11,6 +11,8 @@ gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"             
 
 ## Channel Rules & Constraints
 
+The app name is 小未 in every locale. Keep the existing bundle identifiers and download keys. The macOS disk image contains `小未.app`. The release workflow maps the desktop installers and update archive to the existing `Yonder_*` and `Yonder.app.tar.gz` names so older clients can find updates.
+
 - **Promote requirements**: green tag CI, signed macOS/Windows/Android artifacts, matching Web snapshot still retained. Reuses exact candidate bytes, advances stable updates and public Web root, sets GitHub Latest, and requests TestFlight Beta App Review.
 - **Android stable hotfix** requires a stable draft on main, green tag CI and a successful signed Android workflow on that tag. Run `gh workflow run promote-android-manifest.yml --ref main -f version="$VERSION"` with the version without `v`. Verify the release certificate and digest before dispatch. Check the fixed APK URL and stable manifest afterwards. The release stays a draft and other channels stay unchanged.
 - **Stable-only draft**: stages signed packages and Web snapshot as a GitHub draft, starts CI on the exact tag; builds no iOS package and sends no invitations until promotion.

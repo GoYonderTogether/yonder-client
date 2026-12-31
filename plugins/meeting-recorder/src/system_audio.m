@@ -125,7 +125,7 @@ void *yonder_system_audio_start(
                 selfObj != kAudioObjectUnknown ? @[@(selfObj)] : @[];
             CATapDescription *desc =
                 [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:excluded];
-            desc.name = @"Yonder System Audio";
+            desc.name = @"小未 System Audio";
             desc.muteBehavior = CATapUnmuted;
             desc.privateTap = YES;
 
@@ -148,7 +148,7 @@ void *yonder_system_audio_start(
 
             NSString *aggUID = [[NSUUID UUID] UUIDString];
             NSDictionary *aggDesc = @{
-                @kAudioAggregateDeviceNameKey: @"Yonder System Audio Tap",
+                @kAudioAggregateDeviceNameKey: @"小未 System Audio Tap",
                 @kAudioAggregateDeviceUIDKey: aggUID,
                 @kAudioAggregateDeviceIsPrivateKey: @YES,
                 @kAudioAggregateDeviceIsStackedKey: @NO,

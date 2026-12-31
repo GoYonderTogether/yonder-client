@@ -8,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 struct AndroidShare<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 fn download_url(url: &str) -> Result<Url, &'static str> {
-    let invalid = "Expected a public Yonder device download URL.";
+    let invalid = "Expected a public 小未 device download URL.";
     let url = Url::parse(url).map_err(|_| invalid)?;
     if url.scheme() != "https"
         || !matches!(url.host_str(), Some("yonderbot.net" | "yonder.zethai.cn"))
@@ -128,7 +128,7 @@ async fn show_sheet<R: Runtime>(
         let text = CString::new(text).map_err(|error| error.to_string())?;
         let (send, mut receive) = tauri::async_runtime::channel(1);
         app.get_webview_window("main")
-            .ok_or("The Yonder window is not available.")?
+            .ok_or("The 小未 window is not available.")?
             .with_webview(move |webview| {
                 // with_webview supplies a live WKWebView on the UI thread.
                 let shown =

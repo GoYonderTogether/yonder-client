@@ -6,6 +6,8 @@ import { nativePlan } from "./internal-native.mjs";
 const plan = nativePlan("ios", { VITE_YONDER_ENVIRONMENT: "internal", VITE_API_BASE: "https://isolated.example.test" });
 test("iOS simulator bundles only isolated Web assets and omits distribution settings", () => {
 	const config = simulatorConfig(plan);
+	assert.equal(config.productName, "小未内测");
+	assert.equal(config.app.windows[0].title, config.productName);
 	assert.match(config.identifier, /^dev\.yonder\.ios\.internal\.x[a-f0-9]{16}$/);
 	assert.equal(config.build.frontendDist, "../../../dist");
 	assert.equal(config.bundle.active, false);

@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/src-tauri/", import.meta.url));
-const nsis = JSON.parse(readFileSync(join(desktop, "tauri.conf.json"))).bundle.windows.nsis;
+const config = JSON.parse(readFileSync(join(desktop, "tauri.conf.json")));
+const nsis = config.bundle.windows.nsis;
 const hook = nsis.installerHooks;
 
 test("manual Windows setup offers English and Simplified Chinese without prompting during updates", () => {
@@ -18,8 +19,8 @@ test("manual Windows setup offers English and Simplified Chinese without prompti
 		source,
 		/\$\{IfNot\} \$\{Silent\}\s+\$\{AndIf\} \$PassiveMode != 1\s+\$\{AndIf\} \$UpdateMode != 1\s+LangDLL::LangDialog/,
 	);
-	assert.match(source, /\$LANGUAGE == \$\{LANG_SIMPCHINESE\}\s+Abort "Yonder 安装未完成/);
-	assert.match(source, /Abort "Yonder installation incomplete/);
+	assert.match(source, /\$LANGUAGE == \$\{LANG_SIMPCHINESE\}\s+Abort "\$\{PRODUCTNAME\}安装未完成/);
+	assert.match(source, /Abort "\$\{PRODUCTNAME\} installation incomplete/);
 });
 
 test("both Windows installer configurations use the same post-install check", () => {
@@ -40,7 +41,7 @@ test("NSIS rejects unsupported Windows before installing and verifies installed 
 			join(cwd, "test.nsi"),
 			`RequestExecutionLevel user
 SilentInstall silent
-Name "Yonder"
+Name "${config.productName}"
 OutFile "${name}.exe"
 VIProductVersion "0.3.${patch}.0"
 VIAddVersionKey "FileVersion" "0.3.${patch}"
@@ -51,8 +52,26 @@ VIAddVersionKey "LegalCopyright" "Yonder"
 Var PassiveMode
 Var UpdateMode
 !define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
-!define MUI_LANGDLL_REGISTRY_KEY "Software/YonderInstallTest"
+!define PRODUCTNAME "${config.productName}"
+!define MANUKEY "Software\\YonderInstallTest"
+!define MANUPRODUCTKEY "\${MANUKEY}\\\${PRODUCTNAME}"
+!define UNINSTKEY "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\\${PRODUCTNAME}"
+!define MUI_LANGDLL_REGISTRY_KEY "\${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
+!insertmacro MUI_PAGE_WELCOME
+!if "\${UNINSTKEY}" != "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Yonder"
+  !error "lost previous uninstall record"
+!endif
+!if "\${MANUPRODUCTKEY}" != "Software\\YonderInstallTest\\Yonder"
+  !error "lost previous location"
+!endif
+!if "\${MUI_LANGDLL_REGISTRY_KEY}" != "\${MANUPRODUCTKEY}"
+  !error "lost previous language"
+!endif
+; This fixture only works with temporary files. Never touch live shortcuts.
+!macro IsShortcutTarget PATH TARGET
+  Push 0
+!macroend
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_INSTFILES
 ${nsis.languages.map((lang) => `!insertmacro MUI_LANGUAGE "${lang}"`).join("\n")}

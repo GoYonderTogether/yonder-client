@@ -227,7 +227,7 @@ export function internalAndroid(source, planOnly, shared) {
 			mobile.permissions = mobile.permissions.filter((p) => !/^yonder-(notifications|device-download):/.test(p));
 			const csp = `default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${plan.origin}; media-src 'self' blob: ${plan.origin}; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost ${plan.origin} ${plan.origin.replace(/^https/, "wss")}; frame-src 'none'; form-action 'self'`;
 			Object.assign(json, {
-				productName: "Yonder Internal",
+				productName: "小未内测",
 				plugins: { updater: null },
 				app: { security: { capabilities: [mobile, "android-resources"], csp, devCsp: csp } },
 			});

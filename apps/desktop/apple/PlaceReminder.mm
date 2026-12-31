@@ -399,7 +399,7 @@ extern "C" void yonder_ios_schedule_place_transition(double latitude, double lon
                 region.notifyOnEntry = trigger.entry;
                 region.notifyOnExit = trigger.exit;
                 UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-                content.title = @"Yonder";
+                content.title = @"小未";
                 content.body = onExit
                     ? (chinese ? @"这台设备已离开提醒区域。" : @"This device left the reminder area.")
                     : (chinese ? @"这台设备已进入提醒区域。" : @"This device entered the reminder area.");

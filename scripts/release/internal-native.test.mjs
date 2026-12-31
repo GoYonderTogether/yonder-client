@@ -17,6 +17,8 @@ test("requires explicit isolated origin and blocks mobile production IDs", () =>
 test("origin binds native storage, CSP and update boundary", () => {
 	for (const platform of ["windows", "macos"]) {
 		const { config } = nativePlan(platform, env);
+		assert.equal(config.productName, "小未内测");
+		assert.equal(config.app.windows[0].title, config.productName);
 		const local = nativePlan(platform, { ...env, VITE_API_BASE: "http://127.0.0.1:8098" });
 		assert.notEqual(config.identifier, local.config.identifier);
 		assert.match(config.identifier, /^dev\.yonder\.desktop\.internal\.x[0-9a-f]{16}$/);

@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, 
 import { basename, dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { internalProductName } from "./internal-native.mjs";
 import { internalOrigin } from "./internal-origin.mjs";
 import { verify } from "./internal-verify.mjs";
 
@@ -36,7 +37,7 @@ function compile(target, origin, commit) {
 		const receipt = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
 		if (receipt.commit !== commit || receipt.dirty) throw new Error("Mismatched build receipt");
 	} else {
-		const name = target === "macos" ? "Yonder Internal.app" : "yonder-internal.exe";
+		const name = target === "macos" ? `${internalProductName}.app` : "yonder-internal.exe";
 		const item = lstatSync(join(folder, name));
 		if (!(target === "macos" ? item.isDirectory() : item.isFile())) throw new Error("Missing desktop bundle");
 	}
