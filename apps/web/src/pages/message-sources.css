@@ -136,6 +136,10 @@
 .message-sources-row:hover {
 	background: var(--color-bg-hover);
 }
+/* Keep two excerpt lines and the source line in place while the original loads. */
+[data-record-excerpt] .message-sources-row {
+	min-height: 58px;
+}
 .message-sources-row-box {
 	width: 20px;
 	height: 20px;

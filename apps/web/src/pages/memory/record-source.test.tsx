@@ -55,6 +55,173 @@ function show(record: CustomRecordView = row, shared = false) {
 		</QueryClientProvider>,
 	);
 }
+
+function citations(brand: string, title = "消息原文", shared = false, count = 1) {
+	const client = new QueryClient();
+	const run = {
+		id: "r",
+		activity: [
+			{
+				label: "",
+				memorySources: Array.from({ length: count }, (_, i) => ({
+					eventId: `record-${i}`,
+					brand,
+					occurredAt: row.occurredAt,
+					title,
+				})),
+			},
+		],
+	} as Run;
+	const view = render(
+		<QueryClientProvider client={client}>
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<MemoryRouter>
+					<MessageSources run={run} shared={shared} />
+				</MemoryRouter>
+			</I18nextProvider>
+		</QueryClientProvider>,
+	);
+	return { client, ...view };
+}
+
+test("a report disambiguates same-thread placeholders with visible, plain text excerpts and rechecks on open", async () => {
+	const record = {
+		...row,
+		brand: "codex-local",
+		context: { preset: "assistant", thread: { id: "discussion", name: "周会" }, role: "assistant" },
+	};
+	api.memoryRecord.mockImplementation(async (eventId: string) => ({
+		record: {
+			...record,
+			eventId,
+			text:
+				eventId === "record-0" ? "**提前**交付 [方案](https://example.org/share)" : "第二次讨论 https://example.org/",
+		},
+	}));
+	const { client } = citations(record.brand, "消息原文", false, 2);
+	const trigger = screen.getByRole("button", { name: "2 个来源" });
+	expect(trigger.title).toBe("Codex 2");
+	expect(trigger.querySelector("img")?.src).toContain("codex.png");
+	expect(api.memoryRecord).not.toHaveBeenCalled();
+	fireEvent.click(trigger);
+	const first = await screen.findByText("提前交付 方案");
+	await screen.findByText("第二次讨论");
+	const list = screen.getByRole("list");
+	expect(list).toHaveTextContent("Codex · 助手 · 周会");
+	expect(first.closest("button")).toHaveAttribute("aria-description", expect.stringContaining("11月"));
+	expect(list).not.toHaveTextContent(/https|消息原文|codex-local/);
+	expect(api.memoryRecord).toHaveBeenCalledTimes(2);
+	fireEvent.click(first);
+	const dialog = await screen.findByRole("dialog");
+	expect(await within(dialog).findByRole("img", { name: "Codex" })).toHaveAttribute(
+		"src",
+		expect.stringContaining("codex.png"),
+	);
+	expect(api.memoryRecord).toHaveBeenCalledTimes(3);
+	expect(api.memoryRecord).toHaveBeenLastCalledWith("record-0", expect.anything());
+	api.memoryRecord.mockRejectedValue(new Error("revoked"));
+	act(() => applyServerEvent(client, { type: "connectors.changed", eventId: "revoked", at: row.occurredAt }));
+	await waitFor(() => expect(screen.queryByText("提前交付 方案")).toBeNull());
+	await within(dialog).findByText("这条记录暂时无法查看");
+	expect(list).not.toHaveTextContent("第二次讨论");
+});
+
+test("only visible, unlabelled rows fetch an excerpt and closing the list cancels pending reads", async () => {
+	const visible: (() => void)[] = [];
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(private readonly callback: IntersectionObserverCallback) {}
+			observe(target: Element) {
+				visible.push(() =>
+					this.callback(
+						[{ target, isIntersecting: true } as IntersectionObserverEntry],
+						this as unknown as IntersectionObserver,
+					),
+				);
+			}
+			disconnect() {}
+		},
+	);
+	api.memoryRecord.mockReturnValue(new Promise(() => {}));
+	citations("wechat", "消息原文", false, 10);
+	const trigger = screen.getByRole("button");
+	fireEvent.click(trigger);
+	expect(api.memoryRecord).not.toHaveBeenCalled();
+	act(() => visible[4]?.());
+	expect(api.memoryRecord).toHaveBeenCalledTimes(1);
+	expect(api.memoryRecord).toHaveBeenCalledWith("record-4", expect.anything());
+	expect(screen.getByText("加载中…").closest("button")).toHaveTextContent("微信");
+	fireEvent.click(trigger);
+	expect(api.memoryRecord.mock.calls[0]?.[1].aborted).toBe(true);
+});
+
+test("feed excerpts retain the author, cap long text and do not open external data", async () => {
+	const brand = "xiaohongshu";
+	api.memoryRecord.mockResolvedValue({
+		record: {
+			...row,
+			brand,
+			eventId: "record-0",
+			text: "周末散步".repeat(100),
+			context: {
+				preset: "feed",
+				sender: { id: "s", name: "小林" },
+				link: { title: "本周活动", url: "https://example.org/week" },
+			},
+		},
+	});
+	citations(brand);
+	fireEvent.click(screen.getByRole("button"));
+	const item = await screen.findByRole("button", { name: /周末散步.*小红书 · 小林 · example.org/ });
+	expect(item.querySelector(".message-sources-title")?.textContent?.length).toBeLessThan(100);
+	expect(item.querySelector("a, img[src^='https:']")).toBeNull();
+});
+
+test("link records show the article title and destination inside an application citation", async () => {
+	const brand = "hackernews";
+	api.memoryRecord.mockResolvedValue({
+		record: {
+			...row,
+			brand,
+			eventId: "record-0",
+			context: { preset: "link", link: { title: "文章标题", url: "https://news.example.org/a?private=value" } },
+		},
+	});
+	citations(brand, "来源记录");
+	fireEvent.click(screen.getByRole("button"));
+	const item = await screen.findByRole("button", { name: /文章标题.*Hacker News.*news.example.org/ });
+	expect(item).not.toHaveTextContent("private");
+	expect(screen.queryByRole("link")).toBeNull();
+	fireEvent.click(item);
+	expect(await screen.findByRole("link")).toHaveAttribute("href", "https://news.example.org/a?private=value");
+});
+
+test.each([
+	["xiaohongshu", "小红书"],
+	["codex-local-other", "连接器记录"],
+])("readable %s references use a verified app or neutral record identity without a lookup", (brand, label) => {
+	citations(brand, "**首次**试读");
+	const trigger = screen.getByRole("button");
+	expect(trigger.title).toBe(`${label} 1`);
+	fireEvent.click(trigger);
+	const item = screen.getByRole("button", { name: new RegExp(`首次试读.*${label}`) });
+	expect(item.querySelector(".lucide-globe")).toBeNull();
+	if (brand === "codex-local-other") expect(item.querySelector("img")).toBeNull();
+	expect(api.memoryRecord).not.toHaveBeenCalled();
+});
+
+test("shared or mismatched connector citations never disclose a preview", async () => {
+	const shared = citations("wechat", "消息原文", true);
+	expect(shared.container).toBeEmptyDOMElement();
+	expect(api.memoryRecord).not.toHaveBeenCalled();
+	shared.unmount();
+	citations("feishu");
+	api.memoryRecord.mockResolvedValue({ record: { ...row, eventId: "record-0" } });
+	fireEvent.click(screen.getByRole("button"));
+	await screen.findByText("这条记录暂时无法查看");
+	expect(screen.queryByText("Preview")).toBeNull();
+});
 beforeEach(() => {
 	vi.stubGlobal(
 		"ResizeObserver",

@@ -1,12 +1,20 @@
 import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type Run } from "@yonder/protocol";
-import { BrandIcon } from "@yonder/ui-components";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
-import { RecordButton } from "./memory/record-source.tsx";
+import {
+	RecordButton,
+	RecordIcon,
+	recordLink,
+	useRecordEvidence,
+	useRecordLabels,
+	useRecordName,
+} from "./memory/record-source.tsx";
+import { useTileVisible } from "./message-attachment-layout.tsx";
+import { messagePreview } from "./message-preview.ts";
 import {
 	messageSourceGroups,
 	type SourceEntry,
@@ -77,7 +85,7 @@ function SourceGlyph({ kind, url, inRow = false }: { kind: SourceKind; url?: str
 	} else if (kind === "memory") {
 		inner = <SolidDocIcon size={12} />;
 	} else {
-		inner = <BrandIcon name={kind.replace(/^record:/u, "")} size={13} />;
+		inner = <RecordIcon brand={kind.replace(/^record:/u, "")} size={13} />;
 	}
 
 	return inRow ? (
@@ -96,7 +104,8 @@ export function MessageSources({
 	messages?: SourceMessages | undefined;
 	shared?: boolean | undefined;
 }) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
+	const recordName = useRecordName();
 	const id = useId();
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 	const anchor = useRef<HTMLButtonElement>(null);
@@ -119,14 +128,11 @@ export function MessageSources({
 	const visible = groups.slice(0, 3);
 
 	function name(kind: SourceKind) {
-		if (kind.startsWith("record:")) return kind.slice(7);
 		if (kind === "web") return t("me.devices.platforms.web");
 		if (kind === "recording") return t("meetingRecorder.name");
 		if (kind === "message") return t("nav.messages");
-		return (
-			BRANDS.find((b) => b.id === kind)?.name[i18n.language.startsWith("zh") ? "zh" : "en"] ??
-			t("botStatus.memorySources")
-		);
+		if (kind === "memory") return t("botStatus.memorySources");
+		return recordName(kind.replace(/^record:/u, ""));
 	}
 	const description = groups.map(([kind, entries]) => `${name(kind)} ${entries.length}`).join(" · ");
 
@@ -140,7 +146,7 @@ export function MessageSources({
 		.sort((a, b) => (b.timestampMs ?? -1) - (a.timestampMs ?? -1));
 
 	return (
-		<div className="min-w-0 max-w-full text-caption text-[var(--color-text-secondary)]">
+		<div className="min-w-0 max-w-full text-caption text-[var(--color-text-secondary)] has-[[data-record-excerpt]]:w-full">
 			<button
 				ref={anchor}
 				data-message-reference=""
@@ -194,6 +200,72 @@ function SourceText({ title, detail, excerpt = false }: { title: string; detail:
 	);
 }
 
+function excerpt(value = "") {
+	const text = messagePreview(value.slice(0, 800))
+		.replace(/\b(?:https?|codex|file):\/\/[^\s，。！？；、）】》]+/gi, "")
+		.trim();
+	if (/^(?:消息原文|来源记录|Original message|Source record)$/iu.test(text)) return "";
+	const chars = Array.from(text);
+	return chars.length > 96 ? `${chars.slice(0, 96).join("").trimEnd()}…` : text;
+}
+
+function RecordExcerpt({ eventId, brand, detail }: { eventId: string; brand: string; detail: string }) {
+	const { t } = useTranslation();
+	const labels = useRecordLabels();
+	const { query, records } = useRecordEvidence(eventId, undefined, brand);
+	const record = records[0];
+	if (!record)
+		return <SourceText title={t(query.isFetching ? "app.loading" : "memory.recordMissing")} detail={detail} />;
+
+	const { brand: app, who } = labels(record);
+	const { link, preset, thread } = record.context;
+	const host = link && recordLink(link.url)?.hostname;
+	const title =
+		(preset === "link" && excerpt(link?.title)) ||
+		excerpt(record.text) ||
+		excerpt(link?.title) ||
+		excerpt(record.title) ||
+		excerpt(thread?.name) ||
+		t("memory.recordMissing");
+	const context = preset === "link" ? [host] : preset === "feed" ? [who, host] : [who, thread?.name];
+	const subtitle = [...new Set([app, ...context].filter((part) => part && part !== title))].join(" · ");
+	return <SourceText title={title} detail={subtitle || detail} excerpt />;
+}
+
+function RecordRow({
+	entry,
+	eventId,
+	label,
+	time,
+	bucket,
+}: {
+	entry: Exclude<SourceEntry, { kind: "web" }>;
+	eventId: string;
+	label: string;
+	time: string | undefined;
+	bucket: SourceTimeBucket | undefined;
+}) {
+	const ref = useRef<HTMLLIElement>(null);
+	const { brand } = entry.source;
+	const title = excerpt(entry.source.title);
+	const needsExcerpt = !!brand && !title;
+	const visible = useTileVisible(ref, !needsExcerpt, true);
+	const detail = time ? `${label} · ${time}` : label;
+	return (
+		<li ref={ref} data-record-excerpt={needsExcerpt ? "" : undefined}>
+			<RecordButton eventId={eventId} brand={brand} time={time} className="message-sources-row cursor-pointer">
+				<SourceGlyph kind={entry.kind} inRow />
+				{visible && needsExcerpt ? (
+					<RecordExcerpt eventId={eventId} brand={brand} detail={detail} />
+				) : (
+					<SourceText title={title || detail} detail={detail} excerpt />
+				)}
+				<TimeBucketTag bucket={bucket} />
+			</RecordButton>
+		</li>
+	);
+}
+
 function TimeBucketTag({ bucket }: { bucket: SourceTimeBucket | undefined }) {
 	if (!bucket) return null;
 	return <span className={`message-sources-bucket is-${bucket.tier}`}>{bucket.label}</span>;
@@ -244,7 +316,7 @@ function MemoryRows({
 		day: "numeric",
 	});
 	return entries.map((entry) => {
-		const { messageId, conversationId: id, path, title } = entry.source;
+		const { messageId, conversationId: id, path, title, eventId } = entry.source;
 		const label = labelFor(entry.kind);
 		const formattedDate =
 			entry.timestampMs !== undefined
@@ -253,6 +325,10 @@ function MemoryRows({
 		const detail = formattedDate ? `${label} · ${formattedDate}` : label;
 		const bucket =
 			entry.timestampMs !== undefined ? sourceTimeBucket(entry.timestampMs, nowMs, i18n.language) : undefined;
+		if (eventId)
+			return (
+				<RecordRow key={entry.key} entry={entry} eventId={eventId} label={label} time={formattedDate} bucket={bucket} />
+			);
 		const text = title === path ? path.split("/").pop()?.replace(/\.md$/i, "") || title : title;
 		const content = (
 			<>
@@ -267,11 +343,7 @@ function MemoryRows({
 		);
 		return (
 			<li key={entry.key}>
-				{entry.source.eventId ? (
-					<RecordButton eventId={entry.source.eventId} className="message-sources-row cursor-pointer">
-						{content}
-					</RecordButton>
-				) : !(id && messageId) && !path ? (
+				{!(id && messageId) && !path ? (
 					<span className="message-sources-row">{content}</span>
 				) : (
 					<button

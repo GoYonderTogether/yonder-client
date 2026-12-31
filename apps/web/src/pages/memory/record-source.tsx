@@ -3,10 +3,12 @@ import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type CustomRecordContext, type CustomRecordView } from "@yonder/protocol";
 import { Avatar, BrandIcon, Button } from "@yonder/ui-components";
 import { keys, useApi, usePerson } from "@yonder/ui-data";
+import { MessageSquareText } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { useMediaBlob } from "../../preview/use-media-blob.ts";
+import { sourceApps } from "../source-tag.tsx";
 import { ChatDrawer } from "./timeline/timeline-drawer.tsx";
 import "../source-tag.css";
 
@@ -49,13 +51,16 @@ function identity(person: CustomRecordContext["sender"]) {
 	);
 }
 
+// Share the host policy with web citations without requesting third-party assets.
+export function recordLink(url: string) {
+	return url.startsWith("https://") && sourceFaviconUrl(url) && URL.canParse(url) ? new URL(url) : null;
+}
+
 function LinkPreview({ link, open }: { link: NonNullable<CustomRecordContext["link"]>; open?: boolean }) {
 	const { t, i18n } = useTranslation();
-	// Reuse the web source host policy, but never fetch a favicon or external preview.
-	const href =
-		link.url.startsWith("https://") && sourceFaviconUrl(link.url) && URL.canParse(link.url) ? link.url : null;
+	const target = recordLink(link.url);
 	const details = [
-		href ? new URL(href).hostname : null,
+		target?.hostname,
 		link.views != null ? t("memory.recordViews", { formatted: link.views.toLocaleString(i18n.language) }) : null,
 	];
 	const preview = (
@@ -69,8 +74,8 @@ function LinkPreview({ link, open }: { link: NonNullable<CustomRecordContext["li
 			</span>
 		</span>
 	);
-	return open && href ? (
-		<a href={href} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer">
+	return open && target ? (
+		<a href={link.url} target="_blank" rel="noreferrer noopener" referrerPolicy="no-referrer">
 			{preview}
 		</a>
 	) : (
@@ -78,14 +83,44 @@ function LinkPreview({ link, open }: { link: NonNullable<CustomRecordContext["li
 	);
 }
 
-function useLabels() {
+// Match explicit connector identities only. Neither a URL nor the title names the app.
+function recordApp(id: string) {
+	return id === "codex-local" ? "codex" : id;
+}
+
+export function RecordIcon({ brand, size = 16, title }: { brand: string; size?: number; title?: string }) {
+	return (
+		<BrandIcon
+			name={recordApp(brand)}
+			size={size}
+			{...(title && { title })}
+			fallback={<MessageSquareText size={size} aria-hidden />}
+		/>
+	);
+}
+
+export function useRecordName() {
 	const { t, i18n } = useTranslation();
+	return (brand: string, preset?: CustomRecordContext["preset"]) => {
+		const id = recordApp(brand);
+		if (Object.hasOwn(sourceApps, id)) return sourceApps[id as keyof typeof sourceApps];
+		return (
+			BRANDS.find((b) => b.id === id)?.name[i18n.language.startsWith("zh") ? "zh" : "en"] ??
+			t(`connectors.external.${id}.name`, {
+				defaultValue: preset ? t(`recall.preset.${preset}`) : t("recall.kind.event"),
+			})
+		);
+	};
+}
+
+export function useRecordLabels() {
+	const { t } = useTranslation();
+	const name = useRecordName();
 	return (record: CustomRecordView) => {
 		const {
 			context: { sender, thread, preset, role },
 		} = record;
-		const brand =
-			BRANDS.find((b) => b.id === record.brand)?.name[i18n.language.startsWith("zh") ? "zh" : "en"] ?? record.brand;
+		const brand = name(record.brand, preset);
 		const who =
 			record.direction === "outgoing"
 				? t("members.group.you")
@@ -102,12 +137,12 @@ function useLabels() {
 }
 
 export function RecordTag({ record }: { record: CustomRecordView }) {
-	const { brand, label } = useLabels()(record);
+	const { brand, label } = useRecordLabels()(record);
 	const { sender, thread, link } = record.context;
 	return (
 		<RecordButton eventId={record.eventId} className="inline-flex max-w-full flex-col items-start gap-1 text-start">
 			<span className="source-tag" data-source-tag={record.brand} title={label}>
-				<BrandIcon name={record.brand} size={16} title={brand} />
+				<RecordIcon brand={record.brand} title={brand} />
 				{identity(sender ?? thread)}
 				<span className="truncate">{label}</span>
 			</span>
@@ -118,10 +153,14 @@ export function RecordTag({ record }: { record: CustomRecordView }) {
 
 export function RecordButton({
 	eventId,
+	brand,
+	time,
 	children,
 	className,
 }: {
 	eventId: string;
+	brand?: string | undefined;
+	time?: string | undefined;
 	children: ReactNode;
 	className: string;
 }) {
@@ -132,12 +171,14 @@ export function RecordButton({
 				type="button"
 				data-message-reference=""
 				className={className}
+				title={time}
+				aria-description={time}
 				aria-haspopup="dialog"
 				onClick={() => setOpen(true)}
 			>
 				{children}
 			</button>
-			{open ? <RecordDrawer key={eventId} eventId={eventId} onClose={() => setOpen(false)} /> : null}
+			{open ? <RecordDrawer key={eventId} eventId={eventId} brand={brand} onClose={() => setOpen(false)} /> : null}
 		</>
 	);
 }
@@ -172,7 +213,7 @@ export function ConnectorMessage({ eventId, source, threadId }: { eventId: strin
 	const api = useApi();
 	const owner = usePerson()?.id;
 	const { t } = useTranslation();
-	const labels = useLabels();
+	const labels = useRecordLabels();
 	const [scope, setScope] = useState<Scope>();
 	const query = useQuery({
 		queryKey: keys.memory.original(owner, eventId),
@@ -202,7 +243,7 @@ export function ConnectorMessage({ eventId, source, threadId }: { eventId: strin
 					eventId={eventId}
 					className="inline-flex min-w-0 max-w-full items-center gap-1 text-caption text-[var(--color-accent-text)]"
 				>
-					<BrandIcon name={record.brand} size={16} title={brand} />
+					<RecordIcon brand={record.brand} title={brand} />
 					<span className="truncate">
 						{brand} · {t("memory.recordOpen")}
 					</span>
@@ -217,21 +258,11 @@ export function ConnectorMessage({ eventId, source, threadId }: { eventId: strin
 	);
 }
 
-function RecordDrawer({
-	eventId,
-	initialScope,
-	onClose,
-}: {
-	eventId: string;
-	initialScope?: Scope;
-	onClose: () => void;
-}) {
+// Visible citation previews and the drawer share revocation, never a persisted copy.
+// Opening the drawer always rechecks the original before displaying its contents.
+export function useRecordEvidence(selected: string, scope?: Scope, brand?: string) {
 	const api = useApi();
 	const owner = usePerson()?.id;
-	const { t, i18n } = useTranslation();
-	const labels = useLabels();
-	const [scope, setScope] = useState<Scope | undefined>(initialScope);
-	const [selected, setSelected] = useState(eventId);
 	const thread = scope && "threadId" in scope ? scope : undefined;
 	const query = useInfiniteQuery({
 		queryKey: keys.memory.evidence(owner, selected, scope),
@@ -261,7 +292,8 @@ function RecordDrawer({
 			if (scope && "senderId" in scope)
 				return api.memoryRecords({ ...scope, ...(pageParam ? { before: pageParam } : {}) }, signal);
 			const { record } = await api.memoryRecord(selected, signal);
-			if (record.eventId !== selected) throw new Error("unavailable_record");
+			if (record.eventId !== selected || (brand && recordApp(record.brand) !== recordApp(brand)))
+				throw new Error("unavailable_record");
 			return { records: [record], nextBefore: undefined };
 		},
 		getNextPageParam: (last, _, _cursor, cursors) => (cursors.includes(last.nextBefore) ? undefined : last.nextBefore),
@@ -277,6 +309,26 @@ function RecordDrawer({
 			}
 		}
 	}
+	return { query, records };
+}
+
+function RecordDrawer({
+	eventId,
+	brand,
+	initialScope,
+	onClose,
+}: {
+	eventId: string;
+	brand?: string | undefined;
+	initialScope?: Scope;
+	onClose: () => void;
+}) {
+	const { t, i18n } = useTranslation();
+	const labels = useRecordLabels();
+	const [scope, setScope] = useState<Scope | undefined>(initialScope);
+	const [selected, setSelected] = useState(eventId);
+	const thread = scope && "threadId" in scope ? scope : undefined;
+	const { query, records } = useRecordEvidence(selected, scope, selected === eventId ? brand : undefined);
 	const first = records[0];
 	const stamp = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
 	const footer = (
@@ -312,7 +364,7 @@ function RecordDrawer({
 			onClose={onClose}
 			footer={footer}
 			anchor={thread?.latest ? "" : selected}
-			icon={first ? <BrandIcon name={first.brand} size={16} title={labels(first).brand} /> : null}
+			icon={first ? <RecordIcon brand={first.brand} title={labels(first).brand} /> : null}
 			lines={records.map((r) => ({
 				id: r.eventId,
 				who: labels(r).who || labels(r).brand,
