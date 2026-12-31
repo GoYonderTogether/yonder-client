@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/headless",
 	"version": "0.3.26121005",
-	"description": "Cross-platform headless CLI daemon for Yonder (Linux, macOS, Windows)",
+	"description": "Cross-platform headless CLI daemon for 小未 (Linux, macOS, Windows)",
 	"type": "module",
 	"engines": {
 		"node": ">=22.19"

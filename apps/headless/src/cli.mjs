@@ -202,7 +202,7 @@ function printServiceGuide() {
 	const node = process.execPath;
 	if (process.platform === "linux") {
 		console.log(`[Unit]
-Description=Yonder Headless Agent
+Description=小未无图形客户端
 After=network-online.target
 
 [Service]
@@ -225,7 +225,7 @@ WantedBy=multi-user.target`);
 }
 
 function help() {
-	console.log(`yonder-headless — Yonder 跨平台无图形客户端（Linux / macOS / Windows）
+	console.log(`yonder-headless — 小未跨平台无图形客户端（Linux / macOS / Windows）
 
 用法:
   yonder-headless login [--server URL] [--name 设备名] [--file-tools [--read-files]] [--terminal]

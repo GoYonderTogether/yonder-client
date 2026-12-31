@@ -137,7 +137,7 @@ export default function Contacts() {
 						void action(async () => {
 							const code = await Taro.scanCode({ scanType: ["qrCode"] });
 							const handle = qrTarget(code.result, client.baseUrl);
-							if (!handle) throw new Error(t("不是有效的 Yonder 二维码", "Not a valid Yonder QR code"));
+							if (!handle) throw new Error(t("不是有效的小未二维码", "Not a valid 小未 QR code"));
 							if (handle.startsWith("/i/")) {
 								go(`/pages/sign-in/index?invite=${encodeURIComponent(handle.slice(3))}`);
 								return;

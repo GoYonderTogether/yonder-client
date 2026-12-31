@@ -235,7 +235,7 @@ export default function SignIn() {
 					<>
 						<Image className="mini-auth-brand-logo mini-auth-logo-light" src={logo} />
 						<Image className="mini-auth-brand-logo mini-auth-logo-dark" src={darkLogo} />
-						<Text>Yonder</Text>
+						<Text>小未</Text>
 					</>
 				}
 			>
@@ -247,7 +247,7 @@ export default function SignIn() {
 								? t("完善资料", "Complete your profile")
 								: mode === "reset" && entry === "phone"
 									? t("重置密码", "Reset password")
-									: t("登录 Yonder", "Sign in to Yonder")}
+									: t("登录小未", "Sign in to 小未")}
 					</AuthTitle>
 					{inviteTicket ? (
 						<InviteActivation

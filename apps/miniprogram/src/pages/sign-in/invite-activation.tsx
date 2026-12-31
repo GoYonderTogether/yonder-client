@@ -113,7 +113,7 @@ export function InviteActivation({
 			{original && resolved ? (
 				<Text>
 					{resolved.kind === "official"
-						? t("Yonder 官方邀请", "Official Yonder invitation")
+						? t("小未官方邀请", "Official 小未 invitation")
 						: t(`由 ${resolved.inviter.displayName} 邀请`, `Invited by ${resolved.inviter.displayName}`)}
 				</Text>
 			) : null}

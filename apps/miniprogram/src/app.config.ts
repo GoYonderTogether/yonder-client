@@ -22,7 +22,12 @@ export default defineAppConfig({
 		"pages/invite/index",
 		"pages/legal/index",
 	],
-	window: { navigationStyle: "custom", backgroundColor: "#f5f5f3", backgroundTextStyle: "dark" },
+	window: {
+		navigationStyle: "custom",
+		navigationBarTitleText: "小未",
+		backgroundColor: "#f5f5f3",
+		backgroundTextStyle: "dark",
+	},
 	lazyCodeLoading: "requiredComponents",
 	darkmode: true,
 });

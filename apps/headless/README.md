@@ -1,6 +1,6 @@
-# `@yonder/headless` — Yonder 跨平台无图形客户端
+# 小未跨平台无图形客户端（`@yonder/headless`）
 
-适用于 Linux 服务器、无头容器，以及希望以纯 CLI 方式接入 Yonder Bot 远程控制的 macOS / Windows 设备。零第三方运行时依赖（仅需 Node.js >= 22）。
+适用于 Linux 服务器、无头容器，以及希望以纯 CLI 方式接入小未远程控制的 macOS / Windows 设备。零第三方运行时依赖（仅需 Node.js >= 22）。
 
 ## 功能
 
@@ -58,4 +58,4 @@ node apps/headless/src/cli.mjs install-service
 
 独立服务通过 Unix 套接字提供 HTTP `POST /v1/responses`，校验 `X-Yonder-Endpoint-Id`、`X-Yonder-Revision`、模型和请求内容。请求为 Responses JSON（`stream: true`、`store: false`）。服务自行保存上游凭据、处理续期与脱敏。成功返回 HTTP 200 和 `text/event-stream`，每个事件含 JSON data，单帧不超过 64 KiB。收到 `response.completed` 后客户端补发 `[DONE]`，提前断开按失败处理。失败返回非 200 和形如 `{"error":"quota_exhausted"}` 的 JSON。无法识别的错误码按上游拒绝处理。客户端断开时服务应取消上游请求。
 
-设备在线只代表中转已连接。若要在设备模型不可用时自动转到 Yonder，请在自动回退设置里确认允许设备转云。额外余额单独授权。
+设备在线只代表中转已连接。若要在设备模型不可用时自动转到小未，请在自动回退设置里确认允许设备转云。额外余额单独授权。

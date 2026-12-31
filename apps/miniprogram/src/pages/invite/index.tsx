@@ -10,7 +10,7 @@ export default function Invite() {
 	const activation = data?.activation;
 	const full = activation?.remaining === 0;
 	useShareAppMessage(() => ({
-		title: t("和我一起使用 Yonder", "Join me on Yonder"),
+		title: t("和我一起使用小未", "Join me on 小未"),
 		path: full ? "/pages/sign-in/index" : `/pages/sign-in/index?invite=${encodeURIComponent(data?.code || "")}`,
 	}));
 	return (

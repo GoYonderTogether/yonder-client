@@ -41,8 +41,8 @@ function accessLabel(row: ConnectorRequestView, deviceName?: string) {
 		return {
 			title: t("选择要授权的文件夹", "Choose a folder to share"),
 			detail: t(
-				`请在 ${row.deviceName ?? "目标 Mac"} 的 Yonder 中打开这张卡。`,
-				`Open this card in Yonder on ${row.deviceName ?? "the target Mac"}.`,
+				`请在 ${row.deviceName ?? "目标 Mac"} 上的小未中打开这张卡。`,
+				`Open this card in 小未 on ${row.deviceName ?? "the target Mac"}.`,
 			),
 		};
 
@@ -177,7 +177,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		row?.selectFolder && row.state !== "granted"
 			? access?.detail
 			: unavailable
-				? t("在可用设备上打开 Yonder 后重试。", "Open Yonder on an available device and try again.")
+				? t("在可用设备上打开小未后重试。", "Open 小未 on an available device and try again.")
 				: actionable && selected
 					? access?.detail
 					: undefined;

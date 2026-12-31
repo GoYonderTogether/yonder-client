@@ -317,12 +317,7 @@ export default function Chat() {
 						<View className="mini-chat-empty">
 							{agentPeer ? null : (
 								<View className="mini-chat-empty-icon">
-									<ChatAvatar
-										name={botMember?.displayName || "Yonder"}
-										kind="bot"
-										src={botMember?.avatarUrl}
-										size={40}
-									/>
+									<ChatAvatar name={botMember?.displayName || "小未"} kind="bot" src={botMember?.avatarUrl} size={40} />
 								</View>
 							)}
 							<Text>{t("还没有消息", "No messages yet")}</Text>
