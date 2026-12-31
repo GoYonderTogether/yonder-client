@@ -71,6 +71,8 @@ test("while the first finger records, another finger scrolls and opens a quote w
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger, tap] });
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [tap] });
 	await expect(page.locator('[data-message-id="m-05"]')).toHaveAttribute("data-message-highlighted");
+	await expect(page.locator("[data-message-fullscreen]")).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("quote-jump.png"), scale: "css" });
 	await expect(overlay).toBeVisible();
 	await expect.poll(() => bytes).toBeGreaterThan(initialBytes + 16000);
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...finger, y: finger.y - 80 }] });

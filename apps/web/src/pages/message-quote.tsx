@@ -52,7 +52,8 @@ export function MessageQuote({
 				data-message-quote
 				aria-haspopup={preview ? "dialog" : undefined}
 				onClick={(event) => {
-					if (preview) setOrigin(event.currentTarget);
+					// While holding to talk the recording overlay covers the reader’s jump control.
+					if (preview && !document.querySelector(".composer-recording")) setOrigin(event.currentTarget);
 					else onJump(replyTo.id, event.detail === 0, event.currentTarget);
 				}}
 			>
