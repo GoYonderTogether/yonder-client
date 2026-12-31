@@ -189,6 +189,7 @@ export interface Conversation {
 	historyClearedThrough?: ChatHistoryCutoff;
 	lastMessageAt: string | null;
 	lastMessage?: {
+		delegatedByBot?: Message["delegatedByBot"];
 		body: string | null;
 		/** List preview of this reply. Never substitutes for the original body in chat. */
 		briefSummary?: string;
@@ -265,6 +266,8 @@ export interface BriefResponse {
 }
 
 export interface Message {
+	/** The Bot that sent this on the sender’s behalf. Membership and senderId remain human. */
+	delegatedByBot?: { id: string; name: string };
 	/** Optional interactive presentation. The text remains readable on older clients. */
 	replyUI?: ReplyUI;
 	/** Optional short text for the conversation list, linked to this reply only. */
@@ -281,6 +284,16 @@ export interface Message {
 	 * for each viewer, so a closed switch or an edited card applies to messages already sent.
 	 */
 	memberCard?: { handle: string };
+	/** A frozen write-up. Only the summary is in body. No reference to the private recording. */
+	sharedMinutes?: { title: string; authorName: string; startedAt: number; endedAt: number | null };
+	/** A read-only snapshot. File ids reference copies on this message only. */
+	forwardedMessages?: {
+		senderName: string;
+		createdAt: string;
+		body: string;
+		attachmentIds: string[];
+		delegatedByBot?: Message["delegatedByBot"];
+	}[];
 	reaction?: string;
 	outwardRequest?: import("./outward.ts").OutwardRequestCard;
 	channelAttemptId?: string;
@@ -310,6 +323,7 @@ export interface Message {
 	feedback?: "up" | "down";
 	replyToId: string | null;
 	replyTo?: {
+		delegatedByBot?: Message["delegatedByBot"];
 		id: string;
 		senderId: string;
 		/** At most 80 characters. */
