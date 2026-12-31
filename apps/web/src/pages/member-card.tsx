@@ -6,7 +6,6 @@ import {
 	useFriendRequestActions,
 	useMemberProfile,
 	usePublicMemberProfile,
-	useStartBotChat,
 } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { LockKeyhole, Settings } from "lucide-react";
@@ -99,8 +98,7 @@ export function isCardNotFound(error: unknown): boolean {
 /**
  * The card a signed-in reader opens at `/@handle`: who this is, and the one thing they came to do
  * (17 3.4, 3.6). An existing chat opens directly; a person with no chat yet goes through the
- * contact flow, which answers with the conversation it created; someone else's Bot starts through
- * the visit flow the server owns (19 第二节).
+ * contact flow. Bot cards remain viewable, but People does not support chatting with another person’s Bot.
  */
 export function MemberCardView({ handle, ...handlers }: MemberCardHandlers & { handle: string }) {
 	const { t } = useTranslation();
@@ -108,7 +106,6 @@ export function MemberCardView({ handle, ...handlers }: MemberCardHandlers & { h
 	const contacts = useContactActions();
 	const requests = useFriendRequestActions();
 	const [sent, setSent] = useState(false);
-	const startChat = useStartBotChat();
 	const [failure, setFailure] = useState<string | null>(null);
 	const fail = (error: unknown) => setFailure(memberFailureText(error, t));
 
@@ -148,13 +145,6 @@ export function MemberCardView({ handle, ...handlers }: MemberCardHandlers & { h
 		if (!memberId) return;
 		requests.request.mutate(memberId, { onSuccess: () => setSent(true), onError: fail });
 	};
-	const chat = () => {
-		setFailure(null);
-		startChat.mutate(handle, {
-			onSuccess: ({ conversation }) => handlers.onOpenConversation(conversation.id),
-			onError: fail,
-		});
-	};
 
 	return (
 		<div className="flex flex-col">
@@ -172,12 +162,11 @@ export function MemberCardView({ handle, ...handlers }: MemberCardHandlers & { h
 			{sent ? <p role="status">{t("friendRequests.sent")}</p> : null}
 			<MemberProfile
 				profile={profile.data}
-				{...(self ? {} : { onMessage: message })}
-				{...(card.kind === "bot" ? { onChat: chat } : { onAddContact: sent ? undefined : add })}
+				{...(card.kind === "person" && !self ? { onMessage: message, onAddContact: sent ? undefined : add } : {})}
 				onOpenOwner={handlers.onOpenOwner}
 				onOpenBot={handlers.onOpenBot}
 				error={failure}
-				busy={contacts.addContact.isPending || startChat.isPending || requests.request.isPending}
+				busy={contacts.addContact.isPending || requests.request.isPending}
 			/>
 		</div>
 	);

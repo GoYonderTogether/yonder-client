@@ -9,6 +9,8 @@ import { CreateGroup } from "../chat-actions/create-group.tsx";
 import { ForwardMessageDialog } from "../forward-message-dialog.tsx";
 import { FriendRequestDetail } from "../friend-requests.tsx";
 
+import { MemberCardView } from "../member-card.tsx";
+
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<typeof import("@yonder/ui-shell")>()),
 	PEOPLE_ENABLED: true,
@@ -42,6 +44,10 @@ const chats = [
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useBot: () => bot,
+	useMemberProfile: () => ({
+		isFetchedAfterMount: true,
+		data: { card: remote, memberId: remote.id, relation: "none", conversationId: "e" },
+	}),
 	usePerson: () => self,
 	useContacts: () => contactList(),
 	useFriendRequests: () => ({ data: { items: requests() } }),
@@ -200,4 +206,21 @@ test("mobile group confirmation stays in the header and submits the member form"
 	fireEvent.click(done);
 	expect(createGroup).toHaveBeenCalledOnce();
 	expect(createGroup).toHaveBeenCalledWith({ memberIds: ["Chen", "Lee"] }, expect.anything());
+});
+
+test("a remote Bot card stays readable without opening an unsupported chat", () => {
+	render(
+		<I18nextProvider i18n={i18n}>
+			<MemberCardView
+				handle={remote.handle}
+				onOpenConversation={vi.fn()}
+				onOpenOwner={vi.fn()}
+				onOpenBot={vi.fn()}
+				onOpenPrivacy={vi.fn()}
+				onHome={vi.fn()}
+			/>
+		</I18nextProvider>,
+	);
+	expect(screen.getByText("RemoteBot")).toBeVisible();
+	expect(screen.queryByRole("button", { name: /发消息|聊天/ })).toBeNull();
 });
