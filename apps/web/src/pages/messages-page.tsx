@@ -485,6 +485,7 @@ export function ConversationPage({
 					<div
 						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)]`}
 						role="log"
+						data-main-bot-home={mainBotHome || undefined}
 						aria-label={t("nav.people")}
 					>
 						{!messages.hasNextPage ? item?.intro : null}

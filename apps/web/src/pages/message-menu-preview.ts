@@ -15,7 +15,9 @@ export function liftMessage(source: HTMLElement, panel: HTMLElement) {
 	preview.setAttribute("aria-hidden", "true");
 	preview.classList.add("message-menu-preview");
 	preview.style.width = `${source.offsetWidth}px`;
-	preview.style.fontSize = getComputedStyle(source).fontSize;
+	const style = getComputedStyle(source);
+	preview.style.fontSize = style.fontSize;
+	preview.style.borderRadius = style.borderRadius;
 	panel.before(preview);
 	source.setAttribute("data-message-lifted", "");
 	return {

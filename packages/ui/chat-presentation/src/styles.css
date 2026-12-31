@@ -203,6 +203,14 @@
 	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail) var(--radius-bubble-body);
 }
 
+[data-main-bot-home] .message-bubble {
+	border-radius: var(--radius-bubble-body);
+}
+
+[data-main-bot-home] .message-bubble:not(.message-voice-button) {
+	font-size: calc(0.9375rem * var(--web-ui-size-ratio, 1));
+}
+
 [data-theme="dark"] .message-bubble-incoming {
 	background: var(--color-bg-subtle);
 }

@@ -28,9 +28,7 @@ async function openChat(page: Page) {
 	return { runs, own, incoming };
 }
 
-test("a long bubble wraps inside its column and keeps a tighter lower-left corner for incoming text", async ({
-	page,
-}) => {
+test("a long Bot reply wraps inside its column and keeps four equal corners", async ({ page }) => {
 	await openChat(page);
 	const bubble = page.locator('[data-message-id="menu-03"] .message-bubble');
 	await expect(bubble).toBeVisible();
@@ -54,7 +52,7 @@ test("a long bubble wraps inside its column and keeps a tighter lower-left corne
 	});
 	expect(geometry.lines).toBeGreaterThan(1);
 	expect(geometry.width).toBeLessThanOrEqual(geometry.columnWidth + 1);
-	expect(geometry.radii).toEqual(["20px", "20px", "20px", "6px"]);
+	expect(geometry.radii).toEqual(["20px", "20px", "20px", "20px"]);
 });
 
 test("the header's Bot status control opens the Bot's own pane", async ({ page }) => {
@@ -407,6 +405,8 @@ test.describe("touch excerpts", () => {
 		const preview = page.locator(".message-menu-preview");
 		await expectInsideViewport(menu, page);
 		await expectInsideViewport(preview, page);
+		await expect(preview).toHaveCSS("border-radius", "20px");
+		await expect(preview.locator(".message-content")).toHaveCSS("font-size", "15px");
 		await expect(preview.locator(".message-content")).toHaveText(longText.repeat(28));
 		await expect(preview.locator("[data-long-message-control]")).toHaveText("展开全文");
 		const a = await menu.boundingBox(),

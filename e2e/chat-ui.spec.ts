@@ -77,12 +77,6 @@ async function assertBubbles(page: Page) {
 			parent = log.getBoundingClientRect();
 		const incomingStyle = getComputedStyle(incoming);
 		const outgoingStyle = getComputedStyle(outgoing);
-		const radii = (style: CSSStyleDeclaration) => [
-			style.borderTopLeftRadius,
-			style.borderTopRightRadius,
-			style.borderBottomRightRadius,
-			style.borderBottomLeftRadius,
-		];
 		return {
 			incomingLeft: left.left,
 			outgoingRight: right.right,
@@ -90,24 +84,20 @@ async function assertBubbles(page: Page) {
 			logRight: parent.right,
 			incomingColor: incomingStyle.backgroundColor,
 			outgoingColor: outgoingStyle.backgroundColor,
-			incomingRadii: radii(incomingStyle),
-			outgoingRadii: radii(outgoingStyle),
 			incomingTail: getComputedStyle(incoming, "::after").content,
 			outgoingTail: getComputedStyle(outgoing, "::after").content,
-			body: incomingStyle.getPropertyValue("--radius-bubble-body").trim(),
-			tail: incomingStyle.getPropertyValue("--radius-bubble-tail").trim(),
 		};
 	});
 	expect(geometry.incomingLeft).toBeCloseTo(geometry.logLeft, 0);
 	expect(geometry.outgoingRight).toBeCloseTo(geometry.logRight, 0);
 	expect(geometry.incomingColor).not.toBe(geometry.outgoingColor);
 	expect(geometry.incomingColor).not.toBe("rgba(0, 0, 0, 0)");
-	// Only the lower corner facing the sender is tighter. No extra tail is painted.
-	const { body, tail } = geometry;
-	expect(Number.parseFloat(tail)).toBeGreaterThan(0);
-	expect(Number.parseFloat(body)).toBeGreaterThan(Number.parseFloat(tail));
-	expect(geometry.incomingRadii).toEqual([body, body, body, tail]);
-	expect(geometry.outgoingRadii).toEqual([body, body, tail, body]);
+	for (const bubble of [incoming, outgoing]) {
+		await expect(bubble).toHaveCSS("border-radius", "20px");
+		const text = bubble.locator(".message-content");
+		await expect(text).toHaveCSS("font-size", "15px");
+		await expect(text).toHaveCSS("line-height", "24px");
+	}
 	expect(geometry.incomingTail).toBe("none");
 	expect(geometry.outgoingTail).toBe("none");
 }
