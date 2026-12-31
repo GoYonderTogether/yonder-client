@@ -47,3 +47,47 @@ button.message-quote:focus-visible {
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 }
+
+.message-fullscreen-surface[data-has-footer] {
+	background: linear-gradient(var(--color-bg-subtle), var(--color-bg-subtle)), var(--color-bg-base);
+}
+
+.message-fullscreen-surface[data-has-footer] .message-fullscreen-scroll {
+	display: flex;
+	flex-direction: column;
+	padding-inline: max(var(--spacing-8), 8vw);
+	padding-top: calc(var(--safe-area-top, env(safe-area-inset-top)) + var(--spacing-10) + var(--spacing-8));
+	padding-bottom: var(--spacing-5);
+}
+
+.message-fullscreen-surface[data-has-footer] .message-fullscreen-body {
+	margin-block: auto;
+}
+
+.message-quote-text {
+	font-size: var(--text-h1);
+	line-height: 1.8;
+	white-space: pre-wrap;
+}
+
+.message-quote-footer {
+	padding: var(--spacing-2) var(--spacing-8)
+		calc(var(--safe-area-bottom, env(safe-area-inset-bottom)) + var(--spacing-8));
+}
+
+.message-quote-footer button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	min-height: var(--spacing-10);
+	padding-inline: var(--spacing-4) var(--spacing-3);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-surface);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+}
+
+.message-quote-footer svg {
+	color: var(--color-text-secondary);
+}

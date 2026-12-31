@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { devices, expect, test } from "@playwright/test";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 test.use({ serviceWorkers: "block", reducedMotion: "reduce", viewport: { width: 1280, height: 820 } });
@@ -147,34 +147,68 @@ test("nearby and unavailable quotes preserve the way back until the reader reach
 	await expect(back).toHaveCount(0);
 });
 
-test("a selected excerpt in a collapsed message is revealed and highlighted without tinting the full bubble", async ({
-	page,
-}) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	const excerpt = "唯一需要核对的时间是周六下午两点。";
-	const long = { ...original, body: "这段内容在展开前很长。".repeat(95) + excerpt + "最后一段。".repeat(18) };
-	const reference = { ...reply, body: `> 「${excerpt}」\n\n再核对一下。` };
-	await isolateChat(page, {
-		items: items.map((m) => (m.id === long.id ? long : m.id === reference.id ? reference : m)),
+test.describe("phone quote reader", () => {
+	const { userAgent, hasTouch, isMobile, viewport } = devices["iPhone 13"];
+	test.use({ userAgent, hasTouch, isMobile, viewport });
+
+	test("tap reads beyond the snippet and dismissing keeps the chat in place", async ({ page }) => {
+		const body = `${"周末评审的安排如下。".repeat(12)}\n请带上设计稿。`;
+		await isolateChat(page, {
+			items: items.map((m) =>
+				m === original
+					? { ...m, body }
+					: m === reply
+						? { ...m, replyTo: { ...reply.replyTo, snippet: body.slice(0, 80) } }
+						: m,
+			),
+		});
+		await page.goto("/ai");
+		const button = page.locator(quote);
+		await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+		const top = () => button.evaluate((el) => el.getBoundingClientRect().top);
+		const before = await top();
+		await button.tap();
+		const reader = page.getByRole("dialog");
+		await expect(reader.locator("p")).toHaveText(body);
+		await expect(reader.getByRole("button", { name: "定位到聊天位置" })).toBeInViewport();
+		await reader.locator("p").tap();
+		await expect(reader).toHaveCount(0);
+		await expect.poll(top).toBeCloseTo(before, 0);
+		await expect(page.locator(target)).not.toHaveAttribute("data-message-highlighted");
 	});
-	await page.goto("/ai");
-	const row = page.locator(target);
-	await expect(row.locator("[data-long-message-collapsed]")).toHaveCount(1);
-	await page.locator(quote).click();
-	await expect(row).toHaveAttribute("data-message-highlighted");
-	await expect(row.locator("[data-long-message-collapsed], [data-message-jump-target]")).toHaveCount(0);
-	const mark = await page.evaluate(() => {
-		const range = CSS.highlights.get("message-jump-excerpt")?.values().next().value as Range | undefined;
-		return {
-			text: range?.toString(),
-			top: range?.getBoundingClientRect().top,
-			bottom: range?.getBoundingClientRect().bottom,
-			limit: document.querySelector("[data-chat-jump-latest]")?.getBoundingClientRect().top,
-		};
+
+	test("a selected excerpt in a collapsed message is revealed and highlighted without tinting the full bubble", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const excerpt = "唯一需要核对的时间是周六下午两点。";
+		const long = { ...original, body: "这段内容在展开前很长。".repeat(95) + excerpt + "最后一段。".repeat(18) };
+		const reference = { ...reply, body: `> 「${excerpt}」\n\n再核对一下。` };
+		await isolateChat(page, {
+			items: items.map((m) => (m.id === long.id ? long : m.id === reference.id ? reference : m)),
+		});
+		await page.goto("/ai");
+		const row = page.locator(target);
+		await expect(row.locator("[data-long-message-collapsed]")).toHaveCount(1);
+		await page.locator(quote).click();
+		const reader = page.getByRole("dialog");
+		await expect(reader.locator("p")).toHaveText(excerpt);
+		await reader.getByRole("button", { name: "定位到聊天位置" }).click();
+		await expect(row).toHaveAttribute("data-message-highlighted");
+		await expect(row.locator("[data-long-message-collapsed], [data-message-jump-target]")).toHaveCount(0);
+		const mark = await page.evaluate(() => {
+			const range = CSS.highlights.get("message-jump-excerpt")?.values().next().value as Range | undefined;
+			return {
+				text: range?.toString(),
+				top: range?.getBoundingClientRect().top,
+				bottom: range?.getBoundingClientRect().bottom,
+				limit: document.querySelector("[data-chat-jump-latest]")?.getBoundingClientRect().top,
+			};
+		});
+		expect(mark.text).toBe(excerpt);
+		expect(mark.top).toBeGreaterThan(0);
+		expect(mark.bottom).toBeLessThan(mark.limit ?? 0);
 	});
-	expect(mark.text).toBe(excerpt);
-	expect(mark.top).toBeGreaterThan(0);
-	expect(mark.bottom).toBeLessThan(mark.limit ?? 0);
 });
 
 test("a late history page cannot replace a newer jump", async ({ page }) => {
@@ -204,4 +238,21 @@ test("a late history page cannot replace a newer jump", async ({ page }) => {
 	await expect(page.locator(target)).toHaveCount(1);
 	await expect(newer).toBeInViewport();
 	await expect(page.locator(target)).not.toHaveAttribute("data-message-highlighted");
+});
+
+test("a quote at the end has one return shortcut and restores the original offset", async ({ page }) => {
+	await isolateChat(page, { items: items.slice(0, 29) });
+	await page.goto("/ai");
+	const button = page.locator(quote);
+	await expect(button).toBeInViewport();
+	const offset = () => button.evaluate((el) => el.getBoundingClientRect().top);
+	const before = await offset();
+	await button.click();
+	const back = page.getByRole("button", { name: "回到引用位置" });
+	await expect(back).toBeInViewport();
+	await expect(page.locator("[data-chat-jump-latest]")).toHaveCount(0);
+	await back.click();
+	await expect(button).toHaveAttribute("data-message-jump-target");
+	await expect.poll(offset).toBeCloseTo(before, 0);
+	await expect(back).toHaveCount(0);
 });

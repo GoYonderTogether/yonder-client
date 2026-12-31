@@ -236,6 +236,7 @@ for (const touch of [false, true]) {
 				await expect(quote).toContainText(bot.displayName);
 				await expect(quote).toContainText(quoteSource.body ?? "");
 				await activate(quote);
+				if (touch) await activate(page.getByRole("button", { name: "定位到聊天位置" }));
 				await expect(entry(page, quoteSource.id)).toHaveAttribute("data-message-highlighted");
 			});
 

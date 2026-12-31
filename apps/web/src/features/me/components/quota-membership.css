@@ -165,10 +165,6 @@
 	font-weight: var(--font-weight-semibold);
 	border-radius: var(--radius-full);
 }
-.membership-page:where([data-tier="max"], [data-tier="pro"]) .point-payment-plan > button {
-	background: var(--membership-ink);
-	color: var(--membership-surface);
-}
 .membership-page .point-payment-plan > button + button {
 	color: var(--membership-ink);
 	background: var(--membership-glass);
