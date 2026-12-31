@@ -1,4 +1,5 @@
 import { webPreviewUrl } from "../lib/document-navigation.ts";
+import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
 export function messageLink(target: Element) {
 	const link = target.closest<HTMLAnchorElement>("a[href]:not([download])");
@@ -25,4 +26,11 @@ export function ignoreMessagePart(target: EventTarget, touch: boolean) {
 	if (target.closest("a, button, input, textarea, select, [role=button], [contenteditable], img, .message-attachments"))
 		return true;
 	return touch && !target.closest(".message-bubble");
+}
+
+export function useMessagePress(
+	onOpen: ((point: MenuPoint) => void) | undefined,
+	onRead?: (bubble: HTMLElement) => void,
+) {
+	return useLongPress(onOpen, ignoreMessagePart, onRead);
 }

@@ -6,8 +6,7 @@ import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
-import { ignoreMessagePart } from "./message-press-target.ts";
-import { useLongPress } from "./use-long-press.ts";
+import { useMessagePress } from "./message-press-target.ts";
 
 // Task introductions and external transcripts have no server message id or mutation permissions.
 export function StaticMessageBubble({
@@ -25,39 +24,35 @@ export function StaticMessageBubble({
 	const composer = useContext(ComposerQuoteContext);
 	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
 	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
-	const { handlers, pressed } = useLongPress(
-		(point) => {
-			const body = point.from.querySelector(".message-content")?.textContent?.trim();
-			if (!body) return;
-			const items: MessageMenuItem[] = [
-				{ id: "copy", label: t("app.copy"), icon: <MessageActionIcon name="copy" />, run: () => void copyText(body) },
-			];
-			const onQuote =
-				scope && id && composer?.conversationId === scope
-					? (selected = body) =>
-							composer.setQuote({
-								local: true,
-								direct: true,
-								senderName: "",
-								excerpt: selected,
-								replyTo: { id, senderId: "", snippet: selected },
-							})
-					: undefined;
-			if (onQuote)
-				items.push({
-					id: "quote",
-					label: t("chat.replyToMessage"),
-					icon: <MessageActionIcon name="quote" />,
-					run: () => {
-						onQuote();
-						composer?.focusEditor?.();
-					},
-				});
-			setMenu({ ...point, items, onQuote });
-		},
-		ignoreMessagePart,
-		(bubble) => setReaderOrigin(bubble),
-	);
+	const { handlers, pressed } = useMessagePress((point) => {
+		const body = point.from.querySelector(".message-content")?.textContent?.trim();
+		if (!body) return;
+		const items: MessageMenuItem[] = [
+			{ id: "copy", label: t("app.copy"), icon: <MessageActionIcon name="copy" />, run: () => void copyText(body) },
+		];
+		const onQuote =
+			scope && id && composer?.conversationId === scope
+				? (selected = body) =>
+						composer.setQuote({
+							local: true,
+							direct: true,
+							senderName: "",
+							excerpt: selected,
+							replyTo: { id, senderId: "", snippet: selected },
+						})
+				: undefined;
+		if (onQuote)
+			items.push({
+				id: "quote",
+				label: t("chat.replyToMessage"),
+				icon: <MessageActionIcon name="quote" />,
+				run: () => {
+					onQuote();
+					composer?.focusEditor?.();
+				},
+			});
+		setMenu({ ...point, items, onQuote });
+	}, setReaderOrigin);
 	return (
 		<div
 			data-long-press={pressed || undefined}

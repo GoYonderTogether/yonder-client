@@ -27,13 +27,12 @@ import { getAttachmentDownloadItem, localMessageFiles, MessageAttachments } from
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
-import { ignoreMessagePart } from "./message-press-target.ts";
+import { useMessagePress } from "./message-press-target.ts";
 import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
 import { MessageReaction } from "./message-reaction.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard, WrittenReply } from "./question-card.tsx";
 import { ReplyReferences } from "./reply-references.tsx";
-import { useLongPress } from "./use-long-press.ts";
 import { revealMessageRow, useMessageWindow } from "./use-message-window.ts";
 import { VoiceMessage } from "./voice-message.tsx";
 
@@ -144,7 +143,7 @@ export function MessageEntry({
 	const canOpenFullscreen = Boolean(
 		!history && showText && message.body && !question && !message.options?.length && !showVoice,
 	);
-	const { handlers, pressed } = useLongPress(
+	const { handlers, pressed } = useMessagePress(
 		menuEnabled && onMenu
 			? (point) => {
 					const download = attachmentMenu ? getAttachmentDownloadItem(point.target) : undefined;
@@ -152,8 +151,7 @@ export function MessageEntry({
 					if (items.length) onMenu({ ...point, items });
 				}
 			: undefined,
-		ignoreMessagePart,
-		canOpenFullscreen ? (bubble) => setReaderOrigin(bubble) : undefined,
+		canOpenFullscreen ? setReaderOrigin : undefined,
 	);
 	if (placeholder)
 		return (
