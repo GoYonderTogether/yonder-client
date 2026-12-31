@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { pointProviders, type useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { AlipayIcon } from "../../shared/alipay-icon.tsx";
+import { formatPoints } from "./quota-points.ts";
 
 type Plan = NonNullable<QuotaResponse["membership"]>["plans"][number];
 type Tier = Plan["id"];
@@ -196,7 +197,7 @@ export function PaymentForm({
 							<span>{t("me.quota.membership.receivePoints")}</span>
 							<strong className="text-h1">
 								{chosen
-									? t("me.quota.membership.points", { points: chosen.points.toLocaleString(locale) })
+									? t("me.quota.membership.points", { points: formatPoints(chosen.points, locale) })
 									: valid && !error
 										? t("app.loading")
 										: "—"}
@@ -211,8 +212,8 @@ export function PaymentForm({
 					<strong>{t("me.quota.membership.paymentTerm", { plan: t(`me.quota.membership.${plan}`) })}</strong>
 					{chosen && (
 						<div role="status">
-							{t("me.quota.membership.dailyPoints", { points: chosen.dailyPoints?.toLocaleString(locale) })} ·{" "}
-							{t("me.quota.membership.extraPoints", { points: chosen.points.toLocaleString(locale) })}
+							{t("me.quota.membership.dailyPoints", { points: formatPoints(chosen.dailyPoints ?? 0, locale) })} ·{" "}
+							{t("me.quota.membership.extraPoints", { points: formatPoints(chosen.points, locale) })}
 						</div>
 					)}
 					{terms}

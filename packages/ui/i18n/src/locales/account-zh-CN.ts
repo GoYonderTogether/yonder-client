@@ -188,6 +188,7 @@ export const accountMessagesZhCN = {
 				walletRefill: "北京时间 {{time}} 补足",
 				planPoints: "会员点数",
 				planExpired: "会员已于 {{date}} 到期",
+				pointChange: "点数变动",
 				pointUnit: "点",
 				usageAndCredits: "会员与点数",
 				refillAt: "每天 {{time}} 补足",

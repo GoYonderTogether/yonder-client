@@ -24,11 +24,12 @@ export interface OverlayProps {
 	footer?: ReactNode;
 	/** Keeps a primary editor action visible above a mobile keyboard. */
 	headerAction?: ReactNode;
+	headerTools?: ReactNode;
 	/**
 	 * `alert` is a reading/legacy card: 360 wide on desktop, bottom sheet on mobile, no page header or close control.
 	 * `confirm` is a decision card: centered on both mobile (`min(316px, 100vw - 56px)`) and desktop, no page header or close control.
 	 */
-	size?: "small" | "wide" | "landscape" | "picker" | "alert" | "confirm";
+	size?: "content" | "small" | "wide" | "landscape" | "picker" | "alert" | "confirm";
 	closeLabel?: string;
 	mobileBackLabel?: string;
 	mobilePresentation?: "page" | "sheet" | "tall-sheet" | "large-sheet";
@@ -51,6 +52,7 @@ export function Overlay({
 	children,
 	footer,
 	headerAction,
+	headerTools,
 	size,
 	closeLabel = "close",
 	mobileBackLabel,
@@ -68,7 +70,8 @@ export function Overlay({
 		? confirm || mode !== "mobile"
 		: landscape || mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
 	const back = !centered && mobileBackLabel;
-	const square = desktop && centered && !alert && !landscape;
+	const content = centered && size === "content";
+	const square = desktop && centered && !alert && !landscape && !content;
 	// A confirmation is never a full page on a phone: without a header it would have no exit.
 	const sheet = !centered && (mobilePresentation !== "page" || alert);
 	const tallSheet = sheet && mobilePresentation === "tall-sheet";
@@ -120,19 +123,21 @@ export function Overlay({
 											? "w-[min(316px,100vw_-_56px)]"
 											: alert
 												? "w-[min(var(--dialog-width-alert),90vw)]"
-												: landscape
-													? size === "picker"
-														? "w-[min(calc(var(--dialog-width-wide)_+_var(--spacing-5)*4),90vw)] [--dialog-max-height:min(85dvh,calc(var(--dialog-width-wide)_+_var(--spacing-5)*3),85vw)]"
-														: "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,var(--dialog-width),70vw)]"
-													: square
-														? cn(
-																"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
-																size === "small" && "[--dialog-width:var(--dialog-width-min)]",
-																size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
-															)
-														: size === "wide"
-															? "w-[min(880px,90vw)]"
-															: "w-[min(560px,90vw)]",
+												: content
+													? "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,32rem)]"
+													: landscape
+														? size === "picker"
+															? "w-[min(calc(var(--dialog-width-wide)_+_var(--spacing-5)*4),90vw)] [--dialog-max-height:min(85dvh,calc(var(--dialog-width-wide)_+_var(--spacing-5)*3),85vw)]"
+															: "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,var(--dialog-width),70vw)]"
+														: square
+															? cn(
+																	"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
+																	size === "small" && "[--dialog-width:var(--dialog-width-min)]",
+																	size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
+																)
+															: size === "wide"
+																? "w-[min(880px,90vw)]"
+																: "w-[min(560px,90vw)]",
 									)
 								: sheet
 									? cn(
@@ -216,6 +221,7 @@ export function Overlay({
 									>
 										{title}
 									</h2>
+									{headerTools && <div className="ms-auto me-[var(--spacing-3)]">{headerTools}</div>}
 									<IconButton
 										size={back ? "md" : "sm"}
 										onClick={onClose}

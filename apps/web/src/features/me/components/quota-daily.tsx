@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { referralLabel } from "./invite-reward.ts";
 import { PoolMeter, remainingPercent } from "./quota-chart.tsx";
 import { QuotaMembership } from "./quota-membership.tsx";
+import { formatPoints } from "./quota-points.ts";
 import { cycleTime, extraMultiple, resetLabel, share } from "./quota-share.ts";
 import { WalletHome } from "./quota-wallet.tsx";
 
@@ -220,14 +221,15 @@ export function DailyRules({ quota }: { quota: DailyQuota }) {
 
 function CardEstimate({ quota, points }: { quota: DailyQuota; points: number }) {
 	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const day = quota.membership?.wallet?.daily;
 	if (!day || day.resetsAt !== quota.cycle.resetsAt || day.remaining < 0 || !(day.granted > day.remaining))
-		return t("me.quota.membership.freeCard", { points });
+		return t("me.quota.membership.freeCard", { points: formatPoints(points, locale) });
 	const restored = Math.min(points, day.granted - day.remaining);
-	const format = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language, { maximumFractionDigits: 6 });
+
 	return t(restored < points ? "me.quota.membership.partialRestore" : "me.quota.membership.fullRestore", {
-		amount: format.format(restored),
-		unused: format.format(points - restored),
+		amount: formatPoints(restored, locale),
+		unused: formatPoints(points - restored, locale),
 	});
 }
 function ResetButton({ quota, onRedeemed }: { quota: DailyQuota; onRedeemed?: (() => void) | undefined }) {
@@ -344,7 +346,7 @@ export function CardsPage({ quota, open, onRedeemed }: HomeProps & { onRedeemed?
 										{" "}
 										·{" "}
 										{t("me.quota.membership.cardValue", {
-											points: card.points,
+											points: formatPoints(card.points, i18n.resolvedLanguage ?? i18n.language),
 										})}
 									</>
 								) : null}
@@ -387,7 +389,13 @@ export function CardsPage({ quota, open, onRedeemed }: HomeProps & { onRedeemed?
 						<WalletCards aria-hidden size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} />
 						<div>
 							<strong>{t("me.quota.available", { amount: items.length })}</strong>
-							{first?.points && <small>{t("me.quota.membership.cardValue", { points: first.points })}</small>}
+							{first?.points && (
+								<small>
+									{t("me.quota.membership.cardValue", {
+										points: formatPoints(first.points, i18n.resolvedLanguage ?? i18n.language),
+									})}
+								</small>
+							)}
 						</div>
 						<small role="status">{status}</small>
 					</div>

@@ -9,9 +9,10 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { QuotaFrame } from "./quota-frame.tsx";
-import { PointHistory } from "./quota-history.tsx";
+import { HistoryFilter, PointHistory } from "./quota-history.tsx";
 import { canPay, LiveCheckout, PaymentReminder } from "./quota-payment.tsx";
 import type { PlanPayment } from "./quota-payment-form.tsx";
+import { formatPoints } from "./quota-points.ts";
 import "./quota-wallet.css";
 import { cycleTime } from "./quota-share.ts";
 import { cloudBytes } from "./quota-storage.tsx";
@@ -97,14 +98,14 @@ function PreviewCheckout({ plan, dailyPoints }: Props) {
 					{plan && (price.dailyPoints ?? dailyPoints) !== undefined ? (
 						<>
 							{t("me.quota.membership.dailyPoints", {
-								points: (price.dailyPoints ?? dailyPoints)?.toLocaleString(locale),
+								points: formatPoints(price.dailyPoints ?? dailyPoints ?? 0, locale),
 							})}
 							<span className="block text-body">
-								{t("me.quota.membership.extraPoints", { points: price.points.toLocaleString(locale) })}
+								{t("me.quota.membership.extraPoints", { points: formatPoints(price.points, locale) })}
 							</span>
 						</>
 					) : (
-						t("me.quota.membership.points", { points: price.points.toLocaleString(locale) })
+						t("me.quota.membership.points", { points: formatPoints(price.points, locale) })
 					)}
 				</strong>
 			)}
@@ -141,12 +142,6 @@ function PreviewCheckout({ plan, dailyPoints }: Props) {
 	);
 }
 
-export function summaryValue(points: number, locale: string) {
-	// Restore four-decimal ledger precision before truncating so exact hundredths such as 0.29 survive.
-	const hundredths = Math.floor(Math.round(points * 10_000) / 100);
-	if (points > 0 && hundredths === 0) return "<0.01";
-	return (hundredths / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
-}
 export function walletDaily(wallet: Wallet) {
 	const daily = wallet.daily;
 	return daily &&
@@ -208,7 +203,7 @@ function WalletRow({
 }
 export function BalanceSummary({ wallet, refill }: { wallet: Wallet; refill?: string | undefined }) {
 	const { t, i18n } = useTranslation();
-	const total = summaryValue(availablePoints(wallet), i18n.resolvedLanguage ?? i18n.language);
+	const total = formatPoints(availablePoints(wallet), i18n.resolvedLanguage ?? i18n.language);
 	const label = t("me.quota.membership.balanceTitle", { tier: t(`me.quota.membership.${wallet.tier}`) });
 	return (
 		<section className="wallet-balance" aria-label={label}>
@@ -255,9 +250,11 @@ export function WalletHome({
 	const total = storage?.total;
 	const storageInPlans = catalog.plans.some((plan) => !!storage?.limits?.[plan.id]);
 	const live = checkout === "live" || typeof checkout === "object";
+	const [filter, setFilter] = useState("all");
+	const desktopHistory = panel === "history" && mode !== "mobile";
 	const close = () => setPanel(null);
 	const recharge = () => setPanel("topup");
-	const fmt = (amount: number) => t("me.quota.membership.points", { points: summaryValue(amount, locale) });
+	const fmt = (amount: number) => t("me.quota.membership.points", { points: formatPoints(amount, locale) });
 	const daily = walletDaily(wallet);
 	const time = daily && refillTime(wallet, locale, quota.cycle.resetsAt);
 	const cardCount = t("me.quota.cardCount", {
@@ -350,7 +347,14 @@ export function WalletHome({
 						)}
 					</div>
 					<div className="wallet-shortcuts">
-						<WalletRow icon={History} label={t("me.quota.history")} onClick={() => setPanel("history")} />
+						<WalletRow
+							icon={History}
+							label={t("me.quota.history")}
+							onClick={() => {
+								setFilter("all");
+								setPanel("history");
+							}}
+						/>
 						<WalletRow icon={Gift} label={invite} onClick={() => open("invite")} />
 						{total && !storageInPlans && (
 							<WalletRow
@@ -373,12 +377,13 @@ export function WalletHome({
 							? t("me.quota.history")
 							: t("me.quota.cards")
 				}
-				{...(panel === "topup" ? {} : { size: "small" as const })}
+				size="content"
+				headerTools={desktopHistory && <HistoryFilter compact value={filter} onChange={setFilter} />}
 				mobilePresentation={panel === "history" ? "tall-sheet" : "sheet"}
 				closeLabel={t("app.close")}
 				onClose={close}
 			>
-				<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
+				<div className="flex flex-col gap-[var(--spacing-4)] px-[var(--spacing-5)] pb-[var(--spacing-5)] overflow-y-auto overscroll-contain">
 					{panel === "topup" && checkoutAvailable(checkout) && (
 						<div className="flex justify-between text-caption text-[var(--color-text-secondary)]">
 							<span>{t("me.quota.membership.amountLabel")}</span>
@@ -392,7 +397,7 @@ export function WalletHome({
 					) : panel === "topup" ? (
 						<PointsCheckout checkout={checkout} onDone={close} />
 					) : panel === "history" ? (
-						<PointHistory />
+						<PointHistory desktop={desktopHistory} filter={filter} onChange={setFilter} />
 					) : null}
 				</div>
 			</Overlay>
@@ -402,8 +407,7 @@ export function WalletHome({
 function WalletTerms({ wallet }: { wallet: Wallet }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const points = (n: number) =>
-		t("me.quota.membership.points", { points: n.toLocaleString(locale, { maximumFractionDigits: 4 }) });
+	const points = (n: number) => t("me.quota.membership.points", { points: formatPoints(n, locale) });
 	return (
 		<>
 			{wallet.paused?.map((period) => (
@@ -446,8 +450,7 @@ export function PointsWallet({
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 
-	const points = (n: number) =>
-		t("me.quota.membership.points", { points: n.toLocaleString(locale, { maximumFractionDigits: 4 }) });
+	const points = (n: number) => t("me.quota.membership.points", { points: formatPoints(n, locale) });
 	return (
 		<div className="wallet-details">
 			<div className="flex justify-between items-baseline gap-[var(--spacing-2)]">
@@ -461,7 +464,7 @@ export function PointsWallet({
 						trailing={points(wallet.daily.remaining)}
 						subtitle={
 							dailyPoints !== undefined
-								? t("me.quota.membership.dailyRefresh", { points: dailyPoints })
+								? t("me.quota.membership.dailyRefresh", { points: formatPoints(dailyPoints, locale) })
 								: t("me.quota.membership.dailyHint")
 						}
 					/>

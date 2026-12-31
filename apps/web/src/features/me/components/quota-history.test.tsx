@@ -75,8 +75,8 @@ test("history merges task debits and main ledger credits, filters by origin and 
 		</I18nextProvider>,
 	);
 	expect(screen.getAllByText(/^[+-].* 点$/).map((item) => item.textContent)).toEqual([
-		"+0.0001 点",
-		"-1.2345 点",
+		"+<0.1 点",
+		"-1.2 点",
 		"+20 点",
 		"+300 点",
 	]);

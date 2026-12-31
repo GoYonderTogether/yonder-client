@@ -340,7 +340,17 @@ for (const mobile of [true, false])
 			route.fulfill({
 				json: {
 					...quota,
-					resetCards: { items: [] },
+					resetCards: {
+						items: ["signup", "weekly"].map((source) => ({
+							source,
+							id: source,
+							points: 100,
+							expiresAt: "2099-01-01T00:00:00Z",
+						})),
+						dailyLimit: 3,
+						usedToday: 0,
+						canUse: true,
+					},
 					pools: { ...quota.pools, main: { ...quota.pools.main, daily: { remaining: 1000000 } } },
 					membership: {
 						checkout: "preview",
@@ -352,12 +362,46 @@ for (const mobile of [true, false])
 						wallet: {
 							tier: "free",
 							membership: 0,
-							purchased: 100,
+							purchased: 100.1234,
 							gift: 0,
 							expiresAt: null,
 							daily: { granted: 300, remaining: 0, resetsAt: "2026-12-29T20:30:00Z" },
 						},
 					},
+				},
+			}),
+		);
+		await page.route("**/v1/usage/runs**", (route) =>
+			route.fulfill({
+				json: {
+					items: Array.from({ length: 18 }, (_, i) => ({
+						id: `run-${i}`,
+						at: new Date(Date.UTC(2026, 11, 31, 9, 8 - i)).toISOString(),
+						title: ["定时任务", "录音笔记", "后台处理", "会议纪要", "Yonder"][i % 5],
+						purpose: "chat",
+						pool: "main",
+						cost: 16311,
+						points: [1.6311, 3.2822, 9.9195, 1.3258, 0.3628][i % 5],
+						ok: true,
+					})),
+					hasMore: false,
+				},
+			}),
+		);
+		await page.route("**/v1/quota/ledger**", (route) =>
+			route.fulfill({
+				json: {
+					items: [
+						{
+							id: "daily",
+							at: "2026-12-31T09:06:30Z",
+							kind: "grant_monthly",
+							dailyPeriod: "2026-12-31",
+							amount: 3000000,
+							pool: "main",
+						},
+					],
+					hasMore: false,
 				},
 			}),
 		);
@@ -392,9 +436,41 @@ for (const mobile of [true, false])
 		expect(offsets.label).toBeLessThan(1);
 		expect(offsets.refill).toBe("center");
 		await page.screenshot({ path: testInfo.outputPath("points.png") });
-		await panel.getByRole("button", { name: /充值余额.*100 点/ }).click();
+		await expect(panel.locator(".wallet-sum strong")).toHaveText("100.1");
+		await page.getByRole("button", { name: "使用记录" }).click();
+		const history = page.getByRole("dialog", { name: "使用记录" });
+		await expect(history.locator("summary").first()).toContainText("-1.6 点");
+		await expect(history.locator(".wallet-day")).toHaveCount(mobile ? 0 : 1);
+		if (!mobile) await expect(history).toHaveCSS("width", "640px");
+		await page.mouse.move(0, 0);
+		await page.screenshot({ path: testInfo.outputPath("history.png") });
+		if (!mobile) {
+			expect((await history.boundingBox())?.height).toBeLessThanOrEqual(512);
+			await page.setViewportSize({ width: 820, height: 590 });
+			await expect(history).toBeInViewport({ ratio: 0.99 });
+			await expect(history.getByRole("radio", { name: "消耗" })).toBeVisible();
+			await page.setViewportSize({ width: 1360, height: 920 });
+		}
+		await history.locator("summary").first().click();
+		await expect(history.locator("details[open] p")).toBeVisible();
+		await history.locator("summary").last().scrollIntoViewIfNeeded();
+		await expect(history.locator("summary").last()).toBeInViewport();
+		await history.getByRole("radio", { name: "获得" }).click();
+		await expect(history.locator("summary")).toHaveCount(1);
+		await page.keyboard.press("Escape");
+		await expect(history).toHaveCount(0);
+		await panel.getByRole("button", { name: /重置卡/ }).click();
+		const cards = page.getByRole("dialog", { name: "重置卡" });
+		await expect(cards).toBeVisible();
+		if (!mobile) await expect(cards).toHaveCSS("width", "640px");
+		await page.screenshot({ path: testInfo.outputPath("cards.png") });
+		await page.keyboard.press("Escape");
+		await expect(cards).toHaveCount(0);
+		await panel.getByRole("button", { name: /充值余额.*100.1 点/ }).click();
 		const dialog = page.getByRole("dialog", { name: "充值点数" });
 		await expect(dialog.getByRole("textbox")).toBeVisible();
+		await page.screenshot({ path: testInfo.outputPath("topup.png") });
+		if (!mobile) await expect(dialog).toHaveCSS("width", "640px");
 		await page.keyboard.press("Escape");
 		await expect(dialog).toHaveCount(0);
 		await page.getByRole("button", { name: "会员中心", exact: true }).click();

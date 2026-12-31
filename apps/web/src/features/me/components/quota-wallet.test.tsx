@@ -139,7 +139,7 @@ test("a quoted plan separates its daily allowance from its extra points", () => 
 	expect(screen.getByText("另有 5,000 点 / 30 天")).toBeVisible();
 });
 
-test("home truncates to hundredths, preserves small positive balances and keeps precise usage details", () => {
+test("wallet and details show at most one decimal and preserve small balances", () => {
 	const wallet = {
 		tier: "plus" as const,
 		expiresAt: null,
@@ -153,8 +153,8 @@ test("home truncates to hundredths, preserves small positive balances and keeps 
 	expect(screen.getByText("100.3")).toBeVisible();
 	expect(screen.queryByText("0.29")).toBeNull();
 	rerender(display(<BalanceSummary wallet={{ ...wallet, daily: { ...wallet.daily, remaining: 0 }, membership: 0 }} />));
-	expect(screen.getByText("<0.01")).toBeVisible();
+	expect(screen.getByText("<0.1")).toBeVisible();
 	rerender(display(<PointsWallet wallet={wallet} />));
-	expect(screen.getByText("100.0099 点")).toBeVisible();
-	expect(screen.getByText("0.0001 点")).toBeVisible();
+	expect(screen.getByText("100 点")).toBeVisible();
+	expect(screen.getByText("<0.1 点")).toBeVisible();
 });

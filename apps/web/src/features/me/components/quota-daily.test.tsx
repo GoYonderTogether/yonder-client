@@ -492,7 +492,7 @@ test("paid members are offered cards too when no card is held", () => {
 
 test.each([
 	[390, 300, "预计补回 10 点，余下 290 点不保留。"],
-	[399.9999, 20, "预计补回 0.0001 点，余下 19.9999 点不保留。"],
+	[399.9999, 20, "预计补回 <0.1 点，余下 20 点不保留。"],
 	[0, 300, "预计补回 300 点。"],
 ] as const)(
 	"card confirmation prices only spent daily points (%s remaining, %s card)",

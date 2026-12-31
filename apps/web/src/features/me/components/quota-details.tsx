@@ -10,7 +10,6 @@ import {
 	useUsageRunCalls,
 	useUsageRuns,
 } from "@yonder/ui-data";
-
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,6 +30,7 @@ import {
 	RangeSwitch,
 	remainingPercent,
 } from "./quota-chart.tsx";
+import { formatPoints } from "./quota-points.ts";
 
 export { PURPOSES } from "./quota-activity.ts";
 
@@ -229,8 +229,7 @@ function RunRow({
 						? total === undefined
 							? "—"
 							: t("me.quota.membership.points", {
-									points:
-										total > 0 && total < 0.01 ? "<0.01" : total.toLocaleString(locale, { maximumFractionDigits: 2 }),
+									points: formatPoints(total, locale),
 								})
 						: share(cost, denominator ?? (current ? quota.pools.main.daily.granted : undefined), locale)}
 				</span>

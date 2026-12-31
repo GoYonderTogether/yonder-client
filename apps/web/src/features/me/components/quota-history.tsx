@@ -3,9 +3,10 @@ import { Button, EmptyState, Segmented } from "@yonder/ui-components";
 import { useConversations, usePerson, useQuotaLedger, useUsageRuns } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { activities, activityName, chargedIncomplete, PURPOSES } from "./quota-activity.ts";
+import { formatPoints } from "./quota-points.ts";
 
 function credit(entry: LedgerEntry) {
 	if (entry.pool !== "main" || entry.amount <= 0 || entry.kind === "consume" || entry.kind === "expire") return null;
@@ -20,11 +21,43 @@ function credit(entry: LedgerEntry) {
 	// Ledger amounts are fixed-point integers. Usage runs already carry decimal points.
 	return { key: `credit-${entry.id}`, at: entry.at, points: entry.amount / 10_000, label };
 }
-export function PointHistory() {
+export function HistoryFilter({
+	compact,
+	value,
+	onChange,
+}: {
+	compact?: boolean;
+	value: string;
+	onChange: (value: string) => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<Segmented
+			size={compact ? "sm" : "lg"}
+			aria-label={t("me.quota.history")}
+			options={["all", "spent", "received"].map((value) => ({ value, label: t(`me.quota.membership.${value}`) }))}
+			value={value}
+			onChange={onChange}
+		/>
+	);
+}
+export function PointHistory({
+	desktop = false,
+	filter: controlled,
+	onChange,
+}: {
+	desktop?: boolean;
+	filter?: string;
+	onChange?: (value: string) => void;
+}) {
 	const { t, i18n } = useTranslation();
-	const [filter, setFilter] = useState("all");
+	const [local, setLocal] = useState("all");
+	const filter = controlled ?? local;
+	const setFilter = onChange ?? setLocal;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+	const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+	const clock = new Intl.DateTimeFormat(locale, { timeStyle: "short", hourCycle: "h23" });
 	const runs = useUsageRuns();
 	const ledger = useQuotaLedger();
 	const conversations = useConversations();
@@ -84,37 +117,41 @@ export function PointHistory() {
 	const failed = sources.some((source) => source.isError);
 	const more = sources.some((source) => source.hasNextPage);
 	return (
-		<div className="wallet-details">
-			<Segmented
-				size="lg"
-				aria-label={t("me.quota.history")}
-				options={["all", "spent", "received"].map((value) => ({ value, label: t(`me.quota.membership.${value}`) }))}
-				value={filter}
-				onChange={setFilter}
-			/>
+		<div className="wallet-details" data-history-desktop={desktop || undefined}>
+			{!desktop && <HistoryFilter value={filter} onChange={setFilter} />}
 			<div className="wallet-history">
-				{rows.map((row) => (
-					<details key={row.key}>
-						<summary>
-							<span>
-								{row.name}
-								<time dateTime={row.at}>{date.format(new Date(row.at))}</time>
-							</span>
-							<strong className={row.points !== undefined && row.points > 0 ? "text-[var(--color-success)]" : ""}>
-								{row.points === undefined
-									? "—"
-									: t("me.quota.membership.points", {
-											points: row.points.toLocaleString(locale, {
-												maximumFractionDigits: 4,
-												signDisplay: "exceptZero",
-											}),
-										})}
-							</strong>
-							<ChevronDown aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
-						</summary>
-						<p>{row.description}</p>
-					</details>
-				))}
+				{rows.map((row, index) => {
+					const at = new Date(row.at);
+					const previous = rows[index - 1];
+					return (
+						<Fragment key={row.key}>
+							{desktop && (!previous || day.format(at) !== day.format(new Date(previous.at))) && (
+								<div className="wallet-day">
+									<strong>{day.format(at)}</strong>
+									<span>{t("me.quota.membership.pointChange")}</span>
+								</div>
+							)}
+							<details>
+								<summary>
+									{desktop && <time dateTime={row.at}>{clock.format(at)}</time>}
+									<span>
+										{row.name}
+										{!desktop && <time dateTime={row.at}>{date.format(at)}</time>}
+									</span>
+									<strong className={row.points !== undefined && row.points > 0 ? "text-[var(--color-success)]" : ""}>
+										{row.points === undefined
+											? "—"
+											: t("me.quota.membership.points", {
+													points: formatPoints(row.points, locale, true),
+												})}
+									</strong>
+									<ChevronDown aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+								</summary>
+								<p>{row.description}</p>
+							</details>
+						</Fragment>
+					);
+				})}
 			</div>
 			{loading && <p role="status">{t("app.loading")}</p>}
 			{failed && (

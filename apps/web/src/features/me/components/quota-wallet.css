@@ -278,3 +278,37 @@
 .membership-page[data-quota-tab] .membership-logo {
 	user-select: none;
 }
+.wallet-details[data-history-desktop] {
+	max-width: none;
+	min-height: min(22rem, 55dvh);
+	align-content: start;
+}
+.wallet-day {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: var(--spacing-2) calc(var(--spacing-6) + var(--icon-sm)) var(--spacing-2) var(--spacing-3);
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-control);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.wallet-day strong {
+	color: var(--color-text-primary);
+}
+.wallet-history details + .wallet-day {
+	margin-top: var(--spacing-3);
+}
+[data-history-desktop] summary {
+	padding: var(--spacing-3);
+	min-height: 3.375rem;
+}
+[data-history-desktop] summary:hover {
+	background: var(--color-bg-subtle);
+}
+[data-history-desktop] time {
+	flex: 0 0 4.5rem;
+}
+.wallet-history strong {
+	white-space: nowrap;
+}

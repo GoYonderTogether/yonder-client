@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useCheckoutMode } from "../../../lib/payment-providers.ts";
 import { QuotaFrame } from "./quota-frame.tsx";
 import { usePlanPrices } from "./quota-payment-form.tsx";
+import { formatPoints } from "./quota-points.ts";
 import { cycleTime, resetLabel, share } from "./quota-share.ts";
 import { cloudBytes } from "./quota-storage.tsx";
 import { checkoutAvailable, PointsCheckout } from "./quota-wallet.tsx";
@@ -102,7 +103,7 @@ export function QuotaMembership({
 		renew ? "me.quota.membership.renew" : upgrade ? "me.quota.membership.upgrade" : "me.quota.membership.activate",
 		{ name },
 	);
-	const points = (value: number) => t("me.quota.membership.points", { points: value.toLocaleString(locale) });
+	const points = (value: number) => t("me.quota.membership.points", { points: formatPoints(value, locale) });
 	const price = (value: number) =>
 		new Intl.NumberFormat(locale, {
 			style: "currency",
@@ -270,7 +271,7 @@ export function QuotaMembership({
 											: gain !== undefined
 												? t(upgrade ? "me.quota.membership.upgradeTerms" : "me.quota.membership.activation", {
 														name: t(`me.quota.membership.${active}`),
-														points: gain.toLocaleString(locale),
+														points: formatPoints(gain, locale),
 													})
 												: t(upgrade ? "me.quota.membership.upgradeHint" : "me.quota.membership.paidTerms")}
 								{renew &&

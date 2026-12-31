@@ -11,8 +11,8 @@ import { supportsCommerce } from "../../../lib/commerce-url.ts";
 import { internalBuild } from "../../../lib/config.ts";
 import { launchPayment, paymentAction, paymentRequest, pointProviders } from "../../../lib/payment-providers.ts";
 import { AlipayIcon } from "../../shared/alipay-icon.tsx";
-
 import { PaymentForm, type PlanPayment } from "./quota-payment-form.tsx";
+import { formatPoints } from "./quota-points.ts";
 import "./quota-payment.css";
 
 type Tier = "plus" | "pro" | "max";
@@ -152,7 +152,7 @@ export function PaymentCheckout({
 			currency: "CNY",
 			minimumFractionDigits: minor % 100 === 0 ? 0 : 2,
 		}).format(minor / 100);
-	const points = (value: number) => t("me.quota.membership.points", { points: value.toLocaleString(locale) });
+	const points = (value: number) => t("me.quota.membership.points", { points: formatPoints(value, locale) });
 	const active = !!attempt;
 	const doneHandler = useEffectEvent(() => onDone?.());
 	useEffect(() => {
@@ -377,7 +377,7 @@ export function PaymentCheckout({
 				<strong className="text-h2">{status}</strong>
 				<p className="tabular-nums">{summary}</p>
 				{"plan" in attempt.selection && phase === "credited" && (
-					<p>{t("me.quota.membership.addedPoints", { points: attempt.points.toLocaleString(locale) })}</p>
+					<p>{t("me.quota.membership.addedPoints", { points: formatPoints(attempt.points, locale) })}</p>
 				)}
 			</div>
 			{phase === "settling" ? (

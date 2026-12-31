@@ -197,6 +197,7 @@ export const accountMessagesEn = {
 				walletRefill: "Refills at {{time}} Beijing time",
 				planPoints: "Plan points",
 				planExpired: "Plan expired {{date}}",
+				pointChange: "Points change",
 				pointUnit: "pts",
 				usageAndCredits: "Membership & points",
 				refillAt: "Refills daily at {{time}} (Beijing time)",
