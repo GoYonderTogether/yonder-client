@@ -69,7 +69,7 @@ internal class DeviceMedia(private val host: Activity) {
     private fun export(source: File, args: JSONObject): String {
         require(Build.VERSION.SDK_INT >= 29)
         val name = args.getString("name")
-        require(name.startsWith("Yonder-") && !name.contains('/'))
+        require((name.startsWith("小未-") || name.startsWith("Yonder-")) && !name.contains('/'))
         val id = args.getString("id")
         check(active(id))
         val resolver = app.contentResolver

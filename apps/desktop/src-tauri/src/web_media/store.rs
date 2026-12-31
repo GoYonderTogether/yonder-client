@@ -192,7 +192,7 @@ pub(super) fn describe(src: &Path, ext: &str) -> Result<Value> {
         .find(|(k, _)| *k == ext)
         .ok_or("media_unavailable")?
         .1;
-    Ok(json!({"id":id,"name":format!("Yonder-{}.{ext}",&id[..12]),"mimeType":mime,"size":size}))
+    Ok(json!({"id":id,"name":format!("小未-{}.{ext}",&id[..12]),"mimeType":mime,"size":size}))
 }
 #[cfg(desktop)]
 pub(super) fn export(src: &Path, dest: &Path, job: &Job) -> Result<Value> {
@@ -217,7 +217,7 @@ pub(super) fn export(src: &Path, dest: &Path, job: &Job) -> Result<Value> {
         } else {
             format!(" ({n})")
         };
-        let name = format!("Yonder-{}{suffix}.{ext}", &id[..12]);
+        let name = format!("小未-{}{suffix}.{ext}", &id[..12]);
         match tmp.persist_noclobber(dest.join(&name)) {
             Ok(_) => return Ok(json!({"name":name})),
             Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => tmp = e.file,

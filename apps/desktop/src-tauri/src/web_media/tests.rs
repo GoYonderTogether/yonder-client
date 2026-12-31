@@ -33,6 +33,8 @@ fn owner_boundary_and_safe_export() {
     let srt = store::find(&dir, result["id"].as_str().unwrap()).unwrap();
     let output = tempfile::tempdir().unwrap();
     let target = store::export(&srt, output.path(), &job).unwrap();
+    assert!(target["name"].as_str().unwrap().starts_with("小未-"));
+    assert_eq!(target["name"], result["name"]);
     assert_ne!(target, store::export(&srt, output.path(), &job).unwrap());
     job.stop.store(true, Ordering::Release);
     assert_eq!(

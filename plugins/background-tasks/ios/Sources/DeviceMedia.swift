@@ -47,7 +47,8 @@ final class DeviceMedia: NSObject, UIDocumentPickerDelegate {
     }
     guard let source = file(request.source) else { return reply(.failed) }
     if request.action == "export" {
-      guard leases[id] != nil, let name = request.name, name.hasPrefix("Yonder-"), !name.contains("/"),
+      guard leases[id] != nil, let name = request.name,
+            name.hasPrefix("小未-") || name.hasPrefix("Yonder-"), !name.contains("/"),
             saving == nil, let presenter, presenter.viewIfLoaded?.window != nil,
             presenter.presentedViewController == nil, UIApplication.shared.applicationState == .active
       else { return reply(.failed) }
