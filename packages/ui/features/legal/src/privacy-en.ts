@@ -6,7 +6,7 @@ export const enPrivacy: LegalDocument = {
 	effectiveDate: "2026-12-23",
 	intro: [
 		"The Chinese version is authoritative.",
-		"未至之境（武汉）科技有限公司 (Weizhizhijing (Wuhan) Technology Co., Ltd., “we”) operates Yonder at https://yonder.zethai.cn. This policy explains how we handle personal information and your rights when you use Yonder and its AI assistant (Bot) in mainland China.",
+		"未至之境（武汉）科技有限公司 (Weizhizhijing (Wuhan) Technology Co., Ltd., “we”) operates 小未 at https://yonder.zethai.cn. This policy explains how we handle personal information and your rights when you use 小未 and its AI assistant (Bot) in mainland China.",
 		"For features involving system permissions, sensitive personal information, disclosure to another processor or transfers outside mainland China, we give separate notice in the feature and obtain consent or separate consent as required by law.",
 	],
 	sections: [
@@ -14,7 +14,7 @@ export const enPrivacy: LegalDocument = {
 			heading: "Information we process",
 			paragraphs: [
 				"**Account and profile**. We use your phone number, SMS code or password to verify your identity for registration, sign-in and password resets. For WeChat mini program sign-in, we store your mini program ID to recognize your account. You can set a display name, avatar, public number and bio.",
-				"**Device and usage information**. We record device type, name and sign-in time to manage sessions. For SMS code requests and password sign-ins, we use your IP address and store its hash for security. To improve Yonder, we count how often certain features are used. These totals contain no account or device identifiers, message content or recordings.",
+				"**Device and usage information**. We record device type, name and sign-in time to manage sessions. For SMS code requests and password sign-ins, we use your IP address and store its hash for security. To improve 小未, we count how often certain features are used. These totals contain no account or device identifiers, message content or recordings.",
 				"**Conversations and memory**. We process messages, images, files and voice to display chats and generate replies. Your Bot saves lasting details as memory. You can view, edit, publish or delete your memory anytime.",
 				"**Recordings**. We transcribe and summarize recordings. We save transcripts and summaries in your account. See “Storage, retention and transfers abroad” below for how long we keep recordings, meeting photos and videos.",
 				"**Quota and social features**. We track quota grants, invite rewards and usage to calculate your balance. We also process friend requests and visits. Anyone opening your invite link sees your display name and avatar.",
@@ -26,7 +26,7 @@ export const enPrivacy: LegalDocument = {
 				"We request access when needed. The microphone enables voice input and recording, the camera scans codes or takes meeting photos, and notifications alert you to messages. Revoking permission in system settings may disable the feature.",
 				"**Device files**. Your Bot can read, organize or change files within the scope you authorize on a device. We may send relevant file content to the model providers below to handle your requests.",
 				"**Apple connectors**. When you connect Calendar, Photos, Notes, Voice Memos or other supported Apple sources, your Bot may automatically read and import authorized content for setup, updates and your requests.",
-				"System permissions and connector access are separate. Disconnecting a source in Yonder stops future access through that connector. Disconnecting a source does not automatically delete imported content.",
+				"System permissions and connector access are separate. Disconnecting a source in 小未 stops future access through that connector. Disconnecting a source does not automatically delete imported content.",
 			],
 		},
 		{
@@ -44,7 +44,7 @@ export const enPrivacy: LegalDocument = {
 			heading: "Who can see your content",
 			paragraphs: [
 				"**Memory**. Your Bot uses conversations and memory to reply to you. You can mark memory private, public or confidential. Only you can see confidential memory. Your Bot cannot read it.",
-				"**Your card and visitors**. You control whether others can search for your card, see it in Yonder or open a public link. It shows your display name, avatar, public number and bio.",
+				"**Your card and visitors**. You control whether others can search for your card, see it in 小未 or open a public link. It shows your display name, avatar, public number and bio.",
 				"If you enable your card and visitor chats, visitors can chat with your Bot and see its replies. It uses only content you marked public to answer visitors. **Bot owners can see visitor conversations, including messages you send to someone else’s Bot.**",
 				"**Groups and channels**. Group members and Bots in the group can see group messages. When you connect Feishu, WeChat or similar services, we process messages you and others send your Bot there and return replies through that channel. Each platform independently processes messages under its own rules.",
 			],
@@ -92,13 +92,13 @@ export const enPrivacy: LegalDocument = {
 		{
 			heading: "Minors",
 			paragraphs: [
-				"**You must be at least 18 to use Yonder.** We do not knowingly collect minors’ personal information. If we do so by mistake, we will stop the relevant service and delete or anonymize the information as required by law. Guardians can contact us about suspected processing of a minor’s information. We will handle it as required by law.",
+				"**You must be at least 18 to use 小未.** We do not knowingly collect minors’ personal information. If we do so by mistake, we will stop the relevant service and delete or anonymize the information as required by law. Guardians can contact us about suspected processing of a minor’s information. We will handle it as required by law.",
 			],
 		},
 		{
 			heading: "Policy changes",
 			paragraphs: [
-				"We announce changes in Yonder with the version and effective date. For material changes to purposes, methods, information types, recipients or your rights, we will give advance notice and obtain renewed consent where required by law.",
+				"We announce changes in 小未 with the version and effective date. For material changes to purposes, methods, information types, recipients or your rights, we will give advance notice and obtain renewed consent where required by law.",
 			],
 		},
 		{

@@ -40,7 +40,7 @@ describe("list_models", () => {
 		});
 		const models = createBotMcpModels({ ...session, api: { providers } as unknown as Endpoints });
 		const result = await models({ name: "list_models", arguments: {} });
-		expect(result).toMatchObject({ result: { platformModels: [{ choiceId: "mdl_official", name: "Yonder Auto" }] } });
+		expect(result).toMatchObject({ result: { platformModels: [{ choiceId: "mdl_official", name: "小未 Auto" }] } });
 		expect(JSON.stringify(result)).not.toMatch(/private-upstream|multiplier/);
 	});
 

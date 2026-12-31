@@ -169,7 +169,7 @@ test("already attributed accounts go straight to download without resolving or a
 	vi.stubGlobal("fetch", request);
 	show("invite");
 	expect(await screen.findByText("你已有账号")).toBeVisible();
-	expect(screen.getByRole("heading", { name: "下载 Yonder" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "下载小未" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "接受邀请" })).toBeNull();
 	expect(request).toHaveBeenCalledExactlyOnceWith("/v1/auth/site/session", { cache: "no-store" });
 });

@@ -141,7 +141,7 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	await page.getByRole("button", { name: /^全局默认模型/ }).click();
 	await expect(page.getByText("默认", { exact: true })).toBeVisible();
 	await expect(
-		page.locator('[data-page-layer="/me/models/default"]').getByText("Yonder 智能调度", { exact: true }),
+		page.locator('[data-page-layer="/me/models/default"]').getByText("小未智能调度", { exact: true }),
 	).toHaveCount(1);
 	await expect(page.getByRole("dialog")).not.toContainText(/DeepSeek Flash|GLM Flash|1×/);
 	const addQwen = page.getByRole("button", { name: "添加 Qwen", exact: true });
@@ -189,13 +189,13 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	await memory.getByRole("button", { name: "添加 Backup model", exact: true }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ modelOrder: [backup] });
 	await expect(memory.getByRole("radiogroup", { name: "费用" })).toHaveCount(0);
-	await memory.getByRole("button", { name: "添加 Yonder 智能调度", exact: true }).click();
+	await memory.getByRole("button", { name: "添加 小未智能调度", exact: true }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ modelOrder: [backup, deepseek] });
 	await memory.getByRole("radiogroup", { name: "费用" }).getByRole("radio", { name: "扣我的额度" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ payer: "quota" });
 	await expect(memory.getByRole("radio", { name: "扣我的额度" })).toBeChecked();
 	await page.screenshot({ path: testInfo.outputPath("scene-model-order.png") });
-	await memory.getByRole("button", { name: "移除 Yonder 智能调度", exact: true }).click();
+	await memory.getByRole("button", { name: "移除 小未智能调度", exact: true }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ modelOrder: [backup] });
 	await memory.getByRole("button", { name: "移除 Backup model", exact: true }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ modelOrder: null, choice: null });
@@ -207,16 +207,16 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	await page.getByRole("button", { name: "添加 Qwen", exact: true }).click();
 	await expect.poll(() => botWrites.at(-1)).toEqual({ modelOrder: [team, deepseek, qwen] });
 	await expect(grip(page, "Qwen")).toBeFocused();
-	await grip(page, "Yonder 智能调度").press("ArrowUp");
+	await grip(page, "小未智能调度").press("ArrowUp");
 	await expect.poll(() => botWrites.at(-1)).toEqual({ modelOrder: [deepseek, team, qwen], modelEffort: null });
-	await expect(grip(page, "Yonder 智能调度")).toBeFocused();
+	await expect(grip(page, "小未智能调度")).toBeFocused();
 	await page.getByRole("button", { name: /^思考强度/ }).click();
 	await page.getByRole("option", { name: "高", exact: true }).click();
 	await expect.poll(() => botWrites.at(-1)).toEqual({ modelEffort: "high" });
 	await page.screenshot({ path: testInfo.outputPath("bot-model-order.png") });
 
 	await page.goto(`/me/bots/${helper.id}/model/allowed`);
-	await page.getByRole("checkbox", { name: "Yonder 智能调度", exact: true }).click();
+	await page.getByRole("checkbox", { name: "小未智能调度", exact: true }).click();
 	await expect
 		.poll(() => botWrites.at(-1))
 		.toEqual({
@@ -233,7 +233,7 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).last();
 	await page.goto("/me/models");
 	await expect(button(/^主模型/)).toContainText("Qwen");
-	await expect(button(/^任务模型/)).toContainText("Yonder 智能调度");
+	await expect(button(/^任务模型/)).toContainText("小未智能调度");
 	await expect(button(/^记忆整理/)).toHaveCount(0);
 	await button(/^高级/).click();
 	await expect(button(/^记忆整理/)).toBeVisible();
@@ -255,9 +255,9 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await expect.poll(() => botWrites.at(-1)).toEqual({ subtaskModelOrder: null });
 	await expect(button("添加 Qwen")).toBeVisible();
 	await page.goto("/me/models/default");
-	await expect(button("添加 Yonder 智能调度")).toHaveCount(0);
-	await expect(grip(page, "Yonder 智能调度")).toBeVisible();
-	await grip(page, "Yonder 智能调度").press("Home");
+	await expect(button("添加 小未智能调度")).toHaveCount(0);
+	await expect(grip(page, "小未智能调度")).toBeVisible();
+	await grip(page, "小未智能调度").press("Home");
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: [deepseek, qwen, team] });
 	await button("恢复平台默认").click();
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: null });
@@ -298,7 +298,7 @@ test("background routing and fallback permissions persist independently of the p
 test("Escape cancels a pointer reorder without saving", async ({ page }) => {
 	const { globalWrites } = await setup(page, [deepseek, team, qwen]);
 	await page.goto("/me/models/default");
-	await grip(page, "Yonder 智能调度").hover();
+	await grip(page, "小未智能调度").hover();
 	await page.mouse.down();
 	await grip(page, "Qwen").hover({ position: { x: 10, y: 28 } });
 	await expect(page.locator("[data-insert]")).toBeVisible();
@@ -306,7 +306,7 @@ test("Escape cancels a pointer reorder without saving", async ({ page }) => {
 	await expect(page.locator("[data-insert]")).toHaveCount(0);
 	await page.mouse.up();
 	expect(globalWrites).toEqual([]);
-	await expect(page.getByRole("listitem").filter({ has: grip(page, "Yonder 智能调度") })).toContainText("默认");
+	await expect(page.getByRole("listitem").filter({ has: grip(page, "小未智能调度") })).toContainText("默认");
 });
 
 test.describe("phone", () => {
@@ -316,8 +316,8 @@ test.describe("phone", () => {
 	test("dragging a handle reorders a model without selecting or removing it", async ({ page }, testInfo) => {
 		const { globalWrites } = await setup(page, [deepseek, team, qwen]);
 		await page.goto("/me/models/default");
-		await expect(grip(page, "Yonder 智能调度")).toHaveCSS("touch-action", "none");
-		const first = await grip(page, "Yonder 智能调度").boundingBox();
+		await expect(grip(page, "小未智能调度")).toHaveCSS("touch-action", "none");
+		const first = await grip(page, "小未智能调度").boundingBox();
 		const last = await grip(page, "Qwen").boundingBox();
 		if (!first || !last) throw new Error("Expected both handles to be visible");
 		const input = await page.context().newCDPSession(page);
@@ -334,12 +334,12 @@ test.describe("phone", () => {
 				.filter({ has: grip(page, "Qwen") })
 				.locator('[data-insert="after"]'),
 		).toBeVisible();
-		await expect(grip(page, "Yonder 智能调度")).toHaveCSS("outline-style", "none");
+		await expect(grip(page, "小未智能调度")).toHaveCSS("outline-style", "none");
 		await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		await expect(page.locator("[data-insert]")).toHaveCount(0);
 		await expect.poll(() => globalWrites).toEqual([{ modelOrder: [team, qwen, deepseek] }]);
 		await expect(page.getByRole("listitem").filter({ has: grip(page, "团队推理") })).toContainText("默认");
-		await expect(grip(page, "Yonder 智能调度")).toHaveCSS("outline-style", "none");
+		await expect(grip(page, "小未智能调度")).toHaveCSS("outline-style", "none");
 		await page.screenshot({ path: testInfo.outputPath("phone-model-order.png") });
 	});
 });
@@ -358,7 +358,7 @@ test("device transfer needs a single explicit grant and never enables extra cred
 	await page.getByRole("radio", { name: "仅用自己的模型" }).click();
 	const own = page.getByRole("switch", { name: /允许设备模型转云端/ });
 	await expect(own).not.toBeChecked();
-	await page.getByRole("radio", { name: "使用 Yonder" }).click();
+	await page.getByRole("radio", { name: "使用小未" }).click();
 	await page.getByRole("button", { name: "确认开启" }).click();
 	const revoke = page.getByRole("button", { name: "撤销设备转云" });
 	await expect(revoke).toBeVisible();

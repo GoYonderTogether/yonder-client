@@ -484,7 +484,7 @@ test("iPhone welcome retains limited photo access and excludes unsupported grant
 	expect(cards[0]).toHaveAccessibleDescription("Find photos by date");
 	expect(cards[1]).toHaveAccessibleName("Connect · Apple Calendar");
 	expect(cards[4]).toHaveAccessibleName("Connect · Apple Music");
-	expect(screen.queryByText("Yonder alarms")).toBeNull();
+	expect(screen.queryByText("小未 alarms")).toBeNull();
 	expect(screen.queryByText("Apple Notes")).toBeNull();
 	fireEvent.click(screen.getByText("See what’s coming up"));
 	expect(screen.getByRole("dialog", { name: "Apple Calendar" })).toBeVisible();
@@ -502,8 +502,8 @@ test("the iPhone welcome shows one alarm switch without upgrading an old read-on
 	}));
 	state.instances = [{ ...base, connectorId: "apple-alarms" }];
 	showDirectory({ ...adapter(), supports: () => true }, undefined, undefined, undefined, undefined, true);
-	const alarms = screen.getByRole("button", { name: /Yonder alarms/ });
-	expect(alarms).toHaveAccessibleDescription("Check and set Yonder alarms and timers");
+	const alarms = screen.getByRole("button", { name: /小未 alarms/ });
+	expect(alarms).toHaveAccessibleDescription("Check and set 小未 alarms and timers");
 	fireEvent.click(alarms);
 	expect(screen.getByRole("switch")).toBeChecked();
 	expect(state.create).not.toHaveBeenCalled();

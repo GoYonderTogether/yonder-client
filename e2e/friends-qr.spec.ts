@@ -136,14 +136,14 @@ test.describe("desktop download", () => {
 		await expect(rules.getByText("已有账号不重复获得新用户奖励。", { exact: true })).toBeVisible();
 		await rules.getByRole("button", { name: "关闭", exact: true }).click();
 		const card = page.locator(".invite-body");
-		await expect(card.getByText("一起使用 Yonder")).toBeVisible();
+		await expect(card.getByText("一起使用小未")).toBeVisible();
 		await expect(card.getByRole("button", { name: "微信" })).toBeVisible();
 		await expectPosterTextInside(card.getByRole("img", { name: "分享卡片", exact: true }));
 		await page.screenshot({ path: `${previewDir}/invite-share-narrow.png`, animations: "disabled" });
 		const downloadPromise = page.waitForEvent("download");
 		await card.getByRole("button", { name: "保存图片" }).click();
 		const download = await downloadPromise;
-		expect(download.suggestedFilename()).toBe("yonder-invitation.png");
+		expect(download.suggestedFilename()).toBe("小未邀请卡.png");
 		const posterPath = `${previewDir}/yonder-invitation.png`;
 		await download.saveAs(posterPath);
 		expect(await decodeQr(page, await readFile(posterPath))).toBe(link);
@@ -216,7 +216,7 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	await expect(page.getByRole("button", { name: "Share now", exact: true })).toBeVisible();
 	const card = page.locator(".invite-body");
 	const poster = card.getByRole("img", { name: "Share card", exact: true });
-	await expect(poster).toContainText("join Yonder");
+	await expect(poster).toContainText("join 小未");
 	await expectPosterTextInside(poster);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-mobile-dark.png`, animations: "disabled" });
 	const colors = await card.locator("button").evaluateAll((buttons) =>
@@ -229,7 +229,7 @@ test("invitation share actions remain opaque with English copy, a long name and 
 	for (const color of colors) expect(color.background).toMatch(/^rgb\([^)]*\)$/);
 	await writeFile(`${previewDir}/invite-share-action-colors.json`, JSON.stringify(colors, null, 2));
 	await page.setViewportSize({ width: 1440, height: 1000 });
-	await expect(card.locator(".invite-panorama h2")).toHaveText("join Yonder");
+	await expect(card.locator(".invite-panorama h2")).toHaveText("join 小未");
 	await expect(card.locator(".invite-scan svg").first()).toBeVisible();
 	await expect(poster).toHaveCount(0);
 	await page.screenshot({ path: `${previewDir}/invite-share-en-desktop-dark.png`, animations: "disabled" });

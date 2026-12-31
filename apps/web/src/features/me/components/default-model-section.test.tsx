@@ -54,7 +54,7 @@ function show(locale: "en" | "zh-CN" = "en") {
 test("an account that configured nothing selects the official default", () => {
 	state.defaultId = "mdl_standard";
 	show("en");
-	expect(screen.getByRole("radio", { name: "Yonder Auto" })).toBeChecked();
+	expect(screen.getByRole("radio", { name: "小未 Auto" })).toBeChecked();
 });
 
 test("a legacy provider choice remains selected", () => {
@@ -67,7 +67,7 @@ test("picking a row saves that choice at once", async () => {
 	state.defaultId = null;
 	show("en");
 	state.setDefault.mockImplementationOnce((_id, handlers) => handlers.onSuccess());
-	await userEvent.click(screen.getByRole("radio", { name: "Yonder Auto" }));
+	await userEvent.click(screen.getByRole("radio", { name: "小未 Auto" }));
 	expect(state.setDefault).toHaveBeenCalledWith("mdl_standard", { onSuccess: expect.any(Function) });
 	expect(screen.getByText("Saved").closest(".app-notice")).not.toBeNull();
 	await userEvent.click(screen.getByRole("radio", { name: "Mine" }));
@@ -78,7 +78,7 @@ test("the list holds official models and own providers, and no vendor or model i
 	state.defaultId = "mdl_standard";
 	show("zh-CN");
 	expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual([
-		"Yonder 智能调度",
+		"小未智能调度",
 		"Mine",
 	]);
 	expect(screen.getAllByText("平台额度")).toHaveLength(1);

@@ -453,7 +453,7 @@ for (const [platform, paired] of [
 		await toggle.click();
 		await expect.poll(actions).toEqual(["request_permission"]);
 		await permission(false);
-		await expect(dialog.getByRole("alert")).toContainText("请到系统设置允许 Yonder 访问后重试。");
+		await expect(dialog.getByRole("alert")).toContainText("请到系统设置允许小未访问后重试。");
 		expect(created).toEqual([]);
 		await dialog.getByRole("button", { name: "打开系统设置" }).click();
 		await expect.poll(actions).toEqual(["request_permission", "open_settings"]);
@@ -464,7 +464,7 @@ for (const [platform, paired] of [
 					window as unknown as { appleConnectorFixture: { returnFromSettings(): void } }
 				).appleConnectorFixture.returnFromSettings();
 			});
-			await expect(dialog.getByText("请到系统设置允许 Yonder 访问后重试。", { exact: true })).toHaveCount(0);
+			await expect(dialog.getByText("请到系统设置允许小未访问后重试。", { exact: true })).toHaveCount(0);
 		} else {
 			await toggle.click();
 			await expect.poll(actions).toEqual(["request_permission", "open_settings", "request_permission"]);

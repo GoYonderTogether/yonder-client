@@ -51,7 +51,7 @@ export function apiBaseUrl(options: { shell?: boolean; dev?: boolean; configured
 		const httpAllowed =
 			url.hostname === "localhost" || url.hostname === "127.0.0.1" || (allowLanHttp && isPrivateLanHost(url.hostname));
 		if (url.protocol !== "https:" && !httpAllowed) {
-			throw new Error("A custom Yonder server must use HTTPS, except on localhost.");
+			throw new Error("A custom 小未 server must use HTTPS, except on localhost.");
 		}
 		if (url.username || url.password || url.search || url.hash) {
 			throw new Error("The server address must be an origin, without credentials, query or hash.");

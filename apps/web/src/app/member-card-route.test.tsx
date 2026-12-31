@@ -54,7 +54,7 @@ test.each(["/@abc123xyz", "/@abc123xyz/", "/@ABC"])("a signed-out reader sees th
 	const router = renderAt(path);
 	expect(await screen.findByRole("heading", { name: "A person" }, { timeout: 10000 })).toBeVisible();
 	expect(screen.getByRole("button", { name: "Sign in to add" })).toBeVisible();
-	expect(screen.getByRole("button", { name: "Download Yonder" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Download 小未" })).toBeVisible();
 	router.dispose();
 });
 

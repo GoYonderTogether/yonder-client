@@ -108,7 +108,7 @@ export function createBotMcpModels(session: McpSession) {
 					platformModels: includePlatform
 						? catalog.platformModels.map((model) => ({
 								choiceId: model.id,
-								name: "Yonder Auto",
+								name: "小未 Auto",
 								enabled: model.enabled,
 								...(model.efforts ? { efforts: model.efforts } : {}),
 							}))
@@ -124,7 +124,7 @@ export function createBotMcpModels(session: McpSession) {
 			if (tool.name !== "list_models") return { error: "Unknown model tool." };
 			return await listModels(tool.arguments);
 		} catch (error) {
-			return failure(session, error, "Yonder could not read the model catalog.");
+			return failure(session, error, "小未 could not read the model catalog.");
 		}
 	};
 }

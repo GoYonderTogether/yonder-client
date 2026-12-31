@@ -124,7 +124,7 @@ function ClipNotice({
 	const { t } = useTranslation();
 	const [confirm, setConfirm] = useState(false);
 	const url = useObjectUrl(clip.blob);
-	const name = `Yonder-${clip.info.startedAtMs}.${clip.info.contentType === "video/mp4" ? "mp4" : "webm"}`;
+	const name = `小未-${clip.info.startedAtMs}.${clip.info.contentType === "video/mp4" ? "mp4" : "webm"}`;
 	return (
 		<p role="alert" className="meeting-clip-recovery">
 			<span className="block">{t(confirm ? "meetingRecorder.clipDiscardConfirm" : "meetingRecorder.clipPending")}</span>

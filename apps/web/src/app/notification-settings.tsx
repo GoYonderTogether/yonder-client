@@ -152,7 +152,7 @@ export function NotificationSettings() {
 				if (!response.ok) throw new Error("push_test_failed");
 			} else {
 				const sent = await showDesktopNotification({
-					title: "Yonder",
+					title: t("app.name"),
 					body: t("notifications.testBody"),
 					sound: soundOn,
 					notificationId: "notification-test",

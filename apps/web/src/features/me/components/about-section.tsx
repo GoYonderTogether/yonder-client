@@ -19,7 +19,7 @@ export function AboutSection({ appVersion, onOpenLegal, update }: AboutSectionPr
 		<div className="flex flex-col gap-[var(--spacing-6)]">
 			<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-4)]">
 				<Logo size={64} />
-				<span className="text-h3 font-semibold text-[var(--color-text-primary)]">Yonder</span>
+				<span className="text-h3 font-semibold text-[var(--color-text-primary)]">{t("app.name")}</span>
 			</div>
 			<ListGroup>
 				<Row label={t("me.about.version")} value={appVersion} testId="about-version" />

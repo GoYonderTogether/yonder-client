@@ -41,7 +41,7 @@ export function InviteSection({ people = false }: { people?: boolean } = {}) {
 		);
 	}
 	const { code, link, stats, rewardRule, activation, cardRewards, pointRewards } = invite.data;
-	const name = me.data?.member.displayName ?? "Yonder";
+	const name = me.data?.member.displayName ?? t("app.name");
 	const remaining = rewardRule.maxInvites === null ? null : Math.max(0, rewardRule.maxInvites - stats.invitedCount);
 	const full = activation?.remaining === 0;
 	const preview = import.meta.env.VITE_YONDER_PREVIEW === "1";
@@ -50,8 +50,8 @@ export function InviteSection({ people = false }: { people?: boolean } = {}) {
 	const join = people
 		? t("people.inviteInstructions")
 		: zh
-			? "在已配对的「Yonder 体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
-			: "On a paired Yonder Preview device, enter the code when creating an account. If signed in, use Settings → Developer options → Start as a new user.";
+			? "在已配对的「小未体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
+			: "On a paired 小未体验 device, enter the code when creating an account. If signed in, use Settings → Developer options → Start as a new user.";
 	const shareText = preview
 		? zh
 			? `邀请码 ${code}。

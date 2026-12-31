@@ -99,7 +99,7 @@ export function Scene(props: Demo & { meOpen: boolean }) {
 				</div>
 				<div className="phoneheading">
 					<img src="/favicon.svg" alt="" />
-					{phone === "ai" || phone === "people" ? "Yonder" : labels[phone]}
+					{phone === "ai" || phone === "people" ? "小未" : labels[phone]}
 					<button type="button" className="phone-tasks" onClick={() => setTasks(!tasks)}>
 						{tasks ? (
 							<>

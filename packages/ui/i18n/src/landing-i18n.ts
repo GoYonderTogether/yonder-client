@@ -6,7 +6,7 @@ import { memoryMessagesZhCN } from "./locales/memory-zh-CN.ts";
 
 export { isLocale, resolveLocale } from "./locale.ts";
 
-const app = { name: "Yonder" };
+const app = { name: "小未" };
 const names = { zhCN: "中文", en: "English" };
 
 export const landingResources = {

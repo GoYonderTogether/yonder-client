@@ -1,7 +1,7 @@
 export const trayEn = {
 	quitApp: "Quit",
 	confirmQuit: "Quit",
-	quitTitle: "Quit Yonder?",
+	quitTitle: "Quit 小未?",
 	quitWarning: "Quitting may interrupt recordings, uploads, and local tasks.",
 	connector: {
 		report: "Sending the result",
@@ -32,5 +32,5 @@ export const trayEn = {
 	unavailable: "Task status unavailable",
 	failure: "Tray action unavailable",
 	openMain: "Open main window",
-	quit: "Quit Yonder",
+	quit: "Quit 小未",
 };

@@ -57,10 +57,10 @@ export const zhCN: Messages = {
 	...pagesZhCN,
 	tray: trayZhCN,
 	app: {
-		name: "Yonder",
+		name: "小未",
 		loading: "加载中…",
 		loadFailed: "页面加载失败。",
-		sessionUnavailable: "暂时连不上 Yonder。",
+		sessionUnavailable: "暂时连不上小未。",
 		reload: "重新加载页面",
 		reloadConfirm: "重新加载页面？未保存的更改可能丢失。",
 		retry: "重试",
@@ -155,8 +155,8 @@ export const zhCN: Messages = {
 		scanPhoto: "从图片识别",
 		cameraUnavailable: "无法使用相机，请检查权限后重试。",
 		scanUnsupported: "此设备暂不支持识别二维码。",
-		scanInvalid: "没有识别到 Yonder 联系人或邀请二维码。",
-		scanReady: "将相机对准 Yonder 二维码",
+		scanInvalid: "没有识别到小未联系人或邀请二维码。",
+		scanReady: "将相机对准小未二维码",
 		scanRetry: "重新扫描",
 	},
 
@@ -168,7 +168,7 @@ export const zhCN: Messages = {
 		visualStyle: "视觉风格",
 		colorMode: "颜色模式",
 		colorModeHint: "使用浅色或深色模式，或跟随系统设置",
-		languageHint: "选择 Yonder 的界面语言",
+		languageHint: "选择小未的界面语言",
 		appearance: "外观",
 		style: {
 			title: "界面风格",

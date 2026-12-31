@@ -11,9 +11,9 @@
 		</script>
 		<meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-		<meta name="description" content="Yonder 把聊过的事，接着做下去。从一段录音开始，找回当时的原话，对照过去的想法，写好下一步的草稿。" />
-		<meta property="og:title" content="Yonder" />
-		<meta property="og:description" content="Yonder 把聊过的事，接着做下去。从一段录音开始，找回当时的原话，对照过去的想法，写好下一步的草稿。" />
+		<meta name="description" content="小未把聊过的事，接着做下去。从一段录音开始，找回当时的原话，对照过去的想法，写好下一步的草稿。" />
+		<meta property="og:title" content="小未" />
+		<meta property="og:description" content="小未把聊过的事，接着做下去。从一段录音开始，找回当时的原话，对照过去的想法，写好下一步的草稿。" />
 		<meta property="og:image" content="https://yonderbot.net/icon-512.png" />
 		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
@@ -22,7 +22,7 @@
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/site.webmanifest" />
-		<title>Yonder</title>
+		<title>小未</title>
 		<script>
 			// First paint: read the stored theme and browser language before any CSS runs, so the page never
 			// flashes the wrong one. Keep this short and dependency-free.
@@ -43,11 +43,11 @@
 		<div id="root"></div>
 		<template id="download-intro">
 			<main class="io-page" data-landing-intro>
-				<header class="io-header"><a class="io-brand" href="/"><img src="/favicon.svg" alt="" />Yonder</a></header>
+				<header class="io-header"><a class="io-brand" href="/"><img src="/favicon.svg" alt="" />小未</a></header>
 				<div class="io-main">
 					<section class="io-hero">
 						<div class="io-mark"><img class="io-bot" src="/favicon.svg" alt="" /></div>
-						<h1 class="io-title">Download Yonder</h1>
+						<h1 class="io-title">Download 小未</h1>
 						<p class="io-subtitle"></p>
 						<div class="io-download-card">
 							<a class="io-primary-btn" data-intro-download href="/#get" rel="noopener noreferrer">Choose a platform</a>
@@ -64,7 +64,7 @@
 				const lang = document.documentElement.lang === "zh-CN" ? "zh-CN" : "en";
 				if (lang === "en") {
 					for (const meta of document.querySelectorAll('meta[name="description"],meta[property="og:description"]')) {
-						meta.content = "Yonder helps you follow through. Start with a recording, find the exact words, compare earlier ideas and draft your next step.";
+						meta.content = "小未 helps you follow through. Start with a recording, find the exact words, compare earlier ideas and draft your next step.";
 					}
 				}
 				const intro = document.getElementById("landing-intro").content;

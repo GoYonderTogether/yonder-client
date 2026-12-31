@@ -7,7 +7,7 @@ export const connectorMessagesEn = {
 		hint: "Copy the configuration from the service and paste it here.",
 		field: "MCP configuration",
 		privacy:
-			"Parsed locally. Only after confirmation will Yonder store and verify the connection. Keep credentials out of chat.",
+			"Parsed locally. Only after confirmation will 小未 store and verify the connection. Keep credentials out of chat.",
 		invalid: "Use a complete HTTPS MCP configuration. Only Bearer credentials are supported.",
 		device:
 			"This connection needs a computer. Under Custom, ask the assistant to connect the app by name. Keep the configuration and credentials private.",
@@ -28,7 +28,7 @@ export const connectorMessagesEn = {
 		tools: "Tools ({{count}})",
 		confirmEach: "Confirm each use",
 		read: "Read",
-		scope: "Yonder stores the credential. Orders, claims and redemptions require confirmation each time.",
+		scope: "小未 stores the credential. Orders, claims and redemptions require confirmation each time.",
 		pending: "Review action",
 		details: "Review",
 		action: "Tool",
@@ -108,7 +108,7 @@ export const connectorMessagesEn = {
 		appleVoiceMemos: "Transcribe your recordings",
 		appleMusic: "See what’s playing",
 		appleFiles: "Read files in a folder you choose",
-		appleAlarms: "Check and set Yonder alarms and timers",
+		appleAlarms: "Check and set 小未 alarms and timers",
 		appleAlarmsWrite: "Set or cancel alarms with approval",
 		androidClock: "Set alarms and timers",
 		androidUsage: "See time spent in each app",
@@ -153,9 +153,9 @@ export const connectorMessagesEn = {
 		paste: "Paste from clipboard",
 		manualPaste: "Clipboard access denied. Paste manually in the field.",
 		emptyClipboard: "No text in the clipboard. Copy the value and retry.",
-		storage: "Yonder stores this credential for read-only queries. Keep it out of chat.",
+		storage: "小未 stores this credential for read-only queries. Keep it out of chat.",
 		public: "No account or key needed. Connect to check access to the public ranking.",
-		noKey: "Yonder already has an Amap key. Connect to enable it.",
+		noKey: "小未 already has an Amap key. Connect to enable it.",
 		verify: "Verify and connect",
 		retry: "Try again",
 		invalid: "Check that the credential is complete and valid. Copy it again.",
@@ -165,7 +165,7 @@ export const connectorMessagesEn = {
 			open: "Open the Amap console",
 			start: "Sign in and choose Application management → My applications.",
 			obtain: "Copy a Web service key, or create an app and add a key for Web service.",
-			back: "Return to Yonder and paste the key, not the security secret.",
+			back: "Return to 小未 and paste the key, not the security secret.",
 			name: "Amap",
 			description: "Developer web service for places, weather and walking routes.",
 			draft: "Check today’s weather in Hangzhou with Amap.",
@@ -233,9 +233,9 @@ export const connectorMessagesEn = {
 		apple: "Apple devices (iOS / macOS)",
 		only: "{{platform}} only · {{description}}",
 		linuxFiles:
-			"Linux uses the Yonder command-line client. For file changes, log in with --read-files --file-tools, review the device-wide permissions and run start. This client has no file search.",
+			"Linux uses the 小未 command-line client. For file changes, log in with --read-files --file-tools, review the device-wide permissions and run start. This client has no file search.",
 		linuxTerminal:
-			"On Linux, use the Yonder command-line client. Only if you need command execution, log in with --terminal and run start. This permits arbitrary commands as your system user.",
+			"On Linux, use the 小未 command-line client. Only if you need command execution, log in with --terminal and run start. This permits arbitrary commands as your system user.",
 		customHint:
 			"Describe what you want to connect in an assistant chat, then review the authorization request on your computer.",
 		customAction: "Ask the assistant to create a connector",
@@ -300,7 +300,7 @@ export const connectorMessagesEn = {
 	requestFolderReceipt: "Folder read access",
 	requestFolderTitle: "Choose a folder to share",
 	requestFolderScope: "Only the selected folder is available to read.",
-	requestFolderOnMac: "Open this card in Yonder on {{device}}.",
+	requestFolderOnMac: "Open this card in 小未 on {{device}}.",
 	requestFolderContinueOnMac: "Continue choosing a folder on {{device}}.",
 	requestFolderContinue: "Continue choosing a folder on the target computer.",
 	requestFolderChoose: "Choose folder",
@@ -374,7 +374,7 @@ export const connectorMessagesEn = {
 	},
 	requestDevicesTitle: "Choose a device",
 	requestDevice: "Device: {{device}}",
-	requestDeviceOffline: "The target device is offline. Open Yonder on that computer and try again.",
+	requestDeviceOffline: "The target device is offline. Open 小未 on that computer and try again.",
 	requestCustomTitle: "{{name}} on {{device}}",
 	requestCustomDetail: "{{reason}} — a connector the assistant wrote for this device. Confirm it on that computer.",
 	requestCustomPoll: "Read updates automatically",
@@ -418,7 +418,7 @@ export const connectorMessagesEn = {
 	localConfirm: {
 		title: "Authorization requested from browser",
 		source: "Requested from {{device}}",
-		description: "Review the permissions below. Yonder verifies the connector file hash on disk before granting.",
+		description: "Review the permissions below. 小未 verifies the connector file hash on disk before granting.",
 		selectedTools: "Selected permissions",
 		accessLabel: "Access scope",
 		accessReadOnly: "Read-only",
@@ -525,14 +525,14 @@ export const connectorMessagesEn = {
 	settingCardChanged: "This card expired or was already handled. Ask the assistant to send a new request.",
 	connectFailed: "Could not finish connecting. Try again.",
 	reauthorize: "Authorize again",
-	systemPermissionDenied: "Allow access for Yonder in System Settings, then try again.",
+	systemPermissionDenied: "Allow access for 小未 in System Settings, then try again.",
 	openSystemSettings: "Open System Settings",
 	retryConnect: "Retry connection",
-	openSystemSettingsFailed: "Could not open System Settings. Open Settings and allow Yonder access.",
+	openSystemSettingsFailed: "Could not open System Settings. Open Settings and allow 小未 access.",
 	disconnectFailed: "Could not disconnect. Try again.",
 	viewDevices: "View devices",
-	onDevice: "Continue in Yonder on {{device}} to enable this connector.",
-	needsDesktop: "Open Yonder on your computer to enable this connector.",
+	onDevice: "Continue in 小未 on {{device}} to enable this connector.",
+	needsDesktop: "Open 小未 on your computer to enable this connector.",
 	localFiles: {
 		name: "Read files",
 		description: "Find and read files.",
@@ -557,7 +557,7 @@ export const connectorMessagesEn = {
 		description: "View the screen and control the mouse and keyboard.",
 		screenRecording: {
 			title: "Screen Recording",
-			off: "Off for Yonder",
+			off: "Off for 小未",
 			granted: "Allowed",
 			unknown: "Could not check",
 		},
@@ -598,7 +598,7 @@ export const connectorMessagesEn = {
 	},
 	androidLocation: {
 		name: "Location",
-		description: "Get your current location while Yonder is open.",
+		description: "Get your current location while 小未 is open.",
 		trial: "Get my current location on “{{device}}” only.",
 	},
 	androidNotifications: {
@@ -629,7 +629,7 @@ export const connectorMessagesEn = {
 	},
 	appleCalendar: {
 		iosPermissionDenied:
-			"Set Calendar to Full Access in Settings. If access hasn’t updated, quit and reopen Yonder, then connect again.",
+			"Set Calendar to Full Access in Settings. If access hasn’t updated, quit and reopen 小未, then connect again.",
 		name: "Apple Calendar",
 		description: "See events and schedules.",
 		trial:
@@ -664,14 +664,14 @@ export const connectorMessagesEn = {
 		description: "Create contacts, update names or organizations, and change phone labels.",
 		scope: "Every change displays its exact details for confirmation on the device.",
 	},
-	appleAlarms: { name: "Yonder alarms", description: "Check alarms and, with approval, set or cancel them." },
+	appleAlarms: { name: "小未 alarms", description: "Check alarms and, with approval, set or cancel them." },
 	appleAlarmsWrite: {
-		name: "Set Yonder alarms",
+		name: "Set 小未 alarms",
 		description: "Schedule and cancel alarms you confirm on this iPhone or iPad.",
 	},
 	appleReminders: {
 		iosPermissionDenied:
-			"Allow Reminders access in Settings. If access hasn’t updated, quit and reopen Yonder, then connect again.",
+			"Allow Reminders access in Settings. If access hasn’t updated, quit and reopen 小未, then connect again.",
 		name: "Apple Reminders",
 		description: "Find and read reminders, or add, edit, and complete them after you confirm.",
 		trial: "List a few incomplete Apple Reminders on “{{device}}”.",
@@ -684,7 +684,7 @@ export const connectorMessagesEn = {
 	appleNotesWrite: {
 		name: "Edit Apple Notes",
 		description: "Create a plain-text note or append to a supported note.",
-		scope: "You confirm the exact text in Yonder on that Mac.",
+		scope: "You confirm the exact text in 小未 on that Mac.",
 	},
 	appleMail: {
 		name: "Apple Mail",
@@ -713,7 +713,7 @@ export const connectorMessagesEn = {
 			"List a few recent Voice Memos titles on “{{device}}” only. If it is unavailable, tell me instead of switching devices.",
 		scope: "Your assistant can find recordings, read the original audio, and transcribe it when you ask.",
 		unavailable: "Open Voice Memos on this Mac and wait for recordings to sync before trying again.",
-		unsupported: "Voice Memos on this Mac cannot be read by Yonder yet.",
+		unsupported: "Voice Memos on this Mac cannot be read by 小未 yet.",
 	},
 	mail: {
 		sectionTitle: "General",
@@ -844,7 +844,7 @@ export const connectorMessagesEn = {
 			upstream_unreachable: "Could not reach the mail server. Check your network or server address and try again.",
 			rate_limited: "Too many attempts. Wait a moment and try again.",
 			needs_reauth: "Authorization expired. Re-authorize this account to restore access.",
-			device_offline: "Host device is offline. Open Yonder on that device and try again.",
+			device_offline: "Host device is offline. Open 小未 on that device and try again.",
 			ambiguous_send_state: "Send status is unconfirmed. Check your Sent folder before retrying.",
 			permission_denied: "You do not have permission for this mailbox.",
 			version_conflict: "Mailbox settings changed elsewhere. Refreshed with the latest state.",
@@ -874,7 +874,7 @@ export const deviceFileMessagesEn = {
 	offlineCopy: "Source device offline · Last viewed version",
 	sourceNotReady: "Source device online · File access unavailable",
 	sourceNotReadyCopy: "File access temporarily unavailable · Last viewed version",
-	updateSource: "Update Yonder on the source device",
+	updateSource: "Update 小未 on the source device",
 	unavailable: "The file is gone or access was removed",
 	readFailed: "Unable to read the file",
 	verifyFailed: "File verification failed",

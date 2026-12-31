@@ -109,7 +109,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	const back = (path: string) => layer(path).getByRole("button", { name: "返回", exact: true }).click();
 	await page.goto("/me/models");
 	await page.getByRole("button", { name: /^全局默认模型/ }).click();
-	await expect(page.getByRole("radio", { name: "Yonder 智能调度", exact: true })).toBeChecked();
+	await expect(page.getByRole("radio", { name: "小未智能调度", exact: true })).toBeChecked();
 	await expect(page.getByText(/DeepSeek Flash|1×/)).toHaveCount(0);
 	const globalRelay = page.getByRole("radio", { name: "Qwen", exact: true });
 	await expect(globalRelay).toBeDisabled();
@@ -125,7 +125,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	const memory = layer("/me/models/scene-memory");
 	await expect(memory.getByRole("radio", { name: "跟随全局默认" })).toBeChecked();
 	await expect(memory.getByText("我的密钥", { exact: true })).toBeVisible();
-	await memory.getByRole("radio", { name: "Yonder 智能调度" }).click();
+	await memory.getByRole("radio", { name: "小未智能调度" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "mdl_plat" } });
 	await page.getByRole("radiogroup", { name: "费用" }).getByRole("radio", { name: "扣我的额度" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { payer: "quota" } });

@@ -3,7 +3,7 @@ import { bodies, conversation, isolateChat } from "./chat-fixture.ts";
 
 const launchPath = "/ai";
 
-test("Chrome can install Yonder, and a returning user can retry the same conversation after reconnecting", async ({
+test("Chrome can install 小未, and a returning user can retry the same conversation after reconnecting", async ({
 	context,
 	page,
 }) => {
@@ -22,6 +22,7 @@ test("Chrome can install Yonder, and a returning user can retry the same convers
 	const offline = await page.goto(direct);
 	expect(offline?.fromServiceWorker()).toBe(true);
 	expect(offline?.status()).toBe(503);
+	await expect(page).toHaveTitle("小未");
 	await expect(page.getByRole("heading", { name: "网络连接已断开" })).toBeVisible();
 	await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === direct);
 
@@ -52,7 +53,14 @@ test.describe("mobile launch", () => {
 		const response = await page.request.get(href);
 		await expect(response).toBeOK();
 		const manifest = await response.json();
-		expect(manifest).toMatchObject({ id: "/", scope: "/", start_url: launchPath, display: "standalone" });
+		expect(manifest).toMatchObject({
+			name: "小未",
+			short_name: "小未",
+			id: "/",
+			scope: "/",
+			start_url: launchPath,
+			display: "standalone",
+		});
 		await page.goto(manifest.start_url);
 		await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && url.searchParams.get("next") === launchPath);
 		await expect(page.locator("#sign-in-phone")).toBeVisible();

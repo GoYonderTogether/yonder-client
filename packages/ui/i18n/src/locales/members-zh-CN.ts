@@ -14,7 +14,7 @@ export const membersMessagesZhCN = {
 	},
 	anonymous: {
 		signIn: "登录后添加",
-		download: "下载 Yonder",
+		download: "下载小未",
 	},
 	group: {
 		remark: "群备注",

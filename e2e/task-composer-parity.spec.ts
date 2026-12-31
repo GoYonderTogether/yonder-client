@@ -103,10 +103,10 @@ test("mobile task and Messages use the same composer affordance, while task send
 	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("02-task-composer.png"), animations: "disabled" });
 	await textbox.fill("只在这个事项中记录");
-	await expect(model).toHaveText("Yonder 智能调度");
+	await expect(model).toHaveText("小未智能调度");
 	await model.click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(page.getByRole("menuitemradio", { name: "Yonder 智能调度" })).toBeChecked();
+	await expect(page.getByRole("menuitemradio", { name: "小未智能调度" })).toBeChecked();
 	await expect(page.getByRole("menuitemradio", { name: /DeepSeek|GLM/ })).toHaveCount(0);
 	await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
 	const attach = page.locator(".composer-add > button");

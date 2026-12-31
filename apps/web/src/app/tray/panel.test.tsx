@@ -21,18 +21,18 @@ function panel(props: Parameters<typeof TrayPanelView>[0]) {
 test("the header has no icons, no divider lines, and the footer offers only the main window and quit", () => {
 	const onAction = vi.fn();
 	const { container } = render(panel({ activity: [], onAction }));
-	expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Yonder");
+	expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("小未");
 	expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
 	expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
 	expect(container.querySelector("[class*='border']")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Open main window" }));
-	fireEvent.click(screen.getByRole("button", { name: "Quit Yonder" }));
+	fireEvent.click(screen.getByRole("button", { name: "Quit 小未" }));
 	expect(screen.getByRole("alertdialog")).toHaveTextContent("Quitting may interrupt");
 	expect(onAction).not.toHaveBeenCalledWith("quit");
 	fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 	expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-	fireEvent.click(screen.getByRole("button", { name: "Quit Yonder" }));
-	fireEvent.click(screen.getByRole("button", { name: "Quit Yonder" }));
+	fireEvent.click(screen.getByRole("button", { name: "Quit 小未" }));
+	fireEvent.click(screen.getByRole("button", { name: "Quit 小未" }));
 	expect(onAction.mock.calls).toEqual([["open-main"], ["quit"]]);
 });
 

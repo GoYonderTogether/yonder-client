@@ -84,7 +84,7 @@ test("evidence without a matching destination is readable but has no action", ()
 	expect(screen.queryByRole("button")).toBeNull();
 });
 
-test("a Yonder conversation about another app identifies the original time and opens that message", () => {
+test("a 小未 conversation about another app identifies the original time and opens that message", () => {
 	const target = { type: "conversation" as const, conversationId: "review", messageId: "turn-1" };
 	const source = {
 		kind: "chat" as const,
@@ -101,7 +101,7 @@ test("a Yonder conversation about another app identifies the original time and o
 			<TimelineInline entry={item} actions={actions} />
 		</I18nextProvider>,
 	);
-	const tag = screen.getByRole("button", { name: "Yonder · 微信 · 14:32" });
+	const tag = screen.getByRole("button", { name: "小未 · 微信 · 14:32" });
 	expect(tag).toHaveAttribute("data-source-tag", "yonder");
 	expect(screen.queryByText(source.messageExcerpt)).toBeNull();
 	expect(screen.queryByRole("img", { name: "微信" })).toBeNull();

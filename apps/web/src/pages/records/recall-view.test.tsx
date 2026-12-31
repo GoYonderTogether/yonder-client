@@ -157,7 +157,7 @@ test("timeline keeps original chat records available without a second AI entry",
 	expect(screen.queryByRole("combobox", { name: "Time scale" })).toBeNull();
 	expect(screen.queryByText("entry 4")).toBeNull();
 	expect(calls.draft).not.toHaveBeenCalled();
-	expect(screen.queryByText("Ask Yonder")).toBeNull();
+	expect(screen.queryByText("Ask 小未")).toBeNull();
 });
 test("gallery asks the server for media before paging and keeps a metadata-only photo accessible", () => {
 	const open = vi.fn();

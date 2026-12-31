@@ -1,7 +1,7 @@
 export const trayZhCN = {
 	quitApp: "退出应用",
 	confirmQuit: "退出",
-	quitTitle: "退出 Yonder？",
+	quitTitle: "退出小未？",
 	quitWarning: "退出可能中断录音、上传和本机任务。",
 	connector: {
 		report: "回传执行结果",
@@ -32,5 +32,5 @@ export const trayZhCN = {
 	unavailable: "任务状态暂不可用",
 	failure: "托盘操作暂不可用",
 	openMain: "打开主窗口",
-	quit: "退出 Yonder",
+	quit: "退出小未",
 };

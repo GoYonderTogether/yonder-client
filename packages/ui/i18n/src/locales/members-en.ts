@@ -19,7 +19,7 @@ export const membersMessagesEn = {
 	},
 	anonymous: {
 		signIn: "Sign in to add",
-		download: "Download Yonder",
+		download: "Download 小未",
 	},
 	group: {
 		remark: "Group remark",

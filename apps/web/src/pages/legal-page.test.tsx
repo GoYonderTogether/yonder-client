@@ -64,7 +64,7 @@ test.each([
 	["privacy", "zh-CN"],
 	["terms", "en"],
 	["privacy", "en"],
-] as const)("links to the Yonder website in %s (%s)", (kind, locale) => {
+] as const)("links to the 小未 website in %s (%s)", (kind, locale) => {
 	const { getByRole } = render(
 		<I18nextProvider i18n={createI18n(locale)}>
 			<MemoryRouter>
@@ -73,6 +73,6 @@ test.each([
 		</I18nextProvider>,
 	);
 	const website = "https://yonder.zethai.cn";
-	const name = kind === "privacy" && locale === "zh-CN" ? "Yonder" : website;
+	const name = kind === "privacy" && locale === "zh-CN" ? "小未" : website;
 	expect(getByRole("link", { name })).toHaveAttribute("href", website);
 });

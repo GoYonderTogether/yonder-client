@@ -148,10 +148,11 @@ html:has(.landing) {
 	}
 }
 .landing .wordmark {
+	white-space: nowrap;
 	gap: 6px;
 	font-size: 22px;
 	font-weight: 660;
-	letter-spacing: -0.9px;
+	letter-spacing: normal;
 	font-family: "Helvetica Neue", Arial, sans-serif;
 }
 .landing .wordmark img {
@@ -244,7 +245,6 @@ html:has(.landing) {
 .landing .intro h1 .wordmark {
 	font-size: 0.99em;
 	gap: 0.17em;
-	letter-spacing: -0.055em;
 	line-height: 1;
 }
 .landing .intro h1 img {

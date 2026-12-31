@@ -55,10 +55,10 @@ export const en = {
 	...pagesEn,
 	tray: trayEn,
 	app: {
-		name: "Yonder",
+		name: "小未",
 		loading: "Loading…",
 		loadFailed: "Unable to load this page.",
-		sessionUnavailable: "Unable to connect to Yonder.",
+		sessionUnavailable: "Unable to connect to 小未.",
 		reload: "Reload page",
 		reloadConfirm: "Reload the page? Unsaved changes may be lost.",
 		retry: "Try again",
@@ -149,8 +149,8 @@ export const en = {
 		scanPhoto: "Scan an image",
 		cameraUnavailable: "Could not access the camera. Check permission and try again.",
 		scanUnsupported: "QR scanning is unavailable on this device.",
-		scanInvalid: "No Yonder contact or invitation QR code found.",
-		scanReady: "Point the camera at a Yonder QR code",
+		scanInvalid: "No 小未 contact or invitation QR code found.",
+		scanReady: "Point the camera at a 小未 QR code",
 		scanRetry: "Try again",
 	},
 
@@ -162,7 +162,7 @@ export const en = {
 		visualStyle: "Visual style",
 		colorMode: "Color mode",
 		colorModeHint: "Use light or dark mode, or follow your system settings.",
-		languageHint: "Choose the language for Yonder.",
+		languageHint: "Choose the language for 小未.",
 		appearance: "Appearance",
 		style: {
 			title: "Interface style",

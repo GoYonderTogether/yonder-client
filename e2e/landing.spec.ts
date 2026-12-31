@@ -34,9 +34,9 @@ for (const path of ["/", "/download", "/download/"]) {
 	test(`${path} renders the web entry before application modules load`, async ({ page }) => {
 		await page.route("**/assets/*.js", (route) => route.abort());
 		await page.goto(path);
-		await expect(page.getByRole("heading", { name: "Yonder helps you follow through." })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "小未 helps you follow through." })).toBeVisible();
 		await expectPublicNavigation(page);
-		await expect(page.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "/download");
+		await expect(page.getByRole("link", { name: "Download 小未" })).toHaveAttribute("href", "/download");
 	});
 }
 
@@ -49,7 +49,7 @@ for (const [path, userAgent, locale, button, installer, hint] of [
 		`${downloadRoot}_x64-setup.exe`,
 		"选择简体中文或英语",
 	],
-	["/", mac, "en-US", ".bar .pill", `${downloadRoot}_aarch64.dmg`, "drag Yonder to Applications"],
+	["/", mac, "en-US", ".bar .pill", `${downloadRoot}_aarch64.dmg`, "drag 小未 to Applications"],
 	["/download", android, "zh-CN", ".lp-download-main", androidApk, "APK"],
 ] as const) {
 	test(`early ${button} download shows ${hint} before and after React mounts`, async ({ browser }) => {
@@ -175,23 +175,23 @@ test("the Chinese marketing intro stays off protected routes and native shells",
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
 	await expect(hero.locator('h1 img[src="/favicon.svg"]')).toBeVisible();
-	await expect(hero.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toBeVisible();
-	const download = page.getByRole("link", { name: "下载 Yonder", exact: true });
+	await expect(hero.getByRole("heading", { name: "小未 把聊过的事，接着做下去" })).toBeVisible();
+	const download = page.getByRole("link", { name: "下载小未", exact: true });
 	await expect(download).toBeVisible();
 	const before = await download.boundingBox();
 	await expectPublicNavigation(page);
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "小未 把聊过的事，接着做下去" })).toBeVisible();
 	await expectPublicNavigation(page);
 	expect(await download.boundingBox()).toEqual(before);
-	await expect(page.getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute("href", "/download");
+	await expect(page.getByRole("link", { name: "下载小未", exact: true })).toHaveAttribute("href", "/download");
 	const images: string[] = [];
 	page.on("request", (request) => {
 		if (request.url().includes("coast")) images.push(request.url());
 	});
 	await page.goto("/messages/main");
-	await expect(page.getByRole("heading", { name: "Yonder 把聊过的事，接着做下去" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "小未 把聊过的事，接着做下去" })).toHaveCount(0);
 	await page.addInitScript(() => Object.assign(window, { __TAURI_INTERNALS__: {} }));
 	await page.goto("/");
 	await expect(page.locator("[data-landing-intro]")).toHaveCount(0);
@@ -242,7 +242,7 @@ test.describe("desktop landing", () => {
 	test("keeps the local installer after downloading for another platform", async ({ page }, info) => {
 		await watchDownloads(page);
 		await page.goto("/?next=%2Fother");
-		await expect(page.locator(".lp-hero").getByRole("link", { name: "Download Yonder" })).toHaveAttribute(
+		await expect(page.locator(".lp-hero").getByRole("link", { name: "Download 小未" })).toHaveAttribute(
 			"href",
 			`${downloadRoot}_aarch64.dmg`,
 		);
@@ -272,7 +272,7 @@ test.describe("desktop landing", () => {
 		const request = page.waitForRequest(windows);
 		await menu.getByRole("menuitem", { name: /Windows/ }).click();
 		await request;
-		await expect(page.locator(".lp-hero").getByRole("link", { name: "Download Yonder" })).toBeVisible();
+		await expect(page.locator(".lp-hero").getByRole("link", { name: "Download 小未" })).toBeVisible();
 		expect(await page.evaluate(() => localStorage.getItem("yonder.landing.platform"))).toBeNull();
 		// A preference saved by an older client should not override the local installer.
 		await page.evaluate(() =>
@@ -324,7 +324,7 @@ test("iPhone shows both TestFlight steps without automatically leaving the page"
 	try {
 		await page.goto("/");
 		const actions = page.locator(".lp-hero .lp-download");
-		await expect(actions.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "#get");
+		await expect(actions.getByRole("link", { name: "Download 小未" })).toHaveAttribute("href", "#get");
 		await expect(actions.getByRole("link")).toHaveCount(1);
 		await expect(actions.locator(".lp-download-note, .lp-download-links, details")).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("public-iphone-buttons.png") });
@@ -369,7 +369,7 @@ test("unknown desktop platforms see all available downloads without a false reco
 		await page.goto("/");
 		const actions = page.locator(".lp-hero .lp-download");
 		// No installer matches; keep visitors on the same page.
-		await expect(actions.getByRole("link", { name: "Download Yonder", exact: true })).toHaveAttribute("href", "#get");
+		await expect(actions.getByRole("link", { name: "Download 小未", exact: true })).toHaveAttribute("href", "#get");
 		await actions.getByRole("button", { name: "Download options" }).click();
 		await expect(actions.getByRole("menuitem")).toHaveCount(4);
 	} finally {
@@ -382,7 +382,7 @@ test("Android offers only native downloads", async ({ browser }) => {
 	const page = await context.newPage();
 	await page.goto("/");
 	await expectPublicNavigation(page);
-	await expect(page.locator(".lp-hero").getByRole("link", { name: "Download Yonder" })).toHaveAttribute(
+	await expect(page.locator(".lp-hero").getByRole("link", { name: "Download 小未" })).toHaveAttribute(
 		"href",
 		androidApk,
 	);
@@ -412,7 +412,7 @@ test("the shared download section is passive at #get and starts once at /downloa
 	);
 	await expect(page.locator(".downloads-list")).toContainText(`Version ${version}`);
 	await expect(page.locator(".downloads-list")).toContainText("Apple silicon");
-	await expect(section.getByRole("status")).toContainText("drag Yonder to Applications");
+	await expect(section.getByRole("status")).toContainText("drag 小未 to Applications");
 	await expect(section.locator('a[href$=".exe"], a[href$=".apk"]')).toHaveCount(0);
 	await page.getByRole("button", { name: "Other platforms" }).click();
 	await expect(page.getByRole("menuitem")).toHaveText(["Windows", "Android", "iOS"]);
@@ -481,7 +481,7 @@ for (const [device, userAgent, platform, installer, icon] of [
 			await isolateChat(page);
 			await page.goto("/");
 			const actions = page.locator(".lp-hero .lp-download");
-			const installerLink = actions.getByRole("link", { name: "下载 Yonder", exact: true });
+			const installerLink = actions.getByRole("link", { name: "下载小未", exact: true });
 			await expect(installerLink).toHaveAttribute("href", installer);
 			await expect(installerLink).toHaveAttribute("title", `下载 ${platform} 版`);
 			await expect(installerLink.locator(`svg.lucide-${icon}`)).toHaveAttribute("aria-hidden", "true");
@@ -491,7 +491,7 @@ for (const [device, userAgent, platform, installer, icon] of [
 			if (device === "iOS") {
 				await installerLink.click();
 				await expect(page.locator(".downloads-ios")).toBeInViewport();
-				await expect(page.getByRole("link", { name: "加入 Yonder 内测" })).toHaveAttribute(
+				await expect(page.getByRole("link", { name: "加入小未内测" })).toHaveAttribute(
 					"href",
 					"https://testflight.apple.com/join/8C5Y9KHQ",
 				);
@@ -566,7 +566,7 @@ test("the mobile split opens by touch and selects the Android package without re
 		await menu.getByRole("menuitem", { name: "Android", exact: true }).tap();
 		await request;
 		await expect(page.locator(".lp-hero").getByRole("status")).toContainText("APK");
-		await expect(page.locator(".lp-hero").getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute(
+		await expect(page.locator(".lp-hero").getByRole("link", { name: "下载小未", exact: true })).toHaveAttribute(
 			"href",
 			"#get",
 		);

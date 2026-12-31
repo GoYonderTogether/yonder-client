@@ -6,7 +6,7 @@ const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 const download = "/download?platform=ios";
 const login = `/sign-in?next=${encodeURIComponent(download)}`;
 const invitation = "https://testflight.apple.com/join/8C5Y9KHQ";
-const join = (page: Page) => page.getByRole("link", { name: "加入 Yonder 内测" });
+const join = (page: Page) => page.getByRole("link", { name: "加入小未内测" });
 const getLink = (page: Page) => page.getByRole("link", { name: "登录后获取内测链接" });
 
 async function loginFixture(page: Page, isNewAccount: boolean, onboardingRequired = false) {

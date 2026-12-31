@@ -93,7 +93,7 @@ for (const locale of ["zh-CN", "en"] as const) {
 		await page.screenshot({ path: testInfo.outputPath(`model-home-${locale}.png`), fullPage: true });
 		await global.click();
 		await expect(page).toHaveURL(/\/me\/models\/default$/);
-		const automatic = locale === "zh-CN" ? "Yonder 智能调度" : "Yonder Auto";
+		const automatic = locale === "zh-CN" ? "小未智能调度" : "小未 Auto";
 		await expect(page.getByRole("radio", { name: automatic, exact: true })).toBeChecked();
 		await expect(page.getByRole("radio")).toHaveCount(3);
 		for (const { name } of userProviders) await expect(page.getByRole("radio", { name, exact: true })).toBeEnabled();

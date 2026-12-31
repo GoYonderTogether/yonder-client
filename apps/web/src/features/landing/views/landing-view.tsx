@@ -27,9 +27,7 @@ function InviteNote({ code, t }: { code: string; t: Copy }) {
 			<button type="button" onClick={() => void copyText(code, { fallback: true }).then(setCopied)}>
 				{copied === null ? t("复制", "Copy") : copied ? t("已复制", "Copied") : t("复制失败", "Copy failed")}
 			</button>
-			<small>
-				{t("安装 Yonder 后，注册时填写这个邀请码。", "Install Yonder, then enter this code when you sign up.")}
-			</small>
+			<small>{t("安装小未后，注册时填写这个邀请码。", "Install 小未, then enter this code when you sign up.")}</small>
 		</p>
 	);
 }
@@ -165,13 +163,14 @@ export function LandingView({
 			document.removeEventListener("pointerdown", close);
 		};
 	}, []);
+	const appName = translate("app.name");
 	const title = t("把聊过的事，接着做下去", "helps you follow through.");
 	useEffect(() => {
 		const lang = en ? "en" : "zh-CN";
 
 		document.documentElement.lang = lang;
-		document.title = `Yonder · ${title}`;
-	}, [en, title]);
+		document.title = `${appName} · ${title}`;
+	}, [appName, en, title]);
 	const downloadLabel = translate("landingPage.footer.download");
 	const closeMenu = () => toggle(false);
 	const links = (
@@ -193,7 +192,7 @@ export function LandingView({
 	const logo = (
 		<a onClickCapture={closeMenu} href="#top" className="wordmark">
 			<img src="/favicon.svg" alt="" />
-			Yonder
+			{appName}
 		</a>
 	);
 	return (
@@ -242,7 +241,7 @@ export function LandingView({
 						<h1 ref={headline}>
 							<span className="wordmark">
 								<img src="/favicon.svg" alt="" />
-								Yonder
+								{appName}
 							</span>{" "}
 							<span>
 								{en ? (
@@ -301,15 +300,15 @@ export function LandingView({
 							[
 								t("我需要一次接入所有 App 吗？", "Do I have to connect every app?"),
 								t(
-									"可以从一张照片或一段对话开始。碰到需要其他资料的事，先看看 Yonder 为什么需要它，再决定要不要授权。",
-									"Start with one photo or conversation. When Yonder suggests adding a source, review why it needs it before deciding.",
+									"可以从一张照片或一段对话开始。碰到需要其他资料的事，先看看小未为什么需要它，再决定要不要授权。",
+									"Start with one photo or conversation. When 小未 suggests adding a source, review why it needs it before deciding.",
 								),
 							],
 							[
 								t("记忆会一直留在本地吗？", "Does everything stay on my device?"),
 								t(
-									"Yonder 支持整理本地资料。使用云端模型或跨设备服务时，相关内容可能会传到云端。请按你愿意分享的范围选择资料和服务。",
-									"Yonder can work with local files. Cloud models and cross-device features may send relevant content to cloud services. Choose the sources and services you’re comfortable with.",
+									"小未支持整理本地资料。使用云端模型或跨设备服务时，相关内容可能会传到云端。请按你愿意分享的范围选择资料和服务。",
+									"小未 can work with local files. Cloud models and cross-device features may send relevant content to cloud services. Choose the sources and services you’re comfortable with.",
 								),
 							],
 							[
@@ -372,7 +371,9 @@ export function LandingView({
 					</nav>
 				</div>
 				<div className="credit">
-					<span>© {new Date().getFullYear()} Yonder</span>
+					<span>
+						© {new Date().getFullYear()} {appName}
+					</span>
 					{location.hostname === "yonderbot.net" && (
 						<a href="https://beian.miit.gov.cn/">
 							{translate("landingPage.footer.icp", { number: "鄂ICP备2026027205号-2" })}

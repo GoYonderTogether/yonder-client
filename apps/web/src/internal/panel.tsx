@@ -24,7 +24,7 @@ export function Locked({
 				brand={
 					<>
 						<Logo size={28} fit="text" />
-						Yonder · {zh ? "内测" : "Internal"}
+						小未内测
 					</>
 				}
 			>

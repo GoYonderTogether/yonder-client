@@ -25,7 +25,7 @@ export function Story({ t, open, blocked }: Demo) {
 			t("把聊过的事写成初稿", "Make a first draft"),
 			t(
 				"试着问一句「用妈妈和那盘番茄面开篇，帮我写一段」。有了开头，就能接着往下写。",
-				"Ask Yonder to open with Mum and the tomato pasta. Now you have a paragraph to work from.",
+				"Ask 小未 to open with Mum and the tomato pasta. Now you have a paragraph to work from.",
 			),
 		],
 		[
@@ -275,7 +275,7 @@ export function Examples({ t }: { t: Copy }) {
 			<div ref={answer} className="example-answer" aria-live="polite">
 				<small>{t("提问示例", "Example question")}</small>
 				<h3>{example?.[1]}</h3>
-				<small>{t("Yonder 回答示例", "Sample Yonder response")}</small>
+				<small>{t("小未回答示例", "Sample 小未 response")}</small>
 				<p>{example?.[2]}</p>
 			</div>
 		</section>

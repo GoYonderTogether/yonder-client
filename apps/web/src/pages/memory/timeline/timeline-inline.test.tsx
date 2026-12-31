@@ -37,6 +37,7 @@ test("source labels distinguish an app from a Yonder conversation about that app
 	expect(brandOfQuoteSource("Family · WeChat")).toBe("wechat");
 	expect(brandOfQuoteSource("微信 · 小王")).toBe("wechat");
 	expect(brandOfQuoteSource("Yonder · 微信")).toBeUndefined();
+	expect(brandOfQuoteSource("小未 · 微信")).toBeUndefined();
 	expect(brandOfQuoteSource("询问微信记录")).toBeUndefined();
 });
 test("the inline recording opens the original and the detail seeks to a supplied timestamp", () => {

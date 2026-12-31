@@ -18,7 +18,7 @@
 	margin-bottom: clamp(36px, 10dvh, 92px);
 	font-size: calc(26px * var(--ui-scale));
 	font-weight: var(--font-weight-bold);
-	letter-spacing: -0.055em;
+	letter-spacing: normal;
 	line-height: 1.15;
 }
 .sign-in-brand .sign-in-symbol {

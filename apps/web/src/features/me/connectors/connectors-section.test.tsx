@@ -313,7 +313,7 @@ test.each([
 		platforms: ["ios"],
 	}));
 	show({ ...adapter(), supports: () => supported });
-	const cards = screen.queryAllByRole("button", { name: /Yonder alarms/i });
+	const cards = screen.queryAllByRole("button", { name: /小未 alarms/i });
 	expect(cards.length > 0).toBe(visible);
 });
 

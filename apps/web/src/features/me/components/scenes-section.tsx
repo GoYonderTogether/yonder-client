@@ -50,7 +50,7 @@ export function sceneModelName(scene: SceneModel, choices: readonly ModelChoice[
 		)?.name ??
 		findModelChoice(choices, scene.effective.providerId)?.name ??
 		choices.find((choice) => choice.source === "platform")?.name ??
-		"Yonder"
+		"小未"
 	);
 }
 

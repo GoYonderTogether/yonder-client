@@ -59,7 +59,7 @@ export function WindowsWindowControls() {
 				data-tauri-drag-region
 				className="flex flex-1 items-center ps-[var(--spacing-4)] text-caption font-medium text-[var(--color-text-secondary)]"
 			>
-				Yonder
+				{t("app.name")}
 			</div>
 			<button
 				type="button"

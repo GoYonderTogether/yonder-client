@@ -91,7 +91,7 @@ test("choosing 「follow」 saves a null choice and says it was saved", async ()
 test("picking the official model or the own provider saves that id", async () => {
 	state.save.mockReset();
 	show("chat");
-	await userEvent.click(screen.getByRole("radio", { name: "Yonder Auto" }));
+	await userEvent.click(screen.getByRole("radio", { name: "小未 Auto" }));
 	expect(state.save.mock.calls[0]?.[0]).toEqual({ scene: "chat", body: { choice: "mdl_standard" } });
 	await userEvent.click(screen.getByRole("radio", { name: "Mine" }));
 	expect(state.save.mock.calls[1]?.[0]).toEqual({ scene: "chat", body: { choice: "prv_mine" } });

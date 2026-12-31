@@ -180,7 +180,7 @@ export function TrayPanelView({
 	return (
 		<main className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-[var(--color-bg-surface)]">
 			<header className="flex shrink-0 items-center px-3 pt-2 pb-1">
-				<h1 className="min-w-0 flex-1 truncate text-body font-semibold">Yonder</h1>
+				<h1 className="min-w-0 flex-1 truncate text-body font-semibold">{t("app.name")}</h1>
 			</header>
 			<p aria-live="polite" className="shrink-0 truncate px-3 text-caption text-[var(--color-danger)] empty:hidden">
 				{failure ? t("tray.failure") : ""}

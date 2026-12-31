@@ -34,7 +34,7 @@ export type SourceTagOrigin =
 
 export function useSourceTagIdentity(origin: SourceTagOrigin) {
 	const { t, i18n } = useTranslation();
-	if (origin === "yonder") return { label: "Yonder", icon: <AppIcon size={18} /> };
+	if (origin === "yonder") return { label: t("app.name"), icon: <AppIcon size={18} /> };
 	if (origin === "qq" || origin === "qq-mail" || origin === "wechat" || origin === "wechat-moments") {
 		const brand = origin === "wechat-moments" ? "wechat" : origin;
 		const names = BRANDS.find(({ id }) => id === brand)?.name;

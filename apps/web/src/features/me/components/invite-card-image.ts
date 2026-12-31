@@ -1,4 +1,4 @@
-export const INVITE_CARD_FILENAME = "yonder-invitation.png";
+export const INVITE_CARD_FILENAME = "小未邀请卡.png";
 
 /** Mobile browsers, WeChat, and WKWebView cannot save blob downloads straight to Photos. */
 export function prefersLongPressSave(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {

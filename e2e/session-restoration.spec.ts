@@ -25,7 +25,7 @@ test("a temporary startup failure lets the user retry with the existing cookie",
 	const refreshing = page.waitForResponse(refresh);
 	await page.goto(signIn);
 	expect((await refreshing).status()).toBe(502);
-	await expect(page.getByRole("alert")).toHaveText("暂时连不上 Yonder。");
+	await expect(page.getByRole("alert")).toHaveText("暂时连不上小未。");
 	await expect(page.locator("#sign-in-phone")).toHaveCount(0);
 	await page.getByRole("button", { name: "重试", exact: true }).click();
 	await expect(page).toHaveURL(/\/terms$/, { timeout: 10000 });

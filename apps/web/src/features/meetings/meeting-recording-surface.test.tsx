@@ -186,15 +186,15 @@ test("a foreground-only recording shows the app visibility requirement independe
 		</I18nextProvider>
 	);
 	const { rerender } = render(view());
-	expect(await screen.findByText(/Keep Yonder open/)).toBeVisible();
+	expect(await screen.findByText(/Keep 小未 open/)).toBeVisible();
 	expect(screen.getByTestId("listening-chat")).toHaveTextContent("source");
 	recorder.state.audioSilent = true;
 	rerender(view());
-	expect(screen.getByText(/Keep Yonder open/)).toBeVisible();
+	expect(screen.getByText(/Keep 小未 open/)).toBeVisible();
 	expect(screen.getByText(/No sound detected/)).toBeVisible();
 	recorder.state.foregroundOnly = false;
 	rerender(view());
-	expect(screen.queryByText(/Keep Yonder open/)).not.toBeInTheDocument();
+	expect(screen.queryByText(/Keep 小未 open/)).not.toBeInTheDocument();
 });
 
 test("real input faults take priority over a fallback notice and clear when capture recovers", async () => {

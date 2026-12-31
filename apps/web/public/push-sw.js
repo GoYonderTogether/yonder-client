@@ -7,7 +7,7 @@ const OFFLINE_PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Yonder</title>
+<title>小未</title>
 <style>
 body { margin: 0; min-height: 100dvh; display: grid; place-items: center; font-family: system-ui, sans-serif; }
 main { padding: 1rem; text-align: center; }
@@ -104,7 +104,7 @@ self.addEventListener("push", (event) => {
 	}
 	if (!payload || typeof payload !== "object") return;
 	const socketRecipient = typeof payload.recipientMemberId === "string" ? payload.recipientMemberId : undefined;
-	const title = typeof payload.title === "string" && payload.title ? payload.title : "Yonder";
+	const title = typeof payload.title === "string" && payload.title ? payload.title : "小未";
 	const body = typeof payload.body === "string" ? payload.body : "";
 	const conversationId = typeof payload.conversationId === "string" ? payload.conversationId : "";
 	const itemId = typeof payload.itemId === "string" ? payload.itemId : undefined;

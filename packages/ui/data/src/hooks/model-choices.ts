@@ -27,7 +27,7 @@ function supportedEfforts(efforts: readonly string[] | undefined): ModelEffort[]
 }
 
 /** Official models first, then each provider's configured models. */
-export function modelChoices(list: ProviderList | undefined, officialName = "Yonder"): ModelChoice[] {
+export function modelChoices(list: ProviderList | undefined, officialName = "小未"): ModelChoice[] {
 	if (!list) return [];
 	const preferred = list.baselineChoice ?? list.platformModels.find((model) => model.isDefault && model.enabled)?.id;
 	const platform = list.platformModels

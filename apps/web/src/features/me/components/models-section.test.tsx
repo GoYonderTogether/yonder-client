@@ -190,7 +190,7 @@ test("provider actions open outside the clipped list and return focus on Escape"
 
 test("the global picker saves the exact model and distinguishes platform quota and own billing", async () => {
 	show("en", "default");
-	expect(screen.getByRole("radio", { name: "Yonder Auto" })).toBeChecked();
+	expect(screen.getByRole("radio", { name: "小未 Auto" })).toBeChecked();
 	expect(screen.getAllByText("Platform quota")).toHaveLength(1);
 	expect(screen.queryByText(/1×|glm-5.3-flash|DeepSeek/)).toBeNull();
 	expect(screen.queryByText(/RightCode|upstream\.example|vendor\.example/)).toBeNull();

@@ -22,7 +22,7 @@ vi.mock("@yonder/ui-data", () => ({
 	useMe: () => ({ data: { member: { displayName: "Test person" } } }),
 }));
 vi.mock("./invite-card-image.ts", () => ({
-	INVITE_CARD_FILENAME: "yonder-invitation.png",
+	INVITE_CARD_FILENAME: "小未邀请卡.png",
 	saveInviteCard: state.save,
 	renderInviteCard: state.render,
 }));
@@ -71,7 +71,7 @@ afterEach(() => {
 
 test("wide layout shows a panorama but exports the same portrait card without stats", async () => {
 	const { container } = show("zh-CN", "wide");
-	expect(screen.getByRole("heading", { name: "一起使用 Yonder" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "一起使用小未" })).toBeVisible();
 	expect(screen.getByRole("img", { name: "扫码加入" })).toBeVisible();
 	expect(screen.queryByRole("img", { name: "分享卡片" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: "保存图片" }));
@@ -84,7 +84,7 @@ test("wide layout shows a panorama but exports the same portrait card without st
 test("the shareable card is visible on entry and excludes private stats", () => {
 	show();
 	const poster = screen.getByRole("img", { name: "分享卡片" });
-	expect(poster).toHaveTextContent("一起使用 Yonder");
+	expect(poster).toHaveTextContent("一起使用小未");
 	expect(poster).not.toHaveTextContent("30M");
 	expect(screen.getByText("30M")).toBeVisible();
 	expect(screen.queryByRole("dialog")).toBeNull();
@@ -118,7 +118,7 @@ test.each(["立即分享", "微信"])("%s shares the displayed poster", async (l
 	show();
 	await userEvent.click(screen.getByRole("button", { name: label }));
 	expect(state.render).toHaveBeenCalledWith(screen.getByRole("img", { name: "分享卡片" }));
-	expect(share.mock.calls[0]?.[0].files?.[0]?.name).toBe("yonder-invitation.png");
+	expect(share.mock.calls[0]?.[0].files?.[0]?.name).toBe("小未邀请卡.png");
 	expect(share.mock.calls[0]?.[0].text).toContain(state.data.code);
 });
 test("canceling native sharing is silent", async () => {

@@ -86,8 +86,8 @@ function siteOutput() {
 				`${outDir}/site.webmanifest`,
 				`${JSON.stringify(
 					{
-						name: "Yonder",
-						short_name: "Yonder",
+						name: landingResources["zh-CN"].translation.app.name,
+						short_name: landingResources["zh-CN"].translation.app.name,
 						id: "/",
 						start_url: "/",
 						scope: "/",

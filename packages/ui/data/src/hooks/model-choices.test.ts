@@ -78,7 +78,7 @@ test("exact choices preserve model names, supported efforts, and legacy settings
 	const choices = modelChoices(list);
 	expect(choices.map((choice) => choice.id)).toEqual(["mdl_official", "mdl_first", "mdl_second"]);
 	expect(choices[0]).not.toHaveProperty("multiplier");
-	expect(choices[0]?.name).toBe("Yonder");
+	expect(choices[0]?.name).toBe("小未");
 	expect(findModelChoice(choices, "prv_device")).toMatchObject({
 		id: "mdl_second",
 		name: "Local Llama",
@@ -101,8 +101,8 @@ test("the automatic option prefers the baseline while preserving legacy lookups"
 				{ id: "mdl_base", name: "Base", enabled: true, isDefault: true },
 			],
 		},
-		"Yonder Auto",
+		"小未 Auto",
 	);
 	expect(options[0]?.id).toBe("mdl_base");
-	expect(findModelChoice(options, "mdl_old")?.name).toBe("Yonder Auto");
+	expect(findModelChoice(options, "mdl_old")?.name).toBe("小未 Auto");
 });

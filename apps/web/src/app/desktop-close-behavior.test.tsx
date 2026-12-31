@@ -33,18 +33,18 @@ test("desktop close behavior reads and persists through the native bridge", asyn
 	});
 	const view = show();
 	const tray = screen.getByRole("radio", { name: "Keep running in tray" });
-	const quit = screen.getByRole("radio", { name: "Quit Yonder" });
+	const quit = screen.getByRole("radio", { name: "Quit 小未" });
 	await waitFor(() => expect(tray).toBeChecked());
 	fireEvent.click(quit);
 	await waitFor(() => expect(quit).toBeChecked());
 	expect(invoke).toHaveBeenCalledWith("set_desktop_close_behavior", { behavior: "quit" });
 	view.unmount();
 	show();
-	await waitFor(() => expect(screen.getByRole("radio", { name: "Quit Yonder" })).toBeChecked());
+	await waitFor(() => expect(screen.getByRole("radio", { name: "Quit 小未" })).toBeChecked());
 	invoke.mockRejectedValueOnce(new Error("disk"));
 	fireEvent.click(screen.getByRole("radio", { name: "Keep running in tray" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not access this setting.");
-	expect(screen.getByRole("radio", { name: "Quit Yonder" })).toBeChecked();
+	expect(screen.getByRole("radio", { name: "Quit 小未" })).toBeChecked();
 });
 
 test("regular browsers do not show a native close preference", () => {

@@ -131,7 +131,7 @@ test("iOS Reminders permission denial shows EventKit restart guidance and keeps 
 	const dialog = openApple("Apple Reminders");
 	fireEvent.click(dialog.getByRole("switch", { name: /iPhone/ }));
 	const alert = await dialog.findByRole("alert");
-	expect(alert).toHaveTextContent(/quit and reopen Yonder/i);
+	expect(alert).toHaveTextContent(/quit and reopen 小未/i);
 	fireEvent.click(dialog.getByRole("button", { name: "Open System Settings" }));
 	expect(native.openPermissionSettings).toHaveBeenCalledWith("apple-reminders");
 	rerender({ ...native, permissionStatus: () => "granted" });
@@ -210,7 +210,7 @@ test("single-member switch surfaces permission_denied errors instead of swallowi
 	show(native);
 	const dialog = openApple("Apple Voice Memos");
 	fireEvent.click(dialog.getByRole("switch"));
-	expect(await dialog.findByRole("alert")).toHaveTextContent(/Allow access for Yonder in System Settings/i);
+	expect(await dialog.findByRole("alert")).toHaveTextContent(/Allow access for 小未 in System Settings/i);
 	expect(dialog.getByRole("switch")).not.toBeChecked();
 });
 

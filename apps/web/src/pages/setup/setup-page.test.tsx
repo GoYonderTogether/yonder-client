@@ -227,7 +227,7 @@ test("renders immediately even while /v1/me bot data is still loading", async ()
 	world.botLoaded = false;
 	open("/setup/bot");
 	expect(screen.getByRole("heading", { name: "Your AI assistant" })).toBeInTheDocument();
-	expect(screen.getByLabelText("Assistant name")).toHaveValue("Yonder");
+	expect(screen.getByLabelText("Assistant name")).toHaveValue("小未");
 });
 
 test("avatar sheet stays closed until the user clicks the avatar and supports preset selection", async () => {
@@ -417,8 +417,8 @@ function home(path = "/ai", locale: "en" | "zh-CN" = "en") {
 }
 
 test.each([
-	["iPhone", "让 Yonder 也能在 iPhone 上帮你"],
-	["Macintosh", "让 Yonder 在这台 Mac 上也能帮你"],
+	["iPhone", "让小未也能在 iPhone 上帮你"],
+	["Macintosh", "让小未在这台 Mac 上也能帮你"],
 ])("returning user sees the %s welcome", async (agent, title) => {
 	world.apple = true;
 	const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);

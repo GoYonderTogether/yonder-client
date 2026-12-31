@@ -258,7 +258,7 @@ test.describe("phone settings", () => {
 		await expect(page).toHaveURL(/\/me\/models$/);
 		await page.getByRole("button", { name: /^全局默认模型/ }).click();
 		await expect(page.getByText(/DeepSeek-V4.1-Flash-1017|glm-5.3-flash/)).toHaveCount(0);
-		await expect(page.getByRole("radio", { name: "Yonder 智能调度", exact: true })).toBeChecked();
+		await expect(page.getByRole("radio", { name: "小未智能调度", exact: true })).toBeChecked();
 		await page.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/models$/);
 		const modelHome = page.locator('[data-page-layer="/me/models"]');

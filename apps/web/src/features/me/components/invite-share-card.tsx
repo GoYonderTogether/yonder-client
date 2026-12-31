@@ -88,7 +88,7 @@ export function InviteShareCard({
 				<div className="invite-panorama">
 					<div className="invite-brand">
 						<Logo size={29} />
-						Yonder
+						{t("app.name")}
 					</div>
 					<div className="invite-flight" aria-hidden="true" />
 					<p className="invite-by">
@@ -117,14 +117,16 @@ export function InviteShareCard({
 				data-theme="light"
 				fill="var(--color-text-primary)"
 			>
-				<title>{shortName} · Yonder</title>
+				<title>
+					{shortName} · {t("app.name")}
+				</title>
 				<rect width="600" height="760" fill="var(--color-app-icon-bg)" />
 				<image href={sky} width="600" height="530" />
 				<g transform="translate(33 28)" color="var(--color-app-icon-fg)">
 					<Logo size={46} />
 				</g>
 				<text x="83" y="61" fontSize="28" fontWeight="bold" letterSpacing="-1">
-					Yonder
+					{t("app.name")}
 				</text>
 				<g textAnchor="middle">
 					<text x="300" y="405" fontSize={english ? 26 : 30}>

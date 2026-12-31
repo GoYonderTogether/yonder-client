@@ -97,7 +97,7 @@ export function createBotMcpChat({ api, client, personId, signal, isSignedIn, be
 	async function getReply(messageId: string, conversationId?: string): Promise<McpOutcome> {
 		const receipt = receipts.get(messageId);
 		const target = receipt?.target ?? (conversationId ? await readableConversation(conversationId) : undefined);
-		if (!target) return { error: "This message ID was not issued by the current Yonder MCP connection." };
+		if (!target) return { error: "This message ID was not issued by the current 小未 MCP connection." };
 		let after = receipt?.after ?? messageId;
 		for (let pageIndex = 0; pageIndex < 5; pageIndex++) {
 			const query = new URLSearchParams({ after, markRead: "false", limit: "100" });
@@ -230,7 +230,7 @@ export function createBotMcpChat({ api, client, personId, signal, isSignedIn, be
 			}
 			return { result: { messageId: sent.message.id, conversationId: target.conversationId, status: "sent" } };
 		} catch (error) {
-			return failure(session, error, "Yonder did not confirm the operation. Check the chat before sending again.");
+			return failure(session, error, "小未 did not confirm the operation. Check the chat before sending again.");
 		}
 	};
 }

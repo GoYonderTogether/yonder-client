@@ -11,7 +11,7 @@ test("standalone site keeps the early installer guide and updates it for other p
 		execFileSync("npm", ["run", "build:site", "-w", "@yonder/web", "--", "--outDir", dist], { stdio: "pipe" });
 		for (const [path, userAgent, locale, hint, other, next] of [
 			["/download", "Windows NT 10.0", "zh-CN", "选择简体中文或英语", "macOS", "应用程序"],
-			["/download/", "Macintosh", "en-US", "drag Yonder", "Android", "APK"],
+			["/download/", "Macintosh", "en-US", "drag 小未", "Android", "APK"],
 			["/download", "Android", "zh-CN", "APK", "Windows", "选择简体中文或英语"],
 		] as const) {
 			const page = await browser.newPage({

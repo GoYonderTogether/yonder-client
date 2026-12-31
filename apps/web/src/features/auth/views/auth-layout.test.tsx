@@ -36,13 +36,13 @@ test("the language button updates the stored preference and visible page in both
 			<LocalisedLayout />
 		</DataProvider>,
 	);
-	expect(screen.getByRole("heading", { name: "登录 Yonder" })).toBeInTheDocument();
+	expect(screen.getByRole("heading", { name: "登录小未" })).toBeInTheDocument();
 	await user.click(screen.getByRole("button", { name: "English" }));
 	expect(storage.get("locale")).toBe("en");
-	expect(screen.getByRole("heading", { name: "Sign in to Yonder" })).toBeInTheDocument();
+	expect(screen.getByRole("heading", { name: "Sign in to 小未" })).toBeInTheDocument();
 	await user.click(screen.getByRole("button", { name: "中文" }));
 	expect(storage.get("locale")).toBe("zh-CN");
-	expect(screen.getByRole("heading", { name: "登录 Yonder" })).toBeInTheDocument();
+	expect(screen.getByRole("heading", { name: "登录小未" })).toBeInTheDocument();
 	vi.unstubAllGlobals();
 });
 
@@ -57,10 +57,10 @@ test("the regular sign-in entry uses the Bot face once and keeps it out of other
 		);
 		const { container, rerender } = render(page(true));
 		expect(container.querySelectorAll(".auth-brand [data-bot-face]")).toHaveLength(1);
-		expect(screen.getByText("Yonder")).toBeInTheDocument();
+		expect(screen.getByText("小未")).toBeInTheDocument();
 		rerender(page(false));
 		expect(container.querySelector("[data-bot-face]")).toBeNull();
-		expect(screen.getByText("Yonder")).toBeInTheDocument();
+		expect(screen.getByText("小未")).toBeInTheDocument();
 	} finally {
 		vi.unstubAllGlobals();
 	}

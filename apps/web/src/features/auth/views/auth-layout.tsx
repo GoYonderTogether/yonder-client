@@ -69,7 +69,7 @@ export function AuthLayout({
 						) : (
 							<Logo size={28} fit="text" />
 						)}
-						<span>Yonder</span>
+						<span>{t("app.name")}</span>
 					</>
 				}
 				footer={footer}

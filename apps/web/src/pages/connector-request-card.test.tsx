@@ -281,7 +281,7 @@ test("a released folder request identifies the target Mac but never offers appro
 	state.request = view({ selectFolder: true, deviceHintId: mac.id, dispatchSeq: 1 });
 	state.localDevice = pc.id;
 	show();
-	expectVisibleText("Open this card in Yonder on MacBook Pro.", ".interaction-card-status");
+	expectVisibleText("Open this card in 小未 on MacBook Pro.", ".interaction-card-status");
 	expect(choose("Choose folder")).not.toBeInTheDocument();
 	expect(choose("Allow")).not.toBeInTheDocument();
 	expect(state.confirm).not.toHaveBeenCalled();
@@ -340,7 +340,7 @@ test("a phone identifies an offline target by ID, then waits for a manual choice
 		{ ...mac, status: "offline" },
 	];
 	const { rerender } = show();
-	expect(screen.getByRole("alert")).toHaveTextContent("The target device is offline. Open Yonder on that computer");
+	expect(screen.getByRole("alert")).toHaveTextContent("The target device is offline. Open 小未 on that computer");
 	expect(screen.getByTestId("connector-offline-icon")).toBeVisible();
 	expect(screen.getByRole("group")).not.toHaveClass("interaction-card-fault");
 	expect(screen.getByRole("button", { name: /MacBook Pro · Offline/ })).toBeVisible();
@@ -353,7 +353,7 @@ test("a phone identifies an offline target by ID, then waits for a manual choice
 			<ConnectorRequestCard id="request" />
 		</I18nextProvider>,
 	);
-	expectVisibleText("Open this card in Yonder on MacBook Pro.", ".interaction-card-status");
+	expectVisibleText("Open this card in 小未 on MacBook Pro.", ".interaction-card-status");
 	expect(choose("Choose folder")).toBeNull();
 	expect(state.confirm).not.toHaveBeenCalled();
 	expect(state.cancel).not.toHaveBeenCalled();

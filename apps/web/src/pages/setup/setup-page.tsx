@@ -162,7 +162,7 @@ function AccountSetup({
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const storedName = bot?.displayName || "Yonder";
+	const storedName = bot?.displayName || t("app.name");
 	const trimmed = (name ?? storedName).trim();
 	const busy = saving || finishing;
 	const editing = name !== null && name !== storedName;

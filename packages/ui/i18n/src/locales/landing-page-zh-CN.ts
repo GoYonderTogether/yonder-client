@@ -1,7 +1,7 @@
 import type { LandingPageMessages } from "./landing-page-en.ts";
 
 export const connectDeviceDownloadZhCN = {
-	deviceGuide: "在要连接的设备上安装 Yonder，并登录同一账号。",
+	deviceGuide: "在要连接的设备上安装小未，并登录同一账号。",
 	sameSystem: "同系统的另一台设备",
 	downloadCopied: "已复制，请在另一台设备上打开链接。",
 	manualCopy: "复制失败，请手动复制以下链接。",
@@ -19,18 +19,18 @@ export const landingZhCN = {
 	...connectDeviceDownloadZhCN,
 	otherPlatforms: "其他平台",
 	chooseDownload: "选择下载平台",
-	noInstaller: "请选择要安装 Yonder 的设备。",
+	noInstaller: "请选择要安装小未的设备。",
 	testFlightStore: "下载 TestFlight",
 	testFlightLogin: "登录后获取内测链接",
-	testFlightInvite: "加入 Yonder 内测",
+	testFlightInvite: "加入小未内测",
 	install: {
 		windows: "打开下载的 .exe 文件，选择简体中文或英语，按提示安装。",
-		macos: "打开下载的 .dmg 文件，将 Yonder 拖入「应用程序」。",
+		macos: "打开下载的 .dmg 文件，将小未拖入「应用程序」。",
 		android: "打开下载的 APK 文件，点「安装」。",
 	},
 	androidPackage: "Android 安装包 · APK",
 	allDownloads: "全部下载",
-	backHome: "Yonder 首页",
+	backHome: "小未首页",
 	choosePlatform: "不对？手动选",
 	copyLink: "复制链接",
 	copied: "已复制",
@@ -69,12 +69,12 @@ export const landingPageZhCN: LandingPageMessages = {
 	},
 	hero: {
 		title: "把聊过的事，接着做下去",
-		download: "下载 Yonder",
-		lead: "不用每次手打背景。经你授权，Yonder 主动梳理你散落在相册、录音、聊天和电脑里的存量与增量信息，让每一次讨论、决策和提醒都贴合你此刻的真实处境。",
+		download: "下载小未",
+		lead: "不用每次手打背景。经你授权，小未主动梳理你散落在相册、录音、聊天和电脑里的存量与增量信息，让每一次讨论、决策和提醒都贴合你此刻的真实处境。",
 		compareLabel: "同一句话，两种结果的对比演示",
 		promptLabel: "你只问一句",
 		withoutLabel: "不了解你的普通 AI",
-		withLabel: "接上 Yonder 后",
+		withLabel: "接上小未后",
 		sourcesLabel: "依据来源",
 		scenarios: {
 			think: {
@@ -125,7 +125,7 @@ export const landingPageZhCN: LandingPageMessages = {
 	},
 	why: {
 		title: "你的经历散在各处，靠自己根本喂不全",
-		lead: "多数个人 AI 只能被动等安装后的新消息。Yonder 比其他 AI 更主动，先把你已有的生活理顺。",
+		lead: "多数个人 AI 只能被动等安装后的新消息。小未比其他 AI 更主动，先把你已有的生活理顺。",
 		steps: {
 			history: {
 				num: "01",
@@ -145,7 +145,7 @@ export const landingPageZhCN: LandingPageMessages = {
 		},
 		hubTitle: "中立卡位，把上下文归还给你",
 		hubBody:
-			"大厂只读自家生态里的那一块数据。Yonder 保持跨平台中立，打通手机、电脑乃至未来随身设备，把零碎痕迹理成只属于你自己的个人时间线。",
+			"大厂只读自家生态里的那一块数据。小未保持跨平台中立，打通手机、电脑乃至未来随身设备，把零碎痕迹理成只属于你自己的个人时间线。",
 		hubBadge: "中立的个人上下文中枢",
 	},
 	spaces: {
@@ -156,7 +156,7 @@ export const landingPageZhCN: LandingPageMessages = {
 			portrait: {
 				label: "第三人称日志",
 				question: "第一次从外部视角看清自己",
-				body: "普通模型拿到杂乱信息只会记流水账。Yonder 用专门面向“理解人”的梳理框架，把你每天的碎片提炼成可读性极强的 AI 视角朋友圈或月度画像，每条都能追溯到原始照片、录音与原话。",
+				body: "普通模型拿到杂乱信息只会记流水账。小未用专门面向“理解人”的梳理框架，把你每天的碎片提炼成可读性极强的 AI 视角朋友圈或月度画像，每条都能追溯到原始照片、录音与原话。",
 				modeJournal: "跟拍日志视角",
 				modePortrait: "月度画像视角",
 				journalTitle: "12 月 6 日 · AI 视角日志",
@@ -173,12 +173,12 @@ export const landingPageZhCN: LandingPageMessages = {
 				label: "主助理对话",
 				question: "直接开口，不用反复交代前情",
 				body: "你只需要和一个懂你全部背景的个人助理聊天。日常问答、思维辩论一开口就能切中要害；遇到复杂任务时，再由它带着精准上下文去调度外部专业 AI 替你办妥。",
-				demoTitle: "Yonder · 个人助理",
+				demoTitle: "小未 · 个人助理",
 				demoSub: "已关联你近期的生活与工作上下文",
 				demoPrompt: "有点饿了，附近吃点什么合适？",
 				demoReply:
 					"你昨晚刚吃过重油川菜，又熬夜改了版本。步行十分钟、40 元以内的预算里，拐角那家清汤面馆或广式生滚粥今晚最舒服，不会太腻。",
-				composerHint: "随时和 Yonder 说一句...",
+				composerHint: "随时和小未说一句...",
 			},
 			tasks: {
 				label: "克制跟进",
@@ -197,8 +197,8 @@ export const landingPageZhCN: LandingPageMessages = {
 		title: "把控制权还给你",
 		lead: "用户所见即 AI 所见。私密是一堵清晰的墙，而不是藏在条款里的小字。",
 		lockTitle: "点一下，体验私密墙",
-		lockOn: "已设为私密 — Yonder 无法读取这段内容",
-		lockOff: "普通状态 — Yonder 会据此持续理解你",
+		lockOn: "已设为私密 — 小未无法读取这段内容",
+		lockOff: "普通状态 — 小未会据此持续理解你",
 		lockBtnOn: "取消私密",
 		lockBtnOff: "设为私密",
 		lockSample: "这版融资估值和股权安排，先只留在我们两人之间。",

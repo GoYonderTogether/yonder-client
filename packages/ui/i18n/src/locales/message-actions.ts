@@ -37,7 +37,7 @@ export const messageActionsEn = {
 	quoteLoadFailed: "Could not load the quoted message. Try again.",
 	forward: "Forward",
 	recommendSkill: "Recommend to friends",
-	skillName: "Yonder skill · {{name}}",
+	skillName: "小未 skill · {{name}}",
 	skillInstructions:
 		"In a chat with your assistant, type /{{name}} and select the skill. If disabled, enable it in Skills first.",
 	chooseAllText: "Select all",
@@ -150,7 +150,7 @@ export const messageActionsZhCN = {
 	quoteLoadFailed: "无法加载被引用的消息，请重试。",
 	forward: "转发",
 	recommendSkill: "推荐给朋友",
-	skillName: "Yonder 技能 · {{name}}",
+	skillName: "小未技能 · {{name}}",
 	skillInstructions: "和自己的助理聊天时，输入 /{{name}}，从列表选中后使用。如已停用，请先在「技能」中启用。",
 	chooseAllText: "全选",
 	shareExcerpt: "分享摘录",

@@ -116,7 +116,7 @@ test("Windows reserves one full caption row above the rail, search and photo vie
 		await expect(caption).toHaveCSS("width", `${width}px`);
 		await expect(caption).toHaveCSS("height", "32px");
 		const drag = caption.locator("[data-tauri-drag-region]");
-		await expect(drag).toHaveText("Yonder");
+		await expect(drag).toHaveText("小未");
 		await expect(drag).toHaveCSS("width", `${width - 3 * 46}px`);
 		await expect(page.locator("[data-window-layout] nav > header[data-tauri-drag-region]")).toHaveCount(0);
 		const search = page.getByRole("button", { name: "Find in conversation" });

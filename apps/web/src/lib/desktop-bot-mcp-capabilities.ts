@@ -45,7 +45,7 @@ export function createBotMcpCapabilities({ api, personId, signal, isSignedIn }: 
 				},
 			};
 		} catch (error) {
-			return failure(session, error, "Yonder could not read the device and connector list.");
+			return failure(session, error, "小未 could not read the device and connector list.");
 		}
 	};
 }

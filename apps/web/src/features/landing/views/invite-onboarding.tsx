@@ -107,12 +107,12 @@ export function InviteOnboarding({
 		document.documentElement.lang = locale;
 		document.title =
 			stage === "quota"
-				? t("会员与点数 · Yonder", "Membership and points · Yonder")
+				? t("会员与点数 · 小未", "Membership and points · 小未")
 				: stage === "download"
-					? t("下载 Yonder", "Download Yonder")
+					? t("下载小未", "Download 小未")
 					: mode === "login"
-						? t("登录 Yonder", "Sign in to Yonder")
-						: t("Yonder · 接受邀请", "Yonder · Accept invitation");
+						? t("登录小未", "Sign in to 小未")
+						: t("小未 · 接受邀请", "小未 · Accept invitation");
 	}, [locale, mode, stage, t]);
 
 	const previewInvite = mode === "invite" && stage !== "download" && account !== undefined;
@@ -262,7 +262,7 @@ export function InviteOnboarding({
 			<header className="io-header">
 				<a className="io-brand" href="/">
 					<img src="/favicon.svg" alt="" />
-					<span>Yonder</span>
+					<span>{landingResources[locale].translation.app.name}</span>
 				</a>
 				<SiteAccountMenu account={account} en={en} login={mode === "download"} />
 			</header>
@@ -288,7 +288,7 @@ export function InviteOnboarding({
 						<span className={`io-step-line ${stage === "download" ? "io-step-line-done" : ""}`} />
 						<span className={`io-step ${stage === "download" ? "io-step-active" : ""}`}>
 							<span className="io-step-badge">2</span>
-							{t("下载 Yonder", "Download")}
+							{t("下载小未", "Download")}
 						</span>
 					</section>
 				)}
@@ -304,10 +304,10 @@ export function InviteOnboarding({
 						</div>
 						<h1 className="io-title">
 							{mode === "login"
-								? t("登录 Yonder", "Sign in to Yonder")
+								? t("登录小未", "Sign in to 小未")
 								: inviterName
-									? t(`${inviterName} 邀请你使用 Yonder`, `${inviterName} invited you to Yonder`)
-									: t("邀请你一起使用 Yonder", "You’re invited to Yonder")}
+									? t(`${inviterName} 邀请你使用小未`, `${inviterName} invited you to 小未`)
+									: t("邀请你一起使用小未", "You’re invited to 小未")}
 						</h1>
 						<p className="io-subtitle">{t("把聊过的事，接着做下去。", "Pick up where the conversation left off.")}</p>
 
@@ -478,7 +478,7 @@ export function InviteOnboarding({
 						<div className="io-mark">
 							<img className="io-bot" src="/favicon.svg" alt="" />
 						</div>
-						<h1 className="io-title">{t("下载 Yonder", "Download Yonder")}</h1>
+						<h1 className="io-title">{t("下载小未", "Download 小未")}</h1>
 						<p className="io-subtitle">{t("把聊过的事，接着做下去。", "Pick up where the conversation left off.")}</p>
 
 						<div className="io-download-card">
@@ -567,7 +567,7 @@ export function InviteOnboarding({
 			</main>
 
 			<footer className="io-footer">
-				© {new Date().getFullYear()} Yonder · <a href="/terms">{t("服务协议", "Terms")}</a> ·{" "}
+				© {new Date().getFullYear()} 小未 · <a href="/terms">{t("服务协议", "Terms")}</a> ·{" "}
 				<a href="/privacy">{t("隐私政策", "Privacy")}</a>
 			</footer>
 		</div>

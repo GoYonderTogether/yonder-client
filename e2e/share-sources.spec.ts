@@ -59,7 +59,7 @@ for (const width of [1200, 390]) {
 			await expect.poll(() => chat.sent.length).toBe(1);
 			expect(fileReads).toEqual([]);
 			expect(chat.sent[0]?.body).toContain("/memory-digest");
-			expect(chat.sent[0]?.body?.split("\n")[0]).toBe("Yonder 技能 · 记忆摘要");
+			expect(chat.sent[0]?.body?.split("\n")[0]).toBe("小未技能 · 记忆摘要");
 			expect(JSON.stringify(chat.sent)).not.toMatch(/SKILL.md|生成摘要|skillIds|skill-platform/);
 			await page.goto("/messages/main");
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });

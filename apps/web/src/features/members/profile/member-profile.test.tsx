@@ -101,7 +101,7 @@ test("the anonymous form shows the card with sign-in and download, and nothing e
 	expect(screen.getByText("Answers questions")).toBeVisible();
 	await userEvent.click(screen.getByRole("button", { name: "Sign in to add" }));
 	expect(onSignIn).toHaveBeenCalledTimes(1);
-	expect(screen.getByRole("button", { name: "Download Yonder" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Download 小未" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Start chat" })).toBeNull();
 });
 

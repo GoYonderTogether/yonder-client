@@ -18,6 +18,7 @@ function show(locale: "zh-CN" | "en") {
 /** The App filing number must sit in a prominent place and link to the regulator. */
 test("about shows the app filing number linking to the registry", () => {
 	show("zh-CN");
+	expect(screen.getByText("小未")).toBeVisible();
 	const filing = screen.getByTestId("about-filing");
 	expect(filing).toHaveTextContent("鄂ICP备2026027205号-3A");
 	expect(filing).toHaveAttribute("href", "https://beian.miit.gov.cn/");
@@ -26,6 +27,7 @@ test("about shows the app filing number linking to the registry", () => {
 
 test("english about keeps the filing number as-is", () => {
 	show("en");
+	expect(screen.getByText("小未")).toBeVisible();
 	const filing = screen.getByTestId("about-filing");
 	expect(filing).toHaveTextContent("ICP filing: 鄂ICP备2026027205号-3A");
 	expect(filing).toHaveAttribute("href", "https://beian.miit.gov.cn/");

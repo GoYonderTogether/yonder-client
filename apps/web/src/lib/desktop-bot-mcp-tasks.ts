@@ -134,7 +134,7 @@ export function createBotMcpTasks({ api, personId, signal, isSignedIn }: McpSess
 				}
 			}
 		} catch (error) {
-			return failure(session, error, "Yonder could not complete this task operation.");
+			return failure(session, error, "小未 could not complete this task operation.");
 		}
 	};
 }

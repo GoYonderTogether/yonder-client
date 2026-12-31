@@ -100,7 +100,7 @@ test("Android explains permission denial and retries an already downloaded updat
 	renderControls(updater);
 	fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
 	fireEvent.click(await screen.findByRole("button", { name: "下载安装" }));
-	expect(await screen.findByText("请在安卓设置中允许 Yonder 安装应用，然后重试。")).toBeInTheDocument();
+	expect(await screen.findByText("请在安卓设置中允许小未安装应用，然后重试。")).toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "安装更新" }));
 	expect(await screen.findByText("请在系统安装界面继续")).toBeInTheDocument();
 	expect(download).toHaveBeenCalledOnce();

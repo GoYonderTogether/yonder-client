@@ -25,7 +25,7 @@ const SOURCE_BRANDS: readonly [RegExp, BrandId][] = [
 export function brandOfQuoteSource(source: string): BrandId | undefined {
 	// Only the app label is evidence. A conversation about an app is still a Yonder conversation.
 	const labels = source.split(/[·|｜：:]/u).map((label) => label.trim());
-	if (labels.some((label) => /^Yonder(?:\s|$)/iu.test(label))) return;
+	if (labels.some((label) => /^(?:小未|Yonder)(?:\s|$)/iu.test(label))) return;
 	return SOURCE_BRANDS.find(([pattern]) => labels.some((label) => pattern.test(label)))?.[1];
 }
 

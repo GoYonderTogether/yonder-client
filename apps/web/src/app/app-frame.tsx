@@ -69,7 +69,7 @@ function Frame() {
 							!dock.preset.drawerOpen && !dock.recordingSurface.recordingPresent ? dock.recordingSurface.status : null
 						}
 						titlebarInset={isMacDesktopShell()}
-						brand={<Logo size={32} title="Yonder" />}
+						brand={<Logo size={32} title={t("app.name")} />}
 						labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}
 						locationKey={
 							nav.tab === "tasks" && nav.selection === null

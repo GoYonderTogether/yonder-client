@@ -9,7 +9,7 @@ export function SharePage({ en }: { en: boolean }) {
 			<header className="flex items-center justify-between gap-[var(--spacing-4)]">
 				<a href="/" rel="noreferrer" className="flex items-center gap-[var(--spacing-2)] font-semibold">
 					<img alt="" src="/favicon.svg" className="size-[var(--spacing-6)]" />
-					Yonder
+					小未
 				</a>
 				<nav className="flex items-center gap-[var(--spacing-5)] text-body">
 					<a href="/login" target="_blank" rel="noopener noreferrer">
@@ -30,6 +30,6 @@ export function SharePage({ en }: { en: boolean }) {
 export function mountShare(root: HTMLElement) {
 	const locale = resolveLocale(navigator.language);
 	document.documentElement.lang = locale;
-	document.title = locale === "en" ? "Shared with you · Yonder" : "分享内容 · Yonder";
+	document.title = locale === "en" ? "Shared with you · 小未" : "分享内容 · 小未";
 	createRoot(root).render(<SharePage en={locale === "en"} />);
 }

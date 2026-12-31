@@ -3,7 +3,7 @@ import type { ConnectorDefinition, DeviceSummary } from "@yonder/protocol";
 import { isolateChat } from "./chat-fixture.ts";
 
 const connectLabel = "连接其他设备";
-const deviceGuide = "在要连接的设备上安装 Yonder，并登录同一账号。";
+const deviceGuide = "在要连接的设备上安装小未，并登录同一账号。";
 const iPhone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
 const android = "Mozilla/5.0 (Linux; Android 15; Pixel 9)";
 const macOS = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
@@ -205,7 +205,7 @@ test("Web opens each TestFlight step and keeps the original settings tab", async
 	const context = page.context();
 	await context.route(iosUrl, (route) => route.fulfill({ body: "TestFlight" }));
 	await page.goto("/me/devices/connect");
-	await expect(page.getByRole("link", { name: "加入 Yonder 内测" })).toHaveAttribute("href", iosUrl);
+	await expect(page.getByRole("link", { name: "加入小未内测" })).toHaveAttribute("href", iosUrl);
 	const store = "https://apps.apple.com/app/testflight/id899247664";
 	await context.route(store, (route) => route.fulfill({ body: "App Store" }));
 	for (const url of [store, iosUrl]) {
@@ -371,7 +371,7 @@ for (const [label, platform, userAgent, path, target, suffix] of [
 		if (platform === "ios") {
 			expect(await calls()).toEqual([]);
 			await page.getByRole("button", { name: "下载 TestFlight" }).click();
-			await page.getByRole("button", { name: "加入 Yonder 内测" }).click();
+			await page.getByRole("button", { name: "加入小未内测" }).click();
 			await expect.poll(calls).toEqual([
 				{ action: "open", url: "https://apps.apple.com/app/testflight/id899247664" },
 				{ action: "open", url: `https://testflight.apple.com${suffix}` },
