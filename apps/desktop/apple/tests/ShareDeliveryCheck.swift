@@ -105,6 +105,16 @@ final class Stub: URLProtocol {
         precondition(chats.count == 1 && chats[0].name == "小林" && !chats[0].isBot)
         let other = try ShareRecipient.available(["items":items], owner:"another")
         precondition(other.isEmpty)
+        let assistant: [String: Any] = ["memberId":"a", "kind":"bot", "displayName":"小舟", "handle":"zhou"]
+        let mine: [String: Any] = ["id":"own", "kind":"direct", "members":[peers[0], assistant]]
+        let visit: [String: Any] = ["id":"visit", "kind":"direct", "members":[peers[0], assistant],
+                                   "visit":["role":"visitor","state":"open"]]
+        var unknown = assistant
+        unknown["botOwner"] = NSNull()
+        let external: [String: Any] = ["id":"external", "kind":"direct", "members":[peers[0], unknown]]
+        let assistants = try ShareRecipient.available(["items":[mine, visit, external]], owner:"owner")
+        precondition(assistants.map(\.detail) == ["我的助理 · @zhou", "AI 助理 · @zhou", "AI 助理 · @zhou"])
+        precondition(assistants.allSatisfy { $0.isBot && $0.name == "小舟" })
         let group = ShareRecipient(id: "team", name: "同事", detail: "群聊", isBot: false)
         var multi = ShareJob.make(for: group, target: target, note: "请查收", text: ["资料"], files: [file])
         let friend = ShareJob.make(for: chats[0], target: target, note: "", text: ["资料"], files: [file])

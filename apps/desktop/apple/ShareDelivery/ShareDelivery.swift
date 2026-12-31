@@ -56,7 +56,8 @@ struct ShareRecipient: Equatable {
                   item["closedReason"] as? String == nil, item["hiddenFromMessages"] as? Bool != true,
                   let members = item["members"] as? [[String: Any]],
                   members.contains(where: { $0["memberId"] as? String == owner }) else { return nil }
-            if let visit = item["visit"] as? [String: Any] {
+            let visit = item["visit"] as? [String: Any]
+            if let visit {
                 guard visit["role"] as? String == "visitor",
                       ["open", "trial", "self_pay", "host_pay"].contains(visit["state"] as? String ?? "") else { return nil }
             }
@@ -69,8 +70,9 @@ struct ShareRecipient: Equatable {
                 .compactMap { $0 }.first { !$0.isEmpty }
             guard let label else { return nil }
             let handle = peers.first?["handle"] as? String
+            let assistant = visit == nil && peers.first?["botOwner"] == nil ? "我的助理" : "AI 助理"
             let detail = group ? "群聊 · \(members.count) 人" :
-                (bot ? "Bot" : "好友") + (handle.map { " · @\($0)" } ?? "")
+                (bot ? assistant : "好友") + (handle.map { " · @\($0)" } ?? "")
             return Self(id: id, name: label, detail: detail, isBot: bot)
         }
     }

@@ -132,7 +132,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
                     all = try await ShareClient.recipients(target)
                 } catch let error as URLError where [.notConnectedToInternet, .timedOut, .cannotFindHost, .networkConnectionLost].contains(error.code) && suggested == nil {
                     offline = true
-                    all = [ShareRecipient(id: target.conversationId, name: target.botName, detail: "Bot", isBot: true)]
+                    all = [ShareRecipient(id: target.conversationId, name: target.botName, detail: "我的助理", isBot: true)]
                 } catch {
                     finish("无法读取聊天。请打开 Yonder 检查登录状态后重试。")
                     return
@@ -214,7 +214,7 @@ final class ShareViewController: UIViewController, UITableViewDataSource, UITabl
         nextButton.setTitle("下一步（\(selected.count)）", for: .normal)
         nextButton.isEnabled = !selected.isEmpty
         for child in [recipients, preview, note, spacer] { child.isHidden = !confirming }
-        status.text = offline ? "当前离线，仅显示上次确认的主 Bot。" : (visible.isEmpty && !confirming ? "没有可选的聊天" : nil)
+        status.text = offline ? "当前离线，仅显示上次确认的主助理。" : (visible.isEmpty && !confirming ? "没有可选的聊天" : nil)
         status.isHidden = status.text == nil
     }
 
