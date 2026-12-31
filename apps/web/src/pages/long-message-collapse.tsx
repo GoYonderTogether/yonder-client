@@ -1,10 +1,63 @@
+import type { Storage } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import "./long-message-collapse.css";
 
 const OVERFLOW_HYSTERESIS_PX = 48;
+const MAX_EXPANDED_MESSAGES = 200;
+
+// Collapsed is the history default. Only keep the IDs of recently expanded messages.
+function expandedMessages(storage: Storage, key: string) {
+	let ids: string[] = [];
+	try {
+		const saved: unknown = JSON.parse(storage.get(key) ?? "[]");
+		if (Array.isArray(saved)) ids = saved.slice(-MAX_EXPANDED_MESSAGES).filter((id) => typeof id === "string");
+	} catch {
+		// A damaged preference should not block reading the conversation.
+	}
+	return {
+		has: (id: string) => ids.includes(id),
+		remember(id: string, open: boolean) {
+			if (ids.includes(id) === open) return;
+			ids = open ? [...ids, id].slice(-MAX_EXPANDED_MESSAGES) : ids.filter((other) => other !== id);
+			if (ids.length) storage.set(key, JSON.stringify(ids));
+			else storage.remove(key);
+		},
+	};
+}
+
+const ExpandedMessages = createContext<ReturnType<typeof expandedMessages> | null>(null);
+
+export function ConversationExpansions({
+	storage,
+	personId,
+	conversationId,
+	children,
+}: {
+	storage: Storage;
+	personId: string | undefined;
+	conversationId: string;
+	children: ReactNode;
+}) {
+	const key = personId && `expanded-messages:${JSON.stringify([personId, conversationId])}`;
+	const messages = useMemo(() => (key ? expandedMessages(storage, key) : null), [storage, key]);
+	return (
+		<ExpandedMessages key={key} value={messages}>
+			{children}
+		</ExpandedMessages>
+	);
+}
 
 export function collapsedMaxHeight(viewportHeight: number, self: boolean): number {
 	const height = viewportHeight > 0 ? viewportHeight : 800;
@@ -13,21 +66,27 @@ export function collapsedMaxHeight(viewportHeight: number, self: boolean): numbe
 }
 
 export function LongMessageCollapse({
+	messageId,
 	self,
 	streaming,
 	children,
 }: {
+	messageId: string;
 	self: boolean;
 	streaming: boolean;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const bodyRef = useRef<HTMLDivElement>(null);
-	const [expanded, setExpanded] = useState(false);
+	const messages = useContext(ExpandedMessages);
+	const streamed = useRef(false);
+	const [expanded, setExpanded] = useState(() => messages?.has(messageId) ?? false);
 	const [maxHeight, setMaxHeight] = useState(() =>
 		collapsedMaxHeight(typeof window === "undefined" ? 800 : window.innerHeight, self),
 	);
 	const [overflows, setOverflows] = useState(false);
+	// Reserve the control on the render that crosses the height limit, before the chat follows the new bottom.
+	const growingBody = messages && !self && streaming && !overflows ? children : null;
 
 	useEffect(() => {
 		if (typeof window === "undefined") return;
@@ -39,19 +98,28 @@ export function LongMessageCollapse({
 
 	useLayoutEffect(() => {
 		const el = bodyRef.current;
-		if (!el || streaming) {
+		if (!el || (streaming && (!messages || self))) {
 			setOverflows(false);
 			return;
 		}
+		if (streaming) {
+			streamed.current = true;
+			setExpanded(true);
+		}
 		const measure = () => {
-			setOverflows(el.scrollHeight > maxHeight + OVERFLOW_HYSTERESIS_PX);
+			const tall = el.scrollHeight > maxHeight + OVERFLOW_HYSTERESIS_PX;
+			setOverflows(tall);
+			if (tall && streamed.current && !streaming) {
+				streamed.current = false;
+				messages?.remember(messageId, true);
+			}
 		};
 		measure();
-		if (typeof ResizeObserver === "undefined") return;
+		if (growingBody || typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [maxHeight, streaming]);
+	}, [growingBody, maxHeight, messages, messageId, self, streaming]);
 
 	const collapsed = overflows && !expanded;
 
@@ -66,12 +134,20 @@ export function LongMessageCollapse({
 				{children}
 			</div>
 			{overflows ? (
-				<div className="long-message-actions" data-long-message-control="">
+				<div
+					className="long-message-actions"
+					data-long-message-control=""
+					style={streaming ? { visibility: "hidden" } : undefined}
+				>
 					<button
 						type="button"
 						className="long-message-action"
+						disabled={streaming}
 						aria-expanded={expanded}
-						onClick={() => setExpanded((current) => !current)}
+						onClick={(event) => {
+							if (!event.currentTarget.hasAttribute("data-reveal-excerpt")) messages?.remember(messageId, !expanded);
+							setExpanded(!expanded);
+						}}
 					>
 						{expanded ? (
 							<>

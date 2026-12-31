@@ -38,7 +38,7 @@ export function ConversationMessageBody({
 		/>
 	);
 	const fallback = collapse ? (
-		<LongMessageCollapse self={self} streaming={Boolean(message.streaming)}>
+		<LongMessageCollapse key={message.id} messageId={message.id} self={self} streaming={Boolean(message.streaming)}>
 			{content}
 		</LongMessageCollapse>
 	) : (

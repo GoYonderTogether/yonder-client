@@ -40,7 +40,12 @@ export function revealMessageExcerpt(target: HTMLElement, excerpt?: string): Ran
 			const expand = target.querySelector<HTMLButtonElement>(
 				'[data-long-message-control] button[aria-expanded="false"]',
 			);
-			if (expand) flushSync(() => expand.click());
+			if (expand) {
+				// A jump only reveals this excerpt. Keep the reader's saved choice.
+				expand.dataset.revealExcerpt = "";
+				flushSync(() => expand.click());
+				delete expand.dataset.revealExcerpt;
+			}
 			return range;
 		}
 		offset = next;

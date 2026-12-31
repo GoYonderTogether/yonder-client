@@ -18,10 +18,10 @@ function botReply(id: string, userMessageId: string, status: Run["status"]): Mes
 	};
 }
 
-async function openChat(page: Page) {
+async function openChat(page: Page, path = chatPath) {
 	const history: Message[] = [];
 	const api = await isolateChat(page, { items: history });
-	await page.goto(chatPath);
+	await page.goto(path);
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const log = page.getByRole("log");
 	await expect(input).toBeVisible();
@@ -73,6 +73,54 @@ test("a follow-up before any reply text gets one answer after both user messages
 	await expect(entry(absorbed.id)).toHaveCount(0);
 	await expect(log.locator(".message-bubble-incoming")).toHaveCount(1);
 	await page.screenshot({ path: testInfo.outputPath("before-reply-one-answer.png"), animations: "disabled" });
+});
+
+test("a long live reply stays open when finished and restores the reader's choice after reload", async ({ page }) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	const { api, history, entry, send } = await openChat(page, "/ai");
+	await send(first, "sent-11");
+	const reply = botReply("z-bot-reply-11", "sent-11", "running");
+	reply.body = partial;
+	history.push(reply);
+	api.create(reply);
+	const row = entry(reply.id);
+	const body = row.locator(".long-message-body");
+	const toggle = row.locator("[data-long-message-control] button");
+	await expect(body).toHaveText(partial);
+	const long = firstReply.repeat(55);
+	api.update(Object.assign(reply, { body: long, version: 2 }));
+	await expect(body).toHaveText(long);
+	await expect(toggle).toBeHidden();
+	await expect(toggle).toBeDisabled();
+	const scroll = page.locator("main [data-conversation-scroll]");
+	const gap = () => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+	// Wait for both the first tall chunk's reserved control and the last lines to scroll into place.
+	await expect.poll(gap).toBe(0);
+	const complete = long + firstReply.repeat(5);
+	api.update(Object.assign(reply, { body: complete, version: 3 }));
+	await expect(body).toHaveText(complete);
+	await expect.poll(gap).toBe(0);
+	const bounds = () =>
+		body.evaluate((el) => {
+			const { top, height } = el.getBoundingClientRect();
+			return { top, height };
+		});
+	const live = await bounds();
+	api.update(Object.assign(reply, { streaming: false, version: 4, run: { ...reply.run, status: "completed" } }));
+	await expect(toggle).toHaveAccessibleName("收起");
+	await expect(toggle).toBeEnabled();
+	await expect.poll(bounds).toEqual(live);
+
+	await page.reload();
+	await expect(toggle).toHaveAccessibleName("收起");
+	await toggle.click();
+	await expect(body).toHaveAttribute("data-long-message-collapsed", "true");
+	await page.reload();
+	await expect(toggle).toHaveAccessibleName("展开全文");
+	await toggle.click();
+	await expect(toggle).toHaveAttribute("aria-expanded", "true");
+	await page.reload();
+	await expect(toggle).toHaveAccessibleName("收起");
 });
 
 test.describe("phone", () => {

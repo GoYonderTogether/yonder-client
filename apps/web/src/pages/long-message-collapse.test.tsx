@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createMemoryStorage, type Storage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { afterEach, describe, expect, test } from "vitest";
-import { collapsedMaxHeight, LongMessageCollapse } from "./long-message-collapse.tsx";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ConversationExpansions, collapsedMaxHeight, LongMessageCollapse } from "./long-message-collapse.tsx";
+import { revealMessageExcerpt } from "./message-jump-target.ts";
 
 const originalInnerHeight = window.innerHeight;
 const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
@@ -27,21 +29,33 @@ afterEach(() => {
 	}
 });
 
-function renderCollapse({
+function bubble({
 	body = "示例内容".repeat(200),
 	self = false,
 	streaming = false,
+	storage = createMemoryStorage(),
+	personId = "owner",
+	conversationId = "home",
+	messageId = "reply",
 }: {
 	body?: string;
 	self?: boolean;
 	streaming?: boolean;
+	storage?: Storage;
+	personId?: string;
+	conversationId?: string;
+	messageId?: string;
 } = {}) {
-	return render(
+	return (
 		<I18nextProvider i18n={createI18n("zh-CN")}>
-			<LongMessageCollapse self={self} streaming={streaming}>
-				<p>{body}</p>
-			</LongMessageCollapse>
-		</I18nextProvider>,
+			<ConversationExpansions storage={storage} personId={personId} conversationId={conversationId}>
+				<div className="message-bubble">
+					<LongMessageCollapse key={messageId} messageId={messageId} self={self} streaming={streaming}>
+						<p className="message-content">{body}</p>
+					</LongMessageCollapse>
+				</div>
+			</ConversationExpansions>
+		</I18nextProvider>
 	);
 }
 
@@ -57,13 +71,13 @@ describe("LongMessageCollapse", () => {
 
 	test("does not collapse short messages", () => {
 		mockViewportAndScrollHeight(800, 300);
-		renderCollapse({ body: "短消息" });
+		render(bubble({ body: "短消息" }));
 		expect(screen.queryByRole("button")).toBeNull();
 	});
 
 	test("collapses tall incoming messages with only expand/collapse toggle", () => {
 		mockViewportAndScrollHeight(800, 700);
-		const { container } = renderCollapse({ body: "长回复内容".repeat(120), self: false });
+		const { container } = render(bubble({ body: "长回复内容".repeat(120), self: false }));
 		const bodyEl = container.querySelector(".long-message-body");
 		expect(bodyEl?.getAttribute("data-long-message-collapsed")).toBe("true");
 
@@ -81,22 +95,96 @@ describe("LongMessageCollapse", () => {
 		expect(bodyEl?.getAttribute("data-long-message-collapsed")).toBe("true");
 	});
 
-	test("keeps streaming messages expanded even when tall", () => {
+	test("reserves space while streaming and remembers one ID once when a long reply finishes", () => {
+		mockViewportAndScrollHeight(800, 300);
+		const storage = createMemoryStorage();
+		const read = vi.spyOn(storage, "get");
+		const write = vi.spyOn(storage, "set");
+		const view = render(bubble({ storage, streaming: true, body: "第一段" }));
+		expect(screen.queryByRole("button", { hidden: true })).toBeNull();
 		mockViewportAndScrollHeight(800, 900);
-		renderCollapse({ streaming: true });
+		view.rerender(bubble({ storage, streaming: true, body: "第一段和第二段" }));
 		expect(screen.queryByRole("button")).toBeNull();
+		expect(screen.getByRole("button", { hidden: true })).toBeDisabled();
+		expect(write).not.toHaveBeenCalled();
+		view.rerender(bubble({ storage, body: "第一段和第二段" }));
+		expect(screen.getByRole("button", { name: "收起" })).toBeEnabled();
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(write).toHaveBeenCalledExactlyOnceWith(expect.any(String), '["reply"]');
+		view.unmount();
+		render(bubble({ storage }));
+		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+		expect(write).toHaveBeenCalledTimes(1);
+	});
+
+	test("keeps short streams free of controls and skips storage outside the Bot home", () => {
+		const storage = createMemoryStorage();
+		const write = vi.spyOn(storage, "set");
+		mockViewportAndScrollHeight(800, 300);
+		const view = render(bubble({ storage, streaming: true }));
+		expect(screen.queryByRole("button", { hidden: true })).toBeNull();
+		view.rerender(bubble({ storage }));
+		expect(screen.queryByRole("button")).toBeNull();
+		mockViewportAndScrollHeight(800, 900);
+		view.rerender(bubble({ storage, streaming: true, personId: "" }));
+		expect(screen.queryByRole("button", { hidden: true })).toBeNull();
+		view.rerender(bubble({ storage, personId: "" }));
+		fireEvent.click(screen.getByRole("button", { name: "展开全文" }));
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	test("restores manual choices for each account, chat and message, including sent text", () => {
+		mockViewportAndScrollHeight(800, 900);
+		const options = { storage: createMemoryStorage(), self: true };
+		const view = render(bubble(options));
+		fireEvent.click(screen.getByRole("button", { name: "展开全文" }));
+		for (const change of [{ messageId: "next" }, { conversationId: "other" }, { personId: "guest" }]) {
+			view.rerender(bubble({ ...options, ...change }));
+			expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+			view.rerender(bubble(options));
+			expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+		}
+		fireEvent.click(screen.getByRole("button", { name: "收起" }));
+		view.unmount();
+		render(bubble(options));
+		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+	});
+
+	test("a quote jump only reveals the excerpt temporarily", () => {
+		mockViewportAndScrollHeight(800, 900);
+		const options = { storage: createMemoryStorage(), body: "第一段和第二段" };
+		const view = render(bubble(options));
+		const target = view.container.querySelector<HTMLElement>(".message-bubble");
+		if (!target) throw new Error("missing bubble");
+		act(() => {
+			revealMessageExcerpt(target, "第二段");
+		});
+		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+		view.unmount();
+		render(bubble(options));
+		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "false");
+	});
+
+	test("a damaged record or blocked writes still allow in-memory changes across windowed mounts", () => {
+		mockViewportAndScrollHeight(800, 900);
+		const storage = { ...createMemoryStorage(), get: () => "{", set: () => {} };
+		const view = render(bubble({ storage }));
+		fireEvent.click(screen.getByRole("button", { name: "展开全文" }));
+		view.rerender(bubble({ storage, messageId: "other" }));
+		view.rerender(bubble({ storage }));
+		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
 	});
 
 	test("uses the tighter threshold for outgoing user messages", () => {
 		// At viewport 800, outgoing max height is 224 (+48 hysteresis = 272); incoming is 400 (+48 = 448).
 		mockViewportAndScrollHeight(800, 340);
-		const incoming = renderCollapse({ self: false });
+		const incoming = render(bubble({ self: false }));
 		expect(
 			incoming.container.querySelector(".long-message-body")?.getAttribute("data-long-message-collapsed"),
 		).toBeNull();
 		incoming.unmount();
 
-		const outgoing = renderCollapse({ self: true });
+		const outgoing = render(bubble({ self: true }));
 		expect(outgoing.container.querySelector(".long-message-body")?.getAttribute("data-long-message-collapsed")).toBe(
 			"true",
 		);

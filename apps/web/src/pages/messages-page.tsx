@@ -502,6 +502,7 @@ export function ConversationPage({
 						{items?.length ? (
 							<InteractiveConversationMessages
 								key={conversation.id}
+								mainBotHome={mainBotHome}
 								turns={turns}
 								lowQuota={lowQuota?.conversationId === conversation.id ? lowQuota : undefined}
 								onOpenQuota={() => openSection("/me/quota")}

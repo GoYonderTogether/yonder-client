@@ -3,6 +3,7 @@ import {
 	ApiError,
 	chatCacheGeneration,
 	useContacts,
+	useData,
 	useDeleteMessage,
 	useMessageFeedback,
 	useRecallMessage,
@@ -17,6 +18,7 @@ import { ChatShareDialog } from "./chat-share-dialog.tsx";
 import { messageCanForward } from "./conversation-message-menu-rows.tsx";
 import { ConversationMessages, isOwnedBotChat } from "./conversation-messages.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
+import { ConversationExpansions } from "./long-message-collapse.tsx";
 import { sharedPlainText } from "./message-preview.ts";
 import { MessageSelectionBar } from "./message-selection.tsx";
 
@@ -84,10 +86,14 @@ export function selectedShareText(items: ComponentProps<typeof ConversationMessa
 	return shareText(messages);
 }
 
-export function InteractiveConversationMessages(props: ComponentProps<typeof ConversationMessages>) {
+export function InteractiveConversationMessages({
+	mainBotHome,
+	...props
+}: ComponentProps<typeof ConversationMessages> & { mainBotHome?: boolean }) {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const { conversation, person, bot, selection } = props;
+	const { storage } = useData();
 	const contacts = useContacts();
 	const members = props.contacts ?? contacts.data?.items;
 	const recall = useRecallMessage(conversation.id);
@@ -105,7 +111,11 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 		notify({ key: `${fallback}-${messageId}`, text: t(messageActionError(error, fallback)), tone: "error" });
 
 	return (
-		<>
+		<ConversationExpansions
+			storage={storage}
+			personId={mainBotHome ? person?.id : undefined}
+			conversationId={conversation.id}
+		>
 			<ConversationMessages
 				{...props}
 				contacts={members}
@@ -189,6 +199,6 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 					error={remove.error}
 				/>
 			) : null}
-		</>
+		</ConversationExpansions>
 	);
 }
