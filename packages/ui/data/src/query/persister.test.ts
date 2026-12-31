@@ -9,13 +9,14 @@ import { deviceTimeZone } from "./timeline-snapshot.ts";
 
 afterEach(() => vi.useRealTimers());
 
-test("does not persist private content and skips legacy cached cards on restore", async () => {
+test("does not persist private content or restore old cards and notification preferences", async () => {
 	const client = createQueryClient();
 	const path = "/notes/private.md";
 	for (const key of [keys.memory.days(), keys.memory.files(""), keys.memory.file(path), keys.memory.revisions(path)]) {
 		client.setQueryData(key, "memory data");
 	}
 	client.setQueryData(keys.me(), "account data");
+	client.setQueryData(keys.notifications(), { content: "full", version: 1 });
 	client.setQueryData(keys.memberProfile("friend"), "signed-in card");
 	client.setQueryData(keys.publicMemberProfile("friend"), "public card");
 	client.getMutationCache().build(
@@ -45,6 +46,7 @@ test("does not persist private content and skips legacy cached cards on restore"
 		({ queryKey }) => queryKey,
 	);
 	expect(restored).toContainEqual(keys.me());
+	expect(restored).not.toContainEqual(keys.notifications());
 	expect(restored).not.toContainEqual(keys.memberProfile("friend"));
 	expect(restored).not.toContainEqual(keys.publicMemberProfile("friend"));
 	client.clear();

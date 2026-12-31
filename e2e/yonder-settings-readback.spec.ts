@@ -22,6 +22,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 	let writes = 0;
 	let acknowledgments = 0;
 	let receiptReads = 0;
+	let previewReads = 0;
 	let muted = false;
 	let preview = { content: "full", version: 1 };
 	await isolateChat(page, { items });
@@ -66,6 +67,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 			preview = { content: body.content, version: preview.version + 1 };
 			writes++;
 		}
+		if (r.request().method() === "GET") previewReads++;
 		return r.fulfill({ json: preview });
 	});
 	await page.route(`**/v1/messages/${request.id}/question`, async (r) => {
@@ -100,7 +102,9 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 				sessionStorage.setItem("test-locale", localStorage.getItem("yonder.locale") ?? "zh-CN");
 			});
 			items[0] = { ...request, id: "setting-card-08", version: 3 };
+			const readsBefore = previewReads;
 			await page.reload();
+			if (setting === "notification-preview") await expect.poll(() => previewReads).toBeGreaterThan(readsBefore);
 		},
 		counts: () => ({ writes, acknowledgments, receiptReads }),
 	};

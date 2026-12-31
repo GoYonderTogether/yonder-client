@@ -50,6 +50,7 @@ export const dehydrateOptions: DehydrateOptions = {
 			"channel-messages",
 			"channel-conversations",
 			"member-profile",
+			"notifications",
 			"agent-card",
 			"inspiration",
 			"bot-status",
@@ -517,7 +518,8 @@ export function createPersister(
 				else pages = loaded;
 				if (store.get(CACHE_STORAGE_KEY) !== raw) return undefined;
 				client.clientState.queries = client.clientState.queries.flatMap(snapshot).filter(({ queryKey, state }) => {
-					if (["member-profile", "social-library", "agent-card"].includes(String(queryKey[0]))) return false;
+					if (["member-profile", "social-library", "agent-card", "notifications"].includes(String(queryKey[0])))
+						return false;
 					if (isMeetingEvidence(queryKey) || (queryKey[0] === "memory" && !isTimeline(queryKey))) return false;
 					if (queryKey[0] !== "connector-request" || queryKey.length !== 2) return true;
 					// Legacy cards held one connectorId. Reload the current scopes before offering consent.
