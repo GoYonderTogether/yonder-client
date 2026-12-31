@@ -93,7 +93,7 @@ export function InteractiveConversationMessages({
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const { conversation, person, bot, selection } = props;
-	const { storage } = useData();
+	const { storage, flushQueryCache } = useData();
 	const contacts = useContacts();
 	const members = props.contacts ?? contacts.data?.items;
 	const recall = useRecallMessage(conversation.id);
@@ -113,6 +113,7 @@ export function InteractiveConversationMessages({
 	return (
 		<ConversationExpansions
 			storage={storage}
+			flushQueryCache={flushQueryCache}
 			personId={mainBotHome ? person?.id : undefined}
 			conversationId={conversation.id}
 		>

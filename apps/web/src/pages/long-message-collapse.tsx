@@ -18,7 +18,7 @@ const OVERFLOW_HYSTERESIS_PX = 48;
 const MAX_EXPANDED_MESSAGES = 200;
 
 // Collapsed is the history default. Only keep the IDs of recently expanded messages.
-function expandedMessages(storage: Storage, key: string) {
+function expandedMessages(storage: Storage, key: string, flushQueryCache: () => void) {
 	let ids: string[] = [];
 	try {
 		const saved: unknown = JSON.parse(storage.get(key) ?? "[]");
@@ -30,6 +30,8 @@ function expandedMessages(storage: Storage, key: string) {
 		has: (id: string) => ids.includes(id),
 		remember(id: string, open: boolean) {
 			if (ids.includes(id) === open) return;
+			// A reload must not replay a cached streaming draft and auto-expand the reply just collapsed.
+			if (!open) flushQueryCache();
 			ids = open ? [...ids, id].slice(-MAX_EXPANDED_MESSAGES) : ids.filter((other) => other !== id);
 			if (ids.length) storage.set(key, JSON.stringify(ids));
 			else storage.remove(key);
@@ -41,17 +43,22 @@ const ExpandedMessages = createContext<ReturnType<typeof expandedMessages> | nul
 
 export function ConversationExpansions({
 	storage,
+	flushQueryCache,
 	personId,
 	conversationId,
 	children,
 }: {
 	storage: Storage;
+	flushQueryCache: () => void;
 	personId: string | undefined;
 	conversationId: string;
 	children: ReactNode;
 }) {
 	const key = personId && `expanded-messages:${JSON.stringify([personId, conversationId])}`;
-	const messages = useMemo(() => (key ? expandedMessages(storage, key) : null), [storage, key]);
+	const messages = useMemo(
+		() => (key ? expandedMessages(storage, key, flushQueryCache) : null),
+		[storage, key, flushQueryCache],
+	);
 	return (
 		<ExpandedMessages key={key} value={messages}>
 			{children}

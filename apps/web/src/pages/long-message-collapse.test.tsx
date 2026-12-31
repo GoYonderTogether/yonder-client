@@ -9,6 +9,7 @@ import { revealMessageExcerpt } from "./message-jump-target.ts";
 
 const originalInnerHeight = window.innerHeight;
 const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+const noop = () => {};
 
 function mockViewportAndScrollHeight(viewportHeight: number, scrollHeight: number) {
 	Object.defineProperty(window, "innerHeight", { configurable: true, value: viewportHeight });
@@ -34,6 +35,7 @@ function bubble({
 	self = false,
 	streaming = false,
 	storage = createMemoryStorage(),
+	flushQueryCache = noop,
 	personId = "owner",
 	conversationId = "home",
 	messageId = "reply",
@@ -42,13 +44,19 @@ function bubble({
 	self?: boolean;
 	streaming?: boolean;
 	storage?: Storage;
+	flushQueryCache?: () => void;
 	personId?: string;
 	conversationId?: string;
 	messageId?: string;
 } = {}) {
 	return (
 		<I18nextProvider i18n={createI18n("zh-CN")}>
-			<ConversationExpansions storage={storage} personId={personId} conversationId={conversationId}>
+			<ConversationExpansions
+				storage={storage}
+				flushQueryCache={flushQueryCache}
+				personId={personId}
+				conversationId={conversationId}
+			>
 				<div className="message-bubble">
 					<LongMessageCollapse key={messageId} messageId={messageId} self={self} streaming={streaming}>
 						<p className="message-content">{body}</p>
@@ -100,21 +108,28 @@ describe("LongMessageCollapse", () => {
 		const storage = createMemoryStorage();
 		const read = vi.spyOn(storage, "get");
 		const write = vi.spyOn(storage, "set");
-		const view = render(bubble({ storage, streaming: true, body: "第一段" }));
+		const flushQueryCache = vi.fn();
+		const options = { storage, flushQueryCache };
+		const view = render(bubble({ ...options, streaming: true, body: "第一段" }));
 		expect(screen.queryByRole("button", { hidden: true })).toBeNull();
 		mockViewportAndScrollHeight(800, 900);
-		view.rerender(bubble({ storage, streaming: true, body: "第一段和第二段" }));
+		view.rerender(bubble({ ...options, streaming: true, body: "第一段和第二段" }));
 		expect(screen.queryByRole("button")).toBeNull();
 		expect(screen.getByRole("button", { hidden: true })).toBeDisabled();
 		expect(write).not.toHaveBeenCalled();
-		view.rerender(bubble({ storage, body: "第一段和第二段" }));
+		view.rerender(bubble({ ...options, body: "第一段和第二段" }));
 		expect(screen.getByRole("button", { name: "收起" })).toBeEnabled();
 		expect(read).toHaveBeenCalledTimes(1);
 		expect(write).toHaveBeenCalledExactlyOnceWith(expect.any(String), '["reply"]');
 		view.unmount();
-		render(bubble({ storage }));
+		render(bubble(options));
 		expect(screen.getByRole("button")).toHaveAttribute("aria-expanded", "true");
 		expect(write).toHaveBeenCalledTimes(1);
+		expect(flushQueryCache).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "收起" }));
+		expect(flushQueryCache).toHaveBeenCalledOnce();
+		fireEvent.click(screen.getByRole("button", { name: "展开全文" }));
+		expect(flushQueryCache).toHaveBeenCalledOnce();
 	});
 
 	test("keeps short streams free of controls and skips storage outside the Bot home", () => {
