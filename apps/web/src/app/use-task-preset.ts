@@ -1,6 +1,7 @@
 import type { Conversation } from "@yonder/protocol";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import type { ReferenceDraft } from "./ask-main-bot.tsx";
 import { draftKey, mayFillDraft, type PresetOutcome, registerPresetTarget, requestPreset } from "./draft-preset.ts";
 import type { useChatDraft } from "./use-chat-draft.ts";
@@ -26,7 +27,10 @@ export function useTaskPreset({
 	person: { id: string } | null | undefined;
 	primary: Conversation | undefined;
 	conversation: Conversation | undefined;
-	draft: ReturnType<typeof useChatDraft>;
+	draft: Pick<
+		ReturnType<typeof useChatDraft>,
+		"loaded" | "quote" | "readingQuote" | "setReadingQuote" | "text" | "files" | "setText" | "revision" | "sending"
+	>;
 	open: (path: string) => void;
 	mobile?: boolean;
 	path?: string;
@@ -38,6 +42,7 @@ export function useTaskPreset({
 }) {
 	const { t } = useTranslation();
 	const mainPath = MAIN_BOT_PATH;
+	const notify = useAppNotice();
 	const [reference, setReference] = useState<{
 		owner: string;
 		chat: string;
@@ -63,8 +68,12 @@ export function useTaskPreset({
 		)
 			return;
 		const { text, title, href } = reference.source;
-		draft.setReadingQuote({ label: title, text, href });
-	}, [reference, path, person, primary, conversation, draft]);
+		if (reference.source.preserveQuote && (draft.quote || draft.readingQuote)) {
+			notify({ key: "main-quote-in-use", text: t("chat.quoteInUse"), tone: "warning" });
+			return;
+		}
+		draft.setReadingQuote({ label: title, text, ...(href ? { href } : {}) });
+	}, [reference, path, person, primary, conversation, draft, notify, t]);
 	const [pendingMainPreset, setPendingMainPreset] = useState<string | null>(null);
 	const [drawerPath, setDrawerPath] = useState<string | null>(null);
 	const pendingDrawerPreset = useRef<string | null>(null);

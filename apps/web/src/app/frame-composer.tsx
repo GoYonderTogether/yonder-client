@@ -12,6 +12,7 @@ import { VoiceMessage } from "../pages/voice-message.tsx";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import { ComposerStatus } from "./composer-status.tsx";
+import { isPeopleConversation, PEOPLE_ENABLED } from "./conversation-path.ts";
 import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
@@ -94,6 +95,7 @@ export function FrameComposer({
 		chat.directAttachments.busy ||
 		chat.directAttachments.ready === false;
 	const unsent = draft.unsentVoice?.spoken;
+	const humanChat = PEOPLE_ENABLED && chat.target && isPeopleConversation(chat.target);
 	const parts = useMemo(() => (unsent && "parts" in unsent ? voiceFiles(unsent) : []), [unsent]);
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
@@ -144,7 +146,7 @@ export function FrameComposer({
 				placeholder={
 					chat.focus
 						? t(chat.focus.anchor ? "tasks.replyToItem" : "tasks.replyInMainChat")
-						: onShowHistory && recipientName
+						: (humanChat || onShowHistory) && recipientName
 							? t("chat.composerRecipient", { name: recipientName })
 							: undefined
 				}
@@ -170,11 +172,11 @@ export function FrameComposer({
 				sendOnEnter
 				completionItems={completionItems(
 					chat.hasBot ? (skills.data?.items ?? []) : [],
-					contacts ?? [],
+					humanChat ? [] : (contacts ?? []),
 					chat.target?.members ?? [],
-					bot ?? undefined,
+					humanChat ? undefined : (bot ?? undefined),
 					i18n.language,
-					chat.target ? t("skills.compact") : undefined,
+					chat.target && !humanChat ? t("skills.compact") : undefined,
 				)}
 				selectedSkillIds={draft.skillIds}
 				bindings={draft.bindings ?? []}

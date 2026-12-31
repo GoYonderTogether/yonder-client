@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TabId } from "../navigation/routes.ts";
+import type { TabId, TabLabels } from "../navigation/routes.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import type { MobileDockProps } from "./mobile-dock.tsx";
 import type { SideStack } from "./side-layers.tsx";
@@ -8,7 +8,7 @@ import type { TabUnreadMap } from "./tab-unread.ts";
 export interface ShellTab {
 	current: TabId;
 	onSelect: (tab: TabId) => void;
-	labels: Record<TabId, string>;
+	labels: TabLabels;
 	ariaLabel: string;
 	mobileBot?: MobileDockProps["botTab"];
 	unread?: TabUnreadMap;
@@ -49,7 +49,7 @@ export interface AppShellProps {
 	/** Whether the center is useful on its own, not just a placeholder beside the list. */
 	workspaceContentAvailable?: boolean;
 	composer: ReactNode | null;
-	composerAttachmentOpen?: boolean;
+	hideMobileTabs?: boolean;
 	status?: ReactNode;
 	/** Compact action next to the current page title. Pages without a title reserve their own row. */
 	headerStatus?: ReactNode;

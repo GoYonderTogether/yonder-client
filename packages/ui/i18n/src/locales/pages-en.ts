@@ -2,6 +2,23 @@
 export const pagesEn = {
 	ideas: { explore: "Exploration log", snapshot: "Context snapshot · {{date}}" },
 	people: {
+		inviteNewUser: "For people who haven’t signed up yet",
+		inviteInstructions:
+			"Enter the invite code when signing up. After signing up, scan a QR code or search by ID to add a friend.",
+		directRead: "Both main Bots can read this chat but won’t join in.",
+		groupRead: "Members’ main Bots can read this group but won’t join in.",
+		mixedHistory: "Messages here may wake a Bot, so this group is read-only.",
+		newHumanGroup: "New people-only group",
+		groupChosen: "Selected contacts",
+		groupDone: "Done ({{count}})",
+		groupMinimum: "Select at least two friends",
+		noFriends: "No friends yet",
+		oneMoreFriend: "Add one more friend",
+		groupRequiresFriends: "You need at least two friends to start a group chat.",
+		friendsLoadFailed: "Couldn’t load friends",
+		groupOneMore: "Select one more friend",
+		forwardCopy: "Forwarding sends a copy. Recalling the original won’t remove it.",
+
 		chats: "Chats",
 		search: "Search people and groups",
 		empty: "No chats yet",

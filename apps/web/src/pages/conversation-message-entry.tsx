@@ -1,5 +1,6 @@
 import {
 	attachmentsOutsideQuestionCard,
+	displayBody,
 	optionCardAttachments,
 	runFailureText,
 	scheduleFailureText,
@@ -19,7 +20,8 @@ import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
 import { ConversationMessageBody } from "./conversation-message-body.tsx";
-import { MeetingMessageCard, RecordingLink } from "./meeting-message-card.tsx";
+import { ForwardedHistory } from "./forwarded-history.tsx";
+import { MeetingMessageCard, RecordingLink, SharedMinutes } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
 import { getAttachmentDownloadItem, localMessageFiles, MessageAttachments } from "./message-attachments.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
@@ -64,7 +66,7 @@ export function MessageEntry({
 	quote,
 	modelStatus,
 	recordingQuote,
-	message,
+	message: raw,
 	self,
 	showGroupBotStatus,
 	sourceOnAvatar,
@@ -83,6 +85,7 @@ export function MessageEntry({
 	onMenu,
 }: MessageEntryProps) {
 	const { t } = useTranslation();
+	const message = raw.delegatedByBot ? { ...raw, body: displayBody(raw) } : raw;
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const { voice, showVoice } = voicePresentation(message, attachments);
@@ -103,11 +106,13 @@ export function MessageEntry({
 	const choose =
 		!disconnected && !optionReply && onChooseOption ? (body: string) => onChooseOption(body, message.id) : undefined;
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
-	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
+	const history = Boolean(message.forwardedMessages?.length || message.sharedMinutes);
+	const ordinaryAttachments = history ? [] : question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
 	const [readerOrigin, setReaderOrigin] = useState<HTMLElement | null>(null);
 	const { ref, placeholder } = useMessageWindow(
 		windowed &&
+			!history &&
 			!recordingQuote &&
 			!readerOrigin &&
 			!message.pending &&
@@ -136,7 +141,9 @@ export function MessageEntry({
 		!voice &&
 		ordinaryAttachments.length > 0;
 	const menuEnabled = Boolean(onMenu) && (Boolean(menuRows?.length) || attachmentMenu);
-	const canOpenFullscreen = Boolean(showText && message.body && !question && !message.options?.length && !showVoice);
+	const canOpenFullscreen = Boolean(
+		!history && showText && message.body && !question && !message.options?.length && !showVoice,
+	);
 	const { handlers, pressed } = useLongPress(
 		menuEnabled && onMenu
 			? (point) => {
@@ -206,8 +213,17 @@ export function MessageEntry({
 					/>
 				</div>
 			) : null}
+			{message.delegatedByBot && !message.recalled && (
+				<span className="max-w-full truncate text-caption text-[var(--color-text-secondary)]">
+					{t("messages.delegated")} · {message.delegatedByBot.name}
+				</span>
+			)}
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
-			{question ? (
+			{message.sharedMinutes ? (
+				<SharedMinutes message={message} personId={personId} />
+			) : history ? (
+				<ForwardedHistory message={message} />
+			) : question ? (
 				<QuestionCard
 					botId={message.senderId}
 					id={message.id}

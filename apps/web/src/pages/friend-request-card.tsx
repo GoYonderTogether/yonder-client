@@ -2,6 +2,7 @@ import { InteractionCard } from "@yonder/chat-presentation";
 import { Avatar, Button, InlineError, LoadingRow } from "@yonder/ui-components";
 import { ApiError, useFriendRequest, useFriendRequestActions, usePerson } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { ActionError } from "./chat-actions/action-error.tsx";
 
 /** Historic request state is independent of today's contact relationship. */
@@ -22,25 +23,18 @@ export function FriendRequestCard({ id }: { id: string }) {
 			className={accepted ? "interaction-card-receipt" : undefined}
 			label={title}
 			title={peer?.displayName || title}
-			glyph={
-				peer ? (
-					<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} />
-				) : undefined
-			}
-			detail={peer ? title : undefined}
+			glyph={peer ? <Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} /> : undefined}
+			detail={PEOPLE_ENABLED && canAccept ? t("people.directRead") : peer ? title : undefined}
 			markerAside
 			marker={
 				canAccept ? (
-					<Button
-						variant="ghost"
-						className="border border-[var(--color-border)] px-[var(--spacing-3)]!"
-						loading={accept.isPending}
-						onClick={() => accept.mutate(id)}
-					>
+					<Button variant="secondary" size="sm" loading={accept.isPending} onClick={() => accept.mutate(id)}>
 						{t("friendRequests.accept")}
 					</Button>
 				) : request ? (
-					<span role="status">{t(accepted ? "friendRequests.accepted" : "friendRequests.sent")}</span>
+					<span className="whitespace-normal" role="status">
+						{t(accepted ? "friendRequests.accepted" : "friendRequests.sent")}
+					</span>
 				) : null
 			}
 		>

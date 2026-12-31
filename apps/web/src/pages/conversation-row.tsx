@@ -35,6 +35,7 @@ export function ConversationEntry({
 	contacts,
 	locale,
 	actions,
+	swipeActions,
 	onOpen,
 	onDropImages,
 	t,
@@ -50,6 +51,7 @@ export function ConversationEntry({
 	ownerOfBot?: boolean;
 	contacts: readonly Member[] | undefined;
 	locale: string;
+	swipeActions?: readonly RowAction[] | undefined;
 	actions: readonly RowAction[];
 	t: Translate;
 	onOpen: () => void;
@@ -76,6 +78,7 @@ export function ConversationEntry({
 	return (
 		<ConversationRow
 			actions={actions}
+			swipeActions={swipeActions}
 			leading={
 				<ConversationAvatar conversation={conversation} personId={personId} pair={pair} ownerOfBot={ownerOfBot} />
 			}
@@ -148,8 +151,10 @@ export function ConversationEntry({
 				if (!dragDepth.current) setDragOver(false);
 			}}
 			onDrop={(event) => {
-				if (!onDropImages || !event.dataTransfer.types.includes("Files")) return;
+				if (!event.dataTransfer.types.includes("Files")) return;
 				event.preventDefault();
+				event.stopPropagation();
+				if (!onDropImages) return;
 				dragDepth.current = 0;
 				setDragOver(false);
 				const images = Array.from(event.dataTransfer.files).filter((file) => isImageFile(file.name, file.type));

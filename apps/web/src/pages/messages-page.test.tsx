@@ -28,7 +28,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useBot: () => ({ id: "ownbot", displayName: "My BOT" }),
 	usePerson: () => ({ id: "host", displayName: "Owner" }),
-	useConversations: () => ({ data: { items: data.items } }),
+	useConversations: () => ({ data: { items: data.items }, isSuccess: true }),
 	useContacts: () => ({ data: { items: [] } }),
 	useFriendRequests: () => ({ data: { items: [] } }),
 	useConversationListActions: () => ({
@@ -52,7 +52,6 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useFriendRequestActions: () => ({ request: { mutate: vi.fn(), isPending: false, error: null } }),
 	useContactActions: () => ({ addContact: { mutate: vi.fn(), isPending: false, error: null } }),
 }));
-vi.mock("../pages/chat-actions/index.tsx", () => ({ ChatActions: () => null }));
 vi.mock("./conversation-messages.tsx", () => ({ ConversationMessages: () => null }));
 vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: undefined, showLatest: false }) }));
 
@@ -101,7 +100,7 @@ const people = (onOpen = vi.fn()) => (
 		current={null}
 		acceptImageDrop={false}
 		onOpen={onOpen}
-		onCreated={vi.fn()}
+		onAction={vi.fn()}
 		contacts={null}
 	/>
 );

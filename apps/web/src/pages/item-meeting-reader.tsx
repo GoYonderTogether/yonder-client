@@ -14,6 +14,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskMainBotContext } from "../app/ask-main-bot.tsx";
+import { PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { recordingSentenceHash } from "../app/product-links.ts";
 import { useChatQuotaNavigation } from "../features/me/index.ts";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
@@ -21,6 +22,7 @@ import { MeetingLiveDocument } from "../features/meetings/meeting-live-document.
 import { MeetingNote } from "../features/meetings/meeting-timeline.tsx";
 import { type SpeakerDisplay, speakerDisplay } from "../features/meetings/speaker-display.ts";
 import { copyText } from "../lib/clipboard.ts";
+import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingSpeaker } from "./item-meeting-speaker.tsx";
@@ -300,16 +302,18 @@ export function MeetingReader({
 	const { t } = useTranslation();
 	const dialog = useRef<HTMLDialogElement>(null);
 	const heading = useId();
+	const [forwarding, setForwarding] = useState(false);
 	useLayoutEffect(() => {
 		const node = dialog.current;
-		if (!node) return;
+		// The recipient picker is portalled to document.body, which a native modal makes inert.
+		if (!node || forwarding) return;
 		if (typeof node.showModal === "function") node.showModal();
 		else node.setAttribute("open", "");
 		return () => {
 			if (typeof node.close === "function") node.close();
 			else node.removeAttribute("open");
 		};
-	}, []);
+	}, [forwarding]);
 	return (
 		<dialog
 			ref={dialog}
@@ -322,6 +326,8 @@ export function MeetingReader({
 			}}
 		>
 			<MeetingReading
+				canForwardMinutes
+				onForwardingChange={setForwarding}
 				merge={merge}
 				meeting={meeting}
 				mode={mode}
@@ -402,11 +408,24 @@ export function MeetingReading({
 	people,
 	anchorRequest,
 	action,
+	canForwardMinutes,
+	onForwardingChange,
 	onRetry,
 	retrying = false,
-}: MeetingReadingProps & { header?: ReactNode; people?: ReactNode; action?: ReactNode }) {
+}: MeetingReadingProps & {
+	header?: ReactNode;
+	people?: ReactNode;
+	action?: ReactNode;
+	canForwardMinutes?: boolean;
+	onForwardingChange?: (active: boolean) => void;
+}) {
 	const { t } = useTranslation();
 	const ownerId = usePerson()?.id;
+	const [forwardingId, setForwardingId] = useState<string>();
+	const forward = (id?: string) => {
+		setForwardingId(id);
+		onForwardingChange?.(!!id);
+	};
 	const body = useRef<HTMLDivElement>(null);
 	const [compact, setCompact] = useState(false);
 	const [position, setPosition] = useState<number | null>(null);
@@ -716,6 +735,25 @@ export function MeetingReading({
 							}}
 							className="min-w-0 flex-1"
 						/>
+						{PEOPLE_ENABLED &&
+						canForwardMinutes &&
+						meeting.status === "completed" &&
+						shown === "notes" &&
+						summary &&
+						ownerId ? (
+							<Button size="sm" variant="ghost" onClick={() => forward(meeting.id)}>
+								{t("chat.forwardMinutes")}
+							</Button>
+						) : null}
+						{forwardingId && (
+							<ForwardMessageDialog
+								meetingId={forwardingId}
+								minutesTitle={forwardingId === meeting.id ? meeting.title?.trim() || summary.split("\n")[0] : undefined}
+								text={forwardingId === meeting.id ? summary : undefined}
+								personId={ownerId}
+								onClose={() => forward()}
+							/>
+						)}
 						{action}
 					</div>
 				)}

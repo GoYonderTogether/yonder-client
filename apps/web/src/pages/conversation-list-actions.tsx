@@ -4,6 +4,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isMixedGroup, isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { useScopedNotice } from "../features/shared/notice.tsx";
 import { conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationEntry } from "./conversation-row.tsx";
@@ -21,11 +22,13 @@ export function useConversationEntries({
 	current,
 	contacts,
 	acceptImageDrop = false,
+	swipeActions = false,
 	onOpen,
 }: {
 	current: string | null;
 	contacts?: readonly Member[] | undefined;
 	acceptImageDrop?: boolean;
+	swipeActions?: boolean;
 	onOpen: (conversation: Conversation, drop?: EntryDrop) => void;
 }) {
 	const { t, i18n } = useTranslation();
@@ -47,6 +50,7 @@ export function useConversationEntries({
 			return { onError: () => feedback.show({ key, text: t(key), tone: "error" }) };
 		};
 		const actions = halves.flatMap((half) => {
+			if (PEOPLE_ENABLED && isMixedGroup(half, person?.id)) return [];
 			const name = half.kind === "system" ? t("friendRequests.notifications") : conversationTitle(half, person?.id);
 			const title = half === pair ? t("people.botCaption", { name }) : name;
 			const label = (action: string) => (pair ? `${action} · ${title}` : action);
@@ -96,12 +100,13 @@ export function useConversationEntries({
 				locale={i18n.resolvedLanguage ?? i18n.language}
 				t={t}
 				actions={actions}
+				swipeActions={swipeActions && !pair ? actions.filter((action) => action.tone !== "danger") : undefined}
 				onOpen={() => open(conversation)}
 				onDropImages={
 					acceptImageDrop &&
-					conversation.kind !== "system" &&
+					isPeopleConversation(conversation) &&
 					!conversation.closedReason &&
-					conversation.visit?.role !== "host"
+					conversation.members.some((m) => m.memberId === person?.id)
 						? (files) => open(conversation, files)
 						: undefined
 				}

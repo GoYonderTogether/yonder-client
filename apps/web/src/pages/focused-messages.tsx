@@ -13,6 +13,7 @@ import type { FocusedChat } from "./item-focus.ts";
 import { itemLatestSummary } from "./item-updates.ts";
 import { MessageContent } from "./message-content.tsx";
 import { messagePreview } from "./message-preview.ts";
+import "./item-focus-motion.css";
 import { isReadingTask } from "./task-reading.tsx";
 import { useFocusBackdrop } from "./use-focus-backdrop.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";

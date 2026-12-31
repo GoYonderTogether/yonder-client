@@ -175,9 +175,10 @@ export function conversationEndpoints(client: ApiClient) {
 
 		forwardMessage(
 			messageId: string,
-			body: { conversationId: string; clientNonce: string },
+			body: { conversationId: string; clientNonce: string; messageIds?: readonly string[] },
 		): Promise<SendMessageResponse> {
-			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/forward`, {
+			const action = body.messageIds ? "forward-merged" : "forward";
+			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/${action}`, {
 				body,
 				idempotencyKey: body.clientNonce,
 			});

@@ -28,7 +28,7 @@ export interface OverlayProps {
 	 * `alert` is a reading/legacy card: 360 wide on desktop, bottom sheet on mobile, no page header or close control.
 	 * `confirm` is a decision card: centered on both mobile (`min(316px, 100vw - 56px)`) and desktop, no page header or close control.
 	 */
-	size?: "small" | "wide" | "landscape" | "alert" | "confirm";
+	size?: "small" | "wide" | "landscape" | "picker" | "alert" | "confirm";
 	closeLabel?: string;
 	mobileBackLabel?: string;
 	mobilePresentation?: "page" | "sheet" | "tall-sheet" | "large-sheet";
@@ -63,7 +63,7 @@ export function Overlay({
 	const alert = size === "alert" || confirm;
 	// A confirmation has no header to leave from: `confirm` is centered on every viewport,
 	// while `alert` stays an alert card on desktop widths and a bottom sheet on a phone.
-	const landscape = desktop && size === "landscape";
+	const landscape = desktop && (size === "landscape" || size === "picker");
 	const centered = alert
 		? confirm || mode !== "mobile"
 		: landscape || mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
@@ -121,7 +121,9 @@ export function Overlay({
 											: alert
 												? "w-[min(var(--dialog-width-alert),90vw)]"
 												: landscape
-													? "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,var(--dialog-width),70vw)]"
+													? size === "picker"
+														? "w-[min(calc(var(--dialog-width-wide)_+_var(--spacing-5)*4),90vw)] [--dialog-max-height:min(85dvh,calc(var(--dialog-width-wide)_+_var(--spacing-5)*3),85vw)]"
+														: "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,var(--dialog-width),70vw)]"
 													: square
 														? cn(
 																"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",

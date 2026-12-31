@@ -1,5 +1,14 @@
 import type { FriendRequest } from "@yonder/protocol";
-import { Avatar, Button, EmptyState, ListGroup, ListRow, LoadingRow } from "@yonder/ui-components";
+import {
+	Avatar,
+	Button,
+	ConversationList,
+	ConversationRow,
+	EmptyState,
+	ListGroup,
+	ListRow,
+	LoadingRow,
+} from "@yonder/ui-components";
 import {
 	ApiError,
 	useContactActions,
@@ -14,6 +23,7 @@ import { PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { CircleAlert, UserPlus, UserRoundPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { haptic } from "../lib/haptics.ts";
 import { UnreadBadge } from "./unread-badge.tsx";
 
@@ -27,16 +37,42 @@ export function pendingRequestCount(requests: readonly FriendRequest[] | undefin
 }
 
 /** The first row of the contacts list: where friend requests live, with how many wait on an answer. */
-export function NewFriendsRow({ selected, onOpen }: { selected: boolean; onOpen: () => void }) {
+export function NewFriendsRow({
+	inline = false,
+	selected,
+	onOpen,
+}: {
+	inline?: boolean;
+	selected: boolean;
+	onOpen: () => void;
+}) {
 	const { t } = useTranslation();
 	const personId = usePerson()?.id;
 	const requests = useFriendRequests();
+	const badge = <UnreadBadge count={pendingRequestCount(requests.data?.items, personId)} />;
+	if (inline)
+		return (
+			<ul className="min-w-0">
+				<ConversationRow
+					leading={
+						<span className="relative flex size-[var(--spacing-10)] items-center justify-center rounded-full bg-[var(--color-bg-subtle)]">
+							<UserPlus size={ICON_SIZE.md} aria-hidden="true" />
+							<span className="absolute end-0 top-0 translate-x-1/4 -translate-y-1/4">{badge}</span>
+						</span>
+					}
+					title={t("friendRequests.newFriends")}
+					wrapTitle
+					selected={selected}
+					onClick={onOpen}
+				/>
+			</ul>
+		);
 	return (
 		<ListGroup>
 			<ListRow
 				leading={<UserPlus size={ICON_SIZE.md} aria-hidden="true" />}
 				title={t("friendRequests.newFriends")}
-				trailing={<UnreadBadge count={pendingRequestCount(requests.data?.items, personId)} />}
+				trailing={badge}
 				selected={selected}
 				onClick={onOpen}
 			/>
@@ -48,7 +84,7 @@ export function NewFriendsRow({ selected, onOpen }: { selected: boolean; onOpen:
 export function FriendRequestsPage({ onSelect }: { onSelect: (id: string) => void }) {
 	const { t } = useTranslation();
 	return (
-		<PageFrame title={t("friendRequests.newFriends")}>
+		<PageFrame title={t("friendRequests.newFriends")} fullWidthOnPhone>
 			<FriendRequestRows selected={null} onSelect={onSelect} showEmpty />
 		</PageFrame>
 	);
@@ -67,9 +103,14 @@ export function FriendRequestRows({
 	const personId = usePerson()?.id;
 	const requests = useFriendRequests();
 	const items = requests.data?.items ?? [];
-	if (!items.length) return showEmpty ? <FriendRequestsOverview /> : null;
+	if (!items.length)
+		return showEmpty ? (
+			<div className="flex min-w-0 flex-1 items-center justify-center px-[var(--spacing-4)]">
+				<FriendRequestsOverview />
+			</div>
+		) : null;
 	return (
-		<ListGroup>
+		<ConversationList fullWidth label={t("friendRequests.newFriends")}>
 			{items
 				.toSorted((a, b) => Number(a.status === "accepted") - Number(b.status === "accepted"))
 				.map((request) => {
@@ -77,13 +118,13 @@ export function FriendRequestRows({
 					const status =
 						request.status === "accepted" ? "accepted" : request.recipient.id === personId ? "needsAccept" : "waiting";
 					return (
-						<ListRow
+						<ConversationRow
 							key={request.id}
 							title={peer.displayName}
-							leading={
-								<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />
+							leading={<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />}
+							meta={
+								<span className="text-caption text-[var(--color-text-secondary)]">{t(`friendRequests.${status}`)}</span>
 							}
-							trailing={<span className="text-caption">{t(`friendRequests.${status}`)}</span>}
 							selected={selected === request.id}
 							onClick={() => {
 								if (selected !== request.id) haptic("selection");
@@ -92,7 +133,7 @@ export function FriendRequestRows({
 						/>
 					);
 				})}
-		</ListGroup>
+		</ConversationList>
 	);
 }
 
@@ -148,9 +189,9 @@ export function FriendRequestDetail({ id, onOpenChat }: { id: string; onOpenChat
 	const accepted = item.status === "accepted";
 	const incoming = item.recipient.id === personId;
 	return (
-		<section className="flex w-full flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-6)] text-center">
-			<Avatar memberId={peer.id} name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
-			<h2 className="max-w-full break-words text-h2 font-semibold">{peer.displayName}</h2>
+		<section className="flex w-full min-w-0 flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-6)] text-center">
+			<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
+			<h2 className="max-w-full text-h2 font-semibold [overflow-wrap:anywhere]">{peer.displayName}</h2>
 			{accepted ? (
 				<AcceptedFriend peerId={peer.id} onOpenChat={onOpenChat} />
 			) : (
@@ -158,6 +199,9 @@ export function FriendRequestDetail({ id, onOpenChat }: { id: string; onOpenChat
 					<RequestStatus>{t(incoming ? "friendRequests.incoming" : "friendRequests.outgoing")}</RequestStatus>
 					{incoming ? (
 						<>
+							{PEOPLE_ENABLED && (
+								<p className="text-caption text-[var(--color-text-secondary)]">{t("people.directRead")}</p>
+							)}
 							{accept.isError ? <RequestError>{t("friendRequests.acceptFailed")}</RequestError> : null}
 							<Button
 								variant="primary"
@@ -208,7 +252,11 @@ function AcceptedFriend({ peerId, onOpenChat }: { peerId: string; onOpenChat: (c
 	const { addContact } = useContactActions();
 	const contact = contacts.data?.items.find((item) => item.id === peerId);
 	const conversation = conversations.data?.items.find(
-		(item) => item.kind === "direct" && !item.visit && item.members.some((peer) => peer.memberId === peerId),
+		(item) =>
+			item.kind === "direct" &&
+			!item.visit &&
+			(!PEOPLE_ENABLED || isPeopleConversation(item)) &&
+			item.members.some((peer) => peer.memberId === peerId),
 	);
 	if (!contact && contacts.isFetching) return <RequestLoading />;
 	if (!contact && contacts.isError)

@@ -1,15 +1,20 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { Message } from "@yonder/protocol";
-import { RecordingGlyph, TaskIcon } from "@yonder/ui-components";
+import { Button, RecordingGlyph, TaskIcon } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAskMainBot } from "../app/ask-main-bot.tsx";
 import { useChatQuotaNavigation } from "../features/me/index.ts";
 import { recordingDuration } from "../features/meetings/index.ts";
+import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
+import { MessageContent } from "./message-content.tsx";
+import { documentPreview } from "./message-preview.ts";
 
 function BlockedRecording({ meeting }: { meeting: NonNullable<Message["meeting"]> }) {
 	const open = useChatQuotaNavigation();
@@ -159,5 +164,81 @@ export function RecordingLink({ id, onOpen }: { id: string; onOpen: ((id: string
 			<RecordingGlyph size={14} aria-hidden="true" />
 			{t("meetingRecorder.quoted")}
 		</button>
+	);
+}
+
+export function SharedMinutes({ message, personId }: { message: Message; personId: string | undefined }) {
+	const { t, i18n } = useTranslation();
+	const { mode } = useShellChrome();
+	const ask = useAskMainBot();
+	const [view, setView] = useState<"read" | "forward">();
+	const minutes = message.sharedMinutes;
+	if (!minutes || !message.body) return null;
+	const { title, authorName, startedAt, endedAt } = minutes;
+	const locale = i18n.resolvedLanguage;
+	const source = [
+		authorName,
+		meetingRange(new Date(startedAt), endedAt === null ? null : new Date(endedAt), locale),
+	].join(" · ");
+	const label = t("chat.sharedMinutes", { title });
+	const body = message.body;
+	const close = () => setView(undefined);
+
+	return (
+		<>
+			<InteractionCard
+				as="div"
+				title={label}
+				label={label}
+				glyph={<RecordingGlyph aria-hidden size={ICON_SIZE.lg} color="var(--color-avatar-5-fg)" />}
+				onOpen={() => setView("read")}
+				aria-haspopup="dialog"
+				detail={
+					<>
+						<span className="block truncate">{source}</span>
+						<span className="line-clamp-2">{documentPreview(body)}</span>
+					</>
+				}
+			/>
+			{view === "read" && (
+				<Overlay
+					open
+					mode={mode}
+					size="landscape"
+					title={label}
+					onClose={close}
+					closeLabel={t("app.close")}
+					mobileBackLabel={t("app.back")}
+					footer={
+						<>
+							<Button onClick={() => setView("forward")}>{t("chat.forward")}</Button>
+							<Button
+								variant="primary"
+								onClick={() => {
+									close();
+									ask({ title: label, text: [source, body].join("\n\n"), preserveQuote: true }, true);
+								}}
+							>
+								{t("chat.askHistory")}
+							</Button>
+						</>
+					}
+				>
+					<div className="mx-auto flex w-full max-w-[var(--width-reading)] flex-col gap-[var(--spacing-3)] p-[var(--spacing-5)]">
+						<p className="text-caption text-[var(--color-text-secondary)]">{source}</p>
+						<MessageContent body={body} fromPerson />
+					</div>
+				</Overlay>
+			)}
+			{view === "forward" && (
+				<ForwardMessageDialog
+					messageId={message.id}
+					minutesTitle={title}
+					text={body}
+					personId={personId}
+					onClose={() => setView("read")}
+				/>
+			)}
+		</>
 	);
 }

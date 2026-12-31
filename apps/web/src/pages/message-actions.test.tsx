@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation, Message } from "@yonder/protocol";
 import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
@@ -7,10 +7,15 @@ import { type ReactNode, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
+import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
 import { ComposerQuoteBar, ComposerQuoteContext, type DraftQuote, quoteInput } from "../app/composer-quote.tsx";
+import { useTaskPreset } from "../app/use-task-preset.ts";
 import { AppNoticeProvider } from "../features/shared/notice.tsx";
+import { ChatShareDialog } from "./chat-share-dialog.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
-import { MessageDeleteDialog } from "./message-action-dialogs.tsx";
+import { ForwardedHistory } from "./forwarded-history.tsx";
+import { SharedMinutes } from "./meeting-message-card.tsx";
+import { MessageDeleteDialog, shareText } from "./message-action-dialogs.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 
 const api = vi.hoisted(() => ({
@@ -20,6 +25,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useConversations: api.conversations,
+	useContacts: () => ({ data: { items: [] } }),
+	useBot: () => undefined,
 	useForwardMessage: () => ({ mutateAsync: api.forward }),
 }));
 
@@ -115,7 +122,13 @@ const conversation = (id: string, title: string, overrides: Partial<Conversation
 	id,
 	title,
 	kind: "direct",
-	members: [],
+	members: ["self", id].map((memberId) => ({
+		memberId,
+		kind: "person",
+		handle: memberId,
+		displayName: memberId === id ? title : "Me",
+		avatarUrl: null,
+	})),
 	lastMessageAt: null,
 	unreadCount: 0,
 	pinned: false,
@@ -144,7 +157,7 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	render(
 		english(
 			<AppNoticeProvider>
-				<ForwardMessageDialog messageId={source.id} personId="self" onClose={close} />
+				<ChatShareDialog messageId={source.id} personId="self" onClose={close} />
 			</AppNoticeProvider>,
 		),
 	);
@@ -198,7 +211,7 @@ test("batch forward deduplicates sources, preserves order on retry, and complete
 	render(
 		english(
 			<AppNoticeProvider>
-				<ForwardMessageDialog
+				<ChatShareDialog
 					messageIds={["first", "second", "third", "second"]}
 					personId="self"
 					onClose={close}
@@ -294,6 +307,252 @@ test("a recording quote can be dismissed independently of a quoted message", () 
 	expect(screen.getByText(quoted.snippet)).toBeVisible();
 });
 
+test("preview retries a blocked sequence only for the recipient whose first message failed", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("alice", "Alice"), conversation("bob", "Bob")] },
+	});
+	api.forward.mockReset().mockResolvedValue({}).mockRejectedValueOnce(new Error("unavailable"));
+	const complete = vi.fn();
+	render(
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog
+					messageIds={["first", "second", "first"]}
+					personId="self"
+					onClose={vi.fn()}
+					onComplete={complete}
+				/>
+			</AppNoticeProvider>,
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Forward individually" }));
+	const dialog = within(screen.getByRole("dialog", { name: "Forward 2 messages" }));
+	for (const name of ["Alice", "Bob"]) fireEvent.click(dialog.getByRole("checkbox", { name }));
+	fireEvent.click(dialog.getByRole("button", { name: "Forward" }));
+	expect(await screen.findByText("Forwarded: 2. Failed: 2.")).toBeVisible();
+	expect(dialog.getByRole("checkbox", { name: "Alice" })).toBeChecked();
+	expect(dialog.queryByRole("checkbox", { name: "Bob" })).toBeNull();
+	expect(complete).not.toHaveBeenCalled();
+	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+	await waitFor(() => expect(complete).toHaveBeenCalledOnce());
+	expect(api.forward.mock.calls.map(([{ conversationId, messageId }]) => [conversationId, messageId])).toEqual([
+		["alice", "first"],
+		["bob", "first"],
+		["bob", "second"],
+		["alice", "first"],
+		["alice", "second"],
+	]);
+	expect(api.forward.mock.calls[3]).toEqual(api.forward.mock.calls[0]);
+});
+
+test("merged forwarding makes one ordered request per chosen conversation", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("alice", "Alice"), conversation("bob", "Bob")] },
+	});
+	api.forward.mockReset().mockResolvedValue({});
+	const close = vi.fn();
+	render(
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog messageIds={["first", "second", "first"]} personId="self" onClose={close} />
+			</AppNoticeProvider>,
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Forward as one" }));
+	fireEvent.click(screen.getByRole("checkbox", { name: "Alice" }));
+	expect(api.forward).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(api.forward).toHaveBeenCalledExactlyOnceWith({
+		conversationId: "alice",
+		messageId: "first",
+		messageIds: ["first", "second"],
+		clientNonce: expect.any(String),
+	});
+});
+test("a received history opens read-only and quotes the full snapshot only on request", () => {
+	const ask = vi.fn();
+	const rows = ["One", "Two", "Three", "Four"].map((body) => ({
+		senderName: "Alice",
+		createdAt: source.createdAt,
+		body,
+		attachmentIds: [],
+	}));
+	const message = { ...source, body: rows.map((row) => row.body).join("\n"), forwardedMessages: rows };
+	render(
+		english(
+			<AskMainBotProvider value={ask}>
+				<ForwardedHistory message={message} />
+			</AskMainBotProvider>,
+		),
+	);
+	expect(screen.queryByText("Four")).not.toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Chat history · 4 messages" }));
+	expect(screen.getByText("Four")).toBeVisible();
+	expect(ask).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Quote text in my Bot chat" }));
+	expect(ask).toHaveBeenCalledExactlyOnceWith(
+		{ title: "Chat history · 4 messages", text: message.body, preserveQuote: true },
+		true,
+	);
+});
+
+test("invalid merged size keeps the selection and explains how to reduce it", async () => {
+	api.conversations.mockReturnValue({ isSuccess: true, data: { items: [conversation("alice", "Alice")] } });
+	api.forward
+		.mockReset()
+		.mockRejectedValue(new ApiError({ status: 400, code: "invalid_request", message: "Invalid request" }));
+	const complete = vi.fn();
+	render(
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog
+					messageIds={["first", "second"]}
+					personId="self"
+					onClose={vi.fn()}
+					onComplete={complete}
+				/>
+			</AppNoticeProvider>,
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Forward as one" }));
+	fireEvent.click(screen.getByRole("checkbox", { name: "Alice" }));
+	fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+	expect(await screen.findByText(/Merge up to 100 messages/)).toBeVisible();
+	expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+	expect(complete).not.toHaveBeenCalled();
+});
+
+test("the main Bot receives the full history without replacing existing text or a quote", () => {
+	const primary = conversation("main", "Bot", { isPrimary: true });
+	const setReadingQuote = vi.fn();
+	const text = "x".repeat(64000);
+	const run = (hasQuote: boolean) => {
+		const draft = {
+			text: "already typing",
+			readingQuote: undefined,
+			setText: vi.fn(),
+			revision: 0,
+			sending: false,
+			files: [],
+			quote: hasQuote ? { replyTo: quoted, senderName: "Alice" } : undefined,
+			loaded: true,
+			setReadingQuote,
+		};
+		const { result, unmount } = renderHook(
+			() =>
+				useTaskPreset({
+					primary,
+					person: { id: "self" },
+					conversation: primary,
+					draft,
+					path: "/ai",
+					open: vi.fn(),
+				}),
+			{ wrapper: ({ children }) => english(<AppNoticeProvider>{children}</AppNoticeProvider>) },
+		);
+		act(() => result.current.ask({ title: "history", text, preserveQuote: true }, true));
+		expect(draft.text).toBe("already typing");
+		unmount();
+	};
+	run(true);
+	expect(setReadingQuote).not.toHaveBeenCalled();
+	run(false);
+	expect(setReadingQuote).toHaveBeenCalledExactlyOnceWith({ label: "history", text });
+});
+
+test("only a meeting ID and delivery target are submitted for the owner's minutes", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("design", "Design", { kind: "group" })] },
+	});
+	api.forward.mockReset().mockResolvedValue({});
+	const close = vi.fn();
+	render(
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog meetingId="recording-a" personId="self" onClose={close} />
+			</AppNoticeProvider>,
+		),
+	);
+	expect(screen.getByText(/Audio, transcripts and private notes/)).toBeVisible();
+	fireEvent.click(screen.getByRole("checkbox", { name: "Design" }));
+	expect(api.forward).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(api.forward).toHaveBeenCalledExactlyOnceWith({
+		meetingId: "recording-a",
+		conversationId: "design",
+		clientNonce: expect.any(String),
+	});
+});
+
+test("minutes preserve attribution in a private draft and are forwarded by the visible message ID", async () => {
+	const ask = vi.fn();
+	const recording = {
+		title: "Planning",
+		authorName: "Alice",
+		startedAt: Date.parse("2026-11-25T08:00:00Z"),
+		endedAt: Date.parse("2026-11-25T09:00:00Z"),
+	};
+	const message = { ...source, sharedMinutes: recording, body: "## A confirmed delivery date" };
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("bot", "My Bot", { isPrimary: true })] },
+	});
+	api.forward.mockReset().mockResolvedValue({});
+	render(
+		english(
+			<AppNoticeProvider>
+				<AskMainBotProvider value={ask}>
+					<SharedMinutes personId="self" message={message} />
+				</AskMainBotProvider>
+			</AppNoticeProvider>,
+		),
+	);
+	expect(screen.getByText("A confirmed delivery date")).toBeVisible();
+	const open = () => fireEvent.click(screen.getByRole("button", { name: "Minutes · Planning" }));
+	open();
+	expect(ask).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Quote text in my Bot chat" }));
+	expect(ask).toHaveBeenCalledExactlyOnceWith(
+		{
+			title: "Minutes · Planning",
+			text: expect.stringMatching(/Alice.*[\s\S]+A confirmed delivery date/),
+			preserveQuote: true,
+		},
+		true,
+	);
+	open();
+	fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+	fireEvent.click(screen.getByRole("checkbox", { name: "My Bot" }));
+	fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+	await waitFor(() =>
+		expect(api.forward).toHaveBeenCalledExactlyOnceWith({
+			messageId: source.id,
+			conversationId: "bot",
+			clientNonce: expect.any(String),
+		}),
+	);
+});
+
+test("external selected text strips narrow quotes and hidden markdown targets and never exports attachments", () => {
+	const selected = {
+		...source,
+		body: "> 「private\n> excerpt」\n\nSee [the note](https://example.invalid/private-token).",
+		replyTo: quoted,
+		replyToId: quoted.id,
+	};
+	expect(shareText([selected, source])).toBe("See the note.\n\nOriginal text");
+	expect(shareText([{ ...source, body: "> 「private excerpt」\n\n" }])).toBeUndefined();
+	expect(
+		shareText([
+			{ ...source, attachments: [{ id: "f", name: "private.txt", kind: "file", size: 12, mimeType: "text/plain" }] },
+		]),
+	).toBeUndefined();
+});
 test("inviting a missing contact never forwards the selected messages", () => {
 	api.conversations.mockReturnValue({ isSuccess: true, data: { items: [] } });
 	api.forward.mockClear();
@@ -302,7 +561,7 @@ test("inviting a missing contact never forwards the selected messages", () => {
 		english(
 			<MemoryRouter>
 				<AppNoticeProvider>
-					<ForwardMessageDialog messageId="private-message" personId="self" onClose={close} />
+					<ChatShareDialog messageId="private-message" personId="self" onClose={close} />
 				</AppNoticeProvider>
 			</MemoryRouter>,
 		),
@@ -325,11 +584,11 @@ test("shortcuts skip the source and only successful recipients reappear for the 
 	const panel = (personId: string) =>
 		english(
 			<AppNoticeProvider>
-				<ForwardMessageDialog
+				<ChatShareDialog
 					personId={personId}
 					sourceConversationId="chat"
 					messageId="msg"
-					shareText="See you"
+					text="See you"
 					onClose={close}
 				/>
 			</AppNoticeProvider>,
@@ -373,7 +632,7 @@ test.each(["shortcut", "picker"])("one tap on a %s sends once and blocks more ac
 		}),
 	);
 	const close = vi.fn();
-	render(english(<ForwardMessageDialog messageId="source" personId="owner" onClose={close} />));
+	render(english(<ChatShareDialog messageId="source" personId="owner" onClose={close} />));
 	if (entry === "picker") {
 		fireEvent.click(screen.getByRole("button", { name: "Chats" }));
 		fireEvent.change(screen.getByRole("searchbox"), { target: { value: "target" } });
@@ -406,9 +665,7 @@ test("an account change stops the remaining deliveries", async () => {
 	const close = vi.fn();
 	const complete = vi.fn();
 	const panel = (personId: string) =>
-		english(
-			<ForwardMessageDialog messageIds={["one", "two"]} personId={personId} onClose={close} onComplete={complete} />,
-		);
+		english(<ChatShareDialog messageIds={["one", "two"]} personId={personId} onClose={close} onComplete={complete} />);
 	const view = render(panel("owner"));
 	fireEvent.click(screen.getByRole("button", { name: "Target" }));
 	view.rerender(panel("new-owner"));
@@ -426,7 +683,7 @@ test("a failed shortcut cannot be resent by tapping another chat, or retried onc
 	});
 	api.forward.mockReset().mockRejectedValue(new Error("failed"));
 	const close = vi.fn();
-	const panel = () => english(<ForwardMessageDialog messageId="source" personId="retry-owner" onClose={close} />);
+	const panel = () => english(<ChatShareDialog messageId="source" personId="retry-owner" onClose={close} />);
 	const view = render(panel());
 	fireEvent.click(screen.getByRole("button", { name: "Target" }));
 	const retry = await screen.findByRole("button", { name: "Try again" });

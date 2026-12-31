@@ -17,10 +17,11 @@ export function MessageQuote({
 	onJump: ((messageId: string, keyboard: boolean, button: HTMLButtonElement) => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const author = replyTo.delegatedByBot ? `${senderName} · ${t("messages.delegated")}` : senderName;
 	const status = replyTo.recalled ? t("chat.quoteRecalled") : replyTo.missing ? t("chat.quoteUnavailable") : null;
 	const content = (
 		<span className="message-quote-content">
-			{status ?? (replyTo.snippet ? `${senderName}: ${replyTo.snippet}` : senderName)}
+			{status ?? (replyTo.snippet ? `${author}: ${replyTo.snippet}` : author)}
 		</span>
 	);
 	if (replyTo.missing || !onJump)

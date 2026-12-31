@@ -21,9 +21,10 @@ const file: Message = {
 	...message("review-05", null),
 	attachments: [{ id: "review-file", name: "周末计划.pdf", mimeType: "application/pdf", size: 48200, kind: "file" }],
 };
+const members = conversation.members.map((m) => ({ ...m, kind: "person" as const }));
 const destinations = [
-	{ ...conversation, id: "design-review", title: "设计评审群", kind: "group", isPrimary: false },
-	{ ...conversation, id: "weekend-group", title: "周末计划群", kind: "group", isPrimary: false },
+	{ ...conversation, members, id: "design-review", title: "设计评审群", kind: "group", isPrimary: false },
+	{ ...conversation, members, id: "weekend-group", title: "周末计划群", kind: "group", isPrimary: false },
 ];
 
 const entry = (page: Page, item: Message) => page.locator(`[data-message-id="${item.id}"]`);
@@ -53,7 +54,7 @@ test("custom quote and forward icons work across hover and a single-level menu",
 	const shortcut = entry(page, short).locator("[data-message-quick-actions]");
 	for (const [label, name] of [
 		["回复", "quote"],
-		["分享", "forward"],
+		["转发", "forward"],
 	] as const) {
 		const icon = shortcut.getByRole("button", { name: label }).locator(`[data-message-action-icon="${name}"]`);
 		await expect(icon).toBeVisible();
@@ -75,7 +76,7 @@ test("custom quote and forward icons work across hover and a single-level menu",
 		"复制",
 		"回复",
 		"选取文字",
-		"分享",
+		"转发",
 		"记下",
 		"多选",
 		"点赞",
@@ -171,17 +172,16 @@ test("selection moves existing incoming bubbles, highlights the full row and for
 	await expect(row(page, short).getByRole("checkbox")).toBeChecked();
 	await row(page, image).getByRole("checkbox").check();
 	await row(page, file).getByRole("checkbox").check();
-	await expect(page.getByText("已选 3 条", { exact: true })).toBeVisible();
+	await expect(page.getByText("已选择 3 条消息", { exact: true })).toBeVisible();
 	await page.mouse.move(70, 670);
 	await page.screenshot({ path: info.outputPath("03-full-row-selection.png"), animations: "disabled" });
 	if (frames) await page.screenshot({ path: join(frames, "selected.png"), animations: "disabled" });
-	await page.getByRole("button", { name: "分享", exact: true }).click();
-	await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
-	const dialog = page.getByRole("dialog", { name: "选择聊天" });
-	await dialog.getByRole("button", { name: "多选" }).click();
+	await page.getByRole("button", { name: "转发", exact: true }).click();
+	await page.getByText("逐条转发", { exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "转发 3 条消息" });
 	await dialog.getByRole("checkbox", { name: "设计评审群" }).check();
 	await dialog.getByRole("checkbox", { name: "周末计划群" }).check();
-	await dialog.getByRole("button", { name: "发送（2）", exact: true }).click();
+	await dialog.getByRole("button", { name: "转发", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole("checkbox", { name: "选择消息" })).toHaveCount(0);
 	expect(sent).toEqual(
@@ -214,6 +214,8 @@ test("only selection mode mounts checkboxes and focuses the initially selected m
 		expect(await original.evaluate((el) => el.isConnected)).toBe(true);
 		await page.keyboard.press("Space");
 		await expect(checkbox).not.toBeChecked();
+		await expect(page.getByText("已选择 0 条消息")).toBeVisible();
+		await expect(page.locator("[data-message-selection-bar]").getByRole("button", { name: "转发" })).toBeDisabled();
 		await expect(checks).toHaveCount(0);
 		await page.keyboard.press("Space");
 		await expect(checkbox).toBeChecked();
@@ -225,6 +227,35 @@ test("only selection mode mounts checkboxes and focuses the initially selected m
 	}
 });
 
+test("AI multi-select preserves draft and attachments, supports range and cancels without sending", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1180, height: 770 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await isolateChat(page, { items: [own, short, long] });
+	await page.goto("/ai");
+	const editor = page.locator(".composer-box textarea:visible").first();
+	await editor.fill("保留的草稿");
+	const draft = page.getByRole("button", { name: "预览 draft.txt", exact: true });
+	await page
+		.getByLabel("上传文件", { exact: true })
+		.setInputFiles({ name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("草稿") });
+	await expect(draft).toBeVisible();
+	await bubble(page, long).click({ button: "right" });
+	await menu(page).getByRole("menuitem", { name: "多选" }).click();
+	await expect(editor).toHaveCount(0);
+	await page.getByRole("button", { name: "连续选择" }).click();
+	await row(page, own).getByRole("checkbox").click();
+	await expect(row(page, short).getByRole("checkbox")).toBeChecked();
+	await expect(page.getByText("已选择 3 条消息")).toBeVisible();
+	await page.getByRole("button", { name: "删除", exact: true }).click();
+	await expect(page.getByRole("dialog", { name: "删除这 3 条消息？" })).toBeVisible();
+	await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).last().click();
+	await expect(page.getByText("已选择 3 条消息")).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(editor).toHaveValue("保留的草稿");
+	await expect(draft).toBeVisible();
+});
 test.describe("phone", () => {
 	const { viewport, userAgent } = devices["iPhone 15"];
 	test.use({ viewport, userAgent, isMobile: true, hasTouch: true });
@@ -245,7 +276,7 @@ test.describe("phone", () => {
 			"复制",
 			"回复",
 			"选取文字",
-			"分享",
+			"转发",
 			"记下",
 			"多选",
 			"点赞",
@@ -261,5 +292,13 @@ test.describe("phone", () => {
 		await row(page, long).getByRole("checkbox").tap();
 		await expect(row(page, long)).toHaveAttribute("data-message-selected", "true");
 		await page.screenshot({ path: info.outputPath("05-phone-selection.png") });
+		await expect(page.locator("[data-shell-topbar]").getByText("已选择 2 条消息")).toBeVisible();
+		await expect(page.locator("textarea:visible")).toHaveCount(0);
+		await expect(page.locator("[data-mobile-dock-root] [data-liquid-lens-bar]")).toHaveCount(0);
+		await page.getByRole("button", { name: "转发", exact: true }).tap();
+		await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).last().tap();
+		await expect(row(page, short).getByRole("checkbox")).toBeChecked();
+		await page.getByRole("button", { name: "取消", exact: true }).tap();
+		await expect(page.locator("[data-message-selection-bar]")).toHaveCount(0);
 	});
 });

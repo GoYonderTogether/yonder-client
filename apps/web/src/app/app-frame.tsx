@@ -31,8 +31,9 @@ function Frame() {
 			nav.taskSelection !== "new" &&
 			(nav.settingsState?.fromBotActivity || (source && locate(source)?.tab === "ai")),
 	);
-	// Memory has a real wide-screen timeline.
-	const workspaceContentAvailable = bridge.hasContent && (nav.tab === "memory" || nav.detailOpen);
+	// Memory and People keep a usable content pane even without a selected detail.
+	const workspaceContentAvailable =
+		bridge.hasContent && (nav.tab === "memory" || nav.tab === "people" || nav.detailOpen);
 
 	return (
 		<FrameNavigationProviders nav={nav}>
@@ -58,7 +59,7 @@ function Frame() {
 						detailOpen={nav.detailOpen}
 						workspaceContentAvailable={workspaceContentAvailable}
 						composer={dock.preset.drawerOpen ? null : dock.dock}
-						composerAttachmentOpen={dock.composerAttachmentOpen}
+						hideMobileTabs={dock.hideMobileTabs}
 						headerStatus={
 							!dock.preset.drawerOpen && !(nav.phone && nav.meOpen) && dock.recordingSurface.recordingPresent
 								? dock.recordingSurface.status

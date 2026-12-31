@@ -99,6 +99,38 @@ test("page capsules span their row and use the normal control height without shr
 	expect(radio).not.toHaveClass("min-h-[var(--hit-target)]");
 });
 
+function Switcher({ pending }: { pending: number }) {
+	const [value, setValue] = useState("chat");
+	return (
+		<Segmented
+			aria-label="People"
+			size="page"
+			value={value}
+			onChange={setValue}
+			options={[
+				{ value: "chat", label: "Chats" },
+				{ value: "contacts", label: "Contacts", badge: pending ? <span>{pending}</span> : null },
+			]}
+		/>
+	);
+}
+
+test("a page switcher keeps equal segments and keyboard focus as badges change", async () => {
+	const user = userEvent.setup();
+	const view = render(<Switcher pending={0} />);
+	expect(screen.getByRole("radiogroup")).toHaveAttribute("data-page-switcher");
+	for (const radio of screen.getAllByRole("radio")) {
+		expect(radio.parentElement).toHaveClass("flex-1", "min-w-0", "text-body");
+	}
+	await user.tab();
+	await user.keyboard("{ArrowRight}");
+	view.rerender(<Switcher pending={12} />);
+	const selected = screen.getByRole("radio", { name: /Contacts.*12/ });
+	expect(selected).toHaveFocus();
+	expect(selected).toBeChecked();
+	expect(screen.getByText("12").parentElement).toHaveClass("absolute", "pointer-events-none");
+});
+
 test("preview tiles keep native radio navigation without a track or selected capsule", async () => {
 	const user = userEvent.setup();
 	render(<Example tiles />);

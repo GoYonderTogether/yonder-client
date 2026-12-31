@@ -8,7 +8,7 @@ const wrapped = message(
 );
 const own = message("hover-03", "这是用户自己的消息。", true);
 const streaming = message("hover-04", "还在接收的回复。", false, true);
-const labels = ["复制", "回复", "分享", "更多"] as const;
+const labels = ["复制", "回复", "转发", "更多"] as const;
 
 function position(locator: Locator) {
 	return locator.boundingBox().then((box) => {
@@ -78,7 +78,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	await item.locator(".message-bubble").press("Tab");
 	await expect(strip.getByRole("button", { name: "复制", exact: true })).toBeFocused();
 	await expect(strip).toHaveCSS("opacity", "1");
-	await strip.getByRole("button", { name: "分享", exact: true }).click();
+	await strip.getByRole("button", { name: "转发", exact: true }).click();
 	await expect(page.getByRole("dialog", { name: "分享给" })).toBeVisible();
 	await page.keyboard.press("Escape");
 });

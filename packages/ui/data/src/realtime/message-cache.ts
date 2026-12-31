@@ -328,6 +328,7 @@ function writeMessage(client: QueryClient, message: CachedMessage, submitted?: O
 					lastMessageAt: message.createdAt,
 					lastMessage: {
 						body: message.body,
+						...(!message.recalled && message.delegatedByBot ? { delegatedByBot: message.delegatedByBot } : {}),
 						...(!message.recalled && !message.streaming && message.briefSummary
 							? { briefSummary: message.briefSummary }
 							: {}),

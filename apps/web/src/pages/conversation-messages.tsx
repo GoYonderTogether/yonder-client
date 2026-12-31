@@ -32,7 +32,7 @@ import {
 import {
 	isOwnedBotChat,
 	type MessageActions,
-	messageCanForward,
+	messageCanSelect,
 	messageCanShowInChat,
 	messageHasMenu,
 	messageMenuRows,
@@ -43,7 +43,7 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
-import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
+import { type MessageSelection, SelectableMessage } from "./message-selection.tsx";
 import { messageTopics } from "./message-topics.ts";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { quotaFailure, quotaTurns } from "./quota-turns.ts";
@@ -73,8 +73,8 @@ export function ConversationMessages({
 	onJumpToQuote,
 	onShowInChat,
 	onStopFor,
+	selection,
 	onStopModelFor,
-	selectionSlot,
 	attachmentActions,
 	...actions
 }: Omit<
@@ -101,7 +101,7 @@ export function ConversationMessages({
 	onStopFor?: (message: CachedMessage) => (() => void) | undefined;
 	onStopModelFor?: (message: CachedMessage) => (() => void) | undefined;
 	messageActions?: MessageActions;
-	selectionSlot?: HTMLElement | null;
+	selection?: MessageSelection | undefined;
 	onRetry: (userMessageId: string) => void;
 	retrying: boolean;
 }) {
@@ -116,8 +116,7 @@ export function ConversationMessages({
 		contacts?.find((member) => member.id === id)?.displayName ||
 		t("chat.unknownSender");
 	const [menu, setMenu] = useState<(MessageMenuTarget & { failed?: CachedMessage }) | null>(null);
-	const selection = useMessageSelection(items);
-	const windowed = items.length >= 80 && !selection.active;
+	const windowed = items.length >= 80 && !selection?.active;
 	const menuId = menu?.from.closest<HTMLElement>("[data-message-id]")?.dataset.messageId;
 	const closeMenu = useCallback(() => setMenu(null), []);
 	const visitRole = conversation.visit?.role;
@@ -192,6 +191,8 @@ export function ConversationMessages({
 	};
 	// Keep a recalled message in the same timeline position, outside any sender run.
 	const timeline = visibleItems.map((item): CachedMessage => (item.recalled ? { ...item, type: "system" } : item));
+	// Only rows with an actual checkbox can enter a range. Raw history also contains hidden drafts and tools.
+	const selectableIds: string[] = [];
 	const blocks = groupMessages(timeline, hasFullHistory, rendering).map((block) => {
 		if ("time" in block)
 			return (
@@ -365,7 +366,8 @@ export function ConversationMessages({
 					}),
 			};
 			const replyTo = message.replyTo && excerpt ? { ...message.replyTo, snippet: excerpt.excerpt } : message.replyTo;
-			const selectable = Boolean(!message.recordingSync && messageActions?.forwardMany && messageCanForward(message));
+			const selectable = selection && messageCanSelect(message);
+			if (selection?.active && selectable) selectableIds.push(message.id);
 			const failed =
 				attachmentActions && self && actions.onResend && failedAttachment(message, person?.id, conversation.id);
 			const getMenuRows = (): MessageMenuItem[] => {
@@ -379,7 +381,7 @@ export function ConversationMessages({
 						},
 					];
 				const rows = messageMenuRows(visibleMessage, t, menuContext);
-				if (selectable)
+				if (selectable && selection)
 					rows.push({
 						id: "select",
 						label: t("chat.selectMessages"),
@@ -436,7 +438,7 @@ export function ConversationMessages({
 					onChooseOption={message.id === openOption ? actions.onChooseOption : undefined}
 					onResend={failed ? () => actions.onResend?.(message) : resend(message)}
 					optionReply={optionCards.replies.get(message.id)}
-					{...(!selection.active &&
+					{...(!selection?.active &&
 					!message.recordingSync &&
 					(failed || onStop || messageHasMenu(message) || (onShowInChat && messageCanShowInChat(message, conversation)))
 						? {
@@ -466,14 +468,14 @@ export function ConversationMessages({
 					}
 				/>
 			);
-			return messageActions?.forwardMany ? (
+			return selection ? (
 				<SelectableMessage
 					key={message.id}
 					active={selection.active}
 					self={self}
-					selectable={selectable}
+					selectable={!!selectable}
 					checked={selection.has(message.id)}
-					onChange={() => selection.toggle(message.id)}
+					onChange={(shift) => selection.toggle(message.id, shift || selection.range ? selectableIds : undefined)}
 				>
 					{entry}
 				</SelectableMessage>
@@ -582,14 +584,6 @@ export function ConversationMessages({
 	return (
 		<>
 			{blocks}
-			{selection.active && messageActions?.forwardMany ? (
-				<MessageSelectionBar
-					count={selection.messages.length}
-					slot={selectionSlot ?? null}
-					onCancel={selection.clear}
-					onForward={() => messageActions.forwardMany?.(selection.messages, selection.clear)}
-				/>
-			) : null}
 			{menu?.failed ? (
 				attachmentActions &&
 				items.includes(menu.failed) &&

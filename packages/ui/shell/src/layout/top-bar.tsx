@@ -54,6 +54,7 @@ export function TopBar({
 			style={phone ? { paddingTop: "var(--safe-area-top, env(safe-area-inset-top))" } : undefined}
 		>
 			<div
+				data-topbar-grid
 				data-tauri-drag-region
 				className={cn(
 					"grid h-[var(--titlebar-height)] items-center ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--spacing-3)]",
@@ -76,7 +77,7 @@ export function TopBar({
 					) : null}
 				</div>
 				{start ? null : (
-					<div data-tauri-drag-region className={cn(titleStyle, "justify-center text-center")}>
+					<div data-topbar-center data-tauri-drag-region className={cn(titleStyle, "justify-center text-center")}>
 						{title}
 					</div>
 				)}

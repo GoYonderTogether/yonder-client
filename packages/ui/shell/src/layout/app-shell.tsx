@@ -49,7 +49,7 @@ function AppShellBody(props: AppShellProps) {
 		content,
 		detailOpen,
 		composer,
-		composerAttachmentOpen = false,
+		hideMobileTabs = false,
 		status,
 		headerStatus,
 		titlebarInset,
@@ -133,7 +133,7 @@ function AppShellBody(props: AppShellProps) {
 								hidden={layout.fillWorkspace || (desktop && layout.covering)}
 								folded={layout.manualFolded}
 								dragging={layout.pane.dragging}
-								mobileRoot={layout.rootDock && !layout.mainBotOpen}
+								mobileRoot={layout.phone && !layout.mainBotOpen}
 								wide={layout.wide && desktop}
 								fillWidth={!layout.wide || layout.listCollapsed}
 								width={layout.listWidth}
@@ -162,7 +162,7 @@ function AppShellBody(props: AppShellProps) {
 							layerKey="detail"
 							recedeBackground={!desktop}
 							onBack={onBack}
-							label={layout.contentRoot ? tab.labels[tab.current] : backLabel}
+							label={layout.contentRoot ? (tab.labels[tab.current] ?? backLabel) : backLabel}
 							className={cn(
 								(!desktop || Boolean(list)) && "z-10",
 								(layout.listCollapsed || layout.fillWorkspace) && "hidden",
@@ -211,7 +211,7 @@ function AppShellBody(props: AppShellProps) {
 						{...mobileDock}
 						root
 						inert={layout.sideCover}
-						showTabs={!layout.sideCover && !layout.keyboard && !composerAttachmentOpen}
+						showTabs={!layout.sideCover && !layout.keyboard && !hideMobileTabs}
 					/>
 				) : null}
 				<AnimatePresence>

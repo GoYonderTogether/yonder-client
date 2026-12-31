@@ -46,9 +46,14 @@ export function useMessageScroll(
 	selfId?: string | undefined,
 	hasLeadingContent = false,
 	endTolerance?: number,
+	selecting = false,
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
+	const paused = useRef(selecting);
+	useLayoutEffect(() => {
+		paused.current = selecting;
+	}, [selecting]);
 	const rows = useRef<NodeListOf<HTMLElement> | null>(null);
 	const scrollPosition = useRef(0);
 	const requestedAtTop = useRef<{ height: number; logHeight: number } | null>(null);
@@ -103,7 +108,7 @@ export function useMessageScroll(
 			// layout change can land short. The next frame settles it, unless the reader took over first.
 			const { height } = dockSize(scroll);
 			requestAnimationFrame(() => {
-				if (!follow.current || viewport() !== scroll || dockSize(scroll).height !== height) return;
+				if (paused.current || !follow.current || viewport() !== scroll || dockSize(scroll).height !== height) return;
 				if (!isAtEnd(scroll)) writePosition(scroll, scroll.scrollHeight);
 			});
 		},
@@ -208,7 +213,7 @@ export function useMessageScroll(
 				next.logHeight !== layout.logHeight;
 			const reflow = layout && next.logWidth !== layout.logWidth && next.logWidth > 0;
 			layout = next;
-			if (contentResized && follow.current) scrollToEnd(scroll);
+			if (contentResized && follow.current && !paused.current) scrollToEnd(scroll);
 			else if (reflow && anchor?.row.isConnected) {
 				const offset = anchor.row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
 				writePosition(scroll, scroll.scrollTop + offset - anchor.offset);
@@ -268,7 +273,7 @@ export function useMessageScroll(
 		// reading history above it, the way every chat app does when you send. An optimistic message
 		// being replaced by the server's copy is the same message, not another one.
 		const own = old?.last !== last && isOwnMessage(lastItem, selfId, old?.last);
-		if (follow.current || own) {
+		if (!paused.current && (follow.current || own)) {
 			follow.current = true;
 			scrollToEnd(scroll);
 			setNewCount(0);

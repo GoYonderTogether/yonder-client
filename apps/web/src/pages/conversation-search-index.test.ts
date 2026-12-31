@@ -122,3 +122,22 @@ test("voice metadata only hides text when the entry actually plays audio instead
 	]);
 	expect(index.map((c) => c.text.trim())).toEqual(["旧消息", "有文件", "data.json", "转写"]);
 });
+
+test("shared minutes and merged chats are discoverable by type, author and recipient-visible words", () => {
+	const sharedMinutes = { title: "骑行路线踏勘", authorName: "周远", startedAt: 0, endedAt: null };
+	const minutes = row("minutes", "东湖绿道", { sharedMinutes, senderId: "lin" });
+	const hidden = row("recalled", "不能读取", { sharedMinutes, recalled: { by: "sender", at: "now" } });
+	const merged = row("merged", "周远：安全帽记得带上。", {
+		forwardedMessages: [{ senderName: "周远", createdAt: "now", body: "安全帽记得带上。", attachmentIds: [] }],
+		attachments: [file],
+	});
+	const items = [minutes, hidden, merged];
+	for (const query of ["周远", "路线", "东湖"])
+		expect(searchConversation(indexConversation(items, "minutes"), query).map((m) => m.message.id)).toEqual([
+			"minutes",
+		]);
+	expect(searchConversation(indexConversation(items), "周远", "lin")).toHaveLength(1);
+	expect(indexConversation(items, "history").map((m) => m.message.id)).toEqual(["merged"]);
+	expect(indexConversation(items, "file").map((m) => m.message.id)).toEqual(["merged"]);
+	expect(searchConversation(indexConversation(items), "不能读取")).toEqual([]);
+});

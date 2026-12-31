@@ -2,7 +2,7 @@ import { cn, UnreadBadge } from "@yonder/ui-components";
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { TabId } from "../navigation/routes.ts";
+import type { TabId, TabLabels } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
 import { LiquidLensBar, type LiquidLensItem } from "./liquid-lens-bar.tsx";
 import { TabIcon } from "./tab-icons.tsx";
@@ -19,7 +19,7 @@ export interface MobileDockProps {
 	showTabs: boolean;
 	current: TabId;
 	onSelect: (tab: TabId) => void;
-	labels: Record<TabId, string>;
+	labels: TabLabels;
 	ariaLabel: string;
 	botTab?:
 		| {
@@ -48,7 +48,15 @@ export function MobileDock({
 	unread: unreadByTab,
 	onHeightChange,
 }: MobileDockProps) {
-	const ref = useChromeSize(root ? "--native-root-dock-height" : "--native-dock-height", true, onHeightChange, true);
+	// A pushed detail removes the root dock but leaves the list mounted underneath.
+	// Keep its last measured inset so the browser cannot clamp a near-bottom scroll position.
+	const ref = useChromeSize(
+		root ? "--native-root-dock-height" : "--native-dock-height",
+		true,
+		onHeightChange,
+		true,
+		root ? "retain" : "release",
+	);
 	const badgeBase = useId();
 	const [expanded, setExpanded] = useState(false);
 	const picker = root && showTabs && botTab?.active ? botTab.picker : undefined;
@@ -66,7 +74,7 @@ export function MobileDock({
 	const usesNativeTabs = Boolean(root && nativeGlassMode && syncNativeTabBar);
 
 	const itemsRef = useRef<readonly LiquidLensItem[]>([]);
-	const items: LiquidLensItem[] = MOBILE_TABS.map((tab) => {
+	const items: LiquidLensItem[] = MOBILE_TABS.filter((tab) => labels[tab] !== undefined).map((tab) => {
 		const tabUnread = unreadByTab?.[tab];
 		const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
 		const badge = (key: string) =>
@@ -111,7 +119,7 @@ export function MobileDock({
 		}
 		return {
 			id: tab,
-			label: labels[tab],
+			label: labels[tab] ?? "",
 			selected: tab === current,
 			onSelect: () => onSelect(tab),
 			render: (layer) => (
@@ -121,7 +129,7 @@ export function MobileDock({
 							{unread?.label}
 						</span>
 					) : null}
-					{cell(<TabIcon tab={tab} selected={layer === "lens"} />, labels[tab], layer === "lens", layer)}
+					{cell(<TabIcon tab={tab} selected={layer === "lens"} />, labels[tab] ?? "", layer === "lens", layer)}
 				</>
 			),
 		};

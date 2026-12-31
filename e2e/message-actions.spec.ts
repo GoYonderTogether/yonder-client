@@ -15,8 +15,22 @@ const feedbackSource = message("actions-05", "这条 Bot 回复可以点赞。".
 const replyText = "这是带引用的回复。";
 const replyId = "actions-06";
 const forwarded = [
-	{ ...conversation, id: "forward-first", kind: "group", isPrimary: false, title: "设计评审群" },
-	{ ...conversation, id: "forward-second", kind: "group", isPrimary: false, title: "下次会议群" },
+	{
+		...conversation,
+		members: conversation.members.map((m) => ({ ...m, kind: "person" as const })),
+		id: "forward-first",
+		kind: "group",
+		isPrimary: false,
+		title: "设计评审群",
+	},
+	{
+		...conversation,
+		members: conversation.members.map((m) => ({ ...m, kind: "person" as const })),
+		id: "forward-second",
+		kind: "group",
+		isPrimary: false,
+		title: "下次会议群",
+	},
 ] satisfies Conversation[];
 
 const entry = (page: Page, id: string) => page.getByRole("log").locator(`[data-message-id="${id}"]`);
@@ -226,15 +240,14 @@ for (const touch of [false, true]) {
 			});
 
 			await test.step("forward to two conversations and retry only the failed target", async () => {
-				await choose(forwardSource, "分享");
+				await choose(forwardSource, "转发");
 				await page.getByRole("dialog", { name: "分享给" }).getByRole("button", { name: "选择聊天" }).click();
-				const dialog = page.getByRole("dialog", { name: "选择聊天" });
-				await dialog.getByRole("button", { name: "多选" }).click();
+				const dialog = page.getByRole("dialog", { name: "转发消息" });
+
 				for (const target of forwarded)
 					await activate(dialog.getByRole("checkbox", { name: target.title, exact: true }));
-				await activate(dialog.getByRole("button", { name: "发送（2）", exact: true }));
-				await expect(dialog.getByText("有 1 条消息未发送", { exact: true })).toBeVisible();
-				await expect(page.locator(".app-notice-status")).toBeEmpty();
+				await activate(dialog.getByRole("button", { name: "转发", exact: true }));
+				await expect(page.locator('.app-notice[data-tone="warning"]')).toHaveText("转发成功 1 条，失败 1 条。");
 				expect(api.forwards.map(({ conversationId }) => conversationId).sort()).toEqual(
 					forwarded.map(({ id }) => id).sort(),
 				);
@@ -242,7 +255,7 @@ for (const touch of [false, true]) {
 				expect(api.forwards.every(({ clientNonce }) => Boolean(clientNonce))).toBe(true);
 				const failed = api.forwards.find(({ conversationId }) => conversationId === forwarded[1]?.id);
 				await activate(dialog.getByRole("button", { name: "重试", exact: true }));
-				await expect(page.locator('.app-notice[data-tone="success"]')).toHaveText("已分享");
+				await expect(page.locator('.app-notice[data-tone="info"]')).toHaveText("转发成功 1 条，失败 0 条。");
 				await expect(dialog).toBeHidden();
 				expect(api.forwards).toHaveLength(3);
 				expect(api.forwards.at(-1)).toEqual(failed);
@@ -414,18 +427,19 @@ test("a rated Bot reply keeps the quote against the text without a task row on a
 	).toBe(true);
 });
 
-test("a shortcut and a search result each share in one click", async ({ page }) => {
+test("a shortcut sends immediately and search requires confirmation", async ({ page }) => {
 	const api = await mockActions(page);
 	for (const picker of [false, true]) {
 		await entry(page, forwardSource.id).locator(".message-bubble").click({ button: "right" });
-		await messageMenu(page).getByRole("menuitem", { name: "分享", exact: true }).click();
+		await messageMenu(page).getByRole("menuitem", { name: "转发", exact: true }).click();
 		const sheet = page.getByRole("dialog", { name: "分享给" });
 		if (picker) {
 			await sheet.getByRole("button", { name: "选择聊天" }).click();
-			await page.getByRole("searchbox", { name: "搜索会话" }).fill("设计");
+			await page.getByRole("searchbox", { name: /^搜索/ }).fill("设计");
 		}
-		const dialog = page.getByRole("dialog", { name: picker ? "选择聊天" : "分享给" });
-		await dialog.getByRole("button", { name: "设计评审群", exact: true }).click();
+		const dialog = page.getByRole("dialog", { name: picker ? "转发消息" : "分享给" });
+		await dialog.getByRole(picker ? "checkbox" : "button", { name: "设计评审群", exact: true }).click();
+		if (picker) await dialog.getByRole("button", { name: "转发", exact: true }).click();
 		await expect(dialog).toBeHidden();
 		expect(api.forwards.map((item) => item.conversationId)).toEqual(Array(picker ? 2 : 1).fill("forward-first"));
 	}

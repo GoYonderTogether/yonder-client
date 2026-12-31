@@ -15,6 +15,15 @@ import {
 	selectedConversation,
 } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
+import { useContactScreens } from "./contact-screens.tsx";
+import {
+	isMixedGroup,
+	isPeopleConversation,
+	isVisiblePeopleConversation,
+	PEOPLE_ENABLED,
+	peopleChatId,
+	peopleChatPath,
+} from "./conversation-path.ts";
 import { ProductLinkContext, useProductLinks } from "./product-links.ts";
 import { DetailDiscardDialog } from "./side-panel.tsx";
 import { useConversationGroups } from "./use-conversation-groups.ts";
@@ -70,7 +79,10 @@ export function useFrameNavigation() {
 
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
-	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
+	const people = tab === "people";
+	const contactsSegment = people && openedDetail === "contacts";
+	const selection = contactsSegment ? subSelection : visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
+	const peopleAction = people && (selection === "group" || selection === "add");
 	const memoryView = readMemoryView(tab === "memory" ? selection : null, subSelection);
 
 	// Pages that are not the AI's still talk to it: the last Bot chat the AI page showed.
@@ -94,16 +106,36 @@ export function useFrameNavigation() {
 	const navigation = usePageNavigation(tabLocation);
 	const aiSelection = tab === "ai" ? (visitsRoute ? subSelection : openedDetail) : lastAi;
 	const aiConversation = selectedConversation(items, aiSelection, bot?.id, visitsRoute);
-	const conversation =
-		aiConversation && (visitsRoute || classify(aiConversation) === "own-bot") ? aiConversation : undefined;
+	const chatId = people && base ? peopleChatId(base.detail) : undefined;
+	const selectedPeople = chatId ? items?.find((item) => item.id === chatId) : undefined;
+	// A history may render in the frame, but must never become a composer or side panel target.
+	const peopleHistory = selectedPeople && isMixedGroup(selectedPeople, person?.id) ? selectedPeople : undefined;
+	const conversation = people
+		? selectedPeople && isPeopleConversation(selectedPeople)
+			? selectedPeople
+			: undefined
+		: aiConversation && (visitsRoute || classify(aiConversation) === "own-bot")
+			? aiConversation
+			: undefined;
+	const contactScreens = useContactScreens(
+		contactsSegment ? base?.detail : undefined,
+		contactsSegment ? (peopleHistory ?? conversation) : undefined,
+		contacts,
+		items,
+		navigation,
+	);
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
-	const chatTab = tab === "ai";
+	const chatTab = tab === "ai" || people;
 	const taskSelection = tab === "tasks" ? selection : null;
-	const composerKind: "item" | "ai" | null = taskSelection
-		? "item"
-		: tab === "memory" || visitsRoute || watchingVisit
-			? null
-			: "ai";
+	const composerKind: "item" | "ai" | "people" | null = people
+		? conversation
+			? "people"
+			: null
+		: taskSelection
+			? "item"
+			: tab === "memory" || visitsRoute || watchingVisit
+				? null
+				: "ai";
 
 	const primary = primaryConversation(items, bot?.id);
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
@@ -142,6 +174,7 @@ export function useFrameNavigation() {
 		bot?.id,
 		(id) => {
 			const item = items?.find((entry) => entry.id === id);
+			if (item && PEOPLE_ENABLED && isVisiblePeopleConversation(item, person?.id)) return peopleChatPath(id);
 			if (!item || classify(item) !== "own-bot") return;
 			return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
 		},
@@ -161,6 +194,8 @@ export function useFrameNavigation() {
 	const fromTimeline = Boolean(chatTab && !visitsRoute && settingsState?.fromTimeline);
 	const showContentBack =
 		showsMemoryBack(memoryView) ||
+		peopleAction ||
+		(contactsSegment && detailOpen) ||
 		visitsRoute ||
 		fromTimeline ||
 		(Boolean(taskSelection) && hasTaskOpener(settingsState));
@@ -194,6 +229,8 @@ export function useFrameNavigation() {
 		visitsRoute,
 		visitFolder,
 		selection,
+		openedDetail,
+		contactScreens,
 		memoryView,
 		settingsDetail,
 		directQuota,
@@ -201,6 +238,7 @@ export function useFrameNavigation() {
 		meEntry,
 		splitMe,
 		navigation,
+		peopleHistory,
 		conversation,
 		chatTab,
 		taskSelection,

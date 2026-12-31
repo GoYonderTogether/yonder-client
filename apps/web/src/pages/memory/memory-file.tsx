@@ -10,9 +10,9 @@ import {
 	TaskGlyph,
 } from "@yonder/ui-components";
 import { ApiError, useEntityProfile, useMemoryFile, useMemoryFileActions } from "@yonder/ui-data";
-import { ConfirmDialog } from "@yonder/ui-shell";
+import { ConfirmDialog, PEOPLE_ENABLED } from "@yonder/ui-shell";
 import { ArchiveRestore, Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -27,6 +27,7 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile, memoryFileRoute } from "./memory-view.ts";
 import { VisibilityControl } from "./memory-visibility.tsx";
 import { relativeTime, useAuthorName } from "./memory-who.ts";
+import { excerptBody, ShareExcerpt } from "./share-excerpt.tsx";
 
 const SOURCE_ICONS = { meeting: RecordingGlyph, subtask: TaskGlyph, schedule: TaskGlyph } as const;
 const SOURCE_LABELS: Record<string, string> = {
@@ -97,6 +98,8 @@ function FileBody({
 	const navigate = useNavigate();
 	const actions = useMemoryFileActions();
 	const [editing, setEditing] = useState(false);
+	const article = useRef<HTMLElement>(null);
+	const [excerpt, setExcerpt] = useState("");
 	const [deleting, setDeleting] = useState(false);
 	const title = file.title || file.path.split("/").at(-1) || file.path;
 	const archived = isArchivedMemoryFile(file.path);
@@ -123,6 +126,8 @@ function FileBody({
 		);
 	};
 	const options: MenuItem[] = [];
+	const canShare = PEOPLE_ENABLED && !archived && !file.draft && file.visibility !== "secret" && !!file.content.trim();
+	if (canShare) options.push({ id: "share", label: t("chat.shareExcerpt") });
 	if (!archived && (!file.draft || privateProfile || entityPage))
 		options.push({ id: "edit", label: t(entityPage ? "memory.addToProfile" : "memory.edit") });
 	if (deletable) options.push({ id: "delete", label: t("memory.deleteFile"), tone: "danger" });
@@ -137,6 +142,7 @@ function FileBody({
 					</IconButton>
 				)}
 				onSelect={(id) => {
+					if (id === "share") setExcerpt(excerptBody(article.current?.querySelector<HTMLElement>(".memory-file-body")));
 					if (id === "edit") setEditing(true);
 					if (id === "delete") {
 						actions.remove.reset();
@@ -152,7 +158,8 @@ function FileBody({
 			) : actionHost === undefined && menu ? (
 				<div className="flex justify-end">{menu}</div>
 			) : null}
-			<article className="memory-document flex flex-col gap-[var(--spacing-5)]">
+			{excerpt && canShare && <ShareExcerpt text={excerpt} onClose={() => setExcerpt("")} />}
+			<article ref={article} className="memory-document flex flex-col gap-[var(--spacing-5)]">
 				<h2 className="text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">
 					<EntityText text={title} />
 				</h2>

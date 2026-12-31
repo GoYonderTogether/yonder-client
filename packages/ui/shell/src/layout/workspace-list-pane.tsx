@@ -47,9 +47,9 @@ export function WorkspaceListPane({
 				"relative flex h-full shrink-0 flex-col",
 				hidden && "hidden",
 				folded && "invisible overflow-hidden",
-				wide &&
-					!dragging &&
-					"motion-safe:transition-[width,visibility] duration-[var(--duration-base)] ease-[var(--ease-standard)]",
+				// Hide after folding, but reveal immediately so the restored splitter can receive focus.
+				wide && !dragging && "duration-[var(--duration-base)] ease-[var(--ease-standard)]",
+				wide && !dragging && (folded ? "motion-safe:transition-[width,visibility]" : "motion-safe:transition-[width]"),
 			)}
 			style={{ width: folded ? 0 : fillWidth ? "100%" : width }}
 		>

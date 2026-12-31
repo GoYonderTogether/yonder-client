@@ -12,6 +12,7 @@ import type {
 	MeetingLiveNote,
 	MeetingRecord,
 	RetryMeetingRequest,
+	SendMessageResponse,
 	SetLiveMeetingStateRequest,
 	SetLiveMeetingStateResponse,
 	SignLiveMeetingClipRequest,
@@ -47,6 +48,15 @@ type BackgroundUpload = { background: true };
 
 export function meetingEndpoints(client: ApiClient) {
 	return {
+		forwardMinutes(
+			meetingId: string,
+			body: { conversationId: string; clientNonce: string },
+		): Promise<SendMessageResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(meetingId)}/forward`, {
+				body,
+				idempotencyKey: body.clientNonce,
+			});
+		},
 		/** The account's recording in progress, so any other device can offer to join it (DESIGN 4.2). */
 		currentLiveMeeting(signal?: AbortSignal): Promise<MeetingLiveCurrentResponse> {
 			return client.request("/v1/meetings/live/current", { ...(signal ? { signal } : {}) });

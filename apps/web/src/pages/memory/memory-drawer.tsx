@@ -1,8 +1,8 @@
 import type { MemoryEntry as Entry, MemorySource } from "@yonder/protocol";
 import { Button, IconButton, Menu } from "@yonder/ui-components";
-import { SidePageActions } from "@yonder/ui-shell";
+import { PEOPLE_ENABLED, SidePageActions } from "@yonder/ui-shell";
 import { ChevronRight, CornerDownRight, Ellipsis } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductLinkContext } from "../../app/product-links.ts";
 import { ProductReference } from "../product-reference.tsx";
@@ -15,6 +15,7 @@ import { Material, uniqueMaterials } from "./memory-material.tsx";
 import { MemoryThumb } from "./memory-media.tsx";
 import { importedMessageTag, MemoryPlace, useSourceIdentity } from "./memory-source.tsx";
 import { useErrorText } from "./memory-status.tsx";
+import { excerptBody, ShareExcerpt } from "./share-excerpt.tsx";
 import { QuoteBlock } from "./timeline/timeline-quote.tsx";
 import { TimelineRecording } from "./timeline/timeline-recording.tsx";
 
@@ -23,6 +24,8 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 	const { t, i18n } = useTranslation();
 	const links = useContext(ProductLinkContext);
 	const metadata = useMemoirContext().events[entry.id];
+	const body = useRef<HTMLParagraphElement>(null);
+	const [excerpt, setExcerpt] = useState("");
 	const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
 	const dateOnly = isDateOnly(entry.at);
 	const start = dateOnly ? parseDay(entry.at) : new Date(entry.at);
@@ -51,7 +54,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			{entry.deletable ? <DeleteEntry key={entry.id} id={entry.id} actions={actions} /> : null}
 			<article className="flex min-w-0 flex-col gap-[var(--spacing-4)] empty:hidden">
 				{visibleText ? (
-					<p className="memory-drawer-text">
+					<p ref={body} className="memory-drawer-text">
 						<RecordingInlineText
 							text={visibleText}
 							renderChat={(href, label) => (
@@ -91,6 +94,19 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 						))}
 					</ul>
 				) : null}
+				{PEOPLE_ENABLED && visibleText && entry.visibility !== "secret" && (
+					<>
+						<Button
+							size="sm"
+							variant="ghost"
+							className="self-start"
+							onClick={() => setExcerpt(excerptBody(body.current))}
+						>
+							{t("chat.shareExcerpt")}
+						</Button>
+						{excerpt && <ShareExcerpt key={entry.id} text={excerpt} onClose={() => setExcerpt("")} />}
+					</>
+				)}
 			</article>
 			<aside className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
 				<div className="memory-drawer-meta">

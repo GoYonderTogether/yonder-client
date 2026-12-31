@@ -117,11 +117,13 @@ export function PageFrame({
 	scrollOverlay,
 	children,
 	width = "reading",
+	fullWidthOnPhone = false,
 	scroll = true,
 	hideHeader = false,
 	floatingHeader = false,
 	conversationHeader = false,
 	showDetailAction = true,
+	contextualHeader,
 }: {
 	/** Float a primary navigation bar over its own scroll view. */
 	edgeFade?: boolean;
@@ -134,17 +136,21 @@ export function PageFrame({
 	scrollOverlay?: ReactNode;
 	children: ReactNode;
 	width?: "reading" | "full";
+	/** Lists with their own horizontal row padding match ListFrame on phones. */
+	fullWidthOnPhone?: boolean;
 	scroll?: boolean;
 	hideHeader?: boolean;
 	floatingHeader?: boolean;
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
+	contextualHeader?: { leading: ReactNode; title: ReactNode; action?: ReactNode } | undefined;
 }) {
 	const {
 		mode,
 		left,
 		right: shellRight,
 		detailAction: shellDetailAction,
+		detail,
 		contentCovered,
 		headerStatusHost,
 	} = useShellChrome();
@@ -167,7 +173,14 @@ export function PageFrame({
 					data-conversation-header={conversationHeader || undefined}
 					className="shrink-0"
 				>
-					{floatingHeader ? (
+					{contextualHeader ? (
+						<TopBar
+							left={contextualHeader.leading}
+							center={contextualHeader.title}
+							right={contextualHeader.action}
+							phone={phone}
+						/>
+					) : floatingHeader ? (
 						<div
 							data-floating-frame-controls
 							className="glass-actions flex items-start justify-between gap-[var(--spacing-2)]"
@@ -229,13 +242,19 @@ export function PageFrame({
 				data-frame-scroll={!hideHeader || undefined}
 				data-conversation-scroll={conversationHeader || undefined}
 				inert={Boolean(scrollOverlay)}
-				className={cn("flex min-h-0 flex-1 flex-col", scroll && "overflow-y-auto overscroll-contain")}
+				className={cn(
+					"flex min-h-0 flex-1 flex-col",
+					scroll && "overflow-y-auto overscroll-contain",
+					phone && scroll && detail?.path.startsWith("/people/") && "touch-pan-y touch-pinch-zoom",
+				)}
 			>
 				<div
 					className={cn(
 						"flex w-full flex-1 flex-col",
 						width === "reading" && "mx-auto max-w-[var(--width-reading)]",
-						phone ? "px-[var(--spacing-4)] py-[var(--spacing-4)]" : "px-[var(--spacing-8)] py-[var(--spacing-6)]",
+						phone
+							? cn("py-[var(--spacing-4)]", !fullWidthOnPhone && "px-[var(--spacing-4)]")
+							: "px-[var(--spacing-8)] py-[var(--spacing-6)]",
 					)}
 				>
 					{children}

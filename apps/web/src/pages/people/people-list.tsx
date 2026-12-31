@@ -1,13 +1,16 @@
-import type { PeopleRow } from "@yonder/chat-model";
-import { Button, ConversationList, EmptyState, SearchInput, Segmented } from "@yonder/ui-components";
-import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
+import { conversationPeer, type PeopleRow } from "@yonder/chat-model";
+import { Button, ConversationList, EmptyState, LoadingRow, SearchInput, Segmented } from "@yonder/ui-components";
+import { useContacts, useConversations, useFriendRequests, usePerson } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
-import { ChatActions } from "../chat-actions/index.tsx";
+import { ChatMenu } from "../chat-actions/chat-menu.tsx";
 import { type EntryDrop, useConversationEntries } from "../conversation-list-actions.tsx";
 import { conversationTitle } from "../conversation-presentation.tsx";
+
+import { pendingRequestCount } from "../friend-requests.tsx";
+import { UnreadBadge } from "../unread-badge.tsx";
 
 export type PeopleSegment = "chats" | "contacts";
 
@@ -15,12 +18,16 @@ function matches(row: PeopleRow, query: string, personId: string | undefined) {
 	const needle = query.trim().toLowerCase();
 	if (!needle) return true;
 	return [row.chat, row.pair].some(
-		(conversation) => conversation && conversationTitle(conversation, personId).toLowerCase().includes(needle),
+		(conversation) =>
+			conversation &&
+			[conversationTitle(conversation, personId), conversationPeer(conversation, personId)?.handle].some((text) =>
+				text?.toLowerCase().includes(needle),
+			),
 	);
 }
 
 /**
- * 「人」 (12 第五节): people, groups and notices in one list, a person and their Bot sharing a row.
+ * 「人」 (12 第五节): people and groups in one list.
  * The header switches between those chats and the contacts; the owner's own Bots are not here.
  */
 export function PeopleList({
@@ -29,8 +36,7 @@ export function PeopleList({
 	current,
 	acceptImageDrop,
 	onOpen,
-	onCreated,
-	onOpenMeetings,
+	onAction,
 	contacts,
 }: {
 	segment: PeopleSegment;
@@ -38,35 +44,55 @@ export function PeopleList({
 	current: string | null;
 	acceptImageDrop: boolean;
 	onOpen: (id: string, drop?: EntryDrop) => void;
-	/** A conversation made from the 「+」 menu: a group or a new Bot. */
-	onCreated: (id: string) => void;
-	onOpenMeetings?: (() => void) | undefined;
+	onAction: (action: "addContact" | "createGroup") => void;
 	/** The contacts segment's content. */
 	contacts: ReactNode;
 }) {
 	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const pending = pendingRequestCount(useFriendRequests().data?.items, usePerson()?.id);
 	return (
 		<ListFrame
-			fullWidthOnPhone={segment === "chats"}
-			action={<ChatActions onOpen={onCreated} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
-			afterTopBar={
+			fullWidthOnPhone
+			action={
+				<ChatMenu
+					mobile={mode === "mobile"}
+					contactOnly
+					onSelect={(action) => {
+						if (action === "addContact" || action === "createGroup") onAction(action);
+					}}
+				/>
+			}
+			title={
 				<Segmented
 					size="page"
 					aria-label={t("nav.people")}
 					options={[
 						{ value: "chats", label: t("people.chats") },
-						{ value: "contacts", label: t("chatActions.contacts") },
+						{
+							value: "contacts",
+							label: t("chatActions.contacts"),
+							badge: pending > 0 ? <UnreadBadge count={pending} /> : null,
+						},
 					]}
 					value={segment}
 					onChange={(value) => onSegmentChange(value === "contacts" ? "contacts" : "chats")}
 				/>
 			}
 		>
-			{segment === "contacts" ? (
-				contacts
-			) : (
-				<PeopleChats current={current} acceptImageDrop={acceptImageDrop} onOpen={onOpen} />
-			)}
+			<div className={mode === "mobile" ? undefined : "px-[var(--spacing-2)]"}>
+				{segment === "contacts" ? (
+					contacts
+				) : (
+					<PeopleChats
+						current={current}
+						acceptImageDrop={acceptImageDrop}
+						onOpen={onOpen}
+						onAdd={() => onAction("addContact")}
+						onContacts={() => onSegmentChange("contacts")}
+					/>
+				)}
+			</div>
 		</ListFrame>
 	);
 }
@@ -75,7 +101,11 @@ function PeopleChats({
 	current,
 	acceptImageDrop,
 	onOpen,
+	onAdd,
+	onContacts,
 }: {
+	onAdd: () => void;
+	onContacts: () => void;
 	current: string | null;
 	acceptImageDrop: boolean;
 	onOpen: (id: string, drop?: EntryDrop) => void;
@@ -89,29 +119,43 @@ function PeopleChats({
 	const [query, setQuery] = useState("");
 	const shown = rows.filter((row) => matches(row, query, person?.id));
 	const { entry, dialog } = useConversationEntries({
+		swipeActions: mode === "mobile",
 		current,
 		contacts: contacts.data?.items,
 		acceptImageDrop,
 		onOpen: (conversation, drop) => onOpen(conversation.id, drop),
 	});
+	if (conversations.isSuccess && !rows.length) {
+		if (mode === "wide") return null;
+		const showContacts = contacts.data?.items.some((member) => member.kind === "person");
+		const action = contacts.data ? (
+			<Button variant="primary" onClick={showContacts ? onContacts : onAdd}>
+				{t(showContacts ? "chatActions.contacts" : "chatActions.addContact")}
+			</Button>
+		) : null;
+		return <EmptyState title={t("people.empty")} action={action} />;
+	}
 	return (
 		<>
-			<div className="px-[var(--spacing-3)] pb-[var(--spacing-2)]">
-				<SearchInput
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-					placeholder={t("people.search")}
-				/>
-			</div>
+			{rows.length > 0 ? (
+				<div className={mode === "mobile" ? "px-[var(--spacing-3)] py-[var(--spacing-2)]" : "py-[var(--spacing-2)]"}>
+					<SearchInput
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						placeholder={t("people.search")}
+					/>
+				</div>
+			) : null}
 			{conversations.isError ? (
 				<Button variant="link" onClick={() => void conversations.refetch()}>
 					{t("app.retry")}
 				</Button>
 			) : null}
-			<ConversationList label={t("nav.people")} fullWidth={mode === "mobile"}>
+			<ConversationList label={t("nav.people")} fullWidth>
 				{shown.map((row) => entry(row.chat, row.pair ?? undefined, row.kind === "foreign-bot"))}
-				{conversations.data && shown.length === 0 ? (
-					<EmptyState as="li" variant="inline" title={t(query.trim() ? "people.noMatch" : "people.empty")} />
+				{conversations.isLoading ? <LoadingRow as="li" label={t("app.loading")} /> : null}
+				{conversations.isSuccess && shown.length === 0 ? (
+					<EmptyState as="li" variant="inline" title={t("people.noMatch")} />
 				) : null}
 			</ConversationList>
 			{dialog}

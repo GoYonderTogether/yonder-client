@@ -1,9 +1,10 @@
 import { skillDisplay } from "@yonder/chat-model";
 import { Button, Checkbox, SelectField } from "@yonder/ui-components";
 import { useSkill, useSkillActions, useSkillFile } from "@yonder/ui-data";
-import { ConfirmDialog } from "@yonder/ui-shell";
+import { ConfirmDialog, PEOPLE_ENABLED } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { TextCopyDialog } from "../../../pages/forward-message-dialog.tsx";
 
 export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (page: string | null) => void }) {
 	const { t, i18n } = useTranslation();
@@ -11,6 +12,7 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 	const actions = useSkillActions();
 	const [expanded, setExpanded] = useState(false);
 	const [file, setFile] = useState("SKILL.md");
+	const [recommend, setRecommend] = useState(false);
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const path = skill.data?.files.includes(file) ? file : "SKILL.md";
 	const content = useSkillFile(id, expanded && skill.data?.canEdit ? skill.data.revision : "", path);
@@ -42,6 +44,24 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 			>
 				{t(entry.enabled ? "skills.enabled" : "skills.disabled")}
 			</Checkbox>
+			{PEOPLE_ENABLED && entry.source === "platform" && !entry.canEdit && (
+				<>
+					<Button className="self-start" onClick={() => setRecommend(true)}>
+						{t("chat.recommendSkill")}
+					</Button>
+					{recommend && (
+						<TextCopyDialog
+							body={[
+								t("chat.skillName", { name: [entry.displayNameZh, entry.name].filter(Boolean).join(" · ") }),
+								entry.description,
+								t("chat.skillInstructions", { name: entry.name }),
+							].join("\n\n")}
+							title={t("chat.recommendSkill")}
+							onClose={() => setRecommend(false)}
+						/>
+					)}
+				</>
+			)}
 			{entry.canEdit ? (
 				<details onToggle={(event) => setExpanded(event.currentTarget.open)}>
 					<summary className="cursor-pointer text-body">{t("skills.files")}</summary>

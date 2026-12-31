@@ -69,3 +69,23 @@ test("floating status observes browser dock height without changing native scrol
 	unmount();
 	expect(disconnect).toHaveBeenCalledOnce();
 });
+
+function Dock() {
+	const ref = useChromeSize("--native-root-dock-height", true, undefined, true, "retain");
+	return <div ref={ref} />;
+}
+
+test("a covered list keeps its measured dock clearance until the root dock returns", () => {
+	const shell = (covered: boolean) => <div data-testid="root">{!covered && <Dock />}</div>;
+	const measure = vi
+		.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+		.mockReturnValue({ height: 72.5625 } as DOMRect);
+	const { rerender } = render(shell(false));
+	const height = () => screen.getByTestId("root").style.getPropertyValue("--native-root-dock-height");
+	expect(height()).toBe("72.5625px");
+	rerender(shell(true));
+	expect(height()).toBe("72.5625px");
+	measure.mockReturnValue({ height: 86 } as DOMRect);
+	rerender(shell(false));
+	expect(height()).toBe("86px");
+});

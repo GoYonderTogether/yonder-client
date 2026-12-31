@@ -333,10 +333,7 @@ test.each([false, true])(
 		expect(textbox.getAttribute("placeholder") ?? "").toBe(mobilePicker ? "Message or hold to talk…" : "");
 		expect(textbox).toHaveValue("");
 		expect(screen.queryByText("Hold to dictate")).not.toBeInTheDocument();
-		if (mobilePicker)
-			expect(textbox).toHaveAccessibleDescription(
-				"Release to send text. If transcription fails, audio stays in the draft. Slide up to cancel.",
-			);
+		if (mobilePicker) expect(textbox).toHaveAccessibleDescription("Release to send, slide up to cancel");
 		expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
 		view.unmount();
 	},

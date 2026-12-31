@@ -1,3 +1,4 @@
+import { displayBody } from "@yonder/chat-model";
 import { parseMessage } from "@yonder/chat-presentation";
 import type { Conversation } from "@yonder/protocol";
 import { type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx";
@@ -12,6 +13,8 @@ export function rowPreview(conversation: Conversation, t: Translate): string | u
 	if (!last) return undefined;
 	if (conversation.kind === "system") return t("friendRequests.title");
 	if (last.type === "system" && last.system) return systemEventText(last.system, t) || undefined;
+	if (last.delegatedByBot)
+		return [t("messages.delegated"), messagePreview(displayBody(last) ?? "")].filter(Boolean).join(" · ");
 	if (last.recordingNote) return t("meetingRecorder.listPreview");
 	if (last.voice) return t("chat.voiceMessage");
 	if (last.senderKind === "bot" && last.body?.trim() && last.briefSummary?.trim()) return last.briefSummary.trim();
@@ -31,6 +34,10 @@ export function documentPreview(body: string): string {
 	return characters.length > 180 ? `${characters.slice(0, 180).join("").trimEnd()}…` : characters.join("");
 }
 
+/** For explicit text export, omit link destinations and keep block boundaries. */
+export function sharedPlainText(body: string) {
+	return text(parseMessage(body), undefined, undefined, "\n").trim();
+}
 function normalize(value: string): string {
 	return value.replace(/\s+/g, " ").trim();
 }
@@ -43,7 +50,12 @@ export function searchDocument(body: string) {
 	return { nodes, offsets, urls, value };
 }
 
-function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNode, number>, urls?: string[]): string {
+function text(
+	nodes: MarkdownToJSX.ASTNode[],
+	offsets?: Map<MarkdownToJSX.ASTNode, number>,
+	urls?: string[],
+	separator = " ",
+): string {
 	let value = "";
 	function visit(items: MarkdownToJSX.ASTNode[]) {
 		for (const node of items) {
@@ -54,7 +66,7 @@ function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNod
 				case RuleType.footnoteReference:
 					offsets?.set(node, value.length);
 					value += node.text;
-					if (node.type === RuleType.codeBlock) value += " ";
+					if (node.type === RuleType.codeBlock) value += separator;
 					break;
 				case RuleType.link:
 					if (urls && node.target && /^https?:\/\//i.test(node.target) && URL.canParse(node.target)) {
@@ -65,7 +77,7 @@ function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNod
 							node.children[0]?.type === RuleType.text &&
 							node.children[0].text === node.target
 						) {
-							value += " ";
+							value += separator;
 							break;
 						}
 					}
@@ -78,24 +90,24 @@ function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNod
 				case RuleType.heading:
 				case RuleType.blockQuote:
 					visit(node.children);
-					value += " ";
+					value += separator;
 					break;
 				case RuleType.orderedList:
 				case RuleType.unorderedList:
 					for (const item of node.items) {
 						visit(item);
-						value += " ";
+						value += separator;
 					}
 					break;
 				case RuleType.table:
 					for (const cell of [...node.header, ...node.cells.flat()]) {
 						visit(cell);
-						value += " ";
+						value += separator;
 					}
 					break;
 				case RuleType.breakLine:
 				case RuleType.breakThematic:
-					value += " ";
+					value += separator;
 			}
 		}
 	}

@@ -29,12 +29,16 @@ function marked(text: string, start: number, spans: readonly (readonly [number, 
 export const highlightLabel = (text: string, query: string) => marked(text, 0, matches(text, query));
 export function SearchMessageResult({
 	doc,
+	attribution,
+	title,
 	query,
 	createdAt,
 	locale,
 	jump,
 }: {
 	doc: ReturnType<typeof searchDocument>;
+	attribution?: string;
+	title?: string;
 	query: string;
 	createdAt: string;
 	locale: string;
@@ -71,6 +75,12 @@ export function SearchMessageResult({
 	return (
 		<div className="search-message-row">
 			<div className="search-message-main">
+				{title && <span className="wrap-anywhere text-body font-medium">{highlightLabel(title, query)}</span>}
+				{attribution && (
+					<span className="block text-caption text-[var(--color-text-secondary)] wrap-anywhere">
+						{highlightLabel(attribution, query)}
+					</span>
+				)}
 				<div className="search-message-body" id={id} ref={box} data-expanded={expanded || undefined}>
 					<div ref={inner}>
 						<MessageContent

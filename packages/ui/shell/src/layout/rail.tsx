@@ -2,7 +2,7 @@ import { cn, IconButton, UnreadBadge } from "@yonder/ui-components";
 import { Settings } from "lucide-react";
 import type { MouseEventHandler, ReactNode } from "react";
 import { useId } from "react";
-import type { TabId } from "../navigation/routes.ts";
+import type { TabId, TabLabels } from "../navigation/routes.ts";
 import { TABS } from "../navigation/routes.ts";
 import { TabIcon } from "./tab-icons.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
@@ -10,7 +10,7 @@ import type { TabUnreadMap } from "./tab-unread.ts";
 export interface RailProps {
 	current: TabId;
 	onSelect: (tab: TabId) => void;
-	labels: Record<TabId, string>;
+	labels: TabLabels;
 	ariaLabel: string;
 	renderAvatar?: (size: 32) => ReactNode;
 	onOpenMe: MouseEventHandler<HTMLButtonElement>;
@@ -66,7 +66,7 @@ export function Rail({
 				<div className="flex h-[var(--titlebar-height)] items-center justify-center">{avatar}</div>
 			) : null}
 			<ul className="mt-[var(--spacing-2)] flex flex-col items-center gap-[var(--spacing-1)]">
-				{TABS.map((tab) => {
+				{TABS.filter((tab) => labels[tab] !== undefined).map((tab) => {
 					const selected = tab === current && !meOpen;
 					const tabUnread = unreadByTab?.[tab];
 					const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;

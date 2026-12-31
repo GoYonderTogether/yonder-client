@@ -1,18 +1,24 @@
+import type { CachedMessage } from "@yonder/ui-data";
 import {
 	ApiError,
+	chatCacheGeneration,
 	useContacts,
 	useDeleteMessage,
 	useMessageFeedback,
 	useRecallMessage,
 	useRecordActions,
 } from "@yonder/ui-data";
-import { ConfirmDialog } from "@yonder/ui-shell";
+import { ConfirmDialog, PEOPLE_ENABLED } from "@yonder/ui-shell";
 import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { splitExcerpt } from "../app/composer-quote.tsx";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import { ChatShareDialog } from "./chat-share-dialog.tsx";
 import { messageCanForward } from "./conversation-message-menu-rows.tsx";
 import { ConversationMessages, isOwnedBotChat } from "./conversation-messages.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
+import { sharedPlainText } from "./message-preview.ts";
+import { MessageSelectionBar } from "./message-selection.tsx";
 
 function messageActionError(error: unknown, fallback: string) {
 	if (!(error instanceof ApiError)) return fallback;
@@ -24,12 +30,14 @@ function messageActionError(error: unknown, fallback: string) {
 
 export function MessageDeleteDialog({
 	ownedBotChat,
+	count = 1,
 	busy,
 	onClose,
 	onDelete,
 	error,
 }: {
 	ownedBotChat: boolean;
+	count?: number;
 	busy: boolean;
 	onClose: () => void;
 	onDelete: () => void;
@@ -39,7 +47,7 @@ export function MessageDeleteDialog({
 	return (
 		<ConfirmDialog
 			open
-			title={t("chat.deleteMessageTitle")}
+			title={count > 1 ? t("chat.deleteMessagesTitle", { count }) : t("chat.deleteMessageTitle")}
 			body={t(ownedBotChat ? "chat.deleteMessageBotBody" : "chat.deleteMessageForMeBody")}
 			confirmLabel={t("chat.deleteMessage")}
 			cancelLabel={t("app.cancel")}
@@ -55,28 +63,31 @@ export function MessageDeleteDialog({
 	);
 }
 
-// Re-check the live selection so a recall or removal cannot expose a stale message.
+export function shareText(messages: readonly CachedMessage[]) {
+	if (
+		!messages.every((m) => m.body?.trim() && !m.attachments.length && !m.memberCard && !m.recordingQuote && !m.recalled)
+	)
+		return undefined;
+	const parts = messages.map(({ body }) => {
+		const value = body ?? "";
+		return sharedPlainText(splitExcerpt(value)?.text ?? value);
+	});
+	return parts.every(Boolean) ? parts.join("\n\n") : undefined;
+}
 export function selectedShareText(items: ComponentProps<typeof ConversationMessages>["items"], ids: string[]) {
-	const bodies: string[] = [];
+	const messages: CachedMessage[] = [];
 	for (const id of ids) {
 		const message = items.find((item) => item.id === id);
-		if (
-			!message?.body?.trim() ||
-			!messageCanForward(message) ||
-			message.memberCard ||
-			message.voice ||
-			message.attachments?.length
-		)
-			return;
-		bodies.push(message.body);
+		if (!message || !messageCanForward(message) || message.voice) return;
+		messages.push(message);
 	}
-	return bodies.join("\n\n");
+	return shareText(messages);
 }
 
 export function InteractiveConversationMessages(props: ComponentProps<typeof ConversationMessages>) {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
-	const { conversation, person, bot } = props;
+	const { conversation, person, bot, selection } = props;
 	const contacts = useContacts();
 	const members = props.contacts ?? contacts.data?.items;
 	const recall = useRecallMessage(conversation.id);
@@ -86,8 +97,10 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 	const voting = useRef(new Set<string>());
 	const [dialog, setDialog] = useState<
 		| { type: "forward"; messageIds: string[]; onComplete?: (() => void) | undefined }
-		| { type: "delete"; messageId: string }
+		| { type: "delete"; messageIds: string[] }
 	>();
+	const ShareDialog =
+		PEOPLE_ENABLED && dialog?.type === "forward" && dialog.onComplete ? ForwardMessageDialog : ChatShareDialog;
 	const showFailure = (messageId: string, error: unknown, fallback: string) =>
 		notify({ key: `${fallback}-${messageId}`, text: t(messageActionError(error, fallback)), tone: "error" });
 
@@ -110,12 +123,9 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 						);
 					},
 					forward: (message) => setDialog({ type: "forward", messageIds: [message.id] }),
-					forwardMany: (messages, onComplete) => {
-						if (messages.length) setDialog({ type: "forward", messageIds: messages.map(({ id }) => id), onComplete });
-					},
 					delete: (message) => {
 						remove.reset();
-						setDialog({ type: "delete", messageId: message.id });
+						setDialog({ type: "delete", messageIds: [message.id] });
 					},
 					recall: (message) =>
 						void recall.mutateAsync(message.id).catch((error) => showFailure(message.id, error, "chat.recallFailed")),
@@ -129,11 +139,28 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 					},
 				}}
 			/>
+			{selection?.active ? (
+				<MessageSelectionBar
+					selection={selection}
+					onForward={() =>
+						setDialog({
+							type: "forward",
+							messageIds: selection.messages.map((message) => message.id),
+							onComplete: selection.clear,
+						})
+					}
+					onDelete={() => {
+						remove.reset();
+						setDialog({ type: "delete", messageIds: selection.messages.map((message) => message.id) });
+					}}
+				/>
+			) : null}
 			{dialog?.type === "forward" ? (
-				<ForwardMessageDialog
+				<ShareDialog
 					sourceConversationId={conversation.id}
+					viewer={PEOPLE_ENABLED ? { bot, contacts: members, personId: person?.id } : undefined}
 					messageIds={dialog.messageIds}
-					shareText={selectedShareText(props.items, dialog.messageIds)}
+					text={selectedShareText(props.items, dialog.messageIds)}
 					personId={person?.id}
 					onClose={() => setDialog(undefined)}
 					onComplete={dialog.onComplete}
@@ -141,15 +168,24 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 			) : null}
 			{dialog?.type === "delete" ? (
 				<MessageDeleteDialog
+					count={dialog.messageIds.length}
 					ownedBotChat={isOwnedBotChat(conversation, person, bot, members)}
 					busy={remove.isPending}
 					onClose={() => setDialog(undefined)}
-					onDelete={() =>
-						void remove.mutateAsync(dialog.messageId).then(
-							() => setDialog(undefined),
-							() => {},
-						)
-					}
+					onDelete={async () => {
+						const generation = chatCacheGeneration();
+						for (const [index, id] of dialog.messageIds.entries()) {
+							if (generation !== chatCacheGeneration()) return;
+							try {
+								await remove.mutateAsync(id);
+							} catch {
+								setDialog({ type: "delete", messageIds: dialog.messageIds.slice(index) });
+								return;
+							}
+						}
+						setDialog(undefined);
+						selection?.clear();
+					}}
 					error={remove.error}
 				/>
 			) : null}

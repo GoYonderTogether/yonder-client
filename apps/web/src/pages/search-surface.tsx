@@ -67,7 +67,7 @@ export function SearchLauncher({ label, initialOpen = false, onCancel, children 
 	);
 }
 
-function SearchDialog({
+export function SearchDialog({
 	label,
 	onDismiss,
 	children,

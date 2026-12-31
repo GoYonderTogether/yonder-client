@@ -315,6 +315,23 @@ test.each(["retry", "discard"] as const)(
 		expect(result.current.draft.text).toBe("later text");
 		await act(async () => result.current.submit());
 		expect(frame.enqueue.mock.calls.at(-1)?.[0]).toMatchObject({ body: "later text" });
+		// Resolving the attachment does not discard or auto-send the waiting voice draft.
+		const waiting = { text: "later voice", nonce: "voice" };
+		expect(result.current.draft.unsentVoice?.spoken).toEqual(waiting);
+		const sent = frame.enqueue.mock.calls.length;
+		await act(async () =>
+			result.current.submitVoice({ text: "another voice", nonce: "other" }, new AbortController().signal),
+		);
+		expect(frame.enqueue).toHaveBeenCalledTimes(sent);
+		expect(result.current.draft.unsentVoice?.spoken).toEqual(waiting);
+		act(() => result.current.retryVoice());
+		await waitFor(() => expect(result.current.draft.unsentVoice).toBeUndefined());
+		expect(frame.enqueue).toHaveBeenCalledTimes(sent + 1);
+		expect(frame.enqueue.mock.calls.at(-1)?.[0]).toMatchObject({
+			type: "text",
+			body: waiting.text,
+			clientNonce: waiting.nonce,
+		});
 		await act(async () =>
 			result.current.submitVoice({ text: "voice now", nonce: "after" }, new AbortController().signal),
 		);

@@ -1,355 +1,377 @@
+import { type ConversationGroupContext, classifyConversation } from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
-import { AppIcon, Button, Checkbox, EmptyState, SearchInput } from "@yonder/ui-components";
-import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonder/ui-data";
+import { Button, TextInput } from "@yonder/ui-components";
+import {
+	ApiError,
+	chatCacheGeneration,
+	useBot,
+	useContacts,
+	useConversations,
+	useForwardMessage,
+	usePerson,
+} from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Copy } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
-import { useMediaQuery } from "../app/use-media-query.ts";
+import { useInRouterContext, useNavigate } from "react-router";
+import { conversationPath, isPeopleConversation, PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
-import { ShareItem, ShareStrip, SystemShareAction } from "../features/shared/share-actions.tsx";
+import { SystemShareAction } from "../features/shared/share-actions.tsx";
 import { copyText } from "../lib/clipboard.ts";
-import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
+import { conversationTitle } from "./conversation-presentation.tsx";
+import { sharedPlainText } from "./message-preview.ts";
+import { RecipientPicker } from "./recipient-picker.tsx";
 
-type ForwardPair = { conversationId: string; clientNonce: string; messageId: string };
-type ForwardSource = { messageId: string; messageIds?: never } | { messageId?: never; messageIds: readonly string[] };
+type ForwardPair = { conversation: Conversation; clientNonce: string; sourceId: string; note?: string };
+type ForwardSource =
+	| { meetingId: string }
+	| { messageId: string; messageIds?: never }
+	| { messageId?: never; messageIds: readonly string[] };
 
-function recentIds(key: string): string[] {
-	try {
-		const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-		return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string").slice(0, 8) : [];
-	} catch {
-		return [];
-	}
+type ForwardProps = ForwardSource & {
+	text?: string | undefined;
+	minutesTitle?: string | undefined;
+	personId: string | undefined;
+	onClose: () => void;
+	onComplete?: (() => void) | undefined;
+};
+
+export function canForwardTo(item: Conversation, viewer: ConversationGroupContext) {
+	return !item.visit && (isPeopleConversation(item) || classifyConversation(item, viewer) === "own-bot");
 }
 
-export function ForwardMessageDialog({
-	sourceConversationId,
-	messageId,
-	messageIds,
-	shareText,
+export function ForwardMessageDialog(props: ForwardProps) {
+	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const [merged, setMerged] = useState<boolean>();
+	const minutes = "meetingId" in props;
+	const ids = minutes
+		? [props.meetingId]
+		: [...new Set(props.messageId === undefined ? props.messageIds : [props.messageId])];
+	const count = ids.length;
+	if (count > 1 && merged === undefined) {
+		return (
+			<Overlay open mode={mode} size="alert" title={t("chat.forwardBatchTitle", { count })} onClose={props.onClose}>
+				<div className="flex flex-col gap-[var(--spacing-2)] p-[var(--spacing-3)]">
+					<Button variant="ghost" onClick={() => setMerged(false)}>
+						{t("chat.forwardIndividually")}
+					</Button>
+					<Button variant="ghost" disabled={count > 100} onClick={() => setMerged(true)}>
+						{t("chat.forwardMerged")}
+					</Button>
+					{count > 100 && (
+						<p role="alert" className="text-caption text-[var(--color-text-secondary)]">
+							{t("chat.forwardMergeLimit")}
+						</p>
+					)}
+					<Button onClick={props.onClose}>{t("app.cancel")}</Button>
+				</div>
+			</Overlay>
+		);
+	}
+	const Dialog = PEOPLE_ENABLED ? PeopleForwardDialog : ForwardDialog;
+	return <Dialog {...props} ids={ids} minutes={minutes} merged={Boolean(merged)} />;
+}
+
+export function TextCopyDialog({ body, title, onClose }: { body: string; title: string; onClose: () => void }) {
+	const person = usePerson();
+	return PEOPLE_ENABLED && person && body.trim() ? (
+		<PeopleForwardDialog
+			personId={person.id}
+			onClose={onClose}
+			copy={{ body, title }}
+			minutes={false}
+			merged={false}
+			ids={[]}
+		/>
+	) : null;
+}
+type DeliveryProps = Pick<ForwardProps, "personId" | "onClose" | "onComplete" | "text" | "minutesTitle"> & {
+	ids: string[];
+	copy?: { body: string; title: string };
+	minutes: boolean;
+	merged: boolean;
+};
+function PeopleForwardDialog(props: DeliveryProps) {
+	const bot = useBot();
+	const contacts = useContacts();
+	const viewer = { bot, contacts: contacts.data?.items, personId: props.personId };
+	return useInRouterContext() ? (
+		<RoutedForwardDialog {...props} viewer={viewer} />
+	) : (
+		<ForwardDialog {...props} viewer={viewer} />
+	);
+}
+function RoutedForwardDialog(props: DeliveryProps & { viewer: ConversationGroupContext }) {
+	const navigate = useNavigate();
+	return (
+		<ForwardDialog
+			{...props}
+			openMessage={(target, id) =>
+				void navigate(conversationPath(target, props.viewer), { state: { statusMessageId: id } })
+			}
+		/>
+	);
+}
+
+function ForwardDialog({
+	ids,
+	copy,
 	personId,
 	onClose,
 	onComplete,
-}: ForwardSource & {
-	sourceConversationId?: string;
-	personId: string | undefined;
-	shareText?: string | undefined;
-	onClose: () => void;
-	onComplete?: (() => void) | undefined;
-}) {
+	viewer,
+	minutes,
+	merged,
+	text: content,
+	minutesTitle,
+	openMessage,
+}: DeliveryProps & { viewer?: ConversationGroupContext; openMessage?: (target: Conversation, id: string) => void }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
-	// A landscape dialog caps its height at 70vw, clipping the channel labels in narrow desktop windows.
-	const narrow = useMediaQuery("(max-width: 30rem)");
 	const notify = useAppNotice();
+	const text =
+		content && (minutes || minutesTitle)
+			? [minutesTitle, sharedPlainText(content)].filter(Boolean).join("\n\n")
+			: content;
 	const conversations = useConversations();
 	const forward = useForwardMessage();
-	const [owner] = useState(personId);
-	const [generation] = useState(chatCacheGeneration);
-	const historyKey = owner ? `yonder:forwarded:${owner}` : undefined;
-	const [recent] = useState(() => (historyKey ? recentIds(historyKey) : []));
-	const [picker, setPicker] = useState(false);
-	const [multi, setMulti] = useState(false);
-	const [query, setQuery] = useState("");
+
+	const [note, setNote] = useState("");
+	const receipt = useRef<{ target: Conversation; id: string } | undefined>(undefined);
 	const [selected, setSelected] = useState<string[]>([]);
 	const [retry, setRetry] = useState<ForwardPair[]>([]);
-	const [sharing, setSharing] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [sharing, setSharing] = useState(false);
 	const sending = useRef(false);
-	const ids = [...new Set(messageId === undefined ? messageIds : [messageId])];
+	const [tooLarge, setTooLarge] = useState(false);
 	const eligible =
 		conversations.data?.items.filter(
 			(item) =>
 				item.kind !== "system" &&
+				(!copy || isPeopleConversation(item)) &&
 				!item.closedReason &&
-				!item.hiddenFromMessages &&
+				(!item.hiddenFromMessages ||
+					(viewer &&
+						item.kind === "direct" &&
+						item.members.some(
+							(member) =>
+								member.kind === "person" &&
+								member.memberId !== personId &&
+								viewer.contacts?.some((c) => c.id === member.memberId),
+						))) &&
 				item.visit?.role !== "host" &&
-				item.visit?.state !== "denied",
+				item.visit?.state !== "denied" &&
+				(!viewer || canForwardTo(item, viewer)),
 		) ?? [];
-	const needle = query.trim().toLowerCase();
+	const retryTargets = [...new Map(retry.map(({ conversation }) => [conversation.id, conversation])).values()];
+	const chosen = eligible.filter(({ id }) => selected.includes(id));
+	const names = (retry.length ? retryTargets : chosen).map((c) => conversationTitle(c, personId)).join("、");
+	const hasBot = chosen.some((c) => !isPeopleConversation(c));
+	const invalidNote = Boolean(hasBot && note.trim());
+	const unavailable =
+		(!retry.length && chosen.length !== selected.length) ||
+		retry.some(({ conversation }) => !eligible.some((item) => item.id === conversation.id));
+	const dismiss = () => {
+		if (!sending.current && !sharing) onClose();
+	};
 
-	const visible = eligible.filter((item) => conversationTitle(item, personId).toLowerCase().includes(needle));
-	const shortcuts = eligible.filter((item) => item.id !== sourceConversationId).slice(0, 12);
-	const history = recent.flatMap((id) => eligible.find((item) => item.id === id) ?? []);
-	const retrying = retry.length > 0;
-	const locked = busy || sharing;
-	const recipients = retrying ? [...new Set(retry.map((pair) => pair.conversationId))] : selected;
-	const chosen = eligible.filter((item) => recipients.includes(item.id));
-	const stale = chosen.length !== recipients.length;
-	const changedAccount = !owner || owner !== personId || generation !== chatCacheGeneration();
-	// Each await can span a logout or a recipient losing eligibility.
-	const live = useRef<Set<string> | null>(null);
-	useLayoutEffect(() => {
-		live.current = changedAccount ? null : new Set(eligible.map((item) => item.id));
-		return () => {
-			live.current = null;
-		};
-	});
-	useEffect(() => {
-		if (changedAccount) onClose();
-	}, [changedAccount, onClose]);
-	if (changedAccount) return null;
-	function toggleMulti() {
-		setSelected([]);
-		setMulti(!multi);
-	}
-	function pick(id: string) {
-		if (locked || retrying) return;
-		if (!multi) return void submit([id]);
-		setSelected((previous) => (previous.includes(id) ? previous.filter((key) => key !== id) : [...previous, id]));
-	}
-	function strip(items: Conversation[]) {
-		return (
-			<ShareStrip>
-				{items.map((item) => (
-					<ShareItem
-						key={item.id}
-						label={conversationTitle(item, personId)}
-						icon={<ConversationAvatar conversation={item} personId={personId} />}
-						selected={multi ? selected.includes(item.id) : undefined}
-						disabled={locked}
-						onClick={() => pick(item.id)}
-					/>
-				))}
-			</ShareStrip>
-		);
-	}
-	function dismiss() {
-		if (sending.current || sharing) return;
-		if (retrying) return onClose();
-		if (multi) toggleMulti();
-		else if (picker) {
-			setPicker(false);
-			setQuery("");
-		} else onClose();
-	}
-	async function copy(text: string) {
-		setSharing(true);
-		const copied = await copyText(text, { fallback: true });
-		setSharing(false);
-		if (generation !== chatCacheGeneration()) return;
-		notify({
-			key: "forward-copy",
-			text: t(copied ? "app.copied" : "landing.copyFailed"),
-			tone: copied ? "info" : "error",
-		});
-		if (copied) onClose();
-	}
-	async function submit(targetIds: string[]) {
-		if (
-			sending.current ||
-			sharing ||
-			generation !== chatCacheGeneration() ||
-			targetIds.some((id) => !live.current?.has(id))
-		)
-			return;
-		const targets = retry.length
+	async function submit() {
+		if (sharing || sending.current || unavailable || invalidNote) return;
+		const targets: ForwardPair[] = retry.length
 			? retry
-			: targetIds.flatMap((conversationId) =>
-					ids.map((messageId) => ({ conversationId, messageId, clientNonce: crypto.randomUUID() })),
-				);
+			: chosen.flatMap((conversation) => [
+					...(copy
+						? [{ conversation, clientNonce: crypto.randomUUID(), sourceId: "", note: copy.body }]
+						: (merged ? ids.slice(0, 1) : ids).map((sourceId) => ({
+								conversation,
+								sourceId,
+								clientNonce: crypto.randomUUID(),
+							}))),
+					...(note.trim() ? [{ conversation, clientNonce: crypto.randomUUID(), sourceId: "", note: note.trim() }] : []),
+				]);
 		if (!targets.length) return;
-
+		const generation = chatCacheGeneration();
 		sending.current = true;
 		setBusy(true);
 		const failed: ForwardPair[] = [];
 		const blocked = new Set<string>();
 		for (const target of targets) {
-			if (!live.current) return;
-			if (generation !== chatCacheGeneration()) return onClose();
-			const { conversationId } = target;
+			if (generation !== chatCacheGeneration()) break;
+			const conversationId = target.conversation.id;
 			// Retrying one failed message must not move it behind later messages in that conversation.
-			if (blocked.has(conversationId) || !live.current.has(conversationId)) {
-				blocked.add(conversationId);
+			if (blocked.has(conversationId)) {
 				failed.push(target);
 				continue;
 			}
 			try {
-				await forward.mutateAsync(target);
-			} catch {
+				const response = await forward.mutateAsync({
+					...(target.note
+						? { note: target.note }
+						: minutes
+							? { meetingId: target.sourceId }
+							: { messageId: target.sourceId, ...(merged ? { messageIds: ids } : {}) }),
+					conversationId,
+					clientNonce: target.clientNonce,
+				});
+				if (response?.message?.id && !receipt.current)
+					receipt.current = { target: target.conversation, id: response.message.id };
+			} catch (error) {
+				if (!target.note && (merged || minutes) && error instanceof ApiError && error.status === 400) setTooLarge(true);
 				blocked.add(conversationId);
 				failed.push(target);
 			}
 		}
-		if (!live.current) return;
+		sending.current = false;
+		setBusy(false);
 		if (generation !== chatCacheGeneration()) return onClose();
-
-		const delivered = targetIds.filter((id) => !blocked.has(id));
-		if (historyKey && delivered.length) {
-			try {
-				localStorage.setItem(
-					historyKey,
-					JSON.stringify([...new Set([...delivered, ...recentIds(historyKey)])].slice(0, 8)),
-				);
-			} catch {
-				/* History is optional when storage is unavailable. */
-			}
-		}
-		if (failed.length) {
-			sending.current = false;
-			setBusy(false);
-			setRetry(failed);
-		} else {
-			notify({ key: "message-forward", text: t("chat.forwardResult"), tone: "success" });
+		setRetry(failed);
+		const sent = receipt.current;
+		notify({
+			key: `message-forward-${crypto.randomUUID()}`,
+			...(openMessage && sent && !failed.length && selected.length === 1
+				? { action: { label: t("chat.forwardOpen"), run: () => openMessage(sent.target, sent.id) } }
+				: {}),
+			text:
+				viewer && !failed.length && selected.length === 1
+					? t("chat.forwardComplete", { names })
+					: t("chat.forwardDeliveryResult", { success: targets.length - failed.length, failed: failed.length }),
+			tone: failed.length ? "warning" : "info",
+		});
+		if (!failed.length) {
 			onComplete?.();
 			onClose();
 		}
 	}
+
 	return (
 		<Overlay
 			open
 			onClose={dismiss}
-			title={t(picker ? "chat.chooseChat" : "chat.shareTo")}
-			mode={narrow ? "mobile" : mode}
-			size={narrow ? "wide" : "landscape"}
-			mobilePresentation={picker ? "large-sheet" : "sheet"}
-			closeLabel={t(picker && !retrying ? "app.back" : "app.close")}
-			{...(picker && !retrying ? { mobileBackLabel: t("app.back") } : {})}
-			headerAction={
-				picker &&
-				!retrying && (
-					<Button disabled={locked} variant="link" onClick={toggleMulti}>
-						{t(multi ? "app.cancel" : "chat.forwardMulti")}
-					</Button>
-				)
+			title={
+				copy
+					? copy.title
+					: minutes
+						? t("chat.forwardMinutes")
+						: merged
+							? t("chat.forwardMerged")
+							: ids.length > 1
+								? t("chat.forwardBatchTitle", { count: ids.length })
+								: t("chat.forwardTitle")
 			}
+			mode={mode}
+			size="picker"
+			closeLabel={t("app.close")}
+			mobileBackLabel={t("app.back")}
 			footer={
-				(multi || retrying) && (
-					<>
-						{stale && (
-							<span role="alert" className="text-caption text-[var(--color-danger)]">
-								{t("chat.forwardUnavailable")}
-							</span>
-						)}
-						<Button
-							variant="primary"
-							loading={busy}
-							disabled={locked || stale || !recipients.length}
-							onClick={() => void submit(chosen.map((item) => item.id))}
-						>
-							{retrying ? t("app.retry") : t("chat.forwardSend", { count: selected.length })}
-						</Button>
-					</>
-				)
-			}
-		>
-			{retrying ? (
-				<div className="p-[var(--spacing-5)]">
-					<p role="status" className="text-body">
-						{t("chat.forwardFailed", { count: retry.length })}
-					</p>
-					<p className="text-caption text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-						{chosen.map((item) => conversationTitle(item, personId)).join(" · ")}
-					</p>
-				</div>
-			) : (
 				<>
-					<div hidden={picker}>
-						{shortcuts.length > 0 && strip(shortcuts)}
-						<ShareStrip className="forward-share-actions">
-							<ShareItem
-								label={t("chat.chooseChat")}
-								icon={<AppIcon size={48} />}
-								disabled={locked}
-								onClick={() => setPicker(true)}
-							/>
-							{shareText && (
-								<>
-									<SystemShareAction
-										content={{ text: shareText }}
-										disabled={locked}
-										onBusy={setSharing}
-										onFailure={() =>
-											notify({ key: "external-share", text: t("chat.externalShareFailed"), tone: "error" })
-										}
-									/>
-									<ShareItem
-										label={t("chat.forwardCopy")}
-										icon={<Copy size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />}
-										disabled={locked}
-										onClick={() => void copy(shareText)}
-									/>
-								</>
-							)}
-						</ShareStrip>
-					</div>
-					{picker && (
-						<>
-							<div className="sticky top-0 z-10 bg-[var(--color-bg-surface)] px-[var(--spacing-5)] pb-[var(--spacing-3)]">
-								<SearchInput
-									disabled={locked}
-									value={query}
-									aria-label={t("chat.forwardSearch")}
-									placeholder={t("chat.forwardSearch")}
-									onChange={(event) => setQuery(event.target.value)}
+					{!chosen.length && !retry.length && text?.trim() && (
+						<div className="me-auto flex flex-wrap items-center gap-[var(--spacing-1)]">
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={async () => {
+									const ok = await copyText(text, { fallback: true });
+									notify({
+										key: "copy-selection",
+										text: t(ok ? "app.copied" : "chat.forwardExternalFailed"),
+										tone: ok ? "info" : "warning",
+									});
+								}}
+							>
+								{t(minutes || minutesTitle ? "chat.forwardCopyMinutes" : "chat.forwardCopyText")}
+							</Button>
+							<div className="forward-share-actions share-actions flex-wrap">
+								<SystemShareAction
+									content={{ text }}
+									disabled={busy || sharing}
+									onBusy={setSharing}
+									onFailure={() =>
+										notify({ key: "external-share", text: t("chat.externalShareFailed"), tone: "error" })
+									}
 								/>
 							</div>
-							{!needle && history.length > 0 && (
-								<>
-									<h3 className="px-[var(--spacing-5)] text-caption text-[var(--color-text-secondary)]">
-										{t("chat.recentForwards")}
-									</h3>
-									{strip(history)}
-								</>
-							)}
-							{conversations.isLoading && <p role="status">{t("app.loading")}</p>}
-							{conversations.isError && !conversations.data && (
-								<Button disabled={locked} variant="link" onClick={() => void conversations.refetch()}>
-									{t("app.retry")}
-								</Button>
-							)}
-							{conversations.isSuccess && !visible.length && (
-								<>
-									<EmptyState variant="inline" title={t(eligible.length ? "people.noMatch" : "chat.forwardEmpty")} />
-									{!eligible.length && !locked && (
-										<div className="p-[var(--spacing-5)] text-center">
-											<Link to="/me/invite" onClick={onClose} className="text-body text-[var(--color-accent)]">
-												{t("inviteExperience.title")}
-											</Link>
-											<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
-												{t("chat.forwardInviteOnly")}
-											</p>
-										</div>
-									)}
-								</>
-							)}
-							{!needle && visible.length > 0 && (
-								<h3 className="px-[var(--spacing-5)] text-caption text-[var(--color-text-secondary)]">
-									{t("chat.recentChats")}
-								</h3>
-							)}
-							{visible.map((item) => {
-								const content = (
-									<>
-										<ConversationAvatar conversation={item} personId={personId} />
-										<span className="truncate text-body">{conversationTitle(item, personId)}</span>
-									</>
-								);
-								const row =
-									"flex w-full items-center gap-[var(--spacing-3)] px-[var(--spacing-5)] py-[var(--spacing-2)] hover:bg-[var(--color-bg-hover)]";
-								return multi ? (
-									<Checkbox
-										disabled={locked}
-										key={item.id}
-										checked={selected.includes(item.id)}
-										onChange={() => pick(item.id)}
-										className={`${row} [&>span:last-child]:min-w-0`}
-									>
-										<span className="flex items-center gap-[var(--spacing-3)]">{content}</span>
-									</Checkbox>
-								) : (
-									<button disabled={locked} key={item.id} type="button" className={row} onClick={() => pick(item.id)}>
-										{content}
-									</button>
-								);
-							})}
-						</>
+						</div>
 					)}
+					{viewer && chosen.length > 0 && (
+						<div className="flex w-full min-w-0 flex-col gap-[var(--spacing-2)] sm:flex-1 sm:flex-row sm:items-center">
+							<p title={names} className="truncate text-caption text-[var(--color-text-secondary)] sm:max-w-[40%]">
+								{t("chat.forwardTo", { names })}
+							</p>
+							{(!hasBot || note) && (
+								<TextInput
+									className="min-w-0 sm:flex-1"
+									aria-label={t("chat.forwardNote")}
+									placeholder={t("chat.forwardNote")}
+									disabled={busy || !!retry.length}
+									maxLength={500}
+									value={note}
+									onChange={(e) => setNote(e.currentTarget.value)}
+								/>
+							)}
+							{invalidNote && (
+								<p role="alert" className="text-caption text-[var(--color-danger)]">
+									{t("chat.forwardWithNote")}
+								</p>
+							)}
+						</div>
+					)}
+					<Button disabled={busy || sharing} onClick={dismiss}>
+						{t("app.cancel")}
+					</Button>
+					<Button
+						variant="primary"
+						loading={busy}
+						disabled={
+							invalidNote || tooLarge || unavailable || (!copy && !ids.length) || (!chosen.length && !retry.length)
+						}
+						onClick={() => void submit()}
+					>
+						{t(retry.length ? "app.retry" : copy ? "chat.sendCopy" : "chat.forward")}
+					</Button>
 				</>
-			)}
+			}
+		>
+			<div className="flex min-w-0 flex-col gap-[var(--spacing-4)] p-[var(--spacing-5)]">
+				{copy ? (
+					<div className="min-w-0">
+						<p className="max-h-[20dvh] overflow-auto whitespace-pre-wrap break-words text-body">{copy.body}</p>
+						<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+							{t("chat.copyHint")}
+						</p>
+					</div>
+				) : minutes || minutesTitle ? (
+					<div className="min-w-0">
+						<p className="truncate text-body font-medium" title={minutesTitle}>
+							{minutesTitle}
+						</p>
+						<p className="text-caption text-[var(--color-text-secondary)]">{t("chat.forwardMinutesHint")}</p>
+					</div>
+				) : viewer && (retry.length ? retryTargets : eligible).some(isPeopleConversation) ? (
+					<p className="text-caption text-[var(--color-text-secondary)]">{t("people.forwardCopy")}</p>
+				) : null}
+				{tooLarge && (
+					<p role="alert" className="text-caption text-[var(--color-danger)]">
+						{t(minutes ? "chat.forwardMinutesLimit" : "chat.forwardMergeLimit")}
+					</p>
+				)}
+				{unavailable ? (
+					<p role="alert" className="text-caption text-[var(--color-danger)]">
+						{t("friendRequests.chatUnavailable")}
+					</p>
+				) : null}
+				<RecipientPicker
+					dismiss={dismiss}
+					peopleOnly={Boolean(copy)}
+					personId={personId}
+					conversations={conversations}
+					eligible={retry.length ? retryTargets : eligible}
+					busy={busy || sharing}
+					locked={Boolean(retry.length)}
+					selected={selected}
+					setSelected={setSelected}
+				/>
+			</div>
 		</Overlay>
 	);
 }

@@ -6,6 +6,7 @@ export function useChromeSize(
 	active = true,
 	onHeightChange?: (height: number) => void,
 	includeWeb = false,
+	onUnmount: "retain" | "release" = "release",
 ) {
 	const ref = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
@@ -23,8 +24,8 @@ export function useChromeSize(
 		observer?.observe(element);
 		return () => {
 			observer?.disconnect();
-			if (reserveSpace) parent.style.removeProperty(property);
+			if (reserveSpace && onUnmount === "release") parent.style.removeProperty(property);
 		};
-	}, [property, active, onHeightChange, includeWeb]);
+	}, [property, active, onHeightChange, includeWeb, onUnmount]);
 	return ref;
 }

@@ -8,7 +8,7 @@ import { ConversationNotificationSettings } from "../app/conversation-notificati
 import { allCategories, indexConversation, type SearchKind, searchConversation } from "./conversation-search-index.ts";
 import { AttachmentSearchIcon, attachmentSearchDetail } from "./conversation-search-media.tsx";
 import { highlightLabel, SearchMessageResult } from "./search-message-result.tsx";
-import { SearchPanel } from "./search-surface.tsx";
+import { SearchDialog, SearchPanel } from "./search-surface.tsx";
 
 export type SearchReturn = {
 	conversationId: string;
@@ -27,7 +27,29 @@ export type HistoryProps = {
 	loading: boolean;
 	failed: boolean;
 };
-const glyph = { messages: null, file: FileText, links: Link2, image: Image };
+const glyph = { messages: null, file: FileText, links: Link2, image: Image, minutes: null, history: null };
+
+export function ConversationSearch({ close, ...history }: HistoryProps & { close: () => void }) {
+	const { t } = useTranslation();
+	return (
+		<SearchDialog
+			label={t("messages.searchHistory")}
+			onDismiss={(after) => {
+				if (!after && history.resume) history.resume.current = null;
+				close();
+				after?.();
+			}}
+		>
+			{({ close, choose }) => (
+				<ConversationActions
+					{...history}
+					close={close}
+					onJump={(id, keyboard) => choose(() => history.onJump(id, keyboard))}
+				/>
+			)}
+		</SearchDialog>
+	);
+}
 
 // A sparse filter may need several pages before the sentinel scrolls out of view.
 function SearchMore({ load }: { load: () => void }) {
@@ -92,6 +114,28 @@ export function ConversationActions({
 	const indexed = useMemo(() => (show ? indexConversation(messages, kind) : []), [show, messages, kind]);
 	const results = searchConversation(indexed, query, sender).map(
 		({ message, category, text, attachment, doc }, index) => {
+			const author = members.find((m) => m.value === message.senderId)?.label;
+			const minutes = message.sharedMinutes;
+			const title =
+				category === "minutes" && minutes
+					? t("chat.sharedMinutes", { title: minutes.title })
+					: category === "history"
+						? t("chat.forwardedHistory", { count: message.forwardedMessages?.length ?? 0 })
+						: "";
+			const source =
+				category === "minutes" && minutes
+					? t("messages.recordedBy", {
+							name: minutes.authorName,
+							date: new Date(minutes.startedAt).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" }),
+						})
+					: "";
+			const attribution = [
+				source && minutes?.authorName === author ? undefined : author,
+				message.delegatedByBot && t("messages.delegated"),
+				source,
+			]
+				.filter(Boolean)
+				.join(" · ");
 			const linkUrl = category === "links" ? text : undefined;
 			const fileDetail =
 				attachment &&
@@ -101,6 +145,8 @@ export function ConversationActions({
 			return {
 				id: message.id,
 				key: `${message.id}-${category}-${index}`,
+				title,
+				attribution,
 				Icon: glyph[category],
 				attachment,
 				linkUrl,
@@ -110,7 +156,7 @@ export function ConversationActions({
 					linkUrl && hasFilterBar
 						? t("messages.searchTypes.links")
 						: fileDetail
-							? [members.find((m) => m.value === message.senderId)?.label, fileDetail].filter(Boolean).join(" · ")
+							? [attribution, fileDetail].filter(Boolean).join(" · ")
 							: "",
 				excerpt: text,
 			};
@@ -157,11 +203,13 @@ export function ConversationActions({
 							})}
 						</p>
 					</div>
-					{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc }) =>
+					{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc, title, attribution }) =>
 						doc ? (
 							<SearchMessageResult
 								key={key + search}
 								doc={doc}
+								title={title}
+								attribution={attribution}
 								query={query.trim()}
 								createdAt={createdAt}
 								locale={i18n.language}

@@ -61,6 +61,12 @@ export { isTextAttachment, splitTextAttachment } from "./text-attachment.ts";
 export { visitAvatarOverlay, visitBot, visitRelayTarget } from "./visit-presentation.ts";
 
 import type { Message } from "@yonder/protocol";
+
+/** Older readers need this wire prefix. Only a server-projected delegation can replace it with a label. */
+export function displayBody(message: { body: string | null; delegatedByBot?: Message["delegatedByBot"] }) {
+	return message.delegatedByBot && message.body ? message.body.replace(/^\[AI 代发\]\n/, "") : message.body;
+}
+
 import { emptyRowReason, type RowRendering } from "./rendered-row.ts";
 
 /** Preserve a newer server message and an already received run when a snapshot omits it. */

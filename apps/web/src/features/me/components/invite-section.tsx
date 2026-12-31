@@ -14,7 +14,7 @@ import { canShareNatively, shareNatively } from "../../../lib/external-share.ts"
 import { InviteShareCard } from "./invite-share-card.tsx";
 import { formatExact, formatQuota } from "./quota-chart.tsx";
 
-export function InviteSection() {
+export function InviteSection({ people = false }: { people?: boolean } = {}) {
 	const { t, i18n } = useTranslation();
 	const invite = useInvite();
 	const me = useMe();
@@ -24,15 +24,19 @@ export function InviteSection() {
 	const [rules, setRules] = useState(false);
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!invite.data?.rewardRule) {
-		return (
+		const pending =
+			invite.isError || invite.data ? (
+				<Button variant="link" onClick={() => void invite.refetch()}>
+					{t("app.retry")}
+				</Button>
+			) : (
+				<p role="status">{t("app.loading")}</p>
+			);
+		return people ? (
+			pending
+		) : (
 			<SettingsFrame section="invite" title={t("inviteExperience.title")}>
-				{invite.isError || invite.data ? (
-					<Button variant="link" onClick={() => void invite.refetch()}>
-						{t("app.retry")}
-					</Button>
-				) : (
-					<p role="status">{t("app.loading")}</p>
-				)}
+				{pending}
 			</SettingsFrame>
 		);
 	}
@@ -41,11 +45,13 @@ export function InviteSection() {
 	const remaining = rewardRule.maxInvites === null ? null : Math.max(0, rewardRule.maxInvites - stats.invitedCount);
 	const full = activation?.remaining === 0;
 	const preview = import.meta.env.VITE_YONDER_PREVIEW === "1";
-	const nativeShare = preview && canShareNatively();
+	const nativeShare = (preview || people) && canShareNatively();
 	const zh = i18n.language.startsWith("zh");
-	const join = zh
-		? "在已配对的「Yonder 体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
-		: "On a paired Yonder Preview device, enter the code when creating an account. If signed in, use Settings → Developer options → Start as a new user.";
+	const join = people
+		? t("people.inviteInstructions")
+		: zh
+			? "在已配对的「Yonder 体验」里新建体验号，填入邀请码。已登录可在设置的开发者选项中选「重置为新用户」。"
+			: "On a paired Yonder Preview device, enter the code when creating an account. If signed in, use Settings → Developer options → Start as a new user.";
 	const shareText = preview
 		? zh
 			? `邀请码 ${code}。
@@ -80,7 +86,7 @@ ${join}`
 		if (await copyText(value, { fallback: true })) setCopied(what);
 		else setFailure("copy");
 	}
-	async function sharePreview() {
+	async function shareCode() {
 		if (!canShareNatively()) return copy(shareText, "link");
 		setFailure(null);
 		try {
@@ -116,6 +122,68 @@ ${join}`
 			)}
 		</div>
 	);
+	const codeInvite = (
+		<div className="flex flex-col gap-[var(--spacing-3)]">
+			{people
+				? full && (
+						<p role="status" className="text-body">
+							{t("inviteExperience.full")}
+						</p>
+					)
+				: statsView}
+			<div
+				className={cn(
+					"flex flex-wrap items-center justify-between gap-[var(--spacing-2)] py-[var(--spacing-2)]",
+					!people &&
+						"rounded-[var(--radius-control)] bg-[var(--color-bg-base)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]",
+				)}
+			>
+				<span className="flex min-w-0 flex-auto flex-col">
+					<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
+					<span
+						data-selectable
+						className="wrap-anywhere font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
+					>
+						{code}
+					</span>
+				</span>
+				<Button
+					size="sm"
+					disabled={full}
+					onClick={() => void copy(code, "code")}
+					pill={!people}
+					className="whitespace-nowrap"
+				>
+					<Copy size={ICON_SIZE.sm} aria-hidden="true" />
+					{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
+				</Button>
+			</div>
+			<p className={cn("text-caption text-[var(--color-text-secondary)]", people && "mb-[var(--spacing-3)]")}>{join}</p>
+			<Button disabled={full} onClick={() => void shareCode()} pill={!people} variant="primary">
+				{nativeShare ? <ShareGlyph size={ICON_SIZE.md} aria-hidden /> : <Copy size={ICON_SIZE.md} aria-hidden />}
+				{nativeShare
+					? t("inviteExperience.shareNow")
+					: copied === "link"
+						? t("app.copied")
+						: zh
+							? "复制邀请说明"
+							: "Copy instructions"}
+			</Button>
+		</div>
+	);
+	const feedback = failure && (
+		<p role="alert" className="text-caption text-[var(--color-danger)]">
+			{t(failure === "copy" ? "me.invite.copyFailed" : "inviteExperience.shareFailed")}
+		</p>
+	);
+	if (people) {
+		return (
+			<div className="mx-auto w-full min-w-0 max-w-[var(--width-sheet)]">
+				{codeInvite}
+				{feedback}
+			</div>
+		);
+	}
 	return (
 		<SettingsFrame
 			section="invite"
@@ -128,41 +196,7 @@ ${join}`
 		>
 			<div className="invite-body">
 				{preview ? (
-					<div className="flex flex-col gap-[var(--spacing-3)]">
-						{statsView}
-						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
-							<span className="flex min-w-0 flex-auto flex-col">
-								<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
-								<span
-									data-selectable
-									className="wrap-anywhere font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
-								>
-									{code}
-								</span>
-							</span>
-							<Button
-								size="sm"
-								disabled={full}
-								onClick={() => void copy(code, "code")}
-								pill
-								className="whitespace-nowrap"
-							>
-								<Copy size={ICON_SIZE.sm} aria-hidden="true" />
-								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
-							</Button>
-						</div>
-						<p className="text-caption text-[var(--color-text-secondary)]">{join}</p>
-						<Button disabled={full} onClick={() => void sharePreview()} pill variant="primary">
-							{nativeShare ? <ShareGlyph size={ICON_SIZE.md} aria-hidden /> : <Copy size={ICON_SIZE.md} aria-hidden />}
-							{nativeShare
-								? t("inviteExperience.shareNow")
-								: copied === "link"
-									? t("app.copied")
-									: zh
-										? "复制邀请说明"
-										: "Copy instructions"}
-						</Button>
-					</div>
+					codeInvite
 				) : (
 					<InviteShareCard
 						key={link}
@@ -177,11 +211,7 @@ ${join}`
 						{statsView}
 					</InviteShareCard>
 				)}
-				{failure && (
-					<p role="alert" className="text-caption text-[var(--color-danger)]">
-						{t(failure === "copy" ? "me.invite.copyFailed" : "inviteExperience.shareFailed")}
-					</p>
-				)}
+				{feedback}
 			</div>
 			<Overlay
 				open={rules}

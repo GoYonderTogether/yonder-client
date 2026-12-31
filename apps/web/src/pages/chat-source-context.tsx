@@ -94,7 +94,7 @@ export function ChatSourceContext({
 }: {
 	conversationId: string;
 	messageId?: string | undefined;
-	onOpenFullChat: () => void;
+	onOpenFullChat?: () => void;
 	showTitleAction?: boolean;
 }) {
 	const { t, i18n } = useTranslation();
@@ -193,7 +193,7 @@ export function ChatSourceContext({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-3)]">
-			{showTitleAction ? (
+			{showTitleAction && onOpenFullChat ? (
 				<SidePageActions placement="title">
 					<Button size="sm" variant="link" onClick={onOpenFullChat} className="shrink-0">
 						<span>{t("memory.openInFullChat")}</span>

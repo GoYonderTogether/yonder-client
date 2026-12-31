@@ -7,6 +7,7 @@ import { useRecordingBot } from "../features/meetings/recording-bot.ts";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { focusInChat } from "../pages/item-focus.ts";
+import { SelectionDock } from "../pages/message-selection.tsx";
 import { ConversationPage } from "../pages/messages-page.tsx";
 import { UpdateGuardContext, UpdateTopNotice } from "../updates/top-notice.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
@@ -29,6 +30,8 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const localContext = useLocalFilesContext();
 	const waitForSpace = useRecordingSpace(nav.person?.id ?? null);
 	const meeting = useFrameMeeting(nav.person?.id ?? null, waitForSpace);
+	const [selecting, setSelecting] = useState(false);
+	const [slot, setSlot] = useState<HTMLDivElement | null>(null);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
 
 	// Resolve legacy links without opening (and potentially creating) a task conversation.
@@ -156,25 +159,24 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 
 	const microphoneOccupied = Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy);
 	const canQuote = !!pageConversation && !microphoneOccupied && !nav.meOpen && !preset.drawerOpen;
-	const composer =
-		chat.localTask || nav.composerKind === null ? null : (
-			<FrameComposer
-				readingSource={
-					canQuote ? (
-						<FrameReadingSource placement="timeline" chat={chat} onFocusDraft={() => showHistory(true)} />
-					) : null
-				}
-				chat={chat}
-				group={nav.groupsContext}
-				microphoneOccupied={microphoneOccupied}
-				onVoiceActivityChange={meeting.setShortVoiceActive}
-				onAttachmentPanelChange={nav.mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
-				onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
-				disconnected={nav.disconnected}
-				sheetEditor={preset.drawerOpen ? sheetEditor : undefined}
-				onShowHistory={pageConversation ? showHistory : undefined}
-			/>
-		);
+	const composer = selecting ? (
+		<div ref={setSlot} />
+	) : chat.localTask || nav.composerKind === null ? null : (
+		<FrameComposer
+			readingSource={
+				canQuote ? <FrameReadingSource placement="timeline" chat={chat} onFocusDraft={() => showHistory(true)} /> : null
+			}
+			chat={chat}
+			group={nav.groupsContext}
+			microphoneOccupied={microphoneOccupied}
+			onVoiceActivityChange={meeting.setShortVoiceActive}
+			onAttachmentPanelChange={nav.mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
+			onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
+			disconnected={nav.disconnected}
+			sheetEditor={preset.drawerOpen ? sheetEditor : undefined}
+			onShowHistory={pageConversation ? showHistory : undefined}
+		/>
+	);
 	const recordDock = useRecordDock(nav.tab === "memory");
 	const recordAction = nav.tab === "memory" && !nav.meOpen ? recordDock.action : undefined;
 	const dock =
@@ -230,7 +232,8 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		dock,
 		chatVisible,
 		recordDock,
-		composerAttachmentOpen,
+		hideMobileTabs: selecting || composerAttachmentOpen,
+		selectionDock: { setSelecting, slot },
 		showHistory,
 	};
 }
@@ -239,20 +242,22 @@ export type FrameMeetingDockState = ReturnType<typeof useFrameMeetingDock>;
 
 export function FrameMeetingDockProviders({ dock, children }: { dock: FrameMeetingDockState; children: ReactNode }) {
 	return (
-		<ComposerQuoteContext value={dock.chat.quote}>
-			<AskMainBotProvider value={dock.preset.ask}>
-				<MeetingPanelProvider
-					value={dock.recordingSurface.panel}
-					start={dock.startRecording}
-					pending={dock.meeting.live.pendingRecordings}
-					listeningConversationId={dock.recordingSurface.listeningConversationId}
-				>
-					<RecordDockProvider register={dock.recordDock.register}>
-						<UpdateGuardContext value={dock.updateGuard}>{children}</UpdateGuardContext>
-					</RecordDockProvider>
-				</MeetingPanelProvider>
-			</AskMainBotProvider>
-		</ComposerQuoteContext>
+		<SelectionDock value={dock.selectionDock}>
+			<ComposerQuoteContext value={dock.chat.quote}>
+				<AskMainBotProvider value={dock.preset.ask}>
+					<MeetingPanelProvider
+						value={dock.recordingSurface.panel}
+						start={dock.startRecording}
+						pending={dock.meeting.live.pendingRecordings}
+						listeningConversationId={dock.recordingSurface.listeningConversationId}
+					>
+						<RecordDockProvider register={dock.recordDock.register}>
+							<UpdateGuardContext value={dock.updateGuard}>{children}</UpdateGuardContext>
+						</RecordDockProvider>
+					</MeetingPanelProvider>
+				</AskMainBotProvider>
+			</ComposerQuoteContext>
+		</SelectionDock>
 	);
 }
 

@@ -37,3 +37,8 @@ body:has(.message-fullscreen-surface) {
 	line-height: 1.65;
 	overflow-wrap: anywhere;
 }
+
+.message-fullscreen-scroll:focus-visible {
+	outline: var(--spacing-hair) solid var(--color-accent);
+	outline-offset: calc(-1 * var(--spacing-hair));
+}

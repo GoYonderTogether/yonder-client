@@ -9,7 +9,6 @@ import type { Topic } from "./message-topics.ts";
 export type MessageActions = {
 	record?: (message: CachedMessage) => void;
 	forward: (message: CachedMessage) => void;
-	forwardMany?: (messages: readonly CachedMessage[], onComplete: () => void) => void;
 	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
 	recall: (message: CachedMessage) => void;
 	delete: (message: CachedMessage) => void;
@@ -45,17 +44,22 @@ export function messageHasMenu(message: CachedMessage) {
 	);
 }
 
-export function messageCanForward(message: CachedMessage) {
+export function messageCanSelect(message: CachedMessage) {
 	return (
 		messageHasMenu(message) &&
+		!message.recordingSync &&
+		(Boolean(message.body?.trim()) || Boolean(message.attachments?.length) || Boolean(message.memberCard)) &&
+		!message.meeting &&
+		!message.taskSession
+	);
+}
+
+export function messageCanForward(message: CachedMessage) {
+	return (
+		messageCanSelect(message) &&
 		!message.outwardDraft &&
-		(Boolean(message.body?.trim()) ||
-			Boolean(message.attachments?.length && !message.voice) ||
-			Boolean(message.memberCard)) &&
 		!message.cardId &&
 		!message.connectorRequestId &&
-		!message.meeting &&
-		!message.taskSession &&
 		!message.outwardRequest &&
 		!message.channelAttemptId &&
 		!message.friendRequestId &&

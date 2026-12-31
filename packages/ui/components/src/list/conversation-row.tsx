@@ -11,6 +11,8 @@ export interface ConversationRowProps extends Omit<ButtonHTMLAttributes<HTMLButt
 	/** The avatar. */
 	leading: ReactNode;
 	title: ReactNode;
+	/** Keep fixed navigation labels readable. Chat titles stay on one line. */
+	wrapTitle?: boolean;
 	/** The last message, one line. Left empty until there is one. */
 	preview?: ReactNode;
 	/** Top right: the time of the last message. */
@@ -19,30 +21,35 @@ export interface ConversationRowProps extends Omit<ButtonHTMLAttributes<HTMLButt
 	badge?: ReactNode;
 	pinned?: boolean;
 	selected?: boolean;
+	swipeActions?: readonly RowAction[] | undefined;
 	actions?: readonly RowAction[] | undefined;
 }
 
 export function ConversationRow({
 	leading,
 	title,
+	wrapTitle = false,
 	preview,
 	meta,
 	badge,
 	pinned = false,
 	selected = false,
 	actions,
+	swipeActions,
 	className,
 	type = "button",
 	...rest
 }: ConversationRowProps) {
 	return (
-		<RowActionItem actions={actions} className="rounded-[var(--radius-control)]">
+		<RowActionItem actions={actions} swipeActions={swipeActions} className="rounded-[var(--radius-control)]">
 			<button
 				type={type}
 				aria-current={selected ? "true" : undefined}
 				className={cn(
 					"flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control)] px-[var(--spacing-3)] text-start",
-					"h-[var(--conversation-row-height)]",
+					wrapTitle
+						? "min-h-[var(--conversation-row-height)] py-[var(--spacing-1)]"
+						: "h-[var(--conversation-row-height)]",
 					"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 					!selected && pinned && "bg-[var(--color-bg-subtle)]",
 					selected
@@ -57,7 +64,12 @@ export function ConversationRow({
 				</span>
 				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-hair)]">
 					<span className="flex items-baseline gap-[var(--spacing-2)]">
-						<span className="min-w-0 flex-1 truncate text-body font-medium text-[var(--color-text-primary)]">
+						<span
+							className={cn(
+								"min-w-0 flex-1 text-body font-medium text-[var(--color-text-primary)]",
+								wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
+							)}
+						>
 							{title}
 						</span>
 						{meta ? (

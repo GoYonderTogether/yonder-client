@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight, Ellipsis } from "lucide-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isPeopleConversation } from "../app/conversation-path.ts";
 import { type ChatPopoverContent, type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { BotPresenceAvatar } from "./bot-presence-avatar.tsx";
@@ -234,17 +235,29 @@ export function ConversationAgentStatus({ text }: { text: string }) {
 
 export type ConversationBotSettings = ChatPopoverContent;
 
-export function ConversationSettingsButton({
+type SettingsProps = HistoryProps & { onOpen: () => void; bot: boolean };
+export function ConversationSettingsButton(props: SettingsProps) {
+	return (
+		<>
+			{isPeopleConversation(props.conversation) && <HistoryControl {...props} search />}
+			<HistoryControl {...props} />
+		</>
+	);
+}
+
+function HistoryControl({
 	onOpen,
 	bot,
+	search = false,
 	...history
-}: HistoryProps & {
-	onOpen: () => void;
-	bot: boolean;
+}: SettingsProps & {
+	search?: boolean;
 }) {
 	const { t } = useTranslation();
+
+	const searchOnly = search || (bot && history.conversation.isPrimary);
 	const resume = useRef<SearchReturn | null>(null);
-	if (bot && history.conversation.isPrimary)
+	if (searchOnly)
 		return (
 			<SearchLauncher
 				key={history.conversation.id}
@@ -270,7 +283,7 @@ export function ConversationSettingsButton({
 			<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);
-	if (!bot) return trigger();
+	if (!bot && !searchOnly) return trigger();
 	return (
 		<WebChatPopover key={history.conversation.id} label={label} trailing trigger={trigger}>
 			{(close) => (

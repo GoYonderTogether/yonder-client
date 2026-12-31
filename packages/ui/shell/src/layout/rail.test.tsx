@@ -82,7 +82,7 @@ test("AI shows 99+ past 99, and a plain dot when only muted chats are unread", (
 test("every tab changes from a hollow outline to the filled glyph when selected", () => {
 	const props: Omit<RailProps, "current"> = {
 		onSelect: vi.fn(),
-		labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
+		labels: { ai: "AI", memory: "Memory", tasks: "Tasks", ...(TABS.includes("people") ? { people: "People" } : {}) },
 		ariaLabel: "Tabs",
 		renderAvatar: () => null,
 		onOpenMe: vi.fn(),
@@ -100,7 +100,7 @@ test("every tab changes from a hollow outline to the filled glyph when selected"
 	}
 	for (const current of TABS) {
 		rerender(<Rail {...props} current={current} />);
-		const button = screen.getByRole("button", { name: props.labels[current], current: "page" });
+		const button = screen.getByRole("button", { name: props.labels[current] ?? current, current: "page" });
 		const icon = button.querySelector("svg");
 		expect(icon).toHaveAttribute("stroke", "none");
 		expect(icon).toHaveAttribute("fill", "currentColor");

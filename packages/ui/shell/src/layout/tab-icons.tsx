@@ -22,6 +22,12 @@ const icons = {
 		solid:
 			"M4.25 10.1a7.75 7.75 0 0 1 15.5 0q0 2.85 1.65 5.1 1.86 3.2-1.9 3.2h-15q-3.76 0-1.9-3.2 1.65-2.25 1.65-5.1ZM9 19.9h6a3.15 3.15 0 0 1-6 0Z",
 	},
+	people: {
+		outline:
+			"M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0ZM2.5 20v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1M17 4.5a4 4 0 0 1 0 7M19 14.8q2.5 1.1 2.5 4.2v1",
+		solid:
+			"M14.85 8a4.85 4.85 0 1 1-9.7 0a4.85 4.85 0 1 1 9.7 0ZM1.6 19a5.9 5.9 0 0 1 5.9-5.9h5a5.9 5.9 0 0 1 5.9 5.9v1q0 1-1 1H2.6q-1 0-1-1ZM15.7 3.4a4.7 4.7 0 0 1 0 9.2a7.2 7.2 0 0 0 0-9.2ZM18 13.5q4.4.8 4.4 5.5v1q0 1-1 1H20v-2q0-3.3-2-5.5Z",
+	},
 } satisfies Record<TabId, { outline: string; solid: string }>;
 
 export function TabIcon({ tab, selected = false }: { tab: TabId; selected?: boolean }) {

@@ -81,8 +81,28 @@ export function useForwardMessage() {
 	const api = useApi();
 	const client = useQueryClient();
 	return useMutation({
-		mutationFn: ({ messageId, ...body }: { messageId: string; conversationId: string; clientNonce: string }) =>
-			api.forwardMessage(messageId, body),
+		mutationFn: (
+			input: { conversationId: string; clientNonce: string } & (
+				| { note: string }
+				| { meetingId: string }
+				| { messageId: string; messageIds?: readonly string[] }
+			),
+		) => {
+			if ("note" in input) {
+				return api.sendMessage(input.conversationId, {
+					type: "text",
+					body: input.note,
+					clientNonce: input.clientNonce,
+					recordingId: null,
+				});
+			}
+			if ("meetingId" in input) {
+				const { meetingId, ...body } = input;
+				return api.forwardMinutes(meetingId, body);
+			}
+			const { messageId, ...body } = input;
+			return api.forwardMessage(messageId, body);
+		},
 		onMutate: chatCacheGeneration,
 		onSuccess: (result, _input, generation) => {
 			if (generation !== chatCacheGeneration()) return;

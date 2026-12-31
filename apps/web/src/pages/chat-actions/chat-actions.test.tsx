@@ -12,10 +12,11 @@ import { ChatMenu } from "./chat-menu.tsx";
 import { CreateBot } from "./create-bot.tsx";
 import { CreateGroup } from "./create-group.tsx";
 
-const { createBot, createGroup, addContact, contactQueries } = vi.hoisted(() => ({
+const { createBot, createGroup, addContact, requestFriend, contactQueries } = vi.hoisted(() => ({
 	createBot: vi.fn(),
 	createGroup: vi.fn(),
 	addContact: vi.fn(),
+	requestFriend: vi.fn(),
 	contactQueries: vi.fn(),
 }));
 /** What the create mutation resolves with, so the shared form's `mutateAsync` path can be tested. */
@@ -24,12 +25,12 @@ createBot.mockResolvedValue(created);
 const viewer = { handle: "myhandle", displayName: "My name", cardRef: "c_1a2b3c4d5e6f7890abcdef0123456789" };
 const members: Member[] = ["one", "two"].map((id) => ({
 	id,
-	kind: "bot",
+	kind: "person",
 	handle: `handle_${id}`,
 	displayName: id,
 	avatarUrl: null,
 	bio: null,
-	ownerId: "self",
+	ownerId: null,
 	isDefault: false,
 	createdAt: "2026-11-15T00:00:00Z",
 	version: 1,
@@ -41,14 +42,18 @@ vi.mock("@yonder/ui-data", async (original) => ({
 		createGroup: { mutate: createGroup },
 		addContact: { mutate: addContact },
 	}),
-	useFriendRequestActions: () => ({ request: { mutate: vi.fn() } }),
+	useFriendRequests: () => ({ data: { items: [] } }),
+	useFriendRequestActions: () => ({ request: { mutate: requestFriend }, accept: { mutate: vi.fn() } }),
 	useUpdateBot: () => ({ mutateAsync: vi.fn() }),
 	useUploadBotAvatar: () => ({ mutateAsync: vi.fn() }),
 	usePerson: () => viewer,
 	useContacts: () => ({ data: { items: members }, isSuccess: true }),
 	useContactSearch: (query: string) => {
 		contactQueries(query);
-		return { data: query ? { items: members.slice(0, 1) } : undefined, isSuccess: Boolean(query) };
+		return {
+			data: query ? { items: [members[0], { ...members[1], id: "visitor" }] } : undefined,
+			isSuccess: Boolean(query),
+		};
 	},
 }));
 const localised = (child: React.ReactNode) => <I18nextProvider i18n={createI18n("en")}>{child}</I18nextProvider>;
@@ -119,7 +124,7 @@ test("group creation requires two contacts and sends their member ids", () => {
 });
 
 test.each(["button", "Enter"])(
-	"contact search submits through %s and successful adding exposes its real conversation",
+	"contact search submits through %s and distinguishes a friend from a new contact",
 	async (submit) => {
 		const onOpen = vi.fn();
 		addContact.mockImplementation((_id, options) =>
@@ -133,9 +138,11 @@ test.each(["button", "Enter"])(
 		else fireEvent.click(screen.getByRole("button", { name: "Search" }));
 		expect(contactQueries).toHaveBeenLastCalledWith("13800138000");
 		fireEvent.click(screen.getByRole("button", { name: "Add" }));
-		expect(addContact).toHaveBeenCalledWith("one", expect.anything());
+		expect(requestFriend).toHaveBeenCalledWith("visitor");
+		expect(addContact).not.toHaveBeenCalled();
 		expect(onOpen).not.toHaveBeenCalled();
 		fireEvent.click(screen.getByRole("button", { name: "Message" }));
+		expect(addContact).toHaveBeenCalledWith("one", expect.anything());
 		expect(onOpen).toHaveBeenCalledWith("direct-one");
 	},
 );

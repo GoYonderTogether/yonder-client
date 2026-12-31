@@ -28,12 +28,12 @@ test("only pending requests addressed to me count toward the badge", () => {
 	expect(pendingRequestCount(undefined, "me")).toBe(0);
 });
 
-test("the 新的朋友 row shows the pending count and opens the requests", () => {
+test.each([true, false])("the 新的朋友 row shows the pending count and opens the requests (inline %s)", (inline) => {
 	state.items = [request("a", "pending", "me"), request("b", "pending", "me"), request("c", "pending", "me")];
 	const open = vi.fn();
 	render(
 		<I18nextProvider i18n={createI18n("en")}>
-			<NewFriendsRow selected={false} onOpen={open} />
+			<NewFriendsRow inline={inline} selected={false} onOpen={open} />
 		</I18nextProvider>,
 	);
 	const row = screen.getByRole("button", { name: /New friends/ });

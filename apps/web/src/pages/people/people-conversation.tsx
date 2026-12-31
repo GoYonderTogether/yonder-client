@@ -6,7 +6,11 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { UserPlus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router";
+import { isMixedGroup, isPeopleConversation, PEOPLE_ENABLED } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
+import { ChatSourceContext } from "../chat-source-context.tsx";
+import { conversationTitle } from "../conversation-presentation.tsx";
 import { ConversationPage } from "../messages-page.tsx";
 
 type PageProps = ComponentProps<typeof ConversationPage>;
@@ -18,12 +22,18 @@ type PageProps = ComponentProps<typeof ConversationPage>;
  * 「加好友」 action that opens the owner's card instead of the toggle.
  */
 export function PeopleConversation({
+	onContacts,
+	onCreateHumanGroup,
 	onSwitch,
 	onAddFriend,
+	onAddContact,
 	...page
 }: PageProps & {
+	onContacts?: () => void;
+	onCreateHumanGroup?: () => void;
 	/** Moves to the other half of the pair without adding a history entry. */
 	onSwitch: (conversationId: string) => void;
+	onAddContact?: () => void;
 	onAddFriend: (handle: string, title: string) => void;
 }) {
 	const { t } = useTranslation();
@@ -33,6 +43,42 @@ export function PeopleConversation({
 	const { items, pairOf, peopleRows } = useConversationGroups();
 	const pair = pairOf(page.conversationId);
 	const current = items?.find((item) => item.id === page.conversationId);
+	if (PEOPLE_ENABLED && current && isMixedGroup(current, person?.id)) {
+		return (
+			<PageFrame
+				title={conversationTitle(current, person?.id)}
+				width="full"
+				afterTopBar={
+					<div className="flex flex-wrap items-center gap-x-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
+						<p className="text-caption text-[var(--color-text-secondary)]">{t("people.mixedHistory")}</p>
+						{onCreateHumanGroup && (
+							<Button size="sm" variant="link" className="shrink-0 whitespace-nowrap" onClick={onCreateHumanGroup}>
+								{t("people.newHumanGroup")}
+							</Button>
+						)}
+					</div>
+				}
+			>
+				<GroupHistory conversationId={current.id} personId={person?.id} />
+			</PageFrame>
+		);
+	}
+	if (PEOPLE_ENABLED && current && isPeopleConversation(current)) {
+		return (
+			<ConversationPage
+				{...page}
+				header={{
+					caption: t(current.kind === "group" ? "people.groupRead" : "people.directRead"),
+				}}
+			/>
+		);
+	}
+	if (PEOPLE_ENABLED && page.conversationId)
+		return (
+			<PageFrame>
+				<EmptyState title={t(items ? "friendRequests.chatUnavailable" : "app.loading")} />
+			</PageFrame>
+		);
 	const peer = current && current.kind === "direct" ? conversationPeer(current, person?.id) : undefined;
 	const owner = peer?.kind === "bot" ? peer.botOwner : peer;
 	const stranger =
@@ -69,10 +115,23 @@ export function PeopleConversation({
 			</Button>
 		) : undefined;
 	if (!page.conversationId && mode === "wide" && items) {
+		const hasFriends = contacts.data?.items.some((member) => member.kind === "person");
+		const start = hasFriends ? onContacts : onAddContact;
 		return (
 			<PageFrame>
 				<div className="flex flex-1 items-center justify-center">
-					<EmptyState title={t(peopleRows.length ? "people.selectChat" : "people.empty")} />
+					<EmptyState
+						title={t(peopleRows.length ? "people.selectChat" : "people.empty")}
+						action={
+							!peopleRows.length &&
+							contacts.data &&
+							start && (
+								<Button variant="primary" onClick={start}>
+									{t(hasFriends ? "chatActions.contacts" : "chatActions.addContact")}
+								</Button>
+							)
+						}
+					/>
 				</div>
 			</PageFrame>
 		);
@@ -88,4 +147,14 @@ export function PeopleConversation({
 			}}
 		/>
 	);
+}
+
+function GroupHistory({ conversationId, personId }: { conversationId: string; personId: string | undefined }) {
+	const { state } = useLocation();
+	const target = state?.notification;
+	const messageId =
+		target?.conversationId === conversationId && target.recipientMemberId === personId
+			? target.messageId
+			: state?.statusMessageId;
+	return <ChatSourceContext conversationId={conversationId} messageId={messageId} />;
 }

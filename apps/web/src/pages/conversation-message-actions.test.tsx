@@ -204,6 +204,16 @@ test("attachment-only messages have no copy action, and visible cards cannot be 
 			}),
 		).map(({ id }) => id),
 	).toEqual(["quote", "forward", "recall", "delete"]);
+	expect(
+		menu(
+			group,
+			message(self, {
+				body: null,
+				voice: { durationMs: 1400, transcription: "pending" },
+				attachments: [{ id: "voice", name: "voice.m4a", mimeType: "audio/mp4", kind: "audio", size: 120 }],
+			}),
+		).map(({ id }) => id),
+	).toContain("forward");
 	expect(menu(group, message(bot, { cardId: "agent-card" })).map(({ id }) => id)).toEqual([
 		"copy",
 		"quote",

@@ -5,7 +5,9 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Mic } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PEOPLE_ENABLED } from "../app/conversation-path.ts";
 import { defaultMeetingReadingMode, MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
+import { MeetingExcerpt } from "./meeting-excerpt.tsx";
 import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
 import { MeetingPeople } from "./meeting-people.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
@@ -71,15 +73,15 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 				) : null}
 			</div>
 		);
+	const mode = location?.mode ?? (query.data.summary?.trim() ? "notes" : "original");
+	const fresh =
+		query.isFetchedAfterMount && query.isSuccess && query.data.id === id && !meetingAccessLost(query.failureReason);
 	return (
 		<div className="recording-reader-pane" data-recording-reader>
 			<MeetingReading
 				meeting={query.data}
 				merge={
-					query.data.id === id &&
-					query.isFetchedAfterMount &&
-					query.isSuccess &&
-					!meetingAccessLost(query.failureReason) ? (
+					fresh ? (
 						<MeetingOfflineMerge
 							meeting={query.data}
 							onOpen={(target, title) => {
@@ -95,6 +97,7 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 						<MeetingPeople id={id} people={query.data.relatedPeople} />
 					) : null
 				}
+				canForwardMinutes={fresh}
 				mode={location?.mode ?? defaultMeetingReadingMode(query.data)}
 				source={location?.source ?? null}
 				anchorRequest={location}
@@ -103,7 +106,14 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 					await retry.mutateAsync({ id: query.data.id, confirmUnknown });
 				}}
 				retrying={retry.isPending}
-				action={<FullTaskLink id={id} />}
+				action={
+					<>
+						{PEOPLE_ENABLED && fresh && mode === "original" && query.data.status === "completed" ? (
+							<MeetingExcerpt key={id} meeting={query.data} />
+						) : null}
+						<FullTaskLink id={id} />
+					</>
+				}
 			/>
 		</div>
 	);

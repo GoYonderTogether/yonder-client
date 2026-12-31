@@ -48,11 +48,11 @@ import { FocusedMessages } from "./focused-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
 import { useLowQuota } from "./low-quota.ts";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
+import { SelectionSearch, useMessageSelection } from "./message-selection.tsx";
 import { quotaTurns } from "./quota-turns.ts";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
-import "./item-focus-motion.css";
 
 const jumpButtonClass =
 	"pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]";
@@ -100,7 +100,6 @@ export function ConversationPage({
 	};
 }) {
 	const { t } = useTranslation();
-	const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { mode, desktop, readingChat, left: shellLeft } = useShellChrome();
@@ -158,6 +157,11 @@ export function ConversationPage({
 		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
 		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
+	const selection = useMessageSelection(
+		conversationId,
+		items ?? [],
+		Boolean(conversation && readActive && !focus && items?.length),
+	);
 	const replenishedAt = quota.data?.replenishedAt ?? quota.data?.cycle.start;
 	const turns = useMemo(() => quotaTurns(items ?? [], person?.id, replenishedAt), [items, person?.id, replenishedAt]);
 	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
@@ -168,6 +172,8 @@ export function ConversationPage({
 			: undefined,
 		person?.id,
 		Boolean(item?.intro),
+		undefined,
+		selection.active,
 	);
 	const {
 		jumpBar,
@@ -341,10 +347,36 @@ export function ConversationPage({
 			? null
 			: agentHeader;
 
+	const history = {
+		conversation,
+		messages: serverItems ?? [],
+		onJump: jumpToQuote,
+		pageCount: messages.data?.pages.length ?? 0,
+		loadEarlier: messages.hasNextPage ? loadEarlier : undefined,
+		loading: messages.isFetching,
+		failed: messages.isFetchNextPageError,
+	};
 	return (
 		<div className="relative flex min-h-0 flex-1 flex-col">
 			<PageFrame
-				floatingHeader={floatingHeader}
+				floatingHeader={floatingHeader && !selection.active}
+				contextualHeader={
+					selection.active
+						? {
+								leading: (
+									<Button variant="ghost" onClick={selection.clear}>
+										{t("app.cancel")}
+									</Button>
+								),
+								title: (
+									<span role="status" className="truncate">
+										{t("chat.messagesSelected", { count: selection.messages.length })}
+									</span>
+								),
+								action: <SelectionSearch {...history} />,
+							}
+						: undefined
+				}
 				conversationHeader
 				leading={
 					!shellLeft && mainBotHome && location.state?.fromTimeline ? (
@@ -371,15 +403,17 @@ export function ConversationPage({
 							data-chat-identity
 							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-control-sm)] text-start"
 							onClick={openIdentity}
+							aria-label={title}
+							title={header?.caption}
 						>
-							{title}
+							{header?.caption ? <ConversationTitle title={title} caption={header.caption} /> : title}
 						</button>
 					) : (
 						title
 					)
 				}
 				titleAlign={agent && !item && !header?.title && !leading ? "center" : "start"}
-				afterTopBar={afterTopBar}
+				afterTopBar={!selection.active && afterTopBar}
 				scrollOverlay={
 					focus ? (
 						<FocusedMessages
@@ -402,17 +436,7 @@ export function ConversationPage({
 						<div className="flex items-center gap-[var(--spacing-2)]">
 							{header?.trailing}
 							{openIdentity ? (
-								<ConversationSettingsButton
-									onOpen={openIdentity}
-									conversation={conversation}
-									messages={serverItems ?? []}
-									onJump={jumpToQuote}
-									pageCount={messages.data?.pages.length ?? 0}
-									loadEarlier={messages.hasNextPage ? loadEarlier : undefined}
-									loading={messages.isFetching}
-									failed={messages.isFetchNextPageError}
-									bot={Boolean(agent)}
-								/>
+								<ConversationSettingsButton onOpen={openIdentity} {...history} bot={Boolean(agent)} />
 							) : null}
 						</div>
 					) : undefined
@@ -480,7 +504,7 @@ export function ConversationPage({
 								lowQuota={lowQuota?.conversationId === conversation.id ? lowQuota : undefined}
 								onOpenQuota={() => openSection("/me/quota")}
 								items={items}
-								selectionSlot={selectionSlot}
+								selection={selection}
 								hasFullHistory={!messages.hasNextPage}
 								conversation={conversation}
 								person={person}
@@ -597,10 +621,6 @@ export function ConversationPage({
 					onDelivered={notificationSendCallback(person?.id)}
 				/>
 			) : null}
-			<div
-				ref={setSelectionSlot}
-				className="mx-auto w-full max-w-[var(--width-reading)] shrink-0 px-[var(--spacing-2)] empty:hidden"
-			/>
 			{!focus ? (
 				<div
 					ref={jumpBar}

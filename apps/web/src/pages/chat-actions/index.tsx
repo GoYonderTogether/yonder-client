@@ -14,12 +14,10 @@ import { CreateGroup } from "./create-group.tsx";
 export function ChatActions({
 	onOpen,
 	onOpenMeetings,
-	contactOnly,
 	onOpenVisits,
 }: {
 	onOpen: (id: string) => void;
 	onOpenMeetings?: () => void;
-	contactOnly?: boolean;
 	onOpenVisits?: () => void;
 }) {
 	const { t } = useTranslation();
@@ -60,7 +58,6 @@ export function ChatActions({
 			<ChatMenu
 				mobile={shouldShowScanner()}
 				meetings={Boolean(onOpenMeetings)}
-				contactOnly={Boolean(contactOnly)}
 				visits={Boolean(onOpenVisits)}
 				onSelect={(next) => void select(next)}
 			/>

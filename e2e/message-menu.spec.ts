@@ -2,12 +2,7 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 import { dragExcerptHandle, selectMessageText } from "./fixtures/touch-excerpt.ts";
 
-/**
- * The message menu after the 2026-12-10 consolidation (166ad2b68): one compact panel with up to
- * three groups — what you do with the message, what you think of it, what you do to it. The chat
- * itself is the main Bot's direct chat at `/ai`; group and people chats are retired (a91a09a5c), so
- * everything that needed a group's sender runs, member names or @Ta moved with them.
- */
+/** The main Bot menu groups message actions, feedback and destructive actions. People menus are covered separately. */
 test.use({ screenshot: "off", trace: "off" });
 
 const longText =
@@ -82,7 +77,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 		"复制",
 		"回复",
 		"选取文字",
-		"分享",
+		"转发",
 		"记下",
 		"多选",
 		"点赞",
@@ -95,7 +90,7 @@ test("the message menu is the consolidated copy, quote, forward, select, feedbac
 	await page.keyboard.press("Escape");
 	await expect(incoming.locator(".message-bubble")).toBeFocused();
 	await page.locator('[data-message-id="menu-02"]').click({ button: "right" });
-	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "回复", "分享", "记下", "多选", "删除"]);
+	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "回复", "转发", "记下", "多选", "删除"]);
 	await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
 });
 
@@ -297,7 +292,7 @@ test.describe("touch", () => {
 				"复制",
 				"回复",
 				"选取文字",
-				"分享",
+				"转发",
 				"记下",
 				"多选",
 				"点赞",

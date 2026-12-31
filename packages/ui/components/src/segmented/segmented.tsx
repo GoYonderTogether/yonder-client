@@ -5,6 +5,8 @@ import { cn } from "../cn.ts";
 export interface SegmentOption {
 	value: string;
 	label: ReactNode;
+	/** A non-interactive count, kept outside the text flow so changes never move the label. */
+	badge?: ReactNode;
 	disabled?: boolean;
 }
 
@@ -71,6 +73,7 @@ export function Segmented({
 		<div
 			{...props}
 			role="radiogroup"
+			data-page-switcher={size === "page" || undefined}
 			aria-disabled={disabled || undefined}
 			onKeyDown={onKeyDown}
 			className={cn(
@@ -123,7 +126,7 @@ export function Segmented({
 							"flex items-center",
 							tiles
 								? "rounded-[var(--radius-control)]"
-								: "rounded-[var(--radius-full)] px-[var(--spacing-3)] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
+								: "rounded-[var(--radius-full)] px-[var(--segment-padding,var(--spacing-3))] transition-[background-color,color,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 							fullWidth && "min-w-0 w-full justify-center",
 							!tiles &&
 								value === option.value &&
@@ -136,6 +139,9 @@ export function Segmented({
 							option.label
 						)}
 					</span>
+					{option.badge && (
+						<span className="pointer-events-none absolute end-0 top-0 -translate-y-1/2">{option.badge}</span>
+					)}
 				</label>
 			))}
 		</div>

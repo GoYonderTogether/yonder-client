@@ -255,7 +255,7 @@ test("the same dock owns root navigation and restores it after attachments close
 	const composer = screen.getByRole("textbox", { name: "Message" });
 	expect(dock).toContainElement(composer);
 
-	rerender(<AppShell {...mainBot()} composerAttachmentOpen />);
+	rerender(<AppShell {...mainBot()} hideMobileTabs />);
 	expect(screen.queryByRole("navigation", { name: "Tabs" })).not.toBeInTheDocument();
 	expect(screen.getByRole("textbox", { name: "Message" })).toBe(composer);
 

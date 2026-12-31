@@ -17,6 +17,11 @@ const audioState = vi.hoisted(() => ({
 	seekTo: vi.fn(),
 }));
 
+vi.mock("../app/conversation-path.ts", async (original) => ({
+	...(await original<typeof import("../app/conversation-path.ts")>()),
+	PEOPLE_ENABLED: true,
+}));
+
 vi.mock("@yonder/ui-data", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@yonder/ui-data")>();
 	return {
@@ -513,6 +518,30 @@ test("removes the offline quote and time when the source changes or the same ver
 	expect(audioState.seekTo).not.toHaveBeenCalled();
 });
 
+test("minutes are offered only from a current completed notes view", () => {
+	const view = (mode: "notes" | "original", fresh: boolean, overrides: Partial<MeetingRecord> = {}) => (
+		<I18nextProvider i18n={i18n}>
+			<MeetingReading
+				meeting={makeMeeting(overrides)}
+				mode={mode}
+				canForwardMinutes={fresh}
+				source={null}
+				onRead={vi.fn()}
+			/>
+		</I18nextProvider>
+	);
+	const { rerender } = render(view("notes", true));
+	const action = () => screen.queryByRole("button", { name: "转发纪要" });
+	expect(action()).toBeVisible();
+	rerender(view("original", true));
+	expect(action()).toBeNull();
+	rerender(view("notes", false));
+	expect(action()).toBeNull();
+	rerender(view("notes", true, { status: "failed" }));
+	expect(action()).toBeNull();
+	rerender(view("notes", true, { summary: " " }));
+	expect(action()).toBeNull();
+});
 test("keeps the live topics while the write-up is pending and preserves the final write-up as the default", () => {
 	const liveSummary = { title: "上线决议", body: "**[02:10] 发布安排**\n- 下周上线。", throughMs: 135_000 };
 	const meeting = makeMeeting({
