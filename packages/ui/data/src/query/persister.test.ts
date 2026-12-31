@@ -9,6 +9,28 @@ import { deviceTimeZone } from "./timeline-snapshot.ts";
 
 afterEach(() => vi.useRealTimers());
 
+test("a restored conversation list displays its cached badges but verifies unread counts on mount", async () => {
+	const client = createQueryClient();
+	const storage = createMemoryStorage();
+	const key = keys.conversations.list();
+	const list = { items: [{ id: "chat", unreadCount: 0 }] };
+	client.setQueryData(key, list);
+	storage.set(
+		CACHE_STORAGE_KEY,
+		JSON.stringify({ buster: CACHE_VERSION, timestamp: Date.now(), clientState: dehydrate(client) }),
+	);
+	const restored = createQueryClient();
+	await persistQueryClientRestore({
+		queryClient: restored,
+		persister: createPersister(storage),
+		buster: CACHE_VERSION,
+	});
+	expect(restored.getQueryState(key)).toMatchObject({ data: list, isInvalidated: true });
+	expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+	client.clear();
+	restored.clear();
+});
+
 test("does not persist private content or restore old cards and notification preferences", async () => {
 	const client = createQueryClient();
 	const path = "/notes/private.md";

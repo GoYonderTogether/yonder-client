@@ -1,14 +1,12 @@
-/**
- * The rules the message list follows, as pure functions so the browser behaviour is decided in one
- * place: a reader at the end follows new messages, a reader above it keeps the position they chose,
- * and the reader's own message always goes to the end.
- */
+import { emptyRowReason, isReadableMessage, type RowRendering } from "@yonder/chat-model";
+import type { Message } from "@yonder/protocol";
+
 export const STICK_DISTANCE = 48;
 /** How far the reader has to leave the end before 「回到最新」 appears. */
 export const LATEST_DISTANCE = 120;
 
 export type ScrollMetrics = { scrollHeight: number; clientHeight: number; scrollTop: number };
-export type ScrollItem = { id: string; senderId?: string | undefined };
+type ScrollItem = { id: string; senderId?: string | undefined };
 
 export function distanceToEnd({ scrollHeight, clientHeight, scrollTop }: ScrollMetrics) {
 	return scrollHeight - clientHeight - scrollTop;
@@ -41,9 +39,34 @@ export function isOwnMessage(item: ScrollItem | undefined, selfId: string | unde
 	return !replaced && (item.id.startsWith(OPTIMISTIC_PREFIX) || Boolean(selfId && item.senderId === selfId));
 }
 
-/** How many messages were appended after the last one the reader had already seen. */
-export function appendedSince(items: readonly ScrollItem[], lastSeenId: string) {
-	if (!lastSeenId) return items.length;
-	const index = items.findLastIndex((item) => item.id === lastSeenId);
-	return index < 0 ? 0 : items.length - index - 1;
+/** A stream may finish after a newer row. Keep arrival order on screen, even across a history prepend. */
+export function messageArrivals(
+	previous: readonly Message[],
+	items: readonly Message[],
+	unseen: ReadonlySet<string>,
+	selfId: string | undefined,
+	support?: RowRendering,
+) {
+	const before = new Map(previous.map((message) => [message.id, message]));
+	const last = previous.at(-1)?.id;
+	const boundary = items.findLastIndex((message) => before.has(message.id));
+	const pending = new Set<string>();
+	let own = false;
+	let incoming = false;
+	for (const [index, message] of items.entries()) {
+		const old = before.get(message.id);
+		if (!old) {
+			// A replacement page without an overlapping row is a fresh baseline.
+			if (index <= boundary || (boundary < 0 && !last?.startsWith(OPTIMISTIC_PREFIX))) continue;
+			if (isOwnMessage(message, selfId)) {
+				own ||= isOwnMessage(message, selfId, last);
+				continue;
+			}
+		} else if (!unseen.has(message.id) && (old === message || !selfId || isReadableMessage(old, selfId, support))) {
+			continue;
+		}
+		incoming ||= (!old || Boolean(emptyRowReason(old, support))) && !emptyRowReason(message, support);
+		if (selfId && isReadableMessage(message, selfId, support)) pending.add(message.id);
+	}
+	return { own, incoming, pending };
 }

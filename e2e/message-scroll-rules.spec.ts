@@ -1,6 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import type { Message } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 /**
@@ -128,16 +128,203 @@ test("someone else's message follows at the end and never moves a reader above i
 	await expect(page.getByRole("log").getByText("离开底部后收到的第一条")).toBeAttached();
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);
 	await expect(jump(page)).toBeVisible();
-	await expect(jump(page)).toHaveText("1");
+	await expect(jump(page)).toHaveText("1 条新消息");
 	await expect(jump(page)).toHaveAccessibleName("1 条新消息");
 	api.create(message("message-72", "离开底部后收到的第二条"));
 	await expect(page.getByRole("log").getByText("离开底部后收到的第二条")).toBeAttached();
-	await expect(jump(page)).toHaveText("2");
+	await expect(jump(page)).toHaveText("2 条新消息");
 	await expect(jump(page)).toHaveAccessibleName("2 条新消息");
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);
 	await jump(page).click();
 	await expectAtEnd(page);
 	await expect(jump(page)).toHaveCount(0);
+});
+
+test("a tap leaves following enabled, a touch during the return stops it, and reduced motion lands immediately", async ({
+	page,
+}) => {
+	const api = await isolateChat(page, { items: history });
+	const reads: string[] = [];
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [{ ...conversation, unreadCount: 1 }] } }),
+	);
+	await page.route("**/v1/conversations/*/read", (route) => {
+		reads.push(route.request().postDataJSON().messageId);
+		return route.fulfill({ json: { ok: true } });
+	});
+	await openChat(page);
+	await expect.poll(() => reads).toEqual(["message-59"]);
+	await expectAtEnd(page);
+	await expect.poll(api.connected).toBe(true);
+	const panel = scroller(page);
+	await panel.evaluate((el) => {
+		el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+		el.addEventListener("scroll", () => {
+			if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) el.dataset.intermediate = "true";
+		});
+	});
+	const empty = message("message-80", "", false, true);
+	api.create(empty);
+	api.update({ ...empty, body: "空回复开始有正文", streaming: false, version: 2 });
+	await expect(page.getByText("空回复开始有正文")).toBeAttached();
+	await expectAtEnd(page);
+	await expect(panel).toHaveAttribute("data-intermediate", "true");
+	await expect.poll(() => reads).toEqual(["message-59", "message-80"]);
+
+	await leaveTheEnd(page, 1200);
+	const initial = await scrollTop(page);
+	api.create(message("message-81", "中途停下时仍未看到"));
+	await expect(jump(page)).toHaveAccessibleName("1 条新消息");
+	await panel.evaluate((el) => {
+		el.addEventListener(
+			"scroll",
+			() => {
+				el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+				el.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
+				el.dataset.stoppedAt = String(el.scrollTop);
+			},
+			{ once: true },
+		);
+	});
+	await jump(page).click();
+	await expect(panel).toHaveAttribute("data-stopped-at", /\d/);
+	const stopped = Number(await panel.getAttribute("data-stopped-at"));
+	expect(stopped).toBeGreaterThan(initial);
+	await expect(jump(page)).toHaveAccessibleName("1 条新消息");
+	const growing = message("message-82", "刚开始流式输出", false, true);
+	api.create(growing);
+	await expect(page.getByText("刚开始流式输出")).toBeAttached();
+	api.update({ ...growing, body: `${paragraph.repeat(4)}流式更新`, version: 2 });
+	await expect(page.getByText("流式更新")).toBeAttached();
+	await expect(jump(page)).toHaveAccessibleName("1 条新消息");
+	api.update({ ...growing, body: "流式结束", version: 3, streaming: false });
+	await expect(jump(page)).toHaveAccessibleName("2 条新消息");
+	expect(await scrollTop(page)).toBe(stopped);
+	expect(reads).toEqual(["message-59", "message-80"]);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const remaining = await jump(page).evaluate((button) => {
+		button.click();
+		const scroll = document.querySelector("[data-conversation-scroll]");
+		if (!scroll) throw new Error("No chat");
+		return scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop;
+	});
+	expect(remaining).toBeLessThanOrEqual(1);
+	await expect(jump(page)).toHaveCount(0);
+	await expect.poll(() => reads).toEqual(["message-59", "message-80", "message-82"]);
+});
+
+test("a long batch jumps to the first unseen row and counts only those still below the viewport", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 740 });
+	const api = await isolateChat(page, { items: history });
+	await openChat(page);
+	await expectAtEnd(page);
+	await expect.poll(api.connected).toBe(true);
+	await leaveTheEnd(page, 900);
+	for (let n = 70; n < 74; n++) api.create(message(`message-${n}`, `第一段 ${n}\n\n${paragraph.repeat(6)}`));
+	await expect(jump(page)).toHaveAccessibleName("4 条新消息");
+	await scroller(page).evaluate((el) => {
+		let frames = 0;
+		el.addEventListener("scroll", () => {
+			el.dataset.frames = String(++frames);
+		});
+	});
+	await jump(page).click();
+	const first = page.locator('[data-message-id="message-70"]');
+	await expect(first).toBeInViewport();
+	await expect(first).toHaveAttribute("data-message-highlighted", "jump");
+	expect(Number(await scroller(page).getAttribute("data-frames"))).toBeGreaterThan(1);
+	await expect(jump(page)).toHaveAccessibleName(/[23] 条新消息/);
+	expect(await gap(page)).toBeGreaterThan(100);
+	await scroller(page).evaluate((el) => {
+		el.scrollTop = el.scrollHeight;
+	});
+	await expect(jump(page)).toHaveCount(0);
+});
+
+test.describe("People on a phone", () => {
+	test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
+	test("returning from a chat tool holds the reading position, reopening the same group starts at the end", async ({
+		page,
+	}, info) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const api = await isolateChat(page);
+		const peers = ["林晓", "陈悦"].map((displayName, i) => ({
+			...person,
+			id: `friend${i}`,
+			handle: `friend${i}`,
+			displayName,
+		}));
+		const group = {
+			...conversation,
+			id: "weekend",
+			kind: "group",
+			title: "周末小组",
+			isPrimary: false,
+			pinned: false,
+			members: [person, ...peers].map((m) => ({ ...m, memberId: m.id })),
+		};
+		const items = history.map((m) => ({
+			...m,
+			conversationId: group.id,
+			senderKind: person.kind,
+			senderId: "friend0",
+		}));
+		const reads: string[] = [];
+		await page.route("**/v1/contacts", (r) => r.fulfill({ json: { items: peers } }));
+		await page.route("**/v1/conversations", (r) =>
+			r.fulfill({
+				json: {
+					items: [conversation, { ...group, lastMessage: items.at(-1), lastMessageAt: items.at(-1)?.createdAt }],
+				},
+			}),
+		);
+		await page.route("**/v1/conversations/weekend/messages*", (r) =>
+			r.fulfill({ json: { items, nextCursor: null, hasMore: false } }),
+		);
+		await page.route("**/v1/conversations/weekend/read", (r) => {
+			reads.push(r.request().postDataJSON().messageId);
+			group.unreadCount = 0;
+			return r.fulfill({ json: { ok: true } });
+		});
+		await page.goto("/people");
+		const row = page.getByRole("list", { name: "人" }).getByRole("button", { name: /周末小组/ });
+		await row.tap();
+		await expect(page).toHaveURL(/\/people\/weekend$/);
+		await expectAtEnd(page);
+		await leaveTheEnd(page, 1056);
+		const held = await scrollTop(page);
+		await page.getByRole("button", { name: "查找聊天记录", exact: true }).tap();
+		const search = page.getByRole("dialog", { name: "查找聊天记录" });
+		await expect(search).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(search).toBeHidden();
+		await expect.poll(() => scrollTop(page)).toBe(held);
+		await page.getByRole("button", { name: "返回", exact: true }).tap();
+		await expect(page).toHaveURL(/\/people$/);
+		await expect(row).toBeVisible();
+		const reply = {
+			...message("group-60", "列表期间收到", true),
+			conversationId: group.id,
+			senderId: "friend1",
+			createdAt: new Date().toISOString(),
+		};
+		items.push(reply);
+		group.unreadCount = 1;
+		api.create(reply);
+		api.reloadConversation();
+		await expect(row).toContainText("列表期间收到");
+		expect(reads).toEqual([]);
+		await row.tap();
+		await expect(page).toHaveURL(/\/people\/weekend$/);
+		await expectAtEnd(page);
+		await expect(page.locator('[data-message-id="group-60"]')).toBeInViewport();
+		await expect(jump(page)).toHaveCount(0);
+		await expect.poll(() => reads).toEqual(["group-60"]);
+		await expect.poll(() => scroller(page).evaluate((el) => Math.abs(el.getBoundingClientRect().left))).toBeLessThan(1);
+		await expectAtEnd(page);
+		await page.screenshot({ path: info.outputPath("group-reopened.png"), animations: "disabled" });
+	});
 });
 
 test("opening an unread Bot clears its badge before any focus or read acknowledgement", async ({ page }) => {
@@ -351,10 +538,10 @@ test("English readers see the same count in their own words", async ({ page }) =
 	await leaveTheEnd(page);
 	api.create(message("message-75", "a message while away"));
 	await expect(page.getByRole("log").getByText("a message while away")).toBeAttached();
-	await expect(jump(page)).toHaveText("1");
+	await expect(jump(page)).toHaveText("1 new message");
 	await expect(jump(page)).toHaveAccessibleName("1 new message");
 	api.create(message("message-76", "another message while away"));
-	await expect(jump(page)).toHaveText("2");
+	await expect(jump(page)).toHaveText("2 new messages");
 	await expect(jump(page)).toHaveAccessibleName("2 new messages");
 });
 

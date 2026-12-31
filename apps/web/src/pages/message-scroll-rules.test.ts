@@ -1,10 +1,11 @@
+import type { Message } from "@yonder/protocol";
 import { describe, expect, test } from "vitest";
 import {
-	appendedSince,
 	distanceToEnd,
 	isAtEnd,
 	isLatestAway,
 	isOwnMessage,
+	messageArrivals,
 	STICK_DISTANCE,
 } from "./message-scroll-rules.ts";
 
@@ -59,18 +60,54 @@ describe("own messages", () => {
 	});
 });
 
-describe("counting what arrived while away", () => {
-	const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
-	test("counts only the messages after the last one seen", () => {
-		expect(appendedSince(items, "b")).toBe(2);
-		expect(appendedSince(items, "d")).toBe(0);
+describe("readable arrivals", () => {
+	const row = (id: string, extra: Partial<Message> = {}): Message => ({
+		id,
+		body: id,
+		conversationId: "chat",
+		senderId: "other",
+		senderKind: "bot",
+		type: "text",
+		attachments: [],
+		createdAt: id,
+		replyToId: null,
+		editedAt: null,
+		streaming: false,
+		version: 1,
+		...extra,
 	});
-
-	test("a last id that is gone means nothing was appended by this render", () => {
-		expect(appendedSince(items, "removed")).toBe(0);
+	const first = row("a");
+	const temp = row("temp_nonce", { senderId: "me" });
+	const saved = row("saved", { senderId: "me" });
+	test("an older page, a replaced optimistic send and a live reply can arrive together", () => {
+		const result = messageArrivals([first, temp], [row("past"), first, saved, row("b")], new Set(), "me");
+		expect(result.own).toBe(false);
+		expect([...result.pending]).toEqual(["b"]);
+		expect(messageArrivals([first], [first, temp, row("b")], new Set(), "me").own).toBe(true);
 	});
-
-	test("with no previous render every message is new", () => {
-		expect(appendedSince(items, "")).toBe(4);
+	test("blank rows and stream chunks count once, only when readable, in message order", () => {
+		const empty = row("bot", { body: "" });
+		const stream = row("bot", { streaming: true });
+		const middle = row("middle");
+		const before = [first, empty, middle];
+		const after = [first, stream, middle];
+		const initial = messageArrivals([first], before, new Set(), "me");
+		expect([...initial.pending]).toEqual(["middle"]);
+		const streaming = messageArrivals(before, after, initial.pending, "me");
+		expect([...streaming.pending]).toEqual(["middle"]);
+		expect(streaming.incoming).toBe(true);
+		const next = [first, { ...stream, body: "continued" }, middle];
+		expect(messageArrivals(after, next, streaming.pending, "me").incoming).toBe(false);
+		const done = [first, row("bot"), middle];
+		expect([...messageArrivals(after, done, streaming.pending, "me").pending]).toEqual(["bot", "middle"]);
+		expect(messageArrivals(done, [first, row("bot", { version: 2 }), middle], new Set(), "me").pending.size).toBe(0);
+	});
+	test("a replacement page and hidden cards do not count", () => {
+		const task = row("task", { body: null, taskSession: { id: "x", title: "x" } });
+		expect(messageArrivals([first], [row("other")], new Set(), "me").pending.size).toBe(0);
+		expect(messageArrivals([first], [first, task], new Set(), "me").pending.size).toBe(0);
+		expect([...messageArrivals([first], [first, task], new Set(), "me", { taskSessions: true }).pending]).toEqual([
+			"task",
+		]);
 	});
 });

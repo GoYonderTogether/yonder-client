@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 	unreadCount: 2,
 	fetched: true,
 	fetching: false,
+	atLatest: true,
 	botChat: false,
 	markRead: vi.fn(),
 	jump: vi.fn(),
@@ -27,13 +28,13 @@ vi.mock("../lib/foreground.ts", () => ({
 	isForeground: () => state.foreground,
 	useForeground: () => state.foreground,
 }));
-// The reader sits far above the end: the old rule would not have read anything here.
 vi.mock("./use-message-scroll.ts", () => ({
 	useMessageScroll: () => ({
 		bottom: { current: null },
-		showLatest: true,
-		newCount: 1,
-		atBottom: false,
+		showLatest: !state.atLatest,
+		newCount: state.atLatest ? 0 : 1,
+		atBottom: true,
+		atLatest: state.atLatest,
 		viewUncovered: () => true,
 		jumpToLatest: vi.fn(),
 	}),
@@ -116,13 +117,26 @@ const marked = () => state.markRead.mock.lastCall?.[2];
 const render_ = (node: ReactNode) => render(node);
 
 beforeEach(() => {
-	Object.assign(state, { foreground: true, unreadCount: 2, fetched: true, fetching: false, botChat: false });
+	Object.assign(state, {
+		foreground: true,
+		unreadCount: 2,
+		fetched: true,
+		fetching: false,
+		atLatest: true,
+		botChat: false,
+	});
 	state.markRead.mockClear();
 });
 
-test("a focused open chat is read up to its newest message although the reader is above the end", () => {
-	render_(page());
+test("even near the end, new messages are acknowledged only after reaching the latest one", () => {
+	state.atLatest = false;
+	const view = render_(page());
+	expect(marked()).toBeUndefined();
+	expect(view.getByRole("button", { name: "1 new message" })).toHaveTextContent("1 new message");
+	state.atLatest = true;
+	view.rerender(page());
 	expect(marked()).toBe("last");
+	expect(view.queryByRole("button", { name: "1 new message" })).toBeNull();
 });
 
 test("switching or leaving an item never remounts the underlying chat or keeps outgoing messages interactive", () => {

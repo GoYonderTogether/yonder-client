@@ -349,6 +349,7 @@ export const en = {
 		newMessages_other: "{{count}} new messages",
 		loadingEarlier: "Loading earlier messages…",
 		retryEarlier: "Retry loading earlier messages",
+		earlierLoadFailed: "Could not load earlier messages.",
 		memoryUpdated: "Memory updated",
 		photoArchive: photoArchiveEn,
 		connectorIntake: connectorIntakeEn,

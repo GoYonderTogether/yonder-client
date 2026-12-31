@@ -113,7 +113,29 @@ export function isRecordingNoteCard(message: Message): boolean {
 	);
 }
 
+export function isReadableMessage(message: Message, personId: string, support: RowRendering = {}): boolean {
+	return !(
+		message.id.startsWith("temp_") ||
+		message.senderId === personId ||
+		message.streaming ||
+		message.system?.event === "memory_updated" ||
+		// A failure can draw a retry control without having delivered a reply.
+		(message.type === "text" &&
+			message.run?.status === "failed" &&
+			!message.body?.trim() &&
+			!message.attachments.length) ||
+		emptyRowReason(message, support)
+	);
+}
+
 /** A finished Bot reply can become readable after a message sent later in the chat. */
+export function compareReadableMessages(a: Message, b: Message) {
+	const at = a.readableAt ?? a.createdAt;
+	const previous = b.readableAt ?? b.createdAt;
+	if (at !== previous) return at > previous ? 1 : -1;
+	return a.id === b.id ? 0 : a.id > b.id ? 1 : -1;
+}
+
 export function newestReadableMessage(
 	items: readonly Message[],
 	personId: string,
@@ -121,34 +143,15 @@ export function newestReadableMessage(
 ): string | undefined {
 	let newest: Message | undefined;
 	for (const message of items) {
-		if (
-			message.id.startsWith("temp_") ||
-			message.senderId === personId ||
-			message.streaming ||
-			message.system?.event === "memory_updated" ||
-			// A failure can draw a retry control without having delivered a reply.
-			(message.type === "text" &&
-				message.run?.status === "failed" &&
-				!message.body?.trim() &&
-				!message.attachments.length) ||
-			emptyRowReason(message, support)
-		)
-			continue;
-		const at = message.readableAt ?? message.createdAt;
-		const previous = newest?.readableAt ?? newest?.createdAt;
-		if (!newest || !previous || at > previous || (at === previous && message.id > newest.id)) newest = message;
+		if (!isReadableMessage(message, personId, support)) continue;
+		if (!newest || compareReadableMessages(message, newest) > 0) newest = message;
 	}
 	return newest?.id;
 }
 
-/**
- * The one read rule of the web and the mini program: an open chat that is in front, with its list
- * fully fetched, is read up to its newest readable message wherever the reader has scrolled. Messages
- * that arrive while the reader is up in history are announced by the chat's own 「N 条新消息」 control,
- * not by a red dot. Returns the message to mark read, or undefined when nothing should be sent.
- */
+/** The surface decides when its newest message is in view. Only acknowledge readable messages. */
 export function messageToMarkRead(input: {
-	/** The chat is open and not covered by another view. */
+	/** The chat is open, uncovered and ready to acknowledge its latest message. */
 	active: boolean;
 	/** The window has focus (desktop and web) or the app is in front (phone). */
 	foreground: boolean;

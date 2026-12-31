@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { Message } from "@yonder/protocol";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useMessageScroll } from "./use-message-scroll.ts";
@@ -20,12 +21,28 @@ beforeEach(() => {
 	);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 const me = "person-me";
 const peer = "person-peer";
-const mine = (id: string) => ({ id, senderId: me });
-const theirs = (id: string) => ({ id, senderId: peer });
+const theirs = (id: string): Message => ({
+	id,
+	body: id,
+	senderId: peer,
+	senderKind: "bot",
+	conversationId: "a",
+	type: "text",
+	attachments: [],
+	createdAt: id,
+	replyToId: null,
+	editedAt: null,
+	streaming: false,
+	version: 1,
+});
+const mine = (id: string): Message => ({ ...theirs(id), senderId: me, senderKind: "person" });
 
 function Harness({
 	children,
@@ -37,28 +54,31 @@ function Harness({
 	loadEarlier,
 	hasLeadingContent = false,
 	endTolerance,
+	selecting = false,
 }: {
 	children?: ReactNode;
 	conversationId?: string;
-	items: { id: string; senderId?: string }[];
+	items: Message[];
 	offset?: (id: string) => number;
 	dockHeight?: () => number;
 	selfId?: string;
 	loadEarlier?: () => void;
 	hasLeadingContent?: boolean;
 	endTolerance?: number;
+	selecting?: boolean;
 }) {
-	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(
+	const { bottom, showLatest, newCount, firstNewId, atLatest, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
 		loadEarlier,
 		selfId,
 		hasLeadingContent,
 		endTolerance,
+		selecting,
 	);
 	return (
 		<main>
-			<div className="overflow-y-auto" data-testid="scroll">
+			<div className="overflow-y-auto" data-testid="scroll" data-at-latest={atLatest} data-first-new={firstNewId}>
 				{children}
 				{offset &&
 					items.map(({ id }) => (
@@ -67,7 +87,8 @@ function Harness({
 							data-message-id={id}
 							ref={(node) => {
 								if (node)
-									node.getBoundingClientRect = () => new DOMRect(0, offset(id) - (node.parentElement?.scrollTop ?? 0));
+									node.getBoundingClientRect = () =>
+										new DOMRect(0, offset(id) - (node.parentElement?.scrollTop ?? 0), 100, 40);
 							}}
 						/>
 					))}
@@ -124,6 +145,134 @@ function scrollBox(scroll: HTMLElement, initialHeight = 1000) {
 		},
 	};
 }
+
+function animatedChat() {
+	vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+	const view = render(<Harness items={[]} />);
+	const scroll = screen.getByTestId("scroll");
+	scroll.style.setProperty("--duration-base", ".2s");
+	scroll.style.setProperty("--duration-slow", "300ms");
+	const box = scrollBox(scroll);
+	Object.defineProperty(scroll, "offsetHeight", { get: () => box.height });
+	view.rerender(<Harness items={[theirs("1")]} />);
+	act(() => resize?.());
+	const advance = (time: number) =>
+		act(() => {
+			vi.advanceTimersByTime(time);
+		});
+	return { scroll, box, view, advance };
+}
+
+test("incoming motion keeps its deadline through stream and image growth and never acknowledges early", () => {
+	const { view, box, scroll, advance } = animatedChat();
+	expect(box.top).toBe(800);
+	expect(scroll.dataset.atLatest).toBe("true");
+	const streamed = { ...theirs("2"), streaming: true };
+	box.height += 80;
+	view.rerender(<Harness items={[theirs("1"), streamed]} />);
+	expect(scroll.dataset.atLatest).toBe("false");
+	expect(box.top).toBe(800);
+	advance(96);
+	expect(box.top).toBeGreaterThan(800);
+	expect(box.top).toBeLessThan(880);
+	expect(scroll.dataset.atLatest).toBe("false");
+	fireEvent.scroll(scroll);
+	box.height += 60;
+	view.rerender(<Harness items={[theirs("1"), theirs("2")]} />);
+	box.height += 60;
+	act(() => resize?.());
+	expect(box.top).toBeLessThan(880);
+	advance(112);
+	expect(box.top).toBe(1000);
+	expect(scroll.dataset.atLatest).toBe("true");
+	expect(screen.queryByRole("button")).toBeNull();
+});
+
+test.each(["touch", "pointer", "wheel", "key", "quote", "selection"])(
+	"%s stops a return immediately, keeping unseen rows until they come into view",
+	(gesture) => {
+		const { view, box, scroll, advance } = animatedChat();
+		box.top = 100;
+		fireEvent.scroll(scroll);
+		box.height += 100;
+		const items = [theirs("1"), theirs("2")];
+		view.rerender(<Harness items={items} offset={() => 1040} />);
+		fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+		advance(64);
+		expect(box.top).toBeGreaterThan(100);
+		expect(box.top).toBeLessThan(900);
+		expect(scroll.dataset.firstNew).toBe("2");
+		if (gesture === "touch") fireEvent.touchStart(scroll);
+		if (gesture === "pointer") fireEvent.pointerDown(scroll);
+		if (gesture === "wheel") fireEvent.wheel(scroll, { deltaY: -15 });
+		if (gesture === "key") fireEvent.keyDown(document.body, { key: "PageUp" });
+		if (gesture === "selection") view.rerender(<Harness items={items} selecting />);
+		if (gesture === "quote") {
+			const messageTarget = scroll.querySelector('[data-message-id="1"]');
+			box.top = 200;
+			fireEvent(scroll, new CustomEvent("scroll", { detail: { messageTarget } }));
+		}
+		const held = box.top;
+		fireEvent.scroll(scroll);
+		box.height += 80;
+		act(() => resize?.());
+		view.rerender(<Harness items={[...items, { ...theirs("3"), streaming: true }]} />);
+		advance(400);
+		expect(box.top).toBe(held);
+		expect(scroll.dataset.firstNew).toBe("2");
+		expect(scroll.dataset.atLatest).toBe("false");
+	},
+);
+
+test("a tap at the end resumes following, while interrupting a short incoming motion keeps the reader in place", () => {
+	const { view, box, scroll, advance } = animatedChat();
+	fireEvent.pointerDown(scroll);
+	fireEvent.pointerUp(scroll);
+	box.height += 80;
+	view.rerender(<Harness items={[theirs("1"), theirs("2")]} />);
+	advance(96);
+	const held = box.top;
+	expect(held).toBeGreaterThan(832);
+	expect(held).toBeLessThan(880);
+	fireEvent.touchStart(scroll);
+	fireEvent.touchEnd(scroll);
+	expect(scroll.dataset.firstNew).toBe("2");
+	box.height += 40;
+	view.rerender(<Harness items={[theirs("1"), theirs("2"), theirs("3")]} />);
+	advance(400);
+	expect(box.top).toBe(held);
+	expect(screen.getByRole("button", { name: "2 new" })).toBeTruthy();
+	box.height += 100;
+	view.rerender(<Harness items={[theirs("1"), theirs("2"), theirs("3"), mine("temp_reply")]} />);
+	expect(box.top).toBe(1020);
+	expect(scroll.dataset.atLatest).toBe("true");
+});
+
+test("crossing part of the unread range updates the first unseen id without recounting it on the way back", () => {
+	vi.stubGlobal("CSS", { escape: (id: string) => id });
+	const view = render(<Harness items={[]} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll);
+	const offset = (id: string) => Number(id) * 100;
+	view.rerender(<Harness items={[theirs("9")]} offset={offset} />);
+	box.top = 200;
+	fireEvent.scroll(scroll);
+	box.height = 1300;
+	const items = ["9", "10", "11", "12"].map(theirs);
+	view.rerender(<Harness items={items} offset={offset} />);
+	expect(scroll.dataset.firstNew).toBe("10");
+	box.top = 950;
+	fireEvent.scroll(scroll);
+	expect(scroll.dataset.firstNew).toBe("12");
+	expect(screen.getByRole("button", { name: "1 new" })).toBeTruthy();
+	box.top = 200;
+	fireEvent.scroll(scroll);
+	view.rerender(<Harness items={items.map(({ id }) => theirs(id))} offset={offset} />);
+	expect(scroll.dataset.firstNew).toBe("12");
+	box.top = 1100;
+	fireEvent.scroll(scroll);
+	expect(scroll.dataset.firstNew).toBeUndefined();
+});
 
 test("follows only at the bottom, interrupts immediately, and resets per conversation", () => {
 	const view = render(<Harness items={[]} />);

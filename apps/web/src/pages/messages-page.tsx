@@ -23,8 +23,8 @@ import {
 	useSendMessage,
 	useStopReply,
 } from "@yonder/ui-data";
-import { PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, ChevronLeft, ChevronsDown, CornerUpLeft } from "lucide-react";
+import { BOT_VISITS_PATH, PageFrame, tabPath, useShellChrome } from "@yonder/ui-shell";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronsDown, CornerUpLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -57,6 +57,7 @@ import { VisitBar } from "./visit-bar.tsx";
 
 const jumpButtonClass =
 	"pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]";
+const newMessagesClass = `${jumpButtonClass} whitespace-nowrap tabular-nums text-[color:var(--color-accent-text)]!`;
 
 export function ConversationPage({
 	conversationId,
@@ -109,6 +110,15 @@ export function ConversationPage({
 	const bot = useBot();
 	const conversations = useConversations();
 	const conversation = item?.conversation ?? conversations.data?.items.find((item) => item.id === conversationId);
+	// The phone keeps the outgoing detail mounted behind its list. Returning from a sheet
+	// or a profile, in contrast, continues the same reading session.
+	const { pathname } = location;
+	const onList =
+		(header && (pathname === tabPath("people") || pathname === "/people/contacts")) ||
+		(item && pathname === tabPath("tasks")) ||
+		(conversation?.visit && pathname === BOT_VISITS_PATH);
+	const openId = onList ? null : conversationId;
+	const reading = readActive && !onList && !focus;
 	const peer = conversation?.kind === "direct" ? conversationPeer(conversation, person?.id) : undefined;
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
@@ -121,8 +131,9 @@ export function ConversationPage({
 	const subtasks =
 		activeTasks.isSuccess && !activeTasks.isPlaceholderData && !activeTasks.isPaused ? activeTasks.data : undefined;
 	const quota = useQuota();
-	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
-	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
+	// On a warm launch, even a cached zero may predate new messages. Refresh both in parallel.
+	const checkingUnread = !item && conversations.isFetching && conversations.isStale;
+	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount || checkingUnread));
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
@@ -158,15 +169,28 @@ export function ConversationPage({
 		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
 		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
-	const selection = useMessageSelection(
-		conversationId,
-		items ?? [],
-		Boolean(conversation && readActive && !focus && items?.length),
-	);
+	const selection = useMessageSelection(conversationId, items ?? [], Boolean(conversation && reading && items?.length));
 	const replenishedAt = quota.data?.replenishedAt ?? quota.data?.cycle.start;
 	const turns = useMemo(() => quotaTurns(items ?? [], person?.id, replenishedAt), [items, person?.id, replenishedAt]);
-	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
-		conversationId,
+	const linkedItems = Boolean(openItem);
+	const support = useMemo(
+		() => ({ agentCards: true, recordingNotes: linkedItems, taskSessions: linkedItems }),
+		[linkedItems],
+	);
+	const {
+		bottom,
+		showLatest,
+		newCount,
+		firstNewId,
+		canFitNewMessages,
+		isJumping,
+		atBottom,
+		atLatest,
+		viewUncovered,
+		scrollToMessage,
+		jumpToLatest,
+	} = useMessageScroll(
+		openId,
 		items,
 		readActive && messages.hasNextPage && !messages.isFetching && !messages.isFetchNextPageError
 			? loadEarlier
@@ -175,16 +199,29 @@ export function ConversationPage({
 		Boolean(item?.intro),
 		undefined,
 		selection.active,
+		support,
 	);
 	const {
 		jumpBar,
 		jump: jumpToQuote,
+		unreadAbove,
+		jumpToUnread,
 		backToQuote,
 		fromEnd,
 		goBack,
 		reset: clearJump,
-	} = useMessageQuoteJump(conversationId, bottom, atBottom, messages);
-	const showJumpLatest = showLatest || Boolean(items?.length && conversation?.unreadCount && !atBottom);
+	} = useMessageQuoteJump(
+		openId,
+		bottom,
+		atBottom,
+		messages,
+		{
+			count: reading && !checkingUnread ? conversation?.unreadCount : undefined,
+			personId: person?.id,
+			support,
+		},
+		scrollToMessage,
+	);
 	const routeState = location.state as {
 		statusMessageId?: string;
 		keyboard?: boolean;
@@ -232,27 +269,27 @@ export function ConversationPage({
 			[...turns.notices.values()].some(
 				(n) => n && !n.reserved && Date.parse(n.createdAt) >= Date.parse(replenishedAt),
 			));
+	const active = reading && !disconnected;
 	const lowQuota = useLowQuota(
 		!item && conversation && isOwnedBotChat(conversation, person, bot, contacts) ? person?.id : undefined,
 		quota.data,
 		serverItems,
-		readActive && !focus && !disconnected && foreground && !messages.isFetching && !quota.isFetching,
+		active && foreground && !messages.isFetching && !quota.isFetching,
 	);
 	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
-	const active = readActive && !focus && !disconnected;
 	useIncomingMessageHaptic(person?.id, active ? conversation : undefined, serverItems, canRead);
 	useMarkConversationRead(
 		person?.id,
 		conversationId,
 		messageToMarkRead({
-			active: readActive && !focus && !disconnected,
+			active: active && atLatest && !selection.active,
 			foreground,
 			// A fetch in flight may not have the newest messages yet; marking now could read unseen ones.
-			loaded: messages.isFetchedAfterMount && !messages.isFetching,
+			loaded: messages.isFetchedAfterMount && !messages.isFetching && !checkingUnread,
 			unread: Boolean(item || conversation?.unreadCount),
 			personId: person?.id,
 			items,
-			support: { agentCards: true, recordingNotes: Boolean(openItem), taskSessions: Boolean(openItem) },
+			support,
 		}),
 		canRead,
 		Boolean(item),
@@ -418,7 +455,28 @@ export function ConversationPage({
 					)
 				}
 				titleAlign={agent && !item && !header?.title && !leading ? "center" : "start"}
-				afterTopBar={!selection.active && afterTopBar}
+				afterTopBar={
+					selection.active ? null : unreadAbove && !newCount && !isJumping && reading ? (
+						<>
+							{afterTopBar}
+							<div className={floatingHeader ? "absolute inset-x-0 top-full" : "relative z-10"}>
+								<div className="absolute end-[var(--spacing-4)] top-[var(--spacing-2)]">
+									<Button
+										data-chat-jump-unread
+										size="sm"
+										className={newMessagesClass}
+										onClick={(event) => jumpToUnread(event.detail === 0)}
+									>
+										<ArrowUp size={16} aria-hidden />
+										{t("chat.newMessages", { count: unreadAbove })}
+									</Button>
+								</div>
+							</div>
+						</>
+					) : (
+						afterTopBar
+					)
+				}
 				scrollOverlay={
 					focus ? (
 						<FocusedMessages
@@ -628,11 +686,11 @@ export function ConversationPage({
 					onDelivered={notificationSendCallback(person?.id)}
 				/>
 			) : null}
-			{!focus ? (
+			{reading && !selection.active ? (
 				<div
 					ref={jumpBar}
 					data-quote-return={backToQuote && !atBottom ? true : undefined}
-					className="absolute inset-x-0 min-h-[var(--control-sm)] bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center gap-[var(--spacing-2)] pointer-events-none"
+					className={`absolute inset-x-0 min-h-[var(--control-sm)] bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex gap-[var(--spacing-2)] pointer-events-none ${newCount ? "flex-wrap justify-end px-[var(--spacing-4)]" : "justify-center"}`}
 				>
 					{goBack && !atBottom && (
 						<Button
@@ -646,23 +704,22 @@ export function ConversationPage({
 							{backToQuote ? t("chat.backToQuote") : t("app.back")}
 						</Button>
 					)}
-					{showJumpLatest && (!fromEnd || newCount > 0) && (
+					{showLatest && (!fromEnd || newCount > 0) && (
 						<Button
 							data-chat-jump-latest
 							aria-label={newCount > 0 ? t("chat.newMessages", { count: newCount }) : t("chat.jumpToLatest")}
 							variant="secondary"
 							size="sm"
-							onClick={() => {
+							onClick={(event) => {
+								if (newCount > 1 && firstNewId && !canFitNewMessages())
+									return jumpToUnread(event.detail === 0, firstNewId);
 								clearJump();
 								jumpToLatest();
 							}}
-							className={jumpButtonClass}
+							className={newCount ? newMessagesClass : jumpButtonClass}
 						>
-							{newCount > 0 ? (
-								<span className="tabular-nums">{newCount}</span>
-							) : (
-								<ArrowDown size={16} aria-hidden="true" />
-							)}
+							<ArrowDown size={16} aria-hidden />
+							{newCount > 0 && t("chat.newMessages", { count: newCount })}
 						</Button>
 					)}
 				</div>

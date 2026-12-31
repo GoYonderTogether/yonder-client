@@ -1,5 +1,7 @@
+import type { RowRendering } from "@yonder/chat-model";
+import type { Message } from "@yonder/protocol";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { appendedSince, isAtEnd, isLatestAway, isOwnMessage, type ScrollItem } from "./message-scroll-rules.ts";
+import { isAtEnd, isLatestAway, messageArrivals } from "./message-scroll-rules.ts";
 
 function dockSize(scroll: HTMLElement) {
 	const preset = scroll.closest("[data-shell-frame]")?.parentElement?.nextElementSibling;
@@ -38,267 +40,374 @@ function readingAnchor(scroll: HTMLElement, rows: NodeListOf<HTMLElement>) {
 	return row && { row, offset: row.getBoundingClientRect().top - top };
 }
 
-/** Follow the reader's position, never the arrival rate of the response. */
+type ScrollState = {
+	atBottom: boolean;
+	isJumping: boolean;
+	settled: readonly Message[] | undefined;
+	showLatest: boolean;
+	newCount: number;
+	firstNewId: string | undefined;
+};
+
+function watchMessages(
+	scroll: HTMLElement,
+	bottom: HTMLElement,
+	log: HTMLElement,
+	report: (state: ScrollState) => void,
+) {
+	let follow = true;
+	let endTolerance: number | undefined;
+	let paused = false;
+	let pressed = false;
+	let position = scroll.scrollTop;
+	let retainedSpace = 0;
+	let dock = dockSize(scroll);
+	let rows: NodeListOf<HTMLElement> | undefined;
+	let anchor: ReturnType<typeof readingAnchor>;
+	let layout: { windowHeight: number; logWidth: number; logHeight: number } | undefined;
+	let items: readonly Message[] | undefined;
+	let firstOffset: number | undefined;
+	let height = 0;
+	let pending = new Set<string>();
+	let endVisible = typeof IntersectionObserver === "undefined";
+	let motion: "incoming" | "jump" | undefined;
+	let frame = 0;
+	let interrupted = false;
+	let state: ScrollState | undefined;
+
+	function row(id: string | undefined) {
+		if (!id || !globalThis.CSS?.escape) return null;
+		return log.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+	}
+	function offset(id: string | undefined) {
+		const target = row(id);
+		return target
+			? target.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop
+			: undefined;
+	}
+	function canFitNewMessages() {
+		const first = offset(pending.values().next().value);
+		const top = parseFloat(getComputedStyle(scroll).paddingTop) || 0;
+		return first === undefined || first >= scroll.scrollHeight - retainedSpace - scroll.clientHeight + top;
+	}
+
+	function measure() {
+		const atBottom = isAtEnd(scroll);
+		const isJumping = motion === "jump";
+		const settled = !motion && endVisible && isAtEnd(scroll, 1) ? items : undefined;
+		if (settled) pending.clear();
+		else if (pending.size && motion !== "incoming") {
+			const style = getComputedStyle(scroll);
+			const height = scroll.clientHeight - (parseFloat(style.paddingBottom) || 0);
+			const end = scroll.getBoundingClientRect().top + height;
+			const half = (height - (parseFloat(style.paddingTop) || 0)) / 2;
+			// A reader can pass several new rows in a single frame, or land halfway through a long one.
+			for (const id of pending) {
+				const rect = row(id)?.getBoundingClientRect();
+				if (!rect?.height || Math.min(rect.bottom, rect.top + half) > end) break;
+				pending.delete(id);
+			}
+		}
+		const newCount = motion === "incoming" ? 0 : pending.size;
+		const firstNewId = newCount ? pending.values().next().value : undefined;
+		const showLatest =
+			motion !== "incoming" &&
+			(newCount > 0 || isLatestAway(scroll) || (follow && !atBottom) || (interrupted && !isAtEnd(scroll, 1)));
+		if (
+			state?.atBottom === atBottom &&
+			state.isJumping === isJumping &&
+			state.settled === settled &&
+			state.showLatest === showLatest &&
+			state.newCount === newCount &&
+			state.firstNewId === firstNewId
+		)
+			return;
+		state = { atBottom, isJumping, settled, showLatest, newCount, firstNewId };
+		report(state);
+	}
+
+	function retainSpace(pixels: number) {
+		if (retainedSpace === pixels) return;
+		retainedSpace = pixels;
+		if (pixels) scroll.style.setProperty("--message-scroll-retained-space", `${pixels}px`);
+		else scroll.style.removeProperty("--message-scroll-retained-space");
+	}
+	function writePosition(top: number) {
+		scroll.scrollTop = top;
+		position = scroll.scrollTop;
+	}
+	function stop() {
+		cancelAnimationFrame(frame);
+		motion = undefined;
+	}
+	function move(transition?: "incoming" | "jump", top?: number, onArrive?: () => void) {
+		stop();
+		follow = top === undefined;
+		interrupted = false;
+		anchor = undefined;
+		if (follow) retainSpace(0);
+		const destination = () => Math.max(0, Math.min(top ?? Infinity, scroll.scrollHeight - scroll.clientHeight));
+		// Production CSS can shorten 200ms to .2s. The same tokens go to zero for reduced motion.
+		const token = transition
+			? getComputedStyle(scroll)
+					.getPropertyValue(transition === "incoming" ? "--duration-base" : "--duration-slow")
+					.trim()
+			: "";
+		const duration = parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
+		function finish() {
+			motion = undefined;
+			if (top !== undefined) follow = isAtEnd(scroll, 1);
+			onArrive?.();
+			measure();
+		}
+		if (duration > 0 && Math.abs(destination() - position) > 1) {
+			motion = transition;
+			const start = performance.now();
+			let remaining = 1;
+			// A stream or a late image changes the destination, never the deadline.
+			function step(now: number) {
+				const next = Math.max(0, 1 - Math.max(0, now - start) / duration) ** 2;
+				writePosition(position + (destination() - position) * (1 - next / remaining));
+				remaining = next;
+				if (!next) return finish();
+				frame = requestAnimationFrame(step);
+				measure();
+			}
+			frame = requestAnimationFrame(step);
+			measure();
+		} else {
+			writePosition(destination());
+			// WebKit can apply a same-frame jump against the old range.
+			if (follow && !isAtEnd(scroll, 1))
+				frame = requestAnimationFrame(() => {
+					writePosition(destination());
+					measure();
+				});
+			finish();
+		}
+	}
+	const naturalEnd = () => Math.max(0, scroll.scrollHeight - scroll.clientHeight - retainedSpace);
+	const syncDock = () => {
+		const next = dockSize(scroll);
+		if (next.height === dock.height && next.overlay === dock.overlay) return false;
+		dock = next;
+		const top = position;
+		// A growing dock can clip the end until the reader scrolls down. When it shrinks, keep
+		// just enough scroll range for the current position to survive the browser's clamp.
+		const range = scroll.scrollHeight - scroll.clientHeight;
+		let reserve = top > 0 ? top - range + retainedSpace : 0;
+		if (top > 0 && range <= 0 && log.parentElement) {
+			// If all messages fit, some of the reserve first fills the flex column's existing gap.
+			const padding =
+				parseFloat(getComputedStyle(scroll).paddingBottom) +
+				parseFloat(getComputedStyle(log.parentElement).paddingBottom);
+			reserve = top + Math.max(0, scroll.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom - padding);
+		}
+		retainSpace(Math.max(0, Math.ceil(reserve)));
+		if (retainedSpace && scroll.scrollTop !== top) writePosition(top);
+		return true;
+	};
+
+	function rememberLayout() {
+		height = scroll.scrollHeight - retainedSpace;
+		firstOffset = offset(items?.[0]?.id);
+	}
+	function onScroll(event: Event) {
+		// A clamp can dispatch a scroll event before the resize observer runs.
+		const dockChanged = syncDock();
+		const moved = scroll.scrollTop !== position;
+		position = scroll.scrollTop;
+		if (position <= naturalEnd()) retainSpace(0);
+		const target = event instanceof CustomEvent ? event.detail?.messageTarget : undefined;
+		if (target instanceof HTMLElement && log.contains(target)) {
+			stop();
+			follow = false;
+			anchor = { row: target, offset: target.getBoundingClientRect().top - scroll.getBoundingClientRect().top };
+		} else if (!dockChanged && moved && (!layout || log.offsetWidth === layout.logWidth)) {
+			// Our own writes already recorded their actual (possibly rounded) position.
+			interrupted ||= Boolean(motion);
+			stop();
+			follow = !pressed && isAtEnd(scroll, interrupted ? 1 : endTolerance);
+			if (follow) {
+				interrupted = false;
+				anchor = undefined;
+			} else {
+				rows ??= log.querySelectorAll<HTMLElement>("[data-message-id]");
+				anchor = readingAnchor(scroll, rows);
+			}
+		}
+		measure();
+	}
+	function interrupt() {
+		interrupted ||= Boolean(motion);
+		stop();
+		follow = false;
+		measure();
+	}
+	function resumeAtEnd() {
+		// A tap or a wheel at the limit may never dispatch a scroll event.
+		if (!follow && isAtEnd(scroll, 1)) {
+			interrupted = false;
+			follow = true;
+		}
+	}
+	function gesture() {
+		pressed = false;
+		interrupt();
+		frame = requestAnimationFrame(resumeAtEnd);
+	}
+	function press() {
+		pressed = true;
+		interrupt();
+	}
+	function release(event: Event) {
+		if (!pressed) return;
+		pressed = false;
+		// A button can expand the row on click, just after pointerup.
+		if (event.target instanceof Element && event.target.closest("button")) frame = requestAnimationFrame(resumeAtEnd);
+		else resumeAtEnd();
+	}
+	const listeners = new AbortController();
+	const options = { passive: true, signal: listeners.signal };
+	scroll.addEventListener("scroll", onScroll, options);
+	scroll.addEventListener("wheel", gesture, options);
+	for (const event of ["pointerdown", "touchstart", "touchmove"]) scroll.addEventListener(event, press, options);
+	for (const event of ["pointerup", "pointercancel", "touchend", "touchcancel"])
+		window.addEventListener(event, release, options);
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			// The return control can still own focus outside the viewport.
+			if (!motion && !pressed && !(event.target instanceof Node && scroll.contains(event.target))) return;
+			if (event.target instanceof Element && event.target.closest("textarea, input, [contenteditable]")) return;
+			const activatingButton = event.key === "Enter" && event.target instanceof HTMLButtonElement;
+			if (activatingButton || ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key))
+				gesture();
+		},
+		options,
+	);
+
+	const observer = new ResizeObserver(() => {
+		syncDock();
+		const next = {
+			windowHeight: scroll.clientHeight + (dock.overlay ? 0 : dock.height),
+			logWidth: log.offsetWidth,
+			logHeight: log.offsetHeight,
+		};
+		const reflow = layout && next.logWidth !== layout.logWidth && next.logWidth > 0;
+		const changed =
+			!layout ||
+			Math.abs(next.windowHeight - layout.windowHeight) > 1 ||
+			next.logWidth !== layout.logWidth ||
+			next.logHeight !== layout.logHeight;
+		layout = next;
+		if (changed && follow && !paused && !motion) move();
+		else if (reflow && anchor?.row.isConnected) {
+			const offset = anchor.row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+			writePosition(scroll.scrollTop + offset - anchor.offset);
+		} else if (scroll.scrollTop <= naturalEnd()) retainSpace(0);
+		rememberLayout();
+		measure();
+	});
+	observer.observe(scroll);
+	observer.observe(log);
+	const intersection =
+		typeof IntersectionObserver === "undefined"
+			? null
+			: new IntersectionObserver(([entry]) => {
+					endVisible = Boolean(entry?.isIntersecting);
+					measure();
+				});
+	intersection?.observe(bottom);
+
+	function update(
+		next: readonly Message[] | undefined,
+		selfId: string | undefined,
+		selecting: boolean,
+		tolerance: number | undefined,
+		support?: RowRendering,
+	) {
+		endTolerance = tolerance;
+		const previous = items;
+		items = next;
+		rows = undefined;
+		if (paused && !selecting) resumeAtEnd();
+		paused = selecting;
+		if (paused) interrupt();
+		const arrivals =
+			previous?.length && next?.length ? messageArrivals(previous, next, pending, selfId, support) : undefined;
+		pending = arrivals?.pending ?? new Set<string>();
+		if (!paused && (arrivals?.own || (!previous && follow))) move();
+		else if (follow && !paused && !motion) {
+			if (arrivals?.incoming) move("incoming");
+			else if (scroll.scrollHeight - retainedSpace !== height) move();
+		} else if (previous?.length && previous[0]?.id !== next?.[0]?.id) {
+			// Anchor to the old first message even when a live reply and history render together.
+			const currentOffset = offset(previous[0]?.id);
+			if (firstOffset !== undefined && currentOffset !== undefined)
+				writePosition(position + currentOffset - firstOffset);
+			else if (previous.at(-1)?.id === next?.at(-1)?.id)
+				writePosition(scroll.scrollTop + scroll.scrollHeight - retainedSpace - height);
+		}
+		rememberLayout();
+		measure();
+	}
+	return {
+		update,
+		canFitNewMessages,
+		jumpToLatest: () => move("jump"),
+		scrollToMessage: (top: number, onArrive: () => void) => move("jump", top, onArrive),
+		dispose() {
+			stop();
+			listeners.abort();
+			observer.disconnect();
+			intersection?.disconnect();
+			retainSpace(0);
+		},
+	};
+}
+
+/** A single owner per viewport coordinates gestures, layout changes, and message updates. */
 export function useMessageScroll(
 	conversationId: string | null,
-	items: readonly ScrollItem[] | undefined,
+	items: readonly Message[] | undefined,
 	loadEarlier?: () => void,
 	selfId?: string | undefined,
 	hasLeadingContent = false,
 	endTolerance?: number,
 	selecting = false,
+	support?: RowRendering,
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
-	const follow = useRef(true);
-	const paused = useRef(selecting);
-	useLayoutEffect(() => {
-		paused.current = selecting;
-	}, [selecting]);
-	const rows = useRef<NodeListOf<HTMLElement> | null>(null);
-	const scrollPosition = useRef(0);
+	const active = useRef<ReturnType<typeof watchMessages> | null>(null);
+	const [state, setState] = useState<ScrollState>();
 	const requestedAtTop = useRef<{ height: number; logHeight: number } | null>(null);
 	const lastWheel = useRef(-Infinity);
-	const retainedSpace = useRef(0);
-	const previous = useRef<{
-		conversationId: string | null;
-		first: string;
-		last: string;
-		height: number;
-		scrollTop: number;
-		firstOffset: number | undefined;
-	} | null>(null);
-	const [away, setAway] = useState(false);
-	const [newCount, setNewCount] = useState(0);
-	const [atLatest, setAtLatest] = useState(false);
-	const [endVisible, setEndVisible] = useState(typeof IntersectionObserver === "undefined");
 	const hasItems = Boolean(items?.length);
-	const hasContent = Boolean(items?.length || hasLeadingContent);
+	const hasContent = hasItems || hasLeadingContent;
 	const viewport = useCallback(() => bottom.current?.closest<HTMLElement>(".overflow-y-auto"), []);
-	const offsetOfMessage = useCallback((scroll: HTMLElement, id: string) => {
-		if (!globalThis.CSS?.escape) return undefined;
-		const message = bottom.current?.parentElement?.querySelector(`[data-message-id="${CSS.escape(id)}"]`);
-		return message
-			? message.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop
-			: undefined;
-	}, []);
-	/** Reading no longer depends on the scroll position, only on the chat not being covered by another view. */
 	const viewUncovered = useCallback(() => {
 		const scroll = viewport();
 		return Boolean(scroll && !scroll.closest("[inert], [hidden], [aria-hidden=true]"));
 	}, [viewport]);
-	const measure = useCallback((scroll: HTMLElement) => {
-		setAtLatest(isAtEnd(scroll));
-		setAway(isLatestAway(scroll) || (follow.current && !isAtEnd(scroll)));
-	}, []);
-	const retainSpace = useCallback((scroll: HTMLElement, pixels: number) => {
-		if (retainedSpace.current === pixels) return;
-		retainedSpace.current = pixels;
-		if (pixels) scroll.style.setProperty("--message-scroll-retained-space", `${pixels}px`);
-		else scroll.style.removeProperty("--message-scroll-retained-space");
-	}, []);
-	const writePosition = useCallback((scroll: HTMLElement, top: number) => {
-		scroll.scrollTop = top;
-		scrollPosition.current = scroll.scrollTop;
-	}, []);
-	const scrollToEnd = useCallback(
-		(scroll: HTMLElement) => {
-			retainSpace(scroll, 0);
-			writePosition(scroll, scroll.scrollHeight);
-			// WebKit applies a scrollTop against the range it had, so a jump made in the same frame as a
-			// layout change can land short. The next frame settles it, unless the reader took over first.
-			const { height } = dockSize(scroll);
-			requestAnimationFrame(() => {
-				if (paused.current || !follow.current || viewport() !== scroll || dockSize(scroll).height !== height) return;
-				if (!isAtEnd(scroll)) writePosition(scroll, scroll.scrollHeight);
-			});
-		},
-		[retainSpace, viewport, writePosition],
-	);
-	const jumpToLatest = useCallback(() => {
-		const scroll = viewport();
-		if (!scroll) return;
-		scrollToEnd(scroll);
-		follow.current = true;
-		setNewCount(0);
-		measure(scroll);
-	}, [measure, scrollToEnd, viewport]);
-
 	useLayoutEffect(() => {
 		requestedAtTop.current = null;
-		if (!conversationId || !hasContent) return;
 		const scroll = viewport();
-		if (!scroll) return;
-		follow.current = true;
-		scrollPosition.current = scroll.scrollTop;
-		previous.current = null;
-		setAway(false);
-		setNewCount(0);
 		const log = bottom.current?.parentElement;
-		let dock = dockSize(scroll);
-		let anchor: ReturnType<typeof readingAnchor>;
-		let layout: { windowHeight: number; logWidth: number; logHeight: number } | undefined;
-		const naturalEnd = () => Math.max(0, scroll.scrollHeight - scroll.clientHeight - retainedSpace.current);
-		const syncDock = () => {
-			const next = dockSize(scroll);
-			if (next.height === dock.height && next.overlay === dock.overlay) return false;
-			dock = next;
-			const top = scrollPosition.current;
-			// A growing dock can clip the end until the reader scrolls down. When it shrinks, keep
-			// just enough scroll range for the current position to survive the browser's clamp.
-			const range = scroll.scrollHeight - scroll.clientHeight;
-			let reserve = top > 0 ? top - range + retainedSpace.current : 0;
-			if (top > 0 && range <= 0 && log?.parentElement) {
-				// If all messages fit, some of the reserve first fills the flex column's existing gap.
-				const padding =
-					parseFloat(getComputedStyle(scroll).paddingBottom) +
-					parseFloat(getComputedStyle(log.parentElement).paddingBottom);
-				reserve =
-					top + Math.max(0, scroll.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom - padding);
-			}
-			retainSpace(scroll, Math.max(0, Math.ceil(reserve)));
-			if (retainedSpace.current && scroll.scrollTop !== top) writePosition(scroll, top);
-			return true;
-		};
-		const onScroll = (event: Event) => {
-			// A clamp can dispatch a scroll event before the resize observer runs.
-			const dockChanged = syncDock();
-			const top = scroll.scrollTop;
-			const moved = top !== scrollPosition.current;
-			scrollPosition.current = top;
-			if (previous.current) previous.current.scrollTop = top;
-			if (top <= naturalEnd()) retainSpace(scroll, 0);
-			// Reflow can clamp the scroll range before ResizeObserver runs. That is not a user scroll.
-			// An explicit jump can land during a side-panel width transition. Commit its row
-			// before ResizeObserver runs instead of misclassifying the jump as a layout clamp.
-			const target = event instanceof CustomEvent ? event.detail?.messageTarget : undefined;
-			if (target instanceof HTMLElement && log?.contains(target)) {
-				follow.current = false;
-				anchor = { row: target, offset: target.getBoundingClientRect().top - scroll.getBoundingClientRect().top };
-			} else if (!dockChanged && moved && log && (!layout || log.offsetWidth === layout.logWidth)) {
-				follow.current = isAtEnd(scroll, endTolerance);
-				if (follow.current) {
-					anchor = undefined;
-					setNewCount(0);
-				} else {
-					rows.current ??= log.querySelectorAll<HTMLElement>("[data-message-id]");
-					anchor = readingAnchor(scroll, rows.current);
-				}
-			}
-			measure(scroll);
-		};
-		const interrupt = () => {
-			follow.current = false;
-		};
-		const onKeyDown = (event: KeyboardEvent) => {
-			const activatingButton = event.key === "Enter" && event.target instanceof HTMLButtonElement;
-			if (activatingButton || ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key))
-				interrupt();
-		};
-		scroll.addEventListener("scroll", onScroll, { passive: true });
-		scroll.addEventListener("wheel", interrupt, { passive: true });
-		scroll.addEventListener("touchmove", interrupt, { passive: true });
-		scroll.addEventListener("pointerdown", interrupt, { passive: true });
-		scroll.addEventListener("keydown", onKeyDown);
-		const observer = new ResizeObserver(() => {
-			syncDock();
-			const next = {
-				windowHeight: scroll.clientHeight + (dock.overlay ? 0 : dock.height),
-				logWidth: log?.offsetWidth ?? 0,
-				logHeight: log?.offsetHeight ?? 0,
-			};
-			const contentResized =
-				!layout ||
-				Math.abs(next.windowHeight - layout.windowHeight) > 1 ||
-				next.logWidth !== layout.logWidth ||
-				next.logHeight !== layout.logHeight;
-			const reflow = layout && next.logWidth !== layout.logWidth && next.logWidth > 0;
-			layout = next;
-			if (contentResized && follow.current && !paused.current) scrollToEnd(scroll);
-			else if (reflow && anchor?.row.isConnected) {
-				const offset = anchor.row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-				writePosition(scroll, scroll.scrollTop + offset - anchor.offset);
-			} else if (scroll.scrollTop <= naturalEnd()) retainSpace(scroll, 0);
-			if (previous.current) {
-				previous.current.scrollTop = scroll.scrollTop;
-				previous.current.height = scroll.scrollHeight - retainedSpace.current;
-				previous.current.firstOffset = offsetOfMessage(scroll, previous.current.first);
-			}
-			measure(scroll);
-		});
-		observer.observe(scroll);
-		if (log) observer.observe(log);
-		const intersection =
-			typeof IntersectionObserver === "undefined"
-				? null
-				: new IntersectionObserver(([entry]) => {
-						setEndVisible(Boolean(entry?.isIntersecting));
-					});
-		if (bottom.current) intersection?.observe(bottom.current);
-		return () => {
-			observer.disconnect();
-			intersection?.disconnect();
-			retainSpace(scroll, 0);
-			scroll.removeEventListener("scroll", onScroll);
-			scroll.removeEventListener("wheel", interrupt);
-			scroll.removeEventListener("touchmove", interrupt);
-			scroll.removeEventListener("pointerdown", interrupt);
-			scroll.removeEventListener("keydown", onKeyDown);
-		};
-	}, [
-		conversationId,
-		endTolerance,
-		hasContent,
-		measure,
-		offsetOfMessage,
-		retainSpace,
-		scrollToEnd,
-		viewport,
-		writePosition,
-	]);
-
-	useLayoutEffect(() => {
-		const scroll = viewport();
-		rows.current = null;
-		if (!scroll || !hasContent) return;
-		if (!items?.length) {
-			if (follow.current) scrollToEnd(scroll);
-			measure(scroll);
+		if (!conversationId || !hasContent || !scroll || !bottom.current || !log) {
+			setState(undefined);
 			return;
 		}
-		const old = previous.current;
-		const first = items[0]?.id ?? "";
-		const last = items[items.length - 1]?.id ?? "";
-		const lastItem = items[items.length - 1];
-		// The reader's own message is always theirs to see: bring the end into view even if they were
-		// reading history above it, the way every chat app does when you send. An optimistic message
-		// being replaced by the server's copy is the same message, not another one.
-		const own = old?.last !== last && isOwnMessage(lastItem, selfId, old?.last);
-		if (!paused.current && (follow.current || own)) {
-			follow.current = true;
-			scrollToEnd(scroll);
-			setNewCount(0);
-		} else if (old?.conversationId === conversationId && old.first !== first) {
-			// Anchor to the old first message so a simultaneous live reply below it doesn't count.
-			const currentOffset = offsetOfMessage(scroll, old.first);
-			if (old.firstOffset !== undefined && currentOffset !== undefined) {
-				writePosition(scroll, old.scrollTop + currentOffset - old.firstOffset);
-			} else if (old.last === last) {
-				writePosition(scroll, scroll.scrollTop + scroll.scrollHeight - retainedSpace.current - old.height);
-			}
-			if (old.last !== last) setNewCount((count) => count + appendedSince(items, old.last));
-		} else if (old?.conversationId === conversationId && old.last !== last) {
-			setNewCount((count) => count + appendedSince(items, old.last));
-		}
-		measure(scroll);
-		previous.current = {
-			conversationId,
-			first,
-			last,
-			height: scroll.scrollHeight - retainedSpace.current,
-			scrollTop: scroll.scrollTop,
-			firstOffset: offsetOfMessage(scroll, first),
+		const owner = watchMessages(scroll, bottom.current, log, setState);
+		active.current = owner;
+		return () => {
+			owner.dispose();
+			active.current = null;
 		};
-	}, [conversationId, hasContent, items, measure, offsetOfMessage, scrollToEnd, selfId, viewport, writePosition]);
+	}, [conversationId, hasContent, viewport]);
+	useLayoutEffect(() => {
+		if (conversationId && hasContent) active.current?.update(items, selfId, selecting, endTolerance, support);
+	}, [conversationId, endTolerance, hasContent, items, selecting, selfId, support]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();
@@ -356,11 +465,19 @@ export function useMessageScroll(
 	return {
 		bottom,
 		viewport,
-		showLatest: away || newCount > 0,
-		newCount,
-		atBottom: atLatest,
-		atLatest: atLatest && endVisible,
+		showLatest: state?.showLatest ?? false,
+		newCount: state?.newCount ?? 0,
+		firstNewId: state?.firstNewId,
+		atBottom: state?.atBottom ?? false,
+		isJumping: state?.isJumping ?? false,
+		// An effect from the previous render must never mark a newly appended row as read.
+		atLatest: Boolean(items && state?.settled === items),
 		viewUncovered,
-		jumpToLatest,
+		canFitNewMessages: useCallback(() => active.current?.canFitNewMessages() ?? true, []),
+		jumpToLatest: useCallback(() => active.current?.jumpToLatest(), []),
+		scrollToMessage: useCallback(
+			(top: number, onArrive: () => void) => active.current?.scrollToMessage(top, onArrive),
+			[],
+		),
 	};
 }

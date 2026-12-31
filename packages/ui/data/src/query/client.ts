@@ -199,8 +199,9 @@ function releaseInactiveHistory(client: QueryClient) {
 
 function snapshot(query: SnapshotQuery): SnapshotQuery[] {
 	if (isLiveScene(query.queryKey)) return [];
-	// Keep the last known balance for offline display and cycle comparison, but revalidate it on mount.
-	if (isBalance(query.queryKey)) return [{ ...query, state: { ...query.state, isInvalidated: true } }];
+	// Keep offline balances and chat badges visible, but verify both before using them on a new launch.
+	if (isBalance(query.queryKey) || (query.queryKey[0] === "conversations" && query.queryKey[1] === "list"))
+		return [{ ...query, state: { ...query.state, isInvalidated: true } }];
 	if (isTimeline(query.queryKey)) {
 		const data = timelineSnapshot(query.state.data);
 		if (!data || data.pages.some((page) => page.cacheTimeZone !== (deviceTimeZone() ?? null))) return [];

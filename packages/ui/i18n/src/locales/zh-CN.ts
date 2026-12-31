@@ -354,6 +354,7 @@ export const zhCN: Messages = {
 		newMessages_other: "{{count}} 条新消息",
 		loadingEarlier: "正在加载更早的消息…",
 		retryEarlier: "重试加载更早的消息",
+		earlierLoadFailed: "更早的消息加载失败。",
 		memoryUpdated: "记忆已更新",
 		photoArchive: photoArchiveZhCN,
 		connectorIntake: connectorIntakeZhCN,

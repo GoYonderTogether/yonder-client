@@ -57,7 +57,7 @@ export function trackHeldTouches(signal: AbortSignal, interrupt: () => void) {
 		if (Math.hypot(touch.clientX - start.clientX, touch.clientY - start.clientY) >= 8) return;
 		// Limit click emulation to reading and navigation. Never synthesize a send, approval or form submission.
 		const control = start.target.closest<HTMLButtonElement>(
-			"button:is([data-message-quote], [data-chat-jump-latest], [data-chat-jump-back], [aria-expanded], [aria-haspopup], .message-sources-trigger)",
+			"button:is([data-message-quote], [data-chat-jump-latest], [data-chat-jump-unread], [data-chat-jump-back], [aria-expanded], [aria-haspopup], .message-sources-trigger)",
 		);
 		if (control?.contains(document.elementFromPoint(touch.clientX, touch.clientY))) control.click();
 	}
