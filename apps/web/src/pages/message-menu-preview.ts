@@ -14,11 +14,16 @@ export function liftMessage(source: HTMLElement, panel: HTMLElement) {
 	preview.inert = true;
 	preview.setAttribute("aria-hidden", "true");
 	preview.classList.add("message-menu-preview");
+	if (source.closest("[data-main-bot-home]")) preview.setAttribute("data-main-bot-home", "");
 	preview.style.width = `${source.offsetWidth}px`;
 	const style = getComputedStyle(source);
 	preview.style.fontSize = style.fontSize;
 	preview.style.borderRadius = style.borderRadius;
 	panel.before(preview);
+	const tables = source.querySelectorAll<HTMLTableElement>("table[data-previous]");
+	preview.querySelectorAll<HTMLTableElement>("table[data-previous]").forEach((table, index) => {
+		table.scrollLeft = tables[index]?.scrollLeft ?? 0;
+	});
 	source.setAttribute("data-message-lifted", "");
 	return {
 		position(left: number, top: number, width: number, height: number, finger: number, self: boolean) {

@@ -10,7 +10,15 @@ import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/ch
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
-import { type ComponentType, cloneElement, Fragment, isValidElement, memo, type ReactNode } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	cloneElement,
+	Fragment,
+	isValidElement,
+	memo,
+	type ReactNode,
+} from "react";
 import { productTarget } from "../app/product-links.ts";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
@@ -20,11 +28,25 @@ import "./message-content.css";
 
 const HEADING_OVERRIDE = { props: { className: "message-content-block message-content-heading" } };
 
+function TableCell({ as: Cell, children, ...props }: ComponentProps<"td"> & { as: "th" | "td" }) {
+	return (
+		<Cell {...props} className="message-content-table-cell">
+			<span>{children}</span>
+		</Cell>
+	);
+}
+
 function observeTableOverflow(table: HTMLTableElement | null) {
 	if (!table) return;
+	const inBotChat = table.closest("[data-main-bot-home] .message-bubble");
+	const showEdges = () => {
+		table.toggleAttribute("data-previous", table.scrollLeft > 1);
+		table.toggleAttribute("data-more", table.scrollLeft + table.clientWidth < table.scrollWidth - 1);
+	};
 	const update = () => {
 		if (table.scrollWidth > table.clientWidth) table.tabIndex = 0;
 		else table.removeAttribute("tabindex");
+		if (inBotChat) showEdges();
 	};
 	update();
 	if (typeof ResizeObserver === "undefined") return;
@@ -32,7 +54,11 @@ function observeTableOverflow(table: HTMLTableElement | null) {
 	observer.observe(table);
 	// Streaming rows can widen the inner table without resizing the scrollport.
 	if (table.tHead) observer.observe(table.tHead);
-	return () => observer.disconnect();
+	if (inBotChat) table.addEventListener("scroll", showEdges);
+	return () => {
+		observer.disconnect();
+		table.removeEventListener("scroll", showEdges);
+	};
 }
 
 /** Raw HTML and images are not loaded from untrusted model output. */
@@ -96,11 +122,12 @@ export const MessageContent = memo(function MessageContent({
 			table: {
 				props: {
 					ref: observeTableOverflow,
-					className: "message-content-block message-content-table-scroll scroll-focus-x",
+					className:
+						"message-content-block message-content-table-scroll scroll-focus-x data-[previous]:mask-l-from-[calc(100%_-_var(--spacing-4))] data-[more]:mask-r-from-[calc(100%_-_var(--spacing-4))]",
 				},
 			},
-			th: { props: { className: "message-content-table-cell" } },
-			td: { props: { className: "message-content-table-cell" } },
+			th: { component: TableCell, props: { as: "th" } },
+			td: { component: TableCell, props: { as: "td" } },
 		},
 	};
 	const { renderSource, isAutoLink } = markdownSources(body, !sharedSources && !streaming && !searchPreview);

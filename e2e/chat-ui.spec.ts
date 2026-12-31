@@ -582,6 +582,85 @@ test.describe("actual phone conversation route", () => {
 			await capture(page, testInfo, `phone-${dark ? "dark" : "light"}`);
 		});
 	}
+	test("Bot Markdown keeps short tables in view and wide tables scrollable", async ({ page }) => {
+		const body = [
+			"# 春夏配色",
+			"正文中的**中文重点**。",
+			"## 适用时间",
+			"| 周一早 | 周二早 | 周三上午 | 周四早 |\n|---|---|---|---|\n| 例会 | 回访 | 讨论 | 汇报 |",
+			"### 对比方案",
+			[
+				"| 序 | 方案 | 主 60% / 辅 30% / 强调 10% | 占比 | 建议采用的用途 |",
+				"|---|---|---|---|---|",
+				"| 01 | 云端微光方案 | 雾蓝色 #6699CC / 海水蓝 #FFFFFF / 暮光蓝 #223366 | 23.45% | 适用高亮展示的产品详情 |",
+			].join("\n"),
+		].join("\n\n");
+		await isolateChat(page, { items: [message("message-01", body)] });
+		await openChat(page);
+		const bubble = page.locator(".message-bubble-incoming");
+		const headings = bubble.getByRole("heading");
+		await expect(headings).toHaveCount(3);
+		expect(await headings.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).fontSize))).toEqual([
+			"22.5px",
+			"19.5px",
+			"17.6px",
+		]);
+		await expect(bubble.locator("strong")).toHaveCSS("font-size", "15px");
+		await expect(bubble.locator("strong")).toHaveCSS("-webkit-text-stroke-width", "0.375px");
+		const short = bubble.getByRole("table").first();
+		const wide = bubble.getByRole("table").last();
+		for (const width of [390, 360]) {
+			await page.setViewportSize({ width, height: 844 });
+			await expect(short).not.toHaveAttribute("tabindex");
+			await expect(short.getByRole("columnheader").last()).toBeInViewport({ ratio: 0.99 });
+			expect(await short.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+		}
+		const lines = await wide.getByRole("cell").evaluateAll((cells) =>
+			cells.map((cell) => {
+				const range = document.createRange();
+				range.selectNodeContents(cell.firstElementChild ?? cell);
+				return range.getClientRects().length;
+			}),
+		);
+		expect(lines).toEqual([1, 1, expect.any(Number), 1, 1]);
+		expect(lines[2]).toBeGreaterThan(1);
+		expect(lines[2]).toBeLessThanOrEqual(3);
+		await expect(wide).toHaveAttribute("tabindex", "0");
+		await expect(wide).toHaveAttribute("data-more");
+		await expect(wide).not.toHaveAttribute("data-previous");
+		await wide.press("ArrowRight");
+		await expect(wide).toHaveAttribute("data-previous");
+		await wide.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+		await expect(wide).not.toHaveAttribute("data-more");
+		await expect(wide.getByRole("cell").last()).toBeInViewport({ ratio: 0.99 });
+		await page.setViewportSize({ width: 1180, height: 844 });
+		await expect(wide).not.toHaveAttribute("tabindex");
+		await expect(wide).not.toHaveAttribute("data-previous");
+		expect(await wide.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	});
+	test("two- and three-column descriptions and long URLs wrap inside the Bot bubble", async ({ page }) => {
+		const body = [
+			"| 问题 | 说明 |",
+			"|---|---|",
+			"| 用户为何认同这个产品 | Why，如何让人愿意信任并且推荐 |",
+			`| 来源 | https://example.org/${"abc".repeat(40)} |`,
+			"",
+			"| 指标名 | 客户周活跃 DAU | 点击查看率 CTR |",
+			"|---|---|---|",
+			"| 重点关注数 | 普通客户占比 34% | 推荐转发占比 19% |",
+		].join("\n");
+		await isolateChat(page, { items: [message("message-01", body)] });
+		await openChat(page);
+		const tables = page.getByRole("table");
+		await expect(tables).toHaveCount(2);
+		for (const table of await tables.all()) {
+			await expect(table).not.toHaveAttribute("tabindex");
+			await expect(table).not.toHaveAttribute("data-more");
+			expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+			await expect(table.getByRole("cell").last()).toBeInViewport({ ratio: 0.99 });
+		}
+	});
 	test("long Markdown keeps the 390px chat pane in bounds and scrolls code inside its block", async ({ page }) => {
 		await isolateChat(page, {
 			items: [message("message-01", bodies.question, true), message("message-02", bodies.long)],

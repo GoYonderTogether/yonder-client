@@ -49,6 +49,60 @@
 	line-height: var(--text-h3--line-height);
 }
 
+[data-main-bot-home] .message-bubble,
+.message-menu-preview[data-main-bot-home] {
+	& .message-content-strong {
+		/* Some Chinese fonts use the same face for semibold and bold. */
+		-webkit-text-stroke: 0.025em currentColor;
+	}
+	& .message-content-heading {
+		font-size: var(--text-body);
+		line-height: 1.4;
+		font-weight: var(--font-weight-bold);
+	}
+	& .message-content-block + .message-content-heading {
+		margin-top: var(--spacing-4);
+	}
+	& h1.message-content-heading {
+		font-size: 1.5em;
+	}
+	& h2.message-content-heading {
+		font-size: 1.3em;
+	}
+	& h3.message-content-heading {
+		font-size: var(--text-h3);
+	}
+
+	& .message-content-table-scroll {
+		overscroll-behavior-x: contain;
+	}
+	& .message-content-table-cell {
+		min-width: 5em;
+		overflow-wrap: anywhere;
+		padding-block: 0.4em;
+	}
+	/* On narrow screens, keep each value together once four columns compete for space. */
+	@media (max-width: 640px) {
+		& .message-content-table-scroll:has(th:nth-child(4)) .message-content-table-cell {
+			min-width: 0;
+			& > span {
+				display: block;
+				width: max-content;
+				max-width: min(16em, 60vw);
+			}
+		}
+	}
+	& .message-content-table-cell:first-child {
+		padding-inline-start: 0;
+	}
+	& .message-content-table-cell:last-child {
+		padding-inline-end: 0;
+	}
+	& td.message-content-table-cell {
+		border-top: 1px solid var(--color-border-default);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.copy-success.is-visible .lucide {
 		animation: none;
