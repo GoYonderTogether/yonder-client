@@ -141,6 +141,7 @@ test.describe("phone", () => {
 			scale: "css",
 		});
 		await quote(reply.id).tap();
+		await page.getByRole("button", { name: "定位到聊天位置" }).tap();
 		await expect(entry("sent-11")).toHaveAttribute("data-message-highlighted");
 	});
 });

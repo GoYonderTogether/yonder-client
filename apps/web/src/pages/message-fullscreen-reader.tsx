@@ -60,11 +60,13 @@ function useTapToClose(onClose: () => void) {
 function MobileMessageSurface({
 	origin,
 	label,
+	footer,
 	onClose,
 	children,
 }: {
 	origin: HTMLElement | null;
 	label: string;
+	footer?: ReactNode;
 	onClose: () => void;
 	children: ReactNode;
 }) {
@@ -148,11 +150,13 @@ function MobileMessageSurface({
 			aria-modal="true"
 			aria-label={label}
 			className="message-fullscreen-surface"
+			data-has-footer={footer ? true : undefined}
 			data-message-fullscreen="mobile"
 		>
 			<div ref={scrollRef} className="message-fullscreen-scroll" tabIndex={-1} {...tapHandlers}>
 				<div className="message-fullscreen-body">{children}</div>
 			</div>
+			{footer}
 		</div>,
 		document.body,
 	);
@@ -163,19 +167,21 @@ export function MessageFullscreenReader({
 	open,
 	origin,
 	label,
+	footer,
 	onClose,
 	children,
 }: {
 	open: boolean;
 	origin: HTMLElement | null;
 	label: string;
+	footer?: ReactNode;
 	onClose: () => void;
 	children: ReactNode;
 }) {
 	const { desktop } = useShellChrome();
 	if (typeof document === "undefined" || desktop === true || !open) return null;
 	return (
-		<MobileMessageSurface origin={origin} label={label} onClose={onClose}>
+		<MobileMessageSurface footer={footer} origin={origin} label={label} onClose={onClose}>
 			{children}
 		</MobileMessageSurface>
 	);

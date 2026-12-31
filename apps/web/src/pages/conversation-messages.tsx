@@ -455,6 +455,7 @@ export function ConversationMessages({
 						replyTo ? (
 							<MessageQuote
 								replyTo={replyTo}
+								source={excerpt ? undefined : sourceMessages.get(replyTo.id)}
 								senderName={senderName(replyTo.senderId)}
 								onJump={
 									message.conversationId === conversation.id && onJumpToQuote
