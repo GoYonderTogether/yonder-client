@@ -52,9 +52,9 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 					{recommend && (
 						<TextCopyDialog
 							body={[
-								t("chat.skillName", { name: [entry.displayNameZh, entry.name].filter(Boolean).join(" · ") }),
+								t("chat.skillName", { name: entry.name }),
 								entry.description,
-								t("chat.skillInstructions", { name: entry.name }),
+								t("chat.skillInstructions", { name: skill.data.name }),
 							].join("\n\n")}
 							title={t("chat.recommendSkill")}
 							onClose={() => setRecommend(false)}

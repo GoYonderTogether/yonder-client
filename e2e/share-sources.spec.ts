@@ -34,8 +34,10 @@ for (const width of [1200, 390]) {
 				files: ["SKILL.md"],
 				updatedAt: date,
 			};
+			const fileReads: string[] = [];
 			await page.route("**/v1/skills**", (route) => {
 				const path = new URL(route.request().url()).pathname;
+				if (path.endsWith("/files")) fileReads.push(path);
 				return route.fulfill({
 					json: path.endsWith("/files")
 						? { id: skill.id, revision: skill.revision, path: "SKILL.md", content: "只根据有依据的记录生成摘要。" }
@@ -45,18 +47,24 @@ for (const width of [1200, 390]) {
 				});
 			});
 			await page.goto("/me/skills");
-			await page.getByRole("button", { name: /memory-digest/ }).click();
-			await expect(page.getByText("只根据有依据的记录生成摘要。")).toBeVisible();
+			await page.getByRole("button", { name: /记忆摘要/ }).click();
+			const detail = page.locator(width === 390 ? '[data-page-layer="side"]' : "[data-detail-pane]");
+			await expect(detail.getByText(skill.description)).toBeVisible();
+			await expect(page.getByText("只根据有依据的记录生成摘要。")).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("skill.png"), animations: "disabled" });
 			await page.getByRole("button", { name: "推荐给朋友" }).click();
+			await expect(page.getByRole("dialog", { name: "推荐给朋友" })).toBeVisible();
+			await page.screenshot({ path: info.outputPath("recommended.png"), animations: "disabled" });
 			await deliver(page);
 			await expect.poll(() => chat.sent.length).toBe(1);
+			expect(fileReads).toEqual([]);
 			expect(chat.sent[0]?.body).toContain("/memory-digest");
+			expect(chat.sent[0]?.body?.split("\n")[0]).toBe("Yonder 技能 · 记忆摘要");
 			expect(JSON.stringify(chat.sent)).not.toMatch(/SKILL.md|生成摘要|skillIds|skill-platform/);
 			await page.goto("/messages/main");
-			const input = page.getByRole("textbox", { name: "和 界面验收 BOT 说…" });
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await input.fill("/memory-digest");
-			await expect(page.getByRole("option").filter({ hasText: "memory-digest" })).toBeVisible();
+			await expect(page.getByRole("option").filter({ hasText: skill.displayNameZh })).toBeVisible();
 		});
 		test("memory excerpt", async ({ page }, info) => {
 			const chat = await data(page);
