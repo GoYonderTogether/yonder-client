@@ -60,7 +60,7 @@ for (const phone of [false, true]) {
 			await page.goto("/ai");
 			await expect(page.getByRole("img", { name: "免打扰会话中有未读消息" })).toBeVisible();
 			await page.getByRole("button", { name: "设置", exact: true }).click();
-			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+			await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 			const list = page.locator('[data-settings-detail="bots"] li');
 			const row = list.filter({ hasText: "第二个 BOT" });
 			await expect(row).toBeVisible();

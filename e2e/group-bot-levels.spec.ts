@@ -100,7 +100,7 @@ async function openGroupInfo(
 	await isolateChat(page, { items: [] });
 	const levels: { botMemberId: string; level: string }[] = [];
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [current] } }));
-	// A Bot the viewer owns but has not brought into this group; 添加我的 Bot only exists while one is left.
+	// A Bot the viewer owns but has not brought into this group; 添加我的助理 only exists while one is left.
 	await page.route("**/v1/contacts", (route) =>
 		route.fulfill({ json: { items: [person, bot, lin, linActive, linQuiet, otherCandidate] } }),
 	);
@@ -208,7 +208,7 @@ for (const width of [1440, 390]) {
 			await expect(ownSwitch(page, bot.displayName)).toHaveCount(0);
 			await expect(ownSwitch(page, linActive.displayName)).toHaveCount(1);
 			await expect(ownSwitch(page, linQuiet.displayName)).toHaveCount(0);
-			const add = pane(page).getByRole("button", { name: "添加我的 Bot", exact: true });
+			const add = pane(page).getByRole("button", { name: "添加我的助理", exact: true });
 			await expect(add).toBeVisible();
 			await expect(pane(page).getByText("群管理", { exact: true })).toHaveCount(0);
 			await expect(pane(page).getByRole("button", { name: "转让群主", exact: true })).toHaveCount(0);

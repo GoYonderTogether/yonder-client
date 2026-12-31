@@ -46,7 +46,7 @@ async function expectMenu(page: Page, scenario: MenuCase, screenshot?: string) {
 	if (scenario.ownedBotChat) {
 		// The only destructive row a Bot chat offers opens the Bot-context confirmation.
 		await menu.getByRole("menuitem", { name: "删除", exact: true }).click();
-		await expect(page.getByRole("dialog", { name: "删除消息？" })).toContainText("影响 Bot 之后回复时的上下文");
+		await expect(page.getByRole("dialog", { name: "删除消息？" })).toContainText("影响助理之后回复时的上下文");
 		await page.keyboard.press("Escape");
 		return;
 	}

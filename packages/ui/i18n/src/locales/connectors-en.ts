@@ -10,8 +10,8 @@ export const connectorMessagesEn = {
 			"Parsed locally. Only after confirmation will Yonder store and verify the connection. Keep credentials out of chat.",
 		invalid: "Use a complete HTTPS MCP configuration. Only Bearer credentials are supported.",
 		device:
-			"This connection needs a computer. Under Custom, ask the Bot to connect the app by name. Keep the configuration and credentials private.",
-		deviceAsk: "Ask the Bot to connect a desktop app",
+			"This connection needs a computer. Under Custom, ask the assistant to connect the app by name. Keep the configuration and credentials private.",
+		deviceAsk: "Ask the assistant to connect a desktop app",
 		receipt: "Action result",
 		unknown: "Tools unavailable",
 		credential: "Credential included",
@@ -44,7 +44,7 @@ export const connectorMessagesEn = {
 		expired: "Expired or already handled.",
 		outcome_unknown: "Outcome unknown. Check with the service before trying again.",
 		done: "Done",
-		emptyHint: "Paste the official MCP configuration or ask the Bot to connect an app on your computer.",
+		emptyHint: "Paste the official MCP configuration or ask the assistant to connect an app on your computer.",
 	},
 	customDetails: {
 		collectionAndChecks: "Automatic imports and scheduled checks",
@@ -81,8 +81,8 @@ export const connectorMessagesEn = {
 		every: "Check every {{interval}}",
 		manual: "On demand. No automatic imports.",
 		noPoll: "No automatic check configured",
-		wake: "May wake the Bot on changes",
-		passive: "Does not wake the Bot",
+		wake: "May wake the assistant on changes",
+		passive: "Does not wake the assistant",
 		level0: "Record only",
 		level1: "Available to organize",
 		direct: "Add to timeline",
@@ -139,14 +139,15 @@ export const connectorMessagesEn = {
 			"Please send an approval card for the read-only {{name}} ({{slug}}) preset already installed on my Mac. Ask which Mac if unclear. Do not install, run commands or read content.",
 		prepareMac: "Keep the Mac with this connector online. Each request reads the current page without background sync.",
 		remoteMac: "Ask from here while your Mac is online. Only the current Safari tab is read. No background sync.",
-		approveMac: "Send the request to your Bot. Approve the card on that Mac and allow Safari access on first use.",
+		approveMac:
+			"Send the request to your assistant. Approve the card on that Mac and allow Safari access on first use.",
 		reconnectMac: "Bring the approved Mac online and reopen the target tab before retrying.",
 		afterApproval: "After connecting, try",
-		ask: "Ask Bot for approval in chat",
+		ask: "Ask your assistant for approval in chat",
 		copy: "Copy approval request",
-		copied: "Copied. Send this to your Bot.",
+		copied: "Copied. Send this to your assistant.",
 		copyFailed: "Copy failed. Try again.",
-		confirm: "If you disconnect, your Bot can no longer use this connection for {{name}}.",
+		confirm: "If you disconnect, your assistant can no longer use this connection for {{name}}.",
 		key: "Web service key",
 		placeholder: "Paste here",
 		paste: "Paste from clipboard",
@@ -236,8 +237,8 @@ export const connectorMessagesEn = {
 		linuxTerminal:
 			"On Linux, use the Yonder command-line client. Only if you need command execution, log in with --terminal and run start. This permits arbitrary commands as your system user.",
 		customHint:
-			"Describe what you want to connect in a Bot chat, then review the authorization request on your computer.",
-		customAction: "Ask the Bot to create a connector",
+			"Describe what you want to connect in an assistant chat, then review the authorization request on your computer.",
+		customAction: "Ask the assistant to create a connector",
 		customDraft: "Help me create a custom connector for my computer. I want to connect ",
 		recommended: "Recommended",
 		mail: "Mail",
@@ -316,7 +317,7 @@ export const connectorMessagesEn = {
 	requestResumeFault: "Task could not resume",
 	requestResumeHint: "No new access is needed. Select “Continue task” to try again.",
 	requestAccessDenied: "Access was denied. Check permissions on the device.",
-	requestCardTitle: "Bot requests connector access",
+	requestCardTitle: "Your assistant is requesting connector access",
 	requestAllow: "Allow",
 	requestDeny: "Don't allow",
 	requestSwitchDevice: "Switch device",
@@ -327,8 +328,9 @@ export const connectorMessagesEn = {
 	},
 	requestScope: {
 		read: "Access covers all files this system account can access until you revoke it.",
-		write: "The Bot can create, edit and recoverably delete files this system account can access until you revoke it.",
-		both: "The Bot can read, find, index on demand, create, edit and recoverably delete files this system account can access until you revoke it.",
+		write:
+			"The assistant can create, edit and recoverably delete files this system account can access until you revoke it.",
+		both: "The assistant can read, find, index on demand, create, edit and recoverably delete files this system account can access until you revoke it.",
 	},
 	requestDetail: "{{reason}} — {{scope}}",
 	requestRetry: "Allow again",
@@ -356,33 +358,34 @@ export const connectorMessagesEn = {
 		reviewTitle: "Check what the {{source}} plan imports",
 		request: "Please continue setting up {{source}}.",
 		review: "Please check what the {{source}} plan imports.",
-		privateReply: "Tap below to reply in your original private chat with the Bot. This grants no access.",
+		privateReply: "Tap below to reply in your original private chat with the assistant. This grants no access.",
 		notSent: "Delivery hasn’t been confirmed. Check your connection and try again.",
 	},
 	customContinuation: {
-		pending: "Authorized. Waiting for your Bot to finish checking.",
+		pending: "Authorized. Waiting for your assistant to finish checking.",
 		stored:
-			"Your Bot couldn’t finish checking the connection. It can use this approval to continue. Saved records will be kept.",
-		failed: "Your Bot couldn’t finish checking the connection. It can continue without asking for permission again.",
+			"Your assistant couldn’t finish checking the connection. It can use this approval to continue. Saved records will be kept.",
+		failed:
+			"Your assistant couldn’t finish checking the connection. It can continue without asking for permission again.",
 		retry: "Continue checking",
 		changed: "Access has changed. Check the current connection first.",
 		view: "View connection",
-		unavailable: "This card can no longer resume the check. Ask your Bot in chat to check the connection.",
+		unavailable: "This card can no longer resume the check. Ask your assistant in chat to check the connection.",
 	},
 	requestDevicesTitle: "Choose a device",
 	requestDevice: "Device: {{device}}",
 	requestDeviceOffline: "The target device is offline. Open Yonder on that computer and try again.",
 	requestCustomTitle: "{{name}} on {{device}}",
-	requestCustomDetail: "{{reason}} — a connector the Bot wrote for this device. Confirm it on that computer.",
+	requestCustomDetail: "{{reason}} — a connector the assistant wrote for this device. Confirm it on that computer.",
 	requestCustomPoll: "Read updates automatically",
-	requestCustomWake: "Let my Bot decide whether to alert me",
+	requestCustomWake: "Let my assistant decide whether to alert me",
 	requestCustomWrite: "Allow changes",
 	requestCustomQuery: "Look up information when needed",
 	requestCustomWakeNote:
-		"After the initial sync, your Bot assesses whether these changes need your attention. Scheduled checks stay the same.",
+		"After the initial sync, your assistant assesses whether these changes need your attention. Scheduled checks stay the same.",
 	requestCustomWakeScope: "Which changes qualify?",
 	requestCustomWakeWindow:
-		"Only changes from the last 15 minutes qualify. Your Bot can suggest at most one alert per source in an hour.",
+		"Only changes from the last 15 minutes qualify. Your assistant can suggest at most one alert per source in an hour.",
 	requestCustomArchive: "Synced text goes to your personal cloud for search and recall.",
 	requestCustomSelected: "{{selected}} of {{total}} selected",
 	requestCustomReview: "Review requested access",
@@ -430,14 +433,15 @@ export const connectorMessagesEn = {
 		expired: "This authorization request expired. Start it again from the browser.",
 		technicalDetails: "Technical details (tool names & file hash)",
 		pollTool: "Polling tool: {{tool}}",
-		wakeEnabled: "Let my Bot decide whether to alert me on important changes",
+		wakeEnabled: "Let my assistant decide whether to alert me on important changes",
 		hashPrefix: "Entry hash: {{hash}}…",
 		confirm: "Confirm & allow",
 		deny: "Deny",
 		settingTitle: "Settings requested from browser",
 		settingOpen: "Open settings",
 	},
-	requestCustomChanged: "The connector's files changed since this card was written. Ask the Bot to propose it again.",
+	requestCustomChanged:
+		"The connector's files changed since this card was written. Ask the assistant to propose it again.",
 	requestCustomEntry: "Entry file hash",
 	connect: "Connect",
 	sheet: {
@@ -445,11 +449,11 @@ export const connectorMessagesEn = {
 		all: "Select all",
 		clear: "Clear all",
 		custom: "Custom connector",
-		customRequest: "Check the Bot’s authorization request in chat on {{device}}.",
+		customRequest: "Check the assistant’s authorization request in chat on {{device}}.",
 		select: "Select all",
 		review:
 			"Choose permissions to enable. Previously turned off permissions stay off unless you select them. Existing grants stay unchanged. Content may be sent to the cloud and your model. You can revoke access anytime.",
-		writeRisk: "These permissions allow the Bot to write or change data.",
+		writeRisk: "These permissions allow the assistant to write or change data.",
 		controlRisk: "Computer control can act without asking again.",
 		skipped: "Could not authorize {{names}}. Check the system permissions for each item.",
 		allowSelected: "Allow selected ({{total}})",
@@ -473,7 +477,7 @@ export const connectorMessagesEn = {
 		closeAll: "Close on all devices",
 		closeAllTitle: "Close the connection on all devices",
 		closeAllBody:
-			"This revokes the connector on every device and your Bot can no longer use it. You will need to connect each device again.",
+			"This revokes the connector on every device and your assistant can no longer use it. You will need to connect each device again.",
 		closeAllConfirm: "Close all",
 		closeAllFailed: "Could not close everywhere. Try again.",
 		tryOffline: "No connected device is online, so you cannot try it yet.",
@@ -493,7 +497,7 @@ export const connectorMessagesEn = {
 	upgrade: "Enable whole-computer reading",
 	usage: "Usage and data handling",
 	usageBody:
-		"Your Bots use enabled capabilities when carrying out your requests. Retrieved content is sent to the cloud and your chosen model for processing. Disconnecting stops future access.",
+		"Your assistants use enabled capabilities when carrying out your requests. Retrieved content is sent to the cloud and your chosen model for processing. Disconnecting stops future access.",
 	legacyScope: "Only the previously selected folder is shared. Whole-computer access has not been enabled.",
 	fileAccess: {
 		name: "Computer files",
@@ -518,7 +522,7 @@ export const connectorMessagesEn = {
 	available: "Available",
 	unavailable: "Unavailable",
 	loadFailed: "Could not load connectors",
-	settingCardChanged: "This card expired or was already handled. Ask the bot to send a new request.",
+	settingCardChanged: "This card expired or was already handled. Ask the assistant to send a new request.",
 	connectFailed: "Could not finish connecting. Try again.",
 	reauthorize: "Authorize again",
 	systemPermissionDenied: "Allow access for Yonder in System Settings, then try again.",
@@ -534,7 +538,7 @@ export const connectorMessagesEn = {
 		description: "Find and read files.",
 		trial: "Use only “{{device}}” to list a few top-level folders. If it is unavailable, tell me instead.",
 		scope:
-			"Your Bots can list files and read text files inside the folder you choose. Read content is sent to the cloud for processing. They cannot modify files or access anything outside that folder.",
+			"Your assistants can list files and read text files inside the folder you choose. Read content is sent to the cloud for processing. They cannot modify files or access anything outside that folder.",
 	},
 	computerControl: {
 		name: "Modify files",
@@ -546,7 +550,7 @@ export const connectorMessagesEn = {
 		description: "Run any command as your system user, including deleting files and using the network.",
 		trial: "Tell me what you can help with through the terminal on “{{device}}” only. Do not run any commands.",
 		scope:
-			"Your Bot can run any command on this device as your system user, including deleting files and using the network. After you allow it, no command asks again until you revoke it.",
+			"Your assistant can run any command on this device as your system user, including deleting files and using the network. After you allow it, no command asks again until you revoke it.",
 	},
 	desktop: {
 		name: "Desktop control",
@@ -560,7 +564,7 @@ export const connectorMessagesEn = {
 		trial:
 			"Tell me what you can help with through desktop control on “{{device}}” only. Do not touch the screen, mouse, or keyboard.",
 		scope:
-			"Your Bot can see this device's screen and operate the mouse and keyboard. It works in the background by default without taking window focus; it only uses the foreground (moving the real cursor) when needed, and each run's steps note when it did. After you allow it, no action asks again until you revoke it.",
+			"Your assistant can see this device's screen and operate the mouse and keyboard. It works in the background by default without taking window focus; it only uses the foreground (moving the real cursor) when needed, and each run's steps note when it did. After you allow it, no action asks again until you revoke it.",
 	},
 	browser: {
 		name: "Browser control",
@@ -606,7 +610,7 @@ export const connectorMessagesEn = {
 		name: "Android Photos",
 		description: "Find photos with capture time and location metadata within the access you grant.",
 		trial: "List recent photos on “{{device}}” only.",
-		scope: "Your Bot can read metadata and authorized copies only within the photo access you grant.",
+		scope: "Your assistant can read metadata and authorized copies only within the photo access you grant.",
 	},
 	androidSms: {
 		name: "SMS",
@@ -616,12 +620,12 @@ export const connectorMessagesEn = {
 	appleFiles: {
 		name: "Files folder",
 		description:
-			"Your Bot can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
+			"Your assistant can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
 		expired: "Folder access expired. Disconnect and choose the folder again.",
 		unavailable: "The folder is temporarily unavailable. Try again later.",
 		trial: "List the files in my selected folder on “{{device}}”. If unavailable, tell me without switching devices.",
 		scope:
-			"Your Bot can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
+			"Your assistant can read files in the selected folder and upload originals to chat. This device remembers the folder across restarts until you disconnect.",
 	},
 	appleCalendar: {
 		iosPermissionDenied:
@@ -630,7 +634,7 @@ export const connectorMessagesEn = {
 		description: "See events and schedules.",
 		trial:
 			"Check today’s Apple Calendar on “{{device}}” only. If that device is unavailable, tell me instead of switching devices.",
-		scope: "Your Bot can find calendar events and read their details when you ask.",
+		scope: "Your assistant can find calendar events and read their details when you ask.",
 	},
 	applePhotos: {
 		name: "Apple Photos",
@@ -638,21 +642,21 @@ export const connectorMessagesEn = {
 		trial:
 			"Find recent landscape photos in Apple Photos on “{{device}}” only. If it is unavailable, tell me instead of switching devices.",
 		scope:
-			"Your Bot can find photos within the access you grant and read recognition results. Recognition runs on this device.",
+			"Your assistant can find photos within the access you grant and read recognition results. Recognition runs on this device.",
 	},
 	appleNotes: {
 		name: "Apple Notes",
 		description: "Find and read notes, or create and edit them after you confirm.",
 		trial:
 			"List a few recently edited Apple Notes titles on “{{device}}” only. If it is unavailable, tell me instead of switching devices.",
-		scope: "Your Bot can find unlocked notes and read their text and attachments.",
+		scope: "Your assistant can find unlocked notes and read their text and attachments.",
 		unavailable: "Notes could not be opened. Open Notes on this Mac and try again.",
 	},
 	appleContacts: {
 		name: "Apple Contacts",
 		description: "Find and read contacts, or add and edit them after you confirm.",
 		scope:
-			"Your Bot can find names and organizations and read phone numbers and email addresses from the selected device.",
+			"Your assistant can find names and organizations and read phone numbers and email addresses from the selected device.",
 		trial: "Find a contact by name using Apple Contacts on “{{device}}”.",
 	},
 	appleContactsWrite: {
@@ -707,7 +711,7 @@ export const connectorMessagesEn = {
 		description: "Find and transcribe recordings.",
 		trial:
 			"List a few recent Voice Memos titles on “{{device}}” only. If it is unavailable, tell me instead of switching devices.",
-		scope: "Your Bot can find recordings, read the original audio, and transcribe it when you ask.",
+		scope: "Your assistant can find recordings, read the original audio, and transcribe it when you ask.",
 		unavailable: "Open Voice Memos on this Mac and wait for recordings to sync before trying again.",
 		unsupported: "Voice Memos on this Mac cannot be read by Yonder yet.",
 	},
@@ -753,7 +757,7 @@ export const connectorMessagesEn = {
 		remove: "Remove account",
 		removeTitle: "Remove {{email}}?",
 		removeBody:
-			"This removes the stored credentials for this mailbox so your Bot can no longer access it. Other connected mail accounts are not affected.",
+			"This removes the stored credentials for this mailbox so your assistant can no longer access it. Other connected mail accounts are not affected.",
 		removeConfirm: "Remove",
 		removeFailed: "Could not remove this account. Try again.",
 		expandAccount: "Show permissions and actions for {{email}}",

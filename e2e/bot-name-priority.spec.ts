@@ -75,7 +75,7 @@ test.skip("Bot list prioritizes duty while preserving identity, time and externa
 	const ordinaryRow = list.getByRole("button", { name: new RegExp(ordinary.displayName) });
 	const foreignRow = list.getByRole("button", { name: new RegExp(external.displayName) });
 	await expect(ownRow).toBeVisible({ timeout: 20_000 });
-	await expect(ownRow.locator("[data-bot-label]")).toHaveText("主 Bot");
+	await expect(ownRow.locator("[data-bot-label]")).toHaveText("主助理");
 	await expect(ownRow.locator("[data-bot-duty]")).toHaveAttribute("title", role);
 	await expect(ordinaryRow.locator("[data-bot-label]")).toHaveText("AI");
 	await expect(ordinaryRow.locator("[data-bot-duty]")).toHaveText(ordinaryRole);
@@ -193,7 +193,7 @@ test.describe("wide desktop", () => {
 		await expect(page.getByRole("log")).toBeVisible();
 
 		await page.getByRole("button", { name: "设置", exact: true }).click();
-		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 		const list = page.locator('[data-settings-detail="bots"] li');
 		const ownRow = list.getByRole("button", { name: new RegExp(`^${main.displayName}`) });
 		const ordinaryRow = list.getByRole("button", { name: new RegExp(`^${ordinary.displayName}`) });
@@ -211,9 +211,9 @@ test.describe("wide desktop", () => {
 		// The selected Bot is current; the other is not, so the switcher says which chat is shown.
 		await expect(ownRow).toHaveAttribute("aria-current", "true");
 		await expect(ordinaryRow).not.toHaveAttribute("aria-current", "true");
-		await expect(ownRow).toHaveAccessibleName(/主 Bot/);
+		await expect(ownRow).toHaveAccessibleName(/主助理/);
 		const star = ownRow.locator("[data-bot-label]");
-		await expect(star).toHaveText("主 Bot");
+		await expect(star).toHaveText("主助理");
 		await expect(star).toHaveCSS("height", "22px");
 		await expect(star.locator("svg")).toHaveAttribute("fill", "currentColor");
 		await expect(star).toHaveCSS("flex-shrink", "0");

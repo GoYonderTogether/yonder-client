@@ -205,7 +205,7 @@ for (const mobile of [false, true]) {
 			await form.getByRole("searchbox").fill("13800000002");
 			await form.getByRole("button", { name: "搜索", exact: true }).click();
 			await expect(form.getByRole("paragraph").filter({ hasText: stranger.displayName })).toBeVisible();
-			await expect(form.getByText(/双方主 Bot 可查聊天/)).toBeVisible();
+			await expect(form.getByText(/双方主助理可查聊天/)).toBeVisible();
 			const created = page.waitForRequest((r) => r.url().endsWith("/v1/friend-requests") && r.method() === "POST");
 			await form.getByRole("button", { name: "添加", exact: true }).click();
 			expect((await created).postDataJSON()).toEqual({ memberId: stranger.id });

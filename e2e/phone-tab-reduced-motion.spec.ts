@@ -30,7 +30,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 			const box = await tab.boundingBox();
 			if (!box) throw new Error("Missing active tab");
 			await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-			const picker = page.getByRole("group", { name: "切换 Bot" });
+			const picker = page.getByRole("group", { name: "切换助理" });
 			await expect(picker).toBeVisible();
 			if (reducedMotion === "reduce") await expect(picker).toHaveCSS("opacity", "1");
 			await picker.locator("button[aria-current=true]").tap();

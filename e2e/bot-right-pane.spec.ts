@@ -152,10 +152,10 @@ test("a narrow profile returns to Bot settings and preserves edits across resizi
 	await page.screenshot({ path: info.outputPath("12-narrow-basic-profile.png"), animations: "disabled" });
 	await back(page).click();
 	await page.getByRole("dialog", { name: "放弃更改" }).getByRole("button", { name: "放弃更改" }).click();
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(status.getByRole("radio", { name: "设定" })).toBeChecked();
 	await page.keyboard.press("Escape");
-	await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();
+	await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeFocused();
 	await expect(reveal(page)).toHaveCount(0);
 });
 
@@ -165,7 +165,7 @@ test("Bot activity and conversation search are separate; returning to the chat k
 	const input = page.getByRole("textbox", { name: /界面验收/ });
 	await input.fill("保留我的话");
 	const identity = page.locator("[data-chat-agent-identity]");
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	// The animated face paints its body inside a transparent SVG so its hands can move around it.
 	const shell = identity.locator("[data-avatar-fallback] .bot-motion-shell");
 	await expect(shell).toBeVisible();
@@ -281,7 +281,7 @@ test("file and image readers can be closed independently of the chat", async ({ 
 		}
 		const resume = reveal(page);
 		await page.locator("[data-chat-agent-identity]").click();
-		await expect(page.getByRole("dialog", { name: "Bot 状态" })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "助理状态" })).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(reader).toBeVisible();
 		await collapse(page).click();

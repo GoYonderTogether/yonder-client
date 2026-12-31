@@ -34,7 +34,7 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	const before = await rail.boundingBox();
 	if (!before) throw new Error("Expected Mac navigation rail");
 	await openBotStatus(page);
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(rail).toBeVisible();
 	await expect(rail.getByRole("button", { name: "持续关注" })).toBeEnabled();

@@ -99,7 +99,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	const sidebar = page.locator("[data-detail-pane]");
 	const dock = page.locator("[data-detail-dock]");
 	await openBotStatus(page);
-	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(page.getByRole("dialog", { name: "助理状态", exact: true })).toBeVisible();
 	await page.getByRole("radio", { name: "设定" }).click();
 	await page.getByRole("button", { name: "基本资料", exact: true }).click();
 	await expect(sidebar.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
@@ -107,14 +107,14 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await rail.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole("heading", { name: "自动整理" })).toBeVisible();
-	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(sidebar.getByRole("region", { name: "助理状态", exact: true })).toHaveCount(0);
 	await expect(dock).toHaveCSS("width", "0px");
 	expect(await page.evaluate((key) => localStorage.getItem(key), taskSnapshots())).toBeNull();
 
 	await page.getByRole("button", { name: new RegExp(task.title) }).click();
 	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
 	await expect(page.getByText("任务详情中的独立会话。")).toBeVisible();
-	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(sidebar.getByRole("region", { name: "助理状态", exact: true })).toHaveCount(0);
 	await expect(dock).toHaveCSS("width", "0px");
 
 	await page.goBack();
@@ -151,13 +151,13 @@ test("previously saved chat panels are ignored on task routes even after reload"
 	);
 	await page.goto("/tasks");
 	await expect(page.getByRole("heading", { name: "自动整理" })).toBeVisible();
-	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("region", { name: "助理状态", exact: true })).toHaveCount(0);
 	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
 	await page.getByRole("button", { name: new RegExp(task.title) }).click();
 	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
 	await page.reload();
 	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
-	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("region", { name: "助理状态", exact: true })).toHaveCount(0);
 	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
 });
 

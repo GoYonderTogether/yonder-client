@@ -4,13 +4,13 @@
  * so the `events` keys are what gives it words in the reader's language.
  */
 export const membersMessagesEn = {
-	botOf: "{{name}}'s Bot",
+	botOf: "{{name}}'s assistant",
 	openOwner: "Open {{name}}'s profile",
 	card: {
 		private: "Card unavailable",
 		title: "Profile",
-		bots: "Their Bots",
-		myBots: "My Bots",
+		bots: "Their assistants",
+		myBots: "My assistants",
 	},
 	actions: {
 		message: "Message",
@@ -26,16 +26,16 @@ export const membersMessagesEn = {
 		remarkUnset: "Not set",
 		remarkHint: "Only you see this name. Leave it blank to use the group name.",
 		remarkFailed: "Could not save the group remark. Please try again.",
-		botSettings: "Bot settings",
-		myBots: "My Bots",
+		botSettings: "Assistant settings",
+		myBots: "My assistants",
 		botHigh: "Active",
 		botHighSwitch: "{{name}} takes part actively",
 		botHighTitle: "Let {{name}} take part actively in this group?",
 		botHighBody:
 			"It will check unread messages in this group on its own. Access to private memory and devices requires separate permission. Only you can change this setting back.",
 		botHighConfirm: "Turn on",
-		botPayer: "Who pays for Bot replies?",
-		botPayerMentioner: "Person who mentions the Bot",
+		botPayer: "Who pays for assistant replies?",
+		botPayerMentioner: "Person who mentions the assistant",
 		botPayerOwner: "Group owner",
 		title: "Group info",
 		memberCount: "Members · {{count}}",
@@ -46,7 +46,7 @@ export const membersMessagesEn = {
 		save: "Save",
 		cancel: "Cancel",
 		addMembers: "Add members",
-		addOwnBot: "Add my Bot",
+		addOwnBot: "Add my assistant",
 		manage: "Group management",
 		selectMembers: "Select contacts",
 		recentContacts: "Recent contacts",
@@ -101,6 +101,6 @@ export const membersMessagesEn = {
 		network: "Could not reach the server. Check your connection and try again.",
 		unknown: "Something went wrong. Try again.",
 		conversationClosed: "This group chat is closed, so nothing can be sent.",
-		defaultBotProtected: "The default Bot cannot be deleted.",
+		defaultBotProtected: "The default assistant cannot be deleted.",
 	},
 };

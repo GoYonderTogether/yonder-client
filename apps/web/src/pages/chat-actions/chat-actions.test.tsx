@@ -68,11 +68,11 @@ test("desktop menu preserves the requested order and keyboard selection; mobile 
 	const view = render(localised(<ChatMenu mobile={false} onSelect={select} />));
 	fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-		"Create BOT",
+		"Create assistant",
 		"Add contacts",
 		"Start group chat",
 	]);
-	expect(screen.getByRole("menuitem", { name: "Create BOT" })).toHaveFocus();
+	expect(screen.getByRole("menuitem", { name: "Create assistant" })).toHaveFocus();
 	fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
 	expect(screen.getByRole("menuitem", { name: "Add contacts" })).toHaveFocus();
 	fireEvent.click(screen.getByRole("menuitem", { name: "Add contacts" }));
@@ -101,7 +101,7 @@ test("a BOT can be created without editing any field, using a library name and c
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("conversation-new"));
 	expect(createBot).toHaveBeenCalledWith({ displayName: name.value });
-	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	fireEvent.click(screen.getByRole("button", { name: "Change assistant avatar" }));
 	fireEvent.click(screen.getByRole("button", { name: "Lilac" }));
 	fireEvent.click(screen.getByRole("button", { name: "Done" }));
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));

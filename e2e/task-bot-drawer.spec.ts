@@ -69,12 +69,12 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
 		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
 		await page.route("**/v1/bots/other/soul", (route) => route.fulfill({ json: { content: "多给实例" } }));
-		await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+		await page.getByRole("button", { name: "助理状态", exact: true }).click();
 		await page.getByRole("radio", { name: "设定" }).click();
 		await page.getByRole("button", { name: "角色设定", exact: true }).click();
 		await expect(page.getByRole("textbox", { name: "我的偏好" })).toHaveValue("多给实例");
 		await page.getByRole("button", { name: "返回", exact: true }).click();
-		await page.getByRole("dialog", { name: "Bot 状态" }).getByRole("button", { name: "关闭", exact: true }).click();
+		await page.getByRole("dialog", { name: "助理状态" }).getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
 		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
 		expect(api.sent).toEqual([]);
@@ -129,7 +129,7 @@ test.describe("phone", () => {
 		await expect(
 			page.locator("[data-conversation-header]").getByRole("button", { name: "设置", exact: true }),
 		).toBeVisible();
-		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(body);
 		expect(api.sent).toEqual([]);
 		await page.screenshot({ path: info.outputPath("mobile-main-tab.png"), animations: "disabled", scale: "css" });

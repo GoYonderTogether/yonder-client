@@ -1,6 +1,6 @@
 export const channelsEn = {
 	title: "Channels",
-	selectBot: "Choose a Bot",
+	selectBot: "Choose an assistant",
 	connections: "Channel connections",
 	status: "Status",
 	account: "Connected account",
@@ -9,7 +9,7 @@ export const channelsEn = {
 	openConnection: "Connect",
 	unavailableShort: "Unavailable",
 	loadFailed: "Couldn’t load channels",
-	disconnectBody: "The Bot stops receiving messages from this channel. You can connect it again later.",
+	disconnectBody: "The assistant stops receiving messages from this channel. You can connect it again later.",
 	disconnected: "Not connected",
 	connectionFailed: "Connection failed",
 	feishu: "Feishu",
@@ -65,13 +65,13 @@ export const channelsEn = {
 	resetChat: "Return to pending approval",
 	readOnly: "Read-only conversation",
 	olderMessages: "Earlier messages",
-	botSpeaker: "Bot",
+	botSpeaker: "Assistant",
 	externalSpeaker: "Feishu member",
 };
 
 export const channelsZhCN: Record<keyof typeof channelsEn, string> = {
 	title: "消息渠道",
-	selectBot: "选择 Bot",
+	selectBot: "选择助理",
 	connections: "渠道连接",
 	status: "状态",
 	account: "连接账号",
@@ -80,7 +80,7 @@ export const channelsZhCN: Record<keyof typeof channelsEn, string> = {
 	openConnection: "连接",
 	unavailableShort: "暂不可用",
 	loadFailed: "无法加载消息渠道",
-	disconnectBody: "Bot 将不再收到这个渠道的消息，之后可以重新连接。",
+	disconnectBody: "助理将不再收到这个渠道的消息，之后可以重新连接。",
 	disconnected: "未连接",
 	connectionFailed: "连接异常",
 	feishu: "飞书",
@@ -136,6 +136,6 @@ export const channelsZhCN: Record<keyof typeof channelsEn, string> = {
 	resetChat: "恢复为待批准",
 	readOnly: "只读会话",
 	olderMessages: "更早的消息",
-	botSpeaker: "Bot",
+	botSpeaker: "助理",
 	externalSpeaker: "飞书成员",
 };

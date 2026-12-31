@@ -55,7 +55,7 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 		expect(icon).toHaveAttribute("aria-hidden", "true");
 		expect(icon).toHaveAttribute("stroke-width", String(ICON_STROKE.normal));
 	}
-	const paths = button("My Bots").querySelectorAll("svg:first-child path");
+	const paths = button("My AI Assistants").querySelectorAll("svg:first-child path");
 	const face = botFacePaths(1);
 	expect(paths[0]).toHaveAttribute("d", botBubblePath);
 	expect(paths[1]).toHaveAttribute("d", face.left + face.right);

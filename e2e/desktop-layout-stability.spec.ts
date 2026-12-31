@@ -66,7 +66,7 @@ test("the wide desktop gives chat space and restores the same detail after resiz
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	await page.setViewportSize({ width: 1320, height: 800 });
 	await expect(list).toBeVisible();
-	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(page.getByRole("region", { name: "助理状态", exact: true })).toBeVisible();
 	await expect(page.getByRole("navigation")).toBeVisible();
 	await expect(page.getByText(bot.displayName, { exact: true }).first()).toBeVisible();
 });
@@ -125,7 +125,7 @@ for (const rightOpen of [false, true]) {
 		await expect(draft).toHaveValue("收起后仍保留我的草稿");
 		if (rightOpen) {
 			await openBotStatus(page);
-			const layer = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+			const layer = page.getByRole("dialog", { name: "助理状态", exact: true });
 			await expect(layer).toBeVisible();
 			await expect(page.getByRole("separator", { name: "调整详情窗格宽度" })).toHaveCount(0);
 			await layer.getByRole("button", { name: "返回", exact: true }).click();

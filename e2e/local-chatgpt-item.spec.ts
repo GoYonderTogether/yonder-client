@@ -187,7 +187,7 @@ async function chooseLocal(page: Page) {
 	await page.getByRole("button", { name: /Reasoning effort/ }).click();
 	await page.getByRole("menuitemradio", { name: "High" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(page.getByRole("checkbox", { name: /Sync with my main Bot/ })).toHaveCount(0);
+	await expect(page.getByRole("checkbox", { name: /Sync with my main assistant/ })).toHaveCount(0);
 }
 
 test("desktop items run through the selected ChatGPT account and deliver only completed replies", async ({

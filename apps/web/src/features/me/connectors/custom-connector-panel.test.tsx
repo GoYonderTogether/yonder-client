@@ -151,12 +151,12 @@ test.each([{}, { revision: 1 }, { deviceId: "other" }, { connectorId: "custom:ot
 		const { close } = show();
 		const reason = await screen.findByText("设备检查原因");
 		if (Object.keys(changes).length) {
-			expect(screen.queryByText(/Bot 检查项目笔记/)).toBeNull();
+			expect(screen.queryByText(/助理检查项目笔记/)).toBeNull();
 			expect(reason).toBeVisible();
 			return;
 		}
 		expect(screen.getByText("每分钟检查并收录新记录")).toBeVisible();
-		expect(screen.getByText("每天 09:00，Bot 检查项目笔记的新记录")).toBeVisible();
+		expect(screen.getByText("每天 09:00，助理检查项目笔记的新记录")).toBeVisible();
 		expect(screen.queryByText("查看提醒依据")).toBeNull();
 		expect(screen.getByText("查看计划委托")).toBeVisible();
 		expect(reason).not.toBeVisible();

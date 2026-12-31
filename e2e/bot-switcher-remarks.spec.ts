@@ -78,7 +78,7 @@ test("My Bots shows saved remarks beside the right names", async ({ page }, info
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: bots.slice(1) } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: chats } }));
 	await page.goto("/ai");
-	const trigger = page.getByRole("button", { name: "我的 Bot", exact: true });
+	const trigger = page.getByRole("button", { name: "我的 AI 助理", exact: true });
 	const selected = page.locator("[data-settings-detail=bots] [data-list-row][aria-current=true]");
 
 	await page.getByRole("button", { name: "设置", exact: true }).click();

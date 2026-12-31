@@ -61,7 +61,7 @@ test("an owner opens the reply editor explicitly and must choose to share a priv
 	fireEvent.click(ui.getByRole("button", { name: "回复" }));
 	expect(ui.getByRole("textbox")).toHaveFocus();
 	expect(ui.getByRole("button", { name: "批准并发送回复" })).toBeDisabled();
-	fireEvent.click(ui.getByText("填入主 Bot 的建议"));
+	fireEvent.click(ui.getByText("填入主助理的建议"));
 	expect(ui.getByRole("textbox")).toHaveValue("早上九点");
 	fireEvent.click(ui.getByText("取消"));
 	expect(ui.queryByRole("textbox")).toBeNull();

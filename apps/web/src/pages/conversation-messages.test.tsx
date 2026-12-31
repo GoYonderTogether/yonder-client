@@ -374,10 +374,10 @@ test("only shows a group Bot's live run under my request and removes it when set
 	];
 	const { container, rerender, queryByRole, getByRole } = render(view(items("queued")));
 	const status = () => container.querySelector('[data-message-id="mine"] [role="status"]');
-	expect(status()?.textContent).toBe("等待 Bot 回复…");
+	expect(status()?.textContent).toBe("等待助理回复…");
 	expect(getByRole("status")).toBe(status());
 	rerender(view(items("running")));
-	expect(status()?.textContent).toBe("Bot 正在处理…");
+	expect(status()?.textContent).toBe("助理正在处理…");
 	rerender(view(items("running"), { disconnected: true }));
 	expect(status()?.textContent).toBe("回复状态待确认。");
 	for (const ended of ["completed", "failed", "cancelled"] as const) {
@@ -416,7 +416,7 @@ test("group names show a private responsibility for the viewer's Bot and AI for 
 			contacts: [other],
 		}),
 	);
-	expect([...container.querySelectorAll("[data-bot-label]")].map((node) => node.textContent)).toEqual(["主 Bot", "AI"]);
+	expect([...container.querySelectorAll("[data-bot-label]")].map((node) => node.textContent)).toEqual(["主助理", "AI"]);
 	expect([...container.querySelectorAll("[data-bot-duty]")].map((node) => node.textContent)).toEqual(["安排日程"]);
 });
 

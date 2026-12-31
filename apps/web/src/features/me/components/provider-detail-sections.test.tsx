@@ -164,7 +164,7 @@ test("an incomplete delete conflict loads the scene, Bot and task names only on 
 	expect(state.references).toHaveBeenCalledWith(provider.id);
 	expect(screen.getByRole("alert")).toHaveTextContent("Cannot delete: these still use it.");
 	expect(screen.getByText("Scene · Memory")).toBeVisible();
-	expect(screen.getByText("Bot · Alpha")).toBeVisible();
+	expect(screen.getByText("Assistant · Alpha")).toBeVisible();
 	expect(screen.getByText("Task session · Weekly report")).toBeVisible();
 });
 

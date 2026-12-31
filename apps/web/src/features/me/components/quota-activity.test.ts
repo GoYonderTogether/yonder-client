@@ -32,7 +32,7 @@ test("old nullable purposes and blank technical titles still name the activity",
 				undefined,
 				t,
 			),
-		).toBe("和 Bot 聊天");
+		).toBe("和助理聊天");
 	}
 	expect(activityName({ ...run, pool: "tools" }, undefined, undefined, t)).toBe("使用工具");
 });

@@ -101,7 +101,7 @@ export function ConversationEntry({
 					</>
 				) : inbound ? (
 					<>
-						{t("visits.incomingFor", { name: visitBot(conversation)?.displayName ?? "Bot" })}
+						{t("visits.incomingFor", { name: visitBot(conversation)?.displayName ?? t("bots.title") })}
 						{conversation.lastMessage && preview ? <> · {preview}</> : null}
 					</>
 				) : (

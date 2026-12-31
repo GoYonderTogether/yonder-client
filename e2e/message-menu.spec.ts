@@ -57,8 +57,8 @@ test("a long Bot reply wraps inside its column and keeps four equal corners", as
 
 test("the header's Bot status control opens the Bot's own pane", async ({ page }) => {
 	await openChat(page);
-	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
-	const pane = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await page.getByRole("button", { name: "助理状态", exact: true }).click();
+	const pane = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(pane.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 	await expect(pane.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
 	await expect(pane.getByRole("radio", { name: "动态", exact: true })).toBeChecked();
@@ -218,7 +218,7 @@ test("desktop recording note cards open the message menu from icon, title, and S
 test("native contextmenu fallback blocks chrome controls and keeps inputs and links", async ({ page }) => {
 	await isolateChat(page, { items: [message("link-01", "访问 [示例链接](https://example.org/doc) 阅读。")] });
 	await page.goto("/ai");
-	const botStatus = page.getByRole("button", { name: "Bot 状态", exact: true });
+	const botStatus = page.getByRole("button", { name: "助理状态", exact: true });
 	const composer = page.locator(".composer-text:visible");
 	const link = page.locator(".message-content a");
 	await expect(botStatus).toBeVisible();

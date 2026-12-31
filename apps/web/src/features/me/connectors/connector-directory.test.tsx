@@ -621,7 +621,7 @@ test("the custom section only drafts a Bot request and never grants permissions"
 	fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
 	expect(screen.getByText("No custom connectors yet")).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Device app permissions" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Ask the Bot to create a connector" }));
+	fireEvent.click(screen.getByRole("button", { name: "Ask the assistant to create a connector" }));
 	expect(draft).toHaveBeenCalledWith(expect.stringContaining("custom connector"));
 	expect(state.create).not.toHaveBeenCalled();
 });

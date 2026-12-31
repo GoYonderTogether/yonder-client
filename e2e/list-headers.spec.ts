@@ -134,7 +134,7 @@ for (const width of [1280, 820, 390]) {
 		const rail = page.getByRole("navigation", { name: "主导航" });
 		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "持续关注", "人"]);
 		await expect(rail.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
-		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 	});
 }
 
@@ -207,7 +207,7 @@ test.describe("phone header", () => {
 		await conversationHeader.getByRole("button", { name: "设置", exact: true }).click();
 		const me = page.getByRole("dialog", { name: "我", exact: true });
 		await expect(me.getByText("设置检查", { exact: true })).toBeVisible();
-		await expect(me.getByRole("button", { name: "我的 Bot", exact: true })).toBeVisible();
+		await expect(me.getByRole("button", { name: "我的 AI 助理", exact: true })).toBeVisible();
 		await expect(page.locator("[data-phone-sidebar]")).toHaveCount(0);
 		await me.getByRole("button", { name: "关闭", exact: true }).tap();
 		await expect(me).toHaveCount(0);

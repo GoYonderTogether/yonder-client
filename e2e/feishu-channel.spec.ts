@@ -202,7 +202,7 @@ for (const mobile of [true, false]) {
 			await expect(log.getByRole("article").last()).toBeInViewport();
 			await expect(log.getByRole("article").first()).not.toBeInViewport();
 			await expect(log.locator("time").first()).toHaveAttribute("datetime", stamp);
-			await expect(log.getByRole("article").last()).toContainText("Bot");
+			await expect(log.getByRole("article").last()).toContainText("助理");
 			await expect(log).toContainText("已发送");
 			await expect(page.getByRole("textbox")).toHaveCount(0);
 			await log.getByRole("button", { name: "更早的消息" }).click();
@@ -360,7 +360,7 @@ for (const layout of ["desktop", "narrow", "mobile"] as const) {
 				}),
 			);
 			await page.goto("/me/channels?bot=xiaoman");
-			const group = page.getByRole("group", { name: "选择 Bot" });
+			const group = page.getByRole("group", { name: "选择助理" });
 			const last = group.getByRole("radio", { name: "小满", exact: true });
 			await expect(last).toBeChecked();
 			await expect(last).toBeInViewport({ ratio: 0.98 });

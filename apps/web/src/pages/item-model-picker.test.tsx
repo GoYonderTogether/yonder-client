@@ -67,7 +67,7 @@ test("a session follows its Bot until the user picks an allowed model", async ()
 	expect(screen.getByText("High")).toBeVisible();
 	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
 	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-	expect(screen.getByRole("menuitemradio", { name: "Use the model assigned by the Bot" })).toBeChecked();
+	expect(screen.getByRole("menuitemradio", { name: "Use the model assigned by the assistant" })).toBeChecked();
 
 	await userEvent.click(screen.getByRole("menuitemradio", { name: "Yonder Auto" }));
 	expect(state.save).toHaveBeenCalledWith({ choice: "mdl_standard", effort: null });
@@ -77,7 +77,7 @@ test("following again saves a null choice and clears its effort", async () => {
 	show({ choice: "mdl_standard", effort: "high" });
 	await userEvent.click(screen.getByRole("button", { name: "Model Yonder Auto" }));
 	expect(screen.getByRole("menuitemradio", { name: "Yonder Auto" })).toBeChecked();
-	await userEvent.click(screen.getByRole("menuitemradio", { name: "Follow the Bot" }));
+	await userEvent.click(screen.getByRole("menuitemradio", { name: "Follow the assistant" }));
 	expect(state.save).toHaveBeenCalledWith({ choice: null, effort: null });
 });
 

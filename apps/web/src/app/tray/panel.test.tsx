@@ -42,7 +42,7 @@ test("the tray distinguishes empty from local work whose conversation is unknown
 	expect(screen.getByText("No active tasks on this device")).toBeInTheDocument();
 	rerender(panel({ activity: [], onAction, unattributed: true }));
 	expect(screen.queryByText("No active tasks on this device")).not.toBeInTheDocument();
-	expect(screen.getByText("Local task running · Bot and chat unavailable")).toBeInTheDocument();
+	expect(screen.getByText("Local task running · Assistant and chat unavailable")).toBeInTheDocument();
 });
 
 test("a local task is one row with the Bot avatar, its chat title and what it is doing", () => {

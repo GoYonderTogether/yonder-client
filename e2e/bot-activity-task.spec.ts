@@ -50,7 +50,7 @@ async function openChat(page: Page, { denied = false, path = "/ai" } = {}) {
 
 async function openActivityTask(page: Page, layout: "desktop" | "phone") {
 	await openBotStatus(page);
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await status.getByRole("button", { name: new RegExp(`^${title}`) }).click();
 	const original = page.locator("[data-task-pane-reader]").getByRole("link", { name: "查看原文", exact: true });
 	await expect(original).toHaveAttribute("href", `/tasks/${id}`);
@@ -63,13 +63,13 @@ async function expectFullTask(page: Page, layout: "desktop" | "phone") {
 	const details = page.locator("[data-task-pane-reader]");
 	if (layout === "desktop") await expect(details).toContainText("失败");
 	else await expect(details).toHaveCount(0);
-	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("dialog", { name: "助理状态", exact: true })).toHaveCount(0);
 	await expect(page.locator("[data-frame-header]").getByText(title, { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
 }
 
 async function closeRestoredActivity(page: Page) {
-	const activity = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const activity = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(activity.getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
 	await activity.getByRole("button", { name: "关闭", exact: true }).click();
 }
@@ -78,7 +78,7 @@ async function backToChat(page: Page, viaActivity = false) {
 	await page.goBack();
 	if (viaActivity) await closeRestoredActivity(page);
 	await expect(page).toHaveURL(/\/ai$/);
-	await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 	await expect(page.getByText("可以打开详情查看。")).toBeVisible();
 	await expect(page.getByText(oldTitle)).toHaveCount(0);
 	await expect(page.getByRole("dialog")).toHaveCount(0);

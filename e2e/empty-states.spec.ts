@@ -25,7 +25,7 @@ const openConnectorDevices = async (page: Page) => {
 	await page.locator("[data-connector-directory]").getByRole("button", { name: "设备应用权限", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/connectors\/devices$/);
 };
-const status = (page: Page) => page.getByRole("dialog", { name: "Bot 状态", exact: true });
+const status = (page: Page) => page.getByRole("dialog", { name: "助理状态", exact: true });
 const forward = async (page: Page) => {
 	await page.locator(".message-bubble").filter({ hasText: "转发入口测试" }).click({ button: "right", timeout: 3000 });
 	await page.getByRole("menuitem", { name: "转发", exact: true }).click({ timeout: 3000 });
@@ -35,7 +35,7 @@ const forward = async (page: Page) => {
 const scenarios: Scenario[] = [
 	{ id: "ai", path: "/ai", label: "还没有消息", kind: "page" },
 	// `/ai/visits` folds back to `/ai` (a91a09a5c); the empty visit list has no live route.
-	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
+	{ id: "ai-visits", path: "/ai/visits", label: "还没有助理来访", kind: "inline", skip: "visits retired a91a09a5c" },
 	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: openBotStatus },
 	{
 		id: "memory",
@@ -80,12 +80,12 @@ const scenarios: Scenario[] = [
 		desktopOnly: true,
 		open: forward,
 	},
-	{ id: "settings-channels", path: "/me/channels", label: "还没有 Bot", kind: "inline", noBot: true },
+	{ id: "settings-channels", path: "/me/channels", label: "还没有助理", kind: "inline", noBot: true },
 	{ id: "settings-account", path: "/me/account", label: "还没有登录设备", kind: "inline" },
 	{ id: "settings-models", path: "/me/models/suppliers", label: "还没有可用模型或自定义供应商", kind: "inline" },
 	{ id: "settings-skills", path: "/me/skills", label: "还没有技能", kind: "inline" },
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
-	{ id: "settings-bots", path: "/me/bots", label: "还没有 Bot", kind: "inline", noBot: true },
+	{ id: "settings-bots", path: "/me/bots", label: "还没有助理", kind: "inline", noBot: true },
 	{
 		id: "settings-connectors",
 		path: "/me/connectors",

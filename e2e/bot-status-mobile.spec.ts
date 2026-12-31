@@ -21,8 +21,8 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 		route.fulfill({ json: { items: [], activity, pending: [] } }),
 	);
 	await page.goto("/ai");
-	const trigger = page.getByRole("button", { name: "Bot 状态", exact: true });
-	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const trigger = page.getByRole("button", { name: "助理状态", exact: true });
+	const dialog = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(dialog.locator("[data-bot-choices]")).toHaveCount(0);
 	const pencil = dialog.locator("[data-reveal-target] .glass-control");
 	const source = trigger.locator("[data-reveal-source]");
@@ -113,7 +113,7 @@ test.describe("short desktop", () => {
 		await isolateChat(page, { items: [message("busy-01", "正在核对", false, true)] });
 		await page.goto("/ai");
 		await openBotStatus(page);
-		const dialog = page.getByRole("dialog", { name: "Bot 状态" });
+		const dialog = page.getByRole("dialog", { name: "助理状态" });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.locator("[data-bot-label] svg")).toBeVisible();
 		await expect(dialog.locator('p[role="status"]')).toContainText("正在输入");
@@ -172,12 +172,12 @@ test("a memory change replaces full-screen Bot status and returns directly to ch
 	);
 	await page.goto("/ai");
 	await openBotStatus(page);
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await status.getByRole("button", { name: /下次见面/ }).click();
 	await expect(status).toHaveCount(0);
 	await expect(page.getByText(change.title, { exact: true })).toBeInViewport();
 	await page.getByRole("button", { name: "返回", exact: true }).click();
-	await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 	await expect(page.getByText(change.title, { exact: true })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/ai$/);
 });
@@ -208,7 +208,7 @@ test("Bot settings load preferences only on entering their own detail", async ({
 	);
 	await page.goto("/ai");
 	await openBotStatus(page);
-	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const dialog = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(dialog.getByRole("radio", { name: "动态" })).toBeChecked();
 	await expect(dialog.getByText("值机", { exact: true })).toHaveCount(0);
 	await expect(dialog.getByText("查机票", { exact: true })).toHaveCount(0);
@@ -259,7 +259,7 @@ test("role settings save back to the list and reset only after confirmation", as
 		return route.fulfill({ json: { content: writes.at(-1) ?? null } });
 	});
 	await page.goto("/ai");
-	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const dialog = page.getByRole("dialog", { name: "助理状态", exact: true });
 	const settings = dialog.getByRole("radio", { name: "设定" });
 	const field = page.getByRole("textbox", { name: "我的偏好" });
 	const row = dialog.getByRole("button", { name: "角色设定", exact: true });
@@ -316,8 +316,8 @@ async function openChoices(page: Page, length: number) {
 }
 test("a horizontal swipe between Bots preserves the settings panel until a chat is chosen", async ({ page }) => {
 	await openChoices(page, 6);
-	const dialog = page.getByRole("dialog", { name: "Bot 状态" });
-	const choices = dialog.getByRole("navigation", { name: "切换 Bot" });
+	const dialog = page.getByRole("dialog", { name: "助理状态" });
+	const choices = dialog.getByRole("navigation", { name: "切换助理" });
 	await expect(choices.getByRole("button")).toHaveCount(7);
 	await expect(choices.getByRole("button", { name: /助手0/ })).toContainText("2");
 	const settings = dialog.getByRole("radio", { name: "设定" });
@@ -372,7 +372,7 @@ for (const desktop of [false, true])
 			await page.mouse.up();
 			await expect.poll(position).toBeGreaterThan(0);
 			await expect(choices).not.toHaveAttribute("data-more", "");
-			await choices.getByRole("button", { name: "创建 BOT" }).click();
+			await choices.getByRole("button", { name: "创建助理" }).click();
 			const field = page.getByRole("textbox", { name: "名字", exact: true });
 			await expect(field).toBeVisible();
 			await page.goBack();

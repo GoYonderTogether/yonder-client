@@ -78,7 +78,7 @@ beforeEach(() => {
 
 test("the owner of the Bot approves or declines a pending visit and says who is asking", () => {
 	render(localised(<VisitBar conversation={conversation(visit("host", "pending"))} />));
-	expect(screen.getByText("Stranger wants to keep messaging your Bot")).toBeInTheDocument();
+	expect(screen.getByText("Stranger wants to keep messaging your assistant")).toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 	expect(calls.approve).toHaveBeenCalledWith({ visitId: "visit-1", hostPays: false });
 	fireEvent.click(screen.getByRole("checkbox", { name: "I will pay for this conversation" }));
@@ -116,14 +116,14 @@ test("a pending visitor is offered the owner as a contact, and only once", async
 
 test("a declined visitor sees the real reason and no action", () => {
 	render(localised(<VisitBar conversation={conversation(visit("visitor", "denied"))} />));
-	expect(screen.getByText("The Bot's owner declined to continue this chat.")).toBeInTheDocument();
+	expect(screen.getByText("The assistant's owner declined to continue this chat.")).toBeInTheDocument();
 	expect(screen.queryAllByRole("button")).toHaveLength(0);
 });
 
 test("a failed action shows the server's own reason", () => {
 	state.saving.approve = new ApiError({ code: "visit_denied", status: 409, message: "denied" });
 	render(localised(<VisitBar conversation={conversation(visit("host", "pending"))} />));
-	expect(screen.getByRole("alert")).toHaveTextContent("The Bot's owner declined to continue this chat.");
+	expect(screen.getByRole("alert")).toHaveTextContent("The assistant's owner declined to continue this chat.");
 });
 
 test("an ordinary trial chat and a visitor paying for it show no bar at all", () => {

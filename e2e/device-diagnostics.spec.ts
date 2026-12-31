@@ -57,7 +57,7 @@ for (const { platform, userAgent } of platforms) {
 		await expect(toggle).not.toBeChecked();
 		const readiness = () => frames.filter((frame) => frame.type === "device_diagnostics.ready").at(-1)?.enabled;
 		await expect.poll(readiness).toBe(false);
-		if (!mobile) await expect(page.getByRole("switch", { name: /本地 Bot MCP/ })).not.toBeChecked();
+		if (!mobile) await expect(page.getByRole("switch", { name: /本地助理 MCP/ })).not.toBeChecked();
 
 		await toggle.click();
 		await expect(toggle).toBeChecked();

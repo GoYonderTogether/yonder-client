@@ -226,7 +226,7 @@ export async function isolateChat(
 
 /** The Bot's avatar and name are one status trigger on phone and desktop. */
 export async function openBotStatus(page: Page) {
-	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await page.getByRole("button", { name: "助理状态", exact: true }).click();
 }
 
 export async function closeMyBots(page: Page) {
@@ -244,7 +244,7 @@ export async function switchChatBot(page: Page, name: string) {
 
 export async function openBotProfile(page: Page) {
 	await openBotStatus(page);
-	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const dialog = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await dialog.getByRole("radio", { name: "设定" }).click();
 	await dialog.getByRole("button", { name: "基本资料", exact: true }).click();
 }

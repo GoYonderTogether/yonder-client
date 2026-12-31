@@ -301,7 +301,7 @@ test("only the current plan version and goal can show a private source and a not
 	state.bindings = [first];
 	try {
 		const view = show("zh-CN");
-		expect(screen.getByText("每天 09:00，Bot 检查笔记的新记录")).toBeVisible();
+		expect(screen.getByText("每天 09:00，助理检查笔记的新记录")).toBeVisible();
 		expect(screen.getByText(/上次计划运行失败.*仍有历史记录待补/)).toBeVisible();
 		expect(screen.getByText("同名未绑定的委托")).toBeVisible();
 		expect(screen.queryByText("原始委托原文")).toBeNull();
@@ -314,7 +314,7 @@ test("only the current plan version and goal can show a private source and a not
 		for (const change of [{ scheduleId: "other" }, { scheduleVersion: 1 }, { goalId: "other" }]) {
 			state.bindings = [{ ...first, ...change }];
 			view.rerender(watchList("zh-CN"));
-			expect(screen.queryByText(/Bot 检查/)).toBeNull();
+			expect(screen.queryByText(/助理检查/)).toBeNull();
 			expect(screen.getByText("原始委托原文")).toBeVisible();
 		}
 	} finally {

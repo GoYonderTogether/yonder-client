@@ -25,10 +25,10 @@ test("group owner changes the payer and a selected Bot is sent as a mention", as
 	await page.locator("[data-chat-identity]").click();
 	const detail = page.locator("[data-detail-pane]");
 	const groupInfo = detail.getByRole("region", { name: "群聊验收", exact: true });
-	const payer = page.getByRole("combobox", { name: "Bot 回复由谁付费" });
+	const payer = page.getByRole("combobox", { name: "助理回复由谁付费" });
 	await expect(payer).toHaveCount(0);
-	await groupInfo.getByRole("button", { name: "Bot 设置" }).click();
-	const settings = detail.getByRole("region", { name: "Bot 设置", exact: true });
+	await groupInfo.getByRole("button", { name: "助理设置" }).click();
+	const settings = detail.getByRole("region", { name: "助理设置", exact: true });
 	await expect(payer).toHaveValue("mentioner");
 	await payer.selectOption("owner");
 	await expect(payer).toHaveValue("owner");

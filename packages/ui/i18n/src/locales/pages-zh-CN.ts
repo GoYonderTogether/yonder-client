@@ -7,9 +7,9 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 	people: {
 		inviteNewUser: "对方还没注册时使用",
 		inviteInstructions: "注册时填写邀请码。注册后，仍需扫码或搜索手机号添加好友。",
-		directRead: "双方主 Bot 可查聊天，不会插话",
-		groupRead: "成员主 Bot 可查群聊，不会插话",
-		mixedHistory: "在此群发消息可能唤醒 Bot，当前仅可查看记录。",
+		directRead: "双方主助理可查聊天，不会插话",
+		groupRead: "成员主助理可查群聊，不会插话",
+		mixedHistory: "在此群发消息可能唤醒助理，当前仅可查看记录。",
 		newHumanGroup: "新建真人群",
 		groupChosen: "已选联系人",
 		groupDone: "完成（{{count}}）",

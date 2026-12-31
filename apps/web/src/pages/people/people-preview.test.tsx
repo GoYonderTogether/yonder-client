@@ -67,7 +67,7 @@ test("friend request and consent show both users the same main Bot visibility", 
 			<AddContacts initialQuery={`@${riverCard}`} onOpen={vi.fn()} />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText(/双方主 Bot 可查聊天/)).toBeVisible();
+	expect(screen.getByText(/双方主助理可查聊天/)).toBeVisible();
 	expect(screen.queryByText("RemoteBot")).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "添加" }));
 	expect(request).toHaveBeenCalledWith("River");
@@ -76,7 +76,7 @@ test("friend request and consent show both users the same main Bot visibility", 
 			<FriendRequestDetail id="request" onOpenChat={vi.fn()} />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText(/双方主 Bot 可查聊天/)).toBeVisible();
+	expect(screen.getByText(/双方主助理可查聊天/)).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "同意" }));
 	expect(accept).toHaveBeenCalledWith("request");
 });
@@ -87,7 +87,7 @@ test("a human group needs two people and never offers a Bot", () => {
 			<CreateGroup onCreated={vi.fn()} onCancel={vi.fn()} />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText(/成员主 Bot 可查群聊/)).toBeVisible();
+	expect(screen.getByText(/成员主助理可查群聊/)).toBeVisible();
 	expect(screen.queryByRole("checkbox", { name: "MyBot" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("checkbox", { name: "Chen" }));
 	const done = screen.getByRole("button", { name: i18n.t("app.done") });

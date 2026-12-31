@@ -38,7 +38,7 @@ test("a new reaction plays once, replays on request and stays still when history
 	vi.stubGlobal("URL", { createObjectURL: create, revokeObjectURL: revoke });
 	const result = render(view());
 	result.rerender(view("👍"));
-	const button = result.getByRole("button", { name: "重播 Bot 表情 · 收到" });
+	const button = result.getByRole("button", { name: "重播助理表情 · 收到" });
 	expect(button.querySelector("img")?.getAttribute("src")).toBe("blob:first");
 	result.rerender(view("👍"));
 	expect(create).toHaveBeenCalledTimes(1);
@@ -69,7 +69,7 @@ test("changing the reaction after reducing motion releases the preceding animate
 	expect(result.container.querySelector("img")?.getAttribute("src")).toBe("blob:first");
 	vi.stubGlobal("matchMedia", () => ({ matches: true }));
 	result.rerender(view("❤️"));
-	const img = result.getByRole("button", { name: "重播 Bot 表情 · 喜欢" }).querySelector("img");
+	const img = result.getByRole("button", { name: "重播助理表情 · 喜欢" }).querySelector("img");
 	expect(decodeURIComponent(img?.getAttribute("src") ?? "")).toContain("love-shell");
 	expect(revoke).toHaveBeenCalledWith("blob:first");
 	result.unmount();

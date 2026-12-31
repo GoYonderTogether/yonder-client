@@ -231,7 +231,7 @@ test("deleting asks first, then a 409 lists the places still using the provider"
 	expect(remove).toHaveBeenCalledWith("user", expect.anything());
 	const conflict = await screen.findByRole("dialog", { name: "Personal provider" });
 	expect(within(conflict).getByRole("alert")).toHaveTextContent("Cannot delete: these still use it.");
-	expect(within(conflict).getByText("Bot · Alpha")).toBeVisible();
+	expect(within(conflict).getByText("Assistant · Alpha")).toBeVisible();
 	await user.click(within(conflict).getByRole("button", { name: "Close" }));
 	expect(conflict).not.toBeInTheDocument();
 });
@@ -377,7 +377,7 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 	expect(save).not.toHaveBeenCalled();
 	finishModels();
 	await screen.findByRole("button", { name: "Try it" });
-	const toggle = () => screen.getByRole("switch", { name: "Allow Bot access" });
+	const toggle = () => screen.getByRole("switch", { name: "Allow assistant access" });
 	expect(toggle()).not.toBeChecked();
 	expect(share).not.toHaveBeenCalled();
 	await user.click(toggle());

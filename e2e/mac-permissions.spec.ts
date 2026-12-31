@@ -203,7 +203,7 @@ test("Mac device management requests one permission at a time and refreshes on r
 test("local MCP remembers the account that turned it on and resumes on the next launch", async ({ page }, info) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/general");
-	const toggle = page.getByRole("switch", { name: "本地 Bot MCP" });
+	const toggle = page.getByRole("switch", { name: "本地助理 MCP" });
 	await expect(toggle).not.toBeChecked({ timeout: 20_000 });
 	await toggle.scrollIntoViewIfNeeded();
 	await toggle.click();
@@ -213,11 +213,11 @@ test("local MCP remembers the account that turned it on and resumes on the next 
 	await copy.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: info.outputPath("local-mcp-enabled.png") });
 	await page.reload();
-	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).toBeChecked({ timeout: 20_000 });
-	await page.getByRole("switch", { name: "本地 Bot MCP" }).click();
-	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).not.toBeChecked();
+	await expect(page.getByRole("switch", { name: "本地助理 MCP" })).toBeChecked({ timeout: 20_000 });
+	await page.getByRole("switch", { name: "本地助理 MCP" }).click();
+	await expect(page.getByRole("switch", { name: "本地助理 MCP" })).not.toBeChecked();
 	await page.reload();
-	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).not.toBeChecked({ timeout: 20_000 });
+	await expect(page.getByRole("switch", { name: "本地助理 MCP" })).not.toBeChecked({ timeout: 20_000 });
 });
 
 test("Mac login startup is opt-in and can be turned off again", async ({ page }, info) => {

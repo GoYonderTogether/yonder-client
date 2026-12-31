@@ -144,7 +144,7 @@ test("the phone Chat badge counts the owner's other Bots separately from the ope
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" })).toHaveCount(2);
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" }).first()).toHaveText("5");
 	await page.getByRole("button", { name: "设置", exact: true }).click();
-	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+	await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 	await closeMyBots(page);
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" })).toHaveCount(2);

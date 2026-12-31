@@ -258,7 +258,7 @@ test.each([
 	{ ownedBotChat: false, consequence: "This only deletes your copy of the message." },
 	{
 		ownedBotChat: true,
-		consequence: "This deletes the message from the chat and affects the Bot’s context for future replies.",
+		consequence: "This deletes the message from the chat and affects the assistant’s context for future replies.",
 	},
 ])("delete confirmation explains consequences (owned Bot: $ownedBotChat)", ({ ownedBotChat, consequence }) => {
 	const close = vi.fn();
@@ -392,7 +392,7 @@ test("a received history opens read-only and quotes the full snapshot only on re
 	fireEvent.click(screen.getByRole("button", { name: "Chat history · 4 messages" }));
 	expect(screen.getByText("Four")).toBeVisible();
 	expect(ask).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Quote text in my Bot chat" }));
+	fireEvent.click(screen.getByRole("button", { name: "Ask my assistant about this quote" }));
 	expect(ask).toHaveBeenCalledExactlyOnceWith(
 		{ title: "Chat history · 4 messages", text: message.body, preserveQuote: true },
 		true,
@@ -516,7 +516,7 @@ test("minutes preserve attribution in a private draft and are forwarded by the v
 	const open = () => fireEvent.click(screen.getByRole("button", { name: "Minutes · Planning" }));
 	open();
 	expect(ask).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Quote text in my Bot chat" }));
+	fireEvent.click(screen.getByRole("button", { name: "Ask my assistant about this quote" }));
 	expect(ask).toHaveBeenCalledExactlyOnceWith(
 		{
 			title: "Minutes · Planning",

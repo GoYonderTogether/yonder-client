@@ -1,5 +1,5 @@
 export const botStatusZhCN = {
-	title: "Bot 状态",
+	title: "助理状态",
 	activity: "动态",
 	preferences: "设定",
 
@@ -27,7 +27,7 @@ export const botStatusZhCN = {
 	contents: "内容",
 	createdBy: "创建者",
 	createdByUser: "你",
-	createdByBot: "Bot",
+	createdByBot: "助理",
 	grantPending: "授权：{{title}}",
 	visitPending: "{{title}} 想继续聊",
 	grantAllowed: "允许：{{title}}",

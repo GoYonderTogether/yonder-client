@@ -143,7 +143,7 @@ for (const [layout, first] of [
 			await openBotStatus(page);
 			await page.getByRole("radio", { name: "设定" }).click();
 
-			await page.getByRole("button", { name: "删除 Bot", exact: true }).click();
+			await page.getByRole("button", { name: "删除助理", exact: true }).click();
 			await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
 
 			await expect(page).toHaveURL(/\/contacts$/);

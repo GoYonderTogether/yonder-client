@@ -322,10 +322,10 @@ test("mobile Add members uses the shared page back and returns to group info aft
 
 test("payer is edited through the Bot settings page", async () => {
 	show(group({ groupBotPayer: "mentioner" }));
-	expect(screen.queryByRole("combobox", { name: "Who pays for Bot replies?" })).toBeNull();
-	await userEvent.click(screen.getByRole("button", { name: "Bot settings" }));
-	const page = screen.getByRole("region", { name: "Bot settings" });
-	const payer = within(page).getByRole("combobox", { name: "Who pays for Bot replies?" });
+	expect(screen.queryByRole("combobox", { name: "Who pays for assistant replies?" })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "Assistant settings" }));
+	const page = screen.getByRole("region", { name: "Assistant settings" });
+	const payer = within(page).getByRole("combobox", { name: "Who pays for assistant replies?" });
 	expect(payer).toHaveValue("mentioner");
 	await userEvent.selectOptions(payer, "owner");
 	expect(state.actions.setBotPayer).toHaveBeenCalledWith("owner");
@@ -351,17 +351,17 @@ const spareBot = {
 test("a member with a Bot left to bring has one row, and sees none of the owner's others", () => {
 	state.contacts = { items: [spareBot] };
 	show(group(), "mem_other");
-	expect(screen.getByRole("button", { name: "Add my Bot" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Add my assistant" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Add members" })).toBeNull();
 	expect(screen.queryByRole("button", { name: /Transfer ownership/ })).toBeNull();
-	expect(screen.queryByRole("button", { name: "Bot settings" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Assistant settings" })).toBeNull();
 	expect(screen.getByRole("button", { name: /Leave group/ })).toBeVisible();
 });
 
 test("a member whose Bots are all in the group, or who has none, gets no add row", () => {
 	state.contacts = { items: [{ ...spareBot, id: "bot_mine", displayName: "Scout" }] };
 	show(group({ members: [owner, member, myBot, botOfOther] }), "mem_other");
-	expect(screen.queryByRole("button", { name: "Add my Bot" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Add my assistant" })).toBeNull();
 	expect(screen.queryByText("Group management")).toBeNull();
 });
 
@@ -374,8 +374,8 @@ test("a member's picker offers only their own Bots, and adds them", async () => 
 		],
 	};
 	show(group(), "mem_other");
-	await userEvent.click(screen.getByRole("button", { name: "Add my Bot" }));
-	const dialog = screen.getByRole("dialog", { name: "Add my Bot" });
+	await userEvent.click(screen.getByRole("button", { name: "Add my assistant" }));
+	const dialog = screen.getByRole("dialog", { name: "Add my assistant" });
 	expect(within(dialog).queryByRole("checkbox", { name: /Dee/ })).toBeNull();
 	expect(within(dialog).queryByRole("checkbox", { name: /Friend's/ })).toBeNull();
 	await userEvent.click(within(dialog).getByRole("checkbox", { name: /Spare/ }));
@@ -399,7 +399,7 @@ test("a member can take out their own Bot but not a stranger's Bot or a person",
 test("a closed group offers a member nothing to add or remove", async () => {
 	state.contacts = { items: [spareBot] };
 	show(group({ members: [owner, member, myBot], closedReason: "removed" }), "mem_other");
-	expect(screen.queryByRole("button", { name: "Add my Bot" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Add my assistant" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: "All members" }));
 	expect(screen.queryByRole("button", { name: "Remove Scout" })).toBeNull();
 });
@@ -407,6 +407,7 @@ test("a closed group offers a member nothing to add or remove", async () => {
 test("the owner of a Bot in the group switches it to active only after confirming, and off at once", async () => {
 	const user = userEvent.setup();
 	show(group({ members: [owner, member, { ...bot, groupLevel: "normal" }] }));
+	expect(screen.getByRole("heading", { name: "My assistants" })).toBeVisible();
 	const toggle = screen.getByRole("switch", { name: "Helper takes part actively" });
 	expect(toggle).not.toBeChecked();
 	await user.click(toggle);

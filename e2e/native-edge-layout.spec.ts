@@ -70,7 +70,7 @@ test("an ordinary own-Bot conversation keeps the floating conversation header an
 	const header = frame.locator("[data-floating-frame-header]");
 	await expect(header).toHaveCount(1);
 	await expect(header).toHaveAttribute("data-conversation-header", "true");
-	await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(header.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 	await expect(page.locator("html")).not.toHaveAttribute("data-native-mobile");
 	await expect(header).toHaveCSS("position", "absolute");
 	// On a phone the dock floats above the composer, over the page.
@@ -94,7 +94,7 @@ for (const native of [false, true]) {
 		const frame = page.locator('[data-page-layer="detail"] [data-shell-frame]');
 		const header = frame.locator("[data-conversation-header]");
 		const scroll = frame.locator("[data-conversation-scroll]");
-		await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(header.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 		await expect(scroll.getByRole("log")).toBeVisible();
 		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
 		// The native and web insets cover the history without blurring it.

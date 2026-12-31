@@ -18,10 +18,10 @@ export const pricingMessagesZhCN: PricingMessages = {
 	upgrade:
 		"全价购买更高档后，新方案立即生效 30 天。原方案剩余天数暂停，新方案到期后自动恢复。原有额外点数仍按原日期到期。会员期内不能购买更低档。",
 	purpose: {
-		main: "与你的 Bot 聊天",
+		main: "与你的助理聊天",
 		background: "定时任务、录音笔记等后台工作",
 		coding: "使用连接器的子任务",
-		external: "其他人通过分享和你的 Bot 聊天",
+		external: "其他人通过分享和你的助理聊天",
 		tools: "联网搜索、网页读取等按次计费的工具",
 	},
 };

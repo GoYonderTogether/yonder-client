@@ -26,8 +26,8 @@ describe("run failure sentences", () => {
 		["connection_interrupted", "执行时连接中断", "The connection was interrupted during execution"],
 		["vision_unsupported", "当前模型无法读取图片", "The current model cannot read images"],
 		["coding_quota_exhausted", "执行额度已用完", "Execution quota is used up"],
-		["tool_repeat", "Bot 卡在重复操作上，已停下", "The Bot got stuck repeating itself"],
-		["idle_timeout", "Bot 长时间没有进展，已停下", "The Bot stalled and stopped"],
+		["tool_repeat", "助理卡在重复操作上，已停下", "The assistant got stuck repeating itself"],
+		["idle_timeout", "助理长时间没有进展，已停下", "The assistant stalled and stopped"],
 	] as const)("describes %s in both languages without exposing diagnostics", (reason, zh, en) => {
 		expect(runFailureText(reason, "zh-CN").text).toBe(zh);
 		expect(runFailureText(reason, "en").text).toBe(en);

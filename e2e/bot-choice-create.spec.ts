@@ -29,7 +29,7 @@ test("a second Chat tap opens creation without losing the original draft or post
 	await draft.fill("这条草稿留在主聊");
 	await draft.blur();
 	const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "聊天", exact: true });
-	const create = page.getByRole("button", { name: "创建 BOT", exact: true });
+	const create = page.getByRole("button", { name: "创建助理", exact: true });
 	const field = page.getByRole("textbox", { name: "名字", exact: true });
 	await tab.click();
 	await create.click();

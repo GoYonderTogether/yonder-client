@@ -86,7 +86,7 @@ for (const mobile of [false, true]) {
 			await page.reload();
 			const old = page.locator('[data-source-message-id="old-01"]');
 			await expect(old).toContainText("上次一起读到第三章");
-			await expect(page.getByText(/发消息可能唤醒 Bot/)).toBeVisible();
+			await expect(page.getByText(/发消息可能唤醒助理/)).toBeVisible();
 			await expect(page.locator("textarea.composer-text")).toHaveCount(0);
 			const bubble = old.locator(".message-bubble");
 			if (mobile) {
@@ -109,7 +109,7 @@ for (const mobile of [false, true]) {
 			await page.keyboard.press("Control+Enter");
 			const create = page.getByRole("button", { name: "新建真人群" });
 			await page.locator('[data-source-message-id="old-39"]').scrollIntoViewIfNeeded();
-			await expect(page.getByText(/发消息可能唤醒 Bot/)).toBeInViewport();
+			await expect(page.getByText(/发消息可能唤醒助理/)).toBeInViewport();
 			await expect(create).toBeInViewport({ ratio: 1 });
 			// Coarse-pointer buttons extend their hit area with ::after, which also enlarges scrollWidth.
 			const metrics = await create.evaluate((button) => {
@@ -144,7 +144,7 @@ for (const mobile of [false, true]) {
 				.getByRole("button", { name: new RegExp(groupTitle) });
 			await historyRow.click();
 			await expect(old).toBeVisible();
-			await expect(page.getByText(/发消息可能唤醒 Bot/)).toBeVisible();
+			await expect(page.getByText(/发消息可能唤醒助理/)).toBeVisible();
 			if (mobile) await page.getByRole("button", { name: "返回", exact: true }).click();
 			else await expect(historyRow).toHaveAttribute("aria-current", "true");
 			await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();

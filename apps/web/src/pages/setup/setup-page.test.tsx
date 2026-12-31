@@ -233,11 +233,11 @@ test("renders immediately even while /v1/me bot data is still loading", async ()
 test("avatar sheet stays closed until the user clicks the avatar and supports preset selection", async () => {
 	const user = userEvent.setup();
 	open("/setup/bot");
-	const avatarButton = screen.getByRole("button", { name: "Change Bot avatar" });
+	const avatarButton = screen.getByRole("button", { name: "Change assistant avatar" });
 	expect(avatarButton).toHaveAttribute("aria-expanded", "false");
 	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	await user.click(avatarButton);
-	expect(screen.getByRole("dialog", { name: "Change Bot avatar" }).closest("[data-theme]")).toHaveAttribute(
+	expect(screen.getByRole("dialog", { name: "Change assistant avatar" }).closest("[data-theme]")).toHaveAttribute(
 		"data-theme",
 		"dark",
 	);
@@ -258,7 +258,7 @@ test("accepting the default Bot leaves it unchanged and proceeds to connect", as
 test("discarding name and avatar edits restores the moving portrait without saving", async () => {
 	const user = userEvent.setup();
 	open("/setup/bot");
-	const avatar = screen.getByRole("button", { name: "Change Bot avatar" });
+	const avatar = screen.getByRole("button", { name: "Change assistant avatar" });
 	const idle = () => avatar.querySelector('[data-bot-action="idle"]');
 	expect(idle()).toBeInTheDocument();
 	await user.click(avatar);
@@ -285,7 +285,7 @@ test("waits for a single save before advancing to connections", async () => {
 		}),
 	);
 	open("/setup/bot");
-	await user.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	await user.click(screen.getByRole("button", { name: "Change assistant avatar" }));
 	await user.click(screen.getByRole("button", { name: "Blue" }));
 	await user.click(screen.getByRole("button", { name: "Done" }));
 	const next = screen.getByRole("button", { name: "Choose apps" });
@@ -338,9 +338,9 @@ test("a saved name survives an upload failure and only the file needs retrying",
 	open("/setup/bot");
 	await user.clear(screen.getByLabelText("Assistant name"));
 	await user.type(screen.getByLabelText("Assistant name"), "Echo");
-	await user.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	await user.click(screen.getByRole("button", { name: "Change assistant avatar" }));
 	const file = new File(["test"], "portrait.png", { type: "image/png" });
-	await user.upload(screen.getByLabelText("Bot picture"), file);
+	await user.upload(screen.getByLabelText("Assistant picture"), file);
 	await user.click(screen.getByRole("button", { name: "Done" }));
 	await user.click(screen.getByRole("button", { name: "Choose apps" }));
 	expect(await screen.findByRole("alert")).toHaveTextContent("Name saved. Could not upload the picture.");

@@ -78,7 +78,7 @@ function renderList(props: Partial<Parameters<typeof ContactsList>[0]> = {}) {
 
 test("groups friends and group chats under their own headings", () => {
 	renderList({ onOpenGroup: vi.fn() });
-	expect(screen.queryByRole("heading", { name: "My bots" })).not.toBeInTheDocument();
+	expect(screen.queryByRole("heading", { name: "My assistants" })).not.toBeInTheDocument();
 	expect(screen.getByRole("heading", { name: "Friends" })).toBeInTheDocument();
 	expect(screen.getByRole("heading", { name: "Group chats" })).toBeInTheDocument();
 	expect(screen.getByText("Alice")).toBeInTheDocument();

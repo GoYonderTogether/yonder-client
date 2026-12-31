@@ -125,7 +125,7 @@ for (const [title, newAccount, invited] of [
 			await skip.click();
 			await expect(page).toHaveURL(/\/setup\/bot$/);
 			await expect(page.getByRole("button", { name: "更换头像" })).toBeVisible();
-			await expect(page.getByLabel("助手名字")).toHaveValue(bot.displayName);
+			await expect(page.getByLabel("助理名字")).toHaveValue(bot.displayName);
 			await page.getByRole("button", { name: "开始聊天", exact: true }).click();
 		}
 		await expect(page.locator(".composer-box")).toBeVisible();
@@ -217,7 +217,7 @@ test("returning to saved personal details preserves a separate assistant draft",
 	await expect(page).toHaveURL(/\/setup\/bot$/);
 	await expect(progress).toHaveAttribute("aria-valuenow", "4");
 	await expect(button("开始聊天")).toBeInViewport({ ratio: 1 });
-	const assistant = page.getByLabel("助手名字");
+	const assistant = page.getByLabel("助理名字");
 	await assistant.fill("小北");
 	await change.click();
 	await button("蓝色").click();

@@ -95,8 +95,8 @@ export function CustomConnectorPanel({
 				? "目前没有符合提醒条件的事件。"
 				: "No events currently meet the notification criteria."
 			: zh
-				? `首次检查后，近 15 分钟内的「${notifyTypes.join("、")}」可交由 Bot 判断是否提醒。每小时最多评估一次。`
-				: `After the first check, the Bot can consider notifying you about ${notifyTypes.join(", ")} from the last 15 minutes, at most once per hour.`;
+				? `首次检查后，近 15 分钟内的「${notifyTypes.join("、")}」可交由助理判断是否提醒。每小时最多评估一次。`
+				: `After the first check, the assistant can consider notifying you about ${notifyTypes.join(", ")} from the last 15 minutes, at most once per hour.`;
 	const failed = watch?.lastCheckOutcome === "error" || data?.pollFailed;
 	const pollResult = failed
 		? t("tasks.watchFailed")

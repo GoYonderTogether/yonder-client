@@ -80,7 +80,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		await expect(railTab).toHaveCSS("color", neutralText(dark));
 		// The My Bots list names the open Bot as its current row; it carries the same neutral fill.
 		await page.getByRole("button", { name: "设置", exact: true }).click();
-		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 		const selectedRow = page.locator("[data-settings-detail=bots] li:has(> button[aria-current=true])");
 		const selected = selectedRow.locator("> button[aria-current=true]");
 		await expectSolidSurface(page.locator("[data-settings-detail=bots] ul").last());
@@ -127,7 +127,7 @@ for (const dark of [false, true]) {
 			// Bot status still uses the shared segmented control. Follow is now a single view.
 			await openBotStatus(page);
 			const segment = page
-				.getByRole("radiogroup", { name: "Bot 状态" })
+				.getByRole("radiogroup", { name: "助理状态" })
 				.getByRole("radio", { checked: true })
 				.locator("+ span");
 			await expect(segment).toHaveCSS("background-color", dark ? "rgb(86, 88, 97)" : "rgb(255, 255, 255)");

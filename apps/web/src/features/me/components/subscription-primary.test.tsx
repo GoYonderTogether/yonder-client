@@ -163,7 +163,7 @@ test.each([true, false])(
 		await userEvent.click(add());
 		await userEvent.click(confirm());
 		expect(await screen.findByRole("alert")).toHaveTextContent(
-			committed ? "first in the list" : "Bot access was granted",
+			committed ? "first in the list" : "Assistant access was granted",
 		);
 		expect(state.save).not.toHaveBeenCalled();
 		await userEvent.click(confirm());

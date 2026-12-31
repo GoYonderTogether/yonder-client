@@ -67,7 +67,7 @@ for (const width of [390, 1200]) {
 			await panel.getByRole("button", { name: /东湖绿道/ }).click();
 			await expect(panel).toBeHidden();
 			await page.getByRole("button", { name: "录音纪要 · 骑行路线踏勘", exact: true }).click();
-			await expect(page.getByRole("button", { name: "引用文字问我的 Bot" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "引用文字问我的助理" })).toBeVisible();
 		});
 	});
 }

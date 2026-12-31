@@ -1,5 +1,5 @@
 export const botStatusEn = {
-	title: "Bot status",
+	title: "Assistant status",
 	activity: "Activity",
 	preferences: "Preferences",
 
@@ -27,7 +27,7 @@ export const botStatusEn = {
 	contents: "Content",
 	createdBy: "Created by",
 	createdByUser: "You",
-	createdByBot: "Bot",
+	createdByBot: "Assistant",
 	grantPending: "Authorize: {{title}}",
 	visitPending: "{{title}} wants to continue",
 	grantAllowed: "Allowed: {{title}}",

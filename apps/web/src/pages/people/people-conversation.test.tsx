@@ -74,7 +74,7 @@ test("a person's chat explains main Bot visibility without switching into their 
 	state.items = [friend, friendBot];
 	state.pair = { person: friend, bot: friendBot };
 	open("friend");
-	expect(screen.getByTestId("caption")).toHaveTextContent("Both main Bots can read this chat but won’t join in.");
+	expect(screen.getByTestId("caption")).toHaveTextContent("Both main assistants can read this chat but won’t join in.");
 	expect(screen.queryByRole("button", { name: "Chat with Ink" })).not.toBeInTheDocument();
 });
 

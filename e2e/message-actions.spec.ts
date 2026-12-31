@@ -266,7 +266,7 @@ for (const touch of [false, true]) {
 				await choose(deleteSource, "删除");
 				const dialog = page.getByRole("dialog", { name: "删除消息？" });
 				// In an owned Bot chat deleting changes what the Bot knows, and the dialog says so.
-				await expect(dialog).toContainText("影响 Bot 之后回复时的上下文");
+				await expect(dialog).toContainText("影响助理之后回复时的上下文");
 				await activate(dialog.getByRole("button", { name: "取消", exact: true }));
 				await expect(dialog).toBeHidden();
 				await expect(entry(page, deleteSource.id)).toBeVisible();

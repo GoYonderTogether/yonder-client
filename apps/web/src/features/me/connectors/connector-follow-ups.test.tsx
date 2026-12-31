@@ -69,8 +69,8 @@ beforeEach(() => {
 	state.granted = true;
 });
 test.each([
-	[request, "请 Bot 继续处理 QQ 接入"],
-	[review, "请 Bot 核对微信计划的收录范围"],
+	[request, "请助理继续处理 QQ 接入"],
+	[review, "请助理核对微信计划的收录范围"],
 ] as const)(
 	"the visible private reply is sent once and returns to the quoted message after delivery (%o)",
 	async (item, body) => {
@@ -96,7 +96,7 @@ test.each([
 test("an old grant can only continue its authorized check and pending has no confirmation control", () => {
 	state.items = [pending];
 	show();
-	expect(screen.getByText(/已授权，等待 Bot/)).toBeVisible();
+	expect(screen.getByText(/已授权，等待助理/)).toBeVisible();
 	expect(screen.queryByRole("button")).toBeNull();
 	expect(state.act).not.toHaveBeenCalled();
 });

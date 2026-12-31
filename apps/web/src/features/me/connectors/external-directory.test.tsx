@@ -89,7 +89,7 @@ test.each(["Douyin", "Xiaohongshu"])(
 		const panel = within(screen.getByRole("dialog"));
 		expect(panel.getByText(/No background sync/)).toBeVisible();
 		expect(panel.queryByRole("link")).toBeNull();
-		fireEvent.click(panel.getByRole("button", { name: /Ask Bot/ }));
+		fireEvent.click(panel.getByRole("button", { name: /Ask your assistant/ }));
 		const text = ask.mock.calls[0]?.[0];
 		expect(text).toContain(name.toLowerCase());
 		expect(text).toContain("approval card");

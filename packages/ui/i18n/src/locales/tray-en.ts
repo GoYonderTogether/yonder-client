@@ -28,7 +28,7 @@ export const trayEn = {
 	},
 	title: "On this device",
 	empty: "No active tasks on this device",
-	unattributed: "Local task running · Bot and chat unavailable",
+	unattributed: "Local task running · Assistant and chat unavailable",
 	unavailable: "Task status unavailable",
 	failure: "Tray action unavailable",
 	openMain: "Open main window",

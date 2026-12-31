@@ -88,8 +88,8 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	await expect(panel).toHaveCount(1);
 	// On a wide desktop the header control opens Bot status as a popover, not a dock tab; the Bot
 	// preferences tab opens advanced settings.
-	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await page.getByRole("button", { name: "助理状态", exact: true }).click();
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(status.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);

@@ -53,17 +53,18 @@ for (const phone of [false, true]) {
 			const directory = page.getByRole("navigation", { name: "我", exact: true });
 			const back = page.getByRole("button", { name: "返回", exact: true });
 			if (phone) {
-				await expect(page.getByRole("button", { name: "我的 Bot", exact: true })).toBeHidden();
+				await expect(page.getByRole("button", { name: "我的 AI 助理", exact: true })).toBeHidden();
 				await expect(back).toBeVisible();
 			} else {
-				await expect(directory.getByRole("button", { name: "我的 Bot", exact: true })).toHaveAttribute(
+				await expect(directory.getByRole("heading", { name: "我的助理", exact: true })).toBeVisible();
+				await expect(directory.getByRole("button", { name: "我的 AI 助理", exact: true })).toHaveAttribute(
 					"aria-current",
 					"page",
 				);
 				await expect(back).toBeHidden();
 			}
-			await expect(page.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
-			await expect(page.getByRole("button", { name: /主 Bot/ }).locator("[data-bot-label]")).toBeVisible();
+			await expect(page.getByRole("heading", { name: "我的 AI 助理", exact: true })).toBeVisible();
+			await expect(page.getByRole("button", { name: /主助理/ }).locator("[data-bot-label]")).toBeVisible();
 			await expect(page.getByText(/@chatbot|@settingsbot/)).toHaveCount(0);
 			await snapshot("bot-list.png");
 
@@ -127,7 +128,8 @@ for (const phone of [false, true]) {
 			if (phone) {
 				await back.click();
 				await expect(page).toHaveURL(/\/me$/);
-				await expect(page.getByRole("button", { name: "我的 Bot", exact: true })).toBeVisible();
+				await expect(directory.getByRole("heading", { name: "我的助理", exact: true })).toBeVisible();
+				await expect(directory.getByRole("button", { name: "我的 AI 助理", exact: true })).toBeVisible();
 				await snapshot("settings-directory.png");
 			}
 		});

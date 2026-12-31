@@ -127,8 +127,8 @@ for (const width of [1440, 880, 390]) {
 		await input.fill("先写下这段草稿");
 		const directory = async () => {
 			await page.getByRole("button", { name: "设置", exact: true }).click();
-			await expect(page.getByRole("button", { name: "切换 Bot" })).toHaveCount(0);
-			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+			await expect(page.getByRole("button", { name: "切换助理" })).toHaveCount(0);
+			await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 			await expect(page.locator("[data-settings-detail=bots] li button")).toHaveCount(4);
 			await expect(page.getByRole("button", { name: /^打开与/ })).toHaveCount(0);
 		};
@@ -152,7 +152,7 @@ for (const width of [1440, 880, 390]) {
 		await switchChatBot(page, main.displayName);
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Yonder/ })).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
-		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "助理状态", exact: true })).toBeVisible();
 	});
 }
 
@@ -163,7 +163,7 @@ test("create Bot opens the existing form and adds the Bot to My Bots", async ({ 
 	const mine = page.getByRole("region", { name: "我" });
 	await expect(mine.getByRole("button", { name: /^Willow/ })).toBeVisible();
 	await expect(mine.getByRole("button", { name: /^读书助手/ })).toHaveCount(0);
-	await page.getByRole("button", { name: "创建 BOT", exact: true }).click();
+	await page.getByRole("button", { name: "创建助理", exact: true }).click();
 	const dialog = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "创建", exact: true }) });
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole("textbox").first().fill("读书助手");
@@ -187,7 +187,7 @@ test("Web contacts show friends and groups, and a group stays on Contacts", asyn
 	const list = page.locator('[data-work-views-area="list"]');
 	await expect(list.getByRole("button", { name: /知夏/ })).toBeVisible();
 	await expect(list.getByRole("button", { name: "周末读书会", exact: true })).toBeVisible();
-	await expect(list.getByText("我的 Bot", { exact: true })).toHaveCount(0);
+	await expect(list.getByText("我的助理", { exact: true })).toHaveCount(0);
 	await expect(list.getByText("Willow", { exact: true })).toHaveCount(0);
 	await list.getByRole("button", { name: "周末读书会", exact: true }).click();
 	await expect(page.getByRole("textbox", { name: /周末读书会/ })).toBeVisible();
@@ -236,8 +236,8 @@ for (const width of [1440, 1080, 390]) {
 		const input = page.getByRole("textbox", { name: /(?:对|和) Willow/ });
 		if (width === 390) await input.fill("测试草稿保留");
 		const dock = page.locator("[data-detail-dock]");
-		const more = page.getByRole("button", { name: "Bot 状态", exact: true });
-		const detail = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+		const more = page.getByRole("button", { name: "助理状态", exact: true });
+		const detail = page.getByRole("dialog", { name: "助理状态", exact: true });
 
 		await expect(detail).toHaveCount(0);
 		await expect(dock).toHaveAttribute("aria-hidden", "true");

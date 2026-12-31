@@ -261,13 +261,13 @@ test("desktop settings selection, hover, keyboard focus and action icons keep th
 		return { x: f.x + f.width / 2 - b.x - b.width / 2, y: f.y + f.height / 2 - b.y - b.height / 2 };
 	});
 	expect(centering).toEqual({ x: 0, y: 0 });
-	// 「我 › 我的 Bot」 is where the create control lives now that the chat action menu is paused.
+	// 「我 › 我的 AI 助理」 is where the create control lives now that the chat action menu is paused.
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await page
 		.getByRole("dialog", { name: "我", exact: true })
-		.getByRole("button", { name: "我的 Bot", exact: true })
+		.getByRole("button", { name: "我的 AI 助理", exact: true })
 		.click();
-	const icon = await page.getByRole("button", { name: "创建 BOT", exact: true }).evaluate((button) => {
+	const icon = await page.getByRole("button", { name: "创建助理", exact: true }).evaluate((button) => {
 		const svg = button.querySelector("svg");
 		if (!svg) throw new Error("Expected the existing chat action icon");
 		const b = button.getBoundingClientRect(),
@@ -287,7 +287,7 @@ test("desktop settings selection, hover, keyboard focus and action icons keep th
 	await page.keyboard.press("Escape");
 	await settings.focus();
 	await page.keyboard.press("Space");
-	// The account window remembers its last section (here 「我的 Bot」) as its entry.
+	// The account window remembers its last section (here 「我的 AI 助理」) as its entry.
 	await expect(page).toHaveURL(/\/me\/bots$/);
 	await expect(settings).toHaveCount(0);
 	await expect(page.getByRole("dialog", { name: "我", exact: true })).not.toHaveCSS("box-shadow", "none");
@@ -479,7 +479,7 @@ test("desktop Enter inserts the highlighted mention, Shift+Enter adds a newline,
 	const heading = page.locator(".composer-completion-heading");
 	const marks = page.locator(".composer-highlight .composer-completion-mark");
 	await input.fill("@界面");
-	await expect(heading).toHaveText("联系人和 Bot");
+	await expect(heading).toHaveText("联系人和助理");
 	await expect(marks).toHaveText("@界面");
 	const selected = page.getByRole("option", { name: /界面验收 BOT/ });
 	await expect(selected).toHaveAttribute("aria-selected", "true");

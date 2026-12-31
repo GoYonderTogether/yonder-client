@@ -483,12 +483,12 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await expect(
 					page.locator("[data-detail-pane]").getByRole("region", { name: "基本资料", exact: true }),
 				).toBeVisible();
-				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+				await page.getByRole("button", { name: "助理状态", exact: true }).click();
 				await expect(
 					page.locator("[data-detail-pane]").getByRole("region", { name: "基本资料", exact: true }),
 				).toBeVisible();
 				await page.keyboard.press("Escape");
-				await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();
+				await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeFocused();
 				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");
 				await closeMeetingPane(page);

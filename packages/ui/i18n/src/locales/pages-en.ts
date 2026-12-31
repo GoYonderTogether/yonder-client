@@ -5,9 +5,9 @@ export const pagesEn = {
 		inviteNewUser: "For people who haven’t signed up yet",
 		inviteInstructions:
 			"Enter the invite code when signing up. After signing up, scan a QR code or search by phone number to add a friend.",
-		directRead: "Both main Bots can read this chat but won’t join in.",
-		groupRead: "Members’ main Bots can read this group but won’t join in.",
-		mixedHistory: "Messages here may wake a Bot, so this group is read-only.",
+		directRead: "Both main assistants can read this chat but won’t join in.",
+		groupRead: "Members’ main assistants can read this group but won’t join in.",
+		mixedHistory: "Messages here may wake an assistant, so this group is read-only.",
 		newHumanGroup: "New people-only group",
 		groupChosen: "Selected contacts",
 		groupDone: "Done ({{count}})",

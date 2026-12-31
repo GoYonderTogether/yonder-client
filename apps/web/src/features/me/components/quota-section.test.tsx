@@ -123,7 +123,7 @@ test("the first screen shows available balances and usage without pricing or the
 	expect(screen.queryByRole("button", { name: "查看对外详情" })).toBeNull();
 	expect(screen.queryByText(/额度 = ¥/)).toBeNull();
 	expect(screen.queryByText("输入 Token")).toBeNull();
-	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("67%");
+	expect(screen.getByRole("button", { name: /和助理聊天/ })).toHaveTextContent("67%");
 	expect(main).toHaveTextContent("2026年12月1日 00:00（北京时间）");
 	// No per-call list on the first screen; it lives behind 「全部记录」.
 	expect(screen.queryByText("模型调用")).toBeNull();

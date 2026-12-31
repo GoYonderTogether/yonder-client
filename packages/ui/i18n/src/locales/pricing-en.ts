@@ -18,10 +18,10 @@ export const pricingMessagesEn = {
 	upgrade:
 		"Pay the full price of a higher plan to start it immediately for 30 days. Your remaining time on the prior plan resumes afterward. Existing packs keep their original expiry dates. You cannot buy a lower plan while a higher one is active.",
 	purpose: {
-		main: "Chats with your Bot",
+		main: "Chats with your assistant",
 		background: "Schedules, recordings and background work",
 		coding: "Subtasks that use connectors",
-		external: "Other people talking to your Bot",
+		external: "Other people talking to your assistant",
 		tools: "Web searches, page reads and other paid tools",
 	},
 } as const;

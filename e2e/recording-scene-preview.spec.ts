@@ -338,7 +338,7 @@ for (const [name, screen] of [
 			const summary = panel.locator(".meeting-live-summary");
 			await expect(summary.getByText("多设备录音体验")).toBeVisible();
 			await expect(summary.getByText("补测锁屏后继续录音。")).toBeVisible();
-			await expect(summary.getByText("Bot 建议")).toBeVisible();
+			await expect(summary.getByText("助理建议")).toBeVisible();
 			const image = summary.getByRole("img");
 			await expect(image).toBeVisible();
 			await expect
@@ -361,7 +361,7 @@ for (const [name, screen] of [
 			await summary.getByRole("button", { name: "00:02", exact: true }).click();
 			const log = panel.getByRole("log");
 			await expect(log.locator('[data-transcript-start-ms="2000"]')).toBeInViewport();
-			await expect(log).not.toContainText("Bot 建议");
+			await expect(log).not.toContainText("助理建议");
 			await panel.getByRole("radio", { name: "纪要", exact: true }).check();
 			await panel.locator(".meeting-latest-caption").click();
 			await expect(log).toContainText("先把手机端录音流程走一遍");
@@ -695,7 +695,7 @@ test("live timer replaces the Bot caption without moving the avatar across deskt
 	expect(apart(capsuleBox, composerBox)).toBe(true);
 	expect(apart(capsuleBox, newestBox)).toBe(true);
 	await page.screenshot({ path: info.outputPath("active-desktop-narrow-pane.png"), animations: "disabled" });
-	const botStatus = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const botStatus = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await avatar.click();
 	await expect(botStatus).toBeVisible();
 	await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
@@ -836,7 +836,7 @@ test.describe("iPhone 13 preview", () => {
 		const panel = await joinedPanel(page);
 		const timeline = panel.getByRole("log");
 		await expect(timeline).toContainText("先把手机端录音流程走一遍");
-		await expect(timeline.getByRole("button", { name: "发给 Bot", exact: true }).first()).toBeVisible();
+		await expect(timeline.getByRole("button", { name: "发给助理", exact: true }).first()).toBeVisible();
 		await expectReadOnlyDevices(panel);
 		const footer = panel.locator("footer");
 		const pencil = footer.getByRole("button", { name: "随手记", exact: true });

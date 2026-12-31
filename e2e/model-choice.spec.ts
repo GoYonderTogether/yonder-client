@@ -144,8 +144,8 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	await page.screenshot({ path: testInfo.outputPath("scene-offline-device.png") });
 	await back("/me/models/scene-task");
 
-	await expect(layer("/me/models").getByRole("button", { name: "Bot 模型" })).toHaveCount(0);
-	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+	await expect(layer("/me/models").getByRole("button", { name: "助理模型" })).toHaveCount(0);
+	await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 	await page.getByRole("button", { name: /^模型助手/ }).click();
 	await layer(`/me/bots/${helper.id}`).getByRole("button", { name: "模型", exact: true }).click();
 	await page.getByRole("button", { name: /^默认模型/ }).click();

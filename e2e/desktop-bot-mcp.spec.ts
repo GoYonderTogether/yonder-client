@@ -32,7 +32,7 @@ test("the desktop MCP setting supports enabling, copying and disabling across de
 		});
 	});
 	await page.goto("/me/general");
-	const toggle = page.getByRole("switch", { name: /本地 Bot MCP/ });
+	const toggle = page.getByRole("switch", { name: /本地助理 MCP/ });
 	await expect(toggle).toBeEnabled();
 	await expect(toggle).not.toBeChecked();
 	await toggle.click();
@@ -64,5 +64,5 @@ test("web settings omit the desktop-only MCP control", async ({ page }) => {
 	await isolateChat(page, { items: [] });
 	await page.goto("/me/general");
 	await expect(page.getByRole("heading", { name: "通用", exact: true })).toBeVisible();
-	await expect(page.getByRole("switch", { name: /本地 Bot MCP/ })).toHaveCount(0);
+	await expect(page.getByRole("switch", { name: /本地助理 MCP/ })).toHaveCount(0);
 });

@@ -343,6 +343,6 @@ test.skip("a group sender's avatar opens their card in the side panel", async ({
 	await page.getByRole("button", { name: "打开 群里的陌生人 的资料" }).click();
 	const panel = page.getByRole("complementary").or(page.getByRole("dialog")).filter({ hasText: "@stranger1" });
 	await expect(panel.getByRole("button", { name: "加为联系人" })).toBeVisible();
-	await expect(panel.getByRole("heading", { name: "TA 的 Bot" })).toBeVisible();
+	await expect(panel.getByRole("heading", { name: "TA 的助理" })).toBeVisible();
 	await page.screenshot({ path: `${previewDir}/group-avatar-card-desktop.png`, animations: "disabled" });
 });

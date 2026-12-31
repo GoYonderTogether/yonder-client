@@ -579,7 +579,7 @@ test("legacy notes remain readable without a misleading timestamp beyond the aud
 	});
 	renderReading(meeting);
 	expect(screen.getByText("回访上线效果。")).toBeTruthy();
-	expect(screen.getByText("Bot 建议")).toBeTruthy();
+	expect(screen.getByText("助理建议")).toBeTruthy();
 	expect(screen.queryByText(/07:00/)).toBeNull();
 	expect(screen.queryByRole("radio", { name: "话题" })).toBeNull();
 });

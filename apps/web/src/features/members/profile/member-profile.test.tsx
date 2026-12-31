@@ -89,7 +89,7 @@ test("no action callbacks at all means no button", () => {
 test("a Bot names its owner, and the owner line opens the owner's card", async () => {
 	const onOpenOwner = vi.fn();
 	show(bot({ relation: "none", memberId: "bot_1" }), { onChat: vi.fn(), onOpenOwner });
-	await userEvent.click(screen.getByRole("button", { name: "The owner's Bot" }));
+	await userEvent.click(screen.getByRole("button", { name: "The owner's assistant" }));
 	expect(onOpenOwner).toHaveBeenCalledWith("ownerhandle");
 });
 
@@ -131,14 +131,25 @@ test("a person's card lists their Bots, without a reception shortcut, and a tap 
 		}),
 		{ onAddContact: vi.fn(), onOpenBot },
 	);
-	expect(screen.getByRole("heading", { name: "Their Bots" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Their assistants" })).toBeVisible();
 	expect(screen.queryByText("Reception")).toBeNull();
-	expect(screen.queryByRole("button", { name: "Talk to their Bot" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Talk to their assistant" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: /Helper/ }));
 	expect(onOpenBot).toHaveBeenCalledWith("botother12");
 });
 
+test("my card labels the assistants as mine", () => {
+	show(
+		person({
+			relation: "self",
+			bots: [{ handle: "botother12", displayName: "Helper", avatarUrl: null, reception: false }],
+		}),
+	);
+	expect(screen.getByRole("heading", { name: "My assistants" })).toBeVisible();
+	expect(screen.queryByRole("heading", { name: "Their assistants" })).toBeNull();
+});
+
 test("an anonymous card has no Bot list", () => {
 	show(person(), { onSignIn: vi.fn(), onDownload: vi.fn() });
-	expect(screen.queryByRole("heading", { name: "Their Bots" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: "Their assistants" })).toBeNull();
 });

@@ -38,7 +38,7 @@ for (const phone of [false, true]) {
 		await page.goto("/ai");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
 		await page.getByRole("button", { name: "设置", exact: true }).click();
-		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		await page.getByRole("button", { name: "我的 AI 助理", exact: true }).click();
 		const list = page.locator('[data-settings-detail="bots"] li');
 		const first = list.filter({ hasText: "界面验收 BOT" });
 		const second = list.filter({ hasText: "第二个 BOT" });

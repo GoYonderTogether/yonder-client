@@ -151,9 +151,9 @@ function showContinuation(
 }
 
 test.each([
-	["2026-12-29T04:05:00Z", true, "Bot 上次没能完成接入检查。继续时会沿用这次授权，已收录的记录会保留。"],
-	[null, true, "Bot 上次没能完成接入检查。可以继续检查，无需再次授权。"],
-	["2026-12-29T04:05:00Z", false, "Bot 上次没能完成接入检查。可以继续检查，无需再次授权。"],
+	["2026-12-29T04:05:00Z", true, "助理上次没能完成接入检查。继续时会沿用这次授权，已收录的记录会保留。"],
+	[null, true, "助理上次没能完成接入检查。可以继续检查，无需再次授权。"],
+	["2026-12-29T04:05:00Z", false, "助理上次没能完成接入检查。可以继续检查，无需再次授权。"],
 ] as const)(
 	"retry only the failed continuation, last event %s and text-only %s",
 	async (lastEventAt, textOnly, label) => {
@@ -188,8 +188,8 @@ test.each([{ id: "another" }, { revision: 2 }, { connectorId: "custom:other" }, 
 );
 
 test.each([
-	[{ continuation: "pending" }, "已授权，等待 Bot 完成检查"],
-	[{ continuationFailure: "target_unavailable" }, "无法从这张卡继续检查。可以在对话里让 Bot 核对接入进度。"],
+	[{ continuation: "pending" }, "已授权，等待助理完成检查"],
+	[{ continuationFailure: "target_unavailable" }, "无法从这张卡继续检查。可以在对话里让助理核对接入进度。"],
 	[{ continuationFailure: "grant_changed" }, "授权范围已变化，请先查看当前连接。"],
 ] as const)("automatic or terminal state %o never offers another authorization", (overrides, label) => {
 	showContinuation(overrides);

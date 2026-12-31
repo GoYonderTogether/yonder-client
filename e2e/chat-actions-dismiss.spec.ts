@@ -7,8 +7,8 @@ for (const width of [1440, 900, 600]) {
 		await isolateChat(page, { items: [] });
 		await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
 		await page.goto("/me/bots");
-		const trigger = page.getByRole("button", { name: "创建 BOT", exact: true });
-		const dialog = page.getByRole("dialog", { name: "创建 BOT", exact: true });
+		const trigger = page.getByRole("button", { name: "创建助理", exact: true });
+		const dialog = page.getByRole("dialog", { name: "创建助理", exact: true });
 		await expect(trigger).toBeVisible();
 		for (const exit of ["close", "Escape", ...(width === 1440 ? ["backdrop"] : [])]) {
 			await trigger.click();

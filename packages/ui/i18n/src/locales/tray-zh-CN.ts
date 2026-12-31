@@ -28,7 +28,7 @@ export const trayZhCN = {
 	},
 	title: "本机任务",
 	empty: "当前没有本机任务",
-	unattributed: "本机任务正在运行，暂无法识别 Bot 和会话",
+	unattributed: "本机任务正在运行，暂无法识别助理和会话",
 	unavailable: "任务状态暂不可用",
 	failure: "托盘操作暂不可用",
 	openMain: "打开主窗口",

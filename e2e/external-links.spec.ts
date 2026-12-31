@@ -67,10 +67,10 @@ test("desktop links open in the system browser and an unmatched file or URL drop
 	};
 	const closeStatus = async () => {
 		await page.keyboard.press("Escape");
-		await expect(page.getByRole("dialog", { name: "Bot status" })).toHaveCount(0);
+		await expect(page.getByRole("dialog", { name: "Assistant status" })).toHaveCount(0);
 	};
 	await openStatus();
-	const status = page.getByRole("dialog", { name: "Bot status" });
+	const status = page.getByRole("dialog", { name: "Assistant status" });
 	await expect(status.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 	await expect(pane).toHaveCount(0);
 	await status.screenshot({ path: testInfo.outputPath("yonder-bot-status-panel.png"), animations: "disabled" });

@@ -39,8 +39,8 @@ export function CustomConnectorDisconnect({ item, onClose }: { item: ConnectorIn
 		}
 	}
 	const effect = zh
-		? "断开后，Bot 将失去这台设备上此连接器的访问权限。下次使用需要重新授权。"
-		: "Your Bot will lose access to this connector on this device. To use it again, grant access again.";
+		? "断开后，助理将失去这台设备上此连接器的访问权限。下次使用需要重新授权。"
+		: "Your assistant will lose access to this connector on this device. To use it again, grant access again.";
 	return (
 		<>
 			<Button variant="danger" onClick={() => setPhase("confirm")}>

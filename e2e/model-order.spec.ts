@@ -137,7 +137,7 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 	const { globalWrites, sceneWrites, botWrites, setRelayOnline } = await setup(page);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto("/me/models");
-	await expect(page.getByRole("button", { name: "Bot 模型", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "助理模型", exact: true })).toHaveCount(0);
 	await page.getByRole("button", { name: /^全局默认模型/ }).click();
 	await expect(page.getByText("默认", { exact: true })).toBeVisible();
 	await expect(

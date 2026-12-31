@@ -108,7 +108,7 @@ beforeEach(() => {
 });
 
 function chooseAvatar(name: string) {
-	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
+	fireEvent.click(screen.getByRole("button", { name: "Change assistant avatar" }));
 	fireEvent.click(screen.getByRole("button", { name }));
 	fireEvent.click(screen.getByRole("button", { name: "Done" }));
 }
@@ -205,8 +205,8 @@ test("editing a Bot with old aliases exposes only its name and responsibility an
 
 test("an upload rejects the wrong type and an oversized image before any request", () => {
 	render(localised(<BotForm mode="edit" bot={bot()} />));
-	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
-	const input = screen.getByLabelText("Bot picture");
+	fireEvent.click(screen.getByRole("button", { name: "Change assistant avatar" }));
+	const input = screen.getByLabelText("Assistant picture");
 	fireEvent.change(input, { target: { files: [new File(["x"], "a.gif", { type: "image/gif" })] } });
 	expect(screen.getByRole("alert")).toHaveTextContent("Choose a PNG, JPEG or WebP image.");
 	const large = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "a.png", { type: "image/png" });
@@ -230,13 +230,13 @@ test("closing discards a preview and returns focus, and Done keeps a fresh URL u
 		},
 	);
 	const form = render(localised(<BotForm mode="edit" settings bot={bot()} />));
-	const change = screen.getByRole("button", { name: "Change Bot avatar" });
+	const change = screen.getByRole("button", { name: "Change assistant avatar" });
 	const save = screen.getByRole("button", { name: "Save profile" });
 	const file = new File(["ok"], "ok.png", { type: "image/png" });
 	function pick() {
 		change.focus();
 		fireEvent.click(change);
-		fireEvent.change(screen.getByLabelText("Bot picture"), { target: { files: [file] } });
+		fireEvent.change(screen.getByLabelText("Assistant picture"), { target: { files: [file] } });
 	}
 	pick();
 	fireEvent.keyDown(window, { key: "Escape" });
@@ -260,7 +260,7 @@ test("closing discards a preview and returns focus, and Done keeps a fresh URL u
 test("retired portraits remain ordinary photos when editing a Bot", async () => {
 	const avatarUrl = "/files/avatars/bot_a/8e3d23ec70c004de.png";
 	render(localised(<BotForm mode="edit" settings bot={bot({ avatarUrl })} />));
-	const upload = screen.getByRole("button", { name: "Change Bot avatar" });
+	const upload = screen.getByRole("button", { name: "Change assistant avatar" });
 	expect(upload.querySelector("img")).toHaveAttribute("src", avatarUrl);
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
@@ -306,8 +306,8 @@ test("retrying a failed portrait upload reuses the Bot already created", async (
 	api.uploadBot.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(bot());
 	const onCreated = vi.fn();
 	render(localised(<BotForm mode="create" onCreated={onCreated} />));
-	fireEvent.click(screen.getByRole("button", { name: "Change Bot avatar" }));
-	fireEvent.change(screen.getByLabelText("Bot picture"), {
+	fireEvent.click(screen.getByRole("button", { name: "Change assistant avatar" }));
+	fireEvent.change(screen.getByLabelText("Assistant picture"), {
 		target: { files: [new File(["ok"], "ok.png", { type: "image/png" })] },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -365,7 +365,7 @@ test("the default Bot has no delete button at all", () => {
 	expect(screen.getByRole("button", { name: "Role instructions" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "What it knows about you" })).toBeNull();
 	expect(screen.getByRole("button", { name: "Channels" })).toBeVisible();
-	expect(screen.queryByRole("button", { name: "Delete Bot" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Delete assistant" })).toBeNull();
 });
 
 test("deleting asks first and names the number of plans in the Bot's own chat", async () => {
@@ -378,9 +378,9 @@ test("deleting asks first and names the number of plans in the Bot's own chat", 
 	api.deleteBot.mockImplementation((_id: string, options?: { onSuccess?: () => void }) => options?.onSuccess?.());
 	const onDeleted = vi.fn();
 	render(overview(bot(), onDeleted));
-	fireEvent.click(screen.getByRole("button", { name: "Delete Bot" }));
+	fireEvent.click(screen.getByRole("button", { name: "Delete assistant" }));
 	// The confirmation is the shared dialog, not an inline card, and it names both consequences.
-	const dialog = screen.getByRole("dialog", { name: /^Delete Bot “/ });
+	const dialog = screen.getByRole("dialog", { name: /^Delete assistant “/ });
 	expect(dialog).toHaveTextContent("Its 2 scheduled plans are deleted too.");
 	expect(dialog).toHaveTextContent("Its chat history will no longer be shown.");
 	fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -394,9 +394,9 @@ test("a refused deletion shows the server's reason and keeps the Bot", () => {
 		options?.onError?.(new ApiError({ code: "default_bot_protected", status: 409, message: "protected" })),
 	);
 	render(overview(bot()));
-	fireEvent.click(screen.getByRole("button", { name: "Delete Bot" }));
+	fireEvent.click(screen.getByRole("button", { name: "Delete assistant" }));
 	fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-	expect(screen.getByRole("alert")).toHaveTextContent("The default Bot cannot be deleted.");
+	expect(screen.getByRole("alert")).toHaveTextContent("The default assistant cannot be deleted.");
 });
 
 test("the list shows only Bots this account owns, the default one first", () => {
@@ -408,10 +408,10 @@ test("the list shows only Bots this account owns, the default one first", () => 
 	];
 	const open = vi.fn();
 	render(localised(<BotList onOpen={open} />));
-	expect(screen.getByRole("heading", { name: "Other Bots" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Other assistants" })).toBeVisible();
 	const [main, later] = screen.getAllByRole("button");
 	expect(main?.closest("ul")).not.toBe(later?.closest("ul"));
-	expect(main).toHaveAccessibleName(/^Main\s*Main Bot$/);
+	expect(main).toHaveAccessibleName(/^Main\s*Main assistant$/);
 	expect(later).toHaveAccessibleName(/^Later\s*AI$/);
 	fireEvent.click(screen.getByRole("button", { name: /Main/ }));
 	expect(open).toHaveBeenCalledWith("bot_default");

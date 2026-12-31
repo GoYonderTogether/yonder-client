@@ -48,7 +48,7 @@ function show() {
 test("the page shows what the frame already resumed", async () => {
 	mcp.status = "http://127.0.0.1:45973/mcp";
 	show();
-	const toggle = await screen.findByRole("switch", { name: /^Local Bot MCP/ });
+	const toggle = await screen.findByRole("switch", { name: /^Local assistant MCP/ });
 	await waitFor(() => expect(toggle).toBeChecked());
 	// Showing the state never starts a second listener.
 	expect(mcp.start).not.toHaveBeenCalled();
@@ -57,7 +57,7 @@ test("the page shows what the frame already resumed", async () => {
 test("turning it off forgets the choice so a restart stays off", async () => {
 	mcp.status = "http://127.0.0.1:45973/mcp";
 	show();
-	const toggle = await screen.findByRole("switch", { name: /^Local Bot MCP/ });
+	const toggle = await screen.findByRole("switch", { name: /^Local assistant MCP/ });
 	await waitFor(() => expect(toggle).toBeChecked());
 	await act(async () => fireEvent.click(toggle));
 	expect(mcp.forget).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ test("turning it off forgets the choice so a restart stays off", async () => {
 
 test("turning it on starts the listener and offers the configuration to copy", async () => {
 	show();
-	const toggle = await screen.findByRole("switch", { name: /^Local Bot MCP/ });
+	const toggle = await screen.findByRole("switch", { name: /^Local assistant MCP/ });
 	await waitFor(() => expect(toggle).not.toBeChecked());
 	await act(async () => fireEvent.click(toggle));
 	expect(mcp.start).toHaveBeenCalledWith(data.api, data.client, "member");

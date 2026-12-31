@@ -79,7 +79,7 @@ async function assertRuns(page: Page) {
 	await expect(page.locator("[data-message-group-owner]")).toHaveText(["群主", "群主"]);
 	for (let index = 0; index < 5; index++)
 		await expect(runs.nth(index).locator("[data-message-group-owner]")).toHaveCount(index === 0 || index === 2 ? 1 : 0);
-	await expect(page.locator("[data-message-sender-header] [data-bot-label]")).toHaveText("主 Bot");
+	await expect(page.locator("[data-message-sender-header] [data-bot-label]")).toHaveText("主助理");
 	for (let index = 0; index < 5; index++) {
 		const run = runs.nth(index);
 		await expect(run.locator("article[data-message-id]")).toHaveCount(2);

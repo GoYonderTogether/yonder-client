@@ -72,10 +72,10 @@ for (const phone of [false, true]) {
 		await page.goto("/messages");
 
 		const list = page.getByRole("list", { name: "消息", exact: true });
-		const folder = list.getByRole("button", { name: /^Bot 来访/ });
+		const folder = list.getByRole("button", { name: /^助理来访/ });
 		const systemRow = list.getByRole("button", { name: /^系统通知/ });
 		const visitorRow = list.getByRole("button", { name: /^Zoran/ });
-		await expect(folder.getByRole("img", { name: "有新的 Bot 来访" })).toBeVisible();
+		await expect(folder.getByRole("img", { name: "有新的助理来访" })).toBeVisible();
 		await expect(folder.locator(".lucide-chevron-right, .lucide-chevron-down")).toHaveCount(0);
 		expect(await folder.getAttribute("aria-expanded")).toBeNull();
 		const avatarSlot = "[data-conversation-avatar-slot]";
@@ -88,9 +88,9 @@ for (const phone of [false, true]) {
 		await folder.click();
 		await expect(page).toHaveURL(/\/messages\/bot-visits$/);
 		const detail = page.locator("main");
-		const incomingList = detail.getByRole("list", { name: "Bot 来访" });
+		const incomingList = detail.getByRole("list", { name: "助理来访" });
 		const incomingRow = incomingList.getByRole("button", { name: /找你的 界面验收 BOT/ });
-		await expect(detail.getByRole("heading", { name: "Bot 来访" })).toBeVisible();
+		await expect(detail.getByRole("heading", { name: "助理来访" })).toBeVisible();
 		await expect(incomingRow).toContainText("周五的场地需要今天确认。");
 		await expect(incomingRow.locator("[data-visit-avatar-overlay]")).toBeVisible();
 		await expect(detail.locator("textarea")).toHaveCount(0);
@@ -105,7 +105,7 @@ for (const phone of [false, true]) {
 		await incomingRow.click();
 		await expect(page).toHaveURL(/\/messages\/bot-visits\/visit-incoming$/);
 		if (!phone) await expect(folder).toHaveAttribute("aria-current", "true");
-		await detail.getByRole("button", { name: "返回 Bot 来访" }).click();
+		await detail.getByRole("button", { name: "返回助理来访" }).click();
 		await expect(page).toHaveURL(/\/messages\/bot-visits$/);
 		await expect(incomingRow).toBeVisible();
 		if (phone) {
@@ -118,14 +118,14 @@ for (const phone of [false, true]) {
 		await externalRow.click();
 		await expect(page.getByText(body, { exact: true })).toBeVisible();
 		const attach = page.getByRole("button", { name: "添加附件" });
-		const relay = page.getByRole("button", { name: "请 Bot 转达" });
+		const relay = page.getByRole("button", { name: "请助理转达" });
 		await expect(relay).toHaveCount(0);
 		await attach.click();
 		await expect(relay).toBeEnabled();
 		await relay.click();
 		await attach.click();
 		await expect(relay).toBeDisabled();
-		await expect(page.getByText("已交给主 Bot", { exact: true })).toBeVisible();
+		await expect(page.getByText("已交给主助理", { exact: true })).toBeVisible();
 		await page.screenshot({ path: info.outputPath("bot-visits-relay.png"), animations: "disabled" });
 	});
 }
@@ -148,12 +148,12 @@ test("a visitor's chat has no page and the visits folder folds into the main Bot
 	await expect(page).toHaveURL(/\/ai$/);
 	// The main Bot's own chat opens (an empty one here) and no visits folder exists inside it.
 	await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
-	await expect(page.getByRole("list", { name: "Bot 来访" })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: /^Bot 来访/ })).toHaveCount(0);
+	await expect(page.getByRole("list", { name: "助理来访" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: /^助理来访/ })).toHaveCount(0);
 
 	await page.goto(`/ai/${outgoing.id}`);
 	await page.waitForTimeout(500);
-	await expect(page.getByRole("button", { name: "请 Bot 转达" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "请助理转达" })).toHaveCount(0);
 	await expect(page.getByRole("log")).toHaveCount(0);
 	await expect(page.getByRole("textbox", { name: /说…$/ })).toHaveCount(0);
 });

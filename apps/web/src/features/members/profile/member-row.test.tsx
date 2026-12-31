@@ -22,13 +22,13 @@ test("a person's row shows the display name without the public ID", () => {
 test("a Bot's row names its owner instead of the handle, in both languages", () => {
 	const bot = { ...chip, kind: "bot" as const, displayName: "Helper" };
 	const view = render(localised(<MemberRow member={bot} ownerName="The owner" />));
-	expect(screen.getByText("The owner's Bot")).toBeVisible();
+	expect(screen.getByText("The owner's assistant")).toBeVisible();
 	view.rerender(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<MemberRow member={bot} ownerName="张三" />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText("张三 的 Bot")).toBeVisible();
+	expect(screen.getByText("张三 的助理")).toBeVisible();
 });
 
 test("a Bot without a visible owner never falls back to its ID", () => {
@@ -65,7 +65,7 @@ test("the header shows name and bio without ID, and the Bot's owner line is tapp
 	expect(screen.getByRole("heading", { name: "Helper AI" })).toBeVisible();
 	expect(screen.queryByText("@bot12345")).not.toBeInTheDocument();
 	expect(screen.getByText("Answers questions")).toBeVisible();
-	await userEvent.click(screen.getByRole("button", { name: "The owner's Bot" }));
+	await userEvent.click(screen.getByRole("button", { name: "The owner's assistant" }));
 	expect(onOpenOwner).toHaveBeenCalledWith("ownerhandle");
 });
 

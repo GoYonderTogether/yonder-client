@@ -29,14 +29,14 @@ function renderComposer(withRelay: boolean) {
 
 test("relay-to-Bot is an item in the + menu, not a row above the composer", () => {
 	renderComposer(true);
-	expect(screen.queryByRole("button", { name: "Ask Bot to pass it on" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Ask the assistant to pass it on" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Attach" }));
-	fireEvent.click(screen.getByRole("button", { name: "Ask Bot to pass it on" }));
+	fireEvent.click(screen.getByRole("button", { name: "Ask the assistant to pass it on" }));
 	expect(run).toHaveBeenCalledOnce();
 });
 
 test("without a visit the + menu has no relay item", () => {
 	renderComposer(false);
 	fireEvent.click(screen.getByRole("button", { name: "Attach" }));
-	expect(screen.queryByRole("button", { name: "Ask Bot to pass it on" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Ask the assistant to pass it on" })).toBeNull();
 });

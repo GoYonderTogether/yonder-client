@@ -59,12 +59,12 @@ export const messagesEn = {
 	systemNotificationsDenied: "Allow notifications in your device or browser settings.",
 	muteFailed: "Could not change notifications. Try again.",
 	newMessage: "New message",
-	botReply: "Bot reply ready",
+	botReply: "Your assistant replied",
 	itemCompleted: "Task finished",
 	itemFailed: "Task did not finish",
 	itemWaiting: "A task needs you",
 	newConversation: "New conversation",
-	myBot: "My Bot",
+	myBot: "My assistant",
 };
 
 export const messagesZhCN = {
@@ -127,10 +127,10 @@ export const messagesZhCN = {
 	systemNotificationsDenied: "请在设备或浏览器的设置中允许通知。",
 	muteFailed: "无法更改免打扰设置，请重试。",
 	newMessage: "新消息",
-	botReply: "Bot 已回复",
+	botReply: "助理已回复",
 	itemCompleted: "任务已完成",
 	itemFailed: "任务未能完成",
 	itemWaiting: "有任务在等你",
 	newConversation: "新对话",
-	myBot: "我的 Bot",
+	myBot: "我的助理",
 };

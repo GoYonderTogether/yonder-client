@@ -98,7 +98,7 @@ for (const [layout, viewport] of Object.entries({
 			const log = page.getByRole("log");
 			const waiting = log.locator("[data-bot-waiting]");
 			const identity = page.locator("[data-chat-agent-identity]");
-			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
+			const status = page.getByRole("button", { name: "助理状态", exact: true });
 			await expect(input).toBeVisible();
 			await expect(input).toHaveValue("");
 			await expect(send).toHaveCount(0);
@@ -219,7 +219,7 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await identity.click({ button: "right" });
 	await expect(page.getByRole("menu")).toHaveCount(0);
 	await openBotStatus(page);
-	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(status.getByRole("button", { name: `${task.title} 进行中`, exact: true })).toBeVisible();
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
