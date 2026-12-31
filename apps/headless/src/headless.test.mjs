@@ -986,3 +986,152 @@ it("a spawn failure settles once with an unknown exit", async (t) => {
 	assert.equal(reports[0].status, "lost");
 	assert.equal(reports[0].exitCode, null);
 });
+
+describe("Codex shell execution", { skip: process.platform === "win32" }, () => {
+	async function workspace(t) {
+		const dir = await mkdtemp(path.join(os.tmpdir(), "shell 资料#% "));
+		const { YONDER_CODEX_CLI, YONDER_HEADLESS_DATA } = process.env;
+		process.env.YONDER_HEADLESS_DATA = dir;
+		t.after(async () => {
+			for (const [key, value] of Object.entries({ YONDER_CODEX_CLI, YONDER_HEADLESS_DATA })) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+			await rm(dir, { recursive: true, force: true });
+		});
+		return dir;
+	}
+
+	it("uses the real exec-server for raw stdout, stderr, cwd, exit status and process-group cancellation", async (t) => {
+		const { codexExecutable, createShellRunner } = await import("./codex-shell.mjs");
+		if (!codexExecutable()) return t.skip("Codex CLI unavailable");
+		const dir = await workspace(t);
+		const saved = process.env.YONDER_REMOVED_TEST;
+		t.after(() => {
+			if (saved === undefined) delete process.env.YONDER_REMOVED_TEST;
+			else process.env.YONDER_REMOVED_TEST = saved;
+		});
+		process.env.YONDER_REMOVED_TEST = "first";
+		const execute = createShellRunner(() => assert.fail("unexpected native execution"));
+		const run = (cmd) => execute(cmd, dir, false);
+		const job = run(
+			'printf "%s" "$YONDER_HEADLESS_DATA" > actual; printf "%s" "$YONDER_REMOVED_TEST" > stale; head -c 1000000 /dev/zero; printf 测试 >&2; exit 13',
+		);
+		let bytes = 0;
+		let error = "";
+		job.stdout.on("data", (chunk) => {
+			bytes += chunk.length;
+		});
+		job.stderr.on("data", (chunk) => {
+			error += chunk;
+		});
+		assert.deepEqual(await once(job, "close"), [13]);
+		assert.equal(await readFile(path.join(dir, "actual"), "utf8"), dir);
+		assert.equal(bytes, 1000000);
+		assert.match(error, /测试/);
+
+		assert.equal(await readFile(path.join(dir, "stale"), "utf8"), "first");
+		delete process.env.YONDER_REMOVED_TEST;
+		const slow = run("trap '' TERM; (sleep 0.4 && touch late) & echo started; wait");
+		const done = once(slow, "close");
+		await once(slow.stdout, "data");
+		const other = await mkdtemp(path.join(dir, "other "));
+		process.env.YONDER_HEADLESS_DATA = other;
+		const peer = execute(
+			'sleep 0.1; printf "%s" "$YONDER_HEADLESS_DATA" > actual; if printenv YONDER_REMOVED_TEST > stale; then exit 4; else printf unset > stale; fi',
+			other,
+			false,
+		);
+		const finished = once(peer, "close");
+		const bad = execute("echo nope", path.join(dir, "missing"), false);
+		const failure = assert.rejects(once(bad, "close"), /did not complete/);
+		slow.kill("SIGTERM");
+		assert.deepEqual(await done, [null]);
+		await failure;
+		assert.deepEqual(await finished, [0]);
+		assert.equal(await readFile(path.join(other, "actual"), "utf8"), other);
+		assert.equal(await readFile(path.join(other, "stale"), "utf8"), "unset");
+		assert.equal(await readFile(path.join(dir, "actual"), "utf8"), dir);
+		const runner = new TerminalRunner();
+		const timeout = await runner.run({
+			operation: "shell",
+			args: { command: "sleep 10", workdir: dir, timeoutMs: 100 },
+		});
+		assert.deepEqual(timeout, { ok: false, error: "timeout" });
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		await assert.rejects(readFile(path.join(dir, "late")), { code: "ENOENT" });
+	});
+
+	it("escalates an unconfirmed stop and reports a disconnected executor as lost", async (t) => {
+		const dir = await workspace(t);
+		const cli = path.join(dir, "cli");
+		process.env.YONDER_CODEX_CLI = cli;
+		await writeFile(
+			cli,
+			`#!/bin/sh
+read -r init
+echo '{"id":"init","result":{"sessionId":"test"}}'
+read -r initialized
+read -r start
+echo '{"method":"process/output","params":{"processId":"1","seq":2,"stream":"stderr","chunk":"eQ=="}}'
+echo '{"method":"process/output","params":{"processId":"1","seq":1,"stream":"stdout","chunk":"eA=="}}'
+read -r graceful
+echo '{"id":"SIGTERM-1","result":{"running":true}}'
+read -r force
+echo "$force" > "$YONDER_HEADLESS_DATA/terminate"
+exit 1
+`,
+			{ mode: 0o700 },
+		);
+		const reports = [];
+		const runner = new TerminalRunner({ onFinished: (r) => reports.push(r) });
+		const task = await runner.run({
+			operation: "shell",
+			args: { command: "echo work", workdir: dir, background: true },
+		});
+		const action = (action) => runner.run({ operation: "shell_job", args: { action, jobId: task.result.jobId } });
+		for (let tries = 0; tries < 100 && (await action("log")).result?.output !== "xy"; tries++) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		assert.equal((await action("log")).result.output, "xy");
+		assert.equal((await action("kill")).ok, false);
+		assert.equal(JSON.parse(await readFile(path.join(dir, "terminate"), "utf8")).params.graceful, false);
+		assert.equal(reports[0].status, "lost");
+	});
+
+	it("keeps native stdin EOF and only falls back before dispatch", async (t) => {
+		const dir = await workspace(t);
+		const runner = new TerminalRunner();
+		const file = path.join(dir, "cli");
+		process.env.YONDER_CODEX_CLI = file;
+		const run = (command, opts = {}) => runner.run({ operation: "shell", args: { workdir: dir, command, ...opts } });
+		// Missing binary and unsupported handshake both permit native execution.
+		assert.equal((await run("echo missing")).result.output.trim(), "missing");
+		await writeFile(file, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+		assert.equal((await run("echo incompatible")).result.output.trim(), "incompatible");
+		await writeFile(
+			file,
+			`#!/bin/sh
+read -r init
+echo '{"id":"init","result":{"sessionId":"test"}}'
+read -r initialized
+read -r start
+read -r second
+echo accepted >> "$YONDER_HEADLESS_DATA/actions"
+exit 1
+`,
+		);
+		const aborted = await Promise.all([run("echo replayed >> actions"), run("echo second >> actions")]);
+		assert.deepEqual(
+			aborted.map((v) => v.ok),
+			[false, false],
+		);
+		const interactive = await run("cat", { stdin: true, background: true });
+		const jobId = interactive.result.jobId;
+		const operation = (action, opts = {}) => runner.run({ operation: "shell_job", args: { action, jobId, ...opts } });
+		assert.ok((await operation("write", { text: "输入\n", eof: true })).ok);
+		assert.equal((await operation("wait", { timeoutMs: 2000 })).result.running, false);
+		assert.match((await operation("log")).result.output, /输入/);
+		assert.equal(await readFile(path.join(dir, "actions"), "utf8"), "accepted\n");
+	});
+});

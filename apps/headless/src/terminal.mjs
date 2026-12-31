@@ -4,6 +4,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, open, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createShellRunner } from "./codex-shell.mjs";
 import { EVENT_TAIL_BYTES, eventTail } from "./completions.mjs";
 import { dataDir } from "./config.mjs";
 
@@ -35,6 +36,7 @@ function spawnShell(command, workdir, useStdin) {
 
 export class TerminalRunner {
 	#jobs = new Map();
+	#spawnShell = createShellRunner(spawnShell);
 	#onFinished;
 	#onStarting;
 
@@ -67,7 +69,7 @@ export class TerminalRunner {
 		logStream.on("error", () => {
 			logFailed = true;
 		});
-		const child = spawnShell(cmd, workdir, Boolean(args.stdin));
+		const child = this.#spawnShell(cmd, workdir, Boolean(args.stdin));
 
 		const job = {
 			jobId,
@@ -113,7 +115,7 @@ export class TerminalRunner {
 				if (hardTimer) clearTimeout(hardTimer);
 				logStream.end((error) => {
 					if (job.status === "running")
-						job.status = failed || error || logFailed ? "lost" : job.timedOut ? "killed" : "done";
+						job.status = failed || error || logFailed ? "lost" : job.timedOut || child.killed ? "killed" : "done";
 					job.exitCode = job.status === "lost" ? null : code;
 					if (notify) {
 						this.#onFinished(
@@ -239,6 +241,13 @@ export class TerminalRunner {
 			if (args.text) job.child.stdin.write(args.text);
 			if (args.eof) job.child.stdin.end();
 			return { ok: true, result: { kind: "shell_job", running: job.status === "running" } };
+		}
+
+		if (action === "kill" && job.child.managed) {
+			job.child.kill("SIGTERM");
+			await job.donePromise;
+			if (job.status === "lost") return { ok: false, error: "operation_failed" };
+			return { ok: true, result: { kind: "shell_job", running: false } };
 		}
 
 		if (action === "kill") {
