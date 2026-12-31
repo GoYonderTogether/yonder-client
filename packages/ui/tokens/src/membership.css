@@ -1,13 +1,24 @@
-/* Membership offer surfaces follow the selected tier in either app theme. */
+/* Interpolate the gradient colors rather than switching the entire background image. */
+@property --membership-surface {
+	syntax: "<color>";
+	inherits: false;
+	initial-value: #e5eff2;
+}
+@property --membership-bloom {
+	syntax: "<color>";
+	inherits: false;
+	initial-value: #9ce6fb99;
+}
+
 .membership-page {
-	--membership-surface: #16161e;
-	--membership-bloom: #28366c66;
-	--membership-tint: rgb(255 255 255 / 6%);
-	--membership-glass: rgb(255 255 255 / 8%);
-	--membership-line: rgb(255 255 255 / 14%);
-	--membership-rule: rgb(255 255 255 / 7%);
-	--membership-ink: #fafafe;
-	--membership-sub: #b5b5c0;
+	--membership-surface: #e5eff2;
+	--membership-bloom: #9ce6fb99;
+	--membership-ink: #202026;
+	--membership-sub: #616267;
+	--membership-line: #ffffffb3;
+	--membership-rule: #0001;
+	--membership-glass: #ffffff40;
+	--membership-tint: #ffffffa8;
 
 	--page-chrome-bg: transparent;
 	--membership-shadow: 0 4px 14px #1112, inset 0 1px 2px #fff1;
@@ -19,48 +30,27 @@
 
 	color: var(--membership-ink);
 	background:
-		radial-gradient(ellipse 45% 30% at 50% 24%, var(--membership-bloom), transparent),
-		linear-gradient(var(--membership-surface) 20%, #24242d);
+		radial-gradient(ellipse var(--membership-glow-size, 42% 20%) at 50% 22%, var(--membership-bloom), transparent),
+		linear-gradient(var(--membership-surface), #efefef 75%);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.membership-page {
+		transition:
+			--membership-surface 220ms ease-in-out,
+			--membership-bloom 220ms ease-in-out;
+	}
+}
+.membership-page:is([data-tier="pro"], [data-tier="max"]) {
+	--membership-sub: #575964;
+	--membership-glow-size: 48% 26%;
+}
+.membership-page[data-tier="pro"] {
+	--membership-surface: #e0eafb;
+	--membership-bloom: #9ecaff99;
 }
 .membership-page[data-tier="max"] {
-	--membership-surface: #09090a;
-	--membership-bloom: #344d5838;
-
-	background:
-		radial-gradient(ellipse 43% 30% at 50% 22%, var(--membership-bloom), transparent),
-		linear-gradient(#080809 23%, #18191d);
-}
-.membership-page:is([data-tier="max"], [data-tier="pro"])::before {
-	content: "";
-	position: absolute;
-	inset: 0 0 44%;
-	pointer-events: none;
-	z-index: -1;
-	background:
-		radial-gradient(circle at 9% 44%, #fff5 1px, transparent 2px),
-		radial-gradient(circle at 73% 16%, #fff6 0.8px, transparent 2px),
-		radial-gradient(circle at 53% 67%, #fff4 0.6px, transparent 1px),
-		radial-gradient(circle at 23% 91%, #fff6 0.8px, transparent 1.2px);
-	background-size:
-		233px 217px,
-		301px 291px,
-		97px 123px,
-		179px 153px;
-	mask-image: linear-gradient(#000, transparent);
-}
-.membership-page:is([data-tier="free"], [data-tier="plus"]) {
-	--membership-surface: #e5eff2;
-	--membership-bloom: #9ce6fb99;
-	--membership-ink: #202026;
-	--membership-sub: #616267;
-	--membership-line: #ffffffb3;
-	--membership-rule: #0001;
-	--membership-glass: #ffffff40;
-	--membership-tint: #ffffffa8;
-
-	background:
-		radial-gradient(ellipse 42% 20% at 50% 22%, var(--membership-bloom), transparent),
-		linear-gradient(var(--membership-surface), #efefef 75%);
+	--membership-surface: #e8e2f6;
+	--membership-bloom: #c7b5ffba;
 }
 .membership-page[data-tier="plus"] {
 	--membership-surface: #f2e6cb;
@@ -86,21 +76,21 @@
 }
 
 [data-membership-mark="pro"] {
-	--membership-stop-0: #619aff;
-	--membership-stop-1: #245ac1;
-	--membership-stop-2: #133d94;
-	--membership-stop-3: #2b62cd;
-	--membership-stop-4: #669de9;
-	--membership-edge: #7ec3ff;
+	--membership-stop-0: #3850b6;
+	--membership-stop-1: #74a3fc;
+	--membership-stop-2: #4776da;
+	--membership-stop-3: #304ea2;
+	--membership-stop-4: #80b4fc;
+	--membership-edge: #fff;
 }
 
 [data-membership-mark="max"] {
-	--membership-stop-0: #10212b;
-	--membership-stop-1: #426479;
-	--membership-stop-2: #ade9ff;
-	--membership-stop-3: #fff2bf;
-	--membership-stop-4: #ffe9ef;
-	--membership-stop-5: #f2efff;
-	--membership-edge: #f4feff;
-	--membership-shine: #ffe2ef;
+	--membership-stop-0: #332558;
+	--membership-stop-1: #61489a;
+	--membership-stop-2: #ae94ec;
+	--membership-stop-3: #e4d6ff;
+	--membership-stop-4: #9273c6;
+	--membership-stop-5: #493679;
+	--membership-edge: #fff;
+	--membership-shine: #fff9eb;
 }
