@@ -514,3 +514,26 @@ test("twelve reads overlap and 101 receipts never block a fresh read or repeat a
 		ui.unmount();
 	}
 });
+
+test.each([
+	["<title>QQ</title>", "QQ"],
+	['<meta name="Description" content="WorkBuddy 智能助手">', "WorkBuddy 智能助手"],
+	['<meta property="og:title" content="CodeBuddy"><meta property="og:description" content="编程助手">', "编程助手"],
+	[
+		'<script type="application/ld+json">bad</script><script type="application/ld+json">{"@graph":[{"description":"产品简介"}]}</script>',
+		"产品简介",
+	],
+	["<main>下载桌面版</main>", "下载桌面版"],
+	["<main></main><p>产品介绍</p>", "产品介绍"],
+])("returns a partial static summary for %s", async (snippet, expected) => {
+	mock.invoke.mockResolvedValueOnce(response(`${snippet}<script>privateState()</script>`));
+	const result = await executeWeb({ action: "read", url }, ctx());
+	expect(result).toMatchObject({ ok: true, content: expect.stringContaining(expected) });
+	expect(result).toMatchObject({ content: expect.stringContaining("静态页面摘要") });
+	expect(JSON.stringify(result)).not.toContain("privateState");
+});
+
+test("an empty app shell without metadata stays unreadable", async () => {
+	mock.invoke.mockResolvedValueOnce(response('<div id="app"></div><script>render()</script>'));
+	expect(await executeWeb({ action: "read", url }, ctx())).toMatchObject({ ok: false, code: "page_unreadable" });
+});

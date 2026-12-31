@@ -496,7 +496,8 @@ pub fn execute(
         item.busy = true;
         item.clone()
     };
-    let result = if cli.daemon().as_ref() != Some(&item.daemon) {
+    // Navigation checks daemon identity on every attempt, including recovery.
+    let result = if op != "browser_navigate" && cli.daemon().as_ref() != Some(&item.daemon) {
         Err("browser_session_not_found".into())
     } else {
         ops::run(app, &cli, &mut item, id, op, args, cancel)

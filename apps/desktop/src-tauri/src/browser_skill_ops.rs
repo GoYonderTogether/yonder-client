@@ -121,7 +121,7 @@ fn mutation_context(
     Ok(Some(observation))
 }
 
-fn navigation(args: &Value, blank_tab: bool) -> Result<(&'static str, Option<&str>), &'static str> {
+fn navigation(args: &Value) -> Result<(&'static str, Option<&str>), &'static str> {
     fn field(value: &Value) -> Result<&str, &'static str> {
         match value {
             Value::Null => Ok(""),
@@ -131,11 +131,50 @@ fn navigation(args: &Value, blank_tab: bool) -> Result<(&'static str, Option<&st
     }
     match (field(&args["direction"])?, field(&args["url"])?) {
         ("", url) if !url.is_empty() => Ok(("navigate", Some(url))),
-        ("back", "") if !blank_tab => Ok(("navigate-back", None)),
-        ("forward", "") if !blank_tab => Ok(("navigate-forward", None)),
-        ("reload", "") if !blank_tab => Ok(("reload", None)),
+        ("back", "") => Ok(("navigate-back", None)),
+        ("forward", "") => Ok(("navigate-forward", None)),
+        ("reload", "") => Ok(("reload", None)),
         _ => Err("invalid_arguments"),
     }
+}
+
+fn navigate_with_recovery(
+    cancel: &AtomicBool,
+    url: Option<&str>,
+    mut owned: impl FnMut() -> Result<Tab, String>,
+    mut send: impl FnMut(&Tab) -> Result<(), String>,
+) -> Result<Tab, String> {
+    let mut original: Option<Tab> = None;
+    let mut acknowledged = false;
+    super::providers::retry_disconnected(cancel, || {
+        let tab = owned()?;
+        if let Some(previous) = &original {
+            if tab.id != previous.id {
+                return Err("browser_session_not_found".into());
+            }
+            // A lost reply may hide a completed navigation. Never replay history
+            // or overwrite a tab that has moved elsewhere.
+            if acknowledged || (url == Some(tab.url.as_str()) && tab.url != previous.url) {
+                return Ok(tab);
+            }
+            if url.is_none() || tab.url != previous.url || url == Some(previous.url.as_str()) {
+                return Err("operation_failed".into());
+            }
+        }
+        if url.is_none() && blank(&tab.url) {
+            return Err("invalid_arguments".into());
+        }
+        let id = tab.id;
+        let result = send(&tab);
+        original = Some(tab);
+        result?;
+        acknowledged = true;
+        let current = owned()?;
+        if current.id != id {
+            return Err("browser_session_not_found".into());
+        }
+        Ok(current)
+    })
 }
 
 pub fn run(
@@ -155,42 +194,55 @@ pub fn run(
         )?;
         return Ok(json!({"kind":"browser_session","sessionId":id,"sessions":[]}));
     }
-    let tab = owned_tab(cli, session, cancel)?;
-    let tab_id = tab.id.to_string();
     if op == "browser_navigate" {
-        let (program, url) = navigation(args, blank(&tab.url))?;
+        let (program, url) = navigation(args)?;
         if url.is_some_and(|value| web_url(app, value).is_none()) {
             return Err("invalid_arguments".into());
         }
         session.forget_observation();
-        let context = mutation_context(app, cli, session, &tab, cancel)?;
-        let wait = if args["waitUntil"] == "domcontentloaded" {
-            "domcontentloaded"
-        } else {
-            "load"
-        };
-        let mut argv = vec![
-            program,
-            "--session",
-            &session.upstream,
-            "--tab-id",
-            &tab_id,
-            "--wait-until",
-            wait,
-            "--timeout",
-            "12s",
-        ];
-        argv.extend(url);
-        if let Some(context) = &context {
-            argv.extend([
-                "--context",
-                &context.context,
-                "--observation",
-                context.id.as_deref().ok_or("permission_denied")?,
-            ]);
-        }
-        cli.json(&argv, Duration::from_secs(15), Some(cancel))?;
-        let current = owned_tab(cli, session, cancel)?;
+        let current = navigate_with_recovery(
+            cancel,
+            url,
+            || {
+                session.scope.require(app)?;
+                if cli.ready_daemon()? != session.daemon {
+                    return Err("browser_session_not_found".into());
+                }
+                owned_tab(cli, session, cancel)
+            },
+            |tab| {
+                let context = mutation_context(app, cli, session, tab, cancel)?;
+                let tab_id = tab.id.to_string();
+                let wait = if args["waitUntil"] == "domcontentloaded" {
+                    "domcontentloaded"
+                } else {
+                    "load"
+                };
+                let mut argv = vec![
+                    program,
+                    "--session",
+                    &session.upstream,
+                    "--tab-id",
+                    &tab_id,
+                    "--wait-until",
+                    wait,
+                    "--timeout",
+                    "12s",
+                ];
+                argv.extend(url);
+                if let Some(context) = &context {
+                    argv.extend([
+                        "--context",
+                        &context.context,
+                        "--observation",
+                        context.id.as_deref().ok_or("permission_denied")?,
+                    ]);
+                }
+                cli.json(&argv, Duration::from_secs(15), Some(cancel))
+                    .map(|_| ())
+                    .map_err(String::from)
+            },
+        )?;
         refresh(app, session, &current)?;
         // Echo only the exact URL the caller already sent. Redirect details and
         // URL parameters from the browser never become a navigation receipt.
@@ -201,6 +253,7 @@ pub fn run(
         };
         return Ok(json!({"kind":"browser_navigate","url":receipt,"title":session.title}));
     }
+    let tab = owned_tab(cli, session, cancel)?;
     refresh(app, session, &tab)?;
     if blank(&tab.url) {
         return Err("permission_denied".into());
@@ -221,11 +274,11 @@ use observation::{observe, synchronize};
 fn navigation_accepts_empty_optional_fields_but_not_conflicts() {
     let url = "https://example.org";
     assert_eq!(
-        navigation(&json!({"direction":" ", "url":format!(" {url} ")}), true),
+        navigation(&json!({"direction":" ", "url":format!(" {url} ")})),
         Ok(("navigate", Some(url)))
     );
     assert_eq!(
-        navigation(&json!({"direction":"back", "url":null}), false),
+        navigation(&json!({"direction":"back", "url":null})),
         Ok(("navigate-back", None))
     );
     for args in [
@@ -234,10 +287,77 @@ fn navigation_accepts_empty_optional_fields_but_not_conflicts() {
         json!({"url":42}),
         json!({"url":url,"direction":"reload"}),
     ] {
-        assert_eq!(navigation(&args, false), Err("invalid_arguments"));
+        assert_eq!(navigation(&args), Err("invalid_arguments"));
     }
+}
+
+#[test]
+fn navigate_recovers_owned_handle_without_replaying_completed_requests() {
+    let target = "https://example.org/";
+    let tab = |id, url: &str| {
+        Ok(Tab {
+            id,
+            url: url.into(),
+            title: String::new(),
+            active: true,
+        })
+    };
+    let disconnected = || Err("browser_disconnected".to_owned());
+    let blank = || tab(1, "about:blank");
+    let done = || tab(1, target);
     assert_eq!(
-        navigation(&json!({"direction":"back"}), true),
-        Err("invalid_arguments")
+        navigate_with_recovery(&AtomicBool::new(false), None, blank, |_| panic!())
+            .err()
+            .as_deref(),
+        Some("invalid_arguments")
     );
+    for (reads, first_send, sends, expected) in [
+        (vec![disconnected(), blank(), done()], Ok(()), 1, None),
+        (
+            vec![blank(), blank(), done()],
+            Err("browser_disconnected".into()),
+            2,
+            None,
+        ),
+        (
+            vec![blank(), done()],
+            Err("browser_disconnected".into()),
+            1,
+            None,
+        ),
+        (vec![blank(), disconnected(), done()], Ok(()), 1, None),
+        (
+            vec![blank(), tab(2, target)],
+            Err("browser_disconnected".into()),
+            1,
+            Some("browser_session_not_found"),
+        ),
+        (
+            vec![blank(), tab(1, "https://other.org/")],
+            Err("browser_disconnected".into()),
+            1,
+            Some("operation_failed"),
+        ),
+    ] {
+        let mut reads = reads.into_iter();
+        let mut count = 0;
+        let result = navigate_with_recovery(
+            &AtomicBool::new(false),
+            Some(target),
+            || reads.next().unwrap(),
+            |_| {
+                count += 1;
+                if count == 1 {
+                    first_send.clone()
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(count, sends);
+        assert_eq!(
+            result.map(|t| t.url),
+            expected.map_or_else(|| Ok(target.to_owned()), |e| Err(e.to_owned()))
+        );
+    }
 }

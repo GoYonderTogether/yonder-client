@@ -46,6 +46,25 @@ export function prose(root: Element | DocumentFragment) {
 	return clean(fragment.textContent ?? "");
 }
 
+function structuredSummary(tree: DocumentFragment) {
+	for (const script of tree.querySelectorAll('script[type="application/ld+json" i]')) {
+		try {
+			const root = JSON.parse(script.textContent ?? "");
+			for (const item of [root].flat()) {
+				for (const node of [item, item?.["@graph"]].flat()) {
+					const parts = [node?.headline, node?.name, node?.description].filter(
+						(value) => typeof value === "string" && value.trim(),
+					);
+					if (parts.length) return parts;
+				}
+			}
+		} catch {
+			// A malformed block need not hide later metadata.
+		}
+	}
+	return [];
+}
+
 export function inspectDocument(page: { text: string; url: string; mimeType: string }): Page {
 	const { text, url, mimeType } = page;
 	const base = new URL(url);
@@ -56,8 +75,12 @@ export function inspectDocument(page: { text: string; url: string; mimeType: str
 	}
 	const tree = html(text);
 	const meta = (key: string) =>
-		tree.querySelector(`meta[property="${key}"],meta[name="${key}"]`)?.getAttribute("content")?.trim();
-	data.title = meta("og:title") || tree.querySelector("title,h1")?.textContent?.trim() || base.hostname;
+		tree.querySelector(`meta[property="${key}" i],meta[name="${key}" i]`)?.getAttribute("content")?.trim();
+	const title =
+		meta("og:title") ||
+		tree.querySelector("title")?.textContent?.trim() ||
+		tree.querySelector("h1")?.textContent?.trim();
+	data.title = title || base.hostname;
 	const selector =
 		base.hostname === "weread.qq.com"
 			? ".readerBookInfo"
@@ -128,6 +151,20 @@ export function inspectDocument(page: { text: string; url: string; mimeType: str
 		(marketing && data.text.length < 120)
 	)
 		throw Error("page_unreadable");
+	const hasArticle =
+		detail || (primary !== tree && primary instanceof Element && primary.matches("article, #js_content"));
+	if (data.text.length < 40 && !(data.text && hasArticle)) {
+		const parts = [
+			title,
+			meta("description"),
+			meta("og:description"),
+			meta("og:site_name"),
+			...structuredSummary(tree),
+			data.text || (primary !== tree && !detail ? prose(tree) : ""),
+		];
+		const summary = [...new Set(parts.map((part) => clean(part ?? "")).filter(Boolean))].join("\n");
+		if (summary) data.text = `仅取得静态页面摘要，正文可能需要 JavaScript 加载。\n${summary}`;
+	}
 	if (marketing) data.text = `仅公开页面文字，未取得完整媒体。\n${data.text}`;
 	if (!marketing)
 		for (const tag of ["video", "audio"] as const) {

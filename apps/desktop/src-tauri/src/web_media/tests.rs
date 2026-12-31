@@ -215,15 +215,18 @@ fn gzip_stream_limits_and_integrity() {
         encoder.finish().unwrap()
     };
     let mut job = job();
-    let mut wire = encode("页面标题".as_bytes());
-    wire.extend(encode("正文".as_bytes()));
+    // Preserve the metadata used by the device reader even with an empty SPA body.
+    let head = r#"<title>官网</title><meta name="description" content="产品简介">"#;
+    let body = r#"<div id="app"></div>"#;
+    let mut wire = encode(head.as_bytes());
+    wire.extend(encode(body.as_bytes()));
     let n = wire.len() as u64;
     let mut text = Vec::new();
     assert_eq!(
         network::copy_body(wire.as_slice(), &mut text, n, Some(n), true, &job),
-        Ok(18)
+        Ok((head.len() + body.len()) as u64)
     );
-    assert_eq!(text, "页面标题正文".as_bytes());
+    assert_eq!(text, format!("{head}{body}").as_bytes());
     let read = |wire: &[u8], limit, declared| {
         network::copy_body(wire, std::io::sink(), limit, declared, true, &job)
     };

@@ -146,8 +146,8 @@ pub fn start_external(
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
     // Re-discover the daemon and the authorized profile. The failed start
-    // has already cancelled its ticket. Never replay navigation or actions.
-    retry_start(cancel, || {
+    // has already cancelled its ticket.
+    retry_disconnected(cancel, || {
         let cli = task_cli(app, scope)?;
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".into());
@@ -162,22 +162,34 @@ pub fn start_external(
     })
 }
 
-fn retry_start(
+pub(super) fn retry_disconnected<T>(
     cancel: &AtomicBool,
-    mut start: impl FnMut() -> Result<Value, String>,
-) -> Result<Value, String> {
-    let mut attempt = || {
+    mut attempt: impl FnMut() -> Result<T, String>,
+) -> Result<T, String> {
+    use std::time::{Duration, Instant};
+    // The daemon can be ready before the extension has reattached.
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let mut delays = [200, 500, 1000, 1500].into_iter();
+    loop {
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".into());
         }
-        start()
-    };
-    match attempt() {
-        Err(error) if error == "browser_disconnected" => {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            attempt()
+        let result = attempt();
+        if result.as_ref().err().map(String::as_str) != Some("browser_disconnected") {
+            return result;
         }
-        result => result,
+        let Some(delay) = delays.next() else {
+            return result;
+        };
+        if Instant::now() + Duration::from_millis(delay) >= deadline {
+            return result;
+        }
+        for _ in 0..delay / 50 {
+            if cancel.load(Ordering::SeqCst) {
+                return Err("cancelled".into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
@@ -205,15 +217,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn retry_only_disconnected_starts_once() {
+    fn retry_disconnected_open_waits_for_extension() {
         let cancel = AtomicBool::new(false);
-        for second in [
-            Ok(json!("connected")),
-            Err("browser_disconnected".to_owned()),
-        ] {
-            let mut results = [Err("browser_disconnected".into()), second.clone()].into_iter();
-            assert_eq!(retry_start(&cancel, || results.next().unwrap()), second);
-        }
+        let mut results = [
+            Err("browser_disconnected".into()),
+            Err("browser_disconnected".into()),
+            Ok("connected"),
+        ]
+        .into_iter();
+        assert_eq!(
+            retry_disconnected(&cancel, || results.next().unwrap()),
+            Ok("connected")
+        );
         for error in [
             "permission_denied",
             "cancelled",
@@ -222,12 +237,15 @@ mod tests {
         ] {
             let mut once = Some(Err(error.to_string()));
             assert_eq!(
-                retry_start(&cancel, || once.take().unwrap()),
+                retry_disconnected::<()>(&cancel, || once.take().unwrap()),
                 Err(error.into())
             );
         }
         cancel.store(true, Ordering::SeqCst);
-        assert_eq!(retry_start(&cancel, || panic!()), Err("cancelled".into()));
+        assert_eq!(
+            retry_disconnected::<()>(&cancel, || panic!()),
+            Err("cancelled".into())
+        );
     }
 
     #[test]
