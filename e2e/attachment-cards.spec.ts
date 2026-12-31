@@ -203,7 +203,6 @@ test("real phone context has bottom tabs, functional navigation and the existing
 	const page = await context.newPage();
 	try {
 		const requests = await setup(page);
-		// `/messages` is `/ai` now; the Chat tab opens the main Bot's chat with no list column.
 		await page.goto("/ai");
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
 		expect(await page.evaluate(() => navigator.userAgent)).toMatch(/iPhone/);
@@ -229,7 +228,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		await expect(page.getByRole("navigation")).toHaveCount(1);
 		const bar = dock.getByRole("navigation", { name: "主导航" });
 		await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
-		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
+		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(4);
 		const bounds = await bar.boundingBox();
 		const height = await page.evaluate(() => innerHeight);
 		if (!bounds) throw new Error("Missing phone tabs");

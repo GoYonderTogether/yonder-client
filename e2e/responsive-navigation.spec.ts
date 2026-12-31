@@ -154,8 +154,7 @@ async function openMe(page: Page) {
 }
 
 /**
- * Layout rules the frame has to keep at every width. The tabs are Chat, Records and Following
- * (`nav.tabs`; a91a09a5c retired 「人」 and the message list), and `/messages` redirects to `/ai`.
+ * Layout rules the frame has to keep at every width. The tabs are Chat, Records, Following and People.
  * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
  */
 test.beforeEach(async ({ page }) => isolate(page));
@@ -237,7 +236,7 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	for (const label of ["Chat", "Records", "Following"])
+	for (const label of ["Chat", "Records", "Following", "People"])
 		await expect(navigation.getByRole("button", { name: label, exact: true })).toBeVisible();
 	// The chat is the tab's only pane; the message list beside it is gone (a91a09a5c). The chat's own
 	// pane is `[data-page-layer="detail"]`, so the absence of a list is asserted by its log instead.
@@ -537,10 +536,11 @@ test.describe("phone", () => {
 		await isolate(page);
 		await page.goto("/ai");
 		const navigation = page.getByRole("navigation", { name: "Main navigation" });
-		// The dock is LiquidLensBar: one track, one cell per phone tab (Chat, Records, Following).
+		// The dock is LiquidLensBar: one track, one cell per phone tab.
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
 		for (const [label, path] of [
+			["People", /\/people$/],
 			["Following", /\/tasks$/],
 			["Records", /\/memory$/],
 			["Chat", /\/ai$/],
@@ -654,7 +654,7 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
 	});
 
 	test("a wrong-direction swipe on a child page does not dismiss the settings stack", async ({ page }) => {

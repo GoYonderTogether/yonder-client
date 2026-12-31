@@ -1,12 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 import { bodies, isolateChat } from "./chat-fixture.ts";
 
-/**
- * The 5.5 「发起聊天」 menu lived on the People list, which a91a09a5c paused: `/people` and `/contacts`
- * now redirect to `/ai`. What remains of that surface is the create control on 「我 › 我的 Bot」, so the
- * dialog-dismissal checks run against it: Close, Escape and the backdrop all close it, clicking inside
- * does not, and it reopens with focus back on its trigger.
- */
 for (const width of [1440, 900, 600]) {
 	test(`the create-BOT dialog closes and reopens at viewport width ${width}`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 1000 });
@@ -61,8 +55,7 @@ for (const mobile of [false, true]) {
 	});
 }
 
-// The desktop-only add-contact window is the one entry that survived; it is a desktop shell page.
-test("the add-contact surface keeps ID search and never opens the camera", async ({ page }) => {
+test("the add-contact surface keeps phone search and never opens the camera", async ({ page }) => {
 	await isolateChat(page, { items: [] });
 	await page.addInitScript(() => {
 		localStorage.setItem("yonder.locale", "zh-CN");
@@ -75,9 +68,8 @@ test("the add-contact surface keeps ID search and never opens the camera", async
 		});
 	});
 	await page.setViewportSize({ width: 1440, height: 900 });
-	// `/contacts/add` is the desktop shell's add-contact window; in a browser it falls back to `/ai`.
 	await page.goto("/contacts/add");
-	await expect
-		.poll(() => page.evaluate(() => [location.pathname, document.querySelectorAll("video").length]))
-		.toEqual(["/ai", 0]);
+	await expect(page).toHaveURL(/\/people\/contacts\/add$/);
+	await expect(page.getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
+	await expect(page.locator("video")).toHaveCount(0);
 });

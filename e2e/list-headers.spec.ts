@@ -77,7 +77,7 @@ async function isolate(page: Page) {
 }
 
 for (const width of [1280, 820, 390]) {
-	test(`three tabs with a single watch list at ${width}px`, async ({ page }) => {
+	test(`four tabs with a single watch list at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		await isolate(page);
 		await page.goto("/tasks");
@@ -90,6 +90,14 @@ for (const width of [1280, 820, 390]) {
 		await expect(plus).toBeVisible();
 		await plus.click();
 		await expect(page.getByRole("menu")).toHaveCount(0);
+		await expect(page.getByRole("textbox", { name: "和 Bot 说…" })).toHaveValue("帮我安排一个定时任务：");
+		// On a narrow desktop the draft replaces the list until the detail panel closes.
+		if (width < 1280) {
+			await page
+				.getByRole("complementary", { name: "详情" })
+				.getByRole("button", { name: "返回", exact: true })
+				.click();
+		}
 		await page.getByRole("button", { name: "管理连接器" }).click();
 		await expect(page).toHaveURL(/\/me\/connectors$/);
 		await page.goto("/memory");
@@ -124,7 +132,7 @@ for (const width of [1280, 820, 390]) {
 		await page.goto("/ideas");
 		await expect(page).toHaveURL(/\/ai$/);
 		const rail = page.getByRole("navigation", { name: "主导航" });
-		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "持续关注"]);
+		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "持续关注", "人"]);
 		await expect(rail.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
 		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 	});

@@ -2,17 +2,6 @@ import { expect, test } from "@playwright/test";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
-/**
- * The message list this file measured was the 「人」/messages column: rows for the owner's Bot chat,
- * person chats and groups. a91a09a5c paused that area — `/messages` and `/people` redirect to `/ai`,
- * the rail keeps 聊天, 时间线 and 持续关注 only, and the Chat tab's list is null — so there is no list
- * page left to measure at either width. Kept as a record with the assertion that replaced it: at
- * both widths, the Chat tab opens straight into the main Bot's chat.
- */
-test.describe("paused message list", () => {
-	test.skip("the message list keeps its intended row geometry (a91a09a5c retired the list)", () => {});
-});
-
 for (const phone of [true, false]) {
 	test.describe(phone ? "phone" : "desktop", () => {
 		test.use(
@@ -41,7 +30,7 @@ for (const phone of [true, false]) {
 				lastMessage: { ...message(`row-${index + 20}`, body), conversationId: group.id },
 			}));
 			await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, ...groups] } }));
-			await page.goto("/messages");
+			await page.goto("/messages/main");
 			// The legacy path lands on the Chat tab, at the main Bot's chat.
 			await expect(page).toHaveURL(/\/ai$/);
 			await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
@@ -52,7 +41,7 @@ for (const phone of [true, false]) {
 			if (phone) {
 				const bar = page.getByRole("navigation", { name: "主导航" });
 				await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
-				await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
+				await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(4);
 			}
 		});
 	});

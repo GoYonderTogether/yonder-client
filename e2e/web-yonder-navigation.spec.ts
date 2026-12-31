@@ -114,11 +114,11 @@ for (const width of [1440, 880, 390]) {
 		await page.goto("/ai");
 		const nav = page.getByRole("navigation").filter({ has: page.getByRole("button", { name: "聊天", exact: true }) });
 		await expect(nav.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
-		// The rail's three tabs, first to last; People was retired from the rail with the paused area.
 		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
 			"聊天",
 			"记录",
 			"持续关注",
+			"人",
 		]);
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
@@ -178,11 +178,12 @@ test("create Bot opens the existing form and adds the Bot to My Bots", async ({ 
 	await expect(page).toHaveURL(/\/me\/bots\/new-bot$/);
 });
 
-// Contacts is paused; restore this with it.
-test.skip("Web contacts show friends and groups, and a group stays on Contacts", async ({ page }, info) => {
+test("Web contacts show friends and groups, and a group stays on Contacts", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await setup(page);
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [friend, main, cook] } }));
 	await page.goto("/contacts");
+	await expect(page).toHaveURL(/\/people\/contacts$/);
 	const list = page.locator('[data-work-views-area="list"]');
 	await expect(list.getByRole("button", { name: /知夏/ })).toBeVisible();
 	await expect(list.getByRole("button", { name: "周末读书会", exact: true })).toBeVisible();
@@ -190,15 +191,16 @@ test.skip("Web contacts show friends and groups, and a group stays on Contacts",
 	await expect(list.getByText("Willow", { exact: true })).toHaveCount(0);
 	await list.getByRole("button", { name: "周末读书会", exact: true }).click();
 	await expect(page.getByRole("textbox", { name: /周末读书会/ })).toBeVisible();
-	await expect(page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true })).toHaveAttribute(
+	await expect(page.getByRole("navigation").getByRole("button", { name: "人", exact: true })).toHaveAttribute(
 		"aria-current",
 		"page",
 	);
+	await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();
 	await page.mouse.move(65, 510);
 	await page.screenshot({ path: info.outputPath("02-web-contacts.png"), animations: "disabled" });
 });
 
-test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages tab", async ({ browser }) => {
+test("phone Web keeps the Liquid Lens bottom bar with four tabs and no messages tab", async ({ browser }) => {
 	const ctx = await browser.newContext({ ...devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
 	try {
 		const page = await ctx.newPage();
@@ -207,12 +209,13 @@ test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages
 		await expect(page).toHaveURL(/\/ai$/);
 		const bar = page.locator("[data-mobile-dock] nav[data-liquid-lens-bar]");
 		await expect(bar).toHaveAttribute("aria-label", "主导航");
-		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(3);
+		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(4);
 		const cells = bar.locator("ul[data-liquid-track] li button");
 		expect(await cells.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([
 			"聊天",
 			"记录",
 			"持续关注",
+			"人",
 		]);
 		await expect(cells.first()).toHaveAttribute("aria-current", "page");
 		await expect(cells.first().locator(".bot-tab-avatar")).toBeVisible();

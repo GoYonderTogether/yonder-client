@@ -47,7 +47,10 @@ for (const mobile of [false, true]) {
 						items: [
 							{
 								...conversation,
-								...(mobile ? { id: "recording-preview-chat", kind: "group", isPrimary: false, title: "录音群聊" } : {}),
+								id: "recording-preview-chat",
+								kind: "group",
+								isPrimary: false,
+								title: "录音群聊",
 								lastMessage: {
 									body: "实际录音报告正文",
 									senderKind: "bot",
@@ -55,7 +58,7 @@ for (const mobile of [false, true]) {
 									recordingNote: true,
 								},
 							},
-							...(mobile ? [conversation] : []),
+							conversation,
 						],
 					},
 				}),
@@ -79,10 +82,12 @@ for (const mobile of [false, true]) {
 			await expect(entry.locator("svg.lucide-audio-lines")).toBeVisible();
 			await page.screenshot({ path: info.outputPath("recording-entry.png"), animations: "disabled", scale: "css" });
 
-			// The Messages list (and its `[录音笔记]` row preview) was retired with the people/social
-			// pause (a91a09a5c): /messages now redirects to /ai, which has no list of conversations.
 			await page.goto("/messages");
-			await expect(page).toHaveURL(/\/ai(?:\/|$)/);
+			await expect(page).toHaveURL(/\/people$/);
+			await expect(
+				page.getByRole("button", { name: /录音群聊/ }).getByText("[录音笔记]", { exact: true }),
+			).toBeVisible();
+			await expect(page.getByText("实际录音报告正文")).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("recording-preview.png"), animations: "disabled", scale: "css" });
 		});
 	});

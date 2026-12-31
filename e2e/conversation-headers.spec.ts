@@ -455,7 +455,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 		),
 	);
 	await isolateChat(page, { items: history });
-	await page.goto("/messages");
+	await page.goto("/messages/main");
 	const detail = page.locator('[data-page-layer="detail"]');
 	const header = detail.locator("[data-floating-frame-header]");
 	const more = header.getByRole("button", { name: "Bot 状态", exact: true });

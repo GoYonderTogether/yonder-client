@@ -199,9 +199,10 @@ test.describe("phone styles", () => {
 				await expect(page.locator("[data-mobile-dock]")).toHaveCount(1);
 				await capture(page, info, `phone-chat-${style}-${dark ? "dark" : "light"}`);
 				await page.goto("/messages");
+				await expect(page).toHaveURL(/\/people$/);
 				await expect(
-					page.getByRole("region", { name: "界面验收 BOT" }).locator("[data-chat-agent-identity]"),
-				).toBeVisible();
+					page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "人", exact: true }),
+				).toHaveAttribute("aria-current", "page");
 				await assertNavigationSelection(page, dark);
 				await capture(page, info, `phone-list-${style}-${dark ? "dark" : "light"}`);
 			});
