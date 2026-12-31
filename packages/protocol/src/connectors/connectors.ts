@@ -567,6 +567,8 @@ export type ConnectorCommandResult =
 			ok: false;
 			error: ConnectorExecutionError;
 			candidateLines?: number[];
+			/** Partial terminal output, when the device includes it with a timeout. */
+			output?: string;
 			/** `binary_file` only: the file's size in bytes. */
 			size?: number;
 			/** `binary_file` only: the recognised kind (`sqlite`, `pdf`, `zip`, `gzip`, `png`, `jpeg`, `gif`) or `unknown`. */

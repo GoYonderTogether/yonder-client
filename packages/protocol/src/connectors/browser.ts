@@ -166,4 +166,8 @@ export type BrowserConnectorResult =
 	| { kind: "browser_wait"; matched: boolean };
 
 /** The browser-control failure codes, mixed into `ConnectorExecutionError` (specs/connectors/browser.md §5). */
-export type BrowserExecutionError = "invalid_arguments" | "browser_not_installed" | "browser_disconnected" | "browser_session_not_found";
+export type BrowserExecutionError =
+	| "invalid_arguments"
+	| "browser_not_installed"
+	| "browser_disconnected"
+	| "browser_session_not_found";
