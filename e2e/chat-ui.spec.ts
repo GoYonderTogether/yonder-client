@@ -32,8 +32,10 @@ async function assertNoShadows(page: Page) {
 		const control = getComputedStyle(probe).boxShadow;
 		probe.style.boxShadow = "var(--shadow-xs)";
 		const cardShadow = getComputedStyle(probe).boxShadow;
+		probe.style.boxShadow = "inset 0 0 0 1px color-mix(in srgb, var(--color-invite-highlight) 23%, transparent)";
+		const inviteOutline = getComputedStyle(probe).boxShadow;
 		probe.remove();
-		return { control, cardShadow };
+		return { control, cardShadow, inviteOutline };
 	});
 	const shadows = await page.locator("#root *").evaluateAll(
 		(elements, allowed) =>
@@ -43,6 +45,8 @@ async function assertNoShadows(page: Page) {
 				if (node.matches('[role="dialog"][data-page-layer="me"]')) return [];
 				if (node.matches("button[data-chat-jump-latest]")) return [];
 				const shadow = getComputedStyle(node).boxShadow;
+				// Only the unselected invite card's exact inset outline is permitted, never a drop shadow.
+				if (node.matches("button.invite-entry:not([aria-current])") && shadow === allowed.inviteOutline) return [];
 				if (
 					node.matches(
 						".composer-box, [data-chat-agent-name].glass-control, [data-chat-agent-task].glass-control, [data-frame-header] .ghost-icon",
