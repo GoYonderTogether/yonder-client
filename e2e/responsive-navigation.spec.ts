@@ -154,7 +154,7 @@ async function openMe(page: Page) {
 }
 
 /**
- * Layout rules the frame has to keep at every width. The tabs are Chat, Records, Following and People.
+ * Layout rules the frame has to keep at every width. The tabs are Chat, Records, Follow-ups and Contacts.
  * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
  */
 test.beforeEach(async ({ page }) => isolate(page));
@@ -236,7 +236,7 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	for (const label of ["Chat", "Records", "Following", "People"])
+	for (const label of ["Chat", "Records", "Follow-ups", "Contacts"])
 		await expect(navigation.getByRole("button", { name: label, exact: true })).toBeVisible();
 	// The chat is the tab's only pane; the message list beside it is gone (a91a09a5c). The chat's own
 	// pane is `[data-page-layer="detail"]`, so the absence of a list is asserted by its log instead.
@@ -540,8 +540,8 @@ test.describe("phone", () => {
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
 		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
 		for (const [label, path] of [
-			["People", /\/people$/],
-			["Following", /\/tasks$/],
+			["Contacts", /\/people$/],
+			["Follow-ups", /\/tasks$/],
 			["Records", /\/memory$/],
 			["Chat", /\/ai$/],
 		] as const) {
@@ -578,7 +578,7 @@ test.describe("phone", () => {
 		await page.goto("/memory/about");
 		await page.getByRole("button", { name: "Back", exact: true }).click();
 		await expect(page).toHaveURL(/\/memory$/);
-		await expect(page.getByRole("radio", { name: "Records", exact: true })).toBeChecked();
+		await expect(page.getByRole("radio", { name: "Saved", exact: true })).toBeChecked();
 	});
 
 	test("profile sections use their own row below the mobile top bar", async ({ page }, testInfo) => {

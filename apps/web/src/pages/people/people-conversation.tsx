@@ -127,7 +127,7 @@ export function PeopleConversation({
 							contacts.data &&
 							start && (
 								<Button variant="primary" onClick={start}>
-									{t(hasFriends ? "chatActions.contacts" : "chatActions.addContact")}
+									{t(hasFriends ? "people.directory" : "chatActions.addContact")}
 								</Button>
 							)
 						}

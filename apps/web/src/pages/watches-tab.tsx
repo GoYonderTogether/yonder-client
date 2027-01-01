@@ -13,7 +13,8 @@ import { DeviceText } from "../features/shared/device-reference.tsx";
 import { WatchPaused } from "./connector-intake-card.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
-import { describePlan, orderPlans } from "./schedule-format.ts";
+import { relativeTime } from "./memory/memory-who.ts";
+import { describePlan, orderPlans, resultWord } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
 import { checkSummary, type RecordCheck, recordChecks } from "./watch-records.ts";
 import { watchFacts } from "./watch-subtitle.ts";
@@ -49,7 +50,25 @@ function watchedSources(rows: ConnectorWatchItem[] = []) {
 	return sources;
 }
 
-export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onManage: () => void }) {
+function isEnded(goal: Goal) {
+	return goal.state === "achieved" || goal.state === "stopped";
+}
+
+function lastUpdate(item: Goal | Schedule) {
+	return "state" in item ? item.changedAt : item.lastRunAt;
+}
+
+export function WatchesTab({
+	onOpenItem,
+	onManage,
+	ended = false,
+	onRestore,
+}: {
+	onOpenItem: OpenItem;
+	onManage: () => void;
+	ended?: boolean;
+	onRestore?: (ended: boolean) => void;
+}) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches(true, { livePlans: true });
@@ -57,7 +76,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 	const schedules = useSchedules();
 	const side = useSidePanel();
 	const list = useRef<HTMLDivElement>(null);
-	const imports = useRef<HTMLSpanElement>(null);
+	const manageButton = useRef<HTMLButtonElement>(null);
 	const afterDeletion = useCallback((opener?: HTMLButtonElement) => {
 		const parent = list.current;
 		const rows = Array.from(parent?.querySelectorAll<HTMLButtonElement>("[data-watch-row]") ?? []);
@@ -69,7 +88,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			requestAnimationFrame(() => {
 				if (!parent?.isConnected || parent.closest("[inert], [hidden], [aria-hidden=true]")) return;
 				if (document.activeElement !== document.body && document.activeElement !== opener) return;
-				const target = next?.isConnected ? next : previous?.isConnected ? previous : imports.current;
+				const target = next?.isConnected ? next : previous?.isConnected ? previous : (manageButton.current ?? parent);
 				target?.focus({ preventScroll: true });
 			});
 		};
@@ -80,7 +99,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 				key: `schedule:${plan.id}`,
 				title: plan.title,
 				fillWorkspace: true,
-				icon: <TaskIcon title={plan.title} variant="soft" />,
+				icon: <TaskIcon title={plan.title} variant="line" />,
 				content: <SchedulePanel scheduleId={plan.id} onDeleted={afterDeletion(opener)} />,
 			}),
 		[side, afterDeletion],
@@ -90,7 +109,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			side.open({
 				key: `status-goal:${goal.id}`,
 				title: goal.title,
-				icon: <TaskIcon title={goal.title} variant="soft" />,
+				icon: <TaskIcon title={goal.title} variant="line" />,
 				fillWorkspace: true,
 				content: <GoalPanel goalId={goal.id} onDeleted={afterDeletion(opener)} />,
 			}),
@@ -121,19 +140,27 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			const goal = goalRows?.find((item) => item.id === origin.id && !item.system && item.state !== "proposed");
 			if (!goal) return;
 			restored.current = key;
+			onRestore?.(isEnded(goal));
 			openGoal(goal);
 		} else if (origin.kind === "schedule") {
 			const plan = planRows?.find((item) => item.id === origin.id);
 			if (!plan) return;
 			restored.current = key;
+			onRestore?.(plan.status === "ended");
 			openPlan(plan);
 		}
-	}, [origin, goalRows, planRows, openPlan, openGoal]);
+	}, [origin, goalRows, planRows, openPlan, openGoal, onRestore]);
 	const now = useMinute();
-	const failed = !!denied || (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
+	const failed =
+		!!denied ||
+		(tracked.isError && !tracked.data) ||
+		(watches.isError && !watches.data) ||
+		(schedules.isError && !schedules.data);
 	const loading =
 		!denied &&
-		((watches.isLoading && !watches.data) || (schedules.isLoading && !schedules.data && !snapshot?.schedules?.length));
+		((watches.isLoading && !watches.data) ||
+			(tracked.isLoading && !tracked.data && (ended || !snapshot?.goals?.length)) ||
+			(schedules.isLoading && !schedules.data && (ended || !snapshot?.schedules?.length)));
 	if (loading)
 		return (
 			<ListGroup>
@@ -142,13 +169,81 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 		);
 	const connectors = watchedSources(snapshot?.connectors);
 	const checks = recordChecks(watches, planRows ?? []);
-	const goals = goalRows?.filter((g) => !g.system && (g.state === "active" || g.state === "paused")) ?? [];
-	const plans = orderPlans(planRows ?? [], { mode: "list" }).filter(
-		({ plan }) => !goals.some((g) => g.id === plan.goalId),
-	);
+	const goals =
+		goalRows?.filter((g) => !g.system && (ended ? isEnded(g) : g.state === "active" || g.state === "paused")) ?? [];
+	const independent = planRows?.filter((plan) => !goals.some((g) => g.id === plan.goalId)) ?? [];
+	const plans = ended
+		? independent.filter((plan) => !plan.archived && plan.status === "ended")
+		: orderPlans(independent, { mode: "list" }).map(({ plan }) => plan);
+	const history = ended
+		? [...goals, ...plans].sort((a, b) => (lastUpdate(b) ?? "").localeCompare(lastUpdate(a) ?? ""))
+		: [];
+	const row = (item: Goal | Schedule) => {
+		const goal = "state" in item;
+		const check = goal ? undefined : checks.get(item.id);
+		const state = goal ? item.state : item.status;
+		const at = lastUpdate(item);
+		const summary = () => {
+			if (ended) {
+				const time = at && Number.isFinite(Date.parse(at)) ? relativeTime(at, now, locale, t("memory.justNow")) : null;
+				const result = goal
+					? t(`tasks.goalState.${item.state}`)
+					: item.lastResult
+						? resultWord(item.lastResult, t, item.action)
+						: t("tasks.planEnded");
+				return [time, result, goal && item.progress !== item.title && item.progress].filter(Boolean).join(" · ");
+			}
+			if (goal)
+				return (
+					checkSubtitle(
+						[...checks.values()].filter(({ plan }) => plan.goalId === item.id),
+						t,
+					) ??
+					(item.progress || (item.outcome !== item.title && item.outcome))
+				);
+			return check ? checkSubtitle([check], t) : describePlan(item, t);
+		};
+		const text = summary();
+		return (
+			<ListRow
+				key={item.id}
+				wrapTitle
+				title={
+					<WatchTitle
+						title={item.title}
+						paused={state === "paused"}
+						warning={goal || ended || check ? null : planWarning(item, t)}
+					/>
+				}
+				subtitle={
+					typeof text === "string" && text ? (
+						<span className="line-clamp-2 whitespace-normal wrap-anywhere">{text}</span>
+					) : (
+						text
+					)
+				}
+				leading={<TaskIcon title={item.title} variant="line" />}
+				chevron
+				data-watch-row
+				onClick={(event) => (goal ? openGoal(item, event.currentTarget) : openPlan(item, event.currentTarget))}
+			/>
+		);
+	};
 
+	const manage = (
+		<Button
+			ref={manageButton}
+			size="sm"
+			variant="link"
+			className="text-[var(--color-text-tertiary)]! enabled:hover:text-[var(--color-text-primary)]!"
+			onClick={onManage}
+			aria-label={t("tasks.manageSources")}
+		>
+			{t(connectors.size ? "connectors.manage" : "tasks.manageSources")}
+		</Button>
+	);
 	return (
-		<div ref={list} key={side.resourceScope} className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
+		<div ref={list} key={side.resourceScope} tabIndex={-1} className="flex flex-col py-[var(--spacing-3)]">
 			{failed ? (
 				<p
 					role="alert"
@@ -164,7 +259,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 						size="sm"
 						onClick={() => {
 							void watches.refetch();
-							if (denied) void tracked.refetch();
+							void tracked.refetch();
 							void schedules.refetch();
 						}}
 					>
@@ -172,110 +267,71 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 					</Button>
 				</p>
 			) : null}
-			{!failed && <ConnectorFollowUps />}
-			{goals.length ? (
-				<ListGroup>
-					{goals.map((goal) => (
-						<ListRow
-							key={goal.id}
-							leading={<TaskIcon title={goal.title} variant="soft" />}
-							wrapTitle
-							title={<WatchTitle title={goal.title} paused={goal.state === "paused"} />}
-							subtitle={
-								checkSubtitle(
-									[...checks.values()].filter(({ plan }) => plan.goalId === goal.id),
-									t,
-								) ??
-								(goal.progress || goal.outcome ? (
-									<span className="line-clamp-2 whitespace-normal wrap-anywhere">{goal.progress || goal.outcome}</span>
-								) : null)
-							}
-							chevron
-							data-watch-row
-							onClick={(event) => openGoal(goal, event.currentTarget)}
-						/>
-					))}
-				</ListGroup>
-			) : null}
-			{plans.length ? (
-				<ListGroup title={t("tasks.watchSchedules")}>
-					{plans.map(({ plan }) => {
-						const check = checks.get(plan.id);
-						return (
-							<ListRow
-								key={plan.id}
-								wrapTitle
-								title={
-									<WatchTitle
-										title={plan.title}
-										paused={plan.status === "paused"}
-										warning={check ? null : planWarning(plan, t)}
-									/>
-								}
-								subtitle={
-									check ? (
-										checkSubtitle([check], t)
-									) : (
-										<span className="whitespace-normal wrap-anywhere">{describePlan(plan, t)}</span>
-									)
-								}
-								leading={<TaskIcon title={plan.title} variant="soft" />}
-								chevron
-								data-watch-row
-								onClick={(event) => openPlan(plan, event.currentTarget)}
-							/>
-						);
-					})}
-				</ListGroup>
-			) : null}
-			<ListGroup
-				title={
-					<span className="flex items-center justify-between">
-						<span ref={imports} tabIndex={-1}>
-							{t("tasks.watchConnectors")}
-						</span>
-						<Button size="sm" variant="link" onClick={onManage} aria-label={t("tasks.manageSources")}>
-							{t("connectors.manage")}
-						</Button>
-					</span>
-				}
-			>
-				{[...connectors.values()].map((row) => {
-					const source = connectorKey(row.connectorId);
-					const facts = watchFacts(row, now, locale, t);
-					const device = [row.deviceName, facts.device].filter(Boolean).join(" · ");
-					return (
-						<ListRow
-							key={row.connectorId}
-							wrapTitle
+			{ended ? (
+				history.length ? (
+					<ListGroup>{history.map(row)}</ListGroup>
+				) : (
+					!failed && <EmptyState icon={<TabIcon tab="tasks" />} title={t("tasks.watchEndedEmpty")} />
+				)
+			) : (
+				<>
+					{!failed && <ConnectorFollowUps />}
+					{goals.length ? <ListGroup>{goals.map(row)}</ListGroup> : null}
+					{plans.length ? <ListGroup title={t("tasks.watchSchedules")}>{plans.map(row)}</ListGroup> : null}
+					{connectors.size ? (
+						<ListGroup
 							title={
-								<WatchTitle
-									title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
-									paused={row.status === "paused"}
-								/>
-							}
-							leading={<ConnectorArtwork id={row.connectorId} brand={row.brand} size={26} />}
-							subtitle={
-								<span className="mt-[var(--spacing-1)] flex flex-wrap items-baseline gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)] whitespace-normal wrap-anywhere">
-									{device ? (
-										<span className="text-[var(--color-text-secondary)]">
-											<DeviceText embedded name={row.deviceName} text={device} deviceId={row.deviceId} />
-										</span>
-									) : null}
-									{row.status === "idle" ? <span>{facts.state}</span> : null}
-									{facts.checked ? <span>{facts.checked}</span> : null}
-									{facts.result ? <span>{facts.result}</span> : null}
+								<span className="flex items-center justify-between">
+									{t("tasks.watchConnectors")}
+									{manage}
 								</span>
 							}
-							chevron
-							onClick={() => onOpenItem(row.sessionId)}
+						>
+							{[...connectors.values()].map((row) => {
+								const source = connectorKey(row.connectorId);
+								const facts = watchFacts(row, now, locale, t);
+								const device = [row.deviceName, facts.device].filter(Boolean).join(" · ");
+								return (
+									<ListRow
+										key={row.connectorId}
+										wrapTitle
+										title={
+											<WatchTitle
+												title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
+												paused={row.status === "paused"}
+											/>
+										}
+										leading={<ConnectorArtwork id={row.connectorId} brand={row.brand} size={26} />}
+										subtitle={
+											<span className="mt-[var(--spacing-1)] flex flex-wrap items-baseline gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)] whitespace-normal wrap-anywhere">
+												{device ? (
+													<span className="text-[var(--color-text-secondary)]">
+														<DeviceText embedded name={row.deviceName} text={device} deviceId={row.deviceId} />
+													</span>
+												) : null}
+												{row.status === "idle" ? <span>{facts.state}</span> : null}
+												{facts.checked ? <span>{facts.checked}</span> : null}
+												{facts.result ? <span>{facts.result}</span> : null}
+											</span>
+										}
+										chevron
+										onClick={() => onOpenItem(row.sessionId)}
+									/>
+								);
+							})}
+						</ListGroup>
+					) : !failed && !plans.length && !goals.length ? (
+						<EmptyState
+							className="animate-none!"
+							icon={<TabIcon tab="tasks" />}
+							title={t("tasks.watchEmpty")}
+							action={manage}
 						/>
-					);
-				})}
-				{!connectors.size && !failed && !plans.length && !goals.length ? (
-					<EmptyState className="animate-none!" as="li" icon={<TabIcon tab="tasks" />} title={t("tasks.watchEmpty")} />
-				) : null}
-			</ListGroup>
+					) : (
+						<div className="mt-[var(--spacing-3)] self-center">{manage}</div>
+					)}
+				</>
+			)}
 		</div>
 	);
 }

@@ -21,7 +21,8 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		groupOneMore: "还需选择一位好友",
 		forwardCopy: "转发会发送副本，撤回原消息不会收回副本。",
 
-		chats: "聊天",
+		chats: "消息",
+		directory: "通讯录",
 		search: "搜索人和群聊",
 		empty: "还没有聊天",
 		selectChat: "选择聊天",

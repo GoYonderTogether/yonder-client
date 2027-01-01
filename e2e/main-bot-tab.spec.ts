@@ -64,7 +64,7 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	await expect(page.getByRole("log")).toBeVisible();
 	// Both Chat and Follow are tab roots.
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
-	await nav.getByRole("button", { name: "持续关注", exact: true }).click();
+	await nav.getByRole("button", { name: "跟进", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("phone-unread-dots.png") });
@@ -235,7 +235,7 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 	const mainBot = nav.getByRole("button", { name: "聊天", exact: true });
 	const root = page.locator('[data-page-layer="detail"]').filter({ has: page.locator("[data-chat-agent-title]") });
 
-	for (const title of ["持续关注", "记录"]) {
+	for (const title of ["跟进", "记录"]) {
 		await expect(root).toBeVisible();
 		const previousRoot = await root.elementHandle();
 		const tab = nav.getByRole("button", { name: title, exact: true });

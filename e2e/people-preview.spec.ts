@@ -140,11 +140,11 @@ for (const mobile of [false, true]) {
 		);
 		test("accept a friend, send to them, reload and receive a live reply", async ({ page }) => {
 			const { api, posted } = await isolatePeople(page, true);
-			await button(page, "人").click();
+			await button(page, "联系人").click();
 			await expect(
-				page.locator("[data-shell-topbar]").getByRole("radiogroup", { name: "人" }).getByText("1", { exact: true }),
+				page.locator("[data-shell-topbar]").getByRole("radiogroup", { name: "联系人" }).getByText("1", { exact: true }),
 			).toBeVisible();
-			await page.getByRole("radio", { name: "联系人" }).click();
+			await page.getByRole("radio", { name: "通讯录" }).click();
 			await page.getByRole("button", { name: /新的朋友/ }).click();
 			await page.getByRole("button", { name: /林晓/ }).click();
 			await button(page, "同意").click();
@@ -157,13 +157,13 @@ for (const mobile of [false, true]) {
 				senderId: lin.id,
 				senderKind: "person",
 			});
-			await expect(page.getByRole("log").getByText("收到单聊")).toBeVisible();
+			await expect(page.getByRole("log", { name: "消息", exact: true }).getByText("收到单聊")).toBeVisible();
 			await page.goto("/people");
 			const search = page.getByRole("searchbox", { name: "搜索人和群聊" });
 			await search.fill("unknown");
 			await expect(page.getByText("没有匹配的聊天")).toBeVisible();
 			await search.fill("");
-			await expect(page.getByRole("list", { name: "人" }).getByText(lin.displayName, { exact: true })).toBeVisible();
+			await expect(page.getByRole("list", { name: "消息" }).getByText(lin.displayName, { exact: true })).toBeVisible();
 			await page.goto("/messages/friend-chat");
 			await expect(page).toHaveURL(/\/people\/friend-chat$/);
 		});
@@ -192,7 +192,7 @@ for (const mobile of [false, true]) {
 				}
 				return sent ? route.fulfill({ json: { items: [outgoing] } }) : route.fallback();
 			});
-			await button(page, "人").click();
+			await button(page, "联系人").click();
 			await button(page, "发起聊天").click();
 			await page.getByRole("menuitem", { name: "添加好友" }).click();
 			await expect(page).toHaveURL(/\/people\/add$/);
@@ -214,9 +214,9 @@ for (const mobile of [false, true]) {
 		test("invite returns to add then to the contacts segment", async ({ page }) => {
 			if (mobile) await page.setViewportSize({ width: 320, height: 640 });
 			await isolatePeople(page);
-			await button(page, "人").click();
-			await expect(page.getByText("还没有聊天")).toBeVisible();
 			await button(page, "联系人").click();
+			await expect(page.getByText("还没有聊天")).toBeVisible();
+			await button(page, "通讯录").click();
 			await button(page, "发起聊天").click();
 			await page.getByRole("menuitem", { name: "添加好友" }).click();
 			const add = actionPage(page, "添加好友");
@@ -245,11 +245,11 @@ for (const mobile of [false, true]) {
 			await expect(add.getByRole("searchbox", { name: "搜索手机号" })).toBeVisible();
 			await add.getByRole("button", { name: "返回" }).click();
 			await expect(page).toHaveURL(/\/people\/contacts$/);
-			await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();
+			await expect(page.getByRole("radio", { name: "通讯录" })).toBeChecked();
 		});
 		test("no friends offers add instead of an unusable group form", async ({ page }) => {
 			await isolatePeople(page, true, true);
-			await button(page, "人").click();
+			await button(page, "联系人").click();
 			await expect(page.getByText("还没有聊天")).toBeVisible();
 			await expect(button(page, "添加好友")).toBeVisible();
 			await expect(page.getByRole("searchbox", { name: "搜索人和群聊" })).toHaveCount(0);
@@ -269,7 +269,7 @@ for (const mobile of [false, true]) {
 		});
 		test("create a human group with two contacts and send only to it", async ({ page }) => {
 			const { posted } = await isolatePeople(page);
-			await button(page, "人").click();
+			await button(page, "联系人").click();
 			await button(page, "发起聊天").click();
 			await page.getByRole("menuitem", { name: "创建群聊" }).click();
 			await expect(page).toHaveURL(/\/people\/group$/);

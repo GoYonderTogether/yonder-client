@@ -77,15 +77,18 @@ async function isolate(page: Page) {
 }
 
 for (const width of [1280, 820, 390]) {
-	test(`four tabs with a single watch list at ${width}px`, async ({ page }) => {
+	test(`four tabs with ongoing and ended follow-ups at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		await isolate(page);
 		await page.goto("/tasks");
 		const header = page
 			.locator("[data-frame-header]")
-			.filter({ has: page.getByRole("heading", { name: "持续关注", exact: true }) });
-		await expect(header.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
-		await expect(header.getByRole("radiogroup")).toHaveCount(0);
+			.filter({ has: page.getByRole("radiogroup", { name: "跟进", exact: true }) });
+		await header.getByRole("radio", { name: "已结束" }).click();
+		await expect(page.getByText("暂无已结束的跟进")).toBeVisible();
+		await expect(page.getByRole("button", { name: "管理连接器" })).toHaveCount(0);
+		await header.getByRole("radio", { name: "跟进中" }).click();
+		await expect(header.getByRole("radio", { name: "跟进中" })).toBeChecked();
 		const plus = header.getByRole("button", { name: "新建", exact: true });
 		await expect(plus).toBeVisible();
 		await plus.click();
@@ -132,7 +135,7 @@ for (const width of [1280, 820, 390]) {
 		await page.goto("/ideas");
 		await expect(page).toHaveURL(/\/ai$/);
 		const rail = page.getByRole("navigation", { name: "主导航" });
-		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "持续关注", "人"]);
+		await expect(rail.locator("ul button")).toHaveText(["聊天", "记录", "跟进", "联系人"]);
 		await expect(rail.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
 		await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeVisible();
 	});
@@ -191,10 +194,10 @@ test.describe("phone header", () => {
 		await all.tap();
 		await expect(bar.getByText("散步")).toHaveCount(1);
 		await expect(all).toHaveAttribute("aria-current", "page");
-		await expect(page.locator(".record-pin")).toHaveCount(1);
+		await expect(pins).toHaveCount(2);
 	});
 
-	test("shows settings on AI and centered titles on Tasks and Memory", async ({ page }, info) => {
+	test("shows settings on AI and centered page switchers on Follow-ups and Records", async ({ page }, info) => {
 		await isolate(page);
 		await page.goto("/ai");
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
@@ -213,14 +216,12 @@ test.describe("phone header", () => {
 		await me.getByRole("button", { name: "关闭", exact: true }).tap();
 		await expect(me).toHaveCount(0);
 		for (const [path, label, screenshot] of [
-			["/tasks", "持续关注", "phone-tasks-header.png"],
+			["/tasks", "跟进", "phone-tasks-header.png"],
 			["/memory", "记录", "phone-memory-header.png"],
 		]) {
 			await page.goto(path);
 			const isMemory = path === "/memory";
-			const heading = isMemory
-				? page.getByRole("radiogroup", { name: label })
-				: page.getByRole("heading", { name: label, exact: true });
+			const heading = page.getByRole("radiogroup", { name: label, exact: true });
 			const topBar = page.locator("[data-shell-topbar]").filter({ has: heading });
 			await expect(heading).toBeVisible();
 			await expect(topBar.getByText("设置检查", { exact: true })).toHaveCount(0);
@@ -250,9 +251,9 @@ test.describe("phone header", () => {
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
 		const header = page
 			.locator("[data-frame-header]")
-			.filter({ has: page.getByRole("heading", { name: "持续关注", exact: true }) });
+			.filter({ has: page.getByRole("radiogroup", { name: "跟进", exact: true }) });
 		await expect(header.getByRole("button", { name: "新建", exact: true })).toBeVisible();
-		await expect(header.getByRole("radiogroup")).toHaveCount(0);
+		await expect(header.getByRole("radio", { name: "跟进中" })).toBeChecked();
 		await header.getByRole("button", { name: "新建", exact: true }).click();
 		await expect(page.getByRole("menu")).toHaveCount(0);
 		// The phone previews the sentence in the main Bot's tall sheet; nothing is sent.

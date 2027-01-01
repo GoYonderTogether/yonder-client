@@ -117,8 +117,8 @@ for (const width of [1440, 880, 390]) {
 		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
 			"聊天",
 			"记录",
-			"持续关注",
-			"人",
+			"跟进",
+			"联系人",
 		]);
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
@@ -191,11 +191,11 @@ test("Web contacts show friends and groups, and a group stays on Contacts", asyn
 	await expect(list.getByText("Willow", { exact: true })).toHaveCount(0);
 	await list.getByRole("button", { name: "周末读书会", exact: true }).click();
 	await expect(page.getByRole("textbox", { name: /周末读书会/ })).toBeVisible();
-	await expect(page.getByRole("navigation").getByRole("button", { name: "人", exact: true })).toHaveAttribute(
+	await expect(page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true })).toHaveAttribute(
 		"aria-current",
 		"page",
 	);
-	await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();
+	await expect(page.getByRole("radio", { name: "通讯录" })).toBeChecked();
 	await page.mouse.move(65, 510);
 	await page.screenshot({ path: info.outputPath("02-web-contacts.png"), animations: "disabled" });
 });
@@ -214,8 +214,8 @@ test("phone Web keeps the Liquid Lens bottom bar with four tabs and no messages 
 		expect(await cells.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([
 			"聊天",
 			"记录",
-			"持续关注",
-			"人",
+			"跟进",
+			"联系人",
 		]);
 		await expect(cells.first()).toHaveAttribute("aria-current", "page");
 		await expect(cells.first().locator(".bot-tab-avatar")).toBeVisible();

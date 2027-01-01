@@ -57,7 +57,7 @@ test.describe("phone", () => {
 		);
 		await page.goto("/ai/willow-chat");
 		await expect(page.getByRole("log")).toContainText(body);
-		await page.getByRole("button", { name: "持续关注", exact: true }).tap();
+		await page.getByRole("button", { name: "跟进", exact: true }).tap();
 		const target = page.getByRole("textbox", { name: /和 Willow/ });
 		await expect(target).toBeEditable();
 		await page.locator(".composer-input-surface").filter({ has: target }).tap();
@@ -175,7 +175,7 @@ test.describe("phone", () => {
 		await page.goto("/messages/main");
 		const original = "留在主 Bot 里的未发送草稿";
 		await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(original);
-		await page.getByRole("button", { name: "持续关注", exact: true }).click();
+		await page.getByRole("button", { name: "跟进", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks$/);
 		const drawer = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		await openPreset(page);

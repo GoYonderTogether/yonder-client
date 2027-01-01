@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import type { BotStatusEntry, Schedule } from "@yonder/protocol";
+import type { BotStatusEntry, ItemDetail, Schedule } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
 const before = process.env.EMPTY_STATE_REVIEW === "before";
@@ -58,9 +58,9 @@ const scenarios: Scenario[] = [
 			await expect(page).toHaveURL(/\/ai$/);
 		},
 	},
-	{ id: "tasks", path: "/tasks", label: "还没有持续关注的内容", kind: "page" },
+	{ id: "tasks", path: "/tasks", label: "还没有跟进中的事项", kind: "page" },
 	{ id: "task-new", path: "/tasks/new", label: "还没有消息", kind: "page" },
-	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有持续关注的内容", kind: "page" },
+	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有跟进中的事项", kind: "page" },
 	{
 		id: "task-connectors",
 		path: "/tasks",
@@ -232,7 +232,7 @@ for (const layout of ["desktop", "phone"] as const) {
 				route.fulfill({ json: { connectors: [], schedules: items, goals: [] } }),
 			);
 			await page.route(`**/v1/schedules/${schedule.id}`, (route) => route.fulfill({ json: schedule }));
-			// Plans are managed in 持续关注. Bot activity links directly to a reported run.
+			// Plans are managed in 跟进. Bot activity links directly to a reported run.
 			await page.goto("/tasks/scheduled");
 			await expect(page.getByRole("button", { name: /已暂停散步/ })).toBeVisible();
 			await expect(page.getByRole("button", { name: /散步/ })).toHaveCount(2);
@@ -247,6 +247,24 @@ for (const layout of ["desktop", "phone"] as const) {
 				botId: bot.id,
 				conversationId: conversation.id,
 			};
+			const run: ItemDetail = {
+				id: event.id,
+				source: "schedule_run",
+				title: schedule.title,
+				state: "completed",
+				botMemberId: event.botId,
+				conversationId: event.conversationId,
+				startedAt: event.at,
+				endedAt: event.at,
+				instruction: schedule.instruction,
+				result: schedule.message,
+				relatedMessages: [{ ...message("reminder-01", schedule.message), createdAt: event.at }],
+				steps: [],
+				failureReason: null,
+				cancellable: false,
+				pausable: false,
+			};
+			await page.route(`**/v1/items/${run.id}`, (route) => route.fulfill({ json: run }));
 			await page.route(`**/v1/bots/${bot.id}/status?**`, (route) =>
 				route.fulfill({ json: { items: [], activity: [event], pending: [] } }),
 			);
@@ -257,7 +275,8 @@ for (const layout of ["desktop", "phone"] as const) {
 				.getByRole("button", { name: /晚间散步/ })
 				.click();
 			await expect(status(page)).toBeHidden();
-			await expect(page.getByText("出去走一走吧", { exact: true })).toBeVisible();
+			await expect(page).toHaveURL(`/ai?activity=items&focus=${run.id}`);
+			await expect(page.locator("[data-item-focus]").getByText("出去走一走吧", { exact: true })).toBeVisible();
 		});
 
 		for (const s of scenarios.filter((item) => (layout === "desktop" ? !item.phoneOnly : !item.desktopOnly))) {

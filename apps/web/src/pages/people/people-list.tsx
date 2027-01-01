@@ -27,7 +27,7 @@ function matches(row: PeopleRow, query: string, personId: string | undefined) {
 }
 
 /**
- * 「人」 (12 第五节): people and groups in one list.
+ * 「联系人」: people and groups in one list.
  * The header switches between those chats and the contacts; the owner's own Bots are not here.
  */
 export function PeopleList({
@@ -53,6 +53,8 @@ export function PeopleList({
 	const pending = pendingRequestCount(useFriendRequests().data?.items, usePerson()?.id);
 	return (
 		<ListFrame
+			edgeFade
+			scrollKey={segment}
 			fullWidthOnPhone
 			action={
 				<ChatMenu
@@ -71,7 +73,7 @@ export function PeopleList({
 						{ value: "chats", label: t("people.chats") },
 						{
 							value: "contacts",
-							label: t("chatActions.contacts"),
+							label: t("people.directory"),
 							badge: pending > 0 ? <UnreadBadge count={pending} /> : null,
 						},
 					]}
@@ -130,7 +132,7 @@ function PeopleChats({
 		const showContacts = contacts.data?.items.some((member) => member.kind === "person");
 		const action = contacts.data ? (
 			<Button variant="primary" onClick={showContacts ? onContacts : onAdd}>
-				{t(showContacts ? "chatActions.contacts" : "chatActions.addContact")}
+				{t(showContacts ? "people.directory" : "chatActions.addContact")}
 			</Button>
 		) : null;
 		return <EmptyState title={t("people.empty")} action={action} />;
@@ -151,7 +153,7 @@ function PeopleChats({
 					{t("app.retry")}
 				</Button>
 			) : null}
-			<ConversationList label={t("nav.people")} fullWidth>
+			<ConversationList label={t("people.chats")} fullWidth>
 				{shown.map((row) => entry(row.chat, row.pair ?? undefined, row.kind === "foreign-bot"))}
 				{conversations.isLoading ? <LoadingRow as="li" label={t("app.loading")} /> : null}
 				{conversations.isSuccess && shown.length === 0 ? (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { Schedule } from "@yonder/protocol";
+import type { Goal, Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
@@ -8,6 +8,7 @@ import { TasksList } from "./tasks-page.tsx";
 
 const state = vi.hoisted(() => ({
 	schedules: [] as Schedule[],
+	goals: [] as Goal[],
 	loading: false,
 	loadError: false,
 }));
@@ -16,7 +17,7 @@ vi.mock("../features/me/connectors/connector-follow-ups.tsx", () => ({ Connector
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedules: () => ({ data: { items: state.schedules } }),
-	useGoals: () => ({}),
+	useGoals: () => ({ data: { items: state.goals } }),
 	useWatches: () => ({
 		data: state.loading || state.loadError ? undefined : { connectors: [], schedules: state.schedules, goals: [] },
 		isLoading: state.loading,
@@ -73,10 +74,39 @@ test("the watch tab lists the recurring plans it is given", () => {
 	expect(screen.getByRole("heading", { name: "Scheduled" })).toBeVisible();
 });
 
+test("ended follows the account results and keeps paused, archived and supporting rows separate", () => {
+	state.goals = [
+		{ id: "g", title: "签约", state: "achieved", changedAt: "2026-12-01T11:00:00Z" },
+		{ id: "s", title: "收尾", state: "stopped", changedAt: "2026-11-01T10:00:00Z" },
+		{ id: "p", title: "对账", state: "paused" },
+	] as Goal[];
+	state.schedules = [
+		{ ...plan, id: "linked", goalId: "g", title: "签约计划", status: "ended" },
+		{ ...plan, id: "past", title: "取照片", status: "ended", lastRunAt: "2026-12-02T11:00:00Z" },
+		{ ...plan, id: "hidden", title: "归档", status: "ended", archived: true },
+	];
+	show(vi.fn());
+	expect(screen.getByText("对账")).toBeVisible();
+	fireEvent.click(screen.getByRole("radio", { name: "Ended" }));
+	expect(screen.getAllByText(/^(签约|收尾|取照片)$/).map((row) => row.textContent)).toEqual(["取照片", "签约", "收尾"]);
+	expect(screen.queryByText(/签约计划|归档|对账|Automatic imports/)).toBeNull();
+	fireEvent.click(screen.getByRole("radio", { name: "Ongoing" }));
+	expect(screen.getByText("对账")).toBeVisible();
+	state.goals = [];
+	state.schedules = [];
+});
+
+test("an empty history has a separate message", () => {
+	state.schedules = [plan];
+	show(vi.fn());
+	fireEvent.click(screen.getByRole("radio", { name: "Ended" }));
+	expect(screen.getByText("No ended follow-ups")).toBeVisible();
+});
+
 test("the only create action starts a new watch", () => {
 	const addGoal = vi.fn();
 	show(addGoal);
-	expect(screen.queryByRole("tablist")).toBeNull();
+	expect(screen.getByRole("radio", { name: "Ongoing" })).toBeChecked();
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	expect(addGoal).toHaveBeenCalledOnce();
 	expect(screen.queryByRole("menu")).not.toBeInTheDocument();

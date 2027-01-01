@@ -264,8 +264,8 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			animations: "disabled",
 			scale: "css",
 		});
-		await page.getByRole("button", { name: "持续关注", exact: true }).click();
-		await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+		await page.getByRole("button", { name: "跟进", exact: true }).click();
+		await expect(page.getByRole("radiogroup", { name: "跟进", exact: true })).toBeVisible();
 		// Pending recordings belong to the original chat. Switching tabs must not lose or duplicate one.
 		await expect(page.locator("[data-meeting-task-card]")).toHaveCount(0);
 		await page.getByRole("button", { name: "聊天", exact: true }).click();

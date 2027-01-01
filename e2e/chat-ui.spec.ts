@@ -228,7 +228,7 @@ test("the desktop rail centers the account settings on the same axis as its tabs
 		await expect(settings).toBeVisible();
 		const account = await settings.boundingBox();
 		if (!account) throw new Error("Expected the desktop settings button");
-		for (const label of ["聊天", "记录", "持续关注", "人"]) {
+		for (const label of ["聊天", "记录", "跟进", "联系人"]) {
 			const tab = await nav.getByRole("button", { name: label, exact: true }).boundingBox();
 			if (!tab) throw new Error(`Expected the desktop tab ${label}`);
 			expect(account.x + account.width / 2).toBeCloseTo(tab.x + tab.width / 2, 1);

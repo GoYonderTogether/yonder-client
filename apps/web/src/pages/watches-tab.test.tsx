@@ -111,7 +111,7 @@ test("a second change after the daily pass is pending, not already imported", ()
 test("an account with nothing watched says so", () => {
 	state.connectors = [];
 	const { container } = show("en");
-	expect(screen.getByText("Nothing being watched yet")).toBeVisible();
+	expect(screen.getByText("No ongoing follow-ups")).toBeVisible();
 	expect(container.querySelector('[data-empty-state] svg[data-tab-icon="tasks"]')).toHaveAttribute("fill", "none");
 });
 
@@ -155,7 +155,7 @@ test("a failed check is distinct from no changes", () => {
 test("a response without connectors still renders the empty watch list", () => {
 	state.connectors = undefined;
 	show("en");
-	expect(screen.getByText("Nothing being watched yet")).toBeVisible();
+	expect(screen.getByText("No ongoing follow-ups")).toBeVisible();
 });
 
 test("plans precede sources and a paused plan does not promise a next run", () => {
@@ -330,8 +330,9 @@ test("paused goals keep their latest facts without repeating a heading or empty 
 	state.connectors = [];
 	show("zh-CN");
 	expect(screen.getByRole("button", { name: /关注会议.*已暂停.*地点已确认/ })).toBeVisible();
-	expect(screen.queryByRole("heading", { name: "持续关注" })).toBeNull();
-	expect(screen.getByText("管理")).toBeVisible();
+	expect(screen.queryByRole("heading", { name: "跟进中" })).toBeNull();
+	expect(screen.queryByRole("heading", { name: /自动整理/ })).toBeNull();
+	expect(screen.getByRole("button", { name: "管理连接器" })).toHaveTextContent("管理连接器");
 	state.goals = [];
 });
 
@@ -381,18 +382,18 @@ test.each(["goal", "schedule"] as const)("chat Back restores the originating %s 
 	state.plans = [];
 });
 
-test("meeting watches and schedules use the same soft calendar topic in the list and detail", () => {
+test("meeting watches and schedules use the same line calendar icon in the list and detail", () => {
 	state.open.mockClear();
 	state.goals = [{ id: "g", title: "会面安排", state: "active" }] as Goal[];
 	state.plans = [{ id: "p", title: "跟进会面地点", status: "active", kind: "daily", at: "10:00" }] as Schedule[];
 	state.connectors = [];
 	const { container } = show("zh-CN");
-	expect(container.querySelectorAll("img[data-task-icon=calendar][data-task-style=soft]")).toHaveLength(2);
+	expect(container.querySelectorAll("img[data-task-icon=calendar][data-task-style=line]")).toHaveLength(2);
 	for (const title of ["会面安排", "跟进会面地点"]) {
 		fireEvent.click(screen.getByText(title));
 		expect(state.open).toHaveBeenLastCalledWith(
 			expect.objectContaining({
-				icon: expect.objectContaining({ props: expect.objectContaining({ title, variant: "soft" }) }),
+				icon: expect.objectContaining({ props: expect.objectContaining({ title, variant: "line" }) }),
 			}),
 		);
 	}
@@ -436,10 +437,13 @@ test.each([false, true])("last watch deletion respects moved focus (%s)", async 
 	state.goals = [];
 	rerender(watchList("en"));
 	state.open.mock.lastCall?.[0].content.props.onDeleted();
-	const manage = screen.getByText("Manage").closest("button");
-	if (moved) manage?.focus();
+	const manage = screen.getByRole("button", { name: "Manage connectors" });
+	const focus = vi.spyOn(manage, "focus");
+	if (moved) manage.focus();
 	await new Promise<number>(requestAnimationFrame);
-	expect(moved ? manage : screen.getByText("Automatic imports")).toHaveFocus();
+	expect(manage).toHaveFocus();
+	expect(focus).toHaveBeenCalledOnce();
+	if (!moved) expect(focus).toHaveBeenCalledWith({ preventScroll: true });
 });
 
 test("a late deletion cannot focus the replacement page", async () => {

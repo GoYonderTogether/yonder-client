@@ -45,10 +45,10 @@ const schedule: Schedule = {
 	version: 1,
 };
 
-async function openGoals(page: Page) {
+async function openGoals(page: Page, items = [goal, proposal]) {
 	await isolateChat(page, { items: [] });
 	await page.route("**/v1/goals", (route) =>
-		route.fulfill({ json: { items: [goal, proposal], onboarding: { version: 1, disabled: false } } }),
+		route.fulfill({ json: { items, onboarding: { version: 1, disabled: false } } }),
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sleep-reminder", (route) => route.fulfill({ json: schedule }));
@@ -58,6 +58,47 @@ async function openGoals(page: Page) {
 	);
 	await page.goto("/tasks/scheduled");
 }
+
+async function checkFollowUpScroll(page: Page) {
+	const rows = Array.from(
+		{ length: 40 },
+		(_, index): Goal => ({
+			...goal,
+			id: `goal-${index}`,
+			title: `跟进 ${index}`,
+			state: index < 20 ? "active" : "stopped",
+		}),
+	);
+	await openGoals(page, rows);
+	const ongoing = page.getByRole("radio", { name: "跟进中" });
+	const ended = page.getByRole("radio", { name: "已结束" });
+	const frame = page.locator("[data-frame-scroll]").filter({ has: page.locator("[data-watch-row]") });
+	const offset = () => frame.evaluate((node) => node.scrollTop);
+	const scroll = (top: number) =>
+		frame.evaluate(
+			(node, top) =>
+				new Promise<void>((resolve) => {
+					node.addEventListener("scroll", () => resolve(), { once: true });
+					node.scrollTop = top;
+				}),
+			top,
+		);
+	await expect(page.getByText("跟进 19", { exact: true })).toBeVisible();
+	await scroll(420);
+	await ended.click();
+	await expect(page.getByText("跟进 39", { exact: true })).toBeVisible();
+	await expect.poll(offset).toBe(0);
+	await scroll(180);
+	await ongoing.click();
+	await expect.poll(offset).toBe(420);
+	await ended.click();
+	await expect.poll(offset).toBe(180);
+}
+
+test("desktop follow-up segments restore their own scroll position", async ({ page }) => {
+	await page.setViewportSize({ width: 1178, height: 758 });
+	await checkFollowUpScroll(page);
+});
 
 test("goals and schedules fill the workspace across desktop widths and return one level at a time", async ({
 	page,
@@ -208,6 +249,8 @@ for (const kind of ["goal", "schedule"] as const) {
 test.describe("phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
+
+	test("phone follow-up segments restore their own scroll position", async ({ page }) => checkFollowUpScroll(page));
 
 	test("a goal opens its schedule full screen and returns through both levels", async ({ page }) => {
 		await openGoals(page);

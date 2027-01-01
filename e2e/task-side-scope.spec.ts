@@ -104,7 +104,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await page.getByRole("button", { name: "基本资料", exact: true }).click();
 	await expect(sidebar.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 
-	await rail.getByRole("button", { name: "持续关注", exact: true }).click();
+	await rail.getByRole("button", { name: "跟进", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole("heading", { name: "自动整理" })).toBeVisible();
 	await expect(sidebar.getByRole("region", { name: "助理状态", exact: true })).toHaveCount(0);
@@ -173,7 +173,7 @@ test("a watched session is marked read only when opened and leaves the source li
 	await page.goto("/ai");
 	await skipDeviceWelcome(page);
 	await expect.poll(api.connected).toBe(true);
-	const tab = page.locator("nav").getByRole("button", { name: "持续关注", exact: true });
+	const tab = page.locator("nav").getByRole("button", { name: "跟进", exact: true });
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 	api.reloadConversation();
 	await tab.click();

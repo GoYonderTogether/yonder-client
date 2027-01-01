@@ -1,9 +1,10 @@
 import type { Member } from "@yonder/protocol";
-import { EmptyState, IconButton } from "@yonder/ui-components";
+import { EmptyState, IconButton, Segmented } from "@yonder/ui-components";
 import type { useItemSession } from "@yonder/ui-data";
 import { ListFrame, PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Plus } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import { isLocalTaskId, NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
@@ -20,18 +21,32 @@ export function TasksList({
 	onManage: () => void;
 }) {
 	const { t } = useTranslation();
+	const [ended, setEnded] = useState(false);
+	const segment = ended ? "ended" : "ongoing";
 	return (
 		<ListFrame
 			edgeFade
-			title={t("nav.tasks")}
+			scrollKey={segment}
+			title={
+				<Segmented
+					size="page"
+					aria-label={t("nav.tasks")}
+					options={[
+						{ value: "ongoing", label: t("tasks.watchGoals") },
+						{ value: "ended", label: t("tasks.planEnded") },
+					]}
+					value={segment}
+					onChange={(value) => setEnded(value === "ended")}
+				/>
+			}
 			action={
 				<IconButton size="sm" aria-label={t("tasks.create")} onClick={onAddGoal}>
 					<Plus size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden />
 				</IconButton>
 			}
 		>
-			<div className="mx-auto w-full max-w-[var(--width-reading)]">
-				<WatchesTab onManage={onManage} onOpenItem={onOpenItem} />
+			<div className="mx-auto w-full max-w-[var(--width-reading)] [--color-bg-card:var(--color-bg-chrome)]">
+				<WatchesTab ended={ended} onRestore={setEnded} onManage={onManage} onOpenItem={onOpenItem} />
 			</div>
 		</ListFrame>
 	);

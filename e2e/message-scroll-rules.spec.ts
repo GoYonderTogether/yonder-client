@@ -288,7 +288,7 @@ test.describe("People on a phone", () => {
 			return r.fulfill({ json: { ok: true } });
 		});
 		await page.goto("/people");
-		const row = page.getByRole("list", { name: "人" }).getByRole("button", { name: /周末小组/ });
+		const row = page.getByRole("list", { name: "消息" }).getByRole("button", { name: /周末小组/ });
 		await row.tap();
 		await expect(page).toHaveURL(/\/people\/weekend$/);
 		await expectAtEnd(page);

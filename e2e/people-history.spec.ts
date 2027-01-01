@@ -78,7 +78,7 @@ for (const mobile of [false, true]) {
 		);
 		test("mixed groups open as history with no message actions, draft or automatic invite", async ({ page }) => {
 			const writes = await setup(page);
-			await page.getByRole("button", { name: "人", exact: true }).click();
+			await page.getByRole("button", { name: "联系人", exact: true }).click();
 			const forbidden = page.getByText(/^(已退出|已解散|未加入)$/);
 			await page.getByText(groupTitle, { exact: true }).click();
 			await expect(page).toHaveURL(/\/people\/mixed-history$/);
@@ -147,7 +147,7 @@ for (const mobile of [false, true]) {
 			await expect(page.getByText(/发消息可能唤醒助理/)).toBeVisible();
 			if (mobile) await page.getByRole("button", { name: "返回", exact: true }).click();
 			else await expect(historyRow).toHaveAttribute("aria-current", "true");
-			await expect(page.getByRole("radio", { name: "联系人" })).toBeChecked();
+			await expect(page.getByRole("radio", { name: "通讯录" })).toBeChecked();
 			await expect(historyRow).toBeVisible();
 			expect(writes).toEqual([]);
 		});

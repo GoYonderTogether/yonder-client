@@ -119,7 +119,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await page.screenshot({ path: info.outputPath("default-live-recording.png"), animations: "disabled", scale: "css" });
 	await page.getByRole("button", { name: "收起详情", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "持续关注", exact: true }).click();
+	await page.getByRole("button", { name: "跟进", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 	await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
 	await expect.poll(savedDuration, { timeout: 10_000 }).toBeGreaterThan(3000);
@@ -133,7 +133,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 		.click();
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => processingAttempts).toBe(1);
-	await page.getByRole("button", { name: "持续关注", exact: true }).click();
+	await page.getByRole("button", { name: "跟进", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.reload();
 	await expect.poll(() => submitted).toBe(true);
@@ -150,7 +150,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => Boolean(realtime)).toBe(true);
-	await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+	await expect(page.getByRole("radiogroup", { name: "跟进", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "聊天", exact: true }).click();
 	await openBotStatus(page);
 	await expect(page.getByRole("radio", { name: "动态" })).toBeChecked();

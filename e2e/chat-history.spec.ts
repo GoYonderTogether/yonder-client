@@ -105,7 +105,7 @@ for (const previous of [0, 3]) {
 			await page.locator('[data-message-id="message-27"]').evaluate((row) => row.scrollIntoView({ block: "center" }));
 			await expect(entry).toHaveCount(0);
 			const nav = page.getByRole("navigation", { name: "主导航" });
-			await nav.getByRole("button", { name: "持续关注", exact: true }).click();
+			await nav.getByRole("button", { name: "跟进", exact: true }).click();
 			await expect(page).toHaveURL(/\/tasks$/);
 			await nav.getByRole("button", { name: "聊天", exact: true }).click();
 			await expect(page.locator('[data-message-id="message-49"]')).toBeInViewport();

@@ -190,7 +190,7 @@ for (const mobile of [false, true]) {
 			await setInput({ audioSilent: false, inputFallback: false });
 			await expect(page.locator(".meeting-indicator[data-input]")).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "语音输入", exact: true })).toBeDisabled();
-			await page.getByRole("button", { name: "持续关注", exact: true }).click();
+			await page.getByRole("button", { name: "跟进", exact: true }).click();
 			await expect(page).toHaveURL(/\/tasks$/);
 			await expect(stop).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();

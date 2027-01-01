@@ -238,7 +238,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		expect(height - (bounds.y + bounds.height)).toBeLessThan(40);
 		for (const [label, path] of [
 			["记录", "/memory"],
-			["持续关注", "/tasks"],
+			["跟进", "/tasks"],
 			["聊天", "/ai"],
 		]) {
 			await bar.getByRole("button", { name: label, exact: true }).click();

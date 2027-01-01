@@ -93,7 +93,7 @@ test.describe("Phone people gestures", () => {
 	});
 	test("swipe offers only pin and read state and never opens the conversation", async ({ page }) => {
 		const { direct } = await setup(page);
-		const row = page.getByRole("list", { name: "人" }).getByRole("button", { name: /林晓/ });
+		const row = page.getByRole("list", { name: "消息" }).getByRole("button", { name: /林晓/ });
 		await expect(row).toBeVisible();
 		async function swipe(dx = -190, dy = 0) {
 			const box = await row.boundingBox();
@@ -132,7 +132,7 @@ test("desktop image drops follow the destination draft and do not send", async (
 	const { sent } = await setup(page, "/people/friend1");
 	const editor = page.locator("textarea.composer-text");
 	await editor.fill("保留原草稿");
-	const row = page.getByRole("list", { name: "人" }).getByRole("button", { name: /林晓/ });
+	const row = page.getByRole("list", { name: "消息" }).getByRole("button", { name: /林晓/ });
 	const dropped = button(page, "移除 check.png");
 	const transfer = await page.evaluateHandle(() => {
 		const data = new DataTransfer();

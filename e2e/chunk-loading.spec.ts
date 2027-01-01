@@ -120,7 +120,7 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 		await page.goto("/messages/main");
 		await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
 		for (const chunk of ["tasks-page", "memory-page", "settings-pages"]) expect(loaded(requested, chunk)).toBe(false);
-		await page.getByRole("button", { name: "持续关注", exact: true }).click();
+		await page.getByRole("button", { name: "跟进", exact: true }).click();
 		await expect.poll(() => loaded(requested, "tasks-page")).toBe(true);
 		expect(loaded(requested, "memory-page")).toBe(false);
 	} finally {
@@ -197,7 +197,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
 			await expect.poll(fades).toBe(expected);
 			await feed.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 			for (const [title, content] of [
-				["持续关注", page.getByText("自动整理", { exact: true })],
+				["跟进", page.getByRole("button", { name: "管理连接器", exact: true })],
 				["聊天", chat],
 			] as const) {
 				await nav.getByRole("button", { name: title, exact: true }).click();

@@ -135,12 +135,12 @@ for (const dark of [false, true]) {
 			await page.keyboard.press("Escape");
 			const follow = page
 				.getByRole("navigation", { name: "主导航" })
-				.getByRole("button", { name: "持续关注", exact: true });
+				.getByRole("button", { name: "跟进", exact: true });
 			await follow.click();
 			await expect(follow).toHaveAttribute("aria-current", "page");
 			await expect(follow).toHaveCSS("background-color", neutralSelection(dark));
 			await expect(follow).toHaveCSS("color", neutralText(dark));
-			await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+			await expect(page.getByRole("radiogroup", { name: "跟进", exact: true })).toBeVisible();
 			await expect(page.getByRole("radiogroup")).toHaveCount(0);
 			// The guest split download menu uses menu items, not sticky pressed platform buttons.
 			const guest = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce" });
@@ -201,7 +201,7 @@ test.describe("phone styles", () => {
 				await page.goto("/messages");
 				await expect(page).toHaveURL(/\/people$/);
 				await expect(
-					page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "人", exact: true }),
+					page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "联系人", exact: true }),
 				).toHaveAttribute("aria-current", "page");
 				await assertNavigationSelection(page, dark);
 				await capture(page, info, `phone-list-${style}-${dark ? "dark" : "light"}`);

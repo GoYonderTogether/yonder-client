@@ -19,7 +19,8 @@ export const pagesEn = {
 		groupOneMore: "Select one more friend",
 		forwardCopy: "Forwarding sends a copy. Recalling the original won’t remove it.",
 
-		chats: "Chats",
+		chats: "Inbox",
+		directory: "Directory",
 		search: "Search people and groups",
 		empty: "No chats yet",
 		selectChat: "Select a chat",

@@ -77,7 +77,7 @@ test("desktop People can fold and restore beside either placeholder and after re
 		await expect(page).toHaveURL(url);
 	}
 	await toggle("还没有聊天");
-	await page.getByRole("radio", { name: "联系人" }).click();
+	await page.getByRole("radio", { name: "通讯录" }).click();
 	await toggle("还没有联系人");
 	await page.getByRole("button", { name: "新的朋友" }).click();
 	await expect(page).toHaveURL(/\/contacts\/requests$/);
@@ -121,7 +121,7 @@ async function box(item: Locator) {
 }
 
 async function pageSwitcher(page: Page, desktop: boolean) {
-	const group = page.getByRole("radiogroup", { name: "人", exact: true });
+	const group = page.getByRole("radiogroup", { name: "联系人", exact: true });
 	const badge = group.getByRole("img", { name: /100 条未读消息/ });
 	await expect(badge).toHaveText("99+");
 	const standard = await group.evaluate((node) => {
@@ -135,11 +135,11 @@ async function pageSwitcher(page: Page, desktop: boolean) {
 	const track = await box(group);
 	expect(track.height).toBeCloseTo(standard.height, 1);
 	const [chat, contacts] = await Promise.all(
-		["聊天", "联系人"].map(async (name) => {
+		["消息", "通讯录"].map(async (name) => {
 			const text = group.getByText(name, { exact: true });
 			await expect(text).toHaveCSS("font-size", standard.font);
 			expect(await text.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-			return box(group.getByRole("radio", { name: new RegExp(name) }));
+			return box(group.getByRole("radio", { name: new RegExp(`^${name}`) }));
 		}),
 	);
 	if (!chat || !contacts) throw new Error("Missing People segments");
@@ -161,7 +161,7 @@ test("English People labels stay readable at 150% at default and minimum desktop
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await sample(page, 2, 0, "en");
 	const list = page.locator('[data-work-views-area="list"]');
-	const group = list.getByRole("radiogroup", { name: "People" });
+	const group = list.getByRole("radiogroup", { name: "Contacts" });
 	await expect(group).toBeVisible();
 	await page.evaluate(() => document.documentElement.style.setProperty("--web-ui-size-ratio", "1.5", "important"));
 	async function checkHeader() {
@@ -169,7 +169,7 @@ test("English People labels stay readable at 150% at default and minimum desktop
 		const track = await box(group);
 		expect(track.x).toBeGreaterThanOrEqual(pane.x);
 		expect(track.x + track.width).toBeLessThanOrEqual(pane.x + pane.width);
-		for (const name of ["Chats", "Contacts"]) {
+		for (const name of ["Inbox", "Directory"]) {
 			const text = group.getByText(name, { exact: true });
 			await expect(text).toBeInViewport({ ratio: 1 });
 			expect(
@@ -210,8 +210,8 @@ for (const width of [320, 390, 1180]) {
 			page,
 		}) => {
 			await sample(page, 2, 100);
-			const chat = page.getByRole("radio", { name: "聊天", exact: true });
-			const contacts = page.getByRole("radio", { name: /联系人/ });
+			const chat = page.getByRole("radio", { name: "消息", exact: true });
+			const contacts = page.getByRole("radio", { name: /通讯录/ });
 			const before = await pageSwitcher(page, width >= 600);
 			await chat.press("ArrowRight");
 			await expect(contacts).toBeChecked();
@@ -242,8 +242,8 @@ for (const width of [320, 390, 1180]) {
 					}),
 				);
 			}
-			const contacts = page.getByRole("radio", { name: "联系人" });
-			const chats = page.getByRole("radio", { name: "聊天", exact: true });
+			const contacts = page.getByRole("radio", { name: "通讯录" });
+			const chats = page.getByRole("radio", { name: "消息", exact: true });
 			const back = page.getByRole("button", { name: "返回", exact: true });
 			const row = (list: string, name: string) =>
 				page
@@ -275,7 +275,7 @@ for (const width of [320, 390, 1180]) {
 				await expect(contacts).toBeChecked();
 			}
 			await chats.click();
-			const recent = row("人", "好友35");
+			const recent = row("消息", "好友35");
 			await recent.click();
 			await expect(thread.getByText(directText, { exact: true })).toBeVisible();
 			if (phone) await back.tap();
@@ -285,7 +285,7 @@ for (const width of [320, 390, 1180]) {
 		for (const count of width === 390 ? [0, 1, 2, 36] : [0, 36]) {
 			test(`${count} friends`, async ({ page }) => {
 				await sample(page, count);
-				const chats = page.getByRole("list", { name: "人", exact: true });
+				const chats = page.getByRole("list", { name: "消息", exact: true });
 				const initial = count ? await origins(chats) : null;
 				if (count >= 2) {
 					await expect(chats.getByText("99+", { exact: true })).toBeVisible();
@@ -300,7 +300,7 @@ for (const width of [320, 390, 1180]) {
 						expect(new Set(xs).size).toBe(size === 3 ? 3 : 2);
 					}
 				}
-				await page.getByRole("radio", { name: "联系人" }).click();
+				await page.getByRole("radio", { name: "通讯录" }).click();
 				await expectWithinPane(page.getByRole("button", { name: /新的朋友/ }));
 				if (!count) {
 					const add = page.getByRole("button", { name: "添加好友", exact: true });
