@@ -5,6 +5,7 @@ import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useState
 import { createPortal } from "react-dom";
 import { canShareNatively, shareNatively } from "../lib/external-share.ts";
 import { savePreviewImage, supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
+import { downloadKey, rememberCopy } from "./download-copy.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
 import { ImagePreviewDownload } from "./image-preview-download.tsx";
@@ -38,7 +39,12 @@ function triggerBrowserDownload(file: PreviewFile) {
 
 export function downloadAttachment(file: PreviewFile) {
 	if (supportsImagePreviewDownload()) {
-		void savePreviewImage(file.name, file.blob).catch(() => triggerBrowserDownload(file));
+		void savePreviewImage(file.name, file.blob).then(
+			(copy) => {
+				if (file.id) rememberCopy(downloadKey(file.id), copy);
+			},
+			() => triggerBrowserDownload(file),
+		);
 		return;
 	}
 	if (

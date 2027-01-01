@@ -168,3 +168,42 @@
 	padding: 0;
 	background: transparent;
 }
+
+.message-attachment:has(> .message-attachment-folder) {
+	position: relative;
+}
+.message-attachment-folder {
+	position: absolute;
+	inset-inline-start: 100%;
+	bottom: var(--spacing-1);
+	display: grid;
+	place-items: center;
+	width: var(--spacing-6);
+	height: var(--spacing-6);
+	margin-inline-start: var(--spacing-1);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-surface);
+	box-shadow: var(--shadow-sm);
+	color: var(--color-text-secondary);
+	cursor: pointer;
+	z-index: 1;
+}
+.message-attachments-self .message-attachment-folder {
+	inset-inline-start: auto;
+	inset-inline-end: 100%;
+	margin-inline: 0 var(--spacing-1);
+}
+/* Keep the hover target connected across the gap. */
+.message-attachment-folder::before {
+	content: "";
+	position: absolute;
+	inset: 0 calc(-1 * var(--spacing-1));
+}
+.message-attachment-folder:is(:hover, :focus-visible) {
+	color: var(--color-text-primary);
+	background: var(--color-bg-hover);
+}
+:is(.message-image-stack-cover, .recall-grid-photos) .message-attachment-folder {
+	inset-inline: auto var(--spacing-1);
+	margin: 0;
+}

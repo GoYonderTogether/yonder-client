@@ -5,30 +5,14 @@ import { useEffect, useState } from "react";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { subscribeForeground } from "../lib/foreground.ts";
 import { checkPreviewImage, type SavedPreviewImage, savePreviewImage } from "../lib/image-preview-download.ts";
+import { downloadKey, readCopy, rememberCopy } from "./download-copy.ts";
 import type { PreviewFile } from "./file-kind.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
-
-function readCopy(key: string): SavedPreviewImage | null {
-	try {
-		return JSON.parse(localStorage.getItem(key) ?? "null");
-	} catch {
-		return null;
-	}
-}
-
-function rememberCopy(key: string, image: SavedPreviewImage | null) {
-	try {
-		if (image) localStorage.setItem(key, JSON.stringify(image));
-		else localStorage.removeItem(key);
-	} catch {
-		// Keep the current preview usable when browser storage is unavailable.
-	}
-}
 
 export function ImagePreviewDownload({ file }: { file: PreviewFile & { id: string } }) {
 	const t = usePreviewTranslation();
 	const notify = useAppNotice();
-	const key = `yonder:image-preview-download:${file.id}`;
+	const key = downloadKey(file.id);
 	const [saved, setSaved] = useState<SavedPreviewImage | null>(null);
 	const [confirmed, setConfirmed] = useState(false);
 	const [busy, setBusy] = useState(false);
