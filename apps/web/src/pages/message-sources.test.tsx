@@ -41,12 +41,37 @@ test("the collapsed count reflects distinct source entries and expands into link
 	expect(icon.getAttribute("src")).toBe("https://example.com/favicon.ico");
 	expect(icon.getAttribute("referrerpolicy")).toBe("no-referrer");
 	expect(icon.getAttribute("loading")).toBe("lazy");
+	expect(icon).not.toBeVisible();
+	expect(link.querySelector(".lucide-link")).toBeVisible();
 	fireEvent.error(icon);
 	expect(link.querySelector("img")).toBeNull();
-	expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+	expect(link.querySelector(".lucide-link")).toBeVisible();
 	expect(screen.queryByText("搜索网页")).toBeNull();
 	fireEvent.click(button);
 	expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("the chain stays until a favicon has pixels and returns when the site changes", () => {
+	const web = (url: string) => view({ ...run, activity: [{ label: "", sources: [{ ...source, url }] }] });
+	const screen = render(web(source.url));
+	const button = screen.getByRole("button");
+	const icon = screen.getByAltText("");
+	expect(button.querySelector(".lucide-link")).toBeVisible();
+	Object.defineProperty(icon, "naturalWidth", { value: 32 });
+	fireEvent.load(icon);
+	expect(icon).toBeVisible();
+	expect(button.querySelector(".lucide-link")).toBeNull();
+
+	screen.rerender(web("https://second.example.com/page"));
+	expect(button.querySelector(".lucide-link")).toBeVisible();
+	fireEvent.load(screen.getByAltText(""));
+	expect(button.querySelector("img")).toBeNull();
+	expect(button.querySelector(".lucide-link")).toBeVisible();
+	screen.rerender(web(source.url));
+	expect(screen.getByAltText("")).not.toBeVisible();
+	screen.rerender(web("http://localhost/file"));
+	expect(button.querySelector("img")).toBeNull();
+	expect(button.querySelector(".lucide-link")).toBeVisible();
 });
 
 test("subscribed updates keep same-run sources and reset disclosure for another run", () => {
@@ -136,6 +161,46 @@ test("never infers another conversation's source from its title or a colliding c
 	);
 	expect(screen.getByRole("button").title).toBe("消息 1");
 	expect(screen.queryByAltText("")).toBeNull();
+	expect(screen.getByRole("button").querySelector(".lucide-message-circle")).toBeVisible();
+});
+
+test("only the current Bot conversation gets its face, including in a mixed list of chat references", () => {
+	const bot = { memberId: "b", kind: "bot", handle: "assistant", displayName: "助手", avatarUrl: null } as const;
+	const first = { messageId: "m2", conversationId: run.conversationId, title: "本次对话" };
+	const sources = (mixed: boolean) => {
+		const memorySources = [
+			first,
+			{ path: "/sources/recordings/notes.md", title: "会议" },
+			{ path: "/notes/project.md", title: "项目" },
+			...(mixed
+				? [
+						{ messageId: "m3", conversationId: "other", title: "别的对话" },
+						{ messageId: "m4", title: "不明" },
+					]
+				: []),
+		];
+		return (
+			<MemoryRouter>
+				<I18nextProvider i18n={createI18n("zh-CN")}>
+					<MessageSources run={{ ...run, activity: [{ label: "", memorySources }] }} bot={bot} />
+				</I18nextProvider>
+			</MemoryRouter>
+		);
+	};
+	const screen = render(sources(false));
+	const button = screen.getByRole("button");
+	expect(button.querySelector("[data-bot-eyes]")).toBeVisible();
+	for (const icon of [".lucide-audio-lines", ".lucide-file-text"])
+		expect(button.querySelector(icon)).toHaveAttribute("width", "12");
+	fireEvent.click(button);
+	const list = screen.getByRole("list");
+	for (const icon of [".lucide-audio-lines", ".lucide-file-text"])
+		expect(list.querySelector(icon)).toHaveAttribute("width", "16");
+	screen.rerender(sources(true));
+	expect(button.querySelector("[data-bot-face]")).toBeNull();
+	expect(button.querySelector(".lucide-message-circle")).toBeVisible();
+	expect(screen.getByText("本次对话").closest("li")?.querySelector("[data-bot-eyes]")).toBeVisible();
+	expect(list.querySelectorAll(".lucide-message-circle")).toHaveLength(2);
 });
 
 test("same type groups into a single count chip and closes on Escape", () => {

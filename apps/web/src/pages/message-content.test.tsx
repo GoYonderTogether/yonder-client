@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render } from "@testing-library/react";
 import type { DeviceFileReference } from "@yonder/chat-model";
+import { parseMessage } from "@yonder/chat-presentation";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -321,4 +322,8 @@ test("only completed messages with references enabled turn named web links into 
 	expect(pills()).toHaveLength(0);
 	rerender(<MessageContent body={body} enableReferences />);
 	expect(Array.from(pills(), (link) => link.textContent)).toEqual(["report"]);
+	expect(pills()[0]?.querySelector(".lucide-link")).toBeVisible();
+	rerender(<MessageContent body={body} searchPreview={{ nodes: parseMessage(body), highlight: (_, text) => text }} />);
+	expect(pills()[0]?.querySelector(".lucide-link")).toBeVisible();
+	expect(container.querySelector("a")).toBeNull();
 });
