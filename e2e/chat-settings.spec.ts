@@ -295,10 +295,10 @@ test("goal and schedule references replace one another beside their chat", async
 	await page.screenshot({ path: info.outputPath("desktop-goal-and-schedule-tabs.png"), animations: "disabled" });
 	const more = pane(page).getByRole("button", { name: "更多", exact: true });
 	await more.click();
-	await page.getByRole("menuitem", { name: "固定到常看顶部" }).click();
+	await page.getByRole("menuitem", { name: "固定到重点顶部" }).click();
 	await expect.poll(() => pinned).toBe(true);
 	await more.click();
-	await page.getByRole("menuitem", { name: "取消固定，从常看移除" }).click();
+	await page.getByRole("menuitem", { name: "取消固定，从重点移除" }).click();
 	await expect.poll(() => pinned).toBe(false);
 });
 

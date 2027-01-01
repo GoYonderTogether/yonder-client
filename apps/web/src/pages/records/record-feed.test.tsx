@@ -124,7 +124,7 @@ test("pinned and saved cards share a layout without duplicating a note's automat
 	expect(calls.ask).toHaveBeenCalledWith({ title: first.title, text: first.text, preserveQuote: true }, true);
 	fireEvent.click(screen.getByRole("button", { name: "收件人" }));
 	expect(calls.open).toHaveBeenCalledWith(third);
-	const [unpin] = screen.getAllByRole("button", { name: "取消固定，留在常看" });
+	const [unpin] = screen.getAllByRole("button", { name: "取消固定，保留重点" });
 	if (!unpin) throw new Error("missing pin control");
 	fireEvent.click(unpin);
 	fireEvent.click(screen.getByRole("button", { name: "取消固定" }));

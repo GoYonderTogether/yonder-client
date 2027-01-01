@@ -392,7 +392,7 @@ test("nearby pictures cluster on device, selection shows only that place and nev
 	expect(mapLink(row("Bad", { location: { lat: 120, lng: 0 } }))).toBeUndefined();
 });
 
-test("Revisit only requests a single viewport on confirmation. Unavailable Amap retains local selection", async () => {
+test("the All records tab requests one viewport on confirmation. Unavailable Amap retains local selection", async () => {
 	vi.stubEnv("VITE_YONDER_LOCAL_ATLAS", "0");
 	calls.records = [
 		row("secret", { place: "Garden", location: { lat: 30, lng: 120 } }),

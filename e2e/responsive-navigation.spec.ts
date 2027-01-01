@@ -556,7 +556,7 @@ test.describe("phone", () => {
 
 	test("the records folder list stays in place across profile navigation and Back", async ({ page }, info) => {
 		await page.goto("/memory");
-		await page.getByRole("radio", { name: "Revisit" }).click();
+		await page.getByRole("radio", { name: "All records" }).click();
 		await page.getByRole("button", { name: "Files", exact: true }).click();
 		await page.getByRole("link", { name: "Browse folders" }).click();
 		const profile = page.getByRole("button", { name: "What AI knows about me" });
@@ -578,7 +578,7 @@ test.describe("phone", () => {
 		await page.goto("/memory/about");
 		await page.getByRole("button", { name: "Back", exact: true }).click();
 		await expect(page).toHaveURL(/\/memory$/);
-		await expect(page.getByRole("radio", { name: "Saved", exact: true })).toBeChecked();
+		await expect(page.getByRole("radio", { name: "Highlights", exact: true })).toBeChecked();
 	});
 
 	test("profile sections use their own row below the mobile top bar", async ({ page }, testInfo) => {

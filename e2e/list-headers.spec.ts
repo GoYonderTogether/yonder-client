@@ -105,10 +105,10 @@ for (const width of [1280, 820, 390]) {
 		await expect(page).toHaveURL(/\/me\/connectors$/);
 		await page.goto("/memory");
 		const recordTabs = page.getByRole("radiogroup", { name: "记录" });
-		await expect(recordTabs.getByRole("radio", { name: "常看" })).toBeChecked();
+		await expect(recordTabs.getByRole("radio", { name: "重点" })).toBeChecked();
 		await expect(page.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
-		await recordTabs.getByRole("radio", { name: "回看" }).click();
-		const views = page.getByRole("navigation", { name: "回看方式" });
+		await recordTabs.getByRole("radio", { name: "全部记录" }).click();
+		const views = page.getByRole("navigation", { name: "浏览方式" });
 		await expect(views).toHaveCount(1);
 		await expect(views.getByRole("button")).toHaveCount(5);
 		await expect(page.locator(".recall-sidebar")).toHaveCount(width === 1280 ? 1 : 0);
@@ -227,7 +227,7 @@ test.describe("phone header", () => {
 			await expect(topBar.getByText("设置检查", { exact: true })).toHaveCount(0);
 			await expect(topBar.getByRole("button")).toHaveCount(1);
 			if (isMemory) {
-				await expect(heading.getByRole("radio", { name: "回看" })).toBeVisible();
+				await expect(heading.getByRole("radio", { name: "全部记录" })).toBeVisible();
 				await expect(topBar.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
 			}
 			for (const button of await topBar.locator("button:not(.record-tabs button)").all()) {
@@ -267,7 +267,7 @@ test("recall keeps its active mode when the desktop list is folded", async ({ pa
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await isolate(page);
 	await page.goto("/memory?view=recall&mode=files&type=media");
-	const views = page.getByRole("navigation", { name: "回看方式" });
+	const views = page.getByRole("navigation", { name: "浏览方式" });
 	await expect(views.getByRole("button", { name: "相册" })).toHaveAttribute("aria-current", "page");
 	await page.getByRole("button", { name: "收起列表", exact: true }).click();
 	await expect(page.locator(".recall-modes")).toBeVisible();
@@ -343,7 +343,7 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 	await expect(feed).not.toContainText("读书清单");
 	await expect(page.locator(".record-tag-heading")).toHaveCount(0);
 	await expect(feed.locator(".record-meta")).toHaveCount(0);
-	await nav.getByRole("link", { name: "全部记录" }).click();
+	await nav.getByRole("link", { name: "全部重点" }).click();
 	await expect(feed.getByText("#猫咪")).toBeVisible();
 	await page.reload();
 	await expect(nav.getByRole("link", { name: "猫咪" })).toBeVisible();
@@ -358,7 +358,7 @@ test("record tags filter saved notes, show automatic counts and seed removable t
 		await page.getByRole("button", { name: "保存", exact: true }).click();
 		await expect(feed).toContainText(text);
 		expect(items[0]?.tags).toEqual(remove ? [] : ["猫咪"]);
-		await expect(nav.locator("a[aria-current]")).toContainText(remove ? "全部记录" : "猫咪");
+		await expect(nav.locator("a[aria-current]")).toContainText(remove ? "全部重点" : "猫咪");
 	}
 	await nav.getByRole("button", { name: "添加标签" }).click();
 	await page.getByRole("button", { name: "置顶「读书」", exact: true }).click();

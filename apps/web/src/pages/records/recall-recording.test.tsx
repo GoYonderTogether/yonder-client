@@ -61,7 +61,7 @@ test("archive topics, the progress bar and transcript share one in-place player"
 	expect(screen.getByText("周一出发")).toBeTruthy();
 	expect(screen.queryByText("周会整理稿")).toBeNull();
 	expect(screen.queryByRole("dialog")).toBeNull();
-	expect(screen.queryByRole("button", { name: "加入常看" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "标为重点" })).toBeNull();
 	const player = slider();
 	fireEvent.click(screen.getByRole("button", { name: "00:05" }));
 	expect(player.valueAsNumber).toBe(5000);

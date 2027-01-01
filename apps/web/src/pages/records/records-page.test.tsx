@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 test.each(["mobile", "wide"] as const)(
-	"detail back restores the exact Revisit result and position in %s",
+	"detail back restores the exact All records result and position in %s",
 	async (mode) => {
 		const { container } = render(
 			<I18nextProvider i18n={i18n}>
@@ -90,9 +90,9 @@ test.each(["mobile", "wide"] as const)(
 		if (!scroll) throw new Error("missing scrolling element");
 		scroll.scrollTop = 135;
 		fireEvent.scroll(scroll);
-		expect(screen.getByRole("radio", { name: "常看" })).toBeChecked();
+		expect(screen.getByRole("radio", { name: "重点" })).toBeChecked();
 		expect(screen.getByRole("button", { name: "记一条" })).toBeEnabled();
-		fireEvent.click(screen.getByRole("radio", { name: "回看" }));
+		fireEvent.click(screen.getByRole("radio", { name: "全部记录" }));
 		expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
 		expect(screen.getByRole("button", { name: "记一条" })).toBeEnabled();
 		expect(screen.getByRole("button", { name: "搜索记录、文件或地点" })).toBeEnabled();
@@ -101,18 +101,18 @@ test.each(["mobile", "wide"] as const)(
 		fireEvent.click(screen.getByText("Open result"));
 		await screen.findByText("Note details");
 		expect(scroll.scrollTop).toBe(0);
-		fireEvent.click(screen.getByRole("button", { name: "固定到顶部" }));
+		fireEvent.click(screen.getByRole("button", { name: "固定到重点顶部" }));
 		expect(pin).toHaveBeenCalledWith({ id: record.id, pinned: true }, expect.anything());
 		fireEvent.click(screen.getByRole("button", { name: "返回" }));
 		await screen.findByText("Open result");
 		expect(scroll.scrollTop).toBe(417);
-		fireEvent.click(screen.getByRole("radio", { name: "常看" }));
+		fireEvent.click(screen.getByRole("radio", { name: "重点" }));
 		await screen.findByText("Saved notes");
 		expect(scroll.scrollTop).toBe(135);
 	},
 );
 
-test("Revisit opens the existing About page even when the preview has no content", () => {
+test("the All records tab opens the existing About page even when the preview has no content", () => {
 	window.history.replaceState(null, "", "/memory");
 	render(
 		<I18nextProvider i18n={i18n}>
@@ -124,7 +124,7 @@ test("Revisit opens the existing About page even when the preview has no content
 		</I18nextProvider>,
 	);
 	expect(screen.queryByText("小未对我的了解")).toBeNull();
-	fireEvent.click(screen.getByRole("radio", { name: "回看" }));
+	fireEvent.click(screen.getByRole("radio", { name: "全部记录" }));
 	fireEvent.click(screen.getByRole("button", { name: "小未对我的了解" }));
 	expect(window.location.pathname).toBe("/memory/about");
 });
@@ -246,11 +246,11 @@ test.each(["recording", "message", "photo", "attachment", "file", "place", "memo
 	(kind) => {
 		openRecord({ kind, id: `${kind}:1` });
 		pin.mockImplementation((_body, callbacks) => callbacks.onSuccess());
-		expect(screen.queryByRole("button", { name: "固定到顶部" })).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "加入常看" }));
+		expect(screen.queryByRole("button", { name: "固定到重点顶部" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "标为重点" }));
 		expect(pin).toHaveBeenCalledTimes(1);
 		expect(pin).toHaveBeenCalledWith({ id: opened.id, saved: true }, expect.anything());
-		expect(notice).toHaveBeenCalledWith({ key: opened.id, text: "已加入常看", tone: "success" });
+		expect(notice).toHaveBeenCalledWith({ key: opened.id, text: "已标为重点", tone: "success" });
 	},
 );
 
@@ -258,24 +258,24 @@ test.each([false, true])(
 	"a saved source has one menu to toggle the pin without changing the saved date (pinned=%s)",
 	(pinned) => {
 		openRecord({ saved: true, pinned });
-		fireEvent.click(screen.getByRole("button", { name: pinned ? "已固定" : "已加入常看" }));
+		fireEvent.click(screen.getByRole("button", { name: pinned ? "已固定" : "已标为重点" }));
 		expect(pin).not.toHaveBeenCalled();
-		fireEvent.click(screen.getByRole("menuitem", { name: pinned ? "取消固定，留在常看" : "固定到顶部" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: pinned ? "取消固定，保留重点" : "固定到重点顶部" }));
 		expect(pin).toHaveBeenCalledWith({ id: opened.id, pinned: !pinned }, expect.anything());
 	},
 );
 
 test.each([false, true])("removing a source undoes both marks without deleting the original (pinned=%s)", (pinned) => {
 	openRecord({ saved: true, pinned });
-	fireEvent.click(screen.getByRole("button", { name: pinned ? "已固定" : "已加入常看" }));
-	fireEvent.click(screen.getByRole("menuitem", { name: "从常看移除" }));
+	fireEvent.click(screen.getByRole("button", { name: pinned ? "已固定" : "已标为重点" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "从重点移除" }));
 	expect(pin).toHaveBeenCalledWith({ id: opened.id, pinned: false, saved: false }, expect.anything());
 });
 
 test("an older pin-only source stays in Records after unpinning", () => {
 	openRecord({ saved: false, pinned: true });
 	fireEvent.click(screen.getByRole("button", { name: "已固定" }));
-	fireEvent.click(screen.getByRole("menuitem", { name: "取消固定，留在常看" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "取消固定，保留重点" }));
 	expect(pin).toHaveBeenCalledWith({ id: opened.id, pinned: false, saved: true }, expect.anything());
 });
 
@@ -287,8 +287,8 @@ test("a recurring plan can only be pinned, clearing any obsolete saved mark on u
 		id: "item:sch_1",
 		schedule: { kind: "daily", atTime: "08:00", weekdays: [], timezone: "Asia/Shanghai" },
 	});
-	expect(screen.queryByRole("button", { name: "加入常看" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "取消固定，从常看移除" }));
+	expect(screen.queryByRole("button", { name: "标为重点" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "取消固定，从重点移除" }));
 	expect(pin).toHaveBeenCalledWith({ id: opened.id, pinned: false, saved: false }, expect.anything());
 	expect(screen.queryByRole("menu")).toBeNull();
 });
@@ -296,9 +296,9 @@ test("a recurring plan can only be pinned, clearing any obsolete saved mark on u
 test("a failed bookmark keeps the original action available", () => {
 	openRecord({ kind: "recording", meetingId: "m" });
 	pin.mockImplementation((_body, callbacks) => callbacks.onError());
-	fireEvent.click(screen.getByRole("button", { name: "加入常看" }));
+	fireEvent.click(screen.getByRole("button", { name: "标为重点" }));
 	expect(notice).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
-	expect(screen.getByRole("button", { name: "加入常看" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "标为重点" })).toBeEnabled();
 });
 
 test("clicking the selected sidebar tag again restores all records", () => {
@@ -321,6 +321,6 @@ test("clicking the selected sidebar tag again restores all records", () => {
 	expect(tag("旅行").getAttribute("aria-current")).toBe("page");
 	fireEvent.click(tag("旅行"));
 	expect(tag("旅行").hasAttribute("aria-current")).toBe(false);
-	expect(tag("全部记录").getAttribute("aria-current")).toBe("page");
+	expect(tag("全部重点").getAttribute("aria-current")).toBe("page");
 	expect(screen.getByText("Saved notes")).toBeTruthy();
 });

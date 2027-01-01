@@ -96,7 +96,7 @@ test("a direct memory entry starts the visible route before the app frame finish
 	} finally {
 		releaseFrame();
 	}
-	await expect(page.getByRole("radio", { name: "常看", exact: true })).toBeVisible();
+	await expect(page.getByRole("radio", { name: "重点", exact: true })).toBeVisible();
 });
 
 test("mobile chat does not warm unrelated tabs during boot", async ({ browser, baseURL }) => {

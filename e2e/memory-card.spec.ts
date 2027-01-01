@@ -44,8 +44,8 @@ async function surfaceColors(locator: Locator) {
 
 async function openFolders(page: Page) {
 	await page.goto("/memory");
-	await page.getByRole("radio", { name: "回看" }).click();
-	await page.getByRole("navigation", { name: "回看方式" }).getByRole("button", { name: "文件" }).click();
+	await page.getByRole("radio", { name: "全部记录" }).click();
+	await page.getByRole("navigation", { name: "浏览方式" }).getByRole("button", { name: "文件" }).click();
 	await page.getByRole("link", { name: "浏览目录" }).click();
 	await expect(page).toHaveURL(/\/memory\?view=folders$/);
 }
