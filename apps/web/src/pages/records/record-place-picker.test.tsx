@@ -7,6 +7,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mapProjection } from "./record-map-projection.ts";
 import { RecordPlacePicker } from "./record-place-picker.tsx";
 
+const mac = vi.hoisted(() => ({ shell: vi.fn(), invoke: vi.fn() }));
+vi.mock("../../lib/platform.ts", async (original) => ({
+	...(await original<typeof import("../../lib/platform.ts")>()),
+	isMacDesktopShell: mac.shell,
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mac.invoke }));
 const api = vi.hoisted(() => ({ recordMap: vi.fn(), searchRecordPlaces: vi.fn() }));
 vi.mock("@yonder/ui-data", () => ({ useApi: () => api }));
 const i18n = createI18n("zh-CN");
@@ -222,4 +228,67 @@ test("a late permission check cannot overwrite custom input", async () => {
 	expect(locate).not.toHaveBeenCalled();
 	click("完成");
 	expect(change).toHaveBeenCalledWith("小书店", undefined);
+});
+
+const prepare = "plugin:yonder-notifications|prepare_location";
+const read = "plugin:yonder-notifications|current_location";
+test("Mac opens silently, then requests permission and one native fix on click", async () => {
+	mac.shell.mockReturnValue(true);
+	mac.invoke
+		.mockRejectedValueOnce("location_permission_required")
+		.mockResolvedValueOnce(undefined)
+		.mockResolvedValueOnce({ latitude: gps.lat, longitude: gps.lng });
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount();
+	await waitFor(() => expect(mac.invoke).toHaveBeenCalledWith(read));
+	await waitFor(() => expect(screen.getByRole("button", { name: "使用当前位置" })).toBeEnabled());
+	expect(screen.queryByRole("alert")).toBeNull();
+	click("使用当前位置");
+	await screen.findByRole("button", { name: /河畔公园/ });
+	expect(mac.invoke.mock.calls).toEqual([[read], [prepare], [read]]);
+	expect(locate).not.toHaveBeenCalled();
+	click("完成");
+	expect(change).toHaveBeenCalledWith(near.name, gps);
+});
+
+test.each([
+	["location_services_disabled", "开启定位服务"],
+	["location_permission_required", "允许 Yonder 使用位置"],
+	["location_timeout", "定位超时"],
+])("Mac explains %s and retains the draft", async (reason, message) => {
+	mac.shell.mockReturnValue(true);
+	if (reason === "location_timeout") mac.invoke.mockResolvedValueOnce(undefined);
+	mac.invoke.mockRejectedValueOnce(reason);
+	mount("花园");
+	click("使用当前位置");
+	expect(await screen.findByRole("alert")).toHaveTextContent(message);
+	expect(mac.invoke.mock.calls).toEqual(reason === "location_timeout" ? [[prepare], [read]] : [[prepare]]);
+	expect(locate).not.toHaveBeenCalled();
+});
+
+test("Mac stops after permission if the picker closed", async () => {
+	mac.shell.mockReturnValue(true);
+	let grant!: () => void;
+	const permission = new Promise<void>((resolve) => {
+		grant = resolve;
+	});
+	mac.invoke.mockReturnValueOnce(permission);
+	const { unmount } = mount("花园");
+	click("使用当前位置");
+	await waitFor(() => expect(mac.invoke).toHaveBeenCalledWith(prepare));
+	unmount();
+	grant();
+	await permission;
+	expect(mac.invoke.mock.calls).toEqual([[prepare]]);
+});
+
+test("Mac reuses existing access without prompting on open", async () => {
+	mac.shell.mockReturnValue(true);
+	mac.invoke.mockResolvedValueOnce({ latitude: gps.lat, longitude: gps.lng });
+	api.searchRecordPlaces.mockResolvedValue({ places: [near] });
+	mount();
+	await screen.findByRole("button", { name: /河畔公园/ });
+	expect(mac.invoke.mock.calls).toEqual([[read]]);
+	expect(locate).not.toHaveBeenCalled();
+	expect(change).not.toHaveBeenCalled();
 });

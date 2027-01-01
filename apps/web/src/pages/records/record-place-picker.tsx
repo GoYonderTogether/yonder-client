@@ -6,8 +6,10 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, Crosshair, MapPin, Pencil } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isMacDesktopShell } from "../../lib/platform.ts";
 import { usePreviewHistory } from "../../preview/use-preview-history.ts";
 import type { Atlas } from "./recall-atlas.tsx";
+import { locateMac, locationError } from "./record-location.ts";
 import { RecordMap } from "./record-map.tsx";
 import type { Camera, Point } from "./record-map-projection.ts";
 import "./record-place-picker.css";
@@ -153,7 +155,9 @@ export function RecordPlacePicker({
 	// check or fix must not replace a manual selection or an existing draft.
 	const locateOnOpen = useEffectEvent(() => locate(true));
 	useEffect(() => {
-		if (location || place || !navigator.permissions?.query) return;
+		if (location || place) return;
+		if (isMacDesktopShell()) return locateOnOpen();
+		if (!navigator.permissions?.query) return;
 		const token = fix.current;
 		void navigator.permissions.query({ name: "geolocation" }).then(
 			({ state }) => {
@@ -178,22 +182,32 @@ export function RecordPlacePicker({
 	function locate(automatic = false) {
 		reset();
 		const token = ++fix.current;
-		const failed = () => {
-			if (token !== fix.current) return;
-			setLocating(false);
-			if (!automatic) setError(t("records.locateFailed"));
+		const active = () => token === fix.current;
+		const success = ({ latitude, longitude }: Pick<GeolocationCoordinates, "latitude" | "longitude">) => {
+			if (!active()) return;
+			const point = { lat: latitude, lng: longitude };
+			setCurrent(point);
+			drop({ center: point, zoom: 16 });
 		};
-		if (!navigator.geolocation) return failed();
+		const failed = (reason?: unknown) => {
+			if (!active()) return;
+			setLocating(false);
+			if (!automatic) setError(t(locationError(reason)));
+		};
 		setLocating(true);
+		if (isMacDesktopShell()) {
+			void locateMac(automatic, active).then((coords) => {
+				if (coords) success(coords);
+			}, failed);
+			return;
+		}
+		if (!navigator.geolocation) return failed();
 		navigator.geolocation.getCurrentPosition(
-			({ coords }) => {
-				if (token !== fix.current) return;
-				const point = { lat: coords.latitude, lng: coords.longitude };
-				setCurrent(point);
-				drop({ center: point, zoom: 16 });
+			({ coords }) => success(coords),
+			(error) => failed(error.code),
+			{
+				timeout: 10000,
 			},
-			failed,
-			{ timeout: 10000 },
 		);
 	}
 	function select(row: Hit) {

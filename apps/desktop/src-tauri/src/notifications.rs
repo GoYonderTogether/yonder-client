@@ -64,7 +64,7 @@ async fn prepare_location() -> Result<(), &'static str> {
     place::prepare_location().await
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 #[tauri::command]
 async fn current_location() -> Result<place::LocationFix, &'static str> {
     place::current_location().await
@@ -442,6 +442,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         dismiss_desktop,
         #[cfg(target_os = "macos")]
         prepare_location,
+        #[cfg(target_os = "macos")]
+        current_location,
         #[cfg(target_os = "macos")]
         place_search::search_places
     ]);

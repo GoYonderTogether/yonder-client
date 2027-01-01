@@ -245,6 +245,13 @@ static YonderLocationRequest *pendingFix;
 }
 @end
 
+#if TARGET_OS_OSX
+// Called from an async command worker, never the AppKit main thread.
+extern "C" bool yonder_mac_location_enabled(void) {
+    return [CLLocationManager locationServicesEnabled];
+}
+#endif
+
 extern "C" void yonder_apple_prepare_location(void *context, PlaceReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{ requestLocationPermission(context, reply); });
 }
