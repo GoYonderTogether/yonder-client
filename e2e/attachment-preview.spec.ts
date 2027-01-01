@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import type { Attachment } from "@yonder/protocol";
 import { isolateChat, message } from "./chat-fixture.ts";
 
@@ -565,3 +565,70 @@ test.describe("phone attachment readers", () => {
 		}
 	});
 });
+
+for (const mobile of [false, true]) {
+	test.describe(mobile ? "mobile deliveries" : "desktop deliveries", () => {
+		test.use({
+			viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 850 },
+			...(mobile ? { userAgent: devices["iPhone 15"].userAgent } : {}),
+			hasTouch: mobile,
+			isMobile: mobile,
+		});
+
+		test("same-name Bot files keep their original bytes and message identity", async ({ page }, info) => {
+			const name = "融资计划 BP（初稿）.md";
+			const delivery = (title: string, index: number) => {
+				const id = `file-${index}`;
+				const bytes = Buffer.from(`# ${title}\n\n第${index + 1}版正文。\n`);
+				const attachment: Attachment = { id, name, kind: "file", mimeType: "text/plain", size: bytes.length };
+				return { id, title, bytes, item: { ...message(`delivery-0${index}`, null), attachments: [attachment] } };
+			};
+			const first = delivery("初稿", 0);
+			const second = delivery("修订", 1);
+			const latest = second.item;
+			const api = await isolateChat(page, { items: [first.item] });
+			for (const { id, bytes } of [first, second]) {
+				await page.route(`**/v1/attachments/${id}/content`, (route) =>
+					route.fulfill({ contentType: "text/plain", body: bytes }),
+				);
+			}
+			await page.goto("/ai");
+			const row = (id: string) => page.getByRole("log").locator(`[data-message-id="${id}"]`);
+			if (mobile) await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
+			await expect(row(first.item.id)).toBeVisible();
+			await page.screenshot({ path: info.outputPath("history.png"), animations: "disabled" });
+			await expect.poll(api.connected).toBe(true);
+			api.create({ ...latest, attachments: [], streaming: true });
+			api.update({ ...latest, version: 2, streaming: true });
+			await expect(row(latest.id).getByRole("button", { name: `打开 ${name}`, exact: true })).toBeVisible();
+			api.update({ ...latest, version: 3, body: "已更新。" });
+			await expect(row(latest.id)).toContainText("已更新。");
+			for (const { item, title, bytes } of [second, first]) {
+				await row(item.id)
+					.getByRole("button", { name: `打开 ${name}`, exact: true })
+					.click();
+				const reader = page.locator("[data-attachment-pane-reader]:visible");
+				await expect(reader.getByRole("heading", { name: title, exact: true })).toBeVisible();
+				await page.screenshot({ path: info.outputPath(`${item.id}.png`), animations: "disabled" });
+				const [download] = await Promise.all([
+					page.waitForEvent("download"),
+					page.getByRole("button", { name: "下载原文件", exact: true }).click(),
+				]);
+				expect(download.suggestedFilename()).toBe(name);
+				expect(readFileSync(await download.path())).toEqual(bytes);
+				await close(page);
+			}
+
+			if (!mobile) {
+				await row(first.item.id)
+					.getByRole("button", { name: `打开 ${name}`, exact: true })
+					.click({ button: "right" });
+				await page.getByRole("menuitem", { name: "回复", exact: true }).click();
+				const body = "从这个版本继续修改。";
+				await page.getByRole("textbox", { name: /^(?:对|和) / }).fill(body);
+				await page.getByRole("button", { name: "发送", exact: true }).click();
+				await expect.poll(() => api.sent).toMatchObject([{ body, replyToId: first.item.id }]);
+			}
+		});
+	});
+}
