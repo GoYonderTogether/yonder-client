@@ -5,6 +5,7 @@ import { RealtimeConnection } from "./connection.ts";
 class TestSocket extends EventTarget {
 	static instances: TestSocket[] = [];
 	readyState = 1;
+	bufferedAmount = 0;
 	constructor(readonly url: string) {
 		super();
 		TestSocket.instances.push(this);
@@ -31,8 +32,12 @@ test("dev observers preserve app handlers and stale socket closes cannot create 
 	connection.connect();
 	expect(TestSocket.instances).toHaveLength(1);
 	const oldSocket = TestSocket.instances[0] as TestSocket;
+	oldSocket.bufferedAmount = 400_000;
+	expect(connection.bufferedAmount).toBe(400_000);
 	connection.stop();
+	expect(connection.bufferedAmount).toBe(0);
 	connection.connect();
+	expect(connection.bufferedAmount).toBe(0);
 	expect(TestSocket.instances).toHaveLength(2);
 	const newSocket = TestSocket.instances[1] as TestSocket;
 

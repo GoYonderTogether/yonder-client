@@ -3,6 +3,7 @@ import {
 	chunkMessage,
 	deviceLocalRequest,
 	deviceModelError,
+	deviceRelayFailure,
 	discoveryBody,
 	endMessage,
 	headMessage,
@@ -47,6 +48,8 @@ test("a request the server could not have sent is refused rather than run", () =
 		{ ...request, protocol: "gemini" },
 		{ ...request, operation: "discover", body: {} },
 		{ ...request, body: [] },
+		{ ...request, streamIdle: "true" },
+		{ ...request, operation: "discover", body: undefined, streamIdle: true },
 	])
 		expect(deviceLocalRequest(broken)).toBeNull();
 });
@@ -101,4 +104,20 @@ test("a failure the server does not recognise becomes the one it does", () => {
 	for (const code of ["quota_exhausted", "insufficient_quota", "rate_limited", "connection_interrupted", "timeout"])
 		expect(deviceModelError(new Error(code))).toBe(code);
 	expect(deviceModelError(undefined)).toBe("endpoint_unavailable");
+});
+
+test("only the native true capability is announced; diagnostics keep a legacy error and no private details", () => {
+	const endpoint = { endpointId, revision: 1, label: "Local", protocol: "openai-responses" };
+	expect(readyEndpoints([{ ...endpoint, streamIdle: "true" }])).toEqual([endpoint]);
+	expect(readyEndpoints([{ ...endpoint, streamIdle: true }])).toEqual([{ ...endpoint, streamIdle: true }]);
+	for (const fault of ["frame_bytes", "total_bytes", "idle"]) {
+		expect(endMessage("call", 7, deviceRelayFailure(new Error(fault)))).toMatchObject({
+			error: fault === "idle" ? "timeout" : "invalid_response",
+			stage: "desktop",
+			fault,
+		});
+	}
+	expect(endMessage("call", 2, deviceRelayFailure("unrecognized native detail"))).toEqual(
+		endMessage("call", 2, "endpoint_unavailable"),
+	);
 });

@@ -12,15 +12,17 @@ import {
 	chunkMessage,
 	DEVICE_MODEL_CONCURRENCY,
 	type DeviceLocalRequest,
+	type DeviceRelayFailure,
 	deviceLocalRequest,
 	deviceModelDeadline,
-	deviceModelError,
+	deviceRelayFailure,
 	discoveryBody,
 	endMessage,
 	headMessage,
 	MAX_DISCOVER_BYTES,
+	MAX_PART_BYTES,
+	modelTerminal,
 	nativeRelayRequest,
-	OPENAI_TERMINAL,
 	readyEndpoints,
 	readyMessage,
 } from "./device-local-wire.ts";
@@ -44,13 +46,6 @@ export function waitForDeviceModelScope() {
 }
 
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
-
-/** The OpenAI-shaped stream ends with `[DONE]`; an Anthropic one ends with a part the server sees itself. */
-function openAiTerminal(protocol: DeviceModelProtocol, body: unknown): string | undefined {
-	// Only the Anthropic wire ends on its own event; the OpenAI shapes and Gemini end on `[DONE]`.
-	if (protocol === "anthropic-messages") return undefined;
-	return (body as { stream?: unknown } | null)?.stream === true ? OPENAI_TERMINAL : undefined;
-}
 
 /**
  * The device side of a device-local provider call. The server sends one `provider.relay.request`
@@ -171,7 +166,13 @@ export function DeviceModelRuntime() {
 		let known: DeviceModelEndpoint[] = [];
 		/** Calls running here, by relay id, with the way to stop one. */
 		const running = new Map<string, () => void>();
-		const send = (message: ClientEvent) => realtime.send(message as Parameters<typeof realtime.send>[0]);
+		const send = (message: ClientEvent) => {
+			try {
+				return realtime.send(message);
+			} catch {
+				return false;
+			}
+		};
 
 		/** Announce the endpoints a provider of this account points at, and only those. */
 		const refresh = async () => {
@@ -184,19 +185,23 @@ export function DeviceModelRuntime() {
 				includeSubscriptions: true,
 			}).catch(() => []);
 			if (!active || version !== readiness) return;
-			known = entries;
-			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.has(endpointId));
-			const wire = JSON.stringify(endpoints);
-			if (wire === announced) return;
-			announced = wire;
-			send(readyMessage(endpoints));
+			known = readyEndpoints(entries).filter(({ endpointId }) => protocols.has(endpointId));
+			const wire = JSON.stringify(known);
+			if (wire !== announced && send(readyMessage(known))) announced = wire;
 		};
 
 		async function model(request: DeviceLocalRequest) {
 			const { relayId, endpointId, expiresAt, operation, protocol } = request;
 			if (!context || !active || running.has(relayId) || realtime.status !== "open") return;
 			const deadline = deviceModelDeadline(Date.parse(expiresAt));
-			if (deadline === null || protocols.get(endpointId) !== protocol) {
+			const endpoint = known.find(
+				(item) => item.endpointId === endpointId && item.revision === request.revision && item.protocol === protocol,
+			);
+			if (
+				deadline === null ||
+				protocols.get(endpointId) !== protocol ||
+				(request.streamIdle && !endpoint?.streamIdle)
+			) {
 				send(endMessage(relayId, 0, deadline === null ? "timeout" : "endpoint_unavailable"));
 				return;
 			}
@@ -204,48 +209,46 @@ export function DeviceModelRuntime() {
 				send(endMessage(relayId, 0, "rate_limited"));
 				return;
 			}
-			const title = known.find((item) => item.endpointId === endpointId)?.label;
-			const finishWork = beginDeviceWork({ context, id: relayId, title });
+			const finishWork = beginDeviceWork({ context, id: relayId, title: endpoint?.label });
 			let ended = false;
+			let sentHead = false;
 			let finishNative: (() => void) | undefined;
-			let releaseHead!: () => void;
-			/** The server drops a chunk that arrives before the head, so parts wait for it. */
-			const headed = new Promise<void>((resolve) => {
-				releaseHead = resolve;
-			});
 			const stream = deviceModelStream(
 				async (seq, part) => {
-					await headed;
-					if (!active || ended) return;
-					if (byteLength(part) > 65_536) throw new Error("invalid_response");
-					send(chunkMessage(relayId, seq, part));
+					// WebSocket has no drain event. Pause only this writer while the shared socket is busy.
+					let queued = realtime.bufferedAmount;
+					let progress = performance.now();
+					while (!ended && realtime.status === "open" && queued >= 4 * MAX_PART_BYTES) {
+						await new Promise((resolve) => setTimeout(resolve, 32));
+						if (realtime.bufferedAmount < queued) progress = performance.now();
+						if (performance.now() - progress >= 30_000) throw new Error("connection_interrupted");
+						queued = realtime.bufferedAmount;
+					}
+					if (ended || realtime.status !== "open" || !send(chunkMessage(relayId, seq, part)))
+						throw new Error("connection_interrupted");
 				},
-				() => finish("invalid_response"),
+				(error) => finish(error, true),
+				request.streamIdle,
 			);
-			const finish = (error?: ReturnType<typeof deviceModelError>) => {
-				if (ended) return;
+			const stop = (cancel: boolean) => {
 				ended = true;
-				send(endMessage(relayId, stream.count(), error));
-				running.delete(relayId);
 				stream.stop();
+				finishNative?.();
+				finishWork();
+				running.delete(relayId);
+				if (cancel) void invokeDeviceModel("cancel", { context, requestId: relayId }).catch(() => {});
 			};
-			let sentHead = false;
+			const finish = (error?: DeviceRelayFailure, cancel = false) => {
+				if (ended) return;
+				stop(cancel);
+				send(endMessage(relayId, stream.count(), error));
+			};
 			const head = (contentType: "application/json" | "text/event-stream") => {
 				if (sentHead) return;
-				sentHead = true;
-				send(headMessage(relayId, contentType));
-				releaseHead();
+				sentHead = send(headMessage(relayId, contentType));
+				if (!sentHead) finish("connection_interrupted", true);
 			};
-			running.set(relayId, () => {
-				finishWork();
-				ended = true;
-				finishNative?.();
-				releaseHead();
-				stream.stop();
-				running.delete(relayId);
-				// The server already forgot this call; stopping the work here is all that is left.
-				void invokeDeviceModel("cancel", { context, requestId: relayId }).catch(() => {});
-			});
+			running.set(relayId, () => stop(true));
 			try {
 				const { Channel } = await import("@tauri-apps/api/core");
 				if (!active || ended) return;
@@ -268,21 +271,21 @@ export function DeviceModelRuntime() {
 				if (!active || ended) return;
 				if (operation === "discover") {
 					const body = discoveryBody(response.models ?? []);
-					if (byteLength(body) > MAX_DISCOVER_BYTES) return finish("invalid_response");
+					if (byteLength(body) > MAX_DISCOVER_BYTES) return finish("total_bytes");
 					head("application/json");
 					return (await stream.finish(body)) === null ? finish("invalid_response") : finish();
 				}
 				await nativeDone;
 				if (!active || ended) return;
 				head("text/event-stream");
-				if ((await stream.finish(openAiTerminal(protocol, request.body))) === null) return finish("invalid_response");
+				if ((await stream.finish(modelTerminal(protocol))) === null) return finish("invalid_response");
 				finish();
 			} catch (error) {
-				if (active && !ended) finish(deviceModelError(error));
-			} finally {
-				finishWork();
-				releaseHead();
-				running.delete(relayId);
+				if (ended) return;
+				const failure = deviceRelayFailure(error);
+				// Drain only verified frames on transport loss. No synthetic completion on a partial stream.
+				if (failure === "connection_interrupted" || failure === "timeout" || failure === "idle") await stream.finish();
+				finish(failure);
 			}
 		}
 
@@ -301,6 +304,8 @@ export function DeviceModelRuntime() {
 				for (const stop of running.values()) stop();
 				running.clear();
 				announced = "";
+				known = [];
+				readiness++;
 			}
 		});
 		const disposeLocal = onDeviceModelEndpointsChanged(() => void refresh());

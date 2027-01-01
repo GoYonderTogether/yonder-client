@@ -72,6 +72,10 @@ export class RealtimeConnection {
 		return this.#status;
 	}
 
+	get bufferedAmount(): number {
+		return this.#socket?.bufferedAmount ?? 0;
+	}
+
 	subscribe = (listener: () => void): (() => void) => {
 		this.#statusListeners.add(listener);
 		return () => this.#statusListeners.delete(listener);

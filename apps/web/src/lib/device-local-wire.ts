@@ -15,6 +15,7 @@ import type {
 
 type RelayRequest = Extract<ServerEvent, { type: "provider.relay.request" }>;
 export type DeviceLocalRequest = Extract<RelayRequest, { mode: "device-local" }>;
+export type DeviceRelayFailure = DeviceModelError | "frame_bytes" | "total_bytes" | "part_count" | "idle";
 
 export const DEVICE_MODEL_CONCURRENCY = 12;
 
@@ -34,8 +35,13 @@ export function deviceModelDeadline(expiresAtMs: number) {
 export const MAX_ENDPOINTS = 16;
 export const MAX_DISCOVER_BYTES = 1024 * 1024;
 export const MAX_PART_BYTES = 64 * 1024;
-/** The one frame the server holds back until it reads the end of an OpenAI-shaped answer. */
-export const OPENAI_TERMINAL = "data: [DONE]\n\n";
+
+/** Synthesize the gateway marker only after native confirmed a complete model stream. */
+export function modelTerminal(protocol: DeviceModelProtocol) {
+	return protocol === "anthropic-messages"
+		? 'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+		: "data: [DONE]\n\n";
+}
 
 /** The wires a device endpoint may advertise: the same four a cloud endpoint serves. */
 export const WIRES = new Set(["openai-chat", "openai-responses", "anthropic-messages", "gemini-native"]);
@@ -59,6 +65,12 @@ export function deviceModelError(value: unknown): DeviceModelError {
 	return ERRORS.has(code as DeviceModelError) ? (code as DeviceModelError) : "endpoint_unavailable";
 }
 
+export function deviceRelayFailure(value: unknown): DeviceRelayFailure {
+	const code = value instanceof Error ? value.message : value;
+	if (code === "frame_bytes" || code === "total_bytes" || code === "idle") return code;
+	return deviceModelError(code);
+}
+
 /**
  * One `provider.relay.request` addressed to this device's local endpoints, or null for anything
  * else on the wire — including the legacy relay, which carries a URL and is another runtime's.
@@ -78,6 +90,7 @@ export function deviceLocalRequest(event: unknown): DeviceLocalRequest | null {
 		revision < 1 ||
 		!Number.isSafeInteger(expiresAtMs) ||
 		(operation !== "discover" && operation !== "chat") ||
+		(value.streamIdle !== undefined && (value.streamIdle !== true || operation !== "chat")) ||
 		!WIRES.has(protocol as string) ||
 		(operation === "discover" ? body !== undefined : !body || typeof body !== "object" || Array.isArray(body))
 	)
@@ -95,6 +108,7 @@ export function nativeRelayRequest(request: DeviceLocalRequest, expiresAtMs: num
 		expiresAtMs,
 		operation,
 		protocol,
+		...(request.streamIdle ? { streamIdle: true } : {}),
 		...(request.operation === "chat" ? { body: request.body } : {}),
 	};
 }
@@ -112,7 +126,7 @@ export function readyEndpoints(value: readonly unknown[]): DeviceModelEndpoint[]
 	const found = new Map<string, DeviceModelEndpoint>();
 	for (const row of value.slice(0, MAX_ENDPOINTS * 4)) {
 		if (!row || typeof row !== "object") continue;
-		const { endpointId, revision, label, protocol, maxRequestBytes } = row as Record<string, unknown>;
+		const { endpointId, revision, label, protocol, maxRequestBytes, streamIdle } = row as Record<string, unknown>;
 		if (
 			typeof endpointId !== "string" ||
 			!ENDPOINT_ID.test(endpointId) ||
@@ -133,6 +147,7 @@ export function readyEndpoints(value: readonly unknown[]): DeviceModelEndpoint[]
 			revision,
 			label: label.trim(),
 			protocol: protocol as DeviceModelProtocol,
+			...(streamIdle === true ? { streamIdle: true } : {}),
 			...nativeRequestLimit(maxRequestBytes),
 		});
 		if (found.size === MAX_ENDPOINTS) break;
@@ -153,8 +168,12 @@ export function chunkMessage(relayId: string, seq: number, part: string): Client
 }
 
 /** `nextSeq` is the number of parts sent; the server refuses an end that disagrees. */
-export function endMessage(relayId: string, nextSeq: number, error?: DeviceModelError): ClientEvent {
-	return { type: "provider.relay.end", mode: "device-local", relayId, nextSeq, ...(error ? { error } : {}) };
+export function endMessage(relayId: string, nextSeq: number, error?: DeviceRelayFailure): ClientEvent {
+	const end = { type: "provider.relay.end", mode: "device-local", relayId, nextSeq } as const;
+	if (error === "idle") return { ...end, error: "timeout", stage: "desktop", fault: error };
+	if (error === "frame_bytes" || error === "total_bytes" || error === "part_count" || error === "invalid_response")
+		return { ...end, error: "invalid_response", stage: "desktop", fault: error === "invalid_response" ? "sse" : error };
+	return error ? { ...end, error } : end;
 }
 
 /** The discovery answer, in the shape the server's model-list reader expects. */
