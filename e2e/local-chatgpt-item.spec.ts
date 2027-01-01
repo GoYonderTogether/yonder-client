@@ -346,7 +346,7 @@ test("desktop items run through the selected ChatGPT account and deliver only co
 		{ role: "user", content: sensitive },
 		{ role: "assistant", content: response },
 		{ role: "user", content: interruptedPrompt },
-		{ role: "assistant", content: interruptedPartial },
+		{ role: "assistant", content: `[Incomplete response]\n${interruptedPartial}` },
 		{ role: "user", content: replacementPrompt },
 	]);
 	await composer.fill(manualPrompt);
@@ -445,6 +445,9 @@ test("a local item link opens the shared composer and a failed delivery can be r
 	expect(shared).toEqual([first, first]);
 	await page.getByRole("button", { name: /^Model GPT Local/ }).click();
 	await page.getByRole("menuitemradio").filter({ hasText: "tester-one@example.test" }).click();
+	const confirm = page.getByRole("dialog", { name: "Switch ChatGPT accounts?" });
+	await expect(confirm).toContainText("tester-one@example.test");
+	await confirm.getByRole("button", { name: "Switch account", exact: true }).click();
 	await page.getByRole("button", { name: /^Reasoning effort/ }).click();
 	await page.getByRole("menuitemradio", { name: "Low" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
