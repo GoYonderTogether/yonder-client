@@ -49,6 +49,8 @@ export interface AppShellProps {
 	/** Whether the center is useful on its own, not just a placeholder beside the list. */
 	workspaceContentAvailable?: boolean;
 	composer: ReactNode | null;
+	/** A single floating action lets the page scroll and receive taps beside it. */
+	actionOnly?: boolean;
 	hideMobileTabs?: boolean;
 	status?: ReactNode;
 	/** Compact action next to the current page title. Pages without a title reserve their own row. */

@@ -4,17 +4,6 @@
 	text-decoration: none;
 	line-height: 24px;
 }
-/* The frame reserves the header. Keep the lower fade above the measured floating composer. */
-[data-frame-scroll]:has(> .records, > div > .records) {
-	--records-bottom: calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px));
-	mask-image: linear-gradient(
-		to top,
-		transparent var(--records-bottom),
-		black calc(var(--records-bottom) + var(--spacing-4)),
-		black calc(100% - var(--spacing-2)),
-		transparent
-	);
-}
 .records {
 	/* ListFrame doubles as the page on narrow screens, even inside the sidebar surface. */
 	--color-bg-page: var(--color-bg-base);

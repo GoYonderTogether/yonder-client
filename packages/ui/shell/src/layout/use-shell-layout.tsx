@@ -183,6 +183,8 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		scroll: { key: tab.current, positions: scrollPositions },
 	};
 	const contentChrome = {
+		// A root list can fill the workspace, then move to the list pane when its detail opens.
+		...(contentRoot ? { scroll: listChrome.scroll } : {}),
 		detail: { path: props.locationKey, onBack, active: !meOpen && !sideCover && detailOpen },
 		headerStatusHost: revealOnList ? undefined : statusHost,
 		contentCovered: keepChatComposer,

@@ -59,6 +59,7 @@ function Frame() {
 						detailOpen={nav.detailOpen}
 						workspaceContentAvailable={workspaceContentAvailable}
 						composer={dock.preset.drawerOpen ? null : dock.dock}
+						actionOnly={Boolean(dock.recordDock.action)}
 						hideMobileTabs={dock.hideMobileTabs}
 						headerStatus={
 							!dock.preset.drawerOpen && !(nav.phone && nav.meOpen) && dock.recordingSurface.recordingPresent

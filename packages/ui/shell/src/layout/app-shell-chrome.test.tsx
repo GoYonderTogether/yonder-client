@@ -115,6 +115,21 @@ test("the real list/detail frames share one active mobile dock and one safe-area
 	expect(container.querySelectorAll("[data-mobile-dock]")).toHaveLength(0);
 });
 
+test("a floating workspace action reserves its height until a regular composer replaces it", () => {
+	viewport(820);
+	vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({ width: 820, height: 68 } as DOMRect);
+	const { container, rerender } = render(
+		<AppShell {...props} desktop actionOnly composer={<button type="button">New</button>} />,
+	);
+	const slot = container.querySelector("[data-native-composer]") as HTMLElement;
+	const frame = slot.parentElement as HTMLElement;
+	expect(slot).toHaveAttribute("data-floating-action");
+	expect(frame.style.getPropertyValue("--native-dock-height")).toBe("68px");
+	rerender(<AppShell {...props} desktop />);
+	expect(frame.style.getPropertyValue("--native-dock-height")).toBe("");
+	expect(container.querySelector("[data-native-composer]")).not.toHaveAttribute("data-floating-action");
+});
+
 test("the desktop content card has the same token inset on all four sides", () => {
 	viewport(1280);
 	const { container } = render(<AppShell {...props} detailOpen desktop />);

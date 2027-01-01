@@ -57,3 +57,24 @@ test("restores each tab's list position after a tab switch or pushed page", () =
 	rerender(list("tasks"));
 	expect(screen.getByText("tasks").parentElement?.scrollTop).toBe(70);
 });
+
+test("switching segments on a mounted list restores positions within each tab", () => {
+	const positions = { current: {} as Record<string, number> };
+	const list = (key: string, section: string) => (
+		<ShellProvider value={{ mode: "mobile", left: null, meOpen: false, scroll: { key, positions } }}>
+			<ListFrame scrollKey={section}>{section}</ListFrame>
+		</ShellProvider>
+	);
+	const { container, rerender } = render(list("tasks", "ongoing"));
+	const scroller = container.querySelector("[data-frame-scroll]") as HTMLElement;
+	fireEvent.scroll(scroller, { target: { scrollTop: 145 } });
+	rerender(list("tasks", "ended"));
+	expect(scroller.scrollTop).toBe(0);
+	fireEvent.scroll(scroller, { target: { scrollTop: 70 } });
+	rerender(list("other", "ongoing"));
+	expect(scroller.scrollTop).toBe(0);
+	rerender(list("tasks", "ongoing"));
+	expect(scroller.scrollTop).toBe(145);
+	rerender(list("tasks", "ended"));
+	expect(scroller.scrollTop).toBe(70);
+});

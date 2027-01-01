@@ -294,14 +294,21 @@ html[data-native-mobile="true"] [data-frame-scroll] {
 
 :where(html:not([data-native-mobile="true"]))
 	[data-layout-mode="mobile"]:has([data-mobile-dock-floating="true"])
-	[data-frame-scroll] {
+	[data-frame-scroll],
+:where(html:not([data-native-mobile="true"])) [data-work-views-area]:has(> [data-floating-action]) [data-frame-scroll] {
 	padding-bottom: calc(var(--native-dock-height, 0px) + var(--spacing-4) + var(--floating-status-height, 0px));
 	scroll-padding-bottom: calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px));
 }
 
-html[data-native-mobile="true"] :is([data-mobile-dock], [data-native-composer]) {
+html[data-native-mobile="true"] :is([data-mobile-dock], [data-native-composer]),
+[data-floating-action] {
 	position: absolute;
 	inset: auto 0 0;
+}
+
+[data-floating-action] {
+	z-index: 20;
+	pointer-events: none;
 }
 
 html[data-native-mobile="true"] [data-mobile-dock-root] {
@@ -346,6 +353,9 @@ html[data-native-mobile="true"] [data-native-legal] article {
 html[data-native-mobile="true"] [data-native-composer] {
 	z-index: 20;
 	padding-bottom: max(var(--spacing-4), var(--safe-area-bottom));
+}
+
+html[data-native-mobile="true"] [data-native-composer]:not([data-floating-action]) {
 	background: var(--color-bg-base);
 }
 

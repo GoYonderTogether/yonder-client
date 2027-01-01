@@ -49,6 +49,7 @@ function AppShellBody(props: AppShellProps) {
 		content,
 		detailOpen,
 		composer,
+		actionOnly = false,
 		hideMobileTabs = false,
 		status,
 		headerStatus,
@@ -71,7 +72,11 @@ function AppShellBody(props: AppShellProps) {
 			<MobileDock {...mobileDock} showTabs={false} />
 		) : null
 	) : composer ? (
-		<WorkspaceComposer onHeightChange={layout.setDockHeight} reading={readingChat || layout.fillWorkspace}>
+		<WorkspaceComposer
+			onHeightChange={layout.setDockHeight}
+			reading={readingChat || layout.fillWorkspace}
+			actionOnly={actionOnly}
+		>
 			{layout.resumeInChat ? <div className="flex justify-end pb-[var(--spacing-2)]">{layout.resumeInChat}</div> : null}
 			{composer}
 		</WorkspaceComposer>
@@ -243,17 +248,20 @@ function AppShellBody(props: AppShellProps) {
 function WorkspaceComposer({
 	children,
 	reading,
+	actionOnly,
 	onHeightChange,
 }: {
 	children: ReactNode;
 	reading: boolean;
+	actionOnly: boolean;
 	onHeightChange: (height: number) => void;
 }) {
-	const ref = useChromeSize("--native-dock-height", true, onHeightChange);
+	const ref = useChromeSize("--native-dock-height", true, onHeightChange, actionOnly);
 	return (
 		<div
 			ref={ref}
 			data-native-composer
+			data-floating-action={actionOnly || undefined}
 			className="relative mt-auto shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
 		>
 			<div className={cn("mx-auto w-full", reading ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]")}>

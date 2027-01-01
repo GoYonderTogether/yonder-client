@@ -18,6 +18,7 @@ export function ListFrame({
 	action,
 	standaloneAction = false,
 	fullWidthOnPhone = false,
+	scrollKey: section,
 	children,
 }: {
 	/** Float a primary navigation bar over its own scroll view. */
@@ -30,11 +31,13 @@ export function ListFrame({
 	action?: ReactNode;
 	standaloneAction?: boolean;
 	fullWidthOnPhone?: boolean;
+	/** Keep a segment's position separate from other lists in the same tab. */
+	scrollKey?: string;
 	children: ReactNode;
 }) {
 	const { mode, left, right: shellRight, detailAction, meOpen, scroll, headerStatusHost } = useShellChrome();
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const scrollKey = scroll?.key;
+	const scrollKey = section && scroll ? `${scroll.key}/${section}` : scroll?.key;
 	const positions = scroll?.positions;
 	useLayoutEffect(() => {
 		if (scrollRef.current && positions && scrollKey) {
@@ -92,7 +95,7 @@ export function ListFrame({
 				data-frame-scroll
 				ref={scrollRef}
 				onScroll={(event) => {
-					if (scroll) scroll.positions.current[scroll.key] = event.currentTarget.scrollTop;
+					if (positions && scrollKey) positions.current[scrollKey] = event.currentTarget.scrollTop;
 				}}
 				className={cn(
 					"min-h-0 flex-1 overflow-y-auto overscroll-contain",

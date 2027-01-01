@@ -3,6 +3,10 @@
 [data-mobile-composer-slot]:has(> .record-dock) {
 	pointer-events: none;
 }
+/* Only the tabs need a fade. Keep text beside the action visible. */
+[data-mobile-dock-floating]:has(> [data-mobile-composer-slot] > .record-dock)::before {
+	inset-block-start: calc(var(--spacing-2) + var(--composer-radius) * 2);
+}
 .record-dock {
 	display: flex;
 	justify-content: flex-end;
