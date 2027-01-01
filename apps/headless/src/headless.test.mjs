@@ -1153,9 +1153,22 @@ describe("Codex shell execution", { skip: process.platform === "win32" }, () => 
 
 		assert.equal(await readFile(path.join(dir, "stale"), "utf8"), "first");
 		delete process.env.YONDER_REMOVED_TEST;
-		const slow = run("trap '' TERM; (sleep 0.4 && touch late) & echo started; wait");
+		// A busy host can take longer than a short sleep to dispatch the stop.
+		// Allow the descendant to write only after the executor confirms closure.
+		const slow = run(`trap '' TERM
+			/bin/bash -c 'echo "$PPID $$" > pids; echo ready
+				while [ ! -e release ]; do (( SECONDS < 20 )) || exit 2; sleep 0.05; done
+				touch late' &
+			wait`);
 		const done = once(slow, "close");
-		await once(slow.stdout, "data");
+		t.after(() => slow.kill("SIGKILL"));
+		await Promise.race([once(slow.stdout, "data", { signal: AbortSignal.timeout(10_000) }), done]);
+		const pids = (await readFile(path.join(dir, "pids"), "utf8")).trim().split(" ").map(Number);
+		assert.equal(pids.length, 2);
+		for (const pid of pids) {
+			assert.ok(pid > 1);
+			process.kill(pid, 0);
+		}
 		const other = await mkdtemp(path.join(dir, "other "));
 		process.env.YONDER_HEADLESS_DATA = other;
 		const peer = execute(
@@ -1168,6 +1181,7 @@ describe("Codex shell execution", { skip: process.platform === "win32" }, () => 
 		const failure = assert.rejects(once(bad, "close"), /did not complete/);
 		slow.kill("SIGTERM");
 		assert.deepEqual(await done, [null]);
+		await writeFile(path.join(dir, "release"), "go");
 		await failure;
 		assert.deepEqual(await finished, [0]);
 		assert.equal(await readFile(path.join(other, "actual"), "utf8"), other);
@@ -1179,7 +1193,7 @@ describe("Codex shell execution", { skip: process.platform === "win32" }, () => 
 			args: { command: "sleep 10", workdir: dir, timeoutMs: 100 },
 		});
 		assert.deepEqual(timeout, { ok: false, error: "timeout" });
-		await new Promise((resolve) => setTimeout(resolve, 500));
+		for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
 		await assert.rejects(readFile(path.join(dir, "late")), { code: "ENOENT" });
 	});
 
