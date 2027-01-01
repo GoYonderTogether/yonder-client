@@ -209,10 +209,17 @@
 	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail) var(--radius-bubble-body);
 }
 
+.message-attachments,
+.composer-files,
 [data-message-run] .message-bubble,
 .mini-chat-run .message-bubble,
 [data-bot-waiting] .message-bubble {
 	--radius-bubble-body: 18px;
+}
+
+[data-message-run] .message-bubble,
+.mini-chat-run .message-bubble,
+[data-bot-waiting] .message-bubble {
 	border-radius: var(--radius-bubble-body);
 	padding-block: calc(var(--spacing-5) / 2);
 }
@@ -350,6 +357,28 @@
 	object-fit: cover;
 }
 
+.composer-file-media {
+	align-self: center;
+	width: auto;
+	border-radius: var(--radius-bubble-body);
+}
+
+.composer-file-media .composer-file-preview {
+	aspect-ratio: auto;
+	width: auto;
+	min-width: var(--control-lg);
+	min-height: var(--control-lg);
+}
+
+.composer-file-media .composer-file-image {
+	position: static;
+	width: auto;
+	height: auto;
+	max-width: calc(var(--control-md) * 3);
+	max-height: calc(var(--control-md) * 3);
+	object-fit: contain;
+}
+
 .message-attachments {
 	display: flex;
 	max-width: 100%;
@@ -371,7 +400,7 @@
 	width: calc(var(--control-md) * 6);
 	height: calc(var(--control-md) * 4);
 	object-fit: contain;
-	border-radius: var(--radius-card);
+	border-radius: inherit;
 	background: var(--color-bg-subtle);
 }
 

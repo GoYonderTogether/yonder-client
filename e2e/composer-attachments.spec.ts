@@ -318,6 +318,9 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 			{ name: "资料.txt", mimeType: "text/plain", buffer: Buffer.from("附件") },
 		]);
 		await expect(page.locator(".composer-file")).toHaveCount(3);
+		const thumbnails = page.locator(".composer-file-image");
+		await expect(thumbnails).toHaveCount(2);
+		await thumbnails.evaluateAll((images) => Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
 		const send = page.getByRole("button", { name: "发送", exact: true });
 		await expect(send).toBeVisible();
 		const geometry = await send.evaluate((button) => {
@@ -365,7 +368,7 @@ for (const width of [1440, 900, 390]) {
 			const tile = page.locator(".composer-file");
 			await expect(tile.locator("img")).toBeVisible();
 			await expect(tile).toHaveText("");
-			await expect(tile.locator("img")).toHaveCSS("object-fit", "cover");
+			await expect(tile.locator("img")).toHaveCSS("object-fit", "contain");
 			await expect(tile.locator("button")).toHaveCount(2);
 			await expect(page.locator(".composer-box").getByRole("checkbox")).toHaveCount(0);
 			await expect(page.locator(".composer-box .composer-storage-remaining")).toHaveCount(0);

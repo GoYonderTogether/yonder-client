@@ -172,7 +172,11 @@ export function ComposerLayout({
 }
 export function UploadTile({ as: Element, children, name, kind }: Props & { name?: string; kind?: string }) {
 	return (
-		<Element className="composer-file" data-attachment-name={name} data-preview-kind={kind}>
+		<Element
+			className={kind === "image" || kind === "video" ? "composer-file composer-file-media" : "composer-file"}
+			data-attachment-name={name}
+			data-preview-kind={kind}
+		>
 			{children}
 		</Element>
 	);
