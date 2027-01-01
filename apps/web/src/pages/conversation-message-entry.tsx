@@ -243,7 +243,7 @@ export function MessageEntry({
 					{onChooseOption && !optionReply ? <WrittenReply send={choose} /> : null}
 				</MessageOptions>
 			) : showVoice && voice && attachment ? (
-				<div className="relative flex items-center gap-[var(--spacing-2)]">
+				<div className="relative flex min-w-0 max-w-full items-center gap-[var(--spacing-2)]">
 					<VoiceMessage
 						key={attachment.id}
 						attachment={attachment}

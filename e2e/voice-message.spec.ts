@@ -39,7 +39,7 @@ test("desktop history shows inline audio for both senders and can retry a failed
 		{
 			...message("message-03", "", true),
 			attachments: [{ ...audio, id: "voice-sent" }],
-			voice: { durationMs: 1000 },
+			voice: { durationMs: 255254 },
 		},
 		{
 			...message("message-04", "", true),
@@ -64,6 +64,17 @@ test("desktop history shows inline audio for both senders and can retry a failed
 	const sentVoice = send.getByRole("button", { name: /^播放语音/ });
 	await expect(receivedVoice).toHaveClass(/message-bubble-incoming/);
 	await expect(sentVoice).toHaveClass(/message-bubble-outgoing/);
+	await expect(receivedVoice.locator("svg")).toHaveCount(1);
+	await expect(sentVoice.locator("svg")).toHaveCount(1);
+	await expect(sentVoice).toHaveText("4:15");
+	const short = await receivedVoice.evaluate((el) => el.getBoundingClientRect().width);
+	const long = await sentVoice.evaluate((el) => el.getBoundingClientRect().width);
+	expect(long).toBeGreaterThan(short * 2);
+	expect(
+		await sentVoice.evaluate((el) =>
+			Math.abs(el.getBoundingClientRect().right - (el.parentElement?.getBoundingClientRect().right ?? 0)),
+		),
+	).toBeLessThan(1);
 	await expect(page.getByRole("button", { name: "打开 手动上传.wav" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "打开 voice.wav" })).toHaveCount(0);
 	expect(requests).toEqual([]);

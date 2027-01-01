@@ -228,6 +228,24 @@
 	cursor: pointer;
 }
 
+.message-voice-clip {
+	max-width: 100%;
+	justify-content: space-between;
+	padding-inline: var(--spacing-3);
+}
+
+.message-voice-clip.message-bubble-outgoing {
+	flex-direction: row-reverse;
+}
+
+.message-voice-clip > svg {
+	flex: none;
+}
+
+.message-voice-clip[data-voice-state="playing"] > svg {
+	color: var(--color-accent-text);
+}
+
 .message-voice-wave {
 	color: var(--color-text-secondary);
 }

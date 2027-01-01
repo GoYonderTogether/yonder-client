@@ -602,6 +602,35 @@ test("a local draft plays every WAV part without a remote attachment or a server
 	}
 });
 
+test("chat voice uses one icon and a duration that grows with the clip, keeping record progress separate", () => {
+	const attachment = { id: "a", kind: "audio" as const, name: "voice.wav", size: 50, mimeType: "audio/wav" };
+	const items = [1400, 10_000, 255_254].map((durationMs, index) =>
+		message(String(index), index === 1 ? "alice" : person.id, {
+			body: "",
+			voice: { durationMs },
+			attachments: [attachment],
+		}),
+	);
+	const screen = render(view(items));
+	const clips = ["1″", "10″", "4:15"].map((duration) => {
+		const button = screen.getByRole("button", { name: `播放语音 · ${duration}` });
+		expect(button.querySelectorAll("svg")).toHaveLength(1);
+		expect(button.textContent).toBe(duration);
+		return parseFloat(button.style.width);
+	});
+	expect(clips[1]).toBeGreaterThan(clips[0] ?? 0);
+	expect(clips[2]).toBeGreaterThan(clips[1] ?? 0);
+	screen.rerender(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<VoiceMessage self attachment={attachment} durationMs={10_000} showProgress />
+		</I18nextProvider>,
+	);
+	const record = screen.getByRole("button");
+	expect(record.style.width).toBe("");
+	expect(record.querySelector(".record-wave")).toBeTruthy();
+	expect(record.textContent).toBe("00:10");
+});
+
 test("voice transcription retries the accepted message and its completed text replaces the clip", () => {
 	const failed = message("voice-1", person.id, {
 		body: "",

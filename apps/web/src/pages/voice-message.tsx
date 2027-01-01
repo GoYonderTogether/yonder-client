@@ -1,5 +1,6 @@
+import { voiceBubbleWidth } from "@yonder/chat-model";
 import type { Attachment } from "@yonder/protocol";
-import { AudioLines, LoaderCircle, Pause, Play, RotateCcw } from "lucide-react";
+import { LoaderCircle, Pause, Play, RotateCcw, Wifi } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
@@ -132,7 +133,7 @@ export function VoiceMessage({
 	const playing = state === "playing";
 	const loading = state === "loading";
 	const failed = state === "error";
-	const Icon = loading ? LoaderCircle : failed ? RotateCcw : playing ? Pause : Play;
+	const Icon = loading ? LoaderCircle : failed ? RotateCcw : playing ? Pause : showProgress ? Play : Wifi;
 	const label = loading
 		? t("app.loading")
 		: failed
@@ -141,14 +142,21 @@ export function VoiceMessage({
 	return (
 		<button
 			type="button"
-			className={`message-bubble message-voice-button ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}
+			style={showProgress ? undefined : { width: voiceBubbleWidth(durationMs) }}
+			className={`message-bubble message-voice-button ${showProgress ? "" : "message-voice-clip"} ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}
 			aria-label={`${label} · ${duration}`}
 			aria-busy={loading || undefined}
 			data-voice-state={state}
 			disabled={loading}
 			onClick={() => void togglePlayback()}
 		>
-			<Icon aria-hidden="true" size={17} className={loading ? "motion-safe:animate-spin" : undefined} />
+			<Icon
+				aria-hidden="true"
+				size={showProgress ? 17 : 20}
+				className={
+					loading ? "motion-safe:animate-spin" : Icon === Wifi ? (self ? "-rotate-90" : "rotate-90") : undefined
+				}
+			/>
 			{showProgress ? (
 				<span className="record-wave" aria-hidden>
 					{bars.map((j) => (
@@ -159,9 +167,7 @@ export function VoiceMessage({
 						/>
 					))}
 				</span>
-			) : (
-				<AudioLines aria-hidden="true" size={22} className="message-voice-wave" />
-			)}
+			) : null}
 			<span className="message-voice-duration">
 				{showProgress
 					? (playing || state === "paused" ? `${clock(elapsed)} / ` : "") + clock(seconds * 1000)

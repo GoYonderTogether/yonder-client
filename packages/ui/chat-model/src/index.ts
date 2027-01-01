@@ -88,6 +88,12 @@ export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 	};
 }
 
+// Give short clips visible steps while keeping minutes-long recordings within a chat column.
+export function voiceBubbleWidth(durationMs: number): string {
+	const seconds = Math.max(1, Math.min(600, Math.floor(durationMs / 1000)));
+	return `${5 + 1.75 * Math.log(seconds)}em`;
+}
+
 // Old voice messages can retain transcription metadata even when the audio is no longer attached.
 export function voicePresentation(message: Message, attachments: Message["attachments"]) {
 	const voice = attachments.length && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
