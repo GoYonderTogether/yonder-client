@@ -13,6 +13,9 @@ export interface LocalTaskResultRequest {
 	request: string;
 	latestRequest?: string;
 	result: string;
+	/** Original Unicode code point counts for middle excerpts only. An empty map means
+	 * all supplied fields fit. Older desktops omit the map, leaving coverage unknown. */
+	originalLengths?: Partial<Record<"model" | "request" | "latestRequest" | "result", number>>;
 }
 
 /**
