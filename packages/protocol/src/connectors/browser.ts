@@ -65,6 +65,8 @@ export interface BrowserCommandArgs {
 	sessionId?: string;
 	/** Only on session start. The device must use this provider or report why it cannot. */
 	provider?: BrowserProvider;
+	/** On external provider start, require the same selection reported by browser_status. */
+	selectionToken?: string;
 	reason?: string;
 	tabId?: number;
 	url?: string;
@@ -90,6 +92,8 @@ export interface BrowserProviderSummary {
 	status: (typeof BROWSER_PROVIDER_STATUSES)[number];
 	operations: BrowserConnectorOperation[];
 	sessionMode?: "private" | "signed_in";
+	/** Opaque 32-character lowercase hex identifier for the selected profile and mode, even when offline. */
+	selectionToken?: string;
 }
 
 /** One Agent Window session a `browser_session` call reports: the page it shows. */

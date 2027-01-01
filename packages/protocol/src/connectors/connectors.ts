@@ -409,6 +409,8 @@ export interface ConnectorCommandArgs {
 	sessionId?: string;
 	/** `browser_session` `start`: the requested browser provider on the same device. */
 	provider?: BrowserProvider;
+	/** On external provider start, require the same selection reported by browser_status. */
+	selectionToken?: string;
 	/** `browser_navigate`: the http(s) URL, or `about:blank`. Never file: or javascript:. */
 	url?: string;
 	direction?: BrowserDirection;
