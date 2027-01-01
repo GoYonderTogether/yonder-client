@@ -200,14 +200,14 @@ export async function runFileOperation(command) {
 		}
 
 		case "create": {
-			try {
-				await stat(target);
-				return { ok: false, error: "already_exists" };
-			} catch {}
 			await mkdir(path.dirname(target), { recursive: true });
-			const content = args.content ?? "";
-			const buf = Buffer.from(content, "utf8");
-			await writeFile(target, buf);
+			const buf = Buffer.from(args.content ?? "", "utf8");
+			try {
+				await writeFile(target, buf, { flag: "wx" });
+			} catch (error) {
+				if (error.code === "EEXIST" || error.code === "EISDIR") return { ok: false, error: "already_exists" };
+				throw error;
+			}
 			return { ok: true, result: { kind: "create", path: target, hash: sha256(buf) } };
 		}
 
