@@ -1,5 +1,6 @@
 import { Button, Text } from "@tarojs/components";
 import Taro from "@tarojs/taro";
+import { voiceBubbleWidth } from "@yonder/chat-model";
 import type { Attachment } from "@yonder/protocol";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../../lib/i18n";
@@ -77,7 +78,7 @@ export function VoiceMessage({ files, durationMs, self }: { files: Attachment[];
 		await playNext();
 	}
 
-	const seconds = Math.ceil(durationMs / 1000);
+	const seconds = Math.max(1, Math.floor(durationMs / 1000));
 	const duration =
 		seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}″`;
 	const playing = state === "playing";
@@ -92,15 +93,17 @@ export function VoiceMessage({ files, durationMs, self }: { files: Attachment[];
 				: t("播放语音", "Play voice message");
 	return (
 		<Button
-			className={`message-bubble message-voice-button mini-voice-button message-voice-${state} ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}
+			className={`message-bubble message-voice-button message-voice-clip mini-voice-button message-voice-${state} ${self ? "message-bubble-outgoing" : "message-bubble-incoming"}`}
+			style={{ width: voiceBubbleWidth(durationMs) }}
 			ariaLabel={`${label} · ${duration}`}
 			disabled={loading || undefined}
 			onClick={() => void togglePlayback()}
 		>
-			<Text ariaHidden>{loading ? "…" : failed ? "↻" : playing ? "Ⅱ" : "▶"}</Text>
-			<Text className="message-voice-wave" ariaHidden>
-				▃▇▅▂
-			</Text>
+			{loading || failed || playing ? (
+				<Text ariaHidden>{loading ? "…" : failed ? "↻" : "Ⅱ"}</Text>
+			) : (
+				<Text className="mini-voice-icon" ariaHidden />
+			)}
 			<Text className="message-voice-duration">{duration}</Text>
 		</Button>
 	);

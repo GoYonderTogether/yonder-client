@@ -7,6 +7,7 @@ import {
 	optionCardAttachments,
 	type optionCardState,
 	ownedBotFor,
+	voicePresentation,
 } from "@yonder/chat-model";
 import {
 	MessageAttachmentsFrame,
@@ -231,7 +232,7 @@ export function renderMessageBlock(
 					const { attachments: legacyAttachments, images } = optionCardAttachments(message);
 					const attachments = message.questionCard ? attachmentsOutsideQuestionCard(message) : legacyAttachments;
 					const file = attachments[0];
-					const voice = file && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
+					const { voice, showVoice } = voicePresentation(message, attachments);
 					const reply = optionCards.replies.get(message.id);
 					const canChoose = message.id === optionCards.openId && !reply;
 					const visit = chat.conversation?.visit;
@@ -275,7 +276,7 @@ export function renderMessageBlock(
 											: undefined
 									}
 								/>
-							) : voice && file ? (
+							) : showVoice && voice && file ? (
 								<VoiceMessage key={file.id} files={attachments} durationMs={voice.durationMs} self={self} />
 							) : message.body?.trim() || (message.streaming && message.senderKind !== "bot") ? (
 								<MessageBubble as={ChatView} self={self}>
@@ -312,9 +313,6 @@ export function renderMessageBlock(
 								<Text className="mini-question-quote">
 									{replyQuoteText(message.replyTo, quotedSenderName(message.replyTo.senderId), locale)}
 								</Text>
-							) : null}
-							{voice?.transcription === "pending" ? (
-								<Text className="mini-muted">{t("正在转录…", "Transcribing…")}</Text>
 							) : null}
 							{message.sendFailed && !sendBlocked ? (
 								<Button secondary onClick={() => void chat.action(message)}>

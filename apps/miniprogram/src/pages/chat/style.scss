@@ -340,10 +340,21 @@
 }
 
 .mini-chat-entry > .mini-voice-button {
-	width: auto;
 	margin: 0;
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
+}
+
+.mini-voice-icon {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	background: currentColor;
+	mask: url("./icons/voice.svg") center / contain no-repeat;
+}
+
+.message-bubble-outgoing .mini-voice-icon {
+	transform: scaleX(-1);
 }
 
 .mini-voice-button::after {
