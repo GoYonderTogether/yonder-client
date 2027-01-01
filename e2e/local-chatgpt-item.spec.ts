@@ -441,6 +441,7 @@ test("a local item link opens the shared composer and a failed delivery can be r
 		model: "GPT Local",
 		request: sensitive,
 		result: response,
+		originalLengths: {},
 	};
 	expect(shared).toEqual([first, first]);
 	await page.getByRole("button", { name: /^Model GPT Local/ }).click();
