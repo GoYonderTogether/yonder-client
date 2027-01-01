@@ -22,6 +22,9 @@ export interface ShellChrome {
 
 const ShellContext = createContext<ShellChrome>({ mode: "wide", left: null, meOpen: false });
 
+/** A floating page may add a short description to the shell's settings trigger. */
+export const SettingsHintContext = createContext<string | undefined>(undefined);
+
 export const ShellProvider = ShellContext.Provider;
 
 export function useShellChrome(): ShellChrome {

@@ -258,6 +258,41 @@ test("the main Bot is a tab root: settings on the left, the tab bar below, no ba
 	expect(screen.getByRole("button", { name: "Yonder" })).toHaveAttribute("aria-current", "page");
 });
 
+test("a floating settings hint is part of the same accessible, focus-restoring trigger", () => {
+	viewport(390);
+	const open = vi.fn();
+	const balance = "2,180 pts available";
+	const page = (hint?: string, meOpen = false, back = false) => (
+		<AppShell
+			{...mainBot()}
+			content={
+				<PageFrame floatingHeader settingsHint={hint}>
+					Chat
+				</PageFrame>
+			}
+			onOpenMe={open}
+			meOpen={meOpen}
+			showContentBack={back}
+		/>
+	);
+	const { rerender } = render(page());
+	const gear = screen.getByRole("button", { name: "Settings" });
+	gear.focus();
+	rerender(page(balance));
+	expect(screen.getByRole("button", { name: "Settings", description: balance })).toBe(gear);
+	expect(gear).toHaveFocus();
+	fireEvent.click(screen.getByText(balance));
+	expect(open).toHaveBeenCalledTimes(1);
+	rerender(page(undefined, true));
+	gear.blur();
+	rerender(page());
+	expect(gear).toHaveFocus();
+	expect(gear).not.toHaveAttribute("aria-describedby");
+	rerender(page(balance, false, true));
+	expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
+	expect(screen.queryByText(balance)).not.toBeInTheDocument();
+});
+
 test("the same dock owns root navigation and restores it after attachments close", () => {
 	viewport(390);
 	const { rerender } = render(<AppShell {...props} />);

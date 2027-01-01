@@ -206,6 +206,66 @@ html[data-native-mobile="true"] [data-frame-header],
 	flex-shrink: 0;
 }
 
+/* Keep the gear centred in its original square as the same button grows toward the avatar. */
+[data-floating-frame-leading] > button:has([data-settings-hint]) {
+	--hint-gap: calc(var(--corner-size) / 4);
+	width: auto;
+	min-width: var(--corner-size);
+	justify-content: flex-start;
+	gap: 0;
+	transform-origin: calc(var(--corner-size) / 2) center;
+
+	& :where(svg) {
+		flex-shrink: 0;
+		margin-inline: calc(var(--corner-size) / 4) var(--hint-gap);
+	}
+
+	@container floating-chat-header (width < 370px) {
+		--hint-gap: var(--spacing-1);
+	}
+}
+
+[data-settings-hint] {
+	--gear-end: calc(var(--spacing-3) + var(--corner-size) * 0.75);
+	--hint-space: calc(50cqi - var(--gear-end) - var(--control-lg) / 2 - 2 * var(--hint-gap));
+	max-width: var(--hint-space);
+	overflow: hidden;
+	overflow-wrap: normal;
+	font-size: min(3.45cqi, var(--text-caption));
+	font-variant-numeric: tabular-nums;
+	line-height: 1.15;
+
+	& > span {
+		display: block;
+		width: max-content;
+		max-width: var(--hint-space);
+		padding-inline-end: var(--spacing-2);
+		word-break: keep-all;
+		text-wrap: balance;
+	}
+
+	@container floating-chat-header (width < 320px) {
+		display: none;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		animation: settings-hint 2450ms cubic-bezier(0.23, 0.86, 0.34, 1) both;
+	}
+}
+
+@keyframes settings-hint {
+	0%,
+	100% {
+		max-width: 0;
+		opacity: 0;
+	}
+	10%,
+	91% {
+		max-width: var(--hint-space);
+		opacity: 1;
+	}
+}
+
 [data-floating-frame-header] button:not([data-chat-agent-identity]),
 [data-floating-frame-header] [data-chat-agent-identity] > span {
 	pointer-events: auto;

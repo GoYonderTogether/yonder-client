@@ -1,9 +1,10 @@
 import { IconButton } from "@yonder/ui-components";
 import { ChevronLeft, Settings } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type MouseEventHandler, type RefObject, useContext, useEffect, useId, useRef, useState } from "react";
 import { useSystemBack } from "../navigation/system-back.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
+import { SettingsHintContext } from "./shell-context.tsx";
 import type { AppShellProps } from "./shell-types.ts";
 import { SideRevealButton } from "./side-reveal-button.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
@@ -13,6 +14,21 @@ import { DETAIL_WIDTH, fitPanes, usePaneLayout } from "./use-pane-layout.ts";
 import { useWorkspaceListFocus } from "./workspace-list-pane.tsx";
 
 const FLOATING_STATUS_HEADER_MIN = 560;
+
+function SettingsButton({ label, onClick }: { label: string; onClick: MouseEventHandler<HTMLButtonElement> }) {
+	const hint = useContext(SettingsHintContext);
+	const description = useId();
+	return (
+		<IconButton size="sm" aria-label={label} aria-describedby={hint ? description : undefined} onClick={onClick}>
+			<Settings aria-hidden="true" />
+			{hint && (
+				<span data-settings-hint id={description}>
+					<span>{hint}</span>
+				</span>
+			)}
+		</IconButton>
+	);
+}
 
 /**
  * Derives the shared responsive state, pane dimensions, and chrome slots consumed by
@@ -156,16 +172,13 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		/>
 	) : null;
 	const settingsButton = (
-		<IconButton
-			size="sm"
-			aria-label={settingsLabel}
+		<SettingsButton
+			label={settingsLabel}
 			onClick={(event) => {
 				meTrigger.current = event.currentTarget;
 				onOpenMe();
 			}}
-		>
-			<Settings aria-hidden="true" />
-		</IconButton>
+		/>
 	);
 
 	const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null);

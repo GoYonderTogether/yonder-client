@@ -29,7 +29,7 @@ import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, use
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useIncomingMessageHaptic } from "../app/message-notifications.tsx";
-import { exhaustedPools, QuotaLowBanner, useChatQuotaNavigation } from "../features/me/index.ts";
+import { exhaustedPools, QuotaLowBanner, useChatBalanceHint, useChatQuotaNavigation } from "../features/me/index.ts";
 import { PendingRecordingsContext, withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { isForeground, useForeground } from "../lib/foreground.ts";
@@ -42,7 +42,12 @@ import {
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
 import { isOwnedBotChat } from "./conversation-message-menu-rows.tsx";
-import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
+import {
+	ConversationAvatar,
+	conversationPeer,
+	conversationTitle,
+	primaryConversation,
+} from "./conversation-presentation.tsx";
 import { ConversationTitle } from "./conversation-title.tsx";
 import { FocusedMessages, useFocusBack } from "./focused-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
@@ -272,6 +277,18 @@ export function ConversationPage({
 				(n) => n && !n.reserved && Date.parse(n.createdAt) >= Date.parse(replenishedAt),
 			));
 	const active = reading && !disconnected;
+	// The task drawer has no leading control, and a chat opened from the timeline has Back.
+	const hasSettings = mainBotHeader && mode === "mobile" && !desktop && shellLeft && !location.state?.fromTimeline;
+	const settingsHint = useChatBalanceHint(
+		hasSettings &&
+			active &&
+			foreground &&
+			!selection.active &&
+			conversationId === primaryConversation(conversations.data?.items, bot?.id)?.id
+			? person?.id
+			: undefined,
+		quota.isSuccess && (quota.isFetchedAfterMount || !quota.isStale) ? quota.data : undefined,
+	);
 	const lowQuota = useLowQuota(
 		!item && conversation && isOwnedBotChat(conversation, person, bot, contacts) ? person?.id : undefined,
 		quota.data,
@@ -407,6 +424,7 @@ export function ConversationPage({
 		<div className="relative flex min-h-0 flex-1 flex-col">
 			<PageFrame
 				floatingHeader={floatingHeader && !selection.active}
+				settingsHint={settingsHint}
 				contextualHeader={
 					selection.active
 						? {

@@ -13,6 +13,7 @@ export { ProfileEditor } from "./components/profile-editor.tsx";
 export { QuotaPause, QuotaReceipt, StorageLimitNotice, useChatQuotaNavigation } from "./components/quota-pause.tsx";
 export type { QuotaLowBannerProps } from "./components/quota-section.tsx";
 export { exhaustedPools, QuotaLowBanner, QuotaSection } from "./components/quota-section.tsx";
+export { useChatBalanceHint } from "./components/use-chat-balance.ts";
 export { ConnectorSetup, useSetupConnectors } from "./connectors/connector-setup.tsx";
 export { ConnectorsSection } from "./connectors/connectors-section.tsx";
 export type { LocalFilesAdapter } from "./connectors/local-files-adapter.ts";

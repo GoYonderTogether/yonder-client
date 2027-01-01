@@ -1,7 +1,7 @@
 import { cn } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef } from "react";
-import { useShellChrome } from "./shell-context.tsx";
+import { SettingsHintContext, useShellChrome } from "./shell-context.tsx";
 import { TopBar } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 
@@ -124,6 +124,7 @@ export function PageFrame({
 	scroll = true,
 	hideHeader = false,
 	floatingHeader = false,
+	settingsHint,
 	conversationHeader = false,
 	showDetailAction = true,
 	contextualHeader,
@@ -144,6 +145,7 @@ export function PageFrame({
 	scroll?: boolean;
 	hideHeader?: boolean;
 	floatingHeader?: boolean;
+	settingsHint?: string | undefined;
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
 	contextualHeader?:
@@ -198,7 +200,7 @@ export function PageFrame({
 						>
 							{left || leading ? (
 								<div data-floating-frame-leading className="flex min-w-0 items-center gap-[var(--spacing-2)]">
-									{left}
+									<SettingsHintContext value={settingsHint}>{left}</SettingsHintContext>
 									{leading}
 								</div>
 							) : null}
