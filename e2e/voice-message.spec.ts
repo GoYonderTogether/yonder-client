@@ -64,6 +64,11 @@ test("desktop history shows inline audio for both senders and can retry a failed
 	const sentVoice = send.getByRole("button", { name: /^播放语音/ });
 	await expect(receivedVoice).toHaveClass(/message-bubble-incoming/);
 	await expect(sentVoice).toHaveClass(/message-bubble-outgoing/);
+	const singleLine = page.locator('[data-message-id="message-01"] .message-bubble');
+	for (const bubble of [receivedVoice, sentVoice, singleLine]) await expect(bubble).toHaveCSS("border-radius", "18px");
+	const textHeight = await singleLine.evaluate((el) => el.getBoundingClientRect().height);
+	for (const voice of [receivedVoice, sentVoice])
+		expect(await voice.evaluate((el) => el.getBoundingClientRect().height)).toBe(textHeight);
 	await expect(receivedVoice.locator("svg")).toHaveCount(1);
 	await expect(sentVoice.locator("svg")).toHaveCount(1);
 	await expect(sentVoice).toHaveText("4:15");

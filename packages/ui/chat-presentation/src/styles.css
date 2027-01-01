@@ -94,12 +94,18 @@
 	white-space: nowrap;
 }
 
+/* Sender runs belong to chat. Static previews and timeline excerpts also use MessageRun. */
+[data-message-run],
+.mini-chat-run {
+	--chat-run-gap: calc(var(--spacing-1) / 2);
+}
+
 .message-run-messages {
 	display: flex;
 	flex: 1;
 	min-width: 0;
 	flex-direction: column;
-	gap: var(--spacing-1);
+	gap: var(--chat-run-gap, var(--spacing-1));
 }
 
 /* Keep consecutive interaction cards separated at spacing-3 without shifting normal bubbles. */
@@ -115,7 +121,7 @@
 .message-run-messages
 	> :has(.interaction-card:not(.interaction-card-receipt))
 	+ :has(.interaction-card:not(.interaction-card-receipt)) {
-	margin-block-start: calc(var(--spacing-3) - var(--spacing-1));
+	margin-block-start: calc(var(--spacing-3) - var(--chat-run-gap, var(--spacing-1)));
 }
 
 .message-run-with-profile .message-run-messages {
@@ -203,8 +209,12 @@
 	border-radius: var(--radius-bubble-body) var(--radius-bubble-body) var(--radius-bubble-tail) var(--radius-bubble-body);
 }
 
-[data-main-bot-home] .message-bubble {
+[data-message-run] .message-bubble,
+.mini-chat-run .message-bubble,
+[data-bot-waiting] .message-bubble {
+	--radius-bubble-body: 18px;
 	border-radius: var(--radius-bubble-body);
+	padding-block: calc(var(--spacing-5) / 2);
 }
 
 [data-main-bot-home] .message-bubble:not(.message-voice-button) {
@@ -233,6 +243,16 @@
 	justify-content: flex-start;
 	gap: var(--spacing-1);
 	padding-inline: var(--spacing-3);
+}
+
+[data-message-run] .message-voice-clip,
+.mini-chat-run .message-voice-clip {
+	min-height: 0;
+}
+
+/* The home chat uses 15px text and a 16px voice label. Match their line boxes. */
+[data-main-bot-home] [data-message-run] .message-voice-clip {
+	line-height: 1.5;
 }
 
 .message-voice-clip.message-bubble-outgoing {

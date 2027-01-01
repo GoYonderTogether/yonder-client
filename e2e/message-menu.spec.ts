@@ -52,7 +52,7 @@ test("a long Bot reply wraps inside its column and keeps four equal corners", as
 	});
 	expect(geometry.lines).toBeGreaterThan(1);
 	expect(geometry.width).toBeLessThanOrEqual(geometry.columnWidth + 1);
-	expect(geometry.radii).toEqual(["20px", "20px", "20px", "20px"]);
+	expect(geometry.radii).toEqual(["18px", "18px", "18px", "18px"]);
 });
 
 test("the header's Bot status control opens the Bot's own pane", async ({ page }) => {
@@ -405,7 +405,13 @@ test.describe("touch excerpts", () => {
 		const preview = page.locator(".message-menu-preview");
 		await expectInsideViewport(menu, page);
 		await expectInsideViewport(preview, page);
-		await expect(preview).toHaveCSS("border-radius", "20px");
+		await expect(preview).toHaveCSS("border-radius", "18px");
+		const dimensions = (target: Locator) =>
+			target.evaluate((element) => {
+				const style = getComputedStyle(element);
+				return [style.padding, style.lineHeight, style.height, style.width];
+			});
+		expect(await dimensions(preview)).toEqual(await dimensions(bubble));
 		await expect(preview.locator(".message-content")).toHaveCSS("font-size", "15px");
 		await expect(preview.locator(".message-content")).toHaveText(longText.repeat(28));
 		await expect(preview.locator("[data-long-message-control]")).toHaveText("展开全文");

@@ -219,6 +219,8 @@
 }
 
 .mini-chat-run {
+	--color-bubble-sent: var(--color-accent-subtle);
+	--color-bubble-received: var(--color-bg-subtle);
 	min-width: 0;
 	margin-block: var(--spacing-4);
 }
@@ -341,8 +343,6 @@
 
 .mini-chat-entry > .mini-voice-button {
 	margin: 0;
-	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
 }
 
 .mini-voice-icon {
