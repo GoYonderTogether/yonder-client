@@ -479,6 +479,12 @@ export type {
 	ReviewMemoryOrganizationRequest,
 } from "./memory/organization.ts";
 export type {
+	PersonIdentity,
+	PersonIdentitySource,
+	PersonLinkDecision,
+	PersonSummary,
+} from "./memory/person-identity.ts";
+export type {
 	ProactiveCategory,
 	ProactivePreferences,
 	ProactiveTimeWindow,
