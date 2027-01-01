@@ -93,7 +93,9 @@ async function assertBubbles(page: Page) {
 	expect(geometry.incomingColor).not.toBe(geometry.outgoingColor);
 	expect(geometry.incomingColor).not.toBe("rgba(0, 0, 0, 0)");
 	for (const bubble of [incoming, outgoing]) {
-		await expect(bubble).toHaveCSS("border-radius", "20px");
+		await expect(bubble).toHaveCSS("border-radius", "18px");
+		await expect(bubble).toHaveCSS("padding-top", "11px");
+		await expect(bubble).toHaveCSS("padding-bottom", "11px");
 		const text = bubble.locator(".message-content");
 		await expect(text).toHaveCSS("font-size", "15px");
 		await expect(text).toHaveCSS("line-height", "24px");

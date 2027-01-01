@@ -19,6 +19,17 @@ export function liftMessage(source: HTMLElement, panel: HTMLElement) {
 	const style = getComputedStyle(source);
 	preview.style.fontSize = style.fontSize;
 	preview.style.borderRadius = style.borderRadius;
+	// The portal is outside the chat run. Keep its line box, padding and fractional wrapping width.
+	if (source.classList.contains("message-bubble")) {
+		// Long press animates the source scale. Undo it and round away transform noise
+		// at layout precision so a fractional pixel cannot wrap the last character.
+		const scale = Number.parseFloat(style.scale) || 1;
+		const width = source.getBoundingClientRect().width;
+		preview.style.width = `${scale === 1 ? width : Math.round((width / scale) * 64) / 64}px`;
+		preview.style.padding = style.padding;
+		preview.style.lineHeight = style.lineHeight;
+		preview.style.minHeight = style.minHeight;
+	}
 	panel.before(preview);
 	const tables = source.querySelectorAll<HTMLTableElement>("table[data-previous]");
 	preview.querySelectorAll<HTMLTableElement>("table[data-previous]").forEach((table, index) => {
