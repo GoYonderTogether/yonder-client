@@ -9,6 +9,32 @@ import { t } from "../../lib/i18n";
 import { downloadAttachment, useSession } from "../../lib/runtime";
 import { ChatView } from "./host";
 
+// Native Image lacks the browser's intrinsic sizing. Cap the width by both axes once decoded.
+export function ChatThumbnail({
+	src,
+	draft,
+	onSizeChange,
+}: {
+	src: string;
+	draft?: boolean;
+	onSizeChange?: (() => void) | undefined;
+}) {
+	const [width, setWidth] = useState<number>();
+	return (
+		<Image
+			className={draft ? "composer-file-image" : "message-attachment-image"}
+			src={src}
+			mode="widthFix"
+			style={{ width: `calc(var(--control-md) * ${width ?? (draft ? 3 : 6)})` }}
+			onLoad={({ detail }) => {
+				const ratio = Number(detail.width) / Number(detail.height);
+				if (Number.isFinite(ratio) && ratio > 0) setWidth(Math.min(draft ? 3 : 6, ratio * (draft ? 3 : 8)));
+				onSizeChange?.();
+			}}
+		/>
+	);
+}
+
 export function MessageAttachment({
 	file,
 	localPath,
@@ -92,7 +118,7 @@ export function MessageAttachment({
 				{image ? (
 					<View id={id}>
 						{path ? (
-							<Image className="message-attachment-image" mode="aspectFit" src={path} onLoad={onSizeChange} />
+							<ChatThumbnail src={path} onSizeChange={onSizeChange} />
 						) : (
 							<View className="message-attachment-image mini-chat-attachment-placeholder">
 								<Text>{error ? t("点击重试", "Tap to retry") : t("正在加载…", "Loading…")}</Text>

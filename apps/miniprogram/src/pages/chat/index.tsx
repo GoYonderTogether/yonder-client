@@ -1,4 +1,4 @@
-import { Image, Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
+import { Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import {
 	conversationBotOwner,
@@ -13,6 +13,7 @@ import { Button, go, Page, State } from "../../components/ui";
 import { t, useLocale } from "../../lib/i18n";
 import { useCachedBots } from "../../lib/runtime";
 import { AgentTitle } from "./agent-title";
+import { ChatThumbnail } from "./attachment";
 import { ChatAvatar } from "./avatar";
 import { chatBotId } from "./bot-entry";
 import { ChatView } from "./host";
@@ -328,7 +329,7 @@ export default function Chat() {
 									<UploadTile key={file.key} as={ChatView} name={file.name} kind={file.kind}>
 										<View className="composer-file-preview">
 											{file.kind === "image" ? (
-												<Image className="composer-file-image" src={file.path} mode="aspectFill" />
+												<ChatThumbnail src={file.path} draft />
 											) : (
 												<Text className="mini-chat-file-icon">
 													{file.name.split(".").at(-1)?.toUpperCase() || "FILE"}

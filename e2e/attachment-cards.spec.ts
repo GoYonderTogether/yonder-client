@@ -122,6 +122,15 @@ async function assertVideoFrame(page: Page, selector: string) {
 	const image = page.locator(selector);
 	await expect(image).toBeVisible();
 	await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+	await expect(image).toHaveCSS("object-fit", "contain");
+	await expect
+		.poll(() =>
+			image.evaluate((el: HTMLImageElement) => {
+				const { width, height } = el.getBoundingClientRect();
+				return Math.abs(width - (height * el.naturalWidth) / el.naturalHeight);
+			}),
+		)
+		.toBeLessThan(1);
 	const pixel = await image.evaluate((el: HTMLImageElement) => {
 		const canvas = document.createElement("canvas");
 		canvas.width = canvas.height = 1;
@@ -282,4 +291,65 @@ test("compact sent cards still open real DOCX and PDF readers and video playback
 	await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0);
 	await closeVideo(page);
 	await expect.poll(() => player.evaluate((element) => (element as HTMLVideoElement).paused)).toBe(true);
+});
+
+test("portrait thumbnails keep their frame in drafts, messages and expanded stacks", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 1800 });
+	const data = await page.evaluate(() => {
+		const canvas = document.createElement("canvas");
+		canvas.width = 360;
+		canvas.height = 640;
+		return canvas.toDataURL().split(",")[1] ?? "";
+	});
+	const buffer = Buffer.from(data, "base64");
+	const photos = [1, 2, 3, 4].map((i) => ({
+		id: `photo-${i}`,
+		kind: "image" as const,
+		name: `photo-${i}.png`,
+		mimeType: "image/png",
+		size: buffer.length,
+	}));
+	await isolateChat(page, {
+		items: [
+			message("first-01", "竖图", true),
+			{ ...message("single-02", ""), attachments: photos.slice(0, 1) },
+			{ ...message("multiple-03", "", true), attachments: photos.slice(1) },
+		],
+	});
+	await page.route("**/v1/attachments/*/content", (route) => route.fulfill({ body: buffer, contentType: "image/png" }));
+	await page.goto(`/messages/${conversation.id}`);
+	const images = page.getByRole("log").locator("img.message-attachment-image:visible");
+	await expect(images).toHaveCount(2);
+	const radius = await page
+		.locator(".message-bubble")
+		.first()
+		.evaluate((el) => getComputedStyle(el).borderRadius);
+	await expect
+		.poll(() =>
+			page.locator(".message-image-stack-cover").evaluate((cover) => {
+				const image = cover.querySelector("img");
+				return image?.naturalWidth === 360 && Math.abs(image.clientWidth - cover.clientWidth) <= 1;
+			}),
+		)
+		.toBe(true);
+	await page.locator(".message-image-stack-toggle").click();
+	await expect(images).toHaveCount(4);
+	await page
+		.getByLabel("上传文件", { exact: true })
+		.setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer });
+	const draft = page.locator(".composer-file");
+	await expect(draft).toHaveCSS("border-radius", radius);
+	for (const image of [...(await images.all()), draft.locator("img")]) {
+		await expect(image).toHaveCSS("object-fit", "contain");
+		await expect
+			.poll(() =>
+				image.evaluate((el) => {
+					const { width, height } = el.getBoundingClientRect();
+					const button = el.closest("button")?.getBoundingClientRect();
+					return width > 0 && !!button && Math.abs(width - (height * 9) / 16) < 1 && Math.abs(width - button.width) < 1;
+				}),
+			)
+			.toBe(true);
+	}
+	await expect(images.first()).toHaveCSS("border-radius", radius);
 });

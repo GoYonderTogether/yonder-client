@@ -100,7 +100,7 @@
 }
 .message-attachment-media {
 	overflow: hidden;
-	border-radius: var(--radius-card);
+	border-radius: var(--radius-bubble-body);
 }
 .message-attachment-placeholder {
 	display: flex;

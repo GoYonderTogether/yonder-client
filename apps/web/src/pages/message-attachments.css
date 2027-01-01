@@ -1,6 +1,11 @@
-.message-attachments .message-attachment-media img,
-.message-attachments .message-attachment-image {
-	object-fit: cover;
+/* Keep the button and the stack outline on the image edges, including tall posters. */
+.message-attachment:has(> .message-attachment-media):not(:where(.recall-grid-photos *)) {
+	max-width: min(100%, calc(var(--control-md) * 6));
+}
+:where(.message-attachments) img.message-attachment-image {
+	width: auto;
+	height: auto;
+	max-height: calc(var(--control-md) * 8);
 }
 /* Separate the keyboard outline from media of any color without changing the tile size. */
 .message-attachment-media:focus-visible::after {
@@ -36,12 +41,13 @@
 	--image-stack-gap: var(--spacing-2);
 	--image-stack-toggle-width: calc(var(--control-md) * 2 + var(--spacing-1));
 	--image-stack-side: calc(var(--image-stack-toggle-width) + var(--image-stack-gap) + var(--image-stack-peek));
-	width: min(100%, calc(var(--control-md) * 6 + var(--image-stack-side)));
+	max-width: min(100%, calc(var(--control-md) * 6 + var(--image-stack-side)));
 }
 
 .message-image-stack {
 	display: grid;
-	width: 100%;
+	width: fit-content;
+	max-width: 100%;
 	grid-template-columns: minmax(0, 1fr) var(--image-stack-toggle-width);
 	align-items: center;
 	column-gap: var(--image-stack-gap);
@@ -65,22 +71,12 @@
 }
 
 .message-image-stack-item {
-	width: max(0px, calc(100% - var(--image-stack-side)));
+	max-width: max(0px, calc(100% - var(--image-stack-side)));
 	margin-inline-start: var(--image-stack-peek);
 }
 
 .message-attachments-self > .message-image-stack-item {
 	margin-inline: 0 var(--image-stack-peek);
-}
-
-:is(.message-image-stack-cover, .message-image-stack-item) :is(.message-attachment-media, .message-attachment-image) {
-	width: 100%;
-}
-
-:is(.message-image-stack-cover, .message-image-stack-item) .message-attachment-image {
-	height: auto;
-	aspect-ratio: 3 / 2;
-	object-fit: cover;
 }
 
 .message-image-stack[data-collapsed] {
@@ -91,7 +87,7 @@
 .message-image-stack[data-collapsed] .message-image-stack-cover::after {
 	position: absolute;
 	z-index: -1;
-	border-radius: var(--radius-card);
+	border-radius: var(--radius-bubble-body);
 	pointer-events: none;
 	content: "";
 }
