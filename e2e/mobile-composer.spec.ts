@@ -426,7 +426,10 @@ test("a disconnect at 5.9s sends all 255s in order for one private Bot transcrip
 		expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
 		expect(wav.readUInt32LE(40)).toBe(file.size - 44);
 		const offset = uploads.length === 0 ? 0 : 2400;
-		for (let pos = 44; pos < file.size; pos += 3200) expect(wav.readInt16LE(pos)).toBe(offset + (pos - 44) / 3200 + 1);
+		// Trace one assertion per upload while checking every 100 ms frame in order.
+		const frames: number[] = [];
+		for (let pos = 44; pos < file.size; pos += 3200) frames.push(wav.readInt16LE(pos));
+		expect(frames).toEqual(Array.from({ length: offset === 0 ? 2400 : 150 }, (_, index) => offset + index + 1));
 		uploads.push(file.size);
 		return route.fulfill({ json: { ...fallbackAudio, id: `audio-${uploads.length}`, size: file.size } });
 	});
