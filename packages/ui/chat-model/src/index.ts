@@ -92,7 +92,7 @@ export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 export function voiceBubbleWidth(durationMs: number): string {
 	const seconds = Math.max(1, Math.min(600, Math.floor(durationMs / 1000)));
 	const short = Math.min(seconds, 15);
-	return `${5 + 1.75 * Math.log(short) + Math.log(seconds / short)}em`;
+	return `min(${5 + 1.75 * Math.log(short) + Math.log(seconds / short)}em, 50vw)`;
 }
 
 // Old voice messages can retain transcription metadata even when the audio is no longer attached.
