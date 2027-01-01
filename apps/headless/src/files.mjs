@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promi
 import os from "node:os";
 import path from "node:path";
 import { dataDir } from "./config.mjs";
+import { editFile } from "./file-edit.mjs";
 
 const MAX_READ_BYTES = 65_536;
 const SKIP_DIRS = new Set([".git", "node_modules", ".next", "dist", "target"]);
@@ -211,29 +212,8 @@ export async function runFileOperation(command) {
 			return { ok: true, result: { kind: "create", path: target, hash: sha256(buf) } };
 		}
 
-		case "edit": {
-			const buf = await readFile(target);
-			const currentHash = sha256(buf);
-			if (args.expectedHash && args.expectedHash !== currentHash) return { ok: false, error: "conflict" };
-			let nextText;
-			let replacements;
-			if (args.oldString !== undefined) {
-				const text = buf.toString("utf8");
-				const parts = text.split(args.oldString);
-				if (parts.length === 1) return { ok: false, error: "no_match" };
-				if (!args.replaceAll && parts.length > 2) return { ok: false, error: "multiple_matches" };
-				replacements = parts.length - 1;
-				nextText = parts.join(args.newString ?? "");
-			} else {
-				nextText = args.content ?? "";
-			}
-			const nextBuf = Buffer.from(nextText, "utf8");
-			await writeFile(target, nextBuf);
-			return {
-				ok: true,
-				result: { kind: "edit", path: target, hash: sha256(nextBuf), ...(replacements ? { replacements } : {}) },
-			};
-		}
+		case "edit":
+			return editFile(target, args, command.expiresAt);
 
 		case "delete": {
 			const buf = await readFile(target);
