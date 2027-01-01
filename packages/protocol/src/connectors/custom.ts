@@ -14,6 +14,20 @@ export type CustomConnectorStatus = "pending" | "installed" | "needs_reauth" | "
 
 export type CustomToolMode = "query" | "act";
 
+/** Source observations only. A package cannot assert a Yonder identity or a link decision. */
+type PersonRole =
+	| "peer"
+	| "reply_to"
+	| "mention"
+	| "membership"
+	| "author"
+	| "forwarder"
+	| "invited"
+	| "attended"
+	| "speaker"
+	| "contact";
+type PersonScope = "thread" | "account";
+
 /** One tool the package exposes; it becomes the model tool `<slug>_<name>`. */
 export interface CustomConnectorToolSpec {
 	/** snake_case; prefixed with the slug into a tool name. */
@@ -33,6 +47,8 @@ export interface CustomConnectorEventSpec {
 	/** Full text only for an explicitly declared private source with an authorized poll. */
 	recordFormat?: "text";
 	preset?: CustomRecordPreset;
+	/** Private record polls may report only these roles and no wider identifier scope. */
+	people?: { version: 1; roles: PersonRole[]; maxScope: PersonScope };
 	level: 0 | 1;
 	timeline: "direct" | "review" | "none";
 	weight: 0 | 1 | 2 | 3;
@@ -69,8 +85,11 @@ export function customRecordScope(manifest: CustomConnectorManifest): { recordEv
 	return recordEvents.length
 		? {
 				recordEvents: recordEvents.map((type) => {
-					const preset = manifest.events[type]?.preset;
-					return preset ? `${type}:${preset}` : type;
+					const { preset, people } = manifest.events[type] ?? {};
+					const base = preset ? `${type}:${preset}` : type;
+					return people
+						? `${base}:people-v${people.version}:${people.maxScope}:${[...people.roles].sort().join(",")}`
+						: base;
 				}),
 			}
 		: {};
@@ -100,7 +119,21 @@ export interface CustomConnectorEventInput {
 	body: string;
 	/** Private source copy. All events in a connector.record batch must supply one. */
 	record?: { kind: "text"; text: string };
+	/** Stable upstream key components for reconciling a change of record preset. */
+	recordIdentity?: {
+		version: 1;
+		scope: string;
+		nativeId: string;
+		threadId: string;
+		idScope: "thread" | "account";
+		revision?: number;
+	};
 	context?: CustomRecordContext;
+	/** Sender stays in context. Account-local IDs are still confined to this grant's connection. */
+	people?: {
+		version: 1;
+		roles: { role: PersonRole; scope: PersonScope; actor: { id: string; name: string } }[];
+	};
 	/**
 	 * Which of the manifest's declared event types this is. Required when the manifest declares more
 	 * than one; a package that declares exactly one may omit it.
