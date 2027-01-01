@@ -2,7 +2,7 @@ import { devices, expect, type Page, type TestInfo, test } from "@playwright/tes
 import type { MeetingRecord, MemoryDayPage, MemoryFileContent, MemoryFileRevision, Schedule } from "@yonder/protocol";
 import { day, entry } from "../apps/web/src/pages/memory/memory-timeline-fixture.ts";
 import { memoryFileRoute, memoryFolderRoute } from "../apps/web/src/pages/memory/memory-view.ts";
-import { conversation, isolateChat } from "./chat-fixture.ts";
+import { conversation, isolateChat, recordingTask } from "./chat-fixture.ts";
 
 // The static fixture serves extension-bearing deep links through a route intercept.
 test.use({ serviceWorkers: "block" });
@@ -103,6 +103,7 @@ const timeline: MemoryDayPage = {
 async function memoryApi(page: Page, extraRecordings = 0) {
 	await isolateChat(page);
 	await page.emulateMedia({ reducedMotion: "reduce" });
+	await recordingTask(page, meeting);
 	await page.route("**/v1/meetings/meeting-1", (route) => route.fulfill({ json: meeting }));
 	await page.route("**/v1/attachments/memory-records/content", (route) =>
 		route.fulfill({ contentType: "text/plain; charset=utf-8", body: attachmentText }),
@@ -267,12 +268,21 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await closePane();
 	await expect(pane.getByText(attachmentText)).toHaveCount(0);
 	await feed.getByRole("button", { name: meeting.title, exact: true }).click();
-	await expect(pane.getByText(meeting.summary ?? "")).toBeVisible();
+	await expect(page).toHaveURL(`/tasks/${meeting.id}`);
+	await page
+		.locator("[data-item-recording]")
+		.getByRole("button", { name: `查看录音笔记 · ${meeting.title}` })
+		.click();
+	const meetingReader = page.locator("[data-recording-reader]");
+	await expect(meetingReader.getByText(meeting.summary ?? "")).toBeVisible();
 	await page.screenshot({
 		path: testInfo.outputPath(phone ? "phone-memory-meeting.png" : "desktop-memory-meeting.png"),
 	});
-	await closePane();
-	await expect(pane.locator("[data-recording-reader]")).toHaveCount(0);
+	if (phone) await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
+	else await closePane();
+	await expect(meetingReader).toHaveCount(0);
+	await page.goBack();
+	await expect(feed).toBeVisible();
 
 	// The owner profile renders the Markdown directly; its canonical editable file URL still works.
 	if (phone) await page.goto("/memory?view=folders");
