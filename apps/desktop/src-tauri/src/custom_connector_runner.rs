@@ -324,6 +324,7 @@ pub fn poll_output(value: &Value, manifest: &Manifest) -> Result<Value, String> 
         if (spec["recordFormat"] == "text") != records {
             return Err("record_format_mismatch".into());
         }
+        crate::custom_connectors::record_fields::copy_checked(row, spec, &mut out)?;
         match (spec.get("preset"), row.get("context")) {
             (None, None) => {}
             (Some(Value::String(preset)), Some(context)) if records => {

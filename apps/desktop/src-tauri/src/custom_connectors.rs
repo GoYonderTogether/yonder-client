@@ -16,6 +16,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::WebviewWindow;
 
+#[path = "custom_record_fields.rs"]
+pub(crate) mod record_fields;
+
 /// The slug rule the server applies (`custom-policy.ts`): lowercase letters, digits and hyphens,
 /// starting with a letter, at most 40 characters. The id is `custom:<slug>` everywhere.
 pub fn valid_slug(slug: &str) -> bool {

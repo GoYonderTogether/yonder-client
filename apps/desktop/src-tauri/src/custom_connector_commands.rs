@@ -178,18 +178,15 @@ fn cursors_file() -> Result<std::path::PathBuf, String> {
 
 // The entry hash does not cover the manifest. Bind full-text scope separately so a
 // manifest-only edit cannot turn a previously confirmed excerpt poll into a record source.
-fn record_scope(package: &Package) -> std::collections::BTreeSet<String> {
+fn record_scope(package: &Package) -> Option<std::collections::BTreeSet<String>> {
     package.manifest.events.iter()
         .filter(|(_, spec)| spec["recordFormat"] == "text")
-        .map(|(name, spec)| match spec.get("preset").and_then(Value::as_str) {
-            Some(preset) => format!("{name}:{preset}"),
-            None => name.clone(),
-        })
+        .map(|(name, spec)| custom_connectors::record_fields::scope(name, spec))
         .collect()
 }
 
 fn scope_matches(package: &Package, grant: &Grant) -> bool {
-    package.sha256 == grant.entry_sha256 && record_scope(package) == grant.record_events
+    package.sha256 == grant.entry_sha256 && record_scope(package).as_ref() == Some(&grant.record_events)
 }
 
 /// confirm / execute / collect / ack share one body: read grants, then act. Kept here so each
@@ -218,7 +215,7 @@ pub fn confirm_in(
             return Err("permission_denied".into());
         }
     }
-    if record_scope(&package) != input.record_events
+    if record_scope(&package).as_ref() != Some(&input.record_events)
         || (!input.record_events.is_empty() && (input.allowed_tools.is_none() || input.poll_tool.is_none()))
     {
         return Err("needs_reauth".into());
@@ -255,6 +252,9 @@ pub(crate) fn scoped_ready(grant: &Grant, hash: &str) -> Value {
     let mut message = ready_message(&grant.connection_id, &grant.slug, hash, grant.revision);
     if let Some(tools) = &grant.allowed_tools {
         message["allowedTools"] = json!(tools);
+        if !grant.record_events.is_empty() {
+            message["recordEvents"] = json!(grant.record_events);
+        }
         message["allowWake"] = json!(grant.allow_wake);
     }
     message
