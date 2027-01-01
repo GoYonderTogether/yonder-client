@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium, expect, type Page, test } from "@playwright/test";
 import type { Attachment, MeetingRecord } from "@yonder/protocol";
 import { pcm16WavHeader } from "../apps/web/src/lib/browser-meeting-wav.ts";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 function wav(durationMs: number) {
 	const samples = Buffer.alloc(durationMs * 32);
@@ -90,6 +90,7 @@ test("files, both voice clips and only needed meeting chunks survive refresh and
 					{ ...message("binary-recording-03", null), meeting: { id: recording.id, title: recording.title } },
 				],
 			});
+			await recordingTask(page, recording);
 			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 			await page.route(/\/v1\/(?:attachments\/[^/]+|meetings\/[^/]+\/segments\/\d+)\/download(?:\?|$)/, (route) => {
 				const url = new URL(route.request().url());
@@ -136,12 +137,16 @@ test("files, both voice clips and only needed meeting chunks survive refresh and
 		await expect(shortVoice).toHaveAttribute("data-voice-state", "idle");
 
 		await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+		await page
+			.locator("[data-item-recording]")
+			.getByRole("button", { name: /查看录音笔记/ })
+			.click();
 		const meetingAudio = page.locator(".recording-audio");
-		await meetingAudio.locator("button").click();
+		await meetingAudio.locator(".recording-audio-play").click();
 		const seek = meetingAudio.locator("input[type=range]");
 		await expect.poll(async () => Number(await seek.inputValue())).toBeGreaterThan(500);
-		await meetingAudio.locator("button").click();
-		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await meetingAudio.locator(".recording-audio-play").click();
+		await page.goto("/messages/main");
 
 		const used = ["file", "word", "voice-0", "voice-1", "segment-0", "segment-1"];
 		expect(requests).toEqual(cold ? used.flatMap((name) => [`sign:${name}`, `object:${name}`]) : []);
