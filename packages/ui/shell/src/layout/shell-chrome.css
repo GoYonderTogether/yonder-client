@@ -169,13 +169,6 @@ html[data-native-mobile="true"] [data-frame-header],
 
 /* Keep the button's feedback on the circular avatar, clear of the caption. */
 [data-floating-title] [data-chat-agent-identity] {
-	box-shadow: none;
-
-	&,
-	&:enabled:is(:hover, :active, [aria-expanded="true"]) {
-		background: transparent;
-	}
-
 	@media (hover: hover) {
 		&:enabled:hover > [data-chat-agent-avatar] {
 			background-color: var(--color-bg-hover);

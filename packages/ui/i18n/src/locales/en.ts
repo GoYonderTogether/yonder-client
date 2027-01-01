@@ -283,7 +283,6 @@ export const en = {
 		},
 		agentStatus: {
 			inProgress: "{{count}} tasks in progress",
-			activeTasks: "Tasks in progress",
 			working: "Working",
 			typing: "Typing",
 		},

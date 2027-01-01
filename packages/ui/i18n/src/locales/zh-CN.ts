@@ -289,7 +289,6 @@ export const zhCN: Messages = {
 		},
 		agentStatus: {
 			inProgress: "{{count}} 件事进行中",
-			activeTasks: "进行中的事项",
 			working: "正在处理",
 			typing: "正在输入",
 		},

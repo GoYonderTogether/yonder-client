@@ -388,7 +388,6 @@ export function ConversationPage({
 				visible: readActive && foreground && !disconnected,
 			}}
 			tasks={tasks}
-			onOpenTask={openItem}
 			working={!focus && showReplyDots && !disconnected}
 			reply={
 				headerControls && activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined

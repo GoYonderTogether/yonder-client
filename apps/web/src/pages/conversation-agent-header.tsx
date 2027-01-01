@@ -1,9 +1,8 @@
 import { conversationBotOwner } from "@yonder/chat-model";
 import type { Conversation, ConversationMember, ItemSummary, Member } from "@yonder/protocol";
 import { cn, IconButton } from "@yonder/ui-components";
-import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronRight, Ellipsis } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPeopleConversation } from "../app/conversation-path.ts";
@@ -30,7 +29,6 @@ export function ConversationAgentHeader({
 	statusText,
 	activity,
 	tasks,
-	onOpenTask,
 	working,
 	reply,
 	status,
@@ -45,7 +43,6 @@ export function ConversationAgentHeader({
 	statusText: string | undefined;
 	activity: BotActivity;
 	tasks: ItemSummary[];
-	onOpenTask: ((id: string) => void) | undefined;
 	/** The Bot has an accepted reply still running: the name line says so until the reply lands. */
 	working: boolean;
 	reply: { id: string; stop: () => void } | undefined;
@@ -75,7 +72,6 @@ export function ConversationAgentHeader({
 		showWork(true);
 		return () => showWork(false);
 	}, [showWork, busy]);
-	const taskButton = taskLabel && onOpenTask && !inline;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
 	// A touch hold must not synthesize an identity click on release, even when there is no active-reply menu.
@@ -96,8 +92,6 @@ export function ConversationAgentHeader({
 			className={cn(
 				"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] select-none [-webkit-touch-callout:none] [touch-action:manipulation]",
 				"min-w-0 max-w-full",
-				!inline && !taskButton && "glass-control",
-				taskButton && "shrink-0",
 				onOpen && "cursor-pointer",
 			)}
 		>
@@ -117,7 +111,7 @@ export function ConversationAgentHeader({
 					size={avatarOnly ? 24 : inline ? 28 : 40}
 				/>
 			</span>
-			{taskButton || avatarOnly ? null : workingLabel ? (
+			{avatarOnly ? null : workingLabel ? (
 				<span data-chat-agent-task role="status" aria-label={workingLabel} title={workingLabel} className={caption}>
 					<StatusText text={workingLabel} className="min-w-0" textClassName="truncate" />
 				</span>
@@ -159,7 +153,6 @@ export function ConversationAgentHeader({
 			) : (
 				trigger()
 			)}
-			{taskButton && <RunningTasks tasks={tasks} label={taskLabel} onOpen={onOpenTask} handlers={handlers} />}
 			{menu && reply?.id === menu.replyId ? (
 				<MessageMenu
 					target={{ ...menu.point, items: [pauseReplyMenuItem(t("botStatus.pauseReply"), reply.stop)] }}
@@ -167,65 +160,6 @@ export function ConversationAgentHeader({
 				/>
 			) : null}
 		</section>
-	);
-}
-
-function RunningTasks({
-	tasks,
-	label,
-	onOpen,
-	handlers,
-}: {
-	tasks: ItemSummary[];
-	label: string;
-	onOpen: (id: string) => void;
-	handlers: ReturnType<typeof useLongPress>["handlers"];
-}) {
-	const { t } = useTranslation();
-	const { mode } = useShellChrome();
-	const [open, setOpen] = useState(false);
-	return (
-		<>
-			<button
-				type="button"
-				aria-haspopup="dialog"
-				data-chat-agent-task
-				aria-expanded={open}
-				className={cn(caption, "cursor-pointer select-none [touch-action:manipulation]")}
-				onClick={() => setOpen(true)}
-				{...handlers}
-			>
-				<span role="status" aria-label={label} className="min-w-0">
-					<StatusText text={label} textClassName="truncate" />
-				</span>
-				<ChevronRight size={ICON_SIZE.sm} aria-hidden className="shrink-0 text-[var(--color-text-secondary)]" />
-			</button>
-			<Overlay
-				open={open}
-				mode={mode}
-				onClose={() => setOpen(false)}
-				mobilePresentation="sheet"
-				title={t("chat.agentStatus.activeTasks")}
-				closeLabel={t("app.close")}
-			>
-				<div className="flex flex-col px-[var(--spacing-4)] pb-[var(--spacing-4)]">
-					{tasks.map((task) => (
-						<button
-							key={task.id}
-							type="button"
-							className="flex min-h-[var(--control-lg)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)]"
-							onClick={() => {
-								setOpen(false);
-								onOpen(task.id);
-							}}
-						>
-							<span className="min-w-0 flex-1 wrap-anywhere">{shortTaskTitle(task.title)}</span>
-							<ChevronRight size={ICON_SIZE.sm} aria-hidden className="shrink-0 text-[var(--color-text-secondary)]" />
-						</button>
-					))}
-				</div>
-			</Overlay>
-		</>
 	);
 }
 
