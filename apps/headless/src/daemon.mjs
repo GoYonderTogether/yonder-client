@@ -1,14 +1,18 @@
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { flushCompletions, saveCompletion } from "./completions.mjs";
 import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession, sameBinding } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
 import { openModelRelay } from "./model-relay.mjs";
-import { activeGrant, allowedCommand } from "./permissions.mjs";
+import { uploadOriginal } from "./original.mjs";
+import { activeGrant, activeReader, allowedCommand } from "./permissions.mjs";
 import { TerminalRunner } from "./terminal.mjs";
 
 // V6 supports terminal jobs. V7 also requires byte ranges for file reads and
 // byte positions for grep hits, while this client provides line-based results.
 export const TOOLS_VERSION = 6;
+// V3 adds command-bound originals to line-based reads. Do not advertise V4 preview.
+const READ_TOOLS_VERSION = 3;
 const PROBE_TIMEOUT_MS = 8_000;
 const HEARTBEAT_MS = 25_000;
 const REFRESH_EVERY_MS = 10 * 60_000;
@@ -18,6 +22,14 @@ function mapFsError(err) {
 	if (err?.code === "EACCES" || err?.code === "EPERM") return "permission_denied";
 	if (err?.code === "EEXIST") return "already_exists";
 	return "operation_failed";
+}
+
+function validReadPath({ operation, path: file }) {
+	if (typeof file !== "string" || file.length > 4096 || file.includes("\0")) return false;
+	if ((operation === "search" || operation === "index") && file === "") return true;
+	if (file.startsWith("~"))
+		return operation === "read" && /^~\/Yonder\/[0-9a-f]{32}\/(?!\.\.?$)[^/\\:\p{Cc}]+$/u.test(file);
+	return path.isAbsolute(file) && !file.split(/[\\/]/).includes("..");
 }
 
 function realtimeUrl(serverUrl, token) {
@@ -152,16 +164,19 @@ export async function runDaemon({ log = console.log } = {}) {
 		if (await stillSignedIn()) return config.accessToken;
 	}
 
-	async function postResult(commandId, payload) {
-		if (!(await stillSignedIn())) return;
+	async function postResult(commandId, payload, signal, checkedToken) {
+		const token = await checkedToken?.();
+		if (signal?.aborted || (!token && !(await stillSignedIn()))) return;
+		const initial = token || config.accessToken;
 		const endpoint = `/v1/connector-commands/${encodeURIComponent(commandId)}/result`;
-		const initial = config.accessToken;
+		const body = checkedToken && !token ? { ok: false, error: "permission_denied" } : payload;
+		const send = (token) => apiRequest(serverUrl, endpoint, { method: "POST", token, body, signal });
 		try {
-			await apiRequest(serverUrl, endpoint, { method: "POST", token: initial, body: payload });
+			await send(initial);
 		} catch (err) {
 			if (err.status !== 401 || !config.refreshToken) throw err;
-			const token = await ensureFreshToken(initial);
-			if (token) await apiRequest(serverUrl, endpoint, { method: "POST", token, body: payload });
+			const fresh = await ensureFreshToken(initial);
+			if (fresh && (!checkedToken || (await checkedToken())) && !signal?.aborted) await send(fresh);
 		}
 	}
 
@@ -173,34 +188,61 @@ export async function runDaemon({ log = console.log } = {}) {
 		return result?.items;
 	}
 
-	async function handleCommand(command, ws) {
+	const activeReads = new Map();
+	async function handleCommand(command, ws, lifetime) {
 		const now = Date.now();
 		for (const [id, deadline] of seen) if (deadline <= now) seen.delete(id);
-		if (!command.id || seen.has(command.id)) return;
+		if (
+			typeof command.id !== "string" ||
+			!command.id ||
+			command.id === "." ||
+			command.id === ".." ||
+			seen.has(command.id)
+		)
+			return;
 		// Claim before the first await: even a duplicate whose grant lookup fails
 		// must not race the original receipt. The server owns dispatch and expiry.
 		const deadline = Date.parse(command.expiresAt);
 		if (deadline > now) seen.set(command.id, deadline);
+		const reading = command.connectorId === "local-files" || command.operation === "asset_original";
+		const controller = reading && deadline > now ? new AbortController() : null;
+		const signal = controller
+			? AbortSignal.any([lifetime, controller.signal, AbortSignal.timeout(Math.min(deadline - now, 2_147_483_647))])
+			: undefined;
+		if (controller) activeReads.set(command.id, { command, controller });
+		async function checkedToken() {
+			const grants = await currentGrants();
+			if (!(await stillSignedIn()) || ws !== socket || ws.readyState !== WebSocket.OPEN || signal?.aborted) return;
+			if (allowedCommand(config, command, grants)) return config.accessToken;
+		}
 		let payload;
 		try {
-			const grants = await currentGrants();
-			if (!(await stillSignedIn())) return;
-			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
-			if (!allowedCommand(config, command, grants)) {
+			if (!(await checkedToken())) {
 				payload = { ok: false, error: "permission_denied" };
+			} else if (command.operation === "shell" || command.operation === "shell_job") {
+				payload = await terminal.run(command);
+			} else if ((reading || command.path?.startsWith("~")) && !validReadPath(command)) {
+				payload = { ok: false, error: "path_invalid" };
+			} else if (command.operation === "asset_original") {
+				payload = await uploadOriginal(serverUrl, command, checkedToken, signal);
 			} else {
-				payload =
-					command.operation === "shell" || command.operation === "shell_job"
-						? await terminal.run(command)
-						: await runFileOperation(command);
+				payload = await runFileOperation(command, signal);
 			}
 		} catch (err) {
 			payload = { ok: false, error: mapFsError(err) };
 		}
 		try {
-			await postResult(command.id, payload);
-		} catch (err) {
-			log(`[yonder-headless] post result failed (${command.id}): ${err.message}`);
+			if (signal?.aborted) return;
+			await postResult(
+				command.id,
+				payload,
+				signal,
+				reading && payload.error !== "permission_denied" ? checkedToken : undefined,
+			);
+		} catch {
+			if (!signal?.aborted) log(`[yonder-headless] post result failed (${command.id})`);
+		} finally {
+			if (controller) activeReads.delete(command.id);
 		}
 	}
 
@@ -274,31 +316,34 @@ export async function runDaemon({ log = console.log } = {}) {
 		};
 		arm();
 
-		ws.addEventListener("open", async () => {
+		let readyAttempt = 0;
+		let previousReady;
+		async function refreshReady() {
 			if (ws !== socket || stopped) return;
+			const attempt = ++readyAttempt;
 			const grants = await currentGrants().catch(() => null);
-			if (!(await stillSignedIn())) return;
-			if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) return;
-			if (!grants) {
+			if (!(await stillSignedIn()) || ws !== socket || ws.readyState !== WebSocket.OPEN || readyAttempt !== attempt)
+				return;
+			if (!Array.isArray(grants)) {
+				disconnect("grants unavailable");
 				ws.close();
 				return;
 			}
+			for (const { command, controller } of activeReads.values()) {
+				if (!allowedCommand(config, command, grants)) controller.abort();
+			}
+			const connections = [];
+			const writer = activeGrant(config, grants);
+			const reader = activeReader(config, grants);
+			if (writer) connections.push({ id: writer.id, revision: writer.revision, toolsVersion: TOOLS_VERSION });
+			if (reader) connections.push({ id: reader.id, revision: reader.revision, toolsVersion: READ_TOOLS_VERSION });
+			const frame = JSON.stringify({ type: "connector.ready", connections });
+			if (previousReady === frame) return;
+			previousReady = frame;
+			ws.send(frame);
+			if (heartbeatTimer) return;
 			clearTimeout(watchdog);
 			backoffMs = 1_000;
-			ws.send(
-				JSON.stringify({
-					type: "connector.ready",
-					connections: activeGrant(config, grants)
-						? [
-								{
-									id: config.connectionId,
-									revision: config.revision || 1,
-									toolsVersion: TOOLS_VERSION,
-								},
-							]
-						: [],
-				}),
-			);
 			log(`[yonder-headless] connected (${config.deviceName || config.deviceId}, connection=${config.connectionId})`);
 			void announce(grants);
 			void flush();
@@ -307,8 +352,9 @@ export async function runDaemon({ log = console.log } = {}) {
 				arm();
 				if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping", at: new Date().toISOString() }));
 			}, HEARTBEAT_MS);
-		});
+		}
 
+		ws.addEventListener("open", refreshReady);
 		ws.addEventListener("message", (event) => {
 			if (ws !== socket || stopped) return;
 			let msg;
@@ -322,9 +368,11 @@ export async function runDaemon({ log = console.log } = {}) {
 				void announce();
 				void flush();
 			}
+			if (msg?.type === "connectors.changed") void refreshReady();
+			if (msg?.type === "connector.command.cancelled") activeReads.get(msg.commandId)?.controller.abort();
 			if (relay && (msg?.type === "provider.relay.request" || msg?.type === "provider.relay.cancel")) void relay(msg);
 			if (msg?.type === "connector.command" && msg.command) {
-				void handleCommand(msg.command, ws);
+				void handleCommand(msg.command, ws, lifetime.signal);
 			}
 		});
 

@@ -65,6 +65,8 @@ export function sameBinding(saved, config) {
 	return (
 		!!saved &&
 		saved.connectionId === config.connectionId &&
+		saved.readGrant?.id === config.readGrant?.id &&
+		saved.readGrant?.revision === config.readGrant?.revision &&
 		saved.deviceId === config.deviceId &&
 		saved.serverUrl === config.serverUrl
 	);
@@ -97,8 +99,9 @@ export function clearConfig() {
 }
 
 export async function apiRequest(serverUrl, endpoint, { method = "GET", token, body, shell = false, signal } = {}) {
+	const multipart = body instanceof FormData;
 	const headers = {
-		...(body !== undefined ? { "content-type": "application/json" } : {}),
+		...(body !== undefined && !multipart ? { "content-type": "application/json" } : {}),
 		...(token ? { authorization: `Bearer ${token}` } : {}),
 		...(shell ? SHELL_CLIENT_HEADER : {}),
 	};
@@ -106,7 +109,8 @@ export async function apiRequest(serverUrl, endpoint, { method = "GET", token, b
 		method,
 		headers,
 		signal,
-		...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+		...(endpoint.startsWith("/v1/connector-commands/") ? { redirect: "error" } : {}),
+		...(body !== undefined ? { body: multipart ? body : JSON.stringify(body) } : {}),
 	});
 	const text = await res.text();
 	const json = text ? safeJson(text) : null;

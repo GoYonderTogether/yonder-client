@@ -14,7 +14,7 @@ import {
 	saveConfig,
 } from "./config.mjs";
 import { runDaemon } from "./daemon.mjs";
-import { deviceRead, loginCapabilities } from "./permissions.mjs";
+import { deviceRead, loginCapabilities, validReadGrant } from "./permissions.mjs";
 
 function parseArgs(argv) {
 	const [cmd = "help", ...rest] = argv;
@@ -120,19 +120,21 @@ async function login(flags) {
 				throw new Error("授权与所选权限不一致。");
 			return grant;
 		}
+		let readGrant;
 		if (capabilities.fileTools) {
 			const { items } = await apiRequest(serverUrl, "/v1/connectors", { token });
 			if (!Array.isArray(items)) throw new Error("无法核对本机读取授权。");
-			if (!deviceRead(deviceId, items)) {
-				if (flags["read-files"] !== true)
-					throw new Error("文件修改需要整机读取授权。确认需要时同时使用 --read-files 和 --file-tools。");
-				if (
-					(await ask(
-						"文件修改需新增整机读取授权（本账号可访问的全部文件）。此客户端不提供独立读取或搜索。确认授权请输入 YES: ",
-					)) !== "YES"
-				)
-					throw new Error("未授权整机读取。");
-				await create("local-files", { fileTools: false, terminal: false, desktop: false, browser: false });
+			const existing = deviceRead(deviceId, items);
+			if (flags["read-files"] === true) {
+				const consent = await ask("允许读取、搜索本系统账号能访问的全部文件，并按任务回传原件？输入 YES 确认: ");
+				if (consent !== "YES") throw new Error("未授权整机读取。");
+				const reader =
+					existing ??
+					(await create("local-files", { fileTools: false, terminal: false, desktop: false, browser: false }));
+				if (!validReadGrant(reader)) throw new Error("无法核对本机读取授权。");
+				readGrant = { id: reader.id, revision: reader.revision };
+			} else if (!existing) {
+				throw new Error("文件修改需要整机读取授权。确认需要时同时使用 --read-files 和 --file-tools。");
 			}
 		}
 		const created = await create("computer-control", capabilities);
@@ -144,6 +146,7 @@ async function login(flags) {
 			deviceName,
 			platform,
 			connectionId: created.id,
+			readGrant,
 			capabilities,
 			revision: created.revision,
 			updatedAt: new Date().toISOString(),
@@ -230,6 +233,7 @@ function help() {
 用法:
   yonder-headless login [--server URL] [--name 设备名] [--file-tools [--read-files]] [--terminal]
     必须明确选择文件修改（--file-tools）或以系统账号执行任意命令（--terminal），可同时选择。
+    同时传入 --file-tools 和 --read-files 并确认后，允许读取、搜索和回传整机文件。
   yonder-headless start                                  启动常驻无头守护进程
   yonder-headless status                                 查看配置与会话状态
   yonder-headless install-service                        输出系统常驻服务配置（systemd / launchd / schtasks）
