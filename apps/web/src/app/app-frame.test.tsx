@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { ApiError } from "@yonder/api-client";
+import * as data from "@yonder/ui-data";
 import type { AppShellProps } from "@yonder/ui-shell";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -333,6 +335,147 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 
 	await act(() => router.navigate("/tasks"));
 	expect(await screen.findByText("Watch list")).toBeVisible();
+	router.dispose();
+});
+
+const records = "/memory?view=recall&mode=files#recent";
+const recordState = {
+	fromRecord: "note-1",
+	tabLocation: records,
+	recordParentState: { recordParent: true, recordOriginKey: "list", recallTag: "reports" },
+};
+
+function mockRecordTask(item: object | null, error?: Error) {
+	vi.spyOn(data, "useItem").mockReturnValue(
+		(item
+			? { isSuccess: true, data: { id: "old", source: "subtask", botMemberId: "bot", ...item } }
+			: { isError: true, error }) as unknown as ReturnType<typeof data.useItem>,
+	);
+	vi.spyOn(data, "useConversations").mockReturnValue({
+		data: {
+			items: [
+				{
+					id: "main",
+					kind: "direct",
+					isPrimary: true,
+					members: [
+						{ kind: "person", memberId: "person" },
+						{ kind: "bot", memberId: "bot" },
+					],
+				},
+			],
+		},
+	} as ReturnType<typeof data.useConversations>);
+	return vi.spyOn(data, "useItemSession");
+}
+
+test.each(["subtask", "schedule_run"])(
+	"records open the existing owner chat for %s and Back restores the list",
+	async (source) => {
+		const sessions = mockRecordTask({ source });
+		const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records] });
+		render(<RouterProvider router={router} />);
+		await act(() => router.navigate("/tasks/old", { state: recordState }));
+		expect(router.state.location.pathname + router.state.location.search).toBe("/ai?activity=items&focus=old");
+		expect(router.state.location.state).toEqual(recordState);
+		expect(router.state.historyAction).toBe("REPLACE");
+		await act(() => capturedShell.back?.());
+		const { pathname, search, hash } = router.state.location;
+		expect(pathname + search + hash).toBe(records);
+		expect(sessions.mock.calls.every(([id]) => !id)).toBe(true);
+		router.dispose();
+	},
+);
+
+test.each([
+	{ source: "conversation" },
+	{ source: "meeting" },
+	{ source: "visit" },
+	{ archived: true },
+	{ botMemberId: "removed" },
+	{ id: "unexpected" },
+	null,
+])("a record with no safe direct chat preserves its original detail without creating a session: %j", async (item) => {
+	const sessions = mockRecordTask(item);
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records] });
+	render(<RouterProvider router={router} />);
+	await act(() => router.navigate("/tasks/old", { state: recordState }));
+	const { pathname, search, hash, state } = router.state.location;
+	expect(pathname + search + hash).toBe("/memory?view=recall&mode=files&record=note-1#recent");
+	const unavailable = item && ("archived" in item || "botMemberId" in item || "id" in item);
+	expect(state).toEqual({ ...recordState.recordParentState, ...(unavailable && { recordTaskUnavailable: true }) });
+	expect(router.state.historyAction).toBe("REPLACE");
+	expect(sessions.mock.calls.every(([id]) => !id)).toBe(true);
+	router.dispose();
+});
+
+const recordErrors = [
+	{ status: 403, code: "forbidden" },
+	{ status: 404, code: "not_found" },
+	{ status: 503, code: "upstream_unavailable" },
+] as const;
+test.each(recordErrors)(
+	"a record hides a permanently unavailable task, but a temporary error can retry ($status)",
+	async ({ status, code }) => {
+		const sessions = mockRecordTask(null, new ApiError({ code, status, message: "unavailable" }));
+		const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records] });
+		render(<RouterProvider router={router} />);
+		await act(() => router.navigate("/tasks/old", { state: recordState }));
+		expect(router.state.location.pathname).toBe("/memory");
+		expect(Boolean(router.state.location.state?.recordTaskUnavailable)).toBe(status !== 503);
+		expect(sessions.mock.calls.every(([id]) => !id)).toBe(true);
+		router.dispose();
+	},
+);
+
+test.each(recordErrors)(
+	"explicit task error $status returns to the existing original once",
+	async ({ status, code }) => {
+		const sessions = mockRecordTask(null, new ApiError({ code, status, message: "unavailable" }));
+		const origin = "/memory?record=note-1";
+		const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records] });
+		render(<RouterProvider router={router} />);
+		await act(() => router.navigate(origin, { state: { recordParent: true } }));
+		const state = {
+			...recordState,
+			tabLocation: origin,
+			explicitRecordTask: true,
+			recordParentState: { recordParent: true, recordOriginKey: router.state.location.key },
+		};
+		await act(() => router.navigate("/tasks/old", { state }));
+		expect(router.state.location.pathname + router.state.location.search).toBe(origin);
+		expect(Boolean(router.state.location.state.recordTaskUnavailable)).toBe(status !== 503);
+		await act(() => router.navigate(-1));
+		expect(router.state.location.hash).toBe("#recent");
+		expect(sessions.mock.calls.every(([id]) => !id)).toBe(true);
+		router.dispose();
+	},
+);
+
+test("only an explicit action on the same original can open the separate discussion", async () => {
+	const sessions = mockRecordTask({ source: "meeting" });
+	const origin = "/memory?record=note-1";
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records, origin] });
+	render(<RouterProvider router={router} />);
+	const state = { ...recordState, tabLocation: origin, explicitRecordTask: true };
+	await act(() => router.navigate("/tasks/old", { state }));
+	expect(router.state.location.pathname).toBe("/tasks/old");
+	expect(sessions).toHaveBeenCalledWith("old");
+	await act(() => capturedShell.back?.());
+	expect(router.state.location.pathname + router.state.location.search).toBe(origin);
+	router.dispose();
+});
+
+test("an unavailable task opened from its record detail pops back without stacking the detail twice", async () => {
+	const sessions = mockRecordTask({ source: "meeting" });
+	const origin = "/memory?record=note-1";
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: [records, origin] });
+	render(<RouterProvider router={router} />);
+	const key = router.state.location.key;
+	await act(() => router.navigate("/tasks/old", { state: { ...recordState, tabLocation: origin } }));
+	expect(router.state.location.key).toBe(key);
+	expect(router.state.historyAction).toBe("POP");
+	expect(sessions.mock.calls.every(([id]) => !id)).toBe(true);
 	router.dispose();
 });
 

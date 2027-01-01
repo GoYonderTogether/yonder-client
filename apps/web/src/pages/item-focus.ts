@@ -5,8 +5,21 @@ export type ItemFocus = { id: string; item: ItemDetail | undefined; failed: bool
 export type FocusedChat = ItemFocus & {
 	messages: CachedMessage[];
 	anchor: Message | undefined;
+	legacyNotice?: boolean;
 	context?: { messages: CachedMessage[]; hasEarlier: boolean; loadEarlier?: () => void; loading: boolean };
 };
+
+// Older tasks may have only system notices. These can explain a result but can never receive a reply.
+export function hasLegacyTaskNotice(item: ItemDetail, history: readonly CachedMessage[]) {
+	if (item.source !== "subtask" || !item.relatedMessages?.length) return false;
+	return item.relatedMessages.every(
+		(message) =>
+			message.type === "task_notice" &&
+			message.taskNotice?.id === item.id &&
+			!message.recalled &&
+			!history.some((current) => current.id === message.id && current.recalled),
+	);
+}
 
 // A message can belong to multiple items. Only follow explicit links, never adjacent turns,
 // a common keyword, a time range, or the whole conversation where the work was dispatched.
@@ -49,6 +62,7 @@ export function relatedMessages(item: ItemDetail, history: readonly CachedMessag
 
 export function focusAnchor(item: ItemDetail, conversation: Conversation, messages: readonly Message[]) {
 	if (
+		item.archived ||
 		conversation.kind !== "direct" ||
 		conversation.visit ||
 		conversation.closedReason ||

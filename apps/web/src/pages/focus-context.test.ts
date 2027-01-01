@@ -95,3 +95,33 @@ test("no focus or a different Bot never exposes or requests conversation context
 	expect(renderHook(() => useFocusedChat(undefined, main, h)).result.current).toBeUndefined();
 	expect(fetch).not.toHaveBeenCalled();
 });
+
+test("only explicit legacy task notices explain a result, never a reply, and a later recall wins", () => {
+	const notice = row("03", {
+		type: "task_notice",
+		body: null,
+		taskNotice: { id: focus.id, title: "Report", status: "completed" },
+	});
+	const task = { ...focus.item, source: "subtask" as const, relatedMessages: [notice] };
+	const { result, rerender } = renderHook(
+		({ item, messages }: { item: ItemDetail; messages: CachedMessage[] }) =>
+			useFocusedChat({ ...focus, item }, main, history(vi.fn(), messages)),
+		{ initialProps: { item: task, messages: [notice] } },
+	);
+	expect(result.current?.legacyNotice).toBe(true);
+	expect(result.current?.anchor).toBeUndefined();
+	expect(result.current?.messages).toEqual([]);
+	const recalled = { ...notice, recalled: { at: "05", by: "owner" as const } };
+	rerender({ item: task, messages: [recalled] });
+	expect(result.current?.legacyNotice).toBe(false);
+	for (const relatedMessages of [
+		[recalled],
+		[notice, row("04", { body: null })],
+		[row("05", { type: "system" })],
+		[row("06", { type: "task_notice", taskNotice: { id: "other", title: "Report", status: "completed" } })],
+	]) {
+		rerender({ item: { ...task, relatedMessages }, messages: [] });
+		expect(result.current?.legacyNotice).toBe(false);
+		expect(result.current?.anchor).toBeUndefined();
+	}
+});

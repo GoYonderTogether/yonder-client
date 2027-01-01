@@ -8,6 +8,7 @@ import { ItemCheck } from "./bot-status/item-check.tsx";
 import { itemLatestSummary, itemUpdates, useItemMarks } from "./item-updates.ts";
 import { LongMessageCollapse } from "./long-message-collapse.tsx";
 import { MessageContent } from "./message-content.tsx";
+import { documentPreview, messagePreview } from "./message-preview.ts";
 import { TaskBubble } from "./static-message-bubble.tsx";
 import { taskStatement } from "./task-brief.ts";
 
@@ -19,6 +20,15 @@ const updateState = {
 	upcoming: "tasks.progressUpcoming",
 	failed: "tasks.itemStateFailed",
 } as const;
+
+// An excerpt belongs only to the folded report. Never show a cut sentence or technical evidence.
+function reportOpening(report: string) {
+	const first = report.split(/\r?\n/, 1)[0] ?? "";
+	if (/^[#>]|^`{3}|^~~~/.test(first) || activityPreview(first) !== first) return null;
+	const text = documentPreview(first);
+	if (!/\p{L}/u.test(text) || /[\\/_=]|[：:,，…]$/u.test(text) || activityPreview(text) !== text) return null;
+	return text;
+}
 
 // History belongs to the user-facing item, never to a single execution or its tool calls.
 export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messages?: readonly Message[] }) {
@@ -59,6 +69,8 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 	const detailsId = useId();
 	const [detailsFor, setDetailsFor] = useState<string>();
 	const expanded = detailsFor === execution;
+	const opening =
+		report && technical && !waiting && !expanded && !markdown && !showNote ? distinct(reportOpening(report)) : null;
 	const prose = (part: "progress" | "result", body: string) => {
 		const content = <MessageContent body={body} />;
 		// Older responses may carry the only pending question at the end of the report.
@@ -71,7 +83,13 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 		);
 	};
 	const marks = useItemMarks(item);
-	const [open, setOpen] = useState(!markdown);
+	const [expandedHistory, setOpen] = useState<boolean>();
+	const open =
+		expandedHistory ??
+		(waiting ||
+			item.state === "failed" ||
+			updates.some((update) => update.state === "waiting_user" || update.state === "failed") ||
+			!(messages.length || markdown || showNote || showReport || item.files?.length));
 	// Anchor the first revealed update so incoming updates don't push it out of view.
 	const [oldest, setOldest] = useState<string>();
 	const first = oldest ? updates.findIndex((entry) => entry.id === oldest) : -1;
@@ -105,6 +123,9 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 						{showNote && !failure && <MessageContent body={activityPreview(note)} />}
 						{markdown && prose("progress", markdown)}
 						{showReport && readable && prose("result", readable)}
+						{opening && !messages.some(({ body }) => body && messagePreview(body).includes(opening)) && (
+							<p>{opening}</p>
+						)}
 						{showReport && technical && (
 							<div className="min-w-0 border-t border-[var(--color-border-default)]">
 								<Disclosure
@@ -144,7 +165,13 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 			{header}
 			<TaskBubble>
 				<section className="min-w-0">
-					<Disclosure label={label} expanded={open} controls={listId} onToggle={() => setOpen(!open)} />
+					<Disclosure
+						label={label}
+						summary={updates.length}
+						expanded={open}
+						controls={listId}
+						onToggle={() => setOpen(!open)}
+					/>
 					<ol id={listId} ref={list} aria-label={label} hidden={!open} className="mt-[var(--spacing-3)] list-none p-0">
 						<li className={line}>
 							<div className="flex size-8 shrink-0 items-center justify-center">

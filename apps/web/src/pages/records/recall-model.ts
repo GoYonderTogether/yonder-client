@@ -1,10 +1,42 @@
 import { BRANDS, CUSTOM_RECORD_PRESETS, PlaceClusters } from "@yonder/protocol";
 import type { TFunction } from "i18next";
+import type { Location } from "react-router";
+import { isLocalTaskId } from "../../lib/local-task-route.ts";
 import { localDay } from "../items-format.ts";
 import { isDateOnly, parseDay, timelineOrder } from "../memory/memory-format.ts";
 import type { PersonalRecord, PersonalRecordKind } from "./records-api.ts";
 
 export type OpenRecord = (record: PersonalRecord) => void;
+
+function isRecordTaskId(id: string | undefined): id is string {
+	return (
+		typeof id === "string" && /^[\w-][\w.:-]*$/.test(id) && id !== "new" && id !== "scheduled" && !isLocalTaskId(id)
+	);
+}
+
+// A record can mention a task without being that task. Only an explicit "View task"
+// on the original may follow a secondary reference.
+export function recordTaskLink(r: PersonalRecord, location: Location, explicit = false) {
+	const id = r.itemId;
+	if (!isRecordTaskId(id) || r.meetingId || r.path || !r.id) return;
+	if (!explicit && (r.kind !== "item" || r.sourceMeetingId || r.attachments.length || r.url)) return;
+	const { recordTag, recallTag } = location.state ?? {};
+	return {
+		to: `/tasks/${encodeURIComponent(id)}`,
+		state: {
+			fromRecord: r.id,
+			...(explicit && { explicitRecordTask: true }),
+			tabLocation: `${location.pathname}${location.search}${location.hash}`,
+			recordParentState: {
+				recordParent: true,
+				recordOriginKey: location.key,
+				...(recordTag && { recordTag }),
+				...(recallTag && { recallTag }),
+			},
+		},
+	};
+}
+
 export const modes = ["timeline", "media", "map", "topics", "files"] as const;
 export const sources = [
 	"note",

@@ -14,14 +14,16 @@ import {
 	PinOff,
 	Trash2,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useRegisterRecordComposer } from "../../app/record-dock.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
 import { AboutEntry, MemoryColumn } from "../memory/memory-home.tsx";
 import { RecallDetail } from "./recall-detail.tsx";
+import { recordTaskLink } from "./recall-model.ts";
 import { RecallModes, recallMode } from "./recall-modes.tsx";
+import { ReturningRecord } from "./recall-rows.tsx";
 import { RecallView } from "./recall-view.tsx";
 import { RecordComposer } from "./record-composer.tsx";
 import { RecordFeed } from "./record-feed.tsx";
@@ -142,6 +144,18 @@ type OverlayState =
 	| { kind: "new"; files?: File[]; place?: boolean }
 	| { kind: "delete"; record: PersonalRecord };
 
+// A task unmounts the records frame. Keep only the originating visit in memory,
+// never the search text in a URL, browser history or persistent storage.
+let lastVisit:
+	| {
+			owner: string;
+			key: string;
+			resume: RefObject<RecordSearchReturn | null>;
+			offsets: Map<string, number>;
+			openedId?: string;
+	  }
+	| undefined;
+
 export function RecordsPage() {
 	const { t } = useTranslation();
 	const { mode, listVisible } = useShellChrome();
@@ -155,12 +169,22 @@ export function RecordsPage() {
 	const reviewing = params.get("view") === "recall";
 	const folders = params.get("view") === "folders";
 	const [sheet, setSheet] = useState<OverlayState>();
-	const resume = useRef<RecordSearchReturn | null>(null);
+	const previous =
+		owner &&
+		lastVisit?.owner === owner &&
+		(lastVisit.key === location.key || lastVisit.key === location.state?.recordOriginKey)
+			? lastVisit
+			: undefined;
+	const [returning] = useState(() => previous?.openedId && { id: previous.openedId, owner, key: location.key });
+	const resume = useRef<RecordSearchReturn | null>(previous?.resume.current ?? null);
 	const query = useRecord(id);
 	const page = useRecords({ view: "home", limit: 40, ...(tag && { tag }) }, !reviewing && !folders);
 	const { remove } = useRecordActions();
 	const frame = useRef<HTMLElement>(null);
-	const offsets = useRef(new Map<string, number>());
+	const offsets = useRef(previous?.offsets ?? new Map<string, number>());
+	useLayoutEffect(() => {
+		lastVisit = owner ? { owner, key: location.key, resume, offsets: offsets.current } : undefined;
+	}, [owner, location.key]);
 	const section =
 		id ?? (reviewing ? `recall-${recallMode(params)}` : folders ? "folders" : tag ? `tag:${tag}` : "home");
 	useLayoutEffect(() => {
@@ -177,12 +201,20 @@ export function RecordsPage() {
 	}, [section]);
 	const onOpen = (r: PersonalRecord, search?: string) => {
 		if (id === r.id) return;
+		const replace = Boolean(window.history.state?.attachmentPreview);
+		const task = recordTaskLink(r, location);
+		if (task) {
+			if (reviewing && !resume.current && lastVisit?.key === location.key && lastVisit.owner === owner) {
+				lastVisit.openedId = r.id;
+			}
+			return navigate(task.to, { replace, state: task.state });
+		}
 		const next = new URLSearchParams(params);
 		next.set("record", r.id);
 		navigate(
 			{ pathname: home, search: next.toString() },
 			{
-				replace: Boolean(window.history.state?.attachmentPreview),
+				replace,
 				state: {
 					recordParent: true,
 					...(tag && { recordTag: location.state.recordTag }),
@@ -276,14 +308,18 @@ export function RecordsPage() {
 			>
 				<div hidden={!!id}>
 					{reviewing ? (
-						<>
+						<ReturningRecord
+							value={
+								returning && owner === returning.owner && location.key === returning.key ? returning.id : undefined
+							}
+						>
 							{recallMode(params) === "timeline" && !location.state?.recallTag && <AboutEntry botName={botName} />}
 							<RecallView
 								key={recallMode(params)}
 								onOpen={onOpen}
 								onAddPlace={() => setSheet({ kind: "new", place: true })}
 							/>
-						</>
+						</ReturningRecord>
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (

@@ -5,13 +5,14 @@ import type { CachedMessage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { expect, test, vi } from "vitest";
-import { FocusedMessages, focusSections } from "./focused-messages.tsx";
+import { FocusedMessages, focusSections, useFocusBack } from "./focused-messages.tsx";
 
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useItemActions: () => ({ cancel: {}, subtask: {}, split: {} }),
+	useBotStatus: () => ({ data: { items: [] } }),
 }));
 vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: null }) }));
 vi.mock("./conversation-messages.tsx", () => ({
@@ -50,11 +51,25 @@ test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable
 		startedAt: row(1).createdAt,
 		result,
 	} as ItemDetail;
-	const view = (failed = false, bot = "bot", messages: CachedMessage[] = [], overrides: Partial<ItemDetail> = {}) => (
+	const view = (
+		failed = false,
+		bot = "bot",
+		messages: CachedMessage[] = [],
+		overrides: Partial<ItemDetail> = {},
+		legacyNotice = false,
+	) => (
 		<MemoryRouter initialEntries={["/ai?focus=task"]}>
 			<I18nextProvider i18n={createI18n("en")}>
 				<FocusedMessages
-					focus={{ id: "task", item: { ...item, ...overrides }, messages, anchor: undefined, failed, retry: vi.fn() }}
+					focus={{
+						id: "task",
+						item: { ...item, ...overrides },
+						messages,
+						anchor: undefined,
+						failed,
+						legacyNotice,
+						retry: vi.fn(),
+					}}
 					conversation={{ id: "chat", kind: "direct", members: [{ kind: "bot", memberId: bot }] } as Conversation}
 					person={undefined}
 					bot={undefined}
@@ -76,6 +91,19 @@ test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable
 	expect(screen.queryByText(result)).toBeNull();
 	rerender(view(false, "bot", [], { relatedMessages: [row(1)] }));
 	expect(screen.queryByText(result)).toBeNull();
+	if (source === "subtask") {
+		const notice = {
+			...row(1),
+			type: "task_notice",
+			body: null,
+			taskNotice: { id: item.id, title: item.title, status: "completed" },
+		} as const;
+		rerender(view(false, "bot", [], { relatedMessages: [notice] }, true));
+		expect(screen.getByText(result)).toBeVisible();
+		expect(screen.queryByRole("article")).toBeNull();
+		rerender(view(false, "bot", [], { relatedMessages: [notice] }, false));
+		expect(screen.queryByText(result)).toBeNull();
+	}
 	rerender(view(false, "bot", [row(2)]));
 	expect(screen.getByText(result)).toBeVisible();
 	rerender(view(false, "bot", [{ ...row(1), body: result }]));
@@ -91,6 +119,95 @@ test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable
 	rerender(phone(view()));
 	expect(screen.getByRole("heading", { name: item.title })).toBeVisible();
 	expect(screen.getByText(result)).toBeVisible();
+});
+
+function Destination() {
+	const { pathname, search } = useLocation();
+	useFocusBack(true);
+	return (
+		<output>
+			{pathname}
+			{search}
+		</output>
+	);
+}
+
+function openRun(fromRecord: boolean, result = "Finished") {
+	const origin = "/memory?view=recall&mode=timeline";
+	const state = fromRecord ? { fromRecord: "item:task", tabLocation: origin } : null;
+	const item = {
+		id: "task",
+		botMemberId: "bot",
+		title: "Weekly review",
+		source: "subtask",
+		state: "completed",
+		startedAt: row(1).createdAt,
+		result,
+	} as ItemDetail;
+	const earlier = { ...item, id: "earlier", title: "Last week" };
+	const view = (messages: CachedMessage[]) => (
+		<MemoryRouter initialEntries={[origin, { pathname: "/ai", search: "?activity=items&focus=task", state }]}>
+			<I18nextProvider i18n={createI18n("en")}>
+				<Destination />
+				<FocusedMessages
+					focus={{
+						id: item.id,
+						item: { ...item, executions: [earlier, item] },
+						messages,
+						anchor: undefined,
+						failed: false,
+						retry: vi.fn(),
+					}}
+					conversation={{ id: "chat", kind: "direct", members: [{ kind: "bot", memberId: "bot" }] } as Conversation}
+					person={undefined}
+					bot={undefined}
+					contacts={undefined}
+					disconnected={false}
+				/>
+			</I18nextProvider>
+		</MemoryRouter>
+	);
+	const { rerender } = render(view([]));
+	return { origin, load: (messages: CachedMessage[]) => rerender(view(messages)) };
+}
+
+test("a report with related activity keeps one disclosure as the original messages arrive", () => {
+	const { load } = openRun(false, "The weekly review is complete.\n\nFile: /Users/test/report.md");
+	const details = { name: "Detailed result" };
+	expect(screen.getByRole("button", details)).toBeVisible();
+	load([row(2), row(3)]);
+	expect(screen.getAllByRole("article")).toHaveLength(2);
+	expect(screen.getAllByRole("button", details)).toHaveLength(1);
+	expect(screen.getAllByText("The weekly review is complete.")).toHaveLength(1);
+	fireEvent.click(screen.getByRole("button", details));
+	load([row(2), row(3)]);
+	expect(screen.getByRole("button", { ...details, expanded: true })).toBeVisible();
+	expect(screen.getAllByText(/report.md/)).toHaveLength(1);
+});
+
+test.each([true, false])(
+	"ordinary related runs fold the same way with or without a record opener (%s)",
+	(fromRecord) => {
+		openRun(fromRecord);
+		expect(screen.getByText("Finished")).toBeVisible();
+		expect(screen.queryByRole("link", { name: /Last week/ })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Related activity", expanded: false }));
+		expect(screen.getByRole("link", { name: /Last week/ })).toHaveAttribute("href", "/ai?activity=items&focus=earlier");
+		expect(Boolean(screen.queryByRole("button", { name: "Item actions" }))).toBe(fromRecord);
+	},
+);
+
+test("a completed task can return to its record or the exact filtered list", () => {
+	const { origin } = openRun(true);
+	fireEvent.click(screen.getByRole("button", { name: "Item actions" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Record" }));
+	expect(screen.getByRole("status")).toHaveTextContent(`${origin}&record=item%3Atask`);
+});
+
+test("Back goes straight to the filtered list that opened the task", () => {
+	const { origin } = openRun(true);
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.getByRole("status")).toHaveTextContent(origin);
 });
 
 test("the gap precedes the loaded range and duplicate linked messages do not reappear in context", () => {

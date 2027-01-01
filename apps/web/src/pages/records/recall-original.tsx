@@ -1,27 +1,26 @@
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useOpenMemoryFile } from "../memory/memory-file-detail.tsx";
 import { useSourceNavigation } from "../memory/memory-navigation.ts";
+import { recordTaskLink } from "./recall-model.ts";
 import type { PersonalRecord } from "./records-api.ts";
 
-export function useOpenOriginal() {
+export function useOpenOriginal(r: PersonalRecord) {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const source = useSourceNavigation();
 	const openFile = useOpenMemoryFile();
-	return (r: PersonalRecord) => {
-		if (r.meetingId) source.target(null, r.meetingId, r.title);
-		else if (r.path) openFile(r.path, r.title);
-		else if (r.itemId) navigate(`/tasks/${encodeURIComponent(r.itemId)}`);
-		else if (r.conversationId)
-			source.target({ type: "conversation", conversationId: r.conversationId, messageId: r.messageId ?? null });
-		else if (r.entryId) navigate("/memory/timeline", { state: { memoryEntry: r.entryId } });
-	};
-}
-
-export function originalAction(r: PersonalRecord) {
-	if (r.meetingId) return "recall.transcript";
-	if (r.path) return "recall.document";
-	if (r.itemId) return "recall.work";
-	if (r.conversationId) return "recall.conversation";
-	if (r.entryId) return "recall.event";
-	return undefined;
+	const { path, conversationId, messageId, entryId } = r;
+	if (path) return { label: "recall.document", open: () => openFile(path, r.title) };
+	if (r.itemId) {
+		const task = recordTaskLink(r, location, true);
+		if (!task || location.state?.recordTaskUnavailable) return;
+		return { label: "recall.work", open: () => navigate(task.to, { state: task.state }) };
+	}
+	if (conversationId)
+		return {
+			label: "recall.conversation",
+			open: () => source.target({ type: "conversation", conversationId, messageId: messageId ?? null }),
+		};
+	if (entryId)
+		return { label: "recall.event", open: () => navigate("/memory/timeline", { state: { memoryEntry: entryId } }) };
 }

@@ -1,7 +1,7 @@
 import type { Conversation } from "@yonder/protocol";
 import type { CachedMessage, useMessages } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef } from "react";
-import { type FocusedChat, focusAnchor, type ItemFocus, relatedMessages } from "./item-focus.ts";
+import { type FocusedChat, focusAnchor, hasLegacyTaskNotice, type ItemFocus, relatedMessages } from "./item-focus.ts";
 
 // The first page is already displayed by the main chat. Two more pages are enough
 // to bridge recent items without silently walking years of conversation history.
@@ -51,8 +51,8 @@ export function useFocusedChat(
 		else if (initial.current?.key !== key) initial.current = { key, count: pageCount };
 	}, [key, pageCount]);
 	const base = initial.current?.key === key ? initial.current.count : pageCount;
-	const { messages, context } = useMemo(() => {
-		if (!conversationId || !item) return { messages: [], context: [] };
+	const { messages, context, legacyNotice } = useMemo(() => {
+		if (!conversationId || !item) return { messages: [], context: [], legacyNotice: false };
 		const current: CachedMessage[] = [];
 		const source: CachedMessage[] = [];
 		for (let i = (pages?.length ?? 0) - 1; i >= 0; i--) {
@@ -62,7 +62,11 @@ export function useFocusedChat(
 				if (i < base || message.recalled) source.push(message);
 			}
 		}
-		return { messages: relatedMessages(item, source), context: visibleHistory(current) };
+		return {
+			messages: relatedMessages(item, source),
+			context: visibleHistory(current),
+			legacyNotice: hasLegacyTaskNotice(item, source),
+		};
 	}, [conversationId, item, pages, base]);
 	const first = messages[0];
 	const { fetchNextPage, hasNextPage, isFetching, isError } = history;
@@ -75,6 +79,7 @@ export function useFocusedChat(
 	return {
 		...focus,
 		messages,
+		legacyNotice,
 		anchor: item && target && conversationId ? focusAnchor(item, target, messages) : undefined,
 		...(first && conversationId
 			? {

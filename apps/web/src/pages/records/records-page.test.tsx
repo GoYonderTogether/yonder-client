@@ -4,9 +4,11 @@ import type { PersonalRecord, PersonalRecordQuery } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { ShellProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
-import { BrowserRouter, MemoryRouter, useLocation } from "react-router";
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { RecordDockProvider } from "../../app/record-dock.tsx";
+import { recordDetailTarget } from "../../app/use-frame-back.ts";
+import { recordTaskLink } from "./recall-model.ts";
 import { RecordsPage, RecordsSidebar } from "./records-page.tsx";
 
 const pin = vi.hoisted(() => vi.fn());
@@ -33,13 +35,18 @@ const hit: PersonalRecord = {
 	title: "Trip plan",
 	tags: ["hike"],
 };
+const task: PersonalRecord = { ...record, kind: "item", id: "item:schedule", itemId: "run_1", title: "Daily plan" };
+let listing = record;
+let timeline: PersonalRecord[] = [];
+let searchHit = hit;
 vi.mock("./records-api.ts", () => ({
 	useRecordTags: () => ({ tags: sidebarTags().map((name) => ({ name, count: 1 })) }),
 	useRecord: () => ({ data: opened }),
 	useRecords: (query: PersonalRecordQuery, enabled = true) => {
-		if (query.view === "home") return { records: [record] };
+		if (query.view === "home") return { records: [listing] };
+		if (query.limit === 500 && query.mode !== "topics") return { records: query.mode ? [] : [listing, ...timeline] };
 		if (enabled && query.mode !== "topics") searchQuery(query);
-		return { records: enabled && query.q !== "absent" ? [hit] : [] };
+		return { records: enabled && query.q !== "absent" ? [searchHit] : [] };
 	},
 	useRecordActions: () => ({ change: { mutate: pin }, remove: {} }),
 }));
@@ -49,7 +56,11 @@ vi.mock("@yonder/ui-data", () => ({
 	useMemoryFile: () => ({ isSuccess: false }),
 }));
 vi.mock("./record-feed.tsx", () => ({
-	RecordFeed: ({ activeTag }: { activeTag: string }) => <p>{activeTag ? "Filtered notes" : "Saved notes"}</p>,
+	RecordFeed: ({ activeTag, onOpen }: { activeTag: string; onOpen: (r: PersonalRecord) => void }) => (
+		<button type="button" onClick={() => onOpen(listing)}>
+			{activeTag ? "Filtered notes" : "Saved notes"}
+		</button>
+	),
 }));
 vi.mock("./record-composer.tsx", () => ({ RecordComposer: () => null }));
 vi.mock("./recall-detail.tsx", () => ({
@@ -58,20 +69,155 @@ vi.mock("./recall-detail.tsx", () => ({
 		return <p title={location.search}>{search || "Note details"}</p>;
 	},
 }));
-vi.mock("./recall-view.tsx", () => ({
-	RecallView: ({ onOpen }: { onOpen: (r: PersonalRecord) => void }) => (
-		<button type="button" onClick={() => onOpen(record)}>
-			Open result
-		</button>
-	),
-}));
-vi.mock("./recall-rows.tsx", () => ({ RecordCover: () => null }));
 vi.mock("./record-preview.ts", () => ({ recordTitle: (r: PersonalRecord) => r.title }));
 const i18n = createI18n("zh-CN");
 afterEach(() => {
 	cleanup();
 	opened = record;
+	listing = record;
+	timeline = [];
+	searchHit = hit;
 	vi.resetAllMocks();
+});
+
+function TaskRoute() {
+	const { pathname, state } = useLocation();
+	const navigate = useNavigate();
+	const target = recordDetailTarget(state);
+	return (
+		<>
+			<button type="button" onClick={() => navigate(-1)}>
+				{pathname}
+			</button>
+			{target && (
+				<button type="button" onClick={() => navigate(target.to, { replace: true, state: target.state })}>
+					{state.fromRecord}
+				</button>
+			)}
+		</>
+	);
+}
+function RecordRoutes({ sidebar = false }) {
+	return (
+		<Routes>
+			<Route
+				path="/memory"
+				element={
+					<>
+						{sidebar && <RecordsSidebar />}
+						<RecordsPage />
+					</>
+				}
+			/>
+			<Route path="/tasks/:id" element={<TaskRoute />} />
+		</Routes>
+	);
+}
+
+test.each([
+	{ name: "Filtered notes", search: "", state: { recordTag: { owner: "test", name: "hike" } } },
+	{ name: task.title, search: "?view=recall&mode=timeline", state: { recallTag: "hike" } },
+	{ name: "Daily plan", search: "", state: null },
+])("an item in $name goes straight to its run and restores the list on Back", async ({ name, search, state }) => {
+	opened = listing = { ...task, pinned: true };
+	const { container } = render(
+		<I18nextProvider i18n={i18n}>
+			<MemoryRouter initialEntries={[{ pathname: "/memory", search, state }]}>
+				<ShellProvider value={{ mode: "wide", left: null, meOpen: false, listVisible: true }}>
+					<RecordRoutes sidebar />
+				</ShellProvider>
+			</MemoryRouter>
+		</I18nextProvider>,
+	);
+	const frame = () => container.querySelector<HTMLElement>(".records")?.closest<HTMLElement>("[data-frame-scroll]");
+	const scroll = frame();
+	if (!scroll) throw new Error("missing records scroller");
+	fireEvent.scroll(scroll, { target: { scrollTop: 417 } });
+	fireEvent.click(screen.getByText(name));
+	expect(screen.queryByText("Note details")).toBeNull();
+	expect(await screen.findByText(task.id)).toBeVisible();
+	fireEvent.click(screen.getByText("/tasks/run_1"));
+	expect(await screen.findByText(name)).toBeVisible();
+	expect(frame()?.scrollTop).toBe(417);
+	expect(pin).not.toHaveBeenCalled();
+});
+
+test.each([
+	{ label: /其余资料/, at: record.at, original: false },
+	{ label: /更多日期的资料/, at: "2026-12-21", original: false },
+	{ label: /更多日期的资料/, at: "2026-12-21", original: true },
+])(
+	"Back reopens only the unsaved task group, including after viewing the original: %j",
+	async ({ label, at, original }) => {
+		opened = listing = { ...task, saved: false, pinned: false, at };
+		timeline = [
+			record,
+			{
+				...listing,
+				id: "item:other",
+				itemId: "run_2",
+				title: "Other task",
+				at: at === record.at ? "2026-12-21" : record.at,
+			},
+		];
+		render(
+			<I18nextProvider i18n={i18n}>
+				<MemoryRouter initialEntries={["/memory?view=recall&mode=timeline"]}>
+					<ShellProvider value={{ mode: "wide", left: null, meOpen: false }}>
+						<RecordRoutes />
+					</ShellProvider>
+				</MemoryRouter>
+			</I18nextProvider>,
+		);
+		expect(screen.queryByText(task.title)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: label }));
+		fireEvent.click(screen.getByText(task.title));
+		if (original) {
+			fireEvent.click(await screen.findByText(task.id));
+			fireEvent.click(await screen.findByRole("button", { name: "返回" }));
+		} else fireEvent.click(await screen.findByText("/tasks/run_1"));
+		expect(await screen.findByText(task.title)).toBeVisible();
+		expect(screen.queryByText("Other task")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "收起资料" }));
+		expect(screen.queryByText(task.title)).toBeNull();
+		expect(pin).not.toHaveBeenCalled();
+	},
+);
+
+test("only unambiguous task records can bypass the record viewer", () => {
+	const location = { pathname: "/memory", search: "", hash: "", key: "visit", state: null };
+	for (const itemId of [
+		"",
+		"  ",
+		".",
+		"..",
+		"a/b",
+		"new",
+		"scheduled",
+		"local-new",
+		"local-00000000-0000-0000-0000-000000000001",
+	]) {
+		expect(recordTaskLink({ ...task, itemId }, location, true)).toBeUndefined();
+	}
+	for (const kind of [
+		"note",
+		"recording",
+		"message",
+		"memory",
+		"event",
+		"file",
+		"attachment",
+		"photo",
+		"place",
+	] as const)
+		expect(recordTaskLink({ ...task, kind }, location)).toBeUndefined();
+	for (const source of [
+		{ path: "work.md" },
+		{ meetingId: "m" },
+		{ sourceMeetingId: "m" },
+		{ url: "https://example.org" },
+	])
+		expect(recordTaskLink({ ...task, ...source }, location)).toBeUndefined();
 });
 
 test.each(["mobile", "wide"] as const)(
@@ -98,13 +244,13 @@ test.each(["mobile", "wide"] as const)(
 		expect(screen.getByRole("button", { name: "搜索记录、文件或地点" })).toBeEnabled();
 		scroll.scrollTop = 417;
 		fireEvent.scroll(scroll);
-		fireEvent.click(screen.getByText("Open result"));
+		fireEvent.click(screen.getByText(record.title));
 		await screen.findByText("Note details");
 		expect(scroll.scrollTop).toBe(0);
 		fireEvent.click(screen.getByRole("button", { name: "固定到重点顶部" }));
 		expect(pin).toHaveBeenCalledWith({ id: record.id, pinned: true }, expect.anything());
 		fireEvent.click(screen.getByRole("button", { name: "返回" }));
-		await screen.findByText("Open result");
+		await screen.findByText(record.title);
 		expect(scroll.scrollTop).toBe(417);
 		fireEvent.click(screen.getByRole("radio", { name: "重点" }));
 		await screen.findByText("Saved notes");
@@ -129,7 +275,7 @@ test("the All records tab opens the existing About page even when the preview ha
 	expect(window.location.pathname).toBe("/memory/about");
 });
 
-async function launchSearch(mode: "wide" | "mobile") {
+async function launchSearch(mode: "wide" | "mobile", result = hit) {
 	if (mode === "mobile") {
 		Object.assign(HTMLDialogElement.prototype, {
 			showModal(this: HTMLDialogElement) {
@@ -144,13 +290,13 @@ async function launchSearch(mode: "wide" | "mobile") {
 		});
 	}
 	window.history.replaceState(null, "", mode === "mobile" ? "/memory?view=recall&mode=map" : "/memory");
-	opened = hit;
+	opened = searchHit = result;
 	render(
 		<I18nextProvider i18n={i18n}>
 			<BrowserRouter>
 				<RecordDockProvider enabled>
 					<ShellProvider value={{ mode, desktop: mode === "wide", left: null, meOpen: false }}>
-						<RecordsPage />
+						<RecordRoutes />
 					</ShellProvider>
 				</RecordDockProvider>
 			</BrowserRouter>
@@ -164,6 +310,38 @@ async function launchSearch(mode: "wide" | "mobile") {
 	expect(screen.queryByText("Trip plan")).toBeNull();
 	return input;
 }
+
+test.each(["mobile", "wide"] as const)(
+	"returning from an item in %s restores search once, then allows closing",
+	async (mode) => {
+		const input = await launchSearch(mode, { ...task, tags: ["hike"] });
+		fireEvent.change(input, { target: { value: "mountain" } });
+		fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+		fireEvent.change(screen.getByLabelText("标签"), { target: { value: "hike" } });
+		const result = await screen.findByRole("button", { name: /Daily plan/ });
+		const list = result.closest(".overflow-y-auto");
+		if (!list) throw new Error("missing results");
+		list.scrollTop = 135;
+		fireEvent.click(result);
+		await screen.findByText(task.id);
+		expect(window.location.pathname).toBe("/tasks/run_1");
+		expect(JSON.stringify(window.history.state)).not.toContain("mountain");
+		if (mode === "wide") {
+			fireEvent.click(screen.getByText(task.id));
+			await screen.findByText("Note details");
+			fireEvent.click(screen.getByRole("button", { name: "返回" }));
+		} else window.history.back();
+		expect(await screen.findByRole("searchbox")).toHaveValue("mountain");
+		expect(screen.getByLabelText("标签")).toHaveValue("hike");
+		expect(screen.getByRole("button", { name: /Daily plan/ }).closest(".overflow-y-auto")?.scrollTop).toBe(135);
+		if (mode === "mobile") window.history.back();
+		else fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+		await waitFor(() => expect(screen.queryByRole("searchbox")).toBeNull());
+		expect(window.location.pathname).toBe("/memory");
+		fireEvent.click(screen.getByRole("button", { name: "搜索记录、文件或地点" }));
+		expect(await screen.findByRole("searchbox")).toHaveValue("");
+	},
+);
 
 test.each(["mobile", "wide"] as const)(
 	"search in %s keeps its filters, query and scroll on detail back, with no query in the URL",
