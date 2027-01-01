@@ -566,9 +566,12 @@ test.describe("phone attachment readers", () => {
 	});
 });
 
-for (const mobile of [false, true]) {
-	test.describe(mobile ? "mobile deliveries" : "desktop deliveries", () => {
+for (const mode of ["desktop download", "mobile download", "mobile share"]) {
+	const mobile = mode !== "desktop download";
+	const share = mode === "mobile share";
+	test.describe(mode, () => {
 		test.use({
+			serviceWorkers: "block",
 			viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 850 },
 			...(mobile ? { userAgent: devices["iPhone 15"].userAgent } : {}),
 			hasTouch: mobile,
@@ -587,6 +590,21 @@ for (const mobile of [false, true]) {
 			const second = delivery("修订", 1);
 			const latest = second.item;
 			const api = await isolateChat(page, { items: [first.item] });
+			// Never invoke a system chooser. Exercise browser downloads even on share-capable devices.
+			await page.addInitScript((enabled) => {
+				Object.defineProperty(navigator, "canShare", { value: () => enabled });
+				Object.defineProperty(navigator, "share", {
+					value: async ({ files = [] }: ShareData) => {
+						const payload = await Promise.all(
+							files.map(async (file) => ({
+								name: file.name,
+								bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+							})),
+						);
+						sessionStorage.setItem("sharedFiles", JSON.stringify(payload));
+					},
+				});
+			}, share);
 			for (const { id, bytes } of [first, second]) {
 				await page.route(`**/v1/attachments/${id}/content`, (route) =>
 					route.fulfill({ contentType: "text/plain", body: bytes }),
@@ -610,12 +628,18 @@ for (const mobile of [false, true]) {
 				const reader = page.locator("[data-attachment-pane-reader]:visible");
 				await expect(reader.getByRole("heading", { name: title, exact: true })).toBeVisible();
 				await page.screenshot({ path: info.outputPath(`${item.id}.png`), animations: "disabled" });
-				const [download] = await Promise.all([
-					page.waitForEvent("download"),
-					page.getByRole("button", { name: "下载原文件", exact: true }).click(),
-				]);
-				expect(download.suggestedFilename()).toBe(name);
-				expect(readFileSync(await download.path())).toEqual(bytes);
+				const save = page.getByRole("button", { name: "下载原文件", exact: true });
+				if (share) {
+					await page.evaluate(() => sessionStorage.removeItem("sharedFiles"));
+					await save.click();
+					await expect
+						.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("sharedFiles") ?? "null")))
+						.toEqual([{ name, bytes: Array.from(bytes) }]);
+				} else {
+					const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+					expect(download.suggestedFilename()).toBe(name);
+					expect(readFileSync(await download.path())).toEqual(bytes);
+				}
 				await close(page);
 			}
 
