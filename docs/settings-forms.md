@@ -26,3 +26,7 @@ Test empty and populated accounts, denied permissions, return from system settin
 Open the ChatGPT / Codex provider before signing in or edit an existing account. On desktop the `model-add-openai` settings card opens this editor. The network row accepts an HTTP listener on `127.0.0.1` or `localhost` with an explicit port. Test and save probes the login and model hosts without credentials. A failed test preserves the previous setting. Restore the default network to remove the override.
 
 The proxy applies to all ChatGPT accounts for this user on this device. The browser handles sign-in using its own network settings. Keep the proxy and computer running for Bot requests. To verify access, sign in, select an available model and confirm the primary-model test. This spends subscription quota. A successful network probe alone does not verify model access.
+
+Desktop text conversations keep their history on the original computer. The subscription sends the selected text to ChatGPT. An interrupted reply stays visible as a draft. Continuing uses the original goal, recent messages and as much history as fits. Switching subscription accounts requires confirmation before the new account can receive that history.
+
+Completed replies share excerpts of the first request, latest request and final answer with the main Bot. The desktop records which fields were shortened. Retrying delivery resends the saved result without running the model again. Older conversations with sharing explicitly disabled remain private.

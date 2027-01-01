@@ -8,6 +8,7 @@ export type LocalMessage = {
 	content: string;
 	/** Only successful replies carry their model. Stopped streams and older transcripts may be partial. */
 	completedWith?: string;
+	incomplete?: "stopped" | "interrupted" | "limit";
 	shared?: true;
 };
 export type LocalTask = {

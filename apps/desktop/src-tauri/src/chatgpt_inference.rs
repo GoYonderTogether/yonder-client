@@ -299,8 +299,11 @@ impl Output {
     ) -> Result<(), Error> {
         self.text.push_str(delta);
         let unsent = &self.text[self.sent..];
-        if self.text.len() > MAX_OUTPUT || unsent.contains(token) {
+        if unsent.contains(token) {
             return Err("invalid_response");
+        }
+        if self.text.len() > MAX_OUTPUT {
+            return Err("output_limit");
         }
         // Hold a possible credential prefix across events so a provider cannot echo it in pieces.
         let bytes = unsent.as_bytes();
@@ -335,6 +338,22 @@ mod tests {
         assert_eq!(
             output.push("tial", "credential", &mut emit),
             Err("invalid_response")
+        );
+        assert_eq!(seen, "消息 ");
+    }
+
+    #[test]
+    fn local_output_limit_keeps_only_already_safe_text() {
+        let mut output = Output::default();
+        let mut seen = String::new();
+        let mut emit = |delta: &str| {
+            seen.push_str(delta);
+            Ok(())
+        };
+        assert_eq!(output.push("消息 cre", "credential", &mut emit), Ok(()));
+        assert_eq!(
+            output.push(&"x".repeat(MAX_OUTPUT), "credential", &mut emit),
+            Err("output_limit")
         );
         assert_eq!(seen, "消息 ");
     }

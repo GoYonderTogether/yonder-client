@@ -1,6 +1,7 @@
 import { ComposerFrame, MessageBubble, SystemNotice } from "@yonder/chat-presentation";
+import type { ModelEffort } from "@yonder/protocol";
 import { Button, EmptyState, IconButton, Spinner } from "@yonder/ui-components";
-import { PageFrame } from "@yonder/ui-shell";
+import { ConfirmDialog, PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ArrowUp } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -53,6 +54,7 @@ function LocalTranscript({
 }) {
 	const { t } = useTranslation();
 	const [modelError, setModelError] = useState(false);
+	const [switchTo, setSwitchTo] = useState<LocalChatGptChoice>();
 	const [draft, setDraft] = useState("");
 	const [quote, setQuote] = useState<DraftQuote>();
 	const [stopMenu, setStopMenu] = useState<(MessageMenuTarget & { requestId: string }) | null>(null);
@@ -73,11 +75,23 @@ function LocalTranscript({
 	const { handlers: stopMenuHandlers } = useLongPress(canStop ? openStopMenu : undefined);
 	const stopMenuOpen = Boolean(canStop && stopMenu?.requestId === running.requestId);
 	const choice = choices.find((model) => model.id === task.choiceId);
+	const changeModel = (model: LocalChatGptChoice, effort: ModelEffort | null) => {
+		try {
+			history.update(task.id, (current) =>
+				current?.choiceId === task.choiceId
+					? { ...current, choiceId: model.id, modelName: model.name, effort }
+					: current,
+			);
+			setModelError(false);
+		} catch {
+			setModelError(true);
+		}
+	};
 	const messages = useRef<HTMLDivElement>(null);
 	const editor = useRef<HTMLTextAreaElement>(null);
 	const follow = useRef(true);
 	const count = task.messages.length;
-	const delta = running?.text;
+	const delta = activity?.text;
 	useLayoutEffect(() => {
 		const view = messages.current;
 		if (view && follow.current && (count || delta)) view.scrollTop = view.scrollHeight;
@@ -139,11 +153,32 @@ function LocalTranscript({
 						}}
 					>
 						{task.messages.map((message) => (
-							<StaticMessageBubble key={message.id} scope={task.id} id={message.id} self={message.role === "user"}>
+							<StaticMessageBubble
+								key={message.id}
+								scope={task.id}
+								id={message.id}
+								self={message.role === "user"}
+								header={
+									message.incomplete && (
+										<span
+											role={latest === message ? "alert" : undefined}
+											className="text-caption text-[var(--color-text-secondary)]"
+										>
+											{t(
+												message.incomplete === "stopped"
+													? "tasks.localStopped"
+													: message.incomplete === "limit"
+														? "tasks.localOutputLimit"
+														: "tasks.localInterrupted",
+											)}
+										</span>
+									)
+								}
+							>
 								<p className="message-content whitespace-pre-wrap">{message.content}</p>
 							</StaticMessageBubble>
 						))}
-						{running?.text ? <LocalMessageBubble self={false} text={running.text} /> : null}
+						{delta ? <LocalMessageBubble self={false} text={delta} /> : null}
 						{running && !running.text ? (
 							<div role="status" aria-label={t("app.loading")}>
 								<Spinner size="sm" />
@@ -207,16 +242,10 @@ function LocalTranscript({
 									busy={Boolean(running)}
 									effectiveName={choice?.name ?? task.modelName}
 									onChange={(model, effort) => {
-										if (!model) return;
-										try {
-											history.update(
-												task.id,
-												(current) => current && { ...current, choiceId: model.id, modelName: model.name, effort },
-											);
-											setModelError(false);
-										} catch {
-											setModelError(true);
-										}
+										const next = choices.find((candidate) => candidate.id === model?.id);
+										if (!next?.usable) return;
+										if (count && choice?.accountId !== next.accountId) setSwitchTo(next);
+										else changeModel(next, effort);
 									}}
 								/>
 								{prompt && (
@@ -235,6 +264,22 @@ function LocalTranscript({
 				</div>
 			</ComposerQuoteContext>
 			{stopMenuOpen && stopMenu ? <MessageMenu target={stopMenu} onClose={closeStopMenu} /> : null}
+			{switchTo && (
+				<ConfirmDialog
+					open
+					tone="primary"
+					title={t("tasks.localSwitchTitle")}
+					body={t("tasks.localSwitchHistory", { account: switchTo.providerName ?? switchTo.name })}
+					confirmLabel={t("tasks.localSwitchAccount")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					onCancel={() => setSwitchTo(undefined)}
+					onConfirm={() => {
+						changeModel(switchTo, null);
+						setSwitchTo(undefined);
+					}}
+				/>
+			)}
 		</PageFrame>
 	);
 }

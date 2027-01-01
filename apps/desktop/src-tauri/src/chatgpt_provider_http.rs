@@ -395,11 +395,8 @@ impl ResponseGuard {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let mut event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         // Error bodies can mention account details. Map their code locally and never forward them.
-        let limited = event["type"] == "response.incomplete"
-            && event["response"]["incomplete_details"]["reason"] == "max_output_tokens"
-            && event["response"]["status"] == "incomplete"
-            && event["response"]["error"].is_null();
-        // Only the frame relay can resume. The text-only caller still rejects an incomplete reply.
+        // The frame relay can resume. A local text task reports the same limit without replay.
+        let limited = output_limited(&event);
         if !limited {
             response_event(&event, &mut |_| Ok(()))?;
         }
@@ -502,6 +499,13 @@ impl ResponseGuard {
     }
 }
 
+fn output_limited(event: &Value) -> bool {
+    event["type"] == "response.incomplete"
+        && event["response"]["incomplete_details"]["reason"] == "max_output_tokens"
+        && event["response"]["status"] == "incomplete"
+        && event["response"]["error"].is_null()
+}
+
 fn response_event(
     event: &Value,
     emit: &mut impl FnMut(&str) -> Result<(), Error>,
@@ -525,6 +529,7 @@ fn response_event(
                 .or_else(|| event.pointer("/error/code").and_then(Value::as_str)),
             0,
         )),
+        Some("response.incomplete") if output_limited(event) => Err("output_limit"),
         Some("response.incomplete") => Err("upstream_rejected"),
         _ => Ok(()),
     }
@@ -864,7 +869,7 @@ mod tests {
     }
 
     #[test]
-    fn output_limit_is_relayed_only_for_resumable_responses() {
+    fn output_limit_is_relayed_but_does_not_complete_a_local_task() {
         let mut event = json!({"type":"response.incomplete","extra":"hidden","response":{
             "status":"incomplete","model":ASTRA,"incomplete_details":{"reason":"max_output_tokens"},
             "usage":{"output_tokens":21,"input_tokens_details":{"cached_tokens":12},"extra":"hidden"},
@@ -908,7 +913,7 @@ mod tests {
             assert_eq!(terminal["response"]["output"][0]["type"], "function_call");
             assert_eq!(
                 response_event(&terminal, &mut |_| Ok(())),
-                Err("upstream_rejected")
+                Err("output_limit")
             );
         }
         event["response"]["model"] = json!("other");
@@ -918,6 +923,10 @@ mod tests {
         assert_eq!(forward(&event, false), (Err("invalid_response"), vec![]));
         event["response"]["incomplete_details"]["reason"] = json!("content_filter");
         assert_eq!(forward(&event, false), (Err("upstream_rejected"), vec![]));
+        assert_eq!(response_event(&event, &mut |_| Ok(())), Err("upstream_rejected"));
+        event["response"]["incomplete_details"]["reason"] = json!("max_output_tokens");
+        event["response"]["error"] = json!({"code":"invalid"});
+        assert_eq!(response_event(&event, &mut |_| Ok(())), Err("upstream_rejected"));
     }
 
     #[test]
