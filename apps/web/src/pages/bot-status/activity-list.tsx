@@ -16,7 +16,7 @@ import { useMinute } from "../memory/memory-format.ts";
 import { messagePreview } from "../message-preview.ts";
 import { resultWord } from "../schedule-format.ts";
 import { activityIcon } from "./activity-item.ts";
-import { ItemGroups } from "./item-groups.tsx";
+import { ItemGroups, type PendingAction } from "./item-groups.tsx";
 
 type CardEntry = {
 	id: string;
@@ -66,7 +66,7 @@ export function ActivityList({
 	error: boolean;
 	openItem: (item: ItemSummary) => void;
 	openMessage: (conversationId: string, messageId: string) => void;
-	openSchedule: (id: string, title: string, entry: BotStatusEntry) => void;
+	openSchedule: (entry: BotStatusEntry) => void;
 	openChanges: (row: BotStatusEntry) => void;
 	openVisit: (id: string) => void;
 	loadOlder: (() => void) | undefined;
@@ -95,15 +95,46 @@ export function ActivityList({
 	const name = (id: string) =>
 		primary && id !== bot.memberId ? contacts.find((contact) => contact.id === id)?.displayName : undefined;
 	const cards: CardEntry[] = [];
+	const actions: PendingAction[] = [];
+	const actionIds = new Set<string>();
+	const runIds = new Set<string>();
+	// A visit in the item feed is an outward request. An incoming visitor has its own ID and approval.
+	for (const entry of pending) {
+		if (!entry.messageId && entry.kind !== "visit") continue;
+		const id = JSON.stringify([entry.botId, entry.kind, entry.id]);
+		const left = entry.expiresAt ? Date.parse(entry.expiresAt) - now.getTime() : Infinity;
+		if (left <= 0 || actionIds.has(id)) continue;
+		actionIds.add(id);
+		const title = entry.title || t("botStatus.pending");
+		actions.push({
+			entry,
+			title:
+				entry.kind === "visit"
+					? t("botStatus.visitPending", { title })
+					: entry.kind === "grant"
+						? t("botStatus.grantPending", { title })
+						: title,
+			label: left <= 3600000 ? t("botStatus.expiring", { count: Math.ceil(left / 60000) }) : t("tasks.needsYou"),
+			open:
+				entry.kind === "visit"
+					? () => openVisit(entry.conversationId)
+					: () => openMessage(entry.conversationId, entry.messageId ?? ""),
+		});
+	}
 	// The live response precedes cached history. An older copy must never override it.
 	const seenItems = new Set<string>();
 	const tasks = items.filter((item) => {
-		const id = JSON.stringify([item.botMemberId, item.id]);
+		const id = JSON.stringify([item.botMemberId, item.source, item.id]);
 		if (seenItems.has(id)) return false;
 		seenItems.add(id);
+		if (item.source === "schedule_run") runIds.add(JSON.stringify([item.botMemberId, item.id]));
 		return (
 			!item.archived &&
-			!(item.source === "visit" && item.state === "waiting_user") &&
+			!(
+				item.source === "visit" &&
+				item.state === "waiting_user" &&
+				actionIds.has(JSON.stringify([item.botMemberId, "outward", item.id]))
+			) &&
 			!(item.state === "completed" && !item.endedAt)
 		);
 	});
@@ -118,30 +149,10 @@ export function ActivityList({
 					open: () => openMessage(m.conversationId, m.id),
 				});
 		}
-	for (const entry of pending) {
-		if (!entry.messageId && entry.kind !== "visit") continue;
-		const title = entry.title || t("botStatus.pending");
-		const left = entry.expiresAt ? Date.parse(entry.expiresAt) - now.getTime() : Infinity;
-		cards.push({
-			id: `pending:${entry.id}`,
-			at: entry.at,
-			title:
-				entry.kind === "visit"
-					? t("botStatus.visitPending", { title })
-					: entry.kind === "grant"
-						? t("botStatus.grantPending", { title })
-						: title,
-			label:
-				left > 0 && left <= 3600000 ? t("botStatus.expiring", { count: Math.ceil(left / 60000) }) : t("tasks.needsYou"),
-			open:
-				entry.kind === "visit"
-					? () => openVisit(entry.conversationId)
-					: () => openMessage(entry.conversationId, entry.messageId ?? ""),
-		});
-	}
 	const changesByDay = new Map<string, { event: BotStatusEntry; files: Map<string, MemoryUpdateChange> }>();
 	const latestSchedule = new Map<string, CardEntry>();
 	for (const row of entries) {
+		if (actionIds.has(JSON.stringify([row.botId, row.kind, row.id]))) continue;
 		if (row.kind === "background") {
 			if (!row.memoryChanges?.length) continue;
 			const day = localDay(new Date(row.at));
@@ -171,28 +182,23 @@ export function ActivityList({
 		let label = name(row.botId);
 		if (row.kind === "schedule") {
 			title = messagePreview(title);
-			if (row.state === "skipped" || row.state === "quiet") continue;
+			if (!title || row.state === "skipped" || row.state === "quiet") continue;
+			const key = JSON.stringify([row.botId, row.targetId ? "plan" : "run", row.targetId || row.id]);
+			const previous = latestSchedule.get(key);
+			if (previous && Date.parse(previous.at) >= Date.parse(row.at)) continue;
 			if (row.state === "running") label = [label, t("tasks.itemStateRunning")].filter(Boolean).join(" · ");
 			else if (row.state === "reported" || row.state === "failed" || row.state === "missed")
 				label = [label, resultWord(row.state, t)].filter(Boolean).join(" · ");
-			detail = row.detail ? itemFailure(row.detail, locale).text : undefined;
-			if (row.targetId && title) {
-				const id = JSON.stringify([row.kind, row.botId, row.targetId]);
-				const previous = latestSchedule.get(id);
-				if (!previous || Date.parse(row.at) > Date.parse(previous.at)) {
-					const target = row.targetId;
-					latestSchedule.set(id, {
-						iconId: activityIcon({ ...row, title }),
-						id,
-						at: row.at,
-						title,
-						detail,
-						label,
-						open: () => openSchedule(target, title, { ...row, title }),
-					});
-				}
-				continue;
-			}
+			latestSchedule.set(key, {
+				iconId: activityIcon({ ...row, title }),
+				id: JSON.stringify([row.botId, row.id]),
+				at: row.at,
+				title,
+				detail: row.detail ? itemFailure(row.detail, locale).text : undefined,
+				label,
+				open: () => openSchedule(row),
+			});
+			continue;
 		} else if (row.kind === "reply") {
 			// Tool labels are operational history. Keep only a human-readable reply.
 			title = row.conversationTitle || title || row.detail || "";
@@ -215,10 +221,10 @@ export function ActivityList({
 				detail,
 				label,
 				open,
-				iconId: row.kind === "schedule" ? activityIcon({ ...row, title }) : undefined,
 			});
 	}
-	cards.push(...latestSchedule.values());
+	// Suppress only the actual firing, after selecting the newest per plan. Never revive an older one.
+	for (const card of latestSchedule.values()) if (!runIds.has(card.id)) cards.push(card);
 	for (const [day, { event, files }] of changesByDay) {
 		const memoryChanges = [...files.values()];
 		cards.push({
@@ -231,6 +237,7 @@ export function ActivityList({
 	}
 	cards.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 	const dates = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" });
+	const hasItems = tasks.length > 0 || actions.length > 0;
 	let lastDay = "";
 	return (
 		<>
@@ -239,18 +246,21 @@ export function ActivityList({
 					{t("app.loadFailed")}
 				</p>
 			) : null}
-			{tasks.length > 0 && (
+			{hasItems && (
 				<ItemGroups
-					key={bot.memberId}
+					key={`${bot.memberId}:${viewKey}`}
 					items={tasks}
+					actions={actions}
 					botId={`${bot.memberId}:${viewKey}`}
 					name={name}
 					openItem={openItem}
 				/>
 			)}
 			<div className="flex min-w-0 flex-col">
-				{tasks.length > 0 && cards.length > 0 && (
-					<h2 className="px-[var(--spacing-2)] text-body font-medium">{t("tasks.activityOther")}</h2>
+				{hasItems && cards.length > 0 && (
+					<h2 className="border-t border-[var(--color-border-subtle)] pt-[var(--spacing-3)] text-h3 font-semibold">
+						{t("tasks.activityOther")}
+					</h2>
 				)}
 				{cards.map((row) => {
 					const instant = new Date(row.at);
@@ -323,7 +333,7 @@ export function ActivityList({
 			) : null}
 			{loadingOlder || loading ? (
 				<LoadingRow label={t("app.loading")} />
-			) : !cards.length && !tasks.length && !visit && !error && !loadOlder ? (
+			) : !cards.length && !hasItems && !visit && !error && !loadOlder ? (
 				<EmptyState variant="inline" title={t("botStatus.noActivity")} />
 			) : null}
 			{olderError && loadOlder ? (

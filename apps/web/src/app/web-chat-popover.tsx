@@ -99,7 +99,7 @@ export function WebChatPopover({
 		const dismiss = (event: Event) => {
 			if (
 				root.current?.contains(event.target as Node) ||
-				(event.target as Element).closest?.('[role="alertdialog"],[aria-modal="true"]')
+				(event.target as Element).closest?.('[role="alertdialog"],[aria-modal="true"],[data-overlay-backdrop]')
 			)
 				return;
 			setOpen(false);

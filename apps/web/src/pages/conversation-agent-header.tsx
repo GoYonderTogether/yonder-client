@@ -128,7 +128,11 @@ export function ConversationAgentHeader({
 					</span>
 				</span>
 			) : (
-				<span data-chat-agent-name className={caption} title={title}>
+				<span
+					data-chat-agent-name
+					className={inline ? "min-w-0 truncate text-body font-semibold" : caption}
+					title={title}
+				>
 					<BotName
 						name={title}
 						ownedBot={ownedAgent}
@@ -145,7 +149,7 @@ export function ConversationAgentHeader({
 			aria-label={title}
 			className={cn(
 				"flex min-w-0 items-center justify-center gap-[var(--spacing-1)]",
-				avatarOnly ? "shrink-0" : inline && "max-w-[min(20vi,16em)]",
+				avatarOnly ? "shrink-0" : inline && "max-w-full",
 			)}
 		>
 			{status ? (
@@ -222,14 +226,6 @@ function RunningTasks({
 				</div>
 			</Overlay>
 		</>
-	);
-}
-
-export function ConversationAgentStatus({ text }: { text: string }) {
-	return (
-		<div role="status" className="max-w-full text-center text-caption text-[var(--color-text-secondary)]" title={text}>
-			<StatusText text={text} textClassName="line-clamp-2 wrap-anywhere" wrap />
-		</div>
 	);
 }
 

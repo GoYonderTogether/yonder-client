@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import type { Message } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import type { ItemDetail, Message } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message, openBotStatus } from "./chat-fixture.ts";
 import { authDevices, authMessage, authRequest, settleQuestion, timedCard } from "./fixtures/interaction-cards.ts";
 import { linkedReply } from "./fixtures/task-links.ts";
 
@@ -13,31 +13,40 @@ async function open(page: Page, card: Message, extra: Message[] = [], setup?: ()
 	const linked = { ...linkedReply(ask, { kind: "item", id, title }), body: "我先核对一下行程。" };
 	const history = [ask, linked, card];
 	const chat = await isolateChat(page, { items: [...history, ...extra] });
-	await page.route(`**/v1/items/${id}`, (r) =>
-		r.fulfill({
-			json: {
-				id,
-				title,
-				source: "subtask",
-				state: "waiting_user",
-				botMemberId: bot.id,
-				conversationId: conversation.id,
-				startedAt: ask.createdAt,
-				endedAt: card.createdAt,
-				result: null,
-				failureReason: null,
-				relatedMessages: history,
-				steps: [],
-				cancellable: true,
-				pausable: false,
-			},
-		}),
-	);
+	const item: ItemDetail = {
+		id,
+		title,
+		source: "subtask",
+		state: "waiting_user",
+		botMemberId: bot.id,
+		conversationId: conversation.id,
+		startedAt: ask.createdAt,
+		endedAt: card.createdAt,
+		instruction: null,
+		result: null,
+		failureReason: null,
+		relatedMessages: history,
+		steps: [],
+		cancellable: true,
+		pausable: false,
+	};
+	await page.route(`**/v1/items/${id}`, (r) => r.fulfill({ json: item }));
 	await setup?.();
-	await page.goto(`/ai?focus=${id}`);
+	if (card.questionCard) {
+		await page.route(`**/v1/bots/${bot.id}/status?**`, (r) =>
+			r.fulfill({ json: { items: [item], activity: [], pending: [] } }),
+		);
+		await page.goto("/ai");
+		await openBotStatus(page);
+		await page
+			.getByRole("list", { name: "需要你处理" })
+			.getByRole("button", { name: /周末安排.*等你确认/ })
+			.click();
+	} else await page.goto(`/ai?focus=${id}`);
 	const focus = page.locator("[data-item-focus]");
+	await expect(focus.locator("[data-task-chat]").getByRole("heading", { name: title })).toBeVisible();
 	await expect(focus.getByText("我先核对一下行程。")).toBeVisible();
-	return { chat, focus, source: focus.locator(`[data-message-id="${card.id}"]`) };
+	return { chat, item, focus, source: focus.locator(`[data-message-id="${card.id}"]`) };
 }
 test("the original permission card is actionable without body text", async ({ page }, info) => {
 	const confirms: unknown[] = [];
@@ -65,16 +74,20 @@ test("the original permission card is actionable without body text", async ({ pa
 	await expect.poll(() => confirms).toEqual([{ connectorIds: ["local-files"], deviceId: authDevices[0]?.id }]);
 	await expect(focus.locator("[data-message-reference]")).toHaveCount(0);
 });
-test("only the original question card submits its answer", async ({ page }, info) => {
+test("one answer refreshes the original card, task and activity without a socket event", async ({ page }, info) => {
 	const card = timedCard(new Date(Date.now() + 120000).toISOString(), "open");
 	if (card.questionCard) delete card.questionCard.deadlineAt;
 	const actions: unknown[] = [];
-	const { source, focus } = await open(page, card);
+	const { source, focus, item } = await open(page, card);
 	await page.route(`**/v1/messages/${card.id}/question`, (r) => {
 		if (r.request().method() === "GET") return r.fulfill({ json: card });
 		const action = r.request().postDataJSON();
 		actions.push(action);
-		return r.fulfill({ json: settleQuestion(card, action) });
+		const result = settleQuestion(card, action);
+		item.state = "running";
+		item.endedAt = null;
+		item.relatedMessages = item.relatedMessages?.map((row) => (row.id === card.id ? result.card : row)) ?? [];
+		return r.fulfill({ json: result });
 	});
 
 	await source.getByText("市集路线", { exact: true }).click({ timeout: 5000 });
@@ -82,12 +95,17 @@ test("only the original question card submits its answer", async ({ page }, info
 	await source.getByRole("button", { name: "回复", exact: true }).click();
 	await expect.poll(() => actions.length).toEqual(1);
 	await expect(source.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
+	await expect(focus.locator("[data-task-chat]")).toContainText("进行中");
 	await page.screenshot({ path: info.outputPath("question-sent.png") });
 	expect(actions[0]).toMatchObject({
 		action: "answer",
 		answers: [{ questionId: "timed-route", optionIds: ["market"] }],
 	});
 	await expect(focus.locator("[data-message-reference]")).toHaveCount(0);
+	await page.goBack();
+	await expect(page.getByRole("list", { name: "进行中" }).getByRole("button", { name: /周末安排/ })).toBeVisible();
+	await expect(page.getByRole("list", { name: "需要你处理" })).toHaveCount(0);
+	expect(actions).toHaveLength(1);
 });
 const legacy = { ...message("options-03", "选哪条路线？"), options: ["河畔", "市集"] };
 test("a live legacy choice uses the same reply nonce in focus", async ({ page }, info) => {

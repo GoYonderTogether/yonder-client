@@ -1,21 +1,24 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ConnectorIntakeCard, ConnectorWatchItem, Conversation, ItemDetail, Message } from "@yonder/protocol";
 import { ApiError, type useItemSession } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
-import { type SidePage, SidePanelProvider } from "@yonder/ui-shell";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
+import { FocusedMessages } from "./focused-messages.tsx";
 import { ItemDetailPage } from "./items-detail.tsx";
-import { TaskDetail, useOpenTaskDetail } from "./task-detail.tsx";
+
+vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: null }) }));
+vi.mock("./conversation-messages.tsx", () => ({ ConversationMessages: () => null }));
 
 const state = vi.hoisted(() => ({
 	item: undefined as ItemDetail | undefined,
 	error: null as Error | null,
 	watches: vi.fn(),
 	status: vi.fn(),
+	outward: vi.fn(),
 	connections: vi.fn(),
 	localDevice: vi.fn(),
 	iphone: vi.fn(),
@@ -36,6 +39,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useWatches: state.watches,
 	useBotStatus: state.status,
+	useOutwardActions: state.outward,
 	useDevices: () => ({ data: { items: [] } }),
 	useMeeting: state.meeting,
 	useMeetingActions: () => ({ retry: { isPending: false } }),
@@ -66,15 +70,13 @@ vi.mock("./messages-page.tsx", () => ({
 		item,
 	}: {
 		item: {
-			renderTitle: () => React.ReactNode;
+			heading: React.ReactNode;
 			intro: React.ReactNode;
-			action: React.ReactNode;
 			waiting?: { activity?: string };
 		};
 	}) => (
 		<div data-testid="conversation">
-			{item.renderTitle()}
-			{item.action}
+			{item.heading}
 			{item.intro}
 			{item.waiting ? <div data-testid="task-waiting">{item.waiting.activity}</div> : null}
 		</div>
@@ -97,9 +99,31 @@ const initial: ItemDetail = {
 	cancellable: false,
 	pausable: false,
 };
-const session = { data: { conversation: { id: initial.conversationId } as Conversation } } as ReturnType<
-	typeof useItemSession
->;
+const owned = {
+	id: initial.conversationId,
+	kind: "direct",
+	members: [{ kind: "bot", memberId: initial.botMemberId }],
+} as Conversation;
+const session = { data: { conversation: owned } } as ReturnType<typeof useItemSession>;
+function Focus({ id }: { id: string }) {
+	return (
+		<FocusedMessages
+			focus={{
+				id,
+				item: state.item,
+				messages: state.item?.relatedMessages ?? [],
+				anchor: undefined,
+				failed: !!state.error,
+				retry: vi.fn(),
+			}}
+			conversation={owned}
+			person={undefined}
+			bot={undefined}
+			contacts={undefined}
+			disconnected={false}
+		/>
+	);
+}
 const page = (currentSession = session) => (
 	<I18nextProvider i18n={createI18n("en")}>
 		<ItemDetailPage
@@ -114,8 +138,8 @@ const page = (currentSession = session) => (
 
 const liveSource = {
 	conversation: true,
-	subtask: true,
-	schedule_run: true,
+	subtask: false,
+	schedule_run: false,
 	meeting: false,
 	visit: false,
 } satisfies Record<ItemDetail["source"], boolean>;
@@ -148,7 +172,7 @@ test.each(liveCases)("live task bubble for %s in %s is %s", (source, itemState, 
 	const currentSession =
 		source === "conversation"
 			? session
-			: ({ data: { conversation: { id: "cnv_run" } as Conversation } } as ReturnType<typeof useItemSession>);
+			: ({ data: { conversation: { ...owned, id: "cnv_run" } } } as ReturnType<typeof useItemSession>);
 	render(<MemoryRouter>{page(currentSession)}</MemoryRouter>);
 	if (expected) {
 		expect(screen.getByTestId("task-waiting")).toBeVisible();
@@ -161,7 +185,7 @@ test.each([
 	["original session", session],
 	[
 		"paused run session",
-		{ data: { conversation: { id: "cnv_run" } as Conversation }, isPaused: true } as ReturnType<typeof useItemSession>,
+		{ data: { conversation: { ...owned, id: "cnv_run" } }, isPaused: true } as ReturnType<typeof useItemSession>,
 	],
 ])("running subtask with %s does not show task-waiting", (_label, currentSession) => {
 	state.item = {
@@ -242,6 +266,60 @@ test("an access denial hides a cached task while a network error preserves it", 
 	expect(screen.getByRole("button")).toBeVisible();
 });
 
+test("an unavailable Bot retains a historical outcome without exposing the wrong conversation", () => {
+	state.item = { ...initial, state: "completed", failureReason: null, result: "The old report is still here." };
+	const primary = { data: { conversation: { ...owned, id: "primary", isPrimary: true } } } as typeof session;
+	render(page(primary));
+	expect(screen.queryByTestId("conversation")).toBeNull();
+	expect(screen.getByText("The old report is still here.")).toBeVisible();
+	expect(screen.getByText(/original Bot is unavailable/)).toBeVisible();
+	expect(screen.queryByText("internal seed")).toBeNull();
+});
+
+test("a visit routes approvals to the original owner card and shows their actual reply on their side", () => {
+	const act = { mutate: vi.fn(), isPending: false };
+	state.outward.mockReturnValue({ act });
+	const request = {
+		id: "request",
+		state: "open" as const,
+		expiresAt: "2027-01-02T00:00:00Z",
+		owner: {
+			visitConversationId: "visitor-chat",
+			visitorName: "Alice",
+			question: "Which day?",
+			why: "Booking",
+			priorReply: null,
+		},
+	};
+	state.item = {
+		...initial,
+		source: "visit",
+		conversationId: "main",
+		state: "waiting_user",
+		failureReason: null,
+		outwardRequest: request,
+	};
+	const view = render(page(session));
+	expect(state.outward).toHaveBeenCalledWith("main");
+	expect(screen.getAllByText("Which day?")).toHaveLength(1);
+	expect(screen.getByRole("button", { name: "Open visitor conversation" })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Approve request" }));
+	expect(act.mutate).toHaveBeenCalledWith({ id: request.id, input: { action: "approve" } });
+	view.rerender(page({ data: { conversation: { ...owned, id: "main", isPrimary: true } } } as typeof session));
+	expect(screen.getByText("Which day?")).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Approve request" })).toBeNull();
+	expect(screen.queryByTestId("conversation")).toBeNull();
+	state.item = {
+		...state.item,
+		state: "completed",
+		result: "Friday works.",
+		outwardRequest: { ...request, state: "answered", decision: "reply" },
+	};
+	view.rerender(page(session));
+	expect(screen.getByText("Friday works.").closest("[data-run-sender]")).toHaveAttribute("data-run-sender", "self");
+	expect(screen.queryByText(initial.instruction ?? "")).toBeNull();
+});
+
 test("an inaccessible session cannot supply its cached conversation or rename permission", () => {
 	state.item = initial;
 	const view = render(page());
@@ -270,8 +348,7 @@ test.each(["subtask", "schedule_run"] as const)(
 		expect(screen.queryByText("Checked receipts")).toBeNull();
 		expect(screen.getByRole("link", { name: "orders.md" })).toBeVisible();
 		expect(screen.queryByText("monthly ledger")).toBeNull();
-		expect(screen.queryByText("128 orders")).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "Detailed result" }));
+		expect(screen.queryByRole("button", { name: "Detailed result" })).toBeNull();
 		expect(screen.getByText("128 orders").tagName).toBe("STRONG");
 		expect(screen.queryByText("monthly ledger")).toBeNull();
 		expect(screen.queryByRole("button", { name: "Task instructions" })).toBeNull();
@@ -290,7 +367,7 @@ test("subtasks surface a pending question and sanitized failure independently of
 	const view = render(page());
 	expect(screen.getByText("Which month?")).toBeVisible();
 	expect(screen.queryByRole("note")).toBeNull();
-	expect(screen.queryByText("First row")).toBeNull();
+	expect(screen.getByText("First row")).toBeVisible();
 	state.item = { ...initial, source: "subtask" };
 	view.rerender(page());
 	expect(screen.getByRole("note")).toBeVisible();
@@ -298,34 +375,20 @@ test("subtasks surface a pending question and sanitized failure independently of
 	expect(screen.queryByText("internal seed")).toBeNull();
 });
 
-test("a task preview opens with folded text, its original navigation link and the latest progress", () => {
-	state.item = {
-		...initial,
-		source: "subtask",
-		state: "running",
-		failureReason: null,
-		endedAt: null,
-		result: "## Report\n\n- Draft row",
-		steps: [{ kind: "progress", at: initial.startedAt, detail: { label: "Checked receipts" } }],
-	};
-	const open = vi.fn<(page: SidePage) => void>();
-	const side = { open, close: vi.fn(), push: vi.fn(), back: vi.fn() };
-	const { result } = renderHook(useOpenTaskDetail, {
-		wrapper: ({ children }) => <SidePanelProvider value={side}>{children}</SidePanelProvider>,
-	});
-	result.current(initial.id, initial.title);
-	render(
-		<MemoryRouter>
-			<I18nextProvider i18n={createI18n("en")}>{open.mock.lastCall?.[0].content}</I18nextProvider>
-		</MemoryRouter>,
+test("a recording cannot display a different Bot's session or reuse its original chat", () => {
+	state.item = { ...initial, source: "meeting" };
+	state.meeting.mockReturnValue({ isPending: true, fetchStatus: "fetching", isFetching: true });
+	const view = render(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.queryByTestId("conversation")).toBeNull();
+	const wrong = { ...owned, id: "private", members: [{ kind: "bot", memberId: "fallback" }] };
+	view.rerender(<MemoryRouter>{page({ data: { conversation: wrong } } as typeof session)}</MemoryRouter>);
+	expect(screen.queryByTestId("conversation")).toBeNull();
+	expect(screen.getByText(initial.title)).toHaveAttribute("data-editable", "false");
+	view.rerender(
+		<MemoryRouter>{page({ data: { conversation: { ...owned, id: "private" } } } as typeof session)}</MemoryRouter>,
 	);
-	expect(screen.queryByText("Checked receipts")).toBeNull();
-	expect(screen.queryByRole("button", { name: "Progress" })).toBeNull();
-	expect(screen.getByText("Running")).toBeVisible();
-	expect(screen.queryByText(initial.title)).toBeNull();
-	expect(screen.queryByText("Draft row")).toBeNull();
-	expect(screen.queryByText("internal seed")).toBeNull();
-	expect(screen.getByRole("link", { name: "Open full task" })).toHaveAttribute("href", "/tasks/cnv_task");
+	expect(screen.getByTestId("conversation")).toBeVisible();
+	expect(screen.getByText(initial.title)).toHaveAttribute("data-editable", "true");
 });
 
 const watch: ConnectorWatchItem = {
@@ -589,7 +652,14 @@ const record = {
 	photos: [],
 };
 function showMeeting() {
-	state.item = { ...initial, source: "meeting", state: "completed", result: record.transcript, failureReason: null };
+	state.item = {
+		...initial,
+		source: "meeting",
+		conversationId: "source",
+		state: "completed",
+		result: record.transcript,
+		failureReason: null,
+	};
 	return render(<MemoryRouter>{page()}</MemoryRouter>);
 }
 test("a verified recording shows its short note once without the raw item result or playback", () => {
@@ -709,7 +779,7 @@ test("focused progress shows the standalone report unless a message or the summa
 	const focus = () => (
 		<MemoryRouter>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={initial.id} />
 			</I18nextProvider>
 		</MemoryRouter>
 	);
@@ -766,7 +836,7 @@ test("focused execution uses source capabilities independently from a local comp
 	const focus = () => (
 		<MemoryRouter>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={initial.id} />
 			</I18nextProvider>
 		</MemoryRouter>
 	);
@@ -811,11 +881,11 @@ test("related work opens the exact earlier chat with its own state and preserves
 	render(
 		<MemoryRouter initialEntries={["/ai?lang=en&activity=items&focus=cnv_task#anchor"]}>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={latest.id} botId={latest.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={latest.id} />
 			</I18nextProvider>
 		</MemoryRouter>,
 	);
-	expect(screen.getByRole("link", { name: /Previous report.*Waiting for you/ })).toHaveAttribute(
+	expect(screen.getByRole("link", { name: /Previous report.*Needs your reply/ })).toHaveAttribute(
 		"href",
 		"/ai?lang=en&activity=items&focus=prior#anchor",
 	);
@@ -835,7 +905,7 @@ test("a finished run preserves technical evidence under its original report", ()
 	render(
 		<MemoryRouter>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={initial.id} botId={initial.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={initial.id} />
 			</I18nextProvider>
 		</MemoryRouter>,
 	);
@@ -859,7 +929,7 @@ test("full run history and split target come from detail, independent of status 
 	render(
 		<MemoryRouter>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={current.id} botId={current.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={current.id} />
 			</I18nextProvider>
 		</MemoryRouter>,
 	);
@@ -901,7 +971,7 @@ test("the overview includes the first execution and never sends a control to its
 	render(
 		<MemoryRouter initialEntries={["/ai?focus=cnv_task&overview=cnv_task"]}>
 			<I18nextProvider i18n={createI18n("en")}>
-				<TaskDetail id={root.id} overview botId={root.botMemberId} onShowMessages={vi.fn()} />
+				<Focus id={root.id} />
 			</I18nextProvider>
 		</MemoryRouter>,
 	);

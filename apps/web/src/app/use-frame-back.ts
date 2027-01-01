@@ -60,6 +60,7 @@ export function useFrameBack({
 		const state = navigation.currentState();
 		const parent = settingsPagePaths(live.detail, state?.deviceOrigin).at(-2);
 		if (live.detail[0] === "quota" && state?.fromChatQuota) return navigation.returnToSource();
+		if (live.detail[0] === "bots" && !parent && state?.fromBotActivity) return navigation.returnToSource();
 		// A connector child can remount the frame and lose its in-memory trail. Pop the actual
 		// opener so its source (a task, chat or Settings) and its own Back action survive.
 		if (parent === "/me/connectors" && state?.fromConnectorPage) return navigation.returnToSource();

@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Endpoints } from "@yonder/api-client";
 import type { MeetingRecord } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 type OfflineMergeInfo = NonNullable<MeetingRecord["offlineMerge"]>;
 type MergeRequest = Parameters<Endpoints["resolveOfflineMerge"]>[1];
@@ -83,8 +83,14 @@ async function setupOfflineMergeChat(page: Page, width: number, height: number) 
 		await route.fulfill({ json: pair ? { ok: true, mergedId } : { ok: true } });
 	});
 
+	await recordingTask(page, originals[0]);
 	await page.goto("/ai");
 	await page.getByRole("button", { name: `查看录音笔记 · ${originals[0].title}` }).click();
+	await expect(page.locator("[data-task-chat] h2")).toHaveText(originals[0].title);
+	await page
+		.locator("[data-item-recording]")
+		.getByRole("button", { name: /查看录音笔记/ })
+		.click();
 	const reader = page.locator("[data-recording-reader]:visible");
 	await expect(reader).toHaveCount(1);
 	await expect(reader).toBeVisible();

@@ -20,10 +20,8 @@ import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
-import { TaskDetail } from "../pages/task-detail.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
-import { focusOrigin } from "./focus-return.ts";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 import { WatchDetail } from "./watch-detail.tsx";
 import type { ChatPopoverContent } from "./web-chat-popover.tsx";
@@ -46,7 +44,6 @@ function memberDetail(
 /** Resolves the active sidebar stack's saved descriptors against the account's current resources. */
 export function useSideStack({
 	layers,
-	disconnected = false,
 	settings,
 	readingComposer,
 	currentConversation,
@@ -61,7 +58,6 @@ export function useSideStack({
 	onLeftGroup,
 }: {
 	layers: DetailTabs;
-	disconnected?: boolean;
 	settings: boolean;
 	readingComposer: boolean;
 	currentConversation: Conversation | undefined;
@@ -167,37 +163,21 @@ export function useSideStack({
 		...side,
 		...(legacyStatusRoot ? { active: null, expanded: false } : {}),
 	};
-	// Item selection belongs to the chat URL. Never persist a second copy in the user's detail tabs.
+	// Focused items use the conversation itself. The panel only holds the activity list.
 	const params = new URLSearchParams(location.search);
-	if (!settings && configurable && identity && peer && params.get("activity") === "items") {
-		const id = params.get("focus");
-		const show = (view: "list" | "chat" | "close") => {
-			const next = new URLSearchParams(location.search);
-			if (view !== "chat") {
-				next.delete("focus");
-				next.delete("overview");
-			}
-			if (view !== "list") next.delete("activity");
-			void navigate({ search: next.toString(), hash: location.hash }, { replace: true, state: location.state });
+	if (!settings && configurable && identity && peer && params.get("activity") === "items" && !params.get("focus")) {
+		const close = () => {
+			params.delete("activity");
+			params.delete("overview");
+			void navigate({ search: params.toString(), hash: location.hash }, { replace: true, state: location.state });
 		};
-		const close = () => show("close");
-		const collapse = () => show(id ? "chat" : "close");
 		const page: SidePage = {
-			key: id ? `focus:${id}` : "items",
+			key: "items",
 			title: t("tasks.itemHeading"),
-			desktopHeader: id ? "actions" : "close-only",
+			desktopHeader: "close-only",
 			preferredWidth: 396,
 			workspaceMin: 432,
-			content: id ? (
-				<TaskDetail
-					key={id}
-					id={id}
-					overview={params.get("overview") === id}
-					disconnected={disconnected}
-					botId={peer.memberId}
-					onShowMessages={collapse}
-				/>
-			) : (
+			content: (
 				<BotStatusPanel
 					itemsOnly
 					bot={peer}
@@ -213,11 +193,11 @@ export function useSideStack({
 			...side,
 			active: page.key,
 			expanded: true,
-			tabs: [{ key: page.key, pages: [page], hasParent: Boolean(id) }],
-			onBack: () => (focusOrigin(location) ? void navigate(-1) : show(id ? "list" : "close")),
+			tabs: [{ key: page.key, pages: [page], hasParent: false }],
+			onBack: close,
 			onClose: close,
 			onCloseAll: close,
-			onCollapse: collapse,
+			onCollapse: close,
 		};
 	}
 	return {

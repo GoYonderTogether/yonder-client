@@ -49,12 +49,10 @@ for (const [width, locale] of [
 			);
 
 			await page.goto(`/tasks/${task.id}`);
-			if (width === 1178)
-				await page
-					.getByRole("complementary", { name: "详情" })
-					.getByRole("button", { name: "返回", exact: true })
-					.click();
-			const title = page.getByRole("heading", { name: original });
+			const header = page.locator("[data-task-chat]");
+			await expect(header.locator("time")).toHaveAttribute("datetime", task.endedAt ?? "");
+			await expect(page.locator("[data-task-pane-reader]")).toHaveCount(0);
+			const title = header.getByRole("heading", { name: original });
 			const trigger = title.getByRole("button", { name: renameLabel });
 			const input = page.getByRole("textbox", { name: renameLabel });
 			const save = page.getByRole("button", { name: saveLabel, exact: true });
@@ -89,7 +87,7 @@ for (const [width, locale] of [
 			await expect(input).toHaveValue(original);
 			await input.fill("现场问答纪要");
 			await save.click();
-			await expect(page.getByRole("heading", { name: "现场问答纪要" })).toBeVisible();
+			await expect(header.getByRole("heading", { name: "现场问答纪要" })).toBeVisible();
 			await expect(input).toHaveCount(0);
 		});
 	});

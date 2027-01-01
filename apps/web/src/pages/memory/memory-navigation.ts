@@ -5,8 +5,6 @@ import { useContext } from "react";
 import { useNavigate } from "react-router";
 import { ProductLinkContext } from "../../app/product-links.ts";
 import { primaryConversation } from "../conversation-presentation.tsx";
-import { useOpenMeetingDetail } from "../meeting-detail.tsx";
-import { useOpenTaskDetail } from "../task-detail.tsx";
 
 /**
  * Where a source row goes: the conversation it came from (the primary one addressed as
@@ -15,8 +13,6 @@ import { useOpenTaskDetail } from "../task-detail.tsx";
 export function useSourceNavigation() {
 	const navigate = useNavigate();
 	const links = useContext(ProductLinkContext);
-	const openMeeting = useOpenMeetingDetail();
-	const openTask = useOpenTaskDetail();
 	const conversations = useConversations();
 	const bot = useBot();
 	const conversation = (conversationId: string, messageId?: string | null) => {
@@ -28,24 +24,19 @@ export function useSourceNavigation() {
 		const id = conversationId === primary?.id ? MAIN_CONVERSATION : conversationId;
 		navigate(`/messages/${encodeURIComponent(id)}`, messageId ? { state: { statusMessageId: messageId } } : undefined);
 	};
-	const meeting = (id: string, title?: string) => {
-		if (!openMeeting(id, title)) navigate(`/tasks/${encodeURIComponent(id)}`);
-	};
+	const task = (id: string) => navigate(`/tasks/${encodeURIComponent(id)}`);
 	return {
 		/** A timeline card's source. */
-		target: (target: MemoryTarget | null, meetingId?: string, title?: string) => {
-			if (meetingId) meeting(meetingId, title);
+		target: (target: MemoryTarget | null, meetingId?: string, _title?: string) => {
+			if (meetingId) task(meetingId);
 			else if (target?.type === "schedules") navigate("/tasks");
 			else if (target) conversation(target.conversationId, target.messageId);
 		},
 		/** A file's source; null when the source has nowhere to open. */
 		file: (source: MemoryFileSource): (() => void) | null => {
 			const { itemId, conversationId, meetingId } = source;
-			if (meetingId) return () => meeting(meetingId, source.title);
-			if (itemId)
-				return () => {
-					if (!openTask(itemId, source.title)) navigate(`/tasks/${encodeURIComponent(itemId)}`);
-				};
+			const id = meetingId ?? itemId;
+			if (id) return () => task(id);
 			if (conversationId) return () => conversation(conversationId);
 			return null;
 		},

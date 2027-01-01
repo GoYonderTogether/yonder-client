@@ -1,40 +1,57 @@
 import type { ItemDetail } from "@yonder/protocol";
-import { Button, FileTypeIcon, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useBotStatus, useItem, useItemActions } from "@yonder/ui-data";
-import { ConfirmDialog, SidePageActions, useOptionalSidePanel } from "@yonder/ui-shell";
+import { FileTypeIcon, IconButton, Menu, type MenuItem, TaskIcon } from "@yonder/ui-components";
+import { ApiError, useBotStatus, useItemActions } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
-import { activityPreview, activitySince, activityState } from "./bot-status/activity-item.ts";
-import { itemUnavailable } from "./item-access.ts";
+import { activityIcon, activityPreview, activitySince, activityState } from "./bot-status/activity-item.ts";
+import { ActivityMeta } from "./bot-status/item-groups.tsx";
 import { groupItems } from "./item-groups.ts";
-import { itemLatestSummary, itemUpdatedAt } from "./item-updates.ts";
+import { itemUpdatedAt } from "./item-updates.ts";
 import { itemActions } from "./items-format.ts";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { pathLastSegment } from "./memory/memory-view.ts";
-import { MessageContent } from "./message-content.tsx";
-import { taskStatement } from "./task-brief.ts";
-import { FullTaskLink } from "./task-open-link.tsx";
-import { TaskProgress } from "./task-progress.tsx";
-import { isReadingTask, TaskDisclosure } from "./task-reading.tsx";
+import { messagePreview } from "./message-preview.ts";
 
-export function useOpenTaskDetail() {
-	const side = useOptionalSidePanel();
+export function TaskChatHeader({
+	item,
+	title,
+	action,
+	subtitle,
+}: {
+	item: ItemDetail;
+	title?: ReactNode;
+	action?: ReactNode;
+	subtitle?: ReactNode;
+}) {
 	const { t } = useTranslation();
-	return (id: string, title: string): boolean => {
-		if (!side) return false;
-		side.open({
-			key: `task:${id}`,
-			title,
-			icon: <TaskGlyph size={ICON_SIZE.sm} aria-hidden="true" />,
-			primaryTabLabel: t("tasks.progressTitle"),
-			preferredWidth: 440,
-			content: <TaskDetail key={id} id={id} />,
-		});
-		return true;
-	};
+	const name = activityPreview(item.briefTitle?.trim() || messagePreview(item.title)) || t("tasks.itemHeading");
+	return (
+		<header
+			data-task-chat
+			className="mx-auto flex w-full max-w-[840px] shrink-0 items-center gap-[var(--spacing-3)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-3)] sm:px-[var(--spacing-8)]"
+		>
+			<span className="grid size-11 shrink-0 place-items-center rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)]">
+				<TaskIcon title={name} iconId={activityIcon(item)} variant="soft" />
+			</span>
+			<div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
+				{title ?? (
+					<h2
+						title={item.briefTitle ? item.title : undefined}
+						className="line-clamp-2 text-h3 font-semibold wrap-anywhere"
+					>
+						{name}
+					</h2>
+				)}
+				<ActivityMeta item={item} />
+				{subtitle}
+			</div>
+			{action}
+		</header>
+	);
 }
 
 export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
@@ -61,7 +78,7 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 	) : null;
 }
 
-function RelatedActivity({ item, overview }: { item: ItemDetail; overview: boolean }) {
+export function RelatedActivity({ item, overview }: { item: ItemDetail; overview: boolean }) {
 	const { t, i18n } = useTranslation();
 	const location = useLocation();
 	// Older roots can acquire siblings before their detail response has a group ID.
@@ -123,109 +140,7 @@ function RelatedActivity({ item, overview }: { item: ItemDetail; overview: boole
 	);
 }
 
-export function TaskDetail({
-	id,
-	overview = false,
-	botId,
-	disconnected = false,
-	onShowMessages,
-}: {
-	overview?: boolean;
-	disconnected?: boolean;
-	id: string;
-	botId?: string;
-	onShowMessages?: () => void;
-}) {
-	const { t, i18n } = useTranslation();
-	const query = useItem(id, overview);
-	const item =
-		!itemUnavailable(query.error) && !query.isPlaceholderData && query.data?.id === id ? query.data : undefined;
-	const aggregate = Boolean(overview && item?.executions && item.executions.length > 1);
-	const { actionMenu, actionError } = useItemControls(
-		onShowMessages && !aggregate ? item : undefined,
-		disconnected || query.isPaused || query.isError || query.isPlaceholderData,
-		Boolean(
-			item?.source === "conversation" &&
-				item.id === item.conversationId &&
-				(item.progress?.unit === "rows" || item.pause || item.connectorIntake),
-		),
-	);
-	if (item && botId && item.botMemberId !== botId)
-		return (
-			<p role="alert" className="p-[var(--spacing-4)]">
-				{t("tasks.itemNotFound")}
-			</p>
-		);
-	if (!item)
-		return (
-			<div className="p-[var(--spacing-4)] text-[var(--color-text-secondary)]" role="status">
-				{t(
-					query.error instanceof ApiError && query.error.code === "not_found"
-						? "tasks.itemNotFound"
-						: query.isError
-							? "app.loadFailed"
-							: "app.loading",
-				)}
-				{query.isError ? (
-					<Button variant="link" onClick={() => void query.refetch()}>
-						{t("app.retry")}
-					</Button>
-				) : null}
-			</div>
-		);
-	const result =
-		onShowMessages && botId && isReadingTask(item) && item.state === "completed" ? item.result?.trim() : null;
-	const summary = result && itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language);
-	const technical = result && activityPreview(result) !== result;
-	const showResult =
-		result &&
-		result !== item.title.trim() &&
-		(technical || (result !== summary && (!summary || taskStatement(result, item.title) !== summary))) &&
-		!item.relatedMessages?.some((message) => message.body?.trim() === result);
-	const instruction = item.source === "conversation" ? null : item.instruction?.trim();
-	return (
-		<div
-			data-task-pane-reader
-			className="mx-auto flex w-full min-w-0 max-w-[var(--width-reading)] flex-col gap-[var(--spacing-6)] p-[var(--spacing-4)]"
-		>
-			{!onShowMessages && <FullTaskLink id={id} />}
-			{actionMenu && <SidePageActions placement="title">{actionMenu}</SidePageActions>}
-			{actionError}
-			<TaskProgress key={item.id} item={item} showTitle={Boolean(onShowMessages)} onShowMessages={onShowMessages} />
-			{showResult &&
-				!item.progressMarkdown?.trim() &&
-				(technical ? (
-					<TaskDisclosure label={t("tasks.detailedResult")}>
-						<MessageContent body={result} />
-					</TaskDisclosure>
-				) : (
-					<MessageContent body={result} />
-				))}
-			{onShowMessages && botId && item.source === "subtask" && <RelatedActivity item={item} overview={aggregate} />}
-			{onShowMessages && (item.source === "meeting" || item.source === "conversation") && (
-				<Link
-					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
-					to={`/tasks/${encodeURIComponent(id)}`}
-					state={{ fromBotActivity: true }}
-				>
-					{t("tasks.showOriginal")}
-				</Link>
-			)}
-			{item.files?.length ? <TaskOutputFiles paths={item.files} /> : null}
-			{!onShowMessages &&
-			instruction &&
-			instruction !== item.title &&
-			instruction !== item.result &&
-			!("hasOriginMessage" in item && item.hasOriginMessage) ? (
-				<TaskDisclosure label={t("tasks.taskInstructions")}>
-					<MessageContent body={instruction} />
-				</TaskDisclosure>
-			) : null}
-		</div>
-	);
-}
-
-// The same execution controls apply in chat and in historical item readers.
+// Controls always address an individual execution, never an aggregate overview.
 export function useItemControls(item: ItemDetail | undefined, disconnected: boolean, intake: boolean) {
 	const { t } = useTranslation();
 	const actions = useItemActions();

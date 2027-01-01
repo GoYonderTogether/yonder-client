@@ -49,7 +49,7 @@ for (const width of [1440, 900, 390]) {
 				await page.screenshot({ path: info.outputPath(`bot-status-${width}.png`), animations: "disabled" });
 			await page.goto(`/me/bots/${bot.id}`);
 			await expect(status.getByText(bot.displayName, { exact: true })).toBeVisible();
-			await expect(status.getByText("修改头像和名字")).toBeVisible();
+			await expect(status.getByText("修改头像、名字和职责备注")).toBeVisible();
 			await expect(page.getByText(bot.handle)).toHaveCount(0);
 			if (width === 1440) await page.screenshot({ path: info.outputPath("bot-settings.png"), animations: "disabled" });
 

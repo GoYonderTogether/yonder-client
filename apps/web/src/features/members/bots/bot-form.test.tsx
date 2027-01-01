@@ -354,7 +354,9 @@ function overview(member: Member, onDeleted = vi.fn()) {
 
 test("the default Bot has no delete button at all", () => {
 	render(overview(bot({ isDefault: true })));
-	expect(screen.getByRole("button", { name: "Basic profile" })).toHaveAccessibleDescription("Edit avatar and name");
+	expect(screen.getByRole("button", { name: "Basic profile" })).toHaveAccessibleDescription(
+		"Edit avatar, name and responsibility note",
+	);
 	expect(screen.getByRole("button", { name: "Role instructions" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "What it knows about you" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();

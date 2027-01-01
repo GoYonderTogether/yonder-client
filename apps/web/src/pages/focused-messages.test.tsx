@@ -9,6 +9,10 @@ import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
 import { FocusedMessages, focusSections } from "./focused-messages.tsx";
 
+vi.mock("@yonder/ui-data", async (original) => ({
+	...(await original<typeof import("@yonder/ui-data")>()),
+	useItemActions: () => ({ cancel: {}, subtask: {}, split: {} }),
+}));
 vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: null }) }));
 vi.mock("./conversation-messages.tsx", () => ({
 	ConversationMessages: ({ items }: { items: CachedMessage[] }) =>
@@ -36,8 +40,16 @@ const row = (i: number) =>
 const context = (messages: CachedMessage[]) => ({ messages, hasEarlier: true, loadEarlier: vi.fn(), loading: false });
 
 test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable only in its own chat", (source) => {
-	const result = "The first count excluded archived records. ".repeat(8).trim();
-	const item = { id: "task", botMemberId: "bot", title: "Count", source, state: "completed", result } as ItemDetail;
+	const result = "The first count excluded archived records.";
+	const item = {
+		id: "task",
+		botMemberId: "bot",
+		title: "Count",
+		source,
+		state: "completed",
+		startedAt: row(1).createdAt,
+		result,
+	} as ItemDetail;
 	const view = (failed = false, bot = "bot", messages: CachedMessage[] = [], overrides: Partial<ItemDetail> = {}) => (
 		<MemoryRouter initialEntries={["/ai?focus=task"]}>
 			<I18nextProvider i18n={createI18n("en")}>
@@ -70,14 +82,14 @@ test.each(["subtask", "schedule_run"] as const)("a missing %s result is readable
 	expect(screen.queryByRole("button", details)).toBeNull();
 	expect(screen.getAllByText(result)).toHaveLength(1);
 	rerender(view());
-	fireEvent.click(screen.getByRole("button", { name: "View progress" }));
-	expect(screen.queryByText(result)).toBeNull();
+	expect(screen.queryByRole("button", { name: "View progress" })).toBeNull();
+	expect(screen.getByText(result).closest("[data-run-sender]")).toHaveAttribute("data-run-sender", "other");
 	expect(screen.getByText(item.title)).toBeVisible();
 	const phone = (content: React.ReactNode) => (
 		<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>{content}</ShellProvider>
 	);
 	rerender(phone(view()));
-	fireEvent.click(screen.getByRole("button", { name: "View progress" }));
+	expect(screen.getByRole("heading", { name: item.title })).toBeVisible();
 	expect(screen.getByText(result)).toBeVisible();
 });
 
@@ -96,19 +108,26 @@ test("leading, middle and trailing messages open independently, in batches close
 	const main = context(Array.from({ length: 45 }, (_, i) => row(i)));
 	const selected = [row(20), row(24)];
 	render(
-		<MemoryRouter initialEntries={["/ai?focus=task&activity=items"]}>
+		<MemoryRouter initialEntries={["/ai?focus=task"]}>
 			<I18nextProvider i18n={createI18n("zh-CN")}>
 				<FocusedMessages
 					focus={{
 						id: "task",
-						item: { id: "task" } as ItemDetail,
+						item: {
+							id: "task",
+							botMemberId: "bot",
+							title: "Count",
+							source: "subtask",
+							startedAt: row(0).createdAt,
+							state: "running",
+						} as ItemDetail,
 						messages: selected,
 						anchor: selected[1],
 						context: main,
 						failed: false,
 						retry: vi.fn(),
 					}}
-					conversation={{ id: "chat" } as Conversation}
+					conversation={{ id: "chat", kind: "direct", members: [{ kind: "bot", memberId: "bot" }] } as Conversation}
 					person={{ id: "me" } as Member}
 					bot={undefined}
 					contacts={undefined}

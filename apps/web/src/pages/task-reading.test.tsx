@@ -4,8 +4,9 @@ import type { ItemDetail } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test } from "vitest";
+import { focusInChat } from "./item-focus.ts";
+import { TaskChatHeader } from "./task-detail.tsx";
 import { TaskProgress } from "./task-progress.tsx";
-import { isReadingTask, TaskReading } from "./task-reading.tsx";
 
 const task: ItemDetail = {
 	id: "bird",
@@ -27,21 +28,17 @@ const i18n = createI18n("zh-CN");
 function view(overrides: Partial<ItemDetail> = {}) {
 	return (
 		<I18nextProvider i18n={i18n}>
-			<TaskReading item={{ ...task, ...overrides }} />
+			<TaskProgress item={{ ...task, ...overrides }} />
 		</I18nextProvider>
 	);
 }
 
-test("chat keeps the full outcome and leaves instructions and progress to the detail pane", () => {
-	const { rerender } = render(view());
+test("short outcomes appear directly beside progress and never expose instructions", () => {
+	render(view({ progressMarkdown: "已核对所有清单。", result: "本周新增两种。" }));
+	expect(screen.getByText("已核对所有清单。")).toBeVisible();
 	expect(screen.getByText("本周新增两种。")).toBeVisible();
-	const result = screen.getByRole("button", { name: "详细结果", expanded: false });
-	expect(screen.queryByRole("button", { name: "任务说明" })).toBeNull();
-	expect(screen.queryByText("白鹭")).toBeNull();
-	fireEvent.click(result);
-	expect(screen.getByText("白鹭").closest("li")).toBeTruthy();
-	rerender(view({ id: "next", source: "schedule_run" }));
-	expect(screen.queryByText("白鹭")).toBeNull();
+	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
+	expect(screen.queryByText(/比对两份清单/)).toBeNull();
 });
 
 test("start remains visible and progress reveals only meaningful events five at a time", () => {
@@ -57,6 +54,7 @@ test("start remains visible and progress reveals only meaningful events five at 
 	};
 	render(
 		<I18nextProvider i18n={i18n}>
+			<TaskChatHeader item={item} />
 			<TaskProgress item={item} />
 		</I18nextProvider>,
 	);
@@ -96,10 +94,10 @@ test("short outcomes stay visible once and ordinary conversations and meetings a
 	render(view({ source: "schedule_run", result: "整理完成。", instruction: null }));
 	expect(screen.getAllByText("整理完成。")).toHaveLength(1);
 	expect(screen.queryByRole("button")).toBeNull();
-	expect(isReadingTask(task)).toBe(true);
-	expect(isReadingTask({ ...task, source: "schedule_run" })).toBe(true);
+	expect(focusInChat(task)).toBe(true);
+	expect(focusInChat({ ...task, source: "schedule_run" })).toBe(true);
 	for (const source of ["conversation", "meeting", "visit"] as const)
-		expect(isReadingTask({ ...task, source })).toBe(false);
+		expect(focusInChat({ ...task, source })).toBe(false);
 });
 
 test.each(["subtask", "schedule_run"] as const)(
@@ -136,8 +134,8 @@ test("a long single paragraph stays bounded and a pending decision wins over the
 	expect(screen.queryByText(/文末/)).toBeNull();
 	rerender(view({ result, state: "waiting_user", waitingReason: "需要继续吗？" }));
 	expect(screen.getByText("需要继续吗？")).toBeVisible();
-	expect(screen.queryByText(/文末|结果预览/)).toBeNull();
-	expect(screen.getByRole("button", { name: "详细结果", expanded: false })).toBeVisible();
+	expect(screen.getByText(/文末/)).toBeVisible();
+	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
 });
 
 test.each([
@@ -156,22 +154,18 @@ test.each([
 	};
 	const { container } = render(
 		<I18nextProvider i18n={i18n}>
+			<TaskChatHeader item={item} />
 			<TaskProgress item={item} />
 		</I18nextProvider>,
 	);
 	expect(screen.queryByRole("list", { name: "进展" })).toBeNull();
 	expect(screen.getByText(label)).toBeVisible();
 	expect(container).not.toHaveTextContent(/internal|tool_started|任务已发起/);
-	if (state === "failed" || state === "cancelled") {
-		expect(container).not.toHaveTextContent(/近期情况|本周新增两种/);
-	} else {
-		expect(screen.getAllByText(/近期情况/)).toHaveLength(1);
-	}
+	expect(screen.getAllByText(/近期情况/)).toHaveLength(1);
+	if (state === "failed" || state === "cancelled") expect(container).not.toHaveTextContent(/本周新增两种/);
 	const stamp = container.querySelector("header time");
-	if (item.endedAt) {
-		expect(stamp).toHaveAttribute("datetime", item.endedAt);
-		expect(stamp?.textContent).toMatch(/^\d+\/\d+ \d\d:\d\d$/);
-	} else expect(stamp).toBeNull();
+	expect(stamp).toHaveAttribute("datetime", item.endedAt ?? item.startedAt);
+	expect(stamp?.textContent).toContain("2026");
 });
 
 test("a real updated time takes priority over the end time, even with curated progress", () => {
@@ -182,6 +176,7 @@ test("a real updated time takes priority over the end time, even with curated pr
 	};
 	const { container } = render(
 		<I18nextProvider i18n={i18n}>
+			<TaskChatHeader item={item} />
 			<TaskProgress item={item} />
 		</I18nextProvider>,
 	);
@@ -195,6 +190,7 @@ const waitingResult = "已完成前两次核对。\n\n两份记录的时间不�
 function progress(overrides: Partial<ItemDetail>) {
 	return (
 		<I18nextProvider i18n={i18n}>
+			<TaskChatHeader item={{ ...task, state: "waiting_user", result: waitingResult, ...overrides }} />
 			<TaskProgress item={{ ...task, state: "waiting_user", result: waitingResult, ...overrides }} />
 		</I18nextProvider>
 	);
@@ -244,7 +240,7 @@ test("reason alone remains readable when there is no report", () => {
 
 test("no invented question, raw instruction or tool failure when evidence is missing", () => {
 	const { container } = render(progress({ result: null, failureReason: "unknown_error", instruction: "private" }));
-	expect(container).not.toHaveTextContent(/等你确认|任务已发起/);
+	expect(container).not.toHaveTextContent(/任务已发起/);
 	expect(container).not.toHaveTextContent(/unknown_error|private|确认吗/);
 });
 
@@ -292,8 +288,8 @@ test("curated Markdown keeps the actionable question and the original report acc
 	expect(screen.getByText("已整理四天记录").closest("strong")).toBeTruthy();
 	expect(screen.getByText("周五仍有两个版本。").closest("li")).toBeTruthy();
 	expect(screen.getByText("要采用上午的版本吗？")).toBeVisible();
-	expect(container).not.toHaveTextContent("已核对原始记录");
-	fireEvent.click(screen.getByRole("button", { name: "详细结果" }));
+	expect(container).toHaveTextContent("已核对原始记录");
+	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
 	expect(screen.getByText(/已核对原始记录/)).toBeVisible();
 });
 

@@ -1,3 +1,4 @@
+import type { Member } from "@yonder/protocol";
 import { EmptyState, IconButton } from "@yonder/ui-components";
 import type { useItemSession } from "@yonder/ui-data";
 import { ListFrame, PageFrame } from "@yonder/ui-shell";
@@ -39,12 +40,16 @@ export function TasksList({
 export function TaskPage({
 	taskId,
 	session,
+	readOnly,
+	contacts,
 	disconnected,
 	readActive,
 	onOpenConversation,
 }: {
 	taskId: string;
 	session: ReturnType<typeof useItemSession>;
+	readOnly?: boolean;
+	contacts?: readonly Member[] | undefined;
 	disconnected: boolean;
 	readActive: boolean;
 	onOpenConversation: (id: string) => void;
@@ -65,6 +70,8 @@ export function TaskPage({
 			key={taskId}
 			itemId={taskId}
 			session={session}
+			readOnly={readOnly}
+			contacts={contacts}
 			disconnected={disconnected}
 			readActive={readActive}
 			onOpenConversation={onOpenConversation}

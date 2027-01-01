@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { MeetingRecord, Message } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 test("keeps a recording on the owner's side and opens the complete original after the live update", async ({
 	page,
@@ -42,6 +42,7 @@ test("keeps a recording on the owner's side and opens the complete original afte
 	};
 	const relay = await isolateChat(page, { items: [card, report] });
 	await page.route(`**/v1/meetings/${meetingId}`, (route) => route.fulfill({ json: record }));
+	await recordingTask(page, record);
 	await page.goto(`/messages/${conversation.id}`);
 	const row = page.locator(`[data-message-id="${card.id}"]`);
 	await expect(row.getByRole("status")).toHaveText("正在转写");
@@ -71,6 +72,15 @@ test("keeps a recording on the owner's side and opens the complete original afte
 		await page.screenshot({ path: info.outputPath(`${layout}.png`), animations: "disabled" });
 	}
 	await row.getByRole("button").click();
+	await expect(page).toHaveURL(`/tasks/${meetingId}`);
+	await expect(page.locator("[data-task-chat] h2")).toHaveText(record.title);
+	await expect(page.locator("[data-item-recording]")).toContainText("另一处显示的整理稿。");
+	await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
+	await page
+		.locator("[data-item-recording]")
+		.getByRole("button", { name: /查看录音笔记/ })
+		.click();
 	const reader = page.locator("[data-recording-reader]");
+	await reader.getByRole("radio", { name: "原文" }).click();
 	await expect(reader.getByText(lastWords)).toBeVisible();
 });

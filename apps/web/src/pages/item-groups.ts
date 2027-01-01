@@ -9,6 +9,20 @@ type ItemGroup = {
 	pending: ItemSummary[];
 };
 
+const openStates = ["waiting_user", "running", "paused"] as const;
+const isOpen = (item: ItemSummary) => openStates.some((state) => item.state === state);
+
+// Legacy responses may put a finished retry before a question still awaiting an answer.
+// Use the actual open execution for the status, link and local mark, just as a grouped response does.
+export function activityItem({ item, pending, mark }: ItemGroup) {
+	const open = !mark && isOpen(item) ? [item, ...pending] : pending;
+	for (const state of openStates) {
+		const active = open.find((row) => row.state === state);
+		if (active) return { item: active, section: state, marked: false, pending: open.length - 1 };
+	}
+	return { item, section: "ended" as const, marked: Boolean(mark), pending: 0 };
+}
+
 // Legacy responses only. During a page refresh an older member can still reference an intermediate retry.
 function rootKey(key: string, parents: Map<string, string>) {
 	const visited = new Set<string>();
@@ -51,8 +65,7 @@ export function groupItems(items: readonly ItemSummary[], marks: readonly (strin
 			continue;
 		}
 		current.items.push(item);
-		if (!mark && (item.state === "waiting_user" || item.state === "running" || item.state === "paused"))
-			current.pending.push(item);
+		if (!mark && isOpen(item)) current.pending.push(item);
 	}
 	return [...groups.values()];
 }

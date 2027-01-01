@@ -1,3 +1,4 @@
+import { ownedBotFor } from "@yonder/chat-model";
 import { useItem } from "@yonder/ui-data";
 import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -39,31 +40,47 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const focusId = nav.chatTab && !nav.visitsRoute ? new URLSearchParams(nav.location.search).get("focus") : null;
 	const overview = !legacy && Boolean(focusId && new URLSearchParams(nav.location.search).get("overview") === focusId);
 	const detail = useItem(legacy || focusId, overview);
-	const item = detail.isError || detail.isPlaceholderData ? undefined : detail.data;
+	const item =
+		detail.isError || detail.isPlaceholderData || detail.data?.id !== (legacy || focusId) ? undefined : detail.data;
+	const linked = item && focusInChat(item);
+	const responsible = item && ownedBotFor(item.botMemberId, nav.person?.id, nav.bot, nav.contacts);
 	const owner =
-		item &&
+		responsible &&
 		nav.items?.find(
 			(c) =>
-				c.kind === "direct" && !c.visit && c.members.some((m) => m.kind === "bot" && m.memberId === item.botMemberId),
+				c.kind === "direct" &&
+				!c.visit &&
+				!c.closedReason &&
+				c.members.some((member) => member.kind === "bot" && member.memberId === responsible.id),
 		);
+	const missingOwner = Boolean(item && nav.items && nav.bot && nav.contacts && (!responsible || (linked && !owner)));
 	const wrongOwner = Boolean(
 		item &&
 			nav.conversation &&
-			!nav.conversation.members.some((m) => m.kind === "bot" && m.memberId === item.botMemberId),
+			!nav.conversation.members.some((member) => member.kind === "bot" && member.memberId === item.botMemberId),
 	);
-	const redirect = item && ((legacy && focusInChat(item)) || (focusId && wrongOwner && owner)) ? item.id : null;
-	const path = owner ? conversationPath(owner, nav.groupsContext) : AI_PATH;
+	const redirect =
+		linked && owner && (legacy || (focusId && wrongOwner))
+			? `${conversationPath(owner, nav.groupsContext)}?activity=items&focus=${encodeURIComponent(item.id)}${overview ? `&overview=${encodeURIComponent(item.id)}` : ""}`
+			: item && focusId && (!linked || missingOwner)
+				? `/tasks/${encodeURIComponent(item.id)}`
+				: null;
 	useEffect(() => {
-		if (redirect && !nav.meOpen)
-			nav.navigate(`${path}?activity=items&focus=${encodeURIComponent(redirect)}`, { replace: true });
-	}, [redirect, path, nav.meOpen, nav.navigate]);
+		if (!redirect || nav.meOpen) return;
+		const state = nav.location.state;
+		nav.navigate(redirect, {
+			replace: true,
+			state: focusId && state?.focusOrigin ? { ...state, fromBotActivity: true } : state,
+		});
+	}, [redirect, focusId, nav.meOpen, nav.navigate, nav.location.state]);
 
 	const chat = useFrameChat({
-		openSession: !legacy || Boolean(item && !redirect),
+		taskDetail: legacy && !linked && responsible ? item : undefined,
+		taskReadOnly: Boolean(legacy && missingOwner),
 		focus: focusId
 			? {
 					id: focusId,
-					item: wrongOwner ? undefined : item,
+					item: wrongOwner || redirect || !responsible ? undefined : item,
 					failed: detail.isError || wrongOwner,
 					retry: () => void detail.refetch(),
 				}
@@ -161,7 +178,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const canQuote = !!pageConversation && !microphoneOccupied && !nav.meOpen && !preset.drawerOpen;
 	const composer = selecting ? (
 		<div ref={setSlot} />
-	) : chat.localTask || nav.composerKind === null ? null : (
+	) : chat.localTask || nav.composerKind === null || (legacy && !chat.target) ? null : (
 		<FrameComposer
 			readingSource={
 				canQuote ? <FrameReadingSource placement="timeline" chat={chat} onFocusDraft={() => showHistory(true)} /> : null
@@ -232,7 +249,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 		dock,
 		chatVisible,
 		recordDock,
-		hideMobileTabs: selecting || composerAttachmentOpen,
+		hideMobileTabs: selecting || composerAttachmentOpen || Boolean(focusId || legacy),
 		selectionDock: { setSelecting, slot },
 		showHistory,
 	};

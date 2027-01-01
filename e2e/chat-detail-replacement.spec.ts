@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { ItemDetail, MeetingRecord, Message } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
 
-test("identity, conversation search, meeting, task and file share one desktop detail without stale Back history", async ({
+test("desktop task and recording chats leave no stale search, identity or file pane in Back history", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 1360, height: 820 });
@@ -59,13 +59,23 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	];
 	await isolateChat(page, { items });
 	await page.route(`**/v1/meetings/${record.id}`, (route) => route.fulfill({ json: record }));
-	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
-	await page.route(`**/v1/items/${task.id}/session`, (route) =>
-		route.fulfill({ json: { conversation: { ...conversation, id: task.id, isPrimary: false, title: task.title } } }),
-	);
-	await page.route(`**/v1/conversations/${task.id}/messages**`, (route) =>
-		route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
-	);
+	const meeting: ItemDetail = {
+		...task,
+		id: record.id,
+		source: "meeting",
+		title: meetingTitle,
+		conversationId: record.conversationId,
+		result: record.summary,
+	};
+	for (const item of [meeting, task]) {
+		await page.route(`**/v1/items/${item.id}`, (route) => route.fulfill({ json: item }));
+		await page.route(`**/v1/items/${item.id}/session`, (route) =>
+			route.fulfill({ json: { conversation: { ...conversation, id: item.id, isPrimary: false, title: item.title } } }),
+		);
+		await page.route(`**/v1/conversations/${item.id}/messages**`, (route) =>
+			route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
+		);
+	}
 	await page.route("**/v1/attachments/right-pane-file/content", (route) =>
 		route.fulfill({ contentType: "text/markdown", body: bytes }),
 	);
@@ -98,13 +108,26 @@ test("identity, conversation search, meeting, task and file share one desktop de
 	await expect(pane.getByRole("region", { name: "模型", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
 	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
+	await expect(page).toHaveURL(`/tasks/${record.id}`);
+	const header = page.locator("[data-task-chat]");
+	await expect(header.getByRole("heading", { name: meetingTitle })).toBeVisible();
+	await expect(panel).toHaveCount(0);
+	await page
+		.locator("[data-item-recording]")
+		.getByRole("button", { name: new RegExp(meetingTitle) })
+		.click();
 	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");
 	await expect(panel).toHaveCount(1);
 	await pane.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(panel).toHaveCount(0);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/ai$/);
 	await page.getByRole("button", { name: new RegExp(taskTitle) }).click();
 	await expect(page).toHaveURL(`/tasks/${task.id}`);
-	await expect(pane.locator("[data-task-pane-reader]")).toContainText("已核对任务详情");
-	await expect(panel).toHaveCount(1);
+	await expect(header.getByRole("heading", { name: taskTitle })).toBeVisible();
+	await expect(page.getByText("已核对任务详情", { exact: true })).toBeVisible();
+	await expect(page.locator("[data-task-pane-reader]")).toHaveCount(0);
+	await expect(panel).toHaveCount(0);
 	await page.goBack();
 	await expect(page).toHaveURL(/\/ai$/);
 	await page.getByRole("button", { name: `打开 ${fileTitle}`, exact: true }).click();

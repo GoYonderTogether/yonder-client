@@ -77,10 +77,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const brief = taskStatement(meeting?.brief, topic) || summary;
 	const hasNotes = Boolean(meeting?.summary?.trim());
 	return (
-		<div
-			data-item-recording
-			className="flex min-w-0 flex-col gap-[var(--spacing-3)] pt-[var(--spacing-3)] text-[var(--color-text-primary)]"
-		>
+		<div data-item-recording className="flex min-w-0 flex-col gap-[var(--spacing-3)] text-[var(--color-text-primary)]">
 			{meeting ? (
 				<>
 					{brief ? <p className="text-body [overflow-wrap:anywhere]">{brief}</p> : null}

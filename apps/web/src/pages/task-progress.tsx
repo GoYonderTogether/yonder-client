@@ -1,16 +1,16 @@
-import type { ItemDetail } from "@yonder/protocol";
-import { SidePageActions } from "@yonder/ui-shell";
+import { SystemNotice } from "@yonder/chat-presentation";
+import type { ItemDetail, Message } from "@yonder/protocol";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, MessageCircle } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { activityPreview, activityState } from "./bot-status/activity-item.ts";
+import { activityPreview } from "./bot-status/activity-item.ts";
 import { ItemCheck } from "./bot-status/item-check.tsx";
 import { itemLatestSummary, itemUpdates, useItemMarks } from "./item-updates.ts";
 import { MessageContent } from "./message-content.tsx";
-import { messagePreview } from "./message-preview.ts";
+import { TaskBubble } from "./static-message-bubble.tsx";
 import { taskStatement } from "./task-brief.ts";
-import { isReadingTask, TaskReading } from "./task-reading.tsx";
+import { TaskDisclosure, TaskReport } from "./task-reading.tsx";
 
 const pageSize = 5;
 const updateState = {
@@ -22,34 +22,39 @@ const updateState = {
 } as const;
 
 // History belongs to the user-facing item, never to a single execution or its tool calls.
-export function TaskProgress({
-	item,
-	showTitle = true,
-	onShowMessages,
-}: {
-	item: ItemDetail & { updatedAt?: string };
-	showTitle?: boolean;
-	onShowMessages?: (() => void) | undefined;
-}) {
+export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messages?: readonly Message[] }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const updates = itemUpdates(item);
-	const title = activityPreview(item.briefTitle?.trim() || messagePreview(item.title)) || t("tasks.itemHeading");
-	const waiting = isReadingTask(item) && item.state === "waiting_user";
-	const markdown = item.progressMarkdown?.trim();
-	const original = item.result?.trim();
-	const pending = waiting && !markdown ? original : undefined;
-	const summary =
+	const waiting = item.state === "waiting_user";
+	// Prefer original messages and their usable controls. An item can also carry
+	// a report or a question that was never delivered as a message.
+	const visible = new Set(
+		messages.flatMap((message) => [
+			message.body?.trim(),
+			...(message.questionCard?.questions.map(({ question }) => question.trim()) ?? []),
+		]),
+	);
+	const distinct = (value: string | null | undefined) => {
+		const text = value?.trim();
+		return text && text !== item.title.trim() && !visible.has(text) ? text : null;
+	};
+	const markdown = distinct(item.progressMarkdown);
+	const report = waiting || item.state === "completed" ? distinct(item.result) : null;
+	const technical = report && activityPreview(report) !== report;
+	const summary = distinct(
 		itemLatestSummary(item, locale) ??
-		(item.state === "running" ? taskStatement(item.activity?.currentLabel, item.title) : null);
-	// A waiting report can carry both verified progress and the only copy of the question.
-	const report =
-		pending &&
-		pending !== item.title.trim() &&
-		pending !== summary &&
-		(!summary || taskStatement(pending, item.title) !== summary)
-			? pending
-			: null;
+			(item.state === "running" ? taskStatement(item.activity?.currentLabel, item.title) : null),
+	);
+	const question = waiting ? distinct(item.waitingReason) : null;
+	const note = markdown ? question : summary;
+	const showNote =
+		note &&
+		!markdown?.includes(note) &&
+		!(report && !technical && (report.includes(note) || taskStatement(report, item.title) === note)) &&
+		!(item.result && visible.has(item.result.trim()) && item.result.includes(note));
+	const failure = showNote && !waiting && item.failureReason && !item.latestSummary && !markdown;
+	const showReport = report && !markdown?.includes(report);
 	const marks = useItemMarks(item);
 	const [open, setOpen] = useState(!markdown);
 	// Anchor the first revealed update so incoming updates don't push it out of view.
@@ -67,175 +72,144 @@ export function TaskProgress({
 		}
 	}, [start, open, blocker]);
 
-	const state = waiting ? null : activityState(item);
-	const latest = [item.updatedAt, item.endedAt].find((at): at is string =>
-		Boolean(at && Number.isFinite(Date.parse(at))),
-	);
-	const stamp =
-		latest &&
-		new Intl.DateTimeFormat(locale, {
-			month: "numeric",
-			day: "numeric",
-			hour: "2-digit",
-			minute: "2-digit",
-			hourCycle: "h23",
-		}).format(new Date(latest));
 	const marked = marks.marked();
 	const label = t("tasks.progressTitle");
 	const line =
 		"relative flex gap-[var(--spacing-2)] pb-[var(--spacing-4)] last:pb-0 before:absolute before:top-[26px] before:bottom-[4px] before:left-[15px] before:w-[2px] before:rounded-full before:bg-[var(--color-border-default)] last:before:hidden";
 	const header = (
 		<>
-			{onShowMessages && (
-				<SidePageActions placement="title">
-					<button
-						type="button"
-						onClick={onShowMessages}
-						className="inline-flex shrink-0 items-center gap-[var(--spacing-1)] text-caption [[data-side-title-actions]_&]:hidden"
-					>
-						<MessageCircle size={ICON_SIZE.sm} aria-hidden />
-						{t("tasks.relatedMessages")}
-					</button>
-				</SidePageActions>
+			{marked && <p className="text-caption text-[var(--color-text-secondary)]">{t("tasks.progressMarked")}</p>}
+			{failure && (
+				<SystemNotice as="div" role="note">
+					{note}
+				</SystemNotice>
 			)}
-			<header className="flex flex-col gap-[var(--spacing-2)]">
-				{showTitle && (
-					<h2 title={item.briefTitle ? item.title : undefined} className="text-h3 font-semibold wrap-anywhere">
-						{title}
-					</h2>
-				)}
-				<p className="text-caption text-[var(--color-text-secondary)] wrap-anywhere">
-					{marked && <span>{t("tasks.progressMarked")} · </span>}
-					{state && <span>{t(state)}</span>}
-					{latest && (
-						<>
-							{state && " · "}
-							<time className="whitespace-nowrap tabular-nums" dateTime={latest}>
-								{stamp}
-							</time>
-						</>
-					)}
-					{!markdown &&
-						summary &&
-						summary !== title &&
-						summary !== item.title &&
-						!report?.includes(summary) &&
-						summary !== (state && t(state)) && (
-							<span>
-								{(state || latest) && " · "}
-								{waiting ? summary : activityPreview(summary)}
-							</span>
-						)}
-				</p>
-
-				{markdown && <TaskReading item={item} />}
-				{report && (
-					<div className="mt-[var(--spacing-2)] text-body wrap-anywhere">
-						<MessageContent body={report} />
+			{markdown || (showNote && !failure) || showReport ? (
+				<TaskBubble>
+					<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] text-body wrap-anywhere">
+						{markdown &&
+							(waiting ? (
+								<MessageContent body={markdown} />
+							) : (
+								<TaskReport key={`progress:${item.id}`} body={markdown} progress />
+							))}
+						{showNote && !failure && <MessageContent body={waiting ? note : activityPreview(note)} />}
+						{showReport &&
+							(technical ? (
+								<TaskDisclosure label={t("tasks.detailedResult")}>
+									<MessageContent body={report} />
+								</TaskDisclosure>
+							) : waiting ? (
+								<MessageContent body={report} />
+							) : (
+								<TaskReport key={item.id} body={report} />
+							))}
 					</div>
-				)}
-				{blocker >= 0 && (!open || blocker < start) && (
-					<button
-						type="button"
-						className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
-						onClick={() => {
-							jump.current = true;
-							setOldest(updates[Math.min(start, blocker)]?.id);
-							setOpen(true);
-						}}
-					>
-						{t("tasks.progressJump")}
-					</button>
-				)}
-			</header>
+				</TaskBubble>
+			) : null}
+			{blocker >= 0 && (!open || blocker < start) && (
+				<button
+					type="button"
+					className="self-start text-caption text-[var(--color-accent-text)] hover:underline"
+					onClick={() => {
+						jump.current = true;
+						setOldest(updates[Math.min(start, blocker)]?.id);
+						setOpen(true);
+					}}
+				>
+					{t("tasks.progressJump")}
+				</button>
+			)}
 		</>
 	);
 	if (!updates.length) return header;
 	return (
 		<>
 			{header}
-			<section className="border-t border-[var(--color-border-default)] pt-[var(--spacing-4)]">
-				<button
-					type="button"
-					aria-expanded={open}
-					aria-controls={listId}
-					className="group flex min-h-[var(--hit-target)] w-full items-center gap-[var(--spacing-2)] text-body font-medium"
-					onClick={() => setOpen(!open)}
-				>
-					{label}
-					<ChevronDown
-						size={ICON_SIZE.sm}
-						aria-hidden
-						className={open ? "text-[var(--color-text-tertiary)]" : "-rotate-90 text-[var(--color-text-secondary)]"}
-					/>
-				</button>
-				<ol id={listId} ref={list} aria-label={label} hidden={!open} className="mt-[var(--spacing-3)] list-none p-0">
-					<li className={line}>
-						<div className="flex size-8 shrink-0 items-center justify-center">
-							<ItemCheck state="completed" title={t("tasks.itemStarted")} marked={false} />
-						</div>
-						<time
-							dateTime={item.startedAt}
-							title={new Date(item.startedAt).toLocaleString(locale)}
-							className="pt-[var(--spacing-1)] text-body"
-						>
-							{t("tasks.itemStarted")}
-						</time>
-					</li>
-					{start > 0 && (
+			<TaskBubble>
+				<section className="min-w-0">
+					<button
+						type="button"
+						aria-expanded={open}
+						aria-controls={listId}
+						className="group flex min-h-[var(--hit-target)] w-full items-center gap-[var(--spacing-2)] text-body font-medium"
+						onClick={() => setOpen(!open)}
+					>
+						{label}
+						<ChevronDown
+							size={ICON_SIZE.sm}
+							aria-hidden
+							className={open ? "text-[var(--color-text-tertiary)]" : "-rotate-90 text-[var(--color-text-secondary)]"}
+						/>
+					</button>
+					<ol id={listId} ref={list} aria-label={label} hidden={!open} className="mt-[var(--spacing-3)] list-none p-0">
 						<li className={line}>
 							<div className="flex size-8 shrink-0 items-center justify-center">
-								<span className="size-2 rounded-full bg-[var(--color-text-tertiary)]" />
+								<ItemCheck state="completed" title={t("tasks.itemStarted")} marked={false} />
 							</div>
-							<button
-								type="button"
-								className="text-start text-body text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
-								onClick={() => setOldest(updates[Math.max(0, start - pageSize)]?.id)}
+							<time
+								dateTime={item.startedAt}
+								title={new Date(item.startedAt).toLocaleString(locale)}
+								className="pt-[var(--spacing-1)] text-body"
 							>
-								{t("tasks.earlierProgress")}
-							</button>
+								{t("tasks.itemStarted")}
+							</time>
 						</li>
-					)}
-					{updates.slice(start).map((update, offset) => {
-						const done = marks.marked(update.id);
-						return (
-							<li
-								key={update.id}
-								className={line}
-								tabIndex={-1}
-								data-pending-update={start + offset === blocker ? "" : undefined}
-							>
+						{start > 0 && (
+							<li className={line}>
 								<div className="flex size-8 shrink-0 items-center justify-center">
-									<ItemCheck
-										title={update.title}
-										state={update.state}
-										marked={done}
-										onToggle={() => marks.toggle(update.id)}
-									/>
+									<span className="size-2 rounded-full bg-[var(--color-text-tertiary)]" />
 								</div>
-								<div className="min-w-0 flex-1 pt-[var(--spacing-1)] wrap-anywhere">
-									<h3 className="text-body font-medium">
-										<time dateTime={update.at} title={new Date(update.at).toLocaleString(locale)}>
-											{update.title}
-										</time>
-										<span className="sr-only">{t(updateState[update.state])}</span>
-									</h3>
-									{update.description && update.description !== update.title && (
-										<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
-											{update.description}
-										</p>
-									)}
-									{done && (
-										<p className="text-caption text-[var(--color-text-secondary)]">
-											{t("tasks.progressMarked")} · {t(updateState[update.state])}
-										</p>
-									)}
-								</div>
+								<button
+									type="button"
+									className="text-start text-body text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+									onClick={() => setOldest(updates[Math.max(0, start - pageSize)]?.id)}
+								>
+									{t("tasks.earlierProgress")}
+								</button>
 							</li>
-						);
-					})}
-				</ol>
-			</section>
+						)}
+						{updates.slice(start).map((update, offset) => {
+							const done = marks.marked(update.id);
+							return (
+								<li
+									key={update.id}
+									className={line}
+									tabIndex={-1}
+									data-pending-update={start + offset === blocker ? "" : undefined}
+								>
+									<div className="flex size-8 shrink-0 items-center justify-center">
+										<ItemCheck
+											title={update.title}
+											state={update.state}
+											marked={done}
+											onToggle={() => marks.toggle(update.id)}
+										/>
+									</div>
+									<div className="min-w-0 flex-1 pt-[var(--spacing-1)] wrap-anywhere">
+										<h3 className="text-body font-medium">
+											<time dateTime={update.at} title={new Date(update.at).toLocaleString(locale)}>
+												{update.title}
+											</time>
+											<span className="sr-only">{t(updateState[update.state])}</span>
+										</h3>
+										{update.description && update.description !== update.title && (
+											<p className="mt-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+												{update.description}
+											</p>
+										)}
+										{done && (
+											<p className="text-caption text-[var(--color-text-secondary)]">
+												{t("tasks.progressMarked")} · {t(updateState[update.state])}
+											</p>
+										)}
+									</div>
+								</li>
+							);
+						})}
+					</ol>
+				</section>
+			</TaskBubble>
 		</>
 	);
 }

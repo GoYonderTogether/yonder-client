@@ -72,6 +72,14 @@ const newItem = {
 	steps: [],
 };
 
+async function openRecordingChat(page: Page) {
+	await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+	await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
+	await expect(page.locator("[data-task-chat]").getByRole("heading", { name: recording.title })).toBeVisible();
+	await expect(page.locator("[data-recording-reader], [data-task-pane-reader]")).toHaveCount(0);
+	return page.locator("[data-item-recording]").getByRole("button", { name: `查看录音笔记 · ${recording.title}` });
+}
+
 async function closeMeetingPane(page: Page) {
 	const pane = page.locator("[data-detail-pane]");
 	if (await pane.isVisible()) {
@@ -348,7 +356,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 				return route.fulfill({ contentType: "audio/wav", body: wav, headers: { "access-control-allow-origin": "*" } });
 			});
 			await page.goto("/ai");
-			await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+			const note = await openRecordingChat(page);
+			await note.click();
 			const reader = page.locator("[data-recording-reader]");
 			const player = reader.getByRole("region", { name: "原录音" });
 			const slider = player.getByRole("slider", { name: "播放进度" });
@@ -467,15 +476,18 @@ for (const layout of ["desktop", "mobile"] as const) {
 					{ ...message("task-pane-04", ""), taskSession: { id: detail.id, title: detail.title } },
 				],
 			});
-			await page.route(`**/v1/items/${detail.id}`, (route) => route.fulfill({ json: detail }));
-			await page.route(`**/v1/items/${detail.id}/session`, (route) =>
-				route.fulfill({
-					json: { conversation: { ...conversation, id: detail.id, isPrimary: false, title: detail.title } },
-				}),
-			);
-			await page.route(`**/v1/conversations/${detail.id}/messages**`, (route) =>
-				route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
-			);
+
+			for (const item of [meetingItem, detail]) {
+				await page.route(`**/v1/items/${item.id}`, (route) => route.fulfill({ json: item }));
+				await page.route(`**/v1/items/${item.id}/session`, (route) =>
+					route.fulfill({
+						json: { conversation: { ...conversation, id: item.id, isPrimary: false, title: item.title } },
+					}),
+				);
+				await page.route(`**/v1/conversations/${item.id}/messages**`, (route) =>
+					route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
+				);
+			}
 			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 			await page.goto("/ai");
 			if (layout === "desktop") {
@@ -489,32 +501,25 @@ for (const layout of ["desktop", "mobile"] as const) {
 				).toBeVisible();
 				await page.keyboard.press("Escape");
 				await expect(page.getByRole("button", { name: "助理状态", exact: true })).toBeFocused();
-				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+				const note = await openRecordingChat(page);
+				await note.click();
 				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");
 				await closeMeetingPane(page);
+				await page.goBack();
+				await expect(page).toHaveURL(/\/ai$/);
 			}
 			await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
 			await expect(page).toHaveURL(`/tasks/${detail.id}`);
-			const pane = page.locator("[data-task-pane-reader]");
-			const toggle = page.locator("[data-item-details-toggle]");
-			if (layout === "mobile") await toggle.click();
-			await expect(pane).toContainText(detail.result ?? "");
-			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
-			if (layout === "desktop") {
-				await page.locator("[data-detail-pane]").getByRole("button", { name: "关闭", exact: true }).click();
-				await expect(pane).toHaveCount(0);
-				await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
-				await toggle.click();
-			}
-			await expect(pane.getByRole("link", { name: "发布清单.md" })).toHaveAttribute("href", /^\/memory\/files\//);
+			const header = page.locator("[data-task-chat]");
+			await expect(header.getByRole("heading", { name: detail.title })).toBeVisible();
+			await expect(page.getByText(detail.result ?? "", { exact: true })).toBeVisible();
+			await expect(
+				page.locator("[data-recording-reader], [data-task-pane-reader], [data-item-details-toggle]"),
+			).toHaveCount(0);
+			await expect(page.getByRole("link", { name: "发布清单.md" })).toHaveAttribute("href", /^\/memory\/files\//);
 			await expect(page.getByRole("link", { name: "打开完整任务" })).toHaveCount(0);
 			if (paneEvidence)
 				await page.screenshot({ path: `${paneEvidence}/chat-task-reference-${layout}.png`, animations: "disabled" });
-			if (layout === "mobile")
-				await page
-					.getByRole("dialog", { name: detail.title })
-					.getByRole("button", { name: "返回", exact: true })
-					.click();
 			await page.goBack();
 			await expect(page).toHaveURL(/\/ai$/);
 			await expect(page.getByRole("button", { name: `打开任务 · ${detail.title}` })).toBeVisible();
@@ -526,46 +531,33 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.getByText("可以打开详情查看。").click({ button: "right" });
 			await page.getByRole("menuitem", { name: "查看事项", exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
-			const title = page.getByRole("heading", { name: recording.title });
+			const header = page.locator("[data-task-chat]");
+			const title = header.getByRole("heading", { name: recording.title });
 			await expect(title).toBeVisible();
-			const header = page.locator("[data-frame-header]").filter({ has: title });
-			// A finished item adds no state word (2026-11-24); it still shows when it ran.
-			await expect(header).not.toContainText("已完成");
-			await expect(header).toContainText(/0?9:24/);
-			await expect(header).toContainText(/0?9:25/);
-			const identity = header.locator("[data-chat-agent-title]");
-			// A task header is one compact row (2026-11-28): the Bot identity chip, then the title and
-			// its run time stacked to its right.
-			if (layout === "desktop") {
-				await expect(identity.locator("[data-bot-display-name]")).toHaveText(bot.displayName);
-				await expect(identity.locator("[data-chat-agent-avatar] [data-bot-action]")).toBeVisible();
-				await expect(identity.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
-				const topBar = header.locator("[data-shell-topbar]");
-				const [avatarBox, nameBox, titleBox, timeBox] = await Promise.all([
-					topBar.locator("[data-chat-agent-avatar]").boundingBox(),
-					topBar.locator("[data-chat-agent-name]").boundingBox(),
-					title.boundingBox(),
-					header.locator("time").first().boundingBox(),
-				]);
-				assert(avatarBox && nameBox && titleBox && timeBox);
-				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(nameBox.x);
-				// A task header is one compact row (2026-11-28 align task headers): the Bot identity chip,
-				// then the title and its run time stacked right of it.
-				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(titleBox.x);
-				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(timeBox.x);
-				expect(timeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
-			} else {
-				await expect(identity.locator("[data-chat-agent-avatar] [data-bot-action]")).toBeVisible();
-				await expect(identity.locator("[data-chat-agent-name]")).toHaveCount(0);
-				const range = header.locator("time").last();
-				await expect(range).toBeVisible();
-				expect(
-					await range.evaluate((end) => {
-						const row = end.parentElement;
-						return row && row.scrollWidth <= row.clientWidth;
-					}),
-				).toBe(true);
-			}
+			await expect(header).toContainText("已完成");
+			const time = header.locator("time");
+			await expect(time).toHaveAttribute("datetime", endedAt);
+			await expect(time).toContainText(/2026年11月19日.*09:25/);
+			const identity = page.locator("[data-frame-header] [data-chat-agent-title]");
+			const portrait = identity.locator("[data-chat-agent-avatar] [data-bot-action]");
+			await expect(portrait).toBeVisible();
+			await expect(identity.locator("[data-bot-display-name]")).toHaveText(bot.displayName);
+			await expect(identity.locator("[data-chat-agent-name]")).toBeInViewport();
+			const [avatarBox, nameBox, titleBox, timeBox] = await Promise.all([
+				identity.locator("[data-chat-agent-avatar]").boundingBox(),
+				identity.locator("[data-chat-agent-name]").boundingBox(),
+				title.boundingBox(),
+				time.boundingBox(),
+			]);
+			assert(avatarBox && nameBox && titleBox && timeBox);
+			expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(nameBox.x);
+			expect(titleBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
+			expect(timeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+			expect(
+				await time.evaluate(
+					(node) => node.parentElement && node.parentElement.scrollWidth <= node.parentElement.clientWidth,
+				),
+			).toBe(true);
 			await expect(page.getByText("internal_step_must_stay_hidden")).toHaveCount(0);
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await expect(input).toBeEditable();
@@ -615,8 +607,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 		test("a new model title refreshes the open recording top card and the same entry in history", async ({ page }) => {
 			const api = await isolateItems(page, true, true, true);
 			await page.goto("/ai");
-			await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
-			await page.getByRole("link", { name: "打开完整任务" }).click();
+			await openRecordingChat(page);
 			const card = page.locator("[data-item-recording]");
 			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
 			await expect(card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` })).toBeVisible();
@@ -629,7 +620,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(card.getByText(title, { exact: true })).toHaveCount(0);
 			await expect(card.getByText("登录页先交付", { exact: true })).toBeVisible();
 			await page.goBack();
-			if (layout === "desktop") await closeMeetingPane(page);
+			await expect(page).toHaveURL(/\/ai$/);
+			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
 			const entry = page.getByRole("button", { name: `查看录音笔记 · ${title}` });
 			await expect(entry.getByText(title, { exact: true })).toBeVisible();
 			await page.reload();
@@ -646,17 +638,15 @@ for (const layout of ["desktop", "mobile"] as const) {
 				animations: "disabled",
 				scale: "css",
 			});
-			await entry.click();
-			await expect(page).toHaveURL(/\/ai$/);
+			const note = await openRecordingChat(page);
+			await note.click();
 			const reader = page.locator("[data-recording-reader]");
 			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 			if (paneEvidence)
 				await page.screenshot({ path: `${paneEvidence}/chat-meeting-pane-${layout}.png`, animations: "disabled" });
-			await page.getByRole("link", { name: "打开完整任务" }).click();
+			await closeMeetingPane(page);
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
-			const header = page
-				.locator("[data-frame-header]")
-				.filter({ has: page.getByRole("heading", { name: recording.title }) });
+			const header = page.locator("[data-task-chat]");
 			await expect(header).toContainText("进行中");
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await input.fill(followUp);
@@ -672,7 +662,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			});
 			api.finishMeetingTask();
 			await expect(log.getByText(recording.summary ?? "", { exact: true })).toBeVisible();
-			await expect(header).not.toContainText("已完成");
+			await expect(header).toContainText("已完成");
 			await page.getByRole("button", { name: "00:00:12 的照片" }).click();
 			await expect(page.getByRole("img", { name: "00:00:12 的照片" })).toBeVisible();
 			expect(api.photoRequests.length).toBeGreaterThan(0);
@@ -698,8 +688,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(entry.getByText(recording.title, { exact: true })).toBeVisible();
 			await expect(entry).toHaveAccessibleDescription(/^.+ · 20秒$/);
 			expect(api.detailRequests()).toBe(0);
-			await entry.click();
-			await expect(page).toHaveURL(/\/ai$/);
+			const note = await openRecordingChat(page);
+			await note.click();
 			const reader = page.locator("[data-recording-reader]");
 			await expect(reader.getByRole("heading", { name: "决定" })).toBeVisible();
 			await expect(reader.getByText("正式上线日期")).toBeVisible();
@@ -713,14 +703,15 @@ for (const layout of ["desktop", "mobile"] as const) {
 				scale: "css",
 			});
 			await reader.getByRole("button", { name: "查看依据" }).click();
-			await expect(page).toHaveURL(/\/ai$/);
+			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
 			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toBeFocused();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toContainText(api.evidence);
 			expect(externalRequests).toEqual([]);
-			await page.getByRole("link", { name: "打开完整任务" }).click();
+			await expect(page.getByRole("link", { name: "打开完整任务" })).toHaveCount(0);
+			await closeMeetingPane(page);
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
-			if (layout !== "mobile") await expect(reader).toHaveCount(0);
+			await expect(reader).toHaveCount(0);
 			const card = page.locator("[data-item-recording]");
 			await expect(card).toContainText("登录页先交付");
 			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
@@ -741,7 +732,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await expect(reader).toHaveCount(0);
 				await page.goBack();
 				await expect(page).toHaveURL(/\/ai$/);
-				await expect(reader).toBeVisible();
+				await expect(entry).toBeVisible();
+				await expect(reader).toHaveCount(0);
 				await page.goForward();
 				await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
 				await expect(reader).toHaveCount(0);

@@ -3,6 +3,7 @@ import type {
 	ConnectorRequestView,
 	Conversation,
 	FriendRequest,
+	ItemDetail,
 	Member,
 	Message,
 	Run,
@@ -237,8 +238,10 @@ export async function closeMyBots(page: Page) {
 }
 
 export async function switchChatBot(page: Page, name: string) {
-	const choices = page.locator("[data-bot-choices]");
-	if (!(await choices.isVisible())) await openBotStatus(page);
+	const picker = page.locator("[data-bot-choices]");
+	if (!(await picker.isVisible())) await openBotStatus(page);
+	await picker.click();
+	const choices = page.getByRole("dialog", { name: "切换助理" });
 	await choices.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
 }
 
@@ -247,4 +250,34 @@ export async function openBotProfile(page: Page) {
 	const dialog = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await dialog.getByRole("radio", { name: "设定" }).click();
 	await dialog.getByRole("button", { name: "基本资料", exact: true }).click();
+}
+
+/** The recording points to the original chat. Its discussion has a separate, initially empty session. */
+export async function recordingTask(
+	page: Page,
+	recording: { id: string; title: string; startedAt: number; durationMs: number; status?: string },
+) {
+	const { id, title, startedAt, durationMs } = recording;
+	const session = { ...conversation, id: `discussion-${id}`, title, isPrimary: false };
+	const item: ItemDetail = {
+		id,
+		title,
+		source: "meeting",
+		botMemberId: bot.id,
+		conversationId: conversation.id,
+		state: recording.status === "failed" ? "failed" : recording.status === "summarizing" ? "running" : "completed",
+		startedAt: new Date(startedAt).toISOString(),
+		endedAt: recording.status === "summarizing" ? null : new Date(startedAt + durationMs).toISOString(),
+		result: null,
+		failureReason: null,
+		instruction: null,
+		steps: [],
+		cancellable: false,
+		pausable: false,
+	};
+	await page.route(`**/v1/items/${id}`, (route) => route.fulfill({ json: item }));
+	await page.route(`**/v1/items/${id}/session`, (route) => route.fulfill({ json: { conversation: session } }));
+	await page.route(`**/v1/conversations/${session.id}/messages**`, (route) =>
+		route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }),
+	);
 }

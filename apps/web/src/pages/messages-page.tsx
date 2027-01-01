@@ -38,14 +38,13 @@ import { AttachmentDecision, type AttachmentRequest, failedAttachment } from "./
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import {
 	ConversationAgentHeader,
-	ConversationAgentStatus,
 	type ConversationBotSettings,
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
 import { isOwnedBotChat } from "./conversation-message-menu-rows.tsx";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationTitle } from "./conversation-title.tsx";
-import { FocusedMessages } from "./focused-messages.tsx";
+import { FocusedMessages, useFocusBack } from "./focused-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
 import { useLowQuota } from "./low-quota.ts";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
@@ -95,8 +94,8 @@ export function ConversationPage({
 	leading?: ReactNode;
 	item?: {
 		conversation: Conversation;
-		renderTitle: (identity: ReactNode) => ReactNode;
-		action: ReactNode;
+		heading: ReactNode;
+		empty?: ReactNode;
 		intro: ReactNode;
 		waiting?: { activity?: string | undefined } | undefined;
 	};
@@ -124,7 +123,9 @@ export function ConversationPage({
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
 	// A chat titled with its owner keeps the regular top bar.
-	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.title);
+	const taskChat = Boolean(item || focus);
+	const floatingHeader = !taskChat && (mainBotHeader || Boolean(agent && !header?.title));
+	const leaveFocus = useFocusBack(Boolean(focus));
 	const activeTasks = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
@@ -354,9 +355,7 @@ export function ConversationPage({
 
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
 
-	// Phone task headers show the face only. Their existing stop actions stay on the messages.
-	const mobileTask = Boolean(item && mode === "mobile");
-	const headerControls = Boolean(agent && !mobileTask && !focus);
+	const headerControls = Boolean(agent && !taskChat);
 	const agentHeader = agent ? (
 		<ConversationAgentHeader
 			agent={agent}
@@ -376,18 +375,23 @@ export function ConversationPage({
 			reply={
 				headerControls && activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined
 			}
-			onOpen={item ? undefined : openIdentity}
-			status={item ? undefined : botSettings}
-			inline={Boolean(item || header?.title)}
-			avatarOnly={mobileTask || Boolean(header?.title)}
+			onOpen={taskChat ? undefined : openIdentity}
+			status={taskChat ? undefined : botSettings}
+			inline={Boolean(taskChat || header?.title)}
+			avatarOnly={Boolean(header?.title)}
 		/>
 	) : null;
 
-	const afterTopBar = item
-		? headerControls && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
-		: header?.title
-			? null
-			: agentHeader;
+	const afterTopBar = item ? item.heading : focus || header?.title ? null : agentHeader;
+	const intro =
+		!messages.isLoading && !messages.isError && items?.length === 0 && item?.empty ? (
+			<>
+				{item.intro}
+				{item.empty}
+			</>
+		) : (
+			item?.intro
+		);
 
 	const history = {
 		conversation,
@@ -417,7 +421,17 @@ export function ConversationPage({
 								),
 								action: <SelectionSearch {...history} />,
 							}
-						: undefined
+						: focus
+							? {
+									leading: (
+										<IconButton aria-label={t("app.back")} onClick={leaveFocus}>
+											<ChevronLeft aria-hidden />
+										</IconButton>
+									),
+									title: agentHeader,
+									titleAlign: "start",
+								}
+							: undefined
 				}
 				conversationHeader
 				leading={
@@ -431,7 +445,7 @@ export function ConversationPage({
 				}
 				title={
 					item ? (
-						item.renderTitle(agentHeader)
+						agentHeader
 					) : agent ? (
 						header?.title ? (
 							<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
@@ -493,9 +507,7 @@ export function ConversationPage({
 					) : null
 				}
 				action={
-					item ? (
-						item.action
-					) : openIdentity || header?.trailing ? (
+					!taskChat && (openIdentity || header?.trailing) ? (
 						<div className="flex items-center gap-[var(--spacing-2)]">
 							{header?.trailing}
 							{openIdentity ? (
@@ -533,7 +545,7 @@ export function ConversationPage({
 						{t("app.retry")}
 					</Button>
 				) : null}
-				{!item?.intro && !showReplyDots && !messages.isLoading && !messages.isError && items?.length === 0 ? (
+				{!intro && !showReplyDots && !messages.isLoading && !messages.isError && items?.length === 0 ? (
 					<div className="flex flex-1 items-center justify-center">
 						<EmptyState
 							className={mainBotHome ? "animate-none!" : ""}
@@ -542,14 +554,14 @@ export function ConversationPage({
 						/>
 					</div>
 				) : null}
-				{item?.intro || items?.length || showReplyDots ? (
+				{intro || items?.length || showReplyDots ? (
 					<div
 						className={`mx-auto flex w-full ${readingChat ? "max-w-[var(--width-reading)]" : desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)]`}
 						role="log"
 						data-main-bot-home={mainBotHome || undefined}
 						aria-label={t("nav.people")}
 					>
-						{!messages.hasNextPage ? item?.intro : null}
+						{!messages.hasNextPage ? intro : null}
 						{messages.hasNextPage ? (
 							<div className="flex min-h-[var(--icon-sm)] justify-center text-[var(--color-text-secondary)]">
 								{messages.isFetchingNextPage ? (

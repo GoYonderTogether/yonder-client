@@ -143,7 +143,9 @@ export function PageFrame({
 	floatingHeader?: boolean;
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
-	contextualHeader?: { leading: ReactNode; title: ReactNode; action?: ReactNode } | undefined;
+	contextualHeader?:
+		| { leading: ReactNode; title: ReactNode; action?: ReactNode; titleAlign?: "start" | "center" }
+		| undefined;
 }) {
 	const {
 		mode,
@@ -156,7 +158,12 @@ export function PageFrame({
 	} = useShellChrome();
 	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
-	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader || edgeFade);
+	const header = useChromeSize(
+		"--frame-header-height",
+		!hideHeader,
+		undefined,
+		Boolean(scrollOverlay) || floatingHeader || edgeFade,
+	);
 	return (
 		<div
 			data-shell-frame
@@ -177,6 +184,7 @@ export function PageFrame({
 						<TopBar
 							left={contextualHeader.leading}
 							center={contextualHeader.title}
+							titleAlign={contextualHeader.titleAlign ?? "center"}
 							right={contextualHeader.action}
 							phone={phone}
 						/>

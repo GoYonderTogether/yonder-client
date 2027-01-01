@@ -25,6 +25,8 @@ export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): Fram
 			<TaskPage
 				taskId={taskSelection}
 				session={ctx.chat.itemSession}
+				readOnly={ctx.chat.taskReadOnly}
+				contacts={ctx.contacts}
 				disconnected={ctx.disconnected}
 				readActive={!ctx.meOpen && !ctx.sideCover}
 				onOpenConversation={(id) => navigation.open(`/messages/${encodeURIComponent(id)}`)}

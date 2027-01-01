@@ -20,7 +20,7 @@ import { isDesktopExperience } from "../lib/platform.ts";
 import { replayVoice } from "../lib/replay-voice.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { useFocusedChat } from "../pages/focus-context.ts";
-import type { ItemFocus } from "../pages/item-focus.ts";
+import { type ItemFocus, isItemSession } from "../pages/item-focus.ts";
 import { quoteSnippet } from "../pages/message-quote.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
@@ -43,7 +43,8 @@ export function useFrameChat({
 	personId,
 	conversation,
 	task: requestedTask,
-	openSession = true,
+	taskDetail,
+	taskReadOnly = false,
 	focus,
 	onCreated,
 	onTopicSent,
@@ -53,7 +54,8 @@ export function useFrameChat({
 	personId: string | undefined;
 	conversation: Conversation | undefined;
 	task: string | null;
-	openSession?: boolean;
+	taskDetail?: ItemFocus["item"];
+	taskReadOnly?: boolean;
 	focus?: ItemFocus | undefined;
 	onCreated: (id: string) => void;
 	onTopicSent?: (id: string) => void;
@@ -61,8 +63,19 @@ export function useFrameChat({
 	const localTask = isLocalTaskId(requestedTask);
 	const task = localTask ? null : requestedTask;
 	const creating = task === "new";
-	const itemSession = useItemSession(task && !creating && openSession ? task : null);
-	const target = localTask ? undefined : task ? itemSession.data?.conversation : conversation;
+	const itemSession = useItemSession(task && !creating && taskDetail?.id === task ? task : null);
+	const session = itemSession.data?.conversation;
+	const target = localTask
+		? undefined
+		: task
+			? taskDetail &&
+				session &&
+				!itemSession.isError &&
+				!itemSession.isPlaceholderData &&
+				isItemSession(taskDetail, session)
+				? session
+				: undefined
+			: conversation;
 	const scope = creating ? "new-item" : focus && target ? `${target.id}:focus:${focus.id}` : target?.id;
 	const queryClient = useDataQueryClient();
 	const api = useApi();
@@ -461,6 +474,7 @@ export function useFrameChat({
 		target,
 		localTask,
 		itemSession,
+		taskReadOnly,
 		submit,
 		submitVoice,
 		setVoiceActive,

@@ -1,20 +1,17 @@
 import { useNavigate } from "react-router";
 import { useOpenMemoryFile } from "../memory/memory-file-detail.tsx";
 import { useSourceNavigation } from "../memory/memory-navigation.ts";
-import { useOpenTaskDetail } from "../task-detail.tsx";
 import type { PersonalRecord } from "./records-api.ts";
 
 export function useOpenOriginal() {
 	const navigate = useNavigate();
 	const source = useSourceNavigation();
 	const openFile = useOpenMemoryFile();
-	const openTask = useOpenTaskDetail();
 	return (r: PersonalRecord) => {
 		if (r.meetingId) source.target(null, r.meetingId, r.title);
 		else if (r.path) openFile(r.path, r.title);
-		else if (r.itemId) {
-			if (!openTask(r.itemId, r.title)) navigate(`/tasks/${encodeURIComponent(r.itemId)}`);
-		} else if (r.conversationId)
+		else if (r.itemId) navigate(`/tasks/${encodeURIComponent(r.itemId)}`);
+		else if (r.conversationId)
 			source.target({ type: "conversation", conversationId: r.conversationId, messageId: r.messageId ?? null });
 		else if (r.entryId) navigate("/memory/timeline", { state: { memoryEntry: r.entryId } });
 	};

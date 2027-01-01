@@ -54,7 +54,6 @@ export function useFrameBridge(
 
 	const { side, openMember, botSettings } = useSideStack({
 		layers: nav.layers,
-		disconnected: nav.disconnected,
 		settings: nav.meOpen,
 		// The workspace composer may use a Bot even when no chat is foregrounded.
 		currentConversation: nav.chatTab ? nav.conversation : undefined,
@@ -111,7 +110,7 @@ export function useFrameBridge(
 				deviceOrigin: nav.settingsState?.deviceOrigin,
 				locationKey: nav.location.key,
 				closeLabel: t("app.close"),
-				onClose: () => nav.navigation.back(nav.tabLocation),
+				onClose: nav.settingsState?.fromBotActivity ? nav.back : () => nav.navigation.back(nav.tabLocation),
 				defer: deferred,
 				onOpen: nav.directQuota
 					? (path, state) =>

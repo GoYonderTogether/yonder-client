@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { MeetingRecord } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 const id = "mtg_01KB0ANQFMWYK4RG97RVMFE0YF";
 const meeting: MeetingRecord = {
@@ -37,9 +37,15 @@ for (const width of [1280, 760, 390]) {
 		await isolateChat(page, {
 			items: [{ ...message("recording-01", ""), meeting: { id, title: meeting.title } }],
 		});
+		await recordingTask(page, meeting);
 		await page.route(`**/v1/meetings/${id}`, (route) => route.fulfill({ json: meeting }));
 		await page.goto("/messages/main");
 		await page.getByRole("button", { name: `查看录音笔记 · ${meeting.title}` }).click();
+		await expect(page.locator("[data-task-chat] h2")).toHaveText(meeting.title);
+		await page
+			.locator("[data-item-recording]")
+			.getByRole("button", { name: /查看录音笔记/ })
+			.click();
 		const reader = page.locator("[data-recording-reader]");
 		await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 		await expect(reader.getByText("今天先复盘发布。 周五前补完回归。", { exact: true })).toBeVisible();
@@ -80,9 +86,15 @@ for (const width of [1280, 390]) {
 		await isolateChat(page, {
 			items: [{ ...message("recording-01", ""), meeting: { id, title: meeting.title } }],
 		});
+		await recordingTask(page, draft);
 		await page.route(`**/v1/meetings/${id}`, (route) => route.fulfill({ json: draft }));
 		await page.goto("/messages/main");
 		await page.getByRole("button", { name: `查看录音笔记 · ${meeting.title}` }).click();
+		await expect(page.locator("[data-task-chat] h2")).toHaveText(meeting.title);
+		await page
+			.locator("[data-item-recording]")
+			.getByRole("button", { name: /查看录音笔记/ })
+			.click();
 		const reader = page.locator("[data-recording-reader]");
 		await expect(reader.getByText("先验证手机端。")).toBeVisible();
 		await page.screenshot({ path: info.outputPath("archive-topics.png"), animations: "disabled", scale: "css" });

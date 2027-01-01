@@ -179,17 +179,15 @@ test("a private recording reply stays scoped while switching between sessions wi
 		);
 	}
 	await page.goto(`/tasks/${recording.id}`);
-	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page.getByRole("complementary", { name: "详情" })).toHaveCount(0);
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect.poll(api.connected).toBe(true);
-	const header = page
-		.locator("[data-frame-header]")
-		.filter({ has: page.getByRole("heading", { name: recording.title }) });
+	const header = page.locator("[data-task-chat]").filter({ has: page.getByRole("heading", { name: recording.title }) });
 	const waiting = page.locator(dotsSelector);
 	await expect(waiting).toHaveCount(0);
-	await expect(header.locator("time")).toHaveCount(2);
-	await expect(header.locator("time").first()).toHaveAttribute("datetime", recording.startedAt);
-	await expect(header.locator("time").last()).toHaveAttribute("datetime", recording.endedAt ?? "");
+	await expect(header.locator("time")).toHaveCount(1);
+	await expect(header.locator("time")).toHaveAttribute("datetime", recording.endedAt ?? "");
+	await expect(header.locator("time")).toContainText("结束于");
 	await expect(header).not.toContainText("进行中");
 	const input = {
 		...message("ask-11", "为什么不入记忆呢", true),
@@ -204,30 +202,27 @@ test("a private recording reply stays scoped while switching between sessions wi
 	api.create(reply);
 	await expect(page.locator(dotsSelector)).toBeVisible();
 	await expect(waiting.locator("i")).toHaveCount(3);
-	await expect(header.locator("time")).toHaveCount(2);
+	await expect(header.locator("time")).toHaveAttribute("datetime", recording.endedAt ?? "");
 	await page.screenshot({ path: testInfo.outputPath("recording-waiting.png"), scale: "css" });
 	await page.getByRole("button", { name: `打开任务 · ${running.title}` }).click();
 
 	await expect(page).toHaveURL(/\/tasks\/running-item$/);
-	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
-	const active = page
-		.locator("[data-frame-header]")
-		.filter({ has: page.getByRole("heading", { name: running.title }) });
+	const active = page.locator("[data-task-chat]").filter({ has: page.getByRole("heading", { name: running.title }) });
 	await expect(active).toContainText("进行中");
 	await expect(active.locator("time")).toHaveCount(1);
 	await expect(active.locator("time")).toHaveAttribute("datetime", running.startedAt);
+	await expect(active.locator("time")).toContainText("开始于");
 	await expect(waiting).toHaveCount(0);
 	await expect(page.getByRole("heading", { name: "还没有消息" })).toBeVisible();
 	await expect(page.getByRole("main")).not.toContainText(input.body ?? "");
 	await page.goBack();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${recording.id}$`));
-	await page.getByRole("complementary", { name: "详情" }).getByRole("button", { name: "返回", exact: true }).click();
 	await expect(waiting).toBeVisible();
 	const finished = { ...reply.run, status: "completed" as const };
 	history[history.indexOf(reply)] = { ...reply, run: finished };
 	api.updateRun(finished);
 	await expect(waiting).toHaveCount(0);
-	await expect(header.locator("time")).toHaveCount(2);
+	await expect(header.locator("time")).toHaveAttribute("datetime", recording.endedAt ?? "");
 });
 
 test.describe("phone", () => {
@@ -478,7 +473,7 @@ test("background tasks stay in the header and never replace a pending reply", as
 	await expect(dialog.getByRole("button", { name: "其他对话" })).toBeVisible();
 	await dialog.getByRole("button", { name: task.title }).click();
 	await expect(page).toHaveURL(`/ai?activity=items&focus=${task.id}`);
-	const details = page.locator("[data-task-pane-reader]");
+	const details = page.locator("[data-item-focus] [data-task-chat]");
 	await expect(details.getByRole("heading", { name: task.title, exact: true })).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL("/ai");

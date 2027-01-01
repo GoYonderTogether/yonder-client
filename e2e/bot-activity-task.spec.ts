@@ -8,16 +8,36 @@ const id = "cnv-activity-task";
 const oldTitle = "整理周报";
 const title = "汇总本周进展";
 const sessionText = "本周已收齐三份记录。";
+const second = {
+	...bot,
+	id: "research-bot",
+	isDefault: false,
+	handle: "research",
+	displayName: "小北",
+	botRoleLabel: "调研",
+};
 
-async function openChat(page: Page, { denied = false, path = "/ai" } = {}) {
+async function openChat(page: Page, { denied = false, path = "/ai", assistant = bot } = {}) {
 	const question = message("question-01", "进展怎么样了？", true);
-	await isolateChat(page, { items: [question, linkedReply(question, { kind: "item", id, title: oldTitle })] });
+	const api = await isolateChat(page, {
+		items: [question, linkedReply(question, { kind: "item", id, title: oldTitle })],
+	});
+	const members = conversation.members.map((member) =>
+		member.kind === "bot"
+			? { ...member, memberId: assistant.id, handle: assistant.handle, displayName: assistant.displayName }
+			: member,
+	);
+	if (assistant !== bot) {
+		const chat = { ...conversation, id: "second-chat", isPrimary: false, members };
+		await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [bot, assistant] } }));
+		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, chat] } }));
+	}
 	const task: ItemDetail = {
 		id,
 		title,
 		source: "conversation",
 		state: "failed",
-		botMemberId: bot.id,
+		botMemberId: assistant.id,
 		conversationId: id,
 		startedAt: new Date(Date.now() - 60_000).toISOString(),
 		endedAt: new Date().toISOString(),
@@ -34,44 +54,52 @@ async function openChat(page: Page, { denied = false, path = "/ai" } = {}) {
 	const forbidden = { status: 403, json: { code: "forbidden" } };
 	await page.route(`**/v1/items/${id}`, (route) => route.fulfill(denied ? forbidden : { json: task }));
 	await page.route(`**/v1/items/${id}/session`, (route) =>
-		route.fulfill(denied ? forbidden : { json: { conversation: { ...conversation, id, title, isPrimary: false } } }),
+		route.fulfill(
+			denied ? forbidden : { json: { conversation: { ...conversation, id, title, members, isPrimary: false } } },
+		),
 	);
-	await page.route(`**/v1/conversations/${id}/messages**`, (route) =>
-		route.fulfill({
+	const sent: string[] = [];
+	await page.route(`**/v1/conversations/${id}/messages**`, (route) => {
+		if (route.request().method() === "POST") {
+			const { body, clientNonce } = route.request().postDataJSON();
+			sent.push(body);
+			const saved = { ...message("session-04", body, true), conversationId: id, clientNonce };
+			return route.fulfill({ json: { message: saved, clientNonce } });
+		}
+		return route.fulfill({
 			json: {
-				items: [{ ...message("session-03", sessionText), conversationId: id }],
+				items: [{ ...message("session-03", sessionText), conversationId: id, senderId: assistant.id }],
 				hasMore: false,
 				nextCursor: null,
 			},
-		}),
-	);
+		});
+	});
 	await page.goto(path);
+	return { sent, otherChats: api.sent };
 }
 
-async function openActivityTask(page: Page, layout: "desktop" | "phone") {
+async function openActivityTask(page: Page) {
 	await openBotStatus(page);
 	const status = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await status.getByRole("button", { name: new RegExp(`^${title}`) }).click();
-	const original = page.locator("[data-task-pane-reader]").getByRole("link", { name: "查看原文", exact: true });
-	await expect(original).toHaveAttribute("href", `/tasks/${id}`);
-	await original.click();
-	await expectFullTask(page, layout);
+	await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
 }
 
-async function expectFullTask(page: Page, layout: "desktop" | "phone") {
-	await expect(page.getByText(sessionText, { exact: true })).toBeInViewport();
-	const details = page.locator("[data-task-pane-reader]");
-	if (layout === "desktop") await expect(details).toContainText("失败");
-	else await expect(details).toHaveCount(0);
+async function expectFullTask(page: Page) {
+	await expect(page.getByRole("log").getByText(sessionText, { exact: true })).toBeInViewport();
+	const header = page.locator("[data-task-chat]");
+	await expect(header.getByRole("heading", { name: title, exact: true })).toBeVisible();
+	await expect(header).toContainText("失败");
+	await expect(header.locator("time")).toBeVisible();
+	await expect(page.locator("[data-task-pane-reader]")).toHaveCount(0);
 	await expect(page.getByRole("dialog", { name: "助理状态", exact: true })).toHaveCount(0);
-	await expect(page.locator("[data-frame-header]").getByText(title, { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
 }
 
 async function closeRestoredActivity(page: Page) {
 	const activity = page.getByRole("dialog", { name: "助理状态", exact: true });
 	await expect(activity.getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
-	await activity.getByRole("button", { name: "关闭", exact: true }).click();
+	await page.keyboard.press("Escape");
 }
 
 async function backToChat(page: Page, viaActivity = false) {
@@ -109,34 +137,60 @@ test("a silent linked reply keeps both tasks on the original prompt without a bl
 for (const layout of ["desktop", "phone"] as const) {
 	test.describe(layout, () => {
 		if (layout === "phone") test.use({ ...phone, reducedMotion: "no-preference", deviceScaleFactor: 1 });
-		test("Bot activity opens the full task through its detail", async ({ page }) => {
+		test("Bot activity opens task chat directly and Back restores the activity", async ({ page }) => {
 			await openChat(page);
-			await openActivityTask(page, layout);
-			if (layout === "phone") {
-				await page.goBack();
-				await expect(page).toHaveURL(`/ai?activity=items&focus=${id}`);
-				await expect(page.locator("[data-task-pane-reader]")).toContainText(title);
-				await backToChat(page, true);
-			}
+			await openActivityTask(page);
+			await expectFullTask(page);
+			await backToChat(page, true);
+		});
+		test("a secondary assistant's task keeps its own identity and only receives replies in its task chat", async ({
+			page,
+		}) => {
+			const { sent, otherChats } = await openChat(page, { assistant: second });
+			await openActivityTask(page);
+			await expectFullTask(page);
+			const identity = page.locator("[data-frame-header] [data-chat-agent-title]");
+			await expect(identity.locator("[data-bot-display-name]")).toHaveText(second.displayName);
+			await expect(identity.locator("[data-bot-duty]")).toHaveText(second.botRoleLabel);
+			const input = page.getByRole("textbox", { name: new RegExp(second.displayName) });
+			const followUp = "请补上这周的日期。";
+			await input.fill(followUp);
+			await input.press("Enter");
+			await expect.poll(() => sent).toEqual([followUp]);
+			expect(otherChats).toEqual([]);
+			await backToChat(page, true);
+			await expect(page.getByText(followUp, { exact: true })).toHaveCount(0);
 		});
 	});
 }
+
+test("a task with the right session ID but a different assistant stays read-only", async ({ page }) => {
+	const { sent, otherChats } = await openChat(page, { assistant: second });
+	await page.route(`**/v1/items/${id}/session`, (route) =>
+		route.fulfill({ json: { conversation: { ...conversation, id, title, isPrimary: false } } }),
+	);
+	await openActivityTask(page);
+	await expect(page.getByText("原助理暂不可用，你仍可查看已有记录。")).toBeVisible();
+	await expect(page.getByRole("textbox")).toHaveCount(0);
+	await expect(page.getByText(sessionText)).toHaveCount(0);
+	expect([...sent, ...otherChats]).toEqual([]);
+	await backToChat(page, true);
+});
 
 test.describe("phone navigation", () => {
 	test.use({ ...phone, deviceScaleFactor: 1 });
 	test("header back returns to the originating Bot chat", async ({ page }, info) => {
 		const path = `/ai/${conversation.id}`;
 		await openChat(page, { path });
-		await openActivityTask(page, "phone");
+		await openActivityTask(page);
+		await expectFullTask(page);
 		await page.getByRole("button", { name: "返回", exact: true }).click();
-		await expect(page).toHaveURL(`${path}?activity=items&focus=${id}`);
-		const detail = page.getByRole("dialog", { name: "事项", exact: true });
-		await expect(detail.getByRole("heading", { name: title })).toBeVisible();
-		await expect(detail).toBeInViewport({ ratio: 0.99 });
-		await page.screenshot({ path: info.outputPath("back-to-item.png"), animations: "disabled" });
-		await detail.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(path);
-		await closeRestoredActivity(page);
+		const activity = page.getByRole("dialog", { name: "助理状态", exact: true });
+		await expect(activity.getByRole("button", { name: new RegExp(`^${title}`) })).toBeVisible();
+		await expect(activity).toBeInViewport({ ratio: 0.99 });
+		await page.screenshot({ path: info.outputPath("back-to-activity.png"), animations: "disabled" });
+		await activity.getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(page.getByText("可以打开详情查看。")).toBeVisible();
 		await expect(page.getByText(oldTitle)).toHaveCount(0);
 		await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -145,7 +199,7 @@ test.describe("phone navigation", () => {
 	test("a reply menu opens the current task without exposing a stale title", async ({ page }) => {
 		await openChat(page);
 		await openLinkedTask(page);
-		await expectFullTask(page, "phone");
+		await expectFullTask(page);
 		await backToChat(page);
 	});
 

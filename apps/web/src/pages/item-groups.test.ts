@@ -1,6 +1,6 @@
 import type { ItemSummary } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { groupItems } from "./item-groups.ts";
+import { activityItem, groupItems } from "./item-groups.ts";
 
 function item(id: string, overrides: Partial<ItemSummary> = {}): ItemSummary {
 	const at = "2026-12-01T01:00:00Z";
@@ -29,6 +29,9 @@ test("the newest outcome heads the group and older running or unanswered work st
 	expect(rows[0]?.item).toBe(done);
 	expect(rows[0]?.items).toEqual([done, waiting, running, previous]);
 	expect(rows[0]?.pending).toEqual([waiting, running]);
+	expect(rows.map(activityItem)).toEqual([{ item: waiting, section: "waiting_user", marked: false, pending: 1 }]);
+	const filed = groupItems([waiting, running, done, previous], [done.endedAt]);
+	expect(filed.map(activityItem)).toEqual([{ item: running, section: "running", marked: false, pending: 0 }]);
 });
 test("only explicit subtask groups on the same Bot are merged", () => {
 	const records = [

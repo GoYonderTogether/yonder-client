@@ -1,7 +1,7 @@
 import type { Member } from "@yonder/protocol";
 import { Avatar, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { ownedBots, useContacts, usePerson } from "@yonder/ui-data";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BotName } from "./bot-name.tsx";
 
@@ -11,6 +11,22 @@ export interface BotListProps {
 	main?: Member | undefined;
 	current?: string | undefined;
 	trailing?: (bot: Member) => ReactNode;
+}
+
+/** Picking a chat and managing an assistant use the same private identity. */
+export function BotListRow({
+	bot,
+	...props
+}: { bot: Member } & Omit<ComponentProps<typeof ListRow>, "title" | "leading">) {
+	return (
+		<ListRow
+			leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
+			title={<BotName compact="list" name={bot.displayName} ownedBot={bot} />}
+			wrapTitle
+			chevron
+			{...props}
+		/>
+	);
 }
 
 /**
@@ -46,14 +62,11 @@ export function BotList({ onOpen, trailing, main, current }: BotListProps) {
 	if (bots.length === 0) return <EmptyState variant="inline" title={t("bots.empty")} />;
 
 	const row = (bot: Member) => (
-		<ListRow
+		<BotListRow
 			key={bot.id}
-			leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
-			title={<BotName compact="list" name={bot.displayName} ownedBot={bot} />}
-			wrapTitle
+			bot={bot}
 			trailing={trailing?.(bot)}
 			selected={current === bot.id}
-			chevron
 			onClick={() => onOpen(bot.id)}
 		/>
 	);

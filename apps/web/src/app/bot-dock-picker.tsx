@@ -65,7 +65,7 @@ export function BotDockPicker({ current, close }: { current: string | undefined;
 							type="button"
 							key={bot.id}
 							aria-current={active || undefined}
-							title={bot.name}
+							title={bot.displayName}
 							className={cn(row, active && "bg-[var(--color-bg-selected)]")}
 							onClick={() => {
 								close();
@@ -73,7 +73,7 @@ export function BotDockPicker({ current, close }: { current: string | undefined;
 							}}
 						>
 							<Avatar
-								name={bot.name}
+								name={bot.displayName}
 								src={bot.avatarUrl}
 								color={bot.avatarColor}
 								kind="bot"
@@ -81,10 +81,10 @@ export function BotDockPicker({ current, close }: { current: string | undefined;
 								className="shrink-0 rounded-full!"
 							/>
 							<span className="flex min-w-0 flex-1 flex-col">
-								<span className="truncate">{bot.name}</span>
-								{bot.remark && (
+								<span className="truncate">{bot.displayName}</span>
+								{bot.botRoleLabel?.trim() && (
 									<span className="truncate text-caption font-normal text-[var(--color-text-secondary)]">
-										{bot.remark}
+										{bot.botRoleLabel.trim()}
 									</span>
 								)}
 							</span>

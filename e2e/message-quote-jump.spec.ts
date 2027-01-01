@@ -78,6 +78,11 @@ test("a related reply can open its original outside the focused subset", async (
 	);
 	await page.goto("/ai?focus=task-01");
 	const focus = page.locator("[data-item-focus]");
+	const header = focus.locator("[data-task-chat]");
+	await expect(header.getByRole("heading", { name: "整理周末安排" })).toBeVisible();
+	await expect(header).toContainText("本次执行结束");
+	await expect(header.locator("time")).toHaveAttribute("datetime", reply.createdAt);
+	await expect(page.locator("[data-task-pane-reader]")).toHaveCount(0);
 	await expect(focus.locator(quote)).toBeVisible();
 	await expect(focus.locator('[data-message-id="msg-09"]')).toHaveCount(0);
 	for (let visit = 0; visit < 2; visit++) {

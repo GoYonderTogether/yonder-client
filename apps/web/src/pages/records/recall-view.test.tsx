@@ -48,7 +48,6 @@ vi.mock("../conversation-presentation.tsx", () => ({ primaryConversation: (items
 vi.mock("../item-meeting-photos.tsx", () => ({ MeetingArchiveImage: () => null }));
 vi.mock("../item-meeting-audio.tsx", () => ({ MeetingAudio: () => <span>player</span> }));
 vi.mock("../meeting-detail.tsx", () => ({ useOpenMeetingDetail: () => calls.original }));
-vi.mock("../task-detail.tsx", () => ({ useOpenTaskDetail: () => vi.fn() }));
 vi.mock("../memory/memory-navigation.ts", () => ({ useSourceNavigation: () => ({ target: vi.fn() }) }));
 vi.mock("../memory/memory-media.tsx", () => ({ MemoryThumb: () => <span>thumbnail</span> }));
 vi.mock("../../preview/use-attachment-blob.ts", () => ({

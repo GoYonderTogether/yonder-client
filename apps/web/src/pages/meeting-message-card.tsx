@@ -39,7 +39,6 @@ function MeetingCard({
 	sync?: CachedMessage["recordingSync"];
 }) {
 	const { t, i18n } = useTranslation();
-	const openMeeting = useOpenMeetingDetail();
 	const detailsId = useId();
 	const transcriptId = `${detailsId}-transcript`;
 	const title = task ? meeting.title : meeting.title.trim() || t("meetingRecorder.defaultTitle");
@@ -54,14 +53,7 @@ function MeetingCard({
 	const details = [date, duration ? t(`meetingRecorder.card${duration.unit}`, duration) : null]
 		.filter(Boolean)
 		.join(" · ");
-	const open =
-		manage ??
-		(onOpen && !sync
-			? () => {
-					const opened = !task && openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
-					if (!opened) onOpen(meeting.id);
-				}
-			: undefined);
+	const open = manage ?? (onOpen && !sync ? () => onOpen(meeting.id) : undefined);
 	const hasDetails = task || details || status;
 	const description = [hasDetails && detailsId, transcript && transcriptId].filter(Boolean).join(" ");
 	return (

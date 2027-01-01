@@ -300,6 +300,7 @@ async function openChoices(page: Page, length: number) {
 		id: `other-${i}`,
 		handle: `helper${i}`,
 		displayName: `助手${i}`,
+		botRoleLabel: `调研 ${i}`,
 		isDefault: false,
 	}));
 	const chats = others.map((b, i) => ({
@@ -314,34 +315,37 @@ async function openChoices(page: Page, length: number) {
 	await page.goto("/ai");
 	await openBotStatus(page);
 }
-test("a horizontal swipe between Bots preserves the settings panel until a chat is chosen", async ({ page }) => {
-	await openChoices(page, 6);
-	const dialog = page.getByRole("dialog", { name: "助理状态" });
-	const choices = dialog.getByRole("navigation", { name: "切换助理" });
-	await expect(choices.getByRole("button")).toHaveCount(7);
-	await expect(choices.getByRole("button", { name: /助手0/ })).toContainText("2");
-	const settings = dialog.getByRole("radio", { name: "设定" });
+test("the assistant sheet scrolls independently and retains the selected settings tab", async ({ page }) => {
+	await openChoices(page, 12);
+	const status = page.getByRole("dialog", { name: "助理状态" });
+	const settings = status.getByRole("radio", { name: "设定" });
 	await settings.click();
-	// The center is clickable before the reveal uncovers the swipe's right-edge start point.
-	await expect(dialog).toHaveCSS("clip-path", "none");
-	const box = await choices.boundingBox();
-	if (!box) throw Error("No Bot choices");
-	const session = await page.context().newCDPSession(page);
-	for (const delta of [8, 24, 56, 88, 105]) {
-		await session.send("Input.dispatchTouchEvent", {
-			type: delta === 8 ? "touchStart" : "touchMove",
-			touchPoints: [{ x: box.x + box.width - delta, y: box.y + box.height / 2 }],
-		});
-	}
-	await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-	await expect.poll(() => choices.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+	const picker = status.getByRole("button", { name: "切换助理" });
+	await expect(picker.locator("[data-bot-face]")).toHaveCount(2);
+	await picker.click();
+	const sheet = page.getByRole("dialog", { name: "切换助理" });
+	await expect(sheet.locator("[data-list-row]")).toHaveCount(13);
+	await expect(sheet.getByRole("button", { name: /助手0/ })).toContainText("2");
+	await sheet.getByRole("button", { name: /助手11/ }).scrollIntoViewIfNeeded();
+	await expect.poll(() => sheet.locator("[data-overlay-body]").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toBeHidden();
 	await expect(settings).toBeChecked();
-	await choices.getByRole("button", { name: /助手5/ }).click();
+	await picker.click();
+	await expect(sheet).toBeVisible();
+	await page.goBack();
+	await expect(sheet).toBeHidden();
+	await expect(settings).toBeChecked();
+	await picker.click();
+	await sheet.getByRole("button", { name: /助手5/ }).click();
 	await expect(page).toHaveURL(/\/ai\/chat-5$/);
-	await expect(dialog).toBeHidden();
+	await expect(status).toBeHidden();
 	await openBotStatus(page);
-	await expect(choices.getByRole("button", { name: /助手5/ })).toHaveCount(0);
-	await choices.getByRole("button", { name: new RegExp(bot.displayName) }).click();
+	await expect(status.locator("[data-bot-duty]")).toHaveText("调研 5");
+	await picker.click();
+	await expect(sheet.locator("[aria-current=true]")).toContainText("助手5");
+	await expect(sheet.locator("[aria-current=true]")).toContainText("调研 5");
+	await sheet.getByRole("button", { name: new RegExp(bot.displayName) }).click();
 	await expect(page).toHaveURL(/\/ai$/);
 });
 
@@ -354,24 +358,26 @@ for (const desktop of [false, true])
 				userAgent: devices["Desktop Chrome"].userAgent,
 				viewport: { width: 1440, height: 875 },
 			});
-		test("three Bots support wheel, drag and opening creation without switching chats", async ({ page }) => {
+		test("switch, manage and create use the current assistant's chat as their origin", async ({ page }) => {
 			await openChoices(page, 2);
-			const choices = page.locator("[data-bot-choices]");
-			await expect(choices).toHaveAttribute("data-more", "");
-			await choices.hover();
-			const position = () => choices.evaluate((el) => el.scrollLeft);
-			await page.mouse.wheel(60, 0);
-			await expect.poll(position).toBeGreaterThan(0);
-			await page.mouse.wheel(0, -80);
-			await expect.poll(position).toBe(0);
-			const box = await choices.boundingBox();
-			if (!box) throw Error("No Bot choices");
-			await page.mouse.move(box.x + 80, box.y + 20);
-			await page.mouse.down();
-			await page.mouse.move(box.x + 10, box.y + 20, { steps: 8 });
-			await page.mouse.up();
-			await expect.poll(position).toBeGreaterThan(0);
-			await expect(choices).not.toHaveAttribute("data-more", "");
+			const picker = page.locator("[data-bot-choices]");
+			const choices = page.getByRole("dialog", { name: "切换助理" });
+			await picker.click();
+			await expect(choices).toBeVisible();
+			await page.goBack();
+			await expect(choices).toBeHidden();
+			await expect(picker).toBeVisible();
+			await picker.click();
+			await page.locator("[data-overlay-backdrop]").click({ position: { x: 4, y: 4 } });
+			await expect(choices).toBeHidden();
+			await picker.click();
+			await choices.getByRole("button", { name: "管理助理" }).click();
+			await expect(page).toHaveURL(/\/me\/bots$/);
+			await expect(page.getByRole("button", { name: /助手1.*调研 1/ })).toBeVisible();
+			await page.getByRole("button", { name: desktop ? "关闭" : "返回", exact: true }).click();
+			await expect(page).toHaveURL(/\/ai$/);
+			await expect(picker).toBeVisible();
+			await picker.click();
 			await choices.getByRole("button", { name: "创建助理" }).click();
 			const field = page.getByRole("textbox", { name: "名字", exact: true });
 			await expect(field).toBeVisible();
@@ -380,6 +386,7 @@ for (const desktop of [false, true])
 			await expect(choices).toBeHidden();
 			await expect(page).toHaveURL(/\/ai$/);
 			await openBotStatus(page);
+			await picker.click();
 			await choices.getByRole("button", { name: /助手0/ }).click();
 			await expect(page).toHaveURL(/\/ai\/chat-0$/);
 		});

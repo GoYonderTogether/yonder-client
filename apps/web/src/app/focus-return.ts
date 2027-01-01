@@ -6,7 +6,11 @@ export const ReturnToActivity = createContext(false);
 
 export function focusOrigin(location: Location): FocusOrigin | undefined {
 	const origin = location.state?.focusOrigin as FocusOrigin | undefined;
-	return origin?.key && origin.itemId === new URLSearchParams(location.search).get("focus") ? origin : undefined;
+	if (!origin?.key) return;
+	return origin.itemId === new URLSearchParams(location.search).get("focus") ||
+		(location.state?.fromBotActivity && location.pathname === `/tasks/${encodeURIComponent(origin.itemId)}`)
+		? origin
+		: undefined;
 }
 
 // The original avatar may have unmounted while viewing another Bot's item.
@@ -14,10 +18,13 @@ export function focusOrigin(location: Location): FocusOrigin | undefined {
 export function useActivityReturn(location: Location, conversationId: string | undefined) {
 	const action = useNavigationType();
 	const previous = useRef(location);
-	const [target, setTarget] = useState<FocusOrigin>();
+	const [target, setTarget] = useState<Omit<FocusOrigin, "itemId">>();
 	useLayoutEffect(() => {
 		if (previous.current === location) return;
-		const origin = focusOrigin(previous.current);
+		const origin =
+			previous.current.pathname === "/me/bots"
+				? (previous.current.state?.avatarOrigin as Omit<FocusOrigin, "itemId"> | undefined)
+				: focusOrigin(previous.current);
 		previous.current = location;
 		setTarget(action === "POP" && origin?.avatar && origin.key === location.key ? origin : undefined);
 	}, [location, action]);

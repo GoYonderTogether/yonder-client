@@ -1,20 +1,21 @@
-import type { BotStatusEntry, Conversation, ConversationMember, ItemSummary, Member } from "@yonder/protocol";
-import { Avatar, cn, Segmented, TaskIcon, useDragScroll } from "@yonder/ui-components";
+import type { Conversation, ConversationMember, ItemSummary, Member } from "@yonder/protocol";
+import { Avatar, Button, cn, ListGroup, Segmented } from "@yonder/ui-components";
 import { useBotStatus, useItems, useMessages } from "@yonder/ui-data";
-import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
+import { Overlay, type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useState } from "react";
+import { Check, ChevronDown, ChevronRight, Pencil, UsersRound } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { ChatPortrait } from "../../app/chat-portrait.ts";
 import { useBotChoices } from "../../app/use-bot-choices.tsx";
+import { BotListRow } from "../../features/members/bots/bot-list.tsx";
 import { BotName } from "../../features/members/bots/bot-name.tsx";
+import { usePreviewHistory } from "../../preview/use-preview-history.ts";
+import { focusInChat } from "../item-focus.ts";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
-import { SchedulePanel } from "../schedule-panel.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
-import { ActivityDetail } from "./activity-detail.tsx";
-import { activityIcon, activitySince } from "./activity-item.ts";
+import { activitySince } from "./activity-item.ts";
 import { ActivityList } from "./activity-list.tsx";
 import { isLocalPreview } from "./is-local-preview.ts";
 
@@ -59,6 +60,7 @@ export function BotStatusPanel({
 	const portrait = useContext(ChatPortrait);
 	const [preferences, setPreferences] = useState(initialPreferences);
 	const primary = bot.memberId === defaultBot?.id;
+	const identity = owner && (primary ? defaultBot : contacts.find((contact) => contact.id === bot.memberId));
 	const scope = conversation?.kind === "group" ? conversation.id : undefined;
 	const history = useMessages(owner ? null : (conversation?.id ?? null));
 	const cutoff = activitySince();
@@ -79,9 +81,6 @@ export function BotStatusPanel({
 			void fetchNextPage({ cancelRefetch: false });
 	}, [useFallbackItems, hasNextPage, isFetching, isFetchNextPageError, oldestLoaded, cutoffMs, fetchNextPage]);
 	const older = status.older ?? [];
-	const cursor = older.length ? older.at(-1)?.nextBefore : status.data?.nextBefore;
-	// Pending tasks can predate the loaded window. Keep them on their actual day.
-	const threshold = cursor ? Date.parse(cursor) : -Infinity;
 	const scopedItems = [
 		...(status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []),
 		...older.flatMap((page) => page.items ?? []),
@@ -101,64 +100,34 @@ export function BotStatusPanel({
 		if (onOpenActivity) onOpenActivity(page);
 		else side.push(page);
 	};
-	const sameChat = (botId: string, chatId: string) =>
-		owner &&
-		conversation?.kind === "direct" &&
-		!conversation.visit &&
-		!conversation.closedReason &&
-		botId === bot.memberId &&
-		chatId === conversation.id;
-	const openItem = (item: ItemSummary) => {
-		if (item.source !== "visit") {
-			const pathname =
-				item.botMemberId === bot.memberId && !scope
-					? location.pathname
-					: choices.find((choice) => choice.id === item.botMemberId)?.path;
-			onDismiss?.();
-			if (!pathname) {
-				// A historical record can outlive its Bot. Never address a reply to the current Bot by mistake.
-				void navigate(`/tasks/${encodeURIComponent(item.id)}`, { replace: full });
-				return;
-			}
-			const params = new URLSearchParams(location.search);
-			params.set("activity", "items");
-			params.set("focus", item.id);
-			if (item.executionIds && item.executionIds.length > 1) params.set("overview", item.id);
-			else params.delete("overview");
-			void navigate(
-				{ pathname, search: params.toString(), hash: location.hash },
-				{
-					replace: full,
-					state:
-						(compact || itemsOnly) && conversation
-							? {
-									...location.state,
-									focusOrigin: { key: location.key, conversationId: conversation.id, itemId: item.id, avatar: compact },
-								}
-							: location.state,
-				},
-			);
+	const openItem = (item: Pick<ItemSummary, "id" | "source" | "botMemberId" | "executionIds">) => {
+		const state =
+			(compact || itemsOnly) && conversation
+				? {
+						...location.state,
+						focusOrigin: { key: location.key, conversationId: conversation.id, itemId: item.id, avatar: compact },
+					}
+				: location.state;
+		onDismiss?.();
+		const pathname =
+			item.botMemberId === bot.memberId && !scope
+				? location.pathname
+				: choices.find((choice) => choice.id === item.botMemberId)?.path;
+		// Dedicated sessions and historical records never inherit the currently open Bot's composer.
+		if (!focusInChat(item) || !pathname) {
+			void navigate(`/tasks/${encodeURIComponent(item.id)}`, {
+				replace: full,
+				state: { ...state, fromBotActivity: true },
+			});
 			return;
 		}
-		const useComposer = sameChat(item.botMemberId, item.conversationId);
-		openPanel({
-			key: `status-item:${item.id}`,
-			title: item.title,
-			icon: <TaskIcon title={item.title} iconId={activityIcon(item)} variant="soft" />,
-			fillWorkspace: true,
-			useComposer,
-			content: <ActivityDetail summary={item} quote={useComposer && primary} dismissStatus={onDismiss} />,
-		});
+		const params = new URLSearchParams(location.search);
+		params.set("activity", "items");
+		params.set("focus", item.id);
+		if (item.executionIds && item.executionIds.length > 1) params.set("overview", item.id);
+		else params.delete("overview");
+		void navigate({ pathname, search: params.toString(), hash: location.hash }, { replace: full, state });
 	};
-	const openSchedule = (id: string, title: string, entry: BotStatusEntry) =>
-		openPanel({
-			key: `status-schedule:${id}`,
-			icon: <TaskIcon title={title} iconId={activityIcon(entry)} variant="soft" />,
-			title,
-			fillWorkspace: true,
-			useComposer: sameChat(entry.botId, entry.conversationId),
-			content: <SchedulePanel scheduleId={id} />,
-		});
 	return (
 		<div
 			className={cn(
@@ -211,8 +180,8 @@ export function BotStatusPanel({
 							data-reveal-layer={full ? "detail" : undefined}
 							className={cn("min-w-0 max-w-full truncate", full ? "text-h3 font-semibold" : "flex-1")}
 						>
-							{primary ? (
-								<BotName name={bot.displayName} ownedBot={defaultBot} compact={full ? "header" : "list"} />
+							{identity ? (
+								<BotName name={identity.displayName} ownedBot={identity} compact={full ? "header" : "list"} />
 							) : (
 								bot.displayName
 							)}
@@ -229,8 +198,8 @@ export function BotStatusPanel({
 							<ChevronRight size={ICON_SIZE.sm} aria-hidden />
 						</span>
 					</button>
-					{settings && owner && onDismiss && !scope && compact && (
-						<OtherBots current={bot.memberId} close={onDismiss} full={full} />
+					{settings && owner && onDismiss && conversation && !scope && compact && (
+						<OtherBots current={bot.memberId} conversationId={conversation.id} close={onDismiss} full={full} />
 					)}
 				</div>
 			)}
@@ -282,9 +251,7 @@ export function BotStatusPanel({
 						</h2>
 						<ActivityList
 							viewKey={compact ? "avatar" : "items"}
-							pending={
-								owner && !itemsOnly ? (status.data?.pending ?? []).filter((row) => Date.parse(row.at) >= threshold) : []
-							}
+							pending={owner ? (status.data?.pending ?? []) : []}
 							items={owner ? scopedItems : []}
 							loadOlder={status.loadOlder}
 							loadingOlder={status.loadingOlder}
@@ -312,7 +279,7 @@ export function BotStatusPanel({
 								})
 							}
 							openMessage={jump}
-							openSchedule={openSchedule}
+							openSchedule={(entry) => openItem({ id: entry.id, source: "schedule_run", botMemberId: entry.botId })}
 						/>
 						{!itemsOnly && owner && primary && !scope && isLocalPreview() ? (
 							<Suspense fallback={null}>
@@ -326,98 +293,128 @@ export function BotStatusPanel({
 	);
 }
 
-const choice =
-	"flex w-[calc(var(--control-lg)_+_var(--spacing-1))] shrink-0 flex-col items-center justify-center gap-[var(--spacing-1)] rounded-[var(--radius-control)] py-[var(--spacing-1)] text-micro text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] motion-safe:transition-transform motion-safe:duration-[var(--duration-fast)] active:scale-90";
-
-function OtherBots({ current, close, full }: { current: string; close: () => void; full: boolean }) {
+function OtherBots({
+	current,
+	conversationId,
+	close,
+	full,
+}: {
+	current: string;
+	conversationId: string;
+	close: () => void;
+	full: boolean;
+}) {
 	const { choices, open, create } = useBotChoices();
-	const drag = useDragScroll<HTMLElement>("x");
-	const attach = useCallback(
-		(el: HTMLElement | null) => {
-			if (!el) return;
-			const dispose = drag(el);
-			const update = () => {
-				el.toggleAttribute("data-previous", el.scrollLeft > 1);
-				el.toggleAttribute("data-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-			};
-			const resize = new ResizeObserver(update);
-			resize.observe(el);
-			el.addEventListener("scroll", update);
-			update();
-			return () => {
-				resize.disconnect();
-				el.removeEventListener("scroll", update);
-				dispose?.();
-			};
-		},
-		[drag],
-	);
+	const { mode } = useShellChrome();
 	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const location = useLocation();
+	const [show, setShow] = useState(false);
 	const others = choices.filter((bot) => bot.id !== current);
-	if (!others.length) return null;
+	const unread = others.reduce((sum, bot) => sum + (bot.muted ? 0 : bot.unread), 0);
+	const total = unread || others.reduce((sum, bot) => sum + bot.unread, 0);
+	const label = t("bots.switchBot");
+	const dismiss = () => setShow(false);
+	// Pop the switcher first. The next screen can then reuse the avatar's Back entry.
+	const next = useRef<(() => void) | null>(null);
+	usePreviewHistory(() => {
+		dismiss();
+		const action = next.current;
+		next.current = null;
+		if (!action) return;
+		close();
+		action();
+	}, show);
+	const choose = (action: () => void) => {
+		if (next.current) return;
+		next.current = action;
+		history.back();
+	};
+	const manage = () => {
+		void navigate("/me/bots", {
+			replace: full,
+			state: {
+				tabLocation: location.pathname + location.search + location.hash,
+				fromBotActivity: true,
+				avatarOrigin: { key: location.key, conversationId, avatar: true },
+			},
+		});
+	};
 	return (
-		<nav
-			ref={attach}
-			key={others.length}
-			data-bot-choices
-			data-reveal-layer={full ? "detail" : undefined}
-			data-no-back-gesture
-			aria-label={t("bots.switchBot")}
-			className={cn(
-				"data-[previous]:mask-l-from-[calc(100%_-_var(--spacing-4))] data-[more]:mask-r-from-[calc(100%_-_var(--spacing-4))]",
-				"flex min-w-0 select-none touch-pan-x overflow-x-auto overscroll-x-contain [scrollbar-width:none]",
-				full
-					? "*:w-[var(--control-lg)] absolute top-[var(--spacing-2)] start-[calc(50%_+_var(--control-lg))] -end-[var(--spacing-4)] pe-[var(--spacing-4)]"
-					: "ms-[var(--spacing-2)] max-w-[40%] shrink-0",
-			)}
-		>
-			{others.map((bot) => {
-				const label = t("bots.openChat", { name: bot.remark ? `${bot.name} · ${bot.remark}` : bot.name });
-				return (
-					<button
-						type="button"
-						key={bot.id}
-						title={label}
-						aria-label={label}
-						onClick={() => {
-							close();
-							open(bot.id);
-						}}
-						className={choice}
-					>
-						<span className="relative inline-flex">
+		<>
+			<button
+				type="button"
+				data-bot-choices
+				data-reveal-layer={full ? "detail" : undefined}
+				aria-haspopup="dialog"
+				aria-expanded={show}
+				aria-label={label}
+				onClick={() => setShow(true)}
+				className={cn(
+					"glass-control flex shrink-0 cursor-pointer items-center px-[var(--spacing-2)] text-[var(--color-text-secondary)]",
+					full ? "absolute end-0 top-[var(--spacing-3)] h-9" : "relative ms-[var(--spacing-2)] h-[var(--control-sm)]",
+				)}
+			>
+				{others.length ? (
+					<span className="flex -space-x-[var(--spacing-2)]">
+						{others.slice(0, 2).map((bot) => (
 							<Avatar
+								key={bot.id}
 								kind="bot"
-								size={32}
-								className="rounded-full!"
-								name={bot.name}
+								size={24}
+								name={bot.displayName}
 								src={bot.avatarUrl}
 								color={bot.avatarColor}
 							/>
-							{bot.unread > 0 && (
-								<span className="absolute -top-[var(--spacing-1)] -end-[var(--spacing-2)]">
-									<UnreadBadge count={bot.unread} dot={bot.muted} />
-								</span>
-							)}
-						</span>
-						<span className="block max-w-full truncate px-px">{bot.name}</span>
-					</button>
-				);
-			})}
-			<button
-				type="button"
-				className={choice}
-				aria-label={t("chatActions.createBot")}
-				onClick={() => {
-					close();
-					create();
-				}}
-			>
-				<span className="grid size-8 place-items-center rounded-full bg-[var(--color-bg-subtle)]">
-					<Plus size={ICON_SIZE.md} aria-hidden />
-				</span>
-				<span className="block max-w-full truncate px-px">{t("bots.create")}</span>
+						))}
+					</span>
+				) : (
+					<UsersRound size={ICON_SIZE.md} aria-hidden />
+				)}
+				<ChevronDown size={ICON_SIZE.sm} className="ms-[var(--spacing-1)]" aria-hidden />
+				{total > 0 && (
+					<span className="absolute -top-[var(--spacing-1)] -end-[var(--spacing-1)]">
+						<UnreadBadge count={total} dot={!unread} />
+					</span>
+				)}
 			</button>
-		</nav>
+			<Overlay open={show} onClose={dismiss} mode={mode} size="alert" title={label} closeLabel={t("app.close")}>
+				<div className="flex flex-col gap-[var(--spacing-3)] px-[var(--spacing-4)] pb-[var(--spacing-4)] md:pt-[var(--spacing-4)]">
+					<div className="flex items-center justify-between">
+						<h2 className="text-h3 font-semibold">{label}</h2>
+						<Button variant="link" onClick={() => choose(manage)}>
+							{t("bots.manage")}
+						</Button>
+					</div>
+					<ListGroup>
+						{choices.map((bot) => {
+							const active = bot.id === current;
+							const remark = bot.botRoleLabel?.trim();
+							const name = remark ? `${bot.displayName} · ${remark}` : bot.displayName;
+							return (
+								<BotListRow
+									key={bot.id}
+									bot={bot}
+									aria-current={active || undefined}
+									aria-label={active ? name : t("bots.openChat", { name })}
+									chevron={!active}
+									trailing={
+										active ? (
+											<Check className="text-[var(--color-accent-text)]" size={ICON_SIZE.md} aria-hidden />
+										) : bot.unread > 0 ? (
+											<UnreadBadge count={bot.unread} dot={bot.muted} />
+										) : null
+									}
+									onClick={active ? dismiss : () => choose(() => open(bot.id))}
+								/>
+							);
+						})}
+					</ListGroup>
+					<Button block className="text-[var(--color-accent-text)]" onClick={() => choose(create)}>
+						{t("chatActions.createBot")}
+					</Button>
+				</div>
+			</Overlay>
+		</>
 	);
 }

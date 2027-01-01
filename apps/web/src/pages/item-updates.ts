@@ -21,17 +21,30 @@ export function itemUpdates(item: WithUpdates): ItemUpdate[] {
 	);
 }
 
+// Ordering may fall back to execution dates. Keep the actual event for the visible label.
+export function itemTimestamp(item: WithUpdates) {
+	if (item.updatedAt && Number.isFinite(Date.parse(item.updatedAt)))
+		return { at: item.updatedAt, label: "tasks.itemUpdatedAt" } as const;
+	if (item.endedAt && Number.isFinite(Date.parse(item.endedAt)))
+		return {
+			at: item.endedAt,
+			label: item.state === "waiting_user" ? "tasks.runEndedAt" : "tasks.itemEndedAt",
+		} as const;
+	return { at: item.startedAt, label: "tasks.itemStartedAt" } as const;
+}
+
 export function itemUpdatedAt(item: WithUpdates) {
-	return item.updatedAt ?? item.endedAt ?? item.startedAt;
+	return itemTimestamp(item).at;
 }
 
 export function itemLatestSummary(item: WithUpdates, locale: string): string | null {
-	if (item.state === "waiting_user")
-		return item.waitingReason?.trim() || taskStatement(item.result, item.title) || item.latestSummary?.trim() || null;
-	if (item.state === "running" && item.waitingReason?.trim()) return item.waitingReason.trim();
+	const waiting = item.waitingReason?.trim();
+	if (item.state === "waiting_user" && waiting) return waiting;
+	const latest = item.latestSummary?.trim();
+	if (latest && latest !== item.failureReason) return latest;
+	if (item.state === "running" && waiting) return waiting;
+	if (item.state === "waiting_user") return taskStatement(item.result, item.title);
 	if (item.failureReason) return itemFailure(item.failureReason, locale).text;
-	if (item.state === "failed" || item.state === "cancelled") return null;
-	if (item.latestSummary?.trim()) return item.latestSummary.trim();
 	return taskBrief(item) ?? taskStatement(item.result, item.title);
 }
 

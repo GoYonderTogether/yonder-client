@@ -17,7 +17,6 @@ vi.mock("../memory/record-source.tsx", () => ({
 }));
 vi.mock("../memory/memory-file-detail.tsx", () => ({ useOpenMemoryFile: () => openFile }));
 vi.mock("../memory/memory-navigation.ts", () => ({ useSourceNavigation: () => ({ target: vi.fn() }) }));
-vi.mock("../task-detail.tsx", () => ({ useOpenTaskDetail: () => vi.fn() }));
 vi.mock("./recall-media.tsx", () => ({ RecordMedia: () => null }));
 vi.mock("./recall-recording.tsx", () => ({ RecallRecording: () => null }));
 vi.mock("./recall-map.tsx", () => ({ MapAction: () => null }));

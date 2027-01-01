@@ -90,7 +90,7 @@ export function ItemSessionTitle({ id, title, canRename }: { id: string; title: 
 	}
 	return (
 		<div ref={titleRow} className="group/title flex min-w-0 items-center">
-			<h1
+			<h2
 				className="flex min-w-0 items-center gap-[var(--spacing-1)] text-h3 font-semibold [&_.message-content]:shrink-0"
 				title={title}
 				aria-label={canRename && !title.includes("](") ? title : undefined}
@@ -118,7 +118,7 @@ export function ItemSessionTitle({ id, title, canRename }: { id: string; title: 
 						)
 					}
 				/>
-			</h1>
+			</h2>
 			{canRename && title.includes("](") ? (
 				<button
 					type="button"

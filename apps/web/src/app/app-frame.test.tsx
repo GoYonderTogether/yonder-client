@@ -66,7 +66,7 @@ vi.mock("@yonder/ui-data", () => {
 			meetings: { liveScene: () => ["meetings", "live-scene"] },
 		},
 		usePerson: () => ({ id: "person", displayName: "Person" }),
-		useBot: () => ({ id: "bot", displayName: "Bot" }),
+		useBot: () => ({ id: "bot", kind: "bot", ownerId: "person", displayName: "Bot" }),
 		useConversations: () => ({
 			data: { items: [{ id: "conversation", isPrimary: true, title: "Chat", members: [] }] },
 		}),
@@ -89,8 +89,23 @@ vi.mock("@yonder/ui-data", () => {
 		useFriendRequests: () => ({ data: { items: [] } }),
 		useContacts: () => ({ data: { items: [] } }),
 		useCreateItem: () => ({}),
-		useItem: (id: string | null) => ({ data: id ? { id, source: "conversation" } : undefined }),
-		useItemSession: () => ({}),
+		useItem: (id: string | null) => ({
+			data: id ? { id, source: "conversation", conversationId: id, botMemberId: "bot" } : undefined,
+		}),
+		useItemSession: (id: string | null) => ({
+			data: id
+				? {
+						conversation: {
+							id,
+							kind: "direct",
+							members: [
+								{ kind: "person", memberId: "person" },
+								{ kind: "bot", memberId: "bot" },
+							],
+						},
+					}
+				: undefined,
+		}),
 		useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),
 		useStopReply: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 		useSendMessage: () => ({ mutate: () => {} }),

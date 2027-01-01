@@ -1,22 +1,42 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
-import { useShellChrome } from "@yonder/ui-shell";
-import { ChevronDown, ListChecks, X } from "lucide-react";
+import { useDismiss } from "@yonder/ui-shell";
+import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Fragment, type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
+import { focusOrigin } from "../app/focus-return.ts";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
-import { itemLatestSummary } from "./item-updates.ts";
-import { MessageContent } from "./message-content.tsx";
 import { messagePreview } from "./message-preview.ts";
+import { TaskBubble } from "./static-message-bubble.tsx";
+import { RelatedActivity, TaskChatHeader, TaskOutputFiles, useItemControls } from "./task-detail.tsx";
+import { TaskProgress } from "./task-progress.tsx";
 import "./item-focus-motion.css";
-import { isReadingTask } from "./task-reading.tsx";
 import { useFocusBackdrop } from "./use-focus-backdrop.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
+
+function mainChatQuery(search: string) {
+	const query = new URLSearchParams(search);
+	query.delete("activity");
+	query.delete("focus");
+	query.delete("overview");
+	return query.toString();
+}
+
+export function useFocusBack(active: boolean) {
+	const location = useLocation();
+	const navigate = useNavigate();
+	const back = () => {
+		if (focusOrigin(location)) return navigate(-1);
+		navigate({ search: mainChatQuery(location.search), hash: location.hash }, { replace: true, state: location.state });
+	};
+	useDismiss(active, back, 4);
+	return back;
+}
 
 export function FocusedMessages({
 	focus,
@@ -37,56 +57,35 @@ export function FocusedMessages({
 	onChooseOption?: ((body: string, id: string) => void) | undefined;
 	disconnected: boolean;
 }) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const query = new URLSearchParams(location.search);
-	const { mode } = useShellChrome();
-	const panel = query.get("activity") === "items";
-	const change = (
-		progress: boolean,
-		messageId?: string,
-		quote?: { keyboard: boolean; excerpt: string | undefined },
-	) => {
-		if (progress) query.set("activity", "items");
-		else {
-			query.delete("activity");
-			query.delete("focus");
-			query.delete("overview");
-		}
+	const fromActivity = query.get("activity") === "items";
+	const change = (messageId?: string, quote?: { keyboard: boolean; excerpt: string | undefined }) => {
 		navigate(
-			{ pathname: location.pathname, search: query.toString(), hash: location.hash },
-			{
-				replace: !quote,
-				state: progress ? location.state : messageId ? { statusMessageId: messageId, ...quote } : null,
-			},
+			{ pathname: location.pathname, search: mainChatQuery(location.search), hash: location.hash },
+			{ replace: !quote, state: messageId ? { statusMessageId: messageId, ...quote } : null },
 		);
 	};
-	const backdrop = useFocusBackdrop(() => change(false));
-	const sections = focusSections(focus.messages, focus.context);
-	const item = focus.item;
-	const result =
-		item &&
+	const backdrop = useFocusBackdrop(() => change());
+	const sections = focusSections(focus.messages, fromActivity ? undefined : focus.context);
+	const item =
 		!focus.failed &&
-		item.id === focus.id &&
-		!item.relatedMessages?.length &&
-		isReadingTask(item) &&
-		item.state === "completed" &&
+		focus.item?.id === focus.id &&
 		conversation.kind === "direct" &&
 		!conversation.visit &&
-		!conversation.closedReason &&
-		conversation.members.some((member) => member.kind === "bot" && member.memberId === item.botMemberId) &&
-		!itemLatestSummary(item, i18n.resolvedLanguage ?? i18n.language)
-			? item.result?.trim()
-			: null;
-	// Local history may add just the original question, or an actual reply with the same result.
-	const showTitle = result && panel && mode === "wide" && !focus.messages.length;
-	const showResult =
-		!showTitle && result && result !== item?.title.trim() && !focus.messages.some((m) => m.body?.trim() === result);
-	// Open a standalone report at the top, even if local history contains the question.
+		conversation.members.some((member) => member.kind === "bot" && member.memberId === focus.item?.botMemberId)
+			? focus.item
+			: undefined;
+	const overview = Boolean(item?.executions && item.executions.length > 1 && query.get("overview") === focus.id);
+	const { actionMenu, actionError } = useItemControls(overview ? undefined : item, disconnected, false);
+	const result = item?.state === "completed" && item.result?.trim();
+	const standalone = result && !focus.messages.some((message) => message.body?.trim() === result);
+	// A standalone report opens at its first line. Live chats follow new messages.
 	const { bottom } = useMessageScroll(
 		focus.id,
-		showResult ? undefined : focus.messages,
+		standalone ? undefined : focus.messages,
 		undefined,
 		person?.id,
 		false,
@@ -106,10 +105,10 @@ export function FocusedMessages({
 			retrying
 			onRetry={() => {}}
 			onResend={undefined}
-			onShowInChat={(id) => change(false, id)}
+			onShowInChat={(id) => change(id)}
 			onJumpToQuote={(id, keyboard, _button, excerpt) => {
 				if (items.some((m) => m.conversationId === conversation.id && (m.replyTo?.id === id || m.replyToId === id)))
-					change(false, id, { keyboard, excerpt });
+					change(id, { keyboard, excerpt });
 			}}
 		/>
 	);
@@ -118,40 +117,28 @@ export function FocusedMessages({
 			data-item-focus
 			role="dialog"
 			aria-label={t("tasks.relatedMessages")}
-			className="@container absolute inset-0 z-[1] flex min-h-0 flex-col bg-[color-mix(in_srgb,var(--color-bg-base)_82%,transparent)] backdrop-blur-[24px]"
+			className="@container absolute inset-x-0 bottom-0 z-[1] flex min-h-0 flex-col bg-[var(--color-bg-base)]"
 			style={{
-				paddingTop: "var(--frame-header-height, 64px)",
+				top: "var(--frame-header-height, var(--titlebar-height))",
 				paddingBottom: "calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px))",
 			}}
 		>
+			{item && <TaskChatHeader item={item} action={actionMenu} />}
 			<div
-				key={showResult ? focus.id : undefined}
 				data-focus-space
-				{...backdrop}
-				style={
-					showResult
-						? {
-								maskImage: "linear-gradient(to bottom, black calc(100% - var(--spacing-6)), transparent)",
-								paddingBottom: "var(--spacing-8)",
-							}
-						: undefined
-				}
+				{...(!fromActivity && backdrop)}
 				className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none] px-[var(--spacing-4)] py-[var(--spacing-4)] sm:px-[var(--spacing-8)]"
 			>
-				{focus.failed ? (
+				{focus.failed || (focus.item && !item) ? (
 					<div className="m-auto">
 						<Button variant="link" onClick={focus.retry}>
 							{t("app.retry")}
 						</Button>
 					</div>
-				) : !focus.item ? (
+				) : !item ? (
 					<div className="m-auto">
 						<Spinner size="sm" label={t("chat.loadingHistory")} />
 					</div>
-				) : !focus.messages.length && !showResult ? (
-					<p className="m-auto text-center text-caption text-[var(--color-text-secondary)]">
-						{showTitle ? item?.title : t("tasks.noRelatedMessages")}
-					</p>
 				) : (
 					<div data-focus-space className="mx-auto flex w-full max-w-[840px] shrink-0 flex-col gap-[var(--spacing-4)]">
 						<ComposerQuoteContext value={null}>
@@ -179,36 +166,39 @@ export function FocusedMessages({
 								),
 							)}
 						</ComposerQuoteContext>
-						{showResult && <MessageContent body={result} />}
+						{actionError}
+						{(!item.relatedMessages?.length || focus.messages.length > 0) && (
+							<TaskProgress key={item.id} item={item} messages={focus.messages} />
+						)}
+						{item.files?.length ? (
+							<TaskBubble>
+								<TaskOutputFiles paths={item.files} />
+							</TaskBubble>
+						) : null}
+						{item.source === "subtask" && (item.executions || item.groupId) ? (
+							<RelatedActivity item={item} overview={overview} />
+						) : null}
+						{!focus.messages.length &&
+							!item.result &&
+							!item.progressMarkdown &&
+							!item.waitingReason &&
+							!item.latestSummary &&
+							!item.activity?.currentLabel &&
+							!item.files?.length &&
+							!item.failureReason && (
+								<p className="text-center text-caption text-[var(--color-text-secondary)]">
+									{t("tasks.noRelatedMessages")}
+								</p>
+							)}
+						{!focus.anchor && !conversation.closedReason && (
+							<Button className="self-center" variant="link" onClick={() => change()}>
+								{t("tasks.returnToChat")}
+							</Button>
+						)}
 						<div ref={bottom} className="-mt-[var(--spacing-4)] h-px shrink-0" />
 					</div>
 				)}
 			</div>
-			{!panel && (
-				<div className="mx-auto mb-[var(--spacing-2)] flex max-w-[90%] shrink-0 items-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-surface)] text-caption text-[var(--color-text-secondary)]">
-					<button
-						type="button"
-						className="flex min-h-[var(--control-sm)] min-w-0 cursor-pointer items-center gap-[var(--spacing-2)] ps-[var(--spacing-3)] hover:text-[var(--color-text-primary)]"
-						aria-label={t("tasks.viewProgress")}
-						title={t("tasks.viewProgress")}
-						onClick={() => change(true)}
-					>
-						<ListChecks size={16} className="shrink-0" aria-hidden />
-						<span className="truncate">
-							{focus.item?.briefTitle?.trim() || focus.item?.title || t("tasks.viewProgress")}
-						</span>
-					</button>
-					<button
-						type="button"
-						className="grid size-[var(--control-sm)] shrink-0 cursor-pointer place-items-center hover:text-[var(--color-text-primary)]"
-						aria-label={t("tasks.returnToChat")}
-						title={t("tasks.returnToChat")}
-						onClick={() => change(false)}
-					>
-						<X size={16} aria-hidden />
-					</button>
-				</div>
-			)}
 		</section>
 	);
 }

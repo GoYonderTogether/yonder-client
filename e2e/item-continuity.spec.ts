@@ -39,14 +39,18 @@ for (const [layout, viewport] of Object.entries({
 			deviceScaleFactor: 1,
 		});
 		test("focused chat shows original messages without adding an extra confirmation", async ({ page }, info) => {
-			await isolateChat(page, { items: [ask, reply, followUp] });
+			await isolateChat(page, { items: [ask, reply, message("msg-03", "明天晴天。"), followUp] });
 			await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: item }));
 			await page.goto(`/ai?focus=${item.id}`);
 			const focus = page.locator("[data-item-focus]");
 			await expect(focus.getByText("补上周五的记录。")).toBeVisible();
 			await page.screenshot({ path: info.outputPath("focus.png") });
-			await expect(focus.getByText(question)).toHaveCount(0);
-			await expect(focus.getByText("等你确认")).toHaveCount(0);
+			await expect(focus.getByText(question)).toHaveCount(1);
+			await expect(focus.getByText("等你确认")).toHaveCount(1);
+			const other = focus.locator('[data-message-id="msg-03"]');
+			await expect(other).toHaveCount(0);
+			await focus.getByRole("button", { name: "展开另 1 条消息" }).click();
+			await expect(other).toContainText("明天晴天。");
 		});
 		test("pending work stays readable after a follow-up without a Bot reply", async ({ page }, info) => {
 			await isolateChat(page, { items: [ask, reply, message("msg-03", "明天晴天。"), followUp] });
@@ -66,13 +70,17 @@ for (const [layout, viewport] of Object.entries({
 			);
 			await page.goto("/ai");
 			await openBotStatus(page);
-			const row = page.getByRole("button", { name: /本周观鸟报告.*待办/ });
+			const row = page.getByRole("button", { name: /本周观鸟报告.*等你确认/ });
 			await expect(row).toBeVisible();
+			const stamp = (await row.locator("time").textContent()) ?? "";
+			expect(stamp).toMatch(/结束于 2026年11月\d+日 \d{2}:\d{2}/);
 			await page.screenshot({ path: info.outputPath("list.png") });
 			await row.click();
-			const pane = page.locator("[data-task-pane-reader]");
+			await expect(page).toHaveURL(`/ai?activity=items&focus=${item.id}`);
+			const pane = page.locator("[data-item-focus]");
+			await expect(pane.locator("[data-task-chat] time")).toHaveText(stamp);
 			await expect(pane.getByText("任务已发起")).toHaveCount(0);
-			await expect(pane.getByText("等你确认")).toHaveCount(0);
+			await expect(pane.getByText("等你确认")).toHaveCount(1);
 			await expect(pane.getByText(progress)).toBeVisible();
 			await page.screenshot({ path: info.outputPath("progress.png") });
 			await expect(pane.getByText(progress)).toBeInViewport();
@@ -80,18 +88,43 @@ for (const [layout, viewport] of Object.entries({
 			await expect(pane.getByText(question)).toBeInViewport();
 			await expect(pane.getByRole("heading", { name: "本周观鸟报告" })).toBeVisible();
 			await expect(page.locator("[data-chat-agent-task]")).toHaveCount(0);
-			if (layout === "desktop") {
-				const focus = page.locator("[data-item-focus]");
-				await expect(focus.getByText("补上周五的记录。")).toBeInViewport();
-				await expect(focus.getByText(question)).toHaveCount(0);
-				const other = focus.locator('[data-message-id="msg-03"]');
-				await expect(other).toHaveCount(0);
-				await focus.getByRole("button", { name: "展开另 1 条消息" }).click();
-				await expect(other).toContainText("明天晴天。");
-			}
+			await expect(pane.getByText("补上周五的记录。")).toBeInViewport();
+			await expect(pane.getByText(question)).toHaveCount(1);
+			await expect(pane.locator('[data-message-id="msg-03"]')).toHaveCount(0);
+			await expect(pane.getByRole("button", { name: "展开另 1 条消息" })).toHaveCount(0);
 		});
 	});
 }
+
+test("a failed schedule keeps its explanation when opening the run from Bot activity", async ({ page }) => {
+	const failed: ItemDetail = {
+		...item,
+		id: "calendar-run",
+		source: "schedule_run",
+		title: "日历同步",
+		briefTitle: "日历同步",
+		state: "failed",
+		failureReason: "calendar_unavailable",
+		latestSummary: "日历权限已关闭，未能写入日程。",
+		result: null,
+		relatedMessages: [],
+	};
+	await isolateChat(page);
+	await page.route(`**/v1/bots/${bot.id}/status?**`, (r) =>
+		r.fulfill({ json: { items: [failed], activity: [], pending: [] } }),
+	);
+	await page.route(`**/v1/items/${failed.id}`, (r) => r.fulfill({ json: failed }));
+	await page.goto("/ai");
+	await openBotStatus(page);
+	const row = page.getByRole("list", { name: "已结束" }).getByRole("button", { name: /日历同步.*失败/ });
+	await expect(row).toContainText("日历权限已关闭，未能写入日程。");
+	await row.click();
+	await expect(page).toHaveURL(`/ai?activity=items&focus=${failed.id}`);
+	const focus = page.locator("[data-item-focus]");
+	await expect(focus.locator("[data-task-chat]")).toContainText(/日历同步.*失败/);
+	await expect(focus.getByText("日历权限已关闭，未能写入日程。")).toBeInViewport();
+	await expect(focus).not.toContainText(/calendar_unavailable|这次没有回复/);
+});
 
 test("live resume and a second wait update the same open item without reloading", async ({ page }) => {
 	await page.setViewportSize({ width: 1180, height: 760 });
@@ -100,7 +133,8 @@ test("live resume and a second wait update the same open item without reloading"
 	await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: detail }));
 	await page.goto(`/ai?activity=items&focus=${item.id}`);
 	await expect.poll(chat.connected).toBe(true);
-	const pane = page.locator("[data-task-pane-reader]");
+	const pane = page.locator("[data-item-focus]");
+	const header = pane.locator("[data-task-chat]");
 	await expect(pane.getByText(question)).toBeVisible();
 	const child = {
 		id: item.id,
@@ -112,10 +146,13 @@ test("live resume and a second wait update the same open item without reloading"
 	detail = { ...item, state: "running", result: null, endedAt: null, waitingReason: "等待读取记录" };
 	chat.updateSubtask({ ...child, status: "background" });
 	await expect(pane.getByText(/等待读取记录/)).toBeVisible();
+	await expect(header).toContainText("进行中");
+	await expect(header).not.toContainText("等你确认");
 	await expect(pane.getByText(question)).toHaveCount(0);
 	detail = { ...item, result: "已选用下午的记录。\n\n是否保留原始照片？" };
 	chat.updateSubtask({ ...child, status: "waiting_user" });
 	await expect(pane.getByText("是否保留原始照片？")).toBeVisible();
+	await expect(header).toContainText("等你确认");
 	await expect(pane.getByText(/等待读取记录/)).toHaveCount(0);
 	await expect(page).toHaveURL(`/ai?activity=items&focus=${item.id}`);
 });

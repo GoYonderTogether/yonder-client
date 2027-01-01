@@ -58,16 +58,53 @@ test("lost receipt reads only the original question and compares normalized answ
 	expect(update).toHaveBeenCalledExactlyOnceWith(client, card);
 });
 
+test("a confirmed answer refreshes its own task, bot and primary activity without a socket event", async () => {
+	const { submit, client } = setup();
+	const question = { ...card, senderKind: "bot", senderId: "assistant" };
+	api.me.mockResolvedValue({ member: { id: "owner" }, bot: { id: "main" } });
+	api.answerQuestionCard.mockResolvedValue({ card: question });
+	const detail = { id: "group", executions: [{ id: "run", relatedMessages: [question] }] };
+	client.setQueryData(keys.items.detail("run"), detail);
+	const affected = [
+		keys.botStatus.view("main", null, "today"),
+		keys.botStatus.view("assistant", null, "today"),
+		keys.botStatus.view("assistant", "conv", "today"),
+		keys.items.activeSubtasks("assistant"),
+		keys.items.list("assistant"),
+		keys.items.list(null),
+		keys.items.detail("conv"),
+	];
+	const other = [
+		keys.botStatus.view("elsewhere", null, "today"),
+		keys.botStatus.view("assistant", "group-chat", "today"),
+		[...keys.botStatus.view("main", null, "today"), "history", "cursor"],
+		keys.items.detail("different"),
+		keys.items.session("run"),
+		keys.items.list("other"),
+	];
+	for (const key of [...affected, ...other]) client.setQueryData(key, { id: "different", conversationId: "conv" });
+	await act(async () => {
+		await submit();
+	});
+	for (const key of [...affected, keys.items.detail("run")])
+		expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+	for (const key of other) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+	expect(client.getQueryData(keys.items.detail("run"))).toEqual(detail);
+});
+
 test.each(["answered", "cancelled"])(
 	"a different outcome (%s) updates the card without acknowledging this submission",
 	async (state) => {
 		const { submit, client } = setup();
+		const view = keys.botStatus.view("main", null, "today");
+		client.setQueryData(view, { pending: [{ conversationId: card.conversationId, messageId: card.id }] });
 		const other = { ...card, questionCard: { state, answers: [{ questionId: "day", optionIds: ["c"] }] } };
 		api.answerQuestionCard.mockResolvedValue({ card: other });
 		await act(async () => {
 			await expect(submit()).rejects.toThrow();
 		});
 		expect(update).toHaveBeenCalledExactlyOnceWith(client, other);
+		expect(client.getQueryState(view)?.isInvalidated).toBe(false);
 	},
 );
 

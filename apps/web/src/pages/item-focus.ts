@@ -66,6 +66,20 @@ export function focusAnchor(item: ItemDetail, conversation: Conversation, messag
 	);
 }
 
-export function focusInChat(item: ItemDetail) {
+// A missing assistant can cause the server to return the primary Bot. A task must
+// never inherit that Bot or, for recordings and visits, its original source chat.
+export function isItemSession(item: ItemDetail, conversation: Conversation) {
+	return (
+		conversation.kind === "direct" &&
+		!conversation.isPrimary &&
+		!conversation.visit &&
+		(item.source === "conversation"
+			? conversation.id === item.id && item.conversationId === item.id
+			: conversation.id !== item.conversationId) &&
+		conversation.members.some((member) => member.kind === "bot" && member.memberId === item.botMemberId)
+	);
+}
+
+export function focusInChat(item: Pick<ItemDetail, "source">) {
 	return item.source === "subtask" || item.source === "schedule_run";
 }

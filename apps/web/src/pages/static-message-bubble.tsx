@@ -1,4 +1,4 @@
-import { MessageBubble } from "@yonder/chat-presentation";
+import { MessageBubble, MessageRun } from "@yonder/chat-presentation";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
@@ -7,6 +7,18 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
 import { useMessagePress } from "./message-press-target.ts";
+
+/** Render a task artifact using chat presentation without manufacturing a chat message. */
+export function TaskBubble({
+	self = false,
+	...contents
+}: Omit<Parameters<typeof StaticMessageBubble>[0], "self"> & { self?: boolean }) {
+	return (
+		<MessageRun as="div" self={self}>
+			<StaticMessageBubble self={self} {...contents} />
+		</MessageRun>
+	);
+}
 
 // Task introductions and external transcripts have no server message id or mutation permissions.
 export function StaticMessageBubble({

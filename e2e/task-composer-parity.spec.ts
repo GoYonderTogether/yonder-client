@@ -22,31 +22,88 @@ const task = {
 	pausable: false,
 } satisfies ItemDetail;
 
-test("a run in an existing chat never requests independent task model settings", async ({ page }) => {
-	const chat = { ...conversation, id: "cnv_existing" };
-	const run = { ...task, id: "run_network", conversationId: chat.id };
-	await isolateChat(page, { items: [] });
+test("a linked run replies to its original message without a task session or independent model", async ({ page }) => {
+	const reply = message("run-01", "检查完成");
+	const run: ItemDetail = {
+		...task,
+		id: "run_network",
+		source: "subtask",
+		conversationId: conversation.id,
+		relatedMessages: [reply],
+	};
+	await isolateChat(page, { items: [reply] });
 	await page.route(`**/v1/items/${run.id}`, (route) => route.fulfill({ json: run }));
-	await page.route(`**/v1/items/${run.id}/session`, (route) => route.fulfill({ json: { conversation: chat } }));
-	await page.route(`**/v1/conversations/${chat.id}/messages**`, (route) =>
-		route.fulfill({
-			json: {
-				items: [{ ...message("run-01", "检查完成"), conversationId: chat.id }],
-				hasMore: false,
-				nextCursor: null,
-			},
-		}),
-	);
 	const requests: string[] = [];
 	page.on("request", (request) => {
-		if (request.url().includes("/v1/models/task-sessions/")) requests.push(request.url());
+		const path = new URL(request.url()).pathname;
+		if (path.includes("/v1/models/task-sessions/") || path === `/v1/items/${run.id}/session`) requests.push(path);
 	});
 	await page.goto(`/tasks/${run.id}`);
-	await expect(page.getByText("检查完成")).toBeVisible();
-	await page.locator("textarea.composer-text").fill("继续");
-	await expect(page.locator("textarea.composer-text")).toHaveAttribute("enterkeyhint", "send");
+	await expect(page).toHaveURL(`/ai?activity=items&focus=${run.id}`);
+	await expect(page.locator("[data-item-focus]").getByText("检查完成")).toBeVisible();
+	const input = page.locator("textarea.composer-text");
+	await input.fill("继续");
+	await expect(input).toHaveAttribute("enterkeyhint", "send");
 	await expect(page.locator(".composer-layout").getByRole("button", { name: /^模型 / })).toHaveCount(0);
+	const submission = page.waitForRequest(
+		(request) => request.method() === "POST" && request.url().endsWith("/messages"),
+	);
+	await input.press("Enter");
+	const request = await submission;
+	expect(new URL(request.url()).pathname).toBe(`/v1/conversations/${conversation.id}/messages`);
+	expect(request.postDataJSON()).toMatchObject({ body: "继续", replyToId: reply.id });
 	expect(requests).toEqual([]);
+});
+
+test("a task cannot send to a mismatched original or fallback Bot", async ({ page }) => {
+	await isolateChat(page);
+	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
+	await page.route(`**/v1/items/${task.id}/session`, (route) => route.fulfill({ json: { conversation } }));
+	await page.goto(`/tasks/${task.id}`);
+	await expect(page.getByText("原助理暂不可用，你仍可查看已有记录。")).toBeVisible();
+	await expect(page.locator("textarea.composer-text")).toHaveCount(0);
+});
+
+test("an unavailable Bot's run keeps the verified result without opening the primary Bot", async ({ page }) => {
+	const run: ItemDetail = {
+		...task,
+		source: "subtask",
+		id: "run_old",
+		conversationId: "old",
+		botMemberId: "removed",
+		result: "历史核对完成",
+	};
+	await isolateChat(page);
+	await page.route(`**/v1/items/${run.id}`, (route) => route.fulfill({ json: run }));
+	const requests: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().endsWith("/session")) requests.push(request.url());
+	});
+	await page.goto(`/tasks/${run.id}`);
+	await expect(page.getByText("原助理暂不可用，你仍可查看已有记录。")).toBeVisible();
+	await expect(page.getByText("历史核对完成")).toBeVisible();
+	await expect(page.locator("textarea.composer-text")).toHaveCount(0);
+	await expect(page).toHaveURL(`/tasks/${run.id}`);
+	expect(requests).toEqual([]);
+});
+
+test("an unlinked result keeps the input read only and offers a deliberate return to chat", async ({ page }) => {
+	const run: ItemDetail = {
+		...task,
+		source: "schedule_run",
+		id: "schedule_run",
+		conversationId: conversation.id,
+		result: "每日检查完成",
+	};
+	await isolateChat(page);
+	await page.route(`**/v1/items/${run.id}`, (route) => route.fulfill({ json: run }));
+	await page.goto(`/tasks/${run.id}`);
+	await expect(page.locator("[data-item-focus]").getByText("每日检查完成")).toBeVisible();
+	const input = page.locator("textarea.composer-text");
+	await expect(input).not.toBeEditable();
+	await page.getByRole("button", { name: "返回聊天", exact: true }).click();
+	await expect(page).toHaveURL("/ai");
+	await expect(input).toBeEditable();
 });
 
 test("mobile task and Messages use the same composer affordance, while task sends to itself", async ({
