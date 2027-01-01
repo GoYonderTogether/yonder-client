@@ -16,6 +16,8 @@ export type LocalTask = {
 	choiceId: string;
 	modelName: string;
 	effort: ModelEffort | null;
+	/** Existing v1 tasks can carry an explicit opt-out across follow-ups. */
+	shareWithBot?: boolean;
 	updatedAt?: string;
 	messages: LocalMessage[];
 };

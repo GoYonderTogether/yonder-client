@@ -159,7 +159,7 @@ function LocalTranscript({
 								{t(activity.error)}
 							</SystemNotice>
 						) : null}
-						{latest?.completedWith && !latest.shared && sending !== latest.id ? (
+						{task.shareWithBot !== false && latest?.completedWith && !latest.shared && sending !== latest.id ? (
 							<SystemNotice as="div" role="alert" tone="action">
 								{t("tasks.localShareFailed")}
 								<Button size="sm" variant="link" onClick={() => void share(latest.id)}>
