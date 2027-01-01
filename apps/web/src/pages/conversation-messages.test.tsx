@@ -616,7 +616,8 @@ test("chat voice uses one icon and a duration that grows with the clip, keeping 
 		const button = screen.getByRole("button", { name: `播放语音 · ${duration}` });
 		expect(button.querySelectorAll("svg")).toHaveLength(1);
 		expect(button.textContent).toBe(duration);
-		return parseFloat(button.style.width);
+		expect(button.style.width).toContain("50vw");
+		return parseFloat(button.style.width.slice(4));
 	});
 	expect(clips[1]).toBeGreaterThan(clips[0] ?? 0);
 	expect(clips[2]).toBeGreaterThan(clips[1] ?? 0);
