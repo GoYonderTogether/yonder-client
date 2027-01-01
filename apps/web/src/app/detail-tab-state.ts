@@ -1,5 +1,6 @@
 import type { Storage } from "@yonder/ui-data";
 import { BOT_VISITS, locate, MAIN_CONVERSATION, type SidePage } from "@yonder/ui-shell";
+import { parsePath } from "react-router";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage } from "./chat-bot-settings.tsx";
 
 export type SideEntry =
@@ -50,12 +51,15 @@ export type DetailState = { tabs: readonly DetailTab[]; active: string | null; e
 export const emptyDetail: DetailState = { tabs: [], active: null, expanded: false };
 
 export function detailScope(path: string, primary: string | undefined): string {
-	const route = locate(path.split(/[?#]/, 1)[0] ?? "");
+	const { pathname, search } = parsePath(path);
+	const route = locate(pathname ?? "");
 	if (!route) return JSON.stringify(["route", path]);
 	const [first, second] = route.detail;
 	if (route.tab === "ai") {
 		const chat = first === BOT_VISITS ? (second ?? BOT_VISITS) : (first ?? primary ?? MAIN_CONVERSATION);
-		return JSON.stringify([route.tab, chat]);
+		// A focused item has its own details, just like a dedicated /tasks conversation.
+		const focus = first !== BOT_VISITS && new URLSearchParams(search).get("focus");
+		return JSON.stringify(focus ? [route.tab, chat, focus] : [route.tab, chat]);
 	}
 	if (route.tab === "memory" && !first) return JSON.stringify([route.tab, "timeline"]);
 	return JSON.stringify(route.tab ? [route.tab, ...route.detail] : ["settings"]);

@@ -36,7 +36,7 @@ export function useModelDirtyGuard(
 			modelDirty.current ||
 			botDirty.current ||
 			memoryDirty.current ||
-			current.current.blocksScope(nextLocation.pathname) ||
+			current.current.blocksScope(nextLocation.pathname + nextLocation.search) ||
 			(historyAction === "POP" && current.current.blocksPop(nextLocation.state)),
 		[],
 	);
@@ -56,7 +56,8 @@ export function useModelDirtyGuard(
 					botDirty.current ||
 						memoryDirty.current ||
 						(blocker.state === "blocked" &&
-							(detail.blocksScope(blocker.location.pathname) || detail.blocksPop(blocker.location.state)))
+							(detail.blocksScope(blocker.location.pathname + blocker.location.search) ||
+								detail.blocksPop(blocker.location.state)))
 						? "bots.discardChanges"
 						: "models.discard",
 				)}

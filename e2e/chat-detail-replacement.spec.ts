@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { ItemDetail, MeetingRecord, Message } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message, openBotProfile, openBotStatus } from "./chat-fixture.ts";
 
 test("desktop task and recording chats leave no stale search, identity or file pane in Back history", async ({
 	page,
@@ -139,4 +139,69 @@ test("desktop task and recording chats leave no stale search, identity or file p
 	await expect(panel).toHaveCount(0);
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect(page).toHaveURL(/\/ai$/);
+});
+
+test("desktop focused activity keeps the profile, attachments and chat drafts in their own contexts", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 1360, height: 820 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const name = "核对结果.md";
+	const bytes = Buffer.from("# 复核记录\n\n三项已核实。");
+	const reply = {
+		...message("check-02", "复核完成。"),
+		attachments: [{ id: "focused-file", name, mimeType: "text/markdown", size: bytes.length, kind: "file" as const }],
+	};
+	const item: ItemDetail = {
+		id: "voice",
+		source: "subtask",
+		title: "复核录音",
+		state: "completed",
+		botMemberId: bot.id,
+		conversationId: conversation.id,
+		startedAt: reply.createdAt,
+		endedAt: reply.createdAt,
+		result: reply.body,
+		failureReason: null,
+		instruction: null,
+		steps: [],
+		cancellable: false,
+		pausable: false,
+		relatedMessages: [reply],
+	};
+	await isolateChat(page, { items: [reply] });
+	await page.route(`**/v1/bots/${bot.id}/status?**`, (route) =>
+		route.fulfill({ json: { items: [item], activity: [], pending: [] } }),
+	);
+	await page.route(`**/v1/items/${item.id}`, (route) => route.fulfill({ json: item }));
+	await page.route("**/v1/attachments/focused-file/content", (route) =>
+		route.fulfill({ contentType: "text/markdown", body: bytes }),
+	);
+	await page.goto("/ai");
+	const input = page.locator("textarea.composer-text");
+	await input.fill("主聊草稿");
+	await openBotProfile(page);
+	const pane = page.locator("[data-detail-pane]");
+	await expect(pane).toBeVisible();
+	await openBotStatus(page);
+	await page
+		.getByRole("dialog", { name: "助理状态", exact: true })
+		.getByRole("button", { name: /复核录音/ })
+		.click();
+	await expect(page).toHaveURL("/ai?activity=items&focus=voice");
+	const focus = page.locator("[data-item-focus]");
+	await expect(focus.getByRole("heading", { name: item.title })).toBeVisible();
+	await expect(pane).toBeHidden();
+	await expect(input).toHaveValue("");
+	await page.screenshot({ path: info.outputPath("focused-chat.png"), animations: "disabled" });
+	await input.fill("事项草稿");
+	await focus.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
+	await expect(pane.locator("[data-attachment-pane-reader]")).toContainText("三项已核实。");
+	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	await expect(pane).toBeHidden();
+	await expect(input).toHaveValue("事项草稿");
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page).toHaveURL("/ai");
+	await expect(input).toHaveValue("主聊草稿");
+	await expect(pane).toBeVisible();
 });

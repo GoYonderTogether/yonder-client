@@ -14,10 +14,10 @@ vi.mock("@yonder/ui-data", async (original) => ({ ...(await original<object>()),
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 function Harness({ desktop }: { desktop: boolean }) {
-	const { pathname } = useLocation();
+	const { pathname, search } = useLocation();
 	const [owner, setOwner] = useState("owner-a");
 	const [recording, setRecording] = useState(false);
-	const tabs = useDetailTabs(desktop, owner, pathname, false, "a");
+	const tabs = useDetailTabs(desktop, owner, pathname + search, false, "a");
 	const guard = useModelDirtyGuard(desktop ? "wide" : "mobile", desktop, tabs);
 	useRecordingSidePage(tabs, recording && pathname === "/ai/a", recording);
 	return (
@@ -152,6 +152,27 @@ test("a finished recording is removed even if the owner stops while viewing anot
 	click("Toggle recording");
 	await act(() => router.navigate("/ai/a"));
 	expect(active()).toHaveTextContent("closed collapsed");
+	close();
+});
+
+test("desktop protects unsaved chat details before entering an item and keeps each item's own detail", async () => {
+	const { router, close } = mount();
+	click("Open group");
+	click("Make dirty");
+	await act(() => router.navigate("/ai/a?activity=items&focus=first"));
+	click("app.cancel");
+	expect(router.state.location.search).toBe("");
+	expect(active()).toHaveTextContent("group:a open");
+	await act(() => router.navigate("/ai/a?activity=items&focus=first"));
+	click("app.discardChanges");
+	expect(active()).toHaveTextContent("closed collapsed");
+	click("Open member");
+	await act(() => router.navigate("/ai/a?focus=first&lang=en#file"));
+	expect(active()).toHaveTextContent("member:someone open");
+	await act(() => router.navigate("/ai/a?focus=second"));
+	expect(active()).toHaveTextContent("closed collapsed");
+	await act(() => router.navigate(-1));
+	expect(active()).toHaveTextContent("member:someone open");
 	close();
 });
 
