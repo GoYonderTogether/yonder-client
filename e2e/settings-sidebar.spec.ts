@@ -351,7 +351,7 @@ for (const mobile of [true, false])
 						usedToday: 0,
 						canUse: true,
 					},
-					pools: { ...quota.pools, main: { ...quota.pools.main, daily: { remaining: 1000000 } } },
+					pools: { ...quota.pools, main: { ...quota.pools.main, used: 3_500_000, daily: { remaining: 0 } } },
 					membership: {
 						checkout: "preview",
 						plans: [
@@ -413,9 +413,17 @@ for (const mobile of [true, false])
 			});
 		const balance = page.getByRole("button", { name: /会员与点数.*免费版/ });
 		await expect(balance.getByRole("progressbar")).toHaveCount(0);
+		await expect(balance.getByRole("meter")).toHaveCount(0);
 		await balance.click();
 		const panel = page.locator(".wallet-panel");
 		await expect(panel).toBeVisible();
+		const meter = panel.getByRole("meter", { name: "每日赠送剩余点数" });
+		await expect(meter).toBeVisible();
+		await expect(meter).toHaveAttribute("value", "0");
+		await expect(meter).toHaveAttribute("max", "300");
+		await expect(panel.getByText("04:30 补足")).toBeVisible();
+		await expect(panel.getByText("已用完")).toBeVisible();
+		await expect(panel.locator("button.wallet-fund-row").first()).toHaveAccessibleName(/充值余额/);
 		const offsets = await panel.evaluate((node) => {
 			const rect = node.getBoundingClientRect();
 			function field(selector: string) {
@@ -429,15 +437,17 @@ for (const mobile of [true, false])
 			return {
 				center: Math.abs((number.left + unit.right - rect.left - rect.right) / 2),
 				label: Math.abs(box(".wallet-balance > span").left - box(".wallet-fund-row span").left),
+				meter: Math.abs(box(".wallet-meter").width - box(".wallet-fund-row").width),
 				refill: getComputedStyle(field(".wallet-balance small")).textAlign,
 			};
 		});
 		expect(offsets.center).toBeLessThan(1);
 		expect(offsets.label).toBeLessThan(1);
+		expect(offsets.meter).toBeLessThan(1);
 		expect(offsets.refill).toBe("center");
 		await page.screenshot({ path: testInfo.outputPath("points.png") });
 		await expect(panel.locator(".wallet-sum strong")).toHaveText("100.1");
-		await page.getByRole("button", { name: "使用记录" }).click();
+		await page.getByRole("button", { name: /使用记录.*今日已用 350 点/ }).click();
 		const history = page.getByRole("dialog", { name: "使用记录" });
 		await expect(history.locator("summary").first()).toContainText("-1.6 点");
 		await expect(history.locator(".wallet-day")).toHaveCount(mobile ? 0 : 1);

@@ -108,6 +108,81 @@
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-normal);
 }
+.wallet-balance[data-mixed] {
+	padding-bottom: calc(var(--spacing-4) + var(--spacing-hair));
+}
+.wallet-daily-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--spacing-1);
+	margin-top: var(--spacing-3);
+	border-top: 1px solid var(--membership-rule);
+	padding-block: var(--spacing-4) var(--spacing-3);
+	font-weight: var(--font-weight-normal);
+}
+.wallet-daily-label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--spacing-hair) var(--spacing-2);
+}
+.wallet-daily-value {
+	margin-inline-start: auto;
+	text-align: end;
+	color: var(--membership-sub);
+}
+.wallet-daily-value strong {
+	color: var(--membership-ink);
+	font-weight: var(--font-weight-semibold);
+}
+@container balance (max-width: 17.625rem) {
+	.wallet-daily-label {
+		flex-direction: column;
+	}
+}
+.wallet-daily-label:lang(en) {
+	display: contents;
+}
+.wallet-daily-label:where(:lang(en)) small {
+	order: 1;
+	flex-basis: 100%;
+	text-align: start;
+}
+.wallet-meter {
+	--wallet-fill: color-mix(in srgb, var(--color-pool-main) 35%, var(--color-border-control));
+	display: block;
+	appearance: none;
+	width: 100%;
+	height: var(--spacing-1);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--wallet-fill) 16%, transparent);
+}
+.wallet-balance:not([data-mixed]) .wallet-meter {
+	margin-block: var(--spacing-1) calc(var(--spacing-2) + var(--spacing-hair));
+}
+.wallet-meter::-webkit-meter-bar {
+	height: var(--spacing-1);
+	border: 0;
+	background: transparent;
+}
+.wallet-meter::-webkit-meter-optimum-value {
+	border-radius: var(--radius-full);
+	background: var(--wallet-fill);
+}
+.wallet-meter::-moz-meter-bar {
+	border-radius: var(--radius-full);
+	background: var(--wallet-fill);
+}
+@media (forced-colors: active) {
+	.wallet-meter {
+		--wallet-fill: Highlight;
+		forced-color-adjust: none;
+		background: Canvas;
+		outline: 1px solid CanvasText;
+	}
+}
 .wallet-sum {
 	display: flex;
 	align-items: baseline;
@@ -139,7 +214,8 @@
 }
 .wallet-fund-row > span:first-child,
 .wallet-row span {
-	flex: 1;
+	flex: 1 0 min-content;
+	min-width: min(4em, 45%);
 }
 .wallet-fund-row strong {
 	font-weight: var(--font-weight-semibold);
@@ -159,6 +235,11 @@
 	min-height: max(var(--hit-target), 3.25rem);
 	padding: var(--spacing-2) var(--spacing-3);
 	border-radius: var(--radius-control-sm);
+}
+.wallet-row small {
+	text-align: end;
+	text-wrap: balance;
+	font-weight: var(--font-weight-normal);
 }
 .wallet-home svg:not([data-membership-mark]) {
 	flex-shrink: 0;
