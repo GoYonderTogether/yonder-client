@@ -46,10 +46,12 @@ test.each(["wide", "compact", "mobile"])("%s opens every setting in one click un
 	expect(profile).not.toHaveTextContent("@person");
 	expect(profile).not.toHaveTextContent("Long profile biography");
 	const rows = screen.getAllByRole("button");
-	expect(rows).toHaveLength(13);
-	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? 13 : 2);
+	expect(ME_SECTION_IDS).not.toContain("channels");
+	expect(ME_SECTION_IDS).not.toContain("skills");
+	expect(rows).toHaveLength(ME_SECTION_IDS.length);
+	expect(nav.querySelectorAll(".lucide-chevron-right")).toHaveLength(mode === "mobile" ? rows.length : 2);
 	const icons = nav.querySelectorAll("svg.lucide:not(.lucide-chevron-right)");
-	expect(icons).toHaveLength(12);
+	expect(icons).toHaveLength(rows.length - 1);
 	for (const icon of icons) {
 		expect(icon).toHaveClass(mode === "mobile" ? "size-[var(--icon-md)]" : "size-[var(--icon-sm)]");
 		expect(icon).toHaveAttribute("aria-hidden", "true");
