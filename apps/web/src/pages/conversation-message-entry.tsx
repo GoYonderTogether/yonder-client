@@ -7,6 +7,7 @@ import {
 	voicePresentation,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
+import type { ConversationMember } from "@yonder/protocol";
 import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
@@ -44,6 +45,7 @@ export interface MessageEntryProps {
 	self: boolean;
 	sharedConversation?: boolean;
 	sourceMessages?: ReadonlyMap<string, CachedMessage>;
+	sourceBot?: ConversationMember | undefined;
 	showGroupBotStatus?: boolean;
 	disconnected: boolean;
 	onRetry?: (id: string) => void;
@@ -68,6 +70,7 @@ export function MessageEntry({
 	showGroupBotStatus,
 	sharedConversation,
 	sourceMessages,
+	sourceBot,
 	disconnected,
 	onResend,
 	onRetry,
@@ -315,7 +318,7 @@ export function MessageEntry({
 			{message.run?.activity?.length ? (
 				<>
 					{!sharedConversation && <ReplyReferences run={message.run} />}
-					<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
+					<MessageSources run={message.run} messages={sourceMessages} bot={sourceBot} shared={sharedConversation} />
 				</>
 			) : null}
 			{message.run?.status === "cancelled" && message.body?.trim() ? (

@@ -172,7 +172,7 @@ a.message-sources-row {
 	}
 }
 .message-web-reference svg {
-	color: var(--color-text-secondary);
+	color: var(--color-text-tertiary);
 	flex: none;
 }
 

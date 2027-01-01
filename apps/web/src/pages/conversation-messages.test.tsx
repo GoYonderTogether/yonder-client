@@ -1045,6 +1045,42 @@ test("expand only the last eligible quota failure, retaining one continuation pe
 	expect(quotaTurns([...inputs, unsafe], person.id).cards.size).toBe(0);
 });
 
+test("references to my own words use the direct Bot chat's portrait only in that chat", () => {
+	const avatarUrl = "/files/chosen.png";
+	const members = [
+		{ ...person, memberId: person.id },
+		{ ...bot, memberId: bot.id, avatarUrl },
+	];
+	const quote = message("original", person.id);
+	const reply = message("reply", bot.id, {
+		senderKind: "bot",
+		run: {
+			id: "run",
+			conversationId: conversation.id,
+			messageId: "reply",
+			userMessageId: quote.id,
+			status: "completed",
+			activity: [
+				{ label: "", memorySources: [{ conversationId: conversation.id, messageId: quote.id, title: "原话" }] },
+			],
+		},
+	});
+	const chat = (kind: Conversation["kind"]) =>
+		view([quote, reply], { conversation: { ...conversation, kind, members } });
+	const screen = render(chat("direct"));
+	const trigger = () => screen.getByRole("button", { name: "1 个来源" });
+	const portrait = trigger().querySelector("img") as HTMLImageElement;
+	expect(portrait).toHaveAttribute("src", avatarUrl);
+	expect(screen.container.querySelector("[data-message-sender-avatar]")).toBeNull();
+	fireEvent.load(portrait);
+	expect(trigger().querySelector("[data-bot-face]")).toBeNull();
+	fireEvent.error(portrait);
+	expect(trigger().querySelector("[data-bot-eyes]")).toBeVisible();
+	screen.rerender(chat("group"));
+	expect(trigger().querySelector("img, [data-bot-face]")).toBeNull();
+	expect(trigger().querySelector(".lucide-message-circle")).toBeVisible();
+});
+
 test("a local quota line stays between same-sender replies and only opens usage in my own Bot chat", () => {
 	const direct: Conversation = {
 		...conversation,

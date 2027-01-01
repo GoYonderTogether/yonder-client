@@ -1,5 +1,5 @@
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Globe } from "lucide-react";
+import { Link } from "lucide-react";
 import { useContext } from "react";
 import { ProductLinkContext } from "../app/product-links.ts";
 import {
@@ -24,7 +24,7 @@ export function ProductReference({ href, label, memoryEntry }: { href: string; l
 	if (!links || !target || isRecordingTarget(target)) {
 		return (
 			<a href={href} className="message-web-reference" title={`${label} · ${url.hostname}`}>
-				<Globe aria-hidden size={ICON_SIZE.sm} />
+				<Link aria-hidden size={ICON_SIZE.sm} />
 				{shortLabel}
 			</a>
 		);

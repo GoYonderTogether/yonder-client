@@ -22,11 +22,6 @@
 	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 7%);
 	color: var(--color-text-primary);
 }
-.message-sources-trigger:hover .message-sources-favicon,
-.message-sources-trigger[aria-expanded="true"] .message-sources-favicon {
-	filter: none;
-	opacity: 1;
-}
 
 .message-sources-label {
 	color: var(--color-text-tertiary);
@@ -37,27 +32,7 @@
 .message-sources-stack {
 	display: inline-flex;
 	align-items: center;
-}
-
-.message-sources-stack-item {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 16px;
-	height: 16px;
-	border-radius: var(--radius-full);
-	background: var(--color-bg-page);
-	box-shadow: 0 0 0 1.5px var(--color-bg-surface);
-	overflow: hidden;
-	flex-shrink: 0;
-	transition: box-shadow var(--duration-base, 120ms);
-}
-.message-sources-stack-item + .message-sources-stack-item {
-	margin-inline-start: -4px;
-}
-.message-sources-trigger:hover .message-sources-stack-item,
-.message-sources-trigger[aria-expanded="true"] .message-sources-stack-item {
-	box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 7%);
+	gap: 4px;
 }
 
 .message-sources-count {
@@ -66,30 +41,53 @@
 	color: var(--color-text-secondary);
 }
 
-.message-sources-glyph {
+.message-sources-glyph,
+.message-sources-row-box {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	flex-shrink: 0;
-	color: var(--color-text-secondary);
+	color: var(--color-text-tertiary);
+}
+.message-sources-glyph {
+	width: 12px;
+	height: 12px;
+}
+.message-sources-row-box {
+	width: 20px;
+	height: 20px;
+}
+.message-sources-avatar {
+	--color-avatar-bot-bg: var(--color-text-tertiary);
+	--color-avatar-bot-fg: var(--color-bg-page);
+	border-radius: var(--radius-full);
+}
+.message-sources-glyph .message-sources-avatar {
+	width: 100%;
+	height: 100%;
+}
+.message-sources-avatar > svg[data-bot-face] {
+	scale: 1;
 }
 
 .message-sources-favicon {
-	width: 13px;
-	height: 13px;
+	position: absolute;
 	border-radius: var(--radius-xs);
 	object-fit: contain;
-	flex-shrink: 0;
+}
+.message-sources-glyph .message-sources-favicon {
+	border-radius: var(--radius-full);
 	filter: saturate(0.75);
 	opacity: 0.9;
 	transition:
 		filter var(--duration-base, 120ms),
 		opacity var(--duration-base, 120ms);
 }
-.message-sources-stack-item .message-sources-favicon {
-	width: 12px;
-	height: 12px;
-	border-radius: var(--radius-full);
+.message-sources-trigger:hover .message-sources-favicon,
+.message-sources-trigger[aria-expanded="true"] .message-sources-favicon {
+	filter: none;
+	opacity: 1;
 }
 
 .message-sources-chevron {
@@ -139,21 +137,6 @@
 /* Keep two excerpt lines and the source line in place while the original loads. */
 [data-record-excerpt] .message-sources-row {
 	min-height: 58px;
-}
-.message-sources-row-box {
-	width: 20px;
-	height: 20px;
-	border-radius: var(--radius-xs);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-	background: var(--color-bg-surface);
-	color: var(--color-text-secondary);
-}
-.message-sources-row-box .message-sources-favicon {
-	filter: none;
-	opacity: 1;
 }
 
 .message-sources-text {

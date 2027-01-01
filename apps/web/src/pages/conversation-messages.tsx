@@ -416,6 +416,9 @@ export function ConversationMessages({
 							: null
 					}
 					sourceMessages={sourceMessages}
+					sourceBot={
+						ownedBotChat && peer?.kind === "bot" && message.run?.conversationId === conversation.id ? peer : undefined
+					}
 					sharedConversation={conversation.kind === "group" || Boolean(conversation.visit)}
 					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}

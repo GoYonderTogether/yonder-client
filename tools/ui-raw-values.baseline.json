@@ -7,7 +7,7 @@
 		"radius-raw": 0,
 		"font-weight-number": 0,
 		"window-confirm": 0,
-		"inline-svg": 15,
+		"inline-svg": 11,
 		"direct-clipboard": 0,
 		"hardcoded-cjk": 0
 	},
@@ -32,9 +32,6 @@
 		},
 		"apps/web/src/pages/memory/timeline/timeline-week.tsx": {
 			"inline-svg": 1
-		},
-		"apps/web/src/pages/message-sources.tsx": {
-			"inline-svg": 4
 		},
 		"apps/web/src/pages/unread-badge.tsx": {
 			"inline-svg": 1

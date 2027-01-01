@@ -8,7 +8,7 @@ import {
 } from "@yonder/chat-model";
 import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/chat-presentation";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Globe } from "lucide-react";
+import { Link } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import {
 	type ComponentProps,
@@ -164,7 +164,7 @@ export const MessageContent = memo(function MessageContent({
 		if (searchPreview)
 			return (
 				<span key={state.key} className="message-web-reference">
-					<Globe aria-hidden size={ICON_SIZE.sm} />
+					<Link aria-hidden size={ICON_SIZE.sm} />
 					<span className="min-w-0 truncate">{renderChildren(node.children, state)}</span>
 				</span>
 			);
