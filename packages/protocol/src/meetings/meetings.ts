@@ -58,6 +58,50 @@ export interface MeetingProgress {
 	/** Recognized duration over the recording's full duration, 0–100, rounded to a whole percent. */
 	percent: number;
 }
+export interface MeetingSpeakerLabel {
+	batch: string;
+	number: string;
+	name: string;
+	memberId?: string;
+	entityId?: string;
+	self?: boolean;
+}
+
+export type MeetingAudienceRole = "attended" | "speaker" | "mentioned";
+export interface MeetingAudiencePerson {
+	name: string;
+	entityId?: string;
+	memberId?: string;
+	roles: (MeetingAudienceRole | "invited")[];
+	reason: MeetingAudienceRole | "invited" | "self" | "unknown" | "unverified" | "other_role";
+	sentenceId?: string;
+	batch?: string;
+	number?: string;
+	/** Number of fragments, never a headcount. */
+	count?: number;
+}
+
+/** Owner-only evidence for review. Never a grant to deliver to the listed people. */
+export interface MeetingAudience {
+	revision: string;
+	role: MeetingAudienceRole;
+	canSend: false;
+	selected: MeetingAudiencePerson[];
+	pending: MeetingAudiencePerson[];
+	excluded: MeetingAudiencePerson[];
+	sentences: {
+		sentenceId: string;
+		batch: string;
+		number: string;
+		startMs: number;
+		endMs: number;
+		/** Owner override of this sentence only. Absent when the batch label applies. */
+		label?: MeetingSpeakerLabel;
+	}[];
+	/** Prior overrides without a unique match in the current transcript. */
+	detachedCount: number;
+}
+
 export interface MeetingRecord {
 	/** Owner detail only. Both source recordings remain independently playable. */
 	offlineMerge?: {
@@ -69,7 +113,7 @@ export interface MeetingRecord {
 		canTranscribe?: boolean;
 	};
 	/** Private labels for speakers in this recording. A label grants no access. */
-	speakerLabels?: Array<{ batch: string; number: string; name: string; memberId?: string }>;
+	speakerLabels?: MeetingSpeakerLabel[];
 	/** Owner detail only. Confirmed participants, without attributing transcript voices. */
 	relatedPeople?: {
 		id: string;
