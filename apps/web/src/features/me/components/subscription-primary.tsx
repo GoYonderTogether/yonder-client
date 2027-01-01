@@ -3,26 +3,8 @@ import type { ModelChoice } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { subscriptionChoiceId } from "../../../lib/subscription-choice.ts";
 import { type ChatGptProviderAdapter, chatGptError, testAndPromoteSubscription } from "./chatgpt-provider-settings.ts";
-
-export function subscriptionChoiceId(
-	list: ProviderList | undefined,
-	adapter: ChatGptProviderAdapter,
-	choice: ModelChoice,
-) {
-	const { modelId, botEndpointId } = choice;
-	if (!modelId || !botEndpointId || !adapter.deviceId) return;
-	return list?.items.find(
-		(row) =>
-			row.scope === "user" &&
-			row.origin === "device" &&
-			row.protocol === "openai-responses" &&
-			(row.target?.deviceId ?? row.deviceId) === adapter.deviceId &&
-			(row.target?.endpointId ?? row.endpointId) === botEndpointId &&
-			row.enabled &&
-			row.models.includes(modelId),
-	)?.modelChoices?.[modelId];
-}
 
 export function SubscriptionPrimaryDialog({
 	choice,
@@ -84,7 +66,7 @@ export function SubscriptionPrimaryDialog({
 				return;
 			}
 			if (account.botModel === modelId && account.botEndpointId) {
-				const id = subscriptionChoiceId(list, adapter, { ...choice, botEndpointId: account.botEndpointId });
+				const id = subscriptionChoiceId(list, adapter, { accountId, modelId, botEndpointId: account.botEndpointId });
 				setError(
 					t(
 						id && (list.modelOrder?.[0] ?? list.defaultChoice) === id

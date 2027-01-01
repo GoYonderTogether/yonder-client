@@ -13,6 +13,7 @@ export interface ModelPickerProps {
 	onChange: (choice: ModelChoice | undefined, effort: ModelEffort | null) => void;
 	busy?: boolean;
 	allowLocal?: boolean;
+	localHint?: string;
 	hideFollow?: boolean;
 	followLabel?: string;
 	effectiveName?: string;
@@ -32,6 +33,7 @@ export function ModelPicker({
 	onChange,
 	busy,
 	allowLocal = false,
+	localHint,
 	hideFollow,
 	followLabel,
 	effectiveName,
@@ -39,14 +41,21 @@ export function ModelPicker({
 }: ModelPickerProps) {
 	const { t } = useTranslation();
 	const follow = followLabel ?? t("models.taskModelFollow");
-	const name = effectiveName ?? choice?.name ?? follow;
+	const name =
+		effectiveName ??
+		(choice?.source === "local" && localHint ? `${choice.name} · ${t("models.localTextOnly")}` : choice?.name) ??
+		follow;
 	const level = effectiveEffort === undefined ? effort : effectiveEffort;
 	const strength = level ? t(`models.effort.${level}`) : t("models.effortAuto");
 	const options: MenuItem[] = hideFollow
 		? []
 		: [{ id: "", label: follow, checked: !choice, trailing: !choice ? check : null }];
 	for (const model of modelOptions(choices, choice ? [choice.id] : [])) {
-		const { subtitle, badges, scopeBlocked } = modelChoicePresentation(model, { allowLocal }, t);
+		const { subtitle: detail, badges, scopeBlocked } = modelChoicePresentation(model, { allowLocal }, t);
+		const subtitle =
+			model.source === "local" && model.usable && localHint
+				? [model.providerName, localHint].filter(Boolean).join(" · ")
+				: detail;
 		const selected = model.id === choice?.id;
 		options.push({
 			id: model.id,
@@ -82,11 +91,9 @@ export function ModelPicker({
 				surfaceClassName={`${surface} w-[min(20rem,100%)]`}
 				items={options}
 				onSelect={(id) => {
-					if (id !== choice?.id)
-						onChange(
-							choices.find((item) => item.id === id),
-							null,
-						);
+					if (id === choice?.id && choice.usable) return;
+					const next = choices.find((item) => item.id === id);
+					if (!id || next?.usable) onChange(next, null);
 				}}
 				trigger={(props) => (
 					<button

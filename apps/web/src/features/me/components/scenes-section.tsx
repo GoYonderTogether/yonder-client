@@ -22,10 +22,11 @@ import {
 import { shellHaptic } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { subscriptionChoiceId } from "../../../lib/subscription-choice.ts";
 import { ModelChoiceList, ModelOrderList } from "../../shared/index.ts";
 import { useScopedNotice } from "../../shared/notice.tsx";
 import type { ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
-import { SubscriptionPrimaryDialog, subscriptionChoiceId } from "./subscription-primary.tsx";
+import { SubscriptionPrimaryDialog } from "./subscription-primary.tsx";
 
 /** Who pays, as one of the three words the row shows. */
 export type ScenePayerWord = "key" | "platform" | "quota";

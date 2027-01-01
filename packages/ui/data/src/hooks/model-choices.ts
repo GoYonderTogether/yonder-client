@@ -51,7 +51,8 @@ export function modelChoices(list: ProviderList | undefined, officialName = "小
 				...(provider.origin === "device" ? { deviceStatus: provider.deviceStatus ?? "offline" } : {}),
 				usable:
 					provider.enabled &&
-					(provider.keyConfigured || (provider.origin === "device" && Boolean(provider.endpointId))) &&
+					(provider.keyConfigured ||
+						(provider.origin === "device" && Boolean(provider.target?.endpointId ?? provider.endpointId))) &&
 					provider.models.length > 0 &&
 					(provider.origin !== "device" || provider.deviceStatus === "online"),
 			} as const;

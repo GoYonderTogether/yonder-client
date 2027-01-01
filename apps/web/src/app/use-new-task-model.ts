@@ -8,6 +8,7 @@ import { type LocalFilesContext, localFilesSupported } from "../lib/local-files.
 import { localTaskHistoryFor } from "../lib/local-task-history.ts";
 import { useLocalTaskResult } from "../lib/local-task-result.ts";
 import { clearLocalTaskActivity, sendLocalTask } from "../lib/local-task-run.ts";
+import { subscriptionChoiceId } from "../lib/subscription-choice.ts";
 
 export function useNewTaskModel(creating: boolean, ownerId: string | undefined, context: LocalFilesContext | null) {
 	const { t } = useTranslation();
@@ -24,32 +25,61 @@ export function useNewTaskModel(creating: boolean, ownerId: string | undefined, 
 	const { share } = useLocalTaskResult(context, history);
 	const [selection, select] = useState<{
 		ownerId: string | undefined;
+		deviceId: string | undefined;
 		choice: ModelChoice;
 		effort: ModelEffort | null;
 	}>();
 	useEffect(() => {
-		if (!creating || !ownerId) select(undefined);
-	}, [creating, ownerId]);
-	const selected = creating && selection?.ownerId === ownerId ? selection : undefined;
-	const choices = creating ? [...modelChoices(providers.data, t("models.smart")), ...localChoices] : [];
-	const choice = selected && choices.find((model) => model.id === selected.choice.id);
+		if (!creating) select(undefined);
+	}, [creating]);
+	const choices = creating ? modelChoices(providers.data, t("models.smart")) : [];
+	for (const local of localChoices) {
+		if (!context || !history) break;
+		if (local.grantedModelId !== local.modelId) {
+			choices.push(local);
+			continue;
+		}
+		// An approved account must wait for its device route, even while the gateway is offline or syncing.
+		const id = subscriptionChoiceId(providers.data, context, local);
+		const device = choices.find(
+			(model) => model.source === "device" && model.id === id && model.modelId === local.modelId,
+		);
+		if (!device || !local.botEndpointId) continue;
+		device.accountId = local.accountId;
+		device.botEndpointId = local.botEndpointId;
+		if (local.providerName) device.providerName = local.providerName;
+		device.efforts = (device.efforts ?? []).filter((level) => local.efforts?.includes(level));
+		device.usable &&= local.usable;
+	}
+	const selected = creating ? selection : undefined;
 	const effort = selected?.effort ?? null;
+	// Re-resolve the exact selection. A changed grant must never turn a draft into a different kind of item.
+	const choice =
+		selected &&
+		choices.find(
+			(model) =>
+				selected.ownerId === ownerId &&
+				model.id === selected.choice.id &&
+				model.source === selected.choice.source &&
+				model.providerId === selected.choice.providerId &&
+				model.modelId === selected.choice.modelId &&
+				model.accountId === selected.choice.accountId &&
+				model.botEndpointId === selected.choice.botEndpointId &&
+				(!model.accountId || selected.deviceId === context?.deviceId) &&
+				(!effort || model.efforts?.includes(effort)),
+		);
 	const local = creating && selected?.choice.source === "local";
 
 	function accepts(textOnly: boolean) {
 		const reason =
-			selected && (!choice?.usable || (effort && !choice.efforts?.includes(effort)))
-				? "tasks.localModelChanged"
-				: local && !textOnly
-					? "tasks.localTextOnly"
-					: undefined;
+			selected && !choice?.usable ? "tasks.localModelChanged" : local && !textOnly ? "tasks.localTextOnly" : undefined;
 		if (reason) notice({ key: reason, text: t(reason), tone: "warning" });
 		return !reason;
 	}
 
 	function startLocal(prompt: string) {
-		const model = localChoices.find((entry) => entry.id === choice?.id);
-		if (!context || context.ownerId !== ownerId || !history || !model?.usable) throw new Error("model_unavailable");
+		const model = local && choice?.usable && localChoices.find((entry) => entry.id === choice.id);
+		if (!context || context.ownerId !== ownerId || !history || !model) throw new Error("model_unavailable");
 		const id = `local-${crypto.randomUUID()}`;
 		let accepted = false;
 		// The runner persists the first message synchronously before accepting the draft.
@@ -84,14 +114,15 @@ export function useNewTaskModel(creating: boolean, ownerId: string | undefined, 
 		local,
 		startLocal,
 		accepts,
-		params: choice && !local ? { modelChoice: choice.id, effort } : {},
+		params: choice?.usable && !local ? { modelChoice: choice.id, effort } : {},
 		picker: creating
 			? {
 					choices,
-					choice: choice ?? selected?.choice,
+					choice: choice ?? (selected && { ...selected.choice, usable: false }),
+					localHint: t("models.localTaskHint"),
 					effort,
 					onChange: (choice: ModelChoice | undefined, effort: ModelEffort | null) =>
-						select(choice ? { ownerId, choice, effort } : undefined),
+						select(choice ? { ownerId, deviceId: context?.deviceId, choice, effort } : undefined),
 				}
 			: undefined,
 	};

@@ -76,6 +76,8 @@ export const modelMessagesZhCN = {
 	modelCount_one: "{{count}} 个模型",
 	modelSaveFailed: "模型设置未保存",
 	localTaskOnly: "当前对话不可用",
+	localTextOnly: "仅文字",
+	localTaskHint: "本机订阅 · 仅文字，完成后将问题和回复的摘录交给主助理",
 	scopeUnavailable: "当前设置不可用",
 	effortAuto: "自动",
 	effortTitle: "思考强度",

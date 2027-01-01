@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { isolateChat, person } from "./chat-fixture.ts";
+import type { CreateItemRequest, ItemDetail, ProviderList } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
 
 const sensitive = "Private local prompt";
 const remoteAsset = "https://no-remote-preview.invalid/image";
@@ -12,6 +13,28 @@ const replacementPrompt = "Change the direction now";
 const replacementResponse = "I followed the new direction.";
 const manualPrompt = "Stop this follow-up from the task menu";
 const manualPartial = "This line remains after a manual stop.";
+const providers: ProviderList = {
+	platformModels: [],
+	items: [
+		{
+			id: "prv_device",
+			scope: "user",
+			origin: "device",
+			protocol: "openai-responses",
+			enabled: true,
+			name: "OpenAI",
+			keyConfigured: false,
+			isDefault: false,
+			baseUrl: "",
+			deviceName: "Test Mac",
+			deviceStatus: "online",
+			target: { kind: "device", deviceId: "local-device-one", endpointId: "granted-one" },
+			models: ["test-chatgpt"],
+			modelChoices: { "test-chatgpt": "mdl_device_one" },
+			metadata: { "test-chatgpt": { name: "GPT Local", efforts: ["low", "high"] } },
+		},
+	],
+};
 
 test.use({ actionTimeout: 5000 });
 
@@ -20,7 +43,13 @@ async function localDesktop(page: Page) {
 	let deviceId = "local-device-one";
 	let ownerId = person.id;
 	await page.route("**/v1/me", (route) =>
-		route.fulfill({ json: { member: { ...person, id: ownerId }, settings: { locale: "en", theme: "light" } } }),
+		route.fulfill({
+			json: {
+				member: { ...person, id: ownerId },
+				bot: { ...bot, ownerId },
+				settings: { locale: "en", theme: "light" },
+			},
+		}),
 	);
 	await page.route("**/v1/me/sessions", (route) =>
 		route.fulfill({
@@ -32,6 +61,7 @@ async function localDesktop(page: Page) {
 		}),
 	);
 	await page.route("**/v1/items", (route) => route.fulfill({ json: { items: [], nextCursor: null, hasMore: false } }));
+	await page.route("**/v1/providers", (route) => route.fulfill({ json: providers }));
 	await page.setViewportSize({ width: 1240, height: 820 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const received: Array<{ id: string; accountId: string; model: string; effort?: string; messages: unknown[] }> = [];
@@ -40,13 +70,15 @@ async function localDesktop(page: Page) {
 	const previewFetches: string[] = [];
 	await page.exposeFunction("receiveLocalPrompt", (request: (typeof received)[number]) => received.push(request));
 	await page.exposeFunction("receiveLocalStop", (id: string) => stopped.push(id));
+	await page.exposeFunction("recordModelChange", (command: string) => cloudWrites.push(command));
 	page.on("request", (request) => {
 		const path = new URL(request.url()).pathname;
 		if (
 			path.startsWith("/v1/") &&
 			(path.startsWith("/v1/items/local-") ||
+				(request.method() !== "GET" && /^\/v1\/(?:providers|models)\b/.test(path)) ||
 				request.postData()?.includes(sensitive) ||
-				request.postData()?.includes("local-account-"))
+				/local-account-|@example\.test|granted-one/.test(request.postData() ?? ""))
 		) {
 			cloudWrites.push(path);
 		}
@@ -72,6 +104,7 @@ async function localDesktop(page: Page) {
 			const fixture = window as Window & {
 				receiveLocalPrompt?: (record: unknown) => Promise<void>;
 				receiveLocalStop?: (id: string) => Promise<void>;
+				recordModelChange?: (command: string) => Promise<void>;
 			};
 			Object.assign(window, {
 				__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
@@ -102,6 +135,7 @@ async function localDesktop(page: Page) {
 									accounts: ["one", "two"].map((suffix) => ({
 										id: `local-account-${suffix}`,
 										email: `tester-${suffix}@example.test`,
+										...(suffix === "one" ? { botModel: "test-chatgpt", botEndpointId: "granted-one" } : {}),
 										status: "connected",
 										models: [{ id: "test-chatgpt", label: "GPT Local", efforts: ["low", "high"] }],
 									})),
@@ -148,6 +182,11 @@ async function localDesktop(page: Page) {
 								if (args.id) await fixture.receiveLocalStop?.(args.id);
 								stops.get(args.id ?? "")?.();
 								return true;
+							case "chatgpt_provider_share":
+							case "chatgpt_provider_save":
+							case "chatgpt_provider_test":
+								await fixture.recordModelChange?.(command);
+								return null;
 							default:
 								return null;
 						}
@@ -183,12 +222,74 @@ async function localDesktop(page: Page) {
 async function chooseLocal(page: Page) {
 	await expect(page).toHaveURL(/\/tasks\/new$/);
 	await page.getByRole("button", { name: /^Model / }).click();
-	await page.getByRole("menuitemradio").filter({ hasText: "tester-two@example.test" }).click();
+	const local = page.getByRole("menuitemradio").filter({ hasText: "tester-two@example.test" });
+	await expect(local).toContainText("Text only");
+	await expect(local).toContainText("main assistant receives excerpts");
+	await local.click();
 	await page.getByRole("button", { name: /Reasoning effort/ }).click();
 	await page.getByRole("menuitemradio", { name: "High" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(page.getByRole("checkbox", { name: /Sync with my main assistant/ })).toHaveCount(0);
 }
+
+test("a granted subscription uses the ordinary item request, while a same-name account stays text only", async ({
+	page,
+}) => {
+	const { received, cloudWrites } = await localDesktop(page);
+	const id = "cnv_01KB0ARAWXPFTM03DCVG0SNB2H";
+	const item: ItemDetail = {
+		id,
+		source: "conversation",
+		title: "Read the project files",
+		state: "running",
+		botMemberId: bot.id,
+		conversationId: id,
+		startedAt: person.createdAt,
+		endedAt: null,
+		result: null,
+		failureReason: null,
+		instruction: null,
+		steps: [],
+		cancellable: false,
+		pausable: false,
+	};
+	const created: CreateItemRequest[] = [];
+	await page.route("**/v1/items", (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		created.push(route.request().postDataJSON());
+		return route.fulfill({ json: { item, conversation: { ...conversation, id, isPrimary: false, pinned: false } } });
+	});
+	await page.route(`**/v1/items/${id}`, (route) => route.fulfill({ json: item }));
+	await page.route(`**/v1/conversations/${id}/messages*`, (route) =>
+		route.fulfill({
+			json: {
+				items: [{ ...message("turn-01", item.title, true), conversationId: id }],
+				nextCursor: null,
+				hasMore: false,
+			},
+		}),
+	);
+	await page.goto("/tasks/new");
+	await page.getByRole("button", { name: /^Model / }).click();
+	const models = page.getByRole("menuitemradio").filter({ hasText: "GPT Local" });
+	const granted = models.filter({ hasText: "tester-one@example.test" });
+	await expect(granted).toContainText("Test Mac");
+	await expect(models).toHaveCount(2);
+	await expect(models.filter({ hasText: "tester-two@example.test" })).toContainText("Text only");
+	await granted.click();
+	await page.getByRole("button", { name: /Reasoning effort/ }).click();
+	await page.getByRole("menuitemradio", { name: "High" }).click();
+	const composer = page.getByRole("textbox").last();
+	await composer.fill(item.title);
+	await composer.press("Enter");
+	await expect(page).toHaveURL(new RegExp(`/tasks/${id}$`));
+	await expect(page.getByRole("log").getByText(item.title, { exact: true })).toBeVisible();
+	expect(created).toMatchObject([
+		{ body: item.title, modelChoice: "mdl_device_one", effort: "high", clientNonce: expect.any(String) },
+	]);
+	expect(received).toEqual([]);
+	expect(cloudWrites).toEqual([]);
+});
 
 test("desktop items run through the selected ChatGPT account and deliver only completed replies", async ({
 	page,

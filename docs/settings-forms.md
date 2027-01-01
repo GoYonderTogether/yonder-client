@@ -23,6 +23,8 @@ Test empty and populated accounts, denied permissions, return from system settin
 
 ## ChatGPT on this computer
 
+When you create an item, a subscription model already approved for the Bot uses its existing device connection and the regular cloud conversation. Its credentials stay on this computer. The picker shows each approved account and model once. You can use a model without Bot access for text on this computer. Selecting an item model leaves the default model and access grants unchanged.
+
 Open the ChatGPT / Codex provider before signing in or edit an existing account. On desktop the `model-add-openai` settings card opens this editor. The network row accepts an HTTP listener on `127.0.0.1` or `localhost` with an explicit port. Test and save probes the login and model hosts without credentials. A failed test preserves the previous setting. Restore the default network to remove the override.
 
 The proxy applies to all ChatGPT accounts for this user on this device. The browser handles sign-in using its own network settings. Keep the proxy and computer running for Bot requests. To verify access, sign in, select an available model and confirm the primary-model test. This spends subscription quota. A successful network probe alone does not verify model access.

@@ -1,6 +1,7 @@
 import type { ProviderList, SceneModel } from "@yonder/protocol";
 import { defaultChoiceId, modelChoices, orderedModelIds } from "@yonder/ui-data";
 import type { ChatGptProvider } from "../features/me/components/chatgpt-provider-settings.ts";
+import { subscriptionChoiceId } from "./subscription-choice.ts";
 
 export async function promoteSubscription(input: {
 	signal?: AbortSignal | undefined;
@@ -13,7 +14,7 @@ export async function promoteSubscription(input: {
 	saveChat(order: string[]): Promise<SceneModel>;
 	saveOrder(order: string[]): Promise<ProviderList>;
 }) {
-	const { accountId, model, deviceId } = input;
+	const { accountId, model } = input;
 	async function approvedEndpoint() {
 		const account = (await input.read())?.accounts.find((account) => account.id === accountId);
 		if (account?.status !== "connected" || account.botModel !== model || !account.botEndpointId)
@@ -22,17 +23,7 @@ export async function promoteSubscription(input: {
 	}
 	const endpoint = await approvedEndpoint();
 	function choice(list: ProviderList) {
-		const provider = list.items.find(
-			(row) =>
-				row.scope === "user" &&
-				row.origin === "device" &&
-				row.protocol === "openai-responses" &&
-				(row.target?.deviceId ?? row.deviceId) === deviceId &&
-				(row.target?.endpointId ?? row.endpointId) === endpoint,
-		);
-		return provider?.enabled && provider.deviceStatus === "online" && provider.models.includes(model)
-			? provider.modelChoices?.[model]
-			: undefined;
+		return subscriptionChoiceId(list, input, { accountId, modelId: model, botEndpointId: endpoint }, "online");
 	}
 
 	// The device sync and the relay's online announcement arrive separately.

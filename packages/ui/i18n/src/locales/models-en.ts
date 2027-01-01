@@ -77,6 +77,9 @@ export const modelMessagesEn = {
 	modelCount_one: "{{count}} model",
 	modelSaveFailed: "Could not save model settings",
 	localTaskOnly: "Unavailable in this conversation",
+	localTextOnly: "Text only",
+	localTaskHint:
+		"Subscription on this device · Text only. Your main assistant receives excerpts of the request and completed reply.",
 	scopeUnavailable: "Unavailable for this setting",
 	effortAuto: "Auto",
 	effortTitle: "Reasoning effort",
