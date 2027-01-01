@@ -47,6 +47,8 @@ export interface CustomConnectorEventSpec {
 	/** Full text only for an explicitly declared private source with an authorized poll. */
 	recordFormat?: "text";
 	preset?: CustomRecordPreset;
+	/** Bind stable record reconciliation to the source scope approved at installation. */
+	recordIdentity?: { version: 1; scope: string };
 	/** Private record polls may report only these roles and no wider identifier scope. */
 	people?: { version: 1; roles: PersonRole[]; maxScope: PersonScope };
 	level: 0 | 1;
@@ -85,8 +87,9 @@ export function customRecordScope(manifest: CustomConnectorManifest): { recordEv
 	return recordEvents.length
 		? {
 				recordEvents: recordEvents.map((type) => {
-					const { preset, people } = manifest.events[type] ?? {};
-					const base = preset ? `${type}:${preset}` : type;
+					const { preset, people, recordIdentity } = manifest.events[type] ?? {};
+					let base = preset ? `${type}:${preset}` : type;
+					if (recordIdentity) base += `:identity-v${recordIdentity.version}:${recordIdentity.scope}`;
 					return people
 						? `${base}:people-v${people.version}:${people.maxScope}:${[...people.roles].sort().join(",")}`
 						: base;

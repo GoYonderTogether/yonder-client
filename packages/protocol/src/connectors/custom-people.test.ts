@@ -29,3 +29,13 @@ test("private record grants distinguish added roles and wider scopes without cha
 	expect(scope({ version: 1, maxScope: "account", roles: ["mention", "reply_to"] })).not.toEqual(approved);
 	expect(scope({ version: 1, maxScope: "thread", roles: ["mention"] })).not.toEqual(approved);
 });
+
+test("record reconciliation binds the source key without granting additional people roles", () => {
+	const records = (scope: string) =>
+		customRecordScope({
+			...manifest,
+			events: { note: { ...spec, recordIdentity: { version: 1, scope } } },
+		}).recordEvents;
+	expect(records("a".repeat(64))).toEqual([`note:group:identity-v1:${"a".repeat(64)}`]);
+	expect(records("b".repeat(64))).not.toEqual(records("a".repeat(64)));
+});

@@ -45,6 +45,8 @@ export interface PersonalRecord {
 	itemId?: string;
 	conversationId?: string;
 	messageId?: string;
+	/** Version of the original chat message. Without it, render the saved text without private links. */
+	messageVersion?: number;
 	state?: string;
 	durationMs?: number;
 	updatedAt?: string;
